@@ -48,12 +48,12 @@ test(
 
         assert.match(
             index,
-            /\/css\/member-transition-leadership\.css\?v=1/
+            /\/css\/member-transition-leadership\.css\?v=2/
         );
 
         assert.match(
             index,
-            /\/js\/member-transition-leadership\.js\?v=1/
+            /\/js\/member-transition-leadership\.js\?v=2/
         );
 
         assert.ok(
@@ -255,17 +255,17 @@ test(
 
         assert.match(
             sw,
-            /fog-portal-v64/
+            /fog-portal-v65/
         );
 
         assert.match(
             sw,
-            /\/css\/member-transition-leadership\.css\?v=1/
+            /\/css\/member-transition-leadership\.css\?v=2/
         );
 
         assert.match(
             sw,
-            /\/js\/member-transition-leadership\.js\?v=1/
+            /\/js\/member-transition-leadership\.js\?v=2/
         );
     }
 );

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'fog-portal-v64';
+const CACHE_NAME = 'fog-portal-v65';
 const SHELL_FALLBACK_URL = '/index.html';
 const ESSENTIAL_SHELL_ASSETS = [
     '/index.html',
@@ -9,7 +9,7 @@ const ESSENTIAL_SHELL_ASSETS = [
     '/css/journey-dashboard.css?v=4',
     '/css/member-transition-intake.css?v=1',
     '/css/member-transition-journey.css?v=2',
-    '/css/member-transition-leadership.css?v=1',
+    '/css/member-transition-leadership.css?v=2',
     '/css/ministry-discernment-leadership.css?v=1',
     '/css/community-features.css?v=3',
     '/css/fog-premium.css?v=17',
@@ -32,7 +32,7 @@ const ESSENTIAL_SHELL_ASSETS = [
     '/js/v10-expansion.js?v=12.3',
     '/js/member-transition-intake.js?v=4',
     '/js/member-transition-journey.js?v=2',
-    '/js/member-transition-leadership.js?v=1',
+    '/js/member-transition-leadership.js?v=2',
     '/js/ministry-discernment-leadership.js?v=2',
     '/js/journey-dashboard.js?v=8',
     '/js/postlaunch-hotfix.js?v=4',

@@ -249,7 +249,7 @@ test(
 
         assert.ok(
             index.indexOf(
-                '/js/member-transition-leadership.js?v=1'
+                '/js/member-transition-leadership.js?v=2'
             ) <
             index.indexOf(
                 '/js/ministry-discernment-leadership.js?v=2'
@@ -258,7 +258,7 @@ test(
 
         assert.match(
             sw,
-            /const CACHE_NAME = 'fog-portal-v64';/
+            /const CACHE_NAME = 'fog-portal-v65';/
         );
 
         assert.match(

@@ -198,7 +198,7 @@ test(
 
         assert.ok(
             sw.includes(
-                "fog-portal-v64"
+                "fog-portal-v65"
             )
         );
 
