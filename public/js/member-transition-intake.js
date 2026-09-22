@@ -71,6 +71,408 @@
             : {};
     }
 
+
+    const CANONICAL_MINISTRIES_API =
+        '/api/ministries';
+
+    let canonicalMinistries = [];
+    let canonicalMinistriesPromise = null;
+
+    function canonicalMinistryId(value) {
+        const id = Number(value);
+
+        return Number.isSafeInteger(id) &&
+            id > 0
+            ? id
+            : null;
+    }
+
+    function normalizeCanonicalMinistry(
+        ministry
+    ) {
+        if (
+            !ministry ||
+            typeof ministry !== 'object'
+        ) {
+            return null;
+        }
+
+        const id =
+            canonicalMinistryId(
+                ministry.id
+            );
+
+        const name =
+            typeof ministry.name ===
+                'string'
+                ? ministry.name.trim()
+                : '';
+
+        if (!id || !name) {
+            return null;
+        }
+
+        return {
+            id,
+            name
+        };
+    }
+
+    async function loadCanonicalMinistries() {
+        if (canonicalMinistries.length) {
+            return canonicalMinistries;
+        }
+
+        if (canonicalMinistriesPromise) {
+            return canonicalMinistriesPromise;
+        }
+
+        canonicalMinistriesPromise =
+            requestJson(
+                CANONICAL_MINISTRIES_API
+            )
+                .then(payload => {
+                    const source =
+                        Array.isArray(payload)
+                            ? payload
+                            : (
+                                payload &&
+                                Array.isArray(
+                                    payload.ministries
+                                )
+                                    ? payload.ministries
+                                    : []
+                            );
+
+                    const normalized =
+                        source
+                            .map(
+                                normalizeCanonicalMinistry
+                            )
+                            .filter(Boolean)
+                            .sort(
+                                (left, right) =>
+                                    left.name.localeCompare(
+                                        right.name,
+                                        undefined,
+                                        {
+                                            sensitivity:
+                                                'base'
+                                        }
+                                    )
+                            );
+
+                    if (!normalized.length) {
+                        throw new Error(
+                            'No ministries are currently available.'
+                        );
+                    }
+
+                    canonicalMinistries =
+                        normalized;
+
+                    return canonicalMinistries;
+                })
+                .catch(error => {
+                    canonicalMinistriesPromise =
+                        null;
+
+                    throw error;
+                });
+
+        return canonicalMinistriesPromise;
+    }
+
+    function canonicalMinistryById(
+        ministryId
+    ) {
+        const id =
+            canonicalMinistryId(
+                ministryId
+            );
+
+        if (!id) return null;
+
+        return (
+            canonicalMinistries.find(
+                ministry =>
+                    ministry.id === id
+            ) ||
+            null
+        );
+    }
+
+    function installCanonicalMinistrySelect(
+        card,
+        row
+    ) {
+        if (!card || !row) return;
+
+        const freeTextInput =
+            Array.from(
+                card.querySelectorAll(
+                    'input[type="text"]'
+                )
+            )
+                .find(input => {
+                    const placeholder =
+                        (
+                            input.placeholder ||
+                            ''
+                        )
+                            .trim()
+                            .toLowerCase();
+
+                    return placeholder ===
+                        'ministry name';
+                });
+
+        if (!freeTextInput) {
+            return;
+        }
+
+        const previousName =
+            typeof row
+                .ministry_name_snapshot ===
+                'string'
+                ? row
+                    .ministry_name_snapshot
+                    .trim()
+                : '';
+
+        const select =
+            document.createElement(
+                'select'
+            );
+
+        select.className =
+            freeTextInput.className ||
+            'form-control';
+
+        select.required = true;
+
+        select.setAttribute(
+            'aria-label',
+            'Ministry'
+        );
+
+        const loading =
+            document.createElement(
+                'option'
+            );
+
+        loading.value = '';
+        loading.textContent =
+            'Loading FOG ministries…';
+        loading.selected = true;
+
+        select.appendChild(
+            loading
+        );
+
+        select.disabled = true;
+
+        freeTextInput.replaceWith(
+            select
+        );
+
+        const help =
+            document.createElement(
+                'small'
+            );
+
+        help.textContent =
+            'Choose from the ministries managed in the FOG Portal.';
+
+        help.style.display =
+            'block';
+
+        help.style.marginTop =
+            '6px';
+
+        help.style.color =
+            'var(--text-muted)';
+
+        select.insertAdjacentElement(
+            'afterend',
+            help
+        );
+
+        select.addEventListener(
+            'change',
+            () => {
+                const ministry =
+                    canonicalMinistryById(
+                        select.value
+                    );
+
+                if (!ministry) {
+                    row.ministry_id =
+                        null;
+
+                    row
+                        .ministry_name_snapshot =
+                        '';
+
+                    row.selected_priority =
+                        false;
+
+                    reconcilePriority();
+
+                    return;
+                }
+
+                row.ministry_id =
+                    ministry.id;
+
+                row
+                    .ministry_name_snapshot =
+                    ministry.name;
+
+                reconcilePriority();
+            }
+        );
+
+        loadCanonicalMinistries()
+            .then(ministries => {
+                while (
+                    select.firstChild
+                ) {
+                    select.removeChild(
+                        select.firstChild
+                    );
+                }
+
+                const placeholder =
+                    document.createElement(
+                        'option'
+                    );
+
+                placeholder.value = '';
+
+                placeholder.textContent =
+                    previousName &&
+                    !canonicalMinistryId(
+                        row.ministry_id
+                    )
+                        ? (
+                            'Select a ministry '
+                            + `(previous entry: ${previousName})`
+                        )
+                        : 'Select a ministry';
+
+                select.appendChild(
+                    placeholder
+                );
+
+                for (
+                    const ministry
+                    of ministries
+                ) {
+                    const option =
+                        document.createElement(
+                            'option'
+                        );
+
+                    option.value =
+                        String(
+                            ministry.id
+                        );
+
+                    option.textContent =
+                        ministry.name;
+
+                    select.appendChild(
+                        option
+                    );
+                }
+
+                const currentId =
+                    canonicalMinistryId(
+                        row.ministry_id
+                    );
+
+                let canonical =
+                    canonicalMinistryById(
+                        currentId
+                    );
+
+                /*
+                 * Older draft rows may pre-date the canonical
+                 * selector and contain only a text snapshot.
+                 * We may safely auto-link only an exact
+                 * case-insensitive canonical-name match.
+                 * No fuzzy guessing is allowed.
+                 */
+                if (
+                    !canonical &&
+                    previousName
+                ) {
+                    const matches =
+                        ministries.filter(
+                            ministry =>
+                                ministry.name
+                                    .toLowerCase() ===
+                                previousName
+                                    .toLowerCase()
+                        );
+
+                    if (
+                        matches.length === 1
+                    ) {
+                        canonical =
+                            matches[0];
+
+                        row.ministry_id =
+                            canonical.id;
+
+                        row
+                            .ministry_name_snapshot =
+                            canonical.name;
+                    }
+                }
+
+                if (canonical) {
+                    select.value =
+                        String(
+                            canonical.id
+                        );
+                } else {
+                    select.value = '';
+                }
+
+                select.disabled = false;
+            })
+            .catch(() => {
+                while (
+                    select.firstChild
+                ) {
+                    select.removeChild(
+                        select.firstChild
+                    );
+                }
+
+                const errorOption =
+                    document.createElement(
+                        'option'
+                    );
+
+                errorOption.value = '';
+
+                errorOption.textContent =
+                    'Unable to load ministries';
+
+                select.appendChild(
+                    errorOption
+                );
+
+                select.disabled = true;
+
+                help.textContent =
+                    'The ministry list could not be loaded. Please reconnect and reopen this step.';
+            });
+    }
+
     async function requestJson(url, options = {}) {
         const response = await window.fetch(
             url,
@@ -1015,6 +1417,11 @@
             discernWrap
         );
 
+        installCanonicalMinistrySelect(
+            card,
+            row
+        );
+
         return card;
     }
 
@@ -1099,7 +1506,7 @@
                 el(
                     'button',
                     'btn btn-outline',
-                    '+ Add another ministry'
+                    '+ Add ministry from FOG list'
                 );
 
             add.type =
@@ -1639,6 +2046,26 @@
             }
 
             if (
+                ministries.some(
+                    row => {
+                        const id =
+                            Number(
+                                row.ministry_id
+                            );
+
+                        return (
+                            !Number
+                                .isSafeInteger(id) ||
+                            id <= 0
+                        );
+                    }
+                )
+            ) {
+                return 'Please select a ministry from the FOG ministry list for every service-history entry.';
+            }
+
+
+            if (
                 rows.some(
                     row =>
                         !row
@@ -1646,7 +2073,7 @@
                             .trim()
                 )
             ) {
-                return 'Please enter the name of every ministry row or remove the empty row.';
+                return 'Please reselect any ministry entry that is no longer available in the FOG ministry list.';
             }
         }
 

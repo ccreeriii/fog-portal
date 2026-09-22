@@ -1,4 +1,4 @@
-const CACHE_NAME = 'fog-portal-v65';
+const CACHE_NAME = 'fog-portal-v66';
 const SHELL_FALLBACK_URL = '/index.html';
 const ESSENTIAL_SHELL_ASSETS = [
     '/index.html',
@@ -30,7 +30,7 @@ const ESSENTIAL_SHELL_ASSETS = [
     '/js/v8-jonahs-dive.js?v=12.2',
     '/js/v9-growth-games.js?v=12.3',
     '/js/v10-expansion.js?v=12.3',
-    '/js/member-transition-intake.js?v=4',
+    '/js/member-transition-intake.js?v=5',
     '/js/member-transition-journey.js?v=2',
     '/js/member-transition-leadership.js?v=2',
     '/js/ministry-discernment-leadership.js?v=2',
