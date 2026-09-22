@@ -211,7 +211,7 @@
         const freeTextInput =
             Array.from(
                 card.querySelectorAll(
-                    'input[type="text"]'
+                    'input'
                 )
             )
                 .find(input => {

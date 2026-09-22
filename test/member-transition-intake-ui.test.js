@@ -58,7 +58,7 @@ test(
 
         assert.match(
             index,
-            /\/js\/member-transition-intake\.js\?v=5/
+            /\/js\/member-transition-intake\.js\?v=6/
         );
 
         assert.match(
@@ -68,7 +68,7 @@ test(
 
         assert.ok(
             index.indexOf(
-                '/js/member-transition-intake.js?v=5'
+                '/js/member-transition-intake.js?v=6'
             ) <
             index.indexOf(
                 '/js/journey-dashboard.js?v=8'
@@ -77,7 +77,7 @@ test(
 
         assert.match(
             sw,
-            /fog-portal-v66/
+            /fog-portal-v67/
         );
 
         assert.match(
@@ -87,7 +87,7 @@ test(
 
         assert.match(
             sw,
-            /\/js\/member-transition-intake\.js\?v=5/
+            /\/js\/member-transition-intake\.js\?v=6/
         );
 
         assert.match(

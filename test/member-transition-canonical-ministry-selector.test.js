@@ -106,17 +106,17 @@ test(
     () => {
         assert.match(
             index,
-            /member-transition-intake\.js\?v=5/
+            /member-transition-intake\.js\?v=6/
         );
 
         assert.match(
             sw,
-            /fog-portal-v66/
+            /fog-portal-v67/
         );
 
         assert.match(
             sw,
-            /member-transition-intake\.js\?v=5/
+            /member-transition-intake\.js\?v=6/
         );
     }
 );
