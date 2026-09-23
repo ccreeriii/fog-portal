@@ -203,17 +203,17 @@ test(
 
         assert.match(
             index,
-            /member-transition-intake\.js\?v=6/
+            /member-transition-intake\.js\?v=7/
         );
 
         assert.match(
             sw,
-            /fog-portal-v67/
+            /fog-portal-v68/
         );
 
         assert.match(
             sw,
-            /member-transition-intake\.js\?v=6/
+            /member-transition-intake\.js\?v=7/
         );
     }
 );

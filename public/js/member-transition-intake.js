@@ -1154,6 +1154,114 @@
         body.appendChild(wrap);
     }
 
+    function focusAddedMinistry(
+        index,
+        attempt = 0
+    ) {
+        const targetIndex =
+            Number(index);
+
+        if (
+            !Number.isSafeInteger(
+                targetIndex
+            ) ||
+            targetIndex < 0
+        ) {
+            return;
+        }
+
+        requestAnimationFrame(
+            () => {
+                const cards =
+                    Array.from(
+                        document.querySelectorAll(
+                            '.member-intake-ministry'
+                        )
+                    );
+
+                const card =
+                    cards.find(
+                        item =>
+                            Number(
+                                item.dataset
+                                    .memberIntakeMinistryIndex
+                            ) === targetIndex
+                    );
+
+                if (!card) {
+                    if (attempt < 40) {
+                        setTimeout(
+                            () =>
+                                focusAddedMinistry(
+                                    targetIndex,
+                                    attempt + 1
+                                ),
+                            25
+                        );
+                    }
+
+                    return;
+                }
+
+                /*
+                 * Move the member directly to the newly-created
+                 * Ministry card. Do this once so delayed loading of
+                 * the canonical Ministry list cannot cause repeated
+                 * scrolling.
+                 */
+                if (attempt === 0) {
+                    card.scrollIntoView({
+                        behavior:
+                            'smooth',
+
+                        block:
+                            'center',
+
+                        inline:
+                            'nearest'
+                    });
+                }
+
+                const select =
+                    card.querySelector(
+                        'select[aria-label="Ministry"]'
+                    );
+
+                /*
+                 * The canonical selector can briefly be disabled
+                 * while /api/ministries is loading. Wait until the
+                 * control is ready before moving keyboard focus.
+                 */
+                if (
+                    select &&
+                    !select.disabled
+                ) {
+                    try {
+                        select.focus({
+                            preventScroll:
+                                true
+                        });
+                    } catch (_) {
+                        select.focus();
+                    }
+
+                    return;
+                }
+
+                if (attempt < 120) {
+                    setTimeout(
+                        () =>
+                            focusAddedMinistry(
+                                targetIndex,
+                                attempt + 1
+                            ),
+                        25
+                    );
+                }
+            }
+        );
+    }
+
     function ministryRow(
         row,
         index
@@ -1163,6 +1271,10 @@
                 'div',
                 'member-intake-ministry'
             );
+
+        card.dataset
+            .memberIntakeMinistryIndex =
+            String(index);
 
         const header =
             el(
@@ -1515,6 +1627,11 @@
             add.addEventListener(
                 'click',
                 () => {
+                    const addedIndex =
+                        state.model
+                            .reported_ministries
+                            .length;
+
                     state.model
                         .reported_ministries
                         .push(
@@ -1522,6 +1639,10 @@
                         );
 
                     renderStep();
+
+                    focusAddedMinistry(
+                        addedIndex
+                    );
                 }
             );
 
