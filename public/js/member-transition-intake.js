@@ -2167,7 +2167,7 @@
             }
 
             if (
-                ministries.some(
+                rows.some(
                     row => {
                         const id =
                             Number(
@@ -2723,8 +2723,19 @@
     }
 
     async function submitFinal() {
-        const validation =
-            validateFinal();
+        let validation = null;
+
+        try {
+            validation =
+                validateFinal();
+        } catch (_) {
+            setStatus(
+                'We could not validate your final review. Please refresh the questionnaire and try again.',
+                'error'
+            );
+
+            return;
+        }
 
         if (validation) {
             setStatus(

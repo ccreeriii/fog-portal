@@ -183,17 +183,17 @@ test(
 
         assert.match(
             index,
-            /member-transition-intake\.js\?v=7/
+            /member-transition-intake\.js\?v=8/
         );
 
         assert.match(
             sw,
-            /fog-portal-v68/
+            /fog-portal-v69/
         );
 
         assert.match(
             sw,
-            /member-transition-intake\.js\?v=7/
+            /member-transition-intake\.js\?v=8/
         );
     }
 );
