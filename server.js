@@ -119,6 +119,25 @@ const BOOTSTRAP_STRONG_ADMIN_USERNAME = 'celsocreeriii@gmail.com';
 const BOOTSTRAP_STRONG_ADMIN_PASSWORD = typeof process.env.KOINONIA_BOOTSTRAP_ADMIN_PASSWORD === 'string'
     ? process.env.KOINONIA_BOOTSTRAP_ADMIN_PASSWORD
     : '';
+const PORTAL_PERMISSION_NAMES = Object.freeze([
+    'access_checkin',
+    'access_directory',
+    'access_events',
+    'access_attendance',
+    'access_activity',
+    'access_permissions',
+    'access_ministries',
+    'access_discipleship',
+    'access_ai',
+    'access_worship',
+    'access_communications',
+    'access_prayer',
+    'access_prayer_journey',
+    'add_entries',
+    'edit_entries',
+    'delete_entries'
+]);
+const PORTAL_PERMISSION_NAMES_SET = new Set(PORTAL_PERMISSION_NAMES);
 const VAPID_SUBJECT = typeof process.env.VAPID_SUBJECT === 'string'
     ? process.env.VAPID_SUBJECT.trim()
     : '';
@@ -1289,6 +1308,14 @@ function isStrongAdmin(auth) {
         auth.userId !== null &&
         auth.username === BOOTSTRAP_STRONG_ADMIN_USERNAME &&
         authorizationHasPermission(auth, 'access_permissions')
+    );
+}
+
+function isCanonicalStrongAdminUser(user) {
+    return Boolean(
+        user &&
+        typeof user.username === 'string' &&
+        user.username === BOOTSTRAP_STRONG_ADMIN_USERNAME
     );
 }
 
@@ -2681,7 +2708,7 @@ db.run(`ALTER TABLE youth ADD COLUMN profile_picture TEXT`, () => {});
         }
     });
 
-    const superadminPermissions = JSON.stringify(['access_checkin', 'access_directory', 'access_events', 'access_attendance', 'access_activity', 'access_permissions', 'access_ministries', 'access_discipleship', 'access_ai', 'access_worship', 'access_communications', 'access_prayer', 'access_prayer_journey', 'add_entries', 'edit_entries', 'delete_entries']);
+    const superadminPermissions = JSON.stringify(PORTAL_PERMISSION_NAMES);
     db.get(`SELECT id FROM users WHERE username = ?`, [BOOTSTRAP_STRONG_ADMIN_USERNAME], (err, existingAdmin) => {
         if (err) return console.error('Unable to verify bootstrap administrator');
         if (existingAdmin) return;
@@ -7960,29 +7987,129 @@ app.put('/api/youth/profile/:id', requireSelfOr('edit_entries', req => req.param
     });
 });
 
-app.put('/api/youth/:id/permissions', requireStrongAdmin, (req, res) => {
-    const youthId = parseInt(req.params.id, 10);
-    const permString = JSON.stringify(req.body.permissions || []);
+app.put('/api/youth/:id/permissions', requirePermission('access_permissions'), (req, res) => {
+    const rawYouthId = req.params.id;
+    if (typeof rawYouthId !== 'string' || !/^[1-9]\d*$/.test(rawYouthId)) {
+        return res.status(400).json({ success: false, error: 'A valid member ID is required.' });
+    }
+
+    const youthId = Number(rawYouthId);
+    if (!Number.isSafeInteger(youthId)) {
+        return res.status(400).json({ success: false, error: 'A valid member ID is required.' });
+    }
+
+    const body = req.body;
+    if (
+        !body ||
+        typeof body !== 'object' ||
+        Array.isArray(body) ||
+        !Object.prototype.hasOwnProperty.call(body, 'permissions') ||
+        !Array.isArray(body.permissions)
+    ) {
+        return res.status(400).json({ success: false, error: 'permissions must be an array.' });
+    }
+
+    const requestedPermissions = [];
+    const seenPermissions = new Set();
+    for (const permission of body.permissions) {
+        if (typeof permission !== 'string' || !permission.trim()) {
+            return res.status(400).json({
+                success: false,
+                error: 'Each permission must be a non-empty string.'
+            });
+        }
+        if (!PORTAL_PERMISSION_NAMES_SET.has(permission)) {
+            return res.status(400).json({
+                success: false,
+                error: 'The request contains an unknown permission.'
+            });
+        }
+        if (seenPermissions.has(permission)) {
+            return res.status(400).json({
+                success: false,
+                error: 'Duplicate permissions are not allowed.'
+            });
+        }
+        seenPermissions.add(permission);
+        requestedPermissions.push(permission);
+    }
+
+    const permString = JSON.stringify(requestedPermissions);
     const actor = getCanonicalAuditActor(req) || 'System';
-    db.get('SELECT * FROM youth WHERE id = ?', [youthId], (err, youth) => {
-        if (err || !youth) return res.json({ success: false });
+    const actorIsStrongAdmin = isStrongAdmin(req.auth);
+    const sendDatabaseFailure = () => res.status(500).json({
+        success: false,
+        error: 'Unable to update permissions.'
+    });
+    const sendSuccess = action => {
+        logActivity(actor, 'UPDATE_PERMISSIONS', `${action} permissions for Member ID ${youthId}`);
+        return res.json({ success: true });
+    };
+
+    db.get('SELECT * FROM youth WHERE id = ?', [youthId], (youthErr, youth) => {
+        if (youthErr) return sendDatabaseFailure();
+        if (!youth) {
+            return res.status(404).json({ success: false, error: 'Member not found.' });
+        }
+
         const targetQr = youth.qr_code || `FOG-MEMBER-${String(youthId).padStart(3, '0')}`;
-        db.get(`SELECT id FROM users WHERE youth_id = ? OR username = ?`, [youthId, targetQr], (err2, existingUser) => {
-            if (existingUser) {
-                db.run(`UPDATE users SET permissions = ?, youth_id = ? WHERE id = ?`, [permString, youthId, existingUser.id], function(err3) { logActivity(actor, 'UPDATE_PERMISSIONS', `Updated permissions for Member ID ${youthId}`); return res.json({ success: true }); });
-            } else {
-                db.run(`INSERT INTO users (username, permissions, youth_id, created_at) VALUES (?, ?, ?, ?)`, [targetQr, permString, youthId, getManilaTime()], function(err4) {
-                    if (err4) {
-                        const safeQr = `FOG-MEMBER-${youthId}-${Date.now()}`;
-                        db.run(`INSERT INTO users (username, permissions, youth_id, created_at) VALUES (?, ?, ?, ?)`, [safeQr, permString, youthId, getManilaTime()], function(err5) { db.run(`UPDATE youth SET qr_code = ? WHERE id = ?`, [safeQr, youthId]); return res.json({ success: true }); });
-                    } else {
-                        if (!youth.qr_code) db.run(`UPDATE youth SET qr_code = ? WHERE id = ?`, [targetQr, youthId]);
-                        logActivity(actor, 'UPDATE_PERMISSIONS', `Created user & assigned permissions for Member ID ${youthId}`);
-                        return res.json({ success: true });
-                    }
-                });
+        const finishCreatedUser = username => {
+            if (youth.qr_code && username === targetQr) {
+                return sendSuccess('Created user and assigned');
             }
-        });
+            db.run('UPDATE youth SET qr_code = ? WHERE id = ?', [username, youthId], function(qrErr) {
+                if (qrErr || this.changes !== 1) return sendDatabaseFailure();
+                return sendSuccess('Created user and assigned');
+            });
+        };
+        const insertUser = (username, isFallback) => {
+            db.run(
+                `INSERT INTO users (username, permissions, youth_id, created_at) VALUES (?, ?, ?, ?)`,
+                [username, permString, youthId, getManilaTime()],
+                function(insertErr) {
+                    if (insertErr) {
+                        if (isFallback) return sendDatabaseFailure();
+                        return insertUser(`FOG-MEMBER-${youthId}-${Date.now()}`, true);
+                    }
+                    return finishCreatedUser(username);
+                }
+            );
+        };
+
+        db.get(
+            `SELECT id, username, permissions, youth_id
+             FROM users
+             WHERE youth_id = ? OR username = ?
+             ORDER BY CASE WHEN youth_id = ? THEN 0 ELSE 1 END, id ASC
+             LIMIT 1`,
+            [youthId, targetQr, youthId],
+            (userErr, existingUser) => {
+                if (userErr) return sendDatabaseFailure();
+
+                if (!actorIsStrongAdmin) {
+                    if (isCanonicalStrongAdminUser(existingUser)) return sendForbidden(res);
+
+                    const currentHasProtectedPermission = parseStoredPermissions(
+                        existingUser && existingUser.permissions
+                    ).includes('access_permissions');
+                    const requestedHasProtectedPermission = requestedPermissions.includes('access_permissions');
+                    if (currentHasProtectedPermission !== requestedHasProtectedPermission) {
+                        return sendForbidden(res);
+                    }
+                }
+
+                if (!existingUser) return insertUser(targetQr, false);
+
+                db.run(
+                    `UPDATE users SET permissions = ?, youth_id = ? WHERE id = ?`,
+                    [permString, youthId, existingUser.id],
+                    function(updateErr) {
+                        if (updateErr || this.changes !== 1) return sendDatabaseFailure();
+                        return sendSuccess('Updated');
+                    }
+                );
+            }
+        );
     });
 });
 

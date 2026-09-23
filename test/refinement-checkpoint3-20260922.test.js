@@ -325,7 +325,7 @@ test(
 
         assert.match(
             sw,
-            /fog-portal-v84/
+            /fog-portal-v85/
         );
 
         assert.match(

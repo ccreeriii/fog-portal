@@ -4818,28 +4818,65 @@ window.handleSavePermissionsFromModal = function() {
     document.querySelectorAll('.permCheckModal:checked').forEach(chk => { selectedPerms.push(chk.value); });
 
     window.triggerActionConfirmation(`Confirm updating permission set?`, async () => {
+        let res;
         try {
-            const res = await fetch(`/api/youth/${userId}/permissions`, {
+            res = await fetch(`/api/youth/${userId}/permissions`, {
                 method: 'PUT',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ permissions: selectedPerms, actor: currentUser })
+                body: JSON.stringify({ permissions: selectedPerms })
             });
-
-            if(!res.ok) throw new Error("HTTP error " + res.status);
-
-            const data = await res.json();
-            if (data.success) {
-                alert('Permissions updated successfully!');
-                window.closeAssignPermissionModal();
-                await window.loadPermissionAccountsOverview();
-                window.resetPermUserList();
-                youthData = []; await window.loadDirectory();
-            } else {
-                alert('Failed to update permissions. Details: ' + JSON.stringify(data));
-            }
         } catch(e) {
-            console.error("Save Permissions Error:", e);
-            alert("Network error updating permissions. Check server logs.");
+            console.error('Save Permissions connectivity failure');
+            alert('Unable to connect to the server. Check your network connection and try again.');
+            return;
+        }
+
+        let data = null;
+        try {
+            data = await res.json();
+        } catch(e) {
+            data = null;
+        }
+
+        const safeServerMessage =
+            data &&
+            typeof data.error === 'string' &&
+            data.error.trim() &&
+            data.error.length <= 240
+                ? data.error.trim()
+                : null;
+
+        if (!res.ok) {
+            if (res.status === 400) {
+                alert(safeServerMessage || 'The permissions request is invalid. Review the selections and try again.');
+            } else if (res.status === 401) {
+                alert('Your session is missing or has expired. Sign in again before updating permissions.');
+            } else if (res.status === 403) {
+                alert('You are not authorized to make this permissions change.');
+            } else if (res.status === 404) {
+                alert('The target member or account could not be found.');
+            } else if (res.status >= 500) {
+                alert('The server could not complete the permissions update. Please try again later.');
+            } else {
+                alert(safeServerMessage || 'The permissions update could not be completed.');
+            }
+            return;
+        }
+
+        if (!data || data.success !== true) {
+            alert('The server returned an unexpected response. Permissions may not have been updated.');
+            return;
+        }
+
+        alert('Permissions updated successfully!');
+        window.closeAssignPermissionModal();
+        try {
+            await window.loadPermissionAccountsOverview();
+            window.resetPermUserList();
+            youthData = [];
+            await window.loadDirectory();
+        } catch(e) {
+            console.warn('Permissions were updated, but the refreshed account list was unavailable.');
         }
     });
 };
@@ -7887,6 +7924,7 @@ setInterval(() => {
 // ========================================================
 
 window.switchTab = function(tabId, subTabId = null) {
+    if (tabId === 'permissionsTab' && !window.hasPerm('access_permissions')) return false;
     if (typeof window.renderBottomNav === 'function') window.renderBottomNav(tabId);
 
     document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
@@ -7955,6 +7993,7 @@ window.buildNav = function() {
     const sidebar = document.getElementById('sidebarNav');
     const bottomNav = document.getElementById('bottomNav');
     const hamburger = document.getElementById('hamburgerBtn');
+    const canManagePermissions = Boolean(window.hasPerm && window.hasPerm('access_permissions'));
     const isAdmin = window.hasPerm && (window.hasPerm('edit_entries') || currentUser === 'celsocreeriii@gmail.com');
 
     if (bottomNav) bottomNav.style.display = 'flex';
@@ -7985,12 +8024,15 @@ window.buildNav = function() {
             <button class="nav-btn" data-target="discipleshipAdminTab" onclick="switchTab('discipleshipAdminTab')">⚙️ Discipleship Admin</button>
             <button class="nav-btn" data-target="communicationsAdminTab" onclick="switchTab('communicationsAdminTab')">📢 Broadcasts</button>
             <button class="nav-btn" data-target="aiAssistantTab" onclick="switchTab('aiAssistantTab')">🤖 AI Assistant</button>
-            <button class="nav-btn" data-target="permissionsTab" onclick="switchTab('permissionsTab')">🔑 Permissions</button>
             <button class="nav-btn" data-target="attendanceTab" onclick="switchTab('attendanceTab')">📋 Attendance Logs</button>
             <button class="nav-btn" data-target="activityLogsTab" onclick="switchTab('activityLogsTab')">📝 Audit Logs</button>
         `;
     } else {
-        if (hamburger) hamburger.style.display = 'none';
+        if (hamburger) hamburger.style.display = canManagePermissions ? 'block' : 'none';
+    }
+
+    if (canManagePermissions) {
+        sidebarHtml += `<button class="nav-btn" data-target="permissionsTab" onclick="switchTab('permissionsTab')">🔑 Permissions</button>`;
     }
 
     sidebarHtml += `<button class="nav-btn text-danger" onclick="logout()" style="margin-top: auto;">🚪 Logout</button>`;

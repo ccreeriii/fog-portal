@@ -59,7 +59,7 @@ test('check-in and attendance routes use canonical permissions', () => {
     );
 });
 
-test('permission account inventory remains protected and mutation remains strong-admin only', () => {
+test('permission account inventory and mutation require delegated permissions authority', () => {
     assert.match(
         serverSource,
         /app\.get\('\/api\/users\/list', requirePermission\('access_permissions'\),/
@@ -67,7 +67,7 @@ test('permission account inventory remains protected and mutation remains strong
 
     assert.match(
         serverSource,
-        /app\.put\('\/api\/youth\/:id\/permissions', requireStrongAdmin,/
+        /app\.put\('\/api\/youth\/:id\/permissions', requirePermission\('access_permissions'\),/
     );
 });
 
@@ -166,12 +166,12 @@ test('active shell and service worker use the current app.js revision', () => {
 
     assert.match(
         htmlSource,
-        /\/js\/app\.js\?v=13\.3/
+        /\/js\/app\.js\?v=13\.8/
     );
 
     assert.match(
         swSource,
-        /\/js\/app\.js\?v=13\.3/
+        /\/js\/app\.js\?v=13\.8/
     );
 
     assert.doesNotMatch(
