@@ -12,6 +12,9 @@ const fs =
 const path =
     require('node:path');
 
+const vm =
+    require('node:vm');
+
 const root =
     path.resolve(
         __dirname,
@@ -281,6 +284,177 @@ test(
 );
 
 test(
+    'member Inbox relabeling settles without self-sustaining observer mutations',
+    async () => {
+        let relabelMutations = 0;
+        let observer = null;
+        let clickListener = null;
+
+        const trackedText =
+            initialValue => {
+                let value =
+                    initialValue;
+
+                return {
+                    get textContent() {
+                        return value;
+                    },
+                    set textContent(nextValue) {
+                        value =
+                            nextValue;
+                        relabelMutations += 1;
+                    }
+                };
+            };
+
+        const heading =
+            trackedText(
+                '📥 Inbox'
+            );
+
+        const elements =
+            new Map([
+                [
+                    'inboxTab',
+                    {
+                        querySelector:
+                            selector =>
+                                selector === 'h2'
+                                    ? heading
+                                    : null
+                    }
+                ],
+                [
+                    'btnInboxNotifications',
+                    trackedText(
+                        '📥 Inbox'
+                    )
+                ],
+                [
+                    'notificationInboxSummary',
+                    trackedText(
+                        'Your messages and community updates'
+                    )
+                ],
+                [
+                    'inboxNotificationsView',
+                    {}
+                ],
+                [
+                    'directInboxConversationPanel',
+                    {}
+                ],
+                [
+                    'directInboxConversationStyles',
+                    {}
+                ]
+            ]);
+
+        class TestMutationObserver {
+            constructor(callback) {
+                this.callback =
+                    callback;
+                observer =
+                    this;
+            }
+
+            observe(target, options) {
+                this.target =
+                    target;
+                this.options =
+                    options;
+            }
+        }
+
+        const document = {
+            readyState:
+                'complete',
+            getElementById:
+                id =>
+                    elements.get(id) ||
+                    null,
+            addEventListener:
+                (type, listener) => {
+                    if (type === 'click') {
+                        clickListener =
+                            listener;
+                    }
+                },
+            head: {
+                appendChild() {}
+            }
+        };
+
+        const window = {
+            openNotificationCenter() {},
+            switchInboxSubTab() {}
+        };
+
+        vm.runInNewContext(
+            memberInbox,
+            {
+                document,
+                window,
+                MutationObserver:
+                    TestMutationObserver,
+                Promise,
+                setTimeout
+            }
+        );
+
+        assert.equal(
+            relabelMutations,
+            0
+        );
+
+        window.InboxConversations
+            .ensureUi();
+        window.InboxConversations
+            .ensureUi();
+
+        assert.equal(
+            relabelMutations,
+            0
+        );
+
+        observer.callback();
+        await Promise.resolve();
+        await Promise.resolve();
+
+        assert.equal(
+            relabelMutations,
+            0
+        );
+
+        assert.equal(
+            observer.target,
+            elements.get(
+                'inboxTab'
+            )
+        );
+        assert.equal(
+            observer.options
+                .childList,
+            true
+        );
+        assert.equal(
+            observer.options
+                .subtree,
+            true
+        );
+        assert.equal(
+            window.openNotificationCenter
+                .directConversationWrapped,
+            true
+        );
+        assert.equal(
+            typeof clickListener,
+            'function'
+        );
+    }
+);
+
+test(
     'admin Direct Conversations are collapsed and support Reply plus Close Conversation',
     () => {
         assert.match(
@@ -331,7 +505,7 @@ test(
 );
 
 test(
-    'B4 client assets are versioned and included in PWA v84',
+    'B4 client assets are versioned and included in PWA v86',
     () => {
         assert.match(
             index,
@@ -340,7 +514,7 @@ test(
 
         assert.match(
             index,
-            /inbox-conversations\.js\?v=1/
+            /inbox-conversations\.js\?v=2/
         );
 
         assert.match(
@@ -350,12 +524,12 @@ test(
 
         assert.match(
             sw,
-            /fog-portal-v85/
+            /fog-portal-v86/
         );
 
         assert.match(
             sw,
-            /inbox-conversations\.js\?v=1/
+            /inbox-conversations\.js\?v=2/
         );
 
         assert.match(

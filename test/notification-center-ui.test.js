@@ -157,7 +157,7 @@ test(
 );
 
 test(
-    'PWA shell advances coherently to app 13.8 and cache v85',
+    'PWA shell keeps app 13.8 and advances coherently to cache v86',
     () => {
         assert.match(
             html,
@@ -166,7 +166,7 @@ test(
 
         assert.match(
             sw,
-            /fog-portal-v85/
+            /fog-portal-v86/
         );
 
         assert.match(

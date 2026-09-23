@@ -291,7 +291,11 @@
                 'h2'
             );
 
-        if (heading) {
+        if (
+            heading &&
+            heading.textContent !==
+                '📥 Inbox'
+        ) {
             heading.textContent =
                 '📥 Inbox';
         }
@@ -301,7 +305,11 @@
                 'btnInboxNotifications'
             );
 
-        if (updates) {
+        if (
+            updates &&
+            updates.textContent !==
+                '📥 Inbox'
+        ) {
             updates.textContent =
                 '📥 Inbox';
         }
@@ -313,6 +321,8 @@
 
         if (
             summary &&
+            summary.textContent !==
+                'Your messages and community updates' &&
             /updates/i.test(
                 summary.textContent ||
                 ''
