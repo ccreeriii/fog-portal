@@ -35,6 +35,7 @@
     <link rel="stylesheet" href="/css/community-features.css?v=3">
     <link rel="stylesheet" href="/css/fog-premium.css?v=17">
     <link rel="stylesheet" href="/css/games-phase2.css?v=1">
+    <link rel="stylesheet" href="/css/campfire-challenge.css?v=1">
     <link rel="stylesheet" href="/css/game-immersive.css?v=2">
     <link rel="stylesheet" href="/css/games-featured-top3.css?v=3">
     <link rel="stylesheet" href="/css/journal-premium.css?v=1">
@@ -2350,9 +2351,67 @@
         </section>
 
         <div class="games-segmented" role="tablist" aria-label="Game categories">
+            <button id="gamesSegmentChallenges" class="games-segment" type="button" role="tab" aria-selected="false" aria-controls="gamesChallengePanel" onclick="V10Expansion.switchGamesSegment('challenge')" hidden>🔥 Live Challenges</button>
             <button id="gamesSegmentFaith" class="games-segment active" type="button" role="tab" aria-selected="true" aria-controls="gamesFaithQuestPanel" onclick="V10Expansion.switchGamesSegment('faith')">📖 Faith Quest</button>
             <button id="gamesSegmentArcade" class="games-segment" type="button" role="tab" aria-selected="false" aria-controls="gamesArcadePanel" onclick="V10Expansion.switchGamesSegment('arcade')">🎮 FOG Arcade</button>
         </div>
+
+        <section id="gamesChallengePanel" class="games-segment-panel" role="tabpanel" aria-labelledby="gamesSegmentChallenges" hidden>
+            <div class="games-section-header campfire-challenge-header">
+                <div>
+                    <p class="games-section-kicker">Authorized setup</p>
+                    <h2>Campfire Challenge</h2>
+                    <p>Create a setup-stage Challenge with 2–5 eligible Campfires. Live play, scoring, and controllers come in later phases.</p>
+                </div>
+                <span class="campfire-challenge-phase">Phase 1 · Setup only</span>
+            </div>
+
+            <div class="campfire-challenge-layout">
+                <form id="campfireChallengeForm" class="campfire-challenge-card" novalidate>
+                    <input id="campfireChallengeId" type="hidden">
+                    <div class="campfire-challenge-card-heading">
+                        <div>
+                            <p class="games-section-kicker">Challenge details</p>
+                            <h3 id="campfireChallengeFormTitle">Create Challenge</h3>
+                        </div>
+                        <button id="campfireChallengeCancelEdit" class="btn btn-outline btn-sm" type="button" hidden>Cancel edit</button>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="campfireChallengeTitle">Challenge title</label>
+                        <input id="campfireChallengeTitle" class="form-control" type="text" minlength="3" maxlength="120" required placeholder="Example: Community Campfire Challenge">
+                    </div>
+
+                    <fieldset class="campfire-challenge-fieldset">
+                        <legend>Select participating Campfires</legend>
+                        <p class="campfire-challenge-help">Only Campfires explicitly enabled for Games are shown. Their normal purpose and membership do not change.</p>
+                        <div class="campfire-challenge-selection-summary">
+                            <strong><span id="campfireChallengeSelectedCount">0</span> selected</strong>
+                            <span>Choose 2–5</span>
+                        </div>
+                        <div id="campfireChallengeCampfireList" class="campfire-challenge-options" aria-describedby="campfireChallengeSelectionStatus">
+                            <p class="campfire-challenge-empty">Loading eligible Campfires…</p>
+                        </div>
+                    </fieldset>
+
+                    <div id="campfireChallengeSelectionStatus" class="campfire-challenge-status" role="status" aria-live="polite"></div>
+                    <button id="campfireChallengeSubmit" class="btn btn-primary" type="submit" disabled>Create Challenge</button>
+                </form>
+
+                <section class="campfire-challenge-card" aria-labelledby="campfireChallengeListTitle">
+                    <div class="campfire-challenge-card-heading">
+                        <div>
+                            <p class="games-section-kicker">Management</p>
+                            <h3 id="campfireChallengeListTitle">Setup Challenges</h3>
+                        </div>
+                        <button id="campfireChallengeRefresh" class="btn btn-outline btn-sm" type="button">Refresh</button>
+                    </div>
+                    <div id="campfireChallengeList" class="campfire-challenge-list" aria-live="polite">
+                        <p class="campfire-challenge-empty">Open this section to load Challenges.</p>
+                    </div>
+                </section>
+            </div>
+        </section>
 
         <section id="gamesFaithQuestPanel" class="games-segment-panel" role="tabpanel" aria-labelledby="gamesSegmentFaith">
             <div class="games-section-header games-section-header--faith">
@@ -3740,6 +3799,7 @@
 <script src="/js/v15-declaration-quest.js?v=1"></script>
 <script src="/js/v9-growth-games.js?v=13.0"></script>
 <script src="/js/v10-expansion.js?v=20260922c3"></script>
+<script src="/js/campfire-challenge.js?v=1"></script>
 <script src="/js/member-broadcast.js?v=20260924b7"></script>
 <script src="/js/inbox-conversations.js?v=4"></script>
 <script src="/js/communications-conversations.js?v=3"></script>
@@ -3955,6 +4015,16 @@
             </div>
 
         <div id="dashTabAdmin" class="dash-tab-content" style="display: none; padding-bottom: 20px;">
+            <div id="fogGroupGamesAdminCard" style="display:none; background:#FFF; padding:15px; border-radius:12px; border:1px solid var(--border-color); margin-bottom:15px; box-shadow:0 2px 4px rgba(0,0,0,0.02);">
+                <h4 style="margin-top:0; color:var(--primary); margin-bottom:6px;">🎮 Campfire Games</h4>
+                <p style="margin:0 0 12px; color:var(--text-muted); font-size:0.84rem; line-height:1.5;">Enabling Games only makes this Campfire eligible for Games and Challenges. It remains a normal Campfire with the same purpose and membership.</p>
+                <label for="dashGamesEnabled" style="display:flex; align-items:center; gap:10px; font-weight:700; cursor:pointer;">
+                    <input id="dashGamesEnabled" type="checkbox" style="width:18px; height:18px;">
+                    Enable this Campfire for Games
+                </label>
+                <button id="dashGamesEnabledSave" class="btn btn-primary btn-sm" type="button" style="margin-top:12px;">Save Games eligibility</button>
+                <div id="dashGamesEnabledStatus" role="status" aria-live="polite" style="margin-top:8px; color:var(--text-muted); font-size:0.8rem;"></div>
+            </div>
             <div style="background: #FFF; padding: 15px; border-radius: 12px; border: 1px solid var(--border-color); margin-bottom: 15px; box-shadow: 0 2px 4px rgba(0,0,0,0.02);">
                 <h4 style="margin-top:0; color:var(--primary); margin-bottom: 10px;">🔒 Campfire Privacy</h4>
                 <select id="dashAdminPrivacy" class="form-control" onchange="window.updateGroupPrivacy()">

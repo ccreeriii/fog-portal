@@ -1547,7 +1547,9 @@
         members: [],
         currentRole: 'Member',
         ownerId: null,
-        adminCount: 0
+        adminCount: 0,
+        groupType: null,
+        gamesEnabled: 0
     };
 
 
@@ -1702,6 +1704,11 @@
                 isOwner ||
                 platformEdit,
 
+            canManageGames:
+                isOwner ||
+                isGroupAdmin ||
+                platformEdit,
+
             canOpenAdminTab:
                 isOwner ||
                 isGroupAdmin ||
@@ -1816,6 +1823,22 @@
                         'Admin'
             ).length;
 
+        const groupRecord =
+            root.V2Discipleship &&
+            Array.isArray(
+                root.V2Discipleship
+                    .groupsData
+            )
+                ? root.V2Discipleship
+                    .groupsData
+                    .find(
+                        group =>
+                            positiveCanonicalId(
+                                group.id
+                            ) === canonicalGroupId
+                    )
+                : null;
+
         groupManagementState = {
             groupId:
                 canonicalGroupId,
@@ -1827,7 +1850,22 @@
                     ? current.group_role
                     : 'Member',
             ownerId,
-            adminCount
+            adminCount,
+            groupType:
+                groupRecord
+                    ? groupRecord
+                        .group_type ===
+                            'campfire'
+                        ? 'campfire'
+                        : 'fire_circle'
+                    : null,
+            gamesEnabled:
+                Number(
+                    groupRecord &&
+                    groupRecord.games_enabled
+                ) === 1
+                    ? 1
+                    : 0
         };
 
         return groupManagementState;
@@ -2607,6 +2645,16 @@
                 'fogGroupInviteAdminCard'
             );
 
+        const gamesCard =
+            document.getElementById(
+                'fogGroupGamesAdminCard'
+            );
+
+        const gamesToggle =
+            document.getElementById(
+                'dashGamesEnabled'
+            );
+
         if (privacyCard) {
             privacyCard.style.display =
                 capabilities
@@ -2629,6 +2677,21 @@
                     .canInvite
                     ? ''
                     : 'none';
+        }
+
+        if (gamesCard) {
+            gamesCard.style.display =
+                state.groupType ===
+                    'campfire' &&
+                capabilities
+                    .canManageGames
+                    ? ''
+                    : 'none';
+        }
+
+        if (gamesToggle) {
+            gamesToggle.checked =
+                state.gamesEnabled === 1;
         }
 
         const adminTab =
@@ -2655,6 +2718,139 @@
                     'members'
                 );
             }
+        }
+    }
+
+
+    async function saveCampfireGamesEligibility() {
+        const groupId =
+            positiveCanonicalId(
+                groupManagementState.groupId ||
+                currentGroupId()
+            );
+
+        const toggle =
+            document.getElementById(
+                'dashGamesEnabled'
+            );
+
+        const button =
+            document.getElementById(
+                'dashGamesEnabledSave'
+            );
+
+        const status =
+            document.getElementById(
+                'dashGamesEnabledStatus'
+            );
+
+        if (
+            !groupId ||
+            !toggle ||
+            !button
+        ) {
+            return;
+        }
+
+        const requested =
+            toggle.checked ? 1 : 0;
+
+        button.disabled = true;
+        if (status) {
+            status.textContent =
+                'Saving Games eligibility...';
+        }
+
+        try {
+            const response =
+                await root.fetch(
+                    `/api/small-groups/${groupId}/games-enabled`,
+                    {
+                        method: 'PATCH',
+                        headers: {
+                            'Content-Type':
+                                'application/json',
+                            Accept:
+                                'application/json'
+                        },
+                        body:
+                            JSON.stringify({
+                                games_enabled:
+                                    requested
+                            })
+                    }
+                );
+
+            const data =
+                await readJsonResponse(
+                    response
+                );
+
+            if (
+                !response.ok ||
+                !data.success
+            ) {
+                throw new Error(
+                    data.error ||
+                    'Unable to save Games eligibility.'
+                );
+            }
+
+            groupManagementState
+                .gamesEnabled = requested;
+
+            if (
+                root.V2Discipleship &&
+                Array.isArray(
+                    root.V2Discipleship
+                        .groupsData
+                )
+            ) {
+                const group =
+                    root.V2Discipleship
+                        .groupsData
+                        .find(
+                            entry =>
+                                positiveCanonicalId(
+                                    entry.id
+                                ) === groupId
+                        );
+
+                if (group) {
+                    group.games_enabled =
+                        requested;
+                }
+            }
+
+            if (status) {
+                status.textContent =
+                    requested === 1
+                        ? 'This Campfire is now eligible for Games and Challenges.'
+                        : 'Games eligibility is disabled for this Campfire.';
+            }
+
+            if (
+                root.CampfireChallengeUI &&
+                typeof root
+                    .CampfireChallengeUI
+                    .load === 'function'
+            ) {
+                void root
+                    .CampfireChallengeUI
+                    .load(true);
+            }
+        } catch (error) {
+            toggle.checked =
+                groupManagementState
+                    .gamesEnabled === 1;
+
+            if (status) {
+                status.textContent =
+                    error.message ||
+                    'Unable to save Games eligibility.';
+            }
+        } finally {
+            button.disabled = false;
         }
     }
 
@@ -3766,6 +3962,26 @@
                 .createSmallGroup;
 
         configureOwnerFields();
+
+        const gamesEligibilityButton =
+            document.getElementById(
+                'dashGamesEnabledSave'
+            );
+
+        if (
+            gamesEligibilityButton &&
+            gamesEligibilityButton
+                .dataset.bound !== 'true'
+        ) {
+            gamesEligibilityButton
+                .dataset.bound = 'true';
+
+            gamesEligibilityButton
+                .addEventListener(
+                    'click',
+                    saveCampfireGamesEligibility
+                );
+        }
 
 
         root.loadGroupMembers =

@@ -1,0 +1,47 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const test = require('node:test');
+
+const root = path.resolve(__dirname, '..');
+const html = fs.readFileSync(path.join(root, 'public', 'index.html'), 'utf8');
+const challengeUi = fs.readFileSync(path.join(root, 'public', 'js', 'campfire-challenge.js'), 'utf8');
+const groupsUi = fs.readFileSync(path.join(root, 'public', 'js', 'groups-campfire-refinement.js'), 'utf8');
+const gamesUi = fs.readFileSync(path.join(root, 'public', 'js', 'v10-expansion.js'), 'utf8');
+
+test('Games navigation preserves Faith Quest and FOG Arcade while adding authorized Live Challenges', () => {
+    assert.match(html, /id="gamesSegmentChallenges"[^>]+hidden/);
+    assert.match(html, /id="gamesSegmentFaith"/);
+    assert.match(html, />📖 Faith Quest</);
+    assert.match(html, /id="gamesSegmentArcade"/);
+    assert.match(html, />🎮 FOG Arcade</);
+    assert.match(html, /id="gamesChallengePanel"[^>]+hidden/);
+    assert.match(gamesUi, /segment === 'challenge'/);
+    assert.match(challengeUi, /hasPerm\('access_discipleship'\)/);
+});
+
+test('Challenge setup UI enforces 2–5 selection and renders only server-supplied eligible Campfires', () => {
+    assert.match(html, /Choose 2–5/);
+    assert.match(html, /id="campfireChallengeSelectedCount"/);
+    assert.match(challengeUi, /selected\.length < 2 \|\| selected\.length > 5/);
+    assert.match(challengeUi, /selected\.length >= 5/);
+    assert.match(challengeUi, /state\.eligibleCampfires\.forEach/);
+    assert.match(challengeUi, /\/api\/admin\/campfire-challenges\/eligible-campfires/);
+    assert.doesNotMatch(challengeUi, /fire_circle/);
+});
+
+test('Campfire Games toggle is manager-scoped and explicitly excludes Fire Circles in the UI', () => {
+    assert.match(html, /Enable this Campfire for Games/);
+    assert.match(html, /does not change|same purpose and membership/);
+    assert.match(groupsUi, /canManageGames:[\s\S]*isOwner[\s\S]*isGroupAdmin[\s\S]*platformEdit/);
+    assert.match(groupsUi, /state\.groupType ===[\s\S]*'campfire'/);
+    assert.match(groupsUi, /\/api\/small-groups\/\$\{groupId\}\/games-enabled/);
+});
+
+test('Phase 1 UI contains no realtime, controller, scoring, or Life Point implementation', () => {
+    assert.doesNotMatch(challengeUi, /WebSocket|EventSource|socket\.io|controller assignment|score submission/i);
+    assert.doesNotMatch(challengeUi, /point_transactions|gamification_points|game_score_logs/);
+    assert.match(html, /Live play, scoring, and controllers come in later phases/);
+});

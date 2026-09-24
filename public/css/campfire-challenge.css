@@ -1,0 +1,164 @@
+.campfire-challenge-header {
+    background: linear-gradient(135deg, #fff7ed, #fffbeb);
+}
+
+.campfire-challenge-phase {
+    display: inline-flex;
+    align-items: center;
+    align-self: flex-start;
+    padding: 7px 11px;
+    border: 1px solid #fed7aa;
+    border-radius: 999px;
+    background: #fff;
+    color: #9a3412;
+    font-size: .76rem;
+    font-weight: 800;
+    white-space: nowrap;
+}
+
+.campfire-challenge-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1.05fr) minmax(280px, .95fr);
+    gap: 18px;
+    padding: 18px 0;
+}
+
+.campfire-challenge-card {
+    padding: 18px;
+    border: 1px solid var(--border-color, #e2e8f0);
+    border-radius: 16px;
+    background: #fff;
+    box-shadow: 0 6px 18px rgba(15, 23, 42, .06);
+}
+
+.campfire-challenge-card-heading,
+.campfire-challenge-selection-summary,
+.campfire-challenge-list-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.campfire-challenge-card-heading {
+    margin-bottom: 16px;
+}
+
+.campfire-challenge-card-heading h3,
+.campfire-challenge-list-item h4 {
+    margin: 0;
+    color: var(--text-main, #0f172a);
+}
+
+.campfire-challenge-fieldset {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+.campfire-challenge-fieldset legend {
+    margin-bottom: 4px;
+    color: var(--text-main, #0f172a);
+    font-weight: 800;
+}
+
+.campfire-challenge-help,
+.campfire-challenge-list-item p {
+    margin: 0;
+    color: var(--text-muted, #64748b);
+    font-size: .82rem;
+    line-height: 1.45;
+}
+
+.campfire-challenge-selection-summary {
+    margin: 12px 0 8px;
+    color: #9a3412;
+    font-size: .82rem;
+}
+
+.campfire-challenge-options,
+.campfire-challenge-list {
+    display: grid;
+    gap: 9px;
+}
+
+.campfire-challenge-option {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    padding: 11px 12px;
+    border: 1px solid #e2e8f0;
+    border-radius: 11px;
+    background: #f8fafc;
+    cursor: pointer;
+}
+
+.campfire-challenge-option:has(input:checked) {
+    border-color: #fb923c;
+    background: #fff7ed;
+}
+
+.campfire-challenge-option:focus-within {
+    outline: 3px solid rgba(249, 115, 22, .25);
+    outline-offset: 2px;
+}
+
+.campfire-challenge-option input {
+    width: 18px;
+    height: 18px;
+    flex: 0 0 auto;
+}
+
+.campfire-challenge-option-details {
+    display: grid;
+    gap: 2px;
+}
+
+.campfire-challenge-option-details small {
+    color: var(--text-muted, #64748b);
+}
+
+.campfire-challenge-status {
+    min-height: 1.25rem;
+    margin: 12px 0;
+    color: #475569;
+    font-size: .82rem;
+}
+
+.campfire-challenge-status--error {
+    color: #b91c1c;
+    font-weight: 700;
+}
+
+.campfire-challenge-list-item {
+    align-items: flex-start;
+    padding: 12px;
+    border: 1px solid #e2e8f0;
+    border-radius: 11px;
+    background: #f8fafc;
+}
+
+.campfire-challenge-list-item h4 {
+    margin-bottom: 4px;
+    font-size: .95rem;
+}
+
+.campfire-challenge-empty {
+    margin: 0;
+    padding: 18px 10px;
+    color: var(--text-muted, #64748b);
+    text-align: center;
+}
+
+@media (max-width: 760px) {
+    .campfire-challenge-layout {
+        grid-template-columns: 1fr;
+    }
+
+    .campfire-challenge-card-heading,
+    .campfire-challenge-list-item {
+        align-items: stretch;
+        flex-direction: column;
+    }
+}

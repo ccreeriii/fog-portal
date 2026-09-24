@@ -108,6 +108,11 @@ const {
     createGameEconomyService,
     validatePublicLeaderboardSubmission
 } = require('./lib/game-economy');
+const {
+    CampfireChallengeError,
+    ensureCampfireChallengeSchema,
+    createCampfireChallengeService
+} = require('./lib/campfire-challenge');
 const app = express();
 
 const currentLegalPolicies = createCurrentPolicyEvidence({
@@ -2787,6 +2792,19 @@ const db = new sqlite3.Database(databasePath, (err) => {
     console.log('[SCALABILITY] WAL Mode Activated for High Concurrency.');
 });
 
+// Keep multi-write Challenge setup transactions on a dedicated connection so
+// unrelated application writes cannot be queued inside their BEGIN/COMMIT
+// boundary. Schema compatibility is still prepared on the primary connection
+// before the HTTP server starts.
+const campfireChallengeDatabase = new sqlite3.Database(databasePath, err => {
+    if (err) console.error('[CAMPFIRE CHALLENGE] Database connection failed:', err.message);
+});
+campfireChallengeDatabase.configure('busyTimeout', 5000);
+const campfireChallenge = createCampfireChallengeService({
+    database: campfireChallengeDatabase,
+    now: getManilaTime
+});
+
 // Keep game cap transactions on their own connection so unrelated application
 // writes cannot be accidentally queued inside a game BEGIN/COMMIT boundary.
 const gameDatabase = new sqlite3.Database(databasePath, err => {
@@ -2908,7 +2926,7 @@ db.serialize(() => {
      */
     db.run(`CREATE TABLE IF NOT EXISTS prayer_requests (id INTEGER PRIMARY KEY AUTOINCREMENT, youth_id INTEGER, title TEXT, request TEXT, is_anonymous INTEGER DEFAULT 0, status TEXT DEFAULT 'Open', created_at DATETIME)`);
     db.run(`CREATE TABLE IF NOT EXISTS prayer_intercessions (id INTEGER PRIMARY KEY AUTOINCREMENT, prayer_id INTEGER, youth_id INTEGER, prayed_at DATETIME, UNIQUE(prayer_id, youth_id))`);
-    db.run(`CREATE TABLE IF NOT EXISTS small_groups (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, leader_id INTEGER, meeting_schedule TEXT, venue TEXT, group_type TEXT DEFAULT 'campfire', created_at DATETIME)`);
+    db.run(`CREATE TABLE IF NOT EXISTS small_groups (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, leader_id INTEGER, meeting_schedule TEXT, venue TEXT, group_type TEXT DEFAULT 'campfire', games_enabled INTEGER NOT NULL DEFAULT 0 CHECK (games_enabled IN (0, 1)), created_at DATETIME)`);
     db.run(`CREATE TABLE IF NOT EXISTS group_sessions (id INTEGER PRIMARY KEY AUTOINCREMENT, group_id INTEGER, title TEXT, scheduled_at DATETIME, meet_link TEXT, recording_url TEXT, notified INTEGER DEFAULT 0, created_at DATETIME)`);
     db.run(`CREATE TABLE IF NOT EXISTS small_group_chats (id INTEGER PRIMARY KEY AUTOINCREMENT, group_id INTEGER, youth_id INTEGER, message TEXT, created_at DATETIME)`);
     db.run(`CREATE TABLE IF NOT EXISTS small_group_members (id INTEGER PRIMARY KEY AUTOINCREMENT, group_id INTEGER, youth_id INTEGER, joined_at DATETIME, UNIQUE(group_id, youth_id))`);
@@ -3295,6 +3313,16 @@ const REQUIRED_RUNTIME_SCHEMA = Object.freeze({
     ministry_members: Object.freeze(['id', 'ministry_id', 'youth_id', 'role', 'sub_role', 'is_priority', 'intent_message']),
     event_roles: Object.freeze(['id', 'event_id', 'youth_id', 'role_name', 'sub_role', 'status']),
     activity_logs: Object.freeze(['id', 'username', 'action', 'details', 'created_at']),
+    small_groups: Object.freeze([
+        'id', 'name', 'leader_id', 'group_type', 'games_enabled', 'created_at'
+    ]),
+    campfire_challenges: Object.freeze([
+        'id', 'title', 'status', 'created_by_user_id', 'created_by_youth_id',
+        'host_user_id', 'host_youth_id', 'created_at', 'updated_at'
+    ]),
+    campfire_challenge_teams: Object.freeze([
+        'id', 'challenge_id', 'campfire_id', 'created_at'
+    ]),
     app_settings: Object.freeze(['key', 'value']),
     personal_inbox: Object.freeze(['id', 'sender_id', 'receiver_id', 'status']),
     ministry_role_history: Object.freeze(['id', 'ministry_id', 'youth_id', 'role', 'actor', 'timestamp', 'intent_message']),
@@ -3619,6 +3647,7 @@ async function applyDeterministicRuntimeMigration() {
     await initializeAccountRecoverySchema(db);
     await initializeLegalAcceptanceSchema(db, { currentPolicies: currentLegalPolicies });
     await ensureGameEconomySchema(db);
+    await ensureCampfireChallengeSchema(db);
 
     /*
      * Covenant-only DAILY Prayer Pals are intentionally isolated from
@@ -12617,6 +12646,22 @@ function normalizeSmallGroupType(value) {
         : null;
 }
 
+function sendCampfireChallengeError(res, error) {
+    if (error instanceof CampfireChallengeError) {
+        return res.status(error.statusCode).json({
+            success: false,
+            error: error.message,
+            code: error.code
+        });
+    }
+    console.error('[CAMPFIRE CHALLENGE] Operation failed');
+    return res.status(500).json({
+        success: false,
+        error: 'Unable to complete the Campfire Challenge operation.',
+        code: 'CAMPFIRE_CHALLENGE_UNAVAILABLE'
+    });
+}
+
 app.get('/api/small-groups', async (req, res) => {
     const auth = await loadOptionalAuthorizationContext(req);
     const youthId = normalizeCanonicalId(auth && auth.youthId);
@@ -12634,6 +12679,32 @@ app.get('/api/small-groups', async (req, res) => {
         res.json(rows || []);
     });
 });
+
+app.patch(
+    '/api/small-groups/:id/games-enabled',
+    requireGroupManager(
+        req => req.params.id,
+        ['access_discipleship', 'edit_entries']
+    ),
+    async (req, res) => {
+        try {
+            const result = await campfireChallenge.setCampfireGamesEnabled(
+                req.params.id,
+                req.body && req.body.games_enabled
+            );
+            logActivity(
+                getCanonicalAuditActor(req),
+                result.games_enabled === 1
+                    ? 'ENABLE_CAMPFIRE_GAMES'
+                    : 'DISABLE_CAMPFIRE_GAMES',
+                `${result.games_enabled === 1 ? 'Enabled' : 'Disabled'} Games for Campfire ID ${result.id}`
+            );
+            return res.json({ success: true, group: result });
+        } catch (error) {
+            return sendCampfireChallengeError(res, error);
+        }
+    }
+);
 // Keep the canonical Owner separate from the four optional
 // Admin membership slots while still ensuring the Owner has
 // an approved small_group_members row.
@@ -19106,6 +19177,87 @@ app.get('/api/gamification/game-top/:game_name', async (req, res) => {
         return sendGameEconomyError(res, error);
     }
 });
+
+app.get(
+    '/api/admin/campfire-challenges/eligible-campfires',
+    requireAllPermissions(['access_discipleship']),
+    async (req, res) => {
+        try {
+            const campfires = await campfireChallenge.listEligibleCampfires();
+            return res.json({ success: true, campfires });
+        } catch (error) {
+            return sendCampfireChallengeError(res, error);
+        }
+    }
+);
+
+app.get(
+    '/api/admin/campfire-challenges',
+    requireAllPermissions(['access_discipleship']),
+    async (req, res) => {
+        try {
+            const challenges = await campfireChallenge.listChallenges();
+            return res.json({ success: true, challenges });
+        } catch (error) {
+            return sendCampfireChallengeError(res, error);
+        }
+    }
+);
+
+app.get(
+    '/api/admin/campfire-challenges/:id',
+    requireAllPermissions(['access_discipleship']),
+    async (req, res) => {
+        try {
+            const challenge = await campfireChallenge.getChallenge(req.params.id);
+            return res.json({ success: true, challenge });
+        } catch (error) {
+            return sendCampfireChallengeError(res, error);
+        }
+    }
+);
+
+app.post(
+    '/api/admin/campfire-challenges',
+    requireAllPermissions(['access_discipleship', 'add_entries']),
+    async (req, res) => {
+        try {
+            const challenge = await campfireChallenge.createChallenge(
+                req.body || {},
+                req.auth
+            );
+            logActivity(
+                getCanonicalAuditActor(req),
+                'CREATE_CAMPFIRE_CHALLENGE',
+                `Created Campfire Challenge ID ${challenge.id} with ${challenge.teams.length} Campfires`
+            );
+            return res.status(201).json({ success: true, challenge });
+        } catch (error) {
+            return sendCampfireChallengeError(res, error);
+        }
+    }
+);
+
+app.put(
+    '/api/admin/campfire-challenges/:id',
+    requireAllPermissions(['access_discipleship', 'edit_entries']),
+    async (req, res) => {
+        try {
+            const challenge = await campfireChallenge.updateChallenge(
+                req.params.id,
+                req.body || {}
+            );
+            logActivity(
+                getCanonicalAuditActor(req),
+                'UPDATE_CAMPFIRE_CHALLENGE',
+                `Updated Campfire Challenge ID ${challenge.id} with ${challenge.teams.length} Campfires`
+            );
+            return res.json({ success: true, challenge });
+        } catch (error) {
+            return sendCampfireChallengeError(res, error);
+        }
+    }
+);
 
 app.get('/api/games/economy-status', requireAuth, async (req, res) => {
     const youthId = normalizeCanonicalId(req.auth && req.auth.youthId);

@@ -104,22 +104,34 @@ window.V10Expansion = {
     },
 
     switchGamesSegment: function(segment) {
-        const faith = segment !== 'arcade';
+        const challenge = segment === 'challenge';
+        const arcade = segment === 'arcade';
+        const faith = !challenge && !arcade;
+        const challengePanel = document.getElementById('gamesChallengePanel');
         const faithPanel = document.getElementById('gamesFaithQuestPanel');
         const arcadePanel = document.getElementById('gamesArcadePanel');
+        const challengeBtn = document.getElementById('gamesSegmentChallenges');
         const faithBtn = document.getElementById('gamesSegmentFaith');
         const arcadeBtn = document.getElementById('gamesSegmentArcade');
+        if (challengePanel) challengePanel.hidden = !challenge;
         if (faithPanel) faithPanel.hidden = !faith;
-        if (arcadePanel) arcadePanel.hidden = faith;
+        if (arcadePanel) arcadePanel.hidden = !arcade;
+        if (challengeBtn) {
+            challengeBtn.classList.toggle('active', challenge);
+            challengeBtn.setAttribute('aria-selected', String(challenge));
+        }
         if (faithBtn) {
             faithBtn.classList.toggle('active', faith);
             faithBtn.setAttribute('aria-selected', String(faith));
         }
         if (arcadeBtn) {
-            arcadeBtn.classList.toggle('active', !faith);
-            arcadeBtn.setAttribute('aria-selected', String(!faith));
+            arcadeBtn.classList.toggle('active', arcade);
+            arcadeBtn.setAttribute('aria-selected', String(arcade));
         }
         if (faith) this.filterGrowthGames('indiv');
+        if (challenge && window.CampfireChallengeUI) {
+            window.CampfireChallengeUI.load();
+        }
         this.loadEconomyStatus();
     },
 
