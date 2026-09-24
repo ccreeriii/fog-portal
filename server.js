@@ -1458,6 +1458,86 @@ function requireGroupAccess(getGroupId = req => req.params.id, managementPermiss
     });
 }
 
+
+function requireGroupManager(
+    getGroupId = req => req.params.id,
+    platformPermissions = []
+) {
+    const requiredPermissions =
+        normalizeRequiredPermissions(platformPermissions);
+
+    return (req, res, next) =>
+        authorizeRequest(req, res, next, async auth => {
+            const groupId = normalizeCanonicalId(
+                await getGroupId(req)
+            );
+
+            const youthId = normalizeCanonicalId(
+                auth && auth.youthId
+            );
+
+            const userId = normalizeCanonicalId(
+                auth && auth.userId
+            );
+
+            if (!groupId || (!userId && !youthId)) {
+                return false;
+            }
+
+            if (
+                await isCanonicalResourceOwner(
+                    auth,
+                    'smallGroup',
+                    groupId
+                )
+            ) {
+                return true;
+            }
+
+            if (
+                requiredPermissions.length > 0 &&
+                requiredPermissions.every(permission =>
+                    authorizationHasPermission(
+                        auth,
+                        permission
+                    )
+                )
+            ) {
+                return true;
+            }
+
+            if (!youthId) {
+                return false;
+            }
+
+            const membership =
+                await new Promise((resolve, reject) => {
+                    db.get(
+                        `SELECT status,
+                                COALESCE(role, 'Member') AS role
+                           FROM small_group_members
+                          WHERE group_id = ?
+                            AND youth_id = ?`,
+                        [groupId, youthId],
+                        (err, row) => {
+                            if (err) {
+                                reject(err);
+                                return;
+                            }
+
+                            resolve(row || null);
+                        }
+                    );
+                });
+
+            return Boolean(
+                membership &&
+                membership.status === 'Approved' &&
+                membership.role === 'Admin'
+            );
+        });
+}
+
 function requireMinistryMemberDeleteAccess(req, res, next) {
     return authorizeRequest(req, res, next, async auth => {
         const mappingId = normalizeCanonicalId(req.params.mapping_id);
@@ -2286,11 +2366,44 @@ app.post('/api/admin/trigger-prayer-pals', requirePermission('edit_entries'), as
 
 // [KOINONIA PATCH V107] PENDING MEMBER REQUESTS FIX ONLY
 app.get('/api/small-groups/:id/roster-status', requireGroupAccess(), (req, res) => {
-    if(typeof db !== 'undefined') {
-        db.all("SELECT y.id, y.name, y.profile_picture, sgm.status, (SELECT MAX(created_at) FROM activity_logs WHERE username = y.qr_code) as last_active FROM small_group_members sgm JOIN youth y ON sgm.youth_id = y.id WHERE sgm.group_id = ? ORDER BY sgm.status DESC, y.name ASC", [req.params.id], (err, rows) => {
-            res.json(rows || []);
-        });
-    }
+    db.all(
+        `SELECT y.id,
+                y.name,
+                y.profile_picture,
+                sgm.status,
+                CASE
+                    WHEN y.id = g.leader_id THEN 'Owner'
+                    ELSE COALESCE(sgm.role, 'Member')
+                END AS group_role,
+                g.leader_id,
+                (SELECT MAX(created_at)
+                   FROM activity_logs
+                  WHERE username = y.qr_code) AS last_active
+           FROM small_group_members sgm
+           JOIN youth y
+             ON y.id = sgm.youth_id
+           JOIN small_groups g
+             ON g.id = sgm.group_id
+          WHERE sgm.group_id = ?
+          ORDER BY
+                CASE
+                    WHEN y.id = g.leader_id THEN 0
+                    WHEN COALESCE(sgm.role, 'Member') = 'Admin' THEN 1
+                    WHEN sgm.status = 'Approved' THEN 2
+                    ELSE 3
+                END,
+                y.name ASC`,
+        [req.params.id],
+        (err, rows) => {
+            if (err) {
+                return res.status(500).json({
+                    error: 'Unable to load group roster.'
+                });
+            }
+
+            return res.json(rows || []);
+        }
+    );
 });
 
 
@@ -2330,54 +2443,241 @@ app.use((req, res, next) => {
 
 app.post('/api/small-groups/react-v2', requireGroupAccess(req => {
     const type = req.body && req.body.type;
-    return loadGroupIdForResource(type === 'chat' ? 'chat' : type === 'prayer' ? 'prayer' :
-        type === 'memory' ? 'memory' : '', req.body && req.body.id);
+
+    return loadGroupIdForResource(
+        type === 'chat'
+            ? 'chat'
+            : type === 'prayer'
+                ? 'prayer'
+                : type === 'memory'
+                    ? 'memory'
+                    : '',
+        req.body && req.body.id
+    );
 }), (req, res) => {
     try {
-        const { type, id, emoji } = req.body;
-        const user_name = req.auth.member && req.auth.member.name;
-        if (!type || !id || !emoji || !user_name) return res.status(400).json({success: false, error: 'Missing body parameters'});
-        
-        let table = type === 'chat' ? 'small_group_chats' : (type === 'prayer' ? 'prayer_requests' : (type === 'memory' ? 'group_memories' : ''));
-        if (!table) return res.status(400).json({success: false, error: 'Invalid type'});
+        const body = req.body || {};
+        const { type, id, emoji } = body;
 
-        db.get(`SELECT reactions FROM ${table} WHERE id = ?`, [id], (err, row) => {
-            if(err) return res.status(500).json({success: false, error: err.message});
-            if(!row) return res.status(404).json({success: false, error: 'Post not found'});
-            
-            let reactions = {};
-            try { reactions = JSON.parse(row.reactions || '{}'); } catch(e) {}
+        const userName =
+            req.auth &&
+            req.auth.member &&
+            req.auth.member.name;
 
-            let removed = false;
-            for (let key in reactions) {
-                if (!Array.isArray(reactions[key])) reactions[key] = [];
-                const idx = reactions[key].indexOf(user_name);
-                if (idx > -1) {
-                    reactions[key].splice(idx, 1);
-                    if (key === emoji) removed = true;
-                }
-            }
-
-            if(!removed) {
-                if(!reactions[emoji]) reactions[emoji] = [];
-                reactions[emoji].push(user_name);
-            }
-
-            for (let key in reactions) {
-                if (reactions[key].length === 0) delete reactions[key];
-            }
-
-            db.run(`UPDATE ${table} SET reactions = ? WHERE id = ?`, [JSON.stringify(reactions), id], (err2) => {
-                if (err2) return res.status(500).json({success:false, error: err2.message});
-                res.json({success: true, reactions});
+        if (
+            !type ||
+            !id ||
+            !emoji ||
+            !userName
+        ) {
+            return res.status(400).json({
+                success: false,
+                error: 'Missing body parameters'
             });
+        }
+
+        let table = '';
+
+        if (type === 'chat') {
+            table = 'small_group_chats';
+        } else if (type === 'prayer') {
+            table = 'prayer_requests';
+        } else if (type === 'memory') {
+            table = 'group_memories';
+        } else {
+            return res.status(400).json({
+                success: false,
+                error: 'Invalid type'
+            });
+        }
+
+        db.get(
+            `SELECT reactions${type === 'chat' ? ', deleted_at' : ''}
+               FROM ${table}
+              WHERE id = ?`,
+            [id],
+            (err, row) => {
+                if (err) {
+                    return res.status(500).json({
+                        success: false,
+                        error: err.message
+                    });
+                }
+
+                if (!row) {
+                    return res.status(404).json({
+                        success: false,
+                        error: 'Post not found'
+                    });
+                }
+
+                if (
+                    type === 'chat' &&
+                    row.deleted_at
+                ) {
+                    return res.status(409).json({
+                        success: false,
+                        error: 'Deleted messages cannot receive new reactions.'
+                    });
+                }
+
+                let reactions = {};
+
+                try {
+                    reactions =
+                        JSON.parse(
+                            row.reactions || '{}'
+                        );
+                } catch (e) {}
+
+                let removedFromSameEmoji = false;
+
+                Object.keys(reactions).forEach(key => {
+                    if (
+                        typeof reactions[key] ===
+                        'number'
+                    ) {
+                        const legacyCount =
+                            Math.max(
+                                0,
+                                reactions[key]
+                            );
+
+                        reactions[key] =
+                            Array(
+                                legacyCount
+                            ).fill(
+                                'Anonymous'
+                            );
+                    }
+
+                    if (
+                        !Array.isArray(
+                            reactions[key]
+                        )
+                    ) {
+                        reactions[key] = [];
+                    }
+
+                    const index =
+                        reactions[key].indexOf(
+                            userName
+                        );
+
+                    if (index > -1) {
+                        reactions[key].splice(
+                            index,
+                            1
+                        );
+
+                        if (key === emoji) {
+                            removedFromSameEmoji =
+                                true;
+                        }
+                    }
+                });
+
+                if (!removedFromSameEmoji) {
+                    if (
+                        !Array.isArray(
+                            reactions[emoji]
+                        )
+                    ) {
+                        reactions[emoji] = [];
+                    }
+
+                    reactions[emoji].push(
+                        userName
+                    );
+                }
+
+                Object.keys(reactions).forEach(
+                    key => {
+                        if (
+                            Array.isArray(
+                                reactions[key]
+                            ) &&
+                            reactions[key].length ===
+                                0
+                        ) {
+                            delete reactions[key];
+                        }
+                    }
+                );
+
+                const updateSql =
+                    `UPDATE ${table}
+                        SET reactions = ?
+                      WHERE id = ?${
+                          type === 'chat'
+                              ? ' AND deleted_at IS NULL'
+                              : ''
+                      }`;
+
+                db.run(
+                    updateSql,
+                    [
+                        JSON.stringify(
+                            reactions
+                        ),
+                        id
+                    ],
+                    function(updateErr) {
+                        if (updateErr) {
+                            return res.status(500).json({
+                                success: false,
+                                error: updateErr.message
+                            });
+                        }
+
+                        if (
+                            type === 'chat' &&
+                            !this.changes
+                        ) {
+                            return res.status(409).json({
+                                success: false,
+                                error: 'Deleted messages cannot receive new reactions.'
+                            });
+                        }
+
+                        return res.json({
+                            success: true,
+                            reactions
+                        });
+                    }
+                );
+            }
+        );
+    } catch (err) {
+        return res.status(500).json({
+            success: false,
+            error: err.message
         });
-    } catch (err) { res.status(500).json({success: false, error: err.message}); }
+    }
 });
 
 app.get('/api/small-groups/:id/chat', requireGroupAccess(), (req, res) => {
     const lastId = parseInt(req.query.last_id) || 0;
-    db.all(`SELECT c.id, c.message, c.reactions, c.created_at, y.name, y.profile_picture FROM small_group_chats c JOIN youth y ON c.youth_id = y.id WHERE c.group_id = ? AND c.id > ? ORDER BY c.id ASC`, [req.params.id, lastId], (err, rows) => {
+    db.all(`SELECT c.id,
+                   c.group_id,
+                   c.youth_id,
+                   c.message,
+                   c.reactions,
+                   c.created_at,
+                   c.updated_at,
+                   c.deleted_at,
+                   CASE
+                       WHEN c.deleted_at IS NOT NULL THEN 1
+                       ELSE 0
+                   END AS is_deleted,
+                   COALESCE(NULLIF(TRIM(y.name), ''), 'Member') AS name,
+                   y.profile_picture
+              FROM small_group_chats c
+              LEFT JOIN youth y
+                ON y.id = c.youth_id
+             WHERE c.group_id = ?
+               AND c.id > ?
+             ORDER BY c.id ASC`, [req.params.id, lastId], (err, rows) => {
         if (err) return res.status(500).json({error: err.message});
         res.json(rows || []);
     });
@@ -2670,6 +2970,132 @@ db.serialize(() => {
         () => {}
     );
     db.run("ALTER TABLE small_group_members ADD COLUMN status TEXT DEFAULT 'Approved'", (err)=>{});
+
+    // FOG Groups refinement:
+    // One Owner remains small_groups.leader_id.
+    // Up to four additional approved Admin memberships are allowed.
+    db.run(
+        "ALTER TABLE small_group_members ADD COLUMN role TEXT DEFAULT 'Member'",
+        () => {}
+    );
+
+    // Group-chat author edit/delete lifecycle.
+    db.run(
+        "ALTER TABLE small_group_chats ADD COLUMN updated_at DATETIME",
+        () => {}
+    );
+
+    db.run(
+        "ALTER TABLE small_group_chats ADD COLUMN deleted_at DATETIME",
+        () => {}
+    );
+
+    // Normalize legacy / malformed membership roles.
+    db.run(
+        `UPDATE small_group_members
+            SET role = 'Member'
+          WHERE role IS NULL
+             OR role NOT IN ('Member', 'Admin')`,
+        () => {}
+    );
+
+    db.run(
+        `CREATE INDEX IF NOT EXISTS
+            idx_small_group_members_group_status_role
+           ON small_group_members(group_id, status, role)`,
+        () => {}
+    );
+
+    db.run(
+        `CREATE INDEX IF NOT EXISTS
+            idx_small_group_chats_group_id_id
+           ON small_group_chats(group_id, id)`,
+        () => {}
+    );
+
+    // Only the two supported membership roles may be stored.
+    db.run(
+        `CREATE TRIGGER IF NOT EXISTS
+            trg_small_group_member_role_insert
+         BEFORE INSERT ON small_group_members
+         WHEN COALESCE(NEW.role, 'Member')
+              NOT IN ('Member', 'Admin')
+         BEGIN
+             SELECT RAISE(
+                 ABORT,
+                 'Invalid small-group role'
+             );
+         END`,
+        () => {}
+    );
+
+    db.run(
+        `CREATE TRIGGER IF NOT EXISTS
+            trg_small_group_member_role_update
+         BEFORE UPDATE OF role
+         ON small_group_members
+         WHEN COALESCE(NEW.role, 'Member')
+              NOT IN ('Member', 'Admin')
+         BEGIN
+             SELECT RAISE(
+                 ABORT,
+                 'Invalid small-group role'
+             );
+         END`,
+        () => {}
+    );
+
+    // Maximum leadership:
+    // 1 Owner in small_groups.leader_id
+    // + at most 4 approved Admin memberships.
+    db.run(
+        `CREATE TRIGGER IF NOT EXISTS
+            trg_small_group_admin_cap_insert
+         BEFORE INSERT ON small_group_members
+         WHEN COALESCE(NEW.role, 'Member') = 'Admin'
+          AND COALESCE(NEW.status, 'Approved') = 'Approved'
+          AND (
+                SELECT COUNT(*)
+                  FROM small_group_members
+                 WHERE group_id = NEW.group_id
+                   AND status = 'Approved'
+                   AND role = 'Admin'
+              ) >= 4
+         BEGIN
+             SELECT RAISE(
+                 ABORT,
+                 'Maximum of four additional group admins'
+             );
+         END`,
+        () => {}
+    );
+
+    db.run(
+        `CREATE TRIGGER IF NOT EXISTS
+            trg_small_group_admin_cap_update
+         BEFORE UPDATE OF role, status
+         ON small_group_members
+         WHEN COALESCE(NEW.role, 'Member') = 'Admin'
+          AND COALESCE(NEW.status, 'Approved') = 'Approved'
+          AND NOT (
+                COALESCE(OLD.role, 'Member') = 'Admin'
+                AND COALESCE(OLD.status, 'Approved') = 'Approved'
+          )
+          AND (
+                SELECT COUNT(*)
+                  FROM small_group_members
+                 WHERE group_id = NEW.group_id
+                   AND status = 'Approved'
+                   AND role = 'Admin'
+              ) >= 4
+         BEGIN
+             SELECT RAISE(
+                 ABORT,
+                 'Maximum of four additional group admins'
+             );
+         END`,
+        () => {}
+    );
     db.run("ALTER TABLE prayer_requests ADD COLUMN group_id INTEGER", (err)=>{});
     db.run("ALTER TABLE prayer_requests ADD COLUMN is_answered INTEGER DEFAULT 0", (err)=>{});
     
@@ -12125,18 +12551,56 @@ app.put('/api/small-groups/prayers/:prayer_id/answered', requireGroupAccess(req 
 });
 
 app.get('/api/small-groups/:id/roster-status', requireGroupAccess(), (req, res) => {
-    // Fetches group members and calculates their 'last active' status using activity_logs
-    db.all(`SELECT y.id, y.name, y.profile_picture, 
-            (SELECT MAX(created_at) FROM activity_logs WHERE username = y.qr_code) as last_active 
-            FROM small_group_members sgm 
-            JOIN youth y ON sgm.youth_id = y.id 
-            WHERE sgm.group_id = ?`, [req.params.id], (err, rows) => {
-        res.json(rows || []);
-    });
+    db.all(
+        `SELECT y.id,
+                y.name,
+                y.profile_picture,
+                sgm.status,
+                CASE
+                    WHEN y.id = g.leader_id THEN 'Owner'
+                    ELSE COALESCE(sgm.role, 'Member')
+                END AS group_role,
+                g.leader_id,
+                (SELECT MAX(created_at)
+                   FROM activity_logs
+                  WHERE username = y.qr_code) AS last_active
+           FROM small_group_members sgm
+           JOIN youth y
+             ON y.id = sgm.youth_id
+           JOIN small_groups g
+             ON g.id = sgm.group_id
+          WHERE sgm.group_id = ?
+          ORDER BY
+                CASE
+                    WHEN y.id = g.leader_id THEN 0
+                    WHEN COALESCE(sgm.role, 'Member') = 'Admin' THEN 1
+                    WHEN sgm.status = 'Approved' THEN 2
+                    ELSE 3
+                END,
+                y.name ASC`,
+        [req.params.id],
+        (err, rows) => {
+            if (err) {
+                return res.status(500).json({
+                    error: 'Unable to load group roster.'
+                });
+            }
+
+            return res.json(rows || []);
+        }
+    );
 });
 
 app.get('/api/small-groups/:id/recent-chat', requireGroupAccess(), (req, res) => {
-    db.get(`SELECT c.message, y.name FROM small_group_chats c JOIN youth y ON c.youth_id = y.id WHERE c.group_id = ? ORDER BY c.id DESC LIMIT 1`, [req.params.id], (err, row) => {
+    db.get(`SELECT c.message,
+                   COALESCE(NULLIF(TRIM(y.name), ''), 'Member') AS name
+              FROM small_group_chats c
+              LEFT JOIN youth y
+                ON y.id = c.youth_id
+             WHERE c.group_id = ?
+               AND c.deleted_at IS NULL
+             ORDER BY c.id DESC
+             LIMIT 1`, [req.params.id], (err, row) => {
         res.json(row || null);
     });
 });
@@ -12170,50 +12634,309 @@ app.get('/api/small-groups', async (req, res) => {
         res.json(rows || []);
     });
 });
-app.post('/api/small-groups', requireAllPermissions(['access_discipleship', 'add_entries']), (req, res) => {
-    const body = req.body || {};
-    const requestedType = Object.prototype.hasOwnProperty.call(body, 'group_type')
-        ? body.group_type
-        : 'campfire';
-    const groupType = normalizeSmallGroupType(requestedType);
+// Keep the canonical Owner separate from the four optional
+// Admin membership slots while still ensuring the Owner has
+// an approved small_group_members row.
+function ensureApprovedGroupOwnerMembership(
+    groupId,
+    youthId,
+    callback
+) {
+    db.run(
+        `INSERT OR IGNORE INTO small_group_members
+            (
+                group_id,
+                youth_id,
+                joined_at,
+                status,
+                role
+            )
+         SELECT ?,
+                y.id,
+                ?,
+                'Approved',
+                'Member'
+           FROM youth y
+          WHERE y.id = ?`,
+        [
+            groupId,
+            getManilaTime(),
+            youthId
+        ],
+        function(insertErr) {
+            if (insertErr) {
+                return callback(insertErr);
+            }
 
-    if (!groupType) {
-        return res.status(400).json({
-            error: 'Group type must be campfire or fire_circle.'
-        });
+            db.run(
+                `UPDATE small_group_members
+                    SET status = 'Approved',
+                        role = 'Member'
+                  WHERE group_id = ?
+                    AND youth_id = ?`,
+                [
+                    groupId,
+                    youthId
+                ],
+                function(updateErr) {
+                    if (updateErr) {
+                        return callback(updateErr);
+                    }
+
+                    db.get(
+                        `SELECT m.id
+                           FROM small_group_members m
+                           JOIN youth y
+                             ON y.id = m.youth_id
+                          WHERE m.group_id = ?
+                            AND m.youth_id = ?
+                            AND m.status = 'Approved'
+                            AND m.role = 'Member'`,
+                        [
+                            groupId,
+                            youthId
+                        ],
+                        (verifyErr, row) => {
+                            if (verifyErr) {
+                                return callback(
+                                    verifyErr
+                                );
+                            }
+
+                            if (!row) {
+                                const ownerErr =
+                                    new Error(
+                                        'Valid group Owner membership could not be established.'
+                                    );
+
+                                ownerErr.code =
+                                    'GROUP_OWNER_MEMBERSHIP_REQUIRED';
+
+                                return callback(
+                                    ownerErr
+                                );
+                            }
+
+                            return callback(null);
+                        }
+                    );
+                }
+            );
+        }
+    );
+}
+
+
+// When ownership transfers, keep the previous Owner as an
+// ordinary approved member if that youth record still exists.
+// This does not create phantom membership rows for missing
+// historical youth records.
+function preservePreviousGroupOwnerMembership(
+    groupId,
+    youthId,
+    callback
+) {
+    if (!youthId) {
+        return callback(null);
     }
 
     db.run(
-        `INSERT INTO small_groups
-         (name, leader_id, meeting_schedule, venue, points, logo,
-          privacy_level, group_type, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT OR IGNORE INTO small_group_members
+            (
+                group_id,
+                youth_id,
+                joined_at,
+                status,
+                role
+            )
+         SELECT ?,
+                y.id,
+                ?,
+                'Approved',
+                'Member'
+           FROM youth y
+          WHERE y.id = ?`,
         [
-            body.name,
-            body.leader_id || null,
-            body.meeting_schedule,
-            body.venue,
-            body.points || 20,
-            body.logo || null,
-            body.privacy_level || 'Open',
-            groupType,
-            getManilaTime()
+            groupId,
+            getManilaTime(),
+            youthId
         ],
-        function(err) {
-            if (err) {
-                return res.status(500).json({
-                    error: 'Unable to create group.'
-                });
+        function(insertErr) {
+            if (insertErr) {
+                return callback(insertErr);
             }
 
-            return res.json({
-                success: true,
-                id: this.lastID,
-                group_type: groupType
-            });
+            db.run(
+                `UPDATE small_group_members
+                    SET status = 'Approved',
+                        role = 'Member'
+                  WHERE group_id = ?
+                    AND youth_id = ?
+                    AND EXISTS (
+                        SELECT 1
+                          FROM youth y
+                         WHERE y.id = ?
+                    )`,
+                [
+                    groupId,
+                    youthId,
+                    youthId
+                ],
+                function(updateErr) {
+                    return callback(
+                        updateErr || null
+                    );
+                }
+            );
         }
     );
-});
+}
+
+
+app.post(
+    '/api/small-groups',
+    requireAllPermissions([
+        'access_discipleship',
+        'add_entries'
+    ]),
+    (req, res) => {
+        const body = req.body || {};
+
+        const requestedType =
+            Object.prototype.hasOwnProperty.call(
+                body,
+                'group_type'
+            )
+                ? body.group_type
+                : 'campfire';
+
+        const groupType =
+            normalizeSmallGroupType(
+                requestedType
+            );
+
+        if (!groupType) {
+            return res.status(400).json({
+                error:
+                    'Group type must be campfire or fire_circle.'
+            });
+        }
+
+        const ownerId =
+            normalizeCanonicalId(
+                body.leader_id
+            );
+
+        if (!ownerId) {
+            return res.status(400).json({
+                error:
+                    'A valid group Owner is required.'
+            });
+        }
+
+        db.get(
+            `SELECT id
+               FROM youth
+              WHERE id = ?`,
+            [ownerId],
+            (ownerErr, owner) => {
+                if (ownerErr) {
+                    return res.status(500).json({
+                        error:
+                            'Unable to validate group Owner.'
+                    });
+                }
+
+                if (!owner) {
+                    return res.status(400).json({
+                        error:
+                            'Selected group Owner is not a valid member.'
+                    });
+                }
+
+                db.run(
+                    `INSERT INTO small_groups
+                        (
+                            name,
+                            leader_id,
+                            meeting_schedule,
+                            venue,
+                            points,
+                            logo,
+                            privacy_level,
+                            group_type,
+                            created_at
+                        )
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                    [
+                        body.name,
+                        ownerId,
+                        body.meeting_schedule,
+                        body.venue,
+                        body.points || 20,
+                        body.logo || null,
+                        body.privacy_level ||
+                            'Open',
+                        groupType,
+                        getManilaTime()
+                    ],
+                    function(createErr) {
+                        if (createErr) {
+                            return res.status(500).json({
+                                error:
+                                    'Unable to create group.'
+                            });
+                        }
+
+                        const groupId =
+                            normalizeCanonicalId(
+                                this.lastID
+                            );
+
+                        ensureApprovedGroupOwnerMembership(
+                            groupId,
+                            ownerId,
+                            membershipErr => {
+                                if (!membershipErr) {
+                                    return res.json({
+                                        success: true,
+                                        id: groupId,
+                                        group_type:
+                                            groupType
+                                    });
+                                }
+
+                                // Do not leave behind a newly
+                                // created Owner-inconsistent group.
+                                db.run(
+                                    `DELETE FROM small_group_members
+                                      WHERE group_id = ?`,
+                                    [groupId],
+                                    () => {
+                                        db.run(
+                                            `DELETE FROM small_groups
+                                              WHERE id = ?`,
+                                            [groupId],
+                                            () => {
+                                                return res
+                                                    .status(500)
+                                                    .json({
+                                                        error:
+                                                            'Unable to establish group Owner membership.'
+                                                    });
+                                            }
+                                        );
+                                    }
+                                );
+                            }
+                        );
+                    }
+                );
+            }
+        );
+    }
+);
+
 
 // [KOINONIA PATCH] UPDATE CAMPFIRE PRIVACY
 app.patch('/api/small-groups/:id/privacy', requireResourceOwnerOrAllPermissions('smallGroup', ['access_discipleship', 'edit_entries']), (req, res) => {
@@ -12225,77 +12948,265 @@ app.put(
     '/api/small-groups/:id',
     requireResourceOwnerOrAllPermissions(
         'smallGroup',
-        ['access_discipleship', 'edit_entries']
+        [
+            'access_discipleship',
+            'edit_entries'
+        ]
     ),
     (req, res) => {
         const body = req.body || {};
-        const hasLogoUpdate =
-            Object.prototype.hasOwnProperty.call(body, 'logo');
-        const hasGroupTypeUpdate =
-            Object.prototype.hasOwnProperty.call(body, 'group_type');
 
-        const groupType = hasGroupTypeUpdate
-            ? normalizeSmallGroupType(body.group_type)
-            : null;
+        const groupId =
+            normalizeCanonicalId(
+                req.params.id
+            );
 
-        if (hasGroupTypeUpdate && !groupType) {
+        if (!groupId) {
             return res.status(400).json({
-                error: 'Group type must be campfire or fire_circle.'
+                error: 'Invalid group.'
             });
         }
 
-        const sql = hasLogoUpdate
-            ? `UPDATE small_groups
-               SET name=?, leader_id=?, meeting_schedule=?, venue=?,
-                   points=?, logo=?, privacy_level=?,
-                   group_type=COALESCE(?, group_type, 'campfire')
-               WHERE id=?`
-            : `UPDATE small_groups
-               SET name=?, leader_id=?, meeting_schedule=?, venue=?,
-                   points=?, privacy_level=?,
-                   group_type=COALESCE(?, group_type, 'campfire')
-               WHERE id=?`;
+        const hasLogoUpdate =
+            Object.prototype.hasOwnProperty.call(
+                body,
+                'logo'
+            );
 
-        const params = hasLogoUpdate
-            ? [
-                body.name,
-                body.leader_id || null,
-                body.meeting_schedule,
-                body.venue,
-                body.points || 20,
-                body.logo || null,
-                body.privacy_level || 'Open',
-                groupType,
-                req.params.id
-            ]
-            : [
-                body.name,
-                body.leader_id || null,
-                body.meeting_schedule,
-                body.venue,
-                body.points || 20,
-                body.privacy_level || 'Open',
-                groupType,
-                req.params.id
-            ];
+        const hasGroupTypeUpdate =
+            Object.prototype.hasOwnProperty.call(
+                body,
+                'group_type'
+            );
 
-        db.run(sql, params, function(err) {
-            if (err) {
-                return res.status(500).json({
-                    error: 'Unable to update group.'
-                });
+        const hasOwnerUpdate =
+            Object.prototype.hasOwnProperty.call(
+                body,
+                'leader_id'
+            );
+
+        const groupType =
+            hasGroupTypeUpdate
+                ? normalizeSmallGroupType(
+                    body.group_type
+                )
+                : null;
+
+        if (
+            hasGroupTypeUpdate &&
+            !groupType
+        ) {
+            return res.status(400).json({
+                error:
+                    'Group type must be campfire or fire_circle.'
+            });
+        }
+
+        db.get(
+            `SELECT leader_id
+               FROM small_groups
+              WHERE id = ?`,
+            [groupId],
+            (lookupErr, currentGroup) => {
+                if (lookupErr) {
+                    return res.status(500).json({
+                        error:
+                            'Unable to inspect group.'
+                    });
+                }
+
+                if (!currentGroup) {
+                    return res.status(404).json({
+                        error:
+                            'Group not found.'
+                    });
+                }
+
+                const previousOwnerId =
+                    normalizeCanonicalId(
+                        currentGroup.leader_id
+                    );
+
+                const ownerId =
+                    hasOwnerUpdate
+                        ? normalizeCanonicalId(
+                            body.leader_id
+                        )
+                        : previousOwnerId;
+
+                // Ordinary edits preserve the current Owner.
+                // A legacy Owner-less group must explicitly
+                // receive a valid Owner before it can be saved.
+                if (!ownerId) {
+                    return res.status(400).json({
+                        error:
+                            'Group must have a valid Owner.'
+                    });
+                }
+
+                db.get(
+                    `SELECT id
+                       FROM youth
+                      WHERE id = ?`,
+                    [ownerId],
+                    (ownerErr, owner) => {
+                        if (ownerErr) {
+                            return res.status(500).json({
+                                error:
+                                    'Unable to validate group Owner.'
+                            });
+                        }
+
+                        if (!owner) {
+                            return res.status(400).json({
+                                error:
+                                    'Selected group Owner is not a valid member.'
+                            });
+                        }
+
+                        // Establish the new/current Owner's
+                        // approved Member row BEFORE changing
+                        // small_groups.leader_id.
+                        ensureApprovedGroupOwnerMembership(
+                            groupId,
+                            ownerId,
+                            membershipErr => {
+                                if (membershipErr) {
+                                    return res.status(500).json({
+                                        error:
+                                            'Unable to establish group Owner membership.'
+                                    });
+                                }
+
+                                const continueUpdate =
+                                    () => {
+                                        const sql =
+                                            hasLogoUpdate
+                                                ? `UPDATE small_groups
+                                                   SET name=?,
+                                                       leader_id=?,
+                                                       meeting_schedule=?,
+                                                       venue=?,
+                                                       points=?,
+                                                       logo=?,
+                                                       privacy_level=?,
+                                                       group_type=COALESCE(
+                                                           ?,
+                                                           group_type,
+                                                           'campfire'
+                                                       )
+                                                   WHERE id=?`
+                                                : `UPDATE small_groups
+                                                   SET name=?,
+                                                       leader_id=?,
+                                                       meeting_schedule=?,
+                                                       venue=?,
+                                                       points=?,
+                                                       privacy_level=?,
+                                                       group_type=COALESCE(
+                                                           ?,
+                                                           group_type,
+                                                           'campfire'
+                                                       )
+                                                   WHERE id=?`;
+
+                                        const params =
+                                            hasLogoUpdate
+                                                ? [
+                                                    body.name,
+                                                    ownerId,
+                                                    body.meeting_schedule,
+                                                    body.venue,
+                                                    body.points ||
+                                                        20,
+                                                    body.logo ||
+                                                        null,
+                                                    body.privacy_level ||
+                                                        'Open',
+                                                    groupType,
+                                                    groupId
+                                                ]
+                                                : [
+                                                    body.name,
+                                                    ownerId,
+                                                    body.meeting_schedule,
+                                                    body.venue,
+                                                    body.points ||
+                                                        20,
+                                                    body.privacy_level ||
+                                                        'Open',
+                                                    groupType,
+                                                    groupId
+                                                ];
+
+                                        db.run(
+                                            sql,
+                                            params,
+                                            function(updateErr) {
+                                                if (updateErr) {
+                                                    return res
+                                                        .status(500)
+                                                        .json({
+                                                            error:
+                                                                'Unable to update group.'
+                                                        });
+                                                }
+
+                                                if (!this.changes) {
+                                                    return res
+                                                        .status(404)
+                                                        .json({
+                                                            error:
+                                                                'Group not found.'
+                                                        });
+                                                }
+
+                                                return res.json({
+                                                    success: true
+                                                });
+                                            }
+                                        );
+                                    };
+
+                                if (
+                                    previousOwnerId &&
+                                    previousOwnerId !==
+                                        ownerId
+                                ) {
+                                    // Ownership transfer:
+                                    // old Owner stays as an
+                                    // ordinary approved Member.
+                                    return preservePreviousGroupOwnerMembership(
+                                        groupId,
+                                        previousOwnerId,
+                                        previousErr => {
+                                            if (
+                                                previousErr
+                                            ) {
+                                                return res
+                                                    .status(500)
+                                                    .json({
+                                                        error:
+                                                            'Unable to preserve previous Owner membership.'
+                                                    });
+                                            }
+
+                                            return continueUpdate();
+                                        }
+                                    );
+                                }
+
+                                return continueUpdate();
+                            }
+                        );
+                    }
+                );
             }
-
-            if (!this.changes) {
-                return res.status(404).json({
-                    error: 'Group not found.'
-                });
-            }
-
-            return res.json({ success: true });
-        });
+        );
     }
 );
+
+
 app.delete('/api/small-groups/:id', requireResourceOwnerOrAllPermissions('smallGroup', ['access_discipleship', 'delete_entries']), (req, res) => { db.run(`DELETE FROM small_groups WHERE id=?`, [req.params.id], function(err) { db.run(`DELETE FROM small_group_members WHERE group_id=?`, [req.params.id]); res.json({ success: true }); }); });
 
 
@@ -12330,19 +13241,343 @@ app.delete('/api/small-groups/sessions/:session_id', requireGroupAccess(req =>
 
 app.get('/api/small-groups/:id/chat', requireGroupAccess(), (req, res) => {
     const lastId = parseInt(req.query.last_id) || 0;
-    db.all(`SELECT c.id, c.message, c.reactions, c.created_at, y.name, y.profile_picture FROM small_group_chats c JOIN youth y ON c.youth_id = y.id WHERE c.group_id = ? AND c.id > ? ORDER BY c.id ASC`, [req.params.id, lastId], (err, rows) => {
+    db.all(`SELECT c.id,
+                   c.group_id,
+                   c.youth_id,
+                   c.message,
+                   c.reactions,
+                   c.created_at,
+                   c.updated_at,
+                   c.deleted_at,
+                   CASE
+                       WHEN c.deleted_at IS NOT NULL THEN 1
+                       ELSE 0
+                   END AS is_deleted,
+                   COALESCE(NULLIF(TRIM(y.name), ''), 'Member') AS name,
+                   y.profile_picture
+              FROM small_group_chats c
+              LEFT JOIN youth y
+                ON y.id = c.youth_id
+             WHERE c.group_id = ?
+               AND c.id > ?
+             ORDER BY c.id ASC`, [req.params.id, lastId], (err, rows) => {
         res.json(rows || []);
     });
 });
 
 app.post('/api/small-groups/:id/chat', requireGroupAccess(), (req, res) => {
-    const youth_id = normalizeCanonicalId(req.auth && req.auth.youthId);
-    const { message } = req.body;
-    db.run(`INSERT INTO small_group_chats (group_id, youth_id, message, created_at) VALUES (?, ?, ?, ?)`, [req.params.id, youth_id, message, getManilaTime()], function(err) {
-        if(err) return res.status(500).json({ error: err.message });
-        res.json({ success: true, id: this.lastID });
-    });
+    const groupId = normalizeCanonicalId(
+        req.params.id
+    );
+
+    const youthId = normalizeCanonicalId(
+        req.auth && req.auth.youthId
+    );
+
+    const rawMessage =
+        req.body && req.body.message;
+
+    const message =
+        typeof rawMessage === 'string'
+            ? rawMessage.trim()
+            : '';
+
+    if (!groupId || !youthId) {
+        return res.status(403).json({
+            success: false,
+            error: 'A linked member account is required to post group messages.'
+        });
+    }
+
+    if (!message) {
+        return res.status(400).json({
+            success: false,
+            error: 'Message cannot be empty.'
+        });
+    }
+
+    if (message.length > 4000) {
+        return res.status(400).json({
+            success: false,
+            error: 'Message must be 4000 characters or fewer.'
+        });
+    }
+
+    db.run(
+        `INSERT INTO small_group_chats
+            (
+                group_id,
+                youth_id,
+                message,
+                created_at
+            )
+         VALUES (?, ?, ?, ?)`,
+        [
+            groupId,
+            youthId,
+            message,
+            getManilaTime()
+        ],
+        function(err) {
+            if (err) {
+                return res.status(500).json({
+                    success: false,
+                    error: 'Unable to send group message.'
+                });
+            }
+
+            return res.json({
+                success: true,
+                id: this.lastID
+            });
+        }
+    );
 });
+
+
+// Edit only your own active group-chat message.
+app.patch(
+    '/api/small-groups/:id/chat/:chat_id',
+    requireGroupAccess(),
+    (req, res) => {
+        const groupId = normalizeCanonicalId(
+            req.params.id
+        );
+
+        const chatId = normalizeCanonicalId(
+            req.params.chat_id
+        );
+
+        const youthId = normalizeCanonicalId(
+            req.auth && req.auth.youthId
+        );
+
+        const rawMessage =
+            req.body && req.body.message;
+
+        const message =
+            typeof rawMessage === 'string'
+                ? rawMessage.trim()
+                : '';
+
+        if (!groupId || !chatId || !youthId) {
+            return res.status(400).json({
+                success: false,
+                error: 'Invalid group message request.'
+            });
+        }
+
+        if (!message) {
+            return res.status(400).json({
+                success: false,
+                error: 'Message cannot be empty.'
+            });
+        }
+
+        if (message.length > 4000) {
+            return res.status(400).json({
+                success: false,
+                error: 'Message must be 4000 characters or fewer.'
+            });
+        }
+
+        db.get(
+            `SELECT youth_id,
+                    deleted_at
+               FROM small_group_chats
+              WHERE id = ?
+                AND group_id = ?`,
+            [
+                chatId,
+                groupId
+            ],
+            (lookupErr, row) => {
+                if (lookupErr) {
+                    return res.status(500).json({
+                        success: false,
+                        error: 'Unable to inspect group message.'
+                    });
+                }
+
+                if (!row) {
+                    return res.status(404).json({
+                        success: false,
+                        error: 'Group message not found.'
+                    });
+                }
+
+                if (
+                    normalizeCanonicalId(
+                        row.youth_id
+                    ) !== youthId
+                ) {
+                    return res.status(403).json({
+                        success: false,
+                        error: 'You can edit only your own group messages.'
+                    });
+                }
+
+                if (row.deleted_at) {
+                    return res.status(409).json({
+                        success: false,
+                        error: 'Deleted messages cannot be edited.'
+                    });
+                }
+
+                const updatedAt =
+                    getManilaTime();
+
+                db.run(
+                    `UPDATE small_group_chats
+                        SET message = ?,
+                            updated_at = ?
+                      WHERE id = ?
+                        AND group_id = ?
+                        AND youth_id = ?
+                        AND deleted_at IS NULL`,
+                    [
+                        message,
+                        updatedAt,
+                        chatId,
+                        groupId,
+                        youthId
+                    ],
+                    function(updateErr) {
+                        if (updateErr) {
+                            return res.status(500).json({
+                                success: false,
+                                error: 'Unable to edit group message.'
+                            });
+                        }
+
+                        if (!this.changes) {
+                            return res.status(409).json({
+                                success: false,
+                                error: 'Group message could not be edited.'
+                            });
+                        }
+
+                        return res.json({
+                            success: true,
+                            updated_at: updatedAt
+                        });
+                    }
+                );
+            }
+        );
+    }
+);
+
+
+// Soft-delete only your own group-chat message.
+app.delete(
+    '/api/small-groups/:id/chat/:chat_id',
+    requireGroupAccess(),
+    (req, res) => {
+        const groupId = normalizeCanonicalId(
+            req.params.id
+        );
+
+        const chatId = normalizeCanonicalId(
+            req.params.chat_id
+        );
+
+        const youthId = normalizeCanonicalId(
+            req.auth && req.auth.youthId
+        );
+
+        if (!groupId || !chatId || !youthId) {
+            return res.status(400).json({
+                success: false,
+                error: 'Invalid group message request.'
+            });
+        }
+
+        db.get(
+            `SELECT youth_id,
+                    deleted_at
+               FROM small_group_chats
+              WHERE id = ?
+                AND group_id = ?`,
+            [
+                chatId,
+                groupId
+            ],
+            (lookupErr, row) => {
+                if (lookupErr) {
+                    return res.status(500).json({
+                        success: false,
+                        error: 'Unable to inspect group message.'
+                    });
+                }
+
+                if (!row) {
+                    return res.status(404).json({
+                        success: false,
+                        error: 'Group message not found.'
+                    });
+                }
+
+                if (
+                    normalizeCanonicalId(
+                        row.youth_id
+                    ) !== youthId
+                ) {
+                    return res.status(403).json({
+                        success: false,
+                        error: 'You can delete only your own group messages.'
+                    });
+                }
+
+                if (row.deleted_at) {
+                    return res.status(409).json({
+                        success: false,
+                        error: 'Group message is already deleted.'
+                    });
+                }
+
+                const deletedAt =
+                    getManilaTime();
+
+                db.run(
+                    `UPDATE small_group_chats
+                        SET message = '',
+                            deleted_at = ?
+                      WHERE id = ?
+                        AND group_id = ?
+                        AND youth_id = ?
+                        AND deleted_at IS NULL`,
+                    [
+                        deletedAt,
+                        chatId,
+                        groupId,
+                        youthId
+                    ],
+                    function(deleteErr) {
+                        if (deleteErr) {
+                            return res.status(500).json({
+                                success: false,
+                                error: 'Unable to delete group message.'
+                            });
+                        }
+
+                        if (!this.changes) {
+                            return res.status(409).json({
+                                success: false,
+                                error: 'Group message could not be deleted.'
+                            });
+                        }
+
+                        return res.json({
+                            success: true,
+                            deleted_at: deletedAt
+                        });
+                    }
+                );
+            }
+        );
+    }
+);
 
 
 app.post('/api/small-groups/:id/join', requireAuth, (req, res) => {
@@ -12351,9 +13586,9 @@ app.post('/api/small-groups/:id/join', requireAuth, (req, res) => {
     db.get(`SELECT privacy_level, points FROM small_groups WHERE id = ?`, [req.params.id], (err, grp) => {
         if(!grp) return res.status(404).json({error: "Group not found."});
         if(grp.privacy_level === 'Invite-Only') return res.status(403).json({error: "This group is invite-only."});
-        
+
         const status = grp.privacy_level === 'Approval' ? 'Pending' : 'Approved';
-        db.run(`INSERT INTO small_group_members (group_id, youth_id, joined_at, status) VALUES (?, ?, ?, ?)`, 
+        db.run(`INSERT INTO small_group_members (group_id, youth_id, joined_at, status) VALUES (?, ?, ?, ?)`,
         [req.params.id, youth_id, getManilaTime(), status], function(err) {
             if(err) return res.status(400).json({error: "Already applied or joined."});
             if(status === 'Approved' && grp.points > 0) awardPoints(youth_id, 'growth', grp.points, 'System', `Joined Group`);
@@ -12362,31 +13597,558 @@ app.post('/api/small-groups/:id/join', requireAuth, (req, res) => {
     });
 });
 
-app.post('/api/small-groups/:id/members/:youth_id/status', requireResourceOwnerOrAllPermissions('smallGroup', ['access_discipleship', 'delete_entries'], req => req.params.id), (req, res) => {
-    const { status } = req.body;
-    if (status === 'Denied') {
-        db.run(`DELETE FROM small_group_members WHERE group_id = ? AND youth_id = ?`, [req.params.id, req.params.youth_id], () => res.json({success:true}));
-    } else {
-        db.run(`UPDATE small_group_members SET status = 'Approved' WHERE group_id = ? AND youth_id = ?`, [req.params.id, req.params.youth_id], () => res.json({success:true}));
-    }
-});
+app.post(
+    '/api/small-groups/:id/members/:youth_id/status',
+    requireGroupManager(
+        req => req.params.id,
+        ['access_discipleship', 'delete_entries']
+    ),
+    (req, res) => {
+        const groupId = normalizeCanonicalId(
+            req.params.id
+        );
 
-app.post('/api/small-groups/:id/invite', requireResourceOwnerOrAllPermissions('smallGroup', ['access_discipleship', 'add_entries']), (req, res) => {
-    db.run(`INSERT INTO small_group_members (group_id, youth_id, joined_at, status) VALUES (?, ?, ?, 'Approved')`, 
-    [req.params.id, req.body.youth_id, getManilaTime()], function(err) {
-        if(err) return res.status(400).json({error: "User is already in group."});
-        res.json({success: true});
-    });
-});
+        const targetYouthId = normalizeCanonicalId(
+            req.params.youth_id
+        );
+
+        const decision =
+            req.body && req.body.status;
+
+        if (!groupId || !targetYouthId) {
+            return res.status(400).json({
+                success: false,
+                error: 'Invalid group or member.'
+            });
+        }
+
+        if (
+            decision !== 'Approved' &&
+            decision !== 'Denied'
+        ) {
+            return res.status(400).json({
+                success: false,
+                error: 'Invalid membership decision.'
+            });
+        }
+
+        if (decision === 'Denied') {
+            return db.run(
+                `DELETE FROM small_group_members
+                  WHERE group_id = ?
+                    AND youth_id = ?
+                    AND status = 'Pending'`,
+                [
+                    groupId,
+                    targetYouthId
+                ],
+                function(err) {
+                    if (err) {
+                        return res.status(500).json({
+                            success: false,
+                            error: 'Unable to deny membership request.'
+                        });
+                    }
+
+                    if (!this.changes) {
+                        return res.status(409).json({
+                            success: false,
+                            error: 'Only a pending membership request can be denied.'
+                        });
+                    }
+
+                    return res.json({
+                        success: true
+                    });
+                }
+            );
+        }
+
+        db.run(
+            `UPDATE small_group_members
+                SET status = 'Approved',
+                    role = 'Member'
+              WHERE group_id = ?
+                AND youth_id = ?
+                AND status = 'Pending'`,
+            [
+                groupId,
+                targetYouthId
+            ],
+            function(err) {
+                if (err) {
+                    return res.status(500).json({
+                        success: false,
+                        error: 'Unable to approve membership request.'
+                    });
+                }
+
+                if (!this.changes) {
+                    return res.status(409).json({
+                        success: false,
+                        error: 'Only a pending membership request can be approved.'
+                    });
+                }
+
+                return res.json({
+                    success: true
+                });
+            }
+        );
+    }
+);
+
+app.post(
+    '/api/small-groups/:id/invite',
+    requireGroupManager(
+        req => req.params.id,
+        ['access_discipleship', 'add_entries']
+    ),
+    (req, res) => {
+        const groupId = normalizeCanonicalId(
+            req.params.id
+        );
+
+        const targetYouthId = normalizeCanonicalId(
+            req.body && req.body.youth_id
+        );
+
+        if (!groupId || !targetYouthId) {
+            return res.status(400).json({
+                success: false,
+                error: 'Invalid group or member.'
+            });
+        }
+
+        db.run(
+            `INSERT INTO small_group_members
+                (
+                    group_id,
+                    youth_id,
+                    joined_at,
+                    status,
+                    role
+                )
+             VALUES (?, ?, ?, 'Approved', 'Member')`,
+            [
+                groupId,
+                targetYouthId,
+                getManilaTime()
+            ],
+            function(err) {
+                if (err) {
+                    return res.status(400).json({
+                        success: false,
+                        error: 'User is already in this group or could not be invited.'
+                    });
+                }
+
+                return res.json({
+                    success: true
+                });
+            }
+        );
+    }
+);
+
+
+// Dedicated active-member removal.
+// Group Owner and additional Admins may remove ordinary
+// approved members. Additional Admins cannot remove Owner
+// or another Admin.
+app.delete(
+    '/api/small-groups/:id/members/:youth_id',
+    requireGroupManager(
+        req => req.params.id,
+        ['access_discipleship', 'delete_entries']
+    ),
+    (req, res) => {
+        const groupId = normalizeCanonicalId(
+            req.params.id
+        );
+
+        const targetYouthId = normalizeCanonicalId(
+            req.params.youth_id
+        );
+
+        const actorYouthId = normalizeCanonicalId(
+            req.auth && req.auth.youthId
+        );
+
+        if (!groupId || !targetYouthId) {
+            return res.status(400).json({
+                success: false,
+                error: 'Invalid group or member.'
+            });
+        }
+
+        db.get(
+            `SELECT g.leader_id,
+                    target.status AS target_status,
+                    COALESCE(
+                        target.role,
+                        'Member'
+                    ) AS target_role
+               FROM small_groups g
+               LEFT JOIN small_group_members target
+                 ON target.group_id = g.id
+                AND target.youth_id = ?
+              WHERE g.id = ?`,
+            [
+                targetYouthId,
+                groupId
+            ],
+            (err, target) => {
+                if (err) {
+                    return res.status(500).json({
+                        success: false,
+                        error: 'Unable to inspect group membership.'
+                    });
+                }
+
+                if (!target) {
+                    return res.status(404).json({
+                        success: false,
+                        error: 'Group not found.'
+                    });
+                }
+
+                const ownerYouthId =
+                    normalizeCanonicalId(
+                        target.leader_id
+                    );
+
+                // Check Owner BEFORE checking membership row.
+                // This protects legacy groups whose Owner may
+                // not yet have a small_group_members record.
+                if (
+                    targetYouthId ===
+                    ownerYouthId
+                ) {
+                    return res.status(409).json({
+                        success: false,
+                        error: 'The group Owner cannot be removed.'
+                    });
+                }
+
+                if (!target.target_status) {
+                    return res.status(404).json({
+                        success: false,
+                        error: 'Group member not found.'
+                    });
+                }
+
+                if (
+                    target.target_status !==
+                    'Approved'
+                ) {
+                    return res.status(409).json({
+                        success: false,
+                        error: 'Use the pending-request controls for this member.'
+                    });
+                }
+
+                const actorIsOwner =
+                    actorYouthId !== null &&
+                    actorYouthId ===
+                        ownerYouthId;
+
+                const actorIsPlatformManager =
+                    authorizationHasPermission(
+                        req.auth,
+                        'access_discipleship'
+                    ) &&
+                    authorizationHasPermission(
+                        req.auth,
+                        'delete_entries'
+                    );
+
+                if (
+                    target.target_role ===
+                        'Admin' &&
+                    !actorIsOwner &&
+                    !actorIsPlatformManager
+                ) {
+                    return res.status(403).json({
+                        success: false,
+                        error: 'Only the group Owner can remove another group Admin.'
+                    });
+                }
+
+                db.run(
+                    `DELETE FROM small_group_members
+                      WHERE group_id = ?
+                        AND youth_id = ?
+                        AND status = 'Approved'`,
+                    [
+                        groupId,
+                        targetYouthId
+                    ],
+                    function(deleteErr) {
+                        if (deleteErr) {
+                            return res.status(500).json({
+                                success: false,
+                                error: 'Unable to remove group member.'
+                            });
+                        }
+
+                        if (!this.changes) {
+                            return res.status(404).json({
+                                success: false,
+                                error: 'Group member not found.'
+                            });
+                        }
+
+                        return res.json({
+                            success: true
+                        });
+                    }
+                );
+            }
+        );
+    }
+);
+
+
+// Additional group Admin management.
+// Only the group Owner or authorized platform staff may
+// promote/demote additional Admins.
+// Maximum leadership = 1 Owner + 4 additional Admins.
+app.patch(
+    '/api/small-groups/:id/members/:youth_id/role',
+    requireResourceOwnerOrAllPermissions(
+        'smallGroup',
+        [
+            'access_discipleship',
+            'edit_entries'
+        ],
+        req => req.params.id
+    ),
+    (req, res) => {
+        const groupId = normalizeCanonicalId(
+            req.params.id
+        );
+
+        const targetYouthId = normalizeCanonicalId(
+            req.params.youth_id
+        );
+
+        const requestedRole =
+            req.body && req.body.role;
+
+        if (!groupId || !targetYouthId) {
+            return res.status(400).json({
+                success: false,
+                error: 'Invalid group or member.'
+            });
+        }
+
+        if (
+            requestedRole !== 'Member' &&
+            requestedRole !== 'Admin'
+        ) {
+            return res.status(400).json({
+                success: false,
+                error: 'Role must be Member or Admin.'
+            });
+        }
+
+        db.get(
+            `SELECT g.leader_id,
+                    m.status,
+                    COALESCE(
+                        m.role,
+                        'Member'
+                    ) AS current_role
+               FROM small_groups g
+               LEFT JOIN small_group_members m
+                 ON m.group_id = g.id
+                AND m.youth_id = ?
+              WHERE g.id = ?`,
+            [
+                targetYouthId,
+                groupId
+            ],
+            (err, target) => {
+                if (err) {
+                    return res.status(500).json({
+                        success: false,
+                        error: 'Unable to inspect group role.'
+                    });
+                }
+
+                if (!target) {
+                    return res.status(404).json({
+                        success: false,
+                        error: 'Group not found.'
+                    });
+                }
+
+                const ownerYouthId =
+                    normalizeCanonicalId(
+                        target.leader_id
+                    );
+
+                // Owner remains separate from membership roles.
+                if (
+                    targetYouthId ===
+                    ownerYouthId
+                ) {
+                    return res.status(409).json({
+                        success: false,
+                        error: 'The Owner role cannot be changed through group membership roles.'
+                    });
+                }
+
+                if (
+                    target.status !==
+                    'Approved'
+                ) {
+                    return res.status(404).json({
+                        success: false,
+                        error: 'Approved group member not found.'
+                    });
+                }
+
+                const applyRole = () => {
+                    db.run(
+                        `UPDATE small_group_members
+                            SET role = ?
+                          WHERE group_id = ?
+                            AND youth_id = ?
+                            AND status = 'Approved'`,
+                        [
+                            requestedRole,
+                            groupId,
+                            targetYouthId
+                        ],
+                        function(updateErr) {
+                            if (updateErr) {
+                                const message =
+                                    String(
+                                        updateErr.message ||
+                                        ''
+                                    );
+
+                                const capHit =
+                                    message.includes(
+                                        'Maximum of four additional group admins'
+                                    );
+
+                                return res.status(
+                                    capHit
+                                        ? 409
+                                        : 500
+                                ).json({
+                                    success: false,
+                                    error:
+                                        capHit
+                                            ? 'Maximum reached: 1 Owner + 4 additional Admins.'
+                                            : 'Unable to update group role.'
+                                });
+                            }
+
+                            if (!this.changes) {
+                                return res.status(404).json({
+                                    success: false,
+                                    error: 'Approved group member not found.'
+                                });
+                            }
+
+                            return res.json({
+                                success: true,
+                                role: requestedRole
+                            });
+                        }
+                    );
+                };
+
+                // Demotion does not need a capacity check.
+                // Re-applying Admin to an existing Admin also
+                // does not increase the count.
+                if (
+                    requestedRole !== 'Admin' ||
+                    target.current_role === 'Admin'
+                ) {
+                    return applyRole();
+                }
+
+                db.get(
+                    `SELECT COUNT(*) AS admin_count
+                       FROM small_group_members
+                      WHERE group_id = ?
+                        AND status = 'Approved'
+                        AND role = 'Admin'`,
+                    [groupId],
+                    (countErr, countRow) => {
+                        if (countErr) {
+                            return res.status(500).json({
+                                success: false,
+                                error: 'Unable to verify group Admin limit.'
+                            });
+                        }
+
+                        const adminCount =
+                            Number(
+                                countRow &&
+                                countRow.admin_count ||
+                                0
+                            );
+
+                        if (adminCount >= 4) {
+                            return res.status(409).json({
+                                success: false,
+                                error: 'Maximum reached: 1 Owner + 4 additional Admins.'
+                            });
+                        }
+
+                        return applyRole();
+                    }
+                );
+            }
+        );
+    }
+);
 
 app.get('/api/small-groups/:id/roster-status', requireGroupAccess(), (req, res) => {
-    db.all(`SELECT y.id, y.name, y.profile_picture, sgm.status,
-            (SELECT MAX(created_at) FROM activity_logs WHERE username = y.qr_code) as last_active 
-            FROM small_group_members sgm 
-            JOIN youth y ON sgm.youth_id = y.id 
-            WHERE sgm.group_id = ? ORDER BY sgm.status DESC, y.name ASC`, [req.params.id], (err, rows) => {
-        res.json(rows || []);
-    });
+    db.all(
+        `SELECT y.id,
+                y.name,
+                y.profile_picture,
+                sgm.status,
+                CASE
+                    WHEN y.id = g.leader_id THEN 'Owner'
+                    ELSE COALESCE(sgm.role, 'Member')
+                END AS group_role,
+                g.leader_id,
+                (SELECT MAX(created_at)
+                   FROM activity_logs
+                  WHERE username = y.qr_code) AS last_active
+           FROM small_group_members sgm
+           JOIN youth y
+             ON y.id = sgm.youth_id
+           JOIN small_groups g
+             ON g.id = sgm.group_id
+          WHERE sgm.group_id = ?
+          ORDER BY
+                CASE
+                    WHEN y.id = g.leader_id THEN 0
+                    WHEN COALESCE(sgm.role, 'Member') = 'Admin' THEN 1
+                    WHEN sgm.status = 'Approved' THEN 2
+                    ELSE 3
+                END,
+                y.name ASC`,
+        [req.params.id],
+        (err, rows) => {
+            if (err) {
+                return res.status(500).json({
+                    error: 'Unable to load group roster.'
+                });
+            }
+
+            return res.json(rows || []);
+        }
+    );
 });
 
 app.post('/api/ai/chat', (req, res) => {
@@ -12503,63 +14265,307 @@ app.post('/api/small-groups/:id/memories', requireGroupAccess(), (req, res) => {
         function(err) { if (err) return res.status(500).json({ error: 'Unable to post memory.' }); res.json({success: true}); });
 });
 app.post('/api/small-groups/chat/:chat_id/react', requireGroupAccess(req =>
-    loadGroupIdForResource('chat', req.params.chat_id)), (req, res) => {
-    db.get(`SELECT reactions FROM small_group_chats WHERE id = ?`, [req.params.chat_id], (err, row) => {
-        if(!row) return res.json({success: false});
-        let reactions = {}; try { reactions = JSON.parse(row.reactions || '{}'); } catch(e) {}
-        reactions[req.body.emoji] = (reactions[req.body.emoji] || 0) + 1;
-        db.run(`UPDATE small_group_chats SET reactions = ? WHERE id = ?`, [JSON.stringify(reactions), req.params.chat_id], () => res.json({success: true}));
-    });
-});
+    loadGroupIdForResource(
+        'chat',
+        req.params.chat_id
+    )), (req, res) => {
+    db.get(
+        `SELECT reactions,
+                deleted_at
+           FROM small_group_chats
+          WHERE id = ?`,
+        [req.params.chat_id],
+        (err, row) => {
+            if (err) {
+                return res.status(500).json({
+                    success: false,
+                    error: 'Unable to inspect group message.'
+                });
+            }
 
+            if (!row) {
+                return res.status(404).json({
+                    success: false,
+                    error: 'Group message not found.'
+                });
+            }
+
+            if (row.deleted_at) {
+                return res.status(409).json({
+                    success: false,
+                    error: 'Deleted messages cannot receive new reactions.'
+                });
+            }
+
+            let reactions = {};
+
+            try {
+                reactions =
+                    JSON.parse(
+                        row.reactions || '{}'
+                    );
+            } catch (e) {}
+
+            reactions[
+                req.body.emoji
+            ] =
+                (
+                    reactions[
+                        req.body.emoji
+                    ] ||
+                    0
+                ) + 1;
+
+            db.run(
+                `UPDATE small_group_chats
+                    SET reactions = ?
+                  WHERE id = ?
+                    AND deleted_at IS NULL`,
+                [
+                    JSON.stringify(
+                        reactions
+                    ),
+                    req.params.chat_id
+                ],
+                function(updateErr) {
+                    if (updateErr) {
+                        return res.status(500).json({
+                            success: false,
+                            error: 'Unable to update reaction.'
+                        });
+                    }
+
+                    if (!this.changes) {
+                        return res.status(409).json({
+                            success: false,
+                            error: 'Deleted messages cannot receive new reactions.'
+                        });
+                    }
+
+                    return res.json({
+                        success: true
+                    });
+                }
+            );
+        }
+    );
+});
 
 app.post('/api/small-groups/react-v2', requireGroupAccess(req => {
     const type = req.body && req.body.type;
-    return loadGroupIdForResource(type === 'chat' ? 'chat' : type === 'prayer' ? 'prayer' :
-        type === 'memory' ? 'memory' : '', req.body && req.body.id);
+
+    return loadGroupIdForResource(
+        type === 'chat'
+            ? 'chat'
+            : type === 'prayer'
+                ? 'prayer'
+                : type === 'memory'
+                    ? 'memory'
+                    : '',
+        req.body && req.body.id
+    );
 }), (req, res) => {
-    const { type, id, emoji } = req.body;
-    const user_name = req.auth.member && req.auth.member.name;
-    let table = '';
-    if(type === 'chat') table = 'small_group_chats';
-    else if(type === 'prayer') table = 'prayer_requests';
-    else if(type === 'memory') table = 'group_memories';
-    else return res.json({success:false});
+    try {
+        const body = req.body || {};
+        const { type, id, emoji } = body;
 
-    db.get(`SELECT reactions FROM ${table} WHERE id = ?`, [id], (err, row) => {
-        if(!row) return res.json({success: false});
-        let reactions = {}; 
-        try { reactions = JSON.parse(row.reactions || '{}'); } catch(e) {}
-        
-        // 1. Enforce Mutual Exclusivity: Remove user from ALL emojis first
-        let removedFromSameEmoji = false;
-        Object.keys(reactions).forEach(e => {
-            if(typeof reactions[e] === 'number') reactions[e] = Array(reactions[e]).fill('Anonymous');
-            if(!Array.isArray(reactions[e])) reactions[e] = [];
-            
-            const idx = reactions[e].indexOf(user_name);
-            if(idx > -1) {
-                reactions[e].splice(idx, 1);
-                if (e === emoji) removedFromSameEmoji = true; // Toggle Off logic
-            }
-        });
-        
-        // 2. Add the new reaction (unless they were just turning it off)
-        if(!removedFromSameEmoji) {
-            if(!reactions[emoji]) reactions[emoji] = [];
-            reactions[emoji].push(user_name);
+        const userName =
+            req.auth &&
+            req.auth.member &&
+            req.auth.member.name;
+
+        if (
+            !type ||
+            !id ||
+            !emoji ||
+            !userName
+        ) {
+            return res.status(400).json({
+                success: false,
+                error: 'Missing body parameters'
+            });
         }
-        
-        // 3. Clean up empty arrays to keep database light
-        Object.keys(reactions).forEach(e => {
-            if(reactions[e]?.length || 0 === 0) delete reactions[e];
-        });
 
-        db.run(`UPDATE ${table} SET reactions = ? WHERE id = ?`, [JSON.stringify(reactions), id], () => {
-            res.json({success: true, reactions});
+        let table = '';
+
+        if (type === 'chat') {
+            table = 'small_group_chats';
+        } else if (type === 'prayer') {
+            table = 'prayer_requests';
+        } else if (type === 'memory') {
+            table = 'group_memories';
+        } else {
+            return res.status(400).json({
+                success: false,
+                error: 'Invalid type'
+            });
+        }
+
+        db.get(
+            `SELECT reactions${type === 'chat' ? ', deleted_at' : ''}
+               FROM ${table}
+              WHERE id = ?`,
+            [id],
+            (err, row) => {
+                if (err) {
+                    return res.status(500).json({
+                        success: false,
+                        error: err.message
+                    });
+                }
+
+                if (!row) {
+                    return res.status(404).json({
+                        success: false,
+                        error: 'Post not found'
+                    });
+                }
+
+                if (
+                    type === 'chat' &&
+                    row.deleted_at
+                ) {
+                    return res.status(409).json({
+                        success: false,
+                        error: 'Deleted messages cannot receive new reactions.'
+                    });
+                }
+
+                let reactions = {};
+
+                try {
+                    reactions =
+                        JSON.parse(
+                            row.reactions || '{}'
+                        );
+                } catch (e) {}
+
+                let removedFromSameEmoji = false;
+
+                Object.keys(reactions).forEach(key => {
+                    if (
+                        typeof reactions[key] ===
+                        'number'
+                    ) {
+                        const legacyCount =
+                            Math.max(
+                                0,
+                                reactions[key]
+                            );
+
+                        reactions[key] =
+                            Array(
+                                legacyCount
+                            ).fill(
+                                'Anonymous'
+                            );
+                    }
+
+                    if (
+                        !Array.isArray(
+                            reactions[key]
+                        )
+                    ) {
+                        reactions[key] = [];
+                    }
+
+                    const index =
+                        reactions[key].indexOf(
+                            userName
+                        );
+
+                    if (index > -1) {
+                        reactions[key].splice(
+                            index,
+                            1
+                        );
+
+                        if (key === emoji) {
+                            removedFromSameEmoji =
+                                true;
+                        }
+                    }
+                });
+
+                if (!removedFromSameEmoji) {
+                    if (
+                        !Array.isArray(
+                            reactions[emoji]
+                        )
+                    ) {
+                        reactions[emoji] = [];
+                    }
+
+                    reactions[emoji].push(
+                        userName
+                    );
+                }
+
+                Object.keys(reactions).forEach(
+                    key => {
+                        if (
+                            Array.isArray(
+                                reactions[key]
+                            ) &&
+                            reactions[key].length ===
+                                0
+                        ) {
+                            delete reactions[key];
+                        }
+                    }
+                );
+
+                const updateSql =
+                    `UPDATE ${table}
+                        SET reactions = ?
+                      WHERE id = ?${
+                          type === 'chat'
+                              ? ' AND deleted_at IS NULL'
+                              : ''
+                      }`;
+
+                db.run(
+                    updateSql,
+                    [
+                        JSON.stringify(
+                            reactions
+                        ),
+                        id
+                    ],
+                    function(updateErr) {
+                        if (updateErr) {
+                            return res.status(500).json({
+                                success: false,
+                                error: updateErr.message
+                            });
+                        }
+
+                        if (
+                            type === 'chat' &&
+                            !this.changes
+                        ) {
+                            return res.status(409).json({
+                                success: false,
+                                error: 'Deleted messages cannot receive new reactions.'
+                            });
+                        }
+
+                        return res.json({
+                            success: true,
+                            reactions
+                        });
+                    }
+                );
+            }
+        );
+    } catch (err) {
+        return res.status(500).json({
+            success: false,
+            error: err.message
         });
-    });
+    }
 });
+
 app.get('/api/worship/songs', (req, res) => { db.all(`SELECT * FROM songs ORDER BY title ASC`, [], (err, rows) => { res.json(rows); }); });
 app.post('/api/worship/songs', (req, res) => { db.run(`INSERT INTO songs (title, artist, song_key, bpm, audio_url, youtube_url, chord_chart_url, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, [req.body.title, req.body.artist, req.body.song_key, req.body.bpm, req.body.audio_url, req.body.youtube_url, req.body.chord_chart_url, getManilaTime()], function(err) { res.json({ success: true, id: this.lastID }); }); });
 app.put('/api/worship/songs/:id', (req, res) => { db.run(`UPDATE songs SET title=?, artist=?, song_key=?, bpm=?, audio_url=?, youtube_url=?, chord_chart_url=? WHERE id=?`, [req.body.title, req.body.artist, req.body.song_key, req.body.bpm, req.body.audio_url, req.body.youtube_url, req.body.chord_chart_url, req.params.id], function(err) { res.json({ success: true }); }); });
