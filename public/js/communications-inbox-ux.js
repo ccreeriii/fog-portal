@@ -20,7 +20,7 @@
     };
 
     const inboxState = {
-        view: 'updates'
+        view: 'private'
     };
 
     let scheduled = false;
@@ -174,7 +174,119 @@
                     font-size:.78rem;
                 }
             }
-        `;
+
+            .portal-pagination-hidden {
+                display:none !important;
+            }
+
+            .portal-pagination {
+                display:flex;
+                align-items:center;
+                justify-content:space-between;
+                gap:12px;
+                flex-wrap:wrap;
+                margin:12px 0;
+                padding:10px 12px;
+                border:1px solid var(--border-color,#E2E8F0);
+                border-radius:10px;
+                background:#fff;
+            }
+
+            .portal-pagination-size {
+                display:flex;
+                align-items:center;
+                gap:8px;
+                flex-wrap:wrap;
+                color:var(--text-muted,#64748B);
+                font-size:.82rem;
+            }
+
+            .portal-pagination-size label {
+                display:flex;
+                align-items:center;
+                gap:7px;
+            }
+
+            .portal-pagination-label {
+                color:var(--text-main,#0F172A);
+                font-weight:750;
+            }
+
+            .portal-pagination-select {
+                min-width:64px;
+                height:34px;
+                padding:4px 8px;
+                border:1px solid var(--border-color,#E2E8F0);
+                border-radius:8px;
+                background:#fff;
+                color:var(--text-main,#0F172A);
+                font:inherit;
+                font-weight:700;
+            }
+
+            .portal-pagination-select:focus {
+                outline:2px solid rgba(255,107,0,.18);
+                border-color:var(--primary,#FF6B00);
+            }
+
+            .portal-pagination-count {
+                white-space:nowrap;
+            }
+
+            .portal-pagination-nav {
+                display:flex;
+                align-items:center;
+                gap:8px;
+            }
+
+            .portal-pagination-page {
+                min-width:88px;
+                text-align:center;
+                color:var(--text-muted,#64748B);
+                font-size:.8rem;
+                font-weight:700;
+            }
+
+            .portal-pagination-nav button:not(:disabled) {
+                border-color:var(--primary,#FF6B00);
+                color:var(--primary-hover,#E05D00);
+            }
+
+            .portal-pagination-nav button:disabled {
+                opacity:.45;
+                cursor:not-allowed;
+            }
+
+            #inboxUxUpdatesContent,
+            #directInboxPrivateContent {
+                width:100%;
+            }
+
+            #inboxUxUpdateFilters {
+                margin-bottom:10px;
+            }
+
+            @media (max-width:520px) {
+                .portal-pagination {
+                    flex-direction:column;
+                    align-items:stretch;
+                }
+
+                .portal-pagination-size {
+                    justify-content:space-between;
+                }
+
+                .portal-pagination-nav {
+                    display:grid;
+                    grid-template-columns:1fr auto 1fr;
+                    width:100%;
+                }
+
+                .portal-pagination-nav button {
+                    width:100%;
+                }
+            }
+`;
 
         document.head.appendChild(style);
     }
@@ -557,20 +669,539 @@
         }
 
         applyCommunicationsView(cards);
+
+        ensureListPagination(
+            byId('directConversationsList'),
+            'communicationsDirect',
+            'Direct conversations'
+        );
+
+        ensureListPagination(
+            byId('broadcastHistoryContainer'),
+            'communicationsHistory',
+            'Broadcast history'
+        );
+
         return true;
     }
 
+    const paginationState = {
+        communicationsDirect: {
+            page: 1,
+            size: 10
+        },
+        communicationsHistory: {
+            page: 1,
+            size: 10
+        },
+        inboxPrivate: {
+            page: 1,
+            size: 10
+        },
+        inboxUpdates: {
+            page: 1,
+            size: 10
+        }
+    };
+
+    const paginationObservers =
+        new WeakMap();
+
+    function paginationControlId(key) {
+        return `portalPagination_${key}`;
+    }
+
+    function getPaginationItems(container) {
+        if (!container) {
+            return [];
+        }
+
+        const children =
+            Array.from(
+                container.children
+            );
+
+        /*
+         * Remove only our own page-hiding class.
+         * Existing application filtering such as
+         * All / Unread remains authoritative.
+         */
+        children.forEach(element => {
+            element.classList.remove(
+                'portal-pagination-hidden'
+            );
+        });
+
+        return children.filter(element => {
+            if (element.hidden) {
+                return false;
+            }
+
+            return (
+                window
+                    .getComputedStyle(element)
+                    .display !== 'none'
+            );
+        });
+    }
+
+    function renderPagination(
+        container,
+        key
+    ) {
+        const state =
+            paginationState[key];
+
+        const controls =
+            byId(
+                paginationControlId(key)
+            );
+
+        if (
+            !container ||
+            !state ||
+            !controls
+        ) {
+            return;
+        }
+
+        const items =
+            getPaginationItems(
+                container
+            );
+
+        const total =
+            items.length;
+
+        const pages =
+            Math.max(
+                1,
+                Math.ceil(
+                    total / state.size
+                )
+            );
+
+        state.page =
+            Math.min(
+                Math.max(
+                    1,
+                    state.page
+                ),
+                pages
+            );
+
+        const first =
+            (state.page - 1) *
+            state.size;
+
+        const last =
+            first +
+            state.size;
+
+        items.forEach(
+            (element, index) => {
+                element.classList.toggle(
+                    'portal-pagination-hidden',
+                    !(
+                        index >= first &&
+                        index < last
+                    )
+                );
+            }
+        );
+
+        const select =
+            controls.querySelector(
+                'select'
+            );
+
+        const previous =
+            controls.querySelector(
+                '[data-page-action="previous"]'
+            );
+
+        const next =
+            controls.querySelector(
+                '[data-page-action="next"]'
+            );
+
+        const pageLabel =
+            controls.querySelector(
+                '[data-page-label]'
+            );
+
+        const countLabel =
+            controls.querySelector(
+                '[data-entry-count]'
+            );
+
+        if (select) {
+            select.value =
+                String(state.size);
+        }
+
+        if (previous) {
+            previous.disabled =
+                state.page <= 1;
+        }
+
+        if (next) {
+            next.disabled =
+                state.page >= pages;
+        }
+
+        if (pageLabel) {
+            pageLabel.textContent =
+                `Page ${state.page} of ${pages}`;
+        }
+
+        if (countLabel) {
+            countLabel.textContent =
+                `${total} ${
+                    total === 1
+                        ? 'entry'
+                        : 'entries'
+                }`;
+        }
+    }
+
+    function refreshPagination(
+        key,
+        reset = false
+    ) {
+        const controls =
+            byId(
+                paginationControlId(key)
+            );
+
+        if (!controls) {
+            return;
+        }
+
+        const container =
+            byId(
+                controls.dataset.containerId
+            );
+
+        if (!container) {
+            return;
+        }
+
+        if (reset) {
+            paginationState[key].page =
+                1;
+        }
+
+        renderPagination(
+            container,
+            key
+        );
+    }
+
+    function ensureListPagination(
+        container,
+        key,
+        label
+    ) {
+        if (
+            !container ||
+            !container.id ||
+            !paginationState[key]
+        ) {
+            return false;
+        }
+
+        let controls =
+            byId(
+                paginationControlId(key)
+            );
+
+        if (!controls) {
+            controls =
+                document.createElement(
+                    'div'
+                );
+
+            controls.id =
+                paginationControlId(key);
+
+            controls.className =
+                'portal-pagination';
+
+            controls.dataset.containerId =
+                container.id;
+
+            controls.innerHTML = `
+                <div class="portal-pagination-size">
+                    <label>
+                        <span class="portal-pagination-label">
+                            ${label}
+                        </span>
+
+                        <select
+                            class="portal-pagination-select"
+                            aria-label="${label} entries per page">
+                            <option value="10">10</option>
+                            <option value="25">25</option>
+                            <option value="50">50</option>
+                        </select>
+
+                        <span>per page</span>
+                    </label>
+
+                    <span
+                        class="portal-pagination-count"
+                        data-entry-count>
+                    </span>
+                </div>
+
+                <div class="portal-pagination-nav">
+                    <button
+                        type="button"
+                        class="btn btn-outline btn-sm"
+                        data-page-action="previous">
+                        Previous
+                    </button>
+
+                    <span
+                        class="portal-pagination-page"
+                        data-page-label>
+                        Page 1 of 1
+                    </span>
+
+                    <button
+                        type="button"
+                        class="btn btn-outline btn-sm"
+                        data-page-action="next">
+                        Next
+                    </button>
+                </div>
+            `;
+
+            container.insertAdjacentElement(
+                'beforebegin',
+                controls
+            );
+
+            const select =
+                controls.querySelector(
+                    'select'
+                );
+
+            const previous =
+                controls.querySelector(
+                    '[data-page-action="previous"]'
+                );
+
+            const next =
+                controls.querySelector(
+                    '[data-page-action="next"]'
+                );
+
+            select.addEventListener(
+                'change',
+                () => {
+                    const value =
+                        Number(
+                            select.value
+                        );
+
+                    if (
+                        ![
+                            10,
+                            25,
+                            50
+                        ].includes(value)
+                    ) {
+                        select.value =
+                            String(
+                                paginationState[key]
+                                    .size
+                            );
+
+                        return;
+                    }
+
+                    paginationState[key].size =
+                        value;
+
+                    paginationState[key].page =
+                        1;
+
+                    renderPagination(
+                        container,
+                        key
+                    );
+                }
+            );
+
+            previous.addEventListener(
+                'click',
+                () => {
+                    paginationState[key].page =
+                        Math.max(
+                            1,
+                            paginationState[key]
+                                .page - 1
+                        );
+
+                    renderPagination(
+                        container,
+                        key
+                    );
+                }
+            );
+
+            next.addEventListener(
+                'click',
+                () => {
+                    paginationState[key].page +=
+                        1;
+
+                    renderPagination(
+                        container,
+                        key
+                    );
+                }
+            );
+        }
+
+        if (
+            !paginationObservers.has(
+                container
+            )
+        ) {
+            const observer =
+                new MutationObserver(
+                    mutations => {
+                        const changed =
+                            mutations.some(
+                                mutation =>
+                                    mutation.type ===
+                                        'childList' &&
+                                    mutation.target ===
+                                        container
+                            );
+
+                        if (!changed) {
+                            return;
+                        }
+
+                        paginationState[key].page =
+                            1;
+
+                        requestAnimationFrame(
+                            () => {
+                                renderPagination(
+                                    container,
+                                    key
+                                );
+                            }
+                        );
+                    }
+                );
+
+            observer.observe(
+                container,
+                {
+                    childList:true
+                }
+            );
+
+            paginationObservers.set(
+                container,
+                observer
+            );
+        }
+
+        renderPagination(
+            container,
+            key
+        );
+
+        return true;
+    }
+
+    function findInboxUpdateFilters(
+        inboxView
+    ) {
+        if (!inboxView) {
+            return null;
+        }
+
+        const buttons =
+            Array.from(
+                inboxView.querySelectorAll(
+                    'button'
+                )
+            );
+
+        const allButton =
+            buttons.find(
+                button =>
+                    normalizedText(button)
+                        .toLowerCase() ===
+                    'all'
+            );
+
+        const unreadButton =
+            buttons.find(
+                button =>
+                    normalizedText(button)
+                        .toLowerCase() ===
+                    'unread'
+            );
+
+        if (
+            !allButton ||
+            !unreadButton
+        ) {
+            return null;
+        }
+
+        if (
+            allButton.parentElement ===
+            unreadButton.parentElement
+        ) {
+            return allButton.parentElement;
+        }
+
+        let wrapper =
+            byId(
+                'inboxUxUpdateFilters'
+            );
+
+        if (!wrapper) {
+            wrapper =
+                document.createElement(
+                    'div'
+                );
+
+            wrapper.id =
+                'inboxUxUpdateFilters';
+
+            wrapper.append(
+                allButton,
+                unreadButton
+            );
+        }
+
+        return wrapper;
+    }
+
     function applyInboxView(
-        updatesRegion,
-        privateContent
+        privatePane,
+        updatesPane
     ) {
         const tabs =
-            byId('inboxUxSubtabs');
+            byId(
+                'inboxUxSubtabs'
+            );
 
         if (
             !tabs ||
-            !updatesRegion ||
-            !privateContent
+            !privatePane ||
+            !updatesPane
         ) {
             return;
         }
@@ -581,25 +1212,32 @@
         );
 
         setVisible(
-            updatesRegion,
-            inboxState.view ===
-                'updates'
-        );
-
-        setVisible(
-            privateContent,
+            privatePane,
             inboxState.view ===
                 'private'
         );
 
+        setVisible(
+            updatesPane,
+            inboxState.view ===
+                'updates'
+        );
+
         if (
             inboxState.view ===
-                'updates' &&
-            root.V4Communications &&
-            typeof root.V4Communications.loadInbox ===
-                'function'
+                'private'
         ) {
-            void root.V4Communications.loadInbox();
+            refreshPagination(
+                'inboxPrivate'
+            );
+        } else {
+            requestAnimationFrame(
+                () => {
+                    refreshPagination(
+                        'inboxUpdates'
+                    );
+                }
+            );
         }
     }
 
@@ -607,8 +1245,15 @@
         const inboxRoot =
             byId('inboxTab');
 
-        const updatesRegion =
-            byId('inboxContainer');
+        const inboxView =
+            byId(
+                'inboxNotificationsView'
+            );
+
+        const updatesContainer =
+            byId(
+                'inboxContainer'
+            );
 
         const panel =
             byId(
@@ -617,14 +1262,9 @@
 
         if (
             !inboxRoot ||
-            !updatesRegion ||
-            !panel ||
-            !inboxRoot.contains(
-                updatesRegion
-            ) ||
-            !inboxRoot.contains(
-                panel
-            )
+            !inboxView ||
+            !updatesContainer ||
+            !panel
         ) {
             return false;
         }
@@ -635,7 +1275,9 @@
             );
 
         const compose =
-            byId('directInboxCompose');
+            byId(
+                'directInboxCompose'
+            );
 
         const conversationList =
             byId(
@@ -651,32 +1293,23 @@
         }
 
         /*
-         * The B4 conversation panel may originally be rendered
-         * inside the Updates area.  Pull the panel out so that
-         * its action buttons and nested tabs remain visible while
-         * Updates and Private Conversations switch independently.
+         * Message Admin / Contact Support stay permanently
+         * above the nested Inbox tabs.
          */
-        const updatesParent =
-            updatesRegion.parentElement;
-
-        if (!updatesParent) {
-            return false;
-        }
-
         if (
             panel.parentElement !==
-                updatesParent ||
-            panel.nextElementSibling !==
-                updatesRegion
+            inboxView
         ) {
-            updatesParent.insertBefore(
+            inboxView.insertBefore(
                 panel,
-                updatesRegion
+                updatesContainer
             );
         }
 
         let tabs =
-            byId('inboxUxSubtabs');
+            byId(
+                'inboxUxSubtabs'
+            );
 
         if (!tabs) {
             tabs =
@@ -702,21 +1335,6 @@
 
             tabs.append(
                 makeSegmentedButton(
-                    '🔔 Updates',
-                    'updates',
-                    () => {
-                        inboxState.view =
-                            'updates';
-
-                        applyInboxView(
-                            updatesRegion,
-                            byId(
-                                'directInboxPrivateContent'
-                            )
-                        );
-                    }
-                ),
-                makeSegmentedButton(
                     '💬 Private Conversations',
                     'private',
                     () => {
@@ -724,11 +1342,43 @@
                             'private';
 
                         applyInboxView(
-                            updatesRegion,
                             byId(
                                 'directInboxPrivateContent'
+                            ),
+                            byId(
+                                'inboxUxUpdatesContent'
                             )
                         );
+                    }
+                ),
+
+                makeSegmentedButton(
+                    '🔔 Updates',
+                    'updates',
+                    () => {
+                        inboxState.view =
+                            'updates';
+
+                        applyInboxView(
+                            byId(
+                                'directInboxPrivateContent'
+                            ),
+                            byId(
+                                'inboxUxUpdatesContent'
+                            )
+                        );
+
+                        if (
+                            root.V4Communications &&
+                            typeof root
+                                .V4Communications
+                                .loadInbox ===
+                                'function'
+                        ) {
+                            void root
+                                .V4Communications
+                                .loadInbox();
+                        }
                     }
                 )
             );
@@ -739,24 +1389,20 @@
             );
         }
 
-        let privateContent =
+        let privatePane =
             byId(
                 'directInboxPrivateContent'
             );
 
-        if (!privateContent) {
-            privateContent =
+        if (!privatePane) {
+            privatePane =
                 document.createElement(
                     'div'
                 );
 
-            privateContent.id =
+            privatePane.id =
                 'directInboxPrivateContent';
 
-            /*
-             * Preserve all B4-owned nodes and their existing
-             * listeners.  Only move them into a view wrapper.
-             */
             const movable =
                 Array.from(
                     panel.children
@@ -766,29 +1412,137 @@
                         child !== tabs
                 );
 
-            for (
-                const child
-                of movable
-            ) {
-                privateContent.appendChild(
-                    child
-                );
-            }
+            movable.forEach(
+                child => {
+                    privatePane.appendChild(
+                        child
+                    );
+                }
+            );
 
             panel.appendChild(
-                privateContent
+                privatePane
+            );
+        }
+
+        let updatesPane =
+            byId(
+                'inboxUxUpdatesContent'
+            );
+
+        if (!updatesPane) {
+            updatesPane =
+                document.createElement(
+                    'div'
+                );
+
+            updatesPane.id =
+                'inboxUxUpdatesContent';
+
+            panel.appendChild(
+                updatesPane
             );
         }
 
         /*
-         * Message Admin / Contact Support stay permanently above
-         * the nested tabs.  Starting either action automatically
-         * opens the Private Conversations view.
+         * All / Unread belongs only to Updates.
+         */
+        const filters =
+            findInboxUpdateFilters(
+                inboxView
+            );
+
+        if (
+            filters &&
+            filters.parentElement !==
+                updatesPane
+        ) {
+            updatesPane.appendChild(
+                filters
+            );
+        }
+
+        if (
+            updatesContainer.parentElement !==
+                updatesPane
+        ) {
+            updatesPane.appendChild(
+                updatesContainer
+            );
+        }
+
+        ensureListPagination(
+            conversationList,
+            'inboxPrivate',
+            'Private conversations'
+        );
+
+        ensureListPagination(
+            updatesContainer,
+            'inboxUpdates',
+            'Updates'
+        );
+
+        /*
+         * All / Unread change => Updates page 1.
+         */
+        if (
+            filters &&
+            filters.dataset
+                .paginationResetBound !==
+                '1'
+        ) {
+            filters.dataset
+                .paginationResetBound =
+                '1';
+
+            filters.addEventListener(
+                'click',
+                event => {
+                    const button =
+                        event.target.closest(
+                            'button'
+                        );
+
+                    if (!button) {
+                        return;
+                    }
+
+                    const label =
+                        normalizedText(button)
+                            .toLowerCase();
+
+                    if (
+                        label !== 'all' &&
+                        label !== 'unread'
+                    ) {
+                        return;
+                    }
+
+                    paginationState
+                        .inboxUpdates.page =
+                        1;
+
+                    requestAnimationFrame(
+                        () => {
+                            refreshPagination(
+                                'inboxUpdates',
+                                true
+                            );
+                        }
+                    );
+                }
+            );
+        }
+
+        /*
+         * Message Admin / Contact Support automatically
+         * switch to Private Conversations.
          */
         if (
             actions.dataset
                 .communicationsInboxUxBound !==
-            '1'
+                '1'
         ) {
             actions.dataset
                 .communicationsInboxUxBound =
@@ -817,8 +1571,8 @@
                     requestAnimationFrame(
                         () => {
                             applyInboxView(
-                                updatesRegion,
-                                privateContent
+                                privatePane,
+                                updatesPane
                             );
                         }
                     );
@@ -827,8 +1581,8 @@
         }
 
         applyInboxView(
-            updatesRegion,
-            privateContent
+            privatePane,
+            updatesPane
         );
 
         return true;
