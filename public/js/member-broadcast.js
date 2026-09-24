@@ -165,7 +165,7 @@
             'memberBroadcastCard';
 
         card.innerHTML = `
-            <h2 style="color:#7C3AED;">
+            <h2 style="color:var(--primary,#FF6B00);">
                 👤 Direct Member Message
             </h2>
 
@@ -301,7 +301,7 @@
                     type="submit"
                     class="btn btn-primary"
                     id="memberBroadcastSend"
-                    style="width:100%;background:#7C3AED;">
+                    style="width:100%;background:var(--primary,#FF6B00);">
                     Send Private Message
                 </button>
 

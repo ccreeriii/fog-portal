@@ -133,7 +133,7 @@
             }
 
             .admin-conversation-item.unread {
-                border-color:#7c3aed;
+                border-color:var(--primary,#FF6B00);
             }
 
             .admin-conversation-toggle {
@@ -164,7 +164,7 @@
             }
 
             .admin-conversation-badge {
-                background:#7c3aed;
+                background:var(--primary,#FF6B00);
                 color:#fff;
                 border-radius:999px;
                 padding:3px 7px;
@@ -186,7 +186,7 @@
             }
 
             .admin-conversation-message.admin {
-                background:#f5f3ff;
+                background:#FFF3E8;
             }
 
             .admin-conversation-message-head {
@@ -246,7 +246,7 @@
             <div
                 style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap;">
                 <div>
-                    <h2 style="color:#7C3AED;margin-bottom:4px;">
+                    <h2 style="color:var(--primary,#FF6B00);margin-bottom:4px;">
                         💬 Direct Conversations
                     </h2>
 

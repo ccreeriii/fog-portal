@@ -81,16 +81,16 @@
 
             .portal-ux-segmented button.active,
             .portal-ux-segmented button[aria-selected="true"] {
-                border-color:#7c3aed;
-                background:#f5f3ff;
-                color:#6d28d9;
-                box-shadow:0 0 0 1px rgba(124,58,237,.06);
+                border-color:var(--primary,#FF6B00);
+                background:#FFF3E8;
+                color:var(--primary-hover,#E05D00);
+                box-shadow:0 0 0 1px rgba(255,107,0,.08);
             }
 
             .portal-ux-primary-tabs button.active,
             .portal-ux-primary-tabs button[aria-selected="true"] {
-                background:#7c3aed;
-                border-color:#7c3aed;
+                background:var(--primary,#FF6B00);
+                border-color:var(--primary,#FF6B00);
                 color:#fff;
             }
 
@@ -104,6 +104,34 @@
 
             .portal-ux-hidden {
                 display:none !important;
+            }
+
+            #directInboxConversationPanel > .direct-inbox-actions {
+                display:grid !important;
+                grid-template-columns:repeat(2,minmax(0,1fr)) !important;
+                gap:10px !important;
+                width:100% !important;
+                margin:0 0 10px !important;
+                flex-wrap:nowrap !important;
+            }
+
+            #directInboxConversationPanel > .direct-inbox-actions > .direct-inbox-action {
+                display:flex !important;
+                align-items:center;
+                justify-content:center;
+                width:100% !important;
+                min-width:0 !important;
+                margin:0 !important;
+                white-space:normal;
+                text-align:center;
+            }
+
+            #directInboxConversationPanel {
+                margin-bottom:0;
+            }
+
+            #directInboxPrivateContent {
+                width:100%;
             }
 
             #inboxConversationActionRow {
@@ -532,145 +560,20 @@
         return true;
     }
 
-    function findButtonByText(rootElement, phrase) {
-        if (!rootElement) return null;
-
-        return Array.from(
-            rootElement.querySelectorAll(
-                'button, .btn, [role="button"]'
-            )
-        ).find(
-            element =>
-                normalizedText(element)
-                    .toLowerCase()
-                    .includes(
-                        phrase.toLowerCase()
-                    )
-        ) || null;
-    }
-
-    function inboxRegionFromElement(
-        element,
-        inboxRoot,
-        actionRow
-    ) {
-        if (!element) return null;
-
-        const card =
-            typeof element.closest ===
-                'function'
-                ? element.closest('.card')
-                : null;
-
-        if (
-            card &&
-            inboxRoot.contains(card) &&
-            !(
-                actionRow &&
-                card.contains(actionRow)
-            )
-        ) {
-            return card;
-        }
-
-        return element;
-    }
-
-    function findPrivateInboxElement(
-        inboxRoot
-    ) {
-        for (
-            const id
-            of PRIVATE_CANDIDATE_IDS
-        ) {
-            const element =
-                byId(id);
-
-            if (
-                element &&
-                inboxRoot.contains(element) &&
-                !(
-                    element.matches &&
-                    element.matches(
-                        'button,input,textarea,form'
-                    )
-                )
-            ) {
-                return element;
-            }
-        }
-
-        const idCandidates =
-            Array.from(
-                inboxRoot.querySelectorAll(
-                    '[id]'
-                )
-            )
-            .filter(element => {
-                const id =
-                    element.id.toLowerCase();
-
-                return (
-                    id.includes('conversation') &&
-                    !element.matches(
-                        'button,input,textarea,form'
-                    )
-                );
-            })
-            .sort((a, b) => {
-                const score = element => {
-                    const id =
-                        element.id.toLowerCase();
-
-                    if (id.includes('card')) return 0;
-                    if (id.includes('section')) return 1;
-                    if (id.includes('container')) return 2;
-                    if (id.includes('list')) return 3;
-
-                    return 4;
-                };
-
-                return score(a) - score(b);
-            });
-
-        if (idCandidates.length) {
-            return idCandidates[0];
-        }
-
-        const headings =
-            Array.from(
-                inboxRoot.querySelectorAll(
-                    'h1,h2,h3,h4,strong'
-                )
-            );
-
-        const heading =
-            headings.find(element =>
-                normalizedText(element)
-                    .toLowerCase()
-                    .includes(
-                        'private conversation'
-                    )
-            );
-
-        if (heading) {
-            return (
-                heading.closest('.card') ||
-                heading.parentElement
-            );
-        }
-
-        return null;
-    }
-
     function applyInboxView(
         updatesRegion,
-        privateRegion
+        privateContent
     ) {
         const tabs =
             byId('inboxUxSubtabs');
 
-        if (!tabs) return;
+        if (
+            !tabs ||
+            !updatesRegion ||
+            !privateContent
+        ) {
+            return;
+        }
 
         setSelected(
             tabs,
@@ -684,144 +587,92 @@
         );
 
         setVisible(
-            privateRegion,
+            privateContent,
             inboxState.view ===
                 'private'
         );
+
+        if (
+            inboxState.view ===
+                'updates' &&
+            root.V4Communications &&
+            typeof root.V4Communications.loadInbox ===
+                'function'
+        ) {
+            void root.V4Communications.loadInbox();
+        }
     }
 
     function ensureInboxUi() {
         const inboxRoot =
             byId('inboxTab');
 
-        if (!inboxRoot) {
-            return false;
-        }
+        const updatesRegion =
+            byId('inboxContainer');
 
-        const messageAdmin =
-            findButtonByText(
-                inboxRoot,
-                'Message Admin'
-            );
-
-        const contactSupport =
-            findButtonByText(
-                inboxRoot,
-                'Contact Support'
-            );
-
-        const updatesElement =
-            byId(UPDATES_ID);
-
-        const privateElement =
-            findPrivateInboxElement(
-                inboxRoot
-            );
-
-        if (
-            !messageAdmin ||
-            !contactSupport ||
-            !updatesElement ||
-            !privateElement
-        ) {
-            return false;
-        }
-
-        let actionRow =
+        const panel =
             byId(
-                'inboxConversationActionRow'
-            );
-
-        let updatesRegion =
-            inboxRegionFromElement(
-                updatesElement,
-                inboxRoot,
-                actionRow
-            );
-
-        let privateRegion =
-            inboxRegionFromElement(
-                privateElement,
-                inboxRoot,
-                actionRow
+                'directInboxConversationPanel'
             );
 
         if (
-            updatesRegion ===
-            privateRegion
-        ) {
-            updatesRegion =
-                updatesElement;
-
-            privateRegion =
-                privateElement;
-        }
-
-        if (
+            !inboxRoot ||
             !updatesRegion ||
-            !privateRegion ||
-            updatesRegion ===
-                privateRegion
+            !panel ||
+            !inboxRoot.contains(
+                updatesRegion
+            ) ||
+            !inboxRoot.contains(
+                panel
+            )
         ) {
             return false;
         }
 
-        if (!actionRow) {
-            actionRow =
-                document.createElement('div');
-
-            actionRow.id =
-                'inboxConversationActionRow';
-
-            actionRow.setAttribute(
-                'aria-label',
-                'Start a private conversation'
+        const actions =
+            panel.querySelector(
+                '.direct-inbox-actions'
             );
 
-            const anchorCard =
-                messageAdmin.closest('.card');
+        const compose =
+            byId('directInboxCompose');
 
-            if (
-                anchorCard &&
-                anchorCard.parentElement &&
-                inboxRoot.contains(
-                    anchorCard
-                )
-            ) {
-                anchorCard.parentElement
-                    .insertBefore(
-                        actionRow,
-                        anchorCard
-                    );
-            } else {
-                inboxRoot.insertBefore(
-                    actionRow,
-                    inboxRoot.firstChild
-                );
-            }
-
-            actionRow.append(
-                messageAdmin,
-                contactSupport
+        const conversationList =
+            byId(
+                'directInboxConversationList'
             );
-        } else {
-            if (
-                messageAdmin.parentElement !==
-                actionRow
-            ) {
-                actionRow.appendChild(
-                    messageAdmin
-                );
-            }
 
-            if (
-                contactSupport.parentElement !==
-                actionRow
-            ) {
-                actionRow.appendChild(
-                    contactSupport
-                );
-            }
+        if (
+            !actions ||
+            !compose ||
+            !conversationList
+        ) {
+            return false;
+        }
+
+        /*
+         * The B4 conversation panel may originally be rendered
+         * inside the Updates area.  Pull the panel out so that
+         * its action buttons and nested tabs remain visible while
+         * Updates and Private Conversations switch independently.
+         */
+        const updatesParent =
+            updatesRegion.parentElement;
+
+        if (!updatesParent) {
+            return false;
+        }
+
+        if (
+            panel.parentElement !==
+                updatesParent ||
+            panel.nextElementSibling !==
+                updatesRegion
+        ) {
+            updatesParent.insertBefore(
+                panel,
+                updatesRegion
+            );
         }
 
         let tabs =
@@ -829,13 +680,15 @@
 
         if (!tabs) {
             tabs =
-                document.createElement('div');
+                document.createElement(
+                    'div'
+                );
 
             tabs.id =
                 'inboxUxSubtabs';
 
             tabs.className =
-                'portal-ux-segmented';
+                'portal-ux-segmented portal-ux-subtabs';
 
             tabs.setAttribute(
                 'role',
@@ -857,7 +710,9 @@
 
                         applyInboxView(
                             updatesRegion,
-                            privateRegion
+                            byId(
+                                'directInboxPrivateContent'
+                            )
                         );
                     }
                 ),
@@ -870,50 +725,111 @@
 
                         applyInboxView(
                             updatesRegion,
-                            privateRegion
+                            byId(
+                                'directInboxPrivateContent'
+                            )
                         );
                     }
                 )
             );
 
-            actionRow.insertAdjacentElement(
+            actions.insertAdjacentElement(
                 'afterend',
                 tabs
             );
         }
 
-        /*
-         * Regions may have been wrapped or re-rendered
-         * since the first installation, so resolve them
-         * again before applying visibility.
-         */
-        updatesRegion =
-            inboxRegionFromElement(
-                byId(UPDATES_ID),
-                inboxRoot,
-                actionRow
+        let privateContent =
+            byId(
+                'directInboxPrivateContent'
             );
 
-        privateRegion =
-            inboxRegionFromElement(
-                findPrivateInboxElement(
-                    inboxRoot
-                ),
-                inboxRoot,
-                actionRow
-            );
+        if (!privateContent) {
+            privateContent =
+                document.createElement(
+                    'div'
+                );
 
-        if (
-            updatesRegion &&
-            privateRegion &&
-            updatesRegion !==
-                privateRegion
-        ) {
-            applyInboxView(
-                updatesRegion,
-                privateRegion
+            privateContent.id =
+                'directInboxPrivateContent';
+
+            /*
+             * Preserve all B4-owned nodes and their existing
+             * listeners.  Only move them into a view wrapper.
+             */
+            const movable =
+                Array.from(
+                    panel.children
+                ).filter(
+                    child =>
+                        child !== actions &&
+                        child !== tabs
+                );
+
+            for (
+                const child
+                of movable
+            ) {
+                privateContent.appendChild(
+                    child
+                );
+            }
+
+            panel.appendChild(
+                privateContent
             );
         }
+
+        /*
+         * Message Admin / Contact Support stay permanently above
+         * the nested tabs.  Starting either action automatically
+         * opens the Private Conversations view.
+         */
+        if (
+            actions.dataset
+                .communicationsInboxUxBound !==
+            '1'
+        ) {
+            actions.dataset
+                .communicationsInboxUxBound =
+                '1';
+
+            actions.addEventListener(
+                'click',
+                event => {
+                    const button =
+                        event.target.closest(
+                            '.direct-inbox-action'
+                        );
+
+                    if (
+                        !button ||
+                        !actions.contains(
+                            button
+                        )
+                    ) {
+                        return;
+                    }
+
+                    inboxState.view =
+                        'private';
+
+                    requestAnimationFrame(
+                        () => {
+                            applyInboxView(
+                                updatesRegion,
+                                privateContent
+                            );
+                        }
+                    );
+                }
+            );
+        }
+
+        applyInboxView(
+            updatesRegion,
+            privateContent
+        );
 
         return true;
     }
