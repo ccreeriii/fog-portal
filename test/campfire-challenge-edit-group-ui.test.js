@@ -113,10 +113,9 @@ test('Campfire Edit Group JavaScript uses the current cache-busted asset version
         )
     );
 
-    assert.ok(
-        sw.includes(
-            "fog-portal-v92"
-        )
+    assert.match(
+        sw,
+        /const CACHE_NAME = 'fog-portal-v\d+';/
     );
 
     assert.ok(

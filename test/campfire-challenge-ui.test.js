@@ -45,3 +45,46 @@ test('Phase 1 UI contains no realtime, controller, scoring, or Life Point implem
     assert.doesNotMatch(challengeUi, /point_transactions|gamification_points|game_score_logs/);
     assert.match(html, /Live play, scoring, and controllers come in later phases/);
 });
+
+
+test('Live Challenges navigation uses the current cache-busted V10 asset', () => {
+    const sw = fs.readFileSync(
+        path.join(root, 'public/sw.js'),
+        'utf8'
+    );
+
+    const v10 = fs.readFileSync(
+        path.join(root, 'public/js/v10-expansion.js'),
+        'utf8'
+    );
+
+    assert.ok(
+        html.includes(
+            '/js/v10-expansion.js?v=20260925c4'
+        )
+    );
+
+    assert.ok(
+        sw.includes(
+            'fog-portal-v93'
+        )
+    );
+
+    assert.ok(
+        v10.includes(
+            "const challenge = segment === 'challenge'"
+        )
+    );
+
+    assert.ok(
+        v10.includes(
+            "window.CampfireChallengeUI.load()"
+        )
+    );
+
+    assert.ok(
+        !html.includes(
+            '/js/v10-expansion.js?v=20260922c3'
+        )
+    );
+});
