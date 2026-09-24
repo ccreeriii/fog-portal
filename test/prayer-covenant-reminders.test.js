@@ -689,7 +689,7 @@ test(
 );
 
 test(
-    'canonical Push dispatch respects global and prayer category preferences and never queues Email',
+    'canonical Push and Email dispatch respects global and prayer category preferences',
     async t => {
         const db =
             openDb();
@@ -742,7 +742,26 @@ test(
              ) VALUES (32, 0, 1)`
         );
 
+        await run(
+            db,
+            `INSERT INTO notification_preferences (
+                youth_id,
+                push_enabled,
+                email_enabled,
+                prayer_daily_growth
+             ) VALUES (30, 1, 1, 1)`
+        );
+
+        await run(
+            db,
+            `UPDATE notification_preferences
+             SET email_enabled = 1
+             WHERE youth_id IN (31, 32)`
+        );
+
         const pushed = [];
+        const emailed = [];
+        let nextEmailOutboxId = 900;
 
         const engine =
             createNotificationDeliveryEngine({
@@ -766,10 +785,16 @@ test(
                     },
                 emailOutbox: {
                     enqueue:
-                        async () => {
-                            assert.fail(
-                                'Email must not be dispatched'
-                            );
+                        async options => {
+                            emailed.push(options);
+                            nextEmailOutboxId += 1;
+
+                            return {
+                                enqueued:
+                                    true,
+                                id:
+                                    nextEmailOutboxId
+                            };
                         }
                 }
             });
@@ -839,6 +864,34 @@ test(
             1
         );
 
+        assert.equal(
+            emailed.length,
+            2
+        );
+
+        assert.deepEqual(
+            emailed.map(item => ({
+                recipient:
+                    item.recipient,
+                dedupeKey:
+                    item.dedupeKey
+            })),
+            [
+                {
+                    recipient:
+                        'member30@example.com',
+                    dedupeKey:
+                        'notification-email:prayer-covenant-reminder:youth:30:date:2026-09-14:30'
+                },
+                {
+                    recipient:
+                        'member32@example.com',
+                    dedupeKey:
+                        'notification-email:prayer-covenant-reminder:youth:32:date:2026-09-14:32'
+                }
+            ]
+        );
+
         assert.deepEqual(
             await all(
                 db,
@@ -850,6 +903,7 @@ test(
                  FROM notification_deliveries delivery
                  JOIN notification_recipients recipient
                    ON recipient.id = delivery.recipient_id
+                 WHERE delivery.channel = 'push'
                  ORDER BY recipient.youth_id`
             ),
             [
