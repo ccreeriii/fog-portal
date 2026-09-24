@@ -1,4 +1,4 @@
-const CACHE_NAME = 'fog-portal-v91';
+const CACHE_NAME = 'fog-portal-v92';
 const SHELL_FALLBACK_URL = '/index.html';
 const ESSENTIAL_SHELL_ASSETS = [
     '/index.html',
@@ -24,7 +24,7 @@ const ESSENTIAL_SHELL_ASSETS = [
     '/js/growth-journey-leadership.js?v=3',
     '/js/watchtower.js?v=2',
     '/js/prayer-covenant-monitor.js?v=4',
-    '/js/v2-discipleship.js?v=12.4',
+    '/js/v2-discipleship.js?v=12.5',
     '/js/v3-worship.js?v=12.2',
     '/js/v4-communications.js?v=12.3',
     '/js/community-spotlight-admin.js?v=4',

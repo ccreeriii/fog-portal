@@ -93,3 +93,35 @@ test('Edit Group does not modify ordinary Campfire membership', () => {
         !implementation.includes('/members')
     );
 });
+
+
+test('Campfire Edit Group JavaScript uses the current cache-busted asset version', () => {
+    const sw = fs.readFileSync(
+        path.join(root, 'public/sw.js'),
+        'utf8'
+    );
+
+    assert.ok(
+        html.includes(
+            '/js/v2-discipleship.js?v=12.5'
+        )
+    );
+
+    assert.ok(
+        sw.includes(
+            '/js/v2-discipleship.js?v=12.5'
+        )
+    );
+
+    assert.ok(
+        sw.includes(
+            "fog-portal-v92"
+        )
+    );
+
+    assert.ok(
+        !html.includes(
+            '/js/v2-discipleship.js?v=12.4'
+        )
+    );
+});
