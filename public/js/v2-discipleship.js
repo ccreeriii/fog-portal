@@ -492,14 +492,212 @@ window.V2Discipleship = {
     },
 
     openEditSmallGroupModal: function(id) {
-        const g = this.groupsData.find(x => x.id === id); if (!g) return;
-        document.getElementById('editSgId').value = g.id; document.getElementById('editSgName').value = g.name;
-        const lSearch = document.getElementById('editSgLeaderSearch'); if (lSearch) lSearch.value = g.leader_name || '';
-        const lId = document.getElementById('editSgLeaderId'); if (lId) lId.value = g.leader_id || ''; document.getElementById('editSgSchedule').value = g.meeting_schedule || ''; document.getElementById('editSgVenue').value = g.venue || ''; document.getElementById('editSgPoints').value = g.points !== undefined ? g.points : 20;
-        document.getElementById('editSgPrivacy').value = g.privacy_level || 'Open';
+        const g = this.groupsData.find(x => x.id === id);
+        if (!g) return;
+
+        document.getElementById('editSgId').value = g.id;
+        document.getElementById('editSgName').value = g.name;
+
+        const lSearch = document.getElementById('editSgLeaderSearch');
+        if (lSearch) lSearch.value = g.leader_name || '';
+
+        const lId = document.getElementById('editSgLeaderId');
+        if (lId) lId.value = g.leader_id || '';
+
+        document.getElementById('editSgSchedule').value = g.meeting_schedule || '';
+        document.getElementById('editSgVenue').value = g.venue || '';
+        document.getElementById('editSgPoints').value =
+            g.points !== undefined ? g.points : 20;
+        document.getElementById('editSgPrivacy').value =
+            g.privacy_level || 'Open';
+
         document.getElementById('editSgType').value =
-            g.group_type === 'fire_circle' ? 'fire_circle' : 'campfire';
-        document.getElementById('editSmallGroupModal').classList.add('active');
+            g.group_type === 'fire_circle'
+                ? 'fire_circle'
+                : 'campfire';
+
+        const gamesToggle =
+            document.getElementById('editSgGamesEnabled');
+
+        if (gamesToggle) {
+            gamesToggle.checked =
+                Number(g.games_enabled) === 1;
+        }
+
+        const gamesStatus =
+            document.getElementById('editSgGamesStatus');
+
+        if (gamesStatus) {
+            gamesStatus.textContent =
+                Number(g.games_enabled) === 1
+                    ? 'Games eligibility is currently enabled.'
+                    : 'Games eligibility is currently disabled.';
+        }
+
+        this.syncEditSmallGroupGamesVisibility();
+
+        document
+            .getElementById('editSmallGroupModal')
+            .classList.add('active');
+    },
+
+    syncEditSmallGroupGamesVisibility: function() {
+        const type =
+            document.getElementById('editSgType');
+
+        const group =
+            document.getElementById(
+                'editSgGamesEligibilityGroup'
+            );
+
+        if (!type || !group) return;
+
+        const isCampfire =
+            type.value === 'campfire';
+
+        group.style.display =
+            isCampfire ? '' : 'none';
+    },
+
+    saveEditSmallGroupGamesEligibility: async function() {
+        const id =
+            Number(
+                document.getElementById('editSgId')
+                    .value
+            );
+
+        const type =
+            document.getElementById('editSgType');
+
+        const toggle =
+            document.getElementById(
+                'editSgGamesEnabled'
+            );
+
+        const button =
+            document.getElementById(
+                'editSgGamesSave'
+            );
+
+        const status =
+            document.getElementById(
+                'editSgGamesStatus'
+            );
+
+        if (
+            !Number.isInteger(id) ||
+            id <= 0 ||
+            !type ||
+            !toggle ||
+            !button
+        ) {
+            return;
+        }
+
+        if (type.value !== 'campfire') {
+            if (status) {
+                status.textContent =
+                    'Games eligibility is available only for Campfires.';
+            }
+            return;
+        }
+
+        const requested =
+            toggle.checked ? 1 : 0;
+
+        const currentGroup =
+            this.groupsData.find(
+                group =>
+                    Number(group.id) === id
+            );
+
+        const previous =
+            currentGroup &&
+            Number(currentGroup.games_enabled) === 1
+                ? 1
+                : 0;
+
+        button.disabled = true;
+
+        if (status) {
+            status.textContent =
+                'Saving Games eligibility...';
+        }
+
+        try {
+            const response =
+                await fetch(
+                    `/api/small-groups/${id}/games-enabled`,
+                    {
+                        method: 'PATCH',
+                        headers: {
+                            'Content-Type':
+                                'application/json',
+                            Accept:
+                                'application/json'
+                        },
+                        body:
+                            JSON.stringify({
+                                games_enabled:
+                                    requested
+                            })
+                    }
+                );
+
+            let data = {};
+
+            try {
+                data = await response.json();
+            } catch (_) {
+                data = {};
+            }
+
+            if (
+                !response.ok ||
+                data.success !== true
+            ) {
+                throw new Error(
+                    data.error ||
+                    'Unable to save Games eligibility.'
+                );
+            }
+
+            if (currentGroup) {
+                currentGroup.games_enabled =
+                    requested;
+            }
+
+            if (status) {
+                status.textContent =
+                    requested === 1
+                        ? 'This Campfire is now eligible for Games and Challenges.'
+                        : 'Games eligibility is disabled for this Campfire.';
+            }
+
+            if (
+                window.CampfireChallengeUI &&
+                typeof window
+                    .CampfireChallengeUI
+                    .load === 'function'
+            ) {
+                void window
+                    .CampfireChallengeUI
+                    .load(true);
+            }
+        } catch (error) {
+            toggle.checked =
+                previous === 1;
+
+            if (status) {
+                status.textContent =
+                    error &&
+                    error.message
+                        ? error.message
+                        : 'Unable to save Games eligibility.';
+            }
+        } finally {
+            button.disabled = false;
+        }
     },
 
     closeEditSmallGroupModal: function() { document.getElementById('editSmallGroupModal').classList.remove('active'); },
