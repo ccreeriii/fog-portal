@@ -454,9 +454,8 @@
 
         if (label) {
             label.textContent =
-                'Page ' +
                 state.page +
-                ' of ' +
+                ' / ' +
                 pages;
         }
 

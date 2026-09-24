@@ -343,7 +343,7 @@
 
         if (label) {
             label.textContent =
-                `Page ${current.page} of ${pages}`;
+                `${current.page} / ${pages}`;
         }
 
         if (count) {
@@ -430,7 +430,7 @@
             `;
 
             container.insertAdjacentElement(
-                'beforebegin',
+                'afterend',
                 controls
             );
 

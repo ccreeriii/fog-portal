@@ -10641,9 +10641,8 @@ setTimeout(() => {
 
         if (label) {
             label.textContent =
-                'Page ' +
                 notificationInboxState.page +
-                ' of ' +
+                ' / ' +
                 pages;
         }
 
