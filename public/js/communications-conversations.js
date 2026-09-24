@@ -435,7 +435,7 @@
                 'admin-conversation-title';
 
             title.textContent =
-                `${conversation.member_name || `Member ${conversation.member_youth_id}`} — ${conversation.subject || 'Private Conversation'}`;
+                `${conversation.member_name || `Member ${conversation.member_youth_id}`} — ${conversation.subject || 'Direct Message'}`;
 
             const meta =
                 document.createElement(

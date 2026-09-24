@@ -5,7 +5,10 @@
         conversations: [],
         expandedId: null,
         loading: false,
-        observer: null
+        observer: null,
+        mode: 'direct',
+        page: 1,
+        pageSize: 10
     };
 
     const SUPPORT_CATEGORIES = [
@@ -173,8 +176,8 @@
             }
 
             .direct-inbox-thread.unread {
-                border-color:#7c3aed;
-                box-shadow:0 0 0 1px rgba(124,58,237,.08);
+                border-color:var(--primary,#FF6B00);
+                box-shadow:0 0 0 1px rgba(255,107,0,.08);
             }
 
             .direct-inbox-thread-toggle {
@@ -210,7 +213,7 @@
                 display:inline-flex;
                 align-items:center;
                 border-radius:999px;
-                background:#7c3aed;
+                background:var(--primary,#FF6B00);
                 color:#fff;
                 font-size:.7rem;
                 font-weight:800;
@@ -231,7 +234,7 @@
             }
 
             .direct-inbox-message.member {
-                background:#f5f3ff;
+                background:#FFF3E8;
             }
 
             .direct-inbox-message-head {
@@ -264,9 +267,77 @@
                 background:#fff;
             }
 
+            .direct-inbox-mode-tabs {
+                display:grid;
+                grid-template-columns:repeat(2,minmax(0,1fr));
+                gap:8px;
+                width:100%;
+                margin:0 0 14px;
+            }
+
+            .direct-inbox-mode-tab {
+                width:100%;
+                min-width:0;
+                border:1px solid var(--border-color,#E2E8F0);
+                border-radius:10px;
+                background:#FFF;
+                color:var(--text-main,#0F172A);
+                padding:11px 10px;
+                font:inherit;
+                font-weight:800;
+                cursor:pointer;
+            }
+
+            .direct-inbox-mode-tab.active,
+            .direct-inbox-mode-tab[aria-selected="true"] {
+                border-color:var(--primary,#FF6B00);
+                background:#FFF3E8;
+                color:var(--primary-hover,#E05D00);
+            }
+
+            .direct-inbox-pane[hidden] {
+                display:none !important;
+            }
+
+            .direct-inbox-pagination {
+                display:flex;
+                justify-content:space-between;
+                align-items:center;
+                gap:10px;
+                flex-wrap:wrap;
+                margin:0 0 12px;
+                padding:10px 12px;
+                background:#FFF;
+                border:1px solid var(--border-color,#E2E8F0);
+                border-radius:10px;
+            }
+
+            .direct-inbox-pagination select {
+                min-width:64px;
+                height:34px;
+                padding:4px 8px;
+                border:1px solid var(--border-color,#E2E8F0);
+                border-radius:8px;
+                background:#FFF;
+                font:inherit;
+                font-weight:700;
+            }
+
+            .direct-inbox-pagination-nav {
+                display:flex;
+                align-items:center;
+                gap:8px;
+                flex-wrap:wrap;
+            }
+
             @media (max-width:520px) {
                 .direct-inbox-actions {
-                    grid-template-columns:1fr;
+                    grid-template-columns:repeat(2,minmax(0,1fr));
+                }
+
+                .direct-inbox-pagination {
+                    flex-direction:column;
+                    align-items:stretch;
                 }
             }
         `;
@@ -333,14 +404,190 @@
         }
     }
 
+    function updateDirectPagination() {
+        const total =
+            state.conversations.length;
+
+        const pages =
+            Math.max(
+                1,
+                Math.ceil(
+                    total / state.pageSize
+                )
+            );
+
+        state.page =
+            Math.min(
+                Math.max(1, state.page),
+                pages
+            );
+
+        const select =
+            byId('directInboxPageSize');
+
+        const previous =
+            byId('directInboxPagePrevious');
+
+        const next =
+            byId('directInboxPageNext');
+
+        const label =
+            byId('directInboxPageLabel');
+
+        const count =
+            byId('directInboxEntryCount');
+
+        if (select) {
+            select.value =
+                String(state.pageSize);
+        }
+
+        if (previous) {
+            previous.disabled =
+                state.page <= 1;
+        }
+
+        if (next) {
+            next.disabled =
+                state.page >= pages;
+        }
+
+        if (label) {
+            label.textContent =
+                'Page ' +
+                state.page +
+                ' of ' +
+                pages;
+        }
+
+        if (count) {
+            count.textContent =
+                total +
+                ' ' +
+                (
+                    total === 1
+                        ? 'entry'
+                        : 'entries'
+                );
+        }
+    }
+
+    function setDirectPageSize(value) {
+        const size =
+            Number(value);
+
+        if (
+            ![
+                10,
+                25,
+                50
+            ].includes(size)
+        ) {
+            return;
+        }
+
+        state.pageSize = size;
+        state.page = 1;
+        state.expandedId = null;
+
+        renderConversationList();
+    }
+
+    function changeDirectPage(delta) {
+        const change =
+            Number(delta);
+
+        if (
+            !Number.isFinite(change) ||
+            change === 0
+        ) {
+            return;
+        }
+
+        state.page += change;
+        state.expandedId = null;
+
+        renderConversationList();
+    }
+
+    function setInboxMessageMode(mode) {
+        if (
+            ![
+                'direct',
+                'updates'
+            ].includes(mode)
+        ) {
+            return;
+        }
+
+        state.mode = mode;
+
+        const directButton =
+            byId('directInboxModeDirect');
+
+        const updatesButton =
+            byId('directInboxModeUpdates');
+
+        const directPane =
+            byId('directInboxDirectView');
+
+        const updatesPane =
+            byId('directInboxUpdatesView');
+
+        const direct =
+            mode === 'direct';
+
+        if (directButton) {
+            directButton.classList.toggle(
+                'active',
+                direct
+            );
+
+            directButton.setAttribute(
+                'aria-selected',
+                direct ? 'true' : 'false'
+            );
+        }
+
+        if (updatesButton) {
+            updatesButton.classList.toggle(
+                'active',
+                !direct
+            );
+
+            updatesButton.setAttribute(
+                'aria-selected',
+                !direct ? 'true' : 'false'
+            );
+        }
+
+        if (directPane) {
+            directPane.hidden = !direct;
+        }
+
+        if (updatesPane) {
+            updatesPane.hidden = direct;
+        }
+
+        if (direct) {
+            updateDirectPagination();
+        }
+    }
+
     function buildPanel() {
         const view =
             byId(
                 'inboxNotificationsView'
             );
 
+        const updatesBody =
+            byId(
+                'notificationUpdatesBody'
+            );
+
         if (
             !view ||
+            !updatesBody ||
             byId(
                 'directInboxConversationPanel'
             )
@@ -380,10 +627,15 @@
 
         adminButton.addEventListener(
             'click',
-            () =>
+            () => {
+                setInboxMessageMode(
+                    'direct'
+                );
+
                 openComposer(
                     'admin'
-                )
+                );
+            }
         );
 
         const supportButton =
@@ -402,10 +654,15 @@
 
         supportButton.addEventListener(
             'click',
-            () =>
+            () => {
+                setInboxMessageMode(
+                    'direct'
+                );
+
                 openComposer(
                     'support'
-                )
+                );
+            }
         );
 
         actions.append(
@@ -519,6 +776,85 @@
             );
         }
 
+        const modeTabs =
+            document.createElement(
+                'div'
+            );
+
+        modeTabs.className =
+            'direct-inbox-mode-tabs';
+
+        modeTabs.setAttribute(
+            'role',
+            'tablist'
+        );
+
+        const directMode =
+            document.createElement(
+                'button'
+            );
+
+        directMode.id =
+            'directInboxModeDirect';
+
+        directMode.type =
+            'button';
+
+        directMode.className =
+            'direct-inbox-mode-tab';
+
+        directMode.textContent =
+            '💬 Direct Messages';
+
+        directMode.addEventListener(
+            'click',
+            () =>
+                setInboxMessageMode(
+                    'direct'
+                )
+        );
+
+        const updatesMode =
+            document.createElement(
+                'button'
+            );
+
+        updatesMode.id =
+            'directInboxModeUpdates';
+
+        updatesMode.type =
+            'button';
+
+        updatesMode.className =
+            'direct-inbox-mode-tab';
+
+        updatesMode.textContent =
+            '🔔 Updates';
+
+        updatesMode.addEventListener(
+            'click',
+            () =>
+                setInboxMessageMode(
+                    'updates'
+                )
+        );
+
+        modeTabs.append(
+            directMode,
+            updatesMode
+        );
+
+        const directPane =
+            document.createElement(
+                'section'
+            );
+
+        directPane.id =
+            'directInboxDirectView';
+
+        directPane.className =
+            'direct-inbox-pane';
+
         const heading =
             document.createElement(
                 'div'
@@ -528,7 +864,83 @@
             'font-weight:800;margin:14px 0 8px;';
 
         heading.textContent =
-            'Private Conversations';
+            'Direct Messages';
+
+        const pagination =
+            document.createElement(
+                'div'
+            );
+
+        pagination.className =
+            'direct-inbox-pagination';
+
+        pagination.innerHTML = `
+            <div>
+                <strong>Direct Messages</strong>
+
+                <select id="directInboxPageSize">
+                    <option value="10">10</option>
+                    <option value="25">25</option>
+                    <option value="50">50</option>
+                </select>
+
+                <span>per page</span>
+
+                <span id="directInboxEntryCount"></span>
+            </div>
+
+            <div class="direct-inbox-pagination-nav">
+                <button
+                    id="directInboxPagePrevious"
+                    type="button"
+                    class="btn btn-outline btn-sm">
+                    Previous
+                </button>
+
+                <span id="directInboxPageLabel">
+                    Page 1 of 1
+                </span>
+
+                <button
+                    id="directInboxPageNext"
+                    type="button"
+                    class="btn btn-outline btn-sm">
+                    Next
+                </button>
+            </div>
+        `;
+
+        pagination
+            .querySelector(
+                '#directInboxPageSize'
+            )
+            .addEventListener(
+                'change',
+                event =>
+                    setDirectPageSize(
+                        event.target.value
+                    )
+            );
+
+        pagination
+            .querySelector(
+                '#directInboxPagePrevious'
+            )
+            .addEventListener(
+                'click',
+                () =>
+                    changeDirectPage(-1)
+            );
+
+        pagination
+            .querySelector(
+                '#directInboxPageNext'
+            )
+            .addEventListener(
+                'click',
+                () =>
+                    changeDirectPage(1)
+            );
 
         const list =
             document.createElement(
@@ -538,19 +950,45 @@
         list.id =
             'directInboxConversationList';
 
-        panel.append(
-            actions,
+        directPane.append(
             compose,
             heading,
+            pagination,
             list
         );
 
-        view.insertBefore(
-            panel,
-            view.firstChild
+        const updatesPane =
+            document.createElement(
+                'section'
+            );
+
+        updatesPane.id =
+            'directInboxUpdatesView';
+
+        updatesPane.className =
+            'direct-inbox-pane';
+
+        updatesPane.appendChild(
+            updatesBody
+        );
+
+        panel.append(
+            actions,
+            modeTabs,
+            directPane,
+            updatesPane
+        );
+
+        view.replaceChildren(
+            panel
         );
 
         populateSupportCategories();
+
+        setInboxMessageMode(
+            state.mode
+        );
+
         void loadConversations();
     }
 
@@ -788,6 +1226,27 @@
             ) {
                 state.expandedId =
                     requestedId;
+
+                const requestedIndex =
+                    state.conversations.findIndex(
+                        conversation =>
+                            Number(
+                                conversation.id
+                            ) === requestedId
+                    );
+
+                if (
+                    requestedIndex >= 0
+                ) {
+                    state.page =
+                        Math.floor(
+                            requestedIndex /
+                            state.pageSize
+                        ) +
+                        1;
+
+                    renderConversationList();
+                }
             }
 
             if (
@@ -820,7 +1279,7 @@
                 'direct-inbox-empty';
 
             empty.textContent =
-                'Private conversations are temporarily unavailable.';
+                'Direct Messages are temporarily unavailable.';
 
             container.appendChild(
                 empty
@@ -842,6 +1301,25 @@
 
         container.replaceChildren();
 
+        const total =
+            state.conversations.length;
+
+        const pages =
+            Math.max(
+                1,
+                Math.ceil(
+                    total / state.pageSize
+                )
+            );
+
+        state.page =
+            Math.min(
+                Math.max(1, state.page),
+                pages
+            );
+
+        updateDirectPagination();
+
         if (
             state.conversations.length ===
             0
@@ -855,7 +1333,7 @@
                 'direct-inbox-empty';
 
             empty.textContent =
-                'No private conversations yet.';
+                'No Direct Messages yet.';
 
             container.appendChild(
                 empty
@@ -864,9 +1342,23 @@
             return;
         }
 
+        const first =
+            (
+                state.page -
+                1
+            ) *
+            state.pageSize;
+
+        const visibleConversations =
+            state.conversations.slice(
+                first,
+                first +
+                state.pageSize
+            );
+
         for (
             const conversation
-            of state.conversations
+            of visibleConversations
         ) {
             const article =
                 document.createElement(
@@ -918,7 +1410,7 @@
 
             subject.textContent =
                 conversation.subject ||
-                'Private Conversation';
+                'Direct Message';
 
             const meta =
                 document.createElement(

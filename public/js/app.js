@@ -9876,6 +9876,8 @@ setTimeout(() => {
     const notificationInboxState = {
         section: 'announcements',
         filter: 'all',
+        page: 1,
+        pageSize: 10,
         unreadCount: 0,
         notifications: [],
         prayers: [],
@@ -10248,11 +10250,55 @@ setTimeout(() => {
 
                 <div style="padding:16px;">
                     <section id="inboxNotificationsView">
-                        <div style="display:flex;gap:8px;margin-bottom:14px;">
-                            <button id="notificationFilterAll" type="button" class="btn btn-outline btn-sm" onclick="setNotificationInboxFilter('all')">All</button>
-                            <button id="notificationFilterUnread" type="button" class="btn btn-outline btn-sm" onclick="setNotificationInboxFilter('unread')">Unread</button>
+                        <div id="notificationUpdatesBody">
+                            <div style="display:flex;gap:8px;margin-bottom:14px;">
+                                <button id="notificationFilterAll" type="button" class="btn btn-outline btn-sm" onclick="setNotificationInboxFilter('all')">All</button>
+                                <button id="notificationFilterUnread" type="button" class="btn btn-outline btn-sm" onclick="setNotificationInboxFilter('unread')">Unread</button>
+                            </div>
+
+                            <div id="notificationPagination" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:0 0 14px;padding:10px 12px;border:1px solid var(--border-color);border-radius:10px;background:#FFF;">
+                                <label style="display:flex;align-items:center;gap:7px;font-size:.82rem;color:var(--text-muted);">
+                                    <strong style="color:var(--text-main);">Updates</strong>
+
+                                    <select id="notificationPageSize"
+                                        class="form-control"
+                                        style="width:auto;min-width:64px;padding:5px 8px;"
+                                        aria-label="Updates per page"
+                                        onchange="setNotificationInboxPageSize(this.value)">
+                                        <option value="10">10</option>
+                                        <option value="25">25</option>
+                                        <option value="50">50</option>
+                                    </select>
+
+                                    <span>per page</span>
+                                </label>
+
+                                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                                    <span id="notificationEntryCount" style="font-size:.8rem;color:var(--text-muted);"></span>
+
+                                    <button id="notificationPagePrevious"
+                                        type="button"
+                                        class="btn btn-outline btn-sm"
+                                        onclick="changeNotificationInboxPage(-1)">
+                                        Previous
+                                    </button>
+
+                                    <span id="notificationPageLabel"
+                                        style="min-width:88px;text-align:center;font-size:.8rem;font-weight:700;color:var(--text-muted);">
+                                        Page 1 of 1
+                                    </span>
+
+                                    <button id="notificationPageNext"
+                                        type="button"
+                                        class="btn btn-outline btn-sm"
+                                        onclick="changeNotificationInboxPage(1)">
+                                        Next
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div id="canonicalNotificationList"></div>
                         </div>
-                        <div id="canonicalNotificationList"></div>
                     </section>
 
                     <section id="inboxPrayersView" style="display:none;"></section>
@@ -10532,6 +10578,129 @@ setTimeout(() => {
         return 'Community Portal';
     }
 
+    function updateNotificationPagination(total) {
+        const pages =
+            Math.max(
+                1,
+                Math.ceil(
+                    total /
+                    notificationInboxState.pageSize
+                )
+            );
+
+        notificationInboxState.page =
+            Math.min(
+                Math.max(
+                    1,
+                    notificationInboxState.page
+                ),
+                pages
+            );
+
+        const select =
+            document.getElementById(
+                'notificationPageSize'
+            );
+
+        const previous =
+            document.getElementById(
+                'notificationPagePrevious'
+            );
+
+        const next =
+            document.getElementById(
+                'notificationPageNext'
+            );
+
+        const label =
+            document.getElementById(
+                'notificationPageLabel'
+            );
+
+        const count =
+            document.getElementById(
+                'notificationEntryCount'
+            );
+
+        if (select) {
+            select.value =
+                String(
+                    notificationInboxState.pageSize
+                );
+        }
+
+        if (previous) {
+            previous.disabled =
+                notificationInboxState.page <= 1;
+        }
+
+        if (next) {
+            next.disabled =
+                notificationInboxState.page >= pages;
+        }
+
+        if (label) {
+            label.textContent =
+                'Page ' +
+                notificationInboxState.page +
+                ' of ' +
+                pages;
+        }
+
+        if (count) {
+            count.textContent =
+                total +
+                ' ' +
+                (
+                    total === 1
+                        ? 'entry'
+                        : 'entries'
+                );
+        }
+    }
+
+    window.setNotificationInboxPageSize =
+        function(value) {
+            const size =
+                Number(value);
+
+            if (
+                ![
+                    10,
+                    25,
+                    50
+                ].includes(size)
+            ) {
+                return;
+            }
+
+            notificationInboxState.pageSize =
+                size;
+
+            notificationInboxState.page =
+                1;
+
+            renderCanonicalNotifications();
+        };
+
+    window.changeNotificationInboxPage =
+        function(delta) {
+            const change =
+                Number(delta);
+
+            if (
+                !Number.isFinite(change) ||
+                change === 0
+            ) {
+                return;
+            }
+
+            notificationInboxState.page +=
+                change;
+
+            renderCanonicalNotifications();
+        };
+
     function renderCanonicalNotifications() {
         const container =
             document.getElementById(
@@ -10570,6 +10739,10 @@ setTimeout(() => {
                         )
                 );
 
+        updateNotificationPagination(
+            notifications.length
+        );
+
         if (
             notifications.length === 0
         ) {
@@ -10585,9 +10758,23 @@ setTimeout(() => {
             return;
         }
 
+        const first =
+            (
+                notificationInboxState.page -
+                1
+            ) *
+            notificationInboxState.pageSize;
+
+        const pageNotifications =
+            notifications.slice(
+                first,
+                first +
+                notificationInboxState.pageSize
+            );
+
         for (
             const notification
-            of notifications
+            of pageNotifications
         ) {
             const card =
                 makeElement(
@@ -11236,6 +11423,9 @@ setTimeout(() => {
 
             notificationInboxState.filter =
                 filter;
+
+            notificationInboxState.page =
+                1;
 
             updateNotificationFilters();
             renderCanonicalNotifications();

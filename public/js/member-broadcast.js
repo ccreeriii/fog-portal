@@ -882,7 +882,7 @@
                 data.conversation.allow_reply
             ) {
                 lines.push(
-                    'Replies: private conversation opened'
+                    'Replies: Direct Message opened'
                 );
             }
 
