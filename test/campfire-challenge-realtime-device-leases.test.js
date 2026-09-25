@@ -1337,3 +1337,177 @@ test(
         );
     }
 );
+
+test(
+    'existing controller can reacquire its device lease after reconnect without repeating controller assignment',
+    async t => {
+        const context =
+            await setup();
+
+        t.after(
+            async () => {
+                await context
+                    .realtime
+                    .close();
+
+                await closeServer(
+                    context.server
+                );
+
+                await closeDatabase(
+                    context.db
+                );
+            }
+        );
+
+        const first =
+            context.client(
+                2
+            );
+
+        t.after(
+            () => first.close()
+        );
+
+        await connect(
+            first
+        );
+
+        const claim =
+            await emitWithAck(
+                first,
+                'challenge:controller:claim',
+                {
+                    round_id:
+                        101,
+
+                    device_id:
+                        'controller-device-A001'
+                }
+            );
+
+        assert.equal(
+            claim.success,
+            true
+        );
+
+        assert.equal(
+            claim.assignment_id,
+            201
+        );
+
+        const originalToken =
+            claim.lease_token;
+
+        const claimsBeforeReconnect =
+            context.calls.filter(
+                call =>
+                    call.name ===
+                    'claimController'
+            ).length;
+
+        assert.equal(
+            claimsBeforeReconnect,
+            1
+        );
+
+        first.close();
+
+        const reconnect =
+            context.client(
+                2
+            );
+
+        t.after(
+            () => reconnect.close()
+        );
+
+        await connect(
+            reconnect
+        );
+
+        const reacquired =
+            await emitWithAck(
+                reconnect,
+                'challenge:controller:lease-acquire',
+                {
+                    assignment_id:
+                        201,
+
+                    device_id:
+                        'controller-device-A001',
+
+                    lease_token:
+                        originalToken
+                }
+            );
+
+        assert.equal(
+            reacquired.success,
+            true
+        );
+
+        assert.equal(
+            reacquired.assignment_id,
+            201
+        );
+
+        assert.equal(
+            reacquired.lease_resumed,
+            true
+        );
+
+        assert.equal(
+            reacquired.lease_token,
+            originalToken
+        );
+
+        const claimsAfterReconnect =
+            context.calls.filter(
+                call =>
+                    call.name ===
+                    'claimController'
+            ).length;
+
+        assert.equal(
+            claimsAfterReconnect,
+            1
+        );
+
+        const score =
+            await emitWithAck(
+                reconnect,
+                'challenge:score',
+                {
+                    round_id:
+                        101,
+
+                    assignment_id:
+                        201,
+
+                    event_key:
+                        'reconnect-score-1',
+
+                    delta:
+                        5,
+
+                    device_id:
+                        'controller-device-A001',
+
+                    lease_token:
+                        reacquired
+                            .lease_token
+                }
+            );
+
+        assert.equal(
+            score.success,
+            true
+        );
+
+        assert.equal(
+            score.resulting_score,
+            25
+        );
+    }
+);

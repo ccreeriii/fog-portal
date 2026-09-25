@@ -1194,3 +1194,134 @@ test(
         );
     }
 );
+
+test(
+    'expired controller lease can be reacquired by its owner after the round has already started',
+    async t => {
+        const context =
+            await setupDatabase();
+
+        const db =
+            context.db;
+
+        t.after(
+            () => close(db)
+        );
+
+        const clock =
+            makeClock();
+
+        const service =
+            serviceFor(
+                db,
+                clock
+            );
+
+        const first =
+            await service.acquireLease(
+                context.assignmentId,
+                ACTOR,
+                {
+                    device_id:
+                        DEVICE_A
+                }
+            );
+
+        assert.equal(
+            first.lease.generation,
+            1
+        );
+
+        await run(
+            db,
+            `UPDATE
+                campfire_challenge_rounds
+             SET
+                status = 'active',
+                started_at_ms = ?
+             WHERE
+                id = ?`,
+            [
+                clock.nowMs(),
+                context.roundId
+            ]
+        );
+
+        clock.advance(
+            CONTROLLER_LEASE_TTL_MS +
+            1
+        );
+
+        await assert.rejects(
+            () =>
+                service.assertLease(
+                    context.assignmentId,
+                    ACTOR,
+                    {
+                        device_id:
+                            DEVICE_A,
+
+                        lease_token:
+                            first.lease_token
+                    }
+                ),
+            error =>
+                error instanceof
+                    CampfireChallengeDeviceLeaseError &&
+                error.code ===
+                    'CONTROLLER_LEASE_EXPIRED'
+        );
+
+        const recovered =
+            await service.acquireLease(
+                context.assignmentId,
+                ACTOR,
+                {
+                    device_id:
+                        DEVICE_A,
+
+                    lease_token:
+                        first.lease_token
+                }
+            );
+
+        assert.equal(
+            recovered.resumed,
+            false
+        );
+
+        assert.equal(
+            recovered.lease.active,
+            true
+        );
+
+        assert.equal(
+            recovered.lease.generation,
+            2
+        );
+
+        assert.notEqual(
+            recovered.lease_token,
+            first.lease_token
+        );
+
+        const verified =
+            await service.assertLease(
+                context.assignmentId,
+                ACTOR,
+                {
+                    device_id:
+                        DEVICE_A,
+
+                    lease_token:
+                        recovered
+                            .lease_token
+                }
+            );
+
+        assert.equal(
+            verified.active,
+            true
+        );
+    }
+);
