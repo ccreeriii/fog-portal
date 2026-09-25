@@ -95,7 +95,7 @@ function projectorSource() {
 }
 
 test(
-    'Projector surface is integrated and Phase 3 live assets are cache-busted to v2',
+    'Projector surface is integrated and Phase 3 live assets are cache-busted to v4',
     () => {
         for (
             const id
@@ -122,12 +122,12 @@ test(
 
         assert.match(
             html,
-            /\/css\/campfire-challenge-live\.css\?v=3/
+            /\/css\/campfire-challenge-live\.css\?v=4/
         );
 
         assert.match(
             html,
-            /\/js\/campfire-challenge-live\.js\?v=3/
+            /\/js\/campfire-challenge-live\.js\?v=4/
         );
 
         assert.doesNotMatch(
@@ -229,7 +229,7 @@ test(
 );
 
 test(
-    'Projector shows Campfire readiness counts without individual controller identity',
+    'Projector shows Campfire readiness counts with authoritative controller identity',
     () => {
         const source =
             projectorSource();
@@ -254,7 +254,7 @@ test(
             /controllers · Ready/
         );
 
-        assert.doesNotMatch(
+        assert.match(
             source,
             /controllerName\s*\(/
         );

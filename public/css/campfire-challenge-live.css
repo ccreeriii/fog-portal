@@ -834,3 +834,456 @@ body.campfire-projector-open {
         gap: 5px;
     }
 }
+
+/* Phase 3D — Projector visual polish
+ *
+ * Projector-first landscape design:
+ * - high-contrast dark event banner
+ * - horizontal authoritative timer
+ * - dynamic 2–5 Campfire grid
+ * - authoritative controller names per Campfire
+ */
+
+.campfire-projector-header {
+    background:
+        linear-gradient(
+            135deg,
+            #4A1708 0%,
+            #2B0D04 100%
+        ) !important;
+    color: #FFF7ED !important;
+    border-bottom:
+        3px solid
+        #F97316 !important;
+    box-shadow:
+        0 14px 34px
+        rgba(0, 0, 0, 0.28);
+}
+
+.campfire-projector-header *,
+.campfire-projector-brand *,
+.campfire-projector-round-line *,
+.campfire-projector-connection * {
+    color: #FFF7ED !important;
+}
+
+.campfire-projector-eyebrow {
+    color: #FDBA74 !important;
+}
+
+.campfire-projector-button {
+    border-color:
+        rgba(
+            255,
+            247,
+            237,
+            0.55
+        ) !important;
+
+    background:
+        rgba(
+            255,
+            255,
+            255,
+            0.10
+        ) !important;
+
+    color: #FFF7ED !important;
+}
+
+.campfire-projector-button:hover,
+.campfire-projector-button:focus-visible {
+    background:
+        rgba(
+            255,
+            255,
+            255,
+            0.18
+        ) !important;
+}
+
+.campfire-projector-stage {
+    display: grid !important;
+    grid-template-columns:
+        minmax(0, 1fr) !important;
+
+    gap:
+        clamp(
+            18px,
+            2.2vw,
+            30px
+        ) !important;
+
+    align-items: stretch !important;
+
+    padding:
+        clamp(
+            20px,
+            3vh,
+            36px
+        )
+        0 !important;
+}
+
+.campfire-projector-clock-panel {
+    width: 100%;
+    min-height:
+        clamp(
+            210px,
+            30vh,
+            340px
+        ) !important;
+
+    display: grid;
+    place-items: center;
+
+    align-content: center;
+
+    border:
+        1px solid
+        rgba(
+            251,
+            146,
+            60,
+            0.42
+        );
+
+    border-radius:
+        clamp(
+            18px,
+            2vw,
+            28px
+        );
+
+    background:
+        linear-gradient(
+            145deg,
+            rgba(
+                124,
+                45,
+                18,
+                0.62
+            ),
+            rgba(
+                67,
+                20,
+                7,
+                0.72
+            )
+        );
+
+    box-shadow:
+        inset
+        0 1px 0
+        rgba(
+            255,
+            255,
+            255,
+            0.05
+        );
+}
+
+.campfire-projector-timer {
+    font-size:
+        clamp(
+            5.5rem,
+            13vw,
+            12rem
+        ) !important;
+
+    line-height: 0.9 !important;
+}
+
+.campfire-projector-teams {
+    width: 100%;
+    display: grid !important;
+
+    grid-template-columns:
+        repeat(
+            auto-fit,
+            minmax(
+                min(
+                    100%,
+                    240px
+                ),
+                1fr
+            )
+        ) !important;
+
+    gap:
+        clamp(
+            14px,
+            1.6vw,
+            24px
+        ) !important;
+
+    align-items: stretch;
+}
+
+.campfire-projector-team {
+    min-width: 0;
+    min-height: 250px;
+
+    display: grid !important;
+
+    grid-template-rows:
+        auto
+        auto
+        1fr;
+
+    gap: 14px;
+
+    padding:
+        clamp(
+            16px,
+            1.5vw,
+            24px
+        ) !important;
+
+    align-content: start;
+}
+
+.campfire-projector-team-header {
+    min-width: 0;
+}
+
+.campfire-projector-team-header h3 {
+    margin: 0;
+    overflow-wrap: anywhere;
+
+    font-size:
+        clamp(
+            1.15rem,
+            1.7vw,
+            1.75rem
+        );
+}
+
+.campfire-projector-team-score-block {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 12px;
+
+    padding:
+        4px 0
+        12px;
+
+    border-bottom:
+        1px solid
+        rgba(
+            251,
+            146,
+            60,
+            0.26
+        );
+}
+
+.campfire-projector-score {
+    margin: 0 !important;
+
+    font-size:
+        clamp(
+            3.4rem,
+            6vw,
+            6rem
+        ) !important;
+
+    line-height: 0.88 !important;
+}
+
+.campfire-projector-score-label {
+    flex: 0 0 auto;
+}
+
+.campfire-projector-team-roster {
+    min-width: 0;
+
+    display: grid;
+
+    grid-template-rows:
+        auto
+        1fr;
+
+    gap: 9px;
+
+    align-content: start;
+}
+
+.campfire-projector-team-roster-title {
+    color: #FDBA74;
+
+    font-size:
+        clamp(
+            0.70rem,
+            0.85vw,
+            0.90rem
+        );
+
+    font-weight: 900;
+
+    letter-spacing:
+        0.13em;
+
+    text-transform:
+        uppercase;
+}
+
+.campfire-projector-team-roster-list {
+    display: grid;
+    gap: 7px;
+}
+
+.campfire-projector-team-roster-item {
+    min-width: 0;
+
+    padding:
+        8px
+        10px;
+
+    border:
+        1px solid
+        rgba(
+            255,
+            255,
+            255,
+            0.12
+        );
+
+    border-radius:
+        10px;
+
+    background:
+        rgba(
+            255,
+            255,
+            255,
+            0.055
+        );
+
+    color: #FFF7ED;
+
+    font-size:
+        clamp(
+            0.82rem,
+            1vw,
+            1.05rem
+        );
+
+    font-weight: 700;
+
+    line-height: 1.25;
+
+    overflow-wrap: anywhere;
+}
+
+.campfire-projector-team-roster-empty {
+    color: #FED7AA;
+
+    font-size:
+        0.90rem;
+
+    line-height: 1.4;
+}
+
+/* Large projector landscape:
+ * 2 teams = 2 across
+ * 3 teams = 3 across
+ * 4 teams = 4 across
+ * 5 teams = 5 across
+ */
+@media
+    (min-width: 1100px)
+    and
+    (min-aspect-ratio: 4/3) {
+
+    .campfire-projector-teams[
+        data-team-count="2"
+    ] {
+        grid-template-columns:
+            repeat(
+                2,
+                minmax(
+                    0,
+                    1fr
+                )
+            ) !important;
+    }
+
+    .campfire-projector-teams[
+        data-team-count="3"
+    ] {
+        grid-template-columns:
+            repeat(
+                3,
+                minmax(
+                    0,
+                    1fr
+                )
+            ) !important;
+    }
+
+    .campfire-projector-teams[
+        data-team-count="4"
+    ] {
+        grid-template-columns:
+            repeat(
+                4,
+                minmax(
+                    0,
+                    1fr
+                )
+            ) !important;
+    }
+
+    .campfire-projector-teams[
+        data-team-count="5"
+    ] {
+        grid-template-columns:
+            repeat(
+                5,
+                minmax(
+                    0,
+                    1fr
+                )
+            ) !important;
+    }
+}
+
+@media
+    (max-width: 1099px) {
+
+    .campfire-projector-teams {
+        grid-template-columns:
+            repeat(
+                2,
+                minmax(
+                    0,
+                    1fr
+                )
+            ) !important;
+    }
+}
+
+@media
+    (max-width: 680px) {
+
+    .campfire-projector-teams {
+        grid-template-columns:
+            1fr !important;
+    }
+
+    .campfire-projector-clock-panel {
+        min-height:
+            190px !important;
+    }
+
+    .campfire-projector-timer {
+        font-size:
+            clamp(
+                4.25rem,
+                22vw,
+                7rem
+            ) !important;
+    }
+}

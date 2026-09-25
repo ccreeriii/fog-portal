@@ -818,6 +818,82 @@
         'Campfire Challenge';
     }
 
+    function projectorControllersForTeam(
+        team
+    ) {
+        const teamId =
+            Number(
+                team &&
+                team.campfire_id
+            ) ||
+            null;
+
+        const teamName =
+            String(
+                (
+                    team &&
+                    team.name
+                ) ||
+                ''
+            )
+                .trim()
+                .toLowerCase();
+
+        return currentControllers()
+            .filter(
+                controller => {
+                    const controllerTeamId =
+                        Number(
+                            controller &&
+                            controller.campfire_id
+                        ) ||
+                        null;
+
+                    const controllerTeamName =
+                        String(
+                            (
+                                controller &&
+                                controller.campfire_name
+                            ) ||
+                            ''
+                        )
+                            .trim()
+                            .toLowerCase();
+
+                    if (
+                        teamId &&
+                        controllerTeamId
+                    ) {
+                        return (
+                            teamId ===
+                            controllerTeamId
+                        );
+                    }
+
+                    return Boolean(
+                        teamName &&
+                        controllerTeamName &&
+                        teamName ===
+                            controllerTeamName
+                    );
+                }
+            )
+            .sort(
+                (
+                    left,
+                    right
+                ) =>
+                    Number(
+                        left.slot_number ||
+                        0
+                    ) -
+                    Number(
+                        right.slot_number ||
+                        0
+                    )
+            );
+    }
+
     function renderProjectorTeams() {
         const container =
             byId(
@@ -837,6 +913,11 @@
             )
                 ? state.snapshot.teams
                 : [];
+
+        container.dataset.teamCount =
+            String(
+                teams.length
+            );
 
         const limits =
             state.snapshot &&
@@ -858,8 +939,13 @@
             );
 
         if (
-            teams.length === 0
+            teams.length ===
+            0
         ) {
+            container.removeAttribute(
+                'data-team-count'
+            );
+
             const empty =
                 document.createElement(
                     'div'
@@ -889,6 +975,11 @@
                 const ready =
                     count >=
                     minimum;
+
+                const controllers =
+                    projectorControllersForTeam(
+                        team
+                    );
 
                 const card =
                     document.createElement(
@@ -949,6 +1040,14 @@
                     readiness
                 );
 
+                const scoreBlock =
+                    document.createElement(
+                        'div'
+                    );
+
+                scoreBlock.className =
+                    'campfire-projector-team-score-block';
+
                 const score =
                     document.createElement(
                         'strong'
@@ -976,10 +1075,88 @@
                 label.textContent =
                     'SCORE';
 
-                card.append(
-                    header,
+                scoreBlock.append(
                     score,
                     label
+                );
+
+                const roster =
+                    document.createElement(
+                        'div'
+                    );
+
+                roster.className =
+                    'campfire-projector-team-roster';
+
+                const rosterTitle =
+                    document.createElement(
+                        'div'
+                    );
+
+                rosterTitle.className =
+                    'campfire-projector-team-roster-title';
+
+                rosterTitle.textContent =
+                    'Controllers';
+
+                const rosterList =
+                    document.createElement(
+                        'div'
+                    );
+
+                rosterList.className =
+                    'campfire-projector-team-roster-list';
+
+                if (
+                    controllers.length ===
+                    0
+                ) {
+                    const emptyRoster =
+                        document.createElement(
+                            'div'
+                        );
+
+                    emptyRoster.className =
+                        'campfire-projector-team-roster-empty';
+
+                    emptyRoster.textContent =
+                        'No active controllers assigned.';
+
+                    rosterList.appendChild(
+                        emptyRoster
+                    );
+                } else {
+                    controllers.forEach(
+                        controller => {
+                            const person =
+                                document.createElement(
+                                    'div'
+                                );
+
+                            person.className =
+                                'campfire-projector-team-roster-item';
+
+                            person.textContent =
+                                controllerName(
+                                    controller
+                                );
+
+                            rosterList.appendChild(
+                                person
+                            );
+                        }
+                    );
+                }
+
+                roster.append(
+                    rosterTitle,
+                    rosterList
+                );
+
+                card.append(
+                    header,
+                    scoreBlock,
+                    roster
                 );
 
                 container.appendChild(
