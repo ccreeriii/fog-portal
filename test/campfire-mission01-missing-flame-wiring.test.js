@@ -174,3 +174,77 @@ test(
         );
     }
 );
+
+test(
+    'Missing Flame submit acknowledgement does not reveal correctness or points before global reveal',
+    () => {
+        const start =
+            realtime.indexOf(
+                "'challenge:mission01:missing-flame:submit'"
+            );
+
+        const end =
+            realtime.indexOf(
+                "'challenge:mission01:missing-flame:reveal'",
+                start
+            );
+
+        assert.ok(
+            start >= 0
+        );
+
+        assert.ok(
+            end > start
+        );
+
+        const section =
+            realtime.slice(
+                start,
+                end
+            );
+
+        /*
+         * Internal result.correct / result.points_awarded may exist
+         * inside the authoritative Mission service, but the realtime
+         * acknowledgement for a controller must not expose them.
+         */
+        const returnStart =
+            section.lastIndexOf(
+                'return {'
+            );
+
+        assert.ok(
+            returnStart >= 0
+        );
+
+        const acknowledgement =
+            section.slice(
+                returnStart
+            );
+
+        assert.match(
+            acknowledgement,
+            /locked:\s*true/
+        );
+
+        assert.doesNotMatch(
+            acknowledgement,
+            /result\.correct/
+        );
+
+        assert.doesNotMatch(
+            acknowledgement,
+            /result\s*\.\s*points_awarded/
+        );
+
+        assert.doesNotMatch(
+            acknowledgement,
+            /\bcorrect\s*:/
+        );
+
+        assert.doesNotMatch(
+            acknowledgement,
+            /\bpoints_awarded\s*:/
+        );
+    }
+);
