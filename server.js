@@ -12646,6 +12646,67 @@ function normalizeSmallGroupType(value) {
         : null;
 }
 
+
+const {
+    CampfireChallengeLobbyError,
+    createCampfireChallengeLobbyService
+} = require('./lib/campfire-challenge-lobby');
+
+const campfireChallengeLobby =
+    createCampfireChallengeLobbyService({
+        database: db
+    });
+
+function isCampfireChallengeLobbyManager(auth) {
+    return Boolean(
+        auth &&
+        authorizationHasPermission(
+            auth,
+            'access_discipleship'
+        ) &&
+        (
+            authorizationHasPermission(
+                auth,
+                'add_entries'
+            ) ||
+            authorizationHasPermission(
+                auth,
+                'edit_entries'
+            )
+        )
+    );
+}
+
+function sendCampfireChallengeLobbyError(
+    res,
+    error
+) {
+    if (
+        error instanceof
+        CampfireChallengeLobbyError
+    ) {
+        return res
+            .status(error.statusCode)
+            .json({
+                success: false,
+                error: error.message,
+                code: error.code
+            });
+    }
+
+    console.error(
+        '[CAMPFIRE CHALLENGE LOBBY] Operation failed'
+    );
+
+    return res.status(500).json({
+        success: false,
+        error:
+            'Unable to complete the Campfire Challenge lobby operation.',
+        code:
+            'CAMPFIRE_CHALLENGE_LOBBY_UNAVAILABLE'
+    });
+}
+
 function sendCampfireChallengeError(res, error) {
     if (error instanceof CampfireChallengeError) {
         return res.status(error.statusCode).json({
@@ -19255,6 +19316,332 @@ app.put(
             return res.json({ success: true, challenge });
         } catch (error) {
             return sendCampfireChallengeError(res, error);
+        }
+    }
+);
+
+
+// ------------------------------------------------------------
+// Campfire Challenge — Phase 2 Lobby
+// ------------------------------------------------------------
+
+app.post(
+    '/api/admin/campfire-challenges/:id/lobby/open',
+    requireAllPermissions([
+        'access_discipleship',
+        'edit_entries'
+    ]),
+    async (req, res) => {
+        try {
+            const lobby =
+                await campfireChallengeLobby.openLobby(
+                    req.params.id,
+                    req.auth
+                );
+
+            logActivity(
+                getCanonicalAuditActor(req),
+                'OPEN_CAMPFIRE_CHALLENGE_LOBBY',
+                `Opened Campfire Challenge lobby ID ${req.params.id}`
+            );
+
+            return res.json({
+                success: true,
+                lobby
+            });
+        } catch (error) {
+            return sendCampfireChallengeLobbyError(
+                res,
+                error
+            );
+        }
+    }
+);
+
+app.post(
+    '/api/admin/campfire-challenges/:id/lobby/close',
+    requireAllPermissions([
+        'access_discipleship',
+        'edit_entries'
+    ]),
+    async (req, res) => {
+        try {
+            const lobby =
+                await campfireChallengeLobby.closeLobby(
+                    req.params.id,
+                    req.auth
+                );
+
+            logActivity(
+                getCanonicalAuditActor(req),
+                'CLOSE_CAMPFIRE_CHALLENGE_LOBBY',
+                `Closed Campfire Challenge lobby ID ${req.params.id}`
+            );
+
+            return res.json({
+                success: true,
+                lobby
+            });
+        } catch (error) {
+            return sendCampfireChallengeLobbyError(
+                res,
+                error
+            );
+        }
+    }
+);
+
+app.get(
+    '/api/campfire-challenges/lobby/current',
+    requireAuth,
+    async (req, res) => {
+        try {
+            const lobby =
+                await campfireChallengeLobby.getCurrentLobby(
+                    req.auth,
+                    isCampfireChallengeLobbyManager(
+                        req.auth
+                    )
+                );
+
+            return res.json({
+                success: true,
+                lobby
+            });
+        } catch (error) {
+            return sendCampfireChallengeLobbyError(
+                res,
+                error
+            );
+        }
+    }
+);
+
+app.get(
+    '/api/campfire-challenges/:id/lobby',
+    requireAuth,
+    async (req, res) => {
+        try {
+            const lobby =
+                await campfireChallengeLobby.getLobbySnapshot(
+                    req.params.id,
+                    req.auth,
+                    isCampfireChallengeLobbyManager(
+                        req.auth
+                    )
+                );
+
+            return res.json({
+                success: true,
+                lobby
+            });
+        } catch (error) {
+            return sendCampfireChallengeLobbyError(
+                res,
+                error
+            );
+        }
+    }
+);
+
+app.post(
+    '/api/campfire-challenges/:id/lobby/join',
+    requireAuth,
+    async (req, res) => {
+        try {
+            const lobby =
+                await campfireChallengeLobby.joinLobby(
+                    req.params.id,
+                    req.auth,
+                    req.body &&
+                        req.body.campfire_id
+                );
+
+            return res.json({
+                success: true,
+                lobby
+            });
+        } catch (error) {
+            return sendCampfireChallengeLobbyError(
+                res,
+                error
+            );
+        }
+    }
+);
+
+app.post(
+    '/api/campfire-challenges/:id/lobby/leave',
+    requireAuth,
+    async (req, res) => {
+        try {
+            const lobby =
+                await campfireChallengeLobby.leaveLobby(
+                    req.params.id,
+                    req.auth
+                );
+
+            return res.json({
+                success: true,
+                lobby
+            });
+        } catch (error) {
+            return sendCampfireChallengeLobbyError(
+                res,
+                error
+            );
+        }
+    }
+);
+
+app.post(
+    '/api/campfire-challenges/:id/lobby/ready',
+    requireAuth,
+    async (req, res) => {
+        try {
+            const lobby =
+                await campfireChallengeLobby.setReady(
+                    req.params.id,
+                    req.auth,
+                    req.body &&
+                        req.body.ready
+                );
+
+            return res.json({
+                success: true,
+                lobby
+            });
+        } catch (error) {
+            return sendCampfireChallengeLobbyError(
+                res,
+                error
+            );
+        }
+    }
+);
+
+app.post(
+    '/api/campfire-challenges/:id/lobby/heartbeat',
+    requireAuth,
+    async (req, res) => {
+        try {
+            const result =
+                await campfireChallengeLobby.heartbeat(
+                    req.params.id,
+                    req.auth
+                );
+
+            return res.json(result);
+        } catch (error) {
+            return sendCampfireChallengeLobbyError(
+                res,
+                error
+            );
+        }
+    }
+);
+
+app.post(
+    '/api/campfire-challenges/:id/lobby/messages',
+    requireAuth,
+    async (req, res) => {
+        try {
+            const result =
+                await campfireChallengeLobby.sendMessage(
+                    req.params.id,
+                    req.auth,
+                    req.body &&
+                        req.body.message,
+                    isCampfireChallengeLobbyManager(
+                        req.auth
+                    )
+                );
+
+            return res
+                .status(201)
+                .json({
+                    success: true,
+                    message_id:
+                        result.id
+                });
+        } catch (error) {
+            return sendCampfireChallengeLobbyError(
+                res,
+                error
+            );
+        }
+    }
+);
+
+app.put(
+    '/api/campfire-challenges/:id/lobby/messages/:messageId',
+    requireAuth,
+    async (req, res) => {
+        try {
+            const result =
+                await campfireChallengeLobby.editMessage(
+                    req.params.id,
+                    req.params.messageId,
+                    req.auth,
+                    req.body &&
+                        req.body.message
+                );
+
+            return res.json({
+                success: true,
+                message_id:
+                    result.id
+            });
+        } catch (error) {
+            return sendCampfireChallengeLobbyError(
+                res,
+                error
+            );
+        }
+    }
+);
+
+app.delete(
+    '/api/campfire-challenges/:id/lobby/messages/:messageId',
+    requireAuth,
+    async (req, res) => {
+        try {
+            const manager =
+                isCampfireChallengeLobbyManager(
+                    req.auth
+                );
+
+            const result =
+                await campfireChallengeLobby.deleteMessage(
+                    req.params.id,
+                    req.params.messageId,
+                    req.auth,
+                    manager
+                );
+
+            if (
+                result.deletion_kind ===
+                'moderator'
+            ) {
+                logActivity(
+                    getCanonicalAuditActor(req),
+                    'MODERATE_CAMPFIRE_CHALLENGE_LOBBY_MESSAGE',
+                    `Moderated lobby message ID ${result.id} in Challenge ID ${req.params.id}`
+                );
+            }
+
+            return res.json({
+                success: true,
+                message_id:
+                    result.id,
+                deletion_kind:
+                    result.deletion_kind
+            });
+        } catch (error) {
+            return sendCampfireChallengeLobbyError(
+                res,
+                error
+            );
         }
     }
 );
