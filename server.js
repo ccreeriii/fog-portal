@@ -1,3 +1,9 @@
+const http = require('http');
+const CampfireChallengeEngine = require('./lib/campfire-challenge-engine');
+const {
+    createCampfireChallengeRealtime
+} = require('./lib/campfire-challenge-realtime');
+
 const express = require('express');
 const crypto = require('crypto');
 const { OAuth2Client } = require('google-auth-library');
@@ -1771,6 +1777,17 @@ app.get('/api/public/arcade-leaderboards', (req, res) => {
 
 app.use((req, res, next) => { res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private'); next(); });
 const PORT = process.env.PORT || 3000;
+
+const httpServer =
+    http.createServer(
+        app
+    );
+
+let campfireChallengeEngine =
+    null;
+
+let campfireChallengeRealtime =
+    null;
 
 process.on('uncaughtException', (err) => console.error('Uncaught Exception:', err));
 process.on('unhandledRejection', (reason, promise) => console.error('Unhandled Rejection:', reason));
@@ -3754,17 +3771,133 @@ async function ensurePrayerPartnerSnapshotAtStartup() {
     }
 }
 
+
+async function initializeCampfireChallengeRealtime() {
+    if (
+        campfireChallengeRealtime
+    ) {
+        return campfireChallengeRealtime;
+    }
+
+    if (
+        !campfireChallengeEngine
+    ) {
+        campfireChallengeEngine =
+            CampfireChallengeEngine
+                .createCampfireChallengeEngineService({
+                    database:
+                        db,
+                    now:
+                        getManilaTime,
+                    nowMs:
+                        () => Date.now()
+                });
+    }
+
+    campfireChallengeRealtime =
+        createCampfireChallengeRealtime({
+            httpServer,
+
+            database:
+                db,
+
+            engineService:
+                campfireChallengeEngine,
+
+            authenticate:
+                async request => {
+                    const auth =
+                        await loadAuthorizationContext(
+                            request
+                        );
+
+                    if (!auth) {
+                        return null;
+                    }
+
+                    if (!auth.userId) {
+                        const error =
+                            new Error(
+                                'A canonical user account is required.'
+                            );
+
+                        error.code =
+                            'CANONICAL_USER_REQUIRED';
+
+                        error.statusCode =
+                            403;
+
+                        throw error;
+                    }
+
+                    if (
+                        await legalAcceptanceStore
+                            .requiresCurrentAcceptance(
+                                auth.userId
+                            )
+                    ) {
+                        const error =
+                            new Error(
+                                'Current Terms and Privacy acceptance is required.'
+                            );
+
+                        error.code =
+                            'LEGAL_ACCEPTANCE_REQUIRED';
+
+                        error.statusCode =
+                            403;
+
+                        throw error;
+                    }
+
+                    return auth;
+                },
+
+            canManage:
+                auth =>
+                    authorizationHasPermission(
+                        auth,
+                        'access_discipleship'
+                    ) &&
+                    authorizationHasPermission(
+                        auth,
+                        'edit_entries'
+                    )
+        });
+
+    return campfireChallengeRealtime;
+}
+
 async function startServerAfterRuntimeSchemaReady() {
     try {
         await applyDeterministicRuntimeMigration();
+
+        await CampfireChallengeEngine
+            .ensureCampfireChallengeEngineSchema(
+                db
+            );
+
         console.log('[MIGRATION] Runtime database schema verified.');
+
+        await initializeCampfireChallengeRealtime();
+
+        console.log(
+            '[REALTIME] Campfire Challenge Socket.IO transport ready.'
+        );
 
         // Recover a missed Monday Prayer Partner rotation before HTTP traffic
         // begins. rotatePrayerPartners({ force:false }) is intentionally
         // idempotent and leaves an already-complete weekly snapshot unchanged.
         await ensurePrayerPartnerSnapshotAtStartup();
 
-        app.listen(PORT, () => { console.log(`Server running safely on Port ${PORT}`); });
+        httpServer.listen(
+            PORT,
+            () => {
+                console.log(
+                    `Server running safely on Port ${PORT}`
+                );
+            }
+        );
         startPrayerCovenantReminderScheduler();
         startWatchtowerPrayerCoverageScheduler();
         startBirthdayAgeSyncScheduler();
