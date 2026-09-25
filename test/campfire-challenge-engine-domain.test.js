@@ -1342,3 +1342,272 @@ test(
         );
     }
 );
+
+test(
+    'member self-claim uses the active Challenge participant Campfire and self-release is idempotent',
+    async t => {
+        const db =
+            await setupDatabase();
+
+        t.after(
+            () => close(db)
+        );
+
+        const clock =
+            makeClock();
+
+        const service =
+            serviceFor(
+                db,
+                clock
+            );
+
+        const roundId =
+            await prepareRound(
+                service
+            );
+
+        const claimed =
+            await service.claimController(
+                roundId,
+                {
+                    userId:
+                        2,
+                    youthId:
+                        2
+                }
+            );
+
+        assert.equal(
+            claimed.already_assigned,
+            false
+        );
+
+        assert.equal(
+            claimed.campfire_id,
+            10
+        );
+
+        assert.equal(
+            claimed.slot_number,
+            1
+        );
+
+        const duplicateClaim =
+            await service.claimController(
+                roundId,
+                {
+                    userId:
+                        2,
+                    youthId:
+                        2
+                }
+            );
+
+        assert.equal(
+            duplicateClaim.already_assigned,
+            true
+        );
+
+        assert.equal(
+            duplicateClaim.assignment_id,
+            claimed.assignment_id
+        );
+
+        const released =
+            await service.releaseOwnController(
+                roundId,
+                {
+                    userId:
+                        2,
+                    youthId:
+                        2
+                }
+            );
+
+        assert.equal(
+            released.released,
+            true
+        );
+
+        const repeated =
+            await service.releaseOwnController(
+                roundId,
+                {
+                    userId:
+                        2,
+                    youthId:
+                        2
+                }
+            );
+
+        assert.equal(
+            repeated.released,
+            false
+        );
+    }
+);
+
+test(
+    'controller scoring requires the same identity even for duplicate event keys and requires an active lobby participant',
+    async t => {
+        const db =
+            await setupDatabase();
+
+        t.after(
+            () => close(db)
+        );
+
+        const clock =
+            makeClock();
+
+        const service =
+            serviceFor(
+                db,
+                clock
+            );
+
+        const roundId =
+            await prepareRound(
+                service
+            );
+
+        const assignments =
+            await assignMinimumControllers(
+                service,
+                roundId
+            );
+
+        await service.startRound(
+            roundId,
+            {
+                userId:
+                    1,
+                youthId:
+                    1
+            }
+        );
+
+        const controller =
+            assignments.find(
+                item =>
+                    item.youthId ===
+                    1
+            );
+
+        const first =
+            await service.applyControllerScore(
+                roundId,
+                {
+                    assignment_id:
+                        controller.assignmentId,
+
+                    event_key:
+                        'identity-test:event-1',
+
+                    delta:
+                        10
+                },
+                {
+                    userId:
+                        1,
+                    youthId:
+                        1
+                }
+            );
+
+        assert.equal(
+            first.resulting_score,
+            10
+        );
+
+        await assert.rejects(
+            () =>
+                service.applyControllerScore(
+                    roundId,
+                    {
+                        assignment_id:
+                            controller.assignmentId,
+
+                        event_key:
+                            'identity-test:event-1',
+
+                        delta:
+                            10
+                    },
+                    {
+                        userId:
+                            2,
+                        youthId:
+                            2
+                    }
+                ),
+            error =>
+                error instanceof
+                    CampfireChallengeEngineError &&
+                error.code ===
+                    'CONTROLLER_IDENTITY_MISMATCH'
+        );
+
+        await run(
+            db,
+            `UPDATE
+                campfire_challenge_participants
+             SET
+                left_at =
+                    '2026-09-25 12:00:00'
+             WHERE
+                challenge_id = 1
+                AND
+                youth_id = 1`
+        );
+
+        await assert.rejects(
+            () =>
+                service.applyControllerScore(
+                    roundId,
+                    {
+                        assignment_id:
+                            controller.assignmentId,
+
+                        event_key:
+                            'identity-test:event-2',
+
+                        delta:
+                            10
+                    },
+                    {
+                        userId:
+                            1,
+                        youthId:
+                            1
+                    }
+                ),
+            error =>
+                error instanceof
+                    CampfireChallengeEngineError &&
+                error.code ===
+                    'CONTROLLER_ASSIGNMENT_NOT_FOUND'
+        );
+
+        const score =
+            await get(
+                db,
+                `SELECT score
+                 FROM
+                    campfire_challenge_team_scores
+                 WHERE
+                    round_id = ?
+                    AND
+                    campfire_id = 10`,
+                [
+                    roundId
+                ]
+            );
+
+        assert.equal(
+            score.score,
+            10
+        );
+    }
+);
