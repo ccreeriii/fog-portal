@@ -2,6 +2,32 @@
     background: linear-gradient(135deg, #fff7ed, #fffbeb);
 }
 
+/*
+ * Phase 1 visual-state safeguards.
+ *
+ * The portal's global .btn rule uses display:inline-flex, so the HTML
+ * hidden attribute needs an explicit author-level override here.
+ */
+#campfireChallengeCancelEdit[hidden] {
+    display: none !important;
+}
+
+/*
+ * Campfire Challenge uses a light setup banner, so define its text
+ * colors explicitly instead of inheriting the Games banner palette.
+ */
+.campfire-challenge-header .games-section-kicker {
+    color: #9a3412;
+}
+
+.campfire-challenge-header h2 {
+    color: #431407;
+}
+
+.campfire-challenge-header > div > p:not(.games-section-kicker) {
+    color: #7c2d12;
+}
+
 .campfire-challenge-phase {
     display: inline-flex;
     align-items: center;

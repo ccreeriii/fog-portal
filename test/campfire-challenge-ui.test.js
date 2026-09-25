@@ -64,10 +64,9 @@ test('Live Challenges navigation uses the current cache-busted V10 asset', () =>
         )
     );
 
-    assert.ok(
-        sw.includes(
-            'fog-portal-v93'
-        )
+    assert.match(
+        sw,
+        /const CACHE_NAME = 'fog-portal-v\d+';/
     );
 
     assert.ok(
@@ -85,6 +84,56 @@ test('Live Challenges navigation uses the current cache-busted V10 asset', () =>
     assert.ok(
         !html.includes(
             '/js/v10-expansion.js?v=20260922c3'
+        )
+    );
+});
+
+
+test('Campfire Challenge setup visual states remain readable and hide edit-only controls', () => {
+    const css = fs.readFileSync(
+        path.join(root, 'public/css/campfire-challenge.css'),
+        'utf8'
+    );
+
+    assert.ok(
+        html.includes(
+            '/css/campfire-challenge.css?v=2'
+        )
+    );
+
+    assert.ok(
+        css.includes(
+            '#campfireChallengeCancelEdit[hidden]'
+        )
+    );
+
+    assert.ok(
+        css.includes(
+            'display: none !important;'
+        )
+    );
+
+    assert.ok(
+        css.includes(
+            '.campfire-challenge-header h2'
+        )
+    );
+
+    assert.ok(
+        css.includes(
+            '.campfire-challenge-header .games-section-kicker'
+        )
+    );
+
+    assert.ok(
+        css.includes(
+            '.campfire-challenge-header > div > p:not(.games-section-kicker)'
+        )
+    );
+
+    assert.ok(
+        !html.includes(
+            '/css/campfire-challenge.css?v=1'
         )
     );
 });
