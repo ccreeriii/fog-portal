@@ -25,7 +25,7 @@ test('Games navigation preserves Faith Quest and FOG Arcade while adding authori
 test('Challenge setup UI enforces 2–5 selection and renders only server-supplied eligible Campfires', () => {
     assert.match(html, /Choose 2–5/);
     assert.match(html, /id="campfireChallengeSelectedCount"/);
-    assert.match(challengeUi, /selected\.length < 2 \|\| selected\.length > 5/);
+    assert.match(challengeUi, /selected\.length\s*<\s*2\s*\|\|\s*selected\.length\s*>\s*5/);
     assert.match(challengeUi, /selected\.length >= 5/);
     assert.match(challengeUi, /state\.eligibleCampfires\.forEach/);
     assert.match(challengeUi, /\/api\/admin\/campfire-challenges\/eligible-campfires/);
@@ -97,7 +97,7 @@ test('Campfire Challenge setup visual states remain readable and hide edit-only 
 
     assert.ok(
         html.includes(
-            '/css/campfire-challenge.css?v=3'
+            '/css/campfire-challenge.css?v=4'
         )
     );
 
@@ -189,22 +189,19 @@ test('Live Challenges is visible without reload and management remains permissio
         )
     );
 
-    assert.ok(
-        challengeJs.includes(
-            'if (button) button.hidden = false;'
-        )
+    assert.match(
+        challengeJs,
+        /if\s*\(button\)\s*\{\s*button\.hidden\s*=\s*false;\s*\}/
     );
 
-    assert.ok(
-        challengeJs.includes(
-            'const canManage = () => canCreate() || canEdit();'
-        )
+    assert.match(
+        challengeJs,
+        /const\s+canManage\s*=\s*\(\)\s*=>\s*canCreate\(\)\s*\|\|\s*canEdit\(\)\s*;/
     );
 
-    assert.ok(
-        challengeJs.includes(
-            'adminSetup.hidden = !canManage()'
-        )
+    assert.match(
+        challengeJs,
+        /adminSetup\.hidden\s*=\s*!canManage\(\)\s*;/
     );
 
     assert.ok(
@@ -233,13 +230,13 @@ test('Live Challenges is visible without reload and management remains permissio
 
     assert.ok(
         html.includes(
-            '/css/campfire-challenge.css?v=3'
+            '/css/campfire-challenge.css?v=4'
         )
     );
 
     assert.ok(
         html.includes(
-            '/js/campfire-challenge.js?v=2'
+            '/js/campfire-challenge.js?v=3'
         )
     );
 });

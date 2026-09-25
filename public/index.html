@@ -35,7 +35,7 @@
     <link rel="stylesheet" href="/css/community-features.css?v=3">
     <link rel="stylesheet" href="/css/fog-premium.css?v=17">
     <link rel="stylesheet" href="/css/games-phase2.css?v=20260925c5">
-    <link rel="stylesheet" href="/css/campfire-challenge.css?v=3">
+    <link rel="stylesheet" href="/css/campfire-challenge.css?v=4">
     <link rel="stylesheet" href="/css/game-immersive.css?v=2">
     <link rel="stylesheet" href="/css/games-featured-top3.css?v=3">
     <link rel="stylesheet" href="/css/journal-premium.css?v=1">
@@ -2368,29 +2368,85 @@
 
             <section id="campfireChallengeLobby" class="campfire-challenge-lobby" aria-labelledby="campfireChallengeLobbyTitle">
                 <div class="campfire-challenge-lobby-intro">
-                    <p class="games-section-kicker">Live Challenge Lobby</p>
-                    <h3 id="campfireChallengeLobbyTitle">Join your Campfire when a Challenge goes live</h3>
-                    <p>Your existing Campfire is your team. Games never creates a separate Campfire membership.</p>
+                    <div>
+                        <p class="games-section-kicker">Live Challenge Lobby</p>
+                        <h3 id="campfireChallengeLobbyTitle">Join your Campfire when a Challenge goes live</h3>
+                        <p>Your existing Campfire remains your team. If you belong to more than one participating Campfire, you choose which one you represent for this Challenge.</p>
+                    </div>
+                    <button id="campfireChallengeLobbyRefresh" class="btn btn-outline btn-sm" type="button">Refresh</button>
                 </div>
 
-                <div class="campfire-challenge-lobby-grid">
-                    <article class="campfire-challenge-lobby-card campfire-challenge-lobby-card--status">
-                        <span class="campfire-challenge-lobby-label">Live status</span>
-                        <strong id="campfireChallengeLobbyStatus">No live Challenge is open right now</strong>
-                        <small>When a host opens the lobby, the real Join action will appear here.</small>
-                    </article>
+                <div id="campfireChallengeLobbyEmpty" class="campfire-challenge-lobby-empty">
+                    <strong id="campfireChallengeLobbyStatus">No live Challenge is open right now</strong>
+                    <p id="campfireChallengeLobbyEmptyText">When a host opens the lobby, it will appear here automatically.</p>
+                </div>
 
-                    <article class="campfire-challenge-lobby-card">
-                        <span class="campfire-challenge-lobby-label">Participants</span>
-                        <strong>Joined and online members</strong>
-                        <small>Phase 2 will show real lobby participants and presence here.</small>
-                    </article>
+                <div id="campfireChallengeLobbyActive" hidden>
+                    <div class="campfire-challenge-live-heading">
+                        <div>
+                            <span class="campfire-challenge-live-badge">● Lobby open</span>
+                            <h3 id="campfireChallengeLiveTitle">Campfire Challenge</h3>
+                            <p id="campfireChallengeLiveSummary">Waiting for Campfires to gather.</p>
+                        </div>
+                    </div>
 
-                    <article class="campfire-challenge-lobby-card">
-                        <span class="campfire-challenge-lobby-label">Lobby chat</span>
-                        <strong>Talk with the room before play begins</strong>
-                        <small>Phase 2 will add moderated live lobby chat.</small>
-                    </article>
+                    <section id="campfireChallengeJoinPanel" class="campfire-challenge-join-panel">
+                        <div id="campfireChallengeJoinChoice">
+                            <label for="campfireChallengeJoinCampfire">Representing Campfire</label>
+                            <select id="campfireChallengeJoinCampfire" class="form-control"></select>
+                            <button id="campfireChallengeJoin" class="btn btn-primary" type="button">Join Lobby</button>
+                        </div>
+
+                        <div id="campfireChallengeMemberControls" class="campfire-challenge-member-controls" hidden>
+                            <div>
+                                <small>You are representing</small>
+                                <strong id="campfireChallengeMyCampfire">Campfire</strong>
+                            </div>
+                            <div class="campfire-challenge-member-actions">
+                                <button id="campfireChallengeReady" class="btn btn-primary" type="button">I'm Ready</button>
+                                <button id="campfireChallengeLeave" class="btn btn-outline" type="button">Leave Lobby</button>
+                            </div>
+                        </div>
+
+                        <p id="campfireChallengeJoinStatus" class="campfire-challenge-status" role="status" aria-live="polite"></p>
+                    </section>
+
+                    <div class="campfire-challenge-live-grid">
+                        <section class="campfire-challenge-live-card" aria-labelledby="campfireChallengeRosterTitle">
+                            <div class="campfire-challenge-live-card-heading">
+                                <div>
+                                    <span class="campfire-challenge-lobby-label">Participants</span>
+                                    <h3 id="campfireChallengeRosterTitle">Campfire roster</h3>
+                                </div>
+                                <span id="campfireChallengeOnlineCount" class="campfire-challenge-count-badge">0 online</span>
+                            </div>
+                            <div id="campfireChallengeRoster" class="campfire-challenge-roster">
+                                <p class="campfire-challenge-empty">Waiting for members to join.</p>
+                            </div>
+                        </section>
+
+                        <section class="campfire-challenge-live-card campfire-challenge-chat-card" aria-labelledby="campfireChallengeChatTitle">
+                            <div class="campfire-challenge-live-card-heading">
+                                <div>
+                                    <span class="campfire-challenge-lobby-label">Lobby chat</span>
+                                    <h3 id="campfireChallengeChatTitle">Talk with the room</h3>
+                                </div>
+                            </div>
+
+                            <div id="campfireChallengeChatMessages" class="campfire-challenge-chat-messages" aria-live="polite">
+                                <p class="campfire-challenge-empty">No lobby messages yet.</p>
+                            </div>
+
+                            <form id="campfireChallengeChatForm" class="campfire-challenge-chat-form" hidden>
+                                <label class="sr-only" for="campfireChallengeChatInput">Lobby message</label>
+                                <textarea id="campfireChallengeChatInput" class="form-control" maxlength="500" rows="2" placeholder="Message the lobby…"></textarea>
+                                <div class="campfire-challenge-chat-compose">
+                                    <small>Keep the lobby friendly and encouraging.</small>
+                                    <button id="campfireChallengeChatSend" class="btn btn-primary btn-sm" type="submit">Send</button>
+                                </div>
+                            </form>
+                        </section>
+                    </div>
                 </div>
             </section>
 
@@ -3851,7 +3907,7 @@
 <script src="/js/v15-declaration-quest.js?v=1"></script>
 <script src="/js/v9-growth-games.js?v=13.0"></script>
 <script src="/js/v10-expansion.js?v=20260925c4"></script>
-<script src="/js/campfire-challenge.js?v=2"></script>
+<script src="/js/campfire-challenge.js?v=3"></script>
 <script src="/js/member-broadcast.js?v=20260924b7"></script>
 <script src="/js/inbox-conversations.js?v=4"></script>
 <script src="/js/communications-conversations.js?v=3"></script>
