@@ -36,7 +36,7 @@
     <link rel="stylesheet" href="/css/fog-premium.css?v=17">
     <link rel="stylesheet" href="/css/games-phase2.css?v=20260925c5">
     <link rel="stylesheet" href="/css/campfire-challenge.css?v=4">
-    <link rel="stylesheet" href="/css/campfire-challenge-live.css?v=1">
+    <link rel="stylesheet" href="/css/campfire-challenge-live.css?v=2">
     <link rel="stylesheet" href="/css/game-immersive.css?v=2">
     <link rel="stylesheet" href="/css/games-featured-top3.css?v=3">
     <link rel="stylesheet" href="/css/journal-premium.css?v=1">
@@ -2445,6 +2445,7 @@
                                         <button id="campfireChallengeRoundPause" class="btn btn-outline" type="button" hidden>⏸ Pause</button>
                                         <button id="campfireChallengeRoundResume" class="btn btn-primary" type="button" hidden>▶ Resume</button>
                                         <button id="campfireChallengeRoundComplete" class="btn btn-outline" type="button" hidden>✓ Complete</button>
+                                        <button id="campfireChallengeOpenProjector" class="btn btn-outline" type="button">▣ Projector</button>
                                     </div>
 
                                     <div>
@@ -2501,6 +2502,49 @@
                         </div>
 
                         <p id="campfireChallengeLiveFeedback" class="campfire-live-feedback" role="status" aria-live="polite"></p>
+                    </section>
+
+                    <section id="campfireChallengeProjector" class="campfire-projector" hidden aria-hidden="true" aria-label="Campfire Challenge live scoreboard">
+                        <div class="campfire-projector-shell">
+                            <header class="campfire-projector-header">
+                                <div class="campfire-projector-brand">
+                                    <span class="campfire-projector-eyebrow">FOG LIVE CHALLENGE</span>
+                                    <h2 id="campfireChallengeProjectorTitle">Campfire Challenge</h2>
+                                    <div class="campfire-projector-round-line">
+                                        <strong id="campfireChallengeProjectorRound">Waiting for round</strong>
+                                        <span aria-hidden="true">•</span>
+                                        <span id="campfireChallengeProjectorGame">Live Challenge</span>
+                                    </div>
+                                </div>
+
+                                <div class="campfire-projector-header-actions">
+                                    <div class="campfire-projector-connection">
+                                        <span id="campfireChallengeProjectorDot" class="campfire-projector-dot"></span>
+                                        <span id="campfireChallengeProjectorConnection">Waiting</span>
+                                    </div>
+
+                                    <button id="campfireChallengeProjectorFullscreen" class="campfire-projector-button" type="button" aria-pressed="false">Fullscreen</button>
+                                    <button id="campfireChallengeProjectorClose" class="campfire-projector-button campfire-projector-button--close" type="button">Exit Projector</button>
+                                </div>
+                            </header>
+
+                            <div class="campfire-projector-stage">
+                                <div class="campfire-projector-clock-panel">
+                                    <span id="campfireChallengeProjectorStatus" class="campfire-projector-status" data-status="waiting">Waiting</span>
+                                    <div id="campfireChallengeProjectorTimer" class="campfire-projector-timer">--:--</div>
+                                    <div class="campfire-projector-clock-caption">AUTHORITATIVE ROUND CLOCK</div>
+                                </div>
+
+                                <div id="campfireChallengeProjectorTeams" class="campfire-projector-teams">
+                                    <div class="campfire-projector-empty">Campfire scores will appear when the host prepares a round.</div>
+                                </div>
+                            </div>
+
+                            <footer class="campfire-projector-footer">
+                                <span>Campfire scores update from the authoritative Challenge engine.</span>
+                                <span>Display only · No game controls</span>
+                            </footer>
+                        </div>
                     </section>
 
                     <section id="campfireChallengeJoinPanel" class="campfire-challenge-join-panel">
@@ -4022,7 +4066,7 @@
 <script src="/js/v10-expansion.js?v=20260925c4"></script>
 <script src="/js/campfire-challenge.js?v=3"></script>
 <script src="/socket.io/socket.io.js"></script>
-<script src="/js/campfire-challenge-live.js?v=1"></script>
+<script src="/js/campfire-challenge-live.js?v=2"></script>
 <script src="/js/member-broadcast.js?v=20260924b7"></script>
 <script src="/js/inbox-conversations.js?v=4"></script>
 <script src="/js/communications-conversations.js?v=3"></script>

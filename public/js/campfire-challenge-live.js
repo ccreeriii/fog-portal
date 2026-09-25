@@ -47,6 +47,9 @@
         timerRenderTimer:
             null,
 
+        projectorOpen:
+            false,
+
         deviceId:
             null,
 
@@ -420,6 +423,8 @@
             detailNode.textContent =
                 detail;
         }
+
+        renderProjectorConnection();
     }
 
     function setFeedback(
@@ -679,20 +684,505 @@
     }
 
     function renderTimer() {
+        const value =
+            formatClock(
+                displayedRemainingMs()
+            );
+
         const node =
             byId(
                 'campfireChallengeRoundTimer'
             );
 
-        if (!node) {
+        if (node) {
+            node.textContent =
+                value;
+        }
+
+        const projectorTimer =
+            byId(
+                'campfireChallengeProjectorTimer'
+            );
+
+        if (projectorTimer) {
+            projectorTimer.textContent =
+                value;
+        }
+    }
+
+    /* ======================================================
+     * CAMPFIRE CHALLENGE PROJECTOR DISPLAY START
+     *
+     * DISPLAY-ONLY CONTRACT:
+     * - consumes authoritative state already received through
+     *   challenge:snapshot
+     * - sends no score command
+     * - sends no round command
+     * - sends no controller command
+     * ====================================================== */
+
+    function projectorSurface() {
+        return byId(
+            'campfireChallengeProjector'
+        );
+    }
+
+    function renderProjectorConnection() {
+        const badge =
+            byId(
+                'campfireChallengeProjectorConnection'
+            );
+
+        const dot =
+            byId(
+                'campfireChallengeProjectorDot'
+            );
+
+        if (!badge || !dot) {
             return;
         }
 
-        node.textContent =
-            formatClock(
-                displayedRemainingMs()
+        dot.className =
+            'campfire-projector-dot';
+
+        if (state.connected) {
+            dot.classList.add(
+                'campfire-projector-dot--online'
             );
+
+            badge.textContent =
+                'Live connection';
+
+            return;
+        }
+
+        dot.classList.add(
+            'campfire-projector-dot--connecting'
+        );
+
+        badge.textContent =
+            state.challengeId
+                ? 'Reconnecting'
+                : 'Waiting';
     }
+
+    function renderProjectorFullscreenState() {
+        const surface =
+            projectorSurface();
+
+        const button =
+            byId(
+                'campfireChallengeProjectorFullscreen'
+            );
+
+        if (!surface || !button) {
+            return;
+        }
+
+        const fullscreen =
+            document.fullscreenElement ===
+                surface;
+
+        button.textContent =
+            fullscreen
+                ? 'Exit Fullscreen'
+                : 'Fullscreen';
+
+        button.setAttribute(
+            'aria-pressed',
+            fullscreen
+                ? 'true'
+                : 'false'
+        );
+
+        const supported =
+            typeof surface.requestFullscreen ===
+                'function' ||
+            fullscreen;
+
+        button.hidden =
+            !supported;
+    }
+
+    function projectorChallengeTitle() {
+        return (
+            state.snapshot &&
+            state.snapshot.challenge &&
+            state.snapshot.challenge.title
+        ) ||
+        (
+            state.lobby &&
+            state.lobby.challenge &&
+            state.lobby.challenge.title
+        ) ||
+        'Campfire Challenge';
+    }
+
+    function renderProjectorTeams() {
+        const container =
+            byId(
+                'campfireChallengeProjectorTeams'
+            );
+
+        if (!container) {
+            return;
+        }
+
+        container.replaceChildren();
+
+        const teams =
+            Array.isArray(
+                state.snapshot &&
+                state.snapshot.teams
+            )
+                ? state.snapshot.teams
+                : [];
+
+        const limits =
+            state.snapshot &&
+            state.snapshot.controller_limits
+                ? state.snapshot
+                    .controller_limits
+                : {};
+
+        const minimum =
+            Number(
+                limits.minimum ||
+                3
+            );
+
+        const maximum =
+            Number(
+                limits.maximum ||
+                5
+            );
+
+        if (
+            teams.length === 0
+        ) {
+            const empty =
+                document.createElement(
+                    'div'
+                );
+
+            empty.className =
+                'campfire-projector-empty';
+
+            empty.textContent =
+                'Campfire scores will appear when the host prepares a round.';
+
+            container.appendChild(
+                empty
+            );
+
+            return;
+        }
+
+        teams.forEach(
+            team => {
+                const count =
+                    Number(
+                        team.controller_count ||
+                        0
+                    );
+
+                const ready =
+                    count >=
+                    minimum;
+
+                const card =
+                    document.createElement(
+                        'article'
+                    );
+
+                card.className =
+                    'campfire-projector-team';
+
+                if (ready) {
+                    card.classList.add(
+                        'campfire-projector-team--ready'
+                    );
+                }
+
+                const header =
+                    document.createElement(
+                        'div'
+                    );
+
+                header.className =
+                    'campfire-projector-team-header';
+
+                const name =
+                    document.createElement(
+                        'h3'
+                    );
+
+                name.textContent =
+                    team.name ||
+                    'Campfire';
+
+                const readiness =
+                    document.createElement(
+                        'span'
+                    );
+
+                readiness.className =
+                    'campfire-projector-readiness';
+
+                if (ready) {
+                    readiness.textContent =
+                        `${count}/${maximum} controllers · Ready`;
+                } else {
+                    const needed =
+                        Math.max(
+                            0,
+                            minimum -
+                            count
+                        );
+
+                    readiness.textContent =
+                        `${count}/${maximum} controllers · Need ${needed}`;
+                }
+
+                header.append(
+                    name,
+                    readiness
+                );
+
+                const score =
+                    document.createElement(
+                        'strong'
+                    );
+
+                score.className =
+                    'campfire-projector-score';
+
+                score.textContent =
+                    String(
+                        Number(
+                            team.score ||
+                            0
+                        )
+                    );
+
+                const label =
+                    document.createElement(
+                        'span'
+                    );
+
+                label.className =
+                    'campfire-projector-score-label';
+
+                label.textContent =
+                    'SCORE';
+
+                card.append(
+                    header,
+                    score,
+                    label
+                );
+
+                container.appendChild(
+                    card
+                );
+            }
+        );
+    }
+
+    function renderProjector() {
+        const surface =
+            projectorSurface();
+
+        if (!surface) {
+            return;
+        }
+
+        const title =
+            byId(
+                'campfireChallengeProjectorTitle'
+            );
+
+        const roundLabel =
+            byId(
+                'campfireChallengeProjectorRound'
+            );
+
+        const gameLabel =
+            byId(
+                'campfireChallengeProjectorGame'
+            );
+
+        const status =
+            byId(
+                'campfireChallengeProjectorStatus'
+            );
+
+        if (
+            !title ||
+            !roundLabel ||
+            !gameLabel ||
+            !status
+        ) {
+            return;
+        }
+
+        const round =
+            currentRound();
+
+        title.textContent =
+            projectorChallengeTitle();
+
+        if (!round) {
+            roundLabel.textContent =
+                'Waiting for round';
+
+            gameLabel.textContent =
+                'Live Challenge';
+
+            status.textContent =
+                'Waiting';
+
+            status.dataset.status =
+                'waiting';
+
+            renderProjectorTeams();
+            renderProjectorConnection();
+            renderProjectorFullscreenState();
+            renderTimer();
+
+            return;
+        }
+
+        roundLabel.textContent =
+            `Round ${round.round_number}`;
+
+        gameLabel.textContent =
+            round.game_key ||
+            'Live Challenge';
+
+        status.textContent =
+            formatRoundStatus(
+                round.status
+            );
+
+        status.dataset.status =
+            round.status ||
+            'waiting';
+
+        renderProjectorTeams();
+        renderProjectorConnection();
+        renderProjectorFullscreenState();
+        renderTimer();
+    }
+
+    function openProjector() {
+        const surface =
+            projectorSurface();
+
+        if (!surface) {
+            return;
+        }
+
+        state.projectorOpen =
+            true;
+
+        surface.hidden =
+            false;
+
+        surface.setAttribute(
+            'aria-hidden',
+            'false'
+        );
+
+        document.body.classList.add(
+            'campfire-projector-open'
+        );
+
+        renderProjector();
+
+        const close =
+            byId(
+                'campfireChallengeProjectorClose'
+            );
+
+        close?.focus();
+    }
+
+    async function closeProjector() {
+        const surface =
+            projectorSurface();
+
+        if (!surface) {
+            return;
+        }
+
+        if (
+            document.fullscreenElement ===
+                surface &&
+            typeof document.exitFullscreen ===
+                'function'
+        ) {
+            try {
+                await document
+                    .exitFullscreen();
+            } catch (error) {
+                // Projector overlay can still close normally.
+            }
+        }
+
+        state.projectorOpen =
+            false;
+
+        surface.hidden =
+            true;
+
+        surface.setAttribute(
+            'aria-hidden',
+            'true'
+        );
+
+        document.body.classList.remove(
+            'campfire-projector-open'
+        );
+    }
+
+    async function toggleProjectorFullscreen() {
+        const surface =
+            projectorSurface();
+
+        if (!surface) {
+            return;
+        }
+
+        if (
+            document.fullscreenElement ===
+            surface
+        ) {
+            if (
+                typeof document.exitFullscreen ===
+                    'function'
+            ) {
+                await document
+                    .exitFullscreen();
+            }
+
+            renderProjectorFullscreenState();
+
+            return;
+        }
+
+        if (
+            typeof surface.requestFullscreen ===
+                'function'
+        ) {
+            await surface
+                .requestFullscreen();
+
+            renderProjectorFullscreenState();
+        }
+    }
+
+    /* CAMPFIRE CHALLENGE PROJECTOR DISPLAY END */
 
     function renderTeams() {
         const container =
@@ -1329,6 +1819,7 @@
         renderTeams();
         renderControllers();
         renderTimer();
+        renderProjector();
     }
 
     function normalizeSnapshotEnvelope(
@@ -2392,6 +2883,59 @@
                     );
                 }
             );
+
+        byId(
+            'campfireChallengeOpenProjector'
+        )?.addEventListener(
+            'click',
+            openProjector
+        );
+
+        byId(
+            'campfireChallengeProjectorClose'
+        )?.addEventListener(
+            'click',
+            () => {
+                closeProjector()
+                    .catch(
+                        () => {}
+                    );
+            }
+        );
+
+        byId(
+            'campfireChallengeProjectorFullscreen'
+        )?.addEventListener(
+            'click',
+            () => {
+                toggleProjectorFullscreen()
+                    .catch(
+                        () => {}
+                    );
+            }
+        );
+
+        document.addEventListener(
+            'fullscreenchange',
+            renderProjectorFullscreenState
+        );
+
+        document.addEventListener(
+            'keydown',
+            event => {
+                if (
+                    event.key ===
+                        'Escape' &&
+                    state.projectorOpen &&
+                    !document.fullscreenElement
+                ) {
+                    closeProjector()
+                        .catch(
+                            () => {}
+                        );
+                }
+            }
+        );
 
         byId(
             'campfireChallengeLobbyRefresh'
