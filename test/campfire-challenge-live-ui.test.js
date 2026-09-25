@@ -67,7 +67,7 @@ test(
 
         const liveClient =
             html.indexOf(
-                '/js/campfire-challenge-live.js?v=4'
+                '/js/campfire-challenge-live.js?v=5'
             );
 
         assert.ok(
@@ -84,7 +84,7 @@ test(
 
         assert.match(
             html,
-            /\/css\/campfire-challenge-live\.css\?v=4/
+            /\/css\/campfire-challenge-live\.css\?v=5/
         );
     }
 );
@@ -205,69 +205,40 @@ test(
             /challenge:controller:release-self/
         );
 
-        assert.match(
-            live,
-            /challenge:score/
-        );
     }
 );
 
 test(
-    'generic controller score controls are live-round-only and do not integrate Life Points',
+    'production controller UI does not expose arbitrary raw score-delta controls',
     () => {
-        assert.match(
+        assert.doesNotMatch(
             html,
-            /data-campfire-score-delta="1"/
+            /campfireChallengeControllerScorePad/
         );
 
-        assert.match(
+        assert.doesNotMatch(
             html,
-            /data-campfire-score-delta="10"/
-        );
-
-        assert.match(
-            html,
-            /data-campfire-score-delta="-10"/
-        );
-
-        assert.match(
-            live,
-            /round\.status ===\s*'active'/
+            /data-campfire-score-delta/
         );
 
         assert.doesNotMatch(
             live,
-            /point_transactions|gamification_points|game_score_logs|lifePointsAwarded/
+            /submitScore\s*\(/
         );
-
-        const liveStart =
-            html.indexOf(
-                'id="campfireChallengeLiveEngine"'
-            );
-
-        const liveEnd =
-            html.indexOf(
-                'id="campfireChallengeJoinPanel"',
-                liveStart
-            );
-
-        assert.ok(
-            liveStart >= 0
-        );
-
-        assert.ok(
-            liveEnd > liveStart
-        );
-
-        const liveMarkup =
-            html.slice(
-                liveStart,
-                liveEnd
-            );
 
         assert.doesNotMatch(
-            liveMarkup,
-            /Life Points|Life Point|point_transactions|gamification_points|game_score_logs/i
+            live,
+            /data-campfire-score-delta/
+        );
+
+        assert.match(
+            live,
+            /challenge:controller:lease-refresh/
+        );
+
+        assert.doesNotMatch(
+            live,
+            /point_transactions|gamification_points|game_score_logs/
         );
     }
 );
@@ -364,7 +335,7 @@ test(
 
 
 test(
-    'Phase 3 live module enforces hidden lifecycle and score controls against author CSS',
+    'Phase 3 live module enforces hidden lifecycle controls against author CSS',
     () => {
         assert.match(
             css,
@@ -389,11 +360,6 @@ test(
         assert.match(
             html,
             /id="campfireChallengeRoundComplete"[^>]*hidden/
-        );
-
-        assert.match(
-            html,
-            /id="campfireChallengeControllerScorePad"[^>]*hidden/
         );
     }
 );

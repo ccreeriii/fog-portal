@@ -2014,11 +2014,6 @@
                 'campfireChallengeControllerRelease'
             );
 
-        const scorePad =
-            byId(
-                'campfireChallengeControllerScorePad'
-            );
-
         if (
             !consoleNode ||
             !stateNode ||
@@ -2026,8 +2021,7 @@
             !stateDetail ||
             !claim ||
             !recover ||
-            !release ||
-            !scorePad
+            !release
         ) {
             return;
         }
@@ -2061,9 +2055,6 @@
             true;
 
         release.hidden =
-            true;
-
-        scorePad.hidden =
             true;
 
         if (!round) {
@@ -2120,12 +2111,6 @@
                 hasLease
             );
 
-        scorePad.hidden =
-            !(
-                round.status ===
-                    'active' &&
-                hasLease
-            );
     }
 
     function renderSnapshot() {
@@ -2927,104 +2912,6 @@
         }
     }
 
-    async function submitScore(
-        delta
-    ) {
-        const assignment =
-            myAssignment();
-
-        const round =
-            currentRound();
-
-        if (
-            !assignment ||
-            !round ||
-            !state.lease
-        ) {
-            return;
-        }
-
-        const eventKey =
-            secureId(
-                'cc-score-'
-            );
-
-        if (!eventKey) {
-            setFeedback(
-                'Secure score event generation is unavailable.',
-                'error'
-            );
-
-            return;
-        }
-
-        try {
-            const response =
-                await emitAck(
-                    'challenge:score',
-                    {
-                        round_id:
-                            round.id,
-
-                        assignment_id:
-                            assignment.id,
-
-                        event_key:
-                            eventKey,
-
-                        delta,
-
-                        device_id:
-                            getDeviceId(),
-
-                        lease_token:
-                            state.lease
-                                .lease_token
-                    }
-                );
-
-            if (!response.success) {
-                throw new Error(
-                    socketErrorMessage(
-                        response,
-                        'Unable to submit score.'
-                    )
-                );
-            }
-
-            state.lease
-                .lease_expires_at_ms =
-                    Date.now() +
-                    30000;
-
-            saveLease(
-                state.challengeId,
-                state.lease
-            );
-
-            setFeedback(
-                `${delta >= 0 ? '+' : ''}${delta} recorded · Team score ${response.resulting_score}`,
-                'success'
-            );
-        } catch (error) {
-            setFeedback(
-                error.message,
-                'error'
-            );
-
-            if (
-                /lease/i.test(
-                    error.message
-                )
-            ) {
-                recoverExistingController()
-                    .catch(
-                        () => {}
-                    );
-            }
-        }
-    }
-
     async function refreshLease() {
         const assignment =
             myAssignment();
@@ -3215,26 +3102,6 @@
             'click',
             releaseController
         );
-
-        document
-            .querySelectorAll(
-                '[data-campfire-score-delta]'
-            )
-            .forEach(
-                button => {
-                    button.addEventListener(
-                        'click',
-                        () =>
-                            submitScore(
-                                Number(
-                                    button
-                                        .dataset
-                                        .campfireScoreDelta
-                                )
-                            )
-                    );
-                }
-            );
 
         byId(
             'campfireChallengeOpenProjector'

@@ -95,7 +95,7 @@ function projectorSource() {
 }
 
 test(
-    'Projector surface is integrated and Phase 3 live assets are cache-busted to v4',
+    'Projector surface is integrated and Phase 3 live assets are cache-busted to v5',
     () => {
         for (
             const id
@@ -122,12 +122,12 @@ test(
 
         assert.match(
             html,
-            /\/css\/campfire-challenge-live\.css\?v=4/
+            /\/css\/campfire-challenge-live\.css\?v=5/
         );
 
         assert.match(
             html,
-            /\/js\/campfire-challenge-live\.js\?v=4/
+            /\/js\/campfire-challenge-live\.js\?v=5/
         );
 
         assert.doesNotMatch(
@@ -368,7 +368,7 @@ test(
 );
 
 test(
-    'Projector preserves accepted Phase 2 service-worker baseline',
+    'Projector preserves accepted Phase 2 shell assets with Phase 3E service-worker generation',
     () => {
         assert.match(
             html,
@@ -382,7 +382,7 @@ test(
 
         assert.match(
             sw,
-            /const CACHE_NAME = 'fog-portal-v96';/
+            /const CACHE_NAME = 'fog-portal-v97';/
         );
     }
 );
