@@ -1,0 +1,2464 @@
+'use strict';
+
+(function initializeCampfireChallengeLive(root) {
+    const DISCOVERY_INTERVAL_MS =
+        5000;
+
+    const LEASE_REFRESH_INTERVAL_MS =
+        10000;
+
+    const DEVICE_STORAGE_KEY =
+        'fog.campfireChallenge.controllerDevice.v1';
+
+    const LEASE_STORAGE_PREFIX =
+        'fog.campfireChallenge.controllerLease.v1.';
+
+    const state = {
+        lobby:
+            null,
+
+        challengeId:
+            null,
+
+        socket:
+            null,
+
+        socketChallengeId:
+            null,
+
+        snapshot:
+            null,
+
+        snapshotReceivedAtMs:
+            0,
+
+        connected:
+            false,
+
+        connecting:
+            false,
+
+        discoverTimer:
+            null,
+
+        leaseTimer:
+            null,
+
+        timerRenderTimer:
+            null,
+
+        deviceId:
+            null,
+
+        lease:
+            null
+    };
+
+    const byId =
+        id =>
+            document.getElementById(
+                id
+            );
+
+    function panelVisible() {
+        const panel =
+            byId(
+                'gamesChallengePanel'
+            );
+
+        return Boolean(
+            panel &&
+            !panel.hidden &&
+            document.visibilityState !==
+                'hidden'
+        );
+    }
+
+    function managerPermission() {
+        return (
+            typeof root.hasPerm ===
+                'function' &&
+            root.hasPerm(
+                'access_discipleship'
+            ) &&
+            root.hasPerm(
+                'edit_entries'
+            )
+        );
+    }
+
+    function readJson(
+        response
+    ) {
+        return response
+            .json()
+            .catch(
+                () => ({})
+            );
+    }
+
+    async function requestJson(
+        url
+    ) {
+        const response =
+            await fetch(
+                url,
+                {
+                    credentials:
+                        'same-origin',
+
+                    headers: {
+                        Accept:
+                            'application/json'
+                    }
+                }
+            );
+
+        const data =
+            await readJson(
+                response
+            );
+
+        if (!response.ok) {
+            const error =
+                new Error(
+                    data.error ||
+                    data.message ||
+                    `Request failed (${response.status}).`
+                );
+
+            error.code =
+                data.code ||
+                'REQUEST_FAILED';
+
+            throw error;
+        }
+
+        return data;
+    }
+
+    function randomHex(
+        byteLength
+    ) {
+        if (
+            !root.crypto ||
+            typeof root.crypto.getRandomValues !==
+                'function'
+        ) {
+            return null;
+        }
+
+        const bytes =
+            new Uint8Array(
+                byteLength
+            );
+
+        root.crypto
+            .getRandomValues(
+                bytes
+            );
+
+        return Array
+            .from(
+                bytes,
+                value =>
+                    value
+                        .toString(16)
+                        .padStart(
+                            2,
+                            '0'
+                        )
+            )
+            .join('');
+    }
+
+    function secureId(
+        prefix
+    ) {
+        if (
+            root.crypto &&
+            typeof root.crypto.randomUUID ===
+                'function'
+        ) {
+            return (
+                prefix +
+                root.crypto
+                    .randomUUID()
+                    .replace(
+                        /[^A-Za-z0-9._:-]/g,
+                        ''
+                    )
+            );
+        }
+
+        const hex =
+            randomHex(
+                24
+            );
+
+        return hex
+            ? prefix + hex
+            : null;
+    }
+
+    function getDeviceId() {
+        if (state.deviceId) {
+            return state.deviceId;
+        }
+
+        try {
+            const stored =
+                root.sessionStorage
+                    .getItem(
+                        DEVICE_STORAGE_KEY
+                    );
+
+            if (
+                stored &&
+                stored.length >= 16 &&
+                stored.length <= 128
+            ) {
+                state.deviceId =
+                    stored;
+
+                return stored;
+            }
+        } catch (error) {
+            // Continue with an in-memory secure ID.
+        }
+
+        const generated =
+            secureId(
+                'cc-device-'
+            );
+
+        if (!generated) {
+            return null;
+        }
+
+        state.deviceId =
+            generated;
+
+        try {
+            root.sessionStorage
+                .setItem(
+                    DEVICE_STORAGE_KEY,
+                    generated
+                );
+        } catch (error) {
+            // In-memory identity still works for this page session.
+        }
+
+        return generated;
+    }
+
+    function leaseStorageKey(
+        challengeId
+    ) {
+        return (
+            LEASE_STORAGE_PREFIX +
+            String(
+                challengeId
+            )
+        );
+    }
+
+    function loadStoredLease(
+        challengeId
+    ) {
+        if (!challengeId) {
+            return null;
+        }
+
+        try {
+            const raw =
+                root.sessionStorage
+                    .getItem(
+                        leaseStorageKey(
+                            challengeId
+                        )
+                    );
+
+            if (!raw) {
+                return null;
+            }
+
+            const parsed =
+                JSON.parse(
+                    raw
+                );
+
+            if (
+                !parsed ||
+                !Number.isSafeInteger(
+                    Number(
+                        parsed.assignment_id
+                    )
+                ) ||
+                typeof parsed.lease_token !==
+                    'string'
+            ) {
+                return null;
+            }
+
+            return {
+                assignment_id:
+                    Number(
+                        parsed.assignment_id
+                    ),
+
+                round_id:
+                    Number(
+                        parsed.round_id
+                    ),
+
+                device_id:
+                    parsed.device_id,
+
+                lease_token:
+                    parsed.lease_token,
+
+                lease_generation:
+                    Number(
+                        parsed.lease_generation ||
+                        0
+                    ),
+
+                lease_expires_at_ms:
+                    Number(
+                        parsed.lease_expires_at_ms ||
+                        0
+                    )
+            };
+        } catch (error) {
+            return null;
+        }
+    }
+
+    function saveLease(
+        challengeId,
+        lease
+    ) {
+        state.lease =
+            lease;
+
+        try {
+            root.sessionStorage
+                .setItem(
+                    leaseStorageKey(
+                        challengeId
+                    ),
+                    JSON.stringify(
+                        lease
+                    )
+                );
+        } catch (error) {
+            // Memory state remains authoritative for this tab.
+        }
+    }
+
+    function clearLease() {
+        const challengeId =
+            state.challengeId;
+
+        state.lease =
+            null;
+
+        if (!challengeId) {
+            return;
+        }
+
+        try {
+            root.sessionStorage
+                .removeItem(
+                    leaseStorageKey(
+                        challengeId
+                    )
+                );
+        } catch (error) {
+            // Ignore storage cleanup failure.
+        }
+    }
+
+    function setConnection(
+        mode,
+        title,
+        detail
+    ) {
+        const dot =
+            byId(
+                'campfireChallengeRealtimeDot'
+            );
+
+        const titleNode =
+            byId(
+                'campfireChallengeRealtimeStatus'
+            );
+
+        const detailNode =
+            byId(
+                'campfireChallengeRealtimeDetail'
+            );
+
+        if (dot) {
+            dot.className =
+                'campfire-live-dot';
+
+            if (mode) {
+                dot.classList.add(
+                    `campfire-live-dot--${mode}`
+                );
+            }
+        }
+
+        if (titleNode) {
+            titleNode.textContent =
+                title;
+        }
+
+        if (detailNode) {
+            detailNode.textContent =
+                detail;
+        }
+    }
+
+    function setFeedback(
+        message,
+        mode = ''
+    ) {
+        const node =
+            byId(
+                'campfireChallengeLiveFeedback'
+            );
+
+        if (!node) {
+            return;
+        }
+
+        node.textContent =
+            message || '';
+
+        node.className =
+            'campfire-live-feedback';
+
+        if (mode) {
+            node.classList.add(
+                `campfire-live-feedback--${mode}`
+            );
+        }
+    }
+
+    function socketErrorMessage(
+        response,
+        fallback
+    ) {
+        return (
+            response &&
+            (
+                response.error ||
+                response.message
+            )
+        ) ||
+        fallback;
+    }
+
+    function emitAck(
+        eventName,
+        payload
+    ) {
+        return new Promise(
+            (resolve, reject) => {
+                if (
+                    !state.socket ||
+                    !state.socket.connected
+                ) {
+                    reject(
+                        new Error(
+                            'Realtime connection is not ready.'
+                        )
+                    );
+
+                    return;
+                }
+
+                state.socket.timeout(
+                    6000
+                ).emit(
+                    eventName,
+                    payload,
+                    (
+                        timeoutError,
+                        response
+                    ) => {
+                        if (timeoutError) {
+                            reject(
+                                new Error(
+                                    'Realtime command timed out.'
+                                )
+                            );
+
+                            return;
+                        }
+
+                        resolve(
+                            response || {}
+                        );
+                    }
+                );
+            }
+        );
+    }
+
+    function currentRound() {
+        return (
+            state.snapshot &&
+            state.snapshot.round
+        ) ||
+        null;
+    }
+
+    function currentControllers() {
+        return Array.isArray(
+            state.snapshot &&
+                state.snapshot.controllers
+        )
+            ? state.snapshot.controllers
+            : [];
+    }
+
+    function myYouthId() {
+        return Number(
+            state.lobby &&
+            state.lobby.me &&
+            state.lobby.me.youth_id
+        ) || null;
+    }
+
+    function myAssignment() {
+        const youthId =
+            myYouthId();
+
+        if (!youthId) {
+            return null;
+        }
+
+        return (
+            currentControllers()
+                .find(
+                    controller =>
+                        Number(
+                            controller.youth_id
+                        ) ===
+                        youthId
+                ) ||
+            null
+        );
+    }
+
+    function controllerName(
+        controller
+    ) {
+        return (
+            controller.name ||
+            `Member ${controller.youth_id}`
+        );
+    }
+
+    function formatRoundStatus(
+        status
+    ) {
+        const labels = {
+            setup:
+                'Preparing',
+
+            active:
+                'Live',
+
+            paused:
+                'Paused',
+
+            completed:
+                'Completed',
+
+            cancelled:
+                'Cancelled'
+        };
+
+        return (
+            labels[status] ||
+            status ||
+            'Waiting'
+        );
+    }
+
+    function formatClock(
+        milliseconds
+    ) {
+        if (
+            milliseconds ===
+                null ||
+            milliseconds ===
+                undefined ||
+            !Number.isFinite(
+                Number(
+                    milliseconds
+                )
+            )
+        ) {
+            return '--:--';
+        }
+
+        const seconds =
+            Math.max(
+                0,
+                Math.ceil(
+                    Number(
+                        milliseconds
+                    ) /
+                    1000
+                )
+            );
+
+        const minutes =
+            Math.floor(
+                seconds /
+                60
+            );
+
+        const remainder =
+            seconds %
+            60;
+
+        return (
+            `${String(minutes).padStart(2, '0')}:` +
+            String(remainder)
+                .padStart(
+                    2,
+                    '0'
+                )
+        );
+    }
+
+    function displayedRemainingMs() {
+        const round =
+            currentRound();
+
+        if (
+            !round ||
+            round.remaining_ms ===
+                null ||
+            round.remaining_ms ===
+                undefined
+        ) {
+            return null;
+        }
+
+        let remaining =
+            Number(
+                round.remaining_ms
+            );
+
+        if (
+            round.status ===
+                'active' &&
+            state.snapshotReceivedAtMs
+        ) {
+            remaining -=
+                Math.max(
+                    0,
+                    Date.now() -
+                        state
+                            .snapshotReceivedAtMs
+                );
+        }
+
+        return Math.max(
+            0,
+            remaining
+        );
+    }
+
+    function renderTimer() {
+        const node =
+            byId(
+                'campfireChallengeRoundTimer'
+            );
+
+        if (!node) {
+            return;
+        }
+
+        node.textContent =
+            formatClock(
+                displayedRemainingMs()
+            );
+    }
+
+    function renderTeams() {
+        const container =
+            byId(
+                'campfireChallengeLiveTeams'
+            );
+
+        if (!container) {
+            return;
+        }
+
+        container.replaceChildren();
+
+        const teams =
+            Array.isArray(
+                state.snapshot &&
+                    state.snapshot.teams
+            )
+                ? state.snapshot.teams
+                : [];
+
+        if (
+            teams.length === 0
+        ) {
+            const empty =
+                document.createElement(
+                    'p'
+                );
+
+            empty.className =
+                'campfire-live-muted';
+
+            empty.textContent =
+                'Team scores will appear when a round is prepared.';
+
+            container.appendChild(
+                empty
+            );
+
+            return;
+        }
+
+        teams.forEach(
+            team => {
+                const item =
+                    document.createElement(
+                        'div'
+                    );
+
+                item.className =
+                    'campfire-live-team';
+
+                const copy =
+                    document.createElement(
+                        'div'
+                    );
+
+                const name =
+                    document.createElement(
+                        'strong'
+                    );
+
+                name.textContent =
+                    team.name ||
+                    'Campfire';
+
+                const detail =
+                    document.createElement(
+                        'small'
+                    );
+
+                detail.textContent =
+                    `${Number(team.controller_count || 0)} controller` +
+                    `${Number(team.controller_count || 0) === 1 ? '' : 's'}`;
+
+                copy.append(
+                    name,
+                    detail
+                );
+
+                const score =
+                    document.createElement(
+                        'span'
+                    );
+
+                score.className =
+                    'campfire-live-team-score';
+
+                score.textContent =
+                    String(
+                        Number(
+                            team.score ||
+                            0
+                        )
+                    );
+
+                item.append(
+                    copy,
+                    score
+                );
+
+                container.appendChild(
+                    item
+                );
+            }
+        );
+    }
+
+    async function releaseControllerAsHost(
+        assignmentId
+    ) {
+        try {
+            setFeedback(
+                'Releasing controller…'
+            );
+
+            const response =
+                await emitAck(
+                    'challenge:controller:release',
+                    {
+                        assignment_id:
+                            assignmentId
+                    }
+                );
+
+            if (!response.success) {
+                throw new Error(
+                    socketErrorMessage(
+                        response,
+                        'Unable to release controller.'
+                    )
+                );
+            }
+
+            setFeedback(
+                'Controller released.',
+                'success'
+            );
+        } catch (error) {
+            setFeedback(
+                error.message,
+                'error'
+            );
+        }
+    }
+
+    function renderControllers() {
+        const container =
+            byId(
+                'campfireChallengeLiveControllers'
+            );
+
+        if (!container) {
+            return;
+        }
+
+        container.replaceChildren();
+
+        const controllers =
+            currentControllers();
+
+        if (
+            controllers.length === 0
+        ) {
+            const empty =
+                document.createElement(
+                    'p'
+                );
+
+            empty.className =
+                'campfire-live-muted';
+
+            empty.textContent =
+                'No controllers have claimed a slot yet.';
+
+            container.appendChild(
+                empty
+            );
+
+            return;
+        }
+
+        controllers.forEach(
+            controller => {
+                const item =
+                    document.createElement(
+                        'div'
+                    );
+
+                item.className =
+                    'campfire-live-controller';
+
+                const copy =
+                    document.createElement(
+                        'div'
+                    );
+
+                copy.className =
+                    'campfire-live-controller-copy';
+
+                const name =
+                    document.createElement(
+                        'strong'
+                    );
+
+                name.textContent =
+                    controllerName(
+                        controller
+                    );
+
+                const detail =
+                    document.createElement(
+                        'small'
+                    );
+
+                detail.textContent =
+                    `${controller.campfire_name || 'Campfire'} · Slot ${controller.slot_number}`;
+
+                copy.append(
+                    name,
+                    detail
+                );
+
+                item.appendChild(
+                    copy
+                );
+
+                if (
+                    state.snapshot &&
+                    state.snapshot.can_manage &&
+                    currentRound() &&
+                    currentRound().status ===
+                        'setup'
+                ) {
+                    const release =
+                        document.createElement(
+                            'button'
+                        );
+
+                    release.type =
+                        'button';
+
+                    release.className =
+                        'btn btn-outline btn-sm';
+
+                    release.textContent =
+                        'Release';
+
+                    release.addEventListener(
+                        'click',
+                        () =>
+                            releaseControllerAsHost(
+                                controller.id
+                            )
+                    );
+
+                    item.appendChild(
+                        release
+                    );
+                }
+
+                container.appendChild(
+                    item
+                );
+            }
+        );
+    }
+
+    function renderHostConsole() {
+        const host =
+            byId(
+                'campfireChallengeHostConsole'
+            );
+
+        const form =
+            byId(
+                'campfireChallengeRoundCreateForm'
+            );
+
+        const roundCard =
+            byId(
+                'campfireChallengeRoundCard'
+            );
+
+        const roundTitle =
+            byId(
+                'campfireChallengeRoundTitle'
+            );
+
+        const roundMeta =
+            byId(
+                'campfireChallengeRoundMeta'
+            );
+
+        const roundStatus =
+            byId(
+                'campfireChallengeRoundStatus'
+            );
+
+        if (
+            !host ||
+            !form ||
+            !roundCard ||
+            !roundTitle ||
+            !roundMeta ||
+            !roundStatus
+        ) {
+            return;
+        }
+
+        const canManage =
+            Boolean(
+                state.snapshot &&
+                state.snapshot.can_manage
+            );
+
+        host.hidden =
+            !canManage;
+
+        if (!canManage) {
+            return;
+        }
+
+        const round =
+            currentRound();
+
+        form.hidden =
+            Boolean(
+                round &&
+                [
+                    'setup',
+                    'active',
+                    'paused'
+                ].includes(
+                    round.status
+                )
+            );
+
+        if (!round) {
+            roundCard.classList.add(
+                'campfire-live-round-card--empty'
+            );
+
+            roundTitle.textContent =
+                'No round prepared';
+
+            roundMeta.textContent =
+                'Create the first round when your Campfires are ready.';
+
+            roundStatus.textContent =
+                'Waiting';
+
+            renderTimer();
+
+            renderHostButtons();
+
+            return;
+        }
+
+        roundCard.classList.remove(
+            'campfire-live-round-card--empty'
+        );
+
+        roundTitle.textContent =
+            `Round ${round.round_number}`;
+
+        roundMeta.textContent =
+            `${round.game_key}` +
+            (
+                round.duration_ms
+                    ? ` · ${Math.round(
+                        Number(
+                            round.duration_ms
+                        ) /
+                        1000
+                    )} sec`
+                    : ''
+            );
+
+        roundStatus.textContent =
+            formatRoundStatus(
+                round.status
+            );
+
+        renderTimer();
+        renderHostButtons();
+    }
+
+    function renderHostButtons() {
+        const start =
+            byId(
+                'campfireChallengeRoundStart'
+            );
+
+        const pause =
+            byId(
+                'campfireChallengeRoundPause'
+            );
+
+        const resume =
+            byId(
+                'campfireChallengeRoundResume'
+            );
+
+        const complete =
+            byId(
+                'campfireChallengeRoundComplete'
+            );
+
+        const round =
+            currentRound();
+
+        if (
+            !start ||
+            !pause ||
+            !resume ||
+            !complete
+        ) {
+            return;
+        }
+
+        start.hidden =
+            !round ||
+            round.status !==
+                'setup';
+
+        pause.hidden =
+            !round ||
+            round.status !==
+                'active';
+
+        resume.hidden =
+            !round ||
+            round.status !==
+                'paused';
+
+        complete.hidden =
+            !round ||
+            ![
+                'active',
+                'paused'
+            ].includes(
+                round.status
+            );
+    }
+
+    function leaseAppearsUsable(
+        assignment
+    ) {
+        return Boolean(
+            assignment &&
+            state.lease &&
+            Number(
+                state.lease
+                    .assignment_id
+            ) ===
+                Number(
+                    assignment.id
+                ) &&
+            typeof state.lease
+                .lease_token ===
+                'string' &&
+            state.lease
+                .lease_token
+                .length >= 32
+        );
+    }
+
+    function renderControllerConsole() {
+        const consoleNode =
+            byId(
+                'campfireChallengeControllerConsole'
+            );
+
+        const stateNode =
+            byId(
+                'campfireChallengeControllerState'
+            );
+
+        const stateTitle =
+            byId(
+                'campfireChallengeControllerStateTitle'
+            );
+
+        const stateDetail =
+            byId(
+                'campfireChallengeControllerStateDetail'
+            );
+
+        const claim =
+            byId(
+                'campfireChallengeControllerClaim'
+            );
+
+        const recover =
+            byId(
+                'campfireChallengeControllerRecover'
+            );
+
+        const release =
+            byId(
+                'campfireChallengeControllerRelease'
+            );
+
+        const scorePad =
+            byId(
+                'campfireChallengeControllerScorePad'
+            );
+
+        if (
+            !consoleNode ||
+            !stateNode ||
+            !stateTitle ||
+            !stateDetail ||
+            !claim ||
+            !recover ||
+            !release ||
+            !scorePad
+        ) {
+            return;
+        }
+
+        const round =
+            currentRound();
+
+        const assignment =
+            myAssignment();
+
+        const joined =
+            Boolean(
+                state.lobby &&
+                state.lobby.me
+            );
+
+        consoleNode.hidden =
+            !joined;
+
+        if (!joined) {
+            return;
+        }
+
+        stateNode.className =
+            'campfire-live-controller-state';
+
+        claim.hidden =
+            true;
+
+        recover.hidden =
+            true;
+
+        release.hidden =
+            true;
+
+        scorePad.hidden =
+            true;
+
+        if (!round) {
+            stateTitle.textContent =
+                'Waiting for the host';
+
+            stateDetail.textContent =
+                'You are in the lobby. A controller slot becomes available when a round is prepared.';
+
+            return;
+        }
+
+        if (!assignment) {
+            stateTitle.textContent =
+                'Controller slot available';
+
+            stateDetail.textContent =
+                round.status ===
+                    'setup'
+                    ? 'Claim one of your Campfire’s controller slots before the round begins.'
+                    : 'This round is already underway and you do not have a controller assignment.';
+
+            claim.hidden =
+                round.status !==
+                    'setup';
+
+            return;
+        }
+
+        const hasLease =
+            leaseAppearsUsable(
+                assignment
+            );
+
+        stateTitle.textContent =
+            `Controller · Slot ${assignment.slot_number}`;
+
+        stateDetail.textContent =
+            `${assignment.campfire_name || 'Your Campfire'} · ${formatRoundStatus(round.status)}`;
+
+        if (hasLease) {
+            stateNode.classList.add(
+                'campfire-live-controller-state--active'
+            );
+        }
+
+        recover.hidden =
+            hasLease;
+
+        release.hidden =
+            !(
+                round.status ===
+                    'setup' &&
+                hasLease
+            );
+
+        scorePad.hidden =
+            !(
+                round.status ===
+                    'active' &&
+                hasLease
+            );
+    }
+
+    function renderSnapshot() {
+        const liveEngine =
+            byId(
+                'campfireChallengeLiveEngine'
+            );
+
+        if (!liveEngine) {
+            return;
+        }
+
+        liveEngine.hidden =
+            !state.challengeId;
+
+        renderHostConsole();
+        renderControllerConsole();
+        renderTeams();
+        renderControllers();
+        renderTimer();
+    }
+
+    function normalizeSnapshotEnvelope(
+        envelope
+    ) {
+        if (
+            !envelope ||
+            !envelope.snapshot
+        ) {
+            return;
+        }
+
+        let canManage;
+
+        if (
+            typeof envelope.can_manage ===
+            'boolean'
+        ) {
+            canManage =
+                envelope.can_manage;
+        } else if (
+            state.lobby &&
+            typeof state.lobby.can_manage ===
+                'boolean'
+        ) {
+            canManage =
+                state.lobby.can_manage;
+        } else if (
+            state.snapshot &&
+            typeof state.snapshot.can_manage ===
+                'boolean'
+        ) {
+            canManage =
+                state.snapshot.can_manage;
+        } else {
+            canManage =
+                managerPermission();
+        }
+
+        state.snapshot =
+            {
+                ...envelope.snapshot,
+
+                can_manage:
+                    Boolean(
+                        canManage
+                    )
+            };
+
+        state.snapshotReceivedAtMs =
+            Date.now();
+
+        renderSnapshot();
+
+        recoverExistingController()
+            .catch(
+                () => {}
+            );
+    }
+
+    function disconnectSocket() {
+        if (state.socket) {
+            state.socket.removeAllListeners();
+            state.socket.disconnect();
+        }
+
+        state.socket =
+            null;
+
+        state.socketChallengeId =
+            null;
+
+        state.connected =
+            false;
+
+        state.connecting =
+            false;
+
+        setConnection(
+            '',
+            'Realtime standby',
+            'Waiting for a live Challenge.'
+        );
+    }
+
+    function connectRealtime(
+        challengeId
+    ) {
+        if (
+            !challengeId ||
+            typeof root.io !==
+                'function'
+        ) {
+            if (
+                challengeId &&
+                typeof root.io !==
+                    'function'
+            ) {
+                setConnection(
+                    'error',
+                    'Realtime unavailable',
+                    'Socket.IO client did not load.'
+                );
+            }
+
+            return;
+        }
+
+        if (
+            state.socket &&
+            state.socketChallengeId ===
+                challengeId
+        ) {
+            if (
+                !state.socket.connected &&
+                !state.connecting
+            ) {
+                state.connecting =
+                    true;
+
+                state.socket.connect();
+            }
+
+            return;
+        }
+
+        disconnectSocket();
+
+        state.socketChallengeId =
+            challengeId;
+
+        state.connecting =
+            true;
+
+        setConnection(
+            'connecting',
+            'Connecting…',
+            'Opening the live Challenge channel.'
+        );
+
+        const socket =
+            root.io({
+                autoConnect:
+                    false,
+
+                transports: [
+                    'polling',
+                    'websocket'
+                ],
+
+                auth: {
+                    challenge_id:
+                        challengeId
+                }
+            });
+
+        state.socket =
+            socket;
+
+        socket.on(
+            'connect',
+            () => {
+                state.connected =
+                    true;
+
+                state.connecting =
+                    false;
+
+                setConnection(
+                    'online',
+                    'Realtime connected',
+                    'Live Challenge state is synchronized.'
+                );
+
+                recoverExistingController()
+                    .catch(
+                        () => {}
+                    );
+            }
+        );
+
+        socket.on(
+            'disconnect',
+            () => {
+                state.connected =
+                    false;
+
+                setConnection(
+                    'connecting',
+                    'Reconnecting…',
+                    'Controller ownership is protected while the connection recovers.'
+                );
+            }
+        );
+
+        socket.on(
+            'connect_error',
+            error => {
+                state.connected =
+                    false;
+
+                state.connecting =
+                    false;
+
+                setConnection(
+                    'error',
+                    'Realtime connection failed',
+                    error.message ||
+                    'Unable to connect.'
+                );
+            }
+        );
+
+        socket.on(
+            'challenge:error',
+            response => {
+                setFeedback(
+                    socketErrorMessage(
+                        response,
+                        'Realtime Challenge error.'
+                    ),
+                    'error'
+                );
+            }
+        );
+
+        socket.on(
+            'challenge:snapshot',
+            normalizeSnapshotEnvelope
+        );
+
+        socket.connect();
+    }
+
+    async function discoverLobby({
+        silent = true
+    } = {}) {
+        if (!panelVisible()) {
+            return;
+        }
+
+        try {
+            const data =
+                await requestJson(
+                    '/api/campfire-challenges/lobby/current'
+                );
+
+            const lobby =
+                data.lobby ||
+                null;
+
+            state.lobby =
+                lobby;
+
+            const nextId =
+                Number(
+                    lobby &&
+                    lobby.challenge &&
+                    lobby.challenge.id
+                ) ||
+                null;
+
+            if (
+                state.challengeId !==
+                nextId
+            ) {
+                state.challengeId =
+                    nextId;
+
+                state.snapshot =
+                    null;
+
+                state.snapshotReceivedAtMs =
+                    0;
+
+                state.lease =
+                    nextId
+                        ? loadStoredLease(
+                            nextId
+                        )
+                        : null;
+
+                if (nextId) {
+                    connectRealtime(
+                        nextId
+                    );
+                } else {
+                    disconnectSocket();
+                }
+            } else if (
+                nextId &&
+                (
+                    !state.socket ||
+                    !state.socket.connected
+                )
+            ) {
+                connectRealtime(
+                    nextId
+                );
+            }
+
+            renderSnapshot();
+        } catch (error) {
+            if (
+                error.code ===
+                    'MEMBER_ACCOUNT_REQUIRED'
+            ) {
+                state.lobby =
+                    null;
+
+                return;
+            }
+
+            if (!silent) {
+                setFeedback(
+                    error.message,
+                    'error'
+                );
+            }
+        }
+    }
+
+    async function createRound(
+        event
+    ) {
+        event.preventDefault();
+
+        const gameKey =
+            byId(
+                'campfireChallengeRoundGameKey'
+            )?.value
+                .trim();
+
+        const durationSeconds =
+            Number(
+                byId(
+                    'campfireChallengeRoundDuration'
+                )?.value
+            );
+
+        if (!gameKey) {
+            setFeedback(
+                'Enter a game key for this round.',
+                'error'
+            );
+
+            return;
+        }
+
+        if (
+            !Number.isSafeInteger(
+                durationSeconds
+            ) ||
+            durationSeconds < 1 ||
+            durationSeconds > 3600
+        ) {
+            setFeedback(
+                'Round duration must be between 1 and 3600 seconds.',
+                'error'
+            );
+
+            return;
+        }
+
+        try {
+            setFeedback(
+                'Preparing round…'
+            );
+
+            const response =
+                await emitAck(
+                    'challenge:round:create',
+                    {
+                        game_key:
+                            gameKey,
+
+                        duration_ms:
+                            durationSeconds *
+                            1000
+                    }
+                );
+
+            if (!response.success) {
+                throw new Error(
+                    socketErrorMessage(
+                        response,
+                        'Unable to create round.'
+                    )
+                );
+            }
+
+            setFeedback(
+                `Round ${response.round_number} prepared.`,
+                'success'
+            );
+        } catch (error) {
+            setFeedback(
+                error.message,
+                'error'
+            );
+        }
+    }
+
+    async function roundCommand(
+        action
+    ) {
+        const round =
+            currentRound();
+
+        if (!round) {
+            return;
+        }
+
+        try {
+            setFeedback(
+                `${action.charAt(0).toUpperCase()}${action.slice(1)} round…`
+            );
+
+            const response =
+                await emitAck(
+                    `challenge:round:${action}`,
+                    {
+                        round_id:
+                            round.id
+                    }
+                );
+
+            if (!response.success) {
+                throw new Error(
+                    socketErrorMessage(
+                        response,
+                        `Unable to ${action} round.`
+                    )
+                );
+            }
+
+            setFeedback(
+                `Round ${formatRoundStatus(response.status)}.`,
+                'success'
+            );
+        } catch (error) {
+            setFeedback(
+                error.message,
+                'error'
+            );
+        }
+    }
+
+    function currentLeasePayload(
+        assignment
+    ) {
+        const deviceId =
+            getDeviceId();
+
+        if (!deviceId) {
+            throw new Error(
+                'Secure browser device identity is unavailable.'
+            );
+        }
+
+        return {
+            assignment_id:
+                assignment.id,
+
+            device_id:
+                deviceId,
+
+            lease_token:
+                state.lease &&
+                state.lease
+                    .lease_token
+                    ? state.lease
+                        .lease_token
+                    : undefined
+        };
+    }
+
+    function storeLeaseResponse(
+        assignment,
+        response
+    ) {
+        if (
+            !response ||
+            !response.lease_token
+        ) {
+            throw new Error(
+                'Controller lease token was not returned.'
+            );
+        }
+
+        const round =
+            currentRound();
+
+        saveLease(
+            state.challengeId,
+            {
+                assignment_id:
+                    Number(
+                        assignment.id
+                    ),
+
+                round_id:
+                    Number(
+                        round &&
+                        round.id
+                    ),
+
+                device_id:
+                    getDeviceId(),
+
+                lease_token:
+                    response.lease_token,
+
+                lease_generation:
+                    Number(
+                        response
+                            .lease_generation ||
+                        0
+                    ),
+
+                lease_expires_at_ms:
+                    Number(
+                        response
+                            .lease_expires_at_ms ||
+                        0
+                    )
+            }
+        );
+    }
+
+    async function claimController() {
+        const round =
+            currentRound();
+
+        if (!round) {
+            return;
+        }
+
+        const deviceId =
+            getDeviceId();
+
+        if (!deviceId) {
+            setFeedback(
+                'Secure browser device identity is unavailable.',
+                'error'
+            );
+
+            return;
+        }
+
+        try {
+            setFeedback(
+                'Claiming controller slot…'
+            );
+
+            const response =
+                await emitAck(
+                    'challenge:controller:claim',
+                    {
+                        round_id:
+                            round.id,
+
+                        device_id:
+                            deviceId,
+
+                        lease_token:
+                            state.lease &&
+                            state.lease
+                                .lease_token
+                    }
+                );
+
+            if (!response.success) {
+                throw new Error(
+                    socketErrorMessage(
+                        response,
+                        'Unable to claim controller.'
+                    )
+                );
+            }
+
+            storeLeaseResponse(
+                {
+                    id:
+                        response
+                            .assignment_id
+                },
+                response
+            );
+
+            setFeedback(
+                `Controller slot ${response.slot_number} ready.`,
+                'success'
+            );
+
+            renderControllerConsole();
+        } catch (error) {
+            setFeedback(
+                error.message,
+                'error'
+            );
+        }
+    }
+
+    async function recoverController() {
+        const assignment =
+            myAssignment();
+
+        if (!assignment) {
+            return;
+        }
+
+        const deviceId =
+            getDeviceId();
+
+        if (!deviceId) {
+            throw new Error(
+                'Secure browser device identity is unavailable.'
+            );
+        }
+
+        const response =
+            await emitAck(
+                'challenge:controller:lease-acquire',
+                {
+                    assignment_id:
+                        assignment.id,
+
+                    device_id:
+                        deviceId,
+
+                    lease_token:
+                        state.lease &&
+                        state.lease
+                            .lease_token
+                }
+            );
+
+        if (!response.success) {
+            throw new Error(
+                socketErrorMessage(
+                    response,
+                    'Unable to recover controller.'
+                )
+            );
+        }
+
+        storeLeaseResponse(
+            assignment,
+            response
+        );
+
+        renderControllerConsole();
+
+        return response;
+    }
+
+    async function recoverExistingController() {
+        if (
+            !state.socket ||
+            !state.socket.connected
+        ) {
+            return;
+        }
+
+        const assignment =
+            myAssignment();
+
+        if (!assignment) {
+            return;
+        }
+
+        try {
+            await recoverController();
+
+            setFeedback(
+                'Controller ownership synchronized.',
+                'success'
+            );
+        } catch (error) {
+            if (
+                /another device/i.test(
+                    error.message
+                )
+            ) {
+                clearLease();
+                renderControllerConsole();
+            }
+        }
+    }
+
+    async function releaseController() {
+        const assignment =
+            myAssignment();
+
+        const round =
+            currentRound();
+
+        if (
+            !assignment ||
+            !round ||
+            !state.lease
+        ) {
+            return;
+        }
+
+        try {
+            setFeedback(
+                'Releasing controller…'
+            );
+
+            const response =
+                await emitAck(
+                    'challenge:controller:release-self',
+                    {
+                        round_id:
+                            round.id,
+
+                        assignment_id:
+                            assignment.id,
+
+                        device_id:
+                            getDeviceId(),
+
+                        lease_token:
+                            state.lease
+                                .lease_token
+                    }
+                );
+
+            if (!response.success) {
+                throw new Error(
+                    socketErrorMessage(
+                        response,
+                        'Unable to release controller.'
+                    )
+                );
+            }
+
+            clearLease();
+
+            setFeedback(
+                'Controller released.',
+                'success'
+            );
+
+            renderControllerConsole();
+        } catch (error) {
+            setFeedback(
+                error.message,
+                'error'
+            );
+        }
+    }
+
+    async function submitScore(
+        delta
+    ) {
+        const assignment =
+            myAssignment();
+
+        const round =
+            currentRound();
+
+        if (
+            !assignment ||
+            !round ||
+            !state.lease
+        ) {
+            return;
+        }
+
+        const eventKey =
+            secureId(
+                'cc-score-'
+            );
+
+        if (!eventKey) {
+            setFeedback(
+                'Secure score event generation is unavailable.',
+                'error'
+            );
+
+            return;
+        }
+
+        try {
+            const response =
+                await emitAck(
+                    'challenge:score',
+                    {
+                        round_id:
+                            round.id,
+
+                        assignment_id:
+                            assignment.id,
+
+                        event_key:
+                            eventKey,
+
+                        delta,
+
+                        device_id:
+                            getDeviceId(),
+
+                        lease_token:
+                            state.lease
+                                .lease_token
+                    }
+                );
+
+            if (!response.success) {
+                throw new Error(
+                    socketErrorMessage(
+                        response,
+                        'Unable to submit score.'
+                    )
+                );
+            }
+
+            state.lease
+                .lease_expires_at_ms =
+                    Date.now() +
+                    30000;
+
+            saveLease(
+                state.challengeId,
+                state.lease
+            );
+
+            setFeedback(
+                `${delta >= 0 ? '+' : ''}${delta} recorded · Team score ${response.resulting_score}`,
+                'success'
+            );
+        } catch (error) {
+            setFeedback(
+                error.message,
+                'error'
+            );
+
+            if (
+                /lease/i.test(
+                    error.message
+                )
+            ) {
+                recoverExistingController()
+                    .catch(
+                        () => {}
+                    );
+            }
+        }
+    }
+
+    async function refreshLease() {
+        const assignment =
+            myAssignment();
+
+        if (
+            !assignment ||
+            !state.lease ||
+            !state.socket ||
+            !state.socket.connected
+        ) {
+            return;
+        }
+
+        try {
+            const response =
+                await emitAck(
+                    'challenge:controller:lease-refresh',
+                    {
+                        assignment_id:
+                            assignment.id,
+
+                        device_id:
+                            getDeviceId(),
+
+                        lease_token:
+                            state.lease
+                                .lease_token
+                    }
+                );
+
+            if (!response.success) {
+                throw new Error(
+                    socketErrorMessage(
+                        response,
+                        'Unable to refresh controller lease.'
+                    )
+                );
+            }
+
+            state.lease
+                .lease_generation =
+                    Number(
+                        response
+                            .lease_generation ||
+                        state.lease
+                            .lease_generation ||
+                        0
+                    );
+
+            state.lease
+                .lease_expires_at_ms =
+                    Number(
+                        response
+                            .lease_expires_at_ms ||
+                        0
+                    );
+
+            saveLease(
+                state.challengeId,
+                state.lease
+            );
+        } catch (error) {
+            await recoverExistingController();
+        }
+    }
+
+    function startTimers() {
+        if (!state.discoverTimer) {
+            state.discoverTimer =
+                root.setInterval(
+                    () => {
+                        discoverLobby({
+                            silent:
+                                true
+                        });
+                    },
+                    DISCOVERY_INTERVAL_MS
+                );
+        }
+
+        if (!state.leaseTimer) {
+            state.leaseTimer =
+                root.setInterval(
+                    () => {
+                        if (
+                            panelVisible()
+                        ) {
+                            refreshLease()
+                                .catch(
+                                    () => {}
+                                );
+                        }
+                    },
+                    LEASE_REFRESH_INTERVAL_MS
+                );
+        }
+
+        if (!state.timerRenderTimer) {
+            state.timerRenderTimer =
+                root.setInterval(
+                    renderTimer,
+                    250
+                );
+        }
+    }
+
+    function bind() {
+        byId(
+            'campfireChallengeRoundCreateForm'
+        )?.addEventListener(
+            'submit',
+            createRound
+        );
+
+        byId(
+            'campfireChallengeRoundStart'
+        )?.addEventListener(
+            'click',
+            () =>
+                roundCommand(
+                    'start'
+                )
+        );
+
+        byId(
+            'campfireChallengeRoundPause'
+        )?.addEventListener(
+            'click',
+            () =>
+                roundCommand(
+                    'pause'
+                )
+        );
+
+        byId(
+            'campfireChallengeRoundResume'
+        )?.addEventListener(
+            'click',
+            () =>
+                roundCommand(
+                    'resume'
+                )
+        );
+
+        byId(
+            'campfireChallengeRoundComplete'
+        )?.addEventListener(
+            'click',
+            () =>
+                roundCommand(
+                    'complete'
+                )
+        );
+
+        byId(
+            'campfireChallengeControllerClaim'
+        )?.addEventListener(
+            'click',
+            claimController
+        );
+
+        byId(
+            'campfireChallengeControllerRecover'
+        )?.addEventListener(
+            'click',
+            () => {
+                recoverController()
+                    .then(
+                        () =>
+                            setFeedback(
+                                'Controller recovered.',
+                                'success'
+                            )
+                    )
+                    .catch(
+                        error =>
+                            setFeedback(
+                                error.message,
+                                'error'
+                            )
+                    );
+            }
+        );
+
+        byId(
+            'campfireChallengeControllerRelease'
+        )?.addEventListener(
+            'click',
+            releaseController
+        );
+
+        document
+            .querySelectorAll(
+                '[data-campfire-score-delta]'
+            )
+            .forEach(
+                button => {
+                    button.addEventListener(
+                        'click',
+                        () =>
+                            submitScore(
+                                Number(
+                                    button
+                                        .dataset
+                                        .campfireScoreDelta
+                                )
+                            )
+                    );
+                }
+            );
+
+        byId(
+            'campfireChallengeLobbyRefresh'
+        )?.addEventListener(
+            'click',
+            () =>
+                root.setTimeout(
+                    () =>
+                        discoverLobby({
+                            silent:
+                                false
+                        }),
+                    50
+                )
+        );
+
+        document.addEventListener(
+            'visibilitychange',
+            () => {
+                if (
+                    document.visibilityState ===
+                    'visible'
+                ) {
+                    discoverLobby({
+                        silent:
+                            true
+                    });
+
+                    recoverExistingController()
+                        .catch(
+                            () => {}
+                        );
+                }
+            }
+        );
+    }
+
+    function init() {
+        bind();
+
+        startTimers();
+
+        getDeviceId();
+
+        discoverLobby({
+            silent:
+                true
+        });
+
+        root.setTimeout(
+            () =>
+                discoverLobby({
+                    silent:
+                        true
+                }),
+            1200
+        );
+    }
+
+    root.CampfireChallengeLive =
+        Object.freeze({
+            init,
+            discoverLobby
+        });
+
+    document.addEventListener(
+        'DOMContentLoaded',
+        init
+    );
+})(window);

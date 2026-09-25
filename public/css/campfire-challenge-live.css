@@ -1,0 +1,397 @@
+/* ==========================================================
+ * Campfire Challenge Phase 3C1
+ * Host Console + Controller Console
+ * ========================================================== */
+
+.campfire-live-engine {
+    margin: 18px 0;
+    display: grid;
+    gap: 16px;
+}
+
+.campfire-live-engine[hidden],
+.campfire-live-console[hidden],
+.campfire-live-controller-actions[hidden],
+.campfire-live-host-form[hidden] {
+    display: none !important;
+}
+
+.campfire-live-connection {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 12px;
+    border: 1px solid var(--border-color, #E2E8F0);
+    border-radius: 12px;
+    background: #F8FAFC;
+}
+
+.campfire-live-connection-copy {
+    min-width: 0;
+}
+
+.campfire-live-connection-copy strong,
+.campfire-live-connection-copy small {
+    display: block;
+}
+
+.campfire-live-connection-copy small {
+    margin-top: 2px;
+    color: var(--text-muted, #64748B);
+}
+
+.campfire-live-dot {
+    width: 10px;
+    height: 10px;
+    flex: 0 0 auto;
+    border-radius: 50%;
+    background: #94A3B8;
+}
+
+.campfire-live-dot--online {
+    background: #16A34A;
+    box-shadow: 0 0 0 4px rgba(22, 163, 74, 0.12);
+}
+
+.campfire-live-dot--connecting {
+    background: #F59E0B;
+}
+
+.campfire-live-dot--error {
+    background: #DC2626;
+}
+
+.campfire-live-grid {
+    display: grid;
+    grid-template-columns:
+        minmax(0, 1.15fr)
+        minmax(0, 0.85fr);
+    gap: 16px;
+    align-items: start;
+}
+
+.campfire-live-console {
+    border: 1px solid var(--border-color, #E2E8F0);
+    border-radius: 16px;
+    background: #FFFFFF;
+    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.05);
+    overflow: hidden;
+}
+
+.campfire-live-console-heading {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 16px;
+    border-bottom: 1px solid var(--border-color, #E2E8F0);
+    background: #FFF7ED;
+}
+
+.campfire-live-console-heading h3 {
+    margin: 2px 0 0;
+    color: #431407;
+}
+
+.campfire-live-console-heading p {
+    margin: 4px 0 0;
+    color: #7C2D12;
+    font-size: 0.86rem;
+    line-height: 1.45;
+}
+
+.campfire-live-label {
+    display: block;
+    color: #9A3412;
+    font-size: 0.7rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+.campfire-live-status-pill {
+    flex: 0 0 auto;
+    border-radius: 999px;
+    padding: 5px 9px;
+    background: #FFEDD5;
+    color: #9A3412;
+    font-size: 0.72rem;
+    font-weight: 800;
+    white-space: nowrap;
+}
+
+.campfire-live-console-body {
+    padding: 16px;
+    display: grid;
+    gap: 14px;
+}
+
+.campfire-live-host-form {
+    display: grid;
+    grid-template-columns:
+        minmax(0, 1fr)
+        minmax(120px, 0.35fr)
+        auto;
+    gap: 10px;
+    align-items: end;
+}
+
+.campfire-live-field label {
+    display: block;
+    margin-bottom: 5px;
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: var(--text-main, #334155);
+}
+
+.campfire-live-field input {
+    width: 100%;
+}
+
+.campfire-live-round-card {
+    padding: 14px;
+    border: 1px solid #FED7AA;
+    border-radius: 14px;
+    background: #FFFBEB;
+}
+
+.campfire-live-round-card--empty {
+    border-color: var(--border-color, #E2E8F0);
+    background: #F8FAFC;
+}
+
+.campfire-live-round-title {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+    align-items: flex-start;
+}
+
+.campfire-live-round-title h4 {
+    margin: 0;
+    color: #431407;
+}
+
+.campfire-live-round-title small {
+    color: var(--text-muted, #64748B);
+}
+
+.campfire-live-timer {
+    margin-top: 12px;
+    font-variant-numeric: tabular-nums;
+    font-size: clamp(1.7rem, 7vw, 2.7rem);
+    line-height: 1;
+    font-weight: 900;
+    color: #7C2D12;
+    letter-spacing: -0.04em;
+}
+
+.campfire-live-timer-caption {
+    margin-top: 5px;
+    color: var(--text-muted, #64748B);
+    font-size: 0.75rem;
+}
+
+.campfire-live-host-actions,
+.campfire-live-controller-actions,
+.campfire-live-score-pad {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.campfire-live-host-actions .btn,
+.campfire-live-controller-actions .btn {
+    min-height: 40px;
+}
+
+.campfire-live-team-grid {
+    display: grid;
+    gap: 8px;
+}
+
+.campfire-live-team {
+    display: grid;
+    grid-template-columns:
+        minmax(0, 1fr)
+        auto;
+    gap: 10px;
+    align-items: center;
+    border: 1px solid var(--border-color, #E2E8F0);
+    border-radius: 12px;
+    padding: 11px 12px;
+    background: #FFFFFF;
+}
+
+.campfire-live-team strong {
+    display: block;
+}
+
+.campfire-live-team small {
+    display: block;
+    margin-top: 2px;
+    color: var(--text-muted, #64748B);
+}
+
+.campfire-live-team-score {
+    font-size: 1.45rem;
+    font-weight: 900;
+    color: #9A3412;
+    font-variant-numeric: tabular-nums;
+}
+
+.campfire-live-controller-list {
+    display: grid;
+    gap: 8px;
+}
+
+.campfire-live-controller {
+    display: grid;
+    grid-template-columns:
+        minmax(0, 1fr)
+        auto;
+    gap: 10px;
+    align-items: center;
+    padding: 10px 11px;
+    border: 1px solid var(--border-color, #E2E8F0);
+    border-radius: 12px;
+    background: #F8FAFC;
+}
+
+.campfire-live-controller-copy strong,
+.campfire-live-controller-copy small {
+    display: block;
+}
+
+.campfire-live-controller-copy small {
+    margin-top: 2px;
+    color: var(--text-muted, #64748B);
+}
+
+.campfire-live-controller-state {
+    padding: 14px;
+    border-radius: 14px;
+    border: 1px solid #BFDBFE;
+    background: #EFF6FF;
+}
+
+.campfire-live-controller-state strong {
+    display: block;
+    color: #1E3A8A;
+}
+
+.campfire-live-controller-state p {
+    margin: 5px 0 0;
+    color: #1E40AF;
+    line-height: 1.45;
+    font-size: 0.84rem;
+}
+
+.campfire-live-controller-state--active {
+    border-color: #BBF7D0;
+    background: #F0FDF4;
+}
+
+.campfire-live-controller-state--active strong {
+    color: #166534;
+}
+
+.campfire-live-controller-state--active p {
+    color: #15803D;
+}
+
+.campfire-live-score-pad {
+    display: grid;
+    grid-template-columns:
+        repeat(3, minmax(0, 1fr));
+}
+
+.campfire-live-score-button {
+    min-height: 68px;
+    border: 0;
+    border-radius: 14px;
+    cursor: pointer;
+    font-size: 1.15rem;
+    font-weight: 900;
+    background: #EA580C;
+    color: #FFFFFF;
+    box-shadow: 0 5px 12px rgba(234, 88, 12, 0.2);
+}
+
+.campfire-live-score-button:disabled {
+    cursor: not-allowed;
+    opacity: 0.45;
+    box-shadow: none;
+}
+
+.campfire-live-score-button--secondary {
+    background: #334155;
+}
+
+.campfire-live-score-button--danger {
+    background: #B91C1C;
+}
+
+.campfire-live-feedback {
+    min-height: 20px;
+    margin: 0;
+    font-size: 0.82rem;
+    line-height: 1.4;
+    color: var(--text-muted, #64748B);
+}
+
+.campfire-live-feedback--error {
+    color: #B91C1C;
+    font-weight: 700;
+}
+
+.campfire-live-feedback--success {
+    color: #15803D;
+    font-weight: 700;
+}
+
+.campfire-live-muted {
+    color: var(--text-muted, #64748B);
+    font-size: 0.82rem;
+    line-height: 1.45;
+}
+
+@media (max-width: 760px) {
+    .campfire-live-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .campfire-live-connection,
+    .campfire-live-console-heading {
+        align-items: stretch;
+        flex-direction: column;
+    }
+
+    .campfire-live-host-form {
+        grid-template-columns: 1fr;
+    }
+
+    .campfire-live-host-form .btn {
+        width: 100%;
+    }
+
+    .campfire-live-host-actions {
+        display: grid;
+        grid-template-columns:
+            repeat(2, minmax(0, 1fr));
+    }
+
+    .campfire-live-host-actions .btn {
+        width: 100%;
+    }
+
+    .campfire-live-score-pad {
+        grid-template-columns:
+            repeat(2, minmax(0, 1fr));
+    }
+
+    .campfire-live-score-button {
+        min-height: 76px;
+    }
+}

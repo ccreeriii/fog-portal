@@ -36,6 +36,7 @@
     <link rel="stylesheet" href="/css/fog-premium.css?v=17">
     <link rel="stylesheet" href="/css/games-phase2.css?v=20260925c5">
     <link rel="stylesheet" href="/css/campfire-challenge.css?v=4">
+    <link rel="stylesheet" href="/css/campfire-challenge-live.css?v=1">
     <link rel="stylesheet" href="/css/game-immersive.css?v=2">
     <link rel="stylesheet" href="/css/games-featured-top3.css?v=3">
     <link rel="stylesheet" href="/css/journal-premium.css?v=1">
@@ -2363,7 +2364,7 @@
                     <h2>Campfire Challenge</h2>
                     <p>Hosted Campfire games begin here. When a leader opens a Challenge, members gather in the lobby before the game starts.</p>
                 </div>
-                <span class="campfire-challenge-phase">Lobby foundation</span>
+                <span class="campfire-challenge-phase">Realtime game engine</span>
             </div>
 
             <section id="campfireChallengeLobby" class="campfire-challenge-lobby" aria-labelledby="campfireChallengeLobbyTitle">
@@ -2389,6 +2390,118 @@
                             <p id="campfireChallengeLiveSummary">Waiting for Campfires to gather.</p>
                         </div>
                     </div>
+
+                    <section id="campfireChallengeLiveEngine" class="campfire-live-engine" hidden>
+                        <div class="campfire-live-connection" role="status" aria-live="polite">
+                            <div style="display:flex;align-items:center;gap:10px;">
+                                <span id="campfireChallengeRealtimeDot" class="campfire-live-dot"></span>
+                                <div class="campfire-live-connection-copy">
+                                    <strong id="campfireChallengeRealtimeStatus">Realtime standby</strong>
+                                    <small id="campfireChallengeRealtimeDetail">Waiting for a live Challenge.</small>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="campfire-live-grid">
+                            <section id="campfireChallengeHostConsole" class="campfire-live-console" hidden aria-labelledby="campfireChallengeHostTitle">
+                                <div class="campfire-live-console-heading">
+                                    <div>
+                                        <span class="campfire-live-label">Host Console</span>
+                                        <h3 id="campfireChallengeHostTitle">Run the live round</h3>
+                                        <p>Prepare rounds, control the timer, monitor controllers, and watch authoritative Campfire scores.</p>
+                                    </div>
+                                    <span id="campfireChallengeRoundStatus" class="campfire-live-status-pill">Waiting</span>
+                                </div>
+
+                                <div class="campfire-live-console-body">
+                                    <form id="campfireChallengeRoundCreateForm" class="campfire-live-host-form">
+                                        <div class="campfire-live-field">
+                                            <label for="campfireChallengeRoundGameKey">Game key</label>
+                                            <input id="campfireChallengeRoundGameKey" class="form-control" type="text" value="live.scoreboard" maxlength="64" pattern="[A-Za-z0-9][A-Za-z0-9._:-]*" required>
+                                        </div>
+
+                                        <div class="campfire-live-field">
+                                            <label for="campfireChallengeRoundDuration">Seconds</label>
+                                            <input id="campfireChallengeRoundDuration" class="form-control" type="number" min="1" max="3600" step="1" value="120" required>
+                                        </div>
+
+                                        <button class="btn btn-primary" type="submit">Prepare Round</button>
+                                    </form>
+
+                                    <div id="campfireChallengeRoundCard" class="campfire-live-round-card campfire-live-round-card--empty">
+                                        <div class="campfire-live-round-title">
+                                            <div>
+                                                <h4 id="campfireChallengeRoundTitle">No round prepared</h4>
+                                                <small id="campfireChallengeRoundMeta">Create a round when your Campfires are ready.</small>
+                                            </div>
+                                        </div>
+
+                                        <div id="campfireChallengeRoundTimer" class="campfire-live-timer">--:--</div>
+                                        <div class="campfire-live-timer-caption">Server-authoritative round clock</div>
+                                    </div>
+
+                                    <div class="campfire-live-host-actions">
+                                        <button id="campfireChallengeRoundStart" class="btn btn-primary" type="button" hidden>▶ Start</button>
+                                        <button id="campfireChallengeRoundPause" class="btn btn-outline" type="button" hidden>⏸ Pause</button>
+                                        <button id="campfireChallengeRoundResume" class="btn btn-primary" type="button" hidden>▶ Resume</button>
+                                        <button id="campfireChallengeRoundComplete" class="btn btn-outline" type="button" hidden>✓ Complete</button>
+                                    </div>
+
+                                    <div>
+                                        <span class="campfire-live-label">Campfire Scores</span>
+                                        <div id="campfireChallengeLiveTeams" class="campfire-live-team-grid">
+                                            <p class="campfire-live-muted">Team scores will appear when a round is prepared.</p>
+                                        </div>
+                                    </div>
+
+                                    <div>
+                                        <span class="campfire-live-label">Controllers</span>
+                                        <div id="campfireChallengeLiveControllers" class="campfire-live-controller-list">
+                                            <p class="campfire-live-muted">No controllers have claimed a slot yet.</p>
+                                        </div>
+                                    </div>
+                                </div>
+                            </section>
+
+                            <section id="campfireChallengeControllerConsole" class="campfire-live-console" hidden aria-labelledby="campfireChallengeControllerTitle">
+                                <div class="campfire-live-console-heading">
+                                    <div>
+                                        <span class="campfire-live-label">Controller</span>
+                                        <h3 id="campfireChallengeControllerTitle">Your Campfire controls</h3>
+                                        <p>Each controller is locked to one browser tab/device lease during live play.</p>
+                                    </div>
+                                </div>
+
+                                <div class="campfire-live-console-body">
+                                    <div id="campfireChallengeControllerState" class="campfire-live-controller-state">
+                                        <strong id="campfireChallengeControllerStateTitle">Waiting for the host</strong>
+                                        <p id="campfireChallengeControllerStateDetail">Join the lobby first, then claim a controller slot when a round is prepared.</p>
+                                    </div>
+
+                                    <div class="campfire-live-controller-actions">
+                                        <button id="campfireChallengeControllerClaim" class="btn btn-primary" type="button" hidden>Claim Controller</button>
+                                        <button id="campfireChallengeControllerRecover" class="btn btn-primary" type="button" hidden>Recover Control</button>
+                                        <button id="campfireChallengeControllerRelease" class="btn btn-outline" type="button" hidden>Release Controller</button>
+                                    </div>
+
+                                    <div id="campfireChallengeControllerScorePad" class="campfire-live-score-pad" hidden>
+                                        <button class="campfire-live-score-button" type="button" data-campfire-score-delta="1">+1</button>
+                                        <button class="campfire-live-score-button" type="button" data-campfire-score-delta="5">+5</button>
+                                        <button class="campfire-live-score-button" type="button" data-campfire-score-delta="10">+10</button>
+                                        <button class="campfire-live-score-button campfire-live-score-button--secondary" type="button" data-campfire-score-delta="-1">−1</button>
+                                        <button class="campfire-live-score-button campfire-live-score-button--secondary" type="button" data-campfire-score-delta="-5">−5</button>
+                                        <button class="campfire-live-score-button campfire-live-score-button--danger" type="button" data-campfire-score-delta="-10">−10</button>
+                                    </div>
+
+                                    <p class="campfire-live-muted">
+                                        These generic score controls are the Phase 3 engine console. Individual Mission games will later send their own game-specific score events through the same authoritative engine.
+                                    </p>
+                                </div>
+                            </section>
+                        </div>
+
+                        <p id="campfireChallengeLiveFeedback" class="campfire-live-feedback" role="status" aria-live="polite"></p>
+                    </section>
 
                     <section id="campfireChallengeJoinPanel" class="campfire-challenge-join-panel">
                         <div id="campfireChallengeJoinChoice">
@@ -3908,6 +4021,8 @@
 <script src="/js/v9-growth-games.js?v=13.0"></script>
 <script src="/js/v10-expansion.js?v=20260925c4"></script>
 <script src="/js/campfire-challenge.js?v=3"></script>
+<script src="/socket.io/socket.io.js"></script>
+<script src="/js/campfire-challenge-live.js?v=1"></script>
 <script src="/js/member-broadcast.js?v=20260924b7"></script>
 <script src="/js/inbox-conversations.js?v=4"></script>
 <script src="/js/communications-conversations.js?v=3"></script>
