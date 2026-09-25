@@ -67,7 +67,7 @@ test(
 
         const liveClient =
             html.indexOf(
-                '/js/campfire-challenge-live.js?v=5'
+                '/js/campfire-challenge-live.js?v=6'
             );
 
         assert.ok(
@@ -84,7 +84,7 @@ test(
 
         assert.match(
             html,
-            /\/css\/campfire-challenge-live\.css\?v=5/
+            /\/css\/campfire-challenge-live\.css\?v=6/
         );
     }
 );

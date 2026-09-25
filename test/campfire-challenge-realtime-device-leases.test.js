@@ -422,6 +422,30 @@ function createLeaseService() {
     };
 }
 
+
+function createMissionServiceStub() {
+    async function unexpectedMissionMutation() {
+        throw new Error(
+            'Mission-specific mutation is not expected in generic Challenge realtime tests.'
+        );
+    }
+
+    return {
+        async getPublicState() {
+            return null;
+        },
+
+        submitChoice:
+            unexpectedMissionMutation,
+
+        revealCurrentQuestion:
+            unexpectedMissionMutation,
+
+        advanceQuestion:
+            unexpectedMissionMutation
+    };
+}
+
 async function setup() {
     const db =
         new sqlite3.Database(
@@ -725,6 +749,9 @@ async function setup() {
 
             deviceLeaseService:
                 leaseService,
+
+            missionService:
+                createMissionServiceStub(),
 
             authenticate:
                 async request => {
