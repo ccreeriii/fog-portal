@@ -931,7 +931,7 @@
 
                 if (ready) {
                     readiness.textContent =
-                        `${count}/${maximum} controllers · Ready`;
+                        `${count}/${maximum} controllers assigned · Minimum met`;
                 } else {
                     const needed =
                         Math.max(
@@ -941,7 +941,7 @@
                         );
 
                     readiness.textContent =
-                        `${count}/${maximum} controllers · Need ${needed}`;
+                        `${count}/${maximum} controllers assigned · Need ${needed}`;
                 }
 
                 header.append(
@@ -1592,6 +1592,11 @@
                 'campfireChallengeRoundComplete'
             );
 
+        const readiness =
+            byId(
+                'campfireChallengeRoundReadiness'
+            );
+
         const round =
             currentRound();
 
@@ -1604,29 +1609,174 @@
             return;
         }
 
+        const setup =
+            Boolean(
+                round &&
+                round.status ===
+                    'setup'
+            );
+
+        const active =
+            Boolean(
+                round &&
+                round.status ===
+                    'active'
+            );
+
+        const paused =
+            Boolean(
+                round &&
+                round.status ===
+                    'paused'
+            );
+
         start.hidden =
-            !round ||
-            round.status !==
-                'setup';
+            !setup;
 
         pause.hidden =
-            !round ||
-            round.status !==
-                'active';
+            !active;
 
         resume.hidden =
-            !round ||
-            round.status !==
-                'paused';
+            !paused;
 
         complete.hidden =
-            !round ||
-            ![
-                'active',
-                'paused'
-            ].includes(
-                round.status
+            !(
+                active ||
+                paused
             );
+
+        pause.disabled =
+            active &&
+            !state.connected;
+
+        resume.disabled =
+            paused &&
+            !state.connected;
+
+        complete.disabled =
+            (
+                active ||
+                paused
+            ) &&
+            !state.connected;
+
+        if (!readiness) {
+            return;
+        }
+
+        readiness.classList.remove(
+            'campfire-live-readiness--error'
+        );
+
+        if (!setup) {
+            readiness.hidden =
+                true;
+
+            readiness.textContent =
+                '';
+
+            readiness.dataset.ready =
+                'false';
+
+            start.disabled =
+                false;
+
+            start.removeAttribute(
+                'title'
+            );
+
+            return;
+        }
+
+        const teams =
+            Array.isArray(
+                state.snapshot &&
+                state.snapshot.teams
+            )
+                ? state.snapshot.teams
+                : [];
+
+        const limits =
+            state.snapshot &&
+            state.snapshot.controller_limits
+                ? state.snapshot
+                    .controller_limits
+                : {};
+
+        const minimum =
+            Math.max(
+                1,
+                Number(
+                    limits.minimum ||
+                    3
+                )
+            );
+
+        const statusParts =
+            teams.map(
+                team => {
+                    const count =
+                        Number(
+                            team.controller_count ||
+                            0
+                        );
+
+                    return (
+                        `${team.name || 'Campfire'} ` +
+                        `${count}/${minimum}`
+                    );
+                }
+            );
+
+        const assignmentsReady =
+            teams.length > 0 &&
+            teams.every(
+                team =>
+                    Number(
+                        team.controller_count ||
+                        0
+                    ) >=
+                    minimum
+            );
+
+        readiness.hidden =
+            false;
+
+        readiness.dataset.ready =
+            assignmentsReady
+                ? 'true'
+                : 'false';
+
+        if (assignmentsReady) {
+            readiness.textContent =
+                (
+                    `Controller assignment minimum met: ` +
+                    `${statusParts.join(' · ')}. ` +
+                    `Start will also verify each controller's live device connection.`
+                );
+        } else {
+            readiness.textContent =
+                (
+                    `Need at least ${minimum} controllers per Campfire before Start: ` +
+                    `${statusParts.join(' · ')}.`
+                );
+        }
+
+        start.disabled =
+            !assignmentsReady ||
+            !state.connected;
+
+        if (!state.connected) {
+            start.title =
+                'Realtime connection is required before starting.';
+        } else if (!assignmentsReady) {
+            start.title =
+                `Each Campfire needs at least ${minimum} assigned controllers.`;
+        } else {
+            start.removeAttribute(
+                'title'
+            );
+        }
     }
 
     function leaseAppearsUsable(
@@ -2265,6 +2415,31 @@
                 error.message,
                 'error'
             );
+
+            if (
+                action ===
+                    'start'
+            ) {
+                const readiness =
+                    byId(
+                        'campfireChallengeRoundReadiness'
+                    );
+
+                if (readiness) {
+                    readiness.hidden =
+                        false;
+
+                    readiness.dataset.ready =
+                        'false';
+
+                    readiness.classList.add(
+                        'campfire-live-readiness--error'
+                    );
+
+                    readiness.textContent =
+                        error.message;
+                }
+            }
         }
     }
 

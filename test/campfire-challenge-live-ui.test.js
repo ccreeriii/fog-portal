@@ -67,7 +67,7 @@ test(
 
         const liveClient =
             html.indexOf(
-                '/js/campfire-challenge-live.js?v=2'
+                '/js/campfire-challenge-live.js?v=3'
             );
 
         assert.ok(
@@ -84,7 +84,7 @@ test(
 
         assert.match(
             html,
-            /\/css\/campfire-challenge-live\.css\?v=2/
+            /\/css\/campfire-challenge-live\.css\?v=3/
         );
     }
 );
@@ -358,6 +358,77 @@ test(
         assert.match(
             live,
             /10000/
+        );
+    }
+);
+
+
+test(
+    'Phase 3 live module enforces hidden lifecycle and score controls against author CSS',
+    () => {
+        assert.match(
+            css,
+            /\.campfire-live-engine\s+\[hidden\][^}]*display:\s*none\s*!important/s
+        );
+
+        assert.match(
+            html,
+            /id="campfireChallengeRoundStart"[^>]*hidden/
+        );
+
+        assert.match(
+            html,
+            /id="campfireChallengeRoundPause"[^>]*hidden/
+        );
+
+        assert.match(
+            html,
+            /id="campfireChallengeRoundResume"[^>]*hidden/
+        );
+
+        assert.match(
+            html,
+            /id="campfireChallengeRoundComplete"[^>]*hidden/
+        );
+
+        assert.match(
+            html,
+            /id="campfireChallengeControllerScorePad"[^>]*hidden/
+        );
+    }
+);
+
+test(
+    'Host Console exposes controller assignment readiness before Start',
+    () => {
+        assert.match(
+            html,
+            /id="campfireChallengeRoundReadiness"/
+        );
+
+        assert.match(
+            live,
+            /controller_limits/
+        );
+
+        assert.match(
+            live,
+            /controller_count/
+        );
+
+        assert.match(
+            live,
+            /Need at least \$\{minimum\} controllers per Campfire before Start/
+        );
+
+        assert.match(
+            live,
+            /start\.disabled\s*=/
+        );
+
+        assert.match(
+            live,
+            /campfire-live-readiness--error/
         );
     }
 );

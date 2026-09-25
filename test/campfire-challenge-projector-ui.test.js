@@ -122,12 +122,12 @@ test(
 
         assert.match(
             html,
-            /\/css\/campfire-challenge-live\.css\?v=2/
+            /\/css\/campfire-challenge-live\.css\?v=3/
         );
 
         assert.match(
             html,
-            /\/js\/campfire-challenge-live\.js\?v=2/
+            /\/js\/campfire-challenge-live\.js\?v=3/
         );
 
         assert.doesNotMatch(
@@ -245,6 +245,11 @@ test(
         );
 
         assert.match(
+            source,
+            /controllers assigned · Minimum met/
+        );
+
+        assert.doesNotMatch(
             source,
             /controllers · Ready/
         );
