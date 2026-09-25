@@ -1985,6 +1985,10 @@
     const MISSING_FLAME_GAME_KEY =
         'mission.i-am-a-child-of-god';
 
+    const MISSING_FLAME_WINNER_DELAY_MS =
+        5 * 1000;
+
+
     let missingFlameSubmitting =
         false;
 
@@ -2058,6 +2062,44 @@
         );
     }
 
+    function missingFlameAnswerRemainingMs(
+        mission
+    ) {
+        if (
+            !mission ||
+            !mission.answer_timing ||
+            !Number.isFinite(
+                Number(
+                    mission
+                        .answer_timing
+                        .remaining_ms
+                )
+            )
+        ) {
+            return 0;
+        }
+
+        const snapshotAge =
+            Math.max(
+                0,
+                Date.now() -
+                    Number(
+                        state.snapshotReceivedAtMs ||
+                        Date.now()
+                    )
+            );
+
+        return Math.max(
+            0,
+            Number(
+                mission
+                    .answer_timing
+                    .remaining_ms
+            ) -
+                snapshotAge
+        );
+    }
+
     function missingFlameAnswerOpen(
         mission
     ) {
@@ -2069,15 +2111,41 @@
             return false;
         }
 
+        if (
+            missingFlamePulseRemainingMs(
+                mission
+            ) >
+            0
+        ) {
+            return false;
+        }
+
+        const timingPresent =
+            Boolean(
+                mission.answer_timing &&
+                Number.isFinite(
+                    Number(
+                        mission
+                            .answer_timing
+                            .remaining_ms
+                    )
+                )
+            );
+
+        if (
+            timingPresent &&
+            missingFlameAnswerRemainingMs(
+                mission
+            ) <=
+            0
+        ) {
+            return false;
+        }
+
         return Boolean(
             mission.answer_open ||
-            (
-                mission.phase ===
-                    'pulse' &&
-                missingFlamePulseRemainingMs(
-                    mission
-                ) === 0
-            ) ||
+            mission.phase ===
+                'pulse' ||
             mission.phase ===
                 'answering'
         );
@@ -3662,10 +3730,1094 @@
         }
     }
 
+
+    /* ======================================================
+     * PHASE 4B2C — MISSING FLAME MVP
+     *
+     * 5-second Campfire Pulse
+     * + 30-second answer window
+     * + official responder
+     * + reveal results
+     * + final winner presentation
+     * ====================================================== */
+
+    function missingFlameSnapshotTeam(
+        missionTeam
+    ) {
+        const teams =
+            state.snapshot &&
+            Array.isArray(
+                state.snapshot.teams
+            )
+                ? state.snapshot.teams
+                : [];
+
+        return (
+            teams.find(
+                team =>
+                    Number(
+                        team.campfire_id
+                    ) ===
+                    Number(
+                        missionTeam &&
+                        missionTeam.campfire_id
+                    )
+            ) ||
+            null
+        );
+    }
+
+    function missingFlameResponderName(
+        missionTeam
+    ) {
+        const youthId =
+            Number(
+                missionTeam &&
+                missionTeam
+                    .responder_youth_id ||
+                0
+            );
+
+        if (!youthId) {
+            return '';
+        }
+
+        const snapshotTeam =
+            missingFlameSnapshotTeam(
+                missionTeam
+            );
+
+        if (!snapshotTeam) {
+            return '';
+        }
+
+        const responder =
+            projectorControllersForTeam(
+                snapshotTeam
+            )
+                .find(
+                    controller =>
+                        Number(
+                            controller.youth_id
+                        ) ===
+                        youthId
+                );
+
+        return responder
+            ? controllerName(
+                responder
+            )
+            : '';
+    }
+
+    function missingFlameChoiceLabel(
+        mission,
+        choiceIndex
+    ) {
+        const choices =
+            mission &&
+            mission.question &&
+            Array.isArray(
+                mission.question.choices
+            )
+                ? mission.question.choices
+                : [];
+
+        const choice =
+            choices[
+                Number(
+                    choiceIndex
+                )
+            ];
+
+        if (
+            typeof choice ===
+            'string'
+        ) {
+            return choice;
+        }
+
+        if (
+            choice &&
+            typeof choice ===
+                'object'
+        ) {
+            return (
+                choice.label ||
+                choice.text ||
+                choice.value ||
+                choice.answer ||
+                ''
+            );
+        }
+
+        return '';
+    }
+
+    function ensureMissingFlameResultsUi() {
+        let results =
+            byId(
+                'campfireChallengeMissingFlameResults'
+            );
+
+        if (results) {
+            return results;
+        }
+
+        const panel =
+            ensureMissingFlameProjectorUi();
+
+        if (!panel) {
+            return null;
+        }
+
+        results =
+            document.createElement(
+                'div'
+            );
+
+        results.id =
+            'campfireChallengeMissingFlameResults';
+
+        results.className =
+            'campfire-mission-results';
+
+        const reveal =
+            byId(
+                'campfireChallengeMissingFlameProjectorReveal'
+            );
+
+        if (reveal) {
+            reveal.insertAdjacentElement(
+                'beforebegin',
+                results
+            );
+        } else {
+            panel.appendChild(
+                results
+            );
+        }
+
+        return results;
+    }
+
+    function highlightMissingFlameResponderNames(
+        mission
+    ) {
+        const generic =
+            byId(
+                'campfireChallengeProjectorTeams'
+            );
+
+        if (!generic) {
+            return;
+        }
+
+        generic
+            .querySelectorAll(
+                '.campfire-projector-official-responder'
+            )
+            .forEach(
+                node =>
+                    node.classList.remove(
+                        'campfire-projector-official-responder'
+                    )
+            );
+
+        const teams =
+            mission &&
+            Array.isArray(
+                mission.teams
+            )
+                ? mission.teams
+                : [];
+
+        teams.forEach(
+            team => {
+                if (!team.answered) {
+                    return;
+                }
+
+                const name =
+                    missingFlameResponderName(
+                        team
+                    );
+
+                if (!name) {
+                    return;
+                }
+
+                const matches =
+                    Array.from(
+                        generic.querySelectorAll(
+                            '*'
+                        )
+                    )
+                        .filter(
+                            node =>
+                                node.children.length ===
+                                    0 &&
+                                node.textContent
+                                    .trim() ===
+                                    name
+                        );
+
+                matches.forEach(
+                    node =>
+                        node.classList.add(
+                            'campfire-projector-official-responder'
+                        )
+                );
+            }
+        );
+    }
+
+    function renderMissingFlameAnswerClock(
+        mission
+    ) {
+        const pulseRemaining =
+            missingFlamePulseRemainingMs(
+                mission
+            );
+
+        const answerRemaining =
+            missingFlameAnswerRemainingMs(
+                mission
+            );
+
+        const seconds =
+            Math.max(
+                0,
+                Math.ceil(
+                    answerRemaining /
+                    1000
+                )
+            );
+
+        const projectorClock =
+            byId(
+                'campfireChallengeMissingFlameProjectorPulse'
+            );
+
+        if (
+            projectorClock &&
+            mission &&
+            mission.phase !==
+                'revealed' &&
+            pulseRemaining <=
+                0
+        ) {
+            projectorClock.dataset.phase =
+                'answering';
+
+            projectorClock.textContent =
+                `⏱ ANSWER · ${seconds}s`;
+        }
+
+        const controller =
+            byId(
+                'campfireChallengeMissingFlameController'
+            );
+
+        if (!controller) {
+            return;
+        }
+
+        let clock =
+            controller.querySelector(
+                '.campfire-mission-answer-clock'
+            );
+
+        if (!clock) {
+            clock =
+                document.createElement(
+                    'div'
+                );
+
+            clock.className =
+                'campfire-mission-answer-clock';
+
+            controller.appendChild(
+                clock
+            );
+        }
+
+        clock.hidden =
+            !mission ||
+            mission.phase ===
+                'revealed' ||
+            pulseRemaining >
+                0;
+
+        if (!clock.hidden) {
+            clock.textContent =
+                answerRemaining >
+                    0
+                    ? `⏱ ANSWER WINDOW · ${seconds}s`
+                    : '⏱ ANSWER WINDOW CLOSED';
+        }
+
+        if (
+            mission &&
+            mission.phase !==
+                'revealed' &&
+            pulseRemaining <=
+                0 &&
+            answerRemaining <=
+                0
+        ) {
+            controller
+                .querySelectorAll(
+                    'button[data-choice-index]'
+                )
+                .forEach(
+                    button => {
+                        button.disabled =
+                            true;
+                    }
+                );
+        }
+    }
+
+    function renderMissingFlameResults(
+        mission
+    ) {
+        const results =
+            ensureMissingFlameResultsUi();
+
+        if (!results) {
+            return;
+        }
+
+        const teams =
+            mission &&
+            Array.isArray(
+                mission.teams
+            )
+                ? mission.teams
+                : [];
+
+        if (
+            !mission ||
+            !mission.question ||
+            teams.length ===
+                0
+        ) {
+            results.replaceChildren();
+            results.hidden =
+                true;
+
+            return;
+        }
+
+        results.hidden =
+            false;
+
+        const fingerprint =
+            JSON.stringify(
+                teams.map(
+                    team => [
+                        team.campfire_id,
+                        team.name,
+                        team.answered,
+                        team.responder_youth_id ||
+                            null,
+                        mission.phase ===
+                            'revealed'
+                            ? team.choice_index
+                            : null,
+                        mission.phase ===
+                            'revealed'
+                            ? team.correct
+                            : null
+                    ]
+                )
+            );
+
+        if (
+            results.dataset.fingerprint ===
+            fingerprint
+        ) {
+            return;
+        }
+
+        results.dataset.fingerprint =
+            fingerprint;
+
+        results.replaceChildren();
+
+        teams.forEach(
+            team => {
+                const card =
+                    document.createElement(
+                        'article'
+                    );
+
+                card.className =
+                    'campfire-mission-result';
+
+                const title =
+                    document.createElement(
+                        'h4'
+                    );
+
+                title.textContent =
+                    team.name ||
+                    'Campfire';
+
+                const responder =
+                    document.createElement(
+                        'div'
+                    );
+
+                responder.className =
+                    'campfire-mission-result__responder';
+
+                const responderName =
+                    missingFlameResponderName(
+                        team
+                    );
+
+                if (team.answered) {
+                    responder.textContent =
+                        responderName
+                            ? `🔥 OFFICIAL RESPONDER · ${responderName}`
+                            : '🔥 OFFICIAL ANSWER LOCKED';
+                } else {
+                    responder.textContent =
+                        'Waiting for official answer…';
+                }
+
+                const answer =
+                    document.createElement(
+                        'div'
+                    );
+
+                answer.className =
+                    'campfire-mission-result__answer';
+
+                if (
+                    mission.phase !==
+                    'revealed'
+                ) {
+                    if (team.answered) {
+                        card.classList.add(
+                            'campfire-mission-result--locked'
+                        );
+
+                        answer.textContent =
+                            'ANSWER LOCKED · Hidden until reveal';
+                    } else {
+                        answer.textContent =
+                            'No answer locked yet';
+                    }
+                } else if (
+                    !team.answered
+                ) {
+                    card.classList.add(
+                        'campfire-mission-result--missed'
+                    );
+
+                    answer.textContent =
+                        'NO ANSWER · 0 POINTS';
+                } else {
+                    const choiceIndex =
+                        Number(
+                            team.choice_index
+                        );
+
+                    const label =
+                        missingFlameChoiceLabel(
+                            mission,
+                            choiceIndex
+                        );
+
+                    const selected =
+                        `ANSWER ${choiceIndex + 1}` +
+                        (
+                            label
+                                ? ` — ${label}`
+                                : ''
+                        );
+
+                    if (
+                        Boolean(
+                            team.correct
+                        )
+                    ) {
+                        card.classList.add(
+                            'campfire-mission-result--correct'
+                        );
+
+                        answer.textContent =
+                            `${selected} · ✓ CORRECT`;
+                    } else {
+                        card.classList.add(
+                            'campfire-mission-result--wrong'
+                        );
+
+                        answer.textContent =
+                            `${selected} · ✕ WRONG`;
+                    }
+                }
+
+                card.append(
+                    title,
+                    responder,
+                    answer
+                );
+
+                results.appendChild(
+                    card
+                );
+            }
+        );
+    }
+
+    function maybeTimeoutRevealMissingFlame(
+        mission
+    ) {
+        if (
+            !mission ||
+            mission.phase ===
+                'revealed'
+        ) {
+            return;
+        }
+
+        if (
+            missingFlamePulseRemainingMs(
+                mission
+            ) >
+            0
+        ) {
+            return;
+        }
+
+        if (
+            missingFlameAnswerRemainingMs(
+                mission
+            ) >
+            0
+        ) {
+            return;
+        }
+
+        const revealButton =
+            byId(
+                'campfireChallengeMissingFlameReveal'
+            );
+
+        if (
+            !revealButton ||
+            revealButton.hidden ||
+            revealButton.disabled
+        ) {
+            return;
+        }
+
+        const round =
+            currentRound();
+
+        const key =
+            `${Number(
+                round &&
+                round.id ||
+                0
+            )}:${Number(
+                mission.question &&
+                mission.question.question_number ||
+                0
+            )}`;
+
+        if (
+            state.missingFlameTimeoutRevealKey ===
+            key
+        ) {
+            return;
+        }
+
+        state.missingFlameTimeoutRevealKey =
+            key;
+
+        Promise
+            .resolve(
+                revealMissingFlameQuestion()
+            )
+            .catch(
+                () => {
+                    if (
+                        state.missingFlameTimeoutRevealKey ===
+                        key
+                    ) {
+                        state.missingFlameTimeoutRevealKey =
+                            null;
+                    }
+                }
+            );
+    }
+
+    function ensureMissingFlameWinnerUi() {
+        let winner =
+            byId(
+                'campfireChallengeMissingFlameWinner'
+            );
+
+        if (winner) {
+            return winner;
+        }
+
+        const surface =
+            projectorSurface();
+
+        if (!surface) {
+            return null;
+        }
+
+        winner =
+            document.createElement(
+                'section'
+            );
+
+        winner.id =
+            'campfireChallengeMissingFlameWinner';
+
+        winner.className =
+            'campfire-mission-winner';
+
+        winner.hidden =
+            true;
+
+        winner.innerHTML = `
+            <div class="campfire-mission-winner__glow"></div>
+
+            <div class="campfire-mission-winner__panel">
+                <div class="campfire-mission-winner__eyebrow">
+                    🔥 MISSING FLAME COMPLETE
+                </div>
+
+                <div class="campfire-mission-winner__trophy">
+                    🏆
+                </div>
+
+                <div
+                    id="campfireChallengeMissingFlameWinnerLabel"
+                    class="campfire-mission-winner__label"
+                ></div>
+
+                <h2
+                    id="campfireChallengeMissingFlameWinnerTitle"
+                    class="campfire-mission-winner__title"
+                ></h2>
+
+                <p
+                    id="campfireChallengeMissingFlameWinnerMessage"
+                    class="campfire-mission-winner__message"
+                ></p>
+
+                <strong
+                    id="campfireChallengeMissingFlameWinnerScore"
+                    class="campfire-mission-winner__score"
+                ></strong>
+
+                <div
+                    id="campfireChallengeMissingFlameWinnerStandings"
+                    class="campfire-mission-winner__standings"
+                ></div>
+            </div>
+        `;
+
+        surface.appendChild(
+            winner
+        );
+
+        return winner;
+    }
+
+    function missingFlameJoinedNames(
+        names
+    ) {
+        if (
+            names.length ===
+            0
+        ) {
+            return 'Campfire';
+        }
+
+        if (
+            names.length ===
+            1
+        ) {
+            return names[0];
+        }
+
+        if (
+            names.length ===
+            2
+        ) {
+            return (
+                `${names[0]} & ${names[1]}`
+            );
+        }
+
+        return (
+            names
+                .slice(
+                    0,
+                    -1
+                )
+                .join(
+                    ', '
+                ) +
+            ` & ${names[names.length - 1]}`
+        );
+    }
+
+    function missingFlameFinalRevealElapsedMs(
+        mission
+    ) {
+        const revealedAt =
+            Number(
+                mission &&
+                mission.revealed_at_ms ||
+                0
+            );
+
+        const generatedAt =
+            Number(
+                mission &&
+                mission.generated_at_ms ||
+                0
+            );
+
+        if (!revealedAt) {
+            return 0;
+        }
+
+        const serverElapsed =
+            Math.max(
+                0,
+                generatedAt -
+                    revealedAt
+            );
+
+        const localElapsed =
+            Math.max(
+                0,
+                Date.now() -
+                    Number(
+                        state.snapshotReceivedAtMs ||
+                        Date.now()
+                    )
+            );
+
+        return (
+            serverElapsed +
+            localElapsed
+        );
+    }
+
+    function renderMissingFlameWinner(
+        mission
+    ) {
+        const winner =
+            ensureMissingFlameWinnerUi();
+
+        if (!winner) {
+            return;
+        }
+
+        const finalReveal =
+            Boolean(
+                mission &&
+                mission.phase ===
+                    'revealed' &&
+                mission.final_question &&
+                mission.revealed_at_ms
+            );
+
+        if (!finalReveal) {
+            winner.hidden =
+                true;
+
+            winner.classList.remove(
+                'is-visible'
+            );
+
+            delete winner.dataset
+                .presentationKey;
+
+            return;
+        }
+
+        if (
+            missingFlameFinalRevealElapsedMs(
+                mission
+            ) <
+            MISSING_FLAME_WINNER_DELAY_MS
+        ) {
+            winner.hidden =
+                true;
+
+            return;
+        }
+
+        const snapshotTeams =
+            state.snapshot &&
+            Array.isArray(
+                state.snapshot.teams
+            )
+                ? state.snapshot.teams
+                : [];
+
+        if (
+            snapshotTeams.length ===
+            0
+        ) {
+            winner.hidden =
+                true;
+
+            return;
+        }
+
+        const standings =
+            snapshotTeams
+                .map(
+                    team => ({
+                        name:
+                            team.name ||
+                            'Campfire',
+
+                        score:
+                            Number(
+                                team.score ||
+                                0
+                            )
+                    })
+                )
+                .sort(
+                    (
+                        left,
+                        right
+                    ) =>
+                        (
+                            right.score -
+                            left.score
+                        ) ||
+                        left.name.localeCompare(
+                            right.name
+                        )
+                );
+
+        const topScore =
+            standings[0]
+                .score;
+
+        const winners =
+            standings.filter(
+                team =>
+                    team.score ===
+                    topScore
+            );
+
+        const names =
+            winners.map(
+                team =>
+                    team.name
+            );
+
+        const tie =
+            winners.length >
+            1;
+
+        const label =
+            byId(
+                'campfireChallengeMissingFlameWinnerLabel'
+            );
+
+        const title =
+            byId(
+                'campfireChallengeMissingFlameWinnerTitle'
+            );
+
+        const message =
+            byId(
+                'campfireChallengeMissingFlameWinnerMessage'
+            );
+
+        const score =
+            byId(
+                'campfireChallengeMissingFlameWinnerScore'
+            );
+
+        const list =
+            byId(
+                'campfireChallengeMissingFlameWinnerStandings'
+            );
+
+        if (
+            !label ||
+            !title ||
+            !message ||
+            !score ||
+            !list
+        ) {
+            return;
+        }
+
+        if (tie) {
+            label.textContent =
+                '🏆 JOINT MISSING FLAME WINNERS';
+
+            title.textContent =
+                'IT’S A TIE!';
+
+            message.textContent =
+                `Congratulations, ${missingFlameJoinedNames(
+                    names
+                )}!`;
+
+            score.textContent =
+                `${topScore} POINTS EACH`;
+        } else {
+            label.textContent =
+                '🏆 MISSING FLAME WINNER';
+
+            title.textContent =
+                `CONGRATULATIONS, ${names[0]}!`;
+
+            message.textContent =
+                `${names[0]} wins Missing Flame after all 10 questions.`;
+
+            score.textContent =
+                `${topScore} POINTS`;
+        }
+
+        list.replaceChildren();
+
+        standings.forEach(
+            (
+                team,
+                index
+            ) => {
+                const row =
+                    document.createElement(
+                        'div'
+                    );
+
+                row.className =
+                    'campfire-mission-winner__standing';
+
+                if (
+                    team.score ===
+                    topScore
+                ) {
+                    row.classList.add(
+                        'campfire-mission-winner__standing--winner'
+                    );
+                }
+
+                const place =
+                    document.createElement(
+                        'span'
+                    );
+
+                place.textContent =
+                    team.score ===
+                    topScore
+                        ? '🏆'
+                        : `#${index + 1}`;
+
+                const name =
+                    document.createElement(
+                        'strong'
+                    );
+
+                name.textContent =
+                    team.name;
+
+                const points =
+                    document.createElement(
+                        'span'
+                    );
+
+                points.textContent =
+                    `${team.score} pts`;
+
+                row.append(
+                    place,
+                    name,
+                    points
+                );
+
+                list.appendChild(
+                    row
+                );
+            }
+        );
+
+        const presentationKey =
+            `${mission.revealed_at_ms}:` +
+            `${topScore}:` +
+            names.join(
+                '|'
+            );
+
+        winner.hidden =
+            false;
+
+        if (
+            winner.dataset
+                .presentationKey !==
+            presentationKey
+        ) {
+            winner.dataset.presentationKey =
+                presentationKey;
+
+            winner.classList.remove(
+                'is-visible'
+            );
+
+            void winner.offsetWidth;
+
+            winner.classList.add(
+                'is-visible'
+            );
+        }
+    }
+
+    function renderMissingFlameMvpPolish(
+        mission
+    ) {
+        renderMissingFlameAnswerClock(
+            mission
+        );
+
+        highlightMissingFlameResponderNames(
+            mission
+        );
+
+        renderMissingFlameResults(
+            mission
+        );
+
+        maybeTimeoutRevealMissingFlame(
+            mission
+        );
+
+        renderMissingFlameWinner(
+            mission
+        );
+    }
+
     function renderMissingFlameLive() {
         renderMissingFlameController();
         renderMissingFlameHost();
         renderMissingFlameProjector();
+
+        renderMissingFlameMvpPolish(
+            missingFlameMission()
+        );
     }
 
     async function prepareMissingFlameRound() {

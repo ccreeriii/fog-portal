@@ -1,4 +1,4 @@
-const CACHE_NAME = 'fog-portal-v98';
+const CACHE_NAME = 'fog-portal-v99';
 const SHELL_FALLBACK_URL = '/index.html';
 const ESSENTIAL_SHELL_ASSETS = [
     '/index.html',

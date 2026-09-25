@@ -59,16 +59,16 @@ const css =
     );
 
 test(
-    'Projector v6 uses a high-contrast presentation banner',
+    'Projector v7 uses a high-contrast presentation banner',
     () => {
         assert.match(
             html,
-            /campfire-challenge-live\.css\?v=6/
+            /campfire-challenge-live\.css\?v=7/
         );
 
         assert.match(
             html,
-            /campfire-challenge-live\.js\?v=6/
+            /campfire-challenge-live\.js\?v=7/
         );
 
         assert.match(

@@ -202,17 +202,17 @@ test(
     () => {
         assert.match(
             html,
-            /campfire-challenge-live\.css\?v=6/
+            /campfire-challenge-live\.css\?v=7/
         );
 
         assert.match(
             html,
-            /campfire-challenge-live\.js\?v=6/
+            /campfire-challenge-live\.js\?v=7/
         );
 
         assert.match(
             sw,
-            /const CACHE_NAME = 'fog-portal-v98';/
+            /const CACHE_NAME = 'fog-portal-v99';/
         );
 
         assert.doesNotMatch(

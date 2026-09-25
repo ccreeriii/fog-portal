@@ -95,7 +95,7 @@ function projectorSource() {
 }
 
 test(
-    'Projector surface is integrated and live assets are cache-busted to v6',
+    'Projector surface is integrated and live assets are cache-busted to v7',
     () => {
         for (
             const id
@@ -122,12 +122,12 @@ test(
 
         assert.match(
             html,
-            /\/css\/campfire-challenge-live\.css\?v=6/
+            /\/css\/campfire-challenge-live\.css\?v=7/
         );
 
         assert.match(
             html,
-            /\/js\/campfire-challenge-live\.js\?v=6/
+            /\/js\/campfire-challenge-live\.js\?v=7/
         );
 
         assert.doesNotMatch(
@@ -382,7 +382,7 @@ test(
 
         assert.match(
             sw,
-            /const CACHE_NAME = 'fog-portal-v98';/
+            /const CACHE_NAME = 'fog-portal-v99';/
         );
     }
 );
