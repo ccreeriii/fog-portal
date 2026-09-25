@@ -15,6 +15,7 @@
     "node-cron": "^4.6.0",
     "qrcode": "^1.5.4",
     "sharp": "^0.35.4",
+    "socket.io": "4.8.1",
     "sqlite3": "^6.0.1",
     "web-push": "^3.6.7"
   },
@@ -26,5 +27,8 @@
     "url": "https://github.com/ccreeriii/fog-portal/issues"
   },
   "homepage": "https://github.com/ccreeriii/fog-portal#readme",
-  "description": ""
+  "description": "",
+  "devDependencies": {
+    "socket.io-client": "4.8.1"
+  }
 }
