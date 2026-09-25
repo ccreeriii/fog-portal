@@ -12,7 +12,7 @@ const groupsUi = fs.readFileSync(path.join(root, 'public', 'js', 'groups-campfir
 const gamesUi = fs.readFileSync(path.join(root, 'public', 'js', 'v10-expansion.js'), 'utf8');
 
 test('Games navigation preserves Faith Quest and FOG Arcade while adding authorized Live Challenges', () => {
-    assert.match(html, /id="gamesSegmentChallenges"[^>]+hidden/);
+    assert.match(html, /id="gamesSegmentChallenges"(?![^>]*\shidden\b)[^>]*>/);
     assert.match(html, /id="gamesSegmentFaith"/);
     assert.match(html, />📖 Faith Quest</);
     assert.match(html, /id="gamesSegmentArcade"/);
@@ -43,7 +43,7 @@ test('Campfire Games toggle is manager-scoped and explicitly excludes Fire Circl
 test('Phase 1 UI contains no realtime, controller, scoring, or Life Point implementation', () => {
     assert.doesNotMatch(challengeUi, /WebSocket|EventSource|socket\.io|controller assignment|score submission/i);
     assert.doesNotMatch(challengeUi, /point_transactions|gamification_points|game_score_logs/);
-    assert.match(html, /Live play, scoring, and controllers come in later phases/);
+    assert.match(html, /No live Challenge is open right now/);
 });
 
 
@@ -97,7 +97,7 @@ test('Campfire Challenge setup visual states remain readable and hide edit-only 
 
     assert.ok(
         html.includes(
-            '/css/campfire-challenge.css?v=2'
+            '/css/campfire-challenge.css?v=3'
         )
     );
 
@@ -133,7 +133,113 @@ test('Campfire Challenge setup visual states remain readable and hide edit-only 
 
     assert.ok(
         !html.includes(
-            '/css/campfire-challenge.css?v=1'
+            '/css/campfire-challenge.css?v=2'
+        )
+    );
+});
+
+
+test('Live Challenges is visible without reload and management remains permission-gated', () => {
+    const challengeJs = fs.readFileSync(
+        path.join(root, 'public/js/campfire-challenge.js'),
+        'utf8'
+    );
+
+    const challengeCss = fs.readFileSync(
+        path.join(root, 'public/css/campfire-challenge.css'),
+        'utf8'
+    );
+
+    const gamesCss = fs.readFileSync(
+        path.join(root, 'public/css/games-phase2.css'),
+        'utf8'
+    );
+
+    const liveButton = html.match(
+        /<button[^>]+id="gamesSegmentChallenges"[^>]*>/
+    );
+
+    assert.ok(liveButton);
+
+    assert.ok(
+        !/\shidden(?:\s|>)/.test(liveButton[0])
+    );
+
+    assert.ok(
+        html.includes(
+            'id="campfireChallengeLobby"'
+        )
+    );
+
+    assert.ok(
+        html.includes(
+            'id="campfireChallengeAdminSetup"'
+        )
+    );
+
+    assert.ok(
+        html.includes(
+            'No live Challenge is open right now'
+        )
+    );
+
+    assert.ok(
+        !challengeJs.includes(
+            'button.hidden = !canAccess()'
+        )
+    );
+
+    assert.ok(
+        challengeJs.includes(
+            'if (button) button.hidden = false;'
+        )
+    );
+
+    assert.ok(
+        challengeJs.includes(
+            'const canManage = () => canCreate() || canEdit();'
+        )
+    );
+
+    assert.ok(
+        challengeJs.includes(
+            'adminSetup.hidden = !canManage()'
+        )
+    );
+
+    assert.ok(
+        challengeJs.includes(
+            'if (!canManage()) return;'
+        )
+    );
+
+    assert.ok(
+        challengeCss.includes(
+            '#campfireChallengeAdminSetup[hidden]'
+        )
+    );
+
+    assert.ok(
+        gamesCss.includes(
+            'grid-template-columns: repeat(3, minmax(0, 1fr))'
+        )
+    );
+
+    assert.ok(
+        html.includes(
+            '/css/games-phase2.css?v=20260925c5'
+        )
+    );
+
+    assert.ok(
+        html.includes(
+            '/css/campfire-challenge.css?v=3'
+        )
+    );
+
+    assert.ok(
+        html.includes(
+            '/js/campfire-challenge.js?v=2'
         )
     );
 });

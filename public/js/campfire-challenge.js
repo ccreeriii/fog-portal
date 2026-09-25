@@ -12,6 +12,7 @@
     const canAccess = () => typeof root.hasPerm === 'function' && root.hasPerm('access_discipleship');
     const canCreate = () => canAccess() && root.hasPerm('add_entries');
     const canEdit = () => canAccess() && root.hasPerm('edit_entries');
+    const canManage = () => canCreate() || canEdit();
 
     async function readJson(response) {
         try {
@@ -47,7 +48,9 @@
         });
 
         if (submit) {
-            submit.disabled = !canCreate() || selected.length < 2 || selected.length > 5 || !titleValid;
+            const editing = Boolean(byId('campfireChallengeId')?.value);
+            const permitted = editing ? canEdit() : canCreate();
+            submit.disabled = !permitted || selected.length < 2 || selected.length > 5 || !titleValid;
         }
         if (selected.length > 5) setStatus('Select no more than five Campfires.', true);
         else if (selected.length === 1) setStatus('Select at least one more Campfire.');
@@ -245,7 +248,9 @@
     }
 
     async function load(force = false) {
-        if (!canAccess()) return;
+        refreshAccess();
+
+        if (!canManage()) return;
         if (state.loading || (state.loaded && !force)) return;
         state.loading = true;
         try {
@@ -261,10 +266,34 @@
     }
 
     function refreshAccess() {
+        /*
+         * Live Challenges is member-facing.
+         * The tab must never depend on admin permission.
+         */
         const button = byId('gamesSegmentChallenges');
-        if (button) button.hidden = !canAccess();
+        if (button) button.hidden = false;
+
+        /*
+         * Management is permission-gated separately.
+         * This is re-evaluated every time Live Challenges is opened,
+         * avoiding a full-page refresh after login/session changes.
+         */
+        const adminSetup = byId('campfireChallengeAdminSetup');
+        if (adminSetup) adminSetup.hidden = !canManage();
+
         const submit = byId('campfireChallengeSubmit');
-        if (submit && !canCreate()) submit.title = 'Challenge creation requires add-entry permission.';
+
+        if (submit) {
+            const editing = Boolean(byId('campfireChallengeId')?.value);
+
+            if (editing && !canEdit()) {
+                submit.title = 'Challenge editing requires edit-entry permission.';
+            } else if (!editing && !canCreate()) {
+                submit.title = 'Challenge creation requires add-entry permission.';
+            } else {
+                submit.removeAttribute('title');
+            }
+        }
     }
 
     function init() {

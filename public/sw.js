@@ -1,4 +1,4 @@
-const CACHE_NAME = 'fog-portal-v94';
+const CACHE_NAME = 'fog-portal-v95';
 const SHELL_FALLBACK_URL = '/index.html';
 const ESSENTIAL_SHELL_ASSETS = [
     '/index.html',
@@ -15,7 +15,7 @@ const ESSENTIAL_SHELL_ASSETS = [
     '/css/ministry-discernment-leadership.css?v=1',
     '/css/community-features.css?v=3',
     '/css/fog-premium.css?v=17',
-    '/css/games-phase2.css?v=1',
+    '/css/games-phase2.css?v=20260925c5',
     '/css/journal-premium.css?v=1',
     '/css/journal-guardian-guest.css',
     '/js/offline-data.js?v=12.2',

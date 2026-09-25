@@ -34,8 +34,8 @@
     <link rel="stylesheet" href="/css/ministry-discernment-leadership.css?v=1">
     <link rel="stylesheet" href="/css/community-features.css?v=3">
     <link rel="stylesheet" href="/css/fog-premium.css?v=17">
-    <link rel="stylesheet" href="/css/games-phase2.css?v=1">
-    <link rel="stylesheet" href="/css/campfire-challenge.css?v=2">
+    <link rel="stylesheet" href="/css/games-phase2.css?v=20260925c5">
+    <link rel="stylesheet" href="/css/campfire-challenge.css?v=3">
     <link rel="stylesheet" href="/css/game-immersive.css?v=2">
     <link rel="stylesheet" href="/css/games-featured-top3.css?v=3">
     <link rel="stylesheet" href="/css/journal-premium.css?v=1">
@@ -2351,7 +2351,7 @@
         </section>
 
         <div class="games-segmented" role="tablist" aria-label="Game categories">
-            <button id="gamesSegmentChallenges" class="games-segment" type="button" role="tab" aria-selected="false" aria-controls="gamesChallengePanel" onclick="V10Expansion.switchGamesSegment('challenge')" hidden>🔥 Live Challenges</button>
+            <button id="gamesSegmentChallenges" class="games-segment" type="button" role="tab" aria-selected="false" aria-controls="gamesChallengePanel" onclick="V10Expansion.switchGamesSegment('challenge')">🔥 Live Challenges</button>
             <button id="gamesSegmentFaith" class="games-segment active" type="button" role="tab" aria-selected="true" aria-controls="gamesFaithQuestPanel" onclick="V10Expansion.switchGamesSegment('faith')">📖 Faith Quest</button>
             <button id="gamesSegmentArcade" class="games-segment" type="button" role="tab" aria-selected="false" aria-controls="gamesArcadePanel" onclick="V10Expansion.switchGamesSegment('arcade')">🎮 FOG Arcade</button>
         </div>
@@ -2359,14 +2359,51 @@
         <section id="gamesChallengePanel" class="games-segment-panel" role="tabpanel" aria-labelledby="gamesSegmentChallenges" hidden>
             <div class="games-section-header campfire-challenge-header">
                 <div>
-                    <p class="games-section-kicker">Authorized setup</p>
+                    <p class="games-section-kicker">Live team experience</p>
                     <h2>Campfire Challenge</h2>
-                    <p>Create a setup-stage Challenge with 2–5 eligible Campfires. Live play, scoring, and controllers come in later phases.</p>
+                    <p>Hosted Campfire games begin here. When a leader opens a Challenge, members gather in the lobby before the game starts.</p>
                 </div>
-                <span class="campfire-challenge-phase">Phase 1 · Setup only</span>
+                <span class="campfire-challenge-phase">Lobby foundation</span>
             </div>
 
-            <div class="campfire-challenge-layout">
+            <section id="campfireChallengeLobby" class="campfire-challenge-lobby" aria-labelledby="campfireChallengeLobbyTitle">
+                <div class="campfire-challenge-lobby-intro">
+                    <p class="games-section-kicker">Live Challenge Lobby</p>
+                    <h3 id="campfireChallengeLobbyTitle">Join your Campfire when a Challenge goes live</h3>
+                    <p>Your existing Campfire is your team. Games never creates a separate Campfire membership.</p>
+                </div>
+
+                <div class="campfire-challenge-lobby-grid">
+                    <article class="campfire-challenge-lobby-card campfire-challenge-lobby-card--status">
+                        <span class="campfire-challenge-lobby-label">Live status</span>
+                        <strong id="campfireChallengeLobbyStatus">No live Challenge is open right now</strong>
+                        <small>When a host opens the lobby, the real Join action will appear here.</small>
+                    </article>
+
+                    <article class="campfire-challenge-lobby-card">
+                        <span class="campfire-challenge-lobby-label">Participants</span>
+                        <strong>Joined and online members</strong>
+                        <small>Phase 2 will show real lobby participants and presence here.</small>
+                    </article>
+
+                    <article class="campfire-challenge-lobby-card">
+                        <span class="campfire-challenge-lobby-label">Lobby chat</span>
+                        <strong>Talk with the room before play begins</strong>
+                        <small>Phase 2 will add moderated live lobby chat.</small>
+                    </article>
+                </div>
+            </section>
+
+            <section id="campfireChallengeAdminSetup" class="campfire-challenge-admin" hidden>
+                <div class="campfire-challenge-admin-heading">
+                    <div>
+                        <p class="games-section-kicker">Admin controls</p>
+                        <h3>Challenge Setup</h3>
+                        <p>Create or edit the hosted Challenge and choose 2–5 Games-enabled Campfires. This area is hidden from ordinary members.</p>
+                    </div>
+                </div>
+
+                <div class="campfire-challenge-layout">
                 <form id="campfireChallengeForm" class="campfire-challenge-card" novalidate>
                     <input id="campfireChallengeId" type="hidden">
                     <div class="campfire-challenge-card-heading">
@@ -2410,7 +2447,8 @@
                         <p class="campfire-challenge-empty">Open this section to load Challenges.</p>
                     </div>
                 </section>
-            </div>
+                </div>
+            </section>
         </section>
 
         <section id="gamesFaithQuestPanel" class="games-segment-panel" role="tabpanel" aria-labelledby="gamesSegmentFaith">
@@ -3813,7 +3851,7 @@
 <script src="/js/v15-declaration-quest.js?v=1"></script>
 <script src="/js/v9-growth-games.js?v=13.0"></script>
 <script src="/js/v10-expansion.js?v=20260925c4"></script>
-<script src="/js/campfire-challenge.js?v=1"></script>
+<script src="/js/campfire-challenge.js?v=2"></script>
 <script src="/js/member-broadcast.js?v=20260924b7"></script>
 <script src="/js/inbox-conversations.js?v=4"></script>
 <script src="/js/communications-conversations.js?v=3"></script>

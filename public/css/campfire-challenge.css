@@ -1,5 +1,10 @@
 .campfire-challenge-header {
-    background: linear-gradient(135deg, #fff7ed, #fffbeb);
+    background: linear-gradient(
+        135deg,
+        #7c2d12 0%,
+        #9a3412 48%,
+        #c2410c 100%
+    );
 }
 
 /*
@@ -17,15 +22,15 @@
  * colors explicitly instead of inheriting the Games banner palette.
  */
 .campfire-challenge-header .games-section-kicker {
-    color: #9a3412;
+    color: rgba(255, 255, 255, .82);
 }
 
 .campfire-challenge-header h2 {
-    color: #431407;
+    color: #fff;
 }
 
 .campfire-challenge-header > div > p:not(.games-section-kicker) {
-    color: #7c2d12;
+    color: rgba(255, 255, 255, .92);
 }
 
 .campfire-challenge-phase {
@@ -40,6 +45,83 @@
     font-size: .76rem;
     font-weight: 800;
     white-space: nowrap;
+}
+
+
+#campfireChallengeAdminSetup[hidden] {
+    display: none !important;
+}
+
+.campfire-challenge-lobby {
+    margin-top: 18px;
+    padding: 18px;
+    border: 1px solid #fed7aa;
+    border-radius: 16px;
+    background: linear-gradient(180deg, #fff 0%, #fffaf5 100%);
+    box-shadow: 0 6px 18px rgba(15, 23, 42, .05);
+}
+
+.campfire-challenge-lobby-intro h3,
+.campfire-challenge-admin-heading h3 {
+    margin: 2px 0 6px;
+    color: var(--text-main, #0f172a);
+}
+
+.campfire-challenge-lobby-intro > p:last-child,
+.campfire-challenge-admin-heading > div > p:last-child {
+    margin: 0;
+    color: var(--text-muted, #64748b);
+    line-height: 1.5;
+}
+
+.campfire-challenge-lobby-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+    margin-top: 16px;
+}
+
+.campfire-challenge-lobby-card {
+    display: grid;
+    gap: 5px;
+    min-width: 0;
+    padding: 14px;
+    border: 1px solid #e2e8f0;
+    border-radius: 13px;
+    background: #f8fafc;
+}
+
+.campfire-challenge-lobby-card--status {
+    border-color: #fdba74;
+    background: #fff7ed;
+}
+
+.campfire-challenge-lobby-label {
+    color: #9a3412;
+    font-size: .72rem;
+    font-weight: 800;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+}
+
+.campfire-challenge-lobby-card strong {
+    color: var(--text-main, #0f172a);
+    line-height: 1.3;
+}
+
+.campfire-challenge-lobby-card small {
+    color: var(--text-muted, #64748b);
+    line-height: 1.4;
+}
+
+.campfire-challenge-admin {
+    margin-top: 18px;
+    padding-top: 18px;
+    border-top: 1px solid #fed7aa;
+}
+
+.campfire-challenge-admin-heading {
+    padding: 0 4px;
 }
 
 .campfire-challenge-layout {
@@ -178,6 +260,10 @@
 }
 
 @media (max-width: 760px) {
+    .campfire-challenge-lobby-grid {
+        grid-template-columns: 1fr;
+    }
+
     .campfire-challenge-layout {
         grid-template-columns: 1fr;
     }

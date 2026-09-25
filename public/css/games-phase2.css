@@ -531,3 +531,34 @@
         font-size: .68rem;
     }
 }
+
+
+/* Campfire Challenge: three primary Games tabs remain on one horizontal row. */
+.games-segmented {
+    display: grid !important;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 6px !important;
+}
+
+.games-segmented .games-segment {
+    min-width: 0 !important;
+    width: 100%;
+    padding-left: 5px !important;
+    padding-right: 5px !important;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: clamp(.66rem, 2.4vw, .86rem);
+}
+
+@media (max-width: 480px) {
+    .games-segmented {
+        gap: 4px !important;
+    }
+
+    .games-segmented .games-segment {
+        padding: 11px 2px !important;
+        font-size: clamp(.61rem, 2.65vw, .75rem);
+        letter-spacing: -.015em;
+    }
+}
