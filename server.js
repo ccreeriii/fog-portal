@@ -1,5 +1,6 @@
 const http = require('http');
 const CampfireChallengeEngine = require('./lib/campfire-challenge-engine');
+const CampfireChallengeDeviceLease = require('./lib/campfire-challenge-device-lease');
 const {
     createCampfireChallengeRealtime
 } = require('./lib/campfire-challenge-realtime');
@@ -1784,6 +1785,9 @@ const httpServer =
     );
 
 let campfireChallengeEngine =
+    null;
+
+let campfireChallengeDeviceLease =
     null;
 
 let campfireChallengeRealtime =
@@ -3794,6 +3798,19 @@ async function initializeCampfireChallengeRealtime() {
                 });
     }
 
+    if (
+        !campfireChallengeDeviceLease
+    ) {
+        campfireChallengeDeviceLease =
+            CampfireChallengeDeviceLease
+                .createCampfireChallengeDeviceLeaseService({
+                    database:
+                        db,
+                    nowMs:
+                        () => Date.now()
+                });
+    }
+
     campfireChallengeRealtime =
         createCampfireChallengeRealtime({
             httpServer,
@@ -3803,6 +3820,9 @@ async function initializeCampfireChallengeRealtime() {
 
             engineService:
                 campfireChallengeEngine,
+
+            deviceLeaseService:
+                campfireChallengeDeviceLease,
 
             authenticate:
                 async request => {
@@ -3874,6 +3894,11 @@ async function startServerAfterRuntimeSchemaReady() {
 
         await CampfireChallengeEngine
             .ensureCampfireChallengeEngineSchema(
+                db
+            );
+
+        await CampfireChallengeDeviceLease
+            .ensureCampfireChallengeDeviceLeaseSchema(
                 db
             );
 

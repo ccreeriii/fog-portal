@@ -169,6 +169,75 @@ function emitWithAck(
     );
 }
 
+function createPermissiveDeviceLeaseService() {
+    return {
+        async acquireLease(
+            assignmentId
+        ) {
+            return {
+                lease: {
+                    assignment_id:
+                        Number(
+                            assignmentId
+                        ),
+
+                    generation:
+                        1,
+
+                    expires_at_ms:
+                        Date.now() +
+                        30000
+                },
+
+                lease_token:
+                    'permissive_lease_token_1234567890',
+
+                resumed:
+                    false
+            };
+        },
+
+        async refreshLease(
+            assignmentId
+        ) {
+            return {
+                assignment_id:
+                    Number(
+                        assignmentId
+                    ),
+
+                generation:
+                    1,
+
+                expires_at_ms:
+                    Date.now() +
+                    30000,
+
+                active:
+                    true
+            };
+        },
+
+        async releaseOwnLease() {
+            return {
+                released:
+                    true
+            };
+        },
+
+        async forceReleaseLease() {
+            return {
+                released:
+                    true
+            };
+        },
+
+        async assertRoundLeasesReady() {
+            return true;
+        }
+    };
+}
+
 async function setup() {
     const db =
         new sqlite3.Database(
@@ -300,6 +369,9 @@ async function setup() {
                 db,
 
             engineService,
+
+            deviceLeaseService:
+                createPermissiveDeviceLeaseService(),
 
             authenticate:
                 async request => {

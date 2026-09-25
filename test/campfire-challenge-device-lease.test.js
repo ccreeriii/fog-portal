@@ -1122,3 +1122,75 @@ test(
         );
     }
 );
+
+test(
+    'round readiness requires every active controller assignment to hold a live device lease',
+    async t => {
+        const context =
+            await setupDatabase();
+
+        const db =
+            context.db;
+
+        t.after(
+            () => close(db)
+        );
+
+        const clock =
+            makeClock();
+
+        const service =
+            serviceFor(
+                db,
+                clock
+            );
+
+        await assert.rejects(
+            () =>
+                service
+                    .assertRoundLeasesReady(
+                        context.roundId
+                    ),
+            error =>
+                error instanceof
+                    CampfireChallengeDeviceLeaseError &&
+                error.code ===
+                    'CONTROLLER_DEVICE_LEASES_NOT_READY'
+        );
+
+        await service.acquireLease(
+            context.assignmentId,
+            ACTOR,
+            {
+                device_id:
+                    DEVICE_A
+            }
+        );
+
+        assert.equal(
+            await service
+                .assertRoundLeasesReady(
+                    context.roundId
+                ),
+            true
+        );
+
+        clock.advance(
+            CONTROLLER_LEASE_TTL_MS +
+            1
+        );
+
+        await assert.rejects(
+            () =>
+                service
+                    .assertRoundLeasesReady(
+                        context.roundId
+                    ),
+            error =>
+                error instanceof
+                    CampfireChallengeDeviceLeaseError &&
+                error.code ===
+                    'CONTROLLER_DEVICE_LEASES_NOT_READY'
+        );
+    }
+);

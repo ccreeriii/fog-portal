@@ -171,3 +171,62 @@ test(
         );
     }
 );
+
+test(
+    'controller device lease schema and service are initialized before Socket.IO begins listening',
+    () => {
+        assert.match(
+            SERVER,
+            /require\('\.\/lib\/campfire-challenge-device-lease'\)/
+        );
+
+        const engineSchema =
+            SERVER.indexOf(
+                'ensureCampfireChallengeEngineSchema'
+            );
+
+        const leaseSchema =
+            SERVER.indexOf(
+                'ensureCampfireChallengeDeviceLeaseSchema'
+            );
+
+        const realtime =
+            SERVER.indexOf(
+                'initializeCampfireChallengeRealtime();'
+            );
+
+        const listen =
+            SERVER.indexOf(
+                'httpServer.listen('
+            );
+
+        assert.ok(
+            engineSchema >= 0
+        );
+
+        assert.ok(
+            leaseSchema >
+            engineSchema
+        );
+
+        assert.ok(
+            realtime >
+            leaseSchema
+        );
+
+        assert.ok(
+            listen >
+            realtime
+        );
+
+        assert.match(
+            SERVER,
+            /createCampfireChallengeDeviceLeaseService\(\{/
+        );
+
+        assert.match(
+            SERVER,
+            /deviceLeaseService:\s*campfireChallengeDeviceLease/
+        );
+    }
+);
