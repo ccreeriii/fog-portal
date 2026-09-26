@@ -3933,6 +3933,10 @@ async function startServerAfterRuntimeSchemaReady() {
     try {
         await applyDeterministicRuntimeMigration();
 
+        await ensureCampfireChallengeLobbySchema(
+            db
+        );
+
         await CampfireChallengeEngine
             .ensureCampfireChallengeEngineSchema(
                 db
@@ -13105,6 +13109,7 @@ function normalizeSmallGroupType(value) {
 
 const {
     CampfireChallengeLobbyError,
+    ensureCampfireChallengeLobbySchema,
     createCampfireChallengeLobbyService
 } = require('./lib/campfire-challenge-lobby');
 
