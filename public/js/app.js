@@ -4360,6 +4360,15 @@ function getAccountClaimStatusLabel(status) {
     })[status] || 'Needs Review';
 }
 
+function showIssuedMemberAccess(body) {
+    currentIssuedAccountClaimUrl = body.access_url;
+    document.getElementById('accountClaimIssuedName').textContent = body.member_name;
+    document.getElementById('accountClaimIssuedExpiry').textContent =
+        'Reusable for this member until an administrator rotates or revokes it.';
+    document.getElementById('accountClaimQrImage').src = body.access_qr_data_url;
+    document.getElementById('accountClaimIssued').style.display = 'block';
+}
+
 window.loadAccountClaimAdminStatus = async function(youthId) {
     const statusElement = document.getElementById('accountClaimStatus');
     const actionsElement = document.getElementById('accountClaimActions');
@@ -4367,31 +4376,56 @@ window.loadAccountClaimAdminStatus = async function(youthId) {
     statusElement.textContent = 'Loading account status…';
     actionsElement.replaceChildren();
     try {
-        const response = await fetch(`/api/admin/account-claims/${youthId}`, {
+        const response = await fetch(`/api/admin/member-access/${youthId}`, {
             credentials: 'same-origin',
             cache: 'no-store'
         });
         const body = await response.json();
         if (!response.ok || !body.success) throw new Error(body.error || 'Unable to load account status.');
-        statusElement.textContent = `Status: ${getAccountClaimStatusLabel(body.account_status)}`;
+        const accessLabel = body.access_status === 'active'
+            ? 'Active'
+            : body.access_status === 'revoked'
+                ? 'Revoked'
+                : 'Not issued';
+        statusElement.textContent =
+            `Account: ${getAccountClaimStatusLabel(body.account_status)} · Member Access QR: ${accessLabel}`;
 
-        const canIssue = ['claimable', 'expired', 'revoked'].includes(body.account_status);
-        const canReplace = body.account_status === 'active';
-        if (canIssue || canReplace) {
-            const issueButton = document.createElement('button');
-            issueButton.type = 'button';
-            issueButton.className = 'btn btn-primary btn-sm';
-            issueButton.textContent = canReplace ? 'Replace Account Claim' : 'Issue Account Claim';
-            issueButton.addEventListener('click', () => window.issueAccountClaim(youthId));
-            actionsElement.appendChild(issueButton);
-        }
-        if (body.account_status === 'active') {
+        if (body.access_status === 'active' && body.access_url && body.access_qr_data_url) {
+            const showButton = document.createElement('button');
+            showButton.type = 'button';
+            showButton.className = 'btn btn-primary btn-sm';
+            showButton.textContent = 'Show Member Access QR';
+            showButton.addEventListener('click', () => showIssuedMemberAccess(body));
+            actionsElement.appendChild(showButton);
+
+            const rotateButton = document.createElement('button');
+            rotateButton.type = 'button';
+            rotateButton.className = 'btn btn-outline btn-sm';
+            rotateButton.textContent = 'Rotate QR';
+            rotateButton.addEventListener('click', () => {
+                if (confirm('Rotate this Member Access QR? The previous QR will stop working immediately.')) {
+                    window.issueAccountClaim(youthId, true);
+                }
+            });
+            actionsElement.appendChild(rotateButton);
+
             const revokeButton = document.createElement('button');
             revokeButton.type = 'button';
             revokeButton.className = 'btn btn-danger btn-sm';
-            revokeButton.textContent = 'Revoke Claim';
-            revokeButton.addEventListener('click', () => window.revokeAccountClaim(youthId));
+            revokeButton.textContent = 'Revoke QR';
+            revokeButton.addEventListener('click', () => {
+                if (confirm('Revoke this Member Access QR? It will stop working immediately.')) {
+                    window.revokeAccountClaim(youthId);
+                }
+            });
             actionsElement.appendChild(revokeButton);
+        } else if (['claimable', 'claimed'].includes(body.account_status)) {
+            const issueButton = document.createElement('button');
+            issueButton.type = 'button';
+            issueButton.className = 'btn btn-primary btn-sm';
+            issueButton.textContent = 'Issue Member Access QR';
+            issueButton.addEventListener('click', () => window.issueAccountClaim(youthId));
+            actionsElement.appendChild(issueButton);
         }
         if (body.account_status === 'claimed') {
             const recoveryStatusResponse = await fetch(
@@ -4472,28 +4506,27 @@ window.loadAccountClaimAdminStatus = async function(youthId) {
     }
 };
 
-window.issueAccountClaim = async function(youthId) {
+window.issueAccountClaim = async function(youthId, rotate = false) {
     const statusElement = document.getElementById('accountClaimStatus');
     const issuedElement = document.getElementById('accountClaimIssued');
     try {
-        const response = await fetch('/api/admin/account-claims', {
+        const response = await fetch('/api/admin/member-access', {
             method: 'POST',
             credentials: 'same-origin',
             cache: 'no-store',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ youth_id: youthId })
+            body: JSON.stringify({ youth_id: youthId, rotate })
         });
         const body = await response.json();
-        if (!response.ok || !body.success) throw new Error(body.error || 'Unable to issue account claim.');
-        currentIssuedAccountClaimUrl = body.claim_url;
-        document.getElementById('accountClaimIssuedName').textContent = body.member_name;
-        document.getElementById('accountClaimIssuedExpiry').textContent = `Expires ${new Date(body.expires_at).toLocaleString()}`;
-        document.getElementById('accountClaimQrImage').src = body.claim_qr_data_url;
+        if (!response.ok || !body.success) throw new Error(body.error || 'Unable to issue Member Access QR.');
+        showIssuedMemberAccess(body);
         issuedElement.style.display = 'block';
-        statusElement.textContent = 'Status: Active Claim';
+        statusElement.textContent = rotate
+            ? 'Member Access QR rotated. The previous QR no longer works.'
+            : 'Member Access QR is ready.';
         await window.loadAccountClaimAdminStatus(youthId);
     } catch (error) {
-        statusElement.textContent = error.message || 'Unable to issue account claim.';
+        statusElement.textContent = error.message || 'Unable to issue Member Access QR.';
     }
 };
 
@@ -4501,28 +4534,28 @@ window.copyIssuedAccountClaimLink = async function() {
     if (!currentIssuedAccountClaimUrl) return;
     try {
         await navigator.clipboard.writeText(currentIssuedAccountClaimUrl);
-        alert('Account claim link copied.');
+        alert('Member Access link copied.');
     } catch (error) {
-        alert('Copy was unavailable. Replace the claim if you need a new link.');
+        alert('Copy was unavailable. Show the Member Access QR and try again.');
     }
 };
 
 window.revokeAccountClaim = async function(youthId) {
     const statusElement = document.getElementById('accountClaimStatus');
     try {
-        const response = await fetch(`/api/admin/account-claims/${youthId}`, {
+        const response = await fetch(`/api/admin/member-access/${youthId}`, {
             method: 'DELETE',
             credentials: 'same-origin',
             cache: 'no-store'
         });
         const body = await response.json();
-        if (!response.ok || !body.success) throw new Error(body.error || 'Unable to revoke account claim.');
+        if (!response.ok || !body.success) throw new Error(body.error || 'Unable to revoke Member Access QR.');
         currentIssuedAccountClaimUrl = null;
         document.getElementById('accountClaimIssued').style.display = 'none';
         document.getElementById('accountClaimQrImage').removeAttribute('src');
         await window.loadAccountClaimAdminStatus(youthId);
     } catch (error) {
-        statusElement.textContent = error.message || 'Unable to revoke account claim.';
+        statusElement.textContent = error.message || 'Unable to revoke Member Access QR.';
     }
 };
 

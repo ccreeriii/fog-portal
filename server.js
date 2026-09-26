@@ -92,6 +92,10 @@ const {
     createAccountClaimStore
 } = require('./lib/account-claim-security');
 const {
+    initializeMemberAccessSchema,
+    createMemberAccessStore
+} = require('./lib/member-access-security');
+const {
     ACCOUNT_RECOVERY_TOKEN_TTL_MS,
     initializeAccountRecoverySchema,
     createAccountRecoveryStore
@@ -342,7 +346,7 @@ const accountClaimPreviewAuditLimiter = createRecoveryRateLimiter({
 const accountClaimActivationLimiter = createRecoveryRateLimiter({
     namespace: 'account-claim-activation',
     windowMs: 15 * 60 * 1000,
-    ipLimit: 20,
+    ipLimit: 40,
     subjectLimit: 6
 });
 const accountRecoveryPreviewLimiter = createRecoveryRateLimiter({
@@ -1679,6 +1683,8 @@ const LEGAL_GATE_ALLOWED_API_PREFIXES = Object.freeze([
     '/api/auth/email-verification',
     '/api/account-claim',
     '/api/admin/account-claims',
+    '/api/member-access',
+    '/api/admin/member-access',
     '/api/account-recovery',
     '/api/admin/account-recovery'
 ]);
@@ -2840,6 +2846,7 @@ const gameEconomy = createGameEconomyService({ database: gameDatabase });
 
 const authTokenStore = createAuthTokenStore({ database: db });
 const accountClaimStore = createAccountClaimStore({ database: db });
+const memberAccessStore = createMemberAccessStore({ database: db });
 const accountRecoveryStore = createAccountRecoveryStore({ database: db });
 const legalAcceptanceStore = createLegalAcceptanceStore({
     database: db,
@@ -3402,6 +3409,15 @@ const REQUIRED_RUNTIME_SCHEMA = Object.freeze({
         'created_by_user_id', 'revoked_at', 'revoked_by_user_id', 'used_at',
         'consumed_by_user_id'
     ]),
+    member_access_codes: Object.freeze([
+        'id', 'youth_id', 'access_code', 'created_at', 'created_by_user_id',
+        'revoked_at', 'revoked_by_user_id'
+    ]),
+    member_access_activation_tokens: Object.freeze([
+        'id', 'youth_id', 'token_hash', 'source_type', 'source_id',
+        'created_at', 'expires_at', 'revoked_at', 'used_at',
+        'consumed_by_user_id'
+    ]),
     account_recovery_tokens: Object.freeze([
         'id', 'youth_id', 'token_hash', 'created_at', 'expires_at',
         'created_by_user_id', 'revoked_at', 'revoked_by_user_id', 'used_at'
@@ -3669,6 +3685,7 @@ async function applyDeterministicRuntimeMigration() {
 
     await initializeEmailRecoverySchema(db);
     await initializeAccountClaimSchema(db);
+    await initializeMemberAccessSchema(db);
     await initializeAccountRecoverySchema(db);
     await initializeLegalAcceptanceSchema(db, { currentPolicies: currentLegalPolicies });
     await ensureGameEconomySchema(db);
@@ -5647,8 +5664,229 @@ function setAccountClaimResponsePrivacy(req, res, next) {
 
 app.use('/api/admin/account-claims', setAccountClaimResponsePrivacy);
 app.use('/api/account-claim', setAccountClaimResponsePrivacy);
+app.use('/api/admin/member-access', setAccountClaimResponsePrivacy);
+app.use('/api/member-access', setAccountClaimResponsePrivacy);
 app.use('/api/admin/account-recovery', setAccountClaimResponsePrivacy);
 app.use('/api/account-recovery', setAccountClaimResponsePrivacy);
+
+function requireMemberAccessTarget(state) {
+    if (!state || !state.member || !['claimable', 'claimed'].includes(state.status)) {
+        throw Object.assign(new Error('Member access target requires administrator review'), {
+            code: 'MEMBER_ACCESS_TARGET_CONFLICT'
+        });
+    }
+    return state;
+}
+
+function serializeMemberAccessRoute(target, auth, activation = null) {
+    if (!target || !target.member) {
+        return Object.freeze({
+            success: true,
+            state: 'admin_review',
+            message: 'This membership needs administrator review before Portal access can continue.'
+        });
+    }
+    if (target.status === 'conflict' || target.status === 'needs_account' || !target.account) {
+        return Object.freeze({
+            success: true,
+            state: 'admin_review',
+            member: { name: target.member.name },
+            message: 'This membership needs administrator review before Portal access can continue.'
+        });
+    }
+    if (target.status === 'claimed') {
+        const signedInAsMember = Boolean(
+            auth && normalizeCanonicalId(auth.youthId) === normalizeCanonicalId(target.member.id)
+        );
+        return Object.freeze({
+            success: true,
+            state: signedInAsMember ? 'signed_in' : 'claimed',
+            member: { name: target.member.name },
+            login_identifier: target.account.username,
+            sign_in_url: '/',
+            recovery_url: '/',
+            ...(signedInAsMember ? { continue_url: '/' } : {}),
+            message: signedInAsMember
+                ? 'You are already signed in as this member. Continue to the Portal.'
+                : 'This membership is already connected. Sign in or use account recovery if needed.'
+        });
+    }
+    if (target.status === 'claimable' && activation) {
+        return Object.freeze({
+            success: true,
+            state: 'activation',
+            member: { name: target.member.name },
+            login_identifier: target.account.username,
+            activation_token: activation.rawToken,
+            activation_expires_at: activation.expiresAt
+        });
+    }
+    return Object.freeze({
+        success: true,
+        state: 'admin_review',
+        member: { name: target.member.name },
+        message: 'This membership needs administrator review before Portal access can continue.'
+    });
+}
+
+async function renderMemberAccessResponse(access, target, publicOrigin) {
+    const accessUrl = `${publicOrigin}/claim#access=${access.accessCode}`;
+    const qrDataUrl = await QRCode.toDataURL(accessUrl, {
+        type: 'image/png',
+        width: 320,
+        margin: 2,
+        errorCorrectionLevel: 'M'
+    });
+    return Object.freeze({
+        success: true,
+        youth_id: access.youthId,
+        member_name: target.member.name,
+        account_status: target.status,
+        access_status: access.status,
+        created_at: access.createdAt,
+        created: Boolean(access.created),
+        rotated: Boolean(access.rotated),
+        access_url: accessUrl,
+        access_qr_data_url: qrDataUrl
+    });
+}
+
+app.post('/api/admin/member-access', requirePermission('access_permissions'), async (req, res) => {
+    const youthId = normalizeCanonicalId(req.body && req.body.youth_id);
+    const actorUserId = normalizeCanonicalId(req.auth && req.auth.userId);
+    const rotate = Boolean(req.body && req.body.rotate === true);
+    if (!youthId) {
+        return sendNoStoreJson(res, 400, { success: false, error: 'A valid member ID is required.' });
+    }
+    if (!actorUserId) return sendForbidden(res);
+    const publicOrigin = validatePublicOrigin(process.env.KOINONIA_PUBLIC_ORIGIN);
+    if (!publicOrigin) {
+        return sendNoStoreJson(res, 503, { success: false, error: 'Member Access QR is unavailable.' });
+    }
+
+    try {
+        const target = requireMemberAccessTarget(await inspectAccountClaimTarget(youthId));
+        const access = await memberAccessStore.issueAccess({
+            youthId,
+            createdByUserId: actorUserId,
+            rotate,
+            validate: async (candidate, transaction) => {
+                requireMemberAccessTarget(await inspectAccountClaimTarget(candidate.youthId, transaction));
+            }
+        });
+        if (access.created) {
+            logActivity(
+                `User ${actorUserId}`,
+                access.rotated ? 'MEMBER_ACCESS_QR_ROTATED' : 'MEMBER_ACCESS_QR_ISSUED',
+                `${access.rotated ? 'Rotated' : 'Issued'} Member Access QR for Member ID ${youthId}`
+            );
+        }
+        return sendNoStoreJson(res, access.created ? 201 : 200,
+            await renderMemberAccessResponse(access, target, publicOrigin));
+    } catch (error) {
+        if (error && error.code === 'MEMBER_ACCESS_TARGET_CONFLICT') {
+            return sendNoStoreJson(res, 409, {
+                success: false,
+                account_status: 'conflict',
+                error: 'This membership needs administrator review before a Member Access QR can be issued.'
+            });
+        }
+        console.error('Member Access QR issuance failed');
+        return sendNoStoreJson(res, 500, { success: false, error: 'Unable to issue Member Access QR.' });
+    }
+});
+
+app.get('/api/admin/member-access/:youth_id', requirePermission('access_permissions'), async (req, res) => {
+    const youthId = normalizeCanonicalId(req.params.youth_id);
+    if (!youthId) {
+        return sendNoStoreJson(res, 400, { success: false, error: 'A valid member ID is required.' });
+    }
+    const publicOrigin = validatePublicOrigin(process.env.KOINONIA_PUBLIC_ORIGIN);
+    try {
+        const target = await inspectAccountClaimTarget(youthId);
+        if (!target.member) {
+            return sendNoStoreJson(res, 404, { success: false, error: 'Member not found.' });
+        }
+        const access = await memberAccessStore.getStatus(youthId);
+        if (!access || access.status !== 'active' || !publicOrigin) {
+            return sendNoStoreJson(res, 200, {
+                success: true,
+                youth_id: youthId,
+                member_name: target.member.name,
+                account_status: target.status,
+                access_status: access ? access.status : 'not_issued'
+            });
+        }
+        return sendNoStoreJson(res, 200, await renderMemberAccessResponse(access, target, publicOrigin));
+    } catch (error) {
+        console.error('Member Access QR status lookup failed');
+        return sendNoStoreJson(res, 500, { success: false, error: 'Unable to load Member Access QR status.' });
+    }
+});
+
+app.delete('/api/admin/member-access/:youth_id', requirePermission('access_permissions'), async (req, res) => {
+    const youthId = normalizeCanonicalId(req.params.youth_id);
+    const actorUserId = normalizeCanonicalId(req.auth && req.auth.userId);
+    if (!youthId) {
+        return sendNoStoreJson(res, 400, { success: false, error: 'A valid member ID is required.' });
+    }
+    if (!actorUserId) return sendForbidden(res);
+    try {
+        const target = await inspectAccountClaimTarget(youthId);
+        if (!target.member) {
+            return sendNoStoreJson(res, 404, { success: false, error: 'Member not found.' });
+        }
+        const result = await memberAccessStore.revokeAccess({ youthId, revokedByUserId: actorUserId });
+        if (result.revoked) {
+            logActivity(
+                `User ${actorUserId}`,
+                'MEMBER_ACCESS_QR_REVOKED',
+                `Revoked Member Access QR for Member ID ${youthId}`
+            );
+        }
+        return sendNoStoreJson(res, 200, { success: true, revoked: result.revoked });
+    } catch (error) {
+        console.error('Member Access QR revocation failed');
+        return sendNoStoreJson(res, 500, { success: false, error: 'Unable to revoke Member Access QR.' });
+    }
+});
+
+app.post('/api/member-access/preview', async (req, res) => {
+    const clientAddress = getRecoveryClientAddress(req);
+    if (!accountClaimPreviewLimiter.check({ ip: clientAddress, subject: null })) {
+        res.setHeader('Retry-After', String(15 * 60));
+        return sendNoStoreJson(res, 429, {
+            success: false,
+            error: 'Too many Member Access attempts. Please try again later.'
+        });
+    }
+    try {
+        const access = await memberAccessStore.getActiveByCode(req.body && req.body.access_code);
+        if (!access) {
+            auditRejectedAccountClaimPreview(req);
+            return sendNoStoreJson(res, 404, {
+                success: false,
+                state: 'revoked_or_invalid',
+                error: 'This Member Access QR is invalid or has been revoked.'
+            });
+        }
+        const target = await inspectAccountClaimTarget(access.youthId);
+        const auth = await loadOptionalAuthorizationContext(req);
+        if (target.status !== 'claimable') {
+            return sendNoStoreJson(res, 200, serializeMemberAccessRoute(target, auth));
+        }
+        const activation = await memberAccessStore.issueActivation({
+            youthId: access.youthId,
+            sourceType: 'member_access',
+            sourceId: access.id
+        });
+        if (!activation) return rejectPublicAccountClaim(res);
+        return sendNoStoreJson(res, 200, serializeMemberAccessRoute(target, auth, activation));
+    } catch (error) {
+        console.error('Member Access QR preview failed');
+        return sendNoStoreJson(res, 500, { success: false, error: 'Unable to check Member Access safely.' });
+    }
+});
 
 app.post('/api/admin/account-claims', requirePermission('access_permissions'), async (req, res) => {
     const youthId = normalizeCanonicalId(req.body && req.body.youth_id);
@@ -6479,51 +6717,75 @@ app.post('/api/account-claim/preview', async (req, res) => {
     }
 
     try {
-        const claim = await accountClaimStore.getUsable(req.body && req.body.token);
-        if (!claim) {
+        const rawToken = req.body && req.body.token;
+        const claim = await accountClaimStore.resolve(rawToken);
+        if (!claim || claim.status === 'revoked') {
             auditRejectedAccountClaimPreview(req);
             return sendNoStoreJson(res, 404, {
                 success: false,
+                state: 'revoked_or_invalid',
                 error: 'This account claim is invalid or no longer active.'
             });
         }
         const target = await inspectAccountClaimTarget(claim.youthId);
+        const auth = await loadOptionalAuthorizationContext(req);
         if (target.status !== 'claimable') {
-            auditRejectedAccountClaimPreview(req);
-            return sendNoStoreJson(res, 404, {
-                success: false,
-                error: 'This account claim is invalid or no longer active.'
+            return sendNoStoreJson(res, 200, serializeMemberAccessRoute(target, auth));
+        }
+        if (claim.status === 'used') {
+            return sendNoStoreJson(res, 200, serializeMemberAccessRoute({
+                ...target,
+                status: 'conflict'
+            }, auth));
+        }
+        if (claim.status === 'active') {
+            return sendNoStoreJson(res, 200, {
+                success: true,
+                member: { name: target.member.name },
+                login_identifier: target.account.username
             });
         }
-        return sendNoStoreJson(res, 200, {
-            success: true,
-            member: { name: target.member.name },
-            login_identifier: target.account.username
+        const activation = await memberAccessStore.issueActivation({
+            youthId: claim.youthId,
+            sourceType: 'legacy_claim',
+            sourceId: claim.id
         });
+        if (!activation) return rejectPublicAccountClaim(res);
+        return sendNoStoreJson(res, 200, serializeMemberAccessRoute(target, auth, activation));
     } catch (error) {
         console.error('Account claim preview failed');
         return sendNoStoreJson(res, 500, { success: false, error: 'Unable to preview account claim.' });
     }
 });
 
-async function resolveUsableClaimAccount(rawToken) {
+async function resolveUsableAccountActivation(rawToken) {
     const claim = await accountClaimStore.getUsable(rawToken);
-    if (!claim) return null;
-    const target = await inspectAccountClaimTarget(claim.youthId);
+    if (claim) {
+        const target = await inspectAccountClaimTarget(claim.youthId);
+        return target.status === 'claimable'
+            ? Object.freeze({ authority: claim, target, kind: 'claim' })
+            : null;
+    }
+    const activation = await memberAccessStore.getUsableActivation(rawToken);
+    if (!activation) return null;
+    const target = await inspectAccountClaimTarget(activation.youthId);
     return target.status === 'claimable'
-        ? Object.freeze({ claim, target })
+        ? Object.freeze({ authority: activation, target, kind: 'member_access' })
         : null;
 }
 
-async function consumeFirstTimeAccountClaim({ rawToken, accountId, method }, mutation) {
-    return accountClaimStore.consumeWithMutation(
+async function consumeFirstTimeAccountActivation({ rawToken, accountId, method, kind }, mutation) {
+    const consume = kind === 'claim'
+        ? accountClaimStore.consumeWithMutation
+        : memberAccessStore.consumeActivationWithMutation;
+    return consume(
         { rawToken, consumedByUserId: accountId },
-        async (claim, transaction) => {
+        async (authority, transaction) => {
             const target = requireClaimableAccountTarget(
-                await inspectAccountClaimTarget(claim.youthId, transaction)
+                await inspectAccountClaimTarget(authority.youthId, transaction)
             );
             if (target.account.id !== accountId) throw createAccountClaimTargetConflict();
-            const mutationResult = await mutation({ claim, target, transaction });
+            const mutationResult = await mutation({ authority, target, transaction });
             const claimedAt = Date.now();
             const attested = await transaction.run(
                 `UPDATE users
@@ -6532,12 +6794,13 @@ async function consumeFirstTimeAccountClaim({ rawToken, accountId, method }, mut
                    AND account_claimed_at IS NULL
                    AND account_claim_method IS NULL
                    AND account_claim_token_id IS NULL`,
-                [claimedAt, method, claim.id, target.account.id, claim.youthId]
+                [claimedAt, method, kind === 'claim' ? authority.id : null,
+                    target.account.id, authority.youthId]
             );
             if (attested.changes !== 1) throw createAccountClaimTargetConflict();
             return Object.freeze({
                 userId: target.account.id,
-                youthId: claim.youthId,
+                youthId: authority.youthId,
                 loginIdentifier: target.account.username,
                 ...mutationResult
             });
@@ -6573,13 +6836,14 @@ app.post('/api/account-claim/activate-password', async (req, res) => {
     }
 
     try {
-        const resolved = await resolveUsableClaimAccount(rawToken);
+        const resolved = await resolveUsableAccountActivation(rawToken);
         if (!resolved) return rejectPublicAccountClaim(res);
         const encodedPassword = await hashPassword(password);
-        const consumed = await consumeFirstTimeAccountClaim({
+        const consumed = await consumeFirstTimeAccountActivation({
             rawToken,
             accountId: resolved.target.account.id,
-            method: 'claim_password'
+            method: resolved.kind === 'claim' ? 'claim_password' : 'member_access_password',
+            kind: resolved.kind
         }, async ({ target, transaction }) => {
             const memberUpdated = await transaction.run(
                 'UPDATE youth SET password = ? WHERE id = ?',
@@ -6597,7 +6861,9 @@ app.post('/api/account-claim/activate-password', async (req, res) => {
         if (!consumed) return rejectPublicAccountClaim(res);
         return completeFirstTimeAccountClaim(req, res, consumed.mutationResult, 'private password');
     } catch (error) {
-        if (error && typeof error.code === 'string' && error.code.startsWith('ACCOUNT_CLAIM_')) {
+        if (error && typeof error.code === 'string' && (
+            error.code.startsWith('ACCOUNT_CLAIM_') || error.code.startsWith('MEMBER_ACCESS_')
+        )) {
             return rejectPublicAccountClaim(res);
         }
         console.error('Account claim password activation failed');
@@ -6619,7 +6885,7 @@ app.post('/api/account-claim/activate-google', async (req, res) => {
     let resolved;
     let identity;
     try {
-        resolved = await resolveUsableClaimAccount(rawToken);
+        resolved = await resolveUsableAccountActivation(rawToken);
         if (!resolved) return rejectPublicAccountClaim(res);
         const ticket = await googleClient.verifyIdToken({
             idToken: googleToken,
@@ -6632,10 +6898,11 @@ app.post('/api/account-claim/activate-google', async (req, res) => {
     if (!identity) return rejectPublicAccountClaim(res);
 
     try {
-        const consumed = await consumeFirstTimeAccountClaim({
+        const consumed = await consumeFirstTimeAccountActivation({
             rawToken,
             accountId: resolved.target.account.id,
-            method: 'claim_google'
+            method: resolved.kind === 'claim' ? 'claim_google' : 'member_access_google',
+            kind: resolved.kind
         }, async ({ target, transaction }) => {
             const conflictingIdentity = await transaction.get(
                 'SELECT id FROM youth WHERE google_id = ? AND id <> ? LIMIT 1',
@@ -6673,7 +6940,9 @@ app.post('/api/account-claim/activate-google', async (req, res) => {
         if (!consumed) return rejectPublicAccountClaim(res);
         return completeFirstTimeAccountClaim(req, res, consumed.mutationResult, 'Google');
     } catch (error) {
-        if (error && typeof error.code === 'string' && error.code.startsWith('ACCOUNT_CLAIM_')) {
+        if (error && typeof error.code === 'string' && (
+            error.code.startsWith('ACCOUNT_CLAIM_') || error.code.startsWith('MEMBER_ACCESS_')
+        )) {
             return rejectPublicAccountClaim(res);
         }
         console.error('Account claim Google activation failed');
@@ -19501,6 +19770,56 @@ app.put(
                 `Updated Campfire Challenge ID ${challenge.id} with ${challenge.teams.length} Campfires`
             );
             return res.json({ success: true, challenge });
+        } catch (error) {
+            return sendCampfireChallengeError(res, error);
+        }
+    }
+);
+
+app.post(
+    '/api/admin/campfire-challenges/:id/abort',
+    requireAllPermissions([
+        'access_discipleship',
+        'edit_entries'
+    ]),
+    async (req, res) => {
+        try {
+            const result =
+                await campfireChallenge.abortChallenge(
+                    req.params.id,
+                    req.auth
+                );
+
+            if (!result.already_cancelled) {
+                logActivity(
+                    getCanonicalAuditActor(req),
+                    'ABORT_CAMPFIRE_CHALLENGE',
+                    `Aborted Campfire Challenge ID ${result.challenge.id}; resulting status ${result.challenge.status}`
+                );
+            }
+
+            let realtimeNotified = false;
+            if (
+                campfireChallengeRealtime &&
+                typeof campfireChallengeRealtime.broadcastChallengeAborted === 'function'
+            ) {
+                try {
+                    await campfireChallengeRealtime.broadcastChallengeAborted(
+                        result.challenge.id
+                    );
+                    realtimeNotified = true;
+                } catch (realtimeError) {
+                    console.warn('[CAMPFIRE CHALLENGE] Abort committed; realtime abort notice failed');
+                }
+            }
+
+            return res.json({
+                success: true,
+                challenge: result.challenge,
+                already_cancelled: result.already_cancelled,
+                cleanup: result.cleanup,
+                realtime_notified: realtimeNotified
+            });
         } catch (error) {
             return sendCampfireChallengeError(res, error);
         }

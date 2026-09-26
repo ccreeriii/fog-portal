@@ -8,6 +8,15 @@ const test = require('node:test');
 
 const fsp = fs.promises;
 const repositoryRoot = path.resolve(__dirname, '..');
+const {
+    ensureCampfireChallengeLobbySchema
+} = require('../lib/campfire-challenge-lobby');
+const {
+    ensureCampfireChallengeEngineSchema
+} = require('../lib/campfire-challenge-engine');
+const {
+    ensureCampfireChallengeDeviceLeaseSchema
+} = require('../lib/campfire-challenge-device-lease');
 
 function run(database, sql, params = []) {
     return new Promise((resolve, reject) => {
@@ -167,6 +176,9 @@ test('Campfire Challenge HTTP routes enforce canonical manager and platform perm
     database = isolated.db;
     assert.equal(database.filename, path.join(temporaryRoot, 'fog_community.db'));
     await isolated.ready;
+    await ensureCampfireChallengeLobbySchema(database);
+    await ensureCampfireChallengeEngineSchema(database);
+    await ensureCampfireChallengeDeviceLeaseSchema(database);
 
     const owner = await createIdentity(database, 'OWNER');
     const admin = await createIdentity(database, 'GROUP-ADMIN');
@@ -288,5 +300,46 @@ test('Campfire Challenge HTTP routes enforce canonical manager and platform perm
         assert.equal(edited.status, 200);
         assert.equal(edited.json.challenge.title, payload.title);
         assert.deepEqual(edited.json.challenge.teams.map(team => team.campfire_id), [1, 3]);
+    });
+
+    await t.test('Abort & Reset requires edit authority, is auditable, and hides cancelled setup', async () => {
+        const challenge = await get(database, 'SELECT id FROM campfire_challenges ORDER BY id DESC LIMIT 1');
+        assert.equal((await request(isolated.app, `/api/admin/campfire-challenges/${challenge.id}/abort`, {
+            method: 'POST', cookie: cookies[member.username]
+        })).status, 403);
+        assert.equal((await request(isolated.app, `/api/admin/campfire-challenges/${challenge.id}/abort`, {
+            method: 'POST', cookie: cookies[challengeCreator.username]
+        })).status, 403);
+
+        const aborted = await request(
+            isolated.app,
+            `/api/admin/campfire-challenges/${challenge.id}/abort`,
+            { method: 'POST', cookie: cookies[platformEditor.username] }
+        );
+        assert.equal(aborted.status, 200);
+        assert.equal(aborted.json.challenge.status, 'cancelled');
+        assert.equal(aborted.json.already_cancelled, false);
+        assert.equal(aborted.json.realtime_notified, false);
+        const listed = await request(isolated.app, '/api/admin/campfire-challenges', {
+            cookie: cookies[platformEditor.username]
+        });
+        assert.equal(listed.status, 200);
+        assert.equal(listed.json.challenges.some(item => item.id === challenge.id), false);
+
+        const audit = await get(
+            database,
+            "SELECT username, details FROM activity_logs WHERE action = 'ABORT_CAMPFIRE_CHALLENGE' ORDER BY id DESC LIMIT 1"
+        );
+        assert.ok(audit);
+        assert.match(audit.details, new RegExp(`Challenge ID ${challenge.id}`));
+        assert.match(audit.details, /resulting status cancelled/);
+
+        const repeated = await request(
+            isolated.app,
+            `/api/admin/campfire-challenges/${challenge.id}/abort`,
+            { method: 'POST', cookie: cookies[platformEditor.username] }
+        );
+        assert.equal(repeated.status, 200);
+        assert.equal(repeated.json.already_cancelled, true);
     });
 });

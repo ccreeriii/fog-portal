@@ -236,7 +236,7 @@ test('Live Challenges is visible without reload and management remains permissio
 
     assert.ok(
         html.includes(
-            '/js/campfire-challenge.js?v=3'
+            '/js/campfire-challenge.js?v=4'
         )
     );
 });

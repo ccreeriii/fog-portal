@@ -268,7 +268,7 @@ test(
 );
 
 test(
-    'live assets use v7 and service worker uses v99',
+    'live assets use v8 and service worker uses v99',
     () => {
         assert.match(
             html,
@@ -277,7 +277,7 @@ test(
 
         assert.match(
             html,
-            /campfire-challenge-live\.js\?v=7/
+            /campfire-challenge-live\.js\?v=8/
         );
 
         assert.doesNotMatch(

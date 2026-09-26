@@ -112,14 +112,12 @@ test('member account claim onboarding activates only the token-selected existing
         )
         .replace(
             'startServerAfterRuntimeSchemaReady();',
-            'module.exports = { app, db, sessionStore, accountClaimStore, ready: applyDeterministicRuntimeMigration() };'
+            'module.exports = { app, db, sessionStore, accountClaimStore, memberAccessStore, ready: applyDeterministicRuntimeMigration() };'
         );
     assert.notEqual(isolatedSource, serverSource);
     assert.equal(isolatedSource.includes('global.__koinoniaClaimGoogleClient'), true);
     await fsp.writeFile(path.join(temporaryRoot, 'server.js'), isolatedSource);
-    for (const filename of ['sqlite-backup.js', 'email-security.js', 'account-claim-security.js', 'help-faq.js', 'legal-acceptance.js']) {
-        await fsp.copyFile(path.join(repositoryRoot, 'lib', filename), path.join(temporaryRoot, 'lib', filename));
-    }
+    await fsp.cp(path.join(repositoryRoot, 'lib'), path.join(temporaryRoot, 'lib'), { recursive: true });
     for (const filename of ['claim/index.html', 'js/claim.js', 'css/claim.css']) {
         await fsp.copyFile(
             path.join(repositoryRoot, 'public', filename),
@@ -146,6 +144,14 @@ test('member account claim onboarding activates only the token-selected existing
         ['claim-google-rollback', {
             sub: 'google-rollback-id', email: 'google-rollback@example.test', email_verified: true,
             name: 'Rollback Google'
+        }],
+        ['member-access-google', {
+            sub: 'member-access-google-id', email: 'member-access-google@example.test', email_verified: true,
+            name: 'Member Access Google'
+        }],
+        ['member-access-google-other', {
+            sub: 'member-access-google-other-id', email: 'member-access-google-other@example.test', email_verified: true,
+            name: 'Other Member Access Google'
         }],
         ['normal-google-existing', {
             sub: 'normal-google-id', email: 'normal-google@example.test', email_verified: true,
@@ -241,6 +247,12 @@ test('member account claim onboarding activates only the token-selected existing
     const issue = youthId => request(origin, '/api/admin/account-claims', {
         method: 'POST', cookie: adminSession.cookie, body: { youth_id: youthId }
     });
+    const issueMemberAccess = (youthId, rotate = false) => request(origin, '/api/admin/member-access', {
+        method: 'POST', cookie: adminSession.cookie, body: { youth_id: youthId, rotate }
+    });
+    const previewMemberAccess = (accessCode, cookie = null) => request(origin, '/api/member-access/preview', {
+        method: 'POST', ...(cookie ? { cookie } : {}), body: { access_code: accessCode }
+    });
     const assertPreviewHidesIdentifier = async rawToken => {
         const response = await request(origin, '/api/account-claim/preview', {
             method: 'POST', body: { token: rawToken }
@@ -260,7 +272,7 @@ test('member account claim onboarding activates only the token-selected existing
         }
         const client = await fsp.readFile(path.join(repositoryRoot, 'public', 'js', 'claim.js'), 'utf8');
         assert.match(client, /window\.location\.hash/);
-        assert.match(client, /history\.replaceState\(null, '', '\/claim'\)/);
+        assert.match(client, /window\.history\.replaceState\([\s\S]*?'\/claim'[\s\S]*?\)/);
         assert.equal(client.includes('localStorage'), false);
         assert.equal(client.includes('sessionStorage'), false);
         assert.equal(client.includes('indexedDB'), false);
@@ -353,7 +365,7 @@ test('member account claim onboarding activates only the token-selected existing
         assert.equal((await issue(ambiguous.youthId)).status, 409);
     });
 
-    await t.test('preview never reveals a Sign-in ID for invalid or unclaimable states', async () => {
+    await t.test('legacy preview rejects revoked access and routes expired, claimed, and conflict states safely', async () => {
         await assertPreviewHidesIdentifier('A'.repeat(43));
 
         const expiredTarget = await createTarget('PREVIEW-EXPIRED');
@@ -361,7 +373,13 @@ test('member account claim onboarding activates only the token-selected existing
             youthId: expiredTarget.youthId, createdByUserId: adminTarget.userId
         });
         await run(database, 'UPDATE account_claim_tokens SET expires_at = 1 WHERE id = ?', [expired.id]);
-        await assertPreviewHidesIdentifier(expired.rawToken);
+        const expiredPreview = await request(origin, '/api/account-claim/preview', {
+            method: 'POST', body: { token: expired.rawToken }
+        });
+        assert.equal(expiredPreview.status, 200);
+        assert.equal(expiredPreview.json.state, 'activation');
+        assert.equal(expiredPreview.json.login_identifier, expiredTarget.qrCode);
+        assert.notEqual(expiredPreview.json.activation_token, expired.rawToken);
 
         const revokedTarget = await createTarget('PREVIEW-REVOKED');
         const revoked = await application.accountClaimStore.issue({
@@ -379,13 +397,23 @@ test('member account claim onboarding activates only the token-selected existing
         await application.accountClaimStore.consumeWithMutation({
             rawToken: used.rawToken, consumedByUserId: usedTarget.userId
         }, async () => ({}));
-        await assertPreviewHidesIdentifier(used.rawToken);
+        const usedPreview = await request(origin, '/api/account-claim/preview', {
+            method: 'POST', body: { token: used.rawToken }
+        });
+        assert.equal(usedPreview.status, 200);
+        assert.equal(usedPreview.json.state, 'admin_review');
+        assert.equal(Object.hasOwn(usedPreview.json, 'login_identifier'), false);
 
         const noAccountTarget = await createTarget('PREVIEW-NO-ACCOUNT', { createUser: false });
         const noAccount = await application.accountClaimStore.issue({
             youthId: noAccountTarget.youthId, createdByUserId: adminTarget.userId
         });
-        await assertPreviewHidesIdentifier(noAccount.rawToken);
+        const noAccountPreview = await request(origin, '/api/account-claim/preview', {
+            method: 'POST', body: { token: noAccount.rawToken }
+        });
+        assert.equal(noAccountPreview.status, 200);
+        assert.equal(noAccountPreview.json.state, 'admin_review');
+        assert.equal(Object.hasOwn(noAccountPreview.json, 'login_identifier'), false);
 
         const multipleTarget = await createTarget('PREVIEW-MULTIPLE');
         const multiple = await application.accountClaimStore.issue({
@@ -394,7 +422,12 @@ test('member account claim onboarding activates only the token-selected existing
         await run(database, "INSERT INTO users (username, permissions, youth_id) VALUES (?, '[]', ?)", [
             `${multipleTarget.qrCode}-SECOND`, multipleTarget.youthId
         ]);
-        await assertPreviewHidesIdentifier(multiple.rawToken);
+        const multiplePreview = await request(origin, '/api/account-claim/preview', {
+            method: 'POST', body: { token: multiple.rawToken }
+        });
+        assert.equal(multiplePreview.status, 200);
+        assert.equal(multiplePreview.json.state, 'admin_review');
+        assert.equal(Object.hasOwn(multiplePreview.json, 'login_identifier'), false);
 
         const claimedTarget = await createTarget('PREVIEW-CLAIMED', {
             claimedAt: Date.now(), claimMethod: 'claim_password', claimTokenId: 99
@@ -402,7 +435,12 @@ test('member account claim onboarding activates only the token-selected existing
         const claimed = await application.accountClaimStore.issue({
             youthId: claimedTarget.youthId, createdByUserId: adminTarget.userId
         });
-        await assertPreviewHidesIdentifier(claimed.rawToken);
+        const claimedPreview = await request(origin, '/api/account-claim/preview', {
+            method: 'POST', body: { token: claimed.rawToken }
+        });
+        assert.equal(claimedPreview.status, 200);
+        assert.equal(claimedPreview.json.state, 'claimed');
+        assert.equal(claimedPreview.json.login_identifier, claimedTarget.qrCode);
     });
 
     await t.test('invalid, expired, revoked, and ambiguous-target claims cannot activate a password', async () => {
@@ -606,6 +644,182 @@ test('member account claim onboarding activates only the token-selected existing
         await run(database, 'DROP TRIGGER reject_claim_google_attestation');
     });
 
+    await t.test('public activation attempts are bounded without token material in responses', async () => {
+        const target = await createTarget('LIMITED');
+        const issued = await issue(target.youthId);
+        const token = issued.json.claim_url.split('#')[1];
+        for (let attempt = 0; attempt < 6; attempt += 1) {
+            const rejected = await request(origin, '/api/account-claim/activate-google', {
+                method: 'POST', body: { token, google_token: 'invalid-google-token' }
+            });
+            assert.equal(rejected.status, 400);
+            assert.equal(rejected.text.includes(token), false);
+        }
+        const limited = await request(origin, '/api/account-claim/activate-google', {
+            method: 'POST', body: { token, google_token: 'invalid-google-token' }
+        });
+        assert.equal(limited.status, 429);
+        assert.equal(limited.headers.get('retry-after'), '900');
+        assert.match(limited.headers.get('cache-control'), /private/);
+        assert.ok(await application.accountClaimStore.getUsable(token));
+    });
+
+    await t.test('reusable Member Access QR activates once, then routes to sign-in without credential takeover', async () => {
+        const target = await createTarget('MEMBER-ACCESS-PASSWORD');
+        const beforeCounts = {
+            youth: (await get(database, 'SELECT COUNT(*) count FROM youth')).count,
+            users: (await get(database, 'SELECT COUNT(*) count FROM users')).count,
+            recovery: (await get(database, 'SELECT COUNT(*) count FROM account_recovery_tokens')).count
+        };
+        const issued = await issueMemberAccess(target.youthId);
+        assert.equal(issued.status, 201);
+        assert.equal(issued.json.account_status, 'claimable');
+        assert.equal(issued.json.access_status, 'active');
+        const accessCode = new URLSearchParams(issued.json.access_url.split('#')[1]).get('access');
+        assert.match(accessCode, /^[A-Za-z0-9_-]{43}$/);
+
+        const preview = await previewMemberAccess(accessCode);
+        assert.equal(preview.status, 200);
+        assert.equal(preview.json.state, 'activation');
+        assert.equal(preview.json.login_identifier, target.qrCode);
+        assert.match(preview.json.activation_token, /^[A-Za-z0-9_-]{43}$/);
+        assert.notEqual(preview.json.activation_token, accessCode);
+
+        const activated = await request(origin, '/api/account-claim/activate-password', {
+            method: 'POST',
+            body: { token: preview.json.activation_token, password: 'Member-access-password-2026' }
+        });
+        assert.equal(activated.status, 200);
+        const passwordAfterActivation = (await get(
+            database,
+            'SELECT password FROM users WHERE id = ?',
+            [target.userId]
+        )).password;
+        assert.match(passwordAfterActivation, /^scrypt\$v1\$/);
+
+        const returning = await previewMemberAccess(accessCode);
+        assert.equal(returning.status, 200);
+        assert.equal(returning.json.state, 'claimed');
+        assert.equal(returning.json.login_identifier, target.qrCode);
+        assert.equal(returning.json.activation_token, undefined);
+        assert.equal(returning.json.recovery_url, '/');
+
+        const replay = await request(origin, '/api/account-claim/activate-password', {
+            method: 'POST',
+            body: { token: preview.json.activation_token, password: 'Overwritten-password-2026' }
+        });
+        assert.equal(replay.status, 400);
+        assert.equal((await get(database, 'SELECT password FROM users WHERE id = ?', [target.userId])).password,
+            passwordAfterActivation);
+
+        const displayedAgain = await issueMemberAccess(target.youthId);
+        assert.equal(displayedAgain.status, 200);
+        assert.equal(displayedAgain.json.access_url, issued.json.access_url);
+        assert.deepEqual(await get(
+            database,
+            'SELECT youth_id, account_claim_method, account_claim_token_id FROM users WHERE id = ?',
+            [target.userId]
+        ), {
+            youth_id: target.youthId,
+            account_claim_method: 'member_access_password',
+            account_claim_token_id: null
+        });
+
+        const correctMemberSession = createSession(application.sessionStore, {
+            userId: target.userId, youthId: target.youthId, username: target.qrCode
+        });
+        const signedIn = await previewMemberAccess(accessCode, correctMemberSession.cookie);
+        assert.equal(signedIn.status, 200);
+        assert.equal(signedIn.json.state, 'signed_in');
+        assert.equal(signedIn.json.continue_url, '/');
+
+        assert.deepEqual({
+            youth: (await get(database, 'SELECT COUNT(*) count FROM youth')).count,
+            users: (await get(database, 'SELECT COUNT(*) count FROM users')).count,
+            recovery: (await get(database, 'SELECT COUNT(*) count FROM account_recovery_tokens')).count
+        }, beforeCounts);
+    });
+
+    await t.test('Member Access activation cannot replace a claimed Google identity', async () => {
+        const target = await createTarget('MEMBER-ACCESS-GOOGLE', {
+            email: 'member-access-google@example.test'
+        });
+        const issued = await issueMemberAccess(target.youthId);
+        const accessCode = new URLSearchParams(issued.json.access_url.split('#')[1]).get('access');
+        const preview = await previewMemberAccess(accessCode);
+        const activated = await request(origin, '/api/account-claim/activate-google', {
+            method: 'POST',
+            body: { token: preview.json.activation_token, google_token: 'member-access-google' }
+        });
+        assert.equal(activated.status, 200);
+        assert.equal((await get(database, 'SELECT google_id FROM youth WHERE id = ?', [target.youthId])).google_id,
+            'member-access-google-id');
+
+        const returning = await previewMemberAccess(accessCode);
+        assert.equal(returning.json.state, 'claimed');
+        assert.equal((await request(origin, '/api/account-claim/activate-google', {
+            method: 'POST',
+            body: { token: preview.json.activation_token, google_token: 'member-access-google-other' }
+        })).status, 400);
+        assert.equal((await get(database, 'SELECT google_id FROM youth WHERE id = ?', [target.youthId])).google_id,
+            'member-access-google-id');
+    });
+
+    await t.test('expired unrevoked legacy claim QR bootstraps one-time activation and remains useful after claim', async () => {
+        const target = await createTarget('LEGACY-EXPIRED-ACCESS');
+        const legacy = await application.accountClaimStore.issue({
+            youthId: target.youthId,
+            createdByUserId: adminTarget.userId
+        });
+        await run(database, 'UPDATE account_claim_tokens SET expires_at = 1 WHERE id = ?', [legacy.id]);
+
+        const preview = await request(origin, '/api/account-claim/preview', {
+            method: 'POST', body: { token: legacy.rawToken }
+        });
+        assert.equal(preview.status, 200);
+        assert.equal(preview.json.state, 'activation');
+        assert.notEqual(preview.json.activation_token, legacy.rawToken);
+        assert.equal((await request(origin, '/api/account-claim/activate-password', {
+            method: 'POST',
+            body: { token: preview.json.activation_token, password: 'Legacy-upgraded-password-2026' }
+        })).status, 200);
+
+        const returning = await request(origin, '/api/account-claim/preview', {
+            method: 'POST', body: { token: legacy.rawToken }
+        });
+        assert.equal(returning.status, 200);
+        assert.equal(returning.json.state, 'claimed');
+        assert.equal(returning.json.login_identifier, target.qrCode);
+    });
+
+    await t.test('revocation rejects Member Access while identity conflicts require administrator review', async () => {
+        const revokedTarget = await createTarget('MEMBER-ACCESS-REVOKED');
+        const issued = await issueMemberAccess(revokedTarget.youthId);
+        const revokedCode = new URLSearchParams(issued.json.access_url.split('#')[1]).get('access');
+        const activation = await previewMemberAccess(revokedCode);
+        assert.equal(activation.json.state, 'activation');
+        assert.equal((await request(origin, `/api/admin/member-access/${revokedTarget.youthId}`, {
+            method: 'DELETE', cookie: adminSession.cookie
+        })).status, 200);
+        assert.equal((await previewMemberAccess(revokedCode)).status, 404);
+        assert.equal((await request(origin, '/api/account-claim/activate-password', {
+            method: 'POST',
+            body: { token: activation.json.activation_token, password: 'Must-not-activate-2026' }
+        })).status, 400);
+
+        const conflictTarget = await createTarget('MEMBER-ACCESS-CONFLICT');
+        const conflictIssued = await issueMemberAccess(conflictTarget.youthId);
+        const conflictCode = new URLSearchParams(conflictIssued.json.access_url.split('#')[1]).get('access');
+        await run(database, "INSERT INTO users (username, permissions, youth_id) VALUES (?, '[]', ?)", [
+            `${conflictTarget.qrCode}-SECOND`, conflictTarget.youthId
+        ]);
+        const conflict = await previewMemberAccess(conflictCode);
+        assert.equal(conflict.status, 200);
+        assert.equal(conflict.json.state, 'admin_review');
+        assert.equal(conflict.json.activation_token, undefined);
+        assert.equal((await issueMemberAccess(conflictTarget.youthId, true)).status, 409);
+    });
+
     await t.test('ordinary Google authentication remains on its existing route', async () => {
         const target = await createTarget('NORMAL-GOOGLE', {
             email: 'normal-google@example.test', googleId: 'normal-google-id'
@@ -629,26 +843,6 @@ test('member account claim onboarding activates only the token-selected existing
         assert.equal((await get(database, 'SELECT youth_id FROM users WHERE id = ?', [ordinaryTarget.userId])).youth_id, ordinaryTarget.youthId);
     });
 
-    await t.test('public activation attempts are bounded without token material in responses', async () => {
-        const target = await createTarget('LIMITED');
-        const issued = await issue(target.youthId);
-        const token = issued.json.claim_url.split('#')[1];
-        for (let attempt = 0; attempt < 6; attempt += 1) {
-            const rejected = await request(origin, '/api/account-claim/activate-google', {
-                method: 'POST', body: { token, google_token: 'invalid-google-token' }
-            });
-            assert.equal(rejected.status, 400);
-            assert.equal(rejected.text.includes(token), false);
-        }
-        const limited = await request(origin, '/api/account-claim/activate-google', {
-            method: 'POST', body: { token, google_token: 'invalid-google-token' }
-        });
-        assert.equal(limited.status, 429);
-        assert.equal(limited.headers.get('retry-after'), '900');
-        assert.match(limited.headers.get('cache-control'), /private/);
-        assert.ok(await application.accountClaimStore.getUsable(token));
-    });
-
     const audits = await all(database, "SELECT details FROM activity_logs WHERE action LIKE 'ACCOUNT_CLAIM_%'");
     const auditText = JSON.stringify(audits);
     const hashes = await all(database, 'SELECT token_hash FROM account_claim_tokens');
@@ -658,15 +852,15 @@ test('member account claim onboarding activates only the token-selected existing
 test('account claim admin UI keeps raw issuance links ephemeral and uses local QR data only', async () => {
     const appSource = await fsp.readFile(path.join(repositoryRoot, 'public', 'js', 'app.js'), 'utf8');
     const html = await fsp.readFile(path.join(repositoryRoot, 'public', 'index.html'), 'utf8');
-    assert.match(html, /Account Access/);
-    assert.match(html, /Temporary, one-time Account Claim QR/);
+    assert.match(html, /Member Access QR/);
+    assert.match(html, /Reusable Member Access QR/);
     assert.match(appSource, /currentIssuedAccountClaimUrl/);
     assert.match(appSource, /navigator\.clipboard\.writeText\(currentIssuedAccountClaimUrl\)/);
     assert.equal(appSource.includes('localStorage.setItem(\'accountClaim'), false);
     assert.equal(appSource.includes('sessionStorage.setItem(\'accountClaim'), false);
     const claimSection = appSource.slice(appSource.indexOf('let currentIssuedAccountClaimUrl'), appSource.indexOf('window.openAssignPermissionModal'));
     assert.equal(claimSection.includes('api.qrserver.com'), false);
-    assert.match(claimSection, /claim_qr_data_url/);
+    assert.match(claimSection, /access_qr_data_url/);
 });
 
 test('claim client reveals the Sign-in ID only after a successful preview using safe DOM APIs', async () => {
@@ -675,14 +869,14 @@ test('claim client reveals the Sign-in ID only after a successful preview using 
     assert.match(html, /id="claimSignInIdentity"[^>]*hidden/);
     assert.match(html, /Your Community Portal Sign-in ID/);
     assert.match(html, /id="claimCopyIdentifier"/);
-    assert.match(client, /typeof preview\.login_identifier !== 'string'/);
-    assert.match(client, /loginIdentifierElement\.textContent = loginIdentifier/);
+    assert.match(client, /typeof identifier !==\s*'string'/);
+    assert.match(client, /loginIdentifierElement\.textContent\s*=\s*loginIdentifier/);
     assert.match(client, /signInIdentity\.hidden = false/);
-    assert.match(client, /successLoginIdentifier\.textContent = confirmedIdentifier/);
-    assert.match(client, /navigator\.clipboard\.writeText\(loginIdentifier\)/);
+    assert.match(client, /successLoginIdentifier\.textContent\s*=\s*confirmedIdentifier/);
+    assert.match(client, /navigator\.clipboard\.writeText\(\s*loginIdentifier\s*\)/);
     assert.equal(client.includes('innerHTML'), false);
     assert.equal(client.includes('localStorage'), false);
     assert.equal(client.includes('sessionStorage'), false);
     assert.equal(client.includes('indexedDB'), false);
-    assert.ok(client.indexOf('loginIdentifierElement.textContent = loginIdentifier') > client.indexOf('!previewResponse.ok'));
+    assert.match(client, /!previewResponse\.ok[\s\S]*?typeof preview\.login_identifier !==[\s\S]*?!preview\.login_identifier\.trim\(\)[\s\S]*?showActivation\(\{[\s\S]*?identifier:\s*preview\.login_identifier/);
 });

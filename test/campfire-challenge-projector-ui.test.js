@@ -95,7 +95,7 @@ function projectorSource() {
 }
 
 test(
-    'Projector surface is integrated and live assets are cache-busted to v7',
+    'Projector surface is integrated and live assets are cache-busted to v8',
     () => {
         for (
             const id
@@ -127,7 +127,7 @@ test(
 
         assert.match(
             html,
-            /\/js\/campfire-challenge-live\.js\?v=7/
+            /\/js\/campfire-challenge-live\.js\?v=8/
         );
 
         assert.doesNotMatch(
@@ -377,7 +377,7 @@ test(
 
         assert.match(
             html,
-            /campfire-challenge\.js\?v=3/
+            /campfire-challenge\.js\?v=4/
         );
 
         assert.match(

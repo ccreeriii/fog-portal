@@ -8,7 +8,7 @@
     <title>Connect Your Account - Fire Of God Ministries</title>
     <link rel="stylesheet" href="/css/styles.css?v=12.2">
     <link rel="stylesheet" href="/css/claim.css?v=1">
-    <script src="/js/claim.js?v=1" defer></script>
+    <script src="/js/claim.js?v=2" defer></script>
 </head>
 <body>
     <main class="claim-page">
@@ -45,6 +45,20 @@
                 <div id="claimExistingAccount" class="claim-existing" hidden>
                     <p>You are already signed in. You may connect this membership to your current account.</p>
                     <button id="claimExistingButton" class="btn btn-outline claim-wide" type="button">Connect This Account</button>
+                </div>
+            </div>
+
+            <div id="memberAccessResolved" hidden>
+                <h2 id="memberAccessTitle">Member Access</h2>
+                <p id="memberAccessMessage"></p>
+                <section id="memberAccessIdentity" class="claim-identity" hidden>
+                    <p class="claim-identity-label">Your Community Portal Sign-in ID</p>
+                    <p id="memberAccessLoginIdentifier" class="claim-identity-value"></p>
+                </section>
+                <div style="display:grid; gap:10px; margin-top:16px;">
+                    <a id="memberAccessSignIn" class="btn btn-primary claim-wide" href="/" hidden>Sign In</a>
+                    <a id="memberAccessRecovery" class="btn btn-outline claim-wide" href="/" hidden>Recover Account</a>
+                    <a id="memberAccessContinue" class="btn btn-primary claim-wide" href="/" hidden>Continue to Portal</a>
                 </div>
             </div>
 

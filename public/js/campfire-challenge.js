@@ -418,6 +418,75 @@
         }
     }
 
+    // EVENT_READINESS_ABORT_RESET_20260927
+    async function abortChallengeAndReset(
+        challenge
+    ) {
+        if (!canEdit()) {
+            setStatus(
+                'Aborting a Challenge requires edit permission.',
+                true
+            );
+
+            return;
+        }
+
+        if (
+            !challenge ||
+            !challenge.id
+        ) {
+            setStatus(
+                'Unable to identify the Challenge to abort.',
+                true
+            );
+
+            return;
+        }
+
+        const confirmed =
+            window.confirm(
+                'Abort this Challenge?\n\nCurrent lobby/round progress will be ended and this Challenge will be removed from the active event. Campfire membership and Life Points will not be changed.'
+            );
+
+        if (!confirmed) {
+            return;
+        }
+
+        setStatus(
+            'Aborting Challenge and resetting the event…'
+        );
+
+        try {
+            await requestJson(
+                `/api/admin/campfire-challenges/${challenge.id}/abort`,
+                {
+                    method:
+                        'POST'
+                }
+            );
+
+            resetForm();
+
+            await Promise.all([
+                loadChallenges(),
+                loadLobby({
+                    silent:
+                        true
+                })
+            ]);
+
+            setStatus(
+                'Challenge aborted. You can create or open a new Challenge now.'
+            );
+        } catch (error) {
+            setStatus(
+                error.message ||
+                    'Unable to abort this Challenge safely.',
+                true
+            );
+        }
+    }
+
     function createChallengeCard(
         challenge
     ) {
@@ -566,6 +635,43 @@
 
             actions.appendChild(
                 close
+            );
+        }
+
+        if (
+            canEdit() &&
+            [
+                'setup',
+                'lobby_open',
+                'lobby_closed'
+            ].includes(
+                challenge.status
+            )
+        ) {
+            const abort =
+                document.createElement(
+                    'button'
+                );
+
+            abort.type =
+                'button';
+
+            abort.className =
+                'btn btn-danger btn-sm';
+
+            abort.textContent =
+                'Abort & Reset';
+
+            abort.addEventListener(
+                'click',
+                () =>
+                    abortChallengeAndReset(
+                        challenge
+                    )
+            );
+
+            actions.appendChild(
+                abort
             );
         }
 

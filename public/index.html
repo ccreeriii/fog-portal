@@ -2389,6 +2389,7 @@
                             <h3 id="campfireChallengeLiveTitle">Campfire Challenge</h3>
                             <p id="campfireChallengeLiveSummary">Waiting for Campfires to gather.</p>
                         </div>
+                        <button id="campfireChallengeAbortCurrent" class="btn btn-danger btn-sm" type="button" hidden>Abort &amp; Reset</button>
                     </div>
 
                     <section id="campfireChallengeLiveEngine" class="campfire-live-engine" hidden>
@@ -3812,16 +3813,16 @@
             <button type="submit" class="btn btn-primary" style="width:100%; margin-top:20px;">Save Permissions</button>
         </form>
         <section id="accountClaimAdminSection" style="margin-top:24px; padding-top:20px; border-top:1px solid var(--border-color);">
-            <h3 style="margin:0 0 8px;">Account Access</h3>
-            <p style="font-size:0.86rem; color:var(--text-muted); margin:0 0 12px;">Generate a temporary Account Recovery QR / Link so this member can securely recover access to their existing account. This is separate from their one-time Account Claim QR and attendance QR.</p>
+            <h3 style="margin:0 0 8px;">Member Access QR</h3>
+            <p style="font-size:0.86rem; color:var(--text-muted); margin:0 0 12px;">Reusable for this member. Keep it private. It routes the member to account activation, sign-in, or recovery as appropriate and is separate from the attendance QR. If it is lost or compromised, rotate or revoke it here.</p>
             <p id="accountClaimStatus" role="status" aria-live="polite">Loading account status…</p>
             <div id="accountClaimActions" style="display:flex; gap:8px; flex-wrap:wrap;"></div>
             <div id="accountClaimIssued" style="display:none; margin-top:16px; padding:16px; background:#fff7ed; border:1px solid #fed7aa; border-radius:12px; text-align:center;">
                 <strong id="accountClaimIssuedName"></strong>
                 <p id="accountClaimIssuedExpiry" style="font-size:0.86rem; color:var(--text-muted);"></p>
-                <img id="accountClaimQrImage" alt="Temporary Account Claim QR" style="display:block; width:240px; max-width:100%; margin:12px auto; background:#fff; padding:8px; border-radius:10px;">
-                <p style="font-size:0.8rem; color:#9a3412;">Temporary, one-time Account Claim QR — not for attendance.</p>
-                <button type="button" class="btn btn-primary btn-sm" onclick="copyIssuedAccountClaimLink()">Copy Claim Link</button>
+                <img id="accountClaimQrImage" alt="Reusable Member Access QR" style="display:block; width:240px; max-width:100%; margin:12px auto; background:#fff; padding:8px; border-radius:10px;">
+                <p style="font-size:0.8rem; color:#9a3412;">Reusable Member Access QR — keep private. Not for attendance.</p>
+                <button type="button" class="btn btn-primary btn-sm" onclick="copyIssuedAccountClaimLink()">Copy Member Access Link</button>
             </div>
             <div id="accountRecoveryIssued" style="display:none; margin-top:16px; padding:16px; background:#eff6ff; border:1px solid #bfdbfe; border-radius:12px; text-align:center;">
                 <strong id="accountRecoveryIssuedName"></strong>
@@ -4030,7 +4031,7 @@
 
 <script src="/js/offline-data.js?v=12.2"></script>
 <script src="/js/legal-acceptance.js?v=1"></script>
-<script src="/js/app.js?v=13.10"></script>
+<script src="/js/app.js?v=13.11"></script>
 <script src="/js/growth-event-mapping-ui.js?v=3"></script>
 <script src="/js/growth-journey-leadership.js?v=3"></script>
 <script src="/js/watchtower.js?v=2"></script>
@@ -4054,9 +4055,9 @@
 <script src="/js/v15-declaration-quest.js?v=1"></script>
 <script src="/js/v9-growth-games.js?v=13.0"></script>
 <script src="/js/v10-expansion.js?v=20260925c4"></script>
-<script src="/js/campfire-challenge.js?v=3"></script>
+<script src="/js/campfire-challenge.js?v=4"></script>
 <script src="/socket.io/socket.io.js"></script>
-<script src="/js/campfire-challenge-live.js?v=7"></script>
+<script src="/js/campfire-challenge-live.js?v=8"></script>
 <script src="/js/member-broadcast.js?v=20260924b7"></script>
 <script src="/js/inbox-conversations.js?v=4"></script>
 <script src="/js/communications-conversations.js?v=3"></script>

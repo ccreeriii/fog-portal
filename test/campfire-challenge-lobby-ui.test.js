@@ -206,7 +206,7 @@ test(
 
         assert.ok(
             html.includes(
-                '/js/campfire-challenge.js?v=3'
+                '/js/campfire-challenge.js?v=4'
             )
         );
 

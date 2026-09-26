@@ -5277,6 +5277,188 @@
 
     }
 
+    // EVENT_READINESS_LIVE_ABORT_20260927
+    function renderAbortCurrentControl() {
+        const button =
+            byId(
+                'campfireChallengeAbortCurrent'
+            );
+
+        if (!button) {
+            return;
+        }
+
+        const challengeStatus =
+            state.snapshot &&
+            state.snapshot.challenge &&
+            state.snapshot.challenge.status
+                ? state.snapshot.challenge.status
+                : null;
+
+        const canManage =
+            Boolean(
+                state.challengeId &&
+                state.snapshot &&
+                state.snapshot.can_manage
+            );
+
+        button.hidden =
+            !canManage ||
+            [
+                'completed',
+                'cancelled'
+            ].includes(
+                challengeStatus
+            );
+
+        if (button.hidden) {
+            button.disabled =
+                false;
+        }
+    }
+
+    function clearAbortedChallengeState(
+        challengeId
+    ) {
+        const id =
+            Number(
+                challengeId
+            ) ||
+            null;
+
+        if (id) {
+            try {
+                root.sessionStorage
+                    .removeItem(
+                        leaseStorageKey(
+                            id
+                        )
+                    );
+            } catch (error) {
+                // In-memory cleanup remains authoritative
+                // for this browser session.
+            }
+        }
+
+        state.lease =
+            null;
+
+        state.lobby =
+            null;
+
+        state.challengeId =
+            null;
+
+        state.snapshot =
+            null;
+
+        state.snapshotReceivedAtMs =
+            0;
+
+        disconnectSocket();
+
+        renderSnapshot();
+
+        const abortButton =
+            byId(
+                'campfireChallengeAbortCurrent'
+            );
+
+        if (abortButton) {
+            abortButton.hidden =
+                true;
+
+            abortButton.disabled =
+                false;
+        }
+    }
+
+    async function abortCurrentChallenge() {
+        const button =
+            byId(
+                'campfireChallengeAbortCurrent'
+            );
+
+        const challengeId =
+            Number(
+                state.challengeId
+            ) ||
+            null;
+
+        const canManage =
+            Boolean(
+                challengeId &&
+                state.snapshot &&
+                state.snapshot.can_manage
+            );
+
+        if (!canManage) {
+            setFeedback(
+                'Abort & Reset requires host edit permission.',
+                'error'
+            );
+
+            return;
+        }
+
+        const confirmed =
+            root.confirm(
+                'Abort this Challenge?\n\nCurrent lobby/round progress will be ended and this Challenge will be removed from the active event. Campfire membership and Life Points will not be changed.'
+            );
+
+        if (!confirmed) {
+            return;
+        }
+
+        if (button) {
+            button.disabled =
+                true;
+        }
+
+        setFeedback(
+            'Aborting Challenge and resetting the live event…'
+        );
+
+        try {
+            await requestJson(
+                `/api/admin/campfire-challenges/${challengeId}/abort`,
+                {
+                    method:
+                        'POST'
+                }
+            );
+
+            clearAbortedChallengeState(
+                challengeId
+            );
+
+            setFeedback(
+                'Challenge aborted. A new Challenge can be opened now.',
+                'success'
+            );
+
+            root.setTimeout(
+                () =>
+                    discoverLobby({
+                        silent:
+                            true
+                    }),
+                100
+            );
+        } catch (error) {
+            if (button) {
+                button.disabled =
+                    false;
+            }
+
+            setFeedback(
+                error.message ||
+                    'Unable to abort this Challenge safely.',
+                'error'
+            );
+        }
+    }
+
     function renderSnapshot() {
         const liveEngine =
             byId(
@@ -5297,6 +5479,7 @@
         renderTimer();
         renderProjector();
         renderMissingFlameLive();
+        renderAbortCurrentControl();
     }
 
     function normalizeSnapshotEnvelope(
@@ -5526,6 +5709,46 @@
         socket.on(
             'challenge:snapshot',
             normalizeSnapshotEnvelope
+        );
+
+        socket.on(
+            'challenge:aborted',
+            payload => {
+                const abortedChallengeId =
+                    Number(
+                        payload &&
+                        payload.challenge_id
+                    ) ||
+                    null;
+
+                if (
+                    !abortedChallengeId ||
+                    abortedChallengeId !==
+                        Number(
+                            state.challengeId
+                        )
+                ) {
+                    return;
+                }
+
+                clearAbortedChallengeState(
+                    abortedChallengeId
+                );
+
+                setFeedback(
+                    'This Challenge was aborted. Waiting for the next Challenge.',
+                    'success'
+                );
+
+                root.setTimeout(
+                    () =>
+                        discoverLobby({
+                            silent:
+                                true
+                        }),
+                    100
+                );
+            }
         );
 
         socket.connect();
@@ -6187,6 +6410,13 @@
     }
 
     function bind() {
+        byId(
+            'campfireChallengeAbortCurrent'
+        )?.addEventListener(
+            'click',
+            abortCurrentChallenge
+        );
+
         byId(
             'campfireChallengeRoundCreateForm'
         )?.addEventListener(

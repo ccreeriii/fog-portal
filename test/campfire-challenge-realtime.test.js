@@ -61,6 +61,25 @@ function run(
     );
 }
 
+function get(
+    db,
+    sql,
+    params = []
+) {
+    return new Promise(
+        (resolve, reject) => {
+            db.get(
+                sql,
+                params,
+                (error, row) =>
+                    error
+                        ? reject(error)
+                        : resolve(row || null)
+            );
+        }
+    );
+}
+
 function closeDatabase(
     db
 ) {
@@ -348,13 +367,17 @@ async function setup() {
             snapshotVersion +=
                 1;
 
+            const challenge =
+                await get(
+                    db,
+                    `SELECT id, title, status
+                     FROM campfire_challenges
+                     WHERE id = ?`,
+                    [Number(challengeId)]
+                );
+
             return {
-                challenge: {
-                    id:
-                        Number(
-                            challengeId
-                        )
-                },
+                challenge,
 
                 round:
                     null,
@@ -841,6 +864,144 @@ test(
                 .challenge
                 .id,
             1
+        );
+    }
+);
+
+test(
+    'abort broadcast sends cancelled authority, evicts the stale room, and blocks reconnect',
+    async t => {
+        const context =
+            await setup();
+
+        t.after(
+            async () => {
+                await context
+                    .realtime
+                    .close();
+
+                await closeServer(
+                    context.server
+                );
+
+                await closeDatabase(
+                    context.db
+                );
+            }
+        );
+
+        const manager =
+            context.client(
+                9,
+                {
+                    auth: {
+                        challenge_id:
+                            1
+                    }
+                }
+            );
+
+        t.after(
+            () => manager.close()
+        );
+
+        const initial =
+            waitForEvent(
+                manager,
+                'challenge:snapshot'
+            );
+
+        manager.connect();
+        await initial;
+
+        await run(
+            context.db,
+            `UPDATE campfire_challenges
+             SET status = 'cancelled'
+             WHERE id = 1`
+        );
+
+        const snapshotPromise =
+            waitForEvent(
+                manager,
+                'challenge:snapshot'
+            );
+
+        const abortedPromise =
+            waitForEvent(
+                manager,
+                'challenge:aborted'
+            );
+
+        await context
+            .realtime
+            .broadcastChallengeAborted(
+                1
+            );
+
+        const [snapshot, aborted] =
+            await Promise.all([
+                snapshotPromise,
+                abortedPromise
+            ]);
+
+        assert.equal(
+            snapshot.snapshot.challenge.status,
+            'cancelled'
+        );
+
+        assert.deepEqual(
+            aborted,
+            {
+                challenge_id: 1,
+                status: 'cancelled'
+            }
+        );
+
+        const staleRefresh =
+            await new Promise(
+                resolve => manager.emit(
+                    'challenge:refresh',
+                    resolve
+                )
+            );
+
+        assert.equal(
+            staleRefresh.success,
+            false
+        );
+
+        assert.equal(
+            staleRefresh.code,
+            'CHALLENGE_NOT_SUBSCRIBED'
+        );
+
+        const reconnect =
+            context.client(
+                9,
+                {
+                    auth: {
+                        challenge_id:
+                            1
+                    }
+                }
+            );
+
+        t.after(
+            () => reconnect.close()
+        );
+
+        const rejected =
+            waitForEvent(
+                reconnect,
+                'challenge:error'
+            );
+
+        reconnect.connect();
+
+        assert.equal(
+            (await rejected).code,
+            'LOBBY_NOT_OPEN'
         );
     }
 );

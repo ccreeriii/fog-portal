@@ -1,195 +1,817 @@
 'use strict';
 
 (() => {
-    const claimTokenMatch = /^#([A-Za-z0-9_-]{43})$/.exec(window.location.hash);
-    let claimToken = claimTokenMatch ? claimTokenMatch[1] : null;
-    window.history.replaceState(null, '', '/claim');
+    const TOKEN_PATTERN = '[A-Za-z0-9_-]{43}';
+    const rawHash = window.location.hash || '';
 
-    const GOOGLE_CLIENT_ID = '100122228838-c3f4kfv31pakgc0o6vstrrngo8h3uhvn.apps.googleusercontent.com';
+    const memberAccessMatch =
+        new RegExp(`^#access=(${TOKEN_PATTERN})$`)
+            .exec(rawHash);
 
-    document.addEventListener('DOMContentLoaded', async () => {
-        const status = document.getElementById('claimStatus');
-        const actions = document.getElementById('claimActions');
-        const success = document.getElementById('claimSuccess');
-        const loginHelp = document.getElementById('claimLoginHelp');
-        const signInIdentity = document.getElementById('claimSignInIdentity');
-        const loginIdentifierElement = document.getElementById('claimLoginIdentifier');
-        const copyIdentifierButton = document.getElementById('claimCopyIdentifier');
-        const copyStatus = document.getElementById('claimCopyStatus');
-        const successIdentity = document.getElementById('claimSuccessIdentity');
-        const successLoginIdentifier = document.getElementById('claimSuccessLoginIdentifier');
-        const offline = document.getElementById('claimOffline');
-        const passwordForm = document.getElementById('claimPasswordForm');
-        const password = document.getElementById('claimPassword');
-        const confirmation = document.getElementById('claimPasswordConfirm');
-        const existing = document.getElementById('claimExistingAccount');
-        const existingButton = document.getElementById('claimExistingButton');
-        const googleStatus = document.getElementById('claimGoogleStatus');
-        if (
-            !status || !actions || !success || !signInIdentity || !loginIdentifierElement ||
-            !copyIdentifierButton || !copyStatus || !successIdentity || !successLoginIdentifier ||
-            !passwordForm || !password || !confirmation
-        ) return;
+    const legacyClaimMatch =
+        new RegExp(`^#(${TOKEN_PATTERN})$`)
+            .exec(rawHash);
 
-        let loginIdentifier = null;
+    let memberAccessCode =
+        memberAccessMatch
+            ? memberAccessMatch[1]
+            : null;
 
-        const updateConnectivity = () => {
-            offline.hidden = navigator.onLine;
-        };
-        updateConnectivity();
-        window.addEventListener('online', updateConnectivity);
-        window.addEventListener('offline', updateConnectivity);
+    let claimToken =
+        legacyClaimMatch
+            ? legacyClaimMatch[1]
+            : null;
 
-        const showFailure = message => {
-            loginIdentifier = null;
-            loginIdentifierElement.textContent = '';
-            signInIdentity.hidden = true;
-            actions.hidden = true;
-            status.textContent = message;
-        };
-        const showSuccess = identifier => {
-            claimToken = null;
-            const confirmedIdentifier = identifier || loginIdentifier;
-            password.value = '';
-            confirmation.value = '';
-            actions.hidden = true;
-            status.hidden = true;
-            success.hidden = false;
-            if (confirmedIdentifier) {
-                successLoginIdentifier.textContent = confirmedIdentifier;
-                successIdentity.hidden = false;
-            }
-            loginHelp.textContent = confirmedIdentifier
-                ? 'Use this Sign-in ID with your private password, or choose Continue with Google if you connected Google.'
-                : 'Please sign in again using the method you just activated.';
-        };
-        const submitActivation = async (pathname, extraBody) => {
-            if (!claimToken) throw new Error('invalid-claim');
-            const response = await fetch(pathname, {
-                method: 'POST',
-                credentials: 'same-origin',
-                cache: 'no-store',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ token: claimToken, ...extraBody })
-            });
-            const body = await response.json();
-            if (!response.ok || !body.success) throw new Error(body.error || 'Unable to connect this account.');
-            showSuccess(body.login_identifier || null);
-        };
+    window.history.replaceState(
+        null,
+        '',
+        '/claim'
+    );
 
-        if (!claimToken) {
-            showFailure('This account invitation is invalid or incomplete. Ask a ministry administrator for a new invitation.');
-            return;
-        }
+    const GOOGLE_CLIENT_ID =
+        '100122228838-c3f4kfv31pakgc0o6vstrrngo8h3uhvn.apps.googleusercontent.com';
 
-        try {
-            const previewResponse = await fetch('/api/account-claim/preview', {
-                method: 'POST',
-                credentials: 'same-origin',
-                cache: 'no-store',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ token: claimToken })
-            });
-            const preview = await previewResponse.json();
+    document.addEventListener(
+        'DOMContentLoaded',
+        async () => {
+            const status =
+                document.getElementById(
+                    'claimStatus'
+                );
+
+            const actions =
+                document.getElementById(
+                    'claimActions'
+                );
+
+            const success =
+                document.getElementById(
+                    'claimSuccess'
+                );
+
+            const loginHelp =
+                document.getElementById(
+                    'claimLoginHelp'
+                );
+
+            const signInIdentity =
+                document.getElementById(
+                    'claimSignInIdentity'
+                );
+
+            const loginIdentifierElement =
+                document.getElementById(
+                    'claimLoginIdentifier'
+                );
+
+            const copyIdentifierButton =
+                document.getElementById(
+                    'claimCopyIdentifier'
+                );
+
+            const copyStatus =
+                document.getElementById(
+                    'claimCopyStatus'
+                );
+
+            const successIdentity =
+                document.getElementById(
+                    'claimSuccessIdentity'
+                );
+
+            const successLoginIdentifier =
+                document.getElementById(
+                    'claimSuccessLoginIdentifier'
+                );
+
+            const offline =
+                document.getElementById(
+                    'claimOffline'
+                );
+
+            const passwordForm =
+                document.getElementById(
+                    'claimPasswordForm'
+                );
+
+            const password =
+                document.getElementById(
+                    'claimPassword'
+                );
+
+            const confirmation =
+                document.getElementById(
+                    'claimPasswordConfirm'
+                );
+
+            const existing =
+                document.getElementById(
+                    'claimExistingAccount'
+                );
+
+            const existingButton =
+                document.getElementById(
+                    'claimExistingButton'
+                );
+
+            const googleStatus =
+                document.getElementById(
+                    'claimGoogleStatus'
+                );
+
+            const googleButton =
+                document.getElementById(
+                    'claimGoogleButton'
+                );
+
+            const claimIntro =
+                document.querySelector(
+                    '#claimActions .claim-intro'
+                );
+
+            const claimDivider =
+                document.querySelector(
+                    '#claimActions .claim-divider'
+                );
+
+            const resolved =
+                document.getElementById(
+                    'memberAccessResolved'
+                );
+
+            const resolvedMessage =
+                document.getElementById(
+                    'memberAccessMessage'
+                );
+
+            const resolvedIdentity =
+                document.getElementById(
+                    'memberAccessIdentity'
+                );
+
+            const resolvedIdentifier =
+                document.getElementById(
+                    'memberAccessLoginIdentifier'
+                );
+
+            const resolvedSignIn =
+                document.getElementById(
+                    'memberAccessSignIn'
+                );
+
+            const resolvedRecovery =
+                document.getElementById(
+                    'memberAccessRecovery'
+                );
+
+            const resolvedContinue =
+                document.getElementById(
+                    'memberAccessContinue'
+                );
+
             if (
-                !previewResponse.ok || !preview.success || !preview.member || !preview.member.name ||
-                typeof preview.login_identifier !== 'string' || !preview.login_identifier.trim()
+                !status ||
+                !actions ||
+                !success ||
+                !signInIdentity ||
+                !loginIdentifierElement ||
+                !copyIdentifierButton ||
+                !copyStatus ||
+                !successIdentity ||
+                !successLoginIdentifier ||
+                !passwordForm ||
+                !password ||
+                !confirmation ||
+                !resolved ||
+                !resolvedMessage ||
+                !resolvedIdentity ||
+                !resolvedIdentifier ||
+                !resolvedSignIn ||
+                !resolvedRecovery ||
+                !resolvedContinue
             ) {
-                throw new Error('invalid-claim');
-            }
-            status.textContent = `Welcome, ${preview.member.name}! This invitation connects your existing FOG membership to the Community Portal.`;
-            loginIdentifier = preview.login_identifier;
-            loginIdentifierElement.textContent = loginIdentifier;
-            signInIdentity.hidden = false;
-            actions.hidden = false;
-        } catch (error) {
-            showFailure(navigator.onLine
-                ? 'This account invitation is invalid or no longer active. Ask a ministry administrator for a new invitation.'
-                : 'An internet connection is required to check this account invitation.');
-            return;
-        }
-
-        copyIdentifierButton.addEventListener('click', async () => {
-            if (!loginIdentifier) return;
-            try {
-                await navigator.clipboard.writeText(loginIdentifier);
-                copyStatus.textContent = 'Sign-in ID copied.';
-            } catch (error) {
-                copyStatus.textContent = 'Copy was unavailable. Press and hold the Sign-in ID to copy it.';
-            }
-        });
-
-        passwordForm.addEventListener('submit', async event => {
-            event.preventDefault();
-            if (password.value !== confirmation.value) {
-                status.textContent = 'The passwords do not match.';
                 return;
             }
-            if (password.value.length < 8 || password.value.length > 128 || !/\S/.test(password.value)) {
-                status.textContent = 'Password must be 8 to 128 characters and contain meaningful content.';
-                return;
-            }
-            const button = passwordForm.querySelector('button[type="submit"]');
-            button.disabled = true;
-            try {
-                await submitActivation('/api/account-claim/activate-password', { password: password.value });
-            } catch (error) {
-                status.textContent = error.message === 'invalid-claim'
-                    ? 'This account invitation is no longer active.'
-                    : error.message;
-            } finally {
-                button.disabled = false;
-            }
-        });
 
-        try {
-            const authResponse = await fetch('/api/auth/me', {
-                credentials: 'same-origin',
-                cache: 'no-store'
-            });
-            existing.hidden = !authResponse.ok;
-        } catch (error) {
-            existing.hidden = true;
-        }
+            let loginIdentifier = null;
+            let activationReady = false;
+            let googleLoaded = false;
 
-        existingButton.addEventListener('click', async () => {
-            existingButton.disabled = true;
-            try {
-                await submitActivation('/api/account-claim/complete', {});
-            } catch (error) {
-                status.textContent = 'This signed-in account cannot be connected to this membership.';
-            } finally {
-                existingButton.disabled = false;
+            const updateConnectivity = () => {
+                if (offline) {
+                    offline.hidden =
+                        navigator.onLine;
+                }
+            };
+
+            updateConnectivity();
+
+            window.addEventListener(
+                'online',
+                updateConnectivity
+            );
+
+            window.addEventListener(
+                'offline',
+                updateConnectivity
+            );
+
+            const hideResolved = () => {
+                resolved.hidden = true;
+                resolvedIdentity.hidden = true;
+                resolvedSignIn.hidden = true;
+                resolvedRecovery.hidden = true;
+                resolvedContinue.hidden = true;
+                resolvedIdentifier.textContent = '';
+                resolvedMessage.textContent = '';
+            };
+
+            const showFailure = message => {
+                loginIdentifier = null;
+                activationReady = false;
+
+                loginIdentifierElement.textContent = '';
+                signInIdentity.hidden = true;
+                actions.hidden = true;
+                success.hidden = true;
+
+                hideResolved();
+
+                status.hidden = false;
+                status.textContent = message;
+            };
+
+            const showSuccess = identifier => {
+                claimToken = null;
+                memberAccessCode = null;
+                activationReady = false;
+
+                const confirmedIdentifier =
+                    identifier ||
+                    loginIdentifier;
+
+                password.value = '';
+                confirmation.value = '';
+
+                actions.hidden = true;
+                resolved.hidden = true;
+                status.hidden = true;
+                success.hidden = false;
+
+                if (confirmedIdentifier) {
+                    successLoginIdentifier.textContent =
+                        confirmedIdentifier;
+
+                    successIdentity.hidden =
+                        false;
+                }
+
+                loginHelp.textContent =
+                    confirmedIdentifier
+                        ? 'Use this Sign-in ID with your private password, or choose Continue with Google if you connected Google.'
+                        : 'Please sign in again using the method you just activated.';
+            };
+
+            const loadGoogleButton = () => {
+                if (
+                    googleLoaded ||
+                    !activationReady ||
+                    !googleButton
+                ) {
+                    return;
+                }
+
+                googleLoaded = true;
+
+                const googleScript =
+                    document.createElement(
+                        'script'
+                    );
+
+                googleScript.src =
+                    'https://accounts.google.com/gsi/client';
+
+                googleScript.async = true;
+
+                googleScript.onload = () => {
+                    if (
+                        !window.google ||
+                        !window.google.accounts ||
+                        !window.google.accounts.id ||
+                        !activationReady
+                    ) {
+                        return;
+                    }
+
+                    window.google.accounts.id.initialize({
+                        client_id:
+                            GOOGLE_CLIENT_ID,
+                        callback:
+                            window.handleClaimGoogleCredential,
+                        auto_select:
+                            false
+                    });
+
+                    window.google.accounts.id.renderButton(
+                        googleButton,
+                        {
+                            type:
+                                'standard',
+                            theme:
+                                'outline',
+                            size:
+                                'large',
+                            text:
+                                'continue_with',
+                            shape:
+                                'rectangular'
+                        }
+                    );
+                };
+
+                document.head.appendChild(
+                    googleScript
+                );
+            };
+
+            const showActivation = ({
+                member,
+                identifier,
+                token,
+                reusable = false
+            }) => {
+                if (
+                    !member ||
+                    !member.name ||
+                    typeof identifier !==
+                        'string' ||
+                    !identifier.trim() ||
+                    typeof token !==
+                        'string'
+                ) {
+                    throw new Error(
+                        'invalid-claim'
+                    );
+                }
+
+                claimToken = token;
+                loginIdentifier =
+                    identifier.trim();
+
+                activationReady = true;
+
+                hideResolved();
+
+                status.hidden = false;
+                status.textContent =
+                    reusable
+                        ? `Welcome, ${member.name}! Your Member Access QR is ready. Finish connecting your Community Portal account.`
+                        : `Welcome, ${member.name}! This invitation connects your existing FOG membership to the Community Portal.`;
+
+                loginIdentifierElement.textContent =
+                    loginIdentifier;
+
+                signInIdentity.hidden = false;
+                actions.hidden = false;
+                success.hidden = true;
+
+                if (claimIntro) {
+                    claimIntro.hidden = false;
+                }
+
+                if (googleButton) {
+                    googleButton.hidden = false;
+                }
+
+                if (googleStatus) {
+                    googleStatus.hidden = false;
+                }
+
+                if (claimDivider) {
+                    claimDivider.hidden = false;
+                }
+
+                passwordForm.hidden = false;
+
+                if (existing) {
+                    existing.hidden = true;
+                }
+
+                loadGoogleButton();
+            };
+
+            const showResolvedAccess = preview => {
+                claimToken = null;
+                activationReady = false;
+
+                actions.hidden = true;
+                success.hidden = true;
+                status.hidden = true;
+
+                resolved.hidden = false;
+
+                resolvedMessage.textContent =
+                    preview.message ||
+                    'Choose how you would like to continue.';
+
+                const identifier =
+                    typeof preview.login_identifier ===
+                        'string'
+                        ? preview.login_identifier.trim()
+                        : '';
+
+                if (identifier) {
+                    resolvedIdentifier.textContent =
+                        identifier;
+
+                    resolvedIdentity.hidden =
+                        false;
+                } else {
+                    resolvedIdentifier.textContent =
+                        '';
+
+                    resolvedIdentity.hidden =
+                        true;
+                }
+
+                resolvedSignIn.hidden = true;
+                resolvedRecovery.hidden = true;
+                resolvedContinue.hidden = true;
+
+                if (
+                    preview.state ===
+                    'signed_in'
+                ) {
+                    resolvedContinue.href =
+                        preview.continue_url ||
+                        '/';
+
+                    resolvedContinue.hidden =
+                        false;
+
+                    return;
+                }
+
+                if (
+                    preview.state ===
+                    'claimed'
+                ) {
+                    resolvedSignIn.href =
+                        preview.sign_in_url ||
+                        '/';
+
+                    resolvedRecovery.href =
+                        preview.recovery_url ||
+                        '/';
+
+                    resolvedSignIn.hidden =
+                        false;
+
+                    resolvedRecovery.hidden =
+                        false;
+
+                    return;
+                }
+
+                if (
+                    preview.state ===
+                    'admin_review'
+                ) {
+                    return;
+                }
+
+                throw new Error(
+                    'invalid-member-access-state'
+                );
+            };
+
+            const submitActivation =
+                async (
+                    pathname,
+                    extraBody
+                ) => {
+                    if (!claimToken) {
+                        throw new Error(
+                            'invalid-claim'
+                        );
+                    }
+
+                    const response =
+                        await fetch(
+                            pathname,
+                            {
+                                method:
+                                    'POST',
+                                credentials:
+                                    'same-origin',
+                                cache:
+                                    'no-store',
+                                headers: {
+                                    'Content-Type':
+                                        'application/json'
+                                },
+                                body:
+                                    JSON.stringify({
+                                        token:
+                                            claimToken,
+                                        ...extraBody
+                                    })
+                            }
+                        );
+
+                    const body =
+                        await response.json();
+
+                    if (
+                        !response.ok ||
+                        !body.success
+                    ) {
+                        throw new Error(
+                            body.error ||
+                            'Unable to connect this account.'
+                        );
+                    }
+
+                    showSuccess(
+                        body.login_identifier ||
+                        null
+                    );
+                };
+
+            copyIdentifierButton.addEventListener(
+                'click',
+                async () => {
+                    if (!loginIdentifier) {
+                        return;
+                    }
+
+                    try {
+                        await navigator.clipboard.writeText(
+                            loginIdentifier
+                        );
+
+                        copyStatus.textContent =
+                            'Sign-in ID copied.';
+                    } catch (error) {
+                        copyStatus.textContent =
+                            'Copy was unavailable. Press and hold the Sign-in ID to copy it.';
+                    }
+                }
+            );
+
+            passwordForm.addEventListener(
+                'submit',
+                async event => {
+                    event.preventDefault();
+
+                    if (!activationReady) {
+                        return;
+                    }
+
+                    if (
+                        password.value !==
+                        confirmation.value
+                    ) {
+                        status.textContent =
+                            'The passwords do not match.';
+
+                        return;
+                    }
+
+                    if (
+                        password.value.length <
+                            8 ||
+                        password.value.length >
+                            128 ||
+                        !/\S/.test(
+                            password.value
+                        )
+                    ) {
+                        status.textContent =
+                            'Password must be 8 to 128 characters and contain meaningful content.';
+
+                        return;
+                    }
+
+                    const button =
+                        passwordForm.querySelector(
+                            'button[type="submit"]'
+                        );
+
+                    button.disabled = true;
+
+                    try {
+                        await submitActivation(
+                            '/api/account-claim/activate-password',
+                            {
+                                password:
+                                    password.value
+                            }
+                        );
+                    } catch (error) {
+                        status.textContent =
+                            error.message ===
+                            'invalid-claim'
+                                ? 'This activation is no longer active.'
+                                : error.message;
+                    } finally {
+                        button.disabled =
+                            false;
+                    }
+                }
+            );
+
+            if (existingButton) {
+                existingButton.addEventListener(
+                    'click',
+                    async () => {
+                        existingButton.disabled =
+                            true;
+
+                        try {
+                            await submitActivation(
+                                '/api/account-claim/complete',
+                                {}
+                            );
+                        } catch (error) {
+                            status.textContent =
+                                'This signed-in account cannot be connected to this membership.';
+                        } finally {
+                            existingButton.disabled =
+                                false;
+                        }
+                    }
+                );
             }
-        });
 
-        window.handleClaimGoogleCredential = async response => {
-            if (!response || typeof response.credential !== 'string') return;
-            googleStatus.textContent = 'Connecting your Google account…';
+            window.handleClaimGoogleCredential =
+                async response => {
+                    if (
+                        !activationReady ||
+                        !response ||
+                        typeof response.credential !==
+                            'string'
+                    ) {
+                        return;
+                    }
+
+                    if (googleStatus) {
+                        googleStatus.textContent =
+                            'Connecting your Google account…';
+                    }
+
+                    try {
+                        await submitActivation(
+                            '/api/account-claim/activate-google',
+                            {
+                                google_token:
+                                    response.credential
+                            }
+                        );
+                    } catch (error) {
+                        if (googleStatus) {
+                            googleStatus.textContent =
+                                'This Google account could not be connected. Please choose another method or request help.';
+                        }
+                    }
+                };
+
             try {
-                await submitActivation('/api/account-claim/activate-google', {
-                    google_token: response.credential
+                if (memberAccessCode) {
+                    const response =
+                        await fetch(
+                            '/api/member-access/preview',
+                            {
+                                method:
+                                    'POST',
+                                credentials:
+                                    'same-origin',
+                                cache:
+                                    'no-store',
+                                headers: {
+                                    'Content-Type':
+                                        'application/json'
+                                },
+                                body:
+                                    JSON.stringify({
+                                        access_code:
+                                            memberAccessCode
+                                    })
+                            }
+                        );
+
+                    const preview =
+                        await response.json();
+
+                    if (
+                        !response.ok ||
+                        !preview.success
+                    ) {
+                        throw new Error(
+                            preview.error ||
+                            'invalid-member-access'
+                        );
+                    }
+
+                    if (
+                        preview.state ===
+                        'activation'
+                    ) {
+                        showActivation({
+                            member:
+                                preview.member,
+                            identifier:
+                                preview.login_identifier,
+                            token:
+                                preview.activation_token,
+                            reusable:
+                                true
+                        });
+                    } else {
+                        showResolvedAccess(
+                            preview
+                        );
+                    }
+
+                    return;
+                }
+
+                if (!claimToken) {
+                    showFailure(
+                        'This account invitation is invalid or incomplete. Ask a ministry administrator for help.'
+                    );
+
+                    return;
+                }
+
+                const previewResponse =
+                    await fetch(
+                        '/api/account-claim/preview',
+                        {
+                            method:
+                                'POST',
+                            credentials:
+                                'same-origin',
+                            cache:
+                                'no-store',
+                            headers: {
+                                'Content-Type':
+                                    'application/json'
+                            },
+                            body:
+                                JSON.stringify({
+                                    token:
+                                        claimToken
+                                })
+                        }
+                    );
+
+                const preview =
+                    await previewResponse.json();
+
+                if (
+                    !previewResponse.ok ||
+                    !preview.success ||
+                    !preview.member ||
+                    !preview.member.name ||
+                    typeof preview.login_identifier !==
+                        'string' ||
+                    !preview.login_identifier.trim()
+                ) {
+                    throw new Error(
+                        'invalid-claim'
+                    );
+                }
+
+                showActivation({
+                    member:
+                        preview.member,
+                    identifier:
+                        preview.login_identifier,
+                    token:
+                        claimToken,
+                    reusable:
+                        false
                 });
             } catch (error) {
-                googleStatus.textContent = 'This Google account could not be connected. Please choose another method or request help.';
+                showFailure(
+                    navigator.onLine
+                        ? (
+                            error &&
+                            error.message &&
+                            ![
+                                'invalid-claim',
+                                'invalid-member-access',
+                                'invalid-member-access-state'
+                            ].includes(
+                                error.message
+                            )
+                                ? error.message
+                                : 'This access link is invalid, no longer active, or requires administrator help.'
+                        )
+                        : 'An internet connection is required to check this access link.'
+                );
             }
-        };
-
-        const googleScript = document.createElement('script');
-        googleScript.src = 'https://accounts.google.com/gsi/client';
-        googleScript.async = true;
-        googleScript.onload = () => {
-            if (!window.google || !window.google.accounts || !window.google.accounts.id) return;
-            window.google.accounts.id.initialize({
-                client_id: GOOGLE_CLIENT_ID,
-                callback: window.handleClaimGoogleCredential,
-                auto_select: false
-            });
-            window.google.accounts.id.renderButton(
-                document.getElementById('claimGoogleButton'),
-                { type: 'standard', theme: 'outline', size: 'large', text: 'continue_with', shape: 'rectangular' }
-            );
-        };
-        document.head.appendChild(googleScript);
-    });
+        }
+    );
 })();
