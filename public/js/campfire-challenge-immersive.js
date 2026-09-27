@@ -15,6 +15,7 @@
         rosterOpen: false,
         chatOpen: false,
         hostToolsOpen: false,
+        gameplayActive: false,
         toolbar: null,
         reopen: null,
         rosterSection: null,
@@ -604,21 +605,213 @@
             toolbar;
     }
 
+    /*
+     * CAMPFIRE_CHALLENGE_IMMERSIVE_UX_POLISH_V2
+     *
+     * UI/presentation helpers only.
+     * These functions never change authoritative Challenge state.
+     */
+
+    function ensurePanelMinimizeControl(
+        section,
+        type
+    ) {
+        if (!section) {
+            return;
+        }
+
+        const id =
+            type === 'participants'
+                ? 'campfireChallengeParticipantsMinimize'
+                : 'campfireChallengeChatMinimize';
+
+        if (byId(id)) {
+            return;
+        }
+
+        const button =
+            document.createElement(
+                'button'
+            );
+
+        button.type =
+            'button';
+
+        button.id =
+            id;
+
+        button.className =
+            'campfire-challenge-panel-minimize';
+
+        button.textContent =
+            '— Minimize';
+
+        button.setAttribute(
+            'aria-label',
+            type === 'participants'
+                ? 'Minimize participants'
+                : 'Minimize lobby chat'
+        );
+
+        button.addEventListener(
+            'click',
+            () => {
+                if (
+                    type ===
+                    'participants'
+                ) {
+                    setRosterOpen(
+                        false
+                    );
+                } else {
+                    setChatOpen(
+                        false
+                    );
+                }
+            }
+        );
+
+        section.prepend(
+            button
+        );
+    }
+
+    function ensurePanelMinimizeControls() {
+        ensurePanelMinimizeControl(
+            state.rosterSection,
+            'participants'
+        );
+
+        ensurePanelMinimizeControl(
+            state.chatSection,
+            'chat'
+        );
+    }
+
+    function detectGameplayActive() {
+        const status =
+            byId(
+                'campfireChallengeRoundStatus'
+            );
+
+        const statusText =
+            status
+                ? (
+                    (
+                        status.dataset &&
+                        status.dataset.status
+                            ? status.dataset.status
+                            : ''
+                    ) +
+                    ' ' +
+                    (
+                        status.textContent ||
+                        ''
+                    )
+                )
+                    .trim()
+                    .toLowerCase()
+                : '';
+
+        if (
+            /\b(running|live|paused|complete|completed)\b/
+                .test(
+                    statusText
+                )
+        ) {
+            return true;
+        }
+
+        const controller =
+            byId(
+                'campfireChallengeControllerState'
+            );
+
+        const controllerText =
+            controller
+                ? (
+                    controller.textContent ||
+                    ''
+                )
+                    .trim()
+                    .toLowerCase()
+                : '';
+
+        return (
+            controllerText.includes(
+                'answers open'
+            ) ||
+            /\bflame\s+\d+\b/
+                .test(
+                    controllerText
+                ) ||
+            /\bquestion\s+\d+\b/
+                .test(
+                    controllerText
+                )
+        );
+    }
+
+    function setGameplayActive(
+        active
+    ) {
+        const next =
+            Boolean(active);
+
+        const changed =
+            next !==
+            state.gameplayActive;
+
+        state.gameplayActive =
+            next;
+
+        document.documentElement
+            .classList.toggle(
+                'campfire-challenge-gameplay-active',
+                next
+            );
+
+        document.body.classList.toggle(
+            'campfire-challenge-gameplay-active',
+            next
+        );
+
+        if (
+            changed &&
+            next
+        ) {
+            /*
+             * Game/question content now receives priority.
+             */
+            setRosterOpen(
+                false
+            );
+
+            setChatOpen(
+                false
+            );
+
+            setHostToolsOpen(
+                false
+            );
+
+            const engine =
+                byId(
+                    'campfireChallengeLiveEngine'
+                );
+
+            if (engine) {
+                engine.scrollTop =
+                    0;
+            }
+        }
+    }
+
     function createReopenControl() {
         if (
             state.reopen &&
             state.reopen.isConnected
         ) {
-            return;
-        }
-
-        const heading =
-            document.querySelector(
-                '#campfireChallengeLobbyActive ' +
-                '.campfire-challenge-live-heading'
-            );
-
-        if (!heading) {
             return;
         }
 
@@ -636,11 +829,17 @@
         button.className =
             'campfire-challenge-immersive-reopen';
 
-        button.textContent =
-            '⛶ Open Game View';
+        button.innerHTML =
+            '<span aria-hidden="true">🔥</span>' +
+            '<span>Open Game View</span>';
 
         button.hidden =
             true;
+
+        button.setAttribute(
+            'aria-label',
+            'Open immersive Live Challenge game view'
+        );
 
         button.addEventListener(
             'click',
@@ -655,7 +854,11 @@
             }
         );
 
-        heading.appendChild(
+        /*
+         * Body-level placement keeps this important CTA visible
+         * even when the inline Live Challenge card is scrolled.
+         */
+        document.body.appendChild(
             button
         );
 
@@ -791,6 +994,7 @@
         createToolbar();
         createReopenControl();
         locateSecondaryPanels();
+        ensurePanelMinimizeControls();
 
         const shell =
             byId(
@@ -878,8 +1082,17 @@
 
         document.body.classList.remove(
             'campfire-challenge-immersive-active',
-            'campfire-challenge-host-tools-open'
+            'campfire-challenge-host-tools-open',
+            'campfire-challenge-gameplay-active'
         );
+
+        document.documentElement
+            .classList.remove(
+                'campfire-challenge-gameplay-active'
+            );
+
+        state.gameplayActive =
+            false;
 
         if (state.toolbar) {
             state.toolbar.hidden =
@@ -902,6 +1115,7 @@
         createToolbar();
         createReopenControl();
         locateSecondaryPanels();
+        ensurePanelMinimizeControls();
 
         /*
          * Once there is no active lobby, a previous manual dismissal
@@ -948,6 +1162,10 @@
         if (
             state.active
         ) {
+            setGameplayActive(
+                detectGameplayActive()
+            );
+
             updateToolbarCopy();
 
             if (

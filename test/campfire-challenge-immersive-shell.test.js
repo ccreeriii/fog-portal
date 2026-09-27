@@ -61,12 +61,12 @@ test(
     () => {
         assert.match(
             html,
-            /campfire-challenge-immersive\.css\?v=1/
+            /campfire-challenge-immersive\.css\?v=2/
         );
 
         assert.match(
             html,
-            /campfire-challenge-immersive\.js\?v=1/
+            /campfire-challenge-immersive\.js\?v=2/
         );
 
         assert.match(
@@ -278,7 +278,7 @@ test(
     () => {
         assert.match(
             sw,
-            /const CACHE_NAME = 'fog-portal-v101';/
+            /const CACHE_NAME = 'fog-portal-v102';/
         );
 
         assert.doesNotMatch(
