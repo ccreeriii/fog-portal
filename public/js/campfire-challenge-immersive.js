@@ -689,6 +689,7 @@
     }
 
     function detectGameplayActive() {
+        // CAMPFIRE_CHALLENGE_QUESTION_PRIORITY_V3
         const status =
             byId(
                 'campfireChallengeRoundStatus'
@@ -741,6 +742,10 @@
             controllerText.includes(
                 'answers open'
             ) ||
+            /\blive\b/
+                .test(
+                    controllerText
+                ) ||
             /\bflame\s+\d+\b/
                 .test(
                     controllerText

@@ -239,7 +239,7 @@ test(
 
         assert.match(
             sw,
-            /fog-portal-v102/
+            /fog-portal-v103/
         );
     }
 );
