@@ -268,16 +268,16 @@ test(
 );
 
 test(
-    'live assets use v8 and service worker uses v99',
+    'live assets and service worker use current publication revisions',
     () => {
         assert.match(
             html,
-            /campfire-challenge-live\.css\?v=7/
+            /campfire-challenge-live\.css\?v=8/
         );
 
         assert.match(
             html,
-            /campfire-challenge-live\.js\?v=8/
+            /campfire-challenge-live\.js\?v=9/
         );
 
         assert.doesNotMatch(
@@ -287,7 +287,7 @@ test(
 
         assert.match(
             sw,
-            /fog-portal-v99/
+            /fog-portal-v100/
         );
 
         assert.doesNotMatch(

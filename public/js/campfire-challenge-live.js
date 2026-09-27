@@ -4392,6 +4392,15 @@
             <div class="campfire-mission-winner__glow"></div>
 
             <div class="campfire-mission-winner__panel">
+                <button
+                    id="campfireChallengeMissingFlameWinnerClose"
+                    class="campfire-mission-winner__close"
+                    type="button"
+                    aria-label="Close winner celebration"
+                >
+                    ✕ Close
+                </button>
+
                 <div class="campfire-mission-winner__eyebrow">
                     🔥 MISSING FLAME COMPLETE
                 </div>
@@ -4426,6 +4435,36 @@
                 ></div>
             </div>
         `;
+
+        const closeButton =
+            winner.querySelector(
+                '#campfireChallengeMissingFlameWinnerClose'
+            );
+
+        closeButton?.addEventListener(
+            'click',
+            () => {
+                const presentationKey =
+                    winner.dataset.presentationKey ||
+                    '';
+
+                if (presentationKey) {
+                    winner.dataset.dismissedPresentationKey =
+                        presentationKey;
+                }
+
+                winner.hidden =
+                    true;
+
+                winner.classList.remove(
+                    'is-visible'
+                );
+
+                byId(
+                    'campfireChallengeProjectorClose'
+                )?.focus();
+            }
+        );
 
         surface.appendChild(
             winner
@@ -4546,6 +4585,9 @@
 
             delete winner.dataset
                 .presentationKey;
+
+            delete winner.dataset
+                .dismissedPresentationKey;
 
             return;
         }
@@ -4762,6 +4804,32 @@
             names.join(
                 '|'
             );
+
+        if (
+            winner.dataset
+                .dismissedPresentationKey ===
+            presentationKey
+        ) {
+            winner.hidden =
+                true;
+
+            winner.classList.remove(
+                'is-visible'
+            );
+
+            return;
+        }
+
+        if (
+            winner.dataset
+                .dismissedPresentationKey &&
+            winner.dataset
+                .dismissedPresentationKey !==
+                presentationKey
+        ) {
+            delete winner.dataset
+                .dismissedPresentationKey;
+        }
 
         winner.hidden =
             false;
@@ -5299,7 +5367,7 @@
             Boolean(
                 state.challengeId &&
                 state.snapshot &&
-                state.snapshot.can_manage
+                managerPermission()
             );
 
         button.hidden =
@@ -5388,8 +5456,7 @@
         const canManage =
             Boolean(
                 challengeId &&
-                state.snapshot &&
-                state.snapshot.can_manage
+                managerPermission()
             );
 
         if (!canManage) {

@@ -198,21 +198,21 @@ test(
 );
 
 test(
-    'Phase 3E advances live assets and service-worker generation',
+    'Phase 3E uses current live assets and service-worker generation',
     () => {
         assert.match(
             html,
-            /campfire-challenge-live\.css\?v=7/
+            /campfire-challenge-live\.css\?v=8/
         );
 
         assert.match(
             html,
-            /campfire-challenge-live\.js\?v=8/
+            /campfire-challenge-live\.js\?v=9/
         );
 
         assert.match(
             sw,
-            /const CACHE_NAME = 'fog-portal-v99';/
+            /const CACHE_NAME = 'fog-portal-v100';/
         );
 
         assert.doesNotMatch(

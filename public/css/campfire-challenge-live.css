@@ -1973,6 +1973,47 @@ body.campfire-projector-open {
         2;
 }
 
+.campfire-mission-winner__close {
+    position: absolute;
+    top: clamp(12px, 2vw, 20px);
+    right: clamp(12px, 2vw, 20px);
+    z-index: 2;
+    min-height: 42px;
+    border:
+        1px solid rgba(255, 255, 255, 0.34);
+    border-radius: 999px;
+    padding: 8px 16px;
+    background:
+        rgba(20, 9, 4, 0.68);
+    color: #FFFFFF;
+    font: inherit;
+    font-size:
+        clamp(0.8rem, 1.4vw, 1rem);
+    font-weight: 900;
+    cursor: pointer;
+    box-shadow:
+        0 8px 24px rgba(0, 0, 0, 0.28);
+    backdrop-filter: blur(8px);
+    transition:
+        transform 140ms ease,
+        border-color 140ms ease,
+        background 140ms ease,
+        box-shadow 140ms ease;
+}
+
+.campfire-mission-winner__close:hover,
+.campfire-mission-winner__close:focus-visible {
+    border-color:
+        rgba(253, 230, 138, 0.95);
+    background:
+        rgba(120, 53, 15, 0.86);
+    box-shadow:
+        0 0 26px rgba(251, 191, 36, 0.3);
+    transform:
+        translateY(-1px);
+    outline: none;
+}
+
 .campfire-mission-winner__eyebrow {
     color: #FDBA74;
     font-size:
@@ -2003,14 +2044,23 @@ body.campfire-projector-open {
     margin:
         clamp(12px, 2vw, 22px)
         0
-        10px;
-    color: #FFFFFF;
+        12px;
+    color: #FFF8DD !important;
+    -webkit-text-fill-color: #FFF8DD;
+    opacity: 1;
     font-size:
-        clamp(2rem, 5.2vw, 5.1rem);
+        clamp(2.4rem, 6vw, 5.8rem);
     font-weight: 950;
-    line-height: 0.98;
+    line-height: 0.96;
+    letter-spacing: 0.012em;
     text-transform: uppercase;
     text-wrap: balance;
+    text-shadow:
+        0 0 7px rgba(255, 255, 255, 0.98),
+        0 0 18px rgba(253, 230, 138, 0.96),
+        0 0 38px rgba(251, 191, 36, 0.9),
+        0 0 66px rgba(245, 158, 11, 0.62),
+        0 5px 14px rgba(0, 0, 0, 0.72);
 }
 
 .campfire-mission-winner__message {

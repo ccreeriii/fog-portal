@@ -225,21 +225,21 @@ test(
 
 
 test(
-    '4B2C uses live assets v7 and service worker v99',
+    '4B2C uses current live asset and service-worker revisions',
     () => {
         assert.match(
             html,
-            /campfire-challenge-live\.css\?v=7/
+            /campfire-challenge-live\.css\?v=8/
         );
 
         assert.match(
             html,
-            /campfire-challenge-live\.js\?v=8/
+            /campfire-challenge-live\.js\?v=9/
         );
 
         assert.match(
             sw,
-            /fog-portal-v99/
+            /fog-portal-v100/
         );
     }
 );

@@ -203,7 +203,7 @@ test(
 
         assert.match(
             html,
-            /\/js\/campfire-challenge-live\.js\?v=8/
+            /\/js\/campfire-challenge-live\.js\?v=9/
         );
 
         assert.match(
