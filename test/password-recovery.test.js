@@ -136,6 +136,16 @@ test('forgot/reset routes preserve enumeration resistance and atomic credential 
     });
 
     await fsp.mkdir(path.join(temporaryRoot, 'lib'), { recursive: true });
+    // Keep the isolated server's local runtime dependencies in Production parity.
+    await fsp.cp(
+        path.join(repositoryRoot, 'lib'),
+        path.join(temporaryRoot, 'lib'),
+        {
+            recursive: true,
+            force: true
+        }
+    );
+
     await fsp.mkdir(path.join(temporaryRoot, 'public', 'js'), { recursive: true });
     await fsp.mkdir(path.join(temporaryRoot, 'public', 'img'), { recursive: true });
     for (const directory of ['terms', 'privacy']) {
@@ -161,47 +171,6 @@ test('forgot/reset routes preserve enumeration resistance and atomic credential 
     assert.notEqual(isolatedSource, source);
     assert.ok(isolatedSource.includes('N: 1024,'));
     await fsp.writeFile(path.join(temporaryRoot, 'server.js'), isolatedSource);
-        // Transition server dependencies required by isolated server.js fixture.
-        {
-            const transitionDependencyFs =
-                require('node:fs').promises;
-
-            const transitionDependencyPath =
-                require('node:path');
-
-            await transitionDependencyFs.mkdir(
-                transitionDependencyPath.join(
-                    temporaryRoot,
-                    'lib'
-                ),
-                {
-                    recursive: true
-                }
-            );
-
-            for (const filename of [
-                'member-transition-http.js',
-                'member-transition-community-intent.js',
-                'ministry-service-journey.js',
-                'ministry-discernment-journey.js',
-                'member-transition-leadership-http.js',
-                'member-transition-intake.js',
-                'member-transition-recognition.js',
-            ]) {
-                await transitionDependencyFs.copyFile(
-                    transitionDependencyPath.join(
-                        repositoryRoot,
-                        'lib',
-                        filename
-                    ),
-                    transitionDependencyPath.join(
-                        temporaryRoot,
-                        'lib',
-                        filename
-                    )
-                );
-            }
-        }
     for (const filename of ['sqlite-backup.js', 'email-security.js', 'account-claim-security.js', 'legal-acceptance.js']) {
         await fsp.copyFile(path.join(repositoryRoot, 'lib', filename), path.join(temporaryRoot, 'lib', filename));
     }
@@ -257,6 +226,7 @@ test('forgot/reset routes preserve enumeration resistance and atomic credential 
             'growth-notifications.js'
         )
     );
+
 
     await fsp.copyFile(
         path.join(

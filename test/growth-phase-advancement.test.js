@@ -183,47 +183,6 @@ test('leadership-controlled Growth Journey phase advancement', { concurrency: fa
         isolatedServerSource = isolatedServerSource.replace(original, replacement);
     }
     await fsp.writeFile(path.join(temporaryRoot, 'server.js'), isolatedServerSource);
-        // Transition server dependencies required by isolated server.js fixture.
-        {
-            const transitionDependencyFs =
-                require('node:fs').promises;
-
-            const transitionDependencyPath =
-                require('node:path');
-
-            await transitionDependencyFs.mkdir(
-                transitionDependencyPath.join(
-                    temporaryRoot,
-                    'lib'
-                ),
-                {
-                    recursive: true
-                }
-            );
-
-            for (const filename of [
-                'member-transition-http.js',
-                'member-transition-community-intent.js',
-                'ministry-service-journey.js',
-                'ministry-discernment-journey.js',
-                'member-transition-leadership-http.js',
-                'member-transition-intake.js',
-                'member-transition-recognition.js',
-            ]) {
-                await transitionDependencyFs.copyFile(
-                    transitionDependencyPath.join(
-                        repositoryRoot,
-                        'lib',
-                        filename
-                    ),
-                    transitionDependencyPath.join(
-                        temporaryRoot,
-                        'lib',
-                        filename
-                    )
-                );
-            }
-        }
     for (const filename of [
         'sqlite-backup.js',
         'email-security.js',
@@ -241,19 +200,6 @@ test('leadership-controlled Growth Journey phase advancement', { concurrency: fa
     }
     await fsp.symlink(path.join(repositoryRoot, 'node_modules'), path.join(temporaryRoot, 'node_modules'), 'dir');
     await fsp.writeFile(path.join(temporaryRoot, 'public', 'index.html'), '<!doctype html><title>Test</title>');
-
-    await fsp.copyFile(
-        path.join(
-            repositoryRoot,
-            'lib',
-            'birthday-age-sync.js'
-        ),
-        path.join(
-            temporaryRoot,
-            'lib',
-            'birthday-age-sync.js'
-        )
-    );
 
     const isolatedApplication = require(path.join(temporaryRoot, 'server.js'));
     database = isolatedApplication.db;

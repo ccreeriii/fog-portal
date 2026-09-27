@@ -174,6 +174,16 @@ test('verified email and pending email changes fail closed across application fl
     });
 
     await fsp.mkdir(path.join(temporaryRoot, 'lib'), { recursive: true });
+    // Keep the isolated server's local runtime dependencies in Production parity.
+    await fsp.cp(
+        path.join(repositoryRoot, 'lib'),
+        path.join(temporaryRoot, 'lib'),
+        {
+            recursive: true,
+            force: true
+        }
+    );
+
     await fsp.mkdir(path.join(temporaryRoot, 'public', 'js'), { recursive: true });
     await fsp.mkdir(path.join(temporaryRoot, 'public', 'img'), { recursive: true });
     const source = await fsp.readFile(path.join(repositoryRoot, 'server.js'), 'utf8');
@@ -207,47 +217,6 @@ test('verified email and pending email changes fail closed across application fl
         );
     assert.notEqual(isolatedSource, source);
     await fsp.writeFile(path.join(temporaryRoot, 'server.js'), isolatedSource);
-        // Transition server dependencies required by isolated server.js fixture.
-        {
-            const transitionDependencyFs =
-                require('node:fs').promises;
-
-            const transitionDependencyPath =
-                require('node:path');
-
-            await transitionDependencyFs.mkdir(
-                transitionDependencyPath.join(
-                    temporaryRoot,
-                    'lib'
-                ),
-                {
-                    recursive: true
-                }
-            );
-
-            for (const filename of [
-                'member-transition-http.js',
-                'member-transition-community-intent.js',
-                'ministry-service-journey.js',
-                'ministry-discernment-journey.js',
-                'member-transition-leadership-http.js',
-                'member-transition-intake.js',
-                'member-transition-recognition.js',
-            ]) {
-                await transitionDependencyFs.copyFile(
-                    transitionDependencyPath.join(
-                        repositoryRoot,
-                        'lib',
-                        filename
-                    ),
-                    transitionDependencyPath.join(
-                        temporaryRoot,
-                        'lib',
-                        filename
-                    )
-                );
-            }
-        }
     for (const filename of ['sqlite-backup.js', 'email-security.js', 'account-claim-security.js', 'legal-acceptance.js']) {
         await fsp.copyFile(path.join(repositoryRoot, 'lib', filename), path.join(temporaryRoot, 'lib', filename));
     }
@@ -308,6 +277,7 @@ test('verified email and pending email changes fail closed across application fl
             'growth-notifications.js'
         )
     );
+
 
     await fsp.copyFile(
         path.join(

@@ -1527,6 +1527,7 @@ const PERMISSION_DISPLAY_LABELS = Object.freeze({
     access_worship: 'Worship Hub',
     access_communications: 'Broadcasts',
     access_prayer: 'Watchtower Prayer',
+    access_prayer_journey: 'Prayer Journey Monitor',
     add_entries: 'Add Entries',
     edit_entries: 'Edit Entries',
     delete_entries: 'Delete Entries'
@@ -4345,6 +4346,7 @@ window.loadUserPermissionsList = async function() {
 };
 
 let currentIssuedAccountClaimUrl = null;
+let currentIssuedAccountRecoveryUrl = null;
 
 function getAccountClaimStatusLabel(status) {
     return ({
@@ -4358,6 +4360,15 @@ function getAccountClaimStatusLabel(status) {
     })[status] || 'Needs Review';
 }
 
+function showIssuedMemberAccess(body) {
+    currentIssuedAccountClaimUrl = body.access_url;
+    document.getElementById('accountClaimIssuedName').textContent = body.member_name;
+    document.getElementById('accountClaimIssuedExpiry').textContent =
+        'Reusable for this member until an administrator rotates or revokes it.';
+    document.getElementById('accountClaimQrImage').src = body.access_qr_data_url;
+    document.getElementById('accountClaimIssued').style.display = 'block';
+}
+
 window.loadAccountClaimAdminStatus = async function(youthId) {
     const statusElement = document.getElementById('accountClaimStatus');
     const actionsElement = document.getElementById('accountClaimActions');
@@ -4365,59 +4376,157 @@ window.loadAccountClaimAdminStatus = async function(youthId) {
     statusElement.textContent = 'Loading account status…';
     actionsElement.replaceChildren();
     try {
-        const response = await fetch(`/api/admin/account-claims/${youthId}`, {
+        const response = await fetch(`/api/admin/member-access/${youthId}`, {
             credentials: 'same-origin',
             cache: 'no-store'
         });
         const body = await response.json();
         if (!response.ok || !body.success) throw new Error(body.error || 'Unable to load account status.');
-        statusElement.textContent = `Status: ${getAccountClaimStatusLabel(body.account_status)}`;
+        const accessLabel = body.access_status === 'active'
+            ? 'Active'
+            : body.access_status === 'revoked'
+                ? 'Revoked'
+                : 'Not issued';
+        statusElement.textContent =
+            `Account: ${getAccountClaimStatusLabel(body.account_status)} · Member Access QR: ${accessLabel}`;
 
-        const canIssue = ['claimable', 'expired', 'revoked'].includes(body.account_status);
-        const canReplace = body.account_status === 'active';
-        if (canIssue || canReplace) {
-            const issueButton = document.createElement('button');
-            issueButton.type = 'button';
-            issueButton.className = 'btn btn-primary btn-sm';
-            issueButton.textContent = canReplace ? 'Replace Account Claim' : 'Issue Account Claim';
-            issueButton.addEventListener('click', () => window.issueAccountClaim(youthId));
-            actionsElement.appendChild(issueButton);
-        }
-        if (body.account_status === 'active') {
+        if (body.access_status === 'active' && body.access_url && body.access_qr_data_url) {
+            const showButton = document.createElement('button');
+            showButton.type = 'button';
+            showButton.className = 'btn btn-primary btn-sm';
+            showButton.textContent = 'Show Member Access QR';
+            showButton.addEventListener('click', () => showIssuedMemberAccess(body));
+            actionsElement.appendChild(showButton);
+
+            const rotateButton = document.createElement('button');
+            rotateButton.type = 'button';
+            rotateButton.className = 'btn btn-outline btn-sm';
+            rotateButton.textContent = 'Rotate QR';
+            rotateButton.addEventListener('click', () => {
+                if (confirm('Rotate this Member Access QR? The previous QR will stop working immediately.')) {
+                    window.issueAccountClaim(youthId, true);
+                }
+            });
+            actionsElement.appendChild(rotateButton);
+
             const revokeButton = document.createElement('button');
             revokeButton.type = 'button';
             revokeButton.className = 'btn btn-danger btn-sm';
-            revokeButton.textContent = 'Revoke Claim';
-            revokeButton.addEventListener('click', () => window.revokeAccountClaim(youthId));
+            revokeButton.textContent = 'Revoke QR';
+            revokeButton.addEventListener('click', () => {
+                if (confirm('Revoke this Member Access QR? It will stop working immediately.')) {
+                    window.revokeAccountClaim(youthId);
+                }
+            });
             actionsElement.appendChild(revokeButton);
+        } else if (['claimable', 'claimed'].includes(body.account_status)) {
+            const issueButton = document.createElement('button');
+            issueButton.type = 'button';
+            issueButton.className = 'btn btn-primary btn-sm';
+            issueButton.textContent = 'Issue Member Access QR';
+            issueButton.addEventListener('click', () => window.issueAccountClaim(youthId));
+            actionsElement.appendChild(issueButton);
+        }
+        if (body.account_status === 'claimed') {
+            const recoveryStatusResponse = await fetch(
+                `/api/admin/account-recovery/${youthId}`,
+                {
+                    credentials: 'same-origin',
+                    cache: 'no-store'
+                }
+            );
+
+            let recoveryStatus = null;
+
+            if (recoveryStatusResponse.ok) {
+                const recoveryStatusBody =
+                    await recoveryStatusResponse.json();
+
+                recoveryStatus =
+                    recoveryStatusBody &&
+                    recoveryStatusBody.recovery
+                        ? recoveryStatusBody.recovery.status
+                        : null;
+            }
+
+            const recoveryButton =
+                document.createElement('button');
+
+            recoveryButton.type = 'button';
+            recoveryButton.className =
+                'btn btn-primary btn-sm';
+
+            recoveryButton.textContent =
+                recoveryStatus === 'active'
+                    ? 'Replace Recovery QR / Link'
+                    : 'Generate Recovery QR / Link';
+
+            recoveryButton.addEventListener(
+                'click',
+                () =>
+                    window.issueAccountRecovery(
+                        youthId
+                    )
+            );
+
+            actionsElement.appendChild(
+                recoveryButton
+            );
+
+            if (recoveryStatus === 'active') {
+                const revokeRecoveryButton =
+                    document.createElement(
+                        'button'
+                    );
+
+                revokeRecoveryButton.type =
+                    'button';
+
+                revokeRecoveryButton.className =
+                    'btn btn-danger btn-sm';
+
+                revokeRecoveryButton.textContent =
+                    'Revoke Recovery Link';
+
+                revokeRecoveryButton.addEventListener(
+                    'click',
+                    () =>
+                        window.revokeAccountRecovery(
+                            youthId
+                        )
+                );
+
+                actionsElement.appendChild(
+                    revokeRecoveryButton
+                );
+            }
         }
     } catch (error) {
         statusElement.textContent = error.message || 'Unable to load account status.';
     }
 };
 
-window.issueAccountClaim = async function(youthId) {
+window.issueAccountClaim = async function(youthId, rotate = false) {
     const statusElement = document.getElementById('accountClaimStatus');
     const issuedElement = document.getElementById('accountClaimIssued');
     try {
-        const response = await fetch('/api/admin/account-claims', {
+        const response = await fetch('/api/admin/member-access', {
             method: 'POST',
             credentials: 'same-origin',
             cache: 'no-store',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ youth_id: youthId })
+            body: JSON.stringify({ youth_id: youthId, rotate })
         });
         const body = await response.json();
-        if (!response.ok || !body.success) throw new Error(body.error || 'Unable to issue account claim.');
-        currentIssuedAccountClaimUrl = body.claim_url;
-        document.getElementById('accountClaimIssuedName').textContent = body.member_name;
-        document.getElementById('accountClaimIssuedExpiry').textContent = `Expires ${new Date(body.expires_at).toLocaleString()}`;
-        document.getElementById('accountClaimQrImage').src = body.claim_qr_data_url;
+        if (!response.ok || !body.success) throw new Error(body.error || 'Unable to issue Member Access QR.');
+        showIssuedMemberAccess(body);
         issuedElement.style.display = 'block';
-        statusElement.textContent = 'Status: Active Claim';
+        statusElement.textContent = rotate
+            ? 'Member Access QR rotated. The previous QR no longer works.'
+            : 'Member Access QR is ready.';
         await window.loadAccountClaimAdminStatus(youthId);
     } catch (error) {
-        statusElement.textContent = error.message || 'Unable to issue account claim.';
+        statusElement.textContent = error.message || 'Unable to issue Member Access QR.';
     }
 };
 
@@ -4425,30 +4534,199 @@ window.copyIssuedAccountClaimLink = async function() {
     if (!currentIssuedAccountClaimUrl) return;
     try {
         await navigator.clipboard.writeText(currentIssuedAccountClaimUrl);
-        alert('Account claim link copied.');
+        alert('Member Access link copied.');
     } catch (error) {
-        alert('Copy was unavailable. Replace the claim if you need a new link.');
+        alert('Copy was unavailable. Show the Member Access QR and try again.');
     }
 };
 
 window.revokeAccountClaim = async function(youthId) {
     const statusElement = document.getElementById('accountClaimStatus');
     try {
-        const response = await fetch(`/api/admin/account-claims/${youthId}`, {
+        const response = await fetch(`/api/admin/member-access/${youthId}`, {
             method: 'DELETE',
             credentials: 'same-origin',
             cache: 'no-store'
         });
         const body = await response.json();
-        if (!response.ok || !body.success) throw new Error(body.error || 'Unable to revoke account claim.');
+        if (!response.ok || !body.success) throw new Error(body.error || 'Unable to revoke Member Access QR.');
         currentIssuedAccountClaimUrl = null;
         document.getElementById('accountClaimIssued').style.display = 'none';
         document.getElementById('accountClaimQrImage').removeAttribute('src');
         await window.loadAccountClaimAdminStatus(youthId);
     } catch (error) {
-        statusElement.textContent = error.message || 'Unable to revoke account claim.';
+        statusElement.textContent = error.message || 'Unable to revoke Member Access QR.';
     }
 };
+
+
+window.issueAccountRecovery = async function(youthId) {
+    const statusElement =
+        document.getElementById(
+            'accountClaimStatus'
+        );
+
+    const issuedElement =
+        document.getElementById(
+            'accountRecoveryIssued'
+        );
+
+    try {
+        const response =
+            await fetch(
+                '/api/admin/account-recovery',
+                {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    cache: 'no-store',
+                    headers: {
+                        'Content-Type':
+                            'application/json'
+                    },
+                    body: JSON.stringify({
+                        youth_id:
+                            youthId
+                    })
+                }
+            );
+
+        const body =
+            await response.json();
+
+        if (
+            !response.ok ||
+            !body.success
+        ) {
+            throw new Error(
+                body.error ||
+                'Unable to issue account recovery.'
+            );
+        }
+
+        currentIssuedAccountRecoveryUrl =
+            body.recovery_url;
+
+        document.getElementById(
+            'accountRecoveryIssuedName'
+        ).textContent =
+            body.member_name;
+
+        document.getElementById(
+            'accountRecoveryIssuedUsername'
+        ).textContent =
+            `Username: ${body.login_identifier}`;
+
+        document.getElementById(
+            'accountRecoveryIssuedExpiry'
+        ).textContent =
+            `Expires ${new Date(
+                body.expires_at
+            ).toLocaleString()}`;
+
+        document.getElementById(
+            'accountRecoveryQrImage'
+        ).src =
+            body.recovery_qr_data_url;
+
+        issuedElement.style.display =
+            'block';
+
+        await window.loadAccountClaimAdminStatus(
+            youthId
+        );
+    } catch (error) {
+        statusElement.textContent =
+            error.message ||
+            'Unable to issue account recovery.';
+    }
+};
+
+window.copyIssuedAccountRecoveryLink =
+    async function() {
+        if (
+            !currentIssuedAccountRecoveryUrl
+        ) return;
+
+        try {
+            await navigator.clipboard.writeText(
+                currentIssuedAccountRecoveryUrl
+            );
+
+            alert(
+                'Account recovery link copied.'
+            );
+        } catch (error) {
+            alert(
+                'Copy was unavailable. Generate a new recovery link if needed.'
+            );
+        }
+    };
+
+window.revokeAccountRecovery =
+    async function(youthId) {
+        const statusElement =
+            document.getElementById(
+                'accountClaimStatus'
+            );
+
+        try {
+            const response =
+                await fetch(
+                    `/api/admin/account-recovery/${youthId}`,
+                    {
+                        method: 'DELETE',
+                        credentials:
+                            'same-origin',
+                        cache: 'no-store'
+                    }
+                );
+
+            const body =
+                await response.json();
+
+            if (
+                !response.ok ||
+                !body.success
+            ) {
+                throw new Error(
+                    body.error ||
+                    'Unable to revoke account recovery.'
+                );
+            }
+
+            currentIssuedAccountRecoveryUrl =
+                null;
+
+            const issuedElement =
+                document.getElementById(
+                    'accountRecoveryIssued'
+                );
+
+            const qrImage =
+                document.getElementById(
+                    'accountRecoveryQrImage'
+                );
+
+            if (issuedElement) {
+                issuedElement.style.display =
+                    'none';
+            }
+
+            if (qrImage) {
+                qrImage.removeAttribute(
+                    'src'
+                );
+            }
+
+            await window.loadAccountClaimAdminStatus(
+                youthId
+            );
+        } catch (error) {
+            statusElement.textContent =
+                error.message ||
+                'Unable to revoke account recovery.';
+        }
+    };
 
 window.openAssignPermissionModal = async function(id, displayName) {
     try {
@@ -4476,9 +4754,39 @@ window.openAssignPermissionModal = async function(id, displayName) {
 
         const modal = document.getElementById('assignPermissionModal');
         if(modal) modal.classList.add('active');
+
         currentIssuedAccountClaimUrl = null;
-        document.getElementById('accountClaimIssued').style.display = 'none';
-        document.getElementById('accountClaimQrImage').removeAttribute('src');
+        currentIssuedAccountRecoveryUrl = null;
+
+        document.getElementById(
+            'accountClaimIssued'
+        ).style.display = 'none';
+
+        document.getElementById(
+            'accountClaimQrImage'
+        ).removeAttribute('src');
+
+        const recoveryIssued =
+            document.getElementById(
+                'accountRecoveryIssued'
+            );
+
+        const recoveryQr =
+            document.getElementById(
+                'accountRecoveryQrImage'
+            );
+
+        if (recoveryIssued) {
+            recoveryIssued.style.display =
+                'none';
+        }
+
+        if (recoveryQr) {
+            recoveryQr.removeAttribute(
+                'src'
+            );
+        }
+
         await window.loadAccountClaimAdminStatus(id);
     } catch(e) {
         console.error(e);
@@ -4490,10 +4798,49 @@ window.closeAssignPermissionModal = function() {
     const modal = document.getElementById('assignPermissionModal');
     if(modal) modal.classList.remove('active');
     currentIssuedAccountClaimUrl = null;
-    const issuedElement = document.getElementById('accountClaimIssued');
-    const qrImage = document.getElementById('accountClaimQrImage');
-    if (issuedElement) issuedElement.style.display = 'none';
-    if (qrImage) qrImage.removeAttribute('src');
+    currentIssuedAccountRecoveryUrl = null;
+
+    const issuedElement =
+        document.getElementById(
+            'accountClaimIssued'
+        );
+
+    const qrImage =
+        document.getElementById(
+            'accountClaimQrImage'
+        );
+
+    const recoveryIssuedElement =
+        document.getElementById(
+            'accountRecoveryIssued'
+        );
+
+    const recoveryQrImage =
+        document.getElementById(
+            'accountRecoveryQrImage'
+        );
+
+    if (issuedElement) {
+        issuedElement.style.display =
+            'none';
+    }
+
+    if (qrImage) {
+        qrImage.removeAttribute(
+            'src'
+        );
+    }
+
+    if (recoveryIssuedElement) {
+        recoveryIssuedElement.style.display =
+            'none';
+    }
+
+    if (recoveryQrImage) {
+        recoveryQrImage.removeAttribute(
+            'src'
+        );
+    }
 };
 
 window.handleSavePermissionsFromModal = function() {
@@ -4504,28 +4851,65 @@ window.handleSavePermissionsFromModal = function() {
     document.querySelectorAll('.permCheckModal:checked').forEach(chk => { selectedPerms.push(chk.value); });
 
     window.triggerActionConfirmation(`Confirm updating permission set?`, async () => {
+        let res;
         try {
-            const res = await fetch(`/api/youth/${userId}/permissions`, {
+            res = await fetch(`/api/youth/${userId}/permissions`, {
                 method: 'PUT',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ permissions: selectedPerms, actor: currentUser })
+                body: JSON.stringify({ permissions: selectedPerms })
             });
-
-            if(!res.ok) throw new Error("HTTP error " + res.status);
-
-            const data = await res.json();
-            if (data.success) {
-                alert('Permissions updated successfully!');
-                window.closeAssignPermissionModal();
-                await window.loadPermissionAccountsOverview();
-                window.resetPermUserList();
-                youthData = []; await window.loadDirectory();
-            } else {
-                alert('Failed to update permissions. Details: ' + JSON.stringify(data));
-            }
         } catch(e) {
-            console.error("Save Permissions Error:", e);
-            alert("Network error updating permissions. Check server logs.");
+            console.error('Save Permissions connectivity failure');
+            alert('Unable to connect to the server. Check your network connection and try again.');
+            return;
+        }
+
+        let data = null;
+        try {
+            data = await res.json();
+        } catch(e) {
+            data = null;
+        }
+
+        const safeServerMessage =
+            data &&
+            typeof data.error === 'string' &&
+            data.error.trim() &&
+            data.error.length <= 240
+                ? data.error.trim()
+                : null;
+
+        if (!res.ok) {
+            if (res.status === 400) {
+                alert(safeServerMessage || 'The permissions request is invalid. Review the selections and try again.');
+            } else if (res.status === 401) {
+                alert('Your session is missing or has expired. Sign in again before updating permissions.');
+            } else if (res.status === 403) {
+                alert('You are not authorized to make this permissions change.');
+            } else if (res.status === 404) {
+                alert('The target member or account could not be found.');
+            } else if (res.status >= 500) {
+                alert('The server could not complete the permissions update. Please try again later.');
+            } else {
+                alert(safeServerMessage || 'The permissions update could not be completed.');
+            }
+            return;
+        }
+
+        if (!data || data.success !== true) {
+            alert('The server returned an unexpected response. Permissions may not have been updated.');
+            return;
+        }
+
+        alert('Permissions updated successfully!');
+        window.closeAssignPermissionModal();
+        try {
+            await window.loadPermissionAccountsOverview();
+            window.resetPermUserList();
+            youthData = [];
+            await window.loadDirectory();
+        } catch(e) {
+            console.warn('Permissions were updated, but the refreshed account list was unavailable.');
         }
     });
 };
@@ -4631,7 +5015,7 @@ window.renderBottomNav = function(context) {
         bHtml = `
             <button class="bottom-nav-btn" onclick="switchTab('profileTab')"><span>👤</span>Profile</button>
             <button class="bottom-nav-btn" onclick="switchTab('inboxTab')"><span>🔔</span>Inbox</button>
-            <button class="bottom-nav-btn active" onclick="switchTab('arcadeTab')"><span>🎯</span>Arcade</button>
+            <button class="bottom-nav-btn active" onclick="switchTab('arcadeTab')"><span>🎮</span>Games</button>
             <button class="bottom-nav-btn" onclick="switchTab('discipleshipTab')"><span>🌱</span>Grow</button>
             <button class="bottom-nav-btn" onclick="switchTab('leaderboardsHubTab')"><span>🏆</span>Ranks</button>
             <button class="bottom-nav-btn text-danger" onclick="logout()"><span>🚪</span>Logout</button>
@@ -4650,7 +5034,7 @@ window.renderBottomNav = function(context) {
         bHtml = `
             <button class="bottom-nav-btn ${context === 'pulseDashboardTab' ? 'active' : ''}" onclick="switchTab('pulseDashboardTab')"><span>🏠</span>Home</button>
             <button class="bottom-nav-btn ${context === 'profileTab' ? 'active' : ''}" onclick="switchTab('profileTab')"><span>👤</span>Profile</button>
-            <button class="bottom-nav-btn ${context === 'arcadeTab' ? 'active' : ''}" onclick="switchTab('arcadeTab')"><span>🎯</span>Arcade</button>
+            <button class="bottom-nav-btn ${context === 'arcadeTab' ? 'active' : ''}" onclick="switchTab('arcadeTab')"><span>🎮</span>Games</button>
             <button class="bottom-nav-btn ${context === 'discipleshipTab' ? 'active' : ''}" onclick="switchTab('discipleshipTab')"><span>🌱</span>Grow</button>
         `;
         if (isAdmin) {
@@ -4679,7 +5063,7 @@ window.buildNav = function() {
         <button class="nav-btn" onclick="switchTab('pulseDashboardTab')">🏠 Home</button>
         <button class="nav-btn" onclick="switchTab('profileTab')">👤 My Profile</button>
         <button class="nav-btn" onclick="switchTab('inboxTab')">🔔 Inbox</button>
-        <button class="nav-btn" onclick="switchTab('arcadeTab')">🎯 FOG Arcade</button>
+        <button class="nav-btn" onclick="switchTab('arcadeTab')">🎮 Games</button>
         <button class="nav-btn" onclick="switchTab('discipleshipTab')">🌱 Spiritual Growth</button>
     `;
 
@@ -5805,6 +6189,7 @@ document.addEventListener('DOMContentLoaded', () => {
             subNav.innerHTML = `
                 <button id="btnSubMinistryList" class="sub-nav-btn active" onclick="switchMinistrySubTab('list')">🏛️ Directory</button>
                 <button id="btnSubMinistryModeration" class="sub-nav-btn" onclick="switchMinistrySubTab('moderation')">📋 Moderation</button>
+                <button id="btnSubMinistryDiscernment" class="sub-nav-btn" onclick="switchMinistrySubTab('discernment')" style="display: ${window.hasPerm('edit_entries') ? 'inline-block' : 'none'};">🧭 Discernment</button>
                 <button id="btnSubMinistryCreate" class="sub-nav-btn" onclick="switchMinistrySubTab('create')" style="display: ${window.hasPerm('add_entries') ? 'inline-block' : 'none'};">➕ Create</button>
             `;
         }
@@ -7074,7 +7459,7 @@ window.renderBottomNav = function(context) {
         bHtml = `
         <button class="bottom-nav-btn" data-target="pulseDashboardTab" onclick="switchTab('pulseDashboardTab')"><span>🏠</span>Home</button>
         <button class="bottom-nav-btn" data-target="profileTab" onclick="switchTab('profileTab')"><span>👤</span>Profile</button>
-        <button class="bottom-nav-btn" data-target="arcadeTab" onclick="switchTab('arcadeTab')"><span>🎯</span>Arcade</button>
+        <button class="bottom-nav-btn" data-target="arcadeTab" onclick="switchTab('arcadeTab')"><span>🎮</span>Games</button>
         <button class="bottom-nav-btn" data-target="discipleshipTab" onclick="switchTab('discipleshipTab')"><span>🌱</span>Grow</button>
         <button class="bottom-nav-btn" data-target="inboxTab" onclick="switchTab('inboxTab')"><span>🔔</span>Inbox</button>
         <button class="bottom-nav-btn" onclick="switchTab('discipleshipTab'); setTimeout(() => { if(window.switchGrowthSubTab) window.switchGrowthSubTab('Prayer'); }, 50);"><span>🙏</span>Prayer</button>
@@ -7303,7 +7688,7 @@ window.renderBottomNav = function(context) {
         bHtml = `
         <button class="bottom-nav-btn ${context === 'pulseDashboardTab' ? 'active' : ''}" onclick="switchTab('pulseDashboardTab')"><span>🏠</span>Home</button>
         <button class="bottom-nav-btn ${context === 'profileTab' ? 'active' : ''}" onclick="switchTab('profileTab')"><span>👤</span>Profile</button>
-        <button class="bottom-nav-btn ${context === 'arcadeTab' ? 'active' : ''}" onclick="switchTab('arcadeTab')"><span>🎯</span>Arcade</button>
+        <button class="bottom-nav-btn ${context === 'arcadeTab' ? 'active' : ''}" onclick="switchTab('arcadeTab')"><span>🎮</span>Games</button>
         <button class="bottom-nav-btn ${context === 'discipleshipTab' ? 'active' : ''}" onclick="switchTab('discipleshipTab'); if(window.switchGrowthSubTab) window.switchGrowthSubTab('Home');"><span>🌱</span>Grow</button>
         <button class="bottom-nav-btn ${context === 'inboxTab' ? 'active' : ''}" onclick="switchTab('inboxTab')"><span>🔔</span>Inbox</button>
         <button class="bottom-nav-btn" onclick="switchTab('discipleshipTab'); setTimeout(() => { if(window.switchGrowthSubTab) window.switchGrowthSubTab('Prayer'); }, 50);"><span>🙏</span>Prayer</button>
@@ -7439,7 +7824,7 @@ window.renderBottomNav = function(context) {
         bHtml = `
         <button class="bottom-nav-btn ${context === 'pulseDashboardTab' ? 'active' : ''}" onclick="switchTab('pulseDashboardTab')"><span>🏠</span>Home</button>
         <button class="bottom-nav-btn ${context === 'profileTab' ? 'active' : ''}" onclick="switchTab('profileTab')"><span>👤</span>Profile</button>
-        <button class="bottom-nav-btn ${context === 'arcadeTab' ? 'active' : ''}" onclick="switchTab('arcadeTab')"><span>🎯</span>Arcade</button>
+        <button class="bottom-nav-btn ${context === 'arcadeTab' ? 'active' : ''}" onclick="switchTab('arcadeTab')"><span>🎮</span>Games</button>
         <button class="bottom-nav-btn ${context === 'discipleshipTab' ? 'active' : ''}" onclick="switchTab('discipleshipTab'); if(window.switchGrowthSubTab) window.switchGrowthSubTab('Home');"><span>🌱</span>Grow</button>
         <button class="bottom-nav-btn ${context === 'inboxTab' ? 'active' : ''}" onclick="switchTab('inboxTab')"><span>🔔</span>Inbox</button>
         <button class="bottom-nav-btn" onclick="switchTab('discipleshipTab'); setTimeout(() => { if(window.switchGrowthSubTab) window.switchGrowthSubTab('Prayer'); }, 50);"><span>🙏</span>Prayer</button>
@@ -7530,7 +7915,7 @@ window.renderBottomNav = function(context) {
         bHtml = `
         <button class="bottom-nav-btn ${context === 'pulseDashboardTab' ? 'active' : ''}" onclick="switchTab('pulseDashboardTab')"><span>🏠</span>Home</button>
         <button class="bottom-nav-btn ${context === 'profileTab' ? 'active' : ''}" onclick="switchTab('profileTab')"><span>👤</span>Profile</button>
-        <button class="bottom-nav-btn ${context === 'arcadeTab' ? 'active' : ''}" onclick="switchTab('arcadeTab')"><span>🎯</span>Arcade</button>
+        <button class="bottom-nav-btn ${context === 'arcadeTab' ? 'active' : ''}" onclick="switchTab('arcadeTab')"><span>🎮</span>Games</button>
         <button class="bottom-nav-btn ${context === 'discipleshipTab' ? 'active' : ''}" onclick="switchTab('discipleshipTab')"><span>🌱</span>Grow</button>
         <button class="bottom-nav-btn ${context === 'inboxTab' ? 'active' : ''}" onclick="switchTab('inboxTab')"><span>🔔</span>Inbox</button>
         <button class="bottom-nav-btn" onclick="switchTab('discipleshipTab'); setTimeout(() => { if(window.switchGrowthSubTab) window.switchGrowthSubTab('Prayer'); }, 50);"><span>🙏</span>Prayer</button>
@@ -7572,6 +7957,7 @@ setInterval(() => {
 // ========================================================
 
 window.switchTab = function(tabId, subTabId = null) {
+    if (tabId === 'permissionsTab' && !window.hasPerm('access_permissions')) return false;
     if (typeof window.renderBottomNav === 'function') window.renderBottomNav(tabId);
 
     document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
@@ -7621,7 +8007,7 @@ window.renderBottomNav = function(context) {
         bHtml = `
         <button class="bottom-nav-btn ${context === 'pulseDashboardTab' ? 'active' : ''}" onclick="switchTab('pulseDashboardTab')"><span>🏠</span>Home</button>
         <button class="bottom-nav-btn ${context === 'profileTab' ? 'active' : ''}" onclick="switchTab('profileTab')"><span>👤</span>Profile</button>
-        <button class="bottom-nav-btn ${context === 'arcadeTab' ? 'active' : ''}" onclick="switchTab('arcadeTab')"><span>🎯</span>Arcade</button>
+        <button class="bottom-nav-btn ${context === 'arcadeTab' ? 'active' : ''}" onclick="switchTab('arcadeTab')"><span>🎮</span>Games</button>
         <button class="bottom-nav-btn ${context === 'discipleshipTab' ? 'active' : ''}" onclick="switchTab('discipleshipTab', 'Home')"><span>🌱</span>Grow</button>
         <button class="bottom-nav-btn ${context === 'inboxTab' ? 'active' : ''}" onclick="switchTab('inboxTab')"><span>🔔</span>Inbox</button>
         <button class="bottom-nav-btn" onclick="switchTab('discipleshipTab', 'Prayer')"><span>🙏</span>Prayer</button>
@@ -7640,6 +8026,7 @@ window.buildNav = function() {
     const sidebar = document.getElementById('sidebarNav');
     const bottomNav = document.getElementById('bottomNav');
     const hamburger = document.getElementById('hamburgerBtn');
+    const canManagePermissions = Boolean(window.hasPerm && window.hasPerm('access_permissions'));
     const isAdmin = window.hasPerm && (window.hasPerm('edit_entries') || currentUser === 'celsocreeriii@gmail.com');
 
     if (bottomNav) bottomNav.style.display = 'flex';
@@ -7652,7 +8039,7 @@ window.buildNav = function() {
         <button class="nav-btn" data-target="pulseDashboardTab" onclick="switchTab('pulseDashboardTab')">🏠 Home</button>
         <button class="nav-btn" data-target="profileTab" onclick="switchTab('profileTab')">👤 My Profile</button>
         <button class="nav-btn" data-target="inboxTab" onclick="switchTab('inboxTab')">🔔 Inbox</button>
-        <button class="nav-btn" data-target="arcadeTab" onclick="switchTab('arcadeTab')">🎯 FOG Arcade</button>
+        <button class="nav-btn" data-target="arcadeTab" onclick="switchTab('arcadeTab')">🎮 Games</button>
         <button class="nav-btn" data-target="discipleshipTab" onclick="switchTab('discipleshipTab')">🌱 Spiritual Growth</button>
     `;
 
@@ -7670,12 +8057,15 @@ window.buildNav = function() {
             <button class="nav-btn" data-target="discipleshipAdminTab" onclick="switchTab('discipleshipAdminTab')">⚙️ Discipleship Admin</button>
             <button class="nav-btn" data-target="communicationsAdminTab" onclick="switchTab('communicationsAdminTab')">📢 Broadcasts</button>
             <button class="nav-btn" data-target="aiAssistantTab" onclick="switchTab('aiAssistantTab')">🤖 AI Assistant</button>
-            <button class="nav-btn" data-target="permissionsTab" onclick="switchTab('permissionsTab')">🔑 Permissions</button>
             <button class="nav-btn" data-target="attendanceTab" onclick="switchTab('attendanceTab')">📋 Attendance Logs</button>
             <button class="nav-btn" data-target="activityLogsTab" onclick="switchTab('activityLogsTab')">📝 Audit Logs</button>
         `;
     } else {
-        if (hamburger) hamburger.style.display = 'none';
+        if (hamburger) hamburger.style.display = canManagePermissions ? 'block' : 'none';
+    }
+
+    if (canManagePermissions) {
+        sidebarHtml += `<button class="nav-btn" data-target="permissionsTab" onclick="switchTab('permissionsTab')">🔑 Permissions</button>`;
     }
 
     sidebarHtml += `<button class="nav-btn text-danger" onclick="logout()" style="margin-top: auto;">🚪 Logout</button>`;
@@ -7954,7 +8344,7 @@ window.renderBottomNav = function(context) {
             bottomNav.innerHTML = `
                 <button class="bottom-nav-btn text-primary" style="font-weight: bold;" onclick="window.location.href='/'"><span>🚪</span>Login</button>
                 <button class="bottom-nav-btn ${window.location.search.includes('read=') ? 'active' : ''}" onclick="window.location.href='/?read=daily-manna'"><span>📖</span>Manna</button>
-                <button class="bottom-nav-btn ${window.location.search.includes('play=') ? 'active' : ''}" onclick="window.location.href='/?play=arcade'"><span>🎯</span>Arcade</button>
+                <button class="bottom-nav-btn ${window.location.search.includes('play=') ? 'active' : ''}" onclick="window.location.href='/?play=arcade'"><span>🎮</span>Games</button>
             `;
         }
         return;
@@ -8165,7 +8555,7 @@ setTimeout(() => {
                 if (container && !document.getElementById('faithQuestGrowthEmbed')) {
                     container.innerHTML = `
                     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
-                        <p style="font-size: 0.85rem; color: var(--text-muted); margin: 0; font-weight:bold;">Faith Quest Challenge: Play and earn XP!</p>
+                        <p style="font-size: 0.85rem; color: var(--text-muted); margin: 0; font-weight:bold;">Faith Quest Challenge: improve your score and earn Life Points.</p>
                     </div>
                     <div style="height: 75vh; width: 100%; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 10px rgba(0,0,0,0.05); background:#FFF;">
                         <iframe id="faithQuestGrowthEmbed" src="/?faith=quest&embedded=true" style="width:100%; height:100%; border:none;"></iframe>
@@ -8687,7 +9077,7 @@ document.addEventListener('click', (e) => {
         const hub = document.getElementById('actionHubContainer');
         if (hub) {
             hub.scrollIntoView({ behavior: 'smooth', block: 'center' });
-            const fqCard = Array.from(hub.querySelectorAll('.continuity-card')).find(el => el.innerText.includes('Faith Quest'));
+            const fqCard = Array.from(hub.querySelectorAll('.continuity-card')).find(el => el.innerText.includes('Games'));
             if (fqCard) {
                 const ogBg = fqCard.style.background;
                 fqCard.style.background = '#FEF3C7';
@@ -9259,60 +9649,12 @@ window.switchTab = async function(tabId, subTabId) {
 // V60: FOG ARCADE PRE-GAME MODAL
 // ==========================================
 window.openArcadePreGame = function(gameName, icon, desc, color) {
-    document.getElementById('fpgTitle').innerText = gameName;
-    document.getElementById('fpgIcon').innerText = icon;
-    document.getElementById('fpgDesc').innerText = desc;
-    document.getElementById('fpgTop3Container').innerHTML = '<div style="text-align:center;">Loading scores...</div>';
-    
-    // Fetch Top 3 Scorers for this specific game
-    fetch('/api/gamification/game-top/' + encodeURIComponent(gameName))
-        .then(res => res.json())
-        .then(scores => {
-            const container = document.getElementById('fpgTop3Container');
-            if (scores && scores.length > 0) {
-                container.innerHTML = scores.map((s, i) => `<div style="display:flex; justify-content:space-between; padding: 6px 0; border-bottom: 1px solid #E2E8F0;"><span>${i===0?'🥇':i===1?'🥈':'🥉'} ${s.name}</span><strong>${Number(s.high_score).toFixed(1)} XP</strong></div>`).join('');
-            } else {
-                container.innerHTML = '<div style="text-align:center;">Be the first to claim the top spot!</div>';
-            }
-        }).catch(e => {
-            document.getElementById('fpgTop3Container').innerHTML = '<div style="text-align:center; color: var(--danger);">Failed to load ranks.</div>';
-        });
-
-    const startBtn = document.getElementById('fpgStartBtn');
-    startBtn.style.background = color || '#059669';
-    startBtn.onclick = function() {
-        document.getElementById('arcadePreGameModal').classList.remove('active');
-        // Trigger simulated gameplay (capped at 5)
-        setTimeout(() => {
-            const simulatedScore = Math.floor(Math.random() * 6); // Max 5
-            fetch('/api/arcade/submit', {
-                method: 'POST', headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ youth_id: currentMember.id, game_name: gameName, score: simulatedScore, actor: currentMember.name })
-            }).then(() => {
-                alert(`Game Over! You scored ${simulatedScore}.0 XP.`);
-                if(window.updateDashboardLifePoints) window.updateDashboardLifePoints();
-            });
-        }, 500);
-    };
-
-    document.getElementById('arcadePreGameModal').classList.add('active');
+    if (window.V10Expansion) {
+        window.V10Expansion.openGameLanding(gameName, 'arcade', window.V10Expansion.getPlayFunction(gameName), desc, icon);
+    }
 };
 
-// Bind tiles dynamically
-setInterval(() => {
-    document.querySelectorAll('.arcade-game-tile').forEach(tile => {
-        if (!tile.hasAttribute('data-modal-bound') && !tile.classList.contains('growth-game-indiv') && !tile.classList.contains('growth-game-groups')) {
-            const gameName = tile.getAttribute('data-game-name');
-            const icon = tile.querySelector('.game-tile-icon').innerText;
-            const desc = tile.querySelector('p').innerText;
-            const actionBtn = tile.querySelector('.game-tile-action');
-            const color = actionBtn ? window.getComputedStyle(actionBtn).backgroundColor : '#059669';
-            
-            tile.onclick = () => window.openArcadePreGame(gameName, icon, desc, color);
-            tile.setAttribute('data-modal-bound', 'true');
-        }
-    });
-}, 1000);
+// Phase 2 owns game-tile binding through V10Expansion.applyLandingPages().
 
 
 
@@ -9565,8 +9907,10 @@ setTimeout(() => {
     });
 
     const notificationInboxState = {
-        section: 'notifications',
+        section: 'announcements',
         filter: 'all',
+        page: 1,
+        pageSize: 10,
         unreadCount: 0,
         notifications: [],
         prayers: [],
@@ -9894,7 +10238,7 @@ setTimeout(() => {
             }
 
             notificationInboxState.section =
-                'notifications';
+                'announcements';
 
             notificationInboxState.filter =
                 'all';
@@ -9925,25 +10269,69 @@ setTimeout(() => {
                     <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;">
                         <div>
                             <h2 style="margin:0;border:none;padding:0;color:var(--primary);">🔔 Notification Center</h2>
-                            <p id="notificationInboxSummary" style="margin:5px 0 0;color:var(--text-muted);font-size:0.82rem;">Loading your updates…</p>
+                            <p id="notificationInboxSummary" style="margin:5px 0 0;color:var(--text-muted);font-size:0.82rem;">Loading your inbox…</p>
                         </div>
                         <button id="notificationMarkAllReadBtn" type="button" class="btn btn-outline btn-sm" onclick="markAllNotificationsRead()">Mark all read</button>
                     </div>
 
                     <div style="display:flex;background:#F1F5F9;border-radius:12px;padding:4px;margin-top:16px;gap:4px;">
-                        <button id="btnInboxNotifications" type="button" onclick="switchInboxSubTab('notifications')" style="flex:1;border-radius:9px;border:none;padding:9px 4px;font-weight:700;cursor:pointer;">🔔 Updates</button>
+                        <button id="btnInboxAnnounce" type="button" onclick="switchInboxSubTab('announcements'); markAnnouncementNotificationsRead()" style="flex:1;border-radius:9px;border:none;padding:9px 4px;font-weight:700;cursor:pointer;">📢 Announcements</button>
                         <button id="btnInboxPrayers" type="button" onclick="switchInboxSubTab('prayers')" style="flex:1;border-radius:9px;border:none;padding:9px 4px;font-weight:700;cursor:pointer;">🙏 Prayers</button>
-                        <button id="btnInboxAnnounce" type="button" onclick="switchInboxSubTab('announcements')" style="flex:1;border-radius:9px;border:none;padding:9px 4px;font-weight:700;cursor:pointer;">📢 News</button>
+                        <button id="btnInboxNotifications" type="button" onclick="switchInboxSubTab('notifications')" style="flex:1;border-radius:9px;border:none;padding:9px 4px;font-weight:700;cursor:pointer;">🔔 Updates</button>
                     </div>
                 </div>
 
                 <div style="padding:16px;">
                     <section id="inboxNotificationsView">
-                        <div style="display:flex;gap:8px;margin-bottom:14px;">
-                            <button id="notificationFilterAll" type="button" class="btn btn-outline btn-sm" onclick="setNotificationInboxFilter('all')">All</button>
-                            <button id="notificationFilterUnread" type="button" class="btn btn-outline btn-sm" onclick="setNotificationInboxFilter('unread')">Unread</button>
+                        <div id="notificationUpdatesBody">
+                            <div style="display:flex;gap:8px;margin-bottom:14px;">
+                                <button id="notificationFilterAll" type="button" class="btn btn-outline btn-sm" onclick="setNotificationInboxFilter('all')">All</button>
+                                <button id="notificationFilterUnread" type="button" class="btn btn-outline btn-sm" onclick="setNotificationInboxFilter('unread')">Unread</button>
+                            </div>
+
+                            <div id="notificationPagination" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:0 0 14px;padding:10px 12px;border:1px solid var(--border-color);border-radius:10px;background:#FFF;">
+                                <label style="display:flex;align-items:center;gap:7px;font-size:.82rem;color:var(--text-muted);">
+                                    <strong style="color:var(--text-main);">Updates</strong>
+
+                                    <select id="notificationPageSize"
+                                        class="form-control"
+                                        style="width:auto;min-width:64px;padding:5px 8px;"
+                                        aria-label="Updates per page"
+                                        onchange="setNotificationInboxPageSize(this.value)">
+                                        <option value="10">10</option>
+                                        <option value="25">25</option>
+                                        <option value="50">50</option>
+                                    </select>
+
+                                    <span>per page</span>
+                                </label>
+
+                                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                                    <span id="notificationEntryCount" style="font-size:.8rem;color:var(--text-muted);"></span>
+
+                                    <button id="notificationPagePrevious"
+                                        type="button"
+                                        class="btn btn-outline btn-sm"
+                                        onclick="changeNotificationInboxPage(-1)">
+                                        Previous
+                                    </button>
+
+                                    <span id="notificationPageLabel"
+                                        style="min-width:88px;text-align:center;font-size:.8rem;font-weight:700;color:var(--text-muted);">
+                                        Page 1 of 1
+                                    </span>
+
+                                    <button id="notificationPageNext"
+                                        type="button"
+                                        class="btn btn-outline btn-sm"
+                                        onclick="changeNotificationInboxPage(1)">
+                                        Next
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div id="canonicalNotificationList"></div>
                         </div>
-                        <div id="canonicalNotificationList"></div>
                     </section>
 
                     <section id="inboxPrayersView" style="display:none;"></section>
@@ -9954,6 +10342,92 @@ setTimeout(() => {
 
         return true;
     }
+
+    let announcementReadPromise = null;
+
+    window.markAnnouncementNotificationsRead =
+        async function() {
+            if (announcementReadPromise) {
+                return announcementReadPromise;
+            }
+
+            const unreadAnnouncements =
+                notificationInboxState
+                    .notifications
+                    .filter(
+                        notification =>
+                            notification &&
+                            notification.source_type ===
+                                'announcement' &&
+                            !notification.is_read &&
+                            Number.isSafeInteger(
+                                Number(
+                                    notification.recipient_id
+                                )
+                            ) &&
+                            Number(
+                                notification.recipient_id
+                            ) > 0
+                    );
+
+            if (
+                unreadAnnouncements.length === 0
+            ) {
+                return 0;
+            }
+
+            announcementReadPromise =
+                (async () => {
+                    let changed = 0;
+
+                    for (
+                        const notification
+                        of unreadAnnouncements
+                    ) {
+                        try {
+                            await fetchNotificationJson(
+                                `/api/notifications/${Number(
+                                    notification.recipient_id
+                                )}/read`,
+                                {
+                                    method: 'POST'
+                                }
+                            );
+
+                            notification.is_read = true;
+                            changed += 1;
+                        } catch (error) {
+                            console.warn(
+                                '[Notification Center] Unable to mark announcement notification read.'
+                            );
+                        }
+                    }
+
+                    if (
+                        typeof window
+                            .refreshNotificationBell ===
+                        'function'
+                    ) {
+                        await window
+                            .refreshNotificationBell();
+                    }
+
+                    if (
+                        typeof renderInboxSummary ===
+                        'function'
+                    ) {
+                        renderInboxSummary();
+                    }
+
+                    return changed;
+                })();
+
+            try {
+                return await announcementReadPromise;
+            } finally {
+                announcementReadPromise = null;
+            }
+        };
 
     function updateInboxNavigation() {
         const sections = {
@@ -10137,6 +10611,128 @@ setTimeout(() => {
         return 'Community Portal';
     }
 
+    function updateNotificationPagination(total) {
+        const pages =
+            Math.max(
+                1,
+                Math.ceil(
+                    total /
+                    notificationInboxState.pageSize
+                )
+            );
+
+        notificationInboxState.page =
+            Math.min(
+                Math.max(
+                    1,
+                    notificationInboxState.page
+                ),
+                pages
+            );
+
+        const select =
+            document.getElementById(
+                'notificationPageSize'
+            );
+
+        const previous =
+            document.getElementById(
+                'notificationPagePrevious'
+            );
+
+        const next =
+            document.getElementById(
+                'notificationPageNext'
+            );
+
+        const label =
+            document.getElementById(
+                'notificationPageLabel'
+            );
+
+        const count =
+            document.getElementById(
+                'notificationEntryCount'
+            );
+
+        if (select) {
+            select.value =
+                String(
+                    notificationInboxState.pageSize
+                );
+        }
+
+        if (previous) {
+            previous.disabled =
+                notificationInboxState.page <= 1;
+        }
+
+        if (next) {
+            next.disabled =
+                notificationInboxState.page >= pages;
+        }
+
+        if (label) {
+            label.textContent =
+                notificationInboxState.page +
+                ' / ' +
+                pages;
+        }
+
+        if (count) {
+            count.textContent =
+                total +
+                ' ' +
+                (
+                    total === 1
+                        ? 'entry'
+                        : 'entries'
+                );
+        }
+    }
+
+    window.setNotificationInboxPageSize =
+        function(value) {
+            const size =
+                Number(value);
+
+            if (
+                ![
+                    10,
+                    25,
+                    50
+                ].includes(size)
+            ) {
+                return;
+            }
+
+            notificationInboxState.pageSize =
+                size;
+
+            notificationInboxState.page =
+                1;
+
+            renderCanonicalNotifications();
+        };
+
+    window.changeNotificationInboxPage =
+        function(delta) {
+            const change =
+                Number(delta);
+
+            if (
+                !Number.isFinite(change) ||
+                change === 0
+            ) {
+                return;
+            }
+
+            notificationInboxState.page +=
+                change;
+
+            renderCanonicalNotifications();
+        };
+
     function renderCanonicalNotifications() {
         const container =
             document.getElementById(
@@ -10164,11 +10760,20 @@ setTimeout(() => {
                 .notifications
                 .filter(
                     notification =>
-                        notificationInboxState
-                            .filter ===
-                            'all' ||
-                        !notification.is_read
+                        notification &&
+                        notification.source_type !==
+                            'announcement' &&
+                        (
+                            notificationInboxState
+                                .filter ===
+                                'all' ||
+                            !notification.is_read
+                        )
                 );
+
+        updateNotificationPagination(
+            notifications.length
+        );
 
         if (
             notifications.length === 0
@@ -10185,9 +10790,23 @@ setTimeout(() => {
             return;
         }
 
+        const first =
+            (
+                notificationInboxState.page -
+                1
+            ) *
+            notificationInboxState.pageSize;
+
+        const pageNotifications =
+            notifications.slice(
+                first,
+                first +
+                notificationInboxState.pageSize
+            );
+
         for (
             const notification
-            of notifications
+            of pageNotifications
         ) {
             const card =
                 makeElement(
@@ -10794,6 +11413,14 @@ setTimeout(() => {
         renderPrayers();
         renderAnnouncements();
         renderInboxSummary();
+
+        if (
+            notificationInboxState.section ===
+            'announcements'
+        ) {
+            void window
+                .markAnnouncementNotificationsRead();
+        }
     }
 
     window.switchInboxSubTab =
@@ -10828,6 +11455,9 @@ setTimeout(() => {
 
             notificationInboxState.filter =
                 filter;
+
+            notificationInboxState.page =
+                1;
 
             updateNotificationFilters();
             renderCanonicalNotifications();

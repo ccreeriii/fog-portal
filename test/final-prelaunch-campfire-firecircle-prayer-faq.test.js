@@ -44,7 +44,7 @@ test('small groups support server-authoritative Campfire and Fire Circle identit
 
     assert.match(
         server,
-        /group_type=COALESCE\(\?, group_type, 'campfire'\)/
+        /group_type\s*=\s*COALESCE\(\s*\?,\s*group_type,\s*'campfire'\s*\)/
     );
 });
 
@@ -209,7 +209,7 @@ test('pre-launch PWA revisions are synchronized', () => {
 
     assert.match(
         html,
-        /\/js\/v2-discipleship\.js\?v=12\.4/
+        /\/js\/v2-discipleship\.js\?v=12\.5/
     );
 
     assert.match(
@@ -219,12 +219,12 @@ test('pre-launch PWA revisions are synchronized', () => {
 
     assert.match(
         sw,
-        /fog-portal-v69/
+        /fog-portal-v99/
     );
 
     assert.match(
         sw,
-        /\/js\/v2-discipleship\.js\?v=12\.4/
+        /\/js\/v2-discipleship\.js\?v=12\.5/
     );
 
     assert.match(

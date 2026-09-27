@@ -1,4 +1,4 @@
-const CACHE_NAME = 'fog-portal-v69';
+const CACHE_NAME = 'fog-portal-v99';
 const SHELL_FALLBACK_URL = '/index.html';
 const ESSENTIAL_SHELL_ASSETS = [
     '/index.html',
@@ -6,6 +6,8 @@ const ESSENTIAL_SHELL_ASSETS = [
     '/css/v2-styles.css?v=12.2',
     '/css/v3-styles.css?v=12.2',
     '/css/v4-styles.css?v=12.2',
+    '/css/community-spotlight-admin.css?v=1',
+    '/css/community-spotlight-member.css?v=2',
     '/css/journey-dashboard.css?v=4',
     '/css/member-transition-intake.css?v=1',
     '/css/member-transition-journey.css?v=2',
@@ -13,30 +15,46 @@ const ESSENTIAL_SHELL_ASSETS = [
     '/css/ministry-discernment-leadership.css?v=1',
     '/css/community-features.css?v=3',
     '/css/fog-premium.css?v=17',
+    '/css/games-phase2.css?v=20260925c5',
+    '/css/journal-premium.css?v=1',
+    '/css/journal-guardian-guest.css',
     '/js/offline-data.js?v=12.2',
-    '/js/app.js?v=13.5',
+    '/js/app.js?v=13.8',
     '/js/growth-event-mapping-ui.js?v=3',
     '/js/growth-journey-leadership.js?v=3',
-    '/js/watchtower.js?v=1',
-    '/js/v2-discipleship.js?v=12.4',
+    '/js/watchtower.js?v=2',
+    '/js/prayer-covenant-monitor.js?v=4',
+    '/js/v2-discipleship.js?v=12.5',
     '/js/v3-worship.js?v=12.2',
     '/js/v4-communications.js?v=12.3',
+    '/js/community-spotlight-admin.js?v=4',
+    '/js/community-spotlight-member.js?v=3',
     '/js/v6-gamification.js?v=12.3',
     '/js/v7-ai-assistant.js?v=12.2',
-    '/js/v8-slingshot.js?v=12.2',
-    '/js/v8-noahs-ark.js?v=12.2',
-    '/js/v8-red-sea.js?v=12.2',
-    '/js/v8-peters-leap.js?v=12.2',
-    '/js/v8-jonahs-dive.js?v=12.2',
-    '/js/v9-growth-games.js?v=12.3',
-    '/js/v10-expansion.js?v=12.3',
+    '/js/v8-slingshot.js?v=13.0',
+    '/js/v8-noahs-ark.js?v=13.0',
+    '/js/v8-red-sea.js?v=13.0',
+    '/js/v8-peters-leap.js?v=13.0',
+    '/js/v8-jonahs-dive.js?v=13.0',
+    '/js/v9-growth-games.js?v=13.0',
+    '/js/v10-expansion.js?v=20260925c4',
+    '/js/member-broadcast.js?v=20260923b5',
+    '/js/inbox-conversations.js?v=2',
+    '/js/communications-conversations.js?v=1',
     '/js/member-transition-intake.js?v=8',
     '/js/member-transition-journey.js?v=2',
     '/js/member-transition-leadership.js?v=2',
     '/js/ministry-discernment-leadership.js?v=2',
-    '/js/journey-dashboard.js?v=8',
-    '/js/postlaunch-hotfix.js?v=4',
+    '/js/journey-dashboard.js?v=9',
+    '/js/postlaunch-hotfix.js?v=20260922c2',
     '/js/community-feature-polish.js?v=7',
+    '/js/journal-crypto.js?v=1',
+    '/js/journal-guardian-ui.js?v=1',
+    '/js/journal-secure-controller.js?v=1',
+    '/js/journal-premium-ui.js?v=1',
+    '/js/journal-policy-admin.js?v=20260922c4',
+    '/js/journal-guardian-guest.js',
+    '/journal-guardian.html',
     '/manifest.json',
     '/img/logo.png'
 ];
@@ -104,7 +122,9 @@ self.addEventListener('fetch', (event) => {
     if (url.pathname === '/reset-password' || url.pathname.startsWith('/reset-password/')) return;
     if (url.pathname === '/verify-email' || url.pathname.startsWith('/verify-email/')) return;
     if (url.pathname === '/claim' || url.pathname.startsWith('/claim/')) return;
+    if (url.pathname === '/recover-account' || url.pathname.startsWith('/recover-account/')) return;
     if (url.pathname === '/js/claim.js' || url.pathname === '/css/claim.css') return;
+    if (url.pathname === '/js/account-recovery.js') return;
 
     if (request.mode === 'navigate') {
         event.respondWith(networkFirstNavigation(request));

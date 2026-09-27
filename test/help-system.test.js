@@ -231,47 +231,6 @@ test('FAQ API uses canonical sessions, filters on the server, and protects previ
             'module.exports = { app, db, sessionStore, ready: applyDeterministicRuntimeMigration() };'
         );
     await fsp.writeFile(path.join(temporaryRoot, 'server.js'), isolatedSource);
-        // Transition server dependencies required by isolated server.js fixture.
-        {
-            const transitionDependencyFs =
-                require('node:fs').promises;
-
-            const transitionDependencyPath =
-                require('node:path');
-
-            await transitionDependencyFs.mkdir(
-                transitionDependencyPath.join(
-                    temporaryRoot,
-                    'lib'
-                ),
-                {
-                    recursive: true
-                }
-            );
-
-            for (const filename of [
-                'member-transition-http.js',
-                'member-transition-community-intent.js',
-                'ministry-service-journey.js',
-                'ministry-discernment-journey.js',
-                'member-transition-leadership-http.js',
-                'member-transition-intake.js',
-                'member-transition-recognition.js',
-            ]) {
-                await transitionDependencyFs.copyFile(
-                    transitionDependencyPath.join(
-                        repositoryRoot,
-                        'lib',
-                        filename
-                    ),
-                    transitionDependencyPath.join(
-                        temporaryRoot,
-                        'lib',
-                        filename
-                    )
-                );
-            }
-        }
     for (const filename of ['sqlite-backup.js', 'email-security.js', 'account-claim-security.js', 'help-faq.js', 'legal-acceptance.js']) {
         await fsp.copyFile(path.join(repositoryRoot, 'lib', filename), path.join(temporaryRoot, 'lib', filename));
     }
@@ -306,19 +265,6 @@ test('FAQ API uses canonical sessions, filters on the server, and protects previ
         )
     );
 
-    await fsp.copyFile(
-        path.join(
-            repositoryRoot,
-            'lib',
-            'birthday-age-sync.js'
-        ),
-        path.join(
-            temporaryRoot,
-            'lib',
-            'birthday-age-sync.js'
-        )
-    );
-
     const application = require(path.join(temporaryRoot, 'server.js'));
     await application.ready;
     database = application.db;
@@ -330,8 +276,7 @@ test('FAQ API uses canonical sessions, filters on the server, and protects previ
     const administrator = await createIdentity(database, 'ADMINISTRATOR', ['access_permissions']);
     const fullAdministrator = await createIdentity(database, 'FULL', [
         'access_events', 'access_attendance', 'access_checkin', 'access_ministries',
-        'access_communications', 'access_worship', 'access_discipleship',
-        'access_permissions'
+        'access_communications', 'access_worship', 'access_permissions'
     ]);
     const strongAdministrator = await createIdentity(
         database,

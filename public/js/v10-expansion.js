@@ -3,9 +3,73 @@
 
 window.V10Expansion = {
     bulkDataCache: {},
+    gameNames: ["David's Slingshot", "Noah's Ark: Rescue", "Moses' Red Sea Dash", "Peter's Leap of Faith", "Jonah's Deep Sea Dive", "Jericho: Walls Fall", "Fishers of Men: Perfect Cast", "Zacchaeus: Tree Climb", "Lost Sheep: Shepherd's Search", "Declaration Quest", "Catechism Clash", "Daily Manna Scramble", "Emoji Sermon Translator", "The Narrow Gate", "Shield of Faith: Reflex Tap"],
+
+    arcadeFunFacts: Object.freeze({
+        "David's Slingshot": Object.freeze({
+            text: 'David chose five smooth stones from the stream. The first recorded stone he slung struck Goliath in the forehead.',
+            reference: '1 Samuel 17:40, 49'
+        }),
+        "Noah's Ark: Rescue": Object.freeze({
+            text: 'After the flood, God set the rainbow in the clouds as the sign of his covenant with Noah and every living creature.',
+            reference: 'Genesis 9:12–17'
+        }),
+        "Moses' Red Sea Dash": Object.freeze({
+            text: 'The Israelites crossed the sea on dry ground, with the waters described as walls on their right and left.',
+            reference: 'Exodus 14:21–22'
+        }),
+        "Peter's Leap of Faith": Object.freeze({
+            text: 'Peter stepped out of the boat and walked on the water toward Jesus. When he began to sink, Jesus immediately reached out his hand.',
+            reference: 'Matthew 14:28–31'
+        }),
+        "Jonah's Deep Sea Dive": Object.freeze({
+            text: 'The Book of Jonah says that the Lord provided a great fish to swallow Jonah. The biblical text itself does not call it a whale.',
+            reference: 'Jonah 1:17'
+        }),
+        'Jericho: Walls Fall': Object.freeze({
+            text: 'For six days Israel marched around Jericho once each day. On the seventh day they marched around it seven times; after the trumpets sounded and the people shouted, the wall fell.',
+            reference: 'Joshua 6:3–5, 15–20'
+        }),
+        'Fishers of Men: Perfect Cast': Object.freeze({
+            text: 'Jesus called Peter and Andrew while they were casting a net into the Sea of Galilee and invited them to become fishers of people.',
+            reference: 'Matthew 4:18–19'
+        }),
+        'Zacchaeus: Tree Climb': Object.freeze({
+            text: 'Zacchaeus climbed a sycamore-fig tree because he was short and could not see Jesus over the crowd.',
+            reference: 'Luke 19:3–4'
+        }),
+        "Lost Sheep: Shepherd's Search": Object.freeze({
+            text: 'In Jesus\' parable, the shepherd leaves the ninety-nine and searches for the one lost sheep until he finds it. When he finds it, he joyfully carries it home and invites others to rejoice with him.',
+            reference: 'Luke 15:4–6'
+        })
+    }),
+
+    funFactDismissTimers: new WeakMap(),
+
+    escapeLeaderboardText: function(value) {
+        return String(value == null ? '' : value)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    },
+
+    safeLeaderboardAvatar: function(value) {
+        if (typeof value !== 'string' || !value || value.length > 2048) return '';
+        try {
+            const parsed = new URL(value, window.location.origin);
+            if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return '';
+            return this.escapeLeaderboardText(parsed.href);
+        } catch (error) {
+            return '';
+        }
+    },
 
     init: function() {
         this.hookNavigation();
+        this.switchGamesSegment('faith');
+        this.loadEconomyStatus();
         this.loadFeaturedGames();
         setTimeout(() => this.applyLandingPages(), 800);
         setTimeout(() => this.loadTopScorers(), 1200);
@@ -21,9 +85,10 @@ window.V10Expansion = {
                     window.V10Expansion.loadSegmentedLeaderboard('growth');
                     window.V10Expansion.loadSegmentedLeaderboard('arcade');
                 }
-                if (tabId === 'arcadeTab' || tabId === 'discipleshipTab') {
+                if (tabId === 'arcadeTab') {
                     window.V10Expansion.loadFeaturedGames();
-                    if (tabId === 'discipleshipTab') window.V10Expansion.filterGrowthGames('indiv');
+                    window.V10Expansion.loadEconomyStatus();
+                    window.V10Expansion.filterGrowthGames('indiv');
                     setTimeout(() => window.V10Expansion.applyLandingPages(), 500);
                     setTimeout(() => window.V10Expansion.loadTopScorers(), 800);
                 }
@@ -36,6 +101,57 @@ window.V10Expansion = {
             if (document.getElementById('profileTab') && document.getElementById('profileTab').classList.contains('active')) window.switchTab('profileTab');
         }
         setTimeout(() => this.loadAdminFeaturedSettings(), 1000);
+    },
+
+    switchGamesSegment: function(segment) {
+        const challenge = segment === 'challenge';
+        const arcade = segment === 'arcade';
+        const faith = !challenge && !arcade;
+        const challengePanel = document.getElementById('gamesChallengePanel');
+        const faithPanel = document.getElementById('gamesFaithQuestPanel');
+        const arcadePanel = document.getElementById('gamesArcadePanel');
+        const challengeBtn = document.getElementById('gamesSegmentChallenges');
+        const faithBtn = document.getElementById('gamesSegmentFaith');
+        const arcadeBtn = document.getElementById('gamesSegmentArcade');
+        if (challengePanel) challengePanel.hidden = !challenge;
+        if (faithPanel) faithPanel.hidden = !faith;
+        if (arcadePanel) arcadePanel.hidden = !arcade;
+        if (challengeBtn) {
+            challengeBtn.classList.toggle('active', challenge);
+            challengeBtn.setAttribute('aria-selected', String(challenge));
+        }
+        if (faithBtn) {
+            faithBtn.classList.toggle('active', faith);
+            faithBtn.setAttribute('aria-selected', String(faith));
+        }
+        if (arcadeBtn) {
+            arcadeBtn.classList.toggle('active', arcade);
+            arcadeBtn.setAttribute('aria-selected', String(arcade));
+        }
+        if (faith) this.filterGrowthGames('indiv');
+        if (challenge && window.CampfireChallengeUI) {
+            window.CampfireChallengeUI.load();
+        }
+        this.loadEconomyStatus();
+    },
+
+    loadEconomyStatus: async function() {
+        try {
+            const response = await fetch('/api/games/economy-status');
+            if (!response.ok) return;
+            const data = await response.json();
+            [['growth', 'growthGameLpToday', 'growthGameLpStatus'], ['arcade', 'arcadeLpToday', 'arcadeLpStatus']].forEach(([key, valueId, statusId]) => {
+                const economy = data[key] || {};
+                const earned = Number(economy.dailyLifePoints) || 0;
+                const cap = Number(economy.dailyCap) || (key === 'arcade' ? 20 : 25);
+                const value = document.getElementById(valueId);
+                const status = document.getElementById(statusId);
+                if (value) value.textContent = String(earned);
+                if (status) status.textContent = economy.capReached ? 'Daily Life Point cap reached — keep playing to improve your score and rank.' : `${Math.max(0, cap - earned)} Life Points still available today.`;
+            });
+        } catch (error) {
+            // The page remains playable if the status meter cannot refresh.
+        }
     },
 
     patchV8ExitHooks: function() {
@@ -77,7 +193,8 @@ window.V10Expansion = {
         const grid = document.getElementById('growthGamesGrid');
         if (!grid) return;
         grid.querySelectorAll('.arcade-game-tile').forEach(tile => {
-            if (category === 'indiv' && tile.classList.contains('growth-game-indiv')) tile.style.display = 'flex';
+            if (tile.dataset.featuredGame === 'true') tile.style.display = 'none';
+            else if (category === 'indiv' && tile.classList.contains('growth-game-indiv')) tile.style.display = 'flex';
             else if (category === 'groups' && tile.classList.contains('growth-game-groups')) tile.style.display = 'flex';
             else tile.style.display = 'none';
         });
@@ -108,6 +225,11 @@ window.V10Expansion = {
         if(gameName === "Moses' Red Sea Dash") return 'V10Expansion.autoStartArcade("V8RedSea")';
         if(gameName === "Peter's Leap of Faith") return 'V10Expansion.autoStartArcade("V8PetersLeap")';
         if(gameName === "Jonah's Deep Sea Dive") return 'V10Expansion.autoStartArcade("V8JonahsDive")';
+        if(gameName === 'Jericho: Walls Fall') return 'V10Expansion.autoStartArcade("V11Jericho")';
+        if(gameName === 'Fishers of Men: Perfect Cast') return 'V10Expansion.autoStartArcade("V12Fishers")';
+        if(gameName === 'Zacchaeus: Tree Climb') return 'V10Expansion.autoStartArcade("V13Zacchaeus")';
+        if(gameName === "Lost Sheep: Shepherd's Search") return 'V10Expansion.autoStartArcade("V14LostSheep")';
+        if(gameName === 'Declaration Quest') return 'V15DeclarationQuest.startGame()';
         if(gameName === 'Catechism Clash') return 'V10Expansion.playCC()';
         if(gameName === 'Who Am I?') return 'V10Expansion.playWAI()';
         if(gameName === 'Daily Manna Scramble') return 'V10Expansion.playVS()';
@@ -116,33 +238,239 @@ window.V10Expansion = {
         if(gameName === 'Shield of Faith: Reflex Tap') return 'V10Expansion.playRX()';
         return '';
     },
+    rankLabel: function(rank, rows, isTied) {
+        if (!rank) return 'Unranked';
+        const tied = Boolean(isTied) || (rows || []).filter(row => Number(row.rank) === Number(rank)).length > 1;
+        return `${tied ? 'T-' : '#'}${rank}`;
+    },
+
+    renderLeaderboardRows: function(rows, limit) {
+        const visible = (rows || []).slice(0, limit || 10);
+        if (!visible.length) return '<p class="game-empty-state">No scores yet. Be the first!</p>';
+        return visible.map(row => {
+            const name = this.escapeLeaderboardText(row.name || 'Member');
+            const score = Number(row.high_score) || 0;
+            const rank = this.rankLabel(row.rank, rows);
+            const avatarUrl = this.safeLeaderboardAvatar(row.profile_picture);
+            const avatar = avatarUrl ? `<img class="game-rank-avatar" src="${avatarUrl}" alt="">` : `<span class="game-rank-avatar game-rank-initial">${name.charAt(0)}</span>`;
+            return `<div class="game-rank-row"><span class="game-rank-position">${rank}</span>${avatar}<span class="game-rank-name">${name}</span><strong>${score.toLocaleString()} score</strong></div>`;
+        }).join('');
+    },
+
+    getLeaderboardBundle: async function(gameName) {
+        if (this.bulkDataCache[gameName]) return this.bulkDataCache[gameName];
+        const response = await fetch(`/api/games/leaderboard/${encodeURIComponent(gameName)}?limit=10`);
+        if (!response.ok) throw new Error('Unable to load rankings');
+        const data = await response.json();
+        this.bulkDataCache[gameName] = data;
+        return data;
+    },
+
     loadTopScorers: async function() {
         try {
             this.bulkDataCache = {};
-            const games = ["David's Slingshot", "Noah's Ark: Rescue", "Moses' Red Sea Dash", "Peter's Leap of Faith", "Jonah's Deep Sea Dive", "Catechism Clash", "Daily Manna Scramble", "Emoji Sermon Translator", "The Narrow Gate", "Shield of Faith: Reflex Tap"];
-            await Promise.all(games.map(async (g) => {
-                try {
-                    const r = await fetch(`/api/gamification/game-top/${encodeURIComponent(g)}`);
-                    if(r.ok) this.bulkDataCache[g] = await r.json();
-                } catch(e) {}
-            }));
-            document.querySelectorAll('.arcade-game-card, .arcade-game-tile').forEach(card => {
-                const gameName = card.getAttribute('data-game-name');
-                if (!gameName || !this.bulkDataCache[gameName] || this.bulkDataCache[gameName].length === 0) return;
-                if (card.classList.contains('arcade-featured-game')) return;
-                if (card.querySelector('.top-scorers-container')) card.querySelector('.top-scorers-container').remove();
-                const topPlayers = this.bulkDataCache[gameName];
-                let html = `<div class="top-scorers-container" style="background: rgba(0,0,0,0.02); border-top: 1px solid var(--border-color); padding: 8px; display: flex; justify-content: center; gap: 8px; margin-top: auto;">`;
-                topPlayers.forEach((p, i) => {
-                    const medal = i === 0 ? '🥇' : i === 1 ? '🥈' : '🥉';
-                    const avatar = p.profile_picture ? `<img src="${p.profile_picture}" title="${p.name} - ${p.high_score}XP" style="width:24px; height:24px; border-radius:50%; border: 1px solid #CBD5E1; object-fit: cover;">` : `<div title="${p.name} - ${p.high_score}XP" style="width:24px; height:24px; border-radius:50%; background:#E2E8F0; color:#0F172A; display:flex; align-items:center; justify-content:center; font-size:0.6rem; font-weight:bold; border: 1px solid #CBD5E1;">${p.name.charAt(0)}</div>`;
-                    html += `<div style="position: relative;">${avatar}<span style="position: absolute; bottom: -5px; right: -5px; font-size: 0.6rem;">${medal}</span></div>`;
-                });
-                html += `</div>`;
-                const actionBtn = card.querySelector('.game-action') || card.querySelector('.game-tile-action');
-                if (actionBtn) actionBtn.insertAdjacentHTML('beforebegin', html);
-            });
-        } catch (e) { console.error("Bulk Top Scorers Error", e); }
+
+            /*
+             * Browse cards for both FOG Arcade and
+             * Faith Quest / Growth games.
+             */
+            const cards =
+                Array.from(
+                    document.querySelectorAll(
+                        '.arcade-game-card, .arcade-game-tile'
+                    )
+                );
+
+            const gameNames =
+                Array.from(
+                    new Set(
+                        cards
+                            .map(
+                                card =>
+                                    card.getAttribute(
+                                        'data-game-name'
+                                    )
+                            )
+                            .filter(Boolean)
+                    )
+                );
+
+            await Promise.all(
+                gameNames.map(
+                    async gameName => {
+                        try {
+                            await this.getLeaderboardBundle(
+                                gameName
+                            );
+                        } catch (error) {
+                            /*
+                             * Non-competitive community cards
+                             * simply do not show Top 3.
+                             */
+                        }
+                    }
+                )
+            );
+
+            cards.forEach(
+                card => {
+                    const gameName =
+                        card.getAttribute(
+                            'data-game-name'
+                        );
+
+                    const bundle =
+                        this.bulkDataCache[
+                            gameName
+                        ];
+
+                    /*
+                     * Featured uses its own renderer and
+                     * continues showing the FULL NAME.
+                     *
+                     * This block is only for the two-column
+                     * browse/grid cards below Featured.
+                     */
+                    if (
+                        !gameName
+                        || !bundle
+                        || !(
+                            bundle.leaderboard
+                            || []
+                        ).length
+                        || card.classList.contains(
+                            'arcade-featured-game'
+                        )
+                    ) {
+                        return;
+                    }
+
+                    const old =
+                        card.querySelector(
+                            '.top-scorers-container'
+                        );
+
+                    if (old) {
+                        old.remove();
+                    }
+
+                    const rows =
+                        bundle.leaderboard
+                        || [];
+
+                    const topPlayers =
+                        rows.slice(0, 3);
+
+                    const topHtml =
+                        topPlayers.map(
+                            row => {
+                                const rank =
+                                    Number(
+                                        row.rank
+                                    ) || 0;
+
+                                const medal =
+                                    rank === 1
+                                        ? '🥇'
+                                        : rank === 2
+                                            ? '🥈'
+                                            : rank === 3
+                                                ? '🥉'
+                                                : '🏅';
+
+                                const rankText =
+                                    this.rankLabel(
+                                        rank,
+                                        rows
+                                    );
+
+                                /*
+                                 * Keep full name available for
+                                 * tooltip/accessibility, but show
+                                 * only the first name in compact
+                                 * two-column browse cards.
+                                 */
+                                const rawFullName =
+                                    String(
+                                        row.name
+                                        || 'Member'
+                                    ).trim();
+
+                                const fullName =
+                                    this.escapeLeaderboardText(
+                                        rawFullName
+                                        || 'Member'
+                                    );
+
+                                const rawFirstName =
+                                    (
+                                        rawFullName
+                                            .split(/\s+/)[0]
+                                        || 'Member'
+                                    );
+
+                                const firstName =
+                                    this.escapeLeaderboardText(
+                                        rawFirstName
+                                    );
+
+                                return `
+                                    <span
+                                        class="top-scorer-player top-scorer-player--compact"
+                                        title="${rankText} — ${fullName}"
+                                        aria-label="${rankText} ${fullName}"
+                                    >
+                                        <span
+                                            class="top-scorer-medal"
+                                            aria-hidden="true"
+                                        >${medal}</span>
+
+                                        <span
+                                            class="top-scorer-rank"
+                                        >${rankText}</span>
+
+                                        <span
+                                            class="top-scorer-name"
+                                        >${firstName}</span>
+                                    </span>
+                                `;
+                            }
+                        ).join('');
+
+                    const html = `
+                        <div
+                            class="
+                                top-scorers-container
+                                top-scorers-container--tile
+                            "
+                            aria-label="Top 3 players"
+                        >
+                            ${topHtml}
+                        </div>
+                    `;
+
+                    const action =
+                        card.querySelector(
+                            '.game-action'
+                        )
+                        || card.querySelector(
+                            '.game-tile-action'
+                        );
+
+                    if (action) {
+                        action.insertAdjacentHTML(
+                            'beforebegin',
+                            html
+                        );
+                    }
+                }
+            );
+        } catch (error) {
+            console.error(
+                'Game rankings error',
+                error
+            );
+        }
     },
 
     applyLandingPages: function() {
@@ -158,104 +486,859 @@ window.V10Expansion = {
     },
 
     openGameLanding: async function(gameName, type, playFn, desc, icon) {
-        let safeId = 0; let isPreview = false;
-        if (typeof currentMember !== 'undefined' && currentMember && currentMember.id) { safeId = currentMember.id; }
-        else if (typeof currentUser !== 'undefined' && currentUser) { safeId = 999999; isPreview = true; }
-        else return alert("Please log in to play!");
-
+        if (typeof currentUser === 'undefined' || !currentUser) return alert('Please log in to play!');
         const listId = type === 'growth' ? 'growthGamesGrid' : 'arcadeGridItems';
         const fSlotId = type === 'growth' ? 'featuredGrowthGameContainer' : 'featuredArcadeGameContainer';
-
         document.getElementById(listId).style.display = 'none';
-        if (type === 'growth' && document.getElementById('btnGrowthIndiv')) document.getElementById('btnGrowthIndiv').parentElement.style.display = 'none';
         if (fSlotId && document.getElementById(fSlotId)) document.getElementById(fSlotId).style.display = 'none';
-
         const area = document.getElementById(type === 'growth' ? 'growthActiveGameArea' : 'arcadeActiveGameArea');
+        area.hidden = false;
         area.style.display = 'block';
-
         try {
-            const topPlayers = this.bulkDataCache[gameName] || [];
-            const safeKey = `fog_att_${safeId}_${gameName.replace(/\s+/g, '')}`;
-            let attemptsData = { remaining: 3, highest_score: 0 };
-            try {
-                const stored = JSON.parse(localStorage.getItem(safeKey) || '{}');
-                const today = new Date().toISOString().split('T')[0];
-                if (stored.date === today) attemptsData = stored;
-                else { attemptsData = { date: today, remaining: 3, highest_score: 0 }; localStorage.setItem(safeKey, JSON.stringify(attemptsData)); }
-            } catch(e) {}
-
-            let topHtml = `<p style="color: var(--text-muted); font-size: 0.85rem; margin-bottom: 5px;">No top scorers yet. Be the first!</p>`;
-            if (topPlayers.length > 0) {
-                topHtml = `<div style="display: flex; flex-direction: column; gap: 8px;">`;
-                topPlayers.forEach((p, i) => {
-                    const medal = i === 0 ? '🥇' : i === 1 ? '🥈' : '🥉';
-                    const avatar = p.profile_picture ? `<img src="${p.profile_picture}" style="width:30px; height:30px; border-radius:50%; object-fit: cover;">` : `<div style="width:30px; height:30px; border-radius:50%; background:#E2E8F0; color:#0F172A; display:flex; align-items:center; justify-content:center; font-weight:bold;">${p.name.charAt(0)}</div>`;
-                    topHtml += `<div style="display: flex; align-items: center; justify-content: space-between; background: #F8FAFC; padding: 8px 15px; border-radius: 8px; border: 1px solid #E2E8F0;"><div style="display: flex; align-items: center; gap: 10px;">${medal} ${avatar} <strong style="color: #0F172A; font-size: 0.95rem;">${p.name}</strong></div><span style="font-weight: 800; color: ${type === 'growth' ? '#059669' : '#F59E0B'};">${p.high_score} XP</span></div>`;
-                });
-                topHtml += `</div>`;
-            }
-
-            const isLocked = attemptsData.remaining <= 0;
-            let playBtnHtml = isLocked ? `<button class="btn btn-secondary" style="width:100%; padding:15px; font-size:1.1rem; cursor:not-allowed;" disabled>Daily Limit Reached</button>` : `<button class="btn btn-primary" style="width:100%; padding:15px; font-size:1.1rem; background: ${type === 'growth' ? '#059669' : '#FF6B00'};" onclick='${playFn}'>▶ PLAY NOW (${attemptsData.remaining} Tries Left)</button>`;
-            if (isPreview) playBtnHtml = `<button class="btn btn-primary" style="width:100%; padding:15px; font-size:1.1rem; background: ${type === 'growth' ? '#059669' : '#FF6B00'};" onclick='${playFn}'>▶ ADMIN TEST PLAY</button><p style="color: #EF4444; font-size: 0.8rem; margin-top: 10px; font-weight: bold;">Note: Leader. Scores bypass database.</p>`;
-
-            let btnParentReset = type === 'growth' ? `if (document.getElementById('btnGrowthIndiv')) document.getElementById('btnGrowthIndiv').parentElement.style.display = 'flex';` : '';
-            const returnScript = type === 'growth' ? `document.getElementById('growthActiveGameArea').style.display='none'; document.getElementById('growthGamesGrid').style.display='grid'; if(document.getElementById('featuredGrowthGameContainer')) document.getElementById('featuredGrowthGameContainer').style.display='block'; ${btnParentReset}` : `document.getElementById('arcadeActiveGameArea').style.display='none'; document.getElementById('arcadeGridItems').style.display='grid'; if(document.getElementById('featuredArcadeGameContainer')) document.getElementById('featuredArcadeGameContainer').style.display='block';`;
-
+            const bundle = await this.getLeaderboardBundle(gameName);
+            const player = bundle.player || {};
             area.innerHTML = `
-                <div style="padding: 15px; background: #F8FAFC; display: flex; justify-content: space-between; align-items: center; border: 1px solid #E2E8F0; border-radius: 12px 12px 0 0;"><button class="btn btn-outline btn-sm" onclick="${returnScript}">🔙 Back to Hub</button><div style="color: #0F172A; font-weight: bold; font-size: 0.9rem;">${icon} ${gameName}</div></div>
-                <div style="background: #FFF; padding: 30px 20px; border: 1px solid #E2E8F0; border-top: none; border-radius: 0 0 12px 12px;">
-                    <div style="text-align: center; margin-bottom: 25px;"><div style="font-size: 4rem; margin-bottom: 10px;">${icon}</div><h2 style="color: ${type === 'growth' ? '#059669' : '#FF6B00'}; font-size: 1.8rem; border: none; margin-bottom: 10px; padding: 0;">${gameName}</h2><p style="color: #4B5563; font-size: 0.95rem; line-height: 1.5; margin: 0 auto; max-width: 400px;">${desc}</p></div>
-                    <div style="background: #FFFBEB; border: 1px solid #FDE68A; padding: 15px; border-radius: 12px; margin-bottom: 25px;"><h3 style="color: #D97706; font-size: 1rem; margin-bottom: 15px; border-bottom: 1px solid #FDE68A; padding-bottom: 5px;">🏆 Top 3 Players</h3>${topHtml}</div>
-                    <div style="text-align: center; margin-bottom: 15px;"><span class="badge badge-orange">Your Daily High Score: ${attemptsData.highest_score}</span></div>
-                    ${playBtnHtml}
+                <div class="game-landing-card">
+                    <button class="btn btn-outline btn-sm" onclick="V10Expansion.exitGame()">← Back to Games</button>
+                    <div class="game-landing-intro"><div class="game-landing-icon">${icon}</div><h2>${this.escapeLeaderboardText(gameName)}</h2><p>${this.escapeLeaderboardText(desc)}</p></div>
+                    <div class="game-personal-standing"><span>Your best <strong>${Number(player.personalBest) || 0}</strong></span><span>Your rank <strong>${this.rankLabel(player.rank, bundle.leaderboard, player.rankTied)}</strong></span></div>
+                    <section class="game-ranking-panel"><h3>Top 3</h3>${this.renderLeaderboardRows(bundle.leaderboard, 3)}</section>
+                    <details class="game-ranking-panel"><summary>View Top 10</summary>${this.renderLeaderboardRows(bundle.leaderboard, 10)}</details>
+                    <button class="btn btn-primary game-primary-action" onclick='${playFn}'>▶ Play now</button>
+                    <p class="game-help-text">Life Point limits never stop replay. Keep playing to improve your personal best and rank.</p>
                 </div>`;
         } catch (e) { area.innerHTML = `<p style="color:red; padding: 20px;">Error loading game: ${e.message}</p>`; }
     },
 
-    submitUniversalScore: async function(gameName, type, score) {
-        let safeId = 0; let isPreview = false;
-        if (typeof currentMember !== 'undefined' && currentMember && currentMember.id) { safeId = currentMember.id; }
-        else if (typeof currentUser !== 'undefined' && currentUser) { safeId = 999999; isPreview = true; }
-        else return;
+    ensurePostGameResultStyles: function() {
+        if (typeof document === 'undefined') return;
 
-        try {
-            const safeKey = `fog_att_${safeId}_${gameName.replace(/\s+/g, '')}`;
-            let stored = JSON.parse(localStorage.getItem(safeKey) || '{}');
-            if (!isPreview) stored.remaining = Math.max(0, (stored.remaining || 3) - 1);
+        if (
+            document.getElementById(
+                'game-post-result-css'
+            )
+        ) {
+            return;
+        }
 
-            let beatHigh = false;
-            if (score > (stored.highest_score || 0)) { stored.highest_score = score; beatHigh = true; }
-            localStorage.setItem(safeKey, JSON.stringify(stored));
+        const style =
+            document.createElement('style');
 
-            let pointsAwarded = score; let success = true;
+        style.id =
+            'game-post-result-css';
 
-            if (!isPreview && score > 0) {
-                let payload = { youth_id: safeId, game_name: gameName, score: score, type: type, actor: currentUser };
-                const res = await fetch('/api/games/universal-submit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
-                const data = await res.json();
-                success = data.success; pointsAwarded = data.pointsAwarded !== undefined ? data.pointsAwarded : score;
+        style.textContent = `
+            /*
+             * Shared post-game result UX.
+             *
+             * Result views are expanded/detail views, so Top 3
+             * intentionally keeps FULL member names.
+             */
+
+            .game-result-card {
+                position: relative;
             }
 
-            if (success) {
-                if (!isPreview && typeof window.V6Gamification !== 'undefined') window.V6Gamification.loadMyPoints();
-                if (!isPreview && typeof window.V8Arcade !== 'undefined' && type === 'arcade') window.V8Arcade.updateTotalXP();
+            .game-result-fun-fact {
+                width: 100%;
+                max-height: 240px;
+                box-sizing: border-box;
+                margin: 12px 0 14px;
+                padding: 13px 15px;
+                overflow: hidden;
+                border: 1px solid #FCD34D;
+                border-radius: 14px;
+                background: linear-gradient(135deg, #FFFBEB, #FEF3C7);
+                color: #78350F;
+                text-align: left;
+                opacity: 1;
+                transform: translateY(0);
+                transition:
+                    opacity 420ms ease,
+                    transform 420ms ease,
+                    max-height 500ms ease,
+                    margin 500ms ease,
+                    padding 500ms ease,
+                    border-width 500ms ease;
+            }
 
-                const area = document.getElementById(type === 'growth' ? 'growthActiveGameArea' : 'arcadeActiveGameArea');
-                let rewardText = pointsAwarded > 0 ? `<div style="font-size: 2rem; color: #10B981; font-weight: 800; margin: 20px 0;">+${pointsAwarded} ${type.toUpperCase()} XP!</div><p style="color: #64748B;">${beatHigh ? 'You beat your daily high score!' : 'Great job!'}</p>` : `<div style="font-size: 1.2rem; color: #F59E0B; font-weight: 800; margin: 20px 0;">Score: ${score}</div><p style="color: #64748B;">Didn't beat your high score of ${stored.highest_score}.</p>`;
-                if (isPreview) rewardText += `<p style="color: #EF4444; font-size: 0.85rem; font-weight: bold; margin-top: 10px;">(Admin Test: Score bypassed database)</p>`;
+            .game-result-fun-fact.is-dismissing {
+                max-height: 0;
+                margin-top: 0;
+                margin-bottom: 0;
+                padding-top: 0;
+                padding-bottom: 0;
+                border-width: 0;
+                opacity: 0;
+                transform: translateY(-6px);
+            }
 
-                let btnParentReset = type === 'growth' ? `if (document.getElementById('btnGrowthIndiv')) document.getElementById('btnGrowthIndiv').parentElement.style.display = 'flex';` : '';
-                const returnScript = type === 'growth' ? `document.getElementById('growthActiveGameArea').style.display='none'; document.getElementById('growthGamesGrid').style.display='grid'; if(document.getElementById('featuredGrowthGameContainer')) document.getElementById('featuredGrowthGameContainer').style.display='block'; ${btnParentReset}` : `document.getElementById('arcadeActiveGameArea').style.display='none'; document.getElementById('arcadeGridItems').style.display='grid'; if(document.getElementById('featuredArcadeGameContainer')) document.getElementById('featuredArcadeGameContainer').style.display='block';`;
+            .game-result-fun-fact h3 {
+                margin: 0 0 6px;
+                color: #92400E;
+                font-size: .82rem;
+                font-weight: 900;
+                letter-spacing: .05em;
+            }
 
-                area.innerHTML = `
-                    <div style="background: #FFF; padding: 40px 20px; border-radius: 12px; text-align: center; border: 1px solid #E2E8F0;">
-                        <h2 style="color: #0F172A; border: none;">Run Completed</h2>${rewardText}
-                        ${!isPreview ? `<p style="color: var(--text-muted); font-size: 0.85rem; margin-bottom: 25px;">You have ${stored.remaining} attempts left today.</p>` : ''}
-                        <button class="btn btn-outline" style="width: 100%; max-width: 250px;" onclick="${returnScript}">Return to Hub</button>
-                    </div>`;
-            } else { alert("Failed to save score."); }
-        } catch(e) {}
+            .game-result-fun-fact p {
+                margin: 0;
+                color: #78350F;
+                font-size: .76rem;
+                line-height: 1.45;
+            }
+
+            .game-result-fun-fact cite {
+                display: block;
+                margin-top: 7px;
+                color: #92400E;
+                font-size: .70rem;
+                font-style: normal;
+                font-weight: 900;
+            }
+
+            .game-result-top3 {
+                width: 100%;
+
+                box-sizing: border-box;
+
+                margin-top: 14px;
+                padding: 13px;
+
+                border:
+                    1px solid rgba(148,163,184,.28);
+
+                border-radius: 14px;
+
+                background:
+                    rgba(248,250,252,.82);
+
+                text-align: left;
+            }
+
+            .game-result-top3 h3 {
+                margin:
+                    0 0 9px;
+
+                color: #0F172A;
+
+                font-size: .92rem;
+                font-weight: 900;
+
+                text-align: center;
+            }
+
+            .game-result-top3 .game-rank-row {
+                display: grid;
+
+                grid-template-columns:
+                    auto auto minmax(0,1fr) auto;
+
+                align-items: center;
+
+                gap: 8px;
+
+                min-height: 38px;
+
+                padding:
+                    6px 4px;
+
+                border-bottom:
+                    1px solid rgba(148,163,184,.18);
+            }
+
+            .game-result-top3 .game-rank-row:last-child {
+                border-bottom: 0;
+            }
+
+            .game-result-top3 .game-rank-position {
+                min-width: 30px;
+
+                color: #475569;
+
+                font-size: .72rem;
+                font-weight: 900;
+            }
+
+            .game-result-top3 .game-rank-avatar {
+                width: 30px;
+                height: 30px;
+
+                flex: 0 0 30px;
+            }
+
+            .game-result-top3 .game-rank-name {
+                min-width: 0;
+
+                overflow: hidden;
+
+                color: #0F172A;
+
+                font-size: .78rem;
+                font-weight: 800;
+
+                text-overflow: ellipsis;
+                white-space: nowrap;
+            }
+
+            .game-result-top3 .game-rank-row strong {
+                color: #334155;
+
+                font-size: .72rem;
+                font-weight: 800;
+
+                white-space: nowrap;
+            }
+
+            .game-result-top3 .game-empty-state {
+                margin: 5px 0;
+
+                color: #64748B;
+
+                font-size: .76rem;
+
+                text-align: center;
+            }
+
+            /*
+             * The old result already had Play Again, but the
+             * action row could sit below the visible mobile
+             * viewport. Keep the result scrollable while the
+             * action row remains reachable and visually dominant.
+             */
+
+            #gameImmersiveHost .game-result-card {
+                max-height:
+                    calc(100dvh - 22px) !important;
+
+                overflow-y:
+                    auto !important;
+
+                overscroll-behavior:
+                    contain;
+            }
+
+            .game-result-actions--sticky {
+                position: sticky !important;
+
+                bottom: -1px;
+
+                z-index: 20;
+
+                width: 100%;
+
+                box-sizing: border-box;
+
+                margin-top:
+                    14px !important;
+
+                padding:
+                    14px 0 3px;
+
+                background:
+                    linear-gradient(
+                        180deg,
+                        rgba(255,253,247,0),
+                        rgba(255,253,247,.96) 22%,
+                        #FFFDF7 45%
+                    );
+            }
+
+            .game-result-actions--sticky .btn {
+                min-height: 48px;
+
+                font-weight: 900;
+            }
+
+            .game-result-actions--sticky .btn-primary {
+                font-size: .88rem;
+            }
+
+            .game-result-replay-note {
+                margin:
+                    8px 0 0;
+
+                color: #64748B;
+
+                font-size: .70rem;
+
+                line-height: 1.35;
+
+                text-align: center;
+            }
+
+            .game-result-mastery-note,
+            .game-result-mastery-recognition {
+                width: 100%;
+                box-sizing: border-box;
+                margin: 10px 0 0;
+                padding: 10px 12px;
+                border-radius: 12px;
+                text-align: center;
+            }
+
+            .game-result-mastery-note {
+                border: 1px solid rgba(180,83,9,.22);
+                background: #FFFBEB;
+                color: #78350F;
+                font-size: .72rem;
+                line-height: 1.45;
+            }
+
+            .game-result-mastery-recognition {
+                border: 1px solid #F59E0B;
+                background: linear-gradient(135deg, #FEF3C7, #FFFBEB);
+                color: #92400E;
+                font-size: .86rem;
+                font-weight: 900;
+                letter-spacing: .04em;
+            }
+
+            @media (max-width: 520px) {
+                .game-result-top3 {
+                    margin-top: 10px;
+
+                    padding: 9px;
+                }
+
+                .game-result-top3 .game-rank-row {
+                    gap: 6px;
+
+                    min-height: 34px;
+                }
+
+                .game-result-top3 .game-rank-avatar {
+                    width: 27px;
+                    height: 27px;
+                }
+
+                .game-result-top3 .game-rank-name {
+                    font-size: .72rem;
+                }
+
+                .game-result-top3 .game-rank-row strong {
+                    font-size: .66rem;
+                }
+
+                .game-result-actions--sticky {
+                    gap: 7px !important;
+
+                    padding-top: 12px;
+                }
+            }
+        `;
+
+        document.head.appendChild(
+            style
+        );
+    },
+
+    arcadeFunFactMarkup: function(gameName) {
+        const fact =
+            this.arcadeFunFacts[gameName];
+
+        if (
+            !fact
+            || !fact.text
+            || !fact.reference
+        ) {
+            return '';
+        }
+
+        return `
+            <aside
+                class="game-result-fun-fact"
+                data-arcade-fun-fact
+                aria-label="Did you know"
+            >
+                <h3>💡 DID YOU KNOW?</h3>
+                <p>
+                    ${this.escapeLeaderboardText(fact.text)}
+                </p>
+                <cite>
+                    ${this.escapeLeaderboardText(fact.reference)}
+                </cite>
+            </aside>
+        `;
+    },
+
+    scheduleArcadeFunFactDismissal: function(container) {
+        if (
+            !container
+            || typeof container.querySelector !== 'function'
+        ) {
+            return;
+        }
+
+        const factCard =
+            container.querySelector(
+                '[data-arcade-fun-fact]'
+            );
+
+        if (!factCard) {
+            return;
+        }
+
+        const previousTimer =
+            this.funFactDismissTimers.get(
+                container
+            );
+
+        if (previousTimer) {
+            clearTimeout(previousTimer);
+        }
+
+        const dismissTimer =
+            setTimeout(
+                () => {
+                    factCard.classList.add(
+                        'is-dismissing'
+                    );
+
+                    setTimeout(
+                        () => {
+                            if (factCard.isConnected) {
+                                factCard.remove();
+                            }
+                        },
+                        520
+                    );
+                },
+                10000
+            );
+
+        this.funFactDismissTimers.set(
+            container,
+            dismissTimer
+        );
+    },
+
+    resultTopThreeMarkup: function(rows) {
+        const leaderboard =
+            Array.isArray(rows)
+                ? rows
+                : [];
+
+        const content =
+            leaderboard.length
+                ? this.renderLeaderboardRows(
+                    leaderboard,
+                    3
+                )
+                : `
+                    <p class="game-empty-state">
+                        Top 3 is temporarily unavailable.
+                        Your score was still saved.
+                    </p>
+                `;
+
+        return `
+            <section
+                class="game-result-top3"
+                aria-label="Top 3 players"
+            >
+                <h3>🏆 Top 3 Players</h3>
+                ${content}
+            </section>
+        `;
+    },
+
+    recognitionText: function(data) {
+        if (Number(data.rank) === 1) return 'New #1 score!';
+        if (Number(data.rank) <= 3) return 'You entered the Top 3!';
+        if (Number(data.rank) <= 10) return 'You entered the Top 10!';
+        if (data.isNewPersonalBest) return 'New personal best!';
+        return 'Run complete — keep climbing.';
+    },
+
+    resultMarkup: function(
+        gameName,
+        type,
+        score,
+        data,
+        playFn,
+        accuracy,
+        leaderboardRows,
+        resultDetails
+    ) {
+        this.ensurePostGameResultStyles();
+
+        const awarded =
+            Number(
+                data.pointsAwarded
+            ) || 0;
+
+        const categoryName =
+            type === 'arcade'
+                ? 'Arcade'
+                : 'Growth Game';
+
+        const capMessage =
+            data.capReached
+                ? `Daily ${
+                    type === 'arcade'
+                        ? 'Arcade'
+                        : 'learning'
+                } reward complete. Keep playing to improve your ${
+                    type === 'arcade'
+                        ? 'score and rank'
+                        : 'score and mastery'
+                }.`
+                : `${awarded} Life Point${
+                    awarded === 1
+                        ? ''
+                        : 's'
+                } earned this run.`;
+
+        const accuracyCard =
+            Number.isFinite(
+                Number(accuracy)
+            )
+                ? `
+                    <div>
+                        <span>Accuracy</span>
+                        <strong>
+                            ${
+                                Math.round(
+                                    Number(accuracy)
+                                )
+                            }%
+                        </strong>
+                    </div>
+                `
+                : '';
+
+        const mastery =
+            resultDetails
+            && Number.isFinite(
+                Number(resultDetails.mastery)
+            )
+                ? Math.max(
+                    0,
+                    Math.min(
+                        100,
+                        Math.round(
+                            Number(resultDetails.mastery)
+                        )
+                    )
+                )
+                : null;
+
+        const masteryCard =
+            mastery === null
+                ? ''
+                : `
+                    <div>
+                        <span>Mastery %</span>
+                        <strong>${mastery}%</strong>
+                    </div>
+                `;
+
+        const masteryRecognition =
+            mastery === 100
+                ? `
+                    <p class="game-result-mastery-recognition">
+                        ✨ DECLARATION MASTERED
+                    </p>
+                `
+                : '';
+
+        const masteryNote =
+            mastery === null
+                ? ''
+                : `
+                    <p class="game-result-mastery-note">
+                        Mastery measures how many declaration lines
+                        you recalled correctly on the first try.
+                        It is a game-learning measure, not a measure
+                        of faith or spiritual growth.
+                    </p>
+                `;
+
+        const previousBest =
+            data.previousPersonalBest
+                === null
+            || data.previousPersonalBest
+                === undefined
+                ? 'First score'
+                : Number(
+                    data.previousPersonalBest
+                ) || 0;
+
+        const topThree =
+            this.resultTopThreeMarkup(
+                leaderboardRows
+            );
+
+        const funFact =
+            type === 'arcade'
+                ? this.arcadeFunFactMarkup(
+                    gameName
+                )
+                : '';
+
+        return `
+            <div
+                class="game-result-card"
+                role="status"
+                aria-live="polite"
+            >
+                <p class="game-result-eyebrow">
+                    ${
+                        this.escapeLeaderboardText(
+                            gameName
+                        )
+                    }
+                </p>
+
+                <h2>
+                    ${
+                        this.recognitionText(
+                            data
+                        )
+                    }
+                </h2>
+
+                ${funFact}
+
+                <div class="game-result-stats">
+                    <div>
+                        <span>Game Score</span>
+                        <strong>
+                            ${Number(score) || 0}
+                        </strong>
+                    </div>
+
+                    <div>
+                        <span>Previous best</span>
+                        <strong>
+                            ${previousBest}
+                        </strong>
+                    </div>
+
+                    <div>
+                        <span>Personal best</span>
+                        <strong>
+                            ${
+                                Number(
+                                    data.personalBest
+                                )
+                                || Number(score)
+                                || 0
+                            }
+                        </strong>
+                    </div>
+
+                    <div>
+                        <span>Rank</span>
+                        <strong>
+                            ${
+                                this.rankLabel(
+                                    data.rank,
+                                    leaderboardRows,
+                                    data.rankTied
+                                )
+                            }
+                        </strong>
+                    </div>
+
+                    ${accuracyCard}
+
+                    ${masteryCard}
+
+                    <div>
+                        <span>
+                            ${categoryName} LP Today
+                        </span>
+
+                        <strong>
+                            ${
+                                Number(
+                                    data.dailyLifePoints
+                                ) || 0
+                            }
+                            /
+                            ${
+                                Number(
+                                    data.dailyCap
+                                )
+                                || (
+                                    type === 'arcade'
+                                        ? 20
+                                        : 25
+                                )
+                            }
+                        </strong>
+                    </div>
+                </div>
+
+                <p class="game-cap-message">
+                    ${capMessage}
+                </p>
+
+                ${masteryRecognition}
+
+                ${masteryNote}
+
+                ${topThree}
+
+                <div
+                    class="
+                        game-result-actions
+                        game-result-actions--sticky
+                    "
+                >
+                    <button
+                        class="btn btn-primary"
+                        onclick='${playFn}'
+                    >
+                        ▶ PLAY AGAIN
+                    </button>
+
+                    <button
+                        class="btn btn-outline"
+                        onclick="V10Expansion.exitGame()"
+                    >
+                        Back to Games
+                    </button>
+                </div>
+
+                <p class="game-result-replay-note">
+                    Life Point limits never stop replay.
+                    Keep playing for your personal best
+                    and leaderboard rank.
+                </p>
+            </div>
+        `;
+    },
+
+    submitGameScore: async function(gameName, type, score) {
+        const payload = {
+            game_name: gameName,
+            score: Math.max(0, Math.floor(Number(score) || 0)),
+            type,
+            submission_id: window.crypto && window.crypto.randomUUID ? window.crypto.randomUUID() : `game-${Date.now()}-${Math.random()}`
+        };
+        const response = await fetch('/api/games/universal-submit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+        const data = await response.json();
+        if (!response.ok || !data.success) throw new Error(data.error || 'Score could not be saved');
+        delete this.bulkDataCache[gameName];
+        this.loadEconomyStatus();
+        if (typeof window.V6Gamification !== 'undefined') window.V6Gamification.loadMyPoints();
+        return data;
+    },
+
+    submitUniversalScore: async function(gameName, type, score, accuracy, resultDetails) {
+        const area = document.getElementById(type === 'growth' ? 'growthActiveGameArea' : 'arcadeActiveGameArea');
+        try {
+            const data = await this.submitGameScore(
+                gameName,
+                type,
+                score
+            );
+
+            let leaderboardRows = [];
+
+            try {
+                const bundle =
+                    await this.getLeaderboardBundle(
+                        gameName
+                    );
+
+                leaderboardRows =
+                    Array.isArray(
+                        bundle.leaderboard
+                    )
+                        ? bundle.leaderboard
+                        : [];
+            } catch (leaderboardError) {
+                console.warn(
+                    'Post-game Top 3 unavailable',
+                    leaderboardError
+                );
+            }
+
+            if (area) {
+                area.innerHTML =
+                    this.resultMarkup(
+                        gameName,
+                        type,
+                        score,
+                        data,
+                        this.getPlayFunction(
+                            gameName
+                        ),
+                        accuracy,
+                        leaderboardRows,
+                        resultDetails
+                    );
+
+                this.scheduleArcadeFunFactDismissal(
+                    area
+                );
+            }
+
+            return data;
+        } catch (error) {
+            if (area) area.innerHTML = `<div class="game-result-card"><h2>Score not saved</h2><p>${this.escapeLeaderboardText(error.message)}</p><div class="game-result-actions"><button class="btn btn-primary" onclick='${this.getPlayFunction(gameName)}'>Try Again</button><button class="btn btn-outline" onclick="V10Expansion.exitGame()">Back to Games</button></div></div>`;
+            return null;
+        }
+    },
+
+    submitCanvasGameResult: async function(options) {
+        const overlay = document.getElementById(options.overlayId);
+        if (overlay) overlay.innerHTML = '<div class="game-result-card"><p>Saving score…</p></div>';
+        try {
+            const data =
+                await this.submitGameScore(
+                    options.gameName,
+                    'arcade',
+                    options.score
+                );
+
+            let leaderboardRows = [];
+
+            try {
+                const bundle =
+                    await this.getLeaderboardBundle(
+                        options.gameName
+                    );
+
+                leaderboardRows =
+                    Array.isArray(
+                        bundle.leaderboard
+                    )
+                        ? bundle.leaderboard
+                        : [];
+            } catch (leaderboardError) {
+                console.warn(
+                    'Post-game Top 3 unavailable',
+                    leaderboardError
+                );
+            }
+
+            if (overlay) {
+                overlay.innerHTML =
+                    this.resultMarkup(
+                        options.gameName,
+                        'arcade',
+                        options.score,
+                        data,
+                        options.playAgain,
+                        options.accuracy,
+                        leaderboardRows
+                    );
+
+                this.scheduleArcadeFunFactDismissal(
+                    overlay
+                );
+            }
+
+            return data;
+        } catch (error) {
+            if (overlay) overlay.innerHTML = `<div class="game-result-card"><h2>Score not saved</h2><p>${this.escapeLeaderboardText(error.message)}</p><div class="game-result-actions"><button class="btn btn-primary" onclick='${options.playAgain}'>Try Again</button><button class="btn btn-outline" onclick="V10Expansion.exitGame()">Back to Games</button></div></div>`;
+            return null;
+        }
     },
 
     exitGame: function() {
@@ -263,7 +1346,7 @@ window.V10Expansion = {
         if(this.rxState && this.rxState.timerId) clearInterval(this.rxState.timerId);
 
         const growthArea = document.getElementById('growthActiveGameArea');
-        if(growthArea) { growthArea.style.display = 'none'; growthArea.innerHTML = ''; }
+        if(growthArea) { growthArea.hidden = true; growthArea.style.display = 'none'; growthArea.innerHTML = ''; }
         const growthGrid = document.getElementById('growthGamesGrid');
         if(growthGrid) growthGrid.style.display = 'grid';
         if(document.getElementById('featuredGrowthGameContainer')) document.getElementById('featuredGrowthGameContainer').style.display = 'block';
@@ -271,8 +1354,11 @@ window.V10Expansion = {
         if (document.getElementById('btnGrowthIndiv')) document.getElementById('btnGrowthIndiv').parentElement.style.display = 'flex';
 
         const arcadeArea = document.getElementById('arcadeActiveGameArea');
-        if(arcadeArea) { arcadeArea.style.display = 'none'; arcadeArea.innerHTML = ''; }
+        if(arcadeArea) { arcadeArea.hidden = true; arcadeArea.style.display = 'none'; arcadeArea.innerHTML = ''; }
         
+        const arcadeList = document.getElementById('arcadeGamesList');
+        if(arcadeList) arcadeList.style.display = 'block';
+
         const arcadeGrid = document.getElementById('arcadeGridItems');
         if(arcadeGrid) arcadeGrid.style.display = 'grid';
 
@@ -283,6 +1369,32 @@ window.V10Expansion = {
             if(activeIndiv && activeIndiv.classList.contains('btn-primary')) this.filterGrowthGames('indiv');
             else if (activeIndiv) this.filterGrowthGames('groups');
         }, 50);
+
+        /*
+         * A successful score submission invalidates the
+         * per-game leaderboard cache, but the Games Home DOM
+         * can still contain the old Top 3.
+         *
+         * Refresh only the Games ranking components when the
+         * player returns to Games. No page reload or redirect.
+         */
+        Promise.resolve()
+            .then(
+                () =>
+                    this.loadTopScorers()
+            )
+            .then(
+                () =>
+                    this.loadFeaturedGames()
+            )
+            .catch(
+                error => {
+                    console.warn(
+                        'Unable to refresh Games rankings after play.',
+                        error
+                    );
+                }
+            );
     },
     loadAdminFeaturedSettings: async function() {
         if (!document.getElementById('setFeaturedArcade')) return;
@@ -326,12 +1438,16 @@ window.V10Expansion = {
         const container = document.getElementById(containerId); const grid = document.getElementById(gridId);
         if (!container || !grid) return;
 
-        grid.querySelectorAll('.arcade-game-card, .arcade-game-tile').forEach(t => t.style.display = 'flex');
+        grid.querySelectorAll('.arcade-game-card, .arcade-game-tile').forEach(t => {
+            t.style.display = 'flex';
+            delete t.dataset.featuredGame;
+        });
         if (!gameName || gameName === "None") return container.innerHTML = '';
 
         const tile = grid.querySelector(`[data-game-name="${gameName}"]`);
         if (tile) {
             tile.style.display = 'none'; // Hide from lower grid
+            tile.dataset.featuredGame = 'true';
             const icon = tile.querySelector('.game-icon') ? tile.querySelector('.game-icon').innerText : (tile.querySelector('.game-tile-icon') ? tile.querySelector('.game-tile-icon').innerText : '🎮');
             const title = tile.querySelector('h3') ? tile.querySelector('h3').innerText : gameName;
             const desc = tile.querySelector('p') ? tile.querySelector('p').innerText.replace(/"/g, "'").replace(/\n/g, " ") : 'Play our featured game!';
@@ -341,15 +1457,58 @@ window.V10Expansion = {
 
             let topHtml = '';
             try {
-                const topP = this.bulkDataCache ? this.bulkDataCache[gameName] : [];
-                if(topP && topP.length > 0) {
-                    topHtml = `<div style="display:flex; gap:6px; margin-bottom:12px; background:rgba(255,255,255,0.2); padding: 5px 10px; border-radius: 8px; width: fit-content;">`;
-                    topP.forEach((p,i) => {
-                        const m = i===0?'🥇':i===1?'🥈':'🥉';
-                        const a = p.profile_picture ? `<img src="${p.profile_picture}" title="${p.name} - ${p.high_score}XP" style="width:20px; height:20px; border-radius:50%; border:1px solid #FFF; object-fit:cover;">` : `<div title="${p.name} - ${p.high_score}XP" style="width:20px; height:20px; border-radius:50%; background:#E2E8F0; color:#0F172A; display:flex; align-items:center; justify-content:center; font-size:0.5rem; font-weight:bold; border:1px solid #FFF;">${p.name.charAt(0)}</div>`;
-                        topHtml += `<div style="position:relative;">${a}<span style="position:absolute; bottom:-4px; right:-4px; font-size:0.6rem;">${m}</span></div>`;
-                    });
-                    topHtml += `</div>`;
+                const bundle =
+                    (this.bulkDataCache && this.bulkDataCache[gameName])
+                    || await this.getLeaderboardBundle(gameName);
+
+                const topP =
+                    bundle
+                        ? (bundle.leaderboard || []).slice(0, 3)
+                        : [];
+
+                if (topP.length > 0) {
+                    topHtml = `
+                        <div
+                            class="top-scorers-container top-scorers-container--featured"
+                            aria-label="Featured game top players"
+                        >
+                            ${topP.map((p) => {
+                                const rank = Number(p.rank) || 0;
+
+                                const medal =
+                                    rank === 1
+                                        ? '🥇'
+                                        : rank === 2
+                                            ? '🥈'
+                                            : rank === 3
+                                                ? '🥉'
+                                                : `#${rank || '?'}`;
+
+                                const safeName = this.escapeLeaderboardText(
+                                        p.name || 'Member'
+                                    );
+
+                                const rankLabel =
+                                    rank
+                                        ? `Rank ${rank}`
+                                        : 'Unranked';
+
+                                return `
+                                    <div
+                                        class="featured-top-player"
+                                    >
+                                        <span
+                                            class="featured-top-player-rank"
+                                            aria-label="${rankLabel}"
+                                        >${medal}</span>
+
+                                        <span
+                                            class="featured-top-player-name"
+                                        >${safeName}</span>
+                                    </div>
+                                `;
+                            }).join('')}
+                        </div>`;
                 }
             } catch(e){}
 
@@ -391,11 +1550,13 @@ window.V10Expansion = {
                 container.innerHTML = data.map((u, i) => {
                     let rI = `<span style="color: #64748B; font-weight: bold;">#${i+1}</span>`;
                     if(i===0) rI='🥇'; if(i===1) rI='🥈'; if(i===2) rI='🥉';
-                    const av = u.profile_picture ? `<img src="${u.profile_picture}" style="width:34px; height:34px; border-radius:50%; object-fit:cover;">` : `<div style="width:34px; height:34px; border-radius:50%; background:#E2E8F0; display:flex; align-items:center; justify-content:center; font-size:0.9rem; font-weight:bold;">${u.name.charAt(0)}</div>`;
-                    let sT = type === 'overall' ? `⭐ ${u.points}` : type === 'growth' ? `🌱 ${u.growth_xp}` : `🎮 ${u.arcade_xp}`;
+                    const safeName = this.escapeLeaderboardText(u.name || 'Member');
+                    const safeAvatar = this.safeLeaderboardAvatar(u.profile_picture);
+                    const av = safeAvatar ? `<img src="${safeAvatar}" alt="" style="width:34px; height:34px; border-radius:50%; object-fit:cover;">` : `<div style="width:34px; height:34px; border-radius:50%; background:#E2E8F0; display:flex; align-items:center; justify-content:center; font-size:0.9rem; font-weight:bold;">${safeName.charAt(0)}</div>`;
+                    let sT = type === 'overall' ? `⭐ ${Number(u.points) || 0} LP` : type === 'growth' ? `🌱 ${Number(u.growth_xp) || 0} LP` : `🎮 ${Number(u.arcade_xp) || 0} LP`;
                     const hc = type === 'overall' ? '#D97706' : type === 'growth' ? '#059669' : '#2563EB';
                     return `<div style="background: ${i===0?'#FEF3C7':'#FFFFFF'}; border: 1px solid #E2E8F0; border-radius: 12px; padding: 10px 14px; margin-bottom: 8px; display: flex; align-items: center; justify-content: space-between;">
-                        <div style="display: flex; align-items: center; gap: 12px;"><div style="width: 25px; text-align: center; font-size: 1.1rem;">${rI}</div>${av}<strong style="color: #0F172A; font-size: 1rem;">${u.name}</strong></div>
+                        <div style="display: flex; align-items: center; gap: 12px;"><div style="width: 25px; text-align: center; font-size: 1.1rem;">${rI}</div>${av}<strong style="color: #0F172A; font-size: 1rem;">${safeName}</strong></div>
                         <div style="font-weight: 900; color: ${hc}; font-size: 1.1rem;">${sT}</div>
                     </div>`;
                 }).join('');
@@ -409,16 +1570,16 @@ window.V10Expansion = {
 
     playCC: async function() {
         const data = await fetch('/api/growth-games/narrow-gate').then(r=>r.json());
-        this.ccState = { q: data, i: 0, s: 0, t: 60 };
+        this.ccState = { q: data, i: 0, s: 0, t: 60, correct: 0, answered: 0 };
         this._activeTimer = setInterval(() => {
             this.ccState.t--;
             const tEl = document.getElementById('gTimer'); if(tEl) tEl.innerText = this.ccState.t + 's';
-            if(this.ccState.t <= 0) { clearInterval(this._activeTimer); this.submitUniversalScore("Catechism Clash", "growth", this.ccState.s); }
+            if(this.ccState.t <= 0) { clearInterval(this._activeTimer); this.submitUniversalScore("Catechism Clash", "growth", this.ccState.s, this.ccState.answered ? (this.ccState.correct / this.ccState.answered) * 100 : 0); }
         }, 1000);
         this.renderCC();
     },
     renderCC: function() {
-        if(this.ccState.i >= 15 || this.ccState.i >= this.ccState.q.length) { clearInterval(this._activeTimer); return this.submitUniversalScore("Catechism Clash", "growth", this.ccState.s); }
+        if(this.ccState.i >= 15 || this.ccState.i >= this.ccState.q.length) { clearInterval(this._activeTimer); return this.submitUniversalScore("Catechism Clash", "growth", this.ccState.s, this.ccState.answered ? (this.ccState.correct / this.ccState.answered) * 100 : 0); }
         const q = this.ccState.q[this.ccState.i]; let opts = JSON.parse(q.options);
         let h = `<div style="display:flex; justify-content:space-between; margin-bottom:15px; font-weight:bold;"><span>Score: ${this.ccState.s}</span><span style="color:red;" id="gTimer">${this.ccState.t}s</span><span>${this.ccState.i+1}/15</span></div>`;
         h += `<h3>${q.question}</h3><div style="display:flex; flex-direction:column; gap:10px; margin-top:20px;">`;
@@ -426,19 +1587,20 @@ window.V10Expansion = {
         document.getElementById('growthActiveGameArea').innerHTML = `<div style="background:#FFF; padding:20px; border-radius:12px;">${h}</div>`;
     },
     ansCC: function(sel, cor, btn) {
+        this.ccState.answered++;
         if(sel === cor){
-            this.ccState.s += 10; btn.style.background='#10B981'; btn.style.color='#FFF';
+            this.ccState.correct++; this.ccState.s += 10; btn.style.background='#10B981'; btn.style.color='#FFF';
             setTimeout(() => { this.ccState.i++; this.renderCC(); }, 800);
         } else {
             btn.style.background='#EF4444'; btn.style.color='#FFF';
             clearInterval(this._activeTimer);
-            setTimeout(() => { this.submitUniversalScore("Catechism Clash", "growth", this.ccState.s); }, 1000);
+            setTimeout(() => { this.submitUniversalScore("Catechism Clash", "growth", this.ccState.s, (this.ccState.correct / this.ccState.answered) * 100); }, 1000);
         }
     },
 
-    playWAI: async function() { this.waiState = { i: 0, s: 0, clues: 1, currentQ: null }; this.nextWAI(); },
+    playWAI: async function() { this.waiState = { i: 0, s: 0, clues: 1, currentQ: null, correct: 0, answered: 0 }; this.nextWAI(); },
     nextWAI: async function() {
-        if(this.waiState.i >= 10) return this.submitUniversalScore("Who Am I?", "growth", this.waiState.s);
+        if(this.waiState.i >= 10) return this.submitUniversalScore("Who Am I?", "growth", this.waiState.s, this.waiState.answered ? (this.waiState.correct / this.waiState.answered) * 100 : 0);
         const r = await fetch('/api/growth-games/whoami'); this.waiState.currentQ = await r.json(); this.waiState.clues = 1; this.renderWAI();
     },
     renderWAI: function() {
@@ -447,7 +1609,7 @@ window.V10Expansion = {
         h += `<div style="background:#FFFBEB; padding:15px; border-radius:8px; margin-bottom:10px;"><strong>Clue 1:</strong> ${q.clue1}</div>`;
         if(this.waiState.clues >= 2) h += `<div style="background:#FFFBEB; padding:15px; border-radius:8px; margin-bottom:10px;"><strong>Clue 2:</strong> ${q.clue2}</div>`;
         if(this.waiState.clues >= 3) h += `<div style="background:#FFFBEB; padding:15px; border-radius:8px; margin-bottom:10px;"><strong>Clue 3:</strong> ${q.clue3}</div>`;
-        if(this.waiState.clues < 3) h += `<button class="btn btn-secondary btn-sm" style="width:100%; margin-bottom:15px;" onclick="V10Expansion.waiState.clues++; V10Expansion.renderWAI()">Need another clue? (Drops reward to ${pts-5} XP)</button>`;
+        if(this.waiState.clues < 3) h += `<button class="btn btn-secondary btn-sm" style="width:100%; margin-bottom:15px;" onclick="V10Expansion.waiState.clues++; V10Expansion.renderWAI()">Need another clue? (Potential score: ${pts-5})</button>`;
         h += `<input type="text" id="waiGuess" class="form-control" placeholder="Who am I?"><button class="btn btn-primary" style="width:100%; margin-top:10px;" onclick="V10Expansion.ansWAI('${q.answer.replace(/'/g,"\\'")}', ${pts})">Guess</button><p id="waiRes" style="margin-top:10px; font-weight:bold;"></p>`;
         document.getElementById('growthActiveGameArea').innerHTML = `<div style="background:#FFF; padding:20px; border-radius:12px;">${h}</div>`;
     },
@@ -455,12 +1617,13 @@ window.V10Expansion = {
         const guess = document.getElementById('waiGuess').value.trim().toLowerCase();
         const resEl = document.getElementById('waiRes');
         if(!guess) return;
+        this.waiState.answered++;
         if(guess === ans.toLowerCase()) {
-            this.waiState.s += pts; resEl.style.color='#10B981'; resEl.innerText="Correct!";
+            this.waiState.correct++; this.waiState.s += pts; resEl.style.color='#10B981'; resEl.innerText="Correct!";
             setTimeout(() => { this.waiState.i++; this.nextWAI(); }, 1200);
         } else {
             resEl.style.color='#EF4444'; resEl.innerText=`Wrong! It was ${ans}.`;
-            setTimeout(() => { this.submitUniversalScore("Who Am I?", "growth", this.waiState.s); }, 1500);
+            setTimeout(() => { this.submitUniversalScore("Who Am I?", "growth", this.waiState.s, (this.waiState.correct / this.waiState.answered) * 100); }, 1500);
         }
     },
 
@@ -593,16 +1756,23 @@ window.V8Arcade = Object.assign(window.V8Arcade || {}, {
     switchTab: function(tab) {
         const list = document.getElementById('arcadeGamesList');
         const ldr = document.getElementById('arcadeLeaderboardView');
-        if(list) list.style.display = tab === 'games' ? 'block' : 'none';
-        if(ldr) ldr.style.display = tab === 'leaderboard' ? 'block' : 'none';
+        if(list) { list.hidden = tab !== 'games'; list.style.display = tab === 'games' ? 'block' : 'none'; }
+        if(ldr) { ldr.hidden = tab !== 'leaderboard'; ldr.style.display = tab === 'leaderboard' ? 'block' : 'none'; }
 
         const gamesBtn = document.getElementById('btnArcadeGames');
-        if (gamesBtn) gamesBtn.classList.toggle('active', tab === 'games');
+        if (gamesBtn) {
+            gamesBtn.classList.toggle('active', tab === 'games');
+            if (typeof gamesBtn.setAttribute === 'function') gamesBtn.setAttribute('aria-selected', String(tab === 'games'));
+        }
         const ldrBtn = document.getElementById('btnArcadeLeaderboard');
-        if (ldrBtn) ldrBtn.classList.toggle('active', tab === 'leaderboard');
+        if (ldrBtn) {
+            ldrBtn.classList.toggle('active', tab === 'leaderboard');
+            if (typeof ldrBtn.setAttribute === 'function') ldrBtn.setAttribute('aria-selected', String(tab === 'leaderboard'));
+        }
 
         const area = document.getElementById('arcadeActiveGameArea');
         if(area) {
+            area.hidden = true;
             area.style.display = 'none';
             if (tab === 'games') area.innerHTML = '';
         }
@@ -621,29 +1791,13 @@ window.V8Arcade = Object.assign(window.V8Arcade || {}, {
         if (!container) return;
         container.innerHTML = '<p style="text-align:center; color:var(--text-muted);">Loading ranks...</p>';
         try {
-            const res = await fetch('/api/leaderboards/arcade/all_time');
-            if(!res.ok) throw new Error("API Route missing");
-            const data = await res.json();
-            if (data.length === 0) return container.innerHTML = '<div style="text-align: center; padding: 20px; color: #666;">Leaderboard is empty. Play games to rank up! 🎮</div>';
-            container.innerHTML = data.map((user, index) => {
-                let rankIcon = `<span style="color: #64748B; font-weight: bold;">#${index + 1}</span>`;
-                if (index === 0) rankIcon = '🥇'; if (index === 1) rankIcon = '🥈'; if (index === 2) rankIcon = '🥉';
-                const avatarHtml = user.profile_picture ? `<img src="${user.profile_picture}" style="width: 40px; height: 40px; border-radius: 50%; object-fit: cover;">` : `<div style="width: 40px; height: 40px; border-radius: 50%; background: #F3F4F6; color: #4B5563; display: flex; align-items: center; justify-content: center; font-weight: bold;">${(user.name||'U').charAt(0).toUpperCase()}</div>`;
-                return `<div style="${index===0?'background: #FFFBEB; border-color: #FDE68A;':'background: #FFFFFF; border-color: #E5E7EB;'} border-style: solid; border-width: 1px; border-radius: 12px; padding: 12px 16px; margin-bottom: 8px; display: flex; align-items: center; justify-content: space-between;">
-                    <div style="display: flex; align-items: center; gap: 15px;"><div style="width: 30px; text-align: center;">${rankIcon}</div>${avatarHtml}<strong style="color: #0F172A; font-size: 1.05rem;">${user.name}</strong></div>
-                    <div style="font-weight: 900; color: #2563EB; font-size: 1.15rem;">🎮 ${user.points || user.arcade_xp || 0} XP</div>
-                </div>`;
-            }).join('');
+            const arcadeGames = window.V10Expansion.gameNames.slice(0, 5);
+            const bundles = await Promise.all(arcadeGames.map(gameName => window.V10Expansion.getLeaderboardBundle(gameName).catch(() => ({ game: gameName, leaderboard: [], player: {} }))));
+            container.innerHTML = bundles.map(bundle => `<section class="game-ranking-panel game-ranking-card"><h3>${window.V10Expansion.escapeLeaderboardText(bundle.game && bundle.game.name ? bundle.game.name : 'Game')}</h3><div class="game-personal-standing"><span>Your best <strong>${Number(bundle.player && bundle.player.personalBest) || 0}</strong></span><span>Your rank <strong>${window.V10Expansion.rankLabel(bundle.player && bundle.player.rank, bundle.leaderboard)}</strong></span></div>${window.V10Expansion.renderLeaderboardRows(bundle.leaderboard, 10)}</section>`).join('');
         } catch (e) { container.innerHTML = '<p style="color:red; text-align:center;">Network error loading ranks.</p>'; }
     },
     updateTotalXP: async function() {
-        if (!currentMember || !currentMember.id) return;
-        try {
-            const res = await fetch(`/api/gamification/points/${currentMember.id}`);
-            const data = await res.json();
-            const el = document.getElementById('arcadeCurrentXP');
-            if (el) el.innerText = data.arcade_xp || 0;
-        } catch(e) {}
+        if (window.V10Expansion) window.V10Expansion.loadEconomyStatus();
     }
 });
 
@@ -2259,7 +3413,23 @@ window.V4Communications.sendBroadcast = async function(e) {
         const data = await res.json();
         
         if (data.success) {
-            alert(`✅ Broadcast sent successfully!\nIt was delivered to ${data.sentCount} connected devices.`);
+            const deliveryLine =
+                data.warning ||
+                (
+                    data.pushStatus === 'unavailable'
+                        ? 'Published in the Portal. Push delivery is currently unavailable.'
+                        : data.pushStatus === 'failed'
+                            ? 'Published in the Portal, but Push delivery failed.'
+                            : data.pushStatus === 'partial'
+                                ? `Published in the Portal. Push reached ${data.sentCount} device(s); some delivery attempts failed.`
+                                : data.pushStatus === 'no_subscriptions'
+                                    ? 'Published in the Portal. No subscribed devices were available for Push delivery.'
+                                    : `Published in the Portal. Push delivered to ${data.sentCount} connected device(s).`
+                );
+
+            alert(
+                `✅ Broadcast published!\n${deliveryLine}`
+            );
             document.getElementById('broadcastForm').reset();
             
             // Refresh history natively if the function exists
@@ -2296,7 +3466,23 @@ if (typeof window.V4Communications !== 'undefined') {
             });
             const data = await res.json();
             if (data.success) {
-                alert(`✅ Broadcast sent successfully!\nDelivered to ${data.sentCount} connected devices.`);
+                const deliveryLine =
+                    data.warning ||
+                    (
+                        data.pushStatus === 'unavailable'
+                            ? 'Published in the Portal. Push delivery is currently unavailable.'
+                            : data.pushStatus === 'failed'
+                                ? 'Published in the Portal, but Push delivery failed.'
+                                : data.pushStatus === 'partial'
+                                    ? `Published in the Portal. Push reached ${data.sentCount} device(s); some delivery attempts failed.`
+                                    : data.pushStatus === 'no_subscriptions'
+                                        ? 'Published in the Portal. No subscribed devices were available for Push delivery.'
+                                        : `Published in the Portal. Push delivered to ${data.sentCount} connected device(s).`
+                    );
+
+                alert(
+                    `✅ Broadcast published!\n${deliveryLine}`
+                );
                 document.getElementById('broadcastForm').reset();
             } else {
                 alert('❌ Server Error: ' + (data.error || 'Unknown Error in Backend'));

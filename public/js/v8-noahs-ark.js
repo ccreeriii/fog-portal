@@ -45,16 +45,90 @@ window.V8NoahsArk = {
             <div style="position: relative; display: flex; flex-direction: column; align-items: center; background: #FFFFFF; padding: 20px 0;">
                 <canvas id="noahsArkCanvas" width="360" height="360" style="background: #A7F3D0; border: 4px solid #166534; border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.1);"></canvas>
 
-                <div style="margin-top: 25px; display: grid; grid-template-columns: 60px 60px 60px; grid-template-rows: 60px 60px 60px; gap: 8px; justify-content: center;">
-                    <div></div>
-                    <button class="btn btn-outline" style="font-size: 1.5rem; border-radius: 12px; background: #F8FAFC;" onclick="V8NoahsArk.move(0, -1)">⬆️</button>
-                    <div></div>
-                    <button class="btn btn-outline" style="font-size: 1.5rem; border-radius: 12px; background: #F8FAFC;" onclick="V8NoahsArk.move(-1, 0)">⬅️</button>
-                    <button class="btn btn-primary" style="font-size: 1.5rem; border-radius: 12px;" onclick="V8NoahsArk.startGame()">🔄</button>
-                    <button class="btn btn-outline" style="font-size: 1.5rem; border-radius: 12px; background: #F8FAFC;" onclick="V8NoahsArk.move(1, 0)">➡️</button>
-                    <div></div>
-                    <button class="btn btn-outline" style="font-size: 1.5rem; border-radius: 12px; background: #F8FAFC;" onclick="V8NoahsArk.move(0, 1)">⬇️</button>
-                    <div></div>
+                <div
+                    id="naControlPanel"
+                    style="
+                        margin-top: 14px;
+                        display: flex;
+                        align-items: center;
+                        justify-content: center;
+                        gap: 12px;
+                        width: 100%;
+                        max-width: 360px;
+                        padding: 0 8px;
+                        box-sizing: border-box;
+                    "
+                >
+                    <div
+                        id="naDpad"
+                        aria-label="Noah movement controls"
+                        style="
+                            display: grid;
+                            grid-template-columns: repeat(3, 68px);
+                            grid-template-rows: repeat(3, 68px);
+                            gap: 8px;
+                            justify-content: center;
+                        "
+                    >
+                        <div></div>
+
+                        <button
+                            class="btn btn-outline"
+                            aria-label="Move up"
+                            style="width:68px;height:68px;padding:0;font-size:1.8rem;border-radius:14px;background:#F8FAFC;"
+                            onclick="V8NoahsArk.move(0, -1)"
+                        >⬆️</button>
+
+                        <div></div>
+
+                        <button
+                            class="btn btn-outline"
+                            aria-label="Move left"
+                            style="width:68px;height:68px;padding:0;font-size:1.8rem;border-radius:14px;background:#F8FAFC;"
+                            onclick="V8NoahsArk.move(-1, 0)"
+                        >⬅️</button>
+
+                        <div
+                            aria-hidden="true"
+                            style="width:68px;height:68px;border-radius:14px;background:#F1F5F9;border:1px dashed #CBD5E1;"
+                        ></div>
+
+                        <button
+                            class="btn btn-outline"
+                            aria-label="Move right"
+                            style="width:68px;height:68px;padding:0;font-size:1.8rem;border-radius:14px;background:#F8FAFC;"
+                            onclick="V8NoahsArk.move(1, 0)"
+                        >➡️</button>
+
+                        <div></div>
+
+                        <button
+                            class="btn btn-outline"
+                            aria-label="Move down"
+                            style="width:68px;height:68px;padding:0;font-size:1.8rem;border-radius:14px;background:#F8FAFC;"
+                            onclick="V8NoahsArk.move(0, 1)"
+                        >⬇️</button>
+
+                        <div></div>
+                    </div>
+
+                    <button
+                        id="naRestartLevel"
+                        type="button"
+                        class="btn btn-outline btn-sm"
+                        onclick="V8NoahsArk.restartCurrentLevel()"
+                        style="
+                            flex:0 0 92px;
+                            min-height:56px;
+                            padding:8px;
+                            border-radius:12px;
+                            font-size:0.78rem;
+                            line-height:1.2;
+                            background:#FFF;
+                        "
+                    >
+                        ↻ Restart<br>Level
+                    </button>
                 </div>
 
                 <div id="naOverlay" style="position: absolute; inset: 0; background: rgba(255,255,255,0.9); display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 20px; z-index: 10;">
@@ -75,6 +149,23 @@ window.V8NoahsArk = {
         document.getElementById('arcadeActiveGameArea').style.display = 'none';
         document.getElementById('arcadeActiveGameArea').innerHTML = '';
         document.getElementById('arcadeGamesList').style.display = 'block';
+    },
+
+    restartCurrentLevel: function() {
+        if (!this.isPlaying) return;
+
+        const confirmed =
+            window.confirm(
+                'Restart this level? Your current level and score will be kept.'
+            );
+
+        if (!confirmed) return;
+
+        /*
+         * Restart only the current board.
+         * Score and level remain part of the same run.
+         */
+        this.startLevel();
     },
 
     startGame: function() {
@@ -255,35 +346,29 @@ window.V8NoahsArk = {
                 <h2 style="color: #F59E0B; font-size: 2.2rem; margin-bottom: 5px; border:none; text-align:center;">🏆 GAME BEATEN!</h2>
                 <p style="color: #0F172A; font-size: 1rem; margin-bottom: 15px; text-align:center;">You saved the animals across 20 intense levels!</p>
                 <div style="background: #F8FAFC; border: 1px solid #E2E8F0; padding: 10px 20px; border-radius: 12px; margin-bottom: 20px;">
-                    <span style="color: #10B981; font-weight: bold; font-size: 1.2rem;">Total XP: ${this.score}</span>
+                    <span style="color: #10B981; font-weight: bold; font-size: 1.2rem;">Game Score: ${this.score}</span>
                 </div>
-                <button class="btn btn-primary" onclick="V8NoahsArk.handleGameOver('Victory!')">Claim XP & Exit</button>
+                <button class="btn btn-primary" onclick="V8NoahsArk.handleGameOver('Victory!')">Save Score & Exit</button>
             `;
         } else {
             overlay.innerHTML = `
                 <h2 style="color: #10B981; font-size: 2rem; margin-bottom: 5px; border:none;">Level ${this.level} Cleared! 🎉</h2>
                 <p style="color: #0F172A; font-size: 1rem; margin-bottom: 15px;">Animals are safe!</p>
                 <div style="background: #F8FAFC; border: 1px solid #E2E8F0; padding: 10px 20px; border-radius: 12px; margin-bottom: 20px;">
-                    <span style="color: #F59E0B; font-weight: bold; font-size: 1.2rem;">Current XP: ${this.score}</span>
+                    <span style="color: #F59E0B; font-weight: bold; font-size: 1.2rem;">Current Score: ${this.score}</span>
                 </div>
                 <button class="btn btn-primary" onclick="V8NoahsArk.level++; V8NoahsArk.startLevel()">Next Level ▶</button>
             `;
         }
     },
 
-    // 🛡️ FIX: Hooks directly into the Universal Scoring Engine
-    handleGameOver: function(titleText = "Game Over!") {
+    handleGameOver: async function(titleText = "Game Over!") {
         this.isPlaying = false;
         clearInterval(this.timerInterval);
-
-        // V10 Expansion engine will take over the UI and overwrite the game container
-        if (typeof window.V10Expansion !== 'undefined' && typeof window.V10Expansion.submitUniversalScore === 'function') {
-            window.V10Expansion.submitUniversalScore("Noah's Ark: Rescue", "arcade", this.score);
-        } else {
-            alert(titleText + " Score: " + this.score);
-            this.exitGame();
-        }
-        
+        const overlay = document.getElementById('naOverlay');
+        overlay.style.display = 'flex';
+        const finalScore = this.score;
+        await window.V10Expansion.submitCanvasGameResult({ gameName: "Noah's Ark: Rescue", score: finalScore, overlayId: 'naOverlay', playAgain: 'V8NoahsArk.startGame()' });
         this.score = 0;
     }
 };

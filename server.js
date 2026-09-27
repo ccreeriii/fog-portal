@@ -1,3 +1,11 @@
+const http = require('http');
+const CampfireChallengeEngine = require('./lib/campfire-challenge-engine');
+const CampfireChallengeDeviceLease = require('./lib/campfire-challenge-device-lease');
+const MissingFlameLive = require('./lib/campfire-missions/i-am-a-child-of-god-missing-flame-live');
+const {
+    createCampfireChallengeRealtime
+} = require('./lib/campfire-challenge-realtime');
+
 const express = require('express');
 const crypto = require('crypto');
 const { OAuth2Client } = require('google-auth-library');
@@ -10,13 +18,56 @@ const QRCode = require('qrcode');
 const webpush = require('web-push');
 const cron = require('node-cron');
 const {
-    startScheduler: startBirthdayAgeScheduler
+    startScheduler: startBirthdayAgeScheduler,
+    deriveAgeFromBirthday
 } = require('./lib/birthday-age-sync');
+
+const BirthdayBlessings =
+    require('./lib/birthday-blessings');
+
+const {
+    startScheduler:
+        startBirthdayBlessingsScheduler
+} = require('./lib/birthday-blessings-scheduler');
+
+const BIRTHDAY_BLESSINGS_NOTIFICATIONS_ENABLED =
+    process.env.BIRTHDAY_BLESSINGS_NOTIFICATIONS_ENABLED === '1';
 const { createSqliteBackupManager } = require('./lib/sqlite-backup');
+const {
+    CRYPTO_VERSION: PRIVATE_JOURNAL_CRYPTO_VERSION,
+    ENTRY_ALGORITHM: PRIVATE_JOURNAL_ENTRY_ALGORITHM,
+    validateEncryptedEntryPayload,
+    validateEncryptedEntryPayloadWithFingerprint,
+    validateKeyEnvelopePayload,
+    serializePrivateJournalRow,
+    getJournalAgeBracket,
+    ensurePrivateJournalSecuritySchema,
+    resetPrivateJournalForOwner
+} = require('./lib/private-journal-security');
+const {
+    JOURNAL_GUARDIAN_POLICY_VERSION,
+    ensurePrivateJournalSafeguardingSchema,
+    getPrivateJournalAccessState,
+    getTeenGuardianPolicy,
+    setTeenGuardianPolicy,
+    acknowledgeResponsibleUse,
+    requestGuardianAuthorization,
+    previewGuardianAuthorization,
+    approveGuardianAuthorization,
+    previewGuestGuardianAuthorization,
+    beginGuardianEmailVerification,
+    cancelGuardianEmailVerification,
+    verifyGuardianEmailAndApprove,
+    declineGuardianAuthorization,
+    previewGuardianRevocation,
+    revokeGuardianAuthorization
+} = require('./lib/private-journal-safeguarding');
 const GrowthJourney = require('./lib/growth-journey');
 const MemberTransitionHttp = require('./lib/member-transition-http');
 const MemberTransitionLeadershipHttp = require('./lib/member-transition-leadership-http');
 const MinistryServiceJourney = require('./lib/ministry-service-journey');
+const CommunitySpotlight = require('./lib/community-spotlight');
+const PrayerCovenantDaily = require('./lib/prayer-covenant-daily');
 const GrowthNotifications = require('./lib/growth-notifications');
 const NotificationCenter = require('./lib/notification-center');
 const {
@@ -41,6 +92,15 @@ const {
     createAccountClaimStore
 } = require('./lib/account-claim-security');
 const {
+    initializeMemberAccessSchema,
+    createMemberAccessStore
+} = require('./lib/member-access-security');
+const {
+    ACCOUNT_RECOVERY_TOKEN_TTL_MS,
+    initializeAccountRecoverySchema,
+    createAccountRecoveryStore
+} = require('./lib/account-recovery-security');
+const {
     TERMS_VERSION,
     PRIVACY_VERSION,
     hasExplicitLegalAcceptance,
@@ -48,6 +108,23 @@ const {
     initializeLegalAcceptanceSchema,
     createLegalAcceptanceStore
 } = require('./lib/legal-acceptance');
+const {
+    ARCADE_DAILY_CAP,
+    GROWTH_GAME_DAILY_CAP,
+    PUBLIC_FAITH_QUEST_GAMES,
+    GameEconomyError,
+    getGameDefinition,
+    normalizeScore: normalizeGameScore,
+    validateAuthenticatedMemberSubmission,
+    ensureGameEconomySchema,
+    createGameEconomyService,
+    validatePublicLeaderboardSubmission
+} = require('./lib/game-economy');
+const {
+    CampfireChallengeError,
+    ensureCampfireChallengeSchema,
+    createCampfireChallengeService
+} = require('./lib/campfire-challenge');
 const app = express();
 
 const currentLegalPolicies = createCurrentPolicyEvidence({
@@ -59,6 +136,25 @@ const BOOTSTRAP_STRONG_ADMIN_USERNAME = 'celsocreeriii@gmail.com';
 const BOOTSTRAP_STRONG_ADMIN_PASSWORD = typeof process.env.KOINONIA_BOOTSTRAP_ADMIN_PASSWORD === 'string'
     ? process.env.KOINONIA_BOOTSTRAP_ADMIN_PASSWORD
     : '';
+const PORTAL_PERMISSION_NAMES = Object.freeze([
+    'access_checkin',
+    'access_directory',
+    'access_events',
+    'access_attendance',
+    'access_activity',
+    'access_permissions',
+    'access_ministries',
+    'access_discipleship',
+    'access_ai',
+    'access_worship',
+    'access_communications',
+    'access_prayer',
+    'access_prayer_journey',
+    'add_entries',
+    'edit_entries',
+    'delete_entries'
+]);
+const PORTAL_PERMISSION_NAMES_SET = new Set(PORTAL_PERMISSION_NAMES);
 const VAPID_SUBJECT = typeof process.env.VAPID_SUBJECT === 'string'
     ? process.env.VAPID_SUBJECT.trim()
     : '';
@@ -250,6 +346,18 @@ const accountClaimPreviewAuditLimiter = createRecoveryRateLimiter({
 const accountClaimActivationLimiter = createRecoveryRateLimiter({
     namespace: 'account-claim-activation',
     windowMs: 15 * 60 * 1000,
+    ipLimit: 40,
+    subjectLimit: 6
+});
+const accountRecoveryPreviewLimiter = createRecoveryRateLimiter({
+    namespace: 'account-recovery-preview',
+    windowMs: 15 * 60 * 1000,
+    ipLimit: 20,
+    subjectLimit: 6
+});
+const accountRecoveryCompletionLimiter = createRecoveryRateLimiter({
+    namespace: 'account-recovery-completion',
+    windowMs: 15 * 60 * 1000,
     ipLimit: 20,
     subjectLimit: 6
 });
@@ -258,6 +366,18 @@ const contactSupportLimiter = createRecoveryRateLimiter({
     windowMs: 15 * 60 * 1000,
     ipLimit: 6,
     subjectLimit: 3
+});
+const guardianVerificationRequestLimiter = createRecoveryRateLimiter({
+    namespace: 'journal-guardian-verification-request',
+    windowMs: 15 * 60 * 1000,
+    ipLimit: 10,
+    subjectLimit: 3
+});
+const guardianVerificationConfirmLimiter = createRecoveryRateLimiter({
+    namespace: 'journal-guardian-verification-confirm',
+    windowMs: 15 * 60 * 1000,
+    ipLimit: 20,
+    subjectLimit: 6
 });
 
 function getRecoveryClientAddress(req) {
@@ -553,6 +673,8 @@ const passwordLoginLimiterCleanupTimer = setInterval(() => {
     accountClaimPreviewLimiter.cleanupExpired();
     accountClaimPreviewAuditLimiter.cleanupExpired();
     accountClaimActivationLimiter.cleanupExpired();
+    accountRecoveryPreviewLimiter.cleanupExpired();
+    accountRecoveryCompletionLimiter.cleanupExpired();
     contactSupportLimiter.cleanupExpired();
 }, PASSWORD_LOGIN_LIMITER_CLEANUP_INTERVAL_MS);
 passwordLoginLimiterCleanupTimer.unref();
@@ -1206,6 +1328,14 @@ function isStrongAdmin(auth) {
     );
 }
 
+function isCanonicalStrongAdminUser(user) {
+    return Boolean(
+        user &&
+        typeof user.username === 'string' &&
+        user.username === BOOTSTRAP_STRONG_ADMIN_USERNAME
+    );
+}
+
 function requireStrongAdmin(req, res, next) {
     return authorizeRequest(req, res, next, isStrongAdmin);
 }
@@ -1345,6 +1475,86 @@ function requireGroupAccess(getGroupId = req => req.params.id, managementPermiss
     });
 }
 
+
+function requireGroupManager(
+    getGroupId = req => req.params.id,
+    platformPermissions = []
+) {
+    const requiredPermissions =
+        normalizeRequiredPermissions(platformPermissions);
+
+    return (req, res, next) =>
+        authorizeRequest(req, res, next, async auth => {
+            const groupId = normalizeCanonicalId(
+                await getGroupId(req)
+            );
+
+            const youthId = normalizeCanonicalId(
+                auth && auth.youthId
+            );
+
+            const userId = normalizeCanonicalId(
+                auth && auth.userId
+            );
+
+            if (!groupId || (!userId && !youthId)) {
+                return false;
+            }
+
+            if (
+                await isCanonicalResourceOwner(
+                    auth,
+                    'smallGroup',
+                    groupId
+                )
+            ) {
+                return true;
+            }
+
+            if (
+                requiredPermissions.length > 0 &&
+                requiredPermissions.every(permission =>
+                    authorizationHasPermission(
+                        auth,
+                        permission
+                    )
+                )
+            ) {
+                return true;
+            }
+
+            if (!youthId) {
+                return false;
+            }
+
+            const membership =
+                await new Promise((resolve, reject) => {
+                    db.get(
+                        `SELECT status,
+                                COALESCE(role, 'Member') AS role
+                           FROM small_group_members
+                          WHERE group_id = ?
+                            AND youth_id = ?`,
+                        [groupId, youthId],
+                        (err, row) => {
+                            if (err) {
+                                reject(err);
+                                return;
+                            }
+
+                            resolve(row || null);
+                        }
+                    );
+                });
+
+            return Boolean(
+                membership &&
+                membership.status === 'Approved' &&
+                membership.role === 'Admin'
+            );
+        });
+}
+
 function requireMinistryMemberDeleteAccess(req, res, next) {
     return authorizeRequest(req, res, next, async auth => {
         const mappingId = normalizeCanonicalId(req.params.mapping_id);
@@ -1472,7 +1682,11 @@ const LEGAL_GATE_ALLOWED_API_PREFIXES = Object.freeze([
     '/api/auth/reset-password',
     '/api/auth/email-verification',
     '/api/account-claim',
-    '/api/admin/account-claims'
+    '/api/admin/account-claims',
+    '/api/member-access',
+    '/api/admin/member-access',
+    '/api/account-recovery',
+    '/api/admin/account-recovery'
 ]);
 
 function isLegalGateAllowedApiPath(requestPath) {
@@ -1556,7 +1770,7 @@ app.get('/api/public/arcade-leaderboards', (req, res) => {
         lastWeek: "SELECT y.name, SUM(p.amount) as score FROM point_transactions p JOIN youth y ON p.youth_id = y.id WHERE lower(trim(y.name)) <> 'fire of god ministries' AND p.type = 'arcade' AND p.created_at >= datetime('now', 'localtime', '-14 days') AND p.created_at < datetime('now', 'localtime', '-7 days') GROUP BY y.name ORDER BY score DESC LIMIT 5",
         monthly: "SELECT y.name, SUM(p.amount) as score FROM point_transactions p JOIN youth y ON p.youth_id = y.id WHERE lower(trim(y.name)) <> 'fire of god ministries' AND p.type = 'arcade' AND strftime('%Y-%m', p.created_at) = strftime('%Y-%m', 'now', 'localtime') GROUP BY y.name ORDER BY score DESC LIMIT 5",
         allTime: "SELECT y.name, gp.arcade_xp as score FROM gamification_points gp JOIN youth y ON gp.youth_id = y.id WHERE lower(trim(y.name)) <> 'fire of god ministries' ORDER BY gp.arcade_xp DESC LIMIT 5",
-        topGames: "SELECT a.game_name, y.name, MAX(a.score) as score FROM arcade_score_logs a JOIN youth y ON a.youth_id = y.id WHERE lower(trim(y.name)) <> 'fire of god ministries' GROUP BY a.game_name, y.name ORDER BY a.game_name, score DESC"
+        topGames: "SELECT a.game_name, y.name, MAX(a.score) as score FROM game_score_logs a JOIN youth y ON a.youth_id = y.id WHERE a.category = 'arcade' AND lower(trim(y.name)) <> 'fire of god ministries' GROUP BY a.game_name, a.youth_id ORDER BY a.game_name, score DESC"
     };
     let results = {};
     let pending = Object.keys(queries).length;
@@ -1571,6 +1785,23 @@ app.get('/api/public/arcade-leaderboards', (req, res) => {
 
 app.use((req, res, next) => { res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private'); next(); });
 const PORT = process.env.PORT || 3000;
+
+const httpServer =
+    http.createServer(
+        app
+    );
+
+let campfireChallengeEngine =
+    null;
+
+let campfireChallengeDeviceLease =
+    null;
+
+let campfireMission01MissingFlame =
+    null;
+
+let campfireChallengeRealtime =
+    null;
 
 process.on('uncaughtException', (err) => console.error('Uncaught Exception:', err));
 process.on('unhandledRejection', (reason, promise) => console.error('Unhandled Rejection:', reason));
@@ -1609,6 +1840,17 @@ const sendCustomPush = (db, webpush, youthId, title, message, urlPath) => {
         }
     });
 };
+
+async function processPrayerCovenantReadyNotification(
+    youthId,
+    phaseProgress
+) {
+    return processJourneyReadyNotification({
+        youthId,
+        phaseProgress,
+        source: 'prayer_covenant_completion'
+    });
+}
 
 app.post('/api/prayer-pals/send', requireAuth, async (req, res) => {
     try {
@@ -1650,26 +1892,55 @@ app.post('/api/prayer-pals/send', requireAuth, async (req, res) => {
                 : 'FOG Member');
 
         /*
-         * The latest stored assignment is authoritative. Prayer habit and
-         * prayer coverage remain separate concepts: this route credits only
-         * the authenticated sender's personal prayer activity.
+         * The CURRENT-WEEK assignment is authoritative.
+         *
+         * A member who joined after the normal weekly rotation may not
+         * have a row yet. Ensure it now without changing anybody else's
+         * existing Prayer Partner.
          */
-        const assignment = await GrowthJourney.get(
-            db,
-            `SELECT pal_youth_id
-             FROM secret_prayer_pals
-             WHERE youth_id = ?
-             ORDER BY id DESC
-             LIMIT 1`,
-            [authenticatedYouthId]
-        );
+        const ensuredPrayerPartner =
+            await GrowthJourney.ensureOnboardingPrayerPartner(
+                db,
+                authenticatedYouthId,
+                {
+                    assignedAt: new Date()
+                }
+            );
+
+        if (
+            !ensuredPrayerPartner ||
+            ensuredPrayerPartner.available !== true
+        ) {
+            return res.status(409).json({
+                success: false,
+                error: 'No Prayer Partner is currently assigned.'
+            });
+        }
+
+        const assignment =
+            await GrowthJourney.get(
+                db,
+                `SELECT pal_youth_id
+                 FROM secret_prayer_pals
+                 WHERE youth_id = ?
+                   AND week_start = ?
+                 ORDER BY id DESC
+                 LIMIT 1`,
+                [
+                    authenticatedYouthId,
+                    ensuredPrayerPartner.assignmentDate
+                ]
+            );
+
         if (!assignment) {
             return res.status(409).json({
                 success: false,
                 error: 'No Prayer Partner is currently assigned.'
             });
         }
-        const assignedPrayerPartnerId = Number(assignment.pal_youth_id);
+
+        const assignedPrayerPartnerId =
+            Number(assignment.pal_youth_id);
         if (!Number.isInteger(assignedPrayerPartnerId) || assignedPrayerPartnerId !== receiverId) {
             return res.status(403).json({
                 success: false,
@@ -1753,11 +2024,10 @@ app.post('/api/prayer-pals/send', requireAuth, async (req, res) => {
             ? growthJourney.phaseTransitions
             : [];
         for (const phaseProgress of phaseTransitions) {
-            await processJourneyReadyNotification({
-                youthId: authenticatedYouthId,
-                phaseProgress,
-                source: 'prayer_covenant_completion'
-            });
+            await processPrayerCovenantReadyNotification(
+                authenticatedYouthId,
+                phaseProgress
+            );
         }
 
         if (typeof webpush !== 'undefined') {
@@ -2132,11 +2402,44 @@ app.post('/api/admin/trigger-prayer-pals', requirePermission('edit_entries'), as
 
 // [KOINONIA PATCH V107] PENDING MEMBER REQUESTS FIX ONLY
 app.get('/api/small-groups/:id/roster-status', requireGroupAccess(), (req, res) => {
-    if(typeof db !== 'undefined') {
-        db.all("SELECT y.id, y.name, y.profile_picture, sgm.status, (SELECT MAX(created_at) FROM activity_logs WHERE username = y.qr_code) as last_active FROM small_group_members sgm JOIN youth y ON sgm.youth_id = y.id WHERE sgm.group_id = ? ORDER BY sgm.status DESC, y.name ASC", [req.params.id], (err, rows) => {
-            res.json(rows || []);
-        });
-    }
+    db.all(
+        `SELECT y.id,
+                y.name,
+                y.profile_picture,
+                sgm.status,
+                CASE
+                    WHEN y.id = g.leader_id THEN 'Owner'
+                    ELSE COALESCE(sgm.role, 'Member')
+                END AS group_role,
+                g.leader_id,
+                (SELECT MAX(created_at)
+                   FROM activity_logs
+                  WHERE username = y.qr_code) AS last_active
+           FROM small_group_members sgm
+           JOIN youth y
+             ON y.id = sgm.youth_id
+           JOIN small_groups g
+             ON g.id = sgm.group_id
+          WHERE sgm.group_id = ?
+          ORDER BY
+                CASE
+                    WHEN y.id = g.leader_id THEN 0
+                    WHEN COALESCE(sgm.role, 'Member') = 'Admin' THEN 1
+                    WHEN sgm.status = 'Approved' THEN 2
+                    ELSE 3
+                END,
+                y.name ASC`,
+        [req.params.id],
+        (err, rows) => {
+            if (err) {
+                return res.status(500).json({
+                    error: 'Unable to load group roster.'
+                });
+            }
+
+            return res.json(rows || []);
+        }
+    );
 });
 
 
@@ -2153,7 +2456,7 @@ app.use((req, res, next) => {
             try {
                 let html = require('fs').readFileSync(require('path').join(__dirname, 'public', 'seeker-arcade.html'), 'utf8');
                 if (req.query.game) {
-                    const safeGame = req.query.game.replace(/</g, "&lt;").replace(/>/g, "&gt;");
+                    const safeGame = escapeSocialMeta(req.query.game);
                     const ogTitle = `<meta property="og:title" content="${safeGame} | Play Now!">`;
                     html = html.replace(/<meta property="og:title" content=".*?">/, ogTitle);
                 }
@@ -2176,54 +2479,241 @@ app.use((req, res, next) => {
 
 app.post('/api/small-groups/react-v2', requireGroupAccess(req => {
     const type = req.body && req.body.type;
-    return loadGroupIdForResource(type === 'chat' ? 'chat' : type === 'prayer' ? 'prayer' :
-        type === 'memory' ? 'memory' : '', req.body && req.body.id);
+
+    return loadGroupIdForResource(
+        type === 'chat'
+            ? 'chat'
+            : type === 'prayer'
+                ? 'prayer'
+                : type === 'memory'
+                    ? 'memory'
+                    : '',
+        req.body && req.body.id
+    );
 }), (req, res) => {
     try {
-        const { type, id, emoji } = req.body;
-        const user_name = req.auth.member && req.auth.member.name;
-        if (!type || !id || !emoji || !user_name) return res.status(400).json({success: false, error: 'Missing body parameters'});
-        
-        let table = type === 'chat' ? 'small_group_chats' : (type === 'prayer' ? 'prayer_requests' : (type === 'memory' ? 'group_memories' : ''));
-        if (!table) return res.status(400).json({success: false, error: 'Invalid type'});
+        const body = req.body || {};
+        const { type, id, emoji } = body;
 
-        db.get(`SELECT reactions FROM ${table} WHERE id = ?`, [id], (err, row) => {
-            if(err) return res.status(500).json({success: false, error: err.message});
-            if(!row) return res.status(404).json({success: false, error: 'Post not found'});
-            
-            let reactions = {};
-            try { reactions = JSON.parse(row.reactions || '{}'); } catch(e) {}
+        const userName =
+            req.auth &&
+            req.auth.member &&
+            req.auth.member.name;
 
-            let removed = false;
-            for (let key in reactions) {
-                if (!Array.isArray(reactions[key])) reactions[key] = [];
-                const idx = reactions[key].indexOf(user_name);
-                if (idx > -1) {
-                    reactions[key].splice(idx, 1);
-                    if (key === emoji) removed = true;
-                }
-            }
-
-            if(!removed) {
-                if(!reactions[emoji]) reactions[emoji] = [];
-                reactions[emoji].push(user_name);
-            }
-
-            for (let key in reactions) {
-                if (reactions[key].length === 0) delete reactions[key];
-            }
-
-            db.run(`UPDATE ${table} SET reactions = ? WHERE id = ?`, [JSON.stringify(reactions), id], (err2) => {
-                if (err2) return res.status(500).json({success:false, error: err2.message});
-                res.json({success: true, reactions});
+        if (
+            !type ||
+            !id ||
+            !emoji ||
+            !userName
+        ) {
+            return res.status(400).json({
+                success: false,
+                error: 'Missing body parameters'
             });
+        }
+
+        let table = '';
+
+        if (type === 'chat') {
+            table = 'small_group_chats';
+        } else if (type === 'prayer') {
+            table = 'prayer_requests';
+        } else if (type === 'memory') {
+            table = 'group_memories';
+        } else {
+            return res.status(400).json({
+                success: false,
+                error: 'Invalid type'
+            });
+        }
+
+        db.get(
+            `SELECT reactions${type === 'chat' ? ', deleted_at' : ''}
+               FROM ${table}
+              WHERE id = ?`,
+            [id],
+            (err, row) => {
+                if (err) {
+                    return res.status(500).json({
+                        success: false,
+                        error: err.message
+                    });
+                }
+
+                if (!row) {
+                    return res.status(404).json({
+                        success: false,
+                        error: 'Post not found'
+                    });
+                }
+
+                if (
+                    type === 'chat' &&
+                    row.deleted_at
+                ) {
+                    return res.status(409).json({
+                        success: false,
+                        error: 'Deleted messages cannot receive new reactions.'
+                    });
+                }
+
+                let reactions = {};
+
+                try {
+                    reactions =
+                        JSON.parse(
+                            row.reactions || '{}'
+                        );
+                } catch (e) {}
+
+                let removedFromSameEmoji = false;
+
+                Object.keys(reactions).forEach(key => {
+                    if (
+                        typeof reactions[key] ===
+                        'number'
+                    ) {
+                        const legacyCount =
+                            Math.max(
+                                0,
+                                reactions[key]
+                            );
+
+                        reactions[key] =
+                            Array(
+                                legacyCount
+                            ).fill(
+                                'Anonymous'
+                            );
+                    }
+
+                    if (
+                        !Array.isArray(
+                            reactions[key]
+                        )
+                    ) {
+                        reactions[key] = [];
+                    }
+
+                    const index =
+                        reactions[key].indexOf(
+                            userName
+                        );
+
+                    if (index > -1) {
+                        reactions[key].splice(
+                            index,
+                            1
+                        );
+
+                        if (key === emoji) {
+                            removedFromSameEmoji =
+                                true;
+                        }
+                    }
+                });
+
+                if (!removedFromSameEmoji) {
+                    if (
+                        !Array.isArray(
+                            reactions[emoji]
+                        )
+                    ) {
+                        reactions[emoji] = [];
+                    }
+
+                    reactions[emoji].push(
+                        userName
+                    );
+                }
+
+                Object.keys(reactions).forEach(
+                    key => {
+                        if (
+                            Array.isArray(
+                                reactions[key]
+                            ) &&
+                            reactions[key].length ===
+                                0
+                        ) {
+                            delete reactions[key];
+                        }
+                    }
+                );
+
+                const updateSql =
+                    `UPDATE ${table}
+                        SET reactions = ?
+                      WHERE id = ?${
+                          type === 'chat'
+                              ? ' AND deleted_at IS NULL'
+                              : ''
+                      }`;
+
+                db.run(
+                    updateSql,
+                    [
+                        JSON.stringify(
+                            reactions
+                        ),
+                        id
+                    ],
+                    function(updateErr) {
+                        if (updateErr) {
+                            return res.status(500).json({
+                                success: false,
+                                error: updateErr.message
+                            });
+                        }
+
+                        if (
+                            type === 'chat' &&
+                            !this.changes
+                        ) {
+                            return res.status(409).json({
+                                success: false,
+                                error: 'Deleted messages cannot receive new reactions.'
+                            });
+                        }
+
+                        return res.json({
+                            success: true,
+                            reactions
+                        });
+                    }
+                );
+            }
+        );
+    } catch (err) {
+        return res.status(500).json({
+            success: false,
+            error: err.message
         });
-    } catch (err) { res.status(500).json({success: false, error: err.message}); }
+    }
 });
 
 app.get('/api/small-groups/:id/chat', requireGroupAccess(), (req, res) => {
     const lastId = parseInt(req.query.last_id) || 0;
-    db.all(`SELECT c.id, c.message, c.reactions, c.created_at, y.name, y.profile_picture FROM small_group_chats c JOIN youth y ON c.youth_id = y.id WHERE c.group_id = ? AND c.id > ? ORDER BY c.id ASC`, [req.params.id, lastId], (err, rows) => {
+    db.all(`SELECT c.id,
+                   c.group_id,
+                   c.youth_id,
+                   c.message,
+                   c.reactions,
+                   c.created_at,
+                   c.updated_at,
+                   c.deleted_at,
+                   CASE
+                       WHEN c.deleted_at IS NOT NULL THEN 1
+                       ELSE 0
+                   END AS is_deleted,
+                   COALESCE(NULLIF(TRIM(y.name), ''), 'Member') AS name,
+                   y.profile_picture
+              FROM small_group_chats c
+              LEFT JOIN youth y
+                ON y.id = c.youth_id
+             WHERE c.group_id = ?
+               AND c.id > ?
+             ORDER BY c.id ASC`, [req.params.id, lastId], (err, rows) => {
         if (err) return res.status(500).json({error: err.message});
         res.json(rows || []);
     });
@@ -2333,8 +2823,31 @@ const db = new sqlite3.Database(databasePath, (err) => {
     console.log('[SCALABILITY] WAL Mode Activated for High Concurrency.');
 });
 
+// Keep multi-write Challenge setup transactions on a dedicated connection so
+// unrelated application writes cannot be queued inside their BEGIN/COMMIT
+// boundary. Schema compatibility is still prepared on the primary connection
+// before the HTTP server starts.
+const campfireChallengeDatabase = new sqlite3.Database(databasePath, err => {
+    if (err) console.error('[CAMPFIRE CHALLENGE] Database connection failed:', err.message);
+});
+campfireChallengeDatabase.configure('busyTimeout', 5000);
+const campfireChallenge = createCampfireChallengeService({
+    database: campfireChallengeDatabase,
+    now: getManilaTime
+});
+
+// Keep game cap transactions on their own connection so unrelated application
+// writes cannot be accidentally queued inside a game BEGIN/COMMIT boundary.
+const gameDatabase = new sqlite3.Database(databasePath, err => {
+    if (err) console.error('[GAME ECONOMY] Database connection failed:', err.message);
+});
+gameDatabase.configure('busyTimeout', 5000);
+const gameEconomy = createGameEconomyService({ database: gameDatabase });
+
 const authTokenStore = createAuthTokenStore({ database: db });
 const accountClaimStore = createAccountClaimStore({ database: db });
+const memberAccessStore = createMemberAccessStore({ database: db });
+const accountRecoveryStore = createAccountRecoveryStore({ database: db });
 const legalAcceptanceStore = createLegalAcceptanceStore({
     database: db,
     currentPolicies: currentLegalPolicies
@@ -2438,9 +2951,14 @@ db.serialize(() => {
     db.run(`CREATE TABLE IF NOT EXISTS discipleship_pathways (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT, description TEXT, step_order INTEGER, created_at DATETIME)`);
     db.run(`CREATE TABLE IF NOT EXISTS member_milestones (id INTEGER PRIMARY KEY AUTOINCREMENT, youth_id INTEGER, pathway_id INTEGER, status TEXT DEFAULT 'In Progress', completed_at DATETIME, notes TEXT, UNIQUE(youth_id, pathway_id))`);
     db.run(`CREATE TABLE IF NOT EXISTS private_journals (id INTEGER PRIMARY KEY AUTOINCREMENT, youth_id INTEGER, title TEXT, content TEXT, mood TEXT, created_at DATETIME)`);
+
+    /*
+     * Private Journal schemas are initialized through the
+     * fail-closed readiness promise near the Journal routes.
+     */
     db.run(`CREATE TABLE IF NOT EXISTS prayer_requests (id INTEGER PRIMARY KEY AUTOINCREMENT, youth_id INTEGER, title TEXT, request TEXT, is_anonymous INTEGER DEFAULT 0, status TEXT DEFAULT 'Open', created_at DATETIME)`);
     db.run(`CREATE TABLE IF NOT EXISTS prayer_intercessions (id INTEGER PRIMARY KEY AUTOINCREMENT, prayer_id INTEGER, youth_id INTEGER, prayed_at DATETIME, UNIQUE(prayer_id, youth_id))`);
-    db.run(`CREATE TABLE IF NOT EXISTS small_groups (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, leader_id INTEGER, meeting_schedule TEXT, venue TEXT, group_type TEXT DEFAULT 'campfire', created_at DATETIME)`);
+    db.run(`CREATE TABLE IF NOT EXISTS small_groups (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, leader_id INTEGER, meeting_schedule TEXT, venue TEXT, group_type TEXT DEFAULT 'campfire', games_enabled INTEGER NOT NULL DEFAULT 0 CHECK (games_enabled IN (0, 1)), created_at DATETIME)`);
     db.run(`CREATE TABLE IF NOT EXISTS group_sessions (id INTEGER PRIMARY KEY AUTOINCREMENT, group_id INTEGER, title TEXT, scheduled_at DATETIME, meet_link TEXT, recording_url TEXT, notified INTEGER DEFAULT 0, created_at DATETIME)`);
     db.run(`CREATE TABLE IF NOT EXISTS small_group_chats (id INTEGER PRIMARY KEY AUTOINCREMENT, group_id INTEGER, youth_id INTEGER, message TEXT, created_at DATETIME)`);
     db.run(`CREATE TABLE IF NOT EXISTS small_group_members (id INTEGER PRIMARY KEY AUTOINCREMENT, group_id INTEGER, youth_id INTEGER, joined_at DATETIME, UNIQUE(group_id, youth_id))`);
@@ -2502,6 +3020,132 @@ db.serialize(() => {
         () => {}
     );
     db.run("ALTER TABLE small_group_members ADD COLUMN status TEXT DEFAULT 'Approved'", (err)=>{});
+
+    // FOG Groups refinement:
+    // One Owner remains small_groups.leader_id.
+    // Up to four additional approved Admin memberships are allowed.
+    db.run(
+        "ALTER TABLE small_group_members ADD COLUMN role TEXT DEFAULT 'Member'",
+        () => {}
+    );
+
+    // Group-chat author edit/delete lifecycle.
+    db.run(
+        "ALTER TABLE small_group_chats ADD COLUMN updated_at DATETIME",
+        () => {}
+    );
+
+    db.run(
+        "ALTER TABLE small_group_chats ADD COLUMN deleted_at DATETIME",
+        () => {}
+    );
+
+    // Normalize legacy / malformed membership roles.
+    db.run(
+        `UPDATE small_group_members
+            SET role = 'Member'
+          WHERE role IS NULL
+             OR role NOT IN ('Member', 'Admin')`,
+        () => {}
+    );
+
+    db.run(
+        `CREATE INDEX IF NOT EXISTS
+            idx_small_group_members_group_status_role
+           ON small_group_members(group_id, status, role)`,
+        () => {}
+    );
+
+    db.run(
+        `CREATE INDEX IF NOT EXISTS
+            idx_small_group_chats_group_id_id
+           ON small_group_chats(group_id, id)`,
+        () => {}
+    );
+
+    // Only the two supported membership roles may be stored.
+    db.run(
+        `CREATE TRIGGER IF NOT EXISTS
+            trg_small_group_member_role_insert
+         BEFORE INSERT ON small_group_members
+         WHEN COALESCE(NEW.role, 'Member')
+              NOT IN ('Member', 'Admin')
+         BEGIN
+             SELECT RAISE(
+                 ABORT,
+                 'Invalid small-group role'
+             );
+         END`,
+        () => {}
+    );
+
+    db.run(
+        `CREATE TRIGGER IF NOT EXISTS
+            trg_small_group_member_role_update
+         BEFORE UPDATE OF role
+         ON small_group_members
+         WHEN COALESCE(NEW.role, 'Member')
+              NOT IN ('Member', 'Admin')
+         BEGIN
+             SELECT RAISE(
+                 ABORT,
+                 'Invalid small-group role'
+             );
+         END`,
+        () => {}
+    );
+
+    // Maximum leadership:
+    // 1 Owner in small_groups.leader_id
+    // + at most 4 approved Admin memberships.
+    db.run(
+        `CREATE TRIGGER IF NOT EXISTS
+            trg_small_group_admin_cap_insert
+         BEFORE INSERT ON small_group_members
+         WHEN COALESCE(NEW.role, 'Member') = 'Admin'
+          AND COALESCE(NEW.status, 'Approved') = 'Approved'
+          AND (
+                SELECT COUNT(*)
+                  FROM small_group_members
+                 WHERE group_id = NEW.group_id
+                   AND status = 'Approved'
+                   AND role = 'Admin'
+              ) >= 4
+         BEGIN
+             SELECT RAISE(
+                 ABORT,
+                 'Maximum of four additional group admins'
+             );
+         END`,
+        () => {}
+    );
+
+    db.run(
+        `CREATE TRIGGER IF NOT EXISTS
+            trg_small_group_admin_cap_update
+         BEFORE UPDATE OF role, status
+         ON small_group_members
+         WHEN COALESCE(NEW.role, 'Member') = 'Admin'
+          AND COALESCE(NEW.status, 'Approved') = 'Approved'
+          AND NOT (
+                COALESCE(OLD.role, 'Member') = 'Admin'
+                AND COALESCE(OLD.status, 'Approved') = 'Approved'
+          )
+          AND (
+                SELECT COUNT(*)
+                  FROM small_group_members
+                 WHERE group_id = NEW.group_id
+                   AND status = 'Approved'
+                   AND role = 'Admin'
+              ) >= 4
+         BEGIN
+             SELECT RAISE(
+                 ABORT,
+                 'Maximum of four additional group admins'
+             );
+         END`,
+        () => {}
+    );
     db.run("ALTER TABLE prayer_requests ADD COLUMN group_id INTEGER", (err)=>{});
     db.run("ALTER TABLE prayer_requests ADD COLUMN is_answered INTEGER DEFAULT 0", (err)=>{});
     
@@ -2540,7 +3184,7 @@ db.run(`ALTER TABLE youth ADD COLUMN profile_picture TEXT`, () => {});
         }
     });
 
-    const superadminPermissions = JSON.stringify(['access_checkin', 'access_directory', 'access_events', 'access_attendance', 'access_activity', 'access_permissions', 'access_ministries', 'access_discipleship', 'access_ai', 'access_worship', 'access_communications', 'add_entries', 'edit_entries', 'delete_entries']);
+    const superadminPermissions = JSON.stringify(PORTAL_PERMISSION_NAMES);
     db.get(`SELECT id FROM users WHERE username = ?`, [BOOTSTRAP_STRONG_ADMIN_USERNAME], (err, existingAdmin) => {
         if (err) return console.error('Unable to verify bootstrap administrator');
         if (existingAdmin) return;
@@ -2701,6 +3345,16 @@ const REQUIRED_RUNTIME_SCHEMA = Object.freeze({
     ministry_members: Object.freeze(['id', 'ministry_id', 'youth_id', 'role', 'sub_role', 'is_priority', 'intent_message']),
     event_roles: Object.freeze(['id', 'event_id', 'youth_id', 'role_name', 'sub_role', 'status']),
     activity_logs: Object.freeze(['id', 'username', 'action', 'details', 'created_at']),
+    small_groups: Object.freeze([
+        'id', 'name', 'leader_id', 'group_type', 'games_enabled', 'created_at'
+    ]),
+    campfire_challenges: Object.freeze([
+        'id', 'title', 'status', 'created_by_user_id', 'created_by_youth_id',
+        'host_user_id', 'host_youth_id', 'created_at', 'updated_at'
+    ]),
+    campfire_challenge_teams: Object.freeze([
+        'id', 'challenge_id', 'campfire_id', 'created_at'
+    ]),
     app_settings: Object.freeze(['key', 'value']),
     personal_inbox: Object.freeze(['id', 'sender_id', 'receiver_id', 'status']),
     ministry_role_history: Object.freeze(['id', 'ministry_id', 'youth_id', 'role', 'actor', 'timestamp', 'intent_message']),
@@ -2740,10 +3394,33 @@ const REQUIRED_RUNTIME_SCHEMA = Object.freeze({
         'next_attempt_at', 'created_at', 'updated_at', 'locked_at', 'sent_at',
         'provider_message_id', 'last_error_code', 'dedupe_key'
     ]),
+    direct_conversations: Object.freeze([
+        'id', 'member_youth_id', 'kind', 'support_category', 'subject',
+        'status', 'allow_member_reply', 'initiated_by', 'created_by_user_id',
+        'created_at', 'updated_at', 'closed_at', 'closed_by_user_id',
+        'member_last_read_message_id', 'admin_last_read_message_id'
+    ]),
+    direct_conversation_messages: Object.freeze([
+        'id', 'conversation_id', 'sender_role', 'sender_youth_id',
+        'sender_user_id', 'sender_display_name', 'message', 'created_at'
+    ]),
     account_claim_tokens: Object.freeze([
         'id', 'youth_id', 'token_hash', 'created_at', 'expires_at',
         'created_by_user_id', 'revoked_at', 'revoked_by_user_id', 'used_at',
         'consumed_by_user_id'
+    ]),
+    member_access_codes: Object.freeze([
+        'id', 'youth_id', 'access_code', 'created_at', 'created_by_user_id',
+        'revoked_at', 'revoked_by_user_id'
+    ]),
+    member_access_activation_tokens: Object.freeze([
+        'id', 'youth_id', 'token_hash', 'source_type', 'source_id',
+        'created_at', 'expires_at', 'revoked_at', 'used_at',
+        'consumed_by_user_id'
+    ]),
+    account_recovery_tokens: Object.freeze([
+        'id', 'youth_id', 'token_hash', 'created_at', 'expires_at',
+        'created_by_user_id', 'revoked_at', 'revoked_by_user_id', 'used_at'
     ]),
     legal_acceptances: Object.freeze([
         'id', 'user_id', 'terms_version', 'privacy_version', 'terms_sha256',
@@ -2751,6 +3428,27 @@ const REQUIRED_RUNTIME_SCHEMA = Object.freeze({
     ]),
     legal_policy_versions: Object.freeze([
         'id', 'policy_type', 'version', 'content_sha256', 'content_snapshot', 'published_at'
+    ]),
+    community_spotlight_campaigns: Object.freeze([
+        'id', 'campaign_key', 'version', 'internal_name', 'template_type',
+        'eyebrow', 'title', 'message', 'image_url', 'primary_label',
+        'primary_action_type', 'primary_action_value', 'secondary_label',
+        'audience_type', 'audience_json', 'priority', 'display_frequency',
+        'allow_dont_show_again', 'is_enabled', 'is_paused', 'is_archived',
+        'start_at', 'end_at', 'created_by', 'created_at', 'updated_at'
+    ]),
+    community_spotlight_member_state: Object.freeze([
+        'id', 'campaign_id', 'youth_id', 'first_seen_at', 'last_seen_at',
+        'view_count', 'clicked_at', 'dismissed_at', 'completed_at',
+        'last_action_at'
+    ]),
+    game_score_logs: Object.freeze([
+        'id', 'youth_id', 'game_id', 'game_name', 'category', 'score',
+        'played_at', 'submission_id', 'legacy_source', 'legacy_id'
+    ]),
+    game_reward_claims: Object.freeze([
+        'id', 'youth_id', 'submission_id', 'game_id', 'category', 'score',
+        'requested_life_points', 'life_points_awarded', 'created_at'
     ])
 });
 
@@ -2885,6 +3583,66 @@ async function applyDeterministicRuntimeMigration() {
     await runMigrationStatement(`CREATE INDEX IF NOT EXISTS growth_legacy_transitions_member_idx
         ON growth_legacy_transitions(youth_id, applied_at)`);
 
+    /*
+     * Community Spotlight is a permanent reusable campaign platform.
+     * Startup performs schema-only, additive, replay-safe preparation.
+     * No campaign is created, enabled, shown, or actioned here.
+     */
+    await runMigrationStatement(`CREATE TABLE IF NOT EXISTS community_spotlight_campaigns (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        campaign_key TEXT NOT NULL,
+        version INTEGER NOT NULL DEFAULT 1 CHECK (version > 0),
+        internal_name TEXT NOT NULL,
+        template_type TEXT NOT NULL,
+        eyebrow TEXT,
+        title TEXT NOT NULL,
+        message TEXT NOT NULL,
+        image_url TEXT,
+        primary_label TEXT,
+        primary_action_type TEXT NOT NULL DEFAULT 'none',
+        primary_action_value TEXT,
+        secondary_label TEXT,
+        audience_type TEXT NOT NULL DEFAULT 'all',
+        audience_json TEXT NOT NULL DEFAULT '{}',
+        priority INTEGER NOT NULL DEFAULT 0,
+        display_frequency TEXT NOT NULL DEFAULT 'once',
+        allow_dont_show_again INTEGER NOT NULL DEFAULT 1
+            CHECK (allow_dont_show_again IN (0, 1)),
+        is_enabled INTEGER NOT NULL DEFAULT 0
+            CHECK (is_enabled IN (0, 1)),
+        is_paused INTEGER NOT NULL DEFAULT 0
+            CHECK (is_paused IN (0, 1)),
+        is_archived INTEGER NOT NULL DEFAULT 0
+            CHECK (is_archived IN (0, 1)),
+        start_at TEXT,
+        end_at TEXT,
+        created_by TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        UNIQUE(campaign_key, version)
+    )`);
+    await runMigrationStatement(`CREATE INDEX IF NOT EXISTS community_spotlight_campaign_active_idx
+        ON community_spotlight_campaigns(
+            is_enabled, is_paused, is_archived, priority, start_at, end_at
+        )`);
+    await runMigrationStatement(`CREATE TABLE IF NOT EXISTS community_spotlight_member_state (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        campaign_id INTEGER NOT NULL,
+        youth_id INTEGER NOT NULL,
+        first_seen_at TEXT,
+        last_seen_at TEXT,
+        view_count INTEGER NOT NULL DEFAULT 0 CHECK (view_count >= 0),
+        clicked_at TEXT,
+        dismissed_at TEXT,
+        completed_at TEXT,
+        last_action_at TEXT,
+        UNIQUE(campaign_id, youth_id),
+        FOREIGN KEY (campaign_id) REFERENCES community_spotlight_campaigns(id),
+        FOREIGN KEY (youth_id) REFERENCES youth(id)
+    )`);
+    await runMigrationStatement(`CREATE INDEX IF NOT EXISTS community_spotlight_member_state_member_idx
+        ON community_spotlight_member_state(youth_id, campaign_id)`);
+
     await ensureRuntimeColumn('personal_inbox', 'status', "status TEXT DEFAULT 'Delivered'");
     await ensureRuntimeColumn('youth', 'address', 'address TEXT');
     await ensureRuntimeColumn('youth', 'commitment_date', 'commitment_date TEXT');
@@ -2897,6 +3655,15 @@ async function applyDeterministicRuntimeMigration() {
     await ensureRuntimeColumn('users', 'account_claimed_at', 'account_claimed_at INTEGER');
     await ensureRuntimeColumn('users', 'account_claim_method', 'account_claim_method TEXT');
     await ensureRuntimeColumn('users', 'account_claim_token_id', 'account_claim_token_id INTEGER');
+
+    /*
+     * Birthday Blessings schema is additive and replay-safe.
+     * No celebration, greeting, or notification is generated
+     * during migration.
+     */
+    await BirthdayBlessings.ensureSchema(
+        db
+    );
 
     const eventRoleStatusAdded = await ensureRuntimeColumn(
         'event_roles',
@@ -2918,19 +3685,298 @@ async function applyDeterministicRuntimeMigration() {
 
     await initializeEmailRecoverySchema(db);
     await initializeAccountClaimSchema(db);
+    await initializeMemberAccessSchema(db);
+    await initializeAccountRecoverySchema(db);
     await initializeLegalAcceptanceSchema(db, { currentPolicies: currentLegalPolicies });
+    await ensureGameEconomySchema(db);
+    await ensureCampfireChallengeSchema(db);
+
+    /*
+     * Covenant-only DAILY Prayer Pals are intentionally isolated from
+     * the existing Monday-keyed Prayer Partner / Watchtower snapshot.
+     */
+    await PrayerCovenantDaily.initializeSchema(db);
+
+    await runMigrationStatement(`CREATE TABLE IF NOT EXISTS direct_conversations (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        member_youth_id INTEGER NOT NULL,
+        kind TEXT NOT NULL
+            CHECK (kind IN ('admin', 'support')),
+        support_category TEXT,
+        subject TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'open'
+            CHECK (status IN ('open', 'closed')),
+        allow_member_reply INTEGER NOT NULL DEFAULT 1
+            CHECK (allow_member_reply IN (0, 1)),
+        initiated_by TEXT NOT NULL
+            CHECK (initiated_by IN ('admin', 'member')),
+        created_by_user_id INTEGER,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        closed_at TEXT,
+        closed_by_user_id INTEGER,
+        member_last_read_message_id INTEGER,
+        admin_last_read_message_id INTEGER,
+        FOREIGN KEY(member_youth_id)
+            REFERENCES youth(id)
+            ON DELETE CASCADE
+    )`);
+
+    await runMigrationStatement(`CREATE TABLE IF NOT EXISTS direct_conversation_messages (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        conversation_id INTEGER NOT NULL,
+        sender_role TEXT NOT NULL
+            CHECK (sender_role IN ('admin', 'member')),
+        sender_youth_id INTEGER,
+        sender_user_id INTEGER,
+        sender_display_name TEXT NOT NULL,
+        message TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        FOREIGN KEY(conversation_id)
+            REFERENCES direct_conversations(id)
+            ON DELETE CASCADE
+    )`);
+
+    await runMigrationStatement(
+        `CREATE INDEX IF NOT EXISTS idx_direct_conversations_member_updated
+         ON direct_conversations (
+            member_youth_id,
+            updated_at DESC,
+            id DESC
+         )`
+    );
+
+    await runMigrationStatement(
+        `CREATE INDEX IF NOT EXISTS idx_direct_conversations_admin_updated
+         ON direct_conversations (
+            status,
+            updated_at DESC,
+            id DESC
+         )`
+    );
+
+    await runMigrationStatement(
+        `CREATE INDEX IF NOT EXISTS idx_direct_conversation_messages_thread
+         ON direct_conversation_messages (
+            conversation_id,
+            id
+         )`
+    );
+
     await initializeEmailRecoveryRuntime();
     await assertRuntimeSchema();
+}
+
+async function ensurePrayerPartnerSnapshotAtStartup() {
+    try {
+        const result = await GrowthJourney.rotatePrayerPartners(
+            db,
+            {
+                force: false
+            }
+        );
+
+        console.log(
+            '[STARTUP] Prayer Partner snapshot ensure:',
+            result.status,
+            result.weekStart,
+            result.assignedCount
+        );
+
+        return result;
+    } catch (error) {
+        console.error(
+            '[STARTUP] Prayer Partner snapshot ensure failed:',
+            error
+        );
+
+        // Prayer Partner recovery must not take the whole Community Portal
+        // offline. The canonical Monday cron remains available to retry.
+        return null;
+    }
+}
+
+
+async function initializeCampfireChallengeRealtime() {
+    if (
+        campfireChallengeRealtime
+    ) {
+        return campfireChallengeRealtime;
+    }
+
+    if (
+        !campfireChallengeEngine
+    ) {
+        campfireChallengeEngine =
+            CampfireChallengeEngine
+                .createCampfireChallengeEngineService({
+                    database:
+                        db,
+                    now:
+                        getManilaTime,
+                    nowMs:
+                        () => Date.now()
+                });
+    }
+
+    if (
+        !campfireChallengeDeviceLease
+    ) {
+        campfireChallengeDeviceLease =
+            CampfireChallengeDeviceLease
+                .createCampfireChallengeDeviceLeaseService({
+                    database:
+                        db,
+                    nowMs:
+                        () => Date.now()
+                });
+    }
+
+    if (
+        !campfireMission01MissingFlame
+    ) {
+        campfireMission01MissingFlame =
+            MissingFlameLive
+                .createMissingFlameLiveService({
+                    database:
+                        db,
+
+                    engineService:
+                        campfireChallengeEngine,
+
+                    nowMs:
+                        () => Date.now()
+                });
+    }
+
+    campfireChallengeRealtime =
+        createCampfireChallengeRealtime({
+            httpServer,
+
+            database:
+                db,
+
+            engineService:
+                campfireChallengeEngine,
+
+            deviceLeaseService:
+                campfireChallengeDeviceLease,
+
+            missionService:
+                campfireMission01MissingFlame,
+
+            authenticate:
+                async request => {
+                    const auth =
+                        await loadAuthorizationContext(
+                            request
+                        );
+
+                    if (!auth) {
+                        return null;
+                    }
+
+                    if (!auth.userId) {
+                        const error =
+                            new Error(
+                                'A canonical user account is required.'
+                            );
+
+                        error.code =
+                            'CANONICAL_USER_REQUIRED';
+
+                        error.statusCode =
+                            403;
+
+                        throw error;
+                    }
+
+                    if (
+                        await legalAcceptanceStore
+                            .requiresCurrentAcceptance(
+                                auth.userId
+                            )
+                    ) {
+                        const error =
+                            new Error(
+                                'Current Terms and Privacy acceptance is required.'
+                            );
+
+                        error.code =
+                            'LEGAL_ACCEPTANCE_REQUIRED';
+
+                        error.statusCode =
+                            403;
+
+                        throw error;
+                    }
+
+                    return auth;
+                },
+
+            canManage:
+                auth =>
+                    authorizationHasPermission(
+                        auth,
+                        'access_discipleship'
+                    ) &&
+                    authorizationHasPermission(
+                        auth,
+                        'edit_entries'
+                    )
+        });
+
+    return campfireChallengeRealtime;
 }
 
 async function startServerAfterRuntimeSchemaReady() {
     try {
         await applyDeterministicRuntimeMigration();
+
+        await ensureCampfireChallengeLobbySchema(
+            db
+        );
+
+        await CampfireChallengeEngine
+            .ensureCampfireChallengeEngineSchema(
+                db
+            );
+
+        await CampfireChallengeDeviceLease
+            .ensureCampfireChallengeDeviceLeaseSchema(
+                db
+            );
+
+        await MissingFlameLive
+            .ensureMissingFlameLiveSchema(
+                db
+            );
+
         console.log('[MIGRATION] Runtime database schema verified.');
-        app.listen(PORT, () => { console.log(`Server running safely on Port ${PORT}`); });
+
+        await initializeCampfireChallengeRealtime();
+
+        console.log(
+            '[REALTIME] Campfire Challenge Socket.IO transport ready.'
+        );
+
+        // Recover a missed Monday Prayer Partner rotation before HTTP traffic
+        // begins. rotatePrayerPartners({ force:false }) is intentionally
+        // idempotent and leaves an already-complete weekly snapshot unchanged.
+        await ensurePrayerPartnerSnapshotAtStartup();
+
+        httpServer.listen(
+            PORT,
+            () => {
+                console.log(
+                    `Server running safely on Port ${PORT}`
+                );
+            }
+        );
         startPrayerCovenantReminderScheduler();
         startWatchtowerPrayerCoverageScheduler();
         startBirthdayAgeSyncScheduler();
+        startBirthdayBlessingsNotificationScheduler();
     } catch (err) {
         console.error(`[MIGRATION] Runtime database schema verification failed: ${err.message}`);
         db.close(() => process.exit(1));
@@ -3023,6 +4069,112 @@ function awardPoints(youthId, type, amount, actor, gameName = null) {
     });
 }
 
+function requireAuthenticatedGameMember(req, res, next) {
+    const hasSuppliedYouthId = Boolean(req.body && req.body.youth_id !== undefined);
+    const identity = validateAuthenticatedMemberSubmission(
+        req.auth && req.auth.youthId,
+        hasSuppliedYouthId ? req.body.youth_id : null,
+        hasSuppliedYouthId
+    );
+    if (identity.error) {
+        return res.status(identity.statusCode).json({ success: false, error: identity.error });
+    }
+    req.gameMemberId = identity.youthId;
+    return next();
+}
+
+function sendGameEconomyError(res, error) {
+    if (error instanceof GameEconomyError) {
+        return res.status(error.statusCode).json({
+            success: false,
+            error: error.message,
+            code: error.code
+        });
+    }
+    console.error('[GAME ECONOMY] Submission failed:', error && error.message ? error.message : error);
+    return res.status(500).json({ success: false, error: 'Unable to save game result.' });
+}
+
+function withLegacyPointsAlias(result) {
+    return {
+        ...result,
+        // Temporary compatibility alias. Unlike the legacy response, this is
+        // the actual capped LP award and never the raw gameplay score.
+        pointsAwarded: result.lifePointsAwarded
+    };
+}
+
+async function submitCanonicalGameResult(req, options) {
+    const game = getGameDefinition(options.gameName);
+    if (!game) throw new GameEconomyError('Unknown game.', 'INVALID_GAME', 400);
+    const score = normalizeGameScore(options.score);
+    if (score === null) throw new GameEconomyError('Invalid game score.', 'INVALID_SCORE', 400);
+    const requestedLifePoints = options.requestedLifePoints === undefined
+        ? Math.min(Math.floor(score), game.maxLifePoints)
+        : options.requestedLifePoints;
+    return gameEconomy.submit({
+        youthId: req.gameMemberId,
+        gameName: game.name,
+        category: game.category,
+        score,
+        requestedLifePoints,
+        submissionId: req.body && req.body.submission_id,
+        beforeRecord: options.beforeRecord
+    });
+}
+
+function normalizeGameRouteInteger(value, minimum = 1, maximum = 1_000_000_000) {
+    const number = typeof value === 'number'
+        ? value
+        : typeof value === 'string' && /^\d+$/.test(value)
+            ? Number(value)
+            : NaN;
+    return Number.isSafeInteger(number) && number >= minimum && number <= maximum
+        ? number
+        : null;
+}
+
+function requireCanonicalGameQueryMember(req, res, next) {
+    const youthId = normalizeCanonicalId(req.auth && req.auth.youthId);
+    if (!youthId) return sendForbidden(res);
+    if (req.query.youth_id !== undefined) {
+        const supplied = normalizeCanonicalId(req.query.youth_id);
+        if (supplied !== youthId) {
+            return res.status(403).json({
+                success: false,
+                error: 'Game data may only be requested for the authenticated member.'
+            });
+        }
+    }
+    req.gameMemberId = youthId;
+    return next();
+}
+
+function runGameDatabase(database, sql, params = []) {
+    return new Promise((resolve, reject) => {
+        database.run(sql, params, function gameDatabaseCallback(error) {
+            if (error) return reject(error);
+            return resolve({ lastID: this.lastID, changes: this.changes });
+        });
+    });
+}
+
+async function recordBrainGameOnce(database, youthId, gameType, gameId, timestamp = getManilaTime()) {
+    try {
+        await runGameDatabase(
+            database,
+            `INSERT INTO brain_user_logs (youth_id, game_type, game_id, played_at)
+             VALUES (?, ?, ?, ?)`,
+            [youthId, gameType, gameId, timestamp]
+        );
+    } catch (error) {
+        if (error && error.code === 'SQLITE_CONSTRAINT') {
+            throw new GameEconomyError('This game result was already submitted.', 'DUPLICATE_GAME_RESULT', 409);
+        }
+        throw error;
+    }
+}
+
 
 // --- V118: FUNNEL ILLUSION ENGINE ---
 
@@ -3037,25 +4189,37 @@ db.run(`CREATE TABLE IF NOT EXISTS fq_daily_scores (
     date_played TEXT
 )`);
 
-// 2. Submit Route (Bypasses Foreign Key Constraints)
+// 2. Public score submission. This never awards authenticated member LP.
 app.post('/api/fq-leaderboard/submit', (req, res) => {
-    const { player_name, game_name, score, avatar } = req.body;
-    const today = new Date().toISOString().split('T')[0]; // Enforce absolute server-side date
-    
+    const validated = validatePublicLeaderboardSubmission(req.body || {});
+    if (validated.error) {
+        return res.status(400).json({ success: false, error: validated.error });
+    }
+    const { playerName, gameName, score, avatar } = validated.value;
+    const today = getManilaTime().split(' ')[0];
     db.run(`INSERT INTO fq_daily_scores (player_name, game_name, score, avatar, date_played) VALUES (?, ?, ?, ?, ?)`,
-        [player_name || 'Faith Quester', game_name, parseFloat(score) || 0, avatar || '', today],
-        (err) => { res.json({ success: !err }); }
+        [playerName, gameName, score, avatar, today],
+        err => {
+            if (err) return res.status(500).json({ success: false, error: 'Unable to save score.' });
+            return res.json({ success: true, score, lifePointsAwarded: 0 });
+        }
     );
 });
 
 // 3. Fetch Route (No complex JOINs required)
 app.get('/api/fq-leaderboard/top3', (req, res) => {
-    const gameName = req.query.game || '';
-    const today = new Date().toISOString().split('T')[0];
+    const gameName = typeof req.query.game === 'string' ? req.query.game.trim() : '';
+    if (!PUBLIC_FAITH_QUEST_GAMES.has(gameName)) {
+        return res.status(400).json({ success: false, error: 'Unknown Faith Quest game.' });
+    }
+    const today = getManilaTime().split(' ')[0];
     
     db.all(`SELECT player_name as name, MAX(score) as score, avatar FROM fq_daily_scores WHERE game_name = ? AND date_played = ? AND lower(trim(player_name)) <> 'fire of god ministries' GROUP BY player_name ORDER BY score DESC LIMIT 3`,
         [gameName, today], 
-        (err, rows) => { res.json({ top3: rows || [] }); }
+        (err, rows) => {
+            if (err) return res.status(500).json({ success: false, error: 'Unable to load scores.' });
+            return res.json({ top3: rows || [] });
+        }
     );
 });
 // --- END ARCHITECT INJECTION ---
@@ -3193,6 +4357,14 @@ app.get(['/claim', '/claim/'], (req, res) => {
     res.setHeader('Referrer-Policy', 'no-referrer');
     res.setHeader('X-Robots-Tag', 'noindex, nofollow');
     return res.sendFile(path.join(__dirname, 'public', 'claim', 'index.html'));
+});
+
+app.get(['/recover-account', '/recover-account/'], (req, res) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    return res.sendFile(path.join(__dirname, 'public', 'recover-account.html'));
 });
 
 app.get('/api/help/faq', async (req, res) => {
@@ -3494,7 +4666,55 @@ app.get('/api/admin/legal-acceptances', requirePermission('access_permissions'),
     }
 });
 
-app.use(express.static(path.join(__dirname, 'public')));
+/*
+ * Public static delivery policy
+ *
+ * Security boundary:
+ * - The existing global no-store policy remains the default.
+ * - Only versioned JavaScript/CSS URLs receive long-lived public caching.
+ * - HTML, APIs, service workers, account flows, unversioned assets and
+ *   member/private responses retain the existing no-store behavior.
+ *
+ * Versioned assets use explicit ?v= cache keys throughout the Portal.
+ * Their URL changes whenever their deployed content changes.
+ */
+app.use(express.static(path.join(__dirname, 'public'), {
+    setHeaders: (res, filePath) => {
+        const requestUrl =
+            res.req && typeof res.req.originalUrl === 'string'
+                ? res.req.originalUrl
+                : '';
+
+        const requestPath =
+            requestUrl.split('?', 1)[0];
+
+        const isVersioned =
+            /(?:\?|&)v=[A-Za-z0-9._-]+(?:&|$)/.test(requestUrl);
+
+        const isVersionedJavaScript =
+            requestPath.startsWith('/js/') &&
+            /\.js$/i.test(filePath);
+
+        const isVersionedStylesheet =
+            requestPath.startsWith('/css/') &&
+            /\.css$/i.test(filePath);
+
+        if (
+            isVersioned &&
+            (isVersionedJavaScript || isVersionedStylesheet)
+        ) {
+            /*
+             * Browser: 1 hour.
+             * Shared CDN/Cloudflare: 24 hours.
+             * Version query keeps releases isolated.
+             */
+            res.setHeader(
+                'Cache-Control',
+                'public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800'
+            );
+        }
+    }
+}));
 
 app.get('/manifest.json', (req, res) => {
     const isStaging = __dirname.includes('staging');
@@ -4448,6 +5668,229 @@ function setAccountClaimResponsePrivacy(req, res, next) {
 
 app.use('/api/admin/account-claims', setAccountClaimResponsePrivacy);
 app.use('/api/account-claim', setAccountClaimResponsePrivacy);
+app.use('/api/admin/member-access', setAccountClaimResponsePrivacy);
+app.use('/api/member-access', setAccountClaimResponsePrivacy);
+app.use('/api/admin/account-recovery', setAccountClaimResponsePrivacy);
+app.use('/api/account-recovery', setAccountClaimResponsePrivacy);
+
+function requireMemberAccessTarget(state) {
+    if (!state || !state.member || !['claimable', 'claimed'].includes(state.status)) {
+        throw Object.assign(new Error('Member access target requires administrator review'), {
+            code: 'MEMBER_ACCESS_TARGET_CONFLICT'
+        });
+    }
+    return state;
+}
+
+function serializeMemberAccessRoute(target, auth, activation = null) {
+    if (!target || !target.member) {
+        return Object.freeze({
+            success: true,
+            state: 'admin_review',
+            message: 'This membership needs administrator review before Portal access can continue.'
+        });
+    }
+    if (target.status === 'conflict' || target.status === 'needs_account' || !target.account) {
+        return Object.freeze({
+            success: true,
+            state: 'admin_review',
+            member: { name: target.member.name },
+            message: 'This membership needs administrator review before Portal access can continue.'
+        });
+    }
+    if (target.status === 'claimed') {
+        const signedInAsMember = Boolean(
+            auth && normalizeCanonicalId(auth.youthId) === normalizeCanonicalId(target.member.id)
+        );
+        return Object.freeze({
+            success: true,
+            state: signedInAsMember ? 'signed_in' : 'claimed',
+            member: { name: target.member.name },
+            login_identifier: target.account.username,
+            sign_in_url: '/',
+            recovery_url: '/',
+            ...(signedInAsMember ? { continue_url: '/' } : {}),
+            message: signedInAsMember
+                ? 'You are already signed in as this member. Continue to the Portal.'
+                : 'This membership is already connected. Sign in or use account recovery if needed.'
+        });
+    }
+    if (target.status === 'claimable' && activation) {
+        return Object.freeze({
+            success: true,
+            state: 'activation',
+            member: { name: target.member.name },
+            login_identifier: target.account.username,
+            activation_token: activation.rawToken,
+            activation_expires_at: activation.expiresAt
+        });
+    }
+    return Object.freeze({
+        success: true,
+        state: 'admin_review',
+        member: { name: target.member.name },
+        message: 'This membership needs administrator review before Portal access can continue.'
+    });
+}
+
+async function renderMemberAccessResponse(access, target, publicOrigin) {
+    const accessUrl = `${publicOrigin}/claim#access=${access.accessCode}`;
+    const qrDataUrl = await QRCode.toDataURL(accessUrl, {
+        type: 'image/png',
+        width: 320,
+        margin: 2,
+        errorCorrectionLevel: 'M'
+    });
+    return Object.freeze({
+        success: true,
+        youth_id: access.youthId,
+        member_name: target.member.name,
+        account_status: target.status,
+        access_status: access.status,
+        created_at: access.createdAt,
+        created: Boolean(access.created),
+        rotated: Boolean(access.rotated),
+        access_url: accessUrl,
+        access_qr_data_url: qrDataUrl
+    });
+}
+
+app.post('/api/admin/member-access', requirePermission('access_permissions'), async (req, res) => {
+    const youthId = normalizeCanonicalId(req.body && req.body.youth_id);
+    const actorUserId = normalizeCanonicalId(req.auth && req.auth.userId);
+    const rotate = Boolean(req.body && req.body.rotate === true);
+    if (!youthId) {
+        return sendNoStoreJson(res, 400, { success: false, error: 'A valid member ID is required.' });
+    }
+    if (!actorUserId) return sendForbidden(res);
+    const publicOrigin = validatePublicOrigin(process.env.KOINONIA_PUBLIC_ORIGIN);
+    if (!publicOrigin) {
+        return sendNoStoreJson(res, 503, { success: false, error: 'Member Access QR is unavailable.' });
+    }
+
+    try {
+        const target = requireMemberAccessTarget(await inspectAccountClaimTarget(youthId));
+        const access = await memberAccessStore.issueAccess({
+            youthId,
+            createdByUserId: actorUserId,
+            rotate,
+            validate: async (candidate, transaction) => {
+                requireMemberAccessTarget(await inspectAccountClaimTarget(candidate.youthId, transaction));
+            }
+        });
+        if (access.created) {
+            logActivity(
+                `User ${actorUserId}`,
+                access.rotated ? 'MEMBER_ACCESS_QR_ROTATED' : 'MEMBER_ACCESS_QR_ISSUED',
+                `${access.rotated ? 'Rotated' : 'Issued'} Member Access QR for Member ID ${youthId}`
+            );
+        }
+        return sendNoStoreJson(res, access.created ? 201 : 200,
+            await renderMemberAccessResponse(access, target, publicOrigin));
+    } catch (error) {
+        if (error && error.code === 'MEMBER_ACCESS_TARGET_CONFLICT') {
+            return sendNoStoreJson(res, 409, {
+                success: false,
+                account_status: 'conflict',
+                error: 'This membership needs administrator review before a Member Access QR can be issued.'
+            });
+        }
+        console.error('Member Access QR issuance failed');
+        return sendNoStoreJson(res, 500, { success: false, error: 'Unable to issue Member Access QR.' });
+    }
+});
+
+app.get('/api/admin/member-access/:youth_id', requirePermission('access_permissions'), async (req, res) => {
+    const youthId = normalizeCanonicalId(req.params.youth_id);
+    if (!youthId) {
+        return sendNoStoreJson(res, 400, { success: false, error: 'A valid member ID is required.' });
+    }
+    const publicOrigin = validatePublicOrigin(process.env.KOINONIA_PUBLIC_ORIGIN);
+    try {
+        const target = await inspectAccountClaimTarget(youthId);
+        if (!target.member) {
+            return sendNoStoreJson(res, 404, { success: false, error: 'Member not found.' });
+        }
+        const access = await memberAccessStore.getStatus(youthId);
+        if (!access || access.status !== 'active' || !publicOrigin) {
+            return sendNoStoreJson(res, 200, {
+                success: true,
+                youth_id: youthId,
+                member_name: target.member.name,
+                account_status: target.status,
+                access_status: access ? access.status : 'not_issued'
+            });
+        }
+        return sendNoStoreJson(res, 200, await renderMemberAccessResponse(access, target, publicOrigin));
+    } catch (error) {
+        console.error('Member Access QR status lookup failed');
+        return sendNoStoreJson(res, 500, { success: false, error: 'Unable to load Member Access QR status.' });
+    }
+});
+
+app.delete('/api/admin/member-access/:youth_id', requirePermission('access_permissions'), async (req, res) => {
+    const youthId = normalizeCanonicalId(req.params.youth_id);
+    const actorUserId = normalizeCanonicalId(req.auth && req.auth.userId);
+    if (!youthId) {
+        return sendNoStoreJson(res, 400, { success: false, error: 'A valid member ID is required.' });
+    }
+    if (!actorUserId) return sendForbidden(res);
+    try {
+        const target = await inspectAccountClaimTarget(youthId);
+        if (!target.member) {
+            return sendNoStoreJson(res, 404, { success: false, error: 'Member not found.' });
+        }
+        const result = await memberAccessStore.revokeAccess({ youthId, revokedByUserId: actorUserId });
+        if (result.revoked) {
+            logActivity(
+                `User ${actorUserId}`,
+                'MEMBER_ACCESS_QR_REVOKED',
+                `Revoked Member Access QR for Member ID ${youthId}`
+            );
+        }
+        return sendNoStoreJson(res, 200, { success: true, revoked: result.revoked });
+    } catch (error) {
+        console.error('Member Access QR revocation failed');
+        return sendNoStoreJson(res, 500, { success: false, error: 'Unable to revoke Member Access QR.' });
+    }
+});
+
+app.post('/api/member-access/preview', async (req, res) => {
+    const clientAddress = getRecoveryClientAddress(req);
+    if (!accountClaimPreviewLimiter.check({ ip: clientAddress, subject: null })) {
+        res.setHeader('Retry-After', String(15 * 60));
+        return sendNoStoreJson(res, 429, {
+            success: false,
+            error: 'Too many Member Access attempts. Please try again later.'
+        });
+    }
+    try {
+        const access = await memberAccessStore.getActiveByCode(req.body && req.body.access_code);
+        if (!access) {
+            auditRejectedAccountClaimPreview(req);
+            return sendNoStoreJson(res, 404, {
+                success: false,
+                state: 'revoked_or_invalid',
+                error: 'This Member Access QR is invalid or has been revoked.'
+            });
+        }
+        const target = await inspectAccountClaimTarget(access.youthId);
+        const auth = await loadOptionalAuthorizationContext(req);
+        if (target.status !== 'claimable') {
+            return sendNoStoreJson(res, 200, serializeMemberAccessRoute(target, auth));
+        }
+        const activation = await memberAccessStore.issueActivation({
+            youthId: access.youthId,
+            sourceType: 'member_access',
+            sourceId: access.id
+        });
+        if (!activation) return rejectPublicAccountClaim(res);
+        return sendNoStoreJson(res, 200, serializeMemberAccessRoute(target, auth, activation));
+    } catch (error) {
+        console.error('Member Access QR preview failed');
+        return sendNoStoreJson(res, 500, { success: false, error: 'Unable to check Member Access safely.' });
+    }
+});
 
 app.post('/api/admin/account-claims', requirePermission('access_permissions'), async (req, res) => {
     const youthId = normalizeCanonicalId(req.body && req.body.youth_id);
@@ -4593,6 +6036,680 @@ app.delete('/api/admin/account-claims/:youth_id', requirePermission('access_perm
     }
 });
 
+
+function requireClaimedAccountRecoveryTarget(state) {
+    if (
+        !state ||
+        state.status !== 'claimed' ||
+        !state.member ||
+        !state.account
+    ) {
+        throw Object.assign(
+            new Error('Account recovery target is not recoverable'),
+            { code: 'ACCOUNT_RECOVERY_TARGET_CONFLICT' }
+        );
+    }
+
+    return state;
+}
+
+function rejectPublicAccountRecovery(res) {
+    return sendNoStoreJson(res, 400, {
+        success: false,
+        error: 'This recovery link is invalid or no longer active.'
+    });
+}
+
+app.post(
+    '/api/admin/account-recovery',
+    requirePermission('access_permissions'),
+    async (req, res) => {
+        const youthId =
+            normalizeCanonicalId(
+                req.body && req.body.youth_id
+            );
+
+        const actorUserId =
+            normalizeCanonicalId(
+                req.auth && req.auth.userId
+            );
+
+        if (!youthId) {
+            return sendNoStoreJson(
+                res,
+                400,
+                {
+                    success: false,
+                    error: 'A valid member ID is required.'
+                }
+            );
+        }
+
+        if (!actorUserId) {
+            return sendForbidden(res);
+        }
+
+        const publicOrigin =
+            validatePublicOrigin(
+                process.env.KOINONIA_PUBLIC_ORIGIN
+            );
+
+        if (!publicOrigin) {
+            return sendNoStoreJson(
+                res,
+                503,
+                {
+                    success: false,
+                    error: 'Account recovery issuance is unavailable.'
+                }
+            );
+        }
+
+        let issued = null;
+
+        try {
+            let validatedTarget = null;
+
+            issued =
+                await accountRecoveryStore.issue({
+                    youthId,
+                    createdByUserId:
+                        actorUserId,
+                    ttlMs:
+                        ACCOUNT_RECOVERY_TOKEN_TTL_MS,
+                    validate:
+                        async (
+                            recovery,
+                            transaction
+                        ) => {
+                            const state =
+                                await inspectAccountClaimTarget(
+                                    recovery.youthId,
+                                    transaction
+                                );
+
+                            validatedTarget =
+                                requireClaimedAccountRecoveryTarget(
+                                    state
+                                );
+                        }
+                });
+
+            if (!validatedTarget) {
+                validatedTarget =
+                    requireClaimedAccountRecoveryTarget(
+                        await inspectAccountClaimTarget(
+                            youthId
+                        )
+                    );
+            }
+
+            const recoveryUrl =
+                `${publicOrigin}/recover-account#${issued.rawToken}`;
+
+            const recoveryQrDataUrl =
+                await QRCode.toDataURL(
+                    recoveryUrl,
+                    {
+                        type: 'image/png',
+                        width: 320,
+                        margin: 2,
+                        errorCorrectionLevel:
+                            'M'
+                    }
+                );
+
+            logActivity(
+                `User ${actorUserId}`,
+                issued.replaced
+                    ? 'ACCOUNT_RECOVERY_REPLACED'
+                    : 'ACCOUNT_RECOVERY_ISSUED',
+                `${
+                    issued.replaced
+                        ? 'Replaced'
+                        : 'Issued'
+                } account recovery for Member ID ${youthId}`
+            );
+
+            return sendNoStoreJson(
+                res,
+                201,
+                {
+                    success: true,
+                    youth_id:
+                        youthId,
+                    member_name:
+                        validatedTarget.member.name,
+                    login_identifier:
+                        validatedTarget.account.username,
+                    expires_at:
+                        issued.expiresAt,
+                    recovery_url:
+                        recoveryUrl,
+                    recovery_qr_data_url:
+                        recoveryQrDataUrl
+                }
+            );
+        } catch (error) {
+            if (issued) {
+                try {
+                    await accountRecoveryStore.revoke({
+                        youthId,
+                        revokedByUserId:
+                            actorUserId
+                    });
+                } catch (revocationError) {
+                    console.error(
+                        'Unrenderable account recovery revocation failed'
+                    );
+                }
+            }
+
+            if (
+                error &&
+                error.code ===
+                    'ACCOUNT_RECOVERY_TARGET_CONFLICT'
+            ) {
+                return sendNoStoreJson(
+                    res,
+                    409,
+                    {
+                        success: false,
+                        error:
+                            'Account Recovery is available only for an already-connected member account that does not have an account conflict.'
+                    }
+                );
+            }
+
+            console.error(
+                'Account recovery issuance failed'
+            );
+
+            return sendNoStoreJson(
+                res,
+                500,
+                {
+                    success: false,
+                    error:
+                        'Unable to issue account recovery.'
+                }
+            );
+        }
+    }
+);
+
+app.get(
+    '/api/admin/account-recovery/:youth_id',
+    requirePermission('access_permissions'),
+    async (req, res) => {
+        const youthId =
+            normalizeCanonicalId(
+                req.params.youth_id
+            );
+
+        if (!youthId) {
+            return sendNoStoreJson(
+                res,
+                400,
+                {
+                    success: false,
+                    error: 'A valid member ID is required.'
+                }
+            );
+        }
+
+        try {
+            const target =
+                await inspectAccountClaimTarget(
+                    youthId
+                );
+
+            if (!target.member) {
+                return sendNoStoreJson(
+                    res,
+                    404,
+                    {
+                        success: false,
+                        error: 'Member not found.'
+                    }
+                );
+            }
+
+            const recovery =
+                await accountRecoveryStore.getStatus(
+                    youthId
+                );
+
+            return sendNoStoreJson(
+                res,
+                200,
+                {
+                    success: true,
+                    youth_id:
+                        youthId,
+                    account_status:
+                        target.status,
+                    recovery:
+                        recovery
+                            ? {
+                                id:
+                                    recovery.id,
+                                status:
+                                    recovery.status,
+                                created_at:
+                                    recovery.created_at,
+                                expires_at:
+                                    recovery.expires_at,
+                                created_by_user_id:
+                                    recovery.created_by_user_id,
+                                revoked_at:
+                                    recovery.revoked_at,
+                                revoked_by_user_id:
+                                    recovery.revoked_by_user_id,
+                                used_at:
+                                    recovery.used_at
+                            }
+                            : null
+                }
+            );
+        } catch (error) {
+            console.error(
+                'Account recovery status lookup failed'
+            );
+
+            return sendNoStoreJson(
+                res,
+                500,
+                {
+                    success: false,
+                    error:
+                        'Unable to load account recovery status.'
+                }
+            );
+        }
+    }
+);
+
+app.delete(
+    '/api/admin/account-recovery/:youth_id',
+    requirePermission('access_permissions'),
+    async (req, res) => {
+        const youthId =
+            normalizeCanonicalId(
+                req.params.youth_id
+            );
+
+        const actorUserId =
+            normalizeCanonicalId(
+                req.auth && req.auth.userId
+            );
+
+        if (!youthId) {
+            return sendNoStoreJson(
+                res,
+                400,
+                {
+                    success: false,
+                    error: 'A valid member ID is required.'
+                }
+            );
+        }
+
+        if (!actorUserId) {
+            return sendForbidden(res);
+        }
+
+        try {
+            const result =
+                await accountRecoveryStore.revoke({
+                    youthId,
+                    revokedByUserId:
+                        actorUserId
+                });
+
+            if (result.revoked) {
+                logActivity(
+                    `User ${actorUserId}`,
+                    'ACCOUNT_RECOVERY_REVOKED',
+                    `Revoked account recovery for Member ID ${youthId}`
+                );
+            }
+
+            return sendNoStoreJson(
+                res,
+                200,
+                {
+                    success: true,
+                    revoked:
+                        result.revoked
+                }
+            );
+        } catch (error) {
+            console.error(
+                'Account recovery revocation failed'
+            );
+
+            return sendNoStoreJson(
+                res,
+                500,
+                {
+                    success: false,
+                    error:
+                        'Unable to revoke account recovery.'
+                }
+            );
+        }
+    }
+);
+
+app.post(
+    '/api/account-recovery/preview',
+    async (req, res) => {
+        const rawToken =
+            req.body &&
+            typeof req.body.token === 'string'
+                ? req.body.token
+                : '';
+
+        const allowed =
+            accountRecoveryPreviewLimiter.check({
+                ip:
+                    getRecoveryClientAddress(
+                        req
+                    ),
+                subject:
+                    /^[A-Za-z0-9_-]{43}$/.test(
+                        rawToken
+                    )
+                        ? rawToken
+                        : null
+            });
+
+        if (!allowed) {
+            res.setHeader(
+                'Retry-After',
+                String(15 * 60)
+            );
+
+            return sendNoStoreJson(
+                res,
+                429,
+                {
+                    success: false,
+                    error:
+                        'Too many account recovery attempts. Please try again later.'
+                }
+            );
+        }
+
+        try {
+            const recovery =
+                await accountRecoveryStore.getUsable(
+                    rawToken
+                );
+
+            if (!recovery) {
+                return rejectPublicAccountRecovery(
+                    res
+                );
+            }
+
+            const target =
+                await inspectAccountClaimTarget(
+                    recovery.youthId
+                );
+
+            if (target.status !== 'claimed') {
+                return rejectPublicAccountRecovery(
+                    res
+                );
+            }
+
+            return sendNoStoreJson(
+                res,
+                200,
+                {
+                    success: true,
+                    member: {
+                        name:
+                            target.member.name
+                    },
+                    login_identifier:
+                        target.account.username,
+                    expires_at:
+                        recovery.expiresAt
+                }
+            );
+        } catch (error) {
+            console.error(
+                'Account recovery preview failed'
+            );
+
+            return sendNoStoreJson(
+                res,
+                500,
+                {
+                    success: false,
+                    error:
+                        'Unable to preview account recovery.'
+                }
+            );
+        }
+    }
+);
+
+app.post(
+    '/api/account-recovery/complete',
+    async (req, res) => {
+        const rawToken =
+            req.body &&
+            typeof req.body.token === 'string'
+                ? req.body.token
+                : '';
+
+        const password =
+            req.body &&
+            typeof req.body.password === 'string'
+                ? req.body.password
+                : '';
+
+        const tokenIsValid =
+            /^[A-Za-z0-9_-]{43}$/.test(
+                rawToken
+            );
+
+        const passwordIsValid =
+            password.length >= 8 &&
+            password.length <= 128 &&
+            /\S/.test(password);
+
+        const allowed =
+            accountRecoveryCompletionLimiter.check({
+                ip:
+                    getRecoveryClientAddress(
+                        req
+                    ),
+                subject:
+                    tokenIsValid
+                        ? rawToken
+                        : null
+            });
+
+        if (!allowed) {
+            res.setHeader(
+                'Retry-After',
+                String(15 * 60)
+            );
+
+            return sendNoStoreJson(
+                res,
+                429,
+                {
+                    success: false,
+                    error:
+                        'Too many account recovery attempts. Please try again later.'
+                }
+            );
+        }
+
+        if (!tokenIsValid) {
+            return rejectPublicAccountRecovery(
+                res
+            );
+        }
+
+        if (!passwordIsValid) {
+            return sendNoStoreJson(
+                res,
+                400,
+                {
+                    success: false,
+                    error:
+                        'Password must be 8 to 128 characters and contain meaningful content.'
+                }
+            );
+        }
+
+        let consumed;
+
+        try {
+            consumed =
+                await accountRecoveryStore.consumeWithMutation(
+                    {
+                        rawToken
+                    },
+                    async (
+                        recovery,
+                        transaction
+                    ) => {
+                        const target =
+                            requireClaimedAccountRecoveryTarget(
+                                await inspectAccountClaimTarget(
+                                    recovery.youthId,
+                                    transaction
+                                )
+                            );
+
+                        const encodedPassword =
+                            await hashPassword(
+                                password
+                            );
+
+                        const memberUpdated =
+                            await transaction.run(
+                                `UPDATE youth
+                                 SET password = ?
+                                 WHERE id = ?`,
+                                [
+                                    encodedPassword,
+                                    target.member.id
+                                ]
+                            );
+
+                        const accountUpdated =
+                            await transaction.run(
+                                `UPDATE users
+                                 SET password = ?
+                                 WHERE id = ?
+                                   AND youth_id = ?`,
+                                [
+                                    encodedPassword,
+                                    target.account.id,
+                                    target.member.id
+                                ]
+                            );
+
+                        if (
+                            memberUpdated.changes !==
+                                1 ||
+                            accountUpdated.changes !==
+                                1
+                        ) {
+                            throw Object.assign(
+                                new Error(
+                                    'Account recovery credential update rejected'
+                                ),
+                                {
+                                    code:
+                                        'ACCOUNT_RECOVERY_TARGET_CONFLICT'
+                                }
+                            );
+                        }
+
+                        return Object.freeze({
+                            youthId:
+                                target.member.id,
+                            accountId:
+                                target.account.id,
+                            loginIdentifier:
+                                target.account.username
+                        });
+                    }
+                );
+        } catch (error) {
+            if (
+                error &&
+                typeof error.code === 'string' &&
+                error.code.startsWith(
+                    'ACCOUNT_RECOVERY_'
+                )
+            ) {
+                return rejectPublicAccountRecovery(
+                    res
+                );
+            }
+
+            console.error(
+                'Account recovery completion failed'
+            );
+
+            return sendNoStoreJson(
+                res,
+                500,
+                {
+                    success: false,
+                    error:
+                        'Unable to recover the account safely. Please try again.'
+                }
+            );
+        }
+
+        if (!consumed) {
+            return rejectPublicAccountRecovery(
+                res
+            );
+        }
+
+        const {
+            youthId,
+            loginIdentifier
+        } = consumed.mutationResult;
+
+        invalidateSessionsForYouth(
+            sessionStore,
+            youthId
+        );
+
+        logActivity(
+            `Member ${youthId}`,
+            'ACCOUNT_RECOVERY_COMPLETED',
+            'Admin-assisted account recovery completed; password replaced and active sessions invalidated'
+        );
+
+        return sendNoStoreJson(
+            res,
+            200,
+            {
+                success: true,
+                login_identifier:
+                    loginIdentifier,
+                message:
+                    'Account recovered successfully. Sign in with your username and new password.'
+            }
+        );
+    }
+);
+
 app.post('/api/account-claim/preview', async (req, res) => {
     const clientAddress = getRecoveryClientAddress(req);
     if (!accountClaimPreviewLimiter.check({ ip: clientAddress, subject: null })) {
@@ -4604,51 +6721,75 @@ app.post('/api/account-claim/preview', async (req, res) => {
     }
 
     try {
-        const claim = await accountClaimStore.getUsable(req.body && req.body.token);
-        if (!claim) {
+        const rawToken = req.body && req.body.token;
+        const claim = await accountClaimStore.resolve(rawToken);
+        if (!claim || claim.status === 'revoked') {
             auditRejectedAccountClaimPreview(req);
             return sendNoStoreJson(res, 404, {
                 success: false,
+                state: 'revoked_or_invalid',
                 error: 'This account claim is invalid or no longer active.'
             });
         }
         const target = await inspectAccountClaimTarget(claim.youthId);
+        const auth = await loadOptionalAuthorizationContext(req);
         if (target.status !== 'claimable') {
-            auditRejectedAccountClaimPreview(req);
-            return sendNoStoreJson(res, 404, {
-                success: false,
-                error: 'This account claim is invalid or no longer active.'
+            return sendNoStoreJson(res, 200, serializeMemberAccessRoute(target, auth));
+        }
+        if (claim.status === 'used') {
+            return sendNoStoreJson(res, 200, serializeMemberAccessRoute({
+                ...target,
+                status: 'conflict'
+            }, auth));
+        }
+        if (claim.status === 'active') {
+            return sendNoStoreJson(res, 200, {
+                success: true,
+                member: { name: target.member.name },
+                login_identifier: target.account.username
             });
         }
-        return sendNoStoreJson(res, 200, {
-            success: true,
-            member: { name: target.member.name },
-            login_identifier: target.account.username
+        const activation = await memberAccessStore.issueActivation({
+            youthId: claim.youthId,
+            sourceType: 'legacy_claim',
+            sourceId: claim.id
         });
+        if (!activation) return rejectPublicAccountClaim(res);
+        return sendNoStoreJson(res, 200, serializeMemberAccessRoute(target, auth, activation));
     } catch (error) {
         console.error('Account claim preview failed');
         return sendNoStoreJson(res, 500, { success: false, error: 'Unable to preview account claim.' });
     }
 });
 
-async function resolveUsableClaimAccount(rawToken) {
+async function resolveUsableAccountActivation(rawToken) {
     const claim = await accountClaimStore.getUsable(rawToken);
-    if (!claim) return null;
-    const target = await inspectAccountClaimTarget(claim.youthId);
+    if (claim) {
+        const target = await inspectAccountClaimTarget(claim.youthId);
+        return target.status === 'claimable'
+            ? Object.freeze({ authority: claim, target, kind: 'claim' })
+            : null;
+    }
+    const activation = await memberAccessStore.getUsableActivation(rawToken);
+    if (!activation) return null;
+    const target = await inspectAccountClaimTarget(activation.youthId);
     return target.status === 'claimable'
-        ? Object.freeze({ claim, target })
+        ? Object.freeze({ authority: activation, target, kind: 'member_access' })
         : null;
 }
 
-async function consumeFirstTimeAccountClaim({ rawToken, accountId, method }, mutation) {
-    return accountClaimStore.consumeWithMutation(
+async function consumeFirstTimeAccountActivation({ rawToken, accountId, method, kind }, mutation) {
+    const consume = kind === 'claim'
+        ? accountClaimStore.consumeWithMutation
+        : memberAccessStore.consumeActivationWithMutation;
+    return consume(
         { rawToken, consumedByUserId: accountId },
-        async (claim, transaction) => {
+        async (authority, transaction) => {
             const target = requireClaimableAccountTarget(
-                await inspectAccountClaimTarget(claim.youthId, transaction)
+                await inspectAccountClaimTarget(authority.youthId, transaction)
             );
             if (target.account.id !== accountId) throw createAccountClaimTargetConflict();
-            const mutationResult = await mutation({ claim, target, transaction });
+            const mutationResult = await mutation({ authority, target, transaction });
             const claimedAt = Date.now();
             const attested = await transaction.run(
                 `UPDATE users
@@ -4657,12 +6798,13 @@ async function consumeFirstTimeAccountClaim({ rawToken, accountId, method }, mut
                    AND account_claimed_at IS NULL
                    AND account_claim_method IS NULL
                    AND account_claim_token_id IS NULL`,
-                [claimedAt, method, claim.id, target.account.id, claim.youthId]
+                [claimedAt, method, kind === 'claim' ? authority.id : null,
+                    target.account.id, authority.youthId]
             );
             if (attested.changes !== 1) throw createAccountClaimTargetConflict();
             return Object.freeze({
                 userId: target.account.id,
-                youthId: claim.youthId,
+                youthId: authority.youthId,
                 loginIdentifier: target.account.username,
                 ...mutationResult
             });
@@ -4698,13 +6840,14 @@ app.post('/api/account-claim/activate-password', async (req, res) => {
     }
 
     try {
-        const resolved = await resolveUsableClaimAccount(rawToken);
+        const resolved = await resolveUsableAccountActivation(rawToken);
         if (!resolved) return rejectPublicAccountClaim(res);
         const encodedPassword = await hashPassword(password);
-        const consumed = await consumeFirstTimeAccountClaim({
+        const consumed = await consumeFirstTimeAccountActivation({
             rawToken,
             accountId: resolved.target.account.id,
-            method: 'claim_password'
+            method: resolved.kind === 'claim' ? 'claim_password' : 'member_access_password',
+            kind: resolved.kind
         }, async ({ target, transaction }) => {
             const memberUpdated = await transaction.run(
                 'UPDATE youth SET password = ? WHERE id = ?',
@@ -4722,7 +6865,9 @@ app.post('/api/account-claim/activate-password', async (req, res) => {
         if (!consumed) return rejectPublicAccountClaim(res);
         return completeFirstTimeAccountClaim(req, res, consumed.mutationResult, 'private password');
     } catch (error) {
-        if (error && typeof error.code === 'string' && error.code.startsWith('ACCOUNT_CLAIM_')) {
+        if (error && typeof error.code === 'string' && (
+            error.code.startsWith('ACCOUNT_CLAIM_') || error.code.startsWith('MEMBER_ACCESS_')
+        )) {
             return rejectPublicAccountClaim(res);
         }
         console.error('Account claim password activation failed');
@@ -4744,7 +6889,7 @@ app.post('/api/account-claim/activate-google', async (req, res) => {
     let resolved;
     let identity;
     try {
-        resolved = await resolveUsableClaimAccount(rawToken);
+        resolved = await resolveUsableAccountActivation(rawToken);
         if (!resolved) return rejectPublicAccountClaim(res);
         const ticket = await googleClient.verifyIdToken({
             idToken: googleToken,
@@ -4757,10 +6902,11 @@ app.post('/api/account-claim/activate-google', async (req, res) => {
     if (!identity) return rejectPublicAccountClaim(res);
 
     try {
-        const consumed = await consumeFirstTimeAccountClaim({
+        const consumed = await consumeFirstTimeAccountActivation({
             rawToken,
             accountId: resolved.target.account.id,
-            method: 'claim_google'
+            method: resolved.kind === 'claim' ? 'claim_google' : 'member_access_google',
+            kind: resolved.kind
         }, async ({ target, transaction }) => {
             const conflictingIdentity = await transaction.get(
                 'SELECT id FROM youth WHERE google_id = ? AND id <> ? LIMIT 1',
@@ -4798,7 +6944,9 @@ app.post('/api/account-claim/activate-google', async (req, res) => {
         if (!consumed) return rejectPublicAccountClaim(res);
         return completeFirstTimeAccountClaim(req, res, consumed.mutationResult, 'Google');
     } catch (error) {
-        if (error && typeof error.code === 'string' && error.code.startsWith('ACCOUNT_CLAIM_')) {
+        if (error && typeof error.code === 'string' && (
+            error.code.startsWith('ACCOUNT_CLAIM_') || error.code.startsWith('MEMBER_ACCESS_')
+        )) {
             return rejectPublicAccountClaim(res);
         }
         console.error('Account claim Google activation failed');
@@ -5453,6 +7601,963 @@ app.post('/api/auth/email-verification/confirm', async (req, res) => {
     });
 });
 
+/*
+ * Community Spotlight Phase 1B API foundation.
+ *
+ * This is the server-authoritative API layer only.
+ * No campaign is automatically created or enabled here.
+ * No member UI is activated here.
+ * Prayer Covenant actions remain record-only until the dedicated
+ * canonical integration phase.
+ */
+
+function sendCommunitySpotlightJson(res, status, body) {
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Vary', 'Cookie');
+    return res.status(status).json(body);
+}
+
+function projectCommunitySpotlightCampaignForMember(campaign) {
+    if (!campaign) return null;
+
+    return {
+        id: campaign.id,
+        campaign_key: campaign.campaign_key,
+        version: campaign.version,
+        template_type: campaign.template_type,
+        eyebrow: campaign.eyebrow,
+        title: campaign.title,
+        message: campaign.message,
+        image_url: campaign.image_url,
+        primary_label: campaign.primary_label,
+        primary_action_type: campaign.primary_action_type,
+        primary_action_value: campaign.primary_action_value,
+        secondary_label: campaign.secondary_label,
+        allow_dont_show_again: Boolean(campaign.allow_dont_show_again)
+    };
+}
+
+function projectCommunitySpotlightStateForMember(state) {
+    if (!state) return null;
+
+    return {
+        first_seen_at: state.first_seen_at,
+        last_seen_at: state.last_seen_at,
+        view_count: Number(state.view_count || 0),
+        clicked_at: state.clicked_at,
+        dismissed_at: state.dismissed_at,
+        completed_at: state.completed_at,
+        last_action_at: state.last_action_at
+    };
+}
+
+function getCommunitySpotlightActor(req) {
+    return getCanonicalAuditActor(req) ||
+        (
+            req &&
+            req.auth &&
+            normalizeCanonicalId(req.auth.userId)
+                ? `User ${normalizeCanonicalId(req.auth.userId)}`
+                : 'System'
+        );
+}
+
+function parseCommunitySpotlightCampaignId(value) {
+    return normalizeCanonicalId(value);
+}
+
+function isCommunitySpotlightCampaignActive(campaign, now = getManilaTime()) {
+    if (!campaign) return false;
+    if (Number(campaign.is_enabled) !== 1) return false;
+    if (Number(campaign.is_paused) === 1) return false;
+    if (Number(campaign.is_archived) === 1) return false;
+
+    const current = String(now);
+
+    if (campaign.start_at && String(campaign.start_at) > current) {
+        return false;
+    }
+
+    if (campaign.end_at && String(campaign.end_at) <= current) {
+        return false;
+    }
+
+    return true;
+}
+
+function getCommunitySpotlightMemberState(campaignId, youthId) {
+    return new Promise((resolve, reject) => {
+        db.get(
+            `SELECT *
+             FROM community_spotlight_member_state
+             WHERE campaign_id = ?
+               AND youth_id = ?
+             LIMIT 1`,
+            [campaignId, youthId],
+            (error, row) => error ? reject(error) : resolve(row || null)
+        );
+    });
+}
+
+async function requireCommunitySpotlightLegalAcceptance(req, res, next) {
+    try {
+        const userId =
+            await resolveLegalUserIdForLogin(req && req.auth);
+
+        if (!userId) {
+            return sendCommunitySpotlightJson(res, 428, {
+                success: false,
+                error: 'Legal acceptance is required before Community Spotlight can be used.',
+                legal_acceptance_required: true,
+                terms_version: TERMS_VERSION,
+                privacy_version: PRIVACY_VERSION
+            });
+        }
+
+        const required =
+            await legalAcceptanceStore.requiresCurrentAcceptance(userId);
+
+        if (required) {
+            return sendCommunitySpotlightJson(res, 428, {
+                success: false,
+                error: 'Legal acceptance is required before Community Spotlight can be used.',
+                legal_acceptance_required: true,
+                terms_version: TERMS_VERSION,
+                privacy_version: PRIVACY_VERSION
+            });
+        }
+
+        return next();
+    } catch (error) {
+        console.error(
+            '[Community Spotlight] Legal acceptance check failed'
+        );
+
+        return sendCommunitySpotlightJson(res, 500, {
+            success: false,
+            error: 'Community Spotlight is temporarily unavailable.'
+        });
+    }
+}
+
+function requireCommunitySpotlightMember(req, res, next) {
+    const youthId =
+        normalizeCanonicalId(
+            req &&
+            req.auth &&
+            req.auth.youthId
+        );
+
+    if (!youthId) {
+        return sendCommunitySpotlightJson(res, 403, {
+            success: false,
+            error: 'A member account is required for Community Spotlight.'
+        });
+    }
+
+    req.communitySpotlightYouthId = youthId;
+    return next();
+}
+
+async function loadShownCommunitySpotlightContext(
+    campaignId,
+    youthId,
+    member
+) {
+    const campaign =
+        await CommunitySpotlight.getCampaign(
+            db,
+            campaignId
+        );
+
+    if (!campaign) {
+        return {
+            status: 'not_found',
+            campaign: null,
+            state: null
+        };
+    }
+
+    if (
+        !isCommunitySpotlightCampaignActive(campaign) ||
+        !CommunitySpotlight.audienceEligible(campaign, member)
+    ) {
+        return {
+            status: 'unavailable',
+            campaign,
+            state: null
+        };
+    }
+
+    const state =
+        await getCommunitySpotlightMemberState(
+            campaignId,
+            youthId
+        );
+
+    if (!state || Number(state.view_count || 0) < 1) {
+        return {
+            status: 'not_shown',
+            campaign,
+            state
+        };
+    }
+
+    return {
+        status: 'shown',
+        campaign,
+        state
+    };
+}
+
+function isCommunitySpotlightValidationError(error) {
+    if (!error || typeof error.message !== 'string') {
+        return false;
+    }
+
+    if (
+        error instanceof TypeError ||
+        error instanceof RangeError
+    ) {
+        return true;
+    }
+
+    return /required|invalid|allowed|must|https|min_age|max_age|audience|priority|frequency|action|campaign key/i
+        .test(error.message);
+}
+
+function sendCommunitySpotlightAdminError(
+    res,
+    error,
+    fallback
+) {
+    if (
+        error &&
+        typeof error.code === 'string' &&
+        error.code.startsWith('SQLITE_CONSTRAINT')
+    ) {
+        return sendCommunitySpotlightJson(res, 409, {
+            success: false,
+            error: 'The campaign conflicts with an existing campaign version.'
+        });
+    }
+
+    if (isCommunitySpotlightValidationError(error)) {
+        return sendCommunitySpotlightJson(res, 400, {
+            success: false,
+            error: 'The campaign configuration is invalid.'
+        });
+    }
+
+    console.error(
+        `[Community Spotlight] ${fallback}`,
+        error
+    );
+
+    return sendCommunitySpotlightJson(res, 500, {
+        success: false,
+        error: 'Community Spotlight is temporarily unavailable.'
+    });
+}
+
+async function isCommunitySpotlightCampaignEligibleForMember(
+    campaign,
+    youthId
+) {
+    if (
+        !campaign ||
+        campaign.primary_action_type !== 'prayer_covenant_join'
+    ) {
+        return true;
+    }
+
+    /*
+     * Prayer Covenant invitations are meaningful only when a member
+     * can genuinely opt in. Reuse canonical Growth Journey state;
+     * never infer participation from Spotlight clicks.
+     */
+    try {
+        const onboarding =
+            await GrowthJourney.getDefaultOnboardingStatus(
+                db,
+                youthId
+            );
+
+        if (!onboarding) {
+            return false;
+        }
+
+        if (Boolean(onboarding.paused)) {
+            return false;
+        }
+
+        /*
+         * Any existing canonical enrollment means this is no longer
+         * a join invitation. This covers active/completed members and
+         * safely avoids duplicate or misleading invitations.
+         */
+        if (onboarding.enrollment) {
+            return false;
+        }
+
+        return true;
+    } catch (error) {
+        /*
+         * Fail closed for this Prayer Covenant invitation only.
+         * The campaign selector may continue to lower-priority items.
+         */
+        console.error(
+            '[Community Spotlight] Prayer Covenant eligibility check failed',
+            error
+        );
+
+        return false;
+    }
+}
+
+app.get(
+    '/api/community-spotlight/next',
+    requireAuth,
+    requireCommunitySpotlightMember,
+    requireCommunitySpotlightLegalAcceptance,
+    async (req, res) => {
+        try {
+            const youthId =
+                req.communitySpotlightYouthId;
+
+            const result =
+                await CommunitySpotlight
+                    .getNextEligibleCampaign(
+                        db,
+                        youthId,
+                        {
+                            now: getManilaTime(),
+                            campaignFilter: campaign =>
+                                isCommunitySpotlightCampaignEligibleForMember(
+                                    campaign,
+                                    youthId
+                                )
+                        }
+                    );
+
+            return sendCommunitySpotlightJson(
+                res,
+                200,
+                {
+                    success: true,
+                    campaign:
+                        result
+                            ? projectCommunitySpotlightCampaignForMember(
+                                result.campaign
+                            )
+                            : null
+                }
+            );
+        } catch (error) {
+            console.error(
+                '[Community Spotlight] Next campaign lookup failed',
+                error
+            );
+
+            return sendCommunitySpotlightJson(res, 500, {
+                success: false,
+                error: 'Community Spotlight is temporarily unavailable.'
+            });
+        }
+    }
+);
+
+app.post(
+    '/api/community-spotlight/:campaignId/impression',
+    requireAuth,
+    requireCommunitySpotlightMember,
+    requireCommunitySpotlightLegalAcceptance,
+    async (req, res) => {
+        const campaignId =
+            parseCommunitySpotlightCampaignId(
+                req.params.campaignId
+            );
+
+        if (!campaignId) {
+            return sendCommunitySpotlightJson(res, 400, {
+                success: false,
+                error: 'Invalid campaign.'
+            });
+        }
+
+        try {
+            const youthId =
+                req.communitySpotlightYouthId;
+
+            const eligible =
+                await CommunitySpotlight
+                    .getNextEligibleCampaign(
+                        db,
+                        youthId,
+                        {
+                            now: getManilaTime(),
+                            campaignFilter: campaign =>
+                                isCommunitySpotlightCampaignEligibleForMember(
+                                    campaign,
+                                    youthId
+                                )
+                        }
+                    );
+
+            if (
+                !eligible ||
+                Number(eligible.campaign.id) !== campaignId
+            ) {
+                return sendCommunitySpotlightJson(res, 409, {
+                    success: false,
+                    error: 'This campaign is not currently eligible to be shown.'
+                });
+            }
+
+            const state =
+                await CommunitySpotlight
+                    .recordImpression(
+                        db,
+                        campaignId,
+                        youthId,
+                        {
+                            now: getManilaTime()
+                        }
+                    );
+
+            return sendCommunitySpotlightJson(res, 200, {
+                success: true,
+                state:
+                    projectCommunitySpotlightStateForMember(
+                        state
+                    )
+            });
+        } catch (error) {
+            console.error(
+                '[Community Spotlight] Impression recording failed',
+                error
+            );
+
+            return sendCommunitySpotlightJson(res, 500, {
+                success: false,
+                error: 'The campaign view could not be recorded.'
+            });
+        }
+    }
+);
+
+app.post(
+    '/api/community-spotlight/:campaignId/dismiss',
+    requireAuth,
+    requireCommunitySpotlightMember,
+    requireCommunitySpotlightLegalAcceptance,
+    async (req, res) => {
+        const campaignId =
+            parseCommunitySpotlightCampaignId(
+                req.params.campaignId
+            );
+
+        if (!campaignId) {
+            return sendCommunitySpotlightJson(res, 400, {
+                success: false,
+                error: 'Invalid campaign.'
+            });
+        }
+
+        try {
+            const youthId =
+                req.communitySpotlightYouthId;
+
+            const context =
+                await loadShownCommunitySpotlightContext(
+                    campaignId,
+                    youthId,
+                    req.auth.member
+                );
+
+            if (context.status === 'not_found') {
+                return sendCommunitySpotlightJson(res, 404, {
+                    success: false,
+                    error: 'Campaign not found.'
+                });
+            }
+
+            if (context.status !== 'shown') {
+                return sendCommunitySpotlightJson(res, 409, {
+                    success: false,
+                    error: 'This campaign is not available for dismissal.'
+                });
+            }
+
+            const permanent =
+                Boolean(
+                    req.body &&
+                    req.body.dont_show_again === true
+                );
+
+            const state =
+                await CommunitySpotlight
+                    .recordDismissal(
+                        db,
+                        campaignId,
+                        youthId,
+                        {
+                            permanent,
+                            now: getManilaTime()
+                        }
+                    );
+
+            return sendCommunitySpotlightJson(res, 200, {
+                success: true,
+                dont_show_again: permanent,
+                state:
+                    projectCommunitySpotlightStateForMember(
+                        state
+                    )
+            });
+        } catch (error) {
+            if (isCommunitySpotlightValidationError(error)) {
+                return sendCommunitySpotlightJson(res, 400, {
+                    success: false,
+                    error: 'This dismissal option is not available for the campaign.'
+                });
+            }
+
+            console.error(
+                '[Community Spotlight] Dismissal recording failed',
+                error
+            );
+
+            return sendCommunitySpotlightJson(res, 500, {
+                success: false,
+                error: 'The campaign dismissal could not be recorded.'
+            });
+        }
+    }
+);
+
+app.post(
+    '/api/community-spotlight/:campaignId/action',
+    requireAuth,
+    requireCommunitySpotlightMember,
+    requireCommunitySpotlightLegalAcceptance,
+    async (req, res) => {
+        const campaignId =
+            parseCommunitySpotlightCampaignId(
+                req.params.campaignId
+            );
+
+        if (!campaignId) {
+            return sendCommunitySpotlightJson(res, 400, {
+                success: false,
+                error: 'Invalid campaign.'
+            });
+        }
+
+        try {
+            const youthId =
+                req.communitySpotlightYouthId;
+
+            const context =
+                await loadShownCommunitySpotlightContext(
+                    campaignId,
+                    youthId,
+                    req.auth.member
+                );
+
+            if (context.status === 'not_found') {
+                return sendCommunitySpotlightJson(res, 404, {
+                    success: false,
+                    error: 'Campaign not found.'
+                });
+            }
+
+            if (context.status !== 'shown') {
+                return sendCommunitySpotlightJson(res, 409, {
+                    success: false,
+                    error: 'This campaign action is not currently available.'
+                });
+            }
+
+            const result =
+                await CommunitySpotlight
+                    .recordAction(
+                        db,
+                        campaignId,
+                        youthId,
+                        {
+                            now: getManilaTime()
+                        }
+                    );
+
+            /*
+             * Spotlight records the member's campaign response only.
+             * Enrollment actions remain owned by their canonical domain
+             * endpoint. For prayer_covenant_join the authenticated member
+             * client explicitly calls the existing Growth Journey join
+             * route after the member presses the CTA.
+             */
+            return sendCommunitySpotlightJson(res, 200, {
+                success: true,
+                action: {
+                    type:
+                        result.campaign
+                            .primary_action_type,
+                    value:
+                        result.campaign
+                            .primary_action_value ||
+                        null,
+                    executed: false
+                },
+                state:
+                    projectCommunitySpotlightStateForMember(
+                        result.state
+                    )
+            });
+        } catch (error) {
+            console.error(
+                '[Community Spotlight] Action recording failed',
+                error
+            );
+
+            return sendCommunitySpotlightJson(res, 500, {
+                success: false,
+                error: 'The campaign action could not be recorded.'
+            });
+        }
+    }
+);
+
+app.post(
+    '/api/community-spotlight/:campaignId/complete',
+    requireAuth,
+    requireCommunitySpotlightMember,
+    requireCommunitySpotlightLegalAcceptance,
+    async (req, res) => {
+        const campaignId =
+            parseCommunitySpotlightCampaignId(
+                req.params.campaignId
+            );
+
+        if (!campaignId) {
+            return sendCommunitySpotlightJson(res, 400, {
+                success: false,
+                error: 'Invalid campaign.'
+            });
+        }
+
+        try {
+            const youthId =
+                req.communitySpotlightYouthId;
+
+            const context =
+                await loadShownCommunitySpotlightContext(
+                    campaignId,
+                    youthId,
+                    req.auth.member
+                );
+
+            if (context.status === 'not_found') {
+                return sendCommunitySpotlightJson(res, 404, {
+                    success: false,
+                    error: 'Campaign not found.'
+                });
+            }
+
+            if (context.status !== 'shown') {
+                return sendCommunitySpotlightJson(res, 409, {
+                    success: false,
+                    error: 'This campaign cannot be completed from the current state.'
+                });
+            }
+
+            if (!context.state.clicked_at) {
+                return sendCommunitySpotlightJson(res, 409, {
+                    success: false,
+                    error: 'The campaign action must be recorded before completion.'
+                });
+            }
+
+            const state =
+                await CommunitySpotlight
+                    .recordCompletion(
+                        db,
+                        campaignId,
+                        youthId,
+                        {
+                            now: getManilaTime()
+                        }
+                    );
+
+            return sendCommunitySpotlightJson(res, 200, {
+                success: true,
+                state:
+                    projectCommunitySpotlightStateForMember(
+                        state
+                    )
+            });
+        } catch (error) {
+            console.error(
+                '[Community Spotlight] Completion recording failed',
+                error
+            );
+
+            return sendCommunitySpotlightJson(res, 500, {
+                success: false,
+                error: 'The campaign completion could not be recorded.'
+            });
+        }
+    }
+);
+
+app.get(
+    '/api/admin/community-spotlight/campaigns',
+    requirePermission('access_communications'),
+    requireCommunitySpotlightLegalAcceptance,
+    async (req, res) => {
+        try {
+            const campaigns =
+                await CommunitySpotlight
+                    .listCampaigns(db);
+
+            return sendCommunitySpotlightJson(res, 200, {
+                success: true,
+                campaigns
+            });
+        } catch (error) {
+            console.error(
+                '[Community Spotlight] Campaign list failed',
+                error
+            );
+
+            return sendCommunitySpotlightJson(res, 500, {
+                success: false,
+                error: 'Campaigns could not be loaded.'
+            });
+        }
+    }
+);
+
+app.post(
+    '/api/admin/community-spotlight/campaigns',
+    requireAllPermissions(['access_communications', 'edit_entries']),
+    requireCommunitySpotlightLegalAcceptance,
+    async (req, res) => {
+        const actor =
+            getCommunitySpotlightActor(req);
+
+        try {
+            const campaign =
+                await CommunitySpotlight
+                    .createCampaign(
+                        db,
+                        req.body &&
+                        typeof req.body === 'object'
+                            ? req.body
+                            : {},
+                        {
+                            actor,
+                            now: getManilaTime()
+                        }
+                    );
+
+            logActivity(
+                actor,
+                'COMMUNITY_SPOTLIGHT_CREATED',
+                `Campaign ${campaign.id} ${campaign.campaign_key} v${campaign.version}`
+            );
+
+            return sendCommunitySpotlightJson(res, 201, {
+                success: true,
+                campaign
+            });
+        } catch (error) {
+            return sendCommunitySpotlightAdminError(
+                res,
+                error,
+                'Campaign creation failed'
+            );
+        }
+    }
+);
+
+app.put(
+    '/api/admin/community-spotlight/campaigns/:campaignId',
+    requireAllPermissions(['access_communications', 'edit_entries']),
+    requireCommunitySpotlightLegalAcceptance,
+    async (req, res) => {
+        const campaignId =
+            parseCommunitySpotlightCampaignId(
+                req.params.campaignId
+            );
+
+        if (!campaignId) {
+            return sendCommunitySpotlightJson(res, 400, {
+                success: false,
+                error: 'Invalid campaign.'
+            });
+        }
+
+        const actor =
+            getCommunitySpotlightActor(req);
+
+        try {
+            const campaign =
+                await CommunitySpotlight
+                    .updateCampaign(
+                        db,
+                        campaignId,
+                        req.body &&
+                        typeof req.body === 'object'
+                            ? req.body
+                            : {},
+                        {
+                            actor,
+                            now: getManilaTime()
+                        }
+                    );
+
+            if (!campaign) {
+                return sendCommunitySpotlightJson(res, 404, {
+                    success: false,
+                    error: 'Campaign not found.'
+                });
+            }
+
+            logActivity(
+                actor,
+                'COMMUNITY_SPOTLIGHT_UPDATED',
+                `Campaign ${campaign.id} ${campaign.campaign_key} v${campaign.version}`
+            );
+
+            return sendCommunitySpotlightJson(res, 200, {
+                success: true,
+                campaign
+            });
+        } catch (error) {
+            return sendCommunitySpotlightAdminError(
+                res,
+                error,
+                'Campaign update failed'
+            );
+        }
+    }
+);
+
+app.post(
+    '/api/admin/community-spotlight/campaigns/:campaignId/relaunch',
+    requireAllPermissions(['access_communications', 'edit_entries']),
+    requireCommunitySpotlightLegalAcceptance,
+    async (req, res) => {
+        const campaignId =
+            parseCommunitySpotlightCampaignId(
+                req.params.campaignId
+            );
+
+        if (!campaignId) {
+            return sendCommunitySpotlightJson(res, 400, {
+                success: false,
+                error: 'Invalid campaign.'
+            });
+        }
+
+        const actor =
+            getCommunitySpotlightActor(req);
+
+        try {
+            const campaign =
+                await CommunitySpotlight
+                    .relaunchCampaign(
+                        db,
+                        campaignId,
+                        req.body &&
+                        typeof req.body === 'object'
+                            ? req.body
+                            : {},
+                        {
+                            actor,
+                            now: getManilaTime()
+                        }
+                    );
+
+            if (!campaign) {
+                return sendCommunitySpotlightJson(res, 404, {
+                    success: false,
+                    error: 'Campaign not found.'
+                });
+            }
+
+            logActivity(
+                actor,
+                'COMMUNITY_SPOTLIGHT_RELAUNCHED',
+                `Campaign ${campaign.id} ${campaign.campaign_key} v${campaign.version}`
+            );
+
+            return sendCommunitySpotlightJson(res, 201, {
+                success: true,
+                campaign
+            });
+        } catch (error) {
+            return sendCommunitySpotlightAdminError(
+                res,
+                error,
+                'Campaign relaunch failed'
+            );
+        }
+    }
+);
+
+app.get(
+    '/api/admin/community-spotlight/campaigns/:campaignId/analytics',
+    requirePermission('access_communications'),
+    requireCommunitySpotlightLegalAcceptance,
+    async (req, res) => {
+        const campaignId =
+            parseCommunitySpotlightCampaignId(
+                req.params.campaignId
+            );
+
+        if (!campaignId) {
+            return sendCommunitySpotlightJson(res, 400, {
+                success: false,
+                error: 'Invalid campaign.'
+            });
+        }
+
+        try {
+            const analytics =
+                await CommunitySpotlight
+                    .getAnalytics(
+                        db,
+                        campaignId
+                    );
+
+            if (!analytics) {
+                return sendCommunitySpotlightJson(res, 404, {
+                    success: false,
+                    error: 'Campaign not found.'
+                });
+            }
+
+            return sendCommunitySpotlightJson(res, 200, {
+                success: true,
+                analytics
+            });
+        } catch (error) {
+            console.error(
+                '[Community Spotlight] Analytics load failed',
+                error
+            );
+
+            return sendCommunitySpotlightJson(res, 500, {
+                success: false,
+                error: 'Campaign analytics could not be loaded.'
+            });
+        }
+    }
+);
+
 app.get('/api/auth/me', (req, res) => {
     const activeSession = getValidSession(req);
     if (!activeSession) {
@@ -5692,6 +8797,100 @@ async function updateYouthProfileWithEmailPolicy(req, res, fields) {
     }
 }
 
+
+/*
+ * BIRTHDAY AGE DERIVATION
+ *
+ * The full birthday is the source of truth for age.
+ *
+ * Both legacy and V37 profile forms still submit an age
+ * field for compatibility, but when a valid birthday is
+ * present the server derives the correct current age in
+ * Asia/Manila and ignores any stale submitted age.
+ *
+ * This also means that changing a birthday after midnight
+ * immediately reconciles age rather than waiting for the
+ * next daily scheduler run.
+ */
+function applyBirthdayDerivedAgeToProfileUpdate(
+    req,
+    res,
+    next
+) {
+    if (
+        req.method !== 'PUT' &&
+        req.method !== 'PATCH'
+    ) {
+        return next();
+    }
+
+    const body =
+        req.body &&
+        typeof req.body === 'object' &&
+        !Array.isArray(req.body)
+            ? req.body
+            : null;
+
+    if (
+        !body ||
+        !Object.prototype
+            .hasOwnProperty.call(
+                body,
+                'birthday'
+            )
+    ) {
+        return next();
+    }
+
+    const birthday =
+        typeof body.birthday === 'string'
+            ? body.birthday.trim()
+            : '';
+
+    /*
+     * Preserve existing legacy behavior when birthday is
+     * intentionally blank. Age can still exist for older
+     * records that do not yet have a recorded DOB.
+     */
+    if (!birthday) {
+        return next();
+    }
+
+    const derivedAge =
+        deriveAgeFromBirthday(
+            birthday,
+            new Date()
+        );
+
+    /*
+     * Invalid birthdays remain for the existing route's
+     * normal validation/error handling. We do not weaken
+     * authentication or expose a new pre-auth error.
+     */
+    if (
+        !Number.isInteger(
+            derivedAge
+        )
+    ) {
+        return next();
+    }
+
+    body.age =
+        derivedAge;
+
+    return next();
+}
+
+
+app.use(
+    [
+        '/api/youth/profile/:id',
+        '/api/youth-v37/profile/:id'
+    ],
+    applyBirthdayDerivedAgeToProfileUpdate
+);
+
+
 app.put('/api/youth/profile/:id', requireSelfOr('edit_entries', req => req.params.id), async (req, res) => {
     return updateYouthProfileWithEmailPolicy(req, res, {
         name: req.body.name,
@@ -5703,29 +8902,129 @@ app.put('/api/youth/profile/:id', requireSelfOr('edit_entries', req => req.param
     });
 });
 
-app.put('/api/youth/:id/permissions', requireStrongAdmin, (req, res) => {
-    const youthId = parseInt(req.params.id, 10);
-    const permString = JSON.stringify(req.body.permissions || []);
+app.put('/api/youth/:id/permissions', requirePermission('access_permissions'), (req, res) => {
+    const rawYouthId = req.params.id;
+    if (typeof rawYouthId !== 'string' || !/^[1-9]\d*$/.test(rawYouthId)) {
+        return res.status(400).json({ success: false, error: 'A valid member ID is required.' });
+    }
+
+    const youthId = Number(rawYouthId);
+    if (!Number.isSafeInteger(youthId)) {
+        return res.status(400).json({ success: false, error: 'A valid member ID is required.' });
+    }
+
+    const body = req.body;
+    if (
+        !body ||
+        typeof body !== 'object' ||
+        Array.isArray(body) ||
+        !Object.prototype.hasOwnProperty.call(body, 'permissions') ||
+        !Array.isArray(body.permissions)
+    ) {
+        return res.status(400).json({ success: false, error: 'permissions must be an array.' });
+    }
+
+    const requestedPermissions = [];
+    const seenPermissions = new Set();
+    for (const permission of body.permissions) {
+        if (typeof permission !== 'string' || !permission.trim()) {
+            return res.status(400).json({
+                success: false,
+                error: 'Each permission must be a non-empty string.'
+            });
+        }
+        if (!PORTAL_PERMISSION_NAMES_SET.has(permission)) {
+            return res.status(400).json({
+                success: false,
+                error: 'The request contains an unknown permission.'
+            });
+        }
+        if (seenPermissions.has(permission)) {
+            return res.status(400).json({
+                success: false,
+                error: 'Duplicate permissions are not allowed.'
+            });
+        }
+        seenPermissions.add(permission);
+        requestedPermissions.push(permission);
+    }
+
+    const permString = JSON.stringify(requestedPermissions);
     const actor = getCanonicalAuditActor(req) || 'System';
-    db.get('SELECT * FROM youth WHERE id = ?', [youthId], (err, youth) => {
-        if (err || !youth) return res.json({ success: false });
+    const actorIsStrongAdmin = isStrongAdmin(req.auth);
+    const sendDatabaseFailure = () => res.status(500).json({
+        success: false,
+        error: 'Unable to update permissions.'
+    });
+    const sendSuccess = action => {
+        logActivity(actor, 'UPDATE_PERMISSIONS', `${action} permissions for Member ID ${youthId}`);
+        return res.json({ success: true });
+    };
+
+    db.get('SELECT * FROM youth WHERE id = ?', [youthId], (youthErr, youth) => {
+        if (youthErr) return sendDatabaseFailure();
+        if (!youth) {
+            return res.status(404).json({ success: false, error: 'Member not found.' });
+        }
+
         const targetQr = youth.qr_code || `FOG-MEMBER-${String(youthId).padStart(3, '0')}`;
-        db.get(`SELECT id FROM users WHERE youth_id = ? OR username = ?`, [youthId, targetQr], (err2, existingUser) => {
-            if (existingUser) {
-                db.run(`UPDATE users SET permissions = ?, youth_id = ? WHERE id = ?`, [permString, youthId, existingUser.id], function(err3) { logActivity(actor, 'UPDATE_PERMISSIONS', `Updated permissions for Member ID ${youthId}`); return res.json({ success: true }); });
-            } else {
-                db.run(`INSERT INTO users (username, permissions, youth_id, created_at) VALUES (?, ?, ?, ?)`, [targetQr, permString, youthId, getManilaTime()], function(err4) {
-                    if (err4) {
-                        const safeQr = `FOG-MEMBER-${youthId}-${Date.now()}`;
-                        db.run(`INSERT INTO users (username, permissions, youth_id, created_at) VALUES (?, ?, ?, ?)`, [safeQr, permString, youthId, getManilaTime()], function(err5) { db.run(`UPDATE youth SET qr_code = ? WHERE id = ?`, [safeQr, youthId]); return res.json({ success: true }); });
-                    } else {
-                        if (!youth.qr_code) db.run(`UPDATE youth SET qr_code = ? WHERE id = ?`, [targetQr, youthId]);
-                        logActivity(actor, 'UPDATE_PERMISSIONS', `Created user & assigned permissions for Member ID ${youthId}`);
-                        return res.json({ success: true });
-                    }
-                });
+        const finishCreatedUser = username => {
+            if (youth.qr_code && username === targetQr) {
+                return sendSuccess('Created user and assigned');
             }
-        });
+            db.run('UPDATE youth SET qr_code = ? WHERE id = ?', [username, youthId], function(qrErr) {
+                if (qrErr || this.changes !== 1) return sendDatabaseFailure();
+                return sendSuccess('Created user and assigned');
+            });
+        };
+        const insertUser = (username, isFallback) => {
+            db.run(
+                `INSERT INTO users (username, permissions, youth_id, created_at) VALUES (?, ?, ?, ?)`,
+                [username, permString, youthId, getManilaTime()],
+                function(insertErr) {
+                    if (insertErr) {
+                        if (isFallback) return sendDatabaseFailure();
+                        return insertUser(`FOG-MEMBER-${youthId}-${Date.now()}`, true);
+                    }
+                    return finishCreatedUser(username);
+                }
+            );
+        };
+
+        db.get(
+            `SELECT id, username, permissions, youth_id
+             FROM users
+             WHERE youth_id = ? OR username = ?
+             ORDER BY CASE WHEN youth_id = ? THEN 0 ELSE 1 END, id ASC
+             LIMIT 1`,
+            [youthId, targetQr, youthId],
+            (userErr, existingUser) => {
+                if (userErr) return sendDatabaseFailure();
+
+                if (!actorIsStrongAdmin) {
+                    if (isCanonicalStrongAdminUser(existingUser)) return sendForbidden(res);
+
+                    const currentHasProtectedPermission = parseStoredPermissions(
+                        existingUser && existingUser.permissions
+                    ).includes('access_permissions');
+                    const requestedHasProtectedPermission = requestedPermissions.includes('access_permissions');
+                    if (currentHasProtectedPermission !== requestedHasProtectedPermission) {
+                        return sendForbidden(res);
+                    }
+                }
+
+                if (!existingUser) return insertUser(targetQr, false);
+
+                db.run(
+                    `UPDATE users SET permissions = ?, youth_id = ? WHERE id = ?`,
+                    [permString, youthId, existingUser.id],
+                    function(updateErr) {
+                        if (updateErr || this.changes !== 1) return sendDatabaseFailure();
+                        return sendSuccess('Updated');
+                    }
+                );
+            }
+        );
     });
 });
 
@@ -6883,56 +10182,2750 @@ app.delete('/api/discipleship/pathways/:id', requireAllPermissions(['access_disc
 app.get('/api/discipleship/member-progress/:youth_id', (req, res) => { db.all(`SELECT p.id as pathway_id, p.title, m.status, m.completed_at, m.notes as pastoral_notes FROM discipleship_pathways p LEFT JOIN member_milestones m ON p.id = m.pathway_id AND m.youth_id = ? ORDER BY p.step_order ASC`, [req.params.youth_id], (err, rows) => { res.json(rows); }); });
 app.get('/api/discipleship/analytics/stages', (req, res) => { db.all(`WITH UserMaxStep AS (SELECT youth_id, MAX(pathway_id) as max_path_id FROM member_milestones WHERE status = 'Completed' OR status = 'In Progress' GROUP BY youth_id) SELECT p.title, COUNT(u.youth_id) as user_count FROM discipleship_pathways p LEFT JOIN UserMaxStep u ON p.id = u.max_path_id GROUP BY p.id, p.title ORDER BY p.step_order ASC`, [], (err, stepRows) => { db.get(`SELECT COUNT(*) as total FROM youth`, [], (err, youthRow) => { const totalYouth = youthRow ? youthRow.total : 0; let assignedYouth = 0; stepRows.forEach(r => assignedYouth += r.user_count); res.json({ stages: stepRows, unassigned: totalYouth - assignedYouth > 0 ? totalYouth - assignedYouth : 0 }); }); }); });
 
-// NEW JOURNAL API (WITH DAILY POINTS) — OWNER ONLY
-app.get('/api/journals/:youth_id', requireAuth, (req, res) => {
-    const youthId = normalizeCanonicalId(req.auth && req.auth.youthId);
-    if (!youthId || !isCanonicalSelf(req.auth, req.params.youth_id)) return sendForbidden(res);
-    db.all(`SELECT * FROM private_journals WHERE youth_id = ? ORDER BY created_at DESC, id DESC`,
-        [youthId], (err, rows) => {
-            if (err) return res.status(500).json({ error: 'Unable to load journal entries.' });
-            res.json(rows || []);
-        });
-});
-app.post('/api/journals', requireAuth, (req, res) => {
-    const youthId = normalizeCanonicalId(req.auth && req.auth.youthId);
-    if (!youthId) return sendForbidden(res);
-    db.run(`INSERT INTO private_journals (youth_id, title, content, mood, created_at) VALUES (?, ?, ?, ?, ?)`, [youthId, req.body.title, req.body.content, req.body.mood, getManilaTime()], function(err) {
-        if (err) return res.status(500).json({ error: 'Unable to save journal entry.' });
-        const today = getManilaTime().split(' ')[0];
-        db.get(`SELECT id FROM point_transactions WHERE youth_id = ? AND game_name = 'Daily Journal' AND created_at LIKE ?`, [youthId, today + '%'], (err, row) => {
-            if (!row) {
-                db.get(`SELECT value FROM app_settings WHERE key = 'journal_points'`, [], (err, s) => {
-                    const pts = parseInt(s ? s.value : '10') || 0;
-                    if (pts > 0) awardPoints(youthId, 'growth', pts, 'System', 'Daily Journal');
+// NEW JOURNAL API — CLIENT-SIDE ENCRYPTED / OWNER ONLY
+
+
+let privateJournalSchemaError =
+    null;
+
+const privateJournalSchemaReady =
+    ensurePrivateJournalSecuritySchema(
+        db
+    )
+        .then(
+            () =>
+                ensurePrivateJournalSafeguardingSchema(
+                    db
+                )
+        )
+        .then(
+            () =>
+                true
+        )
+        .catch(
+            error => {
+                privateJournalSchemaError =
+                    error;
+
+                console.error(
+                    '[JOURNAL] Private Journal schema readiness failed.'
+                );
+
+                return false;
+            }
+        );
+
+
+async function requirePrivateJournalSchemaReady(
+    req,
+    res,
+    next
+) {
+    const ready =
+        await privateJournalSchemaReady;
+
+    if (
+        ready !== true ||
+        privateJournalSchemaError
+    ) {
+        return res
+            .status(503)
+            .json({
+                success:
+                    false,
+
+                code:
+                    'JOURNAL_SCHEMA_UNAVAILABLE',
+
+                error:
+                    'Private Journal is temporarily unavailable.'
+            });
+    }
+
+    return next();
+}
+
+
+/*
+ * Every Journal API waits for both security schemas.
+ * This is intentionally fail-closed.
+ */
+app.use(
+    '/api/journal-security',
+    requirePrivateJournalSchemaReady
+);
+
+app.use(
+    '/api/journals',
+    requirePrivateJournalSchemaReady
+);
+
+
+function journalAccessErrorMessage(
+    accessState
+) {
+    if (!accessState) {
+        return 'Private Journal is unavailable.';
+    }
+
+    switch (accessState.reason) {
+    case 'birthday_required':
+        return 'Please complete your birthday in your Portal profile before using Private Journal.';
+
+    case 'under_10':
+        return 'Private Journal is not available for members under age 10.';
+
+    case 'guardian_authorization_required':
+        return 'Parent or guardian authorization is required before Private Journal can be used.';
+
+    case 'responsible_use_acknowledgement_required':
+        return 'Please review and accept the responsible-journaling promise before using Private Journal.';
+
+    default:
+        return 'Private Journal is unavailable for this account.';
+    }
+}
+
+
+async function requirePrivateJournalAccess(
+    req,
+    res,
+    next
+) {
+    const youthId =
+        normalizeCanonicalId(
+            req.auth &&
+            req.auth.youthId
+        );
+
+    if (!youthId) {
+        return sendForbidden(res);
+    }
+
+    try {
+        const accessState =
+            await getPrivateJournalAccessState(
+                db,
+                youthId
+            );
+
+        req.privateJournalAccess =
+            accessState;
+
+        if (
+            !accessState
+                .access_allowed
+        ) {
+            return res
+                .status(403)
+                .json({
+                    success:
+                        false,
+
+                    journal_access_required:
+                        true,
+
+                    reason:
+                        accessState
+                            .reason,
+
+                    age_bracket:
+                        accessState
+                            .age_bracket,
+
+                    experience_mode:
+                        accessState
+                            .experience_mode,
+
+                    guardian_required:
+                        accessState
+                            .guardian_required,
+
+                    policy_version:
+                        JOURNAL_GUARDIAN_POLICY_VERSION,
+
+                    error:
+                        journalAccessErrorMessage(
+                            accessState
+                        )
+                });
+        }
+
+        return next();
+
+    } catch (error) {
+        return res
+            .status(500)
+            .json({
+                success:
+                    false,
+
+                error:
+                    'Unable to verify Private Journal safeguarding status.'
+            });
+    }
+}
+
+
+function getPrivateJournalLegacyCount(
+    youthId
+) {
+    return new Promise(
+        (resolve, reject) => {
+            db.get(
+                `SELECT
+                    COUNT(*) AS total
+                 FROM private_journals
+                 WHERE youth_id = ?
+                   AND (
+                        crypto_version IS NULL
+                        OR ciphertext_b64 IS NULL
+                   )`,
+                [
+                    youthId
+                ],
+                (error, row) => {
+                    if (error) {
+                        reject(error);
+                    } else {
+                        resolve(
+                            Number(
+                                row &&
+                                row.total
+                            ) || 0
+                        );
+                    }
+                }
+            );
+        }
+    );
+}
+
+
+async function requirePrivateJournalMigrationAccess(
+    req,
+    res,
+    next
+) {
+    const youthId =
+        normalizeCanonicalId(
+            req.auth &&
+            req.auth.youthId
+        );
+
+    if (!youthId) {
+        return sendForbidden(res);
+    }
+
+    try {
+        const [
+            accessState,
+            legacyCount
+        ] =
+            await Promise.all([
+                getPrivateJournalAccessState(
+                    db,
+                    youthId
+                ),
+
+                getPrivateJournalLegacyCount(
+                    youthId
+                )
+            ]);
+
+        if (
+            accessState &&
+            accessState.access_allowed ===
+                true
+        ) {
+            req.privateJournalAccess = {
+                ...accessState,
+
+                migration_only:
+                    false,
+
+                legacy_entries:
+                    legacyCount
+            };
+
+            return next();
+        }
+
+        if (
+            legacyCount > 0
+        ) {
+            /*
+             * A locked legacy owner may ONLY establish/
+             * recover the encryption key and replace their
+             * own legacy plaintext with ciphertext.
+             *
+             * This does not grant normal Journal access.
+             */
+            req.privateJournalAccess = {
+                ...accessState,
+
+                migration_only:
+                    true,
+
+                legacy_entries:
+                    legacyCount
+            };
+
+            return next();
+        }
+
+        return res
+            .status(403)
+            .json({
+                success:
+                    false,
+
+                journal_access_required:
+                    true,
+
+                migration_only:
+                    false,
+
+                reason:
+                    accessState &&
+                    accessState.reason,
+
+                age_bracket:
+                    accessState &&
+                    accessState.age_bracket,
+
+                error:
+                    journalAccessErrorMessage(
+                        accessState
+                    )
+            });
+
+    } catch (error) {
+        return res
+            .status(500)
+            .json({
+                success:
+                    false,
+
+                error:
+                    'Unable to verify Journal migration access.'
+            });
+    }
+}
+
+
+function requireCurrentPrivateJournalKeyFingerprint(
+    req,
+    res,
+    next
+) {
+    const youthId =
+        normalizeCanonicalId(
+            req.auth &&
+            req.auth.youthId
+        );
+
+    if (!youthId) {
+        return sendForbidden(res);
+    }
+
+    let encrypted;
+
+    try {
+        encrypted =
+            validateEncryptedEntryPayloadWithFingerprint(
+                req.body
+            );
+
+    } catch (error) {
+        return res
+            .status(400)
+            .json({
+                success:
+                    false,
+
+                code:
+                    'JOURNAL_ENCRYPTED_PAYLOAD_INVALID',
+
+                error:
+                    'Journal entries must be protected with the current device key before saving.'
+            });
+    }
+
+    db.get(
+        `SELECT
+            key_fingerprint
+         FROM private_journal_keys
+         WHERE youth_id = ?`,
+        [
+            youthId
+        ],
+        (error, keyRow) => {
+            if (error) {
+                return res
+                    .status(500)
+                    .json({
+                        success:
+                            false,
+
+                        error:
+                            'Unable to verify Journal encryption identity.'
+                    });
+            }
+
+            if (
+                !keyRow ||
+                !keyRow.key_fingerprint
+            ) {
+                return res
+                    .status(409)
+                    .json({
+                        success:
+                            false,
+
+                        code:
+                            'JOURNAL_KEY_NOT_CONFIGURED',
+
+                        error:
+                            'Journal encryption must be configured before saving.'
+                    });
+            }
+
+            if (
+                keyRow.key_fingerprint !==
+                encrypted.key_fingerprint
+            ) {
+                return res
+                    .status(409)
+                    .json({
+                        success:
+                            false,
+
+                        code:
+                            'JOURNAL_KEY_FINGERPRINT_MISMATCH',
+
+                        error:
+                            'This Journal entry was protected with a different Journal key.'
+                    });
+            }
+
+            req.privateJournalEncrypted =
+                encrypted;
+
+            req.privateJournalKeyFingerprint =
+                keyRow.key_fingerprint;
+
+            return next();
+        }
+    );
+}
+
+
+
+/*
+ * The young member starts this process only after
+ * acknowledging the youth-friendly privacy explanation.
+ *
+ * The raw approval token is returned once to the young
+ * member's browser. SQLite stores only its SHA-256 hash.
+ */
+app.get(
+    '/api/admin/private-journal-policy',
+    requireStrongAdmin,
+    async (req, res) => {
+        try {
+            const policy =
+                await getTeenGuardianPolicy(db);
+
+            return res.json({
+                success: true,
+                guardian_required_13_17:
+                    policy.guardian_required,
+                configured:
+                    policy.configured,
+                valid:
+                    policy.valid,
+                policy_version:
+                    JOURNAL_GUARDIAN_POLICY_VERSION,
+                fixed_rules: {
+                    under_10:
+                        'unavailable',
+                    ages_10_12:
+                        'guardian_required'
+                }
+            });
+        } catch (error) {
+            return res.status(500).json({
+                success: false,
+                error:
+                    'Unable to load Private Journal safeguarding policy.'
+            });
+        }
+    }
+);
+
+
+app.put(
+    '/api/admin/private-journal-policy',
+    requireStrongAdmin,
+    async (req, res) => {
+        if (
+            !req.body ||
+            typeof req.body
+                .guardian_required_13_17 !==
+                'boolean'
+        ) {
+            return res.status(400).json({
+                success: false,
+                error:
+                    'guardian_required_13_17 must be true or false.'
+            });
+        }
+
+        try {
+            const changed =
+                await setTeenGuardianPolicy(
+                    db,
+                    {
+                        guardianRequired:
+                            req.body
+                                .guardian_required_13_17,
+                        adminUserId:
+                            req.auth &&
+                            req.auth.userId,
+                        adminIdentity:
+                            req.auth &&
+                            req.auth.username
+                    }
+                );
+
+            logActivity(
+                getCanonicalAuditActor(req),
+                'PRIVATE_JOURNAL_TEEN_POLICY_CHANGED',
+                JSON.stringify({
+                    previous_value:
+                        changed.previous_value,
+                    new_value:
+                        String(
+                            changed
+                                .guardian_required
+                        ),
+                    policy_version:
+                        changed.policy_version
+                })
+            );
+
+            return res.json({
+                success: true,
+                guardian_required_13_17:
+                    changed.guardian_required,
+                policy_version:
+                    changed.policy_version,
+                changed_at:
+                    changed.changed_at
+            });
+        } catch (error) {
+            return res.status(500).json({
+                success: false,
+                error:
+                    'Unable to change Private Journal safeguarding policy.'
+            });
+        }
+    }
+);
+
+
+app.post(
+    '/api/journal-security/responsible-use-acknowledgement',
+    requireAuth,
+    async (req, res) => {
+        const youthId =
+            normalizeCanonicalId(
+                req.auth &&
+                req.auth.youthId
+            );
+
+        if (!youthId) {
+            return sendForbidden(res);
+        }
+
+        try {
+            const acknowledgement =
+                await acknowledgeResponsibleUse(
+                    db,
+                    {
+                        youthId,
+                        acknowledged:
+                            req.body &&
+                            req.body.acknowledged ===
+                                true,
+                        policyVersion:
+                            req.body &&
+                            req.body.policy_version
+                    }
+                );
+
+            return res.json({
+                success: true,
+                policy_version:
+                    acknowledgement
+                        .policy_version,
+                acknowledged_at:
+                    acknowledgement
+                        .acknowledged_at
+            });
+        } catch (error) {
+            const code =
+                String(
+                    error &&
+                    error.code ||
+                    ''
+                );
+
+            return res.status(400).json({
+                success: false,
+                code:
+                    code ||
+                    'RESPONSIBLE_USE_ACKNOWLEDGEMENT_FAILED',
+                error:
+                    error &&
+                    error.message
+                        ? error.message
+                        : 'Unable to save the acknowledgement.'
+            });
+        }
+    }
+);
+
+
+app.post(
+    '/api/journal-security/guardian-request',
+    requireAuth,
+    async (req, res) => {
+        const youthId =
+            normalizeCanonicalId(
+                req.auth &&
+                req.auth.youthId
+            );
+
+        if (!youthId) {
+            return sendForbidden(res);
+        }
+
+        try {
+            const request =
+                await requestGuardianAuthorization(
+                    db,
+                    {
+                        youthId,
+
+                        youthAcknowledged:
+                            req.body &&
+                            req.body
+                                .youth_acknowledged ===
+                            true
+                    }
+                );
+
+            return res.json({
+                success:
+                    true,
+
+                request_id:
+                    request
+                        .request_id,
+
+                approval_token:
+                    request
+                        .approval_token,
+
+                expires_at:
+                    request
+                        .expires_at,
+
+                policy_version:
+                    request
+                        .policy_version,
+
+                age_bracket:
+                    request
+                        .age_bracket,
+
+                experience_mode:
+                    request
+                        .experience_mode
+            });
+
+        } catch (error) {
+            const code =
+                String(
+                    error &&
+                    error.code ||
+                    ''
+                );
+
+            const status =
+                [
+                    'YOUTH_ACK_REQUIRED',
+                    'GUARDIAN_REQUEST_NOT_ELIGIBLE',
+                    'GUARDIAN_ALREADY_APPROVED'
+                ].includes(code)
+                    ? 400
+                    : 500;
+
+            return res
+                .status(status)
+                .json({
+                    success:
+                        false,
+
+                    code:
+                        code ||
+                        'GUARDIAN_REQUEST_FAILED',
+
+                    error:
+                        status === 400
+                            ? error.message
+                            : 'Unable to create guardian authorization safely.'
+                });
+        }
+    }
+);
+
+
+function buildGuardianVerificationMessage(
+    youthName,
+    code,
+    expiresAt
+) {
+    const safeName =
+        String(youthName || 'a young person')
+            .replace(/[&<>"']/g, character => ({
+                '&': '&amp;',
+                '<': '&lt;',
+                '>': '&gt;',
+                '"': '&quot;',
+                "'": '&#39;'
+            })[character]);
+
+    return {
+        subject:
+            'Verify Private Journal guardian approval',
+        text: [
+            `${youthName || 'A young person'} asked you to review access to a protected reflection feature.`,
+            '',
+            `Your verification code is: ${code}`,
+            '',
+            `This code expires at ${expiresAt}.`,
+            'Return to the guardian approval page where you started. This code does not provide access to any Journal entry.'
+        ].join('\n'),
+        html: [
+            `<p>${safeName} asked you to review access to a protected reflection feature.</p>`,
+            `<p>Your verification code is: <strong>${code}</strong></p>`,
+            `<p>This code expires at ${expiresAt}.</p>`,
+            '<p>Return to the guardian approval page where you started. This code does not provide access to any Journal entry.</p>'
+        ].join('')
+    };
+}
+
+
+function buildGuardianApprovalCompleteMessage(
+    youthName,
+    managementUrl
+) {
+    return {
+        subject:
+            'Private Journal guardian approval completed',
+        text: [
+            `Your guardian approval for ${youthName || 'the young person'} was completed.`,
+            '',
+            'This approval does not give you access to any Journal entry.',
+            'Keep this private link if you need to revoke authorization later:',
+            managementUrl
+        ].join('\n'),
+        html: [
+            '<p>Your guardian approval was completed.</p>',
+            '<p>This approval does not give you access to any Journal entry.</p>',
+            `<p><a href="${managementUrl}">Manage or revoke this authorization</a></p>`
+        ].join('')
+    };
+}
+
+
+app.use(
+    '/api/journal-security/guardian-guest',
+    (req, res, next) => {
+        res.setHeader(
+            'Cache-Control',
+            'no-store, no-cache, must-revalidate, private'
+        );
+        res.setHeader(
+            'Pragma',
+            'no-cache'
+        );
+        return next();
+    }
+);
+
+
+app.post(
+    '/api/journal-security/guardian-guest/preview',
+    async (req, res) => {
+        try {
+            const preview =
+                await previewGuestGuardianAuthorization(
+                    db,
+                    {
+                        token:
+                            req.body &&
+                            req.body.approval_token
+                    }
+                );
+
+            return res.json({
+                success: true,
+                request: preview
+            });
+        } catch (error) {
+            return res.status(400).json({
+                success: false,
+                code:
+                    error &&
+                    error.code ||
+                    'GUARDIAN_PREVIEW_FAILED',
+                error:
+                    error &&
+                    error.message
+                        ? error.message
+                        : 'Unable to open this guardian request.'
+            });
+        }
+    }
+);
+
+
+app.post(
+    '/api/journal-security/guardian-guest/begin-verification',
+    async (req, res) => {
+        const subject =
+            req.body &&
+            req.body.approval_token ||
+            '<missing>';
+
+        if (
+            !guardianVerificationRequestLimiter.check({
+                ip:
+                    getRecoveryClientAddress(req),
+                subject
+            })
+        ) {
+            res.setHeader('Retry-After', '900');
+            return res.status(429).json({
+                success: false,
+                error:
+                    'Too many verification requests were made. Please wait and try again.'
+            });
+        }
+
+        if (
+            !emailRecoveryPublicOrigin ||
+            !emailRecoveryOutbox
+        ) {
+            return res.status(503).json({
+                success: false,
+                code:
+                    'GUARDIAN_EMAIL_UNAVAILABLE',
+                error:
+                    'Guardian email verification is temporarily unavailable.'
+            });
+        }
+
+        let verification = null;
+
+        try {
+            verification =
+                await beginGuardianEmailVerification(
+                    db,
+                    {
+                        token:
+                            req.body &&
+                            req.body.approval_token,
+                        guardianEmail:
+                            req.body &&
+                            req.body.guardian_email,
+                        relationship:
+                            req.body &&
+                            req.body.relationship,
+                        adultConfirmed:
+                            req.body &&
+                            req.body.adult_confirmed ===
+                                true,
+                        authorizedConfirmed:
+                            req.body &&
+                            req.body.authorized_confirmed ===
+                                true,
+                        permissionAttested:
+                            req.body &&
+                            req.body.permission_attested ===
+                                true
+                    }
+                );
+
+            const dedupeKey =
+                `journal-guardian:${verification.request_id}`;
+
+            await emailRecoveryOutbox.cancelActiveDedupeKey(
+                dedupeKey,
+                'EMAIL_SUPERSEDED'
+            );
+
+            await emailRecoveryOutbox.enqueue({
+                recipient:
+                    verification
+                        .guardian_email,
+                messageType:
+                    'journal_guardian_verification',
+                payload:
+                    buildGuardianVerificationMessage(
+                        verification.youth_name,
+                        verification
+                            .verification_code,
+                        verification
+                            .verification_expires_at
+                    ),
+                dedupeKey:
+                    dedupeKey
+            });
+
+            return res.status(202).json({
+                success: true,
+                guardian_email_mask:
+                    verification
+                        .guardian_email_mask,
+                verification_expires_at:
+                    verification
+                        .verification_expires_at
+            });
+        } catch (error) {
+            if (
+                verification &&
+                verification.request_id
+            ) {
+                try {
+                    await cancelGuardianEmailVerification(
+                        db,
+                        verification.request_id
+                    );
+                } catch (cancelError) {
+                    console.warn(
+                        '[JOURNAL] Guardian verification cancellation failed.'
+                    );
+                }
+            }
+
+            const code =
+                String(
+                    error &&
+                    error.code ||
+                    ''
+                );
+
+            const clientError =
+                [
+                    'GUARDIAN_ATTESTATION_REQUIRED',
+                    'SELF_GUARDIAN_FORBIDDEN',
+                    'GUARDIAN_REQUEST_INVALID',
+                    'GUARDIAN_REQUEST_EXPIRED'
+                ].includes(code) ||
+                error instanceof TypeError;
+
+            if (!clientError) {
+                console.warn(
+                    `[JOURNAL] Guardian verification queue failed code=${getSafeEmailRecoveryErrorCode(error)}`
+                );
+            }
+
+            return res
+                .status(clientError ? 400 : 503)
+                .json({
+                    success: false,
+                    code:
+                        code ||
+                        'GUARDIAN_VERIFICATION_REQUEST_FAILED',
+                    error:
+                        clientError &&
+                        error.message
+                            ? error.message
+                            : 'Guardian email verification is temporarily unavailable.'
+                });
+        }
+    }
+);
+
+
+app.post(
+    '/api/journal-security/guardian-guest/verify',
+    async (req, res) => {
+        const subject =
+            req.body &&
+            req.body.approval_token ||
+            '<missing>';
+
+        if (
+            !guardianVerificationConfirmLimiter.check({
+                ip:
+                    getRecoveryClientAddress(req),
+                subject
+            })
+        ) {
+            res.setHeader('Retry-After', '900');
+            return res.status(429).json({
+                success: false,
+                error:
+                    'Too many verification attempts were made. Please wait and try again.'
+            });
+        }
+
+        try {
+            const approval =
+                await verifyGuardianEmailAndApprove(
+                    db,
+                    {
+                        token:
+                            req.body &&
+                            req.body.approval_token,
+                        guardianEmail:
+                            req.body &&
+                            req.body.guardian_email,
+                        verificationCode:
+                            req.body &&
+                            req.body.verification_code
+                    }
+                );
+
+            if (
+                emailRecoveryPublicOrigin &&
+                emailRecoveryOutbox
+            ) {
+                const managementUrl =
+                    `${emailRecoveryPublicOrigin}/journal-guardian.html#journal-guardian-revoke=` +
+                    encodeURIComponent(
+                        approval.management_token
+                    );
+
+                try {
+                    await emailRecoveryOutbox.enqueue({
+                        recipient:
+                            req.body &&
+                            req.body.guardian_email,
+                        messageType:
+                            'journal_guardian_approved',
+                        payload:
+                            buildGuardianApprovalCompleteMessage(
+                                approval.youth_name,
+                                managementUrl
+                            ),
+                        dedupeKey:
+                            `journal-guardian-approved:${approval.approved_at}:${approval.youth_name}`
+                    });
+                } catch (error) {
+                    console.warn(
+                        `[JOURNAL] Guardian management email queue failed code=${getSafeEmailRecoveryErrorCode(error)}`
+                    );
+                }
+            }
+
+            return res.json({
+                success: true,
+                youth_name:
+                    approval.youth_name,
+                approved_at:
+                    approval.approved_at,
+                management_token:
+                    approval.management_token
+            });
+        } catch (error) {
+            return res.status(400).json({
+                success: false,
+                code:
+                    error &&
+                    error.code ||
+                    'GUARDIAN_VERIFICATION_FAILED',
+                error:
+                    error &&
+                    error.message
+                        ? error.message
+                        : 'Unable to verify guardian approval.'
+            });
+        }
+    }
+);
+
+
+app.post(
+    '/api/journal-security/guardian-guest/decline',
+    async (req, res) => {
+        try {
+            await declineGuardianAuthorization(
+                db,
+                {
+                    token:
+                        req.body &&
+                        req.body.approval_token
+                }
+            );
+
+            return res.json({
+                success: true
+            });
+        } catch (error) {
+            return res.status(400).json({
+                success: false,
+                error:
+                    error &&
+                    error.message
+                        ? error.message
+                        : 'Unable to decline this request.'
+            });
+        }
+    }
+);
+
+
+app.post(
+    '/api/journal-security/guardian-guest/revoke-preview',
+    async (req, res) => {
+        try {
+            const authorization =
+                await previewGuardianRevocation(
+                    db,
+                    {
+                        managementToken:
+                            req.body &&
+                            req.body.management_token
+                    }
+                );
+
+            return res.json({
+                success: true,
+                authorization
+            });
+        } catch (error) {
+            return res.status(400).json({
+                success: false,
+                error:
+                    error &&
+                    error.message
+                        ? error.message
+                        : 'Unable to open this authorization.'
+            });
+        }
+    }
+);
+
+
+app.post(
+    '/api/journal-security/guardian-guest/revoke',
+    async (req, res) => {
+        try {
+            const revocation =
+                await revokeGuardianAuthorization(
+                    db,
+                    {
+                        managementToken:
+                            req.body &&
+                            req.body.management_token
+                    }
+                );
+
+            return res.json({
+                success: true,
+                revoked_at:
+                    revocation.revoked_at
+            });
+        } catch (error) {
+            return res.status(400).json({
+                success: false,
+                error:
+                    error &&
+                    error.message
+                        ? error.message
+                        : 'Unable to revoke this authorization.'
+            });
+        }
+    }
+);
+
+
+/*
+ * Approval-token knowledge alone is insufficient.
+ * A guardian must also be signed into an adult Portal
+ * member account whose birthday establishes age 18+.
+ */
+function retireMemberOnlyGuardianApproval(
+    req,
+    res
+) {
+    return res.status(410).json({
+        success: false,
+        code:
+            'GUARDIAN_GUEST_FLOW_REQUIRED',
+        error:
+            'Open the dedicated guardian approval page and verify the guardian email address.'
+    });
+}
+
+
+app.post(
+    '/api/journal-security/guardian-request/preview',
+    retireMemberOnlyGuardianApproval,
+    requireAuth,
+    async (req, res) => {
+        const guardianYouthId =
+            normalizeCanonicalId(
+                req.auth &&
+                req.auth.youthId
+            );
+
+        if (!guardianYouthId) {
+            return sendForbidden(res);
+        }
+
+        try {
+            const preview =
+                await previewGuardianAuthorization(
+                    db,
+                    {
+                        token:
+                            req.body &&
+                            req.body
+                                .approval_token,
+
+                        guardianYouthId
+                    }
+                );
+
+            return res.json({
+                success:
+                    true,
+
+                request:
+                    preview
+            });
+
+        } catch (error) {
+            const code =
+                String(
+                    error &&
+                    error.code ||
+                    ''
+                );
+
+            const status =
+                code ===
+                    'ADULT_GUARDIAN_REQUIRED'
+                    ? 403
+                    : 400;
+
+            return res
+                .status(status)
+                .json({
+                    success:
+                        false,
+
+                    code:
+                        code ||
+                        'GUARDIAN_PREVIEW_FAILED',
+
+                    error:
+                        error &&
+                        error.message
+                            ? error.message
+                            : 'Unable to verify guardian authorization.'
+                });
+        }
+    }
+);
+
+
+app.post(
+    '/api/journal-security/guardian-request/approve',
+    retireMemberOnlyGuardianApproval,
+    requireAuth,
+    async (req, res) => {
+        const guardianYouthId =
+            normalizeCanonicalId(
+                req.auth &&
+                req.auth.youthId
+            );
+
+        if (!guardianYouthId) {
+            return sendForbidden(res);
+        }
+
+        try {
+            const approval =
+                await approveGuardianAuthorization(
+                    db,
+                    {
+                        token:
+                            req.body &&
+                            req.body
+                                .approval_token,
+
+                        guardianYouthId,
+
+                        relationship:
+                            req.body &&
+                            req.body
+                                .relationship,
+
+                        guardianAttested:
+                            req.body &&
+                            req.body
+                                .guardian_attested ===
+                            true
+                    }
+                );
+
+            return res.json({
+                success:
+                    true,
+
+                authorization:
+                    approval
+            });
+
+        } catch (error) {
+            const code =
+                String(
+                    error &&
+                    error.code ||
+                    ''
+                );
+
+            const status =
+                [
+                    'ADULT_GUARDIAN_REQUIRED',
+                    'SELF_GUARDIAN_FORBIDDEN'
+                ].includes(code)
+                    ? 403
+                    : 400;
+
+            return res
+                .status(status)
+                .json({
+                    success:
+                        false,
+
+                    code:
+                        code ||
+                        'GUARDIAN_APPROVAL_FAILED',
+
+                    error:
+                        error &&
+                        error.message
+                            ? error.message
+                            : 'Unable to approve guardian authorization.'
+                });
+        }
+    }
+);
+
+
+app.get(
+    '/api/journal-security/guardian-authorization',
+    requireAuth,
+    async (req, res) => {
+        const youthId =
+            normalizeCanonicalId(
+                req.auth &&
+                req.auth.youthId
+            );
+
+        if (!youthId) {
+            return sendForbidden(res);
+        }
+
+        try {
+            const accessState =
+                await getPrivateJournalAccessState(
+                    db,
+                    youthId
+                );
+
+            return res.json({
+                success:
+                    true,
+
+                policy_version:
+                    JOURNAL_GUARDIAN_POLICY_VERSION,
+
+                age:
+                    accessState.age,
+
+                age_bracket:
+                    accessState
+                        .age_bracket,
+
+                age_basis:
+                    accessState
+                        .age_basis,
+
+                access_allowed:
+                    accessState
+                        .access_allowed,
+
+                experience_mode:
+                    accessState
+                        .experience_mode,
+
+                guardian_required:
+                    accessState
+                        .guardian_required,
+
+                responsible_use_policy_version:
+                    accessState
+                        .responsible_use_policy_version,
+
+                responsible_use_acknowledgement:
+                    accessState
+                        .responsible_use_acknowledgement,
+
+                reason:
+                    accessState
+                        .reason,
+
+                guardian_authorization:
+                    accessState
+                        .guardian_authorization
+            });
+
+        } catch (error) {
+            return res
+                .status(500)
+                .json({
+                    success:
+                        false,
+
+                    error:
+                        'Unable to load guardian authorization status.'
+                });
+        }
+    }
+);
+
+
+app.get(
+    '/api/journal-security/status',
+    requireAuth,
+    async (req, res) => {
+        const youthId =
+            normalizeCanonicalId(
+                req.auth &&
+                req.auth.youthId
+            );
+
+        if (!youthId) {
+            return sendForbidden(res);
+        }
+
+        try {
+            const accessState =
+                await getPrivateJournalAccessState(
+                    db,
+                    youthId
+                );
+
+            db.get(
+                `SELECT
+                    crypto_version,
+                    wrap_alg,
+                    key_fingerprint
+                 FROM private_journal_keys
+                 WHERE youth_id = ?`,
+                [
+                    youthId
+                ],
+                (keyErr, keyRow) => {
+                    if (keyErr) {
+                        return res
+                            .status(500)
+                            .json({
+                                error:
+                                    'Unable to load Journal privacy status.'
+                            });
+                    }
+
+                    db.get(
+                        `SELECT
+                            COUNT(*) AS total_entries,
+
+                            SUM(
+                                CASE
+                                    WHEN crypto_version = ?
+                                     AND cipher_alg = ?
+                                     AND ciphertext_b64 IS NOT NULL
+                                    THEN 1
+                                    ELSE 0
+                                END
+                            ) AS encrypted_entries,
+
+                            SUM(
+                                CASE
+                                    WHEN crypto_version IS NULL
+                                      OR ciphertext_b64 IS NULL
+                                    THEN 1
+                                    ELSE 0
+                                END
+                            ) AS legacy_entries
+
+                         FROM private_journals
+
+                         WHERE youth_id = ?`,
+                        [
+                            PRIVATE_JOURNAL_CRYPTO_VERSION,
+                            PRIVATE_JOURNAL_ENTRY_ALGORITHM,
+                            youthId
+                        ],
+                        (countErr, counts) => {
+                            if (countErr) {
+                                return res
+                                    .status(500)
+                                    .json({
+                                        error:
+                                            'Unable to load Journal privacy status.'
+                                    });
+                            }
+
+                            return res.json({
+                                encryption_required:
+                                    true,
+
+                                crypto_version:
+                                    PRIVATE_JOURNAL_CRYPTO_VERSION,
+
+                                cipher_alg:
+                                    PRIVATE_JOURNAL_ENTRY_ALGORITHM,
+
+                                device_setup_required:
+                                    !keyRow,
+
+                                key_fingerprint:
+                                    keyRow
+                                        ? keyRow
+                                            .key_fingerprint
+                                        : null,
+
+                                age:
+                                    accessState
+                                        .age,
+
+                                age_bracket:
+                                    accessState
+                                        .age_bracket,
+
+                                age_basis:
+                                    accessState
+                                        .age_basis,
+
+                                access_allowed:
+                                    accessState
+                                        .access_allowed,
+
+                                migration_only:
+                                    accessState
+                                        .access_allowed !==
+                                        true &&
+                                    (
+                                        Number(
+                                            counts &&
+                                            counts
+                                                .legacy_entries
+                                        ) || 0
+                                    ) > 0,
+
+                                experience_mode:
+                                    accessState
+                                        .experience_mode,
+
+                                guardian_required:
+                                    accessState
+                                        .guardian_required,
+
+                                responsible_use_policy_version:
+                                    accessState
+                                        .responsible_use_policy_version,
+
+                                responsible_use_acknowledgement:
+                                    accessState
+                                        .responsible_use_acknowledgement,
+
+                                reason:
+                                    accessState
+                                        .reason,
+
+                                guardian_authorization:
+                                    accessState
+                                        .guardian_authorization,
+
+                                policy_version:
+                                    JOURNAL_GUARDIAN_POLICY_VERSION,
+
+                                total_entries:
+                                    Number(
+                                        counts &&
+                                        counts
+                                            .total_entries
+                                    ) || 0,
+
+                                encrypted_entries:
+                                    Number(
+                                        counts &&
+                                        counts
+                                            .encrypted_entries
+                                    ) || 0,
+
+                                legacy_entries:
+                                    Number(
+                                        counts &&
+                                        counts
+                                            .legacy_entries
+                                    ) || 0
+                            });
+                        }
+                    );
+                }
+            );
+
+        } catch (error) {
+            return res
+                .status(500)
+                .json({
+                    error:
+                        'Unable to load Journal privacy status.'
+                });
+        }
+    }
+);
+
+
+/*
+ * MIGRATION-ONLY LEGACY FETCH
+ *
+ * This endpoint exists only so a currently locked legacy
+ * owner can protect their existing plaintext locally.
+ * It does not unlock normal Journal viewing or creation.
+ */
+app.get(
+    '/api/journal-security/legacy-migration',
+    requireAuth,
+    requirePrivateJournalMigrationAccess,
+    (req, res) => {
+        const youthId =
+            normalizeCanonicalId(
+                req.auth &&
+                req.auth.youthId
+            );
+
+        if (!youthId) {
+            return sendForbidden(res);
+        }
+
+        if (
+            !req.privateJournalAccess ||
+            req.privateJournalAccess
+                .migration_only !==
+                true
+        ) {
+            return res
+                .status(403)
+                .json({
+                    success:
+                        false,
+
+                    code:
+                        'JOURNAL_MIGRATION_ONLY_NOT_REQUIRED',
+
+                    error:
+                        'Legacy migration-only access is not required for this account.'
+                });
+        }
+
+        db.all(
+            `SELECT
+                id,
+                youth_id,
+                title,
+                content,
+                mood,
+                created_at,
+                entry_uuid,
+                crypto_version,
+                cipher_alg,
+                iv_b64,
+                ciphertext_b64,
+                key_fingerprint,
+                encrypted_at,
+                updated_at
+             FROM private_journals
+             WHERE youth_id = ?
+               AND (
+                    crypto_version IS NULL
+                    OR ciphertext_b64 IS NULL
+               )
+             ORDER BY
+                created_at ASC,
+                id ASC`,
+            [
+                youthId
+            ],
+            (error, rows) => {
+                if (error) {
+                    return res
+                        .status(500)
+                        .json({
+                            success:
+                                false,
+
+                            error:
+                                'Unable to load legacy Journal migration data.'
+                        });
+                }
+
+                return res.json(
+                    (rows || [])
+                        .map(
+                            serializePrivateJournalRow
+                        )
+                );
+            }
+        );
+    }
+);
+
+
+
+/*
+ * LOST-BOTH PRIVATE JOURNAL RESET
+ *
+ * This endpoint exists only for the authenticated Journal owner
+ * who has lost every trusted-device key AND the Recovery Key.
+ *
+ * It never receives a Recovery Key or Journal plaintext.
+ *
+ * Reset is intentionally destructive:
+ *   - previous Journal entries are removed,
+ *   - the previous wrapped-key envelope is removed,
+ *   - guardian approval / verification state is removed,
+ *   - responsible-use acknowledgement is removed.
+ *
+ * The member therefore returns through the CURRENT safeguarding
+ * flow before a brand-new Journal key can be established.
+ */
+app.post(
+    '/api/journal-security/reset',
+    requireAuth,
+    async (req, res) => {
+        const youthId =
+            normalizeCanonicalId(
+                req.auth &&
+                req.auth.youthId
+            );
+
+        if (!youthId) {
+            return sendForbidden(res);
+        }
+
+        const confirmation =
+            String(
+                req.body &&
+                req.body.confirmation ||
+                ''
+            ).trim();
+
+        const understandsDataLoss =
+            req.body &&
+            req.body.understands_data_loss ===
+                true;
+
+        if (
+            confirmation !==
+                'RESET MY JOURNAL' ||
+            !understandsDataLoss
+        ) {
+            return res
+                .status(400)
+                .json({
+                    success:
+                        false,
+
+                    code:
+                        'JOURNAL_RESET_CONFIRMATION_REQUIRED',
+
+                    error:
+                        'Journal reset requires the exact confirmation phrase.'
+                });
+        }
+
+        try {
+            const accessState =
+                await getPrivateJournalAccessState(
+                    db,
+                    youthId
+                );
+
+            const eligibleAgeBrackets =
+                new Set([
+                    'AGE_10_12',
+                    'AGE_13_17',
+                    'AGE_18_PLUS'
+                ]);
+
+            if (
+                !accessState ||
+                !eligibleAgeBrackets.has(
+                    accessState.age_bracket
+                )
+            ) {
+                return res
+                    .status(403)
+                    .json({
+                        success:
+                            false,
+
+                        code:
+                            accessState &&
+                            accessState.age_bracket ===
+                                'UNDER_10'
+                                ? 'JOURNAL_UNDER_10'
+                                : 'JOURNAL_BIRTHDAY_REQUIRED',
+
+                        error:
+                            accessState &&
+                            accessState.age_bracket ===
+                                'UNDER_10'
+                                ? 'Private Journal is not available for members under age 10.'
+                                : 'Please complete or correct your birthday before resetting Private Journal.'
+                    });
+            }
+
+            await resetPrivateJournalForOwner(
+                db,
+                youthId
+            );
+
+            /*
+             * Metadata-only audit. Never log Journal words,
+             * Recovery Keys, wrapped keys, ciphertext, tokens,
+             * guardian email addresses, or verification codes.
+             */
+            logActivity(
+                getCanonicalAuditActor(req),
+                'PRIVATE_JOURNAL_RESET',
+                JSON.stringify({
+                    age_bracket:
+                        accessState
+                            .age_bracket,
+
+                    policy_version:
+                        JOURNAL_GUARDIAN_POLICY_VERSION,
+
+                    reset_at:
+                        getManilaTime()
+                })
+            );
+
+            return res.json({
+                success:
+                    true,
+
+                reset:
+                    true,
+
+                safeguarding_restart_required:
+                    true,
+
+                message:
+                    'Private Journal was reset. Previous Journal entries are no longer available.'
+            });
+
+        } catch (error) {
+            console.error(
+                '[JOURNAL] Private Journal reset failed.'
+            );
+
+            return res
+                .status(500)
+                .json({
+                    success:
+                        false,
+
+                    code:
+                        'JOURNAL_RESET_FAILED',
+
+                    error:
+                        'Private Journal could not be reset.'
+                });
+        }
+    }
+);
+
+
+app.get(
+    '/api/journal-security/key-envelope',
+    requireAuth,
+    requirePrivateJournalMigrationAccess,
+    (req, res) => {
+        const youthId =
+            normalizeCanonicalId(
+                req.auth &&
+                req.auth.youthId
+            );
+
+        if (!youthId) {
+            return sendForbidden(res);
+        }
+
+        db.get(
+            `SELECT
+                crypto_version,
+                wrap_alg,
+                wrapped_key_b64,
+                wrap_iv_b64,
+                key_fingerprint,
+                created_at,
+                updated_at
+             FROM private_journal_keys
+             WHERE youth_id = ?`,
+            [youthId],
+            (err, row) => {
+                if (err) {
+                    return res
+                        .status(500)
+                        .json({
+                            error:
+                                'Unable to load Journal key protection.'
+                        });
+                }
+
+                if (!row) {
+                    return res.json({
+                        configured:
+                            false
+                    });
+                }
+
+                return res.json({
+                    configured:
+                        true,
+                    envelope: {
+                        crypto_version:
+                            Number(
+                                row.crypto_version
+                            ),
+                        wrap_alg:
+                            row.wrap_alg,
+                        wrapped_key_b64:
+                            row.wrapped_key_b64,
+                        wrap_iv_b64:
+                            row.wrap_iv_b64,
+                        key_fingerprint:
+                            row.key_fingerprint
+                    },
+                    created_at:
+                        row.created_at,
+                    updated_at:
+                        row.updated_at
                 });
             }
-        });
-        res.json({ success: true });
-    });
-});
-app.put('/api/journals/:id', requireAuth, (req, res) => {
-    const youthId = normalizeCanonicalId(req.auth && req.auth.youthId);
-    const entryId = normalizeCanonicalId(req.params.id);
-    if (!youthId) return sendForbidden(res);
-    if (!entryId) return res.status(404).json({ error: 'Journal entry not found.' });
-    db.run(`UPDATE private_journals SET title = ?, mood = ?, content = ? WHERE id = ? AND youth_id = ?`,
-        [req.body.title, req.body.mood, req.body.content, entryId, youthId], function(err) {
-            if (err) return res.status(500).json({ error: 'Unable to update journal entry.' });
-            if (!this.changes) return res.status(404).json({ error: 'Journal entry not found.' });
-            res.json({ success: true });
-        });
-});
-app.delete('/api/journals/:id', requireAuth, (req, res) => {
-    const youthId = normalizeCanonicalId(req.auth && req.auth.youthId);
-    const entryId = normalizeCanonicalId(req.params.id);
-    if (!youthId) return sendForbidden(res);
-    if (!entryId) return res.status(404).json({ error: 'Journal entry not found.' });
-    db.run(`DELETE FROM private_journals WHERE id = ? AND youth_id = ?`, [entryId, youthId], function(err) {
-        if (err) return res.status(500).json({ error: 'Unable to delete journal entry.' });
-        if (!this.changes) return res.status(404).json({ error: 'Journal entry not found.' });
-        res.json({ success: true });
-    });
-});
+        );
+    }
+);
+
+
+app.put(
+    '/api/journal-security/key-envelope',
+    requireAuth,
+    requirePrivateJournalMigrationAccess,
+    (req, res) => {
+        const youthId =
+            normalizeCanonicalId(
+                req.auth &&
+                req.auth.youthId
+            );
+
+        if (!youthId) {
+            return sendForbidden(res);
+        }
+
+        let envelope;
+
+        try {
+            envelope =
+                validateKeyEnvelopePayload(
+                    req.body
+                );
+
+        } catch (error) {
+            return res
+                .status(400)
+                .json({
+                    success:
+                        false,
+
+                    error:
+                        'Invalid encrypted Journal key protection data.'
+                });
+        }
+
+        const now =
+            getManilaTime();
+
+        /*
+         * First envelope establishes the Journal Master Key
+         * identity.
+         *
+         * Recovery-key rotation may re-wrap that same master
+         * key, but the master-key fingerprint itself cannot
+         * silently change.
+         */
+        db.get(
+            `SELECT
+                key_fingerprint
+             FROM private_journal_keys
+             WHERE youth_id = ?`,
+            [
+                youthId
+            ],
+            (lookupErr, existing) => {
+                if (lookupErr) {
+                    return res
+                        .status(500)
+                        .json({
+                            success:
+                                false,
+
+                            error:
+                                'Unable to verify Journal key protection.'
+                        });
+                }
+
+                if (
+                    existing &&
+                    existing
+                        .key_fingerprint !==
+                    envelope
+                        .key_fingerprint
+                ) {
+                    return res
+                        .status(409)
+                        .json({
+                            success:
+                                false,
+
+                            code:
+                                'JOURNAL_KEY_FINGERPRINT_MISMATCH',
+
+                            error:
+                                'Existing Journal encryption identity cannot be replaced.'
+                        });
+                }
+
+                if (existing) {
+                    return db.run(
+                        `UPDATE
+                            private_journal_keys
+                         SET
+                            crypto_version = ?,
+                            wrap_alg = ?,
+                            wrapped_key_b64 = ?,
+                            wrap_iv_b64 = ?,
+                            updated_at = ?
+                         WHERE youth_id = ?
+                           AND key_fingerprint = ?`,
+                        [
+                            envelope
+                                .crypto_version,
+
+                            envelope
+                                .wrap_alg,
+
+                            envelope
+                                .wrapped_key_b64,
+
+                            envelope
+                                .wrap_iv_b64,
+
+                            now,
+
+                            youthId,
+
+                            envelope
+                                .key_fingerprint
+                        ],
+                        function (updateErr) {
+                            if (updateErr) {
+                                return res
+                                    .status(500)
+                                    .json({
+                                        success:
+                                            false,
+
+                                        error:
+                                            'Unable to update Journal recovery protection.'
+                                    });
+                            }
+
+                            if (
+                                this.changes !==
+                                1
+                            ) {
+                                return res
+                                    .status(409)
+                                    .json({
+                                        success:
+                                            false,
+
+                                        error:
+                                            'Journal recovery protection changed before it could be updated.'
+                                    });
+                            }
+
+                            return res.json({
+                                success:
+                                    true,
+
+                                created:
+                                    false,
+
+                                key_fingerprint:
+                                    envelope
+                                        .key_fingerprint
+                            });
+                        }
+                    );
+                }
+
+                return db.run(
+                    `INSERT INTO
+                        private_journal_keys (
+                            youth_id,
+                            crypto_version,
+                            wrap_alg,
+                            wrapped_key_b64,
+                            wrap_iv_b64,
+                            key_fingerprint,
+                            created_at,
+                            updated_at
+                        )
+                     VALUES (
+                        ?,
+                        ?,
+                        ?,
+                        ?,
+                        ?,
+                        ?,
+                        ?,
+                        ?
+                     )`,
+                    [
+                        youthId,
+
+                        envelope
+                            .crypto_version,
+
+                        envelope
+                            .wrap_alg,
+
+                        envelope
+                            .wrapped_key_b64,
+
+                        envelope
+                            .wrap_iv_b64,
+
+                        envelope
+                            .key_fingerprint,
+
+                        now,
+
+                        now
+                    ],
+                    function (insertErr) {
+                        if (insertErr) {
+                            return res
+                                .status(500)
+                                .json({
+                                    success:
+                                        false,
+
+                                    error:
+                                        'Unable to save Journal key protection.'
+                                });
+                        }
+
+                        return res.json({
+                            success:
+                                true,
+
+                            created:
+                                true,
+
+                            key_fingerprint:
+                                envelope
+                                    .key_fingerprint
+                        });
+                    }
+                );
+            }
+        );
+    }
+);
+
+
+app.get(
+    '/api/journals/:youth_id',
+    requireAuth,
+    requirePrivateJournalAccess,
+    (req, res) => {
+        const youthId =
+            normalizeCanonicalId(
+                req.auth &&
+                req.auth.youthId
+            );
+
+        if (
+            !youthId ||
+            !isCanonicalSelf(
+                req.auth,
+                req.params.youth_id
+            )
+        ) {
+            return sendForbidden(res);
+        }
+
+        db.all(
+            `SELECT
+                id,
+                youth_id,
+                title,
+                content,
+                mood,
+                created_at,
+                entry_uuid,
+                crypto_version,
+                cipher_alg,
+                iv_b64,
+                ciphertext_b64,
+                encrypted_at,
+                updated_at
+             FROM private_journals
+             WHERE youth_id = ?
+             ORDER BY
+                created_at DESC,
+                id DESC`,
+            [youthId],
+            (err, rows) => {
+                if (err) {
+                    return res
+                        .status(500)
+                        .json({
+                            error:
+                                'Unable to load journal entries.'
+                        });
+                }
+
+                return res.json(
+                    (rows || [])
+                        .map(
+                            serializePrivateJournalRow
+                        )
+                );
+            }
+        );
+    }
+);
+
+
+app.post(
+    '/api/journals',
+    requireAuth,
+    requirePrivateJournalAccess,
+    requireCurrentPrivateJournalKeyFingerprint,
+    (req, res) => {
+        const youthId =
+            normalizeCanonicalId(
+                req.auth &&
+                req.auth.youthId
+            );
+
+        if (!youthId) {
+            return sendForbidden(res);
+        }
+
+        const encrypted =
+            req.privateJournalEncrypted;
+
+        const now =
+            getManilaTime();
+
+        db.run(
+            `INSERT INTO private_journals (
+                youth_id,
+                title,
+                content,
+                mood,
+                created_at,
+                entry_uuid,
+                crypto_version,
+                cipher_alg,
+                iv_b64,
+                ciphertext_b64,
+                key_fingerprint,
+                encrypted_at,
+                updated_at
+             )
+             VALUES (
+                ?,
+                NULL,
+                NULL,
+                NULL,
+                ?,
+                ?,
+                ?,
+                ?,
+                ?,
+                ?,
+                ?,
+                ?,
+                ?
+             )`,
+            [
+                youthId,
+                now,
+                encrypted.entry_uuid,
+                encrypted.crypto_version,
+                encrypted.cipher_alg,
+                encrypted.iv_b64,
+                encrypted.ciphertext_b64,
+                encrypted.key_fingerprint,
+                now,
+                now
+            ],
+            function (err) {
+                if (err) {
+                    if (
+                        String(
+                            err.code ||
+                            ''
+                        ).includes(
+                            'CONSTRAINT'
+                        )
+                    ) {
+                        return res
+                            .status(409)
+                            .json({
+                                success:
+                                    false,
+                                error:
+                                    'Journal entry already exists.'
+                            });
+                    }
+
+                    return res
+                        .status(500)
+                        .json({
+                            success:
+                                false,
+                            error:
+                                'Unable to save journal entry.'
+                        });
+                }
+
+                const journalId =
+                    this.lastID;
+
+                /*
+                 * Life Points acknowledge completion only.
+                 * No title, mood, length, topic or journal
+                 * content is inspected for points.
+                 */
+                const today =
+                    getManilaTime()
+                        .split(' ')[0];
+
+                db.get(
+                    `SELECT id
+                     FROM point_transactions
+                     WHERE youth_id = ?
+                       AND game_name =
+                           'Daily Journal'
+                       AND created_at LIKE ?`,
+                    [
+                        youthId,
+                        today + '%'
+                    ],
+                    (pointErr, row) => {
+                        if (
+                            pointErr ||
+                            row
+                        ) {
+                            return;
+                        }
+
+                        db.get(
+                            `SELECT value
+                             FROM app_settings
+                             WHERE key =
+                                 'journal_points'`,
+                            [],
+                            (settingErr, setting) => {
+                                if (
+                                    settingErr
+                                ) {
+                                    return;
+                                }
+
+                                const points =
+                                    parseInt(
+                                        setting
+                                            ? setting.value
+                                            : '10',
+                                        10
+                                    ) || 0;
+
+                                if (
+                                    points > 0
+                                ) {
+                                    awardPoints(
+                                        youthId,
+                                        'growth',
+                                        points,
+                                        'System',
+                                        'Daily Journal'
+                                    );
+                                }
+                            }
+                        );
+                    }
+                );
+
+                return res.json({
+                    success:
+                        true,
+                    id:
+                        journalId,
+                    entry_uuid:
+                        encrypted.entry_uuid
+                });
+            }
+        );
+    }
+);
+
+
+app.put(
+    '/api/journals/:id',
+    requireAuth,
+    requirePrivateJournalAccess,
+    requireCurrentPrivateJournalKeyFingerprint,
+    (req, res) => {
+        const youthId =
+            normalizeCanonicalId(
+                req.auth &&
+                req.auth.youthId
+            );
+
+        const entryId =
+            normalizeCanonicalId(
+                req.params.id
+            );
+
+        if (!youthId) {
+            return sendForbidden(res);
+        }
+
+        if (!entryId) {
+            return res
+                .status(404)
+                .json({
+                    error:
+                        'Journal entry not found.'
+                });
+        }
+
+        const encrypted =
+            req.privateJournalEncrypted;
+
+        const now =
+            getManilaTime();
+
+        db.run(
+            `UPDATE private_journals
+             SET
+                iv_b64 = ?,
+                ciphertext_b64 = ?,
+                crypto_version = ?,
+                cipher_alg = ?,
+                key_fingerprint = ?,
+                encrypted_at =
+                    COALESCE(
+                        encrypted_at,
+                        ?
+                    ),
+                updated_at = ?
+             WHERE id = ?
+               AND youth_id = ?
+               AND entry_uuid = ?
+               AND crypto_version = ?
+               AND key_fingerprint = ?`,
+            [
+                encrypted.iv_b64,
+                encrypted.ciphertext_b64,
+                encrypted.crypto_version,
+                encrypted.cipher_alg,
+                encrypted.key_fingerprint,
+                now,
+                now,
+                entryId,
+                youthId,
+                encrypted.entry_uuid,
+                PRIVATE_JOURNAL_CRYPTO_VERSION,
+                encrypted.key_fingerprint
+            ],
+            function (err) {
+                if (err) {
+                    return res
+                        .status(500)
+                        .json({
+                            error:
+                                'Unable to update journal entry.'
+                        });
+                }
+
+                if (!this.changes) {
+                    return res
+                        .status(404)
+                        .json({
+                            error:
+                                'Encrypted journal entry not found.'
+                        });
+                }
+
+                return res.json({
+                    success:
+                        true
+                });
+            }
+        );
+    }
+);
+
+
+/*
+ * OWNER-INITIATED LEGACY MIGRATION
+ *
+ * The server never performs bulk plaintext encryption.
+ * The authenticated owner's browser receives their own
+ * legacy entry, encrypts it locally, then replaces it here.
+ *
+ * The plaintext columns are cleared only in the same
+ * successful UPDATE that stores the ciphertext.
+ */
+app.put(
+    '/api/journals/:id/migrate',
+    requireAuth,
+    requirePrivateJournalMigrationAccess,
+    requireCurrentPrivateJournalKeyFingerprint,
+    (req, res) => {
+        const youthId =
+            normalizeCanonicalId(
+                req.auth &&
+                req.auth.youthId
+            );
+
+        const entryId =
+            normalizeCanonicalId(
+                req.params.id
+            );
+
+        if (!youthId) {
+            return sendForbidden(res);
+        }
+
+        if (!entryId) {
+            return res
+                .status(404)
+                .json({
+                    error:
+                        'Journal entry not found.'
+                });
+        }
+
+        const encrypted =
+            req.privateJournalEncrypted;
+
+        const now =
+            getManilaTime();
+
+        db.run(
+            `UPDATE private_journals
+             SET
+                entry_uuid = ?,
+                crypto_version = ?,
+                cipher_alg = ?,
+                iv_b64 = ?,
+                ciphertext_b64 = ?,
+                key_fingerprint = ?,
+                encrypted_at = ?,
+                updated_at = ?,
+                title = NULL,
+                content = NULL,
+                mood = NULL
+             WHERE id = ?
+               AND youth_id = ?
+               AND (
+                    crypto_version IS NULL
+                    OR ciphertext_b64 IS NULL
+               )`,
+            [
+                encrypted.entry_uuid,
+                encrypted.crypto_version,
+                encrypted.cipher_alg,
+                encrypted.iv_b64,
+                encrypted.ciphertext_b64,
+                encrypted.key_fingerprint,
+                now,
+                now,
+                entryId,
+                youthId
+            ],
+            function (err) {
+                if (err) {
+                    if (
+                        String(
+                            err.code ||
+                            ''
+                        ).includes(
+                            'CONSTRAINT'
+                        )
+                    ) {
+                        return res
+                            .status(409)
+                            .json({
+                                success:
+                                    false,
+                                error:
+                                    'Journal migration identifier already exists.'
+                            });
+                    }
+
+                    return res
+                        .status(500)
+                        .json({
+                            success:
+                                false,
+                            error:
+                                'Unable to protect legacy journal entry.'
+                        });
+                }
+
+                if (!this.changes) {
+                    return res
+                        .status(409)
+                        .json({
+                            success:
+                                false,
+                            error:
+                                'Journal entry is already protected or unavailable.'
+                        });
+                }
+
+                return res.json({
+                    success:
+                        true,
+                    migrated:
+                        true
+                });
+            }
+        );
+    }
+);
+
+
+/*
+ * OWNER DELETE PRIVACY EXCEPTION
+ *
+ * An authenticated owner may delete their own Journal entry
+ * even when normal Journal viewing/creation is locked.
+ *
+ * Deletion reduces retained sensitive data and does not
+ * reveal entry plaintext or encryption keys.
+ */
+app.delete(
+    '/api/journals/:id',
+    requireAuth,
+    (req, res) => {
+        const youthId =
+            normalizeCanonicalId(
+                req.auth &&
+                req.auth.youthId
+            );
+
+        const entryId =
+            normalizeCanonicalId(
+                req.params.id
+            );
+
+        if (!youthId) {
+            return sendForbidden(res);
+        }
+
+        if (!entryId) {
+            return res
+                .status(404)
+                .json({
+                    error:
+                        'Journal entry not found.'
+                });
+        }
+
+        db.run(
+            `DELETE FROM private_journals
+             WHERE id = ?
+               AND youth_id = ?`,
+            [
+                entryId,
+                youthId
+            ],
+            function (err) {
+                if (err) {
+                    return res
+                        .status(500)
+                        .json({
+                            error:
+                                'Unable to delete journal entry.'
+                        });
+                }
+
+                if (!this.changes) {
+                    return res
+                        .status(404)
+                        .json({
+                            error:
+                                'Journal entry not found.'
+                        });
+                }
+
+                return res.json({
+                    success:
+                        true
+                });
+            }
+        );
+    }
+);
+
 
 // NEW PRAYER API (WITH DAILY POINTS)
 app.get('/api/prayers', async (req, res) => {
@@ -7047,18 +13040,56 @@ app.put('/api/small-groups/prayers/:prayer_id/answered', requireGroupAccess(req 
 });
 
 app.get('/api/small-groups/:id/roster-status', requireGroupAccess(), (req, res) => {
-    // Fetches group members and calculates their 'last active' status using activity_logs
-    db.all(`SELECT y.id, y.name, y.profile_picture, 
-            (SELECT MAX(created_at) FROM activity_logs WHERE username = y.qr_code) as last_active 
-            FROM small_group_members sgm 
-            JOIN youth y ON sgm.youth_id = y.id 
-            WHERE sgm.group_id = ?`, [req.params.id], (err, rows) => {
-        res.json(rows || []);
-    });
+    db.all(
+        `SELECT y.id,
+                y.name,
+                y.profile_picture,
+                sgm.status,
+                CASE
+                    WHEN y.id = g.leader_id THEN 'Owner'
+                    ELSE COALESCE(sgm.role, 'Member')
+                END AS group_role,
+                g.leader_id,
+                (SELECT MAX(created_at)
+                   FROM activity_logs
+                  WHERE username = y.qr_code) AS last_active
+           FROM small_group_members sgm
+           JOIN youth y
+             ON y.id = sgm.youth_id
+           JOIN small_groups g
+             ON g.id = sgm.group_id
+          WHERE sgm.group_id = ?
+          ORDER BY
+                CASE
+                    WHEN y.id = g.leader_id THEN 0
+                    WHEN COALESCE(sgm.role, 'Member') = 'Admin' THEN 1
+                    WHEN sgm.status = 'Approved' THEN 2
+                    ELSE 3
+                END,
+                y.name ASC`,
+        [req.params.id],
+        (err, rows) => {
+            if (err) {
+                return res.status(500).json({
+                    error: 'Unable to load group roster.'
+                });
+            }
+
+            return res.json(rows || []);
+        }
+    );
 });
 
 app.get('/api/small-groups/:id/recent-chat', requireGroupAccess(), (req, res) => {
-    db.get(`SELECT c.message, y.name FROM small_group_chats c JOIN youth y ON c.youth_id = y.id WHERE c.group_id = ? ORDER BY c.id DESC LIMIT 1`, [req.params.id], (err, row) => {
+    db.get(`SELECT c.message,
+                   COALESCE(NULLIF(TRIM(y.name), ''), 'Member') AS name
+              FROM small_group_chats c
+              LEFT JOIN youth y
+                ON y.id = c.youth_id
+             WHERE c.group_id = ?
+               AND c.deleted_at IS NULL
+             ORDER BY c.id DESC
+             LIMIT 1`, [req.params.id], (err, row) => {
         res.json(row || null);
     });
 });
@@ -7073,6 +13104,84 @@ function normalizeSmallGroupType(value) {
     return SMALL_GROUP_TYPES.has(normalized)
         ? normalized
         : null;
+}
+
+
+const {
+    CampfireChallengeLobbyError,
+    ensureCampfireChallengeLobbySchema,
+    createCampfireChallengeLobbyService
+} = require('./lib/campfire-challenge-lobby');
+
+const campfireChallengeLobby =
+    createCampfireChallengeLobbyService({
+        database: db
+    });
+
+function isCampfireChallengeLobbyManager(auth) {
+    return Boolean(
+        auth &&
+        authorizationHasPermission(
+            auth,
+            'access_discipleship'
+        ) &&
+        (
+            authorizationHasPermission(
+                auth,
+                'add_entries'
+            ) ||
+            authorizationHasPermission(
+                auth,
+                'edit_entries'
+            )
+        )
+    );
+}
+
+function sendCampfireChallengeLobbyError(
+    res,
+    error
+) {
+    if (
+        error instanceof
+        CampfireChallengeLobbyError
+    ) {
+        return res
+            .status(error.statusCode)
+            .json({
+                success: false,
+                error: error.message,
+                code: error.code
+            });
+    }
+
+    console.error(
+        '[CAMPFIRE CHALLENGE LOBBY] Operation failed'
+    );
+
+    return res.status(500).json({
+        success: false,
+        error:
+            'Unable to complete the Campfire Challenge lobby operation.',
+        code:
+            'CAMPFIRE_CHALLENGE_LOBBY_UNAVAILABLE'
+    });
+}
+
+function sendCampfireChallengeError(res, error) {
+    if (error instanceof CampfireChallengeError) {
+        return res.status(error.statusCode).json({
+            success: false,
+            error: error.message,
+            code: error.code
+        });
+    }
+    console.error('[CAMPFIRE CHALLENGE] Operation failed');
+    return res.status(500).json({
+        success: false,
+        error: 'Unable to complete the Campfire Challenge operation.',
+        code: 'CAMPFIRE_CHALLENGE_UNAVAILABLE'
+    });
 }
 
 app.get('/api/small-groups', async (req, res) => {
@@ -7092,50 +13201,335 @@ app.get('/api/small-groups', async (req, res) => {
         res.json(rows || []);
     });
 });
-app.post('/api/small-groups', requireAllPermissions(['access_discipleship', 'add_entries']), (req, res) => {
-    const body = req.body || {};
-    const requestedType = Object.prototype.hasOwnProperty.call(body, 'group_type')
-        ? body.group_type
-        : 'campfire';
-    const groupType = normalizeSmallGroupType(requestedType);
 
-    if (!groupType) {
-        return res.status(400).json({
-            error: 'Group type must be campfire or fire_circle.'
-        });
+app.patch(
+    '/api/small-groups/:id/games-enabled',
+    requireGroupManager(
+        req => req.params.id,
+        ['access_discipleship', 'edit_entries']
+    ),
+    async (req, res) => {
+        try {
+            const result = await campfireChallenge.setCampfireGamesEnabled(
+                req.params.id,
+                req.body && req.body.games_enabled
+            );
+            logActivity(
+                getCanonicalAuditActor(req),
+                result.games_enabled === 1
+                    ? 'ENABLE_CAMPFIRE_GAMES'
+                    : 'DISABLE_CAMPFIRE_GAMES',
+                `${result.games_enabled === 1 ? 'Enabled' : 'Disabled'} Games for Campfire ID ${result.id}`
+            );
+            return res.json({ success: true, group: result });
+        } catch (error) {
+            return sendCampfireChallengeError(res, error);
+        }
+    }
+);
+// Keep the canonical Owner separate from the four optional
+// Admin membership slots while still ensuring the Owner has
+// an approved small_group_members row.
+function ensureApprovedGroupOwnerMembership(
+    groupId,
+    youthId,
+    callback
+) {
+    db.run(
+        `INSERT OR IGNORE INTO small_group_members
+            (
+                group_id,
+                youth_id,
+                joined_at,
+                status,
+                role
+            )
+         SELECT ?,
+                y.id,
+                ?,
+                'Approved',
+                'Member'
+           FROM youth y
+          WHERE y.id = ?`,
+        [
+            groupId,
+            getManilaTime(),
+            youthId
+        ],
+        function(insertErr) {
+            if (insertErr) {
+                return callback(insertErr);
+            }
+
+            db.run(
+                `UPDATE small_group_members
+                    SET status = 'Approved',
+                        role = 'Member'
+                  WHERE group_id = ?
+                    AND youth_id = ?`,
+                [
+                    groupId,
+                    youthId
+                ],
+                function(updateErr) {
+                    if (updateErr) {
+                        return callback(updateErr);
+                    }
+
+                    db.get(
+                        `SELECT m.id
+                           FROM small_group_members m
+                           JOIN youth y
+                             ON y.id = m.youth_id
+                          WHERE m.group_id = ?
+                            AND m.youth_id = ?
+                            AND m.status = 'Approved'
+                            AND m.role = 'Member'`,
+                        [
+                            groupId,
+                            youthId
+                        ],
+                        (verifyErr, row) => {
+                            if (verifyErr) {
+                                return callback(
+                                    verifyErr
+                                );
+                            }
+
+                            if (!row) {
+                                const ownerErr =
+                                    new Error(
+                                        'Valid group Owner membership could not be established.'
+                                    );
+
+                                ownerErr.code =
+                                    'GROUP_OWNER_MEMBERSHIP_REQUIRED';
+
+                                return callback(
+                                    ownerErr
+                                );
+                            }
+
+                            return callback(null);
+                        }
+                    );
+                }
+            );
+        }
+    );
+}
+
+
+// When ownership transfers, keep the previous Owner as an
+// ordinary approved member if that youth record still exists.
+// This does not create phantom membership rows for missing
+// historical youth records.
+function preservePreviousGroupOwnerMembership(
+    groupId,
+    youthId,
+    callback
+) {
+    if (!youthId) {
+        return callback(null);
     }
 
     db.run(
-        `INSERT INTO small_groups
-         (name, leader_id, meeting_schedule, venue, points, logo,
-          privacy_level, group_type, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT OR IGNORE INTO small_group_members
+            (
+                group_id,
+                youth_id,
+                joined_at,
+                status,
+                role
+            )
+         SELECT ?,
+                y.id,
+                ?,
+                'Approved',
+                'Member'
+           FROM youth y
+          WHERE y.id = ?`,
         [
-            body.name,
-            body.leader_id || null,
-            body.meeting_schedule,
-            body.venue,
-            body.points || 20,
-            body.logo || null,
-            body.privacy_level || 'Open',
-            groupType,
-            getManilaTime()
+            groupId,
+            getManilaTime(),
+            youthId
         ],
-        function(err) {
-            if (err) {
-                return res.status(500).json({
-                    error: 'Unable to create group.'
-                });
+        function(insertErr) {
+            if (insertErr) {
+                return callback(insertErr);
             }
 
-            return res.json({
-                success: true,
-                id: this.lastID,
-                group_type: groupType
-            });
+            db.run(
+                `UPDATE small_group_members
+                    SET status = 'Approved',
+                        role = 'Member'
+                  WHERE group_id = ?
+                    AND youth_id = ?
+                    AND EXISTS (
+                        SELECT 1
+                          FROM youth y
+                         WHERE y.id = ?
+                    )`,
+                [
+                    groupId,
+                    youthId,
+                    youthId
+                ],
+                function(updateErr) {
+                    return callback(
+                        updateErr || null
+                    );
+                }
+            );
         }
     );
-});
+}
+
+
+app.post(
+    '/api/small-groups',
+    requireAllPermissions([
+        'access_discipleship',
+        'add_entries'
+    ]),
+    (req, res) => {
+        const body = req.body || {};
+
+        const requestedType =
+            Object.prototype.hasOwnProperty.call(
+                body,
+                'group_type'
+            )
+                ? body.group_type
+                : 'campfire';
+
+        const groupType =
+            normalizeSmallGroupType(
+                requestedType
+            );
+
+        if (!groupType) {
+            return res.status(400).json({
+                error:
+                    'Group type must be campfire or fire_circle.'
+            });
+        }
+
+        const ownerId =
+            normalizeCanonicalId(
+                body.leader_id
+            );
+
+        if (!ownerId) {
+            return res.status(400).json({
+                error:
+                    'A valid group Owner is required.'
+            });
+        }
+
+        db.get(
+            `SELECT id
+               FROM youth
+              WHERE id = ?`,
+            [ownerId],
+            (ownerErr, owner) => {
+                if (ownerErr) {
+                    return res.status(500).json({
+                        error:
+                            'Unable to validate group Owner.'
+                    });
+                }
+
+                if (!owner) {
+                    return res.status(400).json({
+                        error:
+                            'Selected group Owner is not a valid member.'
+                    });
+                }
+
+                db.run(
+                    `INSERT INTO small_groups
+                        (
+                            name,
+                            leader_id,
+                            meeting_schedule,
+                            venue,
+                            points,
+                            logo,
+                            privacy_level,
+                            group_type,
+                            created_at
+                        )
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                    [
+                        body.name,
+                        ownerId,
+                        body.meeting_schedule,
+                        body.venue,
+                        body.points || 20,
+                        body.logo || null,
+                        body.privacy_level ||
+                            'Open',
+                        groupType,
+                        getManilaTime()
+                    ],
+                    function(createErr) {
+                        if (createErr) {
+                            return res.status(500).json({
+                                error:
+                                    'Unable to create group.'
+                            });
+                        }
+
+                        const groupId =
+                            normalizeCanonicalId(
+                                this.lastID
+                            );
+
+                        ensureApprovedGroupOwnerMembership(
+                            groupId,
+                            ownerId,
+                            membershipErr => {
+                                if (!membershipErr) {
+                                    return res.json({
+                                        success: true,
+                                        id: groupId,
+                                        group_type:
+                                            groupType
+                                    });
+                                }
+
+                                // Do not leave behind a newly
+                                // created Owner-inconsistent group.
+                                db.run(
+                                    `DELETE FROM small_group_members
+                                      WHERE group_id = ?`,
+                                    [groupId],
+                                    () => {
+                                        db.run(
+                                            `DELETE FROM small_groups
+                                              WHERE id = ?`,
+                                            [groupId],
+                                            () => {
+                                                return res
+                                                    .status(500)
+                                                    .json({
+                                                        error:
+                                                            'Unable to establish group Owner membership.'
+                                                    });
+                                            }
+                                        );
+                                    }
+                                );
+                            }
+                        );
+                    }
+                );
+            }
+        );
+    }
+);
+
 
 // [KOINONIA PATCH] UPDATE CAMPFIRE PRIVACY
 app.patch('/api/small-groups/:id/privacy', requireResourceOwnerOrAllPermissions('smallGroup', ['access_discipleship', 'edit_entries']), (req, res) => {
@@ -7147,77 +13541,265 @@ app.put(
     '/api/small-groups/:id',
     requireResourceOwnerOrAllPermissions(
         'smallGroup',
-        ['access_discipleship', 'edit_entries']
+        [
+            'access_discipleship',
+            'edit_entries'
+        ]
     ),
     (req, res) => {
         const body = req.body || {};
-        const hasLogoUpdate =
-            Object.prototype.hasOwnProperty.call(body, 'logo');
-        const hasGroupTypeUpdate =
-            Object.prototype.hasOwnProperty.call(body, 'group_type');
 
-        const groupType = hasGroupTypeUpdate
-            ? normalizeSmallGroupType(body.group_type)
-            : null;
+        const groupId =
+            normalizeCanonicalId(
+                req.params.id
+            );
 
-        if (hasGroupTypeUpdate && !groupType) {
+        if (!groupId) {
             return res.status(400).json({
-                error: 'Group type must be campfire or fire_circle.'
+                error: 'Invalid group.'
             });
         }
 
-        const sql = hasLogoUpdate
-            ? `UPDATE small_groups
-               SET name=?, leader_id=?, meeting_schedule=?, venue=?,
-                   points=?, logo=?, privacy_level=?,
-                   group_type=COALESCE(?, group_type, 'campfire')
-               WHERE id=?`
-            : `UPDATE small_groups
-               SET name=?, leader_id=?, meeting_schedule=?, venue=?,
-                   points=?, privacy_level=?,
-                   group_type=COALESCE(?, group_type, 'campfire')
-               WHERE id=?`;
+        const hasLogoUpdate =
+            Object.prototype.hasOwnProperty.call(
+                body,
+                'logo'
+            );
 
-        const params = hasLogoUpdate
-            ? [
-                body.name,
-                body.leader_id || null,
-                body.meeting_schedule,
-                body.venue,
-                body.points || 20,
-                body.logo || null,
-                body.privacy_level || 'Open',
-                groupType,
-                req.params.id
-            ]
-            : [
-                body.name,
-                body.leader_id || null,
-                body.meeting_schedule,
-                body.venue,
-                body.points || 20,
-                body.privacy_level || 'Open',
-                groupType,
-                req.params.id
-            ];
+        const hasGroupTypeUpdate =
+            Object.prototype.hasOwnProperty.call(
+                body,
+                'group_type'
+            );
 
-        db.run(sql, params, function(err) {
-            if (err) {
-                return res.status(500).json({
-                    error: 'Unable to update group.'
-                });
+        const hasOwnerUpdate =
+            Object.prototype.hasOwnProperty.call(
+                body,
+                'leader_id'
+            );
+
+        const groupType =
+            hasGroupTypeUpdate
+                ? normalizeSmallGroupType(
+                    body.group_type
+                )
+                : null;
+
+        if (
+            hasGroupTypeUpdate &&
+            !groupType
+        ) {
+            return res.status(400).json({
+                error:
+                    'Group type must be campfire or fire_circle.'
+            });
+        }
+
+        db.get(
+            `SELECT leader_id
+               FROM small_groups
+              WHERE id = ?`,
+            [groupId],
+            (lookupErr, currentGroup) => {
+                if (lookupErr) {
+                    return res.status(500).json({
+                        error:
+                            'Unable to inspect group.'
+                    });
+                }
+
+                if (!currentGroup) {
+                    return res.status(404).json({
+                        error:
+                            'Group not found.'
+                    });
+                }
+
+                const previousOwnerId =
+                    normalizeCanonicalId(
+                        currentGroup.leader_id
+                    );
+
+                const ownerId =
+                    hasOwnerUpdate
+                        ? normalizeCanonicalId(
+                            body.leader_id
+                        )
+                        : previousOwnerId;
+
+                // Ordinary edits preserve the current Owner.
+                // A legacy Owner-less group must explicitly
+                // receive a valid Owner before it can be saved.
+                if (!ownerId) {
+                    return res.status(400).json({
+                        error:
+                            'Group must have a valid Owner.'
+                    });
+                }
+
+                db.get(
+                    `SELECT id
+                       FROM youth
+                      WHERE id = ?`,
+                    [ownerId],
+                    (ownerErr, owner) => {
+                        if (ownerErr) {
+                            return res.status(500).json({
+                                error:
+                                    'Unable to validate group Owner.'
+                            });
+                        }
+
+                        if (!owner) {
+                            return res.status(400).json({
+                                error:
+                                    'Selected group Owner is not a valid member.'
+                            });
+                        }
+
+                        // Establish the new/current Owner's
+                        // approved Member row BEFORE changing
+                        // small_groups.leader_id.
+                        ensureApprovedGroupOwnerMembership(
+                            groupId,
+                            ownerId,
+                            membershipErr => {
+                                if (membershipErr) {
+                                    return res.status(500).json({
+                                        error:
+                                            'Unable to establish group Owner membership.'
+                                    });
+                                }
+
+                                const continueUpdate =
+                                    () => {
+                                        const sql =
+                                            hasLogoUpdate
+                                                ? `UPDATE small_groups
+                                                   SET name=?,
+                                                       leader_id=?,
+                                                       meeting_schedule=?,
+                                                       venue=?,
+                                                       points=?,
+                                                       logo=?,
+                                                       privacy_level=?,
+                                                       group_type=COALESCE(
+                                                           ?,
+                                                           group_type,
+                                                           'campfire'
+                                                       )
+                                                   WHERE id=?`
+                                                : `UPDATE small_groups
+                                                   SET name=?,
+                                                       leader_id=?,
+                                                       meeting_schedule=?,
+                                                       venue=?,
+                                                       points=?,
+                                                       privacy_level=?,
+                                                       group_type=COALESCE(
+                                                           ?,
+                                                           group_type,
+                                                           'campfire'
+                                                       )
+                                                   WHERE id=?`;
+
+                                        const params =
+                                            hasLogoUpdate
+                                                ? [
+                                                    body.name,
+                                                    ownerId,
+                                                    body.meeting_schedule,
+                                                    body.venue,
+                                                    body.points ||
+                                                        20,
+                                                    body.logo ||
+                                                        null,
+                                                    body.privacy_level ||
+                                                        'Open',
+                                                    groupType,
+                                                    groupId
+                                                ]
+                                                : [
+                                                    body.name,
+                                                    ownerId,
+                                                    body.meeting_schedule,
+                                                    body.venue,
+                                                    body.points ||
+                                                        20,
+                                                    body.privacy_level ||
+                                                        'Open',
+                                                    groupType,
+                                                    groupId
+                                                ];
+
+                                        db.run(
+                                            sql,
+                                            params,
+                                            function(updateErr) {
+                                                if (updateErr) {
+                                                    return res
+                                                        .status(500)
+                                                        .json({
+                                                            error:
+                                                                'Unable to update group.'
+                                                        });
+                                                }
+
+                                                if (!this.changes) {
+                                                    return res
+                                                        .status(404)
+                                                        .json({
+                                                            error:
+                                                                'Group not found.'
+                                                        });
+                                                }
+
+                                                return res.json({
+                                                    success: true
+                                                });
+                                            }
+                                        );
+                                    };
+
+                                if (
+                                    previousOwnerId &&
+                                    previousOwnerId !==
+                                        ownerId
+                                ) {
+                                    // Ownership transfer:
+                                    // old Owner stays as an
+                                    // ordinary approved Member.
+                                    return preservePreviousGroupOwnerMembership(
+                                        groupId,
+                                        previousOwnerId,
+                                        previousErr => {
+                                            if (
+                                                previousErr
+                                            ) {
+                                                return res
+                                                    .status(500)
+                                                    .json({
+                                                        error:
+                                                            'Unable to preserve previous Owner membership.'
+                                                    });
+                                            }
+
+                                            return continueUpdate();
+                                        }
+                                    );
+                                }
+
+                                return continueUpdate();
+                            }
+                        );
+                    }
+                );
             }
-
-            if (!this.changes) {
-                return res.status(404).json({
-                    error: 'Group not found.'
-                });
-            }
-
-            return res.json({ success: true });
-        });
+        );
     }
 );
+
+
 app.delete('/api/small-groups/:id', requireResourceOwnerOrAllPermissions('smallGroup', ['access_discipleship', 'delete_entries']), (req, res) => { db.run(`DELETE FROM small_groups WHERE id=?`, [req.params.id], function(err) { db.run(`DELETE FROM small_group_members WHERE group_id=?`, [req.params.id]); res.json({ success: true }); }); });
 
 
@@ -7252,19 +13834,343 @@ app.delete('/api/small-groups/sessions/:session_id', requireGroupAccess(req =>
 
 app.get('/api/small-groups/:id/chat', requireGroupAccess(), (req, res) => {
     const lastId = parseInt(req.query.last_id) || 0;
-    db.all(`SELECT c.id, c.message, c.reactions, c.created_at, y.name, y.profile_picture FROM small_group_chats c JOIN youth y ON c.youth_id = y.id WHERE c.group_id = ? AND c.id > ? ORDER BY c.id ASC`, [req.params.id, lastId], (err, rows) => {
+    db.all(`SELECT c.id,
+                   c.group_id,
+                   c.youth_id,
+                   c.message,
+                   c.reactions,
+                   c.created_at,
+                   c.updated_at,
+                   c.deleted_at,
+                   CASE
+                       WHEN c.deleted_at IS NOT NULL THEN 1
+                       ELSE 0
+                   END AS is_deleted,
+                   COALESCE(NULLIF(TRIM(y.name), ''), 'Member') AS name,
+                   y.profile_picture
+              FROM small_group_chats c
+              LEFT JOIN youth y
+                ON y.id = c.youth_id
+             WHERE c.group_id = ?
+               AND c.id > ?
+             ORDER BY c.id ASC`, [req.params.id, lastId], (err, rows) => {
         res.json(rows || []);
     });
 });
 
 app.post('/api/small-groups/:id/chat', requireGroupAccess(), (req, res) => {
-    const youth_id = normalizeCanonicalId(req.auth && req.auth.youthId);
-    const { message } = req.body;
-    db.run(`INSERT INTO small_group_chats (group_id, youth_id, message, created_at) VALUES (?, ?, ?, ?)`, [req.params.id, youth_id, message, getManilaTime()], function(err) {
-        if(err) return res.status(500).json({ error: err.message });
-        res.json({ success: true, id: this.lastID });
-    });
+    const groupId = normalizeCanonicalId(
+        req.params.id
+    );
+
+    const youthId = normalizeCanonicalId(
+        req.auth && req.auth.youthId
+    );
+
+    const rawMessage =
+        req.body && req.body.message;
+
+    const message =
+        typeof rawMessage === 'string'
+            ? rawMessage.trim()
+            : '';
+
+    if (!groupId || !youthId) {
+        return res.status(403).json({
+            success: false,
+            error: 'A linked member account is required to post group messages.'
+        });
+    }
+
+    if (!message) {
+        return res.status(400).json({
+            success: false,
+            error: 'Message cannot be empty.'
+        });
+    }
+
+    if (message.length > 4000) {
+        return res.status(400).json({
+            success: false,
+            error: 'Message must be 4000 characters or fewer.'
+        });
+    }
+
+    db.run(
+        `INSERT INTO small_group_chats
+            (
+                group_id,
+                youth_id,
+                message,
+                created_at
+            )
+         VALUES (?, ?, ?, ?)`,
+        [
+            groupId,
+            youthId,
+            message,
+            getManilaTime()
+        ],
+        function(err) {
+            if (err) {
+                return res.status(500).json({
+                    success: false,
+                    error: 'Unable to send group message.'
+                });
+            }
+
+            return res.json({
+                success: true,
+                id: this.lastID
+            });
+        }
+    );
 });
+
+
+// Edit only your own active group-chat message.
+app.patch(
+    '/api/small-groups/:id/chat/:chat_id',
+    requireGroupAccess(),
+    (req, res) => {
+        const groupId = normalizeCanonicalId(
+            req.params.id
+        );
+
+        const chatId = normalizeCanonicalId(
+            req.params.chat_id
+        );
+
+        const youthId = normalizeCanonicalId(
+            req.auth && req.auth.youthId
+        );
+
+        const rawMessage =
+            req.body && req.body.message;
+
+        const message =
+            typeof rawMessage === 'string'
+                ? rawMessage.trim()
+                : '';
+
+        if (!groupId || !chatId || !youthId) {
+            return res.status(400).json({
+                success: false,
+                error: 'Invalid group message request.'
+            });
+        }
+
+        if (!message) {
+            return res.status(400).json({
+                success: false,
+                error: 'Message cannot be empty.'
+            });
+        }
+
+        if (message.length > 4000) {
+            return res.status(400).json({
+                success: false,
+                error: 'Message must be 4000 characters or fewer.'
+            });
+        }
+
+        db.get(
+            `SELECT youth_id,
+                    deleted_at
+               FROM small_group_chats
+              WHERE id = ?
+                AND group_id = ?`,
+            [
+                chatId,
+                groupId
+            ],
+            (lookupErr, row) => {
+                if (lookupErr) {
+                    return res.status(500).json({
+                        success: false,
+                        error: 'Unable to inspect group message.'
+                    });
+                }
+
+                if (!row) {
+                    return res.status(404).json({
+                        success: false,
+                        error: 'Group message not found.'
+                    });
+                }
+
+                if (
+                    normalizeCanonicalId(
+                        row.youth_id
+                    ) !== youthId
+                ) {
+                    return res.status(403).json({
+                        success: false,
+                        error: 'You can edit only your own group messages.'
+                    });
+                }
+
+                if (row.deleted_at) {
+                    return res.status(409).json({
+                        success: false,
+                        error: 'Deleted messages cannot be edited.'
+                    });
+                }
+
+                const updatedAt =
+                    getManilaTime();
+
+                db.run(
+                    `UPDATE small_group_chats
+                        SET message = ?,
+                            updated_at = ?
+                      WHERE id = ?
+                        AND group_id = ?
+                        AND youth_id = ?
+                        AND deleted_at IS NULL`,
+                    [
+                        message,
+                        updatedAt,
+                        chatId,
+                        groupId,
+                        youthId
+                    ],
+                    function(updateErr) {
+                        if (updateErr) {
+                            return res.status(500).json({
+                                success: false,
+                                error: 'Unable to edit group message.'
+                            });
+                        }
+
+                        if (!this.changes) {
+                            return res.status(409).json({
+                                success: false,
+                                error: 'Group message could not be edited.'
+                            });
+                        }
+
+                        return res.json({
+                            success: true,
+                            updated_at: updatedAt
+                        });
+                    }
+                );
+            }
+        );
+    }
+);
+
+
+// Soft-delete only your own group-chat message.
+app.delete(
+    '/api/small-groups/:id/chat/:chat_id',
+    requireGroupAccess(),
+    (req, res) => {
+        const groupId = normalizeCanonicalId(
+            req.params.id
+        );
+
+        const chatId = normalizeCanonicalId(
+            req.params.chat_id
+        );
+
+        const youthId = normalizeCanonicalId(
+            req.auth && req.auth.youthId
+        );
+
+        if (!groupId || !chatId || !youthId) {
+            return res.status(400).json({
+                success: false,
+                error: 'Invalid group message request.'
+            });
+        }
+
+        db.get(
+            `SELECT youth_id,
+                    deleted_at
+               FROM small_group_chats
+              WHERE id = ?
+                AND group_id = ?`,
+            [
+                chatId,
+                groupId
+            ],
+            (lookupErr, row) => {
+                if (lookupErr) {
+                    return res.status(500).json({
+                        success: false,
+                        error: 'Unable to inspect group message.'
+                    });
+                }
+
+                if (!row) {
+                    return res.status(404).json({
+                        success: false,
+                        error: 'Group message not found.'
+                    });
+                }
+
+                if (
+                    normalizeCanonicalId(
+                        row.youth_id
+                    ) !== youthId
+                ) {
+                    return res.status(403).json({
+                        success: false,
+                        error: 'You can delete only your own group messages.'
+                    });
+                }
+
+                if (row.deleted_at) {
+                    return res.status(409).json({
+                        success: false,
+                        error: 'Group message is already deleted.'
+                    });
+                }
+
+                const deletedAt =
+                    getManilaTime();
+
+                db.run(
+                    `UPDATE small_group_chats
+                        SET message = '',
+                            deleted_at = ?
+                      WHERE id = ?
+                        AND group_id = ?
+                        AND youth_id = ?
+                        AND deleted_at IS NULL`,
+                    [
+                        deletedAt,
+                        chatId,
+                        groupId,
+                        youthId
+                    ],
+                    function(deleteErr) {
+                        if (deleteErr) {
+                            return res.status(500).json({
+                                success: false,
+                                error: 'Unable to delete group message.'
+                            });
+                        }
+
+                        if (!this.changes) {
+                            return res.status(409).json({
+                                success: false,
+                                error: 'Group message could not be deleted.'
+                            });
+                        }
+
+                        return res.json({
+                            success: true,
+                            deleted_at: deletedAt
+                        });
+                    }
+                );
+            }
+        );
+    }
+);
 
 
 app.post('/api/small-groups/:id/join', requireAuth, (req, res) => {
@@ -7273,9 +14179,9 @@ app.post('/api/small-groups/:id/join', requireAuth, (req, res) => {
     db.get(`SELECT privacy_level, points FROM small_groups WHERE id = ?`, [req.params.id], (err, grp) => {
         if(!grp) return res.status(404).json({error: "Group not found."});
         if(grp.privacy_level === 'Invite-Only') return res.status(403).json({error: "This group is invite-only."});
-        
+
         const status = grp.privacy_level === 'Approval' ? 'Pending' : 'Approved';
-        db.run(`INSERT INTO small_group_members (group_id, youth_id, joined_at, status) VALUES (?, ?, ?, ?)`, 
+        db.run(`INSERT INTO small_group_members (group_id, youth_id, joined_at, status) VALUES (?, ?, ?, ?)`,
         [req.params.id, youth_id, getManilaTime(), status], function(err) {
             if(err) return res.status(400).json({error: "Already applied or joined."});
             if(status === 'Approved' && grp.points > 0) awardPoints(youth_id, 'growth', grp.points, 'System', `Joined Group`);
@@ -7284,31 +14190,558 @@ app.post('/api/small-groups/:id/join', requireAuth, (req, res) => {
     });
 });
 
-app.post('/api/small-groups/:id/members/:youth_id/status', requireResourceOwnerOrAllPermissions('smallGroup', ['access_discipleship', 'delete_entries'], req => req.params.id), (req, res) => {
-    const { status } = req.body;
-    if (status === 'Denied') {
-        db.run(`DELETE FROM small_group_members WHERE group_id = ? AND youth_id = ?`, [req.params.id, req.params.youth_id], () => res.json({success:true}));
-    } else {
-        db.run(`UPDATE small_group_members SET status = 'Approved' WHERE group_id = ? AND youth_id = ?`, [req.params.id, req.params.youth_id], () => res.json({success:true}));
-    }
-});
+app.post(
+    '/api/small-groups/:id/members/:youth_id/status',
+    requireGroupManager(
+        req => req.params.id,
+        ['access_discipleship', 'delete_entries']
+    ),
+    (req, res) => {
+        const groupId = normalizeCanonicalId(
+            req.params.id
+        );
 
-app.post('/api/small-groups/:id/invite', requireResourceOwnerOrAllPermissions('smallGroup', ['access_discipleship', 'add_entries']), (req, res) => {
-    db.run(`INSERT INTO small_group_members (group_id, youth_id, joined_at, status) VALUES (?, ?, ?, 'Approved')`, 
-    [req.params.id, req.body.youth_id, getManilaTime()], function(err) {
-        if(err) return res.status(400).json({error: "User is already in group."});
-        res.json({success: true});
-    });
-});
+        const targetYouthId = normalizeCanonicalId(
+            req.params.youth_id
+        );
+
+        const decision =
+            req.body && req.body.status;
+
+        if (!groupId || !targetYouthId) {
+            return res.status(400).json({
+                success: false,
+                error: 'Invalid group or member.'
+            });
+        }
+
+        if (
+            decision !== 'Approved' &&
+            decision !== 'Denied'
+        ) {
+            return res.status(400).json({
+                success: false,
+                error: 'Invalid membership decision.'
+            });
+        }
+
+        if (decision === 'Denied') {
+            return db.run(
+                `DELETE FROM small_group_members
+                  WHERE group_id = ?
+                    AND youth_id = ?
+                    AND status = 'Pending'`,
+                [
+                    groupId,
+                    targetYouthId
+                ],
+                function(err) {
+                    if (err) {
+                        return res.status(500).json({
+                            success: false,
+                            error: 'Unable to deny membership request.'
+                        });
+                    }
+
+                    if (!this.changes) {
+                        return res.status(409).json({
+                            success: false,
+                            error: 'Only a pending membership request can be denied.'
+                        });
+                    }
+
+                    return res.json({
+                        success: true
+                    });
+                }
+            );
+        }
+
+        db.run(
+            `UPDATE small_group_members
+                SET status = 'Approved',
+                    role = 'Member'
+              WHERE group_id = ?
+                AND youth_id = ?
+                AND status = 'Pending'`,
+            [
+                groupId,
+                targetYouthId
+            ],
+            function(err) {
+                if (err) {
+                    return res.status(500).json({
+                        success: false,
+                        error: 'Unable to approve membership request.'
+                    });
+                }
+
+                if (!this.changes) {
+                    return res.status(409).json({
+                        success: false,
+                        error: 'Only a pending membership request can be approved.'
+                    });
+                }
+
+                return res.json({
+                    success: true
+                });
+            }
+        );
+    }
+);
+
+app.post(
+    '/api/small-groups/:id/invite',
+    requireGroupManager(
+        req => req.params.id,
+        ['access_discipleship', 'add_entries']
+    ),
+    (req, res) => {
+        const groupId = normalizeCanonicalId(
+            req.params.id
+        );
+
+        const targetYouthId = normalizeCanonicalId(
+            req.body && req.body.youth_id
+        );
+
+        if (!groupId || !targetYouthId) {
+            return res.status(400).json({
+                success: false,
+                error: 'Invalid group or member.'
+            });
+        }
+
+        db.run(
+            `INSERT INTO small_group_members
+                (
+                    group_id,
+                    youth_id,
+                    joined_at,
+                    status,
+                    role
+                )
+             VALUES (?, ?, ?, 'Approved', 'Member')`,
+            [
+                groupId,
+                targetYouthId,
+                getManilaTime()
+            ],
+            function(err) {
+                if (err) {
+                    return res.status(400).json({
+                        success: false,
+                        error: 'User is already in this group or could not be invited.'
+                    });
+                }
+
+                return res.json({
+                    success: true
+                });
+            }
+        );
+    }
+);
+
+
+// Dedicated active-member removal.
+// Group Owner and additional Admins may remove ordinary
+// approved members. Additional Admins cannot remove Owner
+// or another Admin.
+app.delete(
+    '/api/small-groups/:id/members/:youth_id',
+    requireGroupManager(
+        req => req.params.id,
+        ['access_discipleship', 'delete_entries']
+    ),
+    (req, res) => {
+        const groupId = normalizeCanonicalId(
+            req.params.id
+        );
+
+        const targetYouthId = normalizeCanonicalId(
+            req.params.youth_id
+        );
+
+        const actorYouthId = normalizeCanonicalId(
+            req.auth && req.auth.youthId
+        );
+
+        if (!groupId || !targetYouthId) {
+            return res.status(400).json({
+                success: false,
+                error: 'Invalid group or member.'
+            });
+        }
+
+        db.get(
+            `SELECT g.leader_id,
+                    target.status AS target_status,
+                    COALESCE(
+                        target.role,
+                        'Member'
+                    ) AS target_role
+               FROM small_groups g
+               LEFT JOIN small_group_members target
+                 ON target.group_id = g.id
+                AND target.youth_id = ?
+              WHERE g.id = ?`,
+            [
+                targetYouthId,
+                groupId
+            ],
+            (err, target) => {
+                if (err) {
+                    return res.status(500).json({
+                        success: false,
+                        error: 'Unable to inspect group membership.'
+                    });
+                }
+
+                if (!target) {
+                    return res.status(404).json({
+                        success: false,
+                        error: 'Group not found.'
+                    });
+                }
+
+                const ownerYouthId =
+                    normalizeCanonicalId(
+                        target.leader_id
+                    );
+
+                // Check Owner BEFORE checking membership row.
+                // This protects legacy groups whose Owner may
+                // not yet have a small_group_members record.
+                if (
+                    targetYouthId ===
+                    ownerYouthId
+                ) {
+                    return res.status(409).json({
+                        success: false,
+                        error: 'The group Owner cannot be removed.'
+                    });
+                }
+
+                if (!target.target_status) {
+                    return res.status(404).json({
+                        success: false,
+                        error: 'Group member not found.'
+                    });
+                }
+
+                if (
+                    target.target_status !==
+                    'Approved'
+                ) {
+                    return res.status(409).json({
+                        success: false,
+                        error: 'Use the pending-request controls for this member.'
+                    });
+                }
+
+                const actorIsOwner =
+                    actorYouthId !== null &&
+                    actorYouthId ===
+                        ownerYouthId;
+
+                const actorIsPlatformManager =
+                    authorizationHasPermission(
+                        req.auth,
+                        'access_discipleship'
+                    ) &&
+                    authorizationHasPermission(
+                        req.auth,
+                        'delete_entries'
+                    );
+
+                if (
+                    target.target_role ===
+                        'Admin' &&
+                    !actorIsOwner &&
+                    !actorIsPlatformManager
+                ) {
+                    return res.status(403).json({
+                        success: false,
+                        error: 'Only the group Owner can remove another group Admin.'
+                    });
+                }
+
+                db.run(
+                    `DELETE FROM small_group_members
+                      WHERE group_id = ?
+                        AND youth_id = ?
+                        AND status = 'Approved'`,
+                    [
+                        groupId,
+                        targetYouthId
+                    ],
+                    function(deleteErr) {
+                        if (deleteErr) {
+                            return res.status(500).json({
+                                success: false,
+                                error: 'Unable to remove group member.'
+                            });
+                        }
+
+                        if (!this.changes) {
+                            return res.status(404).json({
+                                success: false,
+                                error: 'Group member not found.'
+                            });
+                        }
+
+                        return res.json({
+                            success: true
+                        });
+                    }
+                );
+            }
+        );
+    }
+);
+
+
+// Additional group Admin management.
+// Only the group Owner or authorized platform staff may
+// promote/demote additional Admins.
+// Maximum leadership = 1 Owner + 4 additional Admins.
+app.patch(
+    '/api/small-groups/:id/members/:youth_id/role',
+    requireResourceOwnerOrAllPermissions(
+        'smallGroup',
+        [
+            'access_discipleship',
+            'edit_entries'
+        ],
+        req => req.params.id
+    ),
+    (req, res) => {
+        const groupId = normalizeCanonicalId(
+            req.params.id
+        );
+
+        const targetYouthId = normalizeCanonicalId(
+            req.params.youth_id
+        );
+
+        const requestedRole =
+            req.body && req.body.role;
+
+        if (!groupId || !targetYouthId) {
+            return res.status(400).json({
+                success: false,
+                error: 'Invalid group or member.'
+            });
+        }
+
+        if (
+            requestedRole !== 'Member' &&
+            requestedRole !== 'Admin'
+        ) {
+            return res.status(400).json({
+                success: false,
+                error: 'Role must be Member or Admin.'
+            });
+        }
+
+        db.get(
+            `SELECT g.leader_id,
+                    m.status,
+                    COALESCE(
+                        m.role,
+                        'Member'
+                    ) AS current_role
+               FROM small_groups g
+               LEFT JOIN small_group_members m
+                 ON m.group_id = g.id
+                AND m.youth_id = ?
+              WHERE g.id = ?`,
+            [
+                targetYouthId,
+                groupId
+            ],
+            (err, target) => {
+                if (err) {
+                    return res.status(500).json({
+                        success: false,
+                        error: 'Unable to inspect group role.'
+                    });
+                }
+
+                if (!target) {
+                    return res.status(404).json({
+                        success: false,
+                        error: 'Group not found.'
+                    });
+                }
+
+                const ownerYouthId =
+                    normalizeCanonicalId(
+                        target.leader_id
+                    );
+
+                // Owner remains separate from membership roles.
+                if (
+                    targetYouthId ===
+                    ownerYouthId
+                ) {
+                    return res.status(409).json({
+                        success: false,
+                        error: 'The Owner role cannot be changed through group membership roles.'
+                    });
+                }
+
+                if (
+                    target.status !==
+                    'Approved'
+                ) {
+                    return res.status(404).json({
+                        success: false,
+                        error: 'Approved group member not found.'
+                    });
+                }
+
+                const applyRole = () => {
+                    db.run(
+                        `UPDATE small_group_members
+                            SET role = ?
+                          WHERE group_id = ?
+                            AND youth_id = ?
+                            AND status = 'Approved'`,
+                        [
+                            requestedRole,
+                            groupId,
+                            targetYouthId
+                        ],
+                        function(updateErr) {
+                            if (updateErr) {
+                                const message =
+                                    String(
+                                        updateErr.message ||
+                                        ''
+                                    );
+
+                                const capHit =
+                                    message.includes(
+                                        'Maximum of four additional group admins'
+                                    );
+
+                                return res.status(
+                                    capHit
+                                        ? 409
+                                        : 500
+                                ).json({
+                                    success: false,
+                                    error:
+                                        capHit
+                                            ? 'Maximum reached: 1 Owner + 4 additional Admins.'
+                                            : 'Unable to update group role.'
+                                });
+                            }
+
+                            if (!this.changes) {
+                                return res.status(404).json({
+                                    success: false,
+                                    error: 'Approved group member not found.'
+                                });
+                            }
+
+                            return res.json({
+                                success: true,
+                                role: requestedRole
+                            });
+                        }
+                    );
+                };
+
+                // Demotion does not need a capacity check.
+                // Re-applying Admin to an existing Admin also
+                // does not increase the count.
+                if (
+                    requestedRole !== 'Admin' ||
+                    target.current_role === 'Admin'
+                ) {
+                    return applyRole();
+                }
+
+                db.get(
+                    `SELECT COUNT(*) AS admin_count
+                       FROM small_group_members
+                      WHERE group_id = ?
+                        AND status = 'Approved'
+                        AND role = 'Admin'`,
+                    [groupId],
+                    (countErr, countRow) => {
+                        if (countErr) {
+                            return res.status(500).json({
+                                success: false,
+                                error: 'Unable to verify group Admin limit.'
+                            });
+                        }
+
+                        const adminCount =
+                            Number(
+                                countRow &&
+                                countRow.admin_count ||
+                                0
+                            );
+
+                        if (adminCount >= 4) {
+                            return res.status(409).json({
+                                success: false,
+                                error: 'Maximum reached: 1 Owner + 4 additional Admins.'
+                            });
+                        }
+
+                        return applyRole();
+                    }
+                );
+            }
+        );
+    }
+);
 
 app.get('/api/small-groups/:id/roster-status', requireGroupAccess(), (req, res) => {
-    db.all(`SELECT y.id, y.name, y.profile_picture, sgm.status,
-            (SELECT MAX(created_at) FROM activity_logs WHERE username = y.qr_code) as last_active 
-            FROM small_group_members sgm 
-            JOIN youth y ON sgm.youth_id = y.id 
-            WHERE sgm.group_id = ? ORDER BY sgm.status DESC, y.name ASC`, [req.params.id], (err, rows) => {
-        res.json(rows || []);
-    });
+    db.all(
+        `SELECT y.id,
+                y.name,
+                y.profile_picture,
+                sgm.status,
+                CASE
+                    WHEN y.id = g.leader_id THEN 'Owner'
+                    ELSE COALESCE(sgm.role, 'Member')
+                END AS group_role,
+                g.leader_id,
+                (SELECT MAX(created_at)
+                   FROM activity_logs
+                  WHERE username = y.qr_code) AS last_active
+           FROM small_group_members sgm
+           JOIN youth y
+             ON y.id = sgm.youth_id
+           JOIN small_groups g
+             ON g.id = sgm.group_id
+          WHERE sgm.group_id = ?
+          ORDER BY
+                CASE
+                    WHEN y.id = g.leader_id THEN 0
+                    WHEN COALESCE(sgm.role, 'Member') = 'Admin' THEN 1
+                    WHEN sgm.status = 'Approved' THEN 2
+                    ELSE 3
+                END,
+                y.name ASC`,
+        [req.params.id],
+        (err, rows) => {
+            if (err) {
+                return res.status(500).json({
+                    error: 'Unable to load group roster.'
+                });
+            }
+
+            return res.json(rows || []);
+        }
+    );
 });
 
 app.post('/api/ai/chat', (req, res) => {
@@ -7425,63 +14858,307 @@ app.post('/api/small-groups/:id/memories', requireGroupAccess(), (req, res) => {
         function(err) { if (err) return res.status(500).json({ error: 'Unable to post memory.' }); res.json({success: true}); });
 });
 app.post('/api/small-groups/chat/:chat_id/react', requireGroupAccess(req =>
-    loadGroupIdForResource('chat', req.params.chat_id)), (req, res) => {
-    db.get(`SELECT reactions FROM small_group_chats WHERE id = ?`, [req.params.chat_id], (err, row) => {
-        if(!row) return res.json({success: false});
-        let reactions = {}; try { reactions = JSON.parse(row.reactions || '{}'); } catch(e) {}
-        reactions[req.body.emoji] = (reactions[req.body.emoji] || 0) + 1;
-        db.run(`UPDATE small_group_chats SET reactions = ? WHERE id = ?`, [JSON.stringify(reactions), req.params.chat_id], () => res.json({success: true}));
-    });
-});
+    loadGroupIdForResource(
+        'chat',
+        req.params.chat_id
+    )), (req, res) => {
+    db.get(
+        `SELECT reactions,
+                deleted_at
+           FROM small_group_chats
+          WHERE id = ?`,
+        [req.params.chat_id],
+        (err, row) => {
+            if (err) {
+                return res.status(500).json({
+                    success: false,
+                    error: 'Unable to inspect group message.'
+                });
+            }
 
+            if (!row) {
+                return res.status(404).json({
+                    success: false,
+                    error: 'Group message not found.'
+                });
+            }
+
+            if (row.deleted_at) {
+                return res.status(409).json({
+                    success: false,
+                    error: 'Deleted messages cannot receive new reactions.'
+                });
+            }
+
+            let reactions = {};
+
+            try {
+                reactions =
+                    JSON.parse(
+                        row.reactions || '{}'
+                    );
+            } catch (e) {}
+
+            reactions[
+                req.body.emoji
+            ] =
+                (
+                    reactions[
+                        req.body.emoji
+                    ] ||
+                    0
+                ) + 1;
+
+            db.run(
+                `UPDATE small_group_chats
+                    SET reactions = ?
+                  WHERE id = ?
+                    AND deleted_at IS NULL`,
+                [
+                    JSON.stringify(
+                        reactions
+                    ),
+                    req.params.chat_id
+                ],
+                function(updateErr) {
+                    if (updateErr) {
+                        return res.status(500).json({
+                            success: false,
+                            error: 'Unable to update reaction.'
+                        });
+                    }
+
+                    if (!this.changes) {
+                        return res.status(409).json({
+                            success: false,
+                            error: 'Deleted messages cannot receive new reactions.'
+                        });
+                    }
+
+                    return res.json({
+                        success: true
+                    });
+                }
+            );
+        }
+    );
+});
 
 app.post('/api/small-groups/react-v2', requireGroupAccess(req => {
     const type = req.body && req.body.type;
-    return loadGroupIdForResource(type === 'chat' ? 'chat' : type === 'prayer' ? 'prayer' :
-        type === 'memory' ? 'memory' : '', req.body && req.body.id);
+
+    return loadGroupIdForResource(
+        type === 'chat'
+            ? 'chat'
+            : type === 'prayer'
+                ? 'prayer'
+                : type === 'memory'
+                    ? 'memory'
+                    : '',
+        req.body && req.body.id
+    );
 }), (req, res) => {
-    const { type, id, emoji } = req.body;
-    const user_name = req.auth.member && req.auth.member.name;
-    let table = '';
-    if(type === 'chat') table = 'small_group_chats';
-    else if(type === 'prayer') table = 'prayer_requests';
-    else if(type === 'memory') table = 'group_memories';
-    else return res.json({success:false});
+    try {
+        const body = req.body || {};
+        const { type, id, emoji } = body;
 
-    db.get(`SELECT reactions FROM ${table} WHERE id = ?`, [id], (err, row) => {
-        if(!row) return res.json({success: false});
-        let reactions = {}; 
-        try { reactions = JSON.parse(row.reactions || '{}'); } catch(e) {}
-        
-        // 1. Enforce Mutual Exclusivity: Remove user from ALL emojis first
-        let removedFromSameEmoji = false;
-        Object.keys(reactions).forEach(e => {
-            if(typeof reactions[e] === 'number') reactions[e] = Array(reactions[e]).fill('Anonymous');
-            if(!Array.isArray(reactions[e])) reactions[e] = [];
-            
-            const idx = reactions[e].indexOf(user_name);
-            if(idx > -1) {
-                reactions[e].splice(idx, 1);
-                if (e === emoji) removedFromSameEmoji = true; // Toggle Off logic
-            }
-        });
-        
-        // 2. Add the new reaction (unless they were just turning it off)
-        if(!removedFromSameEmoji) {
-            if(!reactions[emoji]) reactions[emoji] = [];
-            reactions[emoji].push(user_name);
+        const userName =
+            req.auth &&
+            req.auth.member &&
+            req.auth.member.name;
+
+        if (
+            !type ||
+            !id ||
+            !emoji ||
+            !userName
+        ) {
+            return res.status(400).json({
+                success: false,
+                error: 'Missing body parameters'
+            });
         }
-        
-        // 3. Clean up empty arrays to keep database light
-        Object.keys(reactions).forEach(e => {
-            if(reactions[e]?.length || 0 === 0) delete reactions[e];
-        });
 
-        db.run(`UPDATE ${table} SET reactions = ? WHERE id = ?`, [JSON.stringify(reactions), id], () => {
-            res.json({success: true, reactions});
+        let table = '';
+
+        if (type === 'chat') {
+            table = 'small_group_chats';
+        } else if (type === 'prayer') {
+            table = 'prayer_requests';
+        } else if (type === 'memory') {
+            table = 'group_memories';
+        } else {
+            return res.status(400).json({
+                success: false,
+                error: 'Invalid type'
+            });
+        }
+
+        db.get(
+            `SELECT reactions${type === 'chat' ? ', deleted_at' : ''}
+               FROM ${table}
+              WHERE id = ?`,
+            [id],
+            (err, row) => {
+                if (err) {
+                    return res.status(500).json({
+                        success: false,
+                        error: err.message
+                    });
+                }
+
+                if (!row) {
+                    return res.status(404).json({
+                        success: false,
+                        error: 'Post not found'
+                    });
+                }
+
+                if (
+                    type === 'chat' &&
+                    row.deleted_at
+                ) {
+                    return res.status(409).json({
+                        success: false,
+                        error: 'Deleted messages cannot receive new reactions.'
+                    });
+                }
+
+                let reactions = {};
+
+                try {
+                    reactions =
+                        JSON.parse(
+                            row.reactions || '{}'
+                        );
+                } catch (e) {}
+
+                let removedFromSameEmoji = false;
+
+                Object.keys(reactions).forEach(key => {
+                    if (
+                        typeof reactions[key] ===
+                        'number'
+                    ) {
+                        const legacyCount =
+                            Math.max(
+                                0,
+                                reactions[key]
+                            );
+
+                        reactions[key] =
+                            Array(
+                                legacyCount
+                            ).fill(
+                                'Anonymous'
+                            );
+                    }
+
+                    if (
+                        !Array.isArray(
+                            reactions[key]
+                        )
+                    ) {
+                        reactions[key] = [];
+                    }
+
+                    const index =
+                        reactions[key].indexOf(
+                            userName
+                        );
+
+                    if (index > -1) {
+                        reactions[key].splice(
+                            index,
+                            1
+                        );
+
+                        if (key === emoji) {
+                            removedFromSameEmoji =
+                                true;
+                        }
+                    }
+                });
+
+                if (!removedFromSameEmoji) {
+                    if (
+                        !Array.isArray(
+                            reactions[emoji]
+                        )
+                    ) {
+                        reactions[emoji] = [];
+                    }
+
+                    reactions[emoji].push(
+                        userName
+                    );
+                }
+
+                Object.keys(reactions).forEach(
+                    key => {
+                        if (
+                            Array.isArray(
+                                reactions[key]
+                            ) &&
+                            reactions[key].length ===
+                                0
+                        ) {
+                            delete reactions[key];
+                        }
+                    }
+                );
+
+                const updateSql =
+                    `UPDATE ${table}
+                        SET reactions = ?
+                      WHERE id = ?${
+                          type === 'chat'
+                              ? ' AND deleted_at IS NULL'
+                              : ''
+                      }`;
+
+                db.run(
+                    updateSql,
+                    [
+                        JSON.stringify(
+                            reactions
+                        ),
+                        id
+                    ],
+                    function(updateErr) {
+                        if (updateErr) {
+                            return res.status(500).json({
+                                success: false,
+                                error: updateErr.message
+                            });
+                        }
+
+                        if (
+                            type === 'chat' &&
+                            !this.changes
+                        ) {
+                            return res.status(409).json({
+                                success: false,
+                                error: 'Deleted messages cannot receive new reactions.'
+                            });
+                        }
+
+                        return res.json({
+                            success: true,
+                            reactions
+                        });
+                    }
+                );
+            }
+        );
+    } catch (err) {
+        return res.status(500).json({
+            success: false,
+            error: err.message
         });
-    });
+    }
 });
+
 app.get('/api/worship/songs', (req, res) => { db.all(`SELECT * FROM songs ORDER BY title ASC`, [], (err, rows) => { res.json(rows); }); });
 app.post('/api/worship/songs', (req, res) => { db.run(`INSERT INTO songs (title, artist, song_key, bpm, audio_url, youtube_url, chord_chart_url, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, [req.body.title, req.body.artist, req.body.song_key, req.body.bpm, req.body.audio_url, req.body.youtube_url, req.body.chord_chart_url, getManilaTime()], function(err) { res.json({ success: true, id: this.lastID }); }); });
 app.put('/api/worship/songs/:id', (req, res) => { db.run(`UPDATE songs SET title=?, artist=?, song_key=?, bpm=?, audio_url=?, youtube_url=?, chord_chart_url=? WHERE id=?`, [req.body.title, req.body.artist, req.body.song_key, req.body.bpm, req.body.audio_url, req.body.youtube_url, req.body.chord_chart_url, req.params.id], function(err) { res.json({ success: true }); }); });
@@ -7567,6 +15244,766 @@ app.get('/api/inbox/personal/:youth_id', requireAuth, (req, res) => {
         }
     );
 });
+
+
+// ==========================================
+// BIRTHDAY BLESSINGS API
+// ==========================================
+
+function getAuthenticatedBirthdayYouthId(
+    req
+) {
+    return normalizeCanonicalId(
+        req &&
+        req.auth &&
+        req.auth.youthId
+    );
+}
+
+
+app.get(
+    '/api/birthdays/today',
+    requireAuth,
+    async (req, res) => {
+        const youthId =
+            getAuthenticatedBirthdayYouthId(
+                req
+            );
+
+        if (!youthId) {
+            return sendForbidden(
+                res
+            );
+        }
+
+        res.setHeader(
+            'Cache-Control',
+            'no-store'
+        );
+
+        const dateKey =
+            require(
+                './lib/birthday-age-sync'
+            ).manilaDateKey(
+                new Date()
+            );
+
+        const birthdayYear =
+            Number(
+                dateKey.slice(
+                    0,
+                    4
+                )
+            );
+
+        try {
+            const [
+                celebrants,
+                profile
+            ] =
+                await Promise.all([
+                    BirthdayBlessings
+                        .getCelebrantsForDate(
+                            db,
+                            dateKey
+                        ),
+
+                    BirthdayBlessings
+                        .getBirthdayProfileStatus(
+                            db,
+                            youthId
+                        )
+                ]);
+
+            const decorated = [];
+
+            for (
+                const celebrant
+                of celebrants
+            ) {
+                let viewerBlessingKey =
+                    null;
+
+                if (
+                    celebrant.id !==
+                    youthId
+                ) {
+                    const state =
+                        await BirthdayBlessings
+                            .getMemberBlessingState(
+                                db,
+                                {
+                                    senderYouthId:
+                                        youthId,
+
+                                    celebrantYouthId:
+                                        celebrant.id,
+
+                                    birthdayYear
+                                }
+                            );
+
+                    viewerBlessingKey =
+                        state.blessing_key;
+                }
+
+                decorated.push({
+                    ...celebrant,
+
+                    is_me:
+                        celebrant.id ===
+                        youthId,
+
+                    viewer_blessing_key:
+                        viewerBlessingKey
+                });
+            }
+
+            return res.json({
+                success:
+                    true,
+
+                date_key:
+                    dateKey,
+
+                presets:
+                    BirthdayBlessings
+                        .listPresetBlessings(),
+
+                profile,
+
+                celebrants:
+                    decorated
+            });
+
+        } catch (error) {
+            console.error(
+                '[Birthday Blessings] today load failed',
+                error &&
+                error.message
+                    ? error.message
+                    : error
+            );
+
+            return res
+                .status(500)
+                .json({
+                    success:
+                        false,
+
+                    error:
+                        'Unable to load Birthday Blessings.'
+                });
+        }
+    }
+);
+
+
+app.get(
+    '/api/birthdays/preferences',
+    requireAuth,
+    async (req, res) => {
+        const youthId =
+            getAuthenticatedBirthdayYouthId(
+                req
+            );
+
+        if (!youthId) {
+            return sendForbidden(
+                res
+            );
+        }
+
+        res.setHeader(
+            'Cache-Control',
+            'no-store'
+        );
+
+        try {
+            const profile =
+                await BirthdayBlessings
+                    .getBirthdayProfileStatus(
+                        db,
+                        youthId
+                    );
+
+            return res.json({
+                success:
+                    true,
+
+                preferences:
+                    profile
+            });
+
+        } catch (error) {
+            console.error(
+                '[Birthday Blessings] preference load failed'
+            );
+
+            return res
+                .status(500)
+                .json({
+                    success:
+                        false,
+
+                    error:
+                        'Unable to load Birthday preferences.'
+                });
+        }
+    }
+);
+
+
+app.put(
+    '/api/birthdays/preferences',
+    requireAuth,
+    async (req, res) => {
+        const youthId =
+            getAuthenticatedBirthdayYouthId(
+                req
+            );
+
+        if (!youthId) {
+            return sendForbidden(
+                res
+            );
+        }
+
+        const body =
+            req.body &&
+            typeof req.body ===
+                'object' &&
+            !Array.isArray(
+                req.body
+            )
+                ? req.body
+                : {};
+
+        try {
+            const preferences =
+                await BirthdayBlessings
+                    .setPreference(
+                        db,
+                        youthId,
+                        {
+                            celebrationEnabled:
+                                Object.prototype
+                                    .hasOwnProperty
+                                    .call(
+                                        body,
+                                        'celebration_enabled'
+                                    )
+                                    ? body
+                                        .celebration_enabled
+                                    : undefined,
+
+                            includeInNotifications:
+                                Object.prototype
+                                    .hasOwnProperty
+                                    .call(
+                                        body,
+                                        'include_in_notifications'
+                                    )
+                                    ? body
+                                        .include_in_notifications
+                                    : undefined
+                        }
+                    );
+
+            return res.json({
+                success:
+                    true,
+
+                preferences
+            });
+
+        } catch (error) {
+            if (
+                error instanceof
+                    TypeError ||
+                error instanceof
+                    RangeError
+            ) {
+                return res
+                    .status(400)
+                    .json({
+                        success:
+                            false,
+
+                        error:
+                            'Invalid Birthday preferences.'
+                    });
+            }
+
+            console.error(
+                '[Birthday Blessings] preference save failed'
+            );
+
+            return res
+                .status(500)
+                .json({
+                    success:
+                        false,
+
+                    error:
+                        'Unable to save Birthday preferences.'
+                });
+        }
+    }
+);
+
+
+app.post(
+    '/api/birthdays/:celebrantId/bless',
+    requireAuth,
+    async (req, res) => {
+        const senderYouthId =
+            getAuthenticatedBirthdayYouthId(
+                req
+            );
+
+        if (!senderYouthId) {
+            return sendForbidden(
+                res
+            );
+        }
+
+        const celebrantYouthId =
+            normalizeCanonicalId(
+                req.params &&
+                req.params
+                    .celebrantId
+            );
+
+        if (!celebrantYouthId) {
+            return res
+                .status(400)
+                .json({
+                    success:
+                        false,
+
+                    error:
+                        'Invalid Birthday celebrant.'
+                });
+        }
+
+        const blessingKey =
+            req.body &&
+            typeof req.body
+                .blessing_key ===
+                'string'
+                ? req.body
+                    .blessing_key
+                : '';
+
+        try {
+            const result =
+                await BirthdayBlessings
+                    .sendBlessing(
+                        db,
+                        {
+                            senderYouthId,
+                            celebrantYouthId,
+                            blessingKey
+                        }
+                    );
+
+            return res.json({
+                success:
+                    true,
+
+                result
+            });
+
+        } catch (error) {
+            const code =
+                error &&
+                error.code
+                    ? error.code
+                    : '';
+
+            if (
+                code ===
+                    'BIRTHDAY_CELEBRANT_NOT_FOUND' ||
+                code ===
+                    'BIRTHDAY_SENDER_NOT_FOUND'
+            ) {
+                return res
+                    .status(404)
+                    .json({
+                        success:
+                            false,
+
+                        error:
+                            'Birthday member not found.'
+                    });
+            }
+
+            if (
+                code ===
+                    'BIRTHDAY_CELEBRATION_DISABLED'
+            ) {
+                return res
+                    .status(403)
+                    .json({
+                        success:
+                            false,
+
+                        error:
+                            'Birthday celebration is not available for this member.'
+                    });
+            }
+
+            if (
+                code ===
+                    'BIRTHDAY_NOT_TODAY'
+            ) {
+                return res
+                    .status(409)
+                    .json({
+                        success:
+                            false,
+
+                        error:
+                            'Birthday Blessings can only be sent on the celebrant’s birthday.'
+                    });
+            }
+
+            if (
+                code ===
+                    'BIRTHDAY_SELF_BLESSING_NOT_ALLOWED' ||
+                error instanceof
+                    TypeError ||
+                error instanceof
+                    RangeError
+            ) {
+                return res
+                    .status(400)
+                    .json({
+                        success:
+                            false,
+
+                        error:
+                            code ===
+                                'BIRTHDAY_SELF_BLESSING_NOT_ALLOWED'
+                                ? 'You do not need to send a Birthday Blessing to yourself.'
+                                : 'Invalid Birthday Blessing.'
+                    });
+            }
+
+            console.error(
+                '[Birthday Blessings] blessing save failed'
+            );
+
+            return res
+                .status(500)
+                .json({
+                    success:
+                        false,
+
+                    error:
+                        'Unable to send Birthday Blessing.'
+                });
+        }
+    }
+);
+
+
+app.get(
+    '/api/birthdays/me/blessings',
+    requireAuth,
+    async (req, res) => {
+        const youthId =
+            getAuthenticatedBirthdayYouthId(
+                req
+            );
+
+        if (!youthId) {
+            return sendForbidden(
+                res
+            );
+        }
+
+        res.setHeader(
+            'Cache-Control',
+            'no-store'
+        );
+
+        const dateKey =
+            require(
+                './lib/birthday-age-sync'
+            ).manilaDateKey(
+                new Date()
+            );
+
+        const birthdayYear =
+            Number(
+                dateKey.slice(
+                    0,
+                    4
+                )
+            );
+
+        try {
+            const isBirthdayToday =
+                await BirthdayBlessings
+                    .isBirthdayOnDate(
+                        db,
+                        youthId,
+                        dateKey
+                    );
+
+            if (
+                !isBirthdayToday
+            ) {
+                return res.json({
+                    success:
+                        true,
+
+                    is_birthday_today:
+                        false,
+
+                    blessing_count:
+                        0,
+
+                    blessings:
+                        []
+                });
+            }
+
+            const blessings =
+                await BirthdayBlessings
+                    .getBlessingSenders(
+                        db,
+                        {
+                            celebrantYouthId:
+                                youthId,
+
+                            birthdayYear
+                        }
+                    );
+
+            return res.json({
+                success:
+                    true,
+
+                is_birthday_today:
+                    true,
+
+                blessing_count:
+                    blessings.length,
+
+                blessings
+            });
+
+        } catch (error) {
+            console.error(
+                '[Birthday Blessings] celebrant acknowledgement load failed'
+            );
+
+            return res
+                .status(500)
+                .json({
+                    success:
+                        false,
+
+                    error:
+                        'Unable to load Birthday Blessings received.'
+                });
+        }
+    }
+);
+
+
+/*
+ * Birthday Center administrative data.
+ *
+ * access_directory already grants leaders access to
+ * member birthdays in the existing Directory, so this
+ * endpoint does not introduce a broader permission.
+ *
+ * Even here, upcoming birthday output uses the safe
+ * month/day celebrant projection. Missing-birthday
+ * records return ID + name only.
+ */
+app.get(
+    '/api/admin/birthdays/overview',
+    requireAllPermissions([
+        'access_directory'
+    ]),
+    async (req, res) => {
+        res.setHeader(
+            'Cache-Control',
+            'no-store'
+        );
+
+        const requestedDays =
+            req.query &&
+            req.query.days !==
+                undefined
+                ? Number(
+                    req.query.days
+                )
+                : 60;
+
+        if (
+            !Number.isInteger(
+                requestedDays
+            ) ||
+            requestedDays < 0 ||
+            requestedDays > 366
+        ) {
+            return res
+                .status(400)
+                .json({
+                    success:
+                        false,
+
+                    error:
+                        'Birthday calendar range must be between 0 and 366 days.'
+                });
+        }
+
+        const dateKey =
+            require(
+                './lib/birthday-age-sync'
+            ).manilaDateKey(
+                new Date()
+            );
+
+        try {
+            const [
+                calendar,
+                monthCalendar,
+                missing
+            ] =
+                await Promise.all([
+                    BirthdayBlessings
+                        .getUpcomingCelebrants(
+                            db,
+                            {
+                                dateKey,
+                                days:
+                                    requestedDays
+                            }
+                        ),
+
+                    BirthdayBlessings
+                        .getMonthCalendar(
+                            db,
+                            dateKey
+                        ),
+
+                    BirthdayBlessings
+                        .getMissingBirthdayMembers(
+                            db
+                        )
+                ]);
+
+            const todayCount =
+                calendar
+                    .filter(
+                        day =>
+                            day.offset ===
+                            0
+                    )
+                    .reduce(
+                        (
+                            total,
+                            day
+                        ) =>
+                            total +
+                            day
+                                .celebrants
+                                .length,
+                        0
+                    );
+
+            const next7Count =
+                calendar
+                    .filter(
+                        day =>
+                            day.offset <=
+                            7
+                    )
+                    .reduce(
+                        (
+                            total,
+                            day
+                        ) =>
+                            total +
+                            day
+                                .celebrants
+                                .length,
+                        0
+                    );
+
+            const monthCount =
+                monthCalendar
+                    .days
+                    .reduce(
+                        (
+                            total,
+                            day
+                        ) =>
+                            total +
+                            day
+                                .celebrants
+                                .length,
+                        0
+                    );
+
+            return res.json({
+                success:
+                    true,
+
+                date_key:
+                    dateKey,
+
+                summary: {
+                    today:
+                        todayCount,
+
+                    next_7_days:
+                        next7Count,
+
+                    this_month:
+                        monthCount,
+
+                    missing_birthdays:
+                        missing.length
+                },
+
+                calendar,
+
+                month_calendar:
+                    monthCalendar,
+
+                missing_birthdays:
+                    missing
+            });
+
+        } catch (error) {
+            console.error(
+                '[Birthday Blessings] admin overview failed',
+                error &&
+                error.message
+                    ? error.message
+                    : error
+            );
+
+            return res
+                .status(500)
+                .json({
+                    success:
+                        false,
+
+                    error:
+                        'Unable to load Birthday Center.'
+                });
+        }
+    }
+);
 
 
 // ==========================================
@@ -7667,6 +16104,40 @@ function startBirthdayAgeSyncScheduler() {
         }
     });
 }
+
+function startBirthdayBlessingsNotificationScheduler() {
+    try {
+        return startBirthdayBlessingsScheduler({
+            enabled:
+                BIRTHDAY_BLESSINGS_NOTIFICATIONS_ENABLED,
+
+            database:
+                db,
+
+            cron,
+
+            logger:
+                console,
+
+            dispatchEvent:
+                eventId =>
+                    dispatchCanonicalNotificationEvent(
+                        eventId
+                    )
+        });
+    } catch (error) {
+        console.error(
+            '[BIRTHDAY BLESSINGS] scheduler startup failed',
+            error &&
+            error.message
+                ? error.message
+                : error
+        );
+
+        return null;
+    }
+}
+
 
 function startPrayerCovenantReminderScheduler() {
     if (!PRAYER_COVENANT_REMINDERS_ENABLED) {
@@ -8182,7 +16653,2068 @@ app.post('/api/communications/unsubscribe', requireAuth, (req, res) => {
         return res.json({ success: true });
     });
 });
-app.post('/api/communications/broadcast', requireAllPermissions(['access_communications', 'edit_entries']), requirePushAvailable, (req, res) => {
+
+
+// ==========================================
+// B4 PRIVATE ADMIN / MEMBER CONVERSATIONS
+// ==========================================
+//
+// Safety boundaries:
+// - A member may only access conversations attached to req.auth.youthId.
+// - Members may initiate only Admin or Support conversations.
+// - There is no member directory, recipient selector, or member-to-member route.
+// - Admin access requires the canonical Communications permission pair.
+// - Messages are append-only. There is no edit/delete/disappearing-message API.
+// - Activity logs record thread IDs/actions, never private message bodies.
+//
+
+const DIRECT_CONVERSATION_KINDS =
+    new Set([
+        'admin',
+        'support'
+    ]);
+
+const DIRECT_CONVERSATION_SUPPORT_CATEGORIES =
+    new Set([
+        'Account & Sign-in',
+        'Profile & Member Record',
+        'Events & Attendance',
+        'Ministry & Community',
+        'Technical Problem',
+        'Other'
+    ]);
+
+function directConversationRun(
+    sql,
+    params = []
+) {
+    return new Promise(
+        (resolve, reject) => {
+            db.run(
+                sql,
+                params,
+                function(error) {
+                    if (error) {
+                        reject(error);
+                        return;
+                    }
+
+                    resolve({
+                        changes:
+                            Number(
+                                this.changes ||
+                                0
+                            ),
+                        lastID:
+                            Number(
+                                this.lastID ||
+                                0
+                            )
+                    });
+                }
+            );
+        }
+    );
+}
+
+function directConversationGet(
+    sql,
+    params = []
+) {
+    return new Promise(
+        (resolve, reject) => {
+            db.get(
+                sql,
+                params,
+                (error, row) => {
+                    if (error) {
+                        reject(error);
+                        return;
+                    }
+
+                    resolve(
+                        row || null
+                    );
+                }
+            );
+        }
+    );
+}
+
+function directConversationAll(
+    sql,
+    params = []
+) {
+    return new Promise(
+        (resolve, reject) => {
+            db.all(
+                sql,
+                params,
+                (error, rows) => {
+                    if (error) {
+                        reject(error);
+                        return;
+                    }
+
+                    resolve(
+                        rows || []
+                    );
+                }
+            );
+        }
+    );
+}
+
+function directConversationMemberId(req) {
+    const youthId =
+        Number(
+            req.auth &&
+            req.auth.youthId
+        );
+
+    return (
+        Number.isSafeInteger(
+            youthId
+        ) &&
+        youthId > 0
+    )
+        ? youthId
+        : null;
+}
+
+function directConversationUserId(req) {
+    const userId =
+        Number(
+            req.auth &&
+            req.auth.userId
+        );
+
+    return (
+        Number.isSafeInteger(
+            userId
+        ) &&
+        userId > 0
+    )
+        ? userId
+        : null;
+}
+
+function directConversationMemberName(req) {
+    if (
+        req.auth &&
+        req.auth.member &&
+        typeof req.auth.member.name ===
+            'string' &&
+        req.auth.member.name.trim()
+    ) {
+        return req.auth.member.name
+            .trim()
+            .slice(0, 180);
+    }
+
+    return 'FOG Member';
+}
+
+function directConversationAdminName(req) {
+    if (
+        req.auth &&
+        req.auth.member &&
+        typeof req.auth.member.name ===
+            'string' &&
+        req.auth.member.name.trim()
+    ) {
+        return req.auth.member.name
+            .trim()
+            .slice(0, 180);
+    }
+
+    return 'FOG Admin';
+}
+
+function directConversationText(
+    value,
+    maximum
+) {
+    if (
+        typeof value !== 'string'
+    ) {
+        return '';
+    }
+
+    const normalized =
+        value.trim();
+
+    if (
+        !normalized ||
+        normalized.length >
+            maximum
+    ) {
+        return '';
+    }
+
+    return normalized;
+}
+
+async function createDirectConversationRecord({
+    memberYouthId,
+    kind,
+    supportCategory = null,
+    subject,
+    message,
+    initiatedBy,
+    senderRole,
+    senderYouthId = null,
+    senderUserId = null,
+    senderDisplayName,
+    allowMemberReply = true
+}) {
+    if (
+        !Number.isSafeInteger(
+            memberYouthId
+        ) ||
+        memberYouthId <= 0
+    ) {
+        throw new TypeError(
+            'Invalid conversation member.'
+        );
+    }
+
+    if (
+        !DIRECT_CONVERSATION_KINDS
+            .has(kind)
+    ) {
+        throw new TypeError(
+            'Invalid conversation kind.'
+        );
+    }
+
+    const safeSubject =
+        directConversationText(
+            subject,
+            180
+        );
+
+    const safeMessage =
+        directConversationText(
+            message,
+            5000
+        );
+
+    if (
+        !safeSubject ||
+        !safeMessage
+    ) {
+        throw new TypeError(
+            'Conversation subject and message are required.'
+        );
+    }
+
+    const timestamp =
+        new Date()
+            .toISOString();
+
+    const threadInsert =
+        await directConversationRun(
+            `INSERT INTO direct_conversations (
+                member_youth_id,
+                kind,
+                support_category,
+                subject,
+                status,
+                allow_member_reply,
+                initiated_by,
+                created_by_user_id,
+                created_at,
+                updated_at
+             ) VALUES (?, ?, ?, ?, 'open', ?, ?, ?, ?, ?)`,
+            [
+                memberYouthId,
+                kind,
+                supportCategory,
+                safeSubject,
+                allowMemberReply
+                    ? 1
+                    : 0,
+                initiatedBy,
+                senderUserId,
+                timestamp,
+                timestamp
+            ]
+        );
+
+    const conversationId =
+        Number(
+            threadInsert.lastID
+        );
+
+    try {
+        const messageInsert =
+            await directConversationRun(
+                `INSERT INTO direct_conversation_messages (
+                    conversation_id,
+                    sender_role,
+                    sender_youth_id,
+                    sender_user_id,
+                    sender_display_name,
+                    message,
+                    created_at
+                 ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+                [
+                    conversationId,
+                    senderRole,
+                    senderYouthId,
+                    senderUserId,
+                    senderDisplayName,
+                    safeMessage,
+                    timestamp
+                ]
+            );
+
+        const messageId =
+            Number(
+                messageInsert.lastID
+            );
+
+        const readColumn =
+            senderRole === 'member'
+                ? 'member_last_read_message_id'
+                : 'admin_last_read_message_id';
+
+        await directConversationRun(
+            `UPDATE direct_conversations
+             SET ${readColumn} = ?
+             WHERE id = ?`,
+            [
+                messageId,
+                conversationId
+            ]
+        );
+
+        return {
+            id:
+                conversationId,
+            messageId,
+            createdAt:
+                timestamp
+        };
+
+    } catch (error) {
+        await directConversationRun(
+            `DELETE FROM direct_conversations
+             WHERE id = ?`,
+            [
+                conversationId
+            ]
+        ).catch(
+            () => {}
+        );
+
+        throw error;
+    }
+}
+
+async function deleteDirectConversationRecord(
+    conversationId
+) {
+    await directConversationRun(
+        `DELETE FROM direct_conversations
+         WHERE id = ?`,
+        [
+            conversationId
+        ]
+    );
+}
+
+function directConversationListSelect(
+    unreadRole
+) {
+    const unreadSender =
+        unreadRole === 'member'
+            ? 'admin'
+            : 'member';
+
+    const readColumn =
+        unreadRole === 'member'
+            ? 'member_last_read_message_id'
+            : 'admin_last_read_message_id';
+
+    return `
+        SELECT
+            c.id,
+            c.member_youth_id,
+            y.name AS member_name,
+            c.kind,
+            c.support_category,
+            c.subject,
+            c.status,
+            c.allow_member_reply,
+            c.initiated_by,
+            c.created_at,
+            c.updated_at,
+
+            (
+                SELECT COUNT(*)
+                FROM direct_conversation_messages m
+                WHERE m.conversation_id = c.id
+            ) AS message_count,
+
+            (
+                SELECT m.message
+                FROM direct_conversation_messages m
+                WHERE m.conversation_id = c.id
+                ORDER BY m.id DESC
+                LIMIT 1
+            ) AS latest_message,
+
+            (
+                SELECT m.sender_display_name
+                FROM direct_conversation_messages m
+                WHERE m.conversation_id = c.id
+                ORDER BY m.id DESC
+                LIMIT 1
+            ) AS latest_sender,
+
+            (
+                SELECT m.created_at
+                FROM direct_conversation_messages m
+                WHERE m.conversation_id = c.id
+                ORDER BY m.id DESC
+                LIMIT 1
+            ) AS latest_message_at,
+
+            (
+                SELECT COUNT(*)
+                FROM direct_conversation_messages m
+                WHERE m.conversation_id = c.id
+                  AND m.sender_role = '${unreadSender}'
+                  AND m.id >
+                      COALESCE(
+                          c.${readColumn},
+                          0
+                      )
+            ) AS unread_count
+
+        FROM direct_conversations c
+        LEFT JOIN youth y
+          ON y.id = c.member_youth_id
+    `;
+}
+
+async function loadDirectConversationMessages(
+    conversationId
+) {
+    return directConversationAll(
+        `SELECT
+            id,
+            conversation_id,
+            sender_role,
+            sender_youth_id,
+            sender_user_id,
+            sender_display_name,
+            message,
+            created_at
+         FROM direct_conversation_messages
+         WHERE conversation_id = ?
+         ORDER BY id ASC
+         LIMIT 250`,
+        [
+            conversationId
+        ]
+    );
+}
+
+async function markDirectConversationRead(
+    conversationId,
+    role
+) {
+    const column =
+        role === 'member'
+            ? 'member_last_read_message_id'
+            : 'admin_last_read_message_id';
+
+    await directConversationRun(
+        `UPDATE direct_conversations
+         SET ${column} = (
+            SELECT MAX(id)
+            FROM direct_conversation_messages
+            WHERE conversation_id = ?
+         )
+         WHERE id = ?`,
+        [
+            conversationId,
+            conversationId
+        ]
+    );
+}
+
+// ----------------------------------------------------------
+// MEMBER: list own conversations
+// ----------------------------------------------------------
+
+app.get(
+    '/api/inbox/conversations',
+    requireAuth,
+    async (req, res) => {
+        const youthId =
+            directConversationMemberId(
+                req
+            );
+
+        if (!youthId) {
+            return res.status(401).json({
+                success:
+                    false,
+                error:
+                    'Authentication required.'
+            });
+        }
+
+        res.setHeader(
+            'Cache-Control',
+            'no-store'
+        );
+
+        try {
+            const rows =
+                await directConversationAll(
+                    directConversationListSelect(
+                        'member'
+                    ) +
+                    `
+                     WHERE c.member_youth_id = ?
+                     ORDER BY
+                        c.updated_at DESC,
+                        c.id DESC
+                     LIMIT 50`,
+                    [
+                        youthId
+                    ]
+                );
+
+            return res.json({
+                success:
+                    true,
+                conversations:
+                    rows
+            });
+
+        } catch (error) {
+            console.error(
+                '[Direct Conversations] Member list failed.'
+            );
+
+            return res.status(500).json({
+                success:
+                    false,
+                error:
+                    'Unable to load your conversations.'
+            });
+        }
+    }
+);
+
+// ----------------------------------------------------------
+// MEMBER: start Admin or Support conversation
+// ----------------------------------------------------------
+
+app.post(
+    '/api/inbox/conversations',
+    requireAuth,
+    async (req, res) => {
+        const youthId =
+            directConversationMemberId(
+                req
+            );
+
+        if (!youthId) {
+            return res.status(401).json({
+                success:
+                    false,
+                error:
+                    'Authentication required.'
+            });
+        }
+
+        const body =
+            req.body &&
+            typeof req.body === 'object' &&
+            !Array.isArray(req.body)
+                ? req.body
+                : {};
+
+        const kind =
+            typeof body.kind ===
+                'string'
+                ? body.kind.trim()
+                : '';
+
+        const subject =
+            directConversationText(
+                body.subject,
+                180
+            );
+
+        const message =
+            directConversationText(
+                body.message,
+                5000
+            );
+
+        let supportCategory =
+            null;
+
+        if (
+            !DIRECT_CONVERSATION_KINDS
+                .has(kind)
+        ) {
+            return res.status(400).json({
+                success:
+                    false,
+                error:
+                    'Choose Message Admin or Contact Support.'
+            });
+        }
+
+        if (
+            !subject ||
+            !message
+        ) {
+            return res.status(400).json({
+                success:
+                    false,
+                error:
+                    'Subject and message are required.'
+            });
+        }
+
+        if (
+            kind === 'support'
+        ) {
+            supportCategory =
+                typeof body.support_category ===
+                    'string'
+                    ? body.support_category
+                        .trim()
+                    : '';
+
+            if (
+                !DIRECT_CONVERSATION_SUPPORT_CATEGORIES
+                    .has(
+                        supportCategory
+                    )
+            ) {
+                return res.status(400).json({
+                    success:
+                        false,
+                    error:
+                        'Choose a valid support category.'
+                });
+            }
+        }
+
+        try {
+            const conversation =
+                await createDirectConversationRecord({
+                    memberYouthId:
+                        youthId,
+
+                    kind,
+
+                    supportCategory,
+
+                    subject,
+
+                    message,
+
+                    initiatedBy:
+                        'member',
+
+                    senderRole:
+                        'member',
+
+                    senderYouthId:
+                        youthId,
+
+                    senderUserId:
+                        directConversationUserId(
+                            req
+                        ),
+
+                    senderDisplayName:
+                        directConversationMemberName(
+                            req
+                        ),
+
+                    allowMemberReply:
+                        true
+                });
+
+            logActivity(
+                directConversationMemberName(
+                    req
+                ),
+                'DIRECT_CONVERSATION_STARTED',
+                `Thread ${conversation.id} opened for ${kind}`
+            );
+
+            return res.status(201).json({
+                success:
+                    true,
+                conversation_id:
+                    conversation.id
+            });
+
+        } catch (error) {
+            console.error(
+                '[Direct Conversations] Member create failed.'
+            );
+
+            return res.status(500).json({
+                success:
+                    false,
+                error:
+                    'Unable to start the conversation.'
+            });
+        }
+    }
+);
+
+// ----------------------------------------------------------
+// MEMBER: load one owned thread
+// ----------------------------------------------------------
+
+app.get(
+    '/api/inbox/conversations/:id',
+    requireAuth,
+    async (req, res) => {
+        const youthId =
+            directConversationMemberId(
+                req
+            );
+
+        const conversationId =
+            Number(
+                req.params.id
+            );
+
+        if (
+            !youthId ||
+            !Number.isSafeInteger(
+                conversationId
+            ) ||
+            conversationId <= 0
+        ) {
+            return res.status(404).json({
+                success:
+                    false,
+                error:
+                    'Conversation not found.'
+            });
+        }
+
+        res.setHeader(
+            'Cache-Control',
+            'no-store'
+        );
+
+        try {
+            const conversation =
+                await directConversationGet(
+                    `SELECT
+                        c.*,
+                        y.name AS member_name
+                     FROM direct_conversations c
+                     LEFT JOIN youth y
+                       ON y.id = c.member_youth_id
+                     WHERE c.id = ?
+                       AND c.member_youth_id = ?
+                     LIMIT 1`,
+                    [
+                        conversationId,
+                        youthId
+                    ]
+                );
+
+            if (!conversation) {
+                return res.status(404).json({
+                    success:
+                        false,
+                    error:
+                        'Conversation not found.'
+                });
+            }
+
+            const messages =
+                await loadDirectConversationMessages(
+                    conversationId
+                );
+
+            await markDirectConversationRead(
+                conversationId,
+                'member'
+            );
+
+            return res.json({
+                success:
+                    true,
+                conversation,
+                messages
+            });
+
+        } catch (error) {
+            console.error(
+                '[Direct Conversations] Member detail failed.'
+            );
+
+            return res.status(500).json({
+                success:
+                    false,
+                error:
+                    'Unable to load the conversation.'
+            });
+        }
+    }
+);
+
+// ----------------------------------------------------------
+// MEMBER: reply only to own open/reply-enabled thread
+// ----------------------------------------------------------
+
+app.post(
+    '/api/inbox/conversations/:id/messages',
+    requireAuth,
+    async (req, res) => {
+        const youthId =
+            directConversationMemberId(
+                req
+            );
+
+        const conversationId =
+            Number(
+                req.params.id
+            );
+
+        const message =
+            directConversationText(
+                req.body &&
+                req.body.message,
+                5000
+            );
+
+        if (
+            !youthId ||
+            !Number.isSafeInteger(
+                conversationId
+            ) ||
+            conversationId <= 0
+        ) {
+            return res.status(404).json({
+                success:
+                    false,
+                error:
+                    'Conversation not found.'
+            });
+        }
+
+        if (!message) {
+            return res.status(400).json({
+                success:
+                    false,
+                error:
+                    'Reply message is required.'
+            });
+        }
+
+        try {
+            const conversation =
+                await directConversationGet(
+                    `SELECT *
+                     FROM direct_conversations
+                     WHERE id = ?
+                       AND member_youth_id = ?
+                     LIMIT 1`,
+                    [
+                        conversationId,
+                        youthId
+                    ]
+                );
+
+            if (!conversation) {
+                return res.status(404).json({
+                    success:
+                        false,
+                    error:
+                        'Conversation not found.'
+                });
+            }
+
+            if (
+                conversation.status !==
+                    'open' ||
+                Number(
+                    conversation
+                        .allow_member_reply
+                ) !== 1
+            ) {
+                return res.status(409).json({
+                    success:
+                        false,
+                    error:
+                        'Replies are closed for this conversation.'
+                });
+            }
+
+            const createdAt =
+                new Date()
+                    .toISOString();
+
+            const inserted =
+                await directConversationRun(
+                    `INSERT INTO direct_conversation_messages (
+                        conversation_id,
+                        sender_role,
+                        sender_youth_id,
+                        sender_user_id,
+                        sender_display_name,
+                        message,
+                        created_at
+                     ) VALUES (?, 'member', ?, ?, ?, ?, ?)`,
+                    [
+                        conversationId,
+                        youthId,
+                        directConversationUserId(
+                            req
+                        ),
+                        directConversationMemberName(
+                            req
+                        ),
+                        message,
+                        createdAt
+                    ]
+                );
+
+            await directConversationRun(
+                `UPDATE direct_conversations
+                 SET
+                    updated_at = ?,
+                    member_last_read_message_id = ?
+                 WHERE id = ?`,
+                [
+                    createdAt,
+                    inserted.lastID,
+                    conversationId
+                ]
+            );
+
+            logActivity(
+                directConversationMemberName(
+                    req
+                ),
+                'DIRECT_CONVERSATION_MEMBER_REPLY',
+                `Thread ${conversationId} received a member reply`
+            );
+
+            return res.status(201).json({
+                success:
+                    true,
+                message_id:
+                    inserted.lastID
+            });
+
+        } catch (error) {
+            console.error(
+                '[Direct Conversations] Member reply failed.'
+            );
+
+            return res.status(500).json({
+                success:
+                    false,
+                error:
+                    'Unable to send your reply.'
+            });
+        }
+    }
+);
+
+// ----------------------------------------------------------
+// ADMIN: list all direct/support conversations
+// ----------------------------------------------------------
+
+app.get(
+    '/api/communications/conversations',
+    requireAllPermissions([
+        'access_communications',
+        'edit_entries'
+    ]),
+    async (req, res) => {
+        res.setHeader(
+            'Cache-Control',
+            'no-store'
+        );
+
+        try {
+            const rows =
+                await directConversationAll(
+                    directConversationListSelect(
+                        'admin'
+                    ) +
+                    `
+                     ORDER BY
+                        CASE
+                            WHEN (
+                                SELECT COUNT(*)
+                                FROM direct_conversation_messages m
+                                WHERE m.conversation_id = c.id
+                                  AND m.sender_role = 'member'
+                                  AND m.id >
+                                      COALESCE(
+                                          c.admin_last_read_message_id,
+                                          0
+                                      )
+                            ) > 0
+                            THEN 0
+                            ELSE 1
+                        END,
+                        c.updated_at DESC,
+                        c.id DESC
+                     LIMIT 100`
+                );
+
+            return res.json({
+                success:
+                    true,
+                conversations:
+                    rows
+            });
+
+        } catch (error) {
+            console.error(
+                '[Direct Conversations] Admin list failed.'
+            );
+
+            return res.status(500).json({
+                success:
+                    false,
+                error:
+                    'Unable to load Direct Conversations.'
+            });
+        }
+    }
+);
+
+// ----------------------------------------------------------
+// ADMIN: load one thread and mark it read
+// ----------------------------------------------------------
+
+app.get(
+    '/api/communications/conversations/:id',
+    requireAllPermissions([
+        'access_communications',
+        'edit_entries'
+    ]),
+    async (req, res) => {
+        const conversationId =
+            Number(
+                req.params.id
+            );
+
+        if (
+            !Number.isSafeInteger(
+                conversationId
+            ) ||
+            conversationId <= 0
+        ) {
+            return res.status(404).json({
+                success:
+                    false,
+                error:
+                    'Conversation not found.'
+            });
+        }
+
+        res.setHeader(
+            'Cache-Control',
+            'no-store'
+        );
+
+        try {
+            const conversation =
+                await directConversationGet(
+                    `SELECT
+                        c.*,
+                        y.name AS member_name
+                     FROM direct_conversations c
+                     LEFT JOIN youth y
+                       ON y.id = c.member_youth_id
+                     WHERE c.id = ?
+                     LIMIT 1`,
+                    [
+                        conversationId
+                    ]
+                );
+
+            if (!conversation) {
+                return res.status(404).json({
+                    success:
+                        false,
+                    error:
+                        'Conversation not found.'
+                });
+            }
+
+            const messages =
+                await loadDirectConversationMessages(
+                    conversationId
+                );
+
+            await markDirectConversationRead(
+                conversationId,
+                'admin'
+            );
+
+            return res.json({
+                success:
+                    true,
+                conversation,
+                messages
+            });
+
+        } catch (error) {
+            console.error(
+                '[Direct Conversations] Admin detail failed.'
+            );
+
+            return res.status(500).json({
+                success:
+                    false,
+                error:
+                    'Unable to load the conversation.'
+            });
+        }
+    }
+);
+
+// ----------------------------------------------------------
+// ADMIN: reply
+// ----------------------------------------------------------
+
+app.post(
+    '/api/communications/conversations/:id/messages',
+    requireAllPermissions([
+        'access_communications',
+        'edit_entries'
+    ]),
+    async (req, res) => {
+        const conversationId =
+            Number(
+                req.params.id
+            );
+
+        const message =
+            directConversationText(
+                req.body &&
+                req.body.message,
+                5000
+            );
+
+        if (
+            !Number.isSafeInteger(
+                conversationId
+            ) ||
+            conversationId <= 0
+        ) {
+            return res.status(404).json({
+                success:
+                    false,
+                error:
+                    'Conversation not found.'
+            });
+        }
+
+        if (!message) {
+            return res.status(400).json({
+                success:
+                    false,
+                error:
+                    'Reply message is required.'
+            });
+        }
+
+        try {
+            const conversation =
+                await directConversationGet(
+                    `SELECT *
+                     FROM direct_conversations
+                     WHERE id = ?
+                     LIMIT 1`,
+                    [
+                        conversationId
+                    ]
+                );
+
+            if (!conversation) {
+                return res.status(404).json({
+                    success:
+                        false,
+                    error:
+                        'Conversation not found.'
+                });
+            }
+
+            if (
+                conversation.status !==
+                    'open'
+            ) {
+                return res.status(409).json({
+                    success:
+                        false,
+                    error:
+                        'This conversation is closed.'
+                });
+            }
+
+            const createdAt =
+                new Date()
+                    .toISOString();
+
+            const inserted =
+                await directConversationRun(
+                    `INSERT INTO direct_conversation_messages (
+                        conversation_id,
+                        sender_role,
+                        sender_youth_id,
+                        sender_user_id,
+                        sender_display_name,
+                        message,
+                        created_at
+                     ) VALUES (?, 'admin', NULL, ?, ?, ?, ?)`,
+                    [
+                        conversationId,
+                        directConversationUserId(
+                            req
+                        ),
+                        directConversationAdminName(
+                            req
+                        ),
+                        message,
+                        createdAt
+                    ]
+                );
+
+            await directConversationRun(
+                `UPDATE direct_conversations
+                 SET
+                    updated_at = ?,
+                    admin_last_read_message_id = ?
+                 WHERE id = ?`,
+                [
+                    createdAt,
+                    inserted.lastID,
+                    conversationId
+                ]
+            );
+
+            logActivity(
+                directConversationAdminName(
+                    req
+                ),
+                'DIRECT_CONVERSATION_ADMIN_REPLY',
+                `Thread ${conversationId} received an admin reply`
+            );
+
+            return res.status(201).json({
+                success:
+                    true,
+                message_id:
+                    inserted.lastID
+            });
+
+        } catch (error) {
+            console.error(
+                '[Direct Conversations] Admin reply failed.'
+            );
+
+            return res.status(500).json({
+                success:
+                    false,
+                error:
+                    'Unable to send the reply.'
+            });
+        }
+    }
+);
+
+// ----------------------------------------------------------
+// ADMIN: close replies / close conversation
+// ----------------------------------------------------------
+
+app.post(
+    '/api/communications/conversations/:id/close',
+    requireAllPermissions([
+        'access_communications',
+        'edit_entries'
+    ]),
+    async (req, res) => {
+        const conversationId =
+            Number(
+                req.params.id
+            );
+
+        if (
+            !Number.isSafeInteger(
+                conversationId
+            ) ||
+            conversationId <= 0
+        ) {
+            return res.status(404).json({
+                success:
+                    false,
+                error:
+                    'Conversation not found.'
+            });
+        }
+
+        try {
+            const closedAt =
+                new Date()
+                    .toISOString();
+
+            const result =
+                await directConversationRun(
+                    `UPDATE direct_conversations
+                     SET
+                        status = 'closed',
+                        allow_member_reply = 0,
+                        closed_at = ?,
+                        closed_by_user_id = ?,
+                        updated_at = ?
+                     WHERE id = ?
+                       AND status = 'open'`,
+                    [
+                        closedAt,
+                        directConversationUserId(
+                            req
+                        ),
+                        closedAt,
+                        conversationId
+                    ]
+                );
+
+            if (
+                result.changes !== 1
+            ) {
+                return res.status(404).json({
+                    success:
+                        false,
+                    error:
+                        'Open conversation not found.'
+                });
+            }
+
+            logActivity(
+                directConversationAdminName(
+                    req
+                ),
+                'DIRECT_CONVERSATION_CLOSED',
+                `Thread ${conversationId} was closed`
+            );
+
+            return res.json({
+                success:
+                    true
+            });
+
+        } catch (error) {
+            console.error(
+                '[Direct Conversations] Close failed.'
+            );
+
+            return res.status(500).json({
+                success:
+                    false,
+                error:
+                    'Unable to close the conversation.'
+            });
+        }
+    }
+);
+
+// ==========================================
+// PRIVATE MEMBER COMMUNICATIONS
+// ==========================================
+//
+// These routes intentionally sit beside, rather than replace, the existing
+// community Broadcast route.
+//
+// Portal Inbox is authoritative. Push and Email are optional external
+// delivery channels and remain subject to canonical member preferences,
+// verified-email status and device subscription availability.
+//
+
+app.get(
+    '/api/communications/member-targets',
+    requireAllPermissions([
+        'access_communications',
+        'edit_entries'
+    ]),
+    (req, res) => {
+        const query =
+            typeof req.query.q === 'string'
+                ? req.query.q.trim()
+                : '';
+
+        if (query.length < 2) {
+            return res.json({
+                success: true,
+                members: []
+            });
+        }
+
+        if (query.length > 100) {
+            return res.status(400).json({
+                success: false,
+                error: 'Member search is too long.'
+            });
+        }
+
+        const search =
+            `%${query}%`;
+
+        db.all(
+            `SELECT
+                y.id,
+                y.name,
+
+                CASE
+                    WHEN y.email IS NOT NULL
+                     AND TRIM(y.email) <> ''
+                    THEN 1
+                    ELSE 0
+                END AS has_email,
+
+                COALESCE(
+                    y.email_verified,
+                    0
+                ) AS email_verified,
+
+                CASE
+                    WHEN EXISTS (
+                        SELECT 1
+                        FROM push_subscriptions ps
+                        WHERE ps.username = y.qr_code
+                    )
+                    THEN 1
+                    ELSE 0
+                END AS has_push_subscription,
+
+                COALESCE(
+                    np.push_enabled,
+                    1
+                ) AS push_enabled,
+
+                COALESCE(
+                    np.email_enabled,
+                    0
+                ) AS email_enabled,
+
+                COALESCE(
+                    np.membership_community,
+                    1
+                ) AS membership_community
+
+             FROM youth y
+
+             LEFT JOIN notification_preferences np
+               ON np.youth_id = y.id
+
+             WHERE y.name LIKE ? COLLATE NOCASE
+
+             ORDER BY
+                y.name COLLATE NOCASE,
+                y.id
+
+             LIMIT 15`,
+            [
+                search
+            ],
+            (error, rows) => {
+                if (error) {
+                    console.error(
+                        '[Communications] Member target search failed.'
+                    );
+
+                    return res.status(500).json({
+                        success: false,
+                        error:
+                            'Unable to search members.'
+                    });
+                }
+
+                const members =
+                    (rows || []).map(
+                        row => {
+                            const categoryEnabled =
+                                Number(
+                                    row.membership_community
+                                ) === 1;
+
+                            const pushEnabled =
+                                Number(
+                                    row.push_enabled
+                                ) === 1;
+
+                            const emailEnabled =
+                                Number(
+                                    row.email_enabled
+                                ) === 1;
+
+                            const hasPushSubscription =
+                                Number(
+                                    row.has_push_subscription
+                                ) === 1;
+
+                            const emailVerified =
+                                Number(
+                                    row.email_verified
+                                ) === 1 &&
+                                Number(
+                                    row.has_email
+                                ) === 1;
+
+                            let pushState =
+                                'ready';
+
+                            if (!categoryEnabled) {
+                                pushState =
+                                    'category_disabled';
+                            } else if (!pushEnabled) {
+                                pushState =
+                                    'disabled';
+                            } else if (
+                                !hasPushSubscription
+                            ) {
+                                pushState =
+                                    'no_subscription';
+                            }
+
+                            let emailState =
+                                'ready';
+
+                            if (!categoryEnabled) {
+                                emailState =
+                                    'category_disabled';
+                            } else if (
+                                !emailVerified
+                            ) {
+                                emailState =
+                                    'unverified';
+                            } else if (
+                                !emailEnabled
+                            ) {
+                                emailState =
+                                    'disabled';
+                            }
+
+                            return {
+                                id:
+                                    Number(row.id),
+
+                                name:
+                                    typeof row.name ===
+                                        'string'
+                                        ? row.name
+                                        : '',
+
+                                push_state:
+                                    pushState,
+
+                                push_ready:
+                                    pushState ===
+                                    'ready',
+
+                                email_verified:
+                                    emailVerified,
+
+                                email_state:
+                                    emailState,
+
+                                email_ready:
+                                    emailState ===
+                                    'ready'
+                            };
+                        }
+                    );
+
+                return res.json({
+                    success: true,
+                    members
+                });
+            }
+        );
+    }
+);
+
+app.post(
+    '/api/communications/member-message',
+    requireAllPermissions([
+        'access_communications',
+        'edit_entries'
+    ]),
+    async (req, res) => {
+        const body =
+            req.body &&
+            typeof req.body === 'object' &&
+            !Array.isArray(req.body)
+                ? req.body
+                : {};
+
+        const youthId =
+            Number(body.youth_id);
+
+        const title =
+            typeof body.title === 'string'
+                ? body.title.trim()
+                : '';
+
+        const message =
+            typeof body.message === 'string'
+                ? body.message.trim()
+                : '';
+
+        const submittedChannels =
+            Array.isArray(body.channels)
+                ? body.channels
+                : [];
+
+        const allowReply =
+            body.allow_reply ===
+            true;
+
+        if (
+            !Number.isSafeInteger(youthId) ||
+            youthId <= 0
+        ) {
+            return res.status(400).json({
+                success: false,
+                error:
+                    'A valid member is required.'
+            });
+        }
+
+        if (
+            !title ||
+            title.length > 180
+        ) {
+            return res.status(400).json({
+                success: false,
+                error:
+                    'Message title must be between 1 and 180 characters.'
+            });
+        }
+
+        if (
+            !message ||
+            message.length > 5000
+        ) {
+            return res.status(400).json({
+                success: false,
+                error:
+                    'Message body must be between 1 and 5000 characters.'
+            });
+        }
+
+        const channels =
+            [
+                ...new Set(
+                    submittedChannels
+                        .filter(
+                            channel =>
+                                channel === 'push' ||
+                                channel === 'email'
+                        )
+                )
+            ];
+
+        if (
+            channels.length !==
+                submittedChannels.length
+        ) {
+            return res.status(400).json({
+                success: false,
+                error:
+                    'Invalid external delivery channel.'
+            });
+        }
+
+        const recipient =
+            await new Promise(
+                (resolve, reject) => {
+                    db.get(
+                        `SELECT
+                            id,
+                            name
+                         FROM youth
+                         WHERE id = ?
+                         LIMIT 1`,
+                        [
+                            youthId
+                        ],
+                        (error, row) => {
+                            if (error) {
+                                reject(error);
+                                return;
+                            }
+
+                            resolve(
+                                row || null
+                            );
+                        }
+                    );
+                }
+            ).catch(
+                () => null
+            );
+
+        if (!recipient) {
+            return res.status(404).json({
+                success: false,
+                error:
+                    'Member was not found.'
+            });
+        }
+
+        const actor =
+            req.auth &&
+            typeof req.auth.username === 'string' &&
+            req.auth.username.trim()
+                ? req.auth.username.trim()
+                : req.auth &&
+                  req.auth.userId
+                    ? `User ${req.auth.userId}`
+                    : 'Authorized Communications Leader';
+
+        const createdAt =
+            new Date().toISOString();
+
+        let directConversation =
+            null;
+
+        if (allowReply) {
+            try {
+                directConversation =
+                    await createDirectConversationRecord({
+                        memberYouthId:
+                            youthId,
+
+                        kind:
+                            'admin',
+
+                        subject:
+                            title,
+
+                        message,
+
+                        initiatedBy:
+                            'admin',
+
+                        senderRole:
+                            'admin',
+
+                        senderUserId:
+                            directConversationUserId(
+                                req
+                            ),
+
+                        senderDisplayName:
+                            directConversationAdminName(
+                                req
+                            ),
+
+                        allowMemberReply:
+                            true
+                    });
+
+            } catch (error) {
+                console.error(
+                    '[Communications] Unable to create reply-enabled conversation.'
+                );
+
+                return res.status(500).json({
+                    success:
+                        false,
+                    error:
+                        'Unable to open the private conversation.'
+                });
+            }
+        }
+
+        const eventKey =
+            [
+                'communications',
+                'member-message',
+                youthId,
+                Date.now(),
+                process.hrtime
+                    .bigint()
+                    .toString(36)
+            ].join(':');
+
+        let notification;
+
+        try {
+            notification =
+                await NotificationCenter
+                    .createNotification(
+                        db,
+                        {
+                            eventKey,
+
+                            category:
+                                'membership_community',
+
+                            title,
+
+                            message,
+
+                            importance:
+                                'normal',
+
+                            sourceType:
+                                'member_direct_message',
+
+                            sourceId:
+                                directConversation
+                                    ? directConversation.id
+                                    : null,
+
+                            sourceActor:
+                                actor,
+
+                            actionUrl:
+                                directConversation
+                                    ? `/?tab=inbox&conversation=${directConversation.id}`
+                                    : null,
+
+                            metadata: {
+                                delivery_channels:
+                                    channels,
+
+                                conversation_id:
+                                    directConversation
+                                        ? directConversation.id
+                                        : null,
+
+                                allow_reply:
+                                    Boolean(
+                                        directConversation
+                                    )
+                            },
+
+                            recipientYouthIds: [
+                                youthId
+                            ],
+
+                            createdAt
+                        }
+                    );
+        } catch (error) {
+            if (directConversation) {
+                await deleteDirectConversationRecord(
+                    directConversation.id
+                ).catch(
+                    () => {}
+                );
+            }
+
+            console.error(
+                '[Communications] Unable to create private member notification.'
+            );
+
+            return res.status(500).json({
+                success: false,
+                error:
+                    'Unable to create the Portal message.'
+            });
+        }
+
+        let canonicalRecipient;
+
+        try {
+            canonicalRecipient =
+                await new Promise(
+                    (resolve, reject) => {
+                        db.get(
+                            `SELECT id
+                             FROM notification_recipients
+                             WHERE event_id = ?
+                               AND youth_id = ?
+                             LIMIT 1`,
+                            [
+                                notification.eventId,
+                                youthId
+                            ],
+                            (error, row) => {
+                                if (error) {
+                                    reject(error);
+                                    return;
+                                }
+
+                                resolve(
+                                    row || null
+                                );
+                            }
+                        );
+                    }
+                );
+        } catch (error) {
+            canonicalRecipient =
+                null;
+        }
+
+        if (!canonicalRecipient) {
+            console.error(
+                '[Communications] Canonical private-message recipient missing.'
+            );
+
+            return res.status(500).json({
+                success: false,
+                error:
+                    'The Portal message was created but its delivery record could not be resolved.'
+            });
+        }
+
+        let deliveryResult = null;
+        let deliveryWarning = null;
+
+        try {
+            deliveryResult =
+                await dispatchCanonicalNotificationRecipient(
+                    canonicalRecipient.id,
+                    {
+                        channels
+                    }
+                );
+        } catch (error) {
+            deliveryWarning =
+                'The Portal notification was created, but external delivery could not be completed.';
+
+            console.error(
+                '[Communications] Private member external delivery failed.',
+                error &&
+                error.code
+                    ? error.code
+                    : 'DELIVERY_FAILED'
+            );
+        }
+
+        const summarize =
+            channel => {
+                if (
+                    !channels.includes(channel)
+                ) {
+                    return {
+                        requested:
+                            false,
+                        status:
+                            'not_requested'
+                    };
+                }
+
+                const delivery =
+                    deliveryResult &&
+                    deliveryResult.deliveries &&
+                    deliveryResult.deliveries[
+                        channel
+                    ];
+
+                if (
+                    !delivery ||
+                    typeof delivery !== 'object'
+                ) {
+                    return {
+                        requested:
+                            true,
+                        status:
+                            deliveryWarning
+                                ? 'failed'
+                                : 'unknown'
+                    };
+                }
+
+                return {
+                    requested:
+                        true,
+
+                    status:
+                        typeof delivery.status ===
+                            'string'
+                            ? delivery.status
+                            : 'unknown',
+
+                    reason:
+                        typeof delivery.reason ===
+                            'string'
+                            ? delivery.reason
+                            : null,
+
+                    error_code:
+                        typeof delivery.error_code ===
+                            'string'
+                            ? delivery.error_code
+                            : null
+                };
+            };
+
+        logActivity(
+            actor,
+            'DIRECT_MEMBER_MESSAGE',
+            `Private Portal message created for Member ID ${youthId}; requested channels: ${channels.join(',')}`
+        );
+
+        return res.json({
+            success:
+                true,
+
+            portal:
+                'created',
+
+            event_id:
+                notification.eventId,
+
+            recipient: {
+                id:
+                    youthId,
+
+                name:
+                    recipient.name
+            },
+
+            deliveries: {
+                push:
+                    summarize('push'),
+
+                email:
+                    summarize('email')
+            },
+
+            conversation:
+                directConversation
+                    ? {
+                        id:
+                            directConversation.id,
+
+                        allow_reply:
+                            true
+                    }
+                    : null,
+
+            warning:
+                deliveryWarning
+        });
+    }
+);
+
+app.post('/api/communications/broadcast', requireAllPermissions(['access_communications', 'edit_entries']), (req, res) => {
     const body =
         req.body &&
         typeof req.body === 'object' &&
@@ -8205,9 +18737,13 @@ app.post('/api/communications/broadcast', requireAllPermissions(['access_communi
             ? body.message.trim()
             : '';
 
-    const actor =
-        getCanonicalDisplayActor(req) ||
+    const auditActor =
+        getCanonicalAuditActor(req) ||
         'Authenticated Communications User';
+
+    const displayActor =
+        getCanonicalDisplayActor(req) ||
+        auditActor;
 
     if (
         !target ||
@@ -8316,7 +18852,7 @@ app.post('/api/communications/broadcast', requireAllPermissions(['access_communi
             title,
             message,
             target,
-            actor,
+            displayActor,
             createdAt
         ],
         function (announcementErr) {
@@ -8383,7 +18919,7 @@ app.post('/api/communications/broadcast', requireAllPermissions(['access_communi
                     }
 
                     stmt.finalize(
-                        finalizeErr => {
+                        async finalizeErr => {
                             if (finalizeErr) {
                                 console.error(
                                     '[Communications] Unable to create inbox recipients.'
@@ -8393,6 +18929,87 @@ app.post('/api/communications/broadcast', requireAllPermissions(['access_communi
                                     success: false,
                                     error:
                                         'Unable to create broadcast recipients.'
+                                });
+                            }
+
+                            /*
+                             * Mirror each NEW broadcast into the
+                             * canonical Notification Center so the
+                             * header bell receives a real unread
+                             * notification state.
+                             *
+                             * The announcement continues to render
+                             * in the dedicated Announcements tab.
+                             * We intentionally do not dispatch this
+                             * canonical mirror externally because
+                             * the legacy broadcast route below
+                             * already performs Push delivery.
+                             */
+                            try {
+                                await NotificationCenter
+                                    .createNotification(
+                                        db,
+                                        {
+                                            eventKey:
+                                                `communications:broadcast:${announcementId}:v1`,
+                                            category:
+                                                'membership_community',
+                                            title,
+                                            message,
+                                            importance:
+                                                'normal',
+                                            sourceType:
+                                                'announcement',
+                                            sourceId:
+                                                announcementId,
+                                            sourceActor:
+                                                displayActor,
+                                            metadata: {
+                                                target
+                                            },
+                                            recipientYouthIds:
+                                                recipients.map(
+                                                    youth =>
+                                                        Number(
+                                                            youth.id
+                                                        )
+                                                ),
+                                            createdAt
+                                        }
+                                    );
+                            } catch (notificationError) {
+                                console.error(
+                                    '[Communications] Broadcast Notification Center mirror failed:',
+                                    notificationError &&
+                                    notificationError.message
+                                        ? notificationError.message
+                                        : notificationError
+                                );
+                            }
+
+                            /*
+                             * Portal publication is authoritative.
+                             * Browser Push is only an optional delivery channel.
+                             *
+                             * A temporary VAPID outage must never prevent the
+                             * Announcement or Notification Center mirror from
+                             * being published.
+                             */
+                            if (!pushNotificationsAvailable) {
+                                logActivity(
+                                    auditActor,
+                                    'BROADCAST',
+                                    `Published broadcast '${title}' to ${target}; push unavailable`
+                                );
+
+                                return res.json({
+                                    success: true,
+                                    announcementId,
+                                    sentCount: 0,
+                                    pushAvailable: false,
+                                    pushStatus: 'unavailable',
+                                    warning:
+                                        'Broadcast published in the Portal. Push delivery is currently unavailable.'
                                 });
                             }
 
@@ -8435,14 +19052,19 @@ app.post('/api/communications/broadcast', requireAllPermissions(['access_communi
                                     usernames;
                             } else {
                                 logActivity(
-                                    actor,
+                                    auditActor,
                                     'BROADCAST',
-                                    `Sent broadcast '${title}' to ${target}`
+                                    `Published broadcast '${title}' to ${target}; no Push subscriptions`
                                 );
 
                                 return res.json({
                                     success: true,
-                                    sentCount: 0
+                                    announcementId,
+                                    sentCount: 0,
+                                    pushAvailable: true,
+                                    pushStatus: 'no_subscriptions',
+                                    warning:
+                                        'Broadcast published in the Portal. No subscribed devices were available for Push delivery.'
                                 });
                             }
 
@@ -8458,10 +19080,20 @@ app.post('/api/communications/broadcast', requireAllPermissions(['access_communi
                                             '[Communications] Unable to load push recipients.'
                                         );
 
-                                        return res.status(500).json({
-                                            success: false,
-                                            error:
-                                                'Broadcast saved, but push delivery could not start.'
+                                        logActivity(
+                                            auditActor,
+                                            'BROADCAST',
+                                            `Published broadcast '${title}' to ${target}; Push lookup failed`
+                                        );
+
+                                        return res.json({
+                                            success: true,
+                                            announcementId,
+                                            sentCount: 0,
+                                            pushAvailable: true,
+                                            pushStatus: 'failed',
+                                            warning:
+                                                'Broadcast published in the Portal, but Push delivery could not start.'
                                         });
                                     }
 
@@ -8510,15 +19142,47 @@ app.post('/api/communications/broadcast', requireAllPermissions(['access_communi
                                         )
                                     );
 
+                                    const attemptedCount =
+                                        (subscriptions || []).length;
+
+                                    const failedCount =
+                                        Math.max(
+                                            0,
+                                            attemptedCount - sentCount
+                                        );
+
+                                    const pushStatus =
+                                        attemptedCount === 0
+                                            ? 'no_subscriptions'
+                                            : failedCount === 0
+                                                ? 'sent'
+                                                : sentCount > 0
+                                                    ? 'partial'
+                                                    : 'failed';
+
+                                    const warning =
+                                        pushStatus === 'partial'
+                                            ? `Broadcast published in the Portal. Push reached ${sentCount} device(s), while ${failedCount} delivery attempt(s) failed.`
+                                            : pushStatus === 'failed'
+                                                ? 'Broadcast published in the Portal, but Push delivery failed.'
+                                                : pushStatus === 'no_subscriptions'
+                                                    ? 'Broadcast published in the Portal. No subscribed devices were available for Push delivery.'
+                                                    : null;
+
                                     logActivity(
-                                        actor,
+                                        auditActor,
                                         'BROADCAST',
-                                        `Sent broadcast '${title}' to ${target}`
+                                        `Published broadcast '${title}' to ${target}; Push ${pushStatus}`
                                     );
 
                                     return res.json({
                                         success: true,
-                                        sentCount
+                                        announcementId,
+                                        sentCount,
+                                        failedCount,
+                                        pushAvailable: true,
+                                        pushStatus,
+                                        warning
                                     });
                                 }
                             );
@@ -8577,11 +19241,216 @@ app.get('/api/communications/history', requirePermission('access_communications'
         }
     );
 });
-app.delete('/api/communications/broadcast/:id', requireAllPermissions(['access_communications', 'delete_entries']), (req, res) => {
-    const actor = getCanonicalAuditActor(req);
-    function executeDelete() { db.run(`DELETE FROM announcements WHERE id = ?`, [req.params.id], function(err) { db.run(`DELETE FROM user_notifications WHERE announcement_id = ?`, [req.params.id]); logActivity(actor, 'DELETE_BROADCAST', `Deleted global broadcast ID ${req.params.id}`); res.json({ success: true }); }); }
-    executeDelete();
-});
+async function deleteCommunicationsBroadcastCascade(
+    announcementId
+) {
+    const run =
+        (sql, params = []) =>
+            new Promise(
+                (resolve, reject) => {
+                    db.run(
+                        sql,
+                        params,
+                        function (error) {
+                            if (error) {
+                                reject(error);
+                                return;
+                            }
+
+                            resolve({
+                                changes:
+                                    Number(
+                                        this.changes || 0
+                                    ),
+                                lastID:
+                                    Number(
+                                        this.lastID || 0
+                                    )
+                            });
+                        }
+                    );
+                }
+            );
+
+    const get =
+        (sql, params = []) =>
+            new Promise(
+                (resolve, reject) => {
+                    db.get(
+                        sql,
+                        params,
+                        (error, row) => {
+                            if (error) {
+                                reject(error);
+                                return;
+                            }
+
+                            resolve(row || null);
+                        }
+                    );
+                }
+            );
+
+    const existing =
+        await get(
+            `SELECT id
+             FROM announcements
+             WHERE id = ?`,
+            [announcementId]
+        );
+
+    if (!existing) {
+        return false;
+    }
+
+    await run(
+        'BEGIN IMMEDIATE TRANSACTION'
+    );
+
+    try {
+        /*
+         * notification_events.source_id is intentionally not a
+         * foreign key to announcements, so remove the canonical
+         * mirror explicitly. Delivery and recipient rows are also
+         * removed explicitly so cleanup remains correct even when
+         * foreign-key enforcement is unavailable.
+         */
+        await run(
+            `DELETE FROM notification_deliveries
+             WHERE recipient_id IN (
+                SELECT nr.id
+                FROM notification_recipients nr
+                JOIN notification_events ne
+                  ON ne.id = nr.event_id
+                WHERE ne.source_type = ?
+                  AND ne.source_id = ?
+             )`,
+            [
+                'announcement',
+                announcementId
+            ]
+        );
+
+        await run(
+            `DELETE FROM notification_recipients
+             WHERE event_id IN (
+                SELECT id
+                FROM notification_events
+                WHERE source_type = ?
+                  AND source_id = ?
+             )`,
+            [
+                'announcement',
+                announcementId
+            ]
+        );
+
+        await run(
+            `DELETE FROM notification_events
+             WHERE source_type = ?
+               AND source_id = ?`,
+            [
+                'announcement',
+                announcementId
+            ]
+        );
+
+        await run(
+            `DELETE FROM user_notifications
+             WHERE announcement_id = ?`,
+            [announcementId]
+        );
+
+        await run(
+            `DELETE FROM announcements
+             WHERE id = ?`,
+            [announcementId]
+        );
+
+        await run('COMMIT');
+
+        return true;
+    } catch (error) {
+        await run('ROLLBACK')
+            .catch(
+                rollbackError => {
+                    console.error(
+                        '[Communications] Broadcast delete rollback failed:',
+                        rollbackError &&
+                        rollbackError.message
+                            ? rollbackError.message
+                            : rollbackError
+                    );
+                }
+            );
+
+        throw error;
+    }
+}
+
+app.delete(
+    '/api/communications/broadcast/:id',
+    requireAllPermissions(
+        [
+            'access_communications',
+            'delete_entries'
+        ]
+    ),
+    async (req, res) => {
+        const actor =
+            getCanonicalAuditActor(req);
+
+        const announcementId =
+            normalizeCanonicalId(
+                req.params.id
+            );
+
+        if (!announcementId) {
+            return res.status(400).json({
+                success: false,
+                error: 'Invalid broadcast.'
+            });
+        }
+
+        try {
+            const deleted =
+                await deleteCommunicationsBroadcastCascade(
+                    announcementId
+                );
+
+            if (!deleted) {
+                return res.status(404).json({
+                    success: false,
+                    error: 'Broadcast not found.'
+                });
+            }
+
+            logActivity(
+                actor,
+                'DELETE_BROADCAST',
+                `Deleted global broadcast ID ${announcementId}`
+            );
+
+            return res.json({
+                success: true
+            });
+        } catch (error) {
+            console.error(
+                '[Communications] Unable to delete broadcast:',
+                error &&
+                error.message
+                    ? error.message
+                    : error
+            );
+
+            return res.status(500).json({
+                success: false,
+                error:
+                    'Unable to delete broadcast safely.'
+            });
+        }
+    }
+);
 app.get('/api/communications/inbox', requireAuth, (req, res) => {
     res.setHeader(
         'Cache-Control',
@@ -8697,12 +19566,58 @@ app.get('/api/communications/inbox', requireAuth, (req, res) => {
 
 app.delete('/api/communications/inbox/:id', requireAuth, async (req, res) => {
     if (isStrongAdmin(req.auth)) {
-        const actor = getCanonicalAuditActor(req);
-        return db.run(`DELETE FROM announcements WHERE id = ?`, [req.params.id], function(err) {
-            db.run(`DELETE FROM user_notifications WHERE announcement_id = ?`, [req.params.id]);
-            logActivity(actor, 'DELETE_INBOX_MSG', `Admin deleted global broadcast ID ${req.params.id}`);
-            res.json({ success: true });
-        });
+        const actor =
+            getCanonicalAuditActor(req);
+
+        const announcementId =
+            normalizeCanonicalId(
+                req.params.id
+            );
+
+        if (!announcementId) {
+            return res.status(400).json({
+                success: false,
+                error: 'Invalid broadcast.'
+            });
+        }
+
+        try {
+            const deleted =
+                await deleteCommunicationsBroadcastCascade(
+                    announcementId
+                );
+
+            if (!deleted) {
+                return res.status(404).json({
+                    success: false,
+                    error: 'Broadcast not found.'
+                });
+            }
+
+            logActivity(
+                actor,
+                'DELETE_INBOX_MSG',
+                `Admin deleted global broadcast ID ${announcementId}`
+            );
+
+            return res.json({
+                success: true
+            });
+        } catch (error) {
+            console.error(
+                '[Communications] Strong Admin broadcast deletion failed:',
+                error &&
+                error.message
+                    ? error.message
+                    : error
+            );
+
+            return res.status(500).json({
+                success: false,
+                error:
+                    'Unable to delete broadcast safely.'
+            });
+        }
     }
 
     try {
@@ -8762,9 +19677,565 @@ app.get('/api/leaderboards/:type/:timeframe', (req, res) => {
     });
 });
 
-app.get('/api/gamification/game-top/:game_name', (req, res) => {
-    const gameName = req.params.game_name;
-    db.all(`SELECT y.name, y.profile_picture, MAX(pt.amount) as high_score FROM point_transactions pt JOIN youth y ON pt.youth_id = y.id WHERE pt.game_name = ? AND lower(trim(y.name)) <> 'fire of god ministries' GROUP BY pt.youth_id ORDER BY high_score DESC LIMIT 3`, [gameName], (err, rows) => { res.json(rows || []); });
+app.get('/api/gamification/game-top/:game_name', async (req, res) => {
+    try {
+        const limit = req.query.limit === undefined
+            ? 3
+            : normalizeGameRouteInteger(req.query.limit, 1, 10);
+        if (limit === null) {
+            throw new GameEconomyError('Invalid leaderboard limit.', 'INVALID_LEADERBOARD_LIMIT', 400);
+        }
+        const rows = await gameEconomy.getLeaderboard(req.params.game_name, limit);
+        return res.json(rows.map(row => ({
+            youth_id: row.youth_id,
+            name: row.name,
+            profile_picture: row.profile_picture,
+            high_score: row.score,
+            score: row.score,
+            rank: row.rank,
+            achieved_at: row.achieved_at
+        })));
+    } catch (error) {
+        return sendGameEconomyError(res, error);
+    }
+});
+
+app.get(
+    '/api/admin/campfire-challenges/eligible-campfires',
+    requireAllPermissions(['access_discipleship']),
+    async (req, res) => {
+        try {
+            const campfires = await campfireChallenge.listEligibleCampfires();
+            return res.json({ success: true, campfires });
+        } catch (error) {
+            return sendCampfireChallengeError(res, error);
+        }
+    }
+);
+
+app.get(
+    '/api/admin/campfire-challenges',
+    requireAllPermissions(['access_discipleship']),
+    async (req, res) => {
+        try {
+            const challenges = await campfireChallenge.listChallenges();
+            return res.json({ success: true, challenges });
+        } catch (error) {
+            return sendCampfireChallengeError(res, error);
+        }
+    }
+);
+
+app.get(
+    '/api/admin/campfire-challenges/:id',
+    requireAllPermissions(['access_discipleship']),
+    async (req, res) => {
+        try {
+            const challenge = await campfireChallenge.getChallenge(req.params.id);
+            return res.json({ success: true, challenge });
+        } catch (error) {
+            return sendCampfireChallengeError(res, error);
+        }
+    }
+);
+
+app.post(
+    '/api/admin/campfire-challenges',
+    requireAllPermissions(['access_discipleship', 'add_entries']),
+    async (req, res) => {
+        try {
+            const challenge = await campfireChallenge.createChallenge(
+                req.body || {},
+                req.auth
+            );
+            logActivity(
+                getCanonicalAuditActor(req),
+                'CREATE_CAMPFIRE_CHALLENGE',
+                `Created Campfire Challenge ID ${challenge.id} with ${challenge.teams.length} Campfires`
+            );
+            return res.status(201).json({ success: true, challenge });
+        } catch (error) {
+            return sendCampfireChallengeError(res, error);
+        }
+    }
+);
+
+app.put(
+    '/api/admin/campfire-challenges/:id',
+    requireAllPermissions(['access_discipleship', 'edit_entries']),
+    async (req, res) => {
+        try {
+            const challenge = await campfireChallenge.updateChallenge(
+                req.params.id,
+                req.body || {}
+            );
+            logActivity(
+                getCanonicalAuditActor(req),
+                'UPDATE_CAMPFIRE_CHALLENGE',
+                `Updated Campfire Challenge ID ${challenge.id} with ${challenge.teams.length} Campfires`
+            );
+            return res.json({ success: true, challenge });
+        } catch (error) {
+            return sendCampfireChallengeError(res, error);
+        }
+    }
+);
+
+app.post(
+    '/api/admin/campfire-challenges/:id/abort',
+    requireAllPermissions([
+        'access_discipleship',
+        'edit_entries'
+    ]),
+    async (req, res) => {
+        try {
+            const result =
+                await campfireChallenge.abortChallenge(
+                    req.params.id,
+                    req.auth
+                );
+
+            if (!result.already_cancelled) {
+                logActivity(
+                    getCanonicalAuditActor(req),
+                    'ABORT_CAMPFIRE_CHALLENGE',
+                    `Aborted Campfire Challenge ID ${result.challenge.id}; resulting status ${result.challenge.status}`
+                );
+            }
+
+            let realtimeNotified = false;
+            if (
+                campfireChallengeRealtime &&
+                typeof campfireChallengeRealtime.broadcastChallengeAborted === 'function'
+            ) {
+                try {
+                    await campfireChallengeRealtime.broadcastChallengeAborted(
+                        result.challenge.id
+                    );
+                    realtimeNotified = true;
+                } catch (realtimeError) {
+                    console.warn('[CAMPFIRE CHALLENGE] Abort committed; realtime abort notice failed');
+                }
+            }
+
+            return res.json({
+                success: true,
+                challenge: result.challenge,
+                already_cancelled: result.already_cancelled,
+                cleanup: result.cleanup,
+                realtime_notified: realtimeNotified
+            });
+        } catch (error) {
+            return sendCampfireChallengeError(res, error);
+        }
+    }
+);
+
+
+// ------------------------------------------------------------
+// Campfire Challenge — Phase 2 Lobby
+// ------------------------------------------------------------
+
+app.post(
+    '/api/admin/campfire-challenges/:id/lobby/open',
+    requireAllPermissions([
+        'access_discipleship',
+        'edit_entries'
+    ]),
+    async (req, res) => {
+        try {
+            const lobby =
+                await campfireChallengeLobby.openLobby(
+                    req.params.id,
+                    req.auth
+                );
+
+            logActivity(
+                getCanonicalAuditActor(req),
+                'OPEN_CAMPFIRE_CHALLENGE_LOBBY',
+                `Opened Campfire Challenge lobby ID ${req.params.id}`
+            );
+
+            return res.json({
+                success: true,
+                lobby
+            });
+        } catch (error) {
+            return sendCampfireChallengeLobbyError(
+                res,
+                error
+            );
+        }
+    }
+);
+
+app.post(
+    '/api/admin/campfire-challenges/:id/lobby/close',
+    requireAllPermissions([
+        'access_discipleship',
+        'edit_entries'
+    ]),
+    async (req, res) => {
+        try {
+            const lobby =
+                await campfireChallengeLobby.closeLobby(
+                    req.params.id,
+                    req.auth
+                );
+
+            logActivity(
+                getCanonicalAuditActor(req),
+                'CLOSE_CAMPFIRE_CHALLENGE_LOBBY',
+                `Closed Campfire Challenge lobby ID ${req.params.id}`
+            );
+
+            return res.json({
+                success: true,
+                lobby
+            });
+        } catch (error) {
+            return sendCampfireChallengeLobbyError(
+                res,
+                error
+            );
+        }
+    }
+);
+
+app.get(
+    '/api/campfire-challenges/lobby/current',
+    requireAuth,
+    async (req, res) => {
+        try {
+            const lobby =
+                await campfireChallengeLobby.getCurrentLobby(
+                    req.auth,
+                    isCampfireChallengeLobbyManager(
+                        req.auth
+                    )
+                );
+
+            return res.json({
+                success: true,
+                lobby
+            });
+        } catch (error) {
+            return sendCampfireChallengeLobbyError(
+                res,
+                error
+            );
+        }
+    }
+);
+
+app.get(
+    '/api/campfire-challenges/:id/lobby',
+    requireAuth,
+    async (req, res) => {
+        try {
+            const lobby =
+                await campfireChallengeLobby.getLobbySnapshot(
+                    req.params.id,
+                    req.auth,
+                    isCampfireChallengeLobbyManager(
+                        req.auth
+                    )
+                );
+
+            return res.json({
+                success: true,
+                lobby
+            });
+        } catch (error) {
+            return sendCampfireChallengeLobbyError(
+                res,
+                error
+            );
+        }
+    }
+);
+
+app.post(
+    '/api/campfire-challenges/:id/lobby/join',
+    requireAuth,
+    async (req, res) => {
+        try {
+            const lobby =
+                await campfireChallengeLobby.joinLobby(
+                    req.params.id,
+                    req.auth,
+                    req.body &&
+                        req.body.campfire_id
+                );
+
+            return res.json({
+                success: true,
+                lobby
+            });
+        } catch (error) {
+            return sendCampfireChallengeLobbyError(
+                res,
+                error
+            );
+        }
+    }
+);
+
+app.post(
+    '/api/campfire-challenges/:id/lobby/leave',
+    requireAuth,
+    async (req, res) => {
+        try {
+            const lobby =
+                await campfireChallengeLobby.leaveLobby(
+                    req.params.id,
+                    req.auth
+                );
+
+            return res.json({
+                success: true,
+                lobby
+            });
+        } catch (error) {
+            return sendCampfireChallengeLobbyError(
+                res,
+                error
+            );
+        }
+    }
+);
+
+app.post(
+    '/api/campfire-challenges/:id/lobby/ready',
+    requireAuth,
+    async (req, res) => {
+        try {
+            const lobby =
+                await campfireChallengeLobby.setReady(
+                    req.params.id,
+                    req.auth,
+                    req.body &&
+                        req.body.ready
+                );
+
+            return res.json({
+                success: true,
+                lobby
+            });
+        } catch (error) {
+            return sendCampfireChallengeLobbyError(
+                res,
+                error
+            );
+        }
+    }
+);
+
+app.post(
+    '/api/campfire-challenges/:id/lobby/heartbeat',
+    requireAuth,
+    async (req, res) => {
+        try {
+            const result =
+                await campfireChallengeLobby.heartbeat(
+                    req.params.id,
+                    req.auth
+                );
+
+            return res.json(result);
+        } catch (error) {
+            return sendCampfireChallengeLobbyError(
+                res,
+                error
+            );
+        }
+    }
+);
+
+app.post(
+    '/api/campfire-challenges/:id/lobby/messages',
+    requireAuth,
+    async (req, res) => {
+        try {
+            const result =
+                await campfireChallengeLobby.sendMessage(
+                    req.params.id,
+                    req.auth,
+                    req.body &&
+                        req.body.message,
+                    isCampfireChallengeLobbyManager(
+                        req.auth
+                    )
+                );
+
+            return res
+                .status(201)
+                .json({
+                    success: true,
+                    message_id:
+                        result.id
+                });
+        } catch (error) {
+            return sendCampfireChallengeLobbyError(
+                res,
+                error
+            );
+        }
+    }
+);
+
+app.put(
+    '/api/campfire-challenges/:id/lobby/messages/:messageId',
+    requireAuth,
+    async (req, res) => {
+        try {
+            const result =
+                await campfireChallengeLobby.editMessage(
+                    req.params.id,
+                    req.params.messageId,
+                    req.auth,
+                    req.body &&
+                        req.body.message
+                );
+
+            return res.json({
+                success: true,
+                message_id:
+                    result.id
+            });
+        } catch (error) {
+            return sendCampfireChallengeLobbyError(
+                res,
+                error
+            );
+        }
+    }
+);
+
+app.delete(
+    '/api/campfire-challenges/:id/lobby/messages/:messageId',
+    requireAuth,
+    async (req, res) => {
+        try {
+            const manager =
+                isCampfireChallengeLobbyManager(
+                    req.auth
+                );
+
+            const result =
+                await campfireChallengeLobby.deleteMessage(
+                    req.params.id,
+                    req.params.messageId,
+                    req.auth,
+                    manager
+                );
+
+            if (
+                result.deletion_kind ===
+                'moderator'
+            ) {
+                logActivity(
+                    getCanonicalAuditActor(req),
+                    'MODERATE_CAMPFIRE_CHALLENGE_LOBBY_MESSAGE',
+                    `Moderated lobby message ID ${result.id} in Challenge ID ${req.params.id}`
+                );
+            }
+
+            return res.json({
+                success: true,
+                message_id:
+                    result.id,
+                deletion_kind:
+                    result.deletion_kind
+            });
+        } catch (error) {
+            return sendCampfireChallengeLobbyError(
+                res,
+                error
+            );
+        }
+    }
+);
+
+app.get('/api/games/economy-status', requireAuth, async (req, res) => {
+    const youthId = normalizeCanonicalId(req.auth && req.auth.youthId);
+    if (!youthId) return sendForbidden(res);
+    try {
+        const [arcadeLifePoints, growthLifePoints] = await Promise.all([
+            gameEconomy.getDailyLifePoints(youthId, 'arcade'),
+            gameEconomy.getDailyLifePoints(youthId, 'growth')
+        ]);
+        return res.json({
+            success: true,
+            arcade: {
+                dailyLifePoints: arcadeLifePoints,
+                dailyCap: ARCADE_DAILY_CAP,
+                dailyRemaining: Math.max(0, ARCADE_DAILY_CAP - arcadeLifePoints),
+                capReached: arcadeLifePoints >= ARCADE_DAILY_CAP
+            },
+            growth: {
+                dailyLifePoints: growthLifePoints,
+                dailyCap: GROWTH_GAME_DAILY_CAP,
+                dailyRemaining: Math.max(0, GROWTH_GAME_DAILY_CAP - growthLifePoints),
+                capReached: growthLifePoints >= GROWTH_GAME_DAILY_CAP
+            }
+        });
+    } catch (error) {
+        return sendGameEconomyError(res, error);
+    }
+});
+
+app.get('/api/games/leaderboard/:game_name', requireAuth, async (req, res) => {
+    const youthId = normalizeCanonicalId(req.auth && req.auth.youthId);
+    if (!youthId) return sendForbidden(res);
+    const limit = req.query.limit === undefined
+        ? 10
+        : normalizeGameRouteInteger(req.query.limit, 1, 10);
+    if (limit === null) {
+        return res.status(400).json({ success: false, error: 'Invalid leaderboard limit.' });
+    }
+    try {
+        const game = getGameDefinition(req.params.game_name);
+        if (!game) throw new GameEconomyError('Unknown game.', 'INVALID_GAME', 400);
+        const [leaderboard, player] = await Promise.all([
+            gameEconomy.getLeaderboard(game.id, limit),
+            gameEconomy.getPlayerStanding(game.id, youthId)
+        ]);
+        return res.json({
+            success: true,
+            game: { id: game.id, name: game.name, category: game.category },
+            leaderboard: leaderboard.map(row => ({
+                youth_id: row.youth_id,
+                name: row.name,
+                profile_picture: row.profile_picture,
+                high_score: row.score,
+                score: row.score,
+                rank: row.rank,
+                achieved_at: row.achieved_at
+            })),
+            player
+        });
+    } catch (error) {
+        return sendGameEconomyError(res, error);
+    }
+});
+
+// Compatibility endpoint for the existing aggregate Arcade LP leaderboard.
+// Per-game high scores are served from game_score_logs by the endpoint above.
+app.get('/api/arcade/leaderboard', (req, res) => {
+    db.all(`SELECT y.id AS youth_id, y.name, y.profile_picture,
+                  COALESCE(SUM(pt.amount), 0) AS total_score
+           FROM point_transactions pt
+           JOIN youth y ON y.id = pt.youth_id
+           WHERE pt.type = 'arcade'
+             AND lower(trim(y.name)) <> 'fire of god ministries'
+           GROUP BY y.id
+           HAVING total_score > 0
+           ORDER BY total_score DESC, y.id ASC
+           LIMIT 10`, [], (error, rows) => {
+        if (error) return res.status(500).json({ success: false, error: 'Unable to load Arcade leaderboard.' });
+        return res.json(rows || []);
+    });
 });
 
 app.get('/api/gamification/points/:youth_id', (req, res) => {
@@ -9073,12 +20544,36 @@ app.delete(
 );
 
 
-app.post('/api/games/universal-submit', (req, res) => {
-    const { youth_id, game_name, score, type, actor } = req.body;
-    const gameType = type || 'growth';
-    awardPoints(youth_id, gameType, Math.min(score, 5), actor || 'System', game_name || 'Mini Game');
-    res.json({ success: true, pointsAwarded: score });
-});
+app.post(
+    '/api/games/universal-submit',
+    requireAuth,
+    requireAuthenticatedGameMember,
+    async (req, res) => {
+        try {
+            const game = getGameDefinition(req.body && req.body.game_name);
+            if (!game) throw new GameEconomyError('Unknown game.', 'INVALID_GAME', 400);
+            if (req.body.type !== undefined && req.body.type !== game.category) {
+                throw new GameEconomyError(
+                    'Game type does not match the registered game.',
+                    'GAME_CATEGORY_MISMATCH',
+                    400
+                );
+            }
+            const result = await submitCanonicalGameResult(req, {
+                gameName: game.name,
+                score: req.body.score
+            });
+            logActivity(
+                getCanonicalAuditActor(req),
+                'GAME_RESULT_SUBMITTED',
+                `${game.name}: score=${result.score}, life_points=${result.lifePointsAwarded}`
+            );
+            return res.json(withLegacyPointsAlias(result));
+        } catch (error) {
+            return sendGameEconomyError(res, error);
+        }
+    }
+);
 
 
 // --- ARCHITECT INJECTION: USCCB PROXY ---
@@ -9138,43 +20633,222 @@ app.get('/api/readings/snippet', (req, res) => {
     }).on('error', () => res.json({ season: "Daily Readings", snippet: "Tap Full Readings to view today's official USCCB scriptures." }));
 });
 // --- END ARCHITECT INJECTION ---
-app.post('/api/arcade/submit', (req, res) => {
-    const { youth_id, game_name, score, actor } = req.body;
-    db.run(`INSERT INTO arcade_score_logs (youth_id, game_name, score, played_at) VALUES (?, ?, ?, ?)`, [youth_id, game_name, score, getManilaTime()], function(err) {
-            awardPoints(youth_id, 'arcade', Math.min(score, 5), actor || 'System', game_name);
-            res.json({ success: true, pointsAwarded: score });
-    });
-});
+app.post(
+    '/api/arcade/submit',
+    requireAuth,
+    requireAuthenticatedGameMember,
+    async (req, res) => {
+        try {
+            const game = getGameDefinition(req.body && req.body.game_name);
+            if (!game || game.category !== 'arcade') {
+                throw new GameEconomyError('Unknown Arcade game.', 'INVALID_GAME', 400);
+            }
+            const result = await submitCanonicalGameResult(req, {
+                gameName: game.name,
+                score: req.body.score
+            });
+            return res.json(withLegacyPointsAlias(result));
+        } catch (error) {
+            return sendGameEconomyError(res, error);
+        }
+    }
+);
 
 app.get('/api/growth-games/verse-scramble', (req, res) => { db.get(`SELECT * FROM brain_verse_scramble ORDER BY RANDOM() LIMIT 1`, [], (err, q) => { res.json(q || null); }); });
-app.post('/api/growth-games/verse-scramble/submit', (req, res) => { const { youth_id, game_id, actor } = req.body; db.get(`SELECT id FROM brain_user_logs WHERE youth_id = ? AND game_type = 'verse_scramble' AND game_id = ?`, [youth_id, game_id], (err, row) => { if (row) return res.status(400).json({ error: 'You already played this verse scramble today!' }); db.run(`INSERT INTO brain_user_logs (youth_id, game_type, game_id, played_at) VALUES (?, 'verse_scramble', ?, ?)`, [youth_id, game_id, getManilaTime()]); awardPoints(youth_id, 'growth', 15, actor || 'System', 'Daily Manna Scramble'); res.json({ success: true, pointsAwarded: 15 }); }); });
-app.post('/api/growth-games/reflex/submit', (req, res) => { const { youth_id, success, actor } = req.body; const genericId = parseInt(getManilaTime().substring(0, 10).replace(/-/g, '')); db.get(`SELECT id FROM brain_user_logs WHERE youth_id = ? AND game_type = 'reflex' AND game_id = ?`, [youth_id, genericId], (err, row) => { if (row) return res.status(400).json({ error: 'You already completed your daily reflex training!' }); db.run(`INSERT INTO brain_user_logs (youth_id, game_type, game_id, played_at) VALUES (?, 'reflex', ?, ?)`, [youth_id, genericId, getManilaTime()]); let pts = success ? 10 : 2; awardPoints(youth_id, 'growth', pts, actor || 'System', 'Shield of Faith: Reflex Tap'); res.json({ success: true, pointsAwarded: pts }); }); });
+app.post('/api/growth-games/verse-scramble/submit', requireAuth, requireAuthenticatedGameMember, async (req, res) => {
+    try {
+        const gameId = normalizeGameRouteInteger(req.body.game_id);
+        if (!gameId) throw new GameEconomyError('Invalid game identifier.', 'INVALID_GAME_RESULT', 400);
+        const result = await submitCanonicalGameResult(req, {
+            gameName: 'Daily Manna Scramble', score: 1, requestedLifePoints: 15,
+            beforeRecord: ({ database, timestamp }) => recordBrainGameOnce(
+                database, req.gameMemberId, 'verse_scramble', gameId, timestamp
+            )
+        });
+        return res.json(withLegacyPointsAlias(result));
+    } catch (error) { return sendGameEconomyError(res, error); }
+});
+app.post('/api/growth-games/reflex/submit', requireAuth, requireAuthenticatedGameMember, async (req, res) => {
+    try {
+        if (typeof req.body.success !== 'boolean') {
+            throw new GameEconomyError('Invalid reflex result.', 'INVALID_GAME_RESULT', 400);
+        }
+        const genericId = Number(getManilaTime().substring(0, 10).replace(/-/g, ''));
+        const reward = req.body.success ? 10 : 2;
+        const result = await submitCanonicalGameResult(req, {
+            gameName: 'Shield of Faith: Reflex Tap',
+            score: req.body.success ? 1 : 0,
+            requestedLifePoints: reward,
+            beforeRecord: ({ database, timestamp }) => recordBrainGameOnce(
+                database, req.gameMemberId, 'reflex', genericId, timestamp
+            )
+        });
+        return res.json(withLegacyPointsAlias(result));
+    } catch (error) { return sendGameEconomyError(res, error); }
+});
 app.get('/api/growth-games/narrow-gate', (req, res) => { db.all(`SELECT id, question, options, correct_index, category FROM brain_trivia_questions ORDER BY RANDOM() LIMIT 50`, [], (err, rows) => { res.json(rows || []); }); });
-app.post('/api/growth-games/narrow-gate/submit', (req, res) => { const { youth_id, streak, actor } = req.body; let pts = streak * 5; awardPoints(youth_id, 'growth', pts, actor || 'System', 'The Narrow Gate'); res.json({ success: true, pointsAwarded: pts }); });
-app.get('/api/growth-games/emoji', (req, res) => {
-    const { youth_id } = req.query; if (!youth_id) return res.json(null);
+app.post('/api/growth-games/narrow-gate/submit', requireAuth, requireAuthenticatedGameMember, async (req, res) => {
+    try {
+        const streak = normalizeGameRouteInteger(req.body.streak, 0, 50);
+        if (streak === null) throw new GameEconomyError('Invalid streak.', 'INVALID_GAME_RESULT', 400);
+        const result = await submitCanonicalGameResult(req, {
+            gameName: 'The Narrow Gate', score: streak,
+            requestedLifePoints: Math.min(streak * 5, 25)
+        });
+        return res.json(withLegacyPointsAlias(result));
+    } catch (error) { return sendGameEconomyError(res, error); }
+});
+app.get('/api/growth-games/emoji', requireAuth, requireCanonicalGameQueryMember, (req, res) => {
+    const youth_id = req.gameMemberId;
     const d = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Manila' }));
     const day = d.getDay(), diff = d.getDate() - day + (day == 0 ? -6:1);
     const startOfWeek = new Date(d.setDate(diff)).toISOString().split('T')[0] + " 00:00:00";
-    db.all(`SELECT game_id FROM brain_user_logs WHERE youth_id = ? AND game_type = 'emoji' AND created_at >= ?`, [youth_id, startOfWeek], (err, logs) => {
-        if (logs && logs?.length || 0 >= 15) return res.json({ limit_reached: true });
+    db.all(`SELECT game_id FROM brain_user_logs WHERE youth_id = ? AND game_type = 'emoji' AND played_at >= ?`, [youth_id, startOfWeek], (err, logs) => {
+        if ((logs ? logs.length : 0) >= 15) return res.json({ limit_reached: true });
         const playedIds = logs ? logs.map(l => l.game_id) : [];
-        const placeholders = playedIds?.length || 0 > 0 ? playedIds.map(()=>'?').join(',') : "''";
+        const placeholders = playedIds.length > 0 ? playedIds.map(()=>'?').join(',') : "''";
         db.get(`SELECT * FROM brain_emoji_translation WHERE id NOT IN (${placeholders}) ORDER BY RANDOM() LIMIT 1`, playedIds, (err, q) => { if (!q) return res.json({ exhausted: true }); res.json({ question: q, played_count: playedIds?.length || 0 }); });
     });
 });
-app.post('/api/growth-games/emoji/submit', (req, res) => { const { youth_id, game_id, actor } = req.body; db.get(`SELECT id FROM brain_user_logs WHERE youth_id = ? AND game_type = 'emoji' AND game_id = ?`, [youth_id, game_id], (err, row) => { if (row) return res.status(400).json({ error: 'You already translated this emoji story!' }); db.run(`INSERT INTO brain_user_logs (youth_id, game_type, game_id, played_at) VALUES (?, 'emoji', ?, ?)`, [youth_id, game_id, getManilaTime()]); awardPoints(youth_id, 'growth', 10, actor || 'System', 'Emoji Sermon Translator'); res.json({ success: true, pointsAwarded: 10 }); }); });
+app.post('/api/growth-games/emoji/submit', requireAuth, requireAuthenticatedGameMember, async (req, res) => {
+    try {
+        const gameId = normalizeGameRouteInteger(req.body.game_id);
+        if (!gameId) throw new GameEconomyError('Invalid game identifier.', 'INVALID_GAME_RESULT', 400);
+        const result = await submitCanonicalGameResult(req, {
+            gameName: 'Emoji Sermon Translator', score: 1, requestedLifePoints: 10,
+            beforeRecord: ({ database, timestamp }) => recordBrainGameOnce(
+                database, req.gameMemberId, 'emoji', gameId, timestamp
+            )
+        });
+        return res.json(withLegacyPointsAlias(result));
+    } catch (error) { return sendGameEconomyError(res, error); }
+});
 app.get('/api/growth-games/crossword', (req, res) => { db.get(`SELECT * FROM brain_crosswords ORDER BY id DESC LIMIT 1`, [], (err, q) => { res.json(q || null); }); });
-app.post('/api/growth-games/crossword/submit', (req, res) => { const { youth_id, game_id, actor } = req.body; db.get(`SELECT id FROM brain_user_logs WHERE youth_id = ? AND game_type = 'crossword' AND game_id = ?`, [youth_id, game_id], (err, row) => { if (row) return res.status(400).json({ error: 'You already completed this crossword!' }); db.run(`INSERT INTO brain_user_logs (youth_id, game_type, game_id, played_at) VALUES (?, 'crossword', ?, ?)`, [youth_id, game_id, getManilaTime()]); awardPoints(youth_id, 'growth', 25, actor || 'System', 'Word Matrix'); res.json({ success: true, pointsAwarded: 25 }); }); });
+app.post('/api/growth-games/crossword/submit', requireAuth, requireAuthenticatedGameMember, async (req, res) => {
+    try {
+        const gameId = normalizeGameRouteInteger(req.body.game_id);
+        if (!gameId) throw new GameEconomyError('Invalid game identifier.', 'INVALID_GAME_RESULT', 400);
+        const result = await submitCanonicalGameResult(req, {
+            gameName: 'Word Matrix', score: 1, requestedLifePoints: 25,
+            beforeRecord: ({ database, timestamp }) => recordBrainGameOnce(
+                database, req.gameMemberId, 'crossword', gameId, timestamp
+            )
+        });
+        return res.json(withLegacyPointsAlias(result));
+    } catch (error) { return sendGameEconomyError(res, error); }
+});
 app.get('/api/growth-games/trivia', (req, res) => { db.all(`SELECT id, question, options, correct_index, category FROM brain_trivia_questions ORDER BY RANDOM() LIMIT 10`, [], (err, rows) => { res.json(rows || []); }); });
-app.post('/api/growth-games/trivia/submit', (req, res) => { const { youth_id, score, actor } = req.body; awardPoints(youth_id, 'growth', score, actor || 'System', 'Catechism Clash'); res.json({ success: true, pointsAwarded: score }); });
-app.get('/api/growth-games/poll', (req, res) => { const { youth_id } = req.query; db.get(`SELECT * FROM brain_polls ORDER BY id DESC LIMIT 1`, [], (err, poll) => { if (!poll) return res.json({ poll: null, voted: false }); if (!youth_id) return res.json({ poll, voted: false }); db.get(`SELECT id FROM brain_user_logs WHERE youth_id = ? AND game_type = 'poll' AND game_id = ?`, [youth_id, poll.id], (err2, log) => { res.json({ poll, voted: !!log }); }); }); });
-app.post('/api/growth-games/poll/vote', (req, res) => { const { youth_id, poll_id, choice, actor } = req.body; db.get(`SELECT id FROM brain_user_logs WHERE youth_id = ? AND game_type = 'poll' AND game_id = ?`, [youth_id, poll_id], (err, row) => { if (row) return res.status(400).json({ error: 'You have already voted on this poll!' }); const voteCol = choice === 'a' ? 'votes_a' : 'votes_b'; db.run(`UPDATE brain_polls SET ${voteCol} = ${voteCol} + 1 WHERE id = ?`, [poll_id], function(err3) { db.run(`INSERT INTO brain_user_logs (youth_id, game_type, game_id, played_at) VALUES (?, 'poll', ?, ?)`, [youth_id, poll_id, getManilaTime()]); awardPoints(youth_id, 'growth', 5, actor || 'System', 'Would You Rather'); db.get(`SELECT * FROM brain_polls WHERE id = ?`, [poll_id], (err4, updatedPoll) => { res.json({ success: true, pointsAwarded: 5, poll: updatedPoll }); }); }); }); });
+app.post('/api/growth-games/trivia/submit', requireAuth, requireAuthenticatedGameMember, async (req, res) => {
+    try {
+        const score = normalizeGameScore(req.body.score, 1000);
+        if (score === null || !Number.isInteger(score)) {
+            throw new GameEconomyError('Invalid trivia score.', 'INVALID_SCORE', 400);
+        }
+        const result = await submitCanonicalGameResult(req, {
+            gameName: 'Catechism Clash', score,
+            requestedLifePoints: Math.min(score, 25)
+        });
+        return res.json(withLegacyPointsAlias(result));
+    } catch (error) { return sendGameEconomyError(res, error); }
+});
+app.get('/api/growth-games/poll', requireAuth, requireCanonicalGameQueryMember, (req, res) => {
+    const youthId = req.gameMemberId;
+    db.get(`SELECT * FROM brain_polls ORDER BY id DESC LIMIT 1`, [], (err, poll) => {
+        if (!poll) return res.json({ poll: null, voted: false });
+        db.get(`SELECT id FROM brain_user_logs WHERE youth_id = ? AND game_type = 'poll' AND game_id = ?`, [youthId, poll.id], (err2, log) => { res.json({ poll, voted: !!log }); });
+    });
+});
+app.post('/api/growth-games/poll/vote', requireAuth, requireAuthenticatedGameMember, async (req, res) => {
+    try {
+        const pollId = normalizeGameRouteInteger(req.body.poll_id);
+        if (!pollId || !['a', 'b'].includes(req.body.choice)) {
+            throw new GameEconomyError('Invalid poll vote.', 'INVALID_GAME_RESULT', 400);
+        }
+        const voteColumn = req.body.choice === 'a' ? 'votes_a' : 'votes_b';
+        const result = await submitCanonicalGameResult(req, {
+            gameName: 'Would You Rather', score: 1, requestedLifePoints: 5,
+            beforeRecord: async ({ database, timestamp }) => {
+                await recordBrainGameOnce(database, req.gameMemberId, 'poll', pollId, timestamp);
+                const updated = await runGameDatabase(
+                    database,
+                    `UPDATE brain_polls SET ${voteColumn} = ${voteColumn} + 1 WHERE id = ?`,
+                    [pollId]
+                );
+                if (updated.changes !== 1) {
+                    throw new GameEconomyError('Poll not found.', 'INVALID_GAME_RESULT', 400);
+                }
+            }
+        });
+        const updatedPoll = await googleAuthDatabaseGet(`SELECT * FROM brain_polls WHERE id = ?`, [pollId]);
+        return res.json({ ...withLegacyPointsAlias(result), poll: updatedPoll });
+    } catch (error) { return sendGameEconomyError(res, error); }
+});
 app.get('/api/growth-games/whoami', (req, res) => { db.get(`SELECT id, clue1, clue2, clue3, answer FROM brain_whoami_questions ORDER BY RANDOM() LIMIT 1`, [], (err, q) => { res.json(q || null); }); });
-app.post('/api/growth-games/whoami/submit', (req, res) => { const { youth_id, question_id, clues_used, is_correct, actor } = req.body; db.get(`SELECT id FROM brain_user_logs WHERE youth_id = ? AND game_type = 'whoami' AND game_id = ?`, [youth_id, question_id], (err, row) => { if (row) return res.status(400).json({ error: 'You already played this Who Am I!' }); db.run(`INSERT INTO brain_user_logs (youth_id, game_type, game_id, played_at) VALUES (?, 'whoami', ?, ?)`, [youth_id, question_id, getManilaTime()]); if (is_correct) { let pts = 15; if (clues_used === 2) pts = 10; if (clues_used === 3) pts = 5; awardPoints(youth_id, 'growth', pts, actor || 'System', 'Who Am I?'); res.json({ success: true, pointsAwarded: pts }); } else { res.json({ success: true, pointsAwarded: 0 }); } }); });
+app.post('/api/growth-games/whoami/submit', requireAuth, requireAuthenticatedGameMember, async (req, res) => {
+    try {
+        const questionId = normalizeGameRouteInteger(req.body.question_id);
+        const cluesUsed = normalizeGameRouteInteger(req.body.clues_used, 1, 3);
+        if (!questionId || !cluesUsed || typeof req.body.is_correct !== 'boolean') {
+            throw new GameEconomyError('Invalid Who Am I result.', 'INVALID_GAME_RESULT', 400);
+        }
+        const reward = req.body.is_correct ? (cluesUsed === 1 ? 15 : cluesUsed === 2 ? 10 : 5) : 0;
+        const result = await submitCanonicalGameResult(req, {
+            gameName: 'Who Am I?', score: reward, requestedLifePoints: reward,
+            beforeRecord: ({ database, timestamp }) => recordBrainGameOnce(
+                database, req.gameMemberId, 'whoami', questionId, timestamp
+            )
+        });
+        return res.json(withLegacyPointsAlias(result));
+    } catch (error) { return sendGameEconomyError(res, error); }
+});
 app.get('/api/growth-games/verse-chain', (req, res) => { const { group_id } = req.query; db.get(`SELECT * FROM brain_verse_chain ORDER BY id DESC LIMIT 1`, [], (err, verse) => { if (!verse) return res.json({ verse: null, contributions: [] }); if (!group_id) return res.json({ verse, contributions: [] }); db.all(`SELECT word_index, youth_id, guessed_word FROM brain_verse_contributions WHERE group_id = ? AND verse_id = ?`, [group_id, verse.id], (err2, contribs) => { res.json({ verse, contributions: contribs || [] }); }); }); });
-app.post('/api/growth-games/verse-chain/submit', (req, res) => { const { youth_id, group_id, verse_id, word_index, guessed_word, actor } = req.body; if (!group_id) return res.status(400).json({error: "You must be in a small group to play this."}); db.run(`INSERT INTO brain_verse_contributions (group_id, verse_id, youth_id, word_index, guessed_word, created_at) VALUES (?, ?, ?, ?, ?, ?)`, [group_id, verse_id, youth_id, word_index, guessed_word, getManilaTime()], function(err) { if (err) return res.status(400).json({error: "Word already solved by your group!"}); awardPoints(youth_id, 'growth', 10, actor || 'System', 'Verse Chain'); res.json({ success: true, pointsAwarded: 10 }); }); });
+app.post('/api/growth-games/verse-chain/submit', requireAuth, requireAuthenticatedGameMember, async (req, res) => {
+    try {
+        const groupId = normalizeGameRouteInteger(req.body.group_id);
+        const verseId = normalizeGameRouteInteger(req.body.verse_id);
+        const wordIndex = normalizeGameRouteInteger(req.body.word_index, 0, 500);
+        const guessedWord = typeof req.body.guessed_word === 'string' ? req.body.guessed_word.trim() : '';
+        if (!groupId || !verseId || wordIndex === null || !guessedWord || guessedWord.length > 80) {
+            throw new GameEconomyError('Invalid Verse Chain result.', 'INVALID_GAME_RESULT', 400);
+        }
+        const membership = await googleAuthDatabaseGet(
+            `SELECT 1 AS allowed FROM small_groups sg
+             LEFT JOIN small_group_members sgm
+               ON sgm.group_id = sg.id AND sgm.youth_id = ? AND sgm.status = 'Approved'
+             WHERE sg.id = ? AND (sg.leader_id = ? OR sgm.youth_id IS NOT NULL)`,
+            [req.gameMemberId, groupId, req.gameMemberId]
+        );
+        if (!membership) throw new GameEconomyError('You must belong to this group.', 'FORBIDDEN_GROUP_GAME', 403);
+        const result = await submitCanonicalGameResult(req, {
+            gameName: 'Verse Chain', score: 1, requestedLifePoints: 10,
+            beforeRecord: ({ database, timestamp }) => runGameDatabase(
+                database,
+                `INSERT INTO brain_verse_contributions
+                 (group_id, verse_id, youth_id, word_index, guessed_word, created_at)
+                 VALUES (?, ?, ?, ?, ?, ?)`,
+                [groupId, verseId, req.gameMemberId, wordIndex, guessedWord, timestamp]
+            )
+        });
+        return res.json(withLegacyPointsAlias(result));
+    } catch (error) {
+        if (error && error.code === 'SQLITE_CONSTRAINT') {
+            return res.status(409).json({ success: false, error: 'Word already solved by your group.' });
+        }
+        return sendGameEconomyError(res, error);
+    }
+});
 
+
+let prayerCovenantMonitorModule = null;
+
+function getPrayerCovenantMonitorModule() {
+    if (!prayerCovenantMonitorModule) {
+        prayerCovenantMonitorModule =
+            require('./lib/prayer-covenant-monitor');
+    }
+
+    return prayerCovenantMonitorModule;
+}
 
 let watchtowerPrayerCoverageModule = null;
 
@@ -9263,6 +20937,94 @@ function sendWatchtowerError(res, error) {
 
     return true;
 }
+
+app.get(
+    '/api/admin/prayer-covenant-monitor',
+    requirePermission('access_prayer_journey'),
+    async (req, res) => {
+        try {
+            const monitor =
+                await getPrayerCovenantMonitorModule()
+                    .getMonitorSummary(db);
+
+            res.setHeader(
+                'Cache-Control',
+                'no-store, no-cache, must-revalidate, private'
+            );
+
+            return res.json({
+                success: true,
+                ...monitor
+            });
+        } catch (error) {
+            console.error(
+                '[PRAYER_COVENANT_MONITOR] summary failed'
+            );
+
+            return res.status(500).json({
+                success: false,
+                error:
+                    'Unable to load the Prayer Covenant Monitor.'
+            });
+        }
+    }
+);
+
+app.get(
+    '/api/admin/prayer-covenant-monitor/:enrollmentId',
+    requirePermission('access_prayer_journey'),
+    async (req, res) => {
+        const enrollmentId =
+            Number(req.params.enrollmentId);
+
+        if (
+            !Number.isSafeInteger(enrollmentId) ||
+            enrollmentId <= 0
+        ) {
+            return res.status(400).json({
+                success: false,
+                error: 'Invalid Prayer Covenant enrollment.'
+            });
+        }
+
+        try {
+            const detail =
+                await getPrayerCovenantMonitorModule()
+                    .getMonitorDetail(
+                        db,
+                        enrollmentId
+                    );
+
+            if (!detail) {
+                return res.status(404).json({
+                    success: false,
+                    error:
+                        'Prayer Covenant enrollment not found.'
+                });
+            }
+
+            res.setHeader(
+                'Cache-Control',
+                'no-store, no-cache, must-revalidate, private'
+            );
+
+            return res.json({
+                success: true,
+                ...detail
+            });
+        } catch (error) {
+            console.error(
+                '[PRAYER_COVENANT_MONITOR] detail failed'
+            );
+
+            return res.status(500).json({
+                success: false,
+                error:
+                    'Unable to load this Prayer Covenant record.'
+            });
+        }
+    }
+);
 
 app.get(
     '/api/prayer/watchtower',
@@ -9411,7 +21173,578 @@ app.post(
     }
 );
 
-app.get('/api/prayer-pals/current/:youth_id', requireAuth, (req, res) => {
+
+// ==========================================
+// 21-DAY PRAYER COVENANT — DAILY PRAYER PAL
+//
+// Deliberately separate from:
+//   /api/prayer-pals/current/:youth_id
+//   /api/prayer-pals/send
+//   secret_prayer_pals
+//
+// Existing weekly Prayer Partner and Watchtower behavior remains intact.
+// ==========================================
+
+app.get(
+    '/api/prayer-covenant/daily-pal',
+    requireAuth,
+    async (req, res) => {
+        const youthId =
+            Number(
+                req.auth &&
+                req.auth.youthId
+            );
+
+        if (
+            !Number.isInteger(youthId) ||
+            youthId <= 0
+        ) {
+            return res.status(401).json({
+                success: false,
+                error:
+                    'Authentication required.'
+            });
+        }
+
+        res.setHeader(
+            'Cache-Control',
+            'no-store'
+        );
+
+        try {
+            const result =
+                await PrayerCovenantDaily
+                    .getOrCreateDailyPal(
+                        db,
+                        youthId
+                    );
+
+            if (
+                !result.available ||
+                !result.assignment
+            ) {
+                return res.json({
+                    success: true,
+                    available: false,
+                    reason:
+                        result.reason,
+                    assignmentDate:
+                        result.assignmentDate,
+                    prayedToday: false,
+                    prayerPal: null
+                });
+            }
+
+            return res.json({
+                success: true,
+                available: true,
+                reason:
+                    result.reason,
+                assignmentDate:
+                    result.assignmentDate,
+                prayedToday:
+                    Boolean(
+                        result.assignment
+                            .prayedToday
+                    ),
+
+                prayerPal: {
+                    youthId:
+                        result.assignment
+                            .palYouthId,
+
+                    name:
+                        result.assignment
+                            .palName,
+
+                    profilePicture:
+                        result.assignment
+                            .palProfilePicture ||
+                        null
+                }
+            });
+        } catch (error) {
+            console.error(
+                '[PRAYER_COVENANT_DAILY] load failed',
+                error
+            );
+
+            return res.status(500).json({
+                success: false,
+                error:
+                    'Unable to load today’s Prayer Pal.'
+            });
+        }
+    }
+);
+
+app.post(
+    '/api/prayer-covenant/daily-pal/send',
+    requireAuth,
+    async (req, res) => {
+        const youthId =
+            Number(
+                req.auth &&
+                req.auth.youthId
+            );
+
+        if (
+            !Number.isInteger(youthId) ||
+            youthId <= 0
+        ) {
+            return res.status(401).json({
+                success: false,
+                error:
+                    'Authentication required.'
+            });
+        }
+
+        const receiverId =
+            Number(
+                req.body &&
+                req.body.receiver_id
+            );
+
+        if (
+            !Number.isInteger(receiverId) ||
+            receiverId <= 0
+        ) {
+            return res.status(400).json({
+                success: false,
+                error:
+                    'Invalid Prayer Pal.'
+            });
+        }
+
+        const message =
+            req.body &&
+            typeof req.body.message ===
+                'string'
+                ? req.body.message.trim()
+                : '';
+
+        if (!message) {
+            return res.status(400).json({
+                success: false,
+                error:
+                    'Prayer message is required.'
+            });
+        }
+
+        if (message.length > 4000) {
+            return res.status(400).json({
+                success: false,
+                error:
+                    'Prayer message is too long.'
+            });
+        }
+
+        try {
+            const daily =
+                await PrayerCovenantDaily
+                    .getOrCreateDailyPal(
+                        db,
+                        youthId
+                    );
+
+            if (
+                !daily.available ||
+                !daily.assignment
+            ) {
+                return res.status(409).json({
+                    success: false,
+                    reason:
+                        daily.reason,
+                    error:
+                        daily.reason ===
+                            'not_enrolled'
+                            ? 'Join the 21-Day Prayer Covenant before sending a Covenant prayer.'
+                            : 'Today’s Prayer Pal is not available yet.'
+                });
+            }
+
+            const assignment =
+                daily.assignment;
+
+            if (
+                Number(
+                    assignment.palYouthId
+                ) !== receiverId
+            ) {
+                return res.status(403).json({
+                    success: false,
+                    error:
+                        'Prayer can only be sent to today’s assigned Prayer Pal.'
+                });
+            }
+
+            if (
+                assignment.prayedToday
+            ) {
+                return res.status(409).json({
+                    success: false,
+                    reason:
+                        'already_sent_today',
+                    error:
+                        'Today’s Prayer Covenant prayer has already been sent.'
+                });
+            }
+
+            const canonicalSenderName =
+                req.auth &&
+                req.auth.member &&
+                typeof req.auth.member.name ===
+                    'string' &&
+                req.auth.member.name.trim()
+                    ? req.auth.member.name.trim()
+                    : (
+                        req.auth &&
+                        typeof req.auth.username ===
+                            'string'
+                            ? req.auth.username
+                            : 'FOG Member'
+                    );
+
+            const timeNow =
+                getManilaTime();
+
+            let inboxId =
+                null;
+
+            let growthJourney =
+                null;
+
+            try {
+                growthJourney =
+                    await GrowthJourney
+                        .withPrayerRhythmMutation(
+                            db,
+                            async () => {
+                                await GrowthJourney.run(
+                                    db,
+                                    'BEGIN IMMEDIATE'
+                                );
+
+                                try {
+                                    const locked =
+                                        await GrowthJourney.get(
+                                            db,
+                                            `SELECT
+                                                id,
+                                                assignment_date,
+                                                sender_youth_id,
+                                                pal_youth_id,
+                                                enrollment_id,
+                                                sent_inbox_id,
+                                                sent_at
+                                             FROM prayer_covenant_daily_pals
+                                             WHERE id = ?
+                                               AND assignment_date = ?
+                                               AND sender_youth_id = ?
+                                             LIMIT 1`,
+                                            [
+                                                assignment.id,
+                                                daily.assignmentDate,
+                                                youthId
+                                            ]
+                                        );
+
+                                    if (!locked) {
+                                        const error =
+                                            new Error(
+                                                'Today’s Prayer Pal assignment is no longer available.'
+                                            );
+
+                                        error.code =
+                                            'DAILY_PRAYER_ASSIGNMENT_MISSING';
+
+                                        throw error;
+                                    }
+
+                                    if (
+                                        Number(
+                                            locked.pal_youth_id
+                                        ) !==
+                                        receiverId
+                                    ) {
+                                        const error =
+                                            new Error(
+                                                'Today’s Prayer Pal assignment changed.'
+                                            );
+
+                                        error.code =
+                                            'DAILY_PRAYER_RECIPIENT_CHANGED';
+
+                                        throw error;
+                                    }
+
+                                    if (
+                                        locked.sent_at
+                                    ) {
+                                        const error =
+                                            new Error(
+                                                'Today’s Prayer Covenant prayer has already been sent.'
+                                            );
+
+                                        error.code =
+                                            'DAILY_PRAYER_ALREADY_SENT';
+
+                                        throw error;
+                                    }
+
+                                    const inbox =
+                                        await GrowthJourney.run(
+                                            db,
+                                            `INSERT INTO personal_inbox (
+                                                sender_id,
+                                                receiver_id,
+                                                title,
+                                                message,
+                                                status,
+                                                created_at
+                                             ) VALUES (?, ?, ?, ?, ?, ?)`,
+                                            [
+                                                youthId,
+                                                receiverId,
+                                                '🙏 A Prayer from ' +
+                                                    canonicalSenderName,
+                                                message,
+                                                'Delivered',
+                                                timeNow
+                                            ]
+                                        );
+
+                                    inboxId =
+                                        inbox.lastID;
+
+                                    const claimed =
+                                        await GrowthJourney.run(
+                                            db,
+                                            `UPDATE prayer_covenant_daily_pals
+                                             SET sent_inbox_id = ?,
+                                                 sent_at = ?
+                                             WHERE id = ?
+                                               AND sent_at IS NULL`,
+                                            [
+                                                inboxId,
+                                                timeNow,
+                                                assignment.id
+                                            ]
+                                        );
+
+                                    if (
+                                        claimed.changes !==
+                                        1
+                                    ) {
+                                        const error =
+                                            new Error(
+                                                'Today’s Prayer Covenant prayer has already been sent.'
+                                            );
+
+                                        error.code =
+                                            'DAILY_PRAYER_ALREADY_SENT';
+
+                                        throw error;
+                                    }
+
+                                    const result =
+                                        await GrowthJourney
+                                            .recordPrayerCovenantCompletion(
+                                                db,
+                                                youthId,
+                                                {
+                                                    sourceKey:
+                                                        `personal-inbox:${inboxId}`,
+
+                                                    sourceTable:
+                                                        'personal_inbox',
+
+                                                    sourceId:
+                                                        inboxId,
+
+                                                    completedAt:
+                                                        timeNow,
+
+                                                    actor:
+                                                        req.auth.username ||
+                                                        canonicalSenderName,
+
+                                                    details: {
+                                                        prayerRecipientId:
+                                                            receiverId,
+
+                                                        dailyPrayerPalAssignmentId:
+                                                            assignment.id,
+
+                                                        assignmentDate:
+                                                            daily.assignmentDate
+                                                    },
+
+                                                    useExistingTransaction:
+                                                        true
+                                                }
+                                            );
+
+                                    await GrowthJourney.run(
+                                        db,
+                                        'COMMIT'
+                                    );
+
+                                    return result;
+                                } catch (error) {
+                                    await GrowthJourney
+                                        .run(
+                                            db,
+                                            'ROLLBACK'
+                                        )
+                                        .catch(
+                                            () => {}
+                                        );
+
+                                    throw error;
+                                }
+                            }
+                        );
+            } catch (error) {
+                if (
+                    error &&
+                    error.code ===
+                        'DAILY_PRAYER_ALREADY_SENT'
+                ) {
+                    return res.status(409).json({
+                        success: false,
+                        reason:
+                            'already_sent_today',
+                        error:
+                            'Today’s Prayer Covenant prayer has already been sent.'
+                    });
+                }
+
+                if (
+                    error &&
+                    (
+                        error.code ===
+                            'DAILY_PRAYER_ASSIGNMENT_MISSING' ||
+                        error.code ===
+                            'DAILY_PRAYER_RECIPIENT_CHANGED'
+                    )
+                ) {
+                    return res.status(409).json({
+                        success: false,
+                        reason:
+                            'assignment_changed',
+                        error:
+                            'Today’s Prayer Pal changed. Please refresh before sending.'
+                    });
+                }
+
+                console.error(
+                    '[PRAYER_COVENANT_DAILY] send transaction failed',
+                    error
+                );
+
+                return res.status(500).json({
+                    success: false,
+                    error:
+                        'Unable to send your Prayer Covenant prayer.'
+                });
+            }
+
+            /*
+             * Preserve the existing once-per-Manila-day Growth XP behavior.
+             * This is separate from canonical prayer-day completion.
+             */
+            const todayStr =
+                timeNow.split(' ')[0];
+
+            db.get(
+                `SELECT id
+                 FROM point_transactions
+                 WHERE youth_id = ?
+                   AND game_name = 'Daily Prayer Covenant'
+                   AND created_at LIKE ?`,
+                [
+                    youthId,
+                    todayStr + '%'
+                ],
+                (
+                    pointError,
+                    pointRow
+                ) => {
+                    if (
+                        !pointError &&
+                        !pointRow &&
+                        typeof awardPoints ===
+                            'function'
+                    ) {
+                        awardPoints(
+                            youthId,
+                            'growth',
+                            50,
+                            canonicalSenderName,
+                            'Daily Prayer Covenant'
+                        );
+                    }
+                }
+            );
+
+            const phaseTransitions =
+                growthJourney &&
+                Array.isArray(
+                    growthJourney
+                        .phaseTransitions
+                )
+                    ? growthJourney
+                        .phaseTransitions
+                    : [];
+
+            for (
+                const phaseProgress
+                of phaseTransitions
+            ) {
+                await processPrayerCovenantReadyNotification(
+                    youthId,
+                    phaseProgress
+                );
+            }
+
+            if (
+                typeof webpush !==
+                'undefined'
+            ) {
+                sendCustomPush(
+                    db,
+                    webpush,
+                    receiverId,
+                    '🙏 Prayer Received',
+                    'Someone in your Prayer Covenant prayed for you today.',
+                    '/?tab=inbox'
+                );
+            }
+
+            return res.json({
+                success: true,
+                assignmentDate:
+                    daily.assignmentDate,
+                prayedToday: true,
+                growthJourney
+            });
+        } catch (error) {
+            console.error(
+                '[PRAYER_COVENANT_DAILY] send failed',
+                error
+            );
+
+            return res.status(500).json({
+                success: false,
+                error:
+                    'Unable to send your Prayer Covenant prayer.'
+            });
+        }
+    }
+);
+
+app.get('/api/prayer-pals/current/:youth_id', requireAuth, async (req, res) => {
     const authenticatedYouthId =
         Number(req.auth && req.auth.youthId);
 
@@ -9454,34 +21787,66 @@ app.get('/api/prayer-pals/current/:youth_id', requireAuth, (req, res) => {
         'no-store'
     );
 
-    db.get(
-        `SELECT
-            p.*,
-            y.name AS pal_name,
-            y.profile_picture
-         FROM secret_prayer_pals p
-         JOIN youth y
-           ON p.pal_youth_id = y.id
-         WHERE p.youth_id = ?
-         ORDER BY p.id DESC
-         LIMIT 1`,
-        [authenticatedYouthId],
-        (err, row) => {
-            if (err) {
-                return res.status(500).json({
-                    success: false,
-                    error:
-                        'Unable to load your Prayer Partner.'
-                });
-            }
-
-            return res.json(
-                row || null
+    try {
+        /*
+         * Lazy current-week ensure:
+         *
+         * Members who activate after the weekly rotation receive a
+         * Prayer Pal the first time their authenticated Portal session
+         * requests the Prayer Pal card.
+         */
+        const ensured =
+            await GrowthJourney.ensureOnboardingPrayerPartner(
+                db,
+                authenticatedYouthId,
+                {
+                    assignedAt: new Date()
+                }
             );
-        }
-    );
-});
 
+        if (
+            !ensured ||
+            ensured.available !== true
+        ) {
+            return res.json(null);
+        }
+
+        const row =
+            await GrowthJourney.get(
+                db,
+                `SELECT
+                    p.*,
+                    y.name AS pal_name,
+                    y.profile_picture
+                 FROM secret_prayer_pals p
+                 JOIN youth y
+                   ON p.pal_youth_id = y.id
+                 WHERE p.youth_id = ?
+                   AND p.week_start = ?
+                 ORDER BY p.id DESC
+                 LIMIT 1`,
+                [
+                    authenticatedYouthId,
+                    ensured.assignmentDate
+                ]
+            );
+
+        return res.json(
+            row || null
+        );
+    } catch (error) {
+        console.error(
+            '[Prayer Partner] Current assignment ensure failed:',
+            error
+        );
+
+        return res.status(500).json({
+            success: false,
+            error:
+                'Unable to load your Prayer Partner.'
+        });
+    }
+});
 
 
 // ==========================================
@@ -10093,16 +22458,137 @@ app.put('/api/ministries-v36/:id/members/:mappingId', requireAllPermissions(['ac
 });
 
 app.get('/api/admin/ministry-logs-v36', requirePermission('edit_entries'), (req, res) => {
-    db.all(`SELECT h.*,
-                   COALESCE(NULLIF(TRIM(y.name), ''), 'Unknown member (ID ' || h.youth_id || ')') as applicant_name,
-                   COALESCE(NULLIF(TRIM(m.name), ''), 'Unknown ministry (ID ' || h.ministry_id || ')') as ministry_name
-            FROM ministry_role_history h
-            LEFT JOIN youth y ON h.youth_id = y.id
-            LEFT JOIN ministries m ON h.ministry_id = m.id
-            ORDER BY h.id DESC`, [], (err, rows) => {
-        if (err) return res.status(500).json({ error: 'Unable to load ministry history.' });
-        return res.json(rows || []);
-    });
+    db.all(
+        `SELECT h.*,
+                COALESCE(
+                    NULLIF(TRIM(y.name), ''),
+                    'Unknown member (ID ' || h.youth_id || ')'
+                ) AS applicant_name,
+                COALESCE(
+                    NULLIF(TRIM(m.name), ''),
+                    'Unknown ministry (ID ' || h.ministry_id || ')'
+                ) AS ministry_name
+         FROM ministry_role_history h
+         LEFT JOIN youth y
+           ON h.youth_id = y.id
+         LEFT JOIN ministries m
+           ON h.ministry_id = m.id
+         ORDER BY h.id DESC`,
+        [],
+        (historyErr, historyRows) => {
+            if (historyErr) {
+                return res.status(500).json({
+                    error:
+                        'Unable to load ministry history.'
+                });
+            }
+
+            /*
+             * Older ministry assignments predate structured
+             * ministry_role_history tracking.
+             *
+             * Do NOT fabricate historical role changes.
+             * Instead expose the CURRENT membership record as
+             * a clearly-labelled baseline only when that
+             * member/ministry pair has no structured history.
+             */
+            db.all(
+                `SELECT
+                    mm.id AS mapping_id,
+                    mm.ministry_id,
+                    mm.youth_id,
+                    mm.role,
+                    mm.sub_role,
+                    mm.assigned_at AS timestamp,
+                    COALESCE(
+                        NULLIF(TRIM(y.name), ''),
+                        'Unknown member (ID ' || mm.youth_id || ')'
+                    ) AS applicant_name,
+                    COALESCE(
+                        NULLIF(TRIM(m.name), ''),
+                        'Unknown ministry (ID ' || mm.ministry_id || ')'
+                    ) AS ministry_name
+                 FROM ministry_members mm
+                 LEFT JOIN youth y
+                   ON mm.youth_id = y.id
+                 LEFT JOIN ministries m
+                   ON mm.ministry_id = m.id
+                 WHERE NOT EXISTS (
+                    SELECT 1
+                    FROM ministry_role_history h
+                    WHERE h.ministry_id = mm.ministry_id
+                      AND h.youth_id = mm.youth_id
+                 )
+                 ORDER BY
+                    COALESCE(mm.assigned_at, '') DESC,
+                    mm.id DESC`,
+                [],
+                (baselineErr, baselineRows) => {
+                    if (baselineErr) {
+                        return res.status(500).json({
+                            error:
+                                'Unable to load current ministry membership baseline.'
+                        });
+                    }
+
+                    const history =
+                        (historyRows || [])
+                            .map(
+                                row => ({
+                                    ...row,
+                                    record_kind:
+                                        'history'
+                                })
+                            );
+
+                    const baseline =
+                        (baselineRows || [])
+                            .map(
+                                row => {
+                                    const role =
+                                        typeof row.role ===
+                                            'string' &&
+                                        row.role.trim()
+                                            ? row.role.trim()
+                                            : 'Unspecified';
+
+                                    return {
+                                        ...row,
+                                        record_kind:
+                                            'current_baseline',
+                                        actor:
+                                            'Current membership record',
+                                        intent_message:
+                                            `Current role: ${role}. ` +
+                                            'This membership predates structured Ministry History tracking; ' +
+                                            'earlier role changes are not reconstructed.'
+                                    };
+                                }
+                            );
+
+                    const combined =
+                        history
+                            .concat(
+                                baseline
+                            )
+                            .sort(
+                                (a, b) =>
+                                    String(
+                                        b.timestamp || ''
+                                    ).localeCompare(
+                                        String(
+                                            a.timestamp || ''
+                                        )
+                                    )
+                            );
+
+                    return res.json(
+                        combined
+                    );
+                }
+            );
+        }
+    );
 });
 
 
@@ -10355,68 +22841,12 @@ app.get('/api/public/arcade-leaderboards-v2', (req, res) => {
         lastWeek: "SELECT y.name, SUM(p.amount) as score FROM point_transactions p JOIN youth y ON p.youth_id = y.id WHERE lower(trim(y.name)) <> 'fire of god ministries' AND p.type = 'arcade' AND p.created_at >= datetime('now', 'localtime', '-14 days') AND p.created_at < datetime('now', 'localtime', '-7 days') GROUP BY y.name ORDER BY score DESC LIMIT 5",
         monthly: "SELECT y.name, SUM(p.amount) as score FROM point_transactions p JOIN youth y ON p.youth_id = y.id WHERE lower(trim(y.name)) <> 'fire of god ministries' AND p.type = 'arcade' AND strftime('%Y-%m', p.created_at) = strftime('%Y-%m', 'now', 'localtime') GROUP BY y.name ORDER BY score DESC LIMIT 5",
         allTime: "SELECT y.name, gp.arcade_xp as score FROM gamification_points gp JOIN youth y ON gp.youth_id = y.id WHERE lower(trim(y.name)) <> 'fire of god ministries' ORDER BY gp.arcade_xp DESC LIMIT 5",
-        topGames: "SELECT a.game_name, y.name, MAX(a.score) as score FROM arcade_score_logs a JOIN youth y ON a.youth_id = y.id WHERE lower(trim(y.name)) <> 'fire of god ministries' GROUP BY a.game_name, y.name ORDER BY a.game_name, score DESC"
+        topGames: "SELECT a.game_name, y.name, MAX(a.score) as score FROM game_score_logs a JOIN youth y ON a.youth_id = y.id WHERE a.category = 'arcade' AND lower(trim(y.name)) <> 'fire of god ministries' GROUP BY a.game_name, a.youth_id ORDER BY a.game_name, score DESC"
     };
     let results = {}; let pending = Object.keys(queries).length;
     Object.keys(queries).forEach(k => {
         db.all(queries[k], [], (err, rows) => { results[k] = rows || []; pending--; if (pending === 0) res.json(results); });
     });
-});
-
-// 3. Funnel Illusion Engine API
-app.get('/api/growth-games/funnel', (req, res) => {
-    const game = req.query.game || '';
-    
-    // Helper to shuffle arrays
-    const shuffle = (arr) => arr.sort(() => 0.5 - Math.random());
-    
-    if (game.includes('Scramble')) {
-        const words = ["FAITH","HOPE","LOVE","PEACE","GRACE","MERCY","TRUTH","LIGHT","GLORY","JESUS","CHRIST","SAVIOR","HEAVEN","GOSPEL","BIBLE","CHURCH","CROSS","PRAYER","AMEN","HOLY","SPIRIT","WATER","BLOOD","WINE","BREAD","FISH","SHEEP","LAMB","LION","DOVE","MOSES","DAVID","MARY","PETER","JOHN","PAUL","SAUL","ROMANS","ACTS","LUKE","MARK","PSALM","PROVERB","WISDOM","JOY","CALM","REST","HEAL","KING","LORD"];
-        let pool = words.map(w => {
-            let scrambled = w.split('').sort(() => 0.5 - Math.random()).join('');
-            while(scrambled === w) scrambled = w.split('').sort(() => 0.5 - Math.random()).join(''); // Ensure it's actually scrambled
-            let options = shuffle([w, "BIBLE", "FAITH", "GRACE", "JESUS", "PEACE", "MERCY"].filter(x => x !== w).slice(0,3));
-            options.push(w);
-            options = shuffle(options);
-            return { question: "Unscramble: " + scrambled.split('').join('-'), options: options, correct_index: options.indexOf(w) };
-        });
-        res.json(shuffle(pool).slice(0, 10));
-    } else if (game.includes('Emoji')) {
-        const emojiPool = [
-            {q: "🍎🐍🌳", a: "Adam & Eve"}, {q: "🌊🚶‍♂️💨", a: "Walking on Water"}, {q: "🍞🐟🐟", a: "Feeding 5000"}, {q: "🦁🕳️🙏", a: "Daniel in Lion's Den"}, {q: "👑⭐👶🐪", a: "Birth of Jesus"},
-            {q: "🚢🌈🕊️", a: "Noah's Ark"}, {q: "🔥🌳🗣️", a: "Burning Bush"}, {q: "✝️🩸👑", a: "The Crucifixion"}, {q: "🪨👦🎯", a: "David & Goliath"}, {q: "🐋🌊🏃", a: "Jonah"},
-            {q: "🍞🍷🙏", a: "Last Supper"}, {q: "🔥🌪️👅", a: "Pentecost"}, {q: "🎺🧱💥", a: "Walls of Jericho"}, {q: "☀️🌑🛑", a: "Joshua stops the Sun"}, {q: "🔥🌋🐴", a: "Elijah's Chariot"},
-            {q: "💰🐖💋", a: "Judas Betrayal"}, {q: "💧👶🕊️", a: "Jesus Baptism"}, {q: "🐍🔥⛺", a: "Paul & the Viper"}, {q: "🥖🐦🦅", a: "Elijah fed by Ravens"}, {q: "🐑👑🛡️", a: "The Lord is my Shepherd"}
-        ];
-        // Duplicate/Expand pool dynamically to reach 50 for depth
-        let expandedPool = [];
-        for(let i=0; i<50; i++) expandedPool.push(emojiPool[i % emojiPool.length]);
-        
-        let finalPool = expandedPool.map(item => {
-            let options = shuffle([item.a, "Moses", "Resurrection", "Samson", "Exodus"].filter(x => x !== item.a).slice(0,3));
-            options.push(item.a);
-            options = shuffle(options);
-            return { question: "Decode: " + item.q, options: options, correct_index: options.indexOf(item.a) };
-        });
-        res.json(shuffle(finalPool).slice(0, 10));
-    } else if (game.includes('Fruits')) {
-        const fruits = ["Love","Joy","Peace","Patience","Kindness","Goodness","Faithfulness","Gentleness","Self-Control"];
-        let pool = [];
-        for(let i=0; i<50; i++) {
-            let f = fruits[i % fruits.length];
-            let options = shuffle([f, "Wealth", "Power", "Fame", "Anger", "Pride"].filter(x => x !== f).slice(0,3));
-            options.push(f);
-            options = shuffle(options);
-            pool.push({ question: "Which is a Fruit of the Spirit?", options: options, correct_index: options.indexOf(f) });
-        }
-        res.json(shuffle(pool).slice(0, 10));
-    } else {
-        db.all("SELECT id, question, options, correct_index, category FROM brain_trivia_questions ORDER BY RANDOM() LIMIT 10", [], (err, rows) => {
-            if(err || !rows) return res.json([]);
-            rows.forEach(r => { if(typeof r.options === 'string') { try{ r.options=JSON.parse(r.options); }catch(e){r.options=["A","B","C","D"];} } });
-            res.json(rows);
-        });
-    }
 });
 
 // ==========================================

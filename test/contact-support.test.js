@@ -65,6 +65,16 @@ async function createIsolatedApplication({ outboxEnabled = true } = {}) {
     };
 
     await fsp.mkdir(path.join(temporaryRoot, 'lib'), { recursive: true });
+    // Keep the isolated server's local runtime dependencies in Production parity.
+    await fsp.cp(
+        path.join(repositoryRoot, 'lib'),
+        path.join(temporaryRoot, 'lib'),
+        {
+            recursive: true,
+            force: true
+        }
+    );
+
     await fsp.mkdir(path.join(temporaryRoot, 'public'), { recursive: true });
     for (const directory of ['terms', 'privacy']) {
         await fsp.cp(path.join(repositoryRoot, 'public', directory), path.join(temporaryRoot, 'public', directory), { recursive: true });
@@ -90,47 +100,6 @@ async function createIsolatedApplication({ outboxEnabled = true } = {}) {
         );
     assert.notEqual(isolatedSource, serverSource);
     await fsp.writeFile(path.join(temporaryRoot, 'server.js'), isolatedSource);
-        // Transition server dependencies required by isolated server.js fixture.
-        {
-            const transitionDependencyFs =
-                require('node:fs').promises;
-
-            const transitionDependencyPath =
-                require('node:path');
-
-            await transitionDependencyFs.mkdir(
-                transitionDependencyPath.join(
-                    temporaryRoot,
-                    'lib'
-                ),
-                {
-                    recursive: true
-                }
-            );
-
-            for (const filename of [
-                'member-transition-http.js',
-                'member-transition-community-intent.js',
-                'ministry-service-journey.js',
-                'ministry-discernment-journey.js',
-                'member-transition-leadership-http.js',
-                'member-transition-intake.js',
-                'member-transition-recognition.js',
-            ]) {
-                await transitionDependencyFs.copyFile(
-                    transitionDependencyPath.join(
-                        repositoryRoot,
-                        'lib',
-                        filename
-                    ),
-                    transitionDependencyPath.join(
-                        temporaryRoot,
-                        'lib',
-                        filename
-                    )
-                );
-            }
-        }
     for (const filename of ['sqlite-backup.js', 'email-security.js', 'account-claim-security.js', 'help-faq.js', 'legal-acceptance.js']) {
         await fsp.copyFile(path.join(repositoryRoot, 'lib', filename), path.join(temporaryRoot, 'lib', filename));
     }
@@ -174,6 +143,7 @@ async function createIsolatedApplication({ outboxEnabled = true } = {}) {
             'growth-notifications.js'
         )
     );
+
 
     await fsp.copyFile(
         path.join(

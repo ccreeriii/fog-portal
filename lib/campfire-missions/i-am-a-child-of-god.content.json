@@ -1,0 +1,161 @@
+{
+  "sourceGame": "Declaration Quest",
+  "sourceGameType": "growth",
+  "sourceFile": "public/js/v15-declaration-quest.js",
+  "sourceSha256": "c02daffff5b73d2d852ed875abcc04dcc24f503952c6be9a8dbc07635c8e1011",
+  "canonicalDeclaration": "I AM A CHILD OF GOD\n\nI am a Child of God\nI am fearfully and wonderfully made (Psalm 139:14)\nI am the light of the world\nand the salt of the earth (Mt 5:13-14)\nI am a Child of God\nI am created to prosper (Jeremiah 29:11)\nI am more than a conqueror\nthrough Jesus Christ (Rom 8:37)\nI am a Child of God\nBlessings are chasing after me (Deut 28:6)\nGoodness & kindness will follow me\nall the days of my life (Psalm 23:6)\nI am a Child of God\nI am healed by the stripes of Jesus (1 Pt 2:24)\nI can do all things through Christ who strengthens me (Phil 4:13)\nIn Jesus’ name I declare,\nI AM A CHILD OF GOD",
+  "stages": [
+    {
+      "title": "IDENTITY",
+      "refrain": "I am a Child of God"
+    },
+    {
+      "title": "PURPOSE & STRENGTH",
+      "refrain": "I am a Child of God"
+    },
+    {
+      "title": "GOD'S GOODNESS",
+      "refrain": "I am a Child of God"
+    },
+    {
+      "title": "HEALING & STRENGTH",
+      "refrain": "I am a Child of God"
+    },
+    {
+      "title": "DECLARATION FINALE",
+      "refrain": "In Jesus’ name I declare,"
+    }
+  ],
+  "challenges": [
+    {
+      "stage": 0,
+      "prompt": "I am fearfully and wonderfully ______",
+      "answer": "made",
+      "choices": [
+        "made",
+        "chosen",
+        "strengthened",
+        "sent"
+      ],
+      "statement": "I am fearfully and wonderfully made",
+      "reference": "Psalm 139:14"
+    },
+    {
+      "stage": 0,
+      "prompt": "I am the light of the world and the ______ of the earth",
+      "answer": "salt",
+      "choices": [
+        "hope",
+        "salt",
+        "voice",
+        "joy"
+      ],
+      "statement": "I am the light of the world\nand the salt of the earth",
+      "reference": "Mt 5:13-14"
+    },
+    {
+      "stage": 1,
+      "prompt": "I am created to ______",
+      "answer": "prosper",
+      "choices": [
+        "prosper",
+        "wander",
+        "compete",
+        "hide"
+      ],
+      "statement": "I am created to prosper",
+      "reference": "Jeremiah 29:11"
+    },
+    {
+      "stage": 1,
+      "prompt": "I am more than a conqueror ______",
+      "answer": "through Jesus Christ",
+      "choices": [
+        "through Jesus Christ",
+        "through my own strength",
+        "because I never struggle",
+        "when life is easy"
+      ],
+      "statement": "I am more than a conqueror\nthrough Jesus Christ",
+      "reference": "Rom 8:37"
+    },
+    {
+      "stage": 2,
+      "prompt": "Blessings are ______ after me",
+      "answer": "chasing",
+      "choices": [
+        "waiting",
+        "chasing",
+        "hiding",
+        "turning"
+      ],
+      "statement": "Blessings are chasing after me",
+      "reference": "Deut 28:6"
+    },
+    {
+      "stage": 2,
+      "prompt": "Goodness & kindness will follow me ______",
+      "answer": "all the days of my life",
+      "choices": [
+        "all the days of my life",
+        "only when I succeed",
+        "for a little while",
+        "when I earn them"
+      ],
+      "statement": "Goodness & kindness will follow me\nall the days of my life",
+      "reference": "Psalm 23:6"
+    },
+    {
+      "stage": 3,
+      "prompt": "I am healed by the ______ of Jesus",
+      "answer": "stripes",
+      "choices": [
+        "words",
+        "stripes",
+        "journeys",
+        "parables"
+      ],
+      "statement": "I am healed by the stripes of Jesus",
+      "reference": "1 Pt 2:24"
+    },
+    {
+      "stage": 3,
+      "prompt": "I can do all things through Christ who ______ me",
+      "answer": "strengthens",
+      "choices": [
+        "strengthens",
+        "tests",
+        "follows",
+        "rewards"
+      ],
+      "statement": "I can do all things through Christ who strengthens me",
+      "reference": "Phil 4:13"
+    },
+    {
+      "stage": 4,
+      "prompt": "In Jesus’ name I ______,",
+      "answer": "declare",
+      "choices": [
+        "declare",
+        "wonder",
+        "compete",
+        "retreat"
+      ],
+      "statement": "In Jesus’ name I declare,",
+      "reference": ""
+    },
+    {
+      "stage": 4,
+      "prompt": "I AM A ______",
+      "answer": "CHILD OF GOD",
+      "choices": [
+        "CHILD OF GOD",
+        "LIGHT OF THE WORLD",
+        "MORE THAN A CONQUEROR",
+        "BELOVED CREATION"
+      ],
+      "statement": "I AM A CHILD OF GOD",
+      "reference": ""
+    }
+  ]
+}

@@ -162,7 +162,7 @@
                 
                 <div style="background: #FFF9F5; padding: 20px; border-radius: 16px; margin-bottom: 25px; display: inline-block; width: 80%;">
                     <span style="font-size: 0.9rem; color: #D97706; font-weight:bold; text-transform:uppercase;">Best Score Today</span><br>
-                    <strong style="font-size: 3rem; color: #F59E0B;" id="finalScoreDisplay">0</strong> <span style="font-size:1.5rem; color:#F59E0B;">XP</span>
+                    <strong style="font-size: 3rem; color: #F59E0B;" id="finalScoreDisplay">0</strong> <span style="font-size:1.5rem; color:#F59E0B;">score</span>
                 </div>
                 
                 <div id="guestSaveNotice" style="background: rgba(245, 158, 11, 0.05); border: 1px dashed #F59E0B; padding: 15px; border-radius: 12px; margin-bottom: 15px; text-align: left;">
@@ -182,6 +182,26 @@
         let currentIndex = 0;
         let score = 0;
         let isAnswering = false;
+
+        function escapeArcadeText(value) {
+            return String(value == null ? '' : value)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function getSafeArcadeAvatar(value) {
+            if (typeof value !== 'string' || value.length === 0 || value.length > 2048) return '';
+            try {
+                const parsed = new URL(value, window.location.origin);
+                if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return '';
+                return escapeArcadeText(parsed.href);
+            } catch (error) {
+                return '';
+            }
+        }
 
         const ALL_GAMES = [
             { name: 'Catechism Clash', icon: '⏱️', desc: '60-Second Trivia Sprint!', color: '#059669' },
@@ -231,13 +251,12 @@
 
             dailyGames.forEach(game => {
                 const gameStats = attemptsData.games[game.name] || { plays: 0, bestScore: 0 };
-                const isLocked = gameStats.plays >= 3;
                 grid.innerHTML += `
-                <div class="arcade-game-tile ${isLocked ? 'locked' : ''}" onclick="openPreGame('${game.name}')">
-                    <div class="attempts-badge">${3 - gameStats.plays} Left</div>
+                <div class="arcade-game-tile" onclick="openPreGame('${game.name}')">
+                    <div class="attempts-badge">${gameStats.plays} plays</div>
                     <div class="game-tile-icon">${game.icon}</div>
                     <div class="game-tile-info"><h3>${game.name}</h3><p>${game.desc}</p></div>
-                    <div class="game-tile-action" style="background:${isLocked ? '#94A3B8' : game.color};">${isLocked ? 'LOCKED' : 'PLAY'}</div>
+                    <div class="game-tile-action" style="background:${game.color};">PLAY</div>
                 </div>`;
             });
             loadLeaderboards();
@@ -263,9 +282,9 @@
 
                     const renderBlock = (title, rows, color) => {
                         if (!rows || rows.length === 0) return '';
-                        let html = `<div class="ldr-section"><div class="ldr-title" style="color:${color}; border-color:${color};">${title}</div>`;
+                        let html = `<div class="ldr-section"><div class="ldr-title" style="color:${color}; border-color:${color};">${escapeArcadeText(title)}</div>`;
                         rows.forEach((r, i) => {
-                            html += `<div class="ldr-row"><span>${i===0?'🥇':i===1?'🥈':i===2?'🥉':(i+1)+'.'} ${r.name}</span><strong>${r.score} XP</strong></div>`;
+                            html += `<div class="ldr-row"><span>${i===0?'🥇':i===1?'🥈':i===2?'🥉':(i+1)+'.'} ${escapeArcadeText(r.name)}</span><strong>${Number(r.score) || 0} Life Points</strong></div>`;
                         });
                         html += '</div>';
                         return html;
@@ -296,28 +315,17 @@
             document.getElementById('pgTitle').innerText = gameInfo.name;
             document.getElementById('pgDesc').innerText = gameInfo.desc;
 
-            const attemptsData = getAttemptsData();
-            const plays = attemptsData.games[gameName] ? attemptsData.games[gameName].plays : 0;
-            const attemptsLeft = 3 - plays;
-            
-            document.getElementById('pgAttemptsLeft').innerText = attemptsLeft;
-
             const startBtn = document.getElementById('pgStartBtn');
-            if (attemptsLeft <= 0) {
-                startBtn.style.background = '#94A3B8';
-                startBtn.innerText = '🔒 LOCKED FOR TODAY';
-                startBtn.onclick = null;
-            } else {
-                startBtn.style.background = '#059669';
-                startBtn.innerText = '▶️ PLAY NOW';
-                startBtn.onclick = startTriviaGame;
-            }
+            document.getElementById('pgAttemptsLeft').innerText = 'Unlimited';
+            startBtn.style.background = '#059669';
+            startBtn.innerText = '▶️ PLAY NOW';
+            startBtn.onclick = startTriviaGame;
 
             const top3Container = document.getElementById('pgTop3Container');
             if (window.cachedLeaderboards && window.cachedLeaderboards.topGames) {
                 const gameScores = window.cachedLeaderboards.topGames.filter(r => r.game_name === gameName).slice(0, 3);
                 if (gameScores.length > 0) {
-                    top3Container.innerHTML = gameScores.map((s, i) => `<div style="display:flex; justify-content:space-between; padding: 6px 0; border-bottom: 1px solid #E2E8F0;"><span>${i===0?'🥇':i===1?'🥈':'🥉'} ${s.name}</span><strong>${s.score} XP</strong></div>`).join('');
+                    top3Container.innerHTML = gameScores.map((s, i) => `<div style="display:flex; justify-content:space-between; padding: 6px 0; border-bottom: 1px solid #E2E8F0;"><span>${i===0?'🥇':i===1?'🥈':'🥉'} ${escapeArcadeText(s.name)}</span><strong>${Number(s.score) || 0} score</strong></div>`).join('');
                 } else {
                     top3Container.innerHTML = '<div style="text-align:center;">Be the first to claim the top spot!</div>';
                 }
@@ -345,7 +353,7 @@
                     <div id="fqL3GameIconContainer" style="width: 45px; height: 45px; display: flex; justify-content: center; align-items: center; border-radius: 8px; background: rgba(255,255,255,0.2); padding: 4px; flex-shrink: 0; font-size: 1.8rem;"></div>
                     <div style="display: flex; flex-direction: column; text-align: left; overflow: hidden;">
                         <h3 id="fqL3GameName" style="margin:0; font-size:1.1rem; font-weight:800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Challenge</h3>
-                        <span id="fqL3Tagline" style="font-size:0.75rem; opacity:0.9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Play and earn Life Points!</span>
+                        <span id="fqL3Tagline" style="font-size:0.75rem; opacity:0.9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Play and improve your score!</span>
                     </div>
                 </div>
 
@@ -454,7 +462,7 @@
                 btn.classList.add('correct');
                 score += 0.5;
                 document.getElementById('currentScore').innerText = score.toFixed(1);
-                document.getElementById('feedbackText').innerText = "✅ Correct! +0.5 XP";
+                document.getElementById('feedbackText').innerText = "✅ Correct! +0.5 score";
                 document.getElementById('feedbackText').style.color = "#10B981";
             } else {
                 btn.classList.add('wrong');
@@ -491,25 +499,6 @@
 
             document.getElementById('finalScoreDisplay').innerText = Number(best).toFixed(1);
             
-            let loggedIn = JSON.parse(localStorage.getItem('fog_user') || 'null');
-            if (loggedIn && loggedIn.member) {
-                const saveBtn = document.getElementById('saveScoreBtn');
-                const guestNotice = document.getElementById('guestSaveNotice');
-                if (saveBtn) saveBtn.style.display = 'none'; 
-                if (guestNotice) guestNotice.style.display = 'none'; 
-                
-                fetch('/api/arcade/submit', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        youth_id: loggedIn.member.id,
-                        game_name: currentGameName,
-                        score: score,
-                        actor: loggedIn.member.name
-                    })
-                }).then(() => loadLeaderboards()); 
-            }
-
             document.getElementById('playAgainBtn').style.display = 'block'; // ALWAYS SHOW BACK BUTTON
             switchGameView('gameOverView');
         }
@@ -519,7 +508,7 @@
             const best = data.games[currentGameName] ? data.games[currentGameName].bestScore : score;
             
             const shareUrl = window.location.origin + '/?faith=quest&game=' + encodeURIComponent(currentGameName);
-            const shareText = `I just scored ${best} XP playing ${currentGameName}! Can you beat my score? 🏆🔥`;
+            const shareText = `I just scored ${best} playing ${currentGameName}! Can you beat my score? 🏆🔥`;
 
             if (navigator.share) {
                 navigator.share({ title: currentGameName + ' | Play Now!', text: shareText, url: shareUrl }).catch(console.error);
@@ -611,7 +600,7 @@
                     
                     header.innerHTML = `
                         <h3 style="margin:0; font-size:1.5rem; font-weight:800;">${gameName}</h3>
-                        <p style="margin:5px 0 15px 0; font-size:0.9rem; opacity:0.9;">Today's Best: <strong>${bestScore} XP</strong></p>
+                        <p style="margin:5px 0 15px 0; font-size:0.9rem; opacity:0.9;">Today's Best: <strong>${bestScore} score</strong></p>
                         <div style="animation: pulse 1s infinite;">
                             <span style="background:#EF4444; color:#FFF; font-weight:800; padding:8px 25px; border-radius:25px; font-size:1.4rem; box-shadow:0 4px 15px rgba(239,68,68,0.4);">⏱️ <span id="fqTimeText">15</span>s</span>
                         </div>
@@ -736,11 +725,8 @@
                     currentGameName = gameName;
                     try { origOpen(gameName); } catch(e) {} 
                     
-                    const gameInfo = ALL_GAMES.find(g => g.name === gameName) || { name: gameName, icon: '🎮', desc: 'Play and earn Life Points!' };
+                    const gameInfo = ALL_GAMES.find(g => g.name === gameName) || { name: gameName, icon: '🎮', desc: 'Play and improve your score!' };
                     const attemptsData = typeof getAttemptsData === 'function' ? getAttemptsData() : { games: {} };
-                    const plays = attemptsData.games[gameName] ? attemptsData.games[gameName].plays : 0;
-                    const attemptsLeft = 3 - plays;
-                    
                     const history = (attemptsData.games[gameName] && attemptsData.games[gameName].history) ? attemptsData.games[gameName].history : [];
                     const maxScore = history.length > 0 ? Math.max(...history.map(Number)).toFixed(1) : '0.0';
 
@@ -770,8 +756,8 @@
                             <div style="background: #F8FAFC; padding: 20px; border-radius: 16px; margin-bottom: 25px; border: 1px solid var(--border-color); text-align: left;">
                                 <div style="text-align: center; margin-bottom: 20px; padding-bottom: 20px; border-bottom: 1px solid #E2E8F0;">
                                     <h4 style="margin: 0 0 5px 0; color: var(--text-muted); font-size: 0.85rem; text-transform: uppercase; font-weight: 800;">Your Daily High Score</h4>
-                                    <div style="font-size: 2.5rem; font-weight: 900; color: var(--primary, #059669); line-height: 1; margin-bottom: 10px;">${maxScore} <span style="font-size: 1rem; color: var(--text-muted);">XP</span></div>
-                                    <div style="display:inline-block; font-size: 1rem; color: var(--text-main); font-weight: bold; background: #E2E8F0; padding: 6px 14px; border-radius: 10px;">Attempts Remaining: <span style="color: ${attemptsLeft > 0 ? '#EF4444' : '#94A3B8'};">${attemptsLeft}</span> / 3</div>
+                                    <div style="font-size: 2.5rem; font-weight: 900; color: var(--primary, #059669); line-height: 1; margin-bottom: 10px;">${maxScore} <span style="font-size: 1rem; color: var(--text-muted);">score</span></div>
+                                    <div style="display:inline-block; font-size: 1rem; color: var(--text-main); font-weight: bold; background: #E2E8F0; padding: 6px 14px; border-radius: 10px;">Unlimited plays</div>
                                 </div>
                                 
                                 <h4 style="margin: 0 0 15px 0; color: var(--text-main); font-size: 1.1rem; text-align: center; font-weight: 800;">Today's Top 3 Players 🏆</h4>
@@ -780,8 +766,8 @@
                                 </div>
                             </div>
                             
-                            <button id="pgStartBtn" class="btn btn-primary" style="width: 100%; padding: 15px; border-radius: 12px; font-size: 1.2rem; font-weight: 900; ${attemptsLeft <= 0 ? 'background: #94A3B8; cursor: not-allowed; border:none;' : 'background: var(--primary, #059669); border:none;'}" ${attemptsLeft <= 0 ? 'disabled' : ''} onclick="if(${attemptsLeft > 0}) startTriviaGame()">
-                                ${attemptsLeft <= 0 ? '🔒 LOCKED FOR TODAY' : '▶️ PLAY NOW'}
+                            <button id="pgStartBtn" class="btn btn-primary" style="width: 100%; padding: 15px; border-radius: 12px; font-size: 1.2rem; font-weight: 900; background: var(--primary, #059669); border:none;" onclick="startTriviaGame()">
+                                ▶️ PLAY NOW
                             </button>
                         `;
                     }
@@ -794,9 +780,11 @@
                             if (ldb && resData.top3 && resData.top3.length > 0) {
                                 const medals = ['🥇', '🥈', '🥉'];
                                 ldb.innerHTML = resData.top3.map((r, i) => {
-                                    const initial = r.name ? r.name.charAt(0).toUpperCase() : '?';
-                                    const avatarHtml = (r.avatar && r.avatar.length > 5) 
-                                        ? `<img src="${r.avatar}" style="width:100%; height:100%; object-fit:cover; border-radius:50%;">`
+                                    const safeName = escapeArcadeText(r.name || 'Faith Quester');
+                                    const initial = escapeArcadeText(r.name ? r.name.charAt(0).toUpperCase() : '?');
+                                    const safeAvatar = getSafeArcadeAvatar(r.avatar);
+                                    const avatarHtml = safeAvatar
+                                        ? `<img src="${safeAvatar}" alt="" style="width:100%; height:100%; object-fit:cover; border-radius:50%;">`
                                         : `<span>${initial}</span>`;
                                     
                                     return `<div style="display:flex; align-items:center; gap:12px; padding:12px; background:#fff; border-radius:12px; border: 1px solid #E2E8F0; box-shadow: 0 2px 4px rgba(0,0,0,0.02);">
@@ -804,8 +792,8 @@
                                             ${avatarHtml}
                                         </div>
                                         <div style="flex:1; overflow:hidden;">
-                                            <h5 style="margin:0; font-size:1rem; font-weight:800; color:var(--text-main); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${r.name}</h5>
-                                            <span style="font-size:0.85rem; color:var(--text-muted); font-weight:700;">${Number(r.score).toFixed(1)} XP</span>
+                                            <h5 style="margin:0; font-size:1rem; font-weight:800; color:var(--text-main); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${safeName}</h5>
+                                            <span style="font-size:0.85rem; color:var(--text-muted); font-weight:700;">${Number(r.score).toFixed(1)} score</span>
                                         </div>
                                         <div style="font-size:1.8rem; flex-shrink:0; filter: drop-shadow(0 2px 2px rgba(0,0,0,0.1));">${medals[i] || '🎖️'}</div>
                                     </div>`;
@@ -834,7 +822,7 @@
                                 <div id="fqL3GameIconContainer" style="width: 45px; height: 45px; display: flex; justify-content: center; align-items: center; border-radius: 8px; background: rgba(255,255,255,0.2); padding: 4px; flex-shrink: 0; font-size: 1.8rem;"></div>
                                 <div style="display: flex; flex-direction: column; text-align: left; overflow: hidden;">
                                     <h3 id="fqL3GameName" style="margin:0; font-size:1.1rem; font-weight:800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Challenge</h3>
-                                    <span id="fqL3Tagline" style="font-size:0.75rem; opacity:0.9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Play and earn Life Points!</span>
+                                    <span id="fqL3Tagline" style="font-size:0.75rem; opacity:0.9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Play and improve your score!</span>
                                 </div>
                             </div>
                             <div style="animation: pulse 1s infinite; flex-shrink: 0;">
@@ -883,7 +871,7 @@
                 overlay.innerHTML = `<div style="background:#FFF; padding:30px 20px; border-radius:20px; text-align:center; width:100%; max-width:400px; box-shadow:0 10px 30px rgba(0,0,0,0.3); animation: scaleIn 0.3s ease-out;">
                     <div style="font-size:3.5rem; margin-bottom:10px;">🏆</div>
                     <h2 style="margin:0 0 10px 0; color:var(--primary, #059669); font-size:1.8rem; font-weight:900;">Game Over!</h2>
-                    <p style="margin:0 0 20px 0; font-size:1.1rem; color:var(--text-muted);">You scored <strong style="color:var(--text-main); font-size:1.3rem;">${finalScore} XP</strong></p>
+                    <p style="margin:0 0 20px 0; font-size:1.1rem; color:var(--text-muted);">You scored <strong style="color:var(--text-main); font-size:1.3rem;">${finalScore}</strong></p>
                     <div id="fqTop3Message" style="margin-bottom:20px; padding:15px; border-radius:12px; background:#F8FAFC; border:1px solid #E2E8F0; font-size:0.95rem;">
                         <span style="opacity:0.7">Calculating leaderboard position...</span>
                     </div>
@@ -949,11 +937,8 @@
             window.openPreGame = function(gameName) {
                 if (originalOpenPreGame) { try { originalOpenPreGame(gameName); } catch(e) {} }
                 
-                const gameInfo = (typeof ALL_GAMES !== 'undefined' ? ALL_GAMES : []).find(g => g.name === gameName) || { name: gameName, icon: '🎮', desc: 'Play and earn Life Points!' };
+                const gameInfo = (typeof ALL_GAMES !== 'undefined' ? ALL_GAMES : []).find(g => g.name === gameName) || { name: gameName, icon: '🎮', desc: 'Play and improve your score!' };
                 const attemptsData = typeof getAttemptsData === 'function' ? getAttemptsData() : { games: {} };
-                const plays = attemptsData.games[gameName] ? attemptsData.games[gameName].plays : 0;
-                const attemptsLeft = 3 - plays;
-                
                 const history = (attemptsData.games[gameName] && attemptsData.games[gameName].history) ? attemptsData.games[gameName].history : [];
                 const maxScore = history.length > 0 ? Math.max(...history.map(Number)).toFixed(1) : '0.0';
 
@@ -982,8 +967,8 @@
                             <div style="background: #F8FAFC; padding: 20px; border-radius: 16px; margin-bottom: 25px; border: 1px solid var(--border-color); text-align: left;">
                                 <div style="text-align: center; margin-bottom: 15px; padding-bottom: 15px; border-bottom: 1px solid #E2E8F0;">
                                     <h4 style="margin: 0 0 5px 0; color: var(--text-muted); font-size: 0.85rem; text-transform: uppercase; font-weight: 800;">Your Daily High Score</h4>
-                                    <div style="font-size: 2.2rem; font-weight: 900; color: var(--primary, #059669); line-height: 1; margin-bottom: 10px;">${maxScore} <span style="font-size: 1rem; color: var(--text-muted);">XP</span></div>
-                                    <div style="display:inline-block; font-size: 0.9rem; color: var(--text-main); font-weight: bold; background: #E2E8F0; padding: 6px 14px; border-radius: 10px;">Attempts Remaining: <span style="color: ${attemptsLeft > 0 ? '#EF4444' : '#94A3B8'};"><strong style="font-size:1.1rem;">${attemptsLeft}</strong></span> / 3</div>
+                                    <div style="font-size: 2.2rem; font-weight: 900; color: var(--primary, #059669); line-height: 1; margin-bottom: 10px;">${maxScore} <span style="font-size: 1rem; color: var(--text-muted);">score</span></div>
+                                    <div style="display:inline-block; font-size: 0.9rem; color: var(--text-main); font-weight: bold; background: #E2E8F0; padding: 6px 14px; border-radius: 10px;">Unlimited plays</div>
                                 </div>
                                 
                                 <h4 style="margin: 0 0 10px 0; color: var(--text-main); font-size: 1rem; text-align: center; font-weight: 800;">Today's Top 3 Players 🏆</h4>
@@ -992,8 +977,8 @@
                                 </div>
                             </div>
                             
-                            <button id="pgStartBtn" class="btn btn-primary" style="width: 100%; padding: 15px; border-radius: 12px; font-size: 1.2rem; font-weight: 900; ${attemptsLeft <= 0 ? 'background: #94A3B8; cursor: not-allowed; border:none;' : 'background: var(--primary, #059669); border:none;'}" ${attemptsLeft <= 0 ? 'disabled' : ''} onclick="if(${attemptsLeft > 0}) startTriviaGame()">
-                                ${attemptsLeft <= 0 ? '🔒 LOCKED FOR TODAY' : '▶️ PLAY NOW'}
+                            <button id="pgStartBtn" class="btn btn-primary" style="width: 100%; padding: 15px; border-radius: 12px; font-size: 1.2rem; font-weight: 900; background: var(--primary, #059669); border:none;" onclick="startTriviaGame()">
+                                ▶️ PLAY NOW
                             </button>
                         `;
 
@@ -1004,13 +989,15 @@
                                 if (ldb && resData.top3 && resData.top3.length > 0) {
                                     const medals = ['🥇', '🥈', '🥉'];
                                     ldb.innerHTML = resData.top3.map((r, i) => {
-                                        const initial = r.name ? r.name.charAt(0).toUpperCase() : '?';
-                                        const avatarHtml = (r.avatar && r.avatar.length > 5) ? `<img src="${r.avatar}" style="width:100%; height:100%; object-fit:cover; border-radius:50%;">` : `<span>${initial}</span>`;
+                                        const safeName = escapeArcadeText(r.name || 'Faith Quester');
+                                        const initial = escapeArcadeText(r.name ? r.name.charAt(0).toUpperCase() : '?');
+                                        const safeAvatar = getSafeArcadeAvatar(r.avatar);
+                                        const avatarHtml = safeAvatar ? `<img src="${safeAvatar}" alt="" style="width:100%; height:100%; object-fit:cover; border-radius:50%;">` : `<span>${initial}</span>`;
                                         return `<div style="display:flex; align-items:center; gap:10px; padding:8px 12px; background:#fff; border-radius:12px; border: 1px solid #E2E8F0; box-shadow: 0 1px 3px rgba(0,0,0,0.02);">
                                             <div class="avatar-circle" style="width:35px; height:35px; border-radius:50%; background: var(--primary, #059669); color:#fff; display:flex; justify-content:center; align-items:center; font-weight:bold; font-size:1rem; flex-shrink:0; overflow:hidden;">${avatarHtml}</div>
                                             <div style="flex:1; overflow:hidden;">
-                                                <h5 style="margin:0; font-size:0.95rem; font-weight:800; color:var(--text-main); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${r.name}</h5>
-                                                <span style="font-size:0.8rem; color:var(--text-muted); font-weight:700;">${Number(r.score).toFixed(1)} XP</span>
+                                                <h5 style="margin:0; font-size:0.95rem; font-weight:800; color:var(--text-main); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${safeName}</h5>
+                                                <span style="font-size:0.8rem; color:var(--text-muted); font-weight:700;">${Number(r.score).toFixed(1)} score</span>
                                             </div>
                                             <div style="font-size:1.5rem; flex-shrink:0;">${medals[i] || '🎖️'}</div>
                                         </div>`;
@@ -1027,7 +1014,7 @@
             window.shareScore = function(gameName, score) {
                 const shareData = {
                     title: 'Faith Quest Challenge',
-                    text: `I just scored ${score} XP in ${gameName} on Faith Quest Challenge! Can you beat my score? Play now!`,
+                    text: `I just scored ${score} in ${gameName} on Faith Quest Challenge! Can you beat my score? Play now!`,
                     url: new URL('/seeker-arcade.html', window.location.origin).href
                 };
                 if (navigator.share) {
@@ -1060,7 +1047,7 @@
                 overlay.innerHTML = `<div style="background:#FFF; padding:25px 20px; border-radius:20px; text-align:center; width:100%; max-width:400px; box-shadow:0 10px 30px rgba(0,0,0,0.3); animation: scaleIn 0.3s ease-out;">
                     <div style="font-size:3.5rem; margin-bottom:10px;">🏆</div>
                     <h2 style="margin:0 0 10px 0; color:var(--primary, #059669); font-size:1.8rem; font-weight:900;">Game Over!</h2>
-                    <p style="margin:0 0 15px 0; font-size:1.1rem; color:var(--text-muted);">You scored <strong style="color:var(--text-main); font-size:1.3rem;">${finalScore} XP</strong></p>
+                    <p style="margin:0 0 15px 0; font-size:1.1rem; color:var(--text-muted);">You scored <strong style="color:var(--text-main); font-size:1.3rem;">${finalScore}</strong></p>
                     
                     <div id="fqTop3Message" style="margin-bottom:15px; padding:12px; border-radius:12px; background:#F8FAFC; border:1px solid #E2E8F0; font-size:0.95rem;">
                         <span style="opacity:0.7">Calculating leaderboard position...</span>

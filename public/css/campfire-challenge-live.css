@@ -1,0 +1,2129 @@
+/* ==========================================================
+ * Campfire Challenge Phase 3C1
+ * Host Console + Controller Console
+ * ========================================================== */
+
+.campfire-live-engine {
+    margin: 18px 0;
+    display: grid;
+    gap: 16px;
+}
+
+.campfire-live-engine[hidden],
+.campfire-live-engine [hidden],
+.campfire-live-console[hidden],
+.campfire-live-controller-actions[hidden],
+.campfire-live-host-form[hidden] {
+    display: none !important;
+}
+
+.campfire-live-connection {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 12px;
+    border: 1px solid var(--border-color, #E2E8F0);
+    border-radius: 12px;
+    background: #F8FAFC;
+}
+
+.campfire-live-connection-copy {
+    min-width: 0;
+}
+
+.campfire-live-connection-copy strong,
+.campfire-live-connection-copy small {
+    display: block;
+}
+
+.campfire-live-connection-copy small {
+    margin-top: 2px;
+    color: var(--text-muted, #64748B);
+}
+
+.campfire-live-dot {
+    width: 10px;
+    height: 10px;
+    flex: 0 0 auto;
+    border-radius: 50%;
+    background: #94A3B8;
+}
+
+.campfire-live-dot--online {
+    background: #16A34A;
+    box-shadow: 0 0 0 4px rgba(22, 163, 74, 0.12);
+}
+
+.campfire-live-dot--connecting {
+    background: #F59E0B;
+}
+
+.campfire-live-dot--error {
+    background: #DC2626;
+}
+
+.campfire-live-grid {
+    display: grid;
+    grid-template-columns:
+        minmax(0, 1.15fr)
+        minmax(0, 0.85fr);
+    gap: 16px;
+    align-items: start;
+}
+
+.campfire-live-console {
+    border: 1px solid var(--border-color, #E2E8F0);
+    border-radius: 16px;
+    background: #FFFFFF;
+    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.05);
+    overflow: hidden;
+}
+
+.campfire-live-console-heading {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 16px;
+    border-bottom: 1px solid var(--border-color, #E2E8F0);
+    background: #FFF7ED;
+}
+
+.campfire-live-console-heading h3 {
+    margin: 2px 0 0;
+    color: #431407;
+}
+
+.campfire-live-console-heading p {
+    margin: 4px 0 0;
+    color: #7C2D12;
+    font-size: 0.86rem;
+    line-height: 1.45;
+}
+
+.campfire-live-label {
+    display: block;
+    color: #9A3412;
+    font-size: 0.7rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+.campfire-live-status-pill {
+    flex: 0 0 auto;
+    border-radius: 999px;
+    padding: 5px 9px;
+    background: #FFEDD5;
+    color: #9A3412;
+    font-size: 0.72rem;
+    font-weight: 800;
+    white-space: nowrap;
+}
+
+.campfire-live-console-body {
+    padding: 16px;
+    display: grid;
+    gap: 14px;
+}
+
+.campfire-live-host-form {
+    display: grid;
+    grid-template-columns:
+        minmax(0, 1fr)
+        minmax(120px, 0.35fr)
+        auto;
+    gap: 10px;
+    align-items: end;
+}
+
+.campfire-live-field label {
+    display: block;
+    margin-bottom: 5px;
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: var(--text-main, #334155);
+}
+
+.campfire-live-field input {
+    width: 100%;
+}
+
+.campfire-live-round-card {
+    padding: 14px;
+    border: 1px solid #FED7AA;
+    border-radius: 14px;
+    background: #FFFBEB;
+}
+
+.campfire-live-round-card--empty {
+    border-color: var(--border-color, #E2E8F0);
+    background: #F8FAFC;
+}
+
+.campfire-live-round-title {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+    align-items: flex-start;
+}
+
+.campfire-live-round-title h4 {
+    margin: 0;
+    color: #431407;
+}
+
+.campfire-live-round-title small {
+    color: var(--text-muted, #64748B);
+}
+
+.campfire-live-timer {
+    margin-top: 12px;
+    font-variant-numeric: tabular-nums;
+    font-size: clamp(1.7rem, 7vw, 2.7rem);
+    line-height: 1;
+    font-weight: 900;
+    color: #7C2D12;
+    letter-spacing: -0.04em;
+}
+
+.campfire-live-timer-caption {
+    margin-top: 5px;
+    color: var(--text-muted, #64748B);
+    font-size: 0.75rem;
+}
+
+.campfire-live-readiness {
+    border: 1px solid #FED7AA;
+    border-radius: 12px;
+    padding: 10px 12px;
+    background: #FFF7ED;
+    color: #9A3412;
+    font-size: 0.82rem;
+    font-weight: 700;
+    line-height: 1.45;
+}
+
+.campfire-live-readiness[data-ready="true"] {
+    border-color: #BBF7D0;
+    background: #F0FDF4;
+    color: #166534;
+}
+
+.campfire-live-readiness--error {
+    border-color: #FCA5A5 !important;
+    background: #FEF2F2 !important;
+    color: #B91C1C !important;
+}
+
+.campfire-live-host-actions,
+.campfire-live-controller-actions,
+.campfire-live-score-pad {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.campfire-live-host-actions .btn,
+.campfire-live-controller-actions .btn {
+    min-height: 40px;
+}
+
+.campfire-live-team-grid {
+    display: grid;
+    gap: 8px;
+}
+
+.campfire-live-team {
+    display: grid;
+    grid-template-columns:
+        minmax(0, 1fr)
+        auto;
+    gap: 10px;
+    align-items: center;
+    border: 1px solid var(--border-color, #E2E8F0);
+    border-radius: 12px;
+    padding: 11px 12px;
+    background: #FFFFFF;
+}
+
+.campfire-live-team strong {
+    display: block;
+}
+
+.campfire-live-team small {
+    display: block;
+    margin-top: 2px;
+    color: var(--text-muted, #64748B);
+}
+
+.campfire-live-team-score {
+    font-size: 1.45rem;
+    font-weight: 900;
+    color: #9A3412;
+    font-variant-numeric: tabular-nums;
+}
+
+.campfire-live-controller-list {
+    display: grid;
+    gap: 8px;
+}
+
+.campfire-live-controller {
+    display: grid;
+    grid-template-columns:
+        minmax(0, 1fr)
+        auto;
+    gap: 10px;
+    align-items: center;
+    padding: 10px 11px;
+    border: 1px solid var(--border-color, #E2E8F0);
+    border-radius: 12px;
+    background: #F8FAFC;
+}
+
+.campfire-live-controller-copy strong,
+.campfire-live-controller-copy small {
+    display: block;
+}
+
+.campfire-live-controller-copy small {
+    margin-top: 2px;
+    color: var(--text-muted, #64748B);
+}
+
+.campfire-live-controller-state {
+    padding: 14px;
+    border-radius: 14px;
+    border: 1px solid #BFDBFE;
+    background: #EFF6FF;
+}
+
+.campfire-live-controller-state strong {
+    display: block;
+    color: #1E3A8A;
+}
+
+.campfire-live-controller-state p {
+    margin: 5px 0 0;
+    color: #1E40AF;
+    line-height: 1.45;
+    font-size: 0.84rem;
+}
+
+.campfire-live-controller-state--active {
+    border-color: #BBF7D0;
+    background: #F0FDF4;
+}
+
+.campfire-live-controller-state--active strong {
+    color: #166534;
+}
+
+.campfire-live-controller-state--active p {
+    color: #15803D;
+}
+
+.campfire-live-score-pad {
+    display: grid;
+    grid-template-columns:
+        repeat(3, minmax(0, 1fr));
+}
+
+.campfire-live-score-button {
+    min-height: 68px;
+    border: 0;
+    border-radius: 14px;
+    cursor: pointer;
+    font-size: 1.15rem;
+    font-weight: 900;
+    background: #EA580C;
+    color: #FFFFFF;
+    box-shadow: 0 5px 12px rgba(234, 88, 12, 0.2);
+}
+
+.campfire-live-score-button:disabled {
+    cursor: not-allowed;
+    opacity: 0.45;
+    box-shadow: none;
+}
+
+.campfire-live-score-button--secondary {
+    background: #334155;
+}
+
+.campfire-live-score-button--danger {
+    background: #B91C1C;
+}
+
+.campfire-live-feedback {
+    min-height: 20px;
+    margin: 0;
+    font-size: 0.82rem;
+    line-height: 1.4;
+    color: var(--text-muted, #64748B);
+}
+
+.campfire-live-feedback--error {
+    color: #B91C1C;
+    font-weight: 700;
+}
+
+.campfire-live-feedback--success {
+    color: #15803D;
+    font-weight: 700;
+}
+
+.campfire-live-muted {
+    color: var(--text-muted, #64748B);
+    font-size: 0.82rem;
+    line-height: 1.45;
+}
+
+@media (max-width: 760px) {
+    .campfire-live-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .campfire-live-connection,
+    .campfire-live-console-heading {
+        align-items: stretch;
+        flex-direction: column;
+    }
+
+    .campfire-live-host-form {
+        grid-template-columns: 1fr;
+    }
+
+    .campfire-live-host-form .btn {
+        width: 100%;
+    }
+
+    .campfire-live-host-actions {
+        display: grid;
+        grid-template-columns:
+            repeat(2, minmax(0, 1fr));
+    }
+
+    .campfire-live-host-actions .btn {
+        width: 100%;
+    }
+
+    .campfire-live-score-pad {
+        grid-template-columns:
+            repeat(2, minmax(0, 1fr));
+    }
+
+    .campfire-live-score-button {
+        min-height: 76px;
+    }
+}
+
+/* ==========================================================
+ * Campfire Challenge Phase 3C2
+ * Display-only Projector / Live Scoreboard
+ * ========================================================== */
+
+body.campfire-projector-open {
+    overflow: hidden;
+}
+
+.campfire-projector[hidden] {
+    display: none !important;
+}
+
+.campfire-projector {
+    position: fixed;
+    inset: 0;
+    z-index: 10000;
+    overflow: auto;
+    background:
+        radial-gradient(
+            circle at 12% 10%,
+            rgba(234, 88, 12, 0.24),
+            transparent 34%
+        ),
+        radial-gradient(
+            circle at 88% 18%,
+            rgba(251, 146, 60, 0.13),
+            transparent 30%
+        ),
+        linear-gradient(
+            145deg,
+            #140B06 0%,
+            #251007 48%,
+            #100A07 100%
+        );
+    color: #FFF7ED;
+}
+
+.campfire-projector-shell {
+    width: 100%;
+    min-height: 100%;
+    display: flex;
+    flex-direction: column;
+    padding:
+        clamp(18px, 2.5vw, 42px);
+}
+
+.campfire-projector-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 24px;
+}
+
+.campfire-projector-brand {
+    min-width: 0;
+}
+
+.campfire-projector-eyebrow {
+    display: block;
+    color: #FDBA74;
+    font-size:
+        clamp(0.7rem, 1.05vw, 0.95rem);
+    font-weight: 900;
+    letter-spacing: 0.17em;
+}
+
+.campfire-projector-brand h2 {
+    margin:
+        7px 0 5px;
+    max-width: 1050px;
+    color: #FFFFFF;
+    font-size:
+        clamp(1.8rem, 4vw, 4.2rem);
+    line-height: 0.98;
+    letter-spacing: -0.045em;
+}
+
+.campfire-projector-round-line {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    color: #FED7AA;
+    font-size:
+        clamp(0.9rem, 1.4vw, 1.3rem);
+}
+
+.campfire-projector-header-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 9px;
+}
+
+.campfire-projector-connection {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    border: 1px solid rgba(255, 237, 213, 0.22);
+    border-radius: 999px;
+    padding: 8px 12px;
+    background: rgba(255, 255, 255, 0.06);
+    color: #FED7AA;
+    font-size: 0.82rem;
+    font-weight: 800;
+}
+
+.campfire-projector-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: #F59E0B;
+}
+
+.campfire-projector-dot--online {
+    background: #4ADE80;
+    box-shadow:
+        0 0 0 4px
+        rgba(74, 222, 128, 0.14);
+}
+
+.campfire-projector-dot--connecting {
+    background: #F59E0B;
+}
+
+.campfire-projector-button {
+    min-height: 38px;
+    border: 1px solid rgba(255, 237, 213, 0.28);
+    border-radius: 10px;
+    padding: 7px 12px;
+    background: rgba(255, 255, 255, 0.07);
+    color: #FFF7ED;
+    font: inherit;
+    font-size: 0.8rem;
+    font-weight: 800;
+    cursor: pointer;
+}
+
+.campfire-projector-button:hover,
+.campfire-projector-button:focus-visible {
+    background: rgba(255, 255, 255, 0.14);
+    outline: none;
+}
+
+.campfire-projector-button--close {
+    border-color: rgba(253, 186, 116, 0.48);
+}
+
+.campfire-projector-stage {
+    flex: 1;
+    display: grid;
+    grid-template-columns:
+        minmax(240px, 0.34fr)
+        minmax(0, 1fr);
+    gap:
+        clamp(18px, 2vw, 34px);
+    align-items: stretch;
+    padding:
+        clamp(26px, 4vh, 54px)
+        0
+        clamp(20px, 3vh, 38px);
+}
+
+.campfire-projector-clock-panel {
+    min-height: 310px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid rgba(253, 186, 116, 0.23);
+    border-radius:
+        clamp(18px, 2vw, 30px);
+    padding:
+        clamp(22px, 2.8vw, 44px);
+    background:
+        linear-gradient(
+            160deg,
+            rgba(234, 88, 12, 0.22),
+            rgba(255, 255, 255, 0.035)
+        );
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.06),
+        0 24px 70px rgba(0, 0, 0, 0.28);
+}
+
+.campfire-projector-status {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 92px;
+    border-radius: 999px;
+    padding: 7px 13px;
+    background: rgba(251, 146, 60, 0.18);
+    color: #FED7AA;
+    font-size:
+        clamp(0.72rem, 1vw, 0.9rem);
+    font-weight: 900;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+.campfire-projector-status[data-status="active"] {
+    background: rgba(34, 197, 94, 0.18);
+    color: #86EFAC;
+}
+
+.campfire-projector-status[data-status="paused"] {
+    background: rgba(245, 158, 11, 0.18);
+    color: #FCD34D;
+}
+
+.campfire-projector-status[data-status="completed"] {
+    background: rgba(148, 163, 184, 0.18);
+    color: #CBD5E1;
+}
+
+.campfire-projector-timer {
+    margin-top:
+        clamp(22px, 3vh, 40px);
+    color: #FFFFFF;
+    font-size:
+        clamp(4.6rem, 10vw, 10.5rem);
+    line-height: 0.82;
+    font-weight: 950;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.075em;
+    text-shadow:
+        0 10px 45px
+        rgba(234, 88, 12, 0.28);
+}
+
+.campfire-projector-clock-caption {
+    margin-top: 24px;
+    color: #FDBA74;
+    font-size:
+        clamp(0.62rem, 0.9vw, 0.82rem);
+    font-weight: 900;
+    letter-spacing: 0.14em;
+}
+
+.campfire-projector-teams {
+    display: grid;
+    grid-template-columns:
+        repeat(
+            auto-fit,
+            minmax(
+                min(100%, 250px),
+                1fr
+            )
+        );
+    gap:
+        clamp(13px, 1.6vw, 24px);
+    align-content: center;
+}
+
+.campfire-projector-team {
+    min-height:
+        clamp(190px, 26vh, 330px);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    border: 1px solid rgba(255, 237, 213, 0.18);
+    border-radius:
+        clamp(16px, 1.8vw, 26px);
+    padding:
+        clamp(18px, 2vw, 30px);
+    background:
+        linear-gradient(
+            145deg,
+            rgba(255, 255, 255, 0.09),
+            rgba(255, 255, 255, 0.025)
+        );
+    box-shadow:
+        0 20px 50px
+        rgba(0, 0, 0, 0.2);
+}
+
+.campfire-projector-team--ready {
+    border-color:
+        rgba(74, 222, 128, 0.35);
+}
+
+.campfire-projector-team-header {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+}
+
+.campfire-projector-team-header h3 {
+    margin: 0;
+    color: #FFEDD5;
+    font-size:
+        clamp(1.2rem, 2.3vw, 2.4rem);
+    line-height: 1;
+    letter-spacing: -0.03em;
+}
+
+.campfire-projector-readiness {
+    color: #FDBA74;
+    font-size:
+        clamp(0.72rem, 1vw, 0.95rem);
+    font-weight: 800;
+}
+
+.campfire-projector-team--ready
+.campfire-projector-readiness {
+    color: #86EFAC;
+}
+
+.campfire-projector-score {
+    display: block;
+    margin-top: 14px;
+    color: #FFFFFF;
+    font-size:
+        clamp(4rem, 8vw, 9rem);
+    line-height: 0.78;
+    font-weight: 950;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.075em;
+}
+
+.campfire-projector-score-label {
+    margin-top: 14px;
+    color: #FDBA74;
+    font-size:
+        clamp(0.62rem, 0.85vw, 0.78rem);
+    font-weight: 900;
+    letter-spacing: 0.16em;
+}
+
+.campfire-projector-empty {
+    grid-column: 1 / -1;
+    align-self: center;
+    border: 1px dashed rgba(255, 237, 213, 0.25);
+    border-radius: 20px;
+    padding:
+        clamp(26px, 4vw, 55px);
+    color: #FED7AA;
+    text-align: center;
+    font-size:
+        clamp(1rem, 1.6vw, 1.4rem);
+}
+
+.campfire-projector-footer {
+    display: flex;
+    justify-content: space-between;
+    gap: 20px;
+    border-top: 1px solid rgba(255, 237, 213, 0.12);
+    padding-top: 15px;
+    color: rgba(255, 237, 213, 0.66);
+    font-size:
+        clamp(0.65rem, 0.85vw, 0.78rem);
+}
+
+.campfire-projector:fullscreen {
+    width: 100%;
+    height: 100%;
+}
+
+@media (max-width: 900px) {
+    .campfire-projector-header {
+        flex-direction: column;
+    }
+
+    .campfire-projector-header-actions {
+        justify-content: flex-start;
+    }
+
+    .campfire-projector-stage {
+        grid-template-columns: 1fr;
+    }
+
+    .campfire-projector-clock-panel {
+        min-height: 230px;
+    }
+
+    .campfire-projector-timer {
+        font-size:
+            clamp(4rem, 18vw, 8rem);
+    }
+}
+
+@media (max-width: 600px) {
+    .campfire-projector-shell {
+        padding: 15px;
+    }
+
+    .campfire-projector-header-actions {
+        width: 100%;
+    }
+
+    .campfire-projector-button {
+        flex: 1;
+    }
+
+    .campfire-projector-teams {
+        grid-template-columns:
+            repeat(
+                2,
+                minmax(0, 1fr)
+            );
+    }
+
+    .campfire-projector-team {
+        min-height: 155px;
+    }
+
+    .campfire-projector-footer {
+        flex-direction: column;
+        gap: 5px;
+    }
+}
+
+/* Phase 3D — Projector visual polish
+ *
+ * Projector-first landscape design:
+ * - high-contrast dark event banner
+ * - horizontal authoritative timer
+ * - dynamic 2–5 Campfire grid
+ * - authoritative controller names per Campfire
+ */
+
+.campfire-projector-header {
+    background:
+        linear-gradient(
+            135deg,
+            #4A1708 0%,
+            #2B0D04 100%
+        ) !important;
+    color: #FFF7ED !important;
+    border-bottom:
+        3px solid
+        #F97316 !important;
+    box-shadow:
+        0 14px 34px
+        rgba(0, 0, 0, 0.28);
+}
+
+.campfire-projector-header *,
+.campfire-projector-brand *,
+.campfire-projector-round-line *,
+.campfire-projector-connection * {
+    color: #FFF7ED !important;
+}
+
+.campfire-projector-eyebrow {
+    color: #FDBA74 !important;
+}
+
+.campfire-projector-button {
+    border-color:
+        rgba(
+            255,
+            247,
+            237,
+            0.55
+        ) !important;
+
+    background:
+        rgba(
+            255,
+            255,
+            255,
+            0.10
+        ) !important;
+
+    color: #FFF7ED !important;
+}
+
+.campfire-projector-button:hover,
+.campfire-projector-button:focus-visible {
+    background:
+        rgba(
+            255,
+            255,
+            255,
+            0.18
+        ) !important;
+}
+
+.campfire-projector-stage {
+    display: grid !important;
+    grid-template-columns:
+        minmax(0, 1fr) !important;
+
+    gap:
+        clamp(
+            18px,
+            2.2vw,
+            30px
+        ) !important;
+
+    align-items: stretch !important;
+
+    padding:
+        clamp(
+            20px,
+            3vh,
+            36px
+        )
+        0 !important;
+}
+
+.campfire-projector-clock-panel {
+    width: 100%;
+    min-height:
+        clamp(
+            210px,
+            30vh,
+            340px
+        ) !important;
+
+    display: grid;
+    place-items: center;
+
+    align-content: center;
+
+    border:
+        1px solid
+        rgba(
+            251,
+            146,
+            60,
+            0.42
+        );
+
+    border-radius:
+        clamp(
+            18px,
+            2vw,
+            28px
+        );
+
+    background:
+        linear-gradient(
+            145deg,
+            rgba(
+                124,
+                45,
+                18,
+                0.62
+            ),
+            rgba(
+                67,
+                20,
+                7,
+                0.72
+            )
+        );
+
+    box-shadow:
+        inset
+        0 1px 0
+        rgba(
+            255,
+            255,
+            255,
+            0.05
+        );
+}
+
+.campfire-projector-timer {
+    font-size:
+        clamp(
+            5.5rem,
+            13vw,
+            12rem
+        ) !important;
+
+    line-height: 0.9 !important;
+}
+
+.campfire-projector-teams {
+    width: 100%;
+    display: grid !important;
+
+    grid-template-columns:
+        repeat(
+            auto-fit,
+            minmax(
+                min(
+                    100%,
+                    240px
+                ),
+                1fr
+            )
+        ) !important;
+
+    gap:
+        clamp(
+            14px,
+            1.6vw,
+            24px
+        ) !important;
+
+    align-items: stretch;
+}
+
+.campfire-projector-team {
+    min-width: 0;
+    min-height: 250px;
+
+    display: grid !important;
+
+    grid-template-rows:
+        auto
+        auto
+        1fr;
+
+    gap: 14px;
+
+    padding:
+        clamp(
+            16px,
+            1.5vw,
+            24px
+        ) !important;
+
+    align-content: start;
+}
+
+.campfire-projector-team-header {
+    min-width: 0;
+}
+
+.campfire-projector-team-header h3 {
+    margin: 0;
+    overflow-wrap: anywhere;
+
+    font-size:
+        clamp(
+            1.15rem,
+            1.7vw,
+            1.75rem
+        );
+}
+
+.campfire-projector-team-score-block {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 12px;
+
+    padding:
+        4px 0
+        12px;
+
+    border-bottom:
+        1px solid
+        rgba(
+            251,
+            146,
+            60,
+            0.26
+        );
+}
+
+.campfire-projector-score {
+    margin: 0 !important;
+
+    font-size:
+        clamp(
+            3.4rem,
+            6vw,
+            6rem
+        ) !important;
+
+    line-height: 0.88 !important;
+}
+
+.campfire-projector-score-label {
+    flex: 0 0 auto;
+}
+
+.campfire-projector-team-roster {
+    min-width: 0;
+
+    display: grid;
+
+    grid-template-rows:
+        auto
+        1fr;
+
+    gap: 9px;
+
+    align-content: start;
+}
+
+.campfire-projector-team-roster-title {
+    color: #FDBA74;
+
+    font-size:
+        clamp(
+            0.70rem,
+            0.85vw,
+            0.90rem
+        );
+
+    font-weight: 900;
+
+    letter-spacing:
+        0.13em;
+
+    text-transform:
+        uppercase;
+}
+
+.campfire-projector-team-roster-list {
+    display: grid;
+    gap: 7px;
+}
+
+.campfire-projector-team-roster-item {
+    min-width: 0;
+
+    padding:
+        8px
+        10px;
+
+    border:
+        1px solid
+        rgba(
+            255,
+            255,
+            255,
+            0.12
+        );
+
+    border-radius:
+        10px;
+
+    background:
+        rgba(
+            255,
+            255,
+            255,
+            0.055
+        );
+
+    color: #FFF7ED;
+
+    font-size:
+        clamp(
+            0.82rem,
+            1vw,
+            1.05rem
+        );
+
+    font-weight: 700;
+
+    line-height: 1.25;
+
+    overflow-wrap: anywhere;
+}
+
+.campfire-projector-team-roster-empty {
+    color: #FED7AA;
+
+    font-size:
+        0.90rem;
+
+    line-height: 1.4;
+}
+
+/* Large projector landscape:
+ * 2 teams = 2 across
+ * 3 teams = 3 across
+ * 4 teams = 4 across
+ * 5 teams = 5 across
+ */
+@media
+    (min-width: 1100px)
+    and
+    (min-aspect-ratio: 4/3) {
+
+    .campfire-projector-teams[
+        data-team-count="2"
+    ] {
+        grid-template-columns:
+            repeat(
+                2,
+                minmax(
+                    0,
+                    1fr
+                )
+            ) !important;
+    }
+
+    .campfire-projector-teams[
+        data-team-count="3"
+    ] {
+        grid-template-columns:
+            repeat(
+                3,
+                minmax(
+                    0,
+                    1fr
+                )
+            ) !important;
+    }
+
+    .campfire-projector-teams[
+        data-team-count="4"
+    ] {
+        grid-template-columns:
+            repeat(
+                4,
+                minmax(
+                    0,
+                    1fr
+                )
+            ) !important;
+    }
+
+    .campfire-projector-teams[
+        data-team-count="5"
+    ] {
+        grid-template-columns:
+            repeat(
+                5,
+                minmax(
+                    0,
+                    1fr
+                )
+            ) !important;
+    }
+}
+
+@media
+    (max-width: 1099px) {
+
+    .campfire-projector-teams {
+        grid-template-columns:
+            repeat(
+                2,
+                minmax(
+                    0,
+                    1fr
+                )
+            ) !important;
+    }
+}
+
+@media
+    (max-width: 680px) {
+
+    .campfire-projector-teams {
+        grid-template-columns:
+            1fr !important;
+    }
+
+    .campfire-projector-clock-panel {
+        min-height:
+            190px !important;
+    }
+
+    .campfire-projector-timer {
+        font-size:
+            clamp(
+                4.25rem,
+                22vw,
+                7rem
+            ) !important;
+    }
+}
+
+/* ============================================================
+   MISSION 01 — MISSING FLAME
+   ============================================================ */
+
+.campfire-mission-card {
+    margin-top: 1rem;
+    padding: 1rem;
+    border: 1px solid rgba(237, 137, 54, 0.35);
+    border-radius: 18px;
+    background:
+        linear-gradient(
+            145deg,
+            rgba(255, 248, 238, 0.98),
+            rgba(255, 255, 255, 0.98)
+        );
+    box-shadow:
+        0 12px 28px rgba(72, 43, 18, 0.08);
+}
+
+.campfire-mission-card__header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-bottom: 0.9rem;
+}
+
+.campfire-mission-card__header h3 {
+    margin: 0.2rem 0 0;
+    font-size: 1.08rem;
+    line-height: 1.25;
+}
+
+.campfire-mission-eyebrow {
+    display: block;
+    font-size: 0.72rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #9a4d13;
+}
+
+.campfire-mission-progress {
+    flex: 0 0 auto;
+    padding: 0.38rem 0.65rem;
+    border-radius: 999px;
+    background: rgba(234, 88, 12, 0.1);
+    font-size: 0.76rem;
+    font-weight: 800;
+    color: #9a3412;
+}
+
+.campfire-mission-pulse {
+    display: grid;
+    gap: 0.25rem;
+    margin-bottom: 0.9rem;
+    padding: 0.8rem 0.9rem;
+    border-radius: 14px;
+    background: rgba(255, 237, 213, 0.7);
+    border: 1px solid rgba(249, 115, 22, 0.22);
+}
+
+.campfire-mission-pulse strong {
+    font-size: 0.95rem;
+    color: #9a3412;
+}
+
+.campfire-mission-pulse span {
+    font-size: 0.82rem;
+    line-height: 1.35;
+    color: #6b4c35;
+}
+
+.campfire-mission-pulse[data-phase="revealed"] {
+    background: rgba(220, 252, 231, 0.76);
+    border-color: rgba(22, 163, 74, 0.26);
+}
+
+.campfire-mission-question {
+    margin: 0.75rem 0 1rem;
+    font-size: 1.05rem;
+    line-height: 1.5;
+    font-weight: 750;
+    color: #2f241b;
+}
+
+.campfire-mission-choices {
+    display: grid;
+    grid-template-columns:
+        repeat(
+            2,
+            minmax(0, 1fr)
+        );
+    gap: 0.65rem;
+}
+
+.campfire-mission-choice {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    min-height: 58px;
+    padding: 0.7rem 0.8rem;
+    border: 1px solid rgba(120, 83, 54, 0.2);
+    border-radius: 14px;
+    background: #fff;
+    text-align: left;
+    font: inherit;
+    color: #33261d;
+    cursor: pointer;
+    transition:
+        transform 120ms ease,
+        border-color 120ms ease,
+        box-shadow 120ms ease,
+        background 120ms ease;
+}
+
+.campfire-mission-choice:not(:disabled):hover {
+    transform: translateY(-1px);
+    border-color: rgba(234, 88, 12, 0.55);
+    box-shadow:
+        0 8px 18px rgba(154, 52, 18, 0.1);
+}
+
+.campfire-mission-choice:disabled {
+    cursor: default;
+    opacity: 0.68;
+}
+
+.campfire-mission-choice__number {
+    display: grid;
+    place-items: center;
+    flex: 0 0 34px;
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    background: rgba(249, 115, 22, 0.12);
+    font-weight: 900;
+    color: #9a3412;
+}
+
+.campfire-mission-choice__label {
+    font-weight: 700;
+    line-height: 1.25;
+}
+
+.campfire-mission-choice--selected {
+    border-width: 2px;
+    border-color: #ea580c;
+}
+
+.campfire-mission-choice--correct {
+    opacity: 1 !important;
+    border-color: #16a34a;
+    background: rgba(220, 252, 231, 0.72);
+}
+
+.campfire-mission-choice--wrong {
+    opacity: 1 !important;
+    border-color: #dc2626;
+    background: rgba(254, 226, 226, 0.72);
+}
+
+.campfire-mission-lock {
+    margin-top: 0.85rem;
+    min-height: 1.35rem;
+    font-size: 0.82rem;
+    line-height: 1.35;
+    font-weight: 700;
+    color: #6b4c35;
+}
+
+.campfire-mission-reveal {
+    display: grid;
+    gap: 0.45rem;
+    margin-top: 1rem;
+    padding: 1rem;
+    border-radius: 16px;
+    background:
+        linear-gradient(
+            145deg,
+            rgba(220, 252, 231, 0.8),
+            rgba(255, 255, 255, 0.95)
+        );
+    border: 1px solid rgba(22, 163, 74, 0.25);
+}
+
+.campfire-mission-reveal__call {
+    font-size: 0.72rem;
+    font-weight: 900;
+    letter-spacing: 0.08em;
+    color: #15803d;
+}
+
+.campfire-mission-reveal__statement {
+    font-size: 1.02rem;
+    line-height: 1.45;
+    color: #183c24;
+}
+
+.campfire-mission-reveal__reference {
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: #4b6b54;
+}
+
+.campfire-mission-host__status {
+    margin: 0 0 0.9rem;
+    line-height: 1.45;
+    color: #5c4635;
+}
+
+.campfire-mission-host__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+}
+
+.campfire-mission-action {
+    min-height: 42px;
+    padding: 0.62rem 0.9rem;
+    border: 1px solid rgba(154, 52, 18, 0.28);
+    border-radius: 12px;
+    background: #fff;
+    font: inherit;
+    font-weight: 800;
+    color: #9a3412;
+    cursor: pointer;
+}
+
+.campfire-mission-action--primary {
+    border-color: #c2410c;
+    background: #c2410c;
+    color: #fff;
+}
+
+.campfire-mission-action:disabled {
+    opacity: 0.48;
+    cursor: default;
+}
+
+/* Projector */
+
+.campfire-mission-projector {
+    order: -1;
+    grid-column: 1 / -1;
+    width: min(1180px, 94vw);
+    margin: 0 auto 1.1rem;
+    padding: clamp(1rem, 2vw, 1.7rem);
+    border: 1px solid rgba(255, 183, 77, 0.35);
+    border-radius: 26px;
+    background:
+        radial-gradient(
+            circle at top right,
+            rgba(249, 115, 22, 0.18),
+            transparent 34%
+        ),
+        linear-gradient(
+            145deg,
+            rgba(47, 31, 20, 0.96),
+            rgba(25, 18, 13, 0.96)
+        );
+    box-shadow:
+        0 18px 50px rgba(0, 0, 0, 0.28);
+    color: #fffaf5;
+}
+
+.campfire-mission-projector__topline {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-bottom: 0.75rem;
+}
+
+.campfire-mission-projector__topline > div:first-child {
+    display: grid;
+    gap: 0.15rem;
+}
+
+.campfire-mission-projector__stage {
+    font-size: clamp(0.75rem, 1.1vw, 0.95rem);
+    font-weight: 900;
+    letter-spacing: 0.1em;
+    color: #fdba74;
+}
+
+.campfire-mission-projector__progress {
+    font-size: clamp(0.68rem, 0.9vw, 0.82rem);
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    color: rgba(255, 255, 255, 0.65);
+}
+
+.campfire-mission-projector__pulse {
+    min-width: 110px;
+    padding: 0.48rem 0.8rem;
+    border-radius: 999px;
+    background: rgba(249, 115, 22, 0.18);
+    border: 1px solid rgba(251, 146, 60, 0.35);
+    text-align: center;
+    font-size: clamp(1rem, 1.8vw, 1.35rem);
+    font-weight: 950;
+    letter-spacing: 0.03em;
+}
+
+.campfire-mission-projector__audience {
+    margin-bottom: 0.65rem;
+    text-align: center;
+    font-size: clamp(0.76rem, 1.2vw, 1rem);
+    font-weight: 900;
+    letter-spacing: 0.08em;
+    color: #fed7aa;
+}
+
+.campfire-mission-projector__question {
+    max-width: 1000px;
+    margin: 0 auto 1rem;
+    text-align: center;
+    font-size: clamp(1.55rem, 3.1vw, 2.8rem);
+    line-height: 1.2;
+    font-weight: 900;
+    text-wrap: balance;
+}
+
+.campfire-mission-projector__choices {
+    display: grid;
+    grid-template-columns:
+        repeat(
+            2,
+            minmax(0, 1fr)
+        );
+    gap: 0.75rem;
+    max-width: 980px;
+    margin: 0 auto;
+}
+
+.campfire-mission-projector__choice {
+    display: flex;
+    align-items: center;
+    gap: 0.8rem;
+    min-height: 64px;
+    padding: 0.75rem 0.9rem;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 16px;
+    background: rgba(255, 255, 255, 0.07);
+}
+
+.campfire-mission-projector__choice--correct {
+    border-color: rgba(74, 222, 128, 0.8);
+    background: rgba(22, 163, 74, 0.22);
+    box-shadow:
+        0 0 0 2px rgba(74, 222, 128, 0.08);
+}
+
+.campfire-mission-projector__choice-number {
+    display: grid;
+    place-items: center;
+    flex: 0 0 42px;
+    width: 42px;
+    height: 42px;
+    border-radius: 50%;
+    background: rgba(251, 146, 60, 0.18);
+    border: 1px solid rgba(251, 146, 60, 0.3);
+    font-size: 1.05rem;
+    font-weight: 950;
+    color: #fed7aa;
+}
+
+.campfire-mission-projector__choice-label {
+    font-size: clamp(0.95rem, 1.55vw, 1.28rem);
+    font-weight: 800;
+}
+
+.campfire-mission-projector__teams {
+    display: flex;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 0.55rem;
+    margin-top: 1rem;
+}
+
+.campfire-mission-projector__team {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.45rem 0.7rem;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.06);
+    font-size: clamp(0.72rem, 1vw, 0.9rem);
+}
+
+.campfire-mission-projector__team[data-state="locked"] {
+    border-color: rgba(251, 146, 60, 0.5);
+    background: rgba(249, 115, 22, 0.14);
+}
+
+.campfire-mission-projector__team[data-state="correct"] {
+    border-color: rgba(74, 222, 128, 0.6);
+    background: rgba(22, 163, 74, 0.18);
+}
+
+.campfire-mission-projector__team[data-state="wrong"],
+.campfire-mission-projector__team[data-state="missed"] {
+    opacity: 0.82;
+}
+
+.campfire-mission-projector__reveal {
+    display: grid;
+    gap: 0.45rem;
+    max-width: 1000px;
+    margin: 1rem auto 0;
+    padding: 1rem 1.2rem;
+    border-radius: 18px;
+    border: 1px solid rgba(74, 222, 128, 0.38);
+    background:
+        linear-gradient(
+            145deg,
+            rgba(22, 163, 74, 0.22),
+            rgba(20, 83, 45, 0.14)
+        );
+    text-align: center;
+}
+
+.campfire-mission-projector__declare {
+    font-size: clamp(0.72rem, 1vw, 0.9rem);
+    font-weight: 950;
+    letter-spacing: 0.11em;
+    color: #86efac;
+}
+
+#campfireChallengeMissingFlameProjectorStatement {
+    font-size: clamp(1.15rem, 2.1vw, 1.8rem);
+    line-height: 1.3;
+}
+
+#campfireChallengeMissingFlameProjectorReference {
+    font-size: clamp(0.75rem, 1vw, 0.92rem);
+    font-weight: 800;
+    color: rgba(255, 255, 255, 0.72);
+}
+
+@media (max-width: 680px) {
+    .campfire-mission-choices {
+        grid-template-columns: 1fr;
+    }
+
+    .campfire-mission-card__header {
+        align-items: center;
+    }
+
+    .campfire-mission-projector__choices {
+        grid-template-columns: 1fr;
+    }
+
+    .campfire-mission-projector__question {
+        font-size: clamp(1.3rem, 6vw, 2rem);
+    }
+}
+
+
+/* ============================================================
+   PHASE 4B2C — MISSING FLAME MVP
+   ============================================================ */
+
+/* Campfire names on the dark projector score cards. */
+.campfire-projector-team-header h3 {
+    color: #FFFFFF !important;
+    text-shadow:
+        0 1px 2px rgba(0, 0, 0, 0.42);
+}
+
+/* Dark Lobby Open title, including "Prepare Missing Flame". */
+#campfireChallengeLiveTitle {
+    color: #FFFFFF !important;
+    text-shadow:
+        0 1px 2px rgba(0, 0, 0, 0.42);
+}
+
+/* Existing projector roster name that gave the first accepted answer. */
+.campfire-projector-official-responder {
+    display: inline-flex;
+    align-items: center;
+    border-radius: 999px;
+    padding: 3px 8px;
+    background:
+        rgba(245, 158, 11, 0.28) !important;
+    color: #FDE68A !important;
+    box-shadow:
+        0 0 0 1px rgba(251, 191, 36, 0.72);
+}
+
+/* Controller answer countdown. */
+.campfire-mission-answer-clock {
+    margin-top: 12px;
+    border:
+        1px solid rgba(245, 158, 11, 0.45);
+    border-radius: 12px;
+    padding: 9px 12px;
+    background:
+        rgba(245, 158, 11, 0.10);
+    color: #9A3412;
+    font-size: 0.86rem;
+    font-weight: 900;
+    text-align: center;
+}
+
+/* Projector Campfire answer/result cards. */
+.campfire-mission-results {
+    display: grid;
+    grid-template-columns:
+        repeat(
+            auto-fit,
+            minmax(
+                min(210px, 100%),
+                1fr
+            )
+        );
+    gap: 10px;
+    margin-top: 12px;
+}
+
+.campfire-mission-results[hidden] {
+    display: none !important;
+}
+
+.campfire-mission-result {
+    border:
+        1px solid rgba(255, 255, 255, 0.15);
+    border-radius: 13px;
+    padding: 11px 12px;
+    background:
+        rgba(15, 23, 42, 0.30);
+}
+
+.campfire-mission-result h4 {
+    margin: 0 0 7px;
+    color: #FFFFFF;
+    font-size: 0.92rem;
+    font-weight: 900;
+}
+
+.campfire-mission-result__responder {
+    min-height: 1.1rem;
+    color: #FDE68A;
+    font-size: 0.68rem;
+    font-weight: 900;
+    letter-spacing: 0.035em;
+}
+
+.campfire-mission-result__answer {
+    margin-top: 7px;
+    color:
+        rgba(255, 255, 255, 0.82);
+    font-size: 0.78rem;
+    font-weight: 850;
+    line-height: 1.35;
+}
+
+.campfire-mission-result--locked {
+    border-color:
+        rgba(251, 191, 36, 0.78);
+    background:
+        rgba(245, 158, 11, 0.16);
+}
+
+.campfire-mission-result--correct {
+    border-color:
+        rgba(74, 222, 128, 0.95);
+    background:
+        rgba(22, 163, 74, 0.30);
+}
+
+.campfire-mission-result--correct
+.campfire-mission-result__answer {
+    color: #DCFCE7;
+}
+
+.campfire-mission-result--wrong {
+    border-color:
+        rgba(248, 113, 113, 0.95);
+    background:
+        rgba(220, 38, 38, 0.28);
+}
+
+.campfire-mission-result--wrong
+.campfire-mission-result__answer {
+    color: #FEE2E2;
+}
+
+.campfire-mission-result--missed {
+    border-color:
+        rgba(251, 146, 60, 0.90);
+    background:
+        rgba(194, 65, 12, 0.25);
+}
+
+.campfire-mission-result--missed
+.campfire-mission-result__answer {
+    color: #FFEDD5;
+}
+
+/* Final Missing Flame winner screen. */
+.campfire-mission-winner[hidden] {
+    display: none !important;
+}
+
+.campfire-mission-winner {
+    position: fixed;
+    inset: 0;
+    z-index: 120;
+    display: grid;
+    place-items: center;
+    overflow: auto;
+    padding:
+        clamp(20px, 5vw, 64px);
+    background:
+        radial-gradient(
+            circle at 50% 35%,
+            rgba(245, 158, 11, 0.36),
+            transparent 44%
+        ),
+        linear-gradient(
+            150deg,
+            rgba(20, 9, 4, 0.985),
+            rgba(62, 23, 7, 0.985)
+        );
+}
+
+.campfire-mission-winner__glow {
+    position: absolute;
+    width:
+        min(76vw, 920px);
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background:
+        radial-gradient(
+            circle,
+            rgba(251, 191, 36, 0.19),
+            transparent 66%
+        );
+    pointer-events: none;
+}
+
+.campfire-mission-winner__panel {
+    position: relative;
+    width:
+        min(960px, 94vw);
+    border:
+        1px solid rgba(251, 191, 36, 0.48);
+    border-radius: 30px;
+    padding:
+        clamp(24px, 4.5vw, 58px);
+    background:
+        rgba(35, 15, 7, 0.91);
+    box-shadow:
+        0 34px 90px rgba(0, 0, 0, 0.45),
+        0 0 72px rgba(245, 158, 11, 0.14);
+    text-align: center;
+}
+
+.campfire-mission-winner.is-visible
+.campfire-mission-winner__panel {
+    animation:
+        campfireMissionWinnerEnter
+        720ms
+        cubic-bezier(
+            0.16,
+            1,
+            0.3,
+            1
+        )
+        both;
+}
+
+.campfire-mission-winner.is-visible
+.campfire-mission-winner__trophy {
+    animation:
+        campfireMissionWinnerPulse
+        1.35s
+        ease-in-out
+        650ms
+        2;
+}
+
+.campfire-mission-winner__eyebrow {
+    color: #FDBA74;
+    font-size:
+        clamp(0.76rem, 1.5vw, 1.05rem);
+    font-weight: 900;
+    letter-spacing: 0.16em;
+}
+
+.campfire-mission-winner__trophy {
+    margin:
+        clamp(10px, 2vw, 20px)
+        0
+        4px;
+    font-size:
+        clamp(4rem, 10vw, 8rem);
+    line-height: 1;
+}
+
+.campfire-mission-winner__label {
+    color: #FDE68A;
+    font-size:
+        clamp(0.9rem, 2vw, 1.35rem);
+    font-weight: 900;
+    letter-spacing: 0.09em;
+}
+
+.campfire-mission-winner__title {
+    margin:
+        clamp(12px, 2vw, 22px)
+        0
+        10px;
+    color: #FFFFFF;
+    font-size:
+        clamp(2rem, 5.2vw, 5.1rem);
+    font-weight: 950;
+    line-height: 0.98;
+    text-transform: uppercase;
+    text-wrap: balance;
+}
+
+.campfire-mission-winner__message {
+    margin: 0 auto;
+    max-width: 740px;
+    color:
+        rgba(255, 255, 255, 0.83);
+    font-size:
+        clamp(1rem, 2vw, 1.42rem);
+    font-weight: 700;
+}
+
+.campfire-mission-winner__score {
+    display: block;
+    margin:
+        clamp(18px, 3vw, 32px)
+        0;
+    color: #FCD34D;
+    font-size:
+        clamp(2rem, 5vw, 4.6rem);
+    font-weight: 950;
+}
+
+.campfire-mission-winner__standings {
+    display: grid;
+    gap: 8px;
+    max-width: 720px;
+    margin: 0 auto;
+}
+
+.campfire-mission-winner__standing {
+    display: grid;
+    grid-template-columns:
+        minmax(42px, auto)
+        minmax(0, 1fr)
+        auto;
+    align-items: center;
+    gap: 12px;
+    border:
+        1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 13px;
+    padding: 10px 14px;
+    background:
+        rgba(255, 255, 255, 0.06);
+    color:
+        rgba(255, 255, 255, 0.82);
+    text-align: left;
+}
+
+.campfire-mission-winner__standing strong {
+    overflow: hidden;
+    color: #FFFFFF;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.campfire-mission-winner__standing
+> span:last-child {
+    color: #FDE68A;
+    font-weight: 900;
+}
+
+.campfire-mission-winner__standing--winner {
+    border-color:
+        rgba(251, 191, 36, 0.64);
+    background:
+        rgba(245, 158, 11, 0.15);
+}
+
+@keyframes campfireMissionWinnerEnter {
+    0% {
+        opacity: 0;
+        transform:
+            translateY(34px)
+            scale(0.92);
+    }
+
+    65% {
+        opacity: 1;
+        transform:
+            translateY(-4px)
+            scale(1.015);
+    }
+
+    100% {
+        opacity: 1;
+        transform:
+            translateY(0)
+            scale(1);
+    }
+}
+
+@keyframes campfireMissionWinnerPulse {
+    0%,
+    100% {
+        transform:
+            scale(1);
+    }
+
+    50% {
+        transform:
+            scale(1.13);
+    }
+}
+
+@media (
+    prefers-reduced-motion:
+    reduce
+) {
+    .campfire-mission-winner.is-visible
+    .campfire-mission-winner__panel,
+    .campfire-mission-winner.is-visible
+    .campfire-mission-winner__trophy {
+        animation: none;
+    }
+}

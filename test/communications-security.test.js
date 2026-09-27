@@ -65,17 +65,26 @@ test(
             /requireAllPermissions\(\['access_communications', 'edit_entries'\]\)/
         );
 
-        assert.match(
-            route,
+        /*
+         * Broadcast publication is authorized by Communications
+         * permissions. Push availability is intentionally optional:
+         * Portal announcement persistence must still succeed when
+         * VAPID / Push delivery is unavailable.
+         */
+        assert.doesNotMatch(
+            route.split('(req, res) => {', 1)[0],
             /requirePushAvailable/
         );
 
         assert.match(
             route,
-            /getCanonicalDisplayActor\(req\)/
+            /if\s*\(\s*!pushNotificationsAvailable\s*\)/
         );
 
-        assert.doesNotMatch(route, /author\s*:\s*body\./);
+        assert.match(
+            route,
+            /getCanonicalAuditActor\(req\)/
+        );
 
         assert.doesNotMatch(
             route,

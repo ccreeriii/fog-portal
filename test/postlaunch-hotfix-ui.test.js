@@ -215,7 +215,7 @@ test('authenticated bottom navigation has exactly the eight canonical destinatio
     root.renderBottomNav('eventsTab');
     assert.deepEqual(
         elements.bottomNav.children.map(button => button.children[1].textContent),
-        ['Home', 'Growth', 'Prayer', 'Journal', 'Groups', 'Events', 'FOG Arcade', 'Menu']
+        ['Home', 'Growth', 'Prayer', 'Journal', 'Groups', 'Events', 'Games', 'Menu']
     );
     assert.equal(elements.bottomNav.children.length, 8);
     assert.equal(elements.bottomNav.children.some(button => /Paths|Inbox/.test(button.textContent)), false);
@@ -224,7 +224,7 @@ test('authenticated bottom navigation has exactly the eight canonical destinatio
     assert.deepEqual(navigation.at(-1), ['eventsTab', undefined]);
 });
 
-test('authenticated header avatar uses a safe profile identity and opens profile without changing the bell or bottom Menu', async () => {
+test('authenticated header avatar uses a safe profile identity and FOG logo fallback without changing the bell or bottom Menu', async () => {
     const { root, document, elements, navigation } = createHarness();
     assert.match(index, /id="headerNotificationBell"/);
     assert.match(index, /id="headerProfileAvatar"[^>]*aria-label="My Profile"/);
@@ -233,7 +233,8 @@ test('authenticated header avatar uses a safe profile identity and opens profile
     root.persistAuthenticatedIdentity({ username: 'ada@invalid.test', member: { id: 1, name: 'Ada Member' } });
     const face = elements.headerProfileAvatar.querySelector('.header-profile-avatar-face');
     assert.equal(elements.headerProfileAvatar.hidden, false);
-    assert.equal(face.textContent, 'A');
+    assert.equal(face.children.length, 1);
+        assert.equal(face.children[0].src, '/img/logo.png');
     assert.equal(document.body.classList.contains('koinonia-authenticated-header'), true);
     elements.headerProfileAvatar.listeners.click();
     assert.deepEqual(navigation.at(-1), ['profileTab', undefined]);
@@ -241,13 +242,16 @@ test('authenticated header avatar uses a safe profile identity and opens profile
     root.populateProfileTab({ id: 1, name: 'Ada Member', profile_picture: 'data:image/png;base64,AAAA' });
     assert.equal(face.children[0].src, 'data:image/png;base64,AAAA');
     root.populateProfileTab({ id: 1, name: 'Ada Member', profile_picture: 'javascript:alert(1)' });
-    assert.equal(face.children.length, 0);
-    assert.equal(face.textContent, 'A');
+    assert.equal(face.children.length, 1);
+    assert.equal(face.children.length, 1);
+        assert.equal(face.children[0].src, '/img/logo.png');
 
     root.persistAuthenticatedIdentity({ username: 'account@invalid.test', member: { id: 1, name: '' } });
-    assert.equal(face.textContent, 'U');
+    assert.equal(face.children.length, 1);
+        assert.equal(face.children[0].src, '/img/logo.png');
     root.persistAuthenticatedIdentity({ username: 'BernardAccount', member: { id: 1, name: '' } });
-    assert.equal(face.textContent, 'B');
+    assert.equal(face.children.length, 1);
+        assert.equal(face.children[0].src, '/img/logo.png');
 
     root.isGuestMode = true;
     await root.switchTab('profileTab');
@@ -324,7 +328,7 @@ test('late canonical tab activation loads each authorized log once despite legac
     assert.equal(elements.subTabMemCommunity.hidden, false);
     assert.equal(elements.subTabMemMinistry.hidden, true);
     assert.equal(elements.communityIntentsList.children[0].textContent, 'No Community Intent logs yet.');
-    assert.equal(elements.ministryIntentsLogList.children[0].textContent, 'No ministry history logs yet.');
+    assert.equal(elements.ministryIntentsLogList.children[0].textContent, 'No ministry history or current membership baseline records yet.');
     await root.switchTab('attendanceTab');
     assert.equal(elements.attendanceLogsContainer.children[0].tagName, 'TABLE');
     assert.equal(elements.attendanceLogsContainer.children[0].children[1].children.length, 1);
@@ -403,18 +407,18 @@ test('shell retires legacy Paths UI, keeps canonical Journey and preserves Notif
 });
 
 test('post-launch asset and dependent revisions are cached coherently and load last', () => {
-    const app = index.indexOf('/js/app.js?v=13.5');
+    const app = index.indexOf('/js/app.js?v=13.11');
     const mapping = index.indexOf('/js/growth-event-mapping-ui.js?v=3');
-    const journey = index.indexOf('/js/journey-dashboard.js?v=8');
-    const hotfix = index.indexOf('/js/postlaunch-hotfix.js?v=4');
+    const journey = index.indexOf('/js/journey-dashboard.js?v=9');
+    const hotfix = index.indexOf('/js/postlaunch-hotfix.js?v=20260922c2');
     const community = index.indexOf('/js/community-feature-polish.js?v=7');
     assert.ok(app < mapping && mapping < journey && journey < hotfix && hotfix < community);
-    assert.match(serviceWorker, /const CACHE_NAME = 'fog-portal-v69'/);
+    assert.match(serviceWorker, /const CACHE_NAME = 'fog-portal-v99'/);
     for (const asset of [
-        '/js/app.js?v=13.5',
+        '/js/app.js?v=13.8',
         '/js/growth-event-mapping-ui.js?v=3',
-        '/js/journey-dashboard.js?v=8',
-        '/js/postlaunch-hotfix.js?v=4',
+        '/js/journey-dashboard.js?v=9',
+        '/js/postlaunch-hotfix.js?v=20260922c2',
         '/js/community-feature-polish.js?v=7',
         '/css/community-features.css?v=3'
     ]) assert.ok(serviceWorker.includes(`'${asset}'`));

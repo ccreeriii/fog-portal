@@ -31,7 +31,7 @@ window.V2Discipleship = {
 
     loadUserGrowthData: async function() {
         this.loadNextStep();
-        this.loadJournals();
+        // Private Journal is intentionally loaded only when the Journal sub-tab is opened.
         this.loadPrayers();
         this.loadSmallGroups();
         this.loadPathways();
@@ -193,51 +193,120 @@ window.V2Discipleship = {
         }
     },
     saveJournal: async function(e) {
-        e.preventDefault();
-        if (typeof currentMember === 'undefined' || !currentMember || !currentMember.id) return alert("You must be logged in as a member.");
-        const payload = { youth_id: currentMember.id, title: document.getElementById('journalTitle').value, mood: document.getElementById('journalMood').value, content: document.getElementById('journalContent').value };
-        try {
-            const res = await fetch('/api/journals', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload) });
-            if (res.ok) { document.getElementById('journalForm').reset(); V2Discipleship.loadJournals(); if(window.V6Gamification) window.V6Gamification.loadMyPoints(); }
-        } catch(e) {}
+        if (
+            !window.FOGJournalSecureController
+        ) {
+            if (e && e.preventDefault) {
+                e.preventDefault();
+            }
+
+            alert(
+                'Private Journal protection is unavailable. Nothing was sent or saved.'
+            );
+
+            return;
+        }
+
+        return window
+            .FOGJournalSecureController
+            .saveJournal(e);
     },
 
     openEditJournalModal: function(id) {
-        const j = this.journalsData.find(x => x.id === id); if(!j) return;
-        document.getElementById('editJournalId').value = j.id; document.getElementById('editJournalTitle').value = j.title; document.getElementById('editJournalMood').value = j.mood; document.getElementById('editJournalContent').value = j.content;
-        document.getElementById('editJournalModal').classList.add('active');
+        if (
+            !window.FOGJournalSecureController
+        ) {
+            alert(
+                'Private Journal protection is unavailable.'
+            );
+
+            return;
+        }
+
+        return window
+            .FOGJournalSecureController
+            .openEditJournalModal(id);
     },
 
-    closeEditJournalModal: function() { document.getElementById('editJournalModal').classList.remove('active'); },
+    closeEditJournalModal: function() {
+        if (
+            !window.FOGJournalSecureController
+        ) {
+            return;
+        }
+
+        return window
+            .FOGJournalSecureController
+            .closeEditJournalModal();
+    },
 
     updateJournal: async function(e) {
-        e.preventDefault(); const id = document.getElementById('editJournalId').value;
-        const payload = { title: document.getElementById('editJournalTitle').value, mood: document.getElementById('editJournalMood').value, content: document.getElementById('editJournalContent').value };
-        const res = await fetch(`/api/journals/${id}`, { method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload) });
-        if(res.ok) { this.closeEditJournalModal(); this.loadJournals(); }
+        if (
+            !window.FOGJournalSecureController
+        ) {
+            if (e && e.preventDefault) {
+                e.preventDefault();
+            }
+
+            alert(
+                'Private Journal protection is unavailable. Nothing was sent or saved.'
+            );
+
+            return;
+        }
+
+        return window
+            .FOGJournalSecureController
+            .updateJournal(e);
     },
 
     deleteJournal: async function(id) {
-        window.triggerActionConfirmation('Delete this journal entry permanently?', async () => { const res = await fetch(`/api/journals/${id}`, { method: 'DELETE' }); if (res.ok) V2Discipleship.loadJournals(); });
+        if (
+            !window.FOGJournalSecureController
+        ) {
+            alert(
+                'Private Journal protection is unavailable.'
+            );
+
+            return;
+        }
+
+        return window
+            .FOGJournalSecureController
+            .deleteJournal(id);
     },
 
     loadJournals: async function() {
-        if (typeof currentMember === 'undefined' || !currentMember || !currentMember.id) return;
-        const container = document.getElementById('journalsContainer'); if (!container) return;
-        try {
-            const res = await fetch(`/api/journals/${currentMember.id}`); this.journalsData = await res.json();
-            if (this.journalsData.length === 0) return container.innerHTML = `<p style="color:var(--text-muted); text-align:center;">You haven't written any journals yet.</p>`;
-            container.innerHTML = this.journalsData.map(j => `
-                <div style="background:var(--bg-light); padding:15px; border-radius:8px; margin-bottom:15px; border:1px solid var(--border-color);">
-                    <div style="display:flex; justify-content:space-between; margin-bottom:10px;"><strong style="color:var(--primary); font-size:1.1rem;">${j.title}</strong><span class="badge badge-orange">${j.mood}</span></div>
-                    <p style="font-size:0.95rem; color:var(--text-main); white-space:pre-wrap; line-height:1.5;">${j.content}</p>
-                    <div style="display:flex; gap:10px; justify-content:flex-end; margin-top:10px;">
-                        <button class="btn btn-outline btn-sm" onclick="V2Discipleship.openEditJournalModal(${j.id})">✏️ Edit</button>
-                        <button class="btn btn-outline btn-sm" style="color:var(--danger); border-color:var(--danger);" onclick="V2Discipleship.deleteJournal(${j.id})">Delete</button>
-                    </div>
-                </div>
-            `).join('');
-        } catch(e) {}
+        if (
+            !window.FOGJournalSecureController
+        ) {
+            const container =
+                document.getElementById(
+                    'journalsContainer'
+                );
+
+            if (container) {
+                container.replaceChildren();
+
+                const notice =
+                    document.createElement(
+                        'p'
+                    );
+
+                notice.textContent =
+                    'Private Journal protection is unavailable.';
+
+                container.appendChild(
+                    notice
+                );
+            }
+
+            return [];
+        }
+
+        return window
+            .FOGJournalSecureController
+            .loadJournalFallback();
     },
 
     submitPrayer: async function(e) {
@@ -423,14 +492,212 @@ window.V2Discipleship = {
     },
 
     openEditSmallGroupModal: function(id) {
-        const g = this.groupsData.find(x => x.id === id); if (!g) return;
-        document.getElementById('editSgId').value = g.id; document.getElementById('editSgName').value = g.name;
-        const lSearch = document.getElementById('editSgLeaderSearch'); if (lSearch) lSearch.value = g.leader_name || '';
-        const lId = document.getElementById('editSgLeaderId'); if (lId) lId.value = g.leader_id || ''; document.getElementById('editSgSchedule').value = g.meeting_schedule || ''; document.getElementById('editSgVenue').value = g.venue || ''; document.getElementById('editSgPoints').value = g.points !== undefined ? g.points : 20;
-        document.getElementById('editSgPrivacy').value = g.privacy_level || 'Open';
+        const g = this.groupsData.find(x => x.id === id);
+        if (!g) return;
+
+        document.getElementById('editSgId').value = g.id;
+        document.getElementById('editSgName').value = g.name;
+
+        const lSearch = document.getElementById('editSgLeaderSearch');
+        if (lSearch) lSearch.value = g.leader_name || '';
+
+        const lId = document.getElementById('editSgLeaderId');
+        if (lId) lId.value = g.leader_id || '';
+
+        document.getElementById('editSgSchedule').value = g.meeting_schedule || '';
+        document.getElementById('editSgVenue').value = g.venue || '';
+        document.getElementById('editSgPoints').value =
+            g.points !== undefined ? g.points : 20;
+        document.getElementById('editSgPrivacy').value =
+            g.privacy_level || 'Open';
+
         document.getElementById('editSgType').value =
-            g.group_type === 'fire_circle' ? 'fire_circle' : 'campfire';
-        document.getElementById('editSmallGroupModal').classList.add('active');
+            g.group_type === 'fire_circle'
+                ? 'fire_circle'
+                : 'campfire';
+
+        const gamesToggle =
+            document.getElementById('editSgGamesEnabled');
+
+        if (gamesToggle) {
+            gamesToggle.checked =
+                Number(g.games_enabled) === 1;
+        }
+
+        const gamesStatus =
+            document.getElementById('editSgGamesStatus');
+
+        if (gamesStatus) {
+            gamesStatus.textContent =
+                Number(g.games_enabled) === 1
+                    ? 'Games eligibility is currently enabled.'
+                    : 'Games eligibility is currently disabled.';
+        }
+
+        this.syncEditSmallGroupGamesVisibility();
+
+        document
+            .getElementById('editSmallGroupModal')
+            .classList.add('active');
+    },
+
+    syncEditSmallGroupGamesVisibility: function() {
+        const type =
+            document.getElementById('editSgType');
+
+        const group =
+            document.getElementById(
+                'editSgGamesEligibilityGroup'
+            );
+
+        if (!type || !group) return;
+
+        const isCampfire =
+            type.value === 'campfire';
+
+        group.style.display =
+            isCampfire ? '' : 'none';
+    },
+
+    saveEditSmallGroupGamesEligibility: async function() {
+        const id =
+            Number(
+                document.getElementById('editSgId')
+                    .value
+            );
+
+        const type =
+            document.getElementById('editSgType');
+
+        const toggle =
+            document.getElementById(
+                'editSgGamesEnabled'
+            );
+
+        const button =
+            document.getElementById(
+                'editSgGamesSave'
+            );
+
+        const status =
+            document.getElementById(
+                'editSgGamesStatus'
+            );
+
+        if (
+            !Number.isInteger(id) ||
+            id <= 0 ||
+            !type ||
+            !toggle ||
+            !button
+        ) {
+            return;
+        }
+
+        if (type.value !== 'campfire') {
+            if (status) {
+                status.textContent =
+                    'Games eligibility is available only for Campfires.';
+            }
+            return;
+        }
+
+        const requested =
+            toggle.checked ? 1 : 0;
+
+        const currentGroup =
+            this.groupsData.find(
+                group =>
+                    Number(group.id) === id
+            );
+
+        const previous =
+            currentGroup &&
+            Number(currentGroup.games_enabled) === 1
+                ? 1
+                : 0;
+
+        button.disabled = true;
+
+        if (status) {
+            status.textContent =
+                'Saving Games eligibility...';
+        }
+
+        try {
+            const response =
+                await fetch(
+                    `/api/small-groups/${id}/games-enabled`,
+                    {
+                        method: 'PATCH',
+                        headers: {
+                            'Content-Type':
+                                'application/json',
+                            Accept:
+                                'application/json'
+                        },
+                        body:
+                            JSON.stringify({
+                                games_enabled:
+                                    requested
+                            })
+                    }
+                );
+
+            let data = {};
+
+            try {
+                data = await response.json();
+            } catch (_) {
+                data = {};
+            }
+
+            if (
+                !response.ok ||
+                data.success !== true
+            ) {
+                throw new Error(
+                    data.error ||
+                    'Unable to save Games eligibility.'
+                );
+            }
+
+            if (currentGroup) {
+                currentGroup.games_enabled =
+                    requested;
+            }
+
+            if (status) {
+                status.textContent =
+                    requested === 1
+                        ? 'This Campfire is now eligible for Games and Challenges.'
+                        : 'Games eligibility is disabled for this Campfire.';
+            }
+
+            if (
+                window.CampfireChallengeUI &&
+                typeof window
+                    .CampfireChallengeUI
+                    .load === 'function'
+            ) {
+                void window
+                    .CampfireChallengeUI
+                    .load(true);
+            }
+        } catch (error) {
+            toggle.checked =
+                previous === 1;
+
+            if (status) {
+                status.textContent =
+                    error &&
+                    error.message
+                        ? error.message
+                        : 'Unable to save Games eligibility.';
+            }
+        } finally {
+            button.disabled = false;
+        }
     },
 
     closeEditSmallGroupModal: function() { document.getElementById('editSmallGroupModal').classList.remove('active'); },

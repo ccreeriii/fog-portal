@@ -179,7 +179,7 @@ test(
 
         const dashboard =
             index.indexOf(
-                '/js/journey-dashboard.js?v=8'
+                '/js/journey-dashboard.js?v=9'
             );
 
         assert.ok(
@@ -198,7 +198,7 @@ test(
 
         assert.ok(
             sw.includes(
-                "fog-portal-v69"
+                "fog-portal-v99"
             )
         );
 
@@ -216,7 +216,7 @@ test(
 
         assert.ok(
             sw.includes(
-                '/js/journey-dashboard.js?v=8'
+                '/js/journey-dashboard.js?v=9'
             )
         );
     }

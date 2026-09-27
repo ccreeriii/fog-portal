@@ -20,6 +20,11 @@ const css = fs.readFileSync(
     'utf8'
 );
 
+const premiumJs = fs.readFileSync(
+    path.join(root, 'public/js/journal-premium-ui.js'),
+    'utf8'
+);
+
 const journey = fs.readFileSync(
     path.join(root, 'public/css/journey-dashboard.css'),
     'utf8'
@@ -36,7 +41,10 @@ test('Private Journal uses the canonical polished split-tab presentation', () =>
     assert.match(js, /New Entry/);
     assert.match(js, /Pause\. Reflect\. Grow\./);
     assert.doesNotMatch(js, /Private to you/);
-    assert.match(js, /Only you can view your journal entries/);
+    assert.match(
+        premiumJs,
+        /Your words are encrypted on this device before saving\./
+    );
     assert.match(js, /loadCanonicalJournalList/);
     assert.match(js, /state\.entries\s*\.slice\(start,\s*start\s*\+\s*10\)/);
 
@@ -78,5 +86,5 @@ test('brand and journal assets publish through a fresh PWA cache', () => {
     assert.match(index, /community-features\.css\?v=3/);
     assert.match(index, /community-feature-polish\.js\?v=7/);
     assert.match(index, /journey-dashboard\.css\?v=4/);
-    assert.match(sw, /fog-portal-v69/);
+    assert.match(sw, /fog-portal-v99/);
 });

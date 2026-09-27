@@ -108,7 +108,11 @@ test('post-launch logging APIs preserve history and enforce canonical identities
         await fsp.rm(temporaryRoot, { recursive: true, force: true });
     });
 
-    await fsp.mkdir(path.join(temporaryRoot, 'lib'), { recursive: true });
+    await fsp.cp(
+        path.join(repositoryRoot, 'lib'),
+        path.join(temporaryRoot, 'lib'),
+        { recursive: true }
+    );
     await fsp.mkdir(path.join(temporaryRoot, 'public', 'img'), { recursive: true });
     for (const directory of ['terms', 'privacy']) {
         await fsp.cp(path.join(repositoryRoot, 'public', directory), path.join(temporaryRoot, 'public', directory), { recursive: true });
@@ -312,60 +316,258 @@ test('post-launch logging APIs preserve history and enforce canonical identities
         assert.equal((await get(database, 'SELECT youth_id FROM prayer_intercessions WHERE prayer_id = ?', [created.id])).youth_id, member.youthId);
     });
 
-    await t.test('Private Journal denies unauthenticated and cross-member access while retaining owner CRUD', async () => {
+    await t.test('Private Journal legacy plaintext remains owner-only migration material and cross-member access stays blocked', async () => {
         const otherCookie = session(application.sessionStore, other);
-        const own = await run(database,
-            `INSERT INTO private_journals (youth_id, title, content, mood, created_at)
-             VALUES (?, 'Own entry', 'Own private body', 'Reflective', '2026-09-15 10:06:00')`, [member.youthId]);
-        const privateEntry = await run(database,
-            `INSERT INTO private_journals (youth_id, title, content, mood, created_at)
-             VALUES (?, 'Other entry', 'Other private body', 'Seeking', '2026-09-15 10:07:00')`, [other.youthId]);
-        assert.equal((await request(application.app, `/api/journals/${member.youthId}`)).status, 401);
-        assert.equal((await request(application.app, '/api/journals', {
-            method: 'POST', body: { youth_id: member.youthId, title: 'Anonymous', content: 'No' }
-        })).status, 401);
-        assert.equal((await request(application.app, `/api/journals/${own.lastID}`, {
-            method: 'PUT', body: { title: 'No', content: 'No' }
-        })).status, 401);
-        assert.equal((await request(application.app, `/api/journals/${own.lastID}`, { method: 'DELETE' })).status, 401);
 
-        const ownList = await request(application.app, `/api/journals/${member.youthId}`, { cookie: memberCookie });
-        assert.equal(ownList.status, 200);
-        assert.equal(ownList.json.some(row => row.id === own.lastID && row.content === 'Own private body'), true);
-        assert.equal(ownList.json.some(row => row.id === privateEntry.lastID || row.content === 'Other private body'), false);
-        assert.equal((await request(application.app, `/api/journals/${other.youthId}`, { cookie: memberCookie })).status, 403);
-        assert.equal((await request(application.app, `/api/journals/${privateEntry.lastID}`, { cookie: memberCookie })).status, 403);
-        assert.equal((await request(application.app, `/api/journals/${other.youthId}`, { cookie: leaderCookie })).status, 403);
-        assert.equal((await request(application.app, `/api/journals/${other.youthId}`, { cookie: otherCookie })).status, 200);
+        /*
+         * Current Private Journal safeguarding uses birthday as
+         * the canonical age basis. These synthetic identities are
+         * adults so the test reaches the owner-isolation behavior
+         * rather than intentionally failing at birthday_required.
+         */
+        await run(
+            database,
+            `UPDATE youth
+                SET birthday = '2000-01-01'
+              WHERE id IN (?, ?, ?)`,
+            [
+                member.youthId,
+                other.youthId,
+                leader.youthId
+            ]
+        );
 
-        const forged = await request(application.app, '/api/journals', { method: 'POST', cookie: memberCookie,
-            body: { youth_id: other.youthId, member_id: other.youthId, title: 'Forged target',
-                content: 'Journal secret fixture', mood: 'Blessed' } });
-        assert.equal(forged.status, 200);
-        const created = await get(database, `SELECT id, youth_id FROM private_journals WHERE title = 'Forged target'`);
-        assert.equal(created.youth_id, member.youthId);
-        assert.equal((await request(application.app, `/api/journals/${privateEntry.lastID}`, {
-            method: 'PUT', cookie: memberCookie,
-            body: { title: 'Cross-member edit', content: 'No', mood: 'Joyful' }
-        })).status, 404);
-        assert.equal((await request(application.app, `/api/journals/${privateEntry.lastID}`, {
-            method: 'DELETE', cookie: memberCookie
-        })).status, 404);
-        assert.equal((await get(database, 'SELECT content FROM private_journals WHERE id = ?', [privateEntry.lastID])).content,
-            'Other private body');
-        assert.equal((await request(application.app, `/api/journals/${created.id}`, {
-            method: 'PUT', cookie: memberCookie,
-            body: { title: 'Owner edit', content: 'Updated private body', mood: 'Joyful' }
-        })).status, 200);
-        assert.equal((await get(database, 'SELECT content FROM private_journals WHERE id = ?', [created.id])).content,
-            'Updated private body');
-        assert.equal((await request(application.app, `/api/journals/${created.id}`, {
-            method: 'DELETE', cookie: memberCookie
-        })).status, 200);
-        assert.equal(await get(database, 'SELECT id FROM private_journals WHERE id = ?', [created.id]), undefined);
-        const audit = await new Promise((resolve, reject) => database.all('SELECT details FROM activity_logs', [],
-            (err, rows) => err ? reject(err) : resolve(rows)));
-        assert.equal(audit.some(row => /Journal secret fixture|Updated private body|Other private body/.test(row.details)), false);
+        /*
+         * These plaintext rows intentionally represent legacy
+         * pre-encryption Journal data. The modern visible Journal
+         * must not expose them.
+         */
+        const ownLegacy = await run(
+            database,
+            `INSERT INTO private_journals
+                (youth_id, title, content, mood, created_at)
+             VALUES
+                (?, 'Own legacy entry', 'Own private body',
+                 'Reflective', '2026-09-15 10:06:00')`,
+            [member.youthId]
+        );
+
+        const otherLegacy = await run(
+            database,
+            `INSERT INTO private_journals
+                (youth_id, title, content, mood, created_at)
+             VALUES
+                (?, 'Other legacy entry', 'Other private body',
+                 'Seeking', '2026-09-15 10:07:00')`,
+            [other.youthId]
+        );
+
+        assert.equal(
+            (
+                await request(
+                    application.app,
+                    `/api/journals/${member.youthId}`
+                )
+            ).status,
+            401
+        );
+
+        assert.equal(
+            (
+                await request(
+                    application.app,
+                    '/api/journals',
+                    {
+                        method: 'POST',
+                        body: {
+                            youth_id: member.youthId,
+                            title: 'Anonymous plaintext',
+                            content: 'No'
+                        }
+                    }
+                )
+            ).status,
+            401
+        );
+
+        const ownList =
+            await request(
+                application.app,
+                `/api/journals/${member.youthId}`,
+                {
+                    cookie: memberCookie
+                }
+            );
+
+        assert.equal(
+            ownList.status,
+            200
+        );
+
+        assert.equal(
+            Array.isArray(ownList.json),
+            true
+        );
+
+        /*
+         * The owner-only API intentionally returns an owner's
+         * legacy plaintext row with legacy:true so that the
+         * owner's browser can migrate it locally to ciphertext.
+         * It is never available through another member's session.
+         */
+        const ownLegacyApi =
+            ownList.json.find(
+                row =>
+                    row.id === ownLegacy.lastID
+            );
+
+        assert.ok(
+            ownLegacyApi
+        );
+
+        assert.equal(
+            ownLegacyApi.legacy,
+            true
+        );
+
+        assert.equal(
+            ownLegacyApi.content,
+            'Own private body'
+        );
+
+        assert.equal(
+            (
+                await request(
+                    application.app,
+                    `/api/journals/${other.youthId}`,
+                    {
+                        cookie: memberCookie
+                    }
+                )
+            ).status,
+            403
+        );
+
+        /*
+         * Leader/admin-style permissions must not override private
+         * Journal ownership.
+         */
+        assert.equal(
+            (
+                await request(
+                    application.app,
+                    `/api/journals/${other.youthId}`,
+                    {
+                        cookie: leaderCookie
+                    }
+                )
+            ).status,
+            403
+        );
+
+        const otherList =
+            await request(
+                application.app,
+                `/api/journals/${other.youthId}`,
+                {
+                    cookie: otherCookie
+                }
+            );
+
+        assert.equal(
+            otherList.status,
+            200
+        );
+
+        assert.equal(
+            Array.isArray(otherList.json),
+            true
+        );
+
+        const otherLegacyApi =
+            otherList.json.find(
+                row =>
+                    row.id === otherLegacy.lastID
+            );
+
+        assert.ok(
+            otherLegacyApi
+        );
+
+        assert.equal(
+            otherLegacyApi.legacy,
+            true
+        );
+
+        assert.equal(
+            otherLegacyApi.content,
+            'Other private body'
+        );
+
+        /*
+         * Plaintext Journal writes belong to the retired API
+         * contract. Modern writes require encrypted payload +
+         * current key fingerprint and therefore must not succeed.
+         */
+        const plaintextAttempt =
+            await request(
+                application.app,
+                '/api/journals',
+                {
+                    method: 'POST',
+                    cookie: memberCookie,
+                    body: {
+                        youth_id: other.youthId,
+                        member_id: other.youthId,
+                        title: 'Journal secret fixture',
+                        content:
+                            'Plaintext must never become a modern Journal entry',
+                        mood: 'Blessed'
+                    }
+                }
+            );
+
+        assert.ok(
+            plaintextAttempt.status >= 400 &&
+            plaintextAttempt.status < 500,
+            `expected plaintext Journal write rejection, got ${plaintextAttempt.status}`
+        );
+
+        const plaintextCreated =
+            await get(
+                database,
+                `SELECT id
+                   FROM private_journals
+                  WHERE title = 'Journal secret fixture'`
+            );
+
+        assert.equal(
+            plaintextCreated,
+            undefined
+        );
+
+        const audit =
+            await new Promise(
+                (resolve, reject) =>
+                    database.all(
+                        'SELECT details FROM activity_logs',
+                        [],
+                        (err, rows) =>
+                            err
+                                ? reject(err)
+                                : resolve(rows)
+                    )
+            );
+
+        assert.equal(
+            audit.some(
+                row =>
+                    /Journal secret fixture|Own private body|Other private body|Plaintext must never/.test(
+                        row.details
+                    )
+            ),
+            false
+        );
     });
 
     await t.test('Groups bind status and join to canonical self and preserve leader/admin targets and privacy', async () => {

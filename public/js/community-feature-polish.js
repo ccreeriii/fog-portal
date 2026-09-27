@@ -579,7 +579,7 @@
         const privacy = appendText(
             copy,
             'p',
-            '🔒 Only you can view your journal entries.',
+            '🔒 Your journal is encrypted on your device before it is saved.',
             'feature-intro__privacy'
         );
         privacy.setAttribute('role', 'note');
@@ -827,100 +827,91 @@
     }
 
     discipleship.loadJournals =
-        function loadCanonicalJournalList() {
-            setupJournalShell();
+          function loadCanonicalJournalList() {
+              const ownerId =
+                  memberId();
 
-            const container = byId('journalsContainer');
-            if (!container) return Promise.resolve();
+              const container =
+                  byId('journalsContainer');
 
-            if (!isAuthenticated()) {
-                showState(
-                    container,
-                    'Sign in to view your private journal.',
-                    true
-                );
-                return Promise.resolve();
-            }
+              const secureJournal =
+                  root.FOGJournalSecureController;
 
-            const ownerId = memberId();
-            const previous = state.request;
+              if (
+                  !isAuthenticated() ||
+                  ownerId === null
+              ) {
+                  state.entries = [];
+                  discipleship.journalsData = [];
 
-            if (
-                previous &&
-                previous.memberId === ownerId &&
-                previous.pending
-            ) {
-                return previous.promise;
-            }
+                  if (container) {
+                      showState(
+                          container,
+                          'Sign in to view your private journal.'
+                      );
+                  }
 
-            const generation = ++state.generation;
+                  return Promise.resolve([]);
+              }
 
-            const request = {
-                memberId: ownerId,
-                pending: true
-            };
+              if (!secureJournal) {
+                  state.entries = [];
+                  discipleship.journalsData = [];
 
-            state.request = request;
+                  if (container) {
+                      showState(
+                          container,
+                          'Private Journal protection is unavailable. Nothing will be sent or saved.'
+                      );
+                  }
 
-            showState(container, 'Loading journal…');
+                  return Promise.resolve([]);
+              }
 
-            request.promise = (async () => {
-                try {
-                    const response = await root.fetch(
-                        `/api/journals/${ownerId}`,
-                        {
-                            headers: {
-                                Accept: 'application/json'
-                            }
-                        }
-                    );
+              if (container) {
+                  showState(
+                      container,
+                      'Opening your protected journal…'
+                  );
+              }
 
-                    if (!response.ok) {
-                        throw new Error(`HTTP ${response.status}`);
-                    }
+              return secureJournal
+                  .loadEntries(ownerId)
+                  .then(entries => {
+                      const safeEntries =
+                          Array.isArray(entries)
+                              ? entries
+                              : [];
 
-                    const entries = await response.json();
+                      state.entries =
+                          safeEntries;
 
-                    if (!Array.isArray(entries)) {
-                        throw new Error(
-                            'Invalid Journal response'
-                        );
-                    }
+                      state.page = 1;
 
-                    if (
-                        generation !== state.generation ||
-                        !isAuthenticated() ||
-                        ownerId !== memberId()
-                    ) {
-                        return;
-                    }
+                      discipleship.journalsData =
+                          safeEntries;
 
-                    state.entries = entries;
-                    state.page = 1;
+                      renderEntries();
 
-                    discipleship.journalsData = entries;
+                      return safeEntries;
+                  })
+                  .catch(error => {
+                      state.entries = [];
+                      discipleship.journalsData = [];
 
-                    selectJournalTab(0);
-                    renderEntries();
-                } catch (error) {
-                    if (
-                        generation === state.generation &&
-                        isAuthenticated() &&
-                        ownerId === memberId()
-                    ) {
-                        showState(
-                            container,
-                            'Unable to load journal entries.',
-                            true
-                        );
-                    }
-                } finally {
-                    request.pending = false;
-                }
-            })();
+                      if (container) {
+                          showState(
+                              container,
+                              error &&
+                              error.message
+                                  ? error.message
+                                  : 'Private Journal could not be opened safely.'
+                          );
+                      }
 
-            return request.promise;
-        };
+                      return [];
+                  });
+          };
 
     setupJournalShell();
 

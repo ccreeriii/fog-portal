@@ -14,7 +14,7 @@
     </style>
     
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link rel="manifest" href="/manifest.json">
     <link rel="apple-touch-icon" href="/apple-touch-icon.png">
     <title>FIRE OF GOD MINISTRIES - Community Portal</title>
@@ -25,6 +25,8 @@
     <link rel="stylesheet" href="/css/v2-styles.css?v=12.2">
     <link rel="stylesheet" href="/css/v3-styles.css?v=12.2">
     <link rel="stylesheet" href="/css/v4-styles.css?v=12.2">
+    <link rel="stylesheet" href="/css/community-spotlight-admin.css?v=1">
+    <link rel="stylesheet" href="/css/community-spotlight-member.css?v=2">
     <link rel="stylesheet" href="/css/journey-dashboard.css?v=4">
     <link rel="stylesheet" href="/css/member-transition-intake.css?v=1">
     <link rel="stylesheet" href="/css/member-transition-journey.css?v=2">
@@ -32,6 +34,13 @@
     <link rel="stylesheet" href="/css/ministry-discernment-leadership.css?v=1">
     <link rel="stylesheet" href="/css/community-features.css?v=3">
     <link rel="stylesheet" href="/css/fog-premium.css?v=17">
+    <link rel="stylesheet" href="/css/games-phase2.css?v=20260925c5">
+    <link rel="stylesheet" href="/css/campfire-challenge.css?v=4">
+    <link rel="stylesheet" href="/css/campfire-challenge-live.css?v=7">
+    <link rel="stylesheet" href="/css/game-immersive.css?v=2">
+    <link rel="stylesheet" href="/css/games-featured-top3.css?v=3">
+    <link rel="stylesheet" href="/css/journal-premium.css?v=1">
+    <link rel="stylesheet" href="/css/birthday-blessings.css?v=1">
     <style>
         .ai-chat-box { display: flex; flex-direction: column; gap: 15px; max-height: 450px; overflow-y: auto; padding: 15px; background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 12px; margin-bottom: 15px; }
         .chat-msg { max-width: 85%; padding: 12px 16px; border-radius: 12px; font-size: 0.95rem; line-height: 1.4; }
@@ -63,6 +72,61 @@
         .watchtower-shell {
             max-width:760px;
             margin:0 auto;
+        }
+
+        .watchtower-subtabs {
+            display:flex;
+            align-items:center;
+            gap:8px;
+            margin-bottom:16px;
+            padding:5px;
+            background:#F8FAFC;
+            border:1px solid var(--border-color);
+            border-radius:12px;
+        }
+
+        .watchtower-subtab {
+            flex:1;
+            min-width:0;
+            border:0;
+            border-radius:9px;
+            background:transparent;
+            color:var(--text-muted);
+            padding:10px 12px;
+            font-size:0.86rem;
+            font-weight:800;
+            cursor:pointer;
+            transition:
+                background 0.18s ease,
+                color 0.18s ease,
+                box-shadow 0.18s ease;
+        }
+
+        .watchtower-subtab:hover {
+            background:#FFF;
+            color:var(--text-main);
+        }
+
+        .watchtower-subtab.active {
+            background:#FFF;
+            color:var(--primary);
+            box-shadow:0 1px 5px rgba(15, 23, 42, 0.08);
+        }
+
+        .watchtower-subtab[hidden] {
+            display:none !important;
+        }
+
+        @media (max-width:560px) {
+            .watchtower-subtabs {
+                gap:5px;
+                padding:4px;
+            }
+
+            .watchtower-subtab {
+                padding:9px 7px;
+                font-size:0.78rem;
+            }
         }
         .watchtower-intro,
         .watchtower-status,
@@ -105,7 +169,308 @@
             background:#F3E8FF;
             flex:0 0 auto;
         }
+        .prayer-monitor-panel {
+            margin-bottom:28px;
+        }
+        .prayer-monitor-intro {
+            background:#FFF7ED;
+            border:1px solid #FED7AA;
+            border-left:5px solid var(--primary);
+            border-radius:14px;
+            padding:16px;
+            margin-bottom:14px;
+        }
+        .prayer-monitor-intro h2 {
+            margin:0 0 6px;
+            color:var(--text-main);
+        }
+        .prayer-monitor-intro p {
+            margin:0;
+            color:var(--text-muted);
+            line-height:1.5;
+        }
+        .prayer-monitor-summary {
+            display:grid;
+            grid-template-columns:repeat(3, minmax(0, 1fr));
+            gap:10px;
+            margin-bottom:14px;
+        }
+        .prayer-monitor-summary-card {
+            background:#FFF;
+            border:1px solid var(--border-color);
+            border-radius:12px;
+            padding:14px;
+            min-width:0;
+        }
+        .prayer-monitor-summary-card strong {
+            display:block;
+            font-size:1.55rem;
+            line-height:1.1;
+            color:var(--text-main);
+        }
+        .prayer-monitor-summary-card span {
+            display:block;
+            margin-top:5px;
+            font-size:0.78rem;
+            color:var(--text-muted);
+            font-weight:700;
+        }
+        .prayer-monitor-controls {
+            display:grid;
+            grid-template-columns:minmax(180px, 1fr) auto;
+            gap:10px;
+            align-items:start;
+            margin-bottom:14px;
+        }
+        .prayer-monitor-filters {
+            display:flex;
+            flex-wrap:wrap;
+            gap:6px;
+        }
+        .prayer-monitor-filter {
+            border:1px solid var(--border-color);
+            background:#FFF;
+            color:var(--text-muted);
+            border-radius:999px;
+            padding:7px 10px;
+            font-size:0.78rem;
+            font-weight:700;
+            cursor:pointer;
+        }
+        .prayer-monitor-filter.active {
+            border-color:var(--primary);
+            background:#FFF7ED;
+            color:var(--primary);
+        }
+        .prayer-monitor-status {
+            background:#FFF;
+            border:1px solid var(--border-color);
+            border-radius:12px;
+            padding:13px 14px;
+            color:var(--text-muted);
+            margin-bottom:14px;
+            line-height:1.5;
+        }
+        .prayer-monitor-list {
+            display:grid;
+            gap:10px;
+        }
+        .prayer-monitor-person {
+            background:#FFF;
+            border:1px solid var(--border-color);
+            border-radius:14px;
+            padding:15px;
+        }
+        .prayer-monitor-person--issue {
+            border-color:#F59E0B;
+            background:#FFFBEB;
+        }
+        .prayer-monitor-person-header {
+            display:flex;
+            gap:12px;
+            align-items:flex-start;
+            justify-content:space-between;
+        }
+        .prayer-monitor-person-copy {
+            min-width:0;
+            flex:1;
+        }
+        .prayer-monitor-person-copy h3 {
+            margin:0 0 5px;
+            overflow-wrap:anywhere;
+        }
+        .prayer-monitor-person-copy p {
+            margin:0;
+            color:var(--text-muted);
+            font-size:0.84rem;
+            line-height:1.45;
+        }
+        .prayer-monitor-badge {
+            flex:0 0 auto;
+            border-radius:999px;
+            padding:5px 9px;
+            font-size:0.72rem;
+            font-weight:800;
+            white-space:nowrap;
+        }
+        .prayer-monitor-badge--prayed {
+            background:#DCFCE7;
+            color:#15803D;
+        }
+        .prayer-monitor-badge--waiting {
+            background:#FEF3C7;
+            color:#A16207;
+        }
+        .prayer-monitor-badge--completed {
+            background:#DBEAFE;
+            color:#1D4ED8;
+        }
+        .prayer-monitor-badge--paused {
+            background:#E5E7EB;
+            color:#4B5563;
+        }
+        .prayer-monitor-badge--issue {
+            background:#FFEDD5;
+            color:#C2410C;
+        }
+        .prayer-monitor-issue-summary {
+            margin:10px 0 0;
+            color:#9A3412;
+            font-size:0.82rem;
+            line-height:1.45;
+        }
+        .prayer-monitor-detail-button {
+            margin-top:12px;
+        }
+        .prayer-monitor-detail {
+            margin-top:14px;
+            padding-top:14px;
+            border-top:1px solid var(--border-color);
+        }
+        .prayer-monitor-detail-metrics {
+            display:grid;
+            grid-template-columns:repeat(2, minmax(0, 1fr));
+            gap:8px;
+        }
+        .prayer-monitor-meta-row {
+            background:var(--bg-light);
+            border-radius:10px;
+            padding:10px;
+        }
+        .prayer-monitor-meta-label,
+        .prayer-monitor-meta-value {
+            display:block;
+        }
+        .prayer-monitor-meta-label {
+            color:var(--text-muted);
+            font-size:0.72rem;
+            font-weight:700;
+        }
+        .prayer-monitor-meta-value {
+            margin-top:3px;
+            color:var(--text-main);
+            font-weight:800;
+        }
+        .prayer-monitor-detail-section {
+            margin-top:16px;
+        }
+        .prayer-monitor-detail-section h4 {
+            margin:0 0 9px;
+        }
+        .prayer-monitor-day-grid {
+            display:grid;
+            grid-template-columns:repeat(3, minmax(0, 1fr));
+            gap:7px;
+        }
+        .prayer-monitor-day {
+            border:1px solid var(--border-color);
+            border-radius:9px;
+            padding:8px;
+            background:#FFF;
+        }
+        .prayer-monitor-day strong,
+        .prayer-monitor-day span {
+            display:block;
+        }
+        .prayer-monitor-day span {
+            margin-top:3px;
+            color:var(--text-muted);
+            font-size:0.72rem;
+        }
+        .prayer-monitor-day--complete {
+            border-color:#86EFAC;
+            background:#F0FDF4;
+        }
+        .prayer-monitor-pastoral-note {
+            margin:0 0 9px;
+            padding:10px;
+            border-radius:9px;
+            background:#F8FAFC;
+            color:var(--text-muted);
+            font-size:0.8rem;
+            line-height:1.5;
+        }
+        .prayer-monitor-calendar {
+            display:grid;
+            gap:5px;
+            max-height:310px;
+            overflow:auto;
+        }
+        .prayer-monitor-calendar-row {
+            display:flex;
+            justify-content:space-between;
+            gap:12px;
+            padding:8px 10px;
+            border-radius:8px;
+            background:#F8FAFC;
+            font-size:0.8rem;
+        }
+        .prayer-monitor-calendar-row strong {
+            color:var(--text-muted);
+            text-align:right;
+        }
+        .prayer-monitor-calendar-row--prayed {
+            background:#F0FDF4;
+        }
+        .prayer-monitor-calendar-row--prayed strong {
+            color:#15803D;
+        }
+        .prayer-monitor-data-review-note {
+            margin-top:12px;
+            padding:10px;
+            border-radius:9px;
+            background:#FFF7ED;
+            border:1px solid #FED7AA;
+            color:#9A3412;
+        }
+        .prayer-monitor-data-review-note p {
+            margin:5px 0 0;
+            font-size:0.8rem;
+        }
+        .prayer-monitor-empty,
+        .prayer-monitor-error {
+            margin:0;
+            padding:16px;
+            border:1px dashed var(--border-color);
+            border-radius:10px;
+            color:var(--text-muted);
+            text-align:center;
+        }
+        .prayer-monitor-error {
+            color:var(--danger);
+            border-color:var(--danger);
+        }
+        .watchtower-divider {
+            margin:26px 0 18px;
+            border:0;
+            border-top:1px solid var(--border-color);
+        }
+
+        @media (max-width:760px) {
+            .prayer-monitor-summary {
+                grid-template-columns:repeat(2, minmax(0, 1fr));
+            }
+            .prayer-monitor-controls {
+                grid-template-columns:1fr;
+            }
+        }
+
         @media (max-width:560px) {
+            .prayer-monitor-summary {
+                grid-template-columns:1fr 1fr;
+            }
+            .prayer-monitor-day-grid {
+                grid-template-columns:repeat(2, minmax(0, 1fr));
+            }
+            .prayer-monitor-person-header {
+                flex-direction:column;
+            }
+            .prayer-monitor-badge {
+                align-self:flex-start;
+            }
+            .prayer-monitor-detail-metrics {
+                grid-template-columns:1fr;
+            }
             .watchtower-member {
                 align-items:flex-start;
                 flex-wrap:wrap;
@@ -263,6 +628,224 @@
     
     
 
+    <style id="fogCompactPaginationV1">
+        /* Compact list pagination — one line, below entries */
+
+        #notificationUpdatesBody {
+            display:flex;
+            flex-direction:column;
+        }
+
+        #canonicalNotificationList {
+            order:1;
+        }
+
+        #notificationPagination {
+            order:2;
+            display:flex !important;
+            align-items:center !important;
+            justify-content:space-between !important;
+            gap:8px !important;
+            flex-wrap:nowrap !important;
+            margin:12px 0 0 !important;
+            padding:6px 8px !important;
+            min-height:40px;
+            background:#FFF !important;
+            border:1px solid var(--border-color,#E2E8F0) !important;
+            border-radius:10px !important;
+        }
+
+        #notificationPagination label {
+            display:flex !important;
+            align-items:center !important;
+            gap:6px !important;
+            white-space:nowrap;
+            margin:0 !important;
+        }
+
+        #notificationPagination strong,
+        #notificationEntryCount {
+            display:none !important;
+        }
+
+        #notificationPageSize {
+            width:58px !important;
+            min-width:58px !important;
+            height:32px !important;
+            padding:3px 6px !important;
+            font-size:.8rem !important;
+        }
+
+        #notificationPageLabel {
+            min-width:38px !important;
+            font-size:.78rem !important;
+        }
+
+        #notificationPagePrevious,
+        #notificationPageNext {
+            width:32px !important;
+            min-width:32px !important;
+            height:32px !important;
+            padding:0 !important;
+            font-size:0 !important;
+        }
+
+        #notificationPagePrevious::before {
+            content:"←";
+            font-size:1rem;
+        }
+
+        #notificationPageNext::before {
+            content:"→";
+            font-size:1rem;
+        }
+
+        #directInboxDirectView {
+            display:flex;
+            flex-direction:column;
+        }
+
+        #directInboxDirectView[hidden] {
+            display:none !important;
+        }
+
+        #directInboxConversationList {
+            order:1;
+        }
+
+        #directInboxPagination {
+            order:2;
+        }
+
+        .direct-inbox-pagination {
+            display:flex !important;
+            align-items:center !important;
+            justify-content:space-between !important;
+            gap:8px !important;
+            flex-wrap:nowrap !important;
+            margin:12px 0 0 !important;
+            padding:6px 8px !important;
+            min-height:40px;
+        }
+
+        .direct-inbox-pagination > div:first-child {
+            display:flex;
+            align-items:center;
+            gap:6px;
+            white-space:nowrap;
+        }
+
+        .direct-inbox-pagination strong,
+        #directInboxEntryCount {
+            display:none !important;
+        }
+
+        #directInboxPageSize {
+            width:58px !important;
+            min-width:58px !important;
+            height:32px !important;
+            padding:3px 6px !important;
+            font-size:.8rem !important;
+        }
+
+        .direct-inbox-pagination-nav {
+            display:flex !important;
+            align-items:center !important;
+            gap:6px !important;
+            flex-wrap:nowrap !important;
+            white-space:nowrap;
+        }
+
+        #directInboxPageLabel {
+            min-width:38px !important;
+            font-size:.78rem !important;
+        }
+
+        #directInboxPagePrevious,
+        #directInboxPageNext {
+            width:32px !important;
+            min-width:32px !important;
+            height:32px !important;
+            padding:0 !important;
+            font-size:0 !important;
+        }
+
+        #directInboxPagePrevious::before {
+            content:"←";
+            font-size:1rem;
+        }
+
+        #directInboxPageNext::before {
+            content:"→";
+            font-size:1rem;
+        }
+
+        .communications-pagination {
+            display:flex !important;
+            align-items:center !important;
+            justify-content:space-between !important;
+            gap:8px !important;
+            flex-wrap:nowrap !important;
+            margin:12px 0 0 !important;
+            padding:6px 8px !important;
+            min-height:40px;
+        }
+
+        .communications-pagination-left,
+        .communications-pagination-right {
+            display:flex !important;
+            align-items:center !important;
+            gap:6px !important;
+            flex-wrap:nowrap !important;
+            white-space:nowrap;
+        }
+
+        .communications-pagination-left strong,
+        .communications-pagination [data-entry-count] {
+            display:none !important;
+        }
+
+        .communications-pagination select {
+            width:58px !important;
+            min-width:58px !important;
+            height:32px !important;
+            padding:3px 6px !important;
+            font-size:.8rem !important;
+        }
+
+        .communications-pagination [data-page-label] {
+            min-width:38px !important;
+            font-size:.78rem !important;
+        }
+
+        .communications-pagination [data-action="previous"],
+        .communications-pagination [data-action="next"] {
+            width:32px !important;
+            min-width:32px !important;
+            height:32px !important;
+            padding:0 !important;
+            font-size:0 !important;
+        }
+
+        .communications-pagination [data-action="previous"]::before {
+            content:"←";
+            font-size:1rem;
+        }
+
+        .communications-pagination [data-action="next"]::before {
+            content:"→";
+            font-size:1rem;
+        }
+
+        @media (max-width:520px) {
+            #notificationPagination,
+            .direct-inbox-pagination,
+            .communications-pagination {
+                flex-direction:row !important;
+                flex-wrap:nowrap !important;
+            }
+        }
+    </style>
 </head>
 <body>
 
@@ -744,6 +1327,23 @@
         <div id="adminSettingsCard" class="card" style="display: none; border-color: var(--primary); margin-top: 20px;">
             <h2 style="color: var(--primary);">Global Brand Settings</h2>
             <p style="font-size: 0.85rem; color: var(--text-muted); margin-top: -10px; margin-bottom: 15px;">Upload site logo and PWA app icons.</p>
+
+            <section id="privateJournalPolicySettings" style="margin:0 0 22px;padding:18px;border:1px solid var(--border-color);border-radius:14px;background:#fffaf5;">
+                <p style="margin:0 0 4px;color:#9a4b29;font-size:.72rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase;">Privacy &amp; Safeguarding</p>
+                <h3 style="margin:0 0 8px;">Private Journal age policy</h3>
+                <p style="margin:0 0 14px;color:var(--text-muted);font-size:.86rem;line-height:1.5;">Strong Admin only. The server enforces these rules; changing the 13–17 setting never decrypts or deletes existing entries.</p>
+
+                <div style="display:grid;gap:9px;font-size:.86rem;">
+                    <div><strong>Under 10:</strong> Unavailable <span aria-label="locked">🔒</span></div>
+                    <div><strong>Ages 10–12:</strong> Guardian authorization always required <span aria-label="locked">🔒</span></div>
+                    <label style="display:flex;align-items:flex-start;gap:10px;">
+                        <input id="privateJournalTeenGuardianToggle" type="checkbox" disabled style="margin-top:3px;">
+                        <span><strong>Ages 13–17:</strong> Require guardian authorization. When off, the current responsible-journaling and privacy acknowledgement is required instead.</span>
+                    </label>
+                </div>
+
+                <p id="privateJournalPolicyStatus" role="status" aria-live="polite" style="min-height:1.3em;margin:12px 0 0;color:var(--text-muted);font-size:.8rem;">Checking safeguarding policy…</p>
+            </section>
             <form onsubmit="event.preventDefault(); window.handleUpdateSiteImages(event);">
             <div class="form-group"><label>Main Header Logo</label><input type="file" id="siteLogoInput" class="form-control" accept="image/png, image/jpeg, video/mp4"></div>
             <div class="form-group"><label>Production App Icon</label><input type="file" id="prodIconInput" class="form-control" accept="image/png, image/jpeg, video/mp4"></div>
@@ -925,7 +1525,7 @@
 
                 <div class="premium-banner-upload">
                     <label for="premiumArcadeBannerInput">
-                        🎯 FOG Arcade Page Banner Image
+                        🎮 Games Page Banner Image
                     </label>
 
                     <input
@@ -948,7 +1548,7 @@
                     <img
                         id="premiumArcadeBannerPreview"
                         class="premium-banner-preview"
-                        alt="FOG Arcade banner preview"
+                        alt="Games banner preview"
                         hidden
                     >
 
@@ -1443,7 +2043,7 @@
                             groups: 'Groups',
                             growth: 'Growth',
                             events: 'Events',
-                            arcade: 'FOG Arcade'
+                            arcade: 'Games'
                         };
 
                         const label =
@@ -1608,12 +2208,18 @@
                         <option value="Moses' Red Sea Dash">Moses' Red Sea Dash</option>
                         <option value="Peter's Leap of Faith">Peter's Leap of Faith</option>
                         <option value="Jonah's Deep Sea Dive">Jonah's Deep Sea Dive</option>
+
+<option value="Jericho: Walls Fall">Jericho: Walls Fall</option>
+                        <option value="Fishers of Men: Perfect Cast">Fishers of Men: Perfect Cast</option>
+                        <option value="Zacchaeus: Tree Climb">Zacchaeus: Tree Climb</option>
+                        <option value="Lost Sheep: Shepherd's Search">Lost Sheep: Shepherd's Search</option>
                     </select>
                 </div>
                 <div class="form-group">
                     <label>Featured Growth Game</label>
                     <select id="setFeaturedGrowth" class="form-control">
                         <option value="None">None</option>
+                        <option value="Declaration Quest">Declaration Quest</option>
                         <option value="Catechism Clash">Catechism Clash</option>
                         <option value="Would You Rather">Would You Rather</option>
                         <option value="Who Am I?">Who Am I?</option>
@@ -1646,10 +2252,78 @@
 
     <div id="watchtowerTab" class="tab-content" aria-labelledby="watchtowerHeading">
         <div class="watchtower-shell">
+            <section id="prayerMonitorPanel" class="prayer-monitor-panel" aria-labelledby="prayerMonitorHeading" hidden>
+                <div class="prayer-monitor-intro">
+                    <h2 id="prayerMonitorHeading">🙏 21-Day Prayer Covenant Monitor</h2>
+                    <p>Pastoral leadership view of real Prayer Covenant participation and recorded prayer rhythm. Calendar gaps never reset a member’s 21-day progress.</p>
+                </div>
+
+                <div class="prayer-monitor-summary" aria-label="Prayer Covenant summary">
+                    <div class="prayer-monitor-summary-card">
+                        <strong id="prayerMonitorActiveCount">0</strong>
+                        <span>Active Participants</span>
+                    </div>
+                    <div class="prayer-monitor-summary-card">
+                        <strong id="prayerMonitorPrayedCount">0</strong>
+                        <span>Prayed Today</span>
+                    </div>
+                    <div class="prayer-monitor-summary-card">
+                        <strong id="prayerMonitorWaitingCount">0</strong>
+                        <span>Not Yet Today</span>
+                    </div>
+                    <div class="prayer-monitor-summary-card">
+                        <strong id="prayerMonitorCompletedCount">0</strong>
+                        <span>Completed Journeys</span>
+                    </div>
+                    <div class="prayer-monitor-summary-card">
+                        <strong id="prayerMonitorPausedCount">0</strong>
+                        <span>Paused</span>
+                    </div>
+                    <div class="prayer-monitor-summary-card">
+                        <strong id="prayerMonitorIssuesCount">0</strong>
+                        <span>Data Under Review</span>
+                    </div>
+                </div>
+
+                <div class="prayer-monitor-controls">
+                    <label>
+                        <span class="sr-only">Search Prayer Covenant participants</span>
+                        <input
+                            id="prayerMonitorSearch"
+                            type="search"
+                            class="form-control"
+                            placeholder="Search participant name or Youth ID"
+                            autocomplete="off"
+                        >
+                    </label>
+
+                    <div class="prayer-monitor-filters" aria-label="Prayer Covenant filters">
+                        <button type="button" class="prayer-monitor-filter active" data-prayer-monitor-filter="all" aria-pressed="true">All</button>
+                        <button type="button" class="prayer-monitor-filter" data-prayer-monitor-filter="prayed_today" aria-pressed="false">Prayed Today</button>
+                        <button type="button" class="prayer-monitor-filter" data-prayer-monitor-filter="not_yet_today" aria-pressed="false">Not Yet Today</button>
+                        <button type="button" class="prayer-monitor-filter" data-prayer-monitor-filter="completed" aria-pressed="false">Completed</button>
+                        <button type="button" class="prayer-monitor-filter" data-prayer-monitor-filter="paused" aria-pressed="false">Paused</button>
+                        <button type="button" class="prayer-monitor-filter" data-prayer-monitor-filter="data_review" aria-pressed="false">Data Review</button>
+                    </div>
+                </div>
+
+                <div
+                    id="prayerMonitorStatus"
+                    class="prayer-monitor-status"
+                    role="status"
+                    aria-live="polite"
+                >Loading Prayer Covenant Monitor…</div>
+
+                <div id="prayerMonitorList" class="prayer-monitor-list"></div>
+            </section>
+
+            <hr id="prayerMonitorDivider" class="watchtower-divider" hidden>
+
             <div class="watchtower-intro">
                 <h1 id="watchtowerHeading" style="margin:0 0 8px;">Watchtower</h1>
-                <p style="margin:0;">A prayer ministry fallback helping ensure participating members are covered in prayer. This is not a leaderboard or competition.</p>
+                <p style="margin:0;">A prayer ministry fallback helping ensure participating members are covered in prayer. Watchtower coverage is separate from personal Prayer Covenant completion.</p>
             </div>
+
             <section aria-labelledby="watchtowerUncoveredHeading">
                 <h2 id="watchtowerUncoveredHeading">Uncovered Today</h2>
                 <div id="watchtowerStatus" class="watchtower-status" role="status" aria-live="polite">Loading Watchtower…</div>
@@ -1665,65 +2339,496 @@
         >
             <div>
                 <p class="feature-intro__eyebrow">
-                    FOG Arcade
+                    Games
                 </p>
                 <h2 id="arcadePremiumFeatureTitle">
-                    Play. Learn. Grow.
+                    Choose Your Challenge
                 </h2>
                 <p>
-                    Build faith, sharpen your knowledge, and earn
-                    Life Points through fun challenges.
+                    Learn through Faith Quest or chase a new high score
+                    in FOG Arcade. Daily rewards never limit play.
                 </p>
             </div>
         </section>
 
-        <div class="card arcade-hub-card" style="padding: 0; overflow: hidden; border-color: var(--primary); background: var(--card-bg);">
-            <div style="padding: 15px 20px; background: linear-gradient(135deg, #FF6B00, #F59E0B); color: #FFF; display: flex; justify-content: space-between; align-items: center;">
-                <h2 style="margin:0; border:none; padding:0; color: #FFF; font-weight: 800; display:flex; align-items:center; gap:10px;"><span style="font-size: 1.5rem;">🎯</span> FOG ARCADE</h2>
-                <div style="background: rgba(255,255,255,0.2); padding: 6px 12px; border-radius: 20px; font-weight: bold; font-size: 0.9rem;">TOTAL XP: <span id="arcadeCurrentXP" style="color: #FFF;">0</span></div>
-            </div>
-            <div class="sub-nav" style="background: var(--bg-light); border-bottom: 1px solid var(--border-color); margin-bottom: 0; padding: 10px 15px;">
-                <button id="btnArcadeGames" class="sub-nav-btn active" onclick="V8Arcade.switchTab('games')">🎮 Games</button>
-                <button id="btnArcadeLeaderboard" class="sub-nav-btn" onclick="V8Arcade.switchTab('leaderboard')">🏆 Arcade Leaderboard</button>
-            </div>
-            <div id="arcadeGamesList" style="padding: 20px;">
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
-                    <p style="color: var(--text-muted); font-size: 0.9rem; margin: 0;">Play minigames to earn XP!</p>
-                    <button class="btn btn-outline btn-sm" onclick="if(window.refreshAllRanks) window.refreshAllRanks();" style="font-weight: bold; background: white; padding: 4px 8px;">🔄 Refresh Ranks</button>
-                </div>
-                <div id="featuredArcadeGameContainer" style="margin-bottom: 20px;"></div>
-                <div class="arcade-grid" id="arcadeGridItems">
-                    <div class="arcade-game-tile" data-game-name="David's Slingshot"><div class="game-tile-icon">🪨</div><div class="game-tile-info"><h3 style="color: var(--text-main);">David's Slingshot</h3><p style="color: var(--text-muted);">Break the blocks! 50 Levels of Physics Fun.</p></div><div class="game-tile-action">PLAY</div></div>
-                    <div class="arcade-game-tile" data-game-name="Noah's Ark: Rescue"><div class="game-tile-icon">🚢</div><div class="game-tile-info"><h3 style="color: var(--text-main);">Noah's Ark: Rescue</h3><p style="color: var(--text-muted);">Control Noah to save the animals before the flood!</p></div><div class="game-tile-action" style="background: #10B981;">PLAY</div></div>
-                    <div class="arcade-game-tile" data-game-name="Moses' Red Sea Dash"><div class="game-tile-icon">🌊</div><div class="game-tile-info"><h3 style="color: var(--text-main);">Moses' Red Sea Dash</h3><p style="color: var(--text-muted);">Dodge chariots, collect Manna in a 3-lane runner!</p></div><div class="game-tile-action" style="background: #3B82F6;">PLAY</div></div>
-                    <div class="arcade-game-tile" data-game-name="Peter's Leap of Faith"><div class="game-tile-icon">🚶‍♂️</div><div class="game-tile-info"><h3 style="color: var(--text-main);">Peter's Leap of Faith</h3><p style="color: var(--text-muted);">Bounce on waves! Keep your eyes on Jesus.</p></div><div class="game-tile-action" style="background: #8B5CF6;">PLAY</div></div>
-                    <div class="arcade-game-tile" data-game-name="Jonah's Deep Sea Dive"><div class="game-tile-icon">🐋</div><div class="game-tile-info"><h3 style="color: var(--text-main);">Jonah's Deep Sea Dive</h3><p style="color: var(--text-muted);">Hold to swim, release to sink! Survive the deep.</p></div><div class="game-tile-action" style="background: #0284C7;">PLAY</div></div>
-                </div>
-            </div>
-            <div id="arcadeLeaderboardView" style="display: none; padding: 20px;">
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
-                    <h3 style="color: #F59E0B; margin: 0;">Top Arcade Players</h3>
-                    <button class="btn btn-outline btn-sm" onclick="if(window.refreshAllRanks) window.refreshAllRanks();" style="font-weight: bold; background: white; padding: 4px 8px;">🔄 Refresh Ranks</button>
-                </div>
-                <div id="arcadeLeaderboardContainer"></div>
-            </div>
-            <div id="arcadeActiveGameArea" style="display:none; width: 100%; position: relative;"></div>
+        <div class="games-segmented" role="tablist" aria-label="Game categories">
+            <button id="gamesSegmentChallenges" class="games-segment" type="button" role="tab" aria-selected="false" aria-controls="gamesChallengePanel" onclick="V10Expansion.switchGamesSegment('challenge')">🔥 Live Challenges</button>
+            <button id="gamesSegmentFaith" class="games-segment active" type="button" role="tab" aria-selected="true" aria-controls="gamesFaithQuestPanel" onclick="V10Expansion.switchGamesSegment('faith')">📖 Faith Quest</button>
+            <button id="gamesSegmentArcade" class="games-segment" type="button" role="tab" aria-selected="false" aria-controls="gamesArcadePanel" onclick="V10Expansion.switchGamesSegment('arcade')">🎮 FOG Arcade</button>
         </div>
+
+        <section id="gamesChallengePanel" class="games-segment-panel" role="tabpanel" aria-labelledby="gamesSegmentChallenges" hidden>
+            <div class="games-section-header campfire-challenge-header">
+                <div>
+                    <p class="games-section-kicker">Live team experience</p>
+                    <h2>Campfire Challenge</h2>
+                    <p>Hosted Campfire games begin here. When a leader opens a Challenge, members gather in the lobby before the game starts.</p>
+                </div>
+                <span class="campfire-challenge-phase">Realtime game engine</span>
+            </div>
+
+            <section id="campfireChallengeLobby" class="campfire-challenge-lobby" aria-labelledby="campfireChallengeLobbyTitle">
+                <div class="campfire-challenge-lobby-intro">
+                    <div>
+                        <p class="games-section-kicker">Live Challenge Lobby</p>
+                        <h3 id="campfireChallengeLobbyTitle">Join your Campfire when a Challenge goes live</h3>
+                        <p>Your existing Campfire remains your team. If you belong to more than one participating Campfire, you choose which one you represent for this Challenge.</p>
+                    </div>
+                    <button id="campfireChallengeLobbyRefresh" class="btn btn-outline btn-sm" type="button">Refresh</button>
+                </div>
+
+                <div id="campfireChallengeLobbyEmpty" class="campfire-challenge-lobby-empty">
+                    <strong id="campfireChallengeLobbyStatus">No live Challenge is open right now</strong>
+                    <p id="campfireChallengeLobbyEmptyText">When a host opens the lobby, it will appear here automatically.</p>
+                </div>
+
+                <div id="campfireChallengeLobbyActive" hidden>
+                    <div class="campfire-challenge-live-heading">
+                        <div>
+                            <span class="campfire-challenge-live-badge">● Lobby open</span>
+                            <h3 id="campfireChallengeLiveTitle">Campfire Challenge</h3>
+                            <p id="campfireChallengeLiveSummary">Waiting for Campfires to gather.</p>
+                        </div>
+                        <button id="campfireChallengeAbortCurrent" class="btn btn-danger btn-sm" type="button" hidden>Abort &amp; Reset</button>
+                    </div>
+
+                    <section id="campfireChallengeLiveEngine" class="campfire-live-engine" hidden>
+                        <div class="campfire-live-connection" role="status" aria-live="polite">
+                            <div style="display:flex;align-items:center;gap:10px;">
+                                <span id="campfireChallengeRealtimeDot" class="campfire-live-dot"></span>
+                                <div class="campfire-live-connection-copy">
+                                    <strong id="campfireChallengeRealtimeStatus">Realtime standby</strong>
+                                    <small id="campfireChallengeRealtimeDetail">Waiting for a live Challenge.</small>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="campfire-live-grid">
+                            <section id="campfireChallengeHostConsole" class="campfire-live-console" hidden aria-labelledby="campfireChallengeHostTitle">
+                                <div class="campfire-live-console-heading">
+                                    <div>
+                                        <span class="campfire-live-label">Host Console</span>
+                                        <h3 id="campfireChallengeHostTitle">Run the live round</h3>
+                                        <p>Prepare rounds, control the timer, monitor controllers, and watch authoritative Campfire scores.</p>
+                                    </div>
+                                    <span id="campfireChallengeRoundStatus" class="campfire-live-status-pill">Waiting</span>
+                                </div>
+
+                                <div class="campfire-live-console-body">
+                                    <form id="campfireChallengeRoundCreateForm" class="campfire-live-host-form">
+                                        <div class="campfire-live-field">
+                                            <label for="campfireChallengeRoundGameKey">Game key</label>
+                                            <input id="campfireChallengeRoundGameKey" class="form-control" type="text" value="live.scoreboard" maxlength="64" pattern="[A-Za-z0-9][A-Za-z0-9._:-]*" required>
+                                        </div>
+
+                                        <div class="campfire-live-field">
+                                            <label for="campfireChallengeRoundDuration">Seconds</label>
+                                            <input id="campfireChallengeRoundDuration" class="form-control" type="number" min="1" max="3600" step="1" value="120" required>
+                                        </div>
+
+                                        <button class="btn btn-primary" type="submit">Prepare Round</button>
+                                    </form>
+
+                                    <div id="campfireChallengeRoundCard" class="campfire-live-round-card campfire-live-round-card--empty">
+                                        <div class="campfire-live-round-title">
+                                            <div>
+                                                <h4 id="campfireChallengeRoundTitle">No round prepared</h4>
+                                                <small id="campfireChallengeRoundMeta">Create a round when your Campfires are ready.</small>
+                                            </div>
+                                        </div>
+
+                                        <div id="campfireChallengeRoundTimer" class="campfire-live-timer">--:--</div>
+                                        <div class="campfire-live-timer-caption">Server-authoritative round clock</div>
+                                    </div>
+
+                                    <div id="campfireChallengeRoundReadiness" class="campfire-live-readiness" role="status" aria-live="polite" hidden></div>
+
+                                    <div class="campfire-live-host-actions">
+                                        <button id="campfireChallengeRoundStart" class="btn btn-primary" type="button" hidden>▶ Start</button>
+                                        <button id="campfireChallengeRoundPause" class="btn btn-outline" type="button" hidden>⏸ Pause</button>
+                                        <button id="campfireChallengeRoundResume" class="btn btn-primary" type="button" hidden>▶ Resume</button>
+                                        <button id="campfireChallengeRoundComplete" class="btn btn-outline" type="button" hidden>✓ Complete</button>
+                                        <button id="campfireChallengeOpenProjector" class="btn btn-outline" type="button">▣ Projector</button>
+                                    </div>
+
+                                    <div>
+                                        <span class="campfire-live-label">Campfire Scores</span>
+                                        <div id="campfireChallengeLiveTeams" class="campfire-live-team-grid">
+                                            <p class="campfire-live-muted">Team scores will appear when a round is prepared.</p>
+                                        </div>
+                                    </div>
+
+                                    <div>
+                                        <span class="campfire-live-label">Controllers</span>
+                                        <div id="campfireChallengeLiveControllers" class="campfire-live-controller-list">
+                                            <p class="campfire-live-muted">No controllers have claimed a slot yet.</p>
+                                        </div>
+                                    </div>
+                                </div>
+                            </section>
+
+                            <section id="campfireChallengeControllerConsole" class="campfire-live-console" hidden aria-labelledby="campfireChallengeControllerTitle">
+                                <div class="campfire-live-console-heading">
+                                    <div>
+                                        <span class="campfire-live-label">Controller</span>
+                                        <h3 id="campfireChallengeControllerTitle">Your Campfire controls</h3>
+                                        <p>Each controller is locked to one browser tab/device lease during live play.</p>
+                                    </div>
+                                </div>
+
+                                <div class="campfire-live-console-body">
+                                    <div id="campfireChallengeControllerState" class="campfire-live-controller-state">
+                                        <strong id="campfireChallengeControllerStateTitle">Waiting for the host</strong>
+                                        <p id="campfireChallengeControllerStateDetail">Join the lobby first, then claim a controller slot when a round is prepared.</p>
+                                    </div>
+
+                                    <div class="campfire-live-controller-actions">
+                                        <button id="campfireChallengeControllerClaim" class="btn btn-primary" type="button" hidden>Claim Controller</button>
+                                        <button id="campfireChallengeControllerRecover" class="btn btn-primary" type="button" hidden>Recover Control</button>
+                                        <button id="campfireChallengeControllerRelease" class="btn btn-outline" type="button" hidden>Release Controller</button>
+                                    </div>
+
+                                                                    </div>
+                            </section>
+                        </div>
+
+                        <p id="campfireChallengeLiveFeedback" class="campfire-live-feedback" role="status" aria-live="polite"></p>
+                    </section>
+
+                    <section id="campfireChallengeProjector" class="campfire-projector" hidden aria-hidden="true" aria-label="Campfire Challenge live scoreboard">
+                        <div class="campfire-projector-shell">
+                            <header class="campfire-projector-header">
+                                <div class="campfire-projector-brand">
+                                    <span class="campfire-projector-eyebrow">FOG LIVE CHALLENGE</span>
+                                    <h2 id="campfireChallengeProjectorTitle">Campfire Challenge</h2>
+                                    <div class="campfire-projector-round-line">
+                                        <strong id="campfireChallengeProjectorRound">Waiting for round</strong>
+                                        <span aria-hidden="true">•</span>
+                                        <span id="campfireChallengeProjectorGame">Live Challenge</span>
+                                    </div>
+                                </div>
+
+                                <div class="campfire-projector-header-actions">
+                                    <div class="campfire-projector-connection">
+                                        <span id="campfireChallengeProjectorDot" class="campfire-projector-dot"></span>
+                                        <span id="campfireChallengeProjectorConnection">Waiting</span>
+                                    </div>
+
+                                    <button id="campfireChallengeProjectorFullscreen" class="campfire-projector-button" type="button" aria-pressed="false">Fullscreen</button>
+                                    <button id="campfireChallengeProjectorClose" class="campfire-projector-button campfire-projector-button--close" type="button">Exit Projector</button>
+                                </div>
+                            </header>
+
+                            <div class="campfire-projector-stage">
+                                <div class="campfire-projector-clock-panel">
+                                    <span id="campfireChallengeProjectorStatus" class="campfire-projector-status" data-status="waiting">Waiting</span>
+                                    <div id="campfireChallengeProjectorTimer" class="campfire-projector-timer">--:--</div>
+                                    <div class="campfire-projector-clock-caption">AUTHORITATIVE ROUND CLOCK</div>
+                                </div>
+
+                                <div id="campfireChallengeProjectorTeams" class="campfire-projector-teams">
+                                    <div class="campfire-projector-empty">Campfire scores will appear when the host prepares a round.</div>
+                                </div>
+                            </div>
+
+                            <footer class="campfire-projector-footer">
+                                <span>Campfire scores update from the authoritative Challenge engine.</span>
+                                <span>Display only · No game controls</span>
+                            </footer>
+                        </div>
+                    </section>
+
+                    <section id="campfireChallengeJoinPanel" class="campfire-challenge-join-panel">
+                        <div id="campfireChallengeJoinChoice">
+                            <label for="campfireChallengeJoinCampfire">Representing Campfire</label>
+                            <select id="campfireChallengeJoinCampfire" class="form-control"></select>
+                            <button id="campfireChallengeJoin" class="btn btn-primary" type="button">Join Lobby</button>
+                        </div>
+
+                        <div id="campfireChallengeMemberControls" class="campfire-challenge-member-controls" hidden>
+                            <div>
+                                <small>You are representing</small>
+                                <strong id="campfireChallengeMyCampfire">Campfire</strong>
+                            </div>
+                            <div class="campfire-challenge-member-actions">
+                                <button id="campfireChallengeReady" class="btn btn-primary" type="button">I'm Ready</button>
+                                <button id="campfireChallengeLeave" class="btn btn-outline" type="button">Leave Lobby</button>
+                            </div>
+                        </div>
+
+                        <p id="campfireChallengeJoinStatus" class="campfire-challenge-status" role="status" aria-live="polite"></p>
+                    </section>
+
+                    <div class="campfire-challenge-live-grid">
+                        <section class="campfire-challenge-live-card" aria-labelledby="campfireChallengeRosterTitle">
+                            <div class="campfire-challenge-live-card-heading">
+                                <div>
+                                    <span class="campfire-challenge-lobby-label">Participants</span>
+                                    <h3 id="campfireChallengeRosterTitle">Campfire roster</h3>
+                                </div>
+                                <span id="campfireChallengeOnlineCount" class="campfire-challenge-count-badge">0 online</span>
+                            </div>
+                            <div id="campfireChallengeRoster" class="campfire-challenge-roster">
+                                <p class="campfire-challenge-empty">Waiting for members to join.</p>
+                            </div>
+                        </section>
+
+                        <section class="campfire-challenge-live-card campfire-challenge-chat-card" aria-labelledby="campfireChallengeChatTitle">
+                            <div class="campfire-challenge-live-card-heading">
+                                <div>
+                                    <span class="campfire-challenge-lobby-label">Lobby chat</span>
+                                    <h3 id="campfireChallengeChatTitle">Talk with the room</h3>
+                                </div>
+                            </div>
+
+                            <div id="campfireChallengeChatMessages" class="campfire-challenge-chat-messages" aria-live="polite">
+                                <p class="campfire-challenge-empty">No lobby messages yet.</p>
+                            </div>
+
+                            <form id="campfireChallengeChatForm" class="campfire-challenge-chat-form" hidden>
+                                <label class="sr-only" for="campfireChallengeChatInput">Lobby message</label>
+                                <textarea id="campfireChallengeChatInput" class="form-control" maxlength="500" rows="2" placeholder="Message the lobby…"></textarea>
+                                <div class="campfire-challenge-chat-compose">
+                                    <small>Keep the lobby friendly and encouraging.</small>
+                                    <button id="campfireChallengeChatSend" class="btn btn-primary btn-sm" type="submit">Send</button>
+                                </div>
+                            </form>
+                        </section>
+                    </div>
+                </div>
+            </section>
+
+            <section id="campfireChallengeAdminSetup" class="campfire-challenge-admin" hidden>
+                <div class="campfire-challenge-admin-heading">
+                    <div>
+                        <p class="games-section-kicker">Admin controls</p>
+                        <h3>Challenge Setup</h3>
+                        <p>Create or edit the hosted Challenge and choose 2–5 Games-enabled Campfires. This area is hidden from ordinary members.</p>
+                    </div>
+                </div>
+
+                <div class="campfire-challenge-layout">
+                <form id="campfireChallengeForm" class="campfire-challenge-card" novalidate>
+                    <input id="campfireChallengeId" type="hidden">
+                    <div class="campfire-challenge-card-heading">
+                        <div>
+                            <p class="games-section-kicker">Challenge details</p>
+                            <h3 id="campfireChallengeFormTitle">Create Challenge</h3>
+                        </div>
+                        <button id="campfireChallengeCancelEdit" class="btn btn-outline btn-sm" type="button" hidden>Cancel edit</button>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="campfireChallengeTitle">Challenge title</label>
+                        <input id="campfireChallengeTitle" class="form-control" type="text" minlength="3" maxlength="120" required placeholder="Example: Community Campfire Challenge">
+                    </div>
+
+                    <fieldset class="campfire-challenge-fieldset">
+                        <legend>Select participating Campfires</legend>
+                        <p class="campfire-challenge-help">Only Campfires explicitly enabled for Games are shown. Their normal purpose and membership do not change.</p>
+                        <div class="campfire-challenge-selection-summary">
+                            <strong><span id="campfireChallengeSelectedCount">0</span> selected</strong>
+                            <span>Choose 2–5</span>
+                        </div>
+                        <div id="campfireChallengeCampfireList" class="campfire-challenge-options" aria-describedby="campfireChallengeSelectionStatus">
+                            <p class="campfire-challenge-empty">Loading eligible Campfires…</p>
+                        </div>
+                    </fieldset>
+
+                    <div id="campfireChallengeSelectionStatus" class="campfire-challenge-status" role="status" aria-live="polite"></div>
+                    <button id="campfireChallengeSubmit" class="btn btn-primary" type="submit" disabled>Create Challenge</button>
+                </form>
+
+                <section class="campfire-challenge-card" aria-labelledby="campfireChallengeListTitle">
+                    <div class="campfire-challenge-card-heading">
+                        <div>
+                            <p class="games-section-kicker">Management</p>
+                            <h3 id="campfireChallengeListTitle">Setup Challenges</h3>
+                        </div>
+                        <button id="campfireChallengeRefresh" class="btn btn-outline btn-sm" type="button">Refresh</button>
+                    </div>
+                    <div id="campfireChallengeList" class="campfire-challenge-list" aria-live="polite">
+                        <p class="campfire-challenge-empty">Open this section to load Challenges.</p>
+                    </div>
+                </section>
+                </div>
+            </section>
+        </section>
+
+        <section id="gamesFaithQuestPanel" class="games-segment-panel" role="tabpanel" aria-labelledby="gamesSegmentFaith">
+            <div class="games-section-header games-section-header--faith">
+                <div>
+                    <p class="games-section-kicker">Learning &amp; formation games</p>
+                    <h2>Faith Quest</h2>
+                    <p>Build knowledge and mastery. Game scores are not a measure of faith, worth, or holiness.</p>
+                </div>
+                <div class="games-lp-meter" aria-live="polite">
+                    <span>Growth Game LP Today</span>
+                    <strong><span id="growthGameLpToday">0</span> / 25</strong>
+                    <small id="growthGameLpStatus">Keep playing and learning.</small>
+                </div>
+            </div>
+
+            <div class="games-panel-body">
+                <div id="featuredGrowthGameContainer" class="games-featured-slot"></div>
+                <div class="games-filter-row" role="group" aria-label="Faith Quest game type">
+                    <button id="btnGrowthIndiv" class="btn btn-primary btn-sm" type="button" onclick="V10Expansion.filterGrowthGames('indiv')">👤 Individual</button>
+                    <button id="btnGrowthGroups" class="btn btn-outline btn-sm" type="button" onclick="V10Expansion.filterGrowthGames('groups')">👥 Groups</button>
+                </div>
+                <div class="arcade-grid games-grid" id="growthGamesGrid">
+                    <div class="arcade-game-tile growth-game-indiv" data-game-name="Declaration Quest"><div class="game-tile-icon">📜</div><div class="game-tile-info"><h3>Declaration Quest</h3><p>Complete the declaration and strengthen your recall.</p></div><div class="game-tile-action" style="background:#A16207;">PLAY</div></div>
+                    <div class="arcade-game-tile growth-game-indiv" data-game-name="Catechism Clash"><div class="game-tile-icon">⏱️</div><div class="game-tile-info"><h3>Catechism Clash</h3><p>60-second knowledge sprint.</p></div><div class="game-tile-action" style="background:#059669;">PLAY</div></div>
+                    <div class="arcade-game-tile growth-game-indiv" data-game-name="Daily Manna Scramble"><div class="game-tile-icon">🧩</div><div class="game-tile-info"><h3>Daily Manna</h3><p>Unscramble the verse.</p></div><div class="game-tile-action" style="background:#14B8A6;">PLAY</div></div>
+                    <div class="arcade-game-tile growth-game-indiv" data-game-name="Emoji Sermon Translator"><div class="game-tile-icon">😀</div><div class="game-tile-info"><h3>Emoji Sermon</h3><p>Decode the Bible story.</p></div><div class="game-tile-action" style="background:#F59E0B;">PLAY</div></div>
+                    <div class="arcade-game-tile growth-game-indiv" data-game-name="The Narrow Gate"><div class="game-tile-icon">🚪</div><div class="game-tile-info"><h3>The Narrow Gate</h3><p>Advanced knowledge challenge.</p></div><div class="game-tile-action" style="background:#6366F1;">PLAY</div></div>
+                    <div class="arcade-game-tile growth-game-indiv" data-game-name="Shield of Faith: Reflex Tap"><div class="game-tile-icon">🛡️</div><div class="game-tile-info"><h3>Shield of Faith</h3><p>Reflex and memory game.</p></div><div class="game-tile-action" style="background:#EC4899;">PLAY</div></div>
+                    <div class="arcade-game-tile growth-game-indiv" data-game-name="Who Am I?"><div class="game-tile-icon">🕵️‍♂️</div><div class="game-tile-info"><h3>Who Am I?</h3><p>Guess the Bible character.</p></div><div class="game-tile-action" style="background:#8B5CF6;">PLAY</div></div>
+                    <div class="arcade-game-tile growth-game-indiv" data-game-name="Would You Rather" onclick="V9GrowthGames.mountWouldYouRather()"><div class="game-tile-icon">⚖️</div><div class="game-tile-info"><h3>Would You Rather</h3><p>Daily reflection poll.</p></div><div class="game-tile-action" style="background:#8B5CF6;">VOTE</div></div>
+                    <div class="arcade-game-tile growth-game-groups" data-game-name="Verse Chain" onclick="V9GrowthGames.mountVerseChain()"><div class="game-tile-icon">🔗</div><div class="game-tile-info"><h3>Verse Chain</h3><p>Cooperative verse puzzle.</p></div><div class="game-tile-action" style="background:#3B82F6;">CO-OP</div></div>
+                    <div class="arcade-game-tile growth-game-groups" data-game-name="Cell Group Clash" onclick="V9GrowthGames.mountGroupClash()"><div class="game-tile-icon">⚔️</div><div class="game-tile-info"><h3>Group Clash</h3><p>Group Life Point standings.</p></div><div class="game-tile-action" style="background:#DC2626;">RANKS</div></div>
+                </div>
+                <div id="growthActiveGameArea" class="games-active-area" hidden></div>
+            </div>
+        </section>
+
+        <section id="gamesArcadePanel" class="games-segment-panel" role="tabpanel" aria-labelledby="gamesSegmentArcade" hidden>
+            <div class="games-section-header games-section-header--arcade">
+                <div>
+                    <p class="games-section-kicker">Action &amp; competition</p>
+                    <h2>FOG Arcade</h2>
+                    <p>Chase personal bests and climb each game’s real-score leaderboard.</p>
+                </div>
+                <div class="games-lp-meter" aria-live="polite">
+                    <span>Arcade LP Today</span>
+                    <strong><span id="arcadeLpToday">0</span> / 20</strong>
+                    <small id="arcadeLpStatus">Keep playing for a better score.</small>
+                </div>
+            </div>
+
+            <div class="games-secondary-tabs" role="tablist" aria-label="FOG Arcade views">
+                <button id="btnArcadeGames" class="sub-nav-btn active" type="button" role="tab" aria-selected="true" onclick="V8Arcade.switchTab('games')">🎮 Games</button>
+                <button id="btnArcadeLeaderboard" class="sub-nav-btn" type="button" role="tab" aria-selected="false" onclick="V8Arcade.switchTab('leaderboard')">🏆 Per-Game Rankings</button>
+            </div>
+            <div id="arcadeGamesList" class="games-panel-body">
+                <div class="games-panel-toolbar">
+                    <p>Game Score measures performance. Life Points are a separate daily participation reward.</p>
+                    <button class="btn btn-outline btn-sm" type="button" onclick="window.refreshAllRanks()" aria-label="Refresh Arcade scores">🔄 Refresh</button>
+                </div>
+                <div id="featuredArcadeGameContainer" class="games-featured-slot"></div>
+                <div class="arcade-grid games-grid" id="arcadeGridItems">
+                    <div class="arcade-game-tile" data-game-name="David's Slingshot"><div class="game-tile-icon">🪨</div><div class="game-tile-info"><h3>David's Slingshot</h3><p>Break the blocks across 50 levels.</p></div><div class="game-tile-action">PLAY</div></div>
+                    <div class="arcade-game-tile" data-game-name="Noah's Ark: Rescue"><div class="game-tile-icon">🚢</div><div class="game-tile-info"><h3>Noah's Ark: Rescue</h3><p>Save the animals before the flood.</p></div><div class="game-tile-action" style="background:#10B981;">PLAY</div></div>
+                    <div class="arcade-game-tile" data-game-name="Moses' Red Sea Dash"><div class="game-tile-icon">🌊</div><div class="game-tile-info"><h3>Moses' Red Sea Dash</h3><p>Dodge chariots and collect manna.</p></div><div class="game-tile-action" style="background:#3B82F6;">PLAY</div></div>
+                    <div class="arcade-game-tile" data-game-name="Peter's Leap of Faith"><div class="game-tile-icon">🚶‍♂️</div><div class="game-tile-info"><h3>Peter's Leap of Faith</h3><p>Bounce across the waves.</p></div><div class="game-tile-action" style="background:#8B5CF6;">PLAY</div></div>
+                    <div class="arcade-game-tile" data-game-name="Jonah's Deep Sea Dive"><div class="game-tile-icon">🐋</div><div class="game-tile-info"><h3>Jonah's Deep Sea Dive</h3><p>Survive the deep and set a high score.</p></div><div class="game-tile-action" style="background:#0284C7;">PLAY</div></div>
+                    <div class="arcade-game-tile" data-game-name="Jericho: Walls Fall"><div class="game-tile-icon">🎺</div><div class="game-tile-info"><h3>Jericho: Walls Fall</h3><p>March in rhythm, time the trumpet, and bring the wall down.</p></div><div class="game-tile-action" style="background:#B45309;">PLAY</div></div>
+                    <div class="arcade-game-tile" data-game-name="Fishers of Men: Perfect Cast"><div class="game-tile-icon">🎣</div><div class="game-tile-info"><h3>Fishers of Men: Perfect Cast</h3><p>Time five casts and land the net over the moving school.</p></div><div class="game-tile-action" style="background:#0F766E;">PLAY</div></div>
+                    <div class="arcade-game-tile" data-game-name="Zacchaeus: Tree Climb"><div class="game-tile-icon">🌳</div><div class="game-tile-info"><h3>Zacchaeus: Tree Climb</h3><p>Climb twelve branch levels, avoid cracked limbs, and reach the canopy.</p></div><div class="game-tile-action" style="background:#4D7C0F;">PLAY</div></div>
+                    <div class="arcade-game-tile" data-game-name="Lost Sheep: Shepherd's Search"><div class="game-tile-icon">🐑</div><div class="game-tile-info"><h3>Lost Sheep: Shepherd's Search</h3><p>Search the meadow, find the lost sheep, and guide it safely home.</p></div><div class="game-tile-action" style="background:#6B8E23;">PLAY</div></div>
+                </div>
+            </div>
+            <div id="arcadeLeaderboardView" class="games-panel-body" hidden>
+                <div class="games-panel-toolbar">
+                    <div><h3>Per-Game Top Scores</h3><p>Scores from different games are never added together.</p></div>
+                    <button class="btn btn-outline btn-sm" type="button" onclick="window.refreshAllRanks()" aria-label="Refresh per-game rankings">🔄 Refresh</button>
+                </div>
+                <div id="arcadeLeaderboardContainer" class="games-leaderboard-grid"></div>
+            </div>
+            <div id="arcadeActiveGameArea" class="games-active-area" hidden></div>
+        </section>
     </div>
 
     <div id="communicationsAdminTab" class="tab-content">
-        <div class="card">
-            <h2 style="color: #3B82F6;">📢 Broadcast Engine</h2>
-            <div class="broadcast-form-container">
-                <form id="broadcastForm" onsubmit="V4Communications.sendBroadcast(event)">
-                    <div class="form-group"><label>Target Audience *</label><select id="bcTargetSelect" class="form-control" required><option value="All">All Registered Members</option><option value="Leaders">All Leaders & Admins</option></select></div>
-                    <div class="form-group"><label>Announcement Title *</label><input type="text" id="bcTitle" class="form-control" required></div>
-                    <div class="form-group"><label>Message Body *</label><textarea id="bcMessage" class="form-control" rows="5" required></textarea></div>
-                    <button type="submit" class="btn btn-primary" style="width:100%; background: #3B82F6;">Send Broadcast</button>
-                </form>
+        <div class="sub-nav spotlight-admin-subnav" role="tablist" aria-label="Communications administration" style="display:none;" aria-hidden="true">
+            <button
+                id="btnCommunicationsBroadcasts"
+                class="sub-nav-btn active"
+                type="button"
+                onclick="CommunitySpotlightAdmin.switchSection('broadcasts')">📢 Broadcasts</button>
+            <button
+                id="btnCommunicationsCampaigns"
+                class="sub-nav-btn"
+                type="button"
+                onclick="CommunitySpotlightAdmin.switchSection('campaigns')">✨ Campaign Manager</button>
+        </div>
+
+        <div id="communicationsBroadcastSection">
+            <div class="card">
+                <h2 style="color: #3B82F6;">📢 Broadcast Engine</h2>
+                <div class="broadcast-form-container">
+                    <form id="broadcastForm" onsubmit="V4Communications.sendBroadcast(event)">
+                        <div class="form-group"><label>Target Audience *</label><select id="bcTargetSelect" class="form-control" required><option value="All">All Registered Members</option><option value="Leaders">All Leaders & Admins</option></select></div>
+                        <div class="form-group"><label>Announcement Title *</label><input type="text" id="bcTitle" class="form-control" required></div>
+                        <div class="form-group"><label>Message Body *</label><textarea id="bcMessage" class="form-control" rows="5" required></textarea></div>
+                        <button type="submit" class="btn btn-primary" style="width:100%; background: #3B82F6;">Send Broadcast</button>
+                    </form>
+                </div>
+            </div>
+
+            <div class="card">
+                <h2>Broadcast History</h2>
+                <div id="broadcastHistoryContainer"></div>
             </div>
         </div>
-        <div class="card"><h2>Broadcast History</h2><div id="broadcastHistoryContainer"></div></div>
+
+    </div>
+
+    <div id="communitySpotlightAdminTab" class="tab-content">
+        <div
+            id="communitySpotlightAdminSection"
+            class="spotlight-admin-shell"
+            style="display:none;">
+            <div class="card">
+                <div class="spotlight-admin-heading">
+                    <div>
+                        <p class="spotlight-admin-kicker">Community Spotlight</p>
+                        <h2 style="color: #8A572A;">✨ Campaign Manager</h2>
+                        <p class="spotlight-admin-help">
+                            Create and manage member invitations, events, celebrations, important notices,
+                            challenges, and announcements. Campaigns remain server-authoritative and only
+                            one eligible member campaign can be selected at a time.
+                        </p>
+                    </div>
+
+                    <button
+                        id="spotlightNewCampaignBtn"
+                        type="button"
+                        class="btn btn-primary spotlight-mutation-control">＋ New Campaign</button>
+                </div>
+
+                <div
+                    id="spotlightAdminFeedback"
+                    class="spotlight-admin-feedback"
+                    role="status"
+                    aria-live="polite"></div>
+            </div>
+
+            <div class="card">
+                <div class="spotlight-admin-heading">
+                    <div>
+                        <h3>Campaigns</h3>
+                        <p class="spotlight-admin-help">
+                            Read-only Communications users can review campaigns and analytics.
+                            Creating, editing, and relaunching requires Edit Entries permission.
+                        </p>
+                    </div>
+
+                    <button
+                        type="button"
+                        class="btn btn-outline btn-sm"
+                        onclick="CommunitySpotlightAdmin.loadCampaigns()">↻ Refresh</button>
+                </div>
+
+                <div
+                    id="spotlightCampaignList"
+                    class="spotlight-campaign-list"
+                    aria-live="polite">
+                    <div class="spotlight-empty">
+                        Open Campaign Manager to load campaigns.
+                    </div>
+                </div>
+            </div>
+        </div>
     </div>
 
     <div id="discipleshipAdminTab" class="tab-content">
@@ -1805,7 +2910,6 @@
                             explicit leadership action.
                         </p>
                     </div>
-
                     <button
                         id="memberJourneyOpenAdultIntakeButton"
                         class="btn btn-primary member-journey-review-open-button"
@@ -1814,6 +2918,7 @@
                     >
                         ➕ Open Adult Historical Intake
                     </button>
+
                 </div>
 
                 <div
@@ -2013,34 +3118,9 @@
                 <h2 style="color: #047857;">🌱 Spiritual Growth</h2>
                 <div class="sub-nav" style="margin-bottom: 15px;">
                     <button id="btnGamTabChallenges" class="sub-nav-btn active" onclick="V6Gamification.switchTab('challenges')">🎯 Weekly Challenges</button>
-                    <button id="btnGamTabGames" class="sub-nav-btn" onclick="V6Gamification.switchTab('games')">🧠 Games</button>
                     <button id="btnGamTabLeaderboard" class="sub-nav-btn" onclick="V6Gamification.switchTab('leaderboard')">🌿 Journey Board</button>
                 </div>
                 <div id="gamTabChallenges" style="display: block;"><div id="gamActiveChallengesList"></div></div>
-                <div id="gamTabGames" style="display: none;">
-                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
-                        <p style="font-size: 0.85rem; color: var(--text-muted); margin: 0;">Play games and earn Life Points!</p>
-                        <button class="btn btn-outline btn-sm" onclick="if(window.refreshAllRanks) window.refreshAllRanks();" style="font-weight: bold;">🔄 Refresh</button>
-                    </div>
-                    
-                    <div id="featuredGrowthGameContainer" style="margin-bottom: 20px;"></div>
-                    <div style="display: flex; gap: 10px; margin-bottom: 20px;">
-                        <button id="btnGrowthIndiv" class="btn btn-primary btn-sm" style="flex: 1;" onclick="if(window.V10Expansion) V10Expansion.filterGrowthGames('indiv')">👤 Individual</button>
-                        <button id="btnGrowthGroups" class="btn btn-outline btn-sm" style="flex: 1;" onclick="if(window.V10Expansion) V10Expansion.filterGrowthGames('groups')">👥 Groups</button>
-                    </div>
-                    <div class="arcade-grid" id="growthGamesGrid">
-                        <div class="arcade-game-tile growth-game-indiv" data-game-name="Catechism Clash"><div class="game-tile-icon">⏱️</div><div class="game-tile-info"><h3>Catechism Clash</h3><p>60-Second Sprint!</p></div><div class="game-tile-action" style="background:#059669;">PLAY</div></div>
-                        <div class="arcade-game-tile growth-game-indiv" data-game-name="Daily Manna Scramble"><div class="game-tile-icon">🧩</div><div class="game-tile-info"><h3>Daily Manna</h3><p>Unscramble the verse!</p></div><div class="game-tile-action" style="background:#14B8A6;">PLAY</div></div>
-                        <div class="arcade-game-tile growth-game-indiv" data-game-name="Emoji Sermon Translator"><div class="game-tile-icon">😀</div><div class="game-tile-info"><h3>Emoji Sermon</h3><p>Decode the story.</p></div><div class="game-tile-action" style="background:#F59E0B;">PLAY</div></div>
-                        <div class="arcade-game-tile growth-game-indiv" data-game-name="The Narrow Gate"><div class="game-tile-icon">🚪</div><div class="game-tile-info"><h3>The Narrow Gate</h3><p>Hardcore Trivia.</p></div><div class="game-tile-action" style="background:#6366F1;">PLAY</div></div>
-                        <div class="arcade-game-tile growth-game-indiv" data-game-name="Shield of Faith: Reflex Tap"><div class="game-tile-icon">🙏</div><div class="game-tile-info"><h3>Shield of Faith</h3><p>Reflex memory game!</p></div><div class="game-tile-action" style="background:#EC4899;">PLAY</div></div>
-                        <div class="arcade-game-tile growth-game-indiv" data-game-name="Who Am I?"><div class="game-tile-icon">🕵️‍♂️</div><div class="game-tile-info"><h3>Who Am I?</h3><p>Guess the character!</p></div><div class="game-tile-action" style="background:#8B5CF6;">PLAY</div></div>
-                        <div class="arcade-game-tile growth-game-indiv" data-game-name="Would You Rather" onclick="V9GrowthGames.mountWouldYouRather()"><div class="game-tile-icon">⚖️</div><div class="game-tile-info"><h3>Would You Rather</h3><p>Daily Poll.</p></div><div class="game-tile-action" style="background:#8B5CF6;">VOTE</div></div>
-                        <div class="arcade-game-tile growth-game-groups" data-game-name="Verse Chain" onclick="V9GrowthGames.mountVerseChain()"><div class="game-tile-icon">🔗</div><div class="game-tile-info"><h3>Verse Chain</h3><p>Cooperative puzzle!</p></div><div class="game-tile-action" style="background:#3B82F6;">CO-OP</div></div>
-                        <div class="arcade-game-tile growth-game-groups" data-game-name="Cell Group Clash" onclick="V9GrowthGames.mountGroupClash()"><div class="game-tile-icon">⚔️</div><div class="game-tile-info"><h3>Group Clash</h3><p>Group leaderboards!</p></div><div class="game-tile-action" style="background:#DC2626;">RANKS</div></div>
-                    </div>
-                    <div id="growthActiveGameArea" style="display:none; width: 100%; position: relative;"></div>
-                </div>
                 <div id="gamTabLeaderboard" style="display:none;">
                     <p style="font-size:.88rem;color:var(--text-muted);margin:0 0 14px 0;text-align:center;">
                         🌿 Celebrating our growth together. Life Points encourage participation and are never a measure of faith, worth, or God’s favor.
@@ -2724,6 +3804,7 @@
                 <label><input type="checkbox" class="permCheckModal" value="access_worship"> Worship Hub</label>
                 <label><input type="checkbox" class="permCheckModal" value="access_communications"> Broadcasts</label>
                 <label><input type="checkbox" class="permCheckModal" value="access_prayer"> Watchtower Prayer</label>
+                <label title="Sensitive pastoral access to individual Prayer Covenant histories. Assign together with Watchtower Prayer for Prayer leadership."><input type="checkbox" class="permCheckModal" value="access_prayer_journey"> Prayer Journey Monitor</label>
                 <hr>
                 <label style="color:var(--primary);"><input type="checkbox" class="permCheckModal" value="add_entries"> ➕ Add Entries</label>
                 <label style="color:#8B5CF6;"><input type="checkbox" class="permCheckModal" value="edit_entries"> ✏️ Edit Entries</label>
@@ -2732,16 +3813,24 @@
             <button type="submit" class="btn btn-primary" style="width:100%; margin-top:20px;">Save Permissions</button>
         </form>
         <section id="accountClaimAdminSection" style="margin-top:24px; padding-top:20px; border-top:1px solid var(--border-color);">
-            <h3 style="margin:0 0 8px;">Account Access</h3>
-            <p style="font-size:0.86rem; color:var(--text-muted); margin:0 0 12px;">Issue a temporary Account Claim QR so this member can securely connect their existing membership. This is different from their attendance QR.</p>
+            <h3 style="margin:0 0 8px;">Member Access QR</h3>
+            <p style="font-size:0.86rem; color:var(--text-muted); margin:0 0 12px;">Reusable for this member. Keep it private. It routes the member to account activation, sign-in, or recovery as appropriate and is separate from the attendance QR. If it is lost or compromised, rotate or revoke it here.</p>
             <p id="accountClaimStatus" role="status" aria-live="polite">Loading account status…</p>
             <div id="accountClaimActions" style="display:flex; gap:8px; flex-wrap:wrap;"></div>
             <div id="accountClaimIssued" style="display:none; margin-top:16px; padding:16px; background:#fff7ed; border:1px solid #fed7aa; border-radius:12px; text-align:center;">
                 <strong id="accountClaimIssuedName"></strong>
                 <p id="accountClaimIssuedExpiry" style="font-size:0.86rem; color:var(--text-muted);"></p>
-                <img id="accountClaimQrImage" alt="Temporary Account Claim QR" style="display:block; width:240px; max-width:100%; margin:12px auto; background:#fff; padding:8px; border-radius:10px;">
-                <p style="font-size:0.8rem; color:#9a3412;">Temporary, one-time Account Claim QR — not for attendance.</p>
-                <button type="button" class="btn btn-primary btn-sm" onclick="copyIssuedAccountClaimLink()">Copy Claim Link</button>
+                <img id="accountClaimQrImage" alt="Reusable Member Access QR" style="display:block; width:240px; max-width:100%; margin:12px auto; background:#fff; padding:8px; border-radius:10px;">
+                <p style="font-size:0.8rem; color:#9a3412;">Reusable Member Access QR — keep private. Not for attendance.</p>
+                <button type="button" class="btn btn-primary btn-sm" onclick="copyIssuedAccountClaimLink()">Copy Member Access Link</button>
+            </div>
+            <div id="accountRecoveryIssued" style="display:none; margin-top:16px; padding:16px; background:#eff6ff; border:1px solid #bfdbfe; border-radius:12px; text-align:center;">
+                <strong id="accountRecoveryIssuedName"></strong>
+                <p id="accountRecoveryIssuedUsername" style="font-size:0.86rem; margin:8px 0 0;"></p>
+                <p id="accountRecoveryIssuedExpiry" style="font-size:0.86rem; color:var(--text-muted);"></p>
+                <img id="accountRecoveryQrImage" alt="Temporary Account Recovery QR" style="display:block; width:240px; max-width:100%; margin:12px auto; background:#fff; padding:8px; border-radius:10px;">
+                <p style="font-size:0.8rem; color:#1d4ed8;">Secure one-time Account Recovery QR. Expires in one hour and is not an attendance QR.</p>
+                <button type="button" class="btn btn-primary btn-sm" onclick="copyIssuedAccountRecoveryLink()">Copy Recovery Link</button>
             </div>
         </section>
     </div>
@@ -2773,7 +3862,7 @@
             <div class="form-group"><label>Group Name *</label><input type="text" id="editSgName" class="form-control" required></div>
             <div class="form-group">
                 <label>Group Type *</label>
-                <select id="editSgType" class="form-control" required>
+                <select id="editSgType" class="form-control" required onchange="V2Discipleship.syncEditSmallGroupGamesVisibility()">
                     <option value="campfire">🔥 Campfire — Dynamic prayer &amp; sharing group</option>
                     <option value="fire_circle">⭕ Fire Circle — Long-term discipleship group</option>
                 </select>
@@ -2791,6 +3880,20 @@
                 <div class="form-group" style="flex:1;"><label>Venue</label><input type="text" id="editSgVenue" class="form-control"></div>
             </div>
             <div class="form-group"><label>Privacy Level</label><select id="editSgPrivacy" class="form-control"><option value="Open">🌐 Open</option><option value="Approval">🔒 Approval</option><option value="Invite-Only">🕵️ Invite-Only</option></select></div>
+
+            <div id="editSgGamesEligibilityGroup" class="form-group" style="display:none; padding:14px; border:1px solid var(--border-color); border-radius:10px; background:var(--bg-light);">
+                <label for="editSgGamesEnabled" style="display:flex; align-items:center; gap:10px; font-weight:700; cursor:pointer; margin-bottom:8px;">
+                    <input id="editSgGamesEnabled" type="checkbox" style="width:18px; height:18px;">
+                    <span>Enable this Campfire for Games</span>
+                </label>
+                <div style="font-size:0.82rem; color:var(--text-muted); line-height:1.5; margin-bottom:10px;">
+                    This only makes the Campfire eligible for Games and Challenges. Its normal purpose and membership stay unchanged.
+                </div>
+                <button id="editSgGamesSave" type="button" class="btn btn-outline btn-sm" onclick="V2Discipleship.saveEditSmallGroupGamesEligibility()">
+                    Save Games Eligibility
+                </button>
+                <div id="editSgGamesStatus" role="status" aria-live="polite" style="font-size:0.8rem; color:var(--text-muted); margin-top:8px;"></div>
+            </div>
 <div class="form-group"><label>Points Awarded on Join *</label><input type="number" id="editSgPoints" class="form-control" required></div>
             <button type="submit" class="btn btn-primary" style="width:100%;">Save Changes</button>
         </form>
@@ -2928,22 +4031,38 @@
 
 <script src="/js/offline-data.js?v=12.2"></script>
 <script src="/js/legal-acceptance.js?v=1"></script>
-<script src="/js/app.js?v=13.5"></script>
+<script src="/js/app.js?v=13.11"></script>
 <script src="/js/growth-event-mapping-ui.js?v=3"></script>
 <script src="/js/growth-journey-leadership.js?v=3"></script>
-<script src="/js/watchtower.js?v=1"></script>
-<script src="/js/v2-discipleship.js?v=12.4"></script>
+<script src="/js/watchtower.js?v=2"></script>
+<script src="/js/prayer-covenant-monitor.js?v=4"></script>
+<script src="/js/v2-discipleship.js?v=12.5"></script>
 <script src="/js/v3-worship.js?v=12.2"></script>
 <script src="/js/v4-communications.js?v=12.3"></script>
+<script src="/js/community-spotlight-admin.js?v=4"></script>
+<script src="/js/community-spotlight-member.js?v=3"></script>
 <script src="/js/v6-gamification.js?v=12.3"></script>
 <script src="/js/v7-ai-assistant.js?v=12.2"></script>
-<script src="/js/v8-slingshot.js?v=12.2"></script>
-<script src="/js/v8-noahs-ark.js?v=12.2"></script>
-<script src="/js/v8-red-sea.js?v=12.2"></script>
-<script src="/js/v8-peters-leap.js?v=12.2"></script>
-<script src="/js/v8-jonahs-dive.js?v=12.2"></script>
-<script src="/js/v9-growth-games.js?v=12.3"></script>
-<script src="/js/v10-expansion.js?v=12.3"></script>
+<script src="/js/v8-slingshot.js?v=13.3"></script>
+<script src="/js/v8-noahs-ark.js?v=13.1"></script>
+<script src="/js/v8-red-sea.js?v=13.0"></script>
+<script src="/js/v8-peters-leap.js?v=13.1"></script>
+<script src="/js/v8-jonahs-dive.js?v=13.0"></script>
+<script src="/js/v11-jericho.js?v=3"></script>
+<script src="/js/v12-fishers.js?v=1"></script>
+<script src="/js/v13-zacchaeus.js?v=1"></script>
+<script src="/js/v14-lost-sheep.js?v=2"></script>
+<script src="/js/v15-declaration-quest.js?v=1"></script>
+<script src="/js/v9-growth-games.js?v=13.0"></script>
+<script src="/js/v10-expansion.js?v=20260925c4"></script>
+<script src="/js/campfire-challenge.js?v=4"></script>
+<script src="/socket.io/socket.io.js"></script>
+<script src="/js/campfire-challenge-live.js?v=8"></script>
+<script src="/js/member-broadcast.js?v=20260924b7"></script>
+<script src="/js/inbox-conversations.js?v=4"></script>
+<script src="/js/communications-conversations.js?v=3"></script>
+<script src="/js/communications-inbox-ux.js?v=5"></script>
+<script src="/js/game-immersive.js?v=2"></script>
 
 
 
@@ -3106,7 +4225,7 @@
 
                 <div style="background: #ECFDF5; border: 1px solid #34D399; padding: 15px; border-radius: 12px; color: #047857; text-align: center; box-shadow: 0 4px 10px rgba(16,185,129,0.1);">
                     <h3 style="font-size: 1.1rem; color: #047857; border: none; margin-bottom: 5px;">⚔️ Co-Op Discipleship Streak</h3>
-                    <p style="font-size: 0.85rem; opacity: 0.9; margin-bottom: 10px;">If 100% of members play a Growth Game today, the whole group gets bonus XP!</p>
+                    <p style="font-size: 0.85rem; opacity: 0.9; margin-bottom: 10px;">If 100% of members play a Growth Game today, the whole group gets bonus Life Points!</p>
                     <div id="dashStreakStatus" style="background: rgba(255,255,255,0.2); padding: 8px; border-radius: 8px; font-weight: bold;">Tracking coming soon...</div>
                 </div>
             </div>
@@ -3154,6 +4273,16 @@
             </div>
 
         <div id="dashTabAdmin" class="dash-tab-content" style="display: none; padding-bottom: 20px;">
+            <div id="fogGroupGamesAdminCard" style="display:none; background:#FFF; padding:15px; border-radius:12px; border:1px solid var(--border-color); margin-bottom:15px; box-shadow:0 2px 4px rgba(0,0,0,0.02);">
+                <h4 style="margin-top:0; color:var(--primary); margin-bottom:6px;">🎮 Campfire Games</h4>
+                <p style="margin:0 0 12px; color:var(--text-muted); font-size:0.84rem; line-height:1.5;">Enabling Games only makes this Campfire eligible for Games and Challenges. It remains a normal Campfire with the same purpose and membership.</p>
+                <label for="dashGamesEnabled" style="display:flex; align-items:center; gap:10px; font-weight:700; cursor:pointer;">
+                    <input id="dashGamesEnabled" type="checkbox" style="width:18px; height:18px;">
+                    Enable this Campfire for Games
+                </label>
+                <button id="dashGamesEnabledSave" class="btn btn-primary btn-sm" type="button" style="margin-top:12px;">Save Games eligibility</button>
+                <div id="dashGamesEnabledStatus" role="status" aria-live="polite" style="margin-top:8px; color:var(--text-muted); font-size:0.8rem;"></div>
+            </div>
             <div style="background: #FFF; padding: 15px; border-radius: 12px; border: 1px solid var(--border-color); margin-bottom: 15px; box-shadow: 0 2px 4px rgba(0,0,0,0.02);">
                 <h4 style="margin-top:0; color:var(--primary); margin-bottom: 10px;">🔒 Campfire Privacy</h4>
                 <select id="dashAdminPrivacy" class="form-control" onchange="window.updateGroupPrivacy()">
@@ -3655,7 +4784,7 @@
 
                             <div class="continuity-card" onclick="hubNavTo('arcade')" style="background: #FFF; border: 1px solid #E2E8F0; border-left: 4px solid #F59E0B; border-radius: 12px; padding: 15px; margin-bottom: 12px; display: flex; align-items: center; gap: 15px; cursor: pointer; box-shadow: 0 4px 10px rgba(0,0,0,0.02);">
                                 <div style="font-size: 1.8rem; background: #FFF9F5; padding: 10px; border-radius: 10px; line-height: 1;">🎮</div>
-                                <div><h4 style="margin: 0 0 4px 0; color: #D97706; font-size: 1rem; font-weight: bold; border: none;">Faith Quest Challenge</h4><p style="margin: 0; font-size: 0.8rem; color: var(--text-muted); line-height: 1.4;">Level up your faith! Deepen your biblical wisdom and earn Life Points.</p></div>
+                                <div><h4 style="margin: 0 0 4px 0; color: #D97706; font-size: 1rem; font-weight: bold; border: none;">Games</h4><p style="margin: 0; font-size: 0.8rem; color: var(--text-muted); line-height: 1.4;">Choose Faith Quest learning games or FOG Arcade action games.</p></div>
                             </div>
 
                             <div class="continuity-card" onclick="hubNavTo('grow')" style="background: #FFF; border: 1px solid #E2E8F0; border-left: 4px solid #10B981; border-radius: 12px; padding: 15px; margin-bottom: 12px; display: flex; align-items: center; gap: 15px; cursor: pointer; box-shadow: 0 4px 10px rgba(0,0,0,0.02);">
@@ -3845,6 +4974,167 @@
             <textarea id="guidedPrayerText" class="form-control" rows="4" placeholder="Write your private prayer here..." style="border-radius:12px; resize:none; padding:15px;"></textarea>
             
             <button id="guidedPrayerSubmitBtn" class="btn btn-primary" style="width:100%; margin-top:15px; border-radius:12px; font-weight:bold; padding:14px; font-size:1.05rem;" onclick="window.submitGuidedPrayer()">Send Prayer</button>
+        </div>
+    </div>
+
+
+    <!-- DAILY PRAYER COVENANT — REVIEW & CONFIRM -->
+    <div
+        id="dailyCovenantPrayerModal"
+        class="fullscreen-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="dailyCovenantPrayerTitle"
+        style="display:none; position:fixed; inset:0; width:100%; height:100%; z-index:106100; background:rgba(38, 28, 19, 0.68); align-items:center; justify-content:center; backdrop-filter:blur(5px); padding:16px;"
+    >
+        <div
+            style="background:#FFFDF8; width:100%; max-width:520px; max-height:min(90vh,760px); overflow-y:auto; border-radius:22px; padding:24px; box-shadow:0 24px 60px rgba(54,36,21,0.28); position:relative; border:1px solid #E7D6C3;"
+        >
+            <button
+                id="dailyCovenantPrayerClose"
+                type="button"
+                aria-label="Close Prayer Covenant prayer"
+                onclick="window.closeDailyPrayerCovenant && window.closeDailyPrayerCovenant()"
+                style="position:absolute; top:14px; right:14px; background:#F6EEE4; border:0; width:34px; height:34px; border-radius:50%; cursor:pointer; color:#70513A; font-size:1rem;"
+            >✕</button>
+
+            <div id="dailyCovenantComposeStep">
+                <p style="margin:0 42px 4px 0; color:#A7652B; font-size:0.74rem; font-weight:800; letter-spacing:0.08em; text-transform:uppercase;">
+                    Today’s Prayer Pal
+                </p>
+
+                <h3
+                    id="dailyCovenantPrayerTitle"
+                    style="margin:0 42px 8px 0; color:#5B3821; font-size:1.35rem; border:0; padding:0;"
+                >
+                    🙏 Praying for
+                    <span id="dailyCovenantPalName"></span>
+                </h3>
+
+                <p style="margin:0 0 18px; color:#735F50; font-size:0.9rem; line-height:1.55;">
+                    Choose a prayer starter, personalize it, or write your own prayer from the heart.
+                    Nothing will be sent until you review and confirm it.
+                </p>
+
+                <input
+                    type="hidden"
+                    id="dailyCovenantPalId"
+                >
+
+                <div
+                    id="dailyCovenantStarterList"
+                    aria-label="Prayer starters"
+                    style="display:grid; gap:8px; max-height:235px; overflow-y:auto; padding:2px 4px 12px 0; border-bottom:1px solid #EADBCB; margin-bottom:14px;"
+                ></div>
+
+                <label
+                    for="dailyCovenantPrayerText"
+                    style="display:block; margin-bottom:7px; color:#5B3821; font-weight:700; font-size:0.9rem;"
+                >
+                    Your prayer
+                </label>
+
+                <textarea
+                    id="dailyCovenantPrayerText"
+                    class="form-control"
+                    rows="5"
+                    maxlength="4000"
+                    placeholder="Write or personalize your prayer here..."
+                    style="border-radius:12px; resize:vertical; padding:14px; line-height:1.55;"
+                ></textarea>
+
+                <p
+                    id="dailyCovenantComposeStatus"
+                    role="status"
+                    aria-live="polite"
+                    style="min-height:1.35em; margin:9px 0 0; color:#806B5A; font-size:0.82rem;"
+                ></p>
+
+                <button
+                    id="dailyCovenantReviewBtn"
+                    type="button"
+                    class="btn btn-primary"
+                    onclick="window.reviewDailyPrayerCovenant && window.reviewDailyPrayerCovenant()"
+                    style="width:100%; margin-top:10px; border-radius:12px; font-weight:800; padding:13px;"
+                >
+                    Review Prayer
+                </button>
+            </div>
+
+            <div
+                id="dailyCovenantReviewStep"
+                hidden
+            >
+                <p style="margin:0 42px 4px 0; color:#A7652B; font-size:0.74rem; font-weight:800; letter-spacing:0.08em; text-transform:uppercase;">
+                    Review &amp; Confirm
+                </p>
+
+                <h3
+                    style="margin:0 42px 8px 0; color:#5B3821; font-size:1.35rem; border:0; padding:0;"
+                >
+                    Ready to send this prayer to
+                    <span id="dailyCovenantReviewPalName"></span>?
+                </h3>
+
+                <p style="margin:0 0 14px; color:#735F50; font-size:0.88rem; line-height:1.55;">
+                    Read your prayer once more. It will be delivered privately through the Community Portal.
+                </p>
+
+                <div
+                    id="dailyCovenantReviewText"
+                    tabindex="0"
+                    style="white-space:pre-wrap; background:#FFF8EE; border:1px solid #E7D2B9; color:#513B2B; padding:16px; border-radius:14px; line-height:1.65; font-size:0.94rem; margin-bottom:16px;"
+                ></div>
+
+                <div
+                    style="background:#F7F1E8; border:1px solid #E5D7C7; border-radius:14px; padding:14px 16px; margin-bottom:16px;"
+                >
+                    <strong style="display:block; color:#68452B; margin-bottom:7px;">
+                        A caring prayer is:
+                    </strong>
+
+                    <ul style="margin:0; padding-left:20px; color:#735F50; line-height:1.58; font-size:0.84rem;">
+                        <li>Faith-filled, hopeful, and encouraging.</li>
+                        <li>Respectful and caring toward the person receiving it.</li>
+                        <li>Mindful of privacy and sensitive personal details.</li>
+                        <li>Prayer-centered rather than advice, judgment, or diagnosis.</li>
+                    </ul>
+                </div>
+
+                <p style="margin:0 0 16px; color:#806B5A; font-size:0.8rem; line-height:1.5;">
+                    Your Prayer Pal can later respond with <strong>Thank You</strong> or share a
+                    <strong>Praise Report</strong> through the Community Portal.
+                </p>
+
+                <p
+                    id="dailyCovenantReviewStatus"
+                    role="status"
+                    aria-live="polite"
+                    style="min-height:1.4em; margin:0 0 10px; color:#806B5A; font-size:0.84rem; text-align:center;"
+                ></p>
+
+                <div style="display:grid; grid-template-columns:1fr 1.3fr; gap:10px;">
+                    <button
+                        id="dailyCovenantEditBtn"
+                        type="button"
+                        class="btn btn-outline"
+                        onclick="window.editDailyPrayerCovenant && window.editDailyPrayerCovenant()"
+                        style="border-radius:12px; font-weight:700;"
+                    >
+                        Edit
+                    </button>
+
+                    <button
+                        id="dailyCovenantConfirmBtn"
+                        type="button"
+                        class="btn btn-primary"
+                        onclick="window.confirmDailyPrayerCovenant && window.confirmDailyPrayerCovenant()"
+                        style="border-radius:12px; font-weight:800;"
+                    >
+                        Confirm &amp; Send
+                    </button>
+                </div>
+            </div>
         </div>
     </div>
 
@@ -4249,7 +5539,7 @@
                     clickTarget.setAttribute('data-clickable', 'true');
                     clickTarget.style.cursor = 'pointer';
                     clickTarget.style.transition = 'all 0.2s ease-in-out';
-                    clickTarget.title = "Jump to Faith Quest Challenge";
+                    clickTarget.title = "Jump to Games";
 
                     clickTarget.onmouseover = () => {
                         clickTarget.style.transform = 'scale(1.05)';
@@ -4264,7 +5554,7 @@
                         const hub = document.getElementById('actionHubContainer');
                         if (hub) {
                             hub.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                            const fqCard = Array.from(hub.querySelectorAll('.continuity-card')).find(el => el.innerText.includes('Faith Quest'));
+                            const fqCard = Array.from(hub.querySelectorAll('.continuity-card')).find(el => el.innerText.includes('Games'));
                             if (fqCard) {
                                 const ogBg = fqCard.style.background;
                                 fqCard.style.background = '#FEF3C7';
@@ -4395,7 +5685,7 @@
                     <span style="font-size:0.85rem; color:var(--text-muted);">You are sent forth with passion for God and deep compassion for all.</span>
                 </div>
             </div>
-            <button class="btn btn-primary" style="width:100%; margin-top:20px; border-radius:12px; font-weight:bold; padding:14px; font-size:1.05rem;" onclick=" document.getElementById('journeyExplanationModal').style.display='none'; const executeScroll = () => { const hub = document.getElementById('actionHubContainer'); if (hub) { hub.scrollIntoView({ behavior: 'smooth', block: 'center' }); const fqCard = Array.from(hub.querySelectorAll('.continuity-card')).find(el => el.innerText.includes('Faith Quest')); if (fqCard) { const ogBg = fqCard.style.background; fqCard.style.background = '#FEF3C7'; setTimeout(() => fqCard.style.background = ogBg, 1200); } } }; const dashTab = document.getElementById('pulseDashboardTab'); if (dashTab && dashTab.style.display !== 'none' && dashTab.classList.contains('active')) { executeScroll(); } else { if (typeof window.switchTab === 'function') window.switchTab('pulseDashboardTab'); else window.location.href = '/?tab=home'; setTimeout(executeScroll, 400); }
+            <button class="btn btn-primary" style="width:100%; margin-top:20px; border-radius:12px; font-weight:bold; padding:14px; font-size:1.05rem;" onclick=" document.getElementById('journeyExplanationModal').style.display='none'; const executeScroll = () => { const hub = document.getElementById('actionHubContainer'); if (hub) { hub.scrollIntoView({ behavior: 'smooth', block: 'center' }); const fqCard = Array.from(hub.querySelectorAll('.continuity-card')).find(el => el.innerText.includes('Games')); if (fqCard) { const ogBg = fqCard.style.background; fqCard.style.background = '#FEF3C7'; setTimeout(() => fqCard.style.background = ogBg, 1200); } } }; const dashTab = document.getElementById('pulseDashboardTab'); if (dashTab && dashTab.style.display !== 'none' && dashTab.classList.contains('active')) { executeScroll(); } else { if (typeof window.switchTab === 'function') window.switchTab('pulseDashboardTab'); else window.location.href = '/?tab=home'; setTimeout(executeScroll, 400); }
 ">Continue My Journey</button>
         </div>
     </div>
@@ -4415,7 +5705,7 @@
         
         <div style="margin-bottom: 20px;">
             <span style="font-size: 0.8rem; color: var(--text-muted); text-transform: uppercase; font-weight: bold;">Maximum Points Available</span><br>
-            <strong style="font-size: 2rem; color: #F59E0B;">5.0 XP</strong>
+            <strong style="font-size: 2rem; color: #F59E0B;">Score and rank</strong>
         </div>
         
         <button id="fpgStartBtn" class="btn btn-primary" style="width: 100%; padding: 15px; font-size: 1.2rem; font-weight: bold; border-radius: 12px; background: #059669; border: none;">▶️ PLAY NOW</button>
@@ -4536,8 +5826,15 @@
     <script src="/js/member-transition-journey.js?v=2"></script>
     <script src="/js/member-transition-leadership.js?v=2"></script>
     <script src="/js/ministry-discernment-leadership.js?v=2"></script>
-    <script src="/js/journey-dashboard.js?v=8"></script>
-    <script src="/js/postlaunch-hotfix.js?v=4"></script>
+<script src="/js/journey-dashboard.js?v=9"></script>
+<script src="/js/postlaunch-hotfix.js?v=20260922c2"></script>
     <script src="/js/community-feature-polish.js?v=7"></script>
+    <script src="/js/journal-crypto.js?v=1"></script>
+    <script src="/js/journal-guardian-ui.js?v=1"></script>
+    <script src="/js/journal-secure-controller.js?v=1"></script>
+    <script src="/js/journal-premium-ui.js?v=1"></script>
+    <script src="/js/journal-policy-admin.js?v=20260922c4"></script>
+    <script src="/js/birthday-blessings-ui.js?v=1"></script>
+    <script src="/js/groups-campfire-refinement.js?v=20260924g2"></script>
 </body>
 </html>

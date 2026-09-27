@@ -138,21 +138,21 @@ test(
 );
 
 test(
-    'PWA publishes app 13.5 and cache v55',
+    'PWA publishes app 13.8 and cache v85',
     () => {
         assert.match(
             html,
-            /\/js\/app\.js\?v=13\.5/
+            /\/js\/app\.js\?v=13\.8/
         );
 
         assert.match(
             sw,
-            /fog-portal-v69/
+            /fog-portal-v86/
         );
 
         assert.match(
             sw,
-            /\/js\/app\.js\?v=13\.5/
+            /\/js\/app\.js\?v=13\.8/
         );
     }
 );
