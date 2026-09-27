@@ -57,7 +57,7 @@ test(
     () => {
         const phase2 =
             html.indexOf(
-                '/js/campfire-challenge.js?v=4'
+                '/js/campfire-challenge.js?v=5'
             );
 
         const socket =

@@ -372,17 +372,17 @@ test(
     () => {
         assert.match(
             html,
-            /campfire-challenge\.css\?v=4/
+            /campfire-challenge\.css\?v=5/
         );
 
         assert.match(
             html,
-            /campfire-challenge\.js\?v=4/
+            /campfire-challenge\.js\?v=5/
         );
 
         assert.match(
             sw,
-            /const CACHE_NAME = 'fog-portal-v103';/
+            /const CACHE_NAME = 'fog-portal-v104';/
         );
     }
 );

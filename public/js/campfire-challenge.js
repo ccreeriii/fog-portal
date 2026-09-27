@@ -1445,6 +1445,228 @@
         });
     }
 
+
+    // CAMPFIRE_CHALLENGE_CHAT_SOCIAL_V1
+    const CAMPFIRE_CHALLENGE_CHAT_REACTIONS =
+        Object.freeze(
+            [
+            "❤️",
+            "👍",
+            "😂",
+            "🙏",
+            "🔥"
+        ]
+        );
+
+    function parseLobbyMessageReactions(
+        value
+    ) {
+        if (
+            value &&
+            typeof value === 'object' &&
+            !Array.isArray(value)
+        ) {
+            return value;
+        }
+
+        if (typeof value !== 'string') {
+            return {};
+        }
+
+        try {
+            const parsed =
+                JSON.parse(value);
+
+            return (
+                parsed &&
+                typeof parsed === 'object' &&
+                !Array.isArray(parsed)
+            )
+                ? parsed
+                : {};
+        } catch (error) {
+            return {};
+        }
+    }
+
+    function lobbyReactionEntries(
+        value
+    ) {
+        const reactions =
+            parseLobbyMessageReactions(
+                value
+            );
+
+        return Object.keys(reactions)
+            .map(emoji => {
+                const stored =
+                    reactions[emoji];
+
+                const count =
+                    Array.isArray(stored)
+                        ? stored.length
+                        : Number(stored) || 0;
+
+                return {
+                    emoji,
+                    count
+                };
+            })
+            .filter(
+                item =>
+                    item.count > 0
+            );
+    }
+
+    function safeLobbyAvatarSource(
+        value
+    ) {
+        const source =
+            String(value || '')
+                .trim();
+
+        if (!source) {
+            return '';
+        }
+
+        if (
+            source.startsWith('/') ||
+            /^https?:\/\//i.test(source) ||
+            /^data:image\//i.test(source) ||
+            /^blob:/i.test(source)
+        ) {
+            return source;
+        }
+
+        return '';
+    }
+
+    function createLobbyMessageAvatar(
+        message
+    ) {
+        const name =
+            String(
+                message &&
+                    message.sender_name ||
+                    'Member'
+            );
+
+        const source =
+            safeLobbyAvatarSource(
+                message &&
+                    message.profile_picture
+            );
+
+        function fallback() {
+            const element =
+                document.createElement(
+                    'div'
+                );
+
+            element.className =
+                'campfire-challenge-chat-avatar ' +
+                'campfire-challenge-chat-avatar--fallback';
+
+            element.textContent =
+                name
+                    .trim()
+                    .charAt(0)
+                    .toUpperCase() ||
+                'M';
+
+            element.setAttribute(
+                'aria-hidden',
+                'true'
+            );
+
+            return element;
+        }
+
+        if (!source) {
+            return fallback();
+        }
+
+        const image =
+            document.createElement(
+                'img'
+            );
+
+        image.className =
+            'campfire-challenge-chat-avatar';
+
+        image.alt = '';
+        image.loading = 'lazy';
+        image.src = source;
+
+        image.addEventListener(
+            'error',
+            () => {
+                image.replaceWith(
+                    fallback()
+                );
+            },
+            {
+                once: true
+            }
+        );
+
+        return image;
+    }
+
+    function closeLobbyReactionPickers(
+        except = null
+    ) {
+        document
+            .querySelectorAll(
+                '.campfire-challenge-reaction-picker'
+            )
+            .forEach(picker => {
+                if (picker !== except) {
+                    picker.hidden = true;
+                }
+            });
+    }
+
+    async function reactToLobbyMessage(
+        message,
+        emoji
+    ) {
+        if (
+            !state.currentLobby ||
+            !state.currentLobby.challenge ||
+            !message
+        ) {
+            return;
+        }
+
+        try {
+            await requestJson(
+                `/api/campfire-challenges/${state.currentLobby.challenge.id}/lobby/messages/${message.id}/reactions`,
+                {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type':
+                            'application/json'
+                    },
+                    body:
+                        JSON.stringify({
+                            emoji
+                        })
+                }
+            );
+
+            await loadLobby({
+                silent: true
+            });
+        } catch (error) {
+            setJoinStatus(
+                error.message ||
+                    'Unable to add reaction.',
+                true
+            );
+        }
+    }
+
     async function editLobbyMessage(
         message
     ) {
@@ -1534,6 +1756,7 @@
         }
     }
 
+
     function renderMessages(
         lobby
     ) {
@@ -1558,6 +1781,11 @@
                 ? lobby.messages
                 : [];
 
+        const canReact =
+            Boolean(
+                lobby.me
+            );
+
         if (
             messages.length === 0
         ) {
@@ -1578,6 +1806,25 @@
         } else {
             messages.forEach(
                 message => {
+                    const row =
+                        document.createElement(
+                            'div'
+                        );
+
+                    row.className =
+                        'campfire-challenge-chat-row';
+
+                    if (message.mine) {
+                        row.classList.add(
+                            'campfire-challenge-chat-row--mine'
+                        );
+                    }
+
+                    const avatar =
+                        createLobbyMessageAvatar(
+                            message
+                        );
+
                     const article =
                         document.createElement(
                             'article'
@@ -1650,6 +1897,191 @@
                         heading,
                         body
                     );
+
+                    if (
+                        !message.is_deleted
+                    ) {
+                        const reactionArea =
+                            document.createElement(
+                                'div'
+                            );
+
+                        reactionArea.className =
+                            'campfire-challenge-reaction-area';
+
+                        const entries =
+                            lobbyReactionEntries(
+                                message.reactions
+                            );
+
+                        if (
+                            entries.length > 0
+                        ) {
+                            const summary =
+                                document.createElement(
+                                    'div'
+                                );
+
+                            summary.className =
+                                'campfire-challenge-reaction-summary';
+
+                            entries.forEach(
+                                entry => {
+                                    const chip =
+                                        document.createElement(
+                                            canReact
+                                                ? 'button'
+                                                : 'span'
+                                        );
+
+                                    if (canReact) {
+                                        chip.type =
+                                            'button';
+                                    }
+
+                                    chip.className =
+                                        'campfire-challenge-reaction-chip';
+
+                                    chip.textContent =
+                                        `${entry.emoji} ${entry.count}`;
+
+                                    chip.setAttribute(
+                                        'aria-label',
+                                        `${entry.count} reaction${entry.count === 1 ? '' : 's'} ${entry.emoji}`
+                                    );
+
+                                    if (canReact) {
+                                        chip.addEventListener(
+                                            'click',
+                                            () => {
+                                                void reactToLobbyMessage(
+                                                    message,
+                                                    entry.emoji
+                                                );
+                                            }
+                                        );
+                                    }
+
+                                    summary.appendChild(
+                                        chip
+                                    );
+                                }
+                            );
+
+                            reactionArea.appendChild(
+                                summary
+                            );
+                        }
+
+                        if (canReact) {
+                            const reactionControl =
+                                document.createElement(
+                                    'div'
+                                );
+
+                            reactionControl.className =
+                                'campfire-challenge-reaction-control';
+
+                            const reactButton =
+                                document.createElement(
+                                    'button'
+                                );
+
+                            reactButton.type =
+                                'button';
+
+                            reactButton.className =
+                                'campfire-challenge-react-button';
+
+                            reactButton.textContent =
+                                '🤍 React';
+
+                            reactButton.setAttribute(
+                                'aria-label',
+                                'React to message'
+                            );
+
+                            const picker =
+                                document.createElement(
+                                    'div'
+                                );
+
+                            picker.className =
+                                'campfire-challenge-reaction-picker';
+
+                            picker.hidden =
+                                true;
+
+                            CAMPFIRE_CHALLENGE_CHAT_REACTIONS
+                                .forEach(
+                                    emoji => {
+                                        const choice =
+                                            document.createElement(
+                                                'button'
+                                            );
+
+                                        choice.type =
+                                            'button';
+
+                                        choice.className =
+                                            'campfire-challenge-reaction-choice';
+
+                                        choice.textContent =
+                                            emoji;
+
+                                        choice.setAttribute(
+                                            'aria-label',
+                                            `React ${emoji}`
+                                        );
+
+                                        choice.addEventListener(
+                                            'click',
+                                            () => {
+                                                picker.hidden =
+                                                    true;
+
+                                                void reactToLobbyMessage(
+                                                    message,
+                                                    emoji
+                                                );
+                                            }
+                                        );
+
+                                        picker.appendChild(
+                                            choice
+                                        );
+                                    }
+                                );
+
+                            reactButton.addEventListener(
+                                'click',
+                                () => {
+                                    const opening =
+                                        picker.hidden;
+
+                                    closeLobbyReactionPickers(
+                                        picker
+                                    );
+
+                                    picker.hidden =
+                                        !opening;
+                                }
+                            );
+
+                            reactionControl.append(
+                                reactButton,
+                                picker
+                            );
+
+                            reactionArea.appendChild(
+                                reactionControl
+                            );
+                        }
+
+                        article.appendChild(
+                            reactionArea
+                        );
+                    }
 
                     if (
                         !message.is_deleted &&
@@ -1729,8 +2161,13 @@
                         );
                     }
 
-                    container.appendChild(
+                    row.append(
+                        avatar,
                         article
+                    );
+
+                    container.appendChild(
+                        row
                     );
                 }
             );

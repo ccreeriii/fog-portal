@@ -200,19 +200,19 @@ test(
     () => {
         assert.ok(
             html.includes(
-                '/css/campfire-challenge.css?v=4'
+                '/css/campfire-challenge.css?v=5'
             )
         );
 
         assert.ok(
             html.includes(
-                '/js/campfire-challenge.js?v=4'
+                '/js/campfire-challenge.js?v=5'
             )
         );
 
         assert.match(
             sw,
-            /const CACHE_NAME = 'fog-portal-v103';/
+            /const CACHE_NAME = 'fog-portal-v104';/
         );
 
         assert.ok(

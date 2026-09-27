@@ -20084,6 +20084,38 @@ app.post(
     }
 );
 
+
+// CAMPFIRE_CHALLENGE_CHAT_REACTION_ROUTE_V1
+app.post(
+    '/api/campfire-challenges/:id/lobby/messages/:messageId/reactions',
+    requireAuth,
+    async (req, res) => {
+        try {
+            const result =
+                await campfireChallengeLobby
+                    .toggleReaction(
+                        req.params.id,
+                        req.auth,
+                        req.params.messageId,
+                        req.body &&
+                            req.body.emoji
+                    );
+
+            return res.json({
+                success: true,
+                reactions:
+                    result.reactions
+            });
+        } catch (error) {
+            return sendCampfireChallengeLobbyError(
+                res,
+                error
+            );
+        }
+    }
+);
+
+
 app.put(
     '/api/campfire-challenges/:id/lobby/messages/:messageId',
     requireAuth,

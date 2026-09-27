@@ -97,7 +97,7 @@ test('Campfire Challenge setup visual states remain readable and hide edit-only 
 
     assert.ok(
         html.includes(
-            '/css/campfire-challenge.css?v=4'
+            '/css/campfire-challenge.css?v=5'
         )
     );
 
@@ -230,13 +230,13 @@ test('Live Challenges is visible without reload and management remains permissio
 
     assert.ok(
         html.includes(
-            '/css/campfire-challenge.css?v=4'
+            '/css/campfire-challenge.css?v=5'
         )
     );
 
     assert.ok(
         html.includes(
-            '/js/campfire-challenge.js?v=4'
+            '/js/campfire-challenge.js?v=5'
         )
     );
 });

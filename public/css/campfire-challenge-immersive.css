@@ -2030,3 +2030,271 @@ h4 {
         padding: .36rem .55rem !important;
     }
 }
+/* ============================================================
+ * CAMPFIRE_CHALLENGE_COMPACT_FOOTER_V4
+ *
+ * Approved AFTER layout:
+ *
+ *   You are representing      [✓ Ready] [Leave Lobby]
+ *   TorchBearers
+ *   You are ready. Stay nearby...
+ * ============================================================ */
+
+body.campfire-challenge-gameplay-active
+#campfireChallengeLobby.campfire-challenge-immersive-shell
+#campfireChallengeJoinPanel:not([hidden]) {
+    flex: 0 0 auto !important;
+
+    width: 100% !important;
+
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: 70px !important;
+
+    margin: 0 !important;
+    padding: 4px 7px 3px !important;
+
+    overflow: hidden !important;
+
+    border:
+        1px solid
+        rgba(253, 186, 116, .55) !important;
+
+    border-radius: 10px !important;
+
+    background: #ffffff !important;
+
+    box-shadow:
+        0 4px 14px
+        rgba(0, 0, 0, .10) !important;
+
+    box-sizing: border-box !important;
+}
+
+body.campfire-challenge-gameplay-active
+#campfireChallengeLobby.campfire-challenge-immersive-shell
+#campfireChallengeMemberControls:not([hidden]) {
+    width: 100% !important;
+
+    min-width: 0 !important;
+    min-height: 0 !important;
+    max-height: 43px !important;
+
+    display: grid !important;
+
+    grid-template-columns:
+        minmax(0, 1fr)
+        auto !important;
+
+    align-items: center !important;
+
+    column-gap: 7px !important;
+
+    margin: 0 !important;
+    padding: 0 !important;
+
+    border: 0 !important;
+
+    background: transparent !important;
+    box-shadow: none !important;
+
+    text-align: left !important;
+}
+
+body.campfire-challenge-gameplay-active
+#campfireChallengeLobby.campfire-challenge-immersive-shell
+#campfireChallengeMemberControls:not([hidden])
+> div:first-child {
+    min-width: 0 !important;
+
+    display: flex !important;
+
+    flex-direction: column !important;
+
+    align-items: flex-start !important;
+    justify-content: center !important;
+
+    gap: 1px !important;
+
+    margin: 0 !important;
+    padding: 0 !important;
+
+    text-align: left !important;
+}
+
+body.campfire-challenge-gameplay-active
+#campfireChallengeLobby.campfire-challenge-immersive-shell
+#campfireChallengeMemberControls:not([hidden])
+> div:first-child
+span,
+body.campfire-challenge-gameplay-active
+#campfireChallengeLobby.campfire-challenge-immersive-shell
+#campfireChallengeMemberControls:not([hidden])
+> div:first-child
+small,
+body.campfire-challenge-gameplay-active
+#campfireChallengeLobby.campfire-challenge-immersive-shell
+#campfireChallengeMemberControls:not([hidden])
+> div:first-child
+p {
+    margin: 0 !important;
+    padding: 0 !important;
+
+    color: #64748b !important;
+
+    font-size: .60rem !important;
+    line-height: 1.05 !important;
+
+    white-space: nowrap !important;
+}
+
+body.campfire-challenge-gameplay-active
+#campfireChallengeLobby.campfire-challenge-immersive-shell
+#campfireChallengeMyCampfire {
+    display: block !important;
+
+    max-width: 100% !important;
+
+    margin: 0 !important;
+    padding: 0 !important;
+
+    color: #431407 !important;
+
+    font-size: .80rem !important;
+    font-weight: 900 !important;
+    line-height: 1.08 !important;
+
+    text-align: left !important;
+
+    white-space: nowrap !important;
+
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+}
+
+body.campfire-challenge-gameplay-active
+#campfireChallengeLobby.campfire-challenge-immersive-shell
+#campfireChallengeMemberControls:not([hidden])
+> div:last-child {
+    display: flex !important;
+
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
+
+    align-items: center !important;
+    justify-content: flex-end !important;
+
+    gap: 5px !important;
+
+    width: auto !important;
+    min-width: max-content !important;
+
+    margin: 0 !important;
+    padding: 0 !important;
+}
+
+body.campfire-challenge-gameplay-active
+#campfireChallengeLobby.campfire-challenge-immersive-shell
+#campfireChallengeMemberControls
+#campfireChallengeReady,
+body.campfire-challenge-gameplay-active
+#campfireChallengeLobby.campfire-challenge-immersive-shell
+#campfireChallengeMemberControls
+#campfireChallengeLeave {
+    display: inline-flex !important;
+
+    align-items: center !important;
+    justify-content: center !important;
+
+    width: auto !important;
+
+    min-height: 32px !important;
+    max-height: 32px !important;
+
+    margin: 0 !important;
+
+    padding: 4px 7px !important;
+
+    font-size: .61rem !important;
+    line-height: 1 !important;
+
+    white-space: nowrap !important;
+
+    word-break: keep-all !important;
+    overflow-wrap: normal !important;
+
+    box-sizing: border-box !important;
+}
+
+body.campfire-challenge-gameplay-active
+#campfireChallengeLobby.campfire-challenge-immersive-shell
+#campfireChallengeMemberControls
+#campfireChallengeReady {
+    min-width: 63px !important;
+}
+
+body.campfire-challenge-gameplay-active
+#campfireChallengeLobby.campfire-challenge-immersive-shell
+#campfireChallengeMemberControls
+#campfireChallengeLeave {
+    min-width: 73px !important;
+}
+
+body.campfire-challenge-gameplay-active
+#campfireChallengeLobby.campfire-challenge-immersive-shell
+#campfireChallengeJoinPanel
+#campfireChallengeJoinStatus {
+    display: block !important;
+
+    width: 100% !important;
+
+    height: 12px !important;
+    min-height: 0 !important;
+    max-height: 12px !important;
+
+    margin: 2px 0 0 !important;
+    padding: 0 !important;
+
+    overflow: hidden !important;
+
+    color: #475569 !important;
+
+    font-size: .52rem !important;
+    font-weight: 500 !important;
+    line-height: 12px !important;
+
+    text-align: left !important;
+
+    white-space: nowrap !important;
+    text-overflow: ellipsis !important;
+}
+
+@media (max-width: 380px) {
+    body.campfire-challenge-gameplay-active
+    #campfireChallengeLobby.campfire-challenge-immersive-shell
+    #campfireChallengeMemberControls:not([hidden]) {
+        column-gap: 4px !important;
+    }
+
+    body.campfire-challenge-gameplay-active
+    #campfireChallengeLobby.campfire-challenge-immersive-shell
+    #campfireChallengeMyCampfire {
+        font-size: .72rem !important;
+    }
+
+    body.campfire-challenge-gameplay-active
+    #campfireChallengeLobby.campfire-challenge-immersive-shell
+    #campfireChallengeMemberControls
+    #campfireChallengeReady {
+        min-width: 58px !important;
+        font-size: .57rem !important;
+    }
+
+    body.campfire-challenge-gameplay-active
+    #campfireChallengeLobby.campfire-challenge-immersive-shell
+    #campfireChallengeMemberControls
+    #campfireChallengeLeave {
+        min-width: 67px !important;
+        font-size: .55rem !important;
+    }
+}
