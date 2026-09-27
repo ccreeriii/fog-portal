@@ -1,0 +1,825 @@
+/*
+ * FOG Campfire Challenge — Immersive Shell
+ *
+ * Dedicated full-viewport experience for the Campfire Challenge
+ * lifecycle: Lobby → Ready → Playing → Results.
+ *
+ * The shell changes presentation only. Challenge state, membership,
+ * controller leases, scoring and permissions remain authoritative in
+ * the existing Campfire Challenge services.
+ */
+
+/* ------------------------------------------------------------
+ * Hidden-control hardening
+ * ------------------------------------------------------------ */
+
+/*
+ * Author styles on .btn must never defeat the semantic hidden state.
+ * This specifically fixes Abort & Reset appearing for non-managers.
+ */
+#campfireChallengeAbortCurrent[hidden],
+#campfireChallengeImmersiveToolbar[hidden],
+#campfireChallengeImmersiveReopen[hidden],
+#campfireChallengeImmersiveHostToggle[hidden] {
+    display: none !important;
+}
+
+/*
+ * Never let our compact shell override authoritative hidden states.
+ */
+#campfireChallengeHostConsole[hidden],
+#campfireChallengeControllerConsole[hidden],
+#campfireChallengeLiveEngine[hidden],
+#campfireChallengeLobbyActive[hidden],
+#campfireChallengeJoinPanel[hidden] {
+    display: none !important;
+}
+
+/* ------------------------------------------------------------
+ * Portal lock
+ * ------------------------------------------------------------ */
+
+html.campfire-challenge-immersive-active,
+body.campfire-challenge-immersive-active {
+    overflow: hidden !important;
+    overscroll-behavior: none !important;
+}
+
+/* ------------------------------------------------------------
+ * Full-viewport Challenge shell
+ * ------------------------------------------------------------ */
+
+#campfireChallengeLobby.campfire-challenge-immersive-shell {
+    position: fixed !important;
+    inset: 0 !important;
+    z-index: 2147482900 !important;
+
+    width: 100vw !important;
+    height: 100vh !important;
+    height: 100dvh !important;
+
+    max-width: none !important;
+    max-height: none !important;
+
+    margin: 0 !important;
+    padding: 0 !important;
+
+    border: 0 !important;
+    border-radius: 0 !important;
+
+    display: grid !important;
+    grid-template-rows:
+        auto
+        minmax(0, 1fr);
+
+    overflow: hidden !important;
+    overscroll-behavior: none;
+
+    background:
+        radial-gradient(
+            circle at 50% -10%,
+            rgba(245, 158, 11, .17),
+            transparent 34%
+        ),
+        linear-gradient(
+            180deg,
+            #231108 0%,
+            #160c08 42%,
+            #0f0907 100%
+        ) !important;
+
+    color: #FFF7ED;
+    box-sizing: border-box;
+}
+
+/* Hide the regular portal lobby introduction while immersed. */
+#campfireChallengeLobby.campfire-challenge-immersive-shell
+.campfire-challenge-lobby-intro {
+    display: none !important;
+}
+
+/* Empty-state mode should not normally enter immersive mode. */
+#campfireChallengeLobby.campfire-challenge-immersive-shell
+#campfireChallengeLobbyEmpty {
+    display: none !important;
+}
+
+/* ------------------------------------------------------------
+ * Compact immersive toolbar
+ * ------------------------------------------------------------ */
+
+.campfire-challenge-immersive-toolbar {
+    position: relative;
+    z-index: 12;
+
+    min-height: 48px;
+
+    display: grid;
+    grid-template-columns:
+        minmax(0, 1fr)
+        auto;
+    align-items: center;
+    gap: 10px;
+
+    padding:
+        max(6px, env(safe-area-inset-top))
+        max(10px, env(safe-area-inset-right))
+        6px
+        max(10px, env(safe-area-inset-left));
+
+    border-bottom:
+        1px solid
+        rgba(255, 237, 213, .16);
+
+    background:
+        rgba(30, 15, 8, .96);
+
+    box-shadow:
+        0 8px 28px
+        rgba(0, 0, 0, .24);
+
+    box-sizing: border-box;
+}
+
+.campfire-challenge-immersive-toolbar__identity {
+    min-width: 0;
+
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.campfire-challenge-immersive-toolbar__flame {
+    flex: 0 0 auto;
+
+    width: 34px;
+    height: 34px;
+
+    display: grid;
+    place-items: center;
+
+    border-radius: 12px;
+
+    background:
+        linear-gradient(
+            145deg,
+            rgba(251, 191, 36, .22),
+            rgba(234, 88, 12, .13)
+        );
+
+    box-shadow:
+        inset 0 0 0 1px
+        rgba(251, 191, 36, .24);
+
+    font-size: 1.05rem;
+}
+
+.campfire-challenge-immersive-toolbar__copy {
+    min-width: 0;
+}
+
+.campfire-challenge-immersive-toolbar__title {
+    margin: 0;
+
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+
+    color: #FFF7ED;
+
+    font-size: .86rem;
+    font-weight: 900;
+    letter-spacing: .025em;
+    line-height: 1.2;
+}
+
+.campfire-challenge-immersive-toolbar__meta {
+    margin-top: 2px;
+
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+
+    color: #FED7AA;
+
+    font-size: .68rem;
+    font-weight: 700;
+    line-height: 1.2;
+}
+
+.campfire-challenge-immersive-toolbar__actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 5px;
+}
+
+.campfire-challenge-immersive-action {
+    min-height: 32px;
+
+    padding: 5px 9px;
+
+    border:
+        1px solid
+        rgba(255, 237, 213, .18);
+    border-radius: 999px;
+
+    background:
+        rgba(255, 255, 255, .075);
+
+    color: #FFF7ED;
+
+    font: inherit;
+    font-size: .68rem;
+    font-weight: 850;
+    white-space: nowrap;
+
+    cursor: pointer;
+    touch-action: manipulation;
+}
+
+.campfire-challenge-immersive-action:hover,
+.campfire-challenge-immersive-action:focus-visible {
+    background:
+        rgba(255, 255, 255, .15);
+
+    border-color:
+        rgba(251, 191, 36, .5);
+
+    outline: none;
+}
+
+.campfire-challenge-immersive-action[
+    aria-expanded="true"
+] {
+    border-color: #F59E0B;
+
+    background:
+        rgba(245, 158, 11, .18);
+
+    color: #FFFBEB;
+}
+
+.campfire-challenge-immersive-action--close {
+    border-color:
+        rgba(248, 113, 113, .30);
+
+    color: #FEE2E2;
+}
+
+/* ------------------------------------------------------------
+ * Active Challenge workspace
+ * ------------------------------------------------------------ */
+
+#campfireChallengeLobby.campfire-challenge-immersive-shell
+#campfireChallengeLobbyActive:not([hidden]) {
+    min-width: 0;
+    min-height: 0;
+
+    height: 100%;
+
+    display: flex !important;
+    flex-direction: column;
+
+    gap: 6px;
+
+    padding:
+        7px
+        max(8px, env(safe-area-inset-right))
+        max(8px, env(safe-area-inset-bottom))
+        max(8px, env(safe-area-inset-left));
+
+    overflow: hidden;
+
+    box-sizing: border-box;
+}
+
+/*
+ * The original heading becomes unnecessary in normal immersive mode.
+ * Host Tools temporarily exposes only its authoritative management
+ * action row.
+ */
+#campfireChallengeLobby.campfire-challenge-immersive-shell
+.campfire-challenge-live-heading {
+    display: none !important;
+}
+
+body.campfire-challenge-immersive-active.campfire-challenge-host-tools-open
+#campfireChallengeLobby
+.campfire-challenge-live-heading {
+    min-height: 34px;
+
+    display: flex !important;
+    justify-content: flex-end;
+    align-items: center;
+
+    margin: 0 !important;
+    padding: 2px 0 !important;
+}
+
+body.campfire-challenge-immersive-active.campfire-challenge-host-tools-open
+#campfireChallengeLobby
+.campfire-challenge-live-heading > div {
+    display: none !important;
+}
+
+/* Abort remains absent unless BOTH:
+ * - application logic removed [hidden], and
+ * - the host intentionally opened Host Tools.
+ */
+body.campfire-challenge-immersive-active
+#campfireChallengeAbortCurrent {
+    display: none !important;
+}
+
+body.campfire-challenge-immersive-active.campfire-challenge-host-tools-open
+#campfireChallengeAbortCurrent:not([hidden]) {
+    display: inline-flex !important;
+}
+
+/* ------------------------------------------------------------
+ * Realtime engine / controller
+ * ------------------------------------------------------------ */
+
+#campfireChallengeLobby.campfire-challenge-immersive-shell
+#campfireChallengeLiveEngine:not([hidden]) {
+    flex: 0 1 auto;
+
+    min-width: 0;
+    min-height: 0;
+
+    max-height: 44%;
+
+    margin: 0 !important;
+    padding: 6px !important;
+
+    overflow: auto;
+
+    border:
+        1px solid
+        rgba(251, 191, 36, .14);
+    border-radius: 12px;
+
+    background:
+        rgba(255, 247, 237, .045);
+
+    scrollbar-width: thin;
+}
+
+#campfireChallengeLobby.campfire-challenge-immersive-shell
+.campfire-live-connection {
+    min-height: 0;
+
+    margin: 0 0 5px !important;
+    padding: 6px 8px !important;
+
+    border-radius: 9px;
+}
+
+#campfireChallengeLobby.campfire-challenge-immersive-shell
+.campfire-live-connection-copy strong {
+    font-size: .76rem;
+}
+
+#campfireChallengeLobby.campfire-challenge-immersive-shell
+.campfire-live-connection-copy small {
+    display: none;
+}
+
+#campfireChallengeLobby.campfire-challenge-immersive-shell
+.campfire-live-grid {
+    gap: 6px;
+}
+
+/*
+ * Host Console exists only when existing Challenge logic authorizes
+ * it. Immersive mode then adds a second presentation-only collapse.
+ */
+body.campfire-challenge-immersive-active:not(
+    .campfire-challenge-host-tools-open
+)
+#campfireChallengeHostConsole:not([hidden]) {
+    display: none !important;
+}
+
+body.campfire-challenge-immersive-active.campfire-challenge-host-tools-open
+#campfireChallengeHostConsole:not([hidden]) {
+    display: block !important;
+}
+
+#campfireChallengeLobby.campfire-challenge-immersive-shell
+.campfire-live-console {
+    border-radius: 10px;
+}
+
+#campfireChallengeLobby.campfire-challenge-immersive-shell
+.campfire-live-console-heading {
+    gap: 6px;
+
+    padding: 7px 9px !important;
+}
+
+#campfireChallengeLobby.campfire-challenge-immersive-shell
+.campfire-live-console-heading h3 {
+    margin: 0;
+
+    font-size: .88rem;
+}
+
+#campfireChallengeLobby.campfire-challenge-immersive-shell
+.campfire-live-console-heading p {
+    margin: 2px 0 0;
+
+    font-size: .68rem;
+    line-height: 1.25;
+}
+
+#campfireChallengeLobby.campfire-challenge-immersive-shell
+.campfire-live-console-body {
+    gap: 7px;
+
+    padding: 7px 9px !important;
+}
+
+#campfireChallengeLobby.campfire-challenge-immersive-shell
+.campfire-live-host-form {
+    gap: 6px;
+}
+
+#campfireChallengeLobby.campfire-challenge-immersive-shell
+.campfire-live-round-card {
+    padding: 7px 9px !important;
+}
+
+#campfireChallengeLobby.campfire-challenge-immersive-shell
+.campfire-live-timer {
+    font-size:
+        clamp(
+            1.65rem,
+            5vh,
+            2.65rem
+        );
+}
+
+#campfireChallengeLobby.campfire-challenge-immersive-shell
+.campfire-live-readiness {
+    padding: 6px 8px;
+
+    font-size: .68rem;
+    line-height: 1.25;
+}
+
+#campfireChallengeLobby.campfire-challenge-immersive-shell
+.campfire-live-host-actions,
+#campfireChallengeLobby.campfire-challenge-immersive-shell
+.campfire-live-controller-actions {
+    gap: 5px;
+}
+
+#campfireChallengeLobby.campfire-challenge-immersive-shell
+.campfire-live-host-actions .btn,
+#campfireChallengeLobby.campfire-challenge-immersive-shell
+.campfire-live-controller-actions .btn {
+    min-height: 34px;
+
+    padding: 6px 9px;
+
+    font-size: .72rem;
+}
+
+#campfireChallengeLobby.campfire-challenge-immersive-shell
+.campfire-live-team-grid,
+#campfireChallengeLobby.campfire-challenge-immersive-shell
+.campfire-live-controller-list {
+    gap: 5px;
+}
+
+#campfireChallengeLobby.campfire-challenge-immersive-shell
+.campfire-live-team,
+#campfireChallengeLobby.campfire-challenge-immersive-shell
+.campfire-live-controller {
+    padding: 6px 8px !important;
+
+    border-radius: 9px;
+}
+
+/* ------------------------------------------------------------
+ * Join / Ready area
+ * ------------------------------------------------------------ */
+
+#campfireChallengeLobby.campfire-challenge-immersive-shell
+#campfireChallengeJoinPanel:not([hidden]) {
+    flex: 1 1 auto;
+
+    min-width: 0;
+    min-height: 0;
+
+    margin: 0 !important;
+    padding: 7px !important;
+
+    overflow: auto;
+
+    border-radius: 12px;
+
+    background:
+        rgba(255, 255, 255, .96);
+
+    color: #431407;
+
+    scrollbar-width: thin;
+
+    box-sizing: border-box;
+}
+
+#campfireChallengeLobby.campfire-challenge-immersive-shell
+#campfireChallengeJoinChoice {
+    display: grid;
+    grid-template-columns:
+        minmax(150px, 1fr)
+        auto;
+    align-items: end;
+    gap: 6px;
+}
+
+#campfireChallengeLobby.campfire-challenge-immersive-shell
+#campfireChallengeJoinChoice label {
+    font-size: .7rem;
+    font-weight: 800;
+}
+
+#campfireChallengeLobby.campfire-challenge-immersive-shell
+#campfireChallengeJoinChoice .form-control {
+    min-height: 35px;
+
+    padding: 6px 9px;
+
+    font-size: .76rem;
+}
+
+#campfireChallengeLobby.campfire-challenge-immersive-shell
+#campfireChallengeJoinChoice .btn {
+    min-height: 35px;
+
+    padding: 6px 11px;
+
+    font-size: .74rem;
+}
+
+#campfireChallengeLobby.campfire-challenge-immersive-shell
+#campfireChallengeMemberControls:not([hidden]) {
+    min-height: 42px;
+
+    display: flex !important;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+
+    gap: 6px;
+
+    margin: 0 !important;
+    padding: 7px 9px !important;
+
+    border-radius: 10px;
+}
+
+#campfireChallengeLobby.campfire-challenge-immersive-shell
+#campfireChallengeMemberControls .btn {
+    min-height: 34px;
+
+    padding: 6px 10px;
+
+    font-size: .72rem;
+}
+
+#campfireChallengeLobby.campfire-challenge-immersive-shell
+#campfireChallengeJoinStatus,
+#campfireChallengeLobby.campfire-challenge-immersive-shell
+#campfireChallengeLiveFeedback {
+    min-height: 0;
+
+    margin: 3px 0 !important;
+
+    font-size: .68rem;
+    line-height: 1.25;
+}
+
+/* ------------------------------------------------------------
+ * Progressive disclosure
+ * ------------------------------------------------------------ */
+
+#campfireChallengeLobby.campfire-challenge-immersive-shell
+[data-campfire-immersive-panel="participants"][
+    data-collapsed="true"
+],
+#campfireChallengeLobby.campfire-challenge-immersive-shell
+[data-campfire-immersive-panel="chat"][
+    data-collapsed="true"
+] {
+    display: none !important;
+}
+
+#campfireChallengeLobby.campfire-challenge-immersive-shell
+[data-campfire-immersive-panel="participants"][
+    data-collapsed="false"
+],
+#campfireChallengeLobby.campfire-challenge-immersive-shell
+[data-campfire-immersive-panel="chat"][
+    data-collapsed="false"
+] {
+    margin-top: 6px !important;
+
+    padding: 7px !important;
+
+    border-radius: 10px;
+}
+
+#campfireChallengeLobby.campfire-challenge-immersive-shell
+#campfireChallengeRoster {
+    max-height: min(28vh, 230px);
+
+    overflow: auto;
+
+    scrollbar-width: thin;
+}
+
+#campfireChallengeLobby.campfire-challenge-immersive-shell
+#campfireChallengeChatMessages {
+    min-height: 64px;
+    max-height: min(25vh, 190px);
+
+    overflow: auto;
+
+    scrollbar-width: thin;
+}
+
+#campfireChallengeLobby.campfire-challenge-immersive-shell
+.campfire-challenge-live-card h3 {
+    margin: 0;
+
+    font-size: .82rem;
+}
+
+#campfireChallengeLobby.campfire-challenge-immersive-shell
+.campfire-challenge-lobby-label {
+    font-size: .62rem;
+}
+
+#campfireChallengeLobby.campfire-challenge-immersive-shell
+.campfire-challenge-chat-form {
+    margin-top: 6px;
+}
+
+#campfireChallengeLobby.campfire-challenge-immersive-shell
+#campfireChallengeChatInput {
+    min-height: 38px;
+    max-height: 72px;
+
+    padding: 7px 9px;
+
+    font-size: .74rem;
+}
+
+/* ------------------------------------------------------------
+ * Reopen control after intentionally closing immersive view
+ * ------------------------------------------------------------ */
+
+.campfire-challenge-immersive-reopen {
+    min-height: 34px;
+
+    margin-left: auto;
+
+    padding: 6px 11px;
+
+    border:
+        1px solid
+        rgba(245, 158, 11, .34);
+    border-radius: 999px;
+
+    background:
+        rgba(245, 158, 11, .10);
+
+    color: #9A3412;
+
+    font: inherit;
+    font-size: .72rem;
+    font-weight: 850;
+
+    cursor: pointer;
+}
+
+#campfireChallengeLobby.campfire-challenge-immersive-shell
+.campfire-challenge-immersive-reopen {
+    display: none !important;
+}
+
+/* ------------------------------------------------------------
+ * Real browser fullscreen
+ * ------------------------------------------------------------ */
+
+#campfireChallengeLobby.campfire-challenge-immersive-shell:fullscreen {
+    width: 100% !important;
+    height: 100% !important;
+}
+
+/* ------------------------------------------------------------
+ * Compact desktop / landscape
+ * ------------------------------------------------------------ */
+
+@media (min-width: 780px) {
+    #campfireChallengeLobby.campfire-challenge-immersive-shell
+    #campfireChallengeJoinPanel:not([hidden]) {
+        padding: 9px 11px !important;
+    }
+
+    #campfireChallengeLobby.campfire-challenge-immersive-shell
+    #campfireChallengeJoinPanel
+    .campfire-challenge-live-grid {
+        gap: 7px;
+    }
+}
+
+/* ------------------------------------------------------------
+ * Phones / narrow screens
+ * ------------------------------------------------------------ */
+
+@media (max-width: 700px) {
+    .campfire-challenge-immersive-toolbar {
+        min-height: 44px;
+
+        grid-template-columns:
+            minmax(0, 1fr)
+            auto;
+
+        gap: 5px;
+    }
+
+    .campfire-challenge-immersive-toolbar__flame {
+        display: none;
+    }
+
+    .campfire-challenge-immersive-toolbar__title {
+        font-size: .76rem;
+    }
+
+    .campfire-challenge-immersive-toolbar__meta {
+        font-size: .61rem;
+    }
+
+    .campfire-challenge-immersive-toolbar__actions {
+        gap: 3px;
+    }
+
+    .campfire-challenge-immersive-action {
+        min-height: 30px;
+
+        padding: 4px 7px;
+
+        font-size: .62rem;
+    }
+
+    #campfireChallengeLobby.campfire-challenge-immersive-shell
+    #campfireChallengeLiveEngine:not([hidden]) {
+        max-height: 42%;
+    }
+
+    #campfireChallengeLobby.campfire-challenge-immersive-shell
+    #campfireChallengeJoinChoice {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* ------------------------------------------------------------
+ * Very short screens / landscape phones
+ * ------------------------------------------------------------ */
+
+@media (max-height: 620px) {
+    .campfire-challenge-immersive-toolbar {
+        min-height: 38px;
+
+        padding-top: 3px;
+        padding-bottom: 3px;
+    }
+
+    .campfire-challenge-immersive-action {
+        min-height: 28px;
+    }
+
+    #campfireChallengeLobby.campfire-challenge-immersive-shell
+    #campfireChallengeLobbyActive:not([hidden]) {
+        gap: 4px;
+
+        padding-top: 4px;
+    }
+
+    #campfireChallengeLobby.campfire-challenge-immersive-shell
+    #campfireChallengeLiveEngine:not([hidden]) {
+        max-height: 38%;
+    }
+
+    #campfireChallengeLobby.campfire-challenge-immersive-shell
+    .campfire-live-console-heading p,
+    #campfireChallengeLobby.campfire-challenge-immersive-shell
+    .campfire-live-timer-caption {
+        display: none;
+    }
+}
