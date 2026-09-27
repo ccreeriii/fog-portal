@@ -123,18 +123,176 @@
         return button;
     }
 
+    function setHeldControl(control, pressed) {
+        const next = Boolean(pressed);
+        if (local.held[control] === next) return;
+        local.held[control] = next;
+        void sendControllerInput(control, next);
+    }
+
     function bindHeldInput(button, control) {
-        const set = pressed => {
-            if (local.held[control] === pressed) return;
-            local.held[control] = pressed;
-            sendControllerInput(control, pressed);
-        };
         button.addEventListener('pointerdown', event => {
             event.preventDefault();
             button.setPointerCapture?.(event.pointerId);
-            set(true);
+            setHeldControl(control, true);
         });
-        ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(name => button.addEventListener(name, () => set(false)));
+
+        [
+            'pointerup',
+            'pointercancel',
+            'lostpointercapture'
+        ].forEach(name => {
+            button.addEventListener(
+                name,
+                () => setHeldControl(control, false)
+            );
+        });
+    }
+
+    function bindJoystick(dpad, center) {
+        let activePointer = null;
+
+        dpad.style.touchAction = 'none';
+
+        const update = event => {
+            const rect = dpad.getBoundingClientRect();
+            const middleX = rect.left + rect.width / 2;
+            const dx = event.clientX - middleX;
+            const deadZone = Math.max(10, rect.width * 0.12);
+
+            let direction = 0;
+
+            if (dx < -deadZone) {
+                direction = -1;
+            } else if (dx > deadZone) {
+                direction = 1;
+            }
+
+            setHeldControl('left', direction < 0);
+            setHeldControl('right', direction > 0);
+
+            const maxTravel = Math.max(12, rect.width * 0.22);
+            const visualX = Math.max(
+                -maxTravel,
+                Math.min(maxTravel, dx)
+            );
+
+            center.style.translate = `${visualX}px 0`;
+        };
+
+        const release = () => {
+            activePointer = null;
+            center.style.translate = '0 0';
+            setHeldControl('left', false);
+            setHeldControl('right', false);
+        };
+
+        dpad.addEventListener('pointerdown', event => {
+            if (activePointer !== null) return;
+
+            event.preventDefault();
+            activePointer = event.pointerId;
+
+            try {
+                dpad.setPointerCapture?.(event.pointerId);
+            } catch {}
+
+            update(event);
+        });
+
+        dpad.addEventListener('pointermove', event => {
+            if (event.pointerId !== activePointer) return;
+            event.preventDefault();
+            update(event);
+        });
+
+        dpad.addEventListener('pointerup', event => {
+            if (event.pointerId !== activePointer) return;
+            event.preventDefault();
+            release();
+        });
+
+        dpad.addEventListener('pointercancel', release);
+        dpad.addEventListener('lostpointercapture', release);
+    }
+
+    function bindKeyboardControls() {
+        if (local.keyboardControlsBound) return;
+        local.keyboardControlsBound = true;
+
+        const typingTarget = target => {
+            const tag = String(target?.tagName || '').toLowerCase();
+            return (
+                tag === 'input' ||
+                tag === 'textarea' ||
+                tag === 'select' ||
+                Boolean(target?.isContentEditable)
+            );
+        };
+
+        const directionForKey = key => {
+            const normalized = String(key || '').toLowerCase();
+
+            if (
+                normalized === 'arrowleft' ||
+                normalized === 'a'
+            ) {
+                return 'left';
+            }
+
+            if (
+                normalized === 'arrowright' ||
+                normalized === 'd'
+            ) {
+                return 'right';
+            }
+
+            return null;
+        };
+
+        root.addEventListener('keydown', event => {
+            if (typingTarget(event.target) || !controllerAvailable()) {
+                return;
+            }
+
+            const direction = directionForKey(event.key);
+
+            if (direction) {
+                event.preventDefault();
+                setHeldControl(direction, true);
+                return;
+            }
+
+            const key = String(event.key || '').toLowerCase();
+
+            if (
+                key === ' ' ||
+                key === 'arrowup' ||
+                key === 'w'
+            ) {
+                event.preventDefault();
+
+                if (!event.repeat) {
+                    void sendControllerInput('jump', true);
+                }
+            }
+        });
+
+        root.addEventListener('keyup', event => {
+            if (typingTarget(event.target)) return;
+
+            const direction = directionForKey(event.key);
+
+            if (direction) {
+                event.preventDefault();
+                setHeldControl(direction, false);
+            }
+        });
+
+        root.addEventListener('blur', () => {
+            setHeldControl('left', false);
+            setHeldControl('right', false);
+        });
     }
 
     function ensureControllerPanel() {
@@ -167,11 +325,15 @@
         const center = element('span', 'carry-flame-dpad__center', '●'); center.setAttribute('aria-hidden', 'true');
         const right = roundButton('→', 'carry-flame-dpad__right', 'Move right'); right.dataset.carryInput = 'right';
         const down = roundButton('↓', 'carry-flame-dpad__down is-unavailable', 'Down unavailable in this stage'); down.disabled = true;
-        bindHeldInput(left, 'left'); bindHeldInput(right, 'right');
         dpad.append(up, left, center, right, down);
+        bindJoystick(dpad, center);
+        bindKeyboardControls();
         const actions = element('div', 'carry-flame-action-pad');
         const jump = roundButton('⇧ JUMP', 'carry-flame-jump', 'Jump'); jump.id = 'campfireCarryFlameJump'; jump.dataset.carryInput = 'jump';
-        jump.addEventListener('pointerdown', event => { event.preventDefault(); sendControllerInput('jump', true); });
+        jump.addEventListener('pointerdown', event => {
+            event.preventDefault();
+            void sendControllerInput('jump', true);
+        });
         const pass = roundButton('🔥 PASS FLAME', 'carry-flame-pass', 'Pass Flame to nearby teammate'); pass.id = 'campfireCarryFlamePass'; pass.hidden = true;
         pass.addEventListener('click', passFlame);
         actions.append(jump, pass);
