@@ -277,7 +277,7 @@ test(
 
         assert.match(
             html,
-            /campfire-challenge-live\.js\?v=10/
+            /campfire-challenge-live\.js\?v=11/
         );
 
         assert.doesNotMatch(
@@ -287,7 +287,7 @@ test(
 
         assert.match(
             sw,
-            /fog-portal-v105/
+            /fog-portal-v106/
         );
 
         assert.doesNotMatch(

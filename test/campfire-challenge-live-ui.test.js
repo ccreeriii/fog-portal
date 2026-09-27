@@ -67,7 +67,7 @@ test(
 
         const liveClient =
             html.indexOf(
-                '/js/campfire-challenge-live.js?v=10'
+                '/js/campfire-challenge-live.js?v=11'
             );
 
         assert.ok(
