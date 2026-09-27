@@ -2,6 +2,7 @@ const http = require('http');
 const CampfireChallengeEngine = require('./lib/campfire-challenge-engine');
 const CampfireChallengeDeviceLease = require('./lib/campfire-challenge-device-lease');
 const MissingFlameLive = require('./lib/campfire-missions/i-am-a-child-of-god-missing-flame-live');
+const CarryTheFlameLive = require('./lib/campfire-missions/carry-the-flame-live');
 const {
     createCampfireChallengeRealtime
 } = require('./lib/campfire-challenge-realtime');
@@ -1798,6 +1799,9 @@ let campfireChallengeDeviceLease =
     null;
 
 let campfireMission01MissingFlame =
+    null;
+
+let campfireMission02CarryTheFlame =
     null;
 
 let campfireChallengeRealtime =
@@ -3849,6 +3853,23 @@ async function initializeCampfireChallengeRealtime() {
                 });
     }
 
+    if (
+        !campfireMission02CarryTheFlame
+    ) {
+        campfireMission02CarryTheFlame =
+            CarryTheFlameLive
+                .createCarryTheFlameLiveService({
+                    database:
+                        db,
+
+                    engineService:
+                        campfireChallengeEngine,
+
+                    nowMs:
+                        () => Date.now()
+                });
+    }
+
     campfireChallengeRealtime =
         createCampfireChallengeRealtime({
             httpServer,
@@ -3864,6 +3885,9 @@ async function initializeCampfireChallengeRealtime() {
 
             missionService:
                 campfireMission01MissingFlame,
+
+            carryTheFlameService:
+                campfireMission02CarryTheFlame,
 
             authenticate:
                 async request => {
@@ -3949,6 +3973,11 @@ async function startServerAfterRuntimeSchemaReady() {
 
         await MissingFlameLive
             .ensureMissingFlameLiveSchema(
+                db
+            );
+
+        await CarryTheFlameLive
+            .ensureCarryTheFlameSchema(
                 db
             );
 

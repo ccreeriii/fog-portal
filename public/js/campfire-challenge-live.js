@@ -5546,6 +5546,40 @@
         renderTimer();
         renderProjector();
         renderMissingFlameLive();
+
+        if (
+            root.CampfireCarryFlame &&
+            typeof root.CampfireCarryFlame.render ===
+                'function'
+        ) {
+            const assignment =
+                myAssignment();
+
+            root.CampfireCarryFlame.render({
+                snapshot:
+                    state.snapshot,
+
+                connected:
+                    state.connected,
+
+                assignment,
+
+                leasePayload:
+                    leaseAppearsUsable(
+                        assignment
+                    )
+                        ? currentLeasePayload(
+                            assignment
+                        )
+                        : null,
+
+                emitAck,
+                setFeedback,
+                projectorOpen:
+                    state.projectorOpen
+            });
+        }
+
         renderAbortCurrentControl();
     }
 

@@ -234,12 +234,12 @@ test(
 
         assert.match(
             html,
-            /campfire-challenge-live\.js\?v=9/
+            /campfire-challenge-live\.js\?v=10/
         );
 
         assert.match(
             sw,
-            /fog-portal-v104/
+            /fog-portal-v105/
         );
     }
 );

@@ -127,12 +127,12 @@ test(
 
         assert.match(
             html,
-            /\/js\/campfire-challenge-live\.js\?v=9/
+            /\/js\/campfire-challenge-live\.js\?v=10/
         );
 
         assert.doesNotMatch(
             html,
-            /campfire-challenge-live\.(css|js)\?v=1/
+            /campfire-challenge-live\.(css|js)\?v=1(?:["'])/
         );
     }
 );
@@ -382,7 +382,7 @@ test(
 
         assert.match(
             sw,
-            /const CACHE_NAME = 'fog-portal-v104';/
+            /const CACHE_NAME = 'fog-portal-v105';/
         );
     }
 );

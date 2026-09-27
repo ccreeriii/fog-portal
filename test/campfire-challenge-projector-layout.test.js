@@ -68,7 +68,7 @@ test(
 
         assert.match(
             html,
-            /campfire-challenge-live\.js\?v=9/
+            /campfire-challenge-live\.js\?v=10/
         );
 
         assert.match(

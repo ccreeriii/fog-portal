@@ -98,11 +98,18 @@ test(
             mission
         );
 
-        assert.deepEqual(
-            listMissionDefinitions(),
-            [
+        const definitions =
+            listMissionDefinitions();
+
+        assert.equal(
+            definitions[0],
+            mission
+        );
+
+        assert.ok(
+            definitions.includes(
                 mission
-            ]
+            )
         );
     }
 );
