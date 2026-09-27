@@ -320,6 +320,10 @@
         viewport.append(canvas, prompt, tutorial);
         const controls = element('div', 'carry-flame-gamepad');
         const dpad = element('div', 'carry-flame-dpad');
+        dpad.setAttribute(
+            'aria-label',
+            'Move left or right'
+        );
         const up = roundButton('↑', 'carry-flame-dpad__up is-unavailable', 'Up unavailable in this stage'); up.disabled = true;
         const left = roundButton('←', 'carry-flame-dpad__left', 'Move left'); left.dataset.carryInput = 'left';
         const center = element('span', 'carry-flame-dpad__center', '●'); center.setAttribute('aria-hidden', 'true');
@@ -519,21 +523,84 @@
         }
     }
 
-    function keeperRenderState(team, keeper, ownAssignmentId, deltaSeconds) {
-        const key = `${team.campfire_id}:${keeper.assignment_id}`;
-        let rendered = local.renderKeepers.get(key);
-        if (!rendered) rendered = { x: keeper.x, y: keeper.y };
-        if (Number(keeper.assignment_id) === Number(ownAssignmentId)) {
-            const direction = Number(local.held.right) - Number(local.held.left);
-            rendered.x += direction * PREDICTED_RUN_SPEED * deltaSeconds;
-            rendered.x += (keeper.x - rendered.x) * LOCAL_RECONCILIATION;
-            rendered.y += (keeper.y - rendered.y) * LOCAL_RECONCILIATION;
-        } else {
-            const blend = Math.min(1, (deltaSeconds * 1000) / INTERPOLATION_MS);
-            rendered.x += (keeper.x - rendered.x) * blend;
-            rendered.y += (keeper.y - rendered.y) * blend;
+    function keeperRenderState(
+        team,
+        keeper,
+        ownAssignmentId,
+        deltaSeconds
+    ) {
+        const key =
+            `${team.campfire_id}:${keeper.assignment_id}`;
+
+        let rendered =
+            local.renderKeepers.get(key);
+
+        if (!rendered) {
+            rendered = {
+                x: keeper.x,
+                y: keeper.y
+            };
         }
-        local.renderKeepers.set(key, rendered);
+
+        if (
+            Number(keeper.assignment_id) ===
+            Number(ownAssignmentId)
+        ) {
+            const direction =
+                Number(local.held.right) -
+                Number(local.held.left);
+
+            // Immediate local horizontal response. Do not pull the Keeper
+            // toward the same stale authoritative X every animation frame.
+            rendered.x +=
+                direction *
+                PREDICTED_RUN_SPEED *
+                deltaSeconds;
+
+            const horizontalError =
+                keeper.x - rendered.x;
+
+            // When the player releases the stick, settle quickly onto the
+            // server position. While moving, only correct meaningful drift.
+            if (
+                direction === 0 ||
+                Math.abs(horizontalError) > 72
+            ) {
+                rendered.x +=
+                    horizontalError *
+                    LOCAL_RECONCILIATION;
+            }
+
+            // Vertical physics remains authoritative. Smooth each new server
+            // jump/fall position rather than inventing client-side collisions.
+            rendered.y +=
+                (keeper.y - rendered.y) *
+                LOCAL_RECONCILIATION;
+        } else {
+            const blend =
+                Math.min(
+                    1,
+                    (
+                        deltaSeconds *
+                        1000
+                    ) /
+                    INTERPOLATION_MS
+                );
+
+            rendered.x +=
+                (keeper.x - rendered.x) *
+                blend;
+
+            rendered.y +=
+                (keeper.y - rendered.y) *
+                blend;
+        }
+
+        local.renderKeepers.set(
+            key,
+            rendered
+        );
+
         return rendered;
     }
 
