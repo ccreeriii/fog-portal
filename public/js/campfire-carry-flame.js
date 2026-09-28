@@ -6,6 +6,9 @@
     const INTERPOLATION_MS = 100;
     const LOCAL_RECONCILIATION = 0.24;
     const PREDICTED_RUN_SPEED = 250;
+    const LOCAL_AVATAR_CSS_PX = 52;
+    const REMOTE_AVATAR_CSS_PX = 42;
+    const PROJECTOR_AVATAR_CSS_PX = 42;
     const KEEPER_COLORS = ['#57d6ff', '#ff7ca8', '#8bf59a', '#ffd166', '#b69cff'];
     const local = {
         context: null,
@@ -18,6 +21,9 @@
         lastFrameAt: 0,
         renderKeepers: new Map(),
         avatarImages: new Map(),
+        identityCache: new Map(),
+        identityVersion: null,
+        worldVersion: null,
         held: { left: false, right: false },
         predictedJumpAt: 0,
         hostBusy: false
@@ -104,7 +110,7 @@
             ['campfireCarryFlamePause', 'Pause', 'pause'],
             ['campfireCarryFlameResume', 'Resume', 'resume'],
             ['campfireCarryFlameNext', 'Next Stage', 'next-stage'],
-            ['campfireCarryFlameComplete', 'Complete Round', 'complete']
+            ['campfireCarryFlameComplete', 'Complete Mission', 'complete']
         ].forEach(([id, label, action]) => {
             const button = element('button', 'btn btn-primary', label);
             button.id = id; button.type = 'button'; button.hidden = true;
@@ -494,8 +500,9 @@
         const mission = currentMission(), assignment = local.context?.assignment, team = ownTeam(mission);
         panel.hidden = !isCarryRound(); if (panel.hidden) return;
         const keeper = team?.state?.keepers?.find(item => Number(item.assignment_id) === Number(assignment?.id));
-        const bearer = Boolean(keeper && Number(team.state.flame.bearer_assignment_id) === Number(keeper.assignment_id));
-        const identity = keeper && mission?.identity_metadata?.[String(keeper.assignment_id)];
+        const bearer = Boolean(keeper && mission?.world?.state?.flames?.some(flame =>
+            Number(flame.bearer_assignment_id) === Number(keeper.assignment_id)));
+        const identity = keeper && local.identityCache.get(String(keeper.assignment_id));
         const role = byId('campfireCarryFlameRole'); role.textContent = bearer ? `YOU · 🔥 K${keeper.slot_number} · FLAME BEARER` : keeper ? `YOU · K${keeper.slot_number}` : 'KEEPER';
         role.style.setProperty('--keeper-color', team?.theme?.primary || KEEPER_COLORS[0]);
         role.classList.toggle('is-bearer', bearer);
@@ -509,9 +516,18 @@
             avatar.style.backgroundImage = image?.complete && image.naturalWidth ? `url("${identity.profile_picture.replaceAll('"', '%22')}")` : '';
             avatar.classList.toggle('carry-flame-avatar--fallback', !avatar.style.backgroundImage);
         }
-        byId('campfireCarryFlameControllerStatus').textContent = mission ? `${mission.stage.title} · ${timerText(mission)}` : 'Waiting for host…';
+        byId('campfireCarryFlameControllerStatus').textContent = mission
+            ? `${team?.name || 'Campfire'} · ${mission.stage.title} · ${timerText(mission)}`
+            : 'Waiting for host…';
         byId('campfireCarryFlamePrompt').textContent = team?.state?.message || (mission?.phase === 'prepared' ? 'Waiting for host…' : 'Work together.');
-        byId('campfireCarryFlameTutorial').hidden = !(mission?.stage_number === 1 && mission?.phase === 'prepared');
+        const tutorial = byId('campfireCarryFlameTutorial');
+        tutorial.hidden = mission?.phase !== 'prepared';
+        if (mission?.phase === 'prepared') {
+            const paragraphs = tutorial.querySelectorAll('p');
+            tutorial.querySelector('h3').textContent = `STAGE ${mission.stage_number} · ${mission.stage.title}`;
+            if (paragraphs[0]) paragraphs[0].textContent = mission.stage.purpose;
+            if (paragraphs[1]) paragraphs[1].textContent = `${mission.formation?.encouragement || ''} · ${mission.formation?.scripture_reference || ''}`;
+        }
         const enabled = controllerAvailable();
         panel.querySelectorAll('[data-carry-input]').forEach(button => { button.disabled = !enabled; });
         const pass = byId('campfireCarryFlamePass');
@@ -525,12 +541,20 @@
         const gameLabel = byId('campfireChallengeProjectorGame'); if (gameLabel) gameLabel.textContent = `Carry the Flame · Stage ${mission.stage_number}: ${mission.stage.title}`;
         const projectorTimer = byId('campfireChallengeProjectorTimer'); if (projectorTimer) projectorTimer.textContent = timerText(mission);
         const status = byId('campfireChallengeProjectorStatus');
-        if (status) status.textContent = mission.outcome === 'all-campfires-lit' ? 'Together, we carried the Flame.' : mission.phase === 'resolved' ? 'Stage Resolved' : mission.phase === 'prepared' ? 'READY · Waiting for host…' : 'Help everyone carry the Flame';
+        if (status) status.textContent = mission.phase === 'mission-complete'
+            ? 'MISSION COMPLETE · Together, we carried the Flame.'
+            : ['all-campfires-lit', 'all-flames-delivered'].includes(mission.outcome)
+                ? 'Together, we carried the Flame.'
+                : mission.phase === 'resolved' ? 'Stage Resolved' : mission.phase === 'prepared' ? 'READY · Waiting for host…' : 'Help everyone carry the Flame';
         const lit = byId('campfireCarryFlameProjectorLit');
-        if (lit) lit.textContent = `Campfires Lit: ${mission.campfires_lit || 0} / ${mission.campfires_total || mission.teams.length}`;
+        if (lit) lit.textContent = mission.stage_number >= 4
+            ? `Flames Delivered: ${mission.flames_delivered || 0} / ${mission.flames_required || (mission.stage_number === 4 ? 3 : 5)}`
+            : `Campfires Lit: ${mission.campfires_lit || 0} / ${mission.campfires_total || mission.teams.length}`;
         const formation = byId('campfireCarryFlameProjectorFormation');
-        if (formation) formation.textContent = mission.outcome === 'all-campfires-lit'
-            ? 'ALL CAMPFIRES HAVE LIT THEIR FLAMES'
+        if (formation) formation.textContent = mission.outcome === 'all-flames-delivered'
+            ? (mission.stage_number === 5 ? 'KEEP THE FIRE BURNING · Carry the light beyond the game.' : 'TOGETHER, WE CARRIED THE FLAME')
+            : mission.outcome === 'all-campfires-lit'
+                ? 'ALL CAMPFIRES HAVE LIT THEIR FLAMES'
             : mission.teams.some(team => team.helper_unlocked)
                 ? `${mission.teams.filter(team => team.helper_unlocked).map(team => team.name).join(' & ')} can now help others. · ${mission.formation?.help_scripture_reference || ''}`
                 : `${mission.formation?.encouragement || 'Help everyone carry the Flame.'} · ${mission.formation?.scripture_reference || ''}`;
@@ -539,7 +563,12 @@
         const summary = byId('campfireCarryFlameContributionSummary');
         if (summary) {
             summary.replaceChildren();
-            if (mission.phase === 'resolved' && mission.contributions?.length) {
+            if (mission.phase === 'mission-complete' && mission.mission_completion?.cooperation_highlights?.length) {
+                summary.appendChild(element('h3', null, 'How We Carried the Flame'));
+                mission.mission_completion.cooperation_highlights.forEach(item => {
+                    summary.appendChild(element('p', null, `${item.label} · K${item.keeper_number || '?'} ${item.name}`));
+                });
+            } else if (mission.phase === 'resolved' && mission.contributions?.length) {
                 summary.appendChild(element('h3', null, 'How We Helped'));
                 mission.contributions.filter(item => item.total_meaningful_contributions > 0).forEach(item => {
                     const labels = [];
@@ -575,6 +604,34 @@
         }
         const record = local.avatarImages.get(source);
         return record.failed ? null : record.image;
+    }
+
+    function initialsForName(value) {
+        const parts = String(value || '').trim().split(/\s+/).filter(Boolean);
+        if (!parts.length) return '?';
+        return parts.slice(0, 2).map(part => part[0] || '').join('').toUpperCase();
+    }
+
+    function refreshIdentityCache(mission) {
+        if (!mission || mission.identity_version === local.identityVersion) return;
+        const next = new Map();
+        const activeSources = new Set();
+        for (const controller of (local.context?.snapshot?.controllers || [])) {
+            const name = String(controller.name || '').trim() || `Keeper ${Number(controller.slot_number || 0)}`;
+            const profilePicture = safeAvatarUrl(controller.profile_picture) ? controller.profile_picture : null;
+            next.set(String(controller.id), {
+                assignment_id: Number(controller.id), youth_id: Number(controller.youth_id),
+                campfire_id: Number(controller.campfire_id), keeper_number: Number(controller.slot_number),
+                name, initials: initialsForName(name), profile_picture: profilePicture
+            });
+            if (profilePicture) {
+                activeSources.add(profilePicture);
+                avatarImage(profilePicture);
+            }
+        }
+        for (const source of local.avatarImages.keys()) if (!activeSources.has(source)) local.avatarImages.delete(source);
+        local.identityCache = next;
+        local.identityVersion = mission.identity_version;
     }
 
     function keeperRenderState(
@@ -760,20 +817,53 @@
         const gradient = ctx.createLinearGradient(0, 0, 0, height);
         gradient.addColorStop(0, '#10213c'); gradient.addColorStop(.72, '#293451'); gradient.addColorStop(1, '#101426');
         ctx.fillStyle = gradient; ctx.fillRect(0, 0, width, height);
-        stage.teams.forEach(team => {
-            ctx.fillStyle = `${team.theme.primary}14`;
-            ctx.fillRect(sx(team.offset_x), 0, team.width * scale, height);
-            ctx.fillStyle = team.theme.accent;
-            ctx.font = `900 ${Math.max(11, 28 * scale)}px sans-serif`;
-            ctx.textAlign = 'center';
-            ctx.fillText(`${team.theme.symbol} ${team.name.toUpperCase()}`, sx(team.offset_x + team.width / 2), sy(75));
-        });
+        if (stage.mode === 'shared-unity') {
+            ctx.fillStyle = 'rgba(255,173,50,.08)';
+            ctx.fillRect(0, 0, width, height);
+            stage.teams.forEach((team, index) => {
+                ctx.fillStyle = team.theme.accent;
+                ctx.font = `900 ${Math.max(11 * ratio, 20 * scale)}px sans-serif`;
+                ctx.textAlign = 'start';
+                ctx.fillText(`${team.theme.symbol} ${team.name.toUpperCase()}`, (18 + index * 150) * ratio, 28 * ratio);
+            });
+        } else {
+            stage.teams.forEach(team => {
+                ctx.fillStyle = `${team.theme.primary}14`;
+                ctx.fillRect(sx(team.offset_x), 0, team.width * scale, height);
+                ctx.fillStyle = team.theme.accent;
+                ctx.font = `900 ${Math.max(11, 28 * scale)}px sans-serif`;
+                ctx.textAlign = 'center';
+                ctx.fillText(`${team.theme.symbol} ${team.name.toUpperCase()}`, sx(team.offset_x + team.width / 2), sy(75));
+            });
+        }
         stage.platforms.forEach(platform => {
             const team = stage.teams.find(item => Number(item.campfire_id) === Number(platform.campfire_id));
-            ctx.fillStyle = '#625a7f';
+            const enabled = !platform.controlledBy || state.plates[platform.controlledBy] || state.latched_switches[platform.latchId];
+            ctx.fillStyle = enabled ? '#625a7f' : 'rgba(98,90,127,.25)';
             ctx.fillRect(sx(platform.x), sy(platform.y), platform.width * scale, platform.height * scale);
-            ctx.fillStyle = team?.theme?.primary || '#8fe3c4';
+            ctx.fillStyle = enabled ? (team?.theme?.primary || stage.golden_unity_theme?.primary || '#8fe3c4') : 'rgba(143,227,196,.2)';
             ctx.fillRect(sx(platform.x), sy(platform.y), platform.width * scale, Math.max(3, 5 * scale));
+        });
+        (stage.walls || []).forEach(wall => {
+            ctx.fillStyle = '#574a70';
+            ctx.fillRect(sx(wall.x), sy(wall.y), wall.width * scale, wall.height * scale);
+        });
+        (stage.hazards || []).forEach(hazard => {
+            ctx.fillStyle = '#d93f5d';
+            ctx.fillRect(sx(hazard.x), sy(hazard.y), hazard.width * scale, hazard.height * scale);
+        });
+        (stage.plates || []).forEach(plate => {
+            ctx.fillStyle = state.plates[plate.id] ? '#65f0a8' : '#8994a9';
+            ctx.fillRect(sx(plate.x), sy(plate.y - 5), plate.width * scale, Math.max(5, plate.height * scale));
+        });
+        (stage.gates || []).forEach(gate => {
+            const open = state.plates[gate.plateId] || state.latched_switches[gate.latchId];
+            ctx.fillStyle = open ? 'rgba(101,240,168,.18)' : '#f1a340';
+            ctx.fillRect(sx(gate.x), sy(gate.y), gate.width * scale, gate.height * scale);
+        });
+        (stage.switches || []).forEach(item => {
+            ctx.fillStyle = state.latched_switches[item.id] ? '#65f0a8' : '#ffcf5c';
+            ctx.fillRect(sx(item.x), sy(item.y), item.width * scale, item.height * scale);
         });
         stage.boundaries.forEach(boundary => {
             const open = state.objectives.some(objective => objective.completed);
@@ -791,11 +881,14 @@
         });
         state.keepers.forEach(keeper => {
             const rendered = keeperRenderState({ campfire_id: 'shared' }, keeper, ownAssignmentId, deltaSeconds);
-            const identity = mission.identity_metadata?.[String(keeper.assignment_id)] || {};
-            const theme = identity.theme || stage.teams.find(team => Number(team.campfire_id) === Number(keeper.campfire_id))?.theme || {};
+            const identity = local.identityCache.get(String(keeper.assignment_id)) || {};
+            const theme = stage.teams.find(team => Number(team.campfire_id) === Number(keeper.campfire_id))?.theme || stage.golden_unity_theme || {};
             const centerX = sx(rendered.x + keeper.width / 2);
             const centerY = sy(rendered.y + keeper.width / 2);
-            const radius = Math.max(8, keeper.width * scale * .52);
+            const cssDiameter = controllerView
+                ? (Number(keeper.assignment_id) === Number(ownAssignmentId) ? LOCAL_AVATAR_CSS_PX : REMOTE_AVATAR_CSS_PX)
+                : Math.min(54, Math.max(PROJECTOR_AVATAR_CSS_PX, rect.width / 28));
+            const radius = cssDiameter * ratio / 2;
             ctx.globalAlpha = keeper.disconnected_at_ms !== null ? .45 : 1;
             ctx.beginPath(); ctx.arc(centerX, centerY, radius + Math.max(2, 4 * scale), 0, Math.PI * 2); ctx.fillStyle = theme.primary || '#57d6ff'; ctx.fill();
             ctx.save(); ctx.beginPath(); ctx.arc(centerX, centerY, radius, 0, Math.PI * 2); ctx.clip();
@@ -807,11 +900,12 @@
                 ctx.fillText(identity.initials || '?', centerX, centerY);
             }
             ctx.restore();
-            ctx.fillStyle = theme.accent || '#fff'; ctx.font = `900 ${Math.max(9, 17 * scale)}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
-            ctx.fillText(`${theme.symbol || ''} K${keeper.slot_number}`, centerX, sy(rendered.y + keeper.height + 21));
+            ctx.fillStyle = theme.accent || '#fff'; ctx.font = `900 ${Math.max(11 * ratio, 17 * scale)}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+            ctx.fillText(`${theme.symbol || ''} K${keeper.slot_number}`, centerX, centerY + radius + (15 * ratio));
             if (Number(keeper.assignment_id) === Number(ownAssignmentId)) {
-                ctx.strokeStyle = '#fff'; ctx.lineWidth = Math.max(2, 3 * scale); ctx.strokeRect(sx(rendered.x - 6), sy(rendered.y - 6), (keeper.width + 12) * scale, (keeper.height + 29) * scale);
-                ctx.fillText('YOU', centerX, sy(rendered.y - 12));
+                ctx.strokeStyle = '#fff'; ctx.lineWidth = Math.max(2 * ratio, 3 * scale);
+                ctx.beginPath(); ctx.arc(centerX, centerY, radius + (6 * ratio), 0, Math.PI * 2); ctx.stroke();
+                ctx.fillText('YOU', centerX, centerY - radius - (9 * ratio));
             }
             ctx.globalAlpha = 1;
         });
@@ -857,6 +951,13 @@
     function render(context) {
         local.context = context;
         const mission = currentMission();
+        refreshIdentityCache(mission);
+        if (mission?.world_version && mission.world_version !== local.worldVersion) {
+            local.worldVersion = mission.world_version;
+            local.renderKeepers.clear();
+            local.held.left = false; local.held.right = false;
+            local.predictedJumpAt = 0; local.lastFrameAt = 0; local.syncKey = null;
+        }
         if (mission && mission.generated_at_ms !== local.missionGeneratedAtMs) {
             local.missionGeneratedAtMs = mission.generated_at_ms;
             local.missionReceivedAtMs = Date.now();

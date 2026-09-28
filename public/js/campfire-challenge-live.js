@@ -54,7 +54,10 @@
             null,
 
         lease:
-            null
+            null,
+
+        controllerIdentity:
+            new Map()
     };
 
     const byId =
@@ -5420,6 +5423,8 @@
         state.snapshot =
             null;
 
+        state.controllerIdentity.clear();
+
         state.snapshotReceivedAtMs =
             0;
 
@@ -5620,9 +5625,35 @@
                 managerPermission();
         }
 
+        const incomingControllers = Array.isArray(envelope.snapshot.controllers)
+            ? envelope.snapshot.controllers
+            : [];
+
+        const roundId = Number(envelope.snapshot.round?.id || 0);
+        const previousRoundId = Number(state.snapshot?.round?.id || 0);
+        if (roundId && previousRoundId && roundId !== previousRoundId) state.controllerIdentity.clear();
+
+        for (const controller of incomingControllers) {
+            const key = String(controller.id || '');
+            if (!key) continue;
+            const previous = state.controllerIdentity.get(key) || {};
+            state.controllerIdentity.set(key, {
+                name: controller.name ?? previous.name ?? '',
+                profile_picture: controller.profile_picture ?? previous.profile_picture ?? null,
+                campfire_name: controller.campfire_name ?? previous.campfire_name ?? ''
+            });
+        }
+
+        const controllers = incomingControllers.map(controller => ({
+            ...state.controllerIdentity.get(String(controller.id || '')),
+            ...controller
+        }));
+
         state.snapshot =
             {
                 ...envelope.snapshot,
+
+                controllers,
 
                 can_manage:
                     Boolean(

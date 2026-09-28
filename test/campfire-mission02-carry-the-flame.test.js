@@ -69,9 +69,11 @@ test('authoritative simulation is fixed at 20 Hz', () => {
     assert.equal(mission.SIMULATION_STEP_MS, 50);
 });
 
-test('Stage 1 shared-world title and legacy extension stages are published', () => {
-    assert.deepEqual(mission.stages.map(stage => stage.title), ['Reach Together', 'Open the Way', 'Light the Beacon']);
-    assert.ok(mission.stages.every(stage => stage.world && stage.platforms && stage.exit));
+test('the complete five-stage formation journey is published', () => {
+    assert.deepEqual(mission.stages.map(stage => stage.title), [
+        'Reach Together', 'Open the Way', 'Pass the Flame', 'One Fire', 'Carry It Together'
+    ]);
+    assert.ok(mission.stages.every(stage => stage.world && stage.platforms && stage.beacon));
 });
 
 test('Stage 1 scales to require three-Keeper stacking', () => {
@@ -521,10 +523,18 @@ async function fixture() {
     return { database, engineService, service, round, teams, scoreCalls, setClock(value) { clock = value; }, getClock() { return clock; } };
 }
 
-test('existing schema is extended additively with discrete cooperation telemetry', async () => {
+test('schema includes cooperation, journey records, mission completion, and participant membership', async () => {
     const fx = await fixture();
     const rows = await new Promise((resolve, reject) => fx.database.all("SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'campfire_challenge_carry_flame_%' ORDER BY name", (error, value) => error ? reject(error) : resolve(value)));
-    assert.deepEqual(rows.map(row => row.name), ['campfire_challenge_carry_flame_commands', 'campfire_challenge_carry_flame_contributions', 'campfire_challenge_carry_flame_rounds', 'campfire_challenge_carry_flame_teams']);
+    assert.deepEqual(rows.map(row => row.name), [
+        'campfire_challenge_carry_flame_commands',
+        'campfire_challenge_carry_flame_completion_participants',
+        'campfire_challenge_carry_flame_contributions',
+        'campfire_challenge_carry_flame_mission_completions',
+        'campfire_challenge_carry_flame_rounds',
+        'campfire_challenge_carry_flame_stage_records',
+        'campfire_challenge_carry_flame_teams'
+    ]);
     await dbClose(fx.database);
 });
 
@@ -545,7 +555,7 @@ test('host start initializes scaled authoritative world', async () => {
     const snapshot = await fx.service.getPublicState(fx.round, fx.teams);
     assert.equal(started.deadline_at_ms, 181000);
     assert.equal(snapshot.phase, 'active');
-    assert.equal(snapshot.teams[0].state.version, 3);
+    assert.equal(snapshot.teams[0].state.version, 4);
     assert.equal(snapshot.teams[0].stage.playerCount, 3);
     await dbClose(fx.database);
 });

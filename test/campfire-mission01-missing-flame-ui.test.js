@@ -277,7 +277,7 @@ test(
 
         assert.match(
             html,
-            /campfire-challenge-live\.js\?v=11/
+            /campfire-challenge-live\.js\?v=12/
         );
 
         assert.doesNotMatch(

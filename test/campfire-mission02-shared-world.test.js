@@ -49,7 +49,7 @@ test('one authoritative shared world contains both Campfires, six Keepers, two F
     const { stage, state } = sharedPhysics();
     assert.equal(stage.shared_world, true);
     assert.equal(stage.teams.length, 2);
-    assert.equal(state.version, 3);
+    assert.equal(state.version, 4);
     assert.equal(state.keepers.length, 6);
     assert.equal(state.flames.length, 2);
     assert.equal(state.objectives.length, 2);
@@ -153,7 +153,7 @@ async function fixture() {
     return { database, service, round, teams, setClock(value) { clock = value; }, scoreCalls: () => scoreCalls };
 }
 
-test('live Stage 1 publishes safe identity metadata and keeps movement out of history/telemetry', async () => {
+test('live Stage 1 keeps static identity out of physics state and movement out of history/telemetry', async () => {
     const fx = await fixture();
     await fx.service.getPublicState(fx.round, fx.teams);
     await fx.service.startStage(fx.round);
@@ -161,11 +161,10 @@ test('live Stage 1 publishes safe identity metadata and keeps movement out of hi
     assert.equal(snapshot.shared_world, true);
     assert.equal(snapshot.world.state.keepers.length, 6);
     assert.equal(snapshot.world.state.flames.length, 2);
-    assert.equal(snapshot.identity_metadata['101'].initials, 'JJ');
-    assert.equal(snapshot.identity_metadata['201'].initials, 'JJ');
-    assert.equal(snapshot.identity_metadata['101'].keeper_number, snapshot.identity_metadata['201'].keeper_number);
-    assert.notEqual(snapshot.identity_metadata['101'].theme.id, snapshot.identity_metadata['201'].theme.id);
-    assert.equal(snapshot.identity_metadata['103'].profile_picture, null);
+    assert.equal(Object.hasOwn(snapshot, 'identity_metadata'), false);
+    assert.match(snapshot.identity_version, /^identity-/);
+    assert.equal(Object.hasOwn(snapshot.world.state, 'identities'), false);
+    assert.equal(JSON.stringify(snapshot.world.state).includes('profile_picture'), false);
     await fx.service.input(fx.round, { assignment_id: 101, stage_number: 1, command_id: 'movement-0001', command_sequence: 1, control: 'right', pressed: true }, { youthId: 1001 });
     fx.setClock(1050);
     await fx.service.tickActive();
@@ -234,9 +233,9 @@ test('server persists local and overall elapsed times, cooperative events, and n
     await service.getPublicState(fx.round, fx.teams); liveClock = 71050; await service.tickActive();
     const snapshot = await service.getPublicState(fx.round, fx.teams);
     assert.equal(snapshot.phase, 'resolved');
-    assert.equal(snapshot.stage_total, 1);
-    assert.equal(snapshot.can_next_stage, false);
-    assert.equal(snapshot.can_complete_round, true);
+    assert.equal(snapshot.stage_total, 5);
+    assert.equal(snapshot.can_next_stage, true);
+    assert.equal(snapshot.can_complete_round, false);
     assert.equal(snapshot.overall_stage_elapsed_ms, 70050);
     assert.equal(snapshot.campfires_lit, 2);
     assert.equal(snapshot.outcome, 'all-campfires-lit');
@@ -245,10 +244,7 @@ test('server persists local and overall elapsed times, cooperative events, and n
     const eventCount = await get(fx.database, "SELECT COUNT(*) AS count FROM campfire_challenge_carry_flame_contributions WHERE event_type = 'beacon_delivery'");
     assert.equal(eventCount.count, 2);
     assert.equal(fx.scoreCalls(), 0);
-    await service.completeMission(fx.round);
-    const completedRound = await service.getPublicState(fx.round, fx.teams);
-    assert.equal(completedRound.phase, 'mission-complete');
-    assert.equal(completedRound.results.length, 0);
+    await assert.rejects(() => service.completeMission(fx.round), error => error.code === 'CARRY_FLAME_COMPLETE_UNAVAILABLE');
     await close(fx.database);
 });
 

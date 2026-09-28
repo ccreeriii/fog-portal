@@ -2,7 +2,7 @@ CREATE TABLE IF NOT EXISTS
     campfire_challenge_carry_flame_rounds (
         round_id INTEGER PRIMARY KEY,
         stage_number INTEGER NOT NULL DEFAULT 1
-            CHECK (stage_number BETWEEN 1 AND 3),
+            CHECK (stage_number BETWEEN 1 AND 5),
         phase TEXT NOT NULL DEFAULT 'prepared'
             CHECK (phase IN ('prepared', 'active', 'resolved', 'mission-complete')),
         stage_started_at_ms INTEGER,
@@ -21,7 +21,7 @@ CREATE TABLE IF NOT EXISTS
     campfire_challenge_carry_flame_teams (
         round_id INTEGER NOT NULL,
         stage_number INTEGER NOT NULL
-            CHECK (stage_number BETWEEN 1 AND 3),
+            CHECK (stage_number BETWEEN 1 AND 5),
         campfire_id INTEGER NOT NULL,
         state_json TEXT NOT NULL,
         retry_count INTEGER NOT NULL DEFAULT 0
@@ -64,7 +64,7 @@ CREATE TABLE IF NOT EXISTS
             REFERENCES campfire_challenge_controller_assignments(id)
     );
 
--- Stage 1 shared-world cooperation telemetry. This is intentionally
+-- Shared-world cooperation telemetry. This is intentionally
 -- discrete-event only; movement frames never write here.
 CREATE TABLE IF NOT EXISTS
     campfire_challenge_carry_flame_contributions (
@@ -126,6 +126,5 @@ ON campfire_challenge_carry_flame_contributions (
     event_type
 );
 
--- A later five-stage milestone must rebuild the two existing CHECK-constrained
--- stage_number tables from BETWEEN 1 AND 3 to BETWEEN 1 AND 5 in a verified,
--- backed-up migration. Stage 1 does not require that risky rebuild.
+-- Existing 1–3 installations are rebuilt transactionally by
+-- migrateCarryTheFlameToFiveStages() before this idempotent schema is ensured.
