@@ -6,10 +6,13 @@
     const INTERPOLATION_MS = 100;
     const LOCAL_RECONCILIATION_MS = 80;
     const PREDICTED_RUN_SPEED = 250;
+    const PREDICTED_JUMP_IMPULSE = 710;
+    const PREDICTED_GRAVITY = 1800;
     const LOCAL_AVATAR_CSS_PX = 48;
     const REMOTE_AVATAR_CSS_PX = 40;
     const PROJECTOR_AVATAR_CSS_PX = 38;
     const CONTROLLER_WORLD_VIEW_WIDTH = 720;
+    const CONTROLLER_VERTICAL_HEADROOM = 48;
     const CONTROLLER_FLAME_CSS_PX = 30;
     const PROJECTOR_FLAME_CSS_PX = 22;
     const CONTROLLER_BEACON_MIN_WIDTH_CSS_PX = 34;
@@ -425,9 +428,20 @@
         );
     }
 
+    function controllerUnavailableMessage() {
+        const mission = currentMission(), round = currentRound();
+        if (!local.context?.assignment) return 'Claim a Keeper controller to play.';
+        if (!local.context?.leasePayload) return 'This device needs an active Keeper controller lease.';
+        if (mission?.timer?.paused || round?.status === 'paused') return 'Stage paused. Waiting for the host to resume.';
+        if (mission?.phase === 'prepared') return 'Waiting for the host to start the stage.';
+        if (mission?.phase === 'resolved') return 'Stage resolved. Waiting for the host to choose Next Stage.';
+        if (mission?.phase === 'mission-complete') return 'Mission complete. Together, we carried the Flame.';
+        return 'Waiting for an active Keeper controller.';
+    }
+
     async function sendControllerInput(control, pressed) {
         if (!controllerAvailable()) {
-            if (pressed) feedback('Waiting for an active Keeper controller.', 'error');
+            if (pressed) feedback(controllerUnavailableMessage(), 'error');
             return;
         }
         const round = currentRound(), mission = currentMission();
@@ -446,7 +460,10 @@
     }
 
     async function passFlame() {
-        if (!controllerAvailable()) return;
+        if (!controllerAvailable()) {
+            feedback(controllerUnavailableMessage(), 'error');
+            return;
+        }
         const round = currentRound(), mission = currentMission();
         try {
             const response = await send(`${EVENT_PREFIX}pass-flame`, {
@@ -694,11 +711,11 @@
 
             if (local.predictedJumpAt && rendered.jumpToken !== local.predictedJumpAt) {
                 rendered.jumpToken = local.predictedJumpAt;
-                rendered.predictedVy = -650;
+                rendered.predictedVy = -PREDICTED_JUMP_IMPULSE;
             }
             if (Number.isFinite(rendered.predictedVy)) {
                 rendered.y += rendered.predictedVy * deltaSeconds;
-                rendered.predictedVy += 1800 * deltaSeconds;
+                rendered.predictedVy += PREDICTED_GRAVITY * deltaSeconds;
                 if (rendered.predictedVy > 250 || Math.abs(keeper.y - rendered.y) < 8) rendered.predictedVy = null;
             }
 
@@ -771,7 +788,8 @@
         const focus = controllerView && own ? own.x + own.width / 2 : groupCenter;
         const viewWidth = controllerView ? 720 : Math.min(1200, Math.max(900, stage.world.width * 0.64));
         const cameraX = Math.max(0, Math.min(stage.world.width - viewWidth, focus - viewWidth / 2));
-        const scale = Math.min(width / viewWidth, height / stage.world.height);
+        const viewHeight = stage.world.height + (controllerView ? CONTROLLER_VERTICAL_HEADROOM : 0);
+        const scale = Math.min(width / viewWidth, height / viewHeight);
         const offsetY = (height - stage.world.height * scale) / 2;
         const sx = x => (x - cameraX) * scale;
         const sy = y => offsetY + y * scale;
@@ -843,7 +861,8 @@
             : stage.world.width;
         const focus = own ? own.x + own.width / 2 : stage.world.width / 2;
         const cameraX = controllerView ? Math.max(0, Math.min(stage.world.width - viewWidth, focus - viewWidth / 2)) : 0;
-        const scale = Math.min(width / viewWidth, height / stage.world.height);
+        const viewHeight = stage.world.height + (controllerView ? CONTROLLER_VERTICAL_HEADROOM : 0);
+        const scale = Math.min(width / viewWidth, height / viewHeight);
         const offsetY = (height - stage.world.height * scale) / 2;
         const sx = x => (x - cameraX) * scale;
         const sy = y => offsetY + y * scale;
