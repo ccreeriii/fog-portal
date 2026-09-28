@@ -64,6 +64,35 @@ CREATE TABLE IF NOT EXISTS
             REFERENCES campfire_challenge_controller_assignments(id)
     );
 
+-- Stage 1 shared-world cooperation telemetry. This is intentionally
+-- discrete-event only; movement frames never write here.
+CREATE TABLE IF NOT EXISTS
+    campfire_challenge_carry_flame_contributions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        event_key TEXT NOT NULL UNIQUE,
+        round_id INTEGER NOT NULL,
+        stage_number INTEGER NOT NULL,
+        campfire_id INTEGER NOT NULL,
+        assignment_id INTEGER NOT NULL,
+        youth_id INTEGER NOT NULL,
+        event_type TEXT NOT NULL,
+        target_assignment_id INTEGER,
+        target_campfire_id INTEGER,
+        metadata_json TEXT NOT NULL DEFAULT '{}',
+        created_at_ms INTEGER NOT NULL,
+        FOREIGN KEY (round_id)
+            REFERENCES campfire_challenge_rounds(id)
+            ON DELETE CASCADE,
+        FOREIGN KEY (campfire_id)
+            REFERENCES small_groups(id),
+        FOREIGN KEY (assignment_id)
+            REFERENCES campfire_challenge_controller_assignments(id),
+        FOREIGN KEY (target_assignment_id)
+            REFERENCES campfire_challenge_controller_assignments(id),
+        FOREIGN KEY (target_campfire_id)
+            REFERENCES small_groups(id)
+    );
+
 CREATE INDEX IF NOT EXISTS
     idx_carry_flame_teams_round_stage
 ON campfire_challenge_carry_flame_teams (
@@ -80,3 +109,23 @@ ON campfire_challenge_carry_flame_commands (
     assignment_id,
     command_sequence DESC
 );
+
+CREATE INDEX IF NOT EXISTS
+    idx_carry_flame_contributions_round_stage
+ON campfire_challenge_carry_flame_contributions (
+    round_id,
+    stage_number,
+    event_type
+);
+
+CREATE INDEX IF NOT EXISTS
+    idx_carry_flame_contributions_assignment
+ON campfire_challenge_carry_flame_contributions (
+    assignment_id,
+    youth_id,
+    event_type
+);
+
+-- A later five-stage milestone must rebuild the two existing CHECK-constrained
+-- stage_number tables from BETWEEN 1 AND 3 to BETWEEN 1 AND 5 in a verified,
+-- backed-up migration. Stage 1 does not require that risky rebuild.

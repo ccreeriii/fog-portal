@@ -17,7 +17,9 @@
         animationFrame: null,
         lastFrameAt: 0,
         renderKeepers: new Map(),
+        avatarImages: new Map(),
         held: { left: false, right: false },
+        predictedJumpAt: 0,
         hostBusy: false
     };
 
@@ -303,9 +305,13 @@
         panel = element('section', 'carry-flame-controller');
         panel.id = 'campfireCarryFlameController'; panel.hidden = true;
         const header = element('div', 'carry-flame-controller__header');
+        const identity = element('div', 'carry-flame-controller__identity');
+        const avatar = element('span', 'carry-flame-avatar carry-flame-avatar--fallback', '?');
+        avatar.id = 'campfireCarryFlameAvatar';
         const role = element('strong', 'carry-flame-controller__role', 'KEEPER'); role.id = 'campfireCarryFlameRole';
         const status = element('span', null, 'Waiting for host…'); status.id = 'campfireCarryFlameControllerStatus';
-        header.append(role, status);
+        identity.append(avatar, role);
+        header.append(identity, status);
         const viewport = element('div', 'carry-flame-viewport carry-flame-viewport--controller');
         const canvas = element('canvas', 'carry-flame-canvas'); canvas.id = 'campfireCarryFlameControllerCanvas'; canvas.setAttribute('aria-label', 'Side-view Carry the Flame platform world');
         const prompt = element('div', 'carry-flame-prompt', 'Work together.'); prompt.id = 'campfireCarryFlamePrompt';
@@ -353,8 +359,21 @@
         const stage = document.querySelector('.campfire-projector-stage');
         if (!stage) return null;
         panel = element('section', 'carry-flame-projector'); panel.id = 'campfireCarryFlameProjector'; panel.hidden = true;
-        panel.append(element('div', 'carry-flame-projector__declaration', 'Together, we carry the light of Christ.'), element('div', 'carry-flame-projector__teams'));
-        panel.lastChild.id = 'campfireCarryFlameProjectorTeams';
+        const declaration = element('div', 'carry-flame-projector__declaration', 'Together, we carry the light of Christ.');
+        const hud = element('div', 'carry-flame-projector__hud');
+        hud.append(element('strong', null, 'Campfires Lit: 0 / 2'), element('span', null, 'Help everyone carry the Flame.'));
+        hud.firstChild.id = 'campfireCarryFlameProjectorLit';
+        hud.lastChild.id = 'campfireCarryFlameProjectorFormation';
+        const viewport = element('div', 'carry-flame-viewport carry-flame-viewport--shared-projector');
+        const canvas = element('canvas', 'carry-flame-canvas');
+        canvas.id = 'campfireCarryFlameProjectorCanvas';
+        canvas.setAttribute('aria-label', 'Shared Carry the Flame world showing every Campfire and Keeper');
+        const prompt = element('div', 'carry-flame-prompt', 'Help everyone carry the Flame.');
+        prompt.id = 'campfireCarryFlameProjectorPrompt';
+        viewport.append(canvas, prompt);
+        const summary = element('div', 'carry-flame-contribution-summary');
+        summary.id = 'campfireCarryFlameContributionSummary';
+        panel.append(declaration, hud, viewport, summary);
         stage.appendChild(panel);
         return panel;
     }
@@ -396,6 +415,7 @@
             return;
         }
         const round = currentRound(), mission = currentMission();
+        if (control === 'jump' && pressed) local.predictedJumpAt = performance.now();
         try {
             const response = await send(`${EVENT_PREFIX}input`, {
                 round_id: round.id, stage_number: mission.stage_number,
@@ -455,12 +475,12 @@
             const button = byId(id); button.hidden = !visible; button.disabled = local.hostBusy || !local.context?.connected;
         });
         byId('campfireCarryFlameHostStatus').textContent = mission
-            ? `Stage ${mission.stage_number}/3 · ${mission.stage.title} · ${timerText(mission)} · ${mission.phase}`
+            ? `Stage ${mission.stage_number}/${mission.stage_total} · ${mission.stage.title} · ${timerText(mission)} · ${mission.phase}`
             : 'Prepare the Mission when Campfires are ready';
         const teamsNode = byId('campfireCarryFlameHostTeams'); teamsNode.replaceChildren();
         (mission?.teams || []).forEach(team => {
             const card = element('article', 'carry-flame-host-team');
-            card.append(element('strong', null, team.name || 'Campfire'), element('span', null, `${team.controller_count} Keepers · ${team.ready ? 'Ready' : 'Needs 3–5'} · ${team.completed ? 'Stage cleared' : `${team.retry_count} falls`} · ${team.challenge_score} points`));
+            card.append(element('strong', null, team.name || 'Campfire'), element('span', null, `${team.controller_count} Keepers · ${team.ready ? 'Ready' : 'Needs 3–5'} · ${team.completed ? 'Beacon lit' : `${team.retry_count} falls`}${team.helper_unlocked ? ' · Helping path open' : ''}`));
             if (mission.phase === 'active' && !team.completed) {
                 const reset = element('button', 'btn btn-outline btn-sm', 'Reset Team Stage'); reset.type = 'button'; reset.disabled = local.hostBusy;
                 reset.addEventListener('click', () => resetCampfire(team)); card.appendChild(reset);
@@ -475,9 +495,20 @@
         panel.hidden = !isCarryRound(); if (panel.hidden) return;
         const keeper = team?.state?.keepers?.find(item => Number(item.assignment_id) === Number(assignment?.id));
         const bearer = Boolean(keeper && Number(team.state.flame.bearer_assignment_id) === Number(keeper.assignment_id));
-        const role = byId('campfireCarryFlameRole'); role.textContent = bearer ? `🔥 K${keeper.slot_number} · FLAME BEARER` : keeper ? `K${keeper.slot_number} · KEEPER` : 'KEEPER';
-        role.style.setProperty('--keeper-color', keeper ? KEEPER_COLORS[(keeper.slot_number - 1) % KEEPER_COLORS.length] : KEEPER_COLORS[0]);
+        const identity = keeper && mission?.identity_metadata?.[String(keeper.assignment_id)];
+        const role = byId('campfireCarryFlameRole'); role.textContent = bearer ? `YOU · 🔥 K${keeper.slot_number} · FLAME BEARER` : keeper ? `YOU · K${keeper.slot_number}` : 'KEEPER';
+        role.style.setProperty('--keeper-color', team?.theme?.primary || KEEPER_COLORS[0]);
         role.classList.toggle('is-bearer', bearer);
+        const avatar = byId('campfireCarryFlameAvatar');
+        if (avatar) {
+            avatar.textContent = identity?.initials || '?';
+            avatar.style.setProperty('--team-color', team?.theme?.primary || KEEPER_COLORS[0]);
+            avatar.title = identity?.name || 'Keeper';
+            avatarImage(identity?.profile_picture);
+            const image = local.avatarImages.get(identity?.profile_picture)?.image;
+            avatar.style.backgroundImage = image?.complete && image.naturalWidth ? `url("${identity.profile_picture.replaceAll('"', '%22')}")` : '';
+            avatar.classList.toggle('carry-flame-avatar--fallback', !avatar.style.backgroundImage);
+        }
         byId('campfireCarryFlameControllerStatus').textContent = mission ? `${mission.stage.title} · ${timerText(mission)}` : 'Waiting for host…';
         byId('campfireCarryFlamePrompt').textContent = team?.state?.message || (mission?.phase === 'prepared' ? 'Waiting for host…' : 'Work together.');
         byId('campfireCarryFlameTutorial').hidden = !(mission?.stage_number === 1 && mission?.phase === 'prepared');
@@ -494,33 +525,56 @@
         const gameLabel = byId('campfireChallengeProjectorGame'); if (gameLabel) gameLabel.textContent = `Carry the Flame · Stage ${mission.stage_number}: ${mission.stage.title}`;
         const projectorTimer = byId('campfireChallengeProjectorTimer'); if (projectorTimer) projectorTimer.textContent = timerText(mission);
         const status = byId('campfireChallengeProjectorStatus');
-        if (status) status.textContent = mission.phase === 'mission-complete' ? 'Mission Complete' : mission.phase === 'resolved' ? 'Stage Resolved' : mission.phase === 'prepared' ? 'READY · Waiting for host…' : 'Carry the Flame together';
-        const teamsNode = byId('campfireCarryFlameProjectorTeams');
-        const existing = new Map([...teamsNode.querySelectorAll('[data-campfire-id]')].map(node => [Number(node.dataset.campfireId), node]));
-        mission.teams.forEach(team => {
-            let card = existing.get(Number(team.campfire_id));
-            if (!card) {
-                card = element('article', 'carry-flame-projector-team'); card.dataset.campfireId = String(team.campfire_id);
-                const heading = element('header'); heading.append(element('h3'), element('strong'));
-                const viewport = element('div', 'carry-flame-viewport carry-flame-viewport--projector');
-                const canvas = element('canvas', 'carry-flame-canvas'); canvas.dataset.campfireCanvas = String(team.campfire_id); canvas.setAttribute('aria-label', `${team.name || 'Campfire'} side-view platform world`);
-                const message = element('div', 'carry-flame-prompt'); message.dataset.campfirePrompt = String(team.campfire_id);
-                viewport.append(canvas, message); card.append(heading, viewport); teamsNode.appendChild(card);
+        if (status) status.textContent = mission.outcome === 'all-campfires-lit' ? 'Together, we carried the Flame.' : mission.phase === 'resolved' ? 'Stage Resolved' : mission.phase === 'prepared' ? 'READY · Waiting for host…' : 'Help everyone carry the Flame';
+        const lit = byId('campfireCarryFlameProjectorLit');
+        if (lit) lit.textContent = `Campfires Lit: ${mission.campfires_lit || 0} / ${mission.campfires_total || mission.teams.length}`;
+        const formation = byId('campfireCarryFlameProjectorFormation');
+        if (formation) formation.textContent = mission.outcome === 'all-campfires-lit'
+            ? 'ALL CAMPFIRES HAVE LIT THEIR FLAMES'
+            : mission.teams.some(team => team.helper_unlocked)
+                ? `${mission.teams.filter(team => team.helper_unlocked).map(team => team.name).join(' & ')} can now help others. · ${mission.formation?.help_scripture_reference || ''}`
+                : `${mission.formation?.encouragement || 'Help everyone carry the Flame.'} · ${mission.formation?.scripture_reference || ''}`;
+        const prompt = byId('campfireCarryFlameProjectorPrompt');
+        if (prompt) prompt.textContent = mission.world?.state?.message || (mission.phase === 'prepared' ? 'READY · Waiting for host…' : 'Help everyone carry the Flame.');
+        const summary = byId('campfireCarryFlameContributionSummary');
+        if (summary) {
+            summary.replaceChildren();
+            if (mission.phase === 'resolved' && mission.contributions?.length) {
+                summary.appendChild(element('h3', null, 'How We Helped'));
+                mission.contributions.filter(item => item.total_meaningful_contributions > 0).forEach(item => {
+                    const labels = [];
+                    if (item.flame_handoffs) labels.push(`${item.flame_handoffs} Flame handoff${item.flame_handoffs === 1 ? '' : 's'}`);
+                    if (item.stack_assists) labels.push(`${item.stack_assists} foundation assist${item.stack_assists === 1 ? '' : 's'}`);
+                    if (item.cross_campfire_assists) labels.push(`${item.cross_campfire_assists} cross-Campfire help`);
+                    if (item.beacon_contributions) labels.push('Beacon contribution');
+                    summary.appendChild(element('p', null, `K${item.keeper_number} ${item.name} · ${labels.join(' · ')}`));
+                });
             }
-            card.querySelector('h3').textContent = team.name || 'Campfire';
-            card.querySelector('header strong').textContent = team.completed ? `STAGE CLEARED · ${team.stage_score}` : `${team.retry_count} falls · ${team.challenge_score} points`;
-            card.querySelector('[data-campfire-prompt]').textContent = team.state?.message || (mission.phase === 'prepared' ? 'READY · Waiting for host…' : 'Preparing world…');
-            existing.delete(Number(team.campfire_id));
-        });
-        existing.forEach(card => card.remove());
-        const oldResults = teamsNode.querySelector('.carry-flame-results'); oldResults?.remove();
-        if (mission.results?.length) {
-            const results = element('div', 'carry-flame-results');
-            const top = mission.results.filter(item => item.rank === 1);
-            results.appendChild(element('h2', null, top.length > 1 ? `TIE — ${top.map(item => item.name).join(' & ')}` : `${top[0].name} carries the Flame!`));
-            mission.results.forEach(item => results.appendChild(element('p', null, `#${item.rank} ${item.name} · ${item.total_score} points · ${item.total_retries} falls`)));
-            teamsNode.appendChild(results);
         }
+    }
+
+    function safeAvatarUrl(value) {
+        const source = typeof value === 'string' ? value.trim() : '';
+        if (!source || source.length > 2048 || source.startsWith('//')) return '';
+        try {
+            const parsed = new URL(source, root.location.origin);
+            return ['http:', 'https:'].includes(parsed.protocol) ? parsed.href : '';
+        } catch { return ''; }
+    }
+
+    function avatarImage(source) {
+        const url = safeAvatarUrl(source);
+        if (!url) return null;
+        if (!local.avatarImages.has(source)) {
+            const image = new Image();
+            const record = { image, failed: false };
+            image.decoding = 'async';
+            image.addEventListener('error', () => { record.failed = true; });
+            image.src = url;
+            local.avatarImages.set(source, record);
+        }
+        const record = local.avatarImages.get(source);
+        return record.failed ? null : record.image;
     }
 
     function keeperRenderState(
@@ -556,6 +610,16 @@
                 direction *
                 PREDICTED_RUN_SPEED *
                 deltaSeconds;
+
+            if (local.predictedJumpAt && rendered.jumpToken !== local.predictedJumpAt) {
+                rendered.jumpToken = local.predictedJumpAt;
+                rendered.predictedVy = -650;
+            }
+            if (Number.isFinite(rendered.predictedVy)) {
+                rendered.y += rendered.predictedVy * deltaSeconds;
+                rendered.predictedVy += 1800 * deltaSeconds;
+                if (rendered.predictedVy > 250 || Math.abs(keeper.y - rendered.y) < 8) rendered.predictedVy = null;
+            }
 
             const horizontalError =
                 keeper.x - rendered.x;
@@ -673,12 +737,108 @@
         ctx.fillStyle = '#ffb347'; ctx.font = `${Math.max(18, 34 * scale)}px sans-serif`; ctx.textAlign = 'center'; ctx.fillText('🔥', sx(flameX), sy(flameY)); ctx.textAlign = 'start';
     }
 
+    function drawSharedWorld(canvas, mission, ownAssignmentId, deltaSeconds, controllerView) {
+        const stage = mission?.world?.stage;
+        const state = mission?.world?.state;
+        if (!canvas || !stage || !state) return;
+        const rect = canvas.getBoundingClientRect();
+        const ratio = root.devicePixelRatio || 1;
+        const width = Math.max(320, Math.round(rect.width * ratio));
+        const height = Math.max(180, Math.round(rect.height * ratio));
+        if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; }
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+        const own = state.keepers.find(keeper => Number(keeper.assignment_id) === Number(ownAssignmentId));
+        const viewWidth = controllerView ? Math.min(900, stage.world.width) : stage.world.width;
+        const focus = own ? own.x + own.width / 2 : stage.world.width / 2;
+        const cameraX = controllerView ? Math.max(0, Math.min(stage.world.width - viewWidth, focus - viewWidth / 2)) : 0;
+        const scale = Math.min(width / viewWidth, height / stage.world.height);
+        const offsetY = (height - stage.world.height * scale) / 2;
+        const sx = x => (x - cameraX) * scale;
+        const sy = y => offsetY + y * scale;
+        ctx.clearRect(0, 0, width, height);
+        const gradient = ctx.createLinearGradient(0, 0, 0, height);
+        gradient.addColorStop(0, '#10213c'); gradient.addColorStop(.72, '#293451'); gradient.addColorStop(1, '#101426');
+        ctx.fillStyle = gradient; ctx.fillRect(0, 0, width, height);
+        stage.teams.forEach(team => {
+            ctx.fillStyle = `${team.theme.primary}14`;
+            ctx.fillRect(sx(team.offset_x), 0, team.width * scale, height);
+            ctx.fillStyle = team.theme.accent;
+            ctx.font = `900 ${Math.max(11, 28 * scale)}px sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.fillText(`${team.theme.symbol} ${team.name.toUpperCase()}`, sx(team.offset_x + team.width / 2), sy(75));
+        });
+        stage.platforms.forEach(platform => {
+            const team = stage.teams.find(item => Number(item.campfire_id) === Number(platform.campfire_id));
+            ctx.fillStyle = '#625a7f';
+            ctx.fillRect(sx(platform.x), sy(platform.y), platform.width * scale, platform.height * scale);
+            ctx.fillStyle = team?.theme?.primary || '#8fe3c4';
+            ctx.fillRect(sx(platform.x), sy(platform.y), platform.width * scale, Math.max(3, 5 * scale));
+        });
+        stage.boundaries.forEach(boundary => {
+            const open = state.objectives.some(objective => objective.completed);
+            ctx.fillStyle = open ? 'rgba(255,255,255,.08)' : 'rgba(255,210,138,.38)';
+            ctx.fillRect(sx(boundary.x), sy(boundary.y), boundary.width * scale, boundary.height * scale);
+            ctx.fillStyle = '#fff1ca'; ctx.font = `800 ${Math.max(9, 16 * scale)}px sans-serif`; ctx.textAlign = 'center';
+            ctx.fillText(open ? 'HELPING PATH OPEN' : 'LIGHT YOUR BEACON FIRST', sx(boundary.x + boundary.width / 2), sy(180));
+        });
+        state.objectives.forEach(objective => {
+            const theme = stage.teams.find(team => Number(team.campfire_id) === Number(objective.campfire_id))?.theme;
+            ctx.fillStyle = objective.beacon_lit ? theme?.accent || '#fff4a8' : '#7f8ba0';
+            ctx.fillRect(sx(objective.beacon.x), sy(objective.beacon.y), objective.beacon.width * scale, objective.beacon.height * scale);
+            ctx.fillStyle = '#fff'; ctx.font = `800 ${Math.max(9, 17 * scale)}px sans-serif`; ctx.textAlign = 'center';
+            ctx.fillText(objective.beacon_lit ? 'LIT' : 'BEACON', sx(objective.beacon.x + objective.beacon.width / 2), sy(objective.beacon.y - 12));
+        });
+        state.keepers.forEach(keeper => {
+            const rendered = keeperRenderState({ campfire_id: 'shared' }, keeper, ownAssignmentId, deltaSeconds);
+            const identity = mission.identity_metadata?.[String(keeper.assignment_id)] || {};
+            const theme = identity.theme || stage.teams.find(team => Number(team.campfire_id) === Number(keeper.campfire_id))?.theme || {};
+            const centerX = sx(rendered.x + keeper.width / 2);
+            const centerY = sy(rendered.y + keeper.width / 2);
+            const radius = Math.max(8, keeper.width * scale * .52);
+            ctx.globalAlpha = keeper.disconnected_at_ms !== null ? .45 : 1;
+            ctx.beginPath(); ctx.arc(centerX, centerY, radius + Math.max(2, 4 * scale), 0, Math.PI * 2); ctx.fillStyle = theme.primary || '#57d6ff'; ctx.fill();
+            ctx.save(); ctx.beginPath(); ctx.arc(centerX, centerY, radius, 0, Math.PI * 2); ctx.clip();
+            const image = avatarImage(identity.profile_picture);
+            if (image?.complete && image.naturalWidth) ctx.drawImage(image, centerX - radius, centerY - radius, radius * 2, radius * 2);
+            else {
+                ctx.fillStyle = '#15192b'; ctx.fillRect(centerX - radius, centerY - radius, radius * 2, radius * 2);
+                ctx.fillStyle = '#fff'; ctx.font = `900 ${Math.max(9, radius)}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+                ctx.fillText(identity.initials || '?', centerX, centerY);
+            }
+            ctx.restore();
+            ctx.fillStyle = theme.accent || '#fff'; ctx.font = `900 ${Math.max(9, 17 * scale)}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+            ctx.fillText(`${theme.symbol || ''} K${keeper.slot_number}`, centerX, sy(rendered.y + keeper.height + 21));
+            if (Number(keeper.assignment_id) === Number(ownAssignmentId)) {
+                ctx.strokeStyle = '#fff'; ctx.lineWidth = Math.max(2, 3 * scale); ctx.strokeRect(sx(rendered.x - 6), sy(rendered.y - 6), (keeper.width + 12) * scale, (keeper.height + 29) * scale);
+                ctx.fillText('YOU', centerX, sy(rendered.y - 12));
+            }
+            ctx.globalAlpha = 1;
+        });
+        state.flames.forEach(flame => {
+            let flameX = flame.x, flameY = flame.y;
+            const bearer = state.keepers.find(keeper => Number(keeper.assignment_id) === Number(flame.bearer_assignment_id));
+            if (bearer) {
+                const rendered = local.renderKeepers.get(`shared:${bearer.assignment_id}`);
+                if (rendered) { flameX = rendered.x + bearer.width / 2; flameY = rendered.y - 18; }
+            }
+            ctx.fillStyle = '#ffb347'; ctx.font = `${Math.max(16, 34 * scale)}px sans-serif`; ctx.textAlign = 'center';
+            ctx.fillText('🔥', sx(flameX), sy(flameY));
+        });
+        ctx.textAlign = 'start';
+    }
+
     function animate(timestamp) {
         const deltaSeconds = local.lastFrameAt ? Math.min(.1, (timestamp - local.lastFrameAt) / 1000) : 0;
         local.lastFrameAt = timestamp;
         const mission = currentMission(), own = ownTeam(mission), assignment = local.context?.assignment;
-        if (mission && own) drawWorld(byId('campfireCarryFlameControllerCanvas'), mission, own, assignment?.id, deltaSeconds, true);
-        mission?.teams?.forEach(team => drawWorld(document.querySelector(`[data-campfire-canvas="${team.campfire_id}"]`), mission, team, null, deltaSeconds, false));
+        if (mission?.world) {
+            drawSharedWorld(byId('campfireCarryFlameControllerCanvas'), mission, assignment?.id, deltaSeconds, true);
+            drawSharedWorld(byId('campfireCarryFlameProjectorCanvas'), mission, null, deltaSeconds, false);
+        } else {
+            if (mission && own) drawWorld(byId('campfireCarryFlameControllerCanvas'), mission, own, assignment?.id, deltaSeconds, true);
+            mission?.teams?.forEach(team => drawWorld(document.querySelector(`[data-campfire-canvas="${team.campfire_id}"]`), mission, team, null, deltaSeconds, false));
+        }
         local.animationFrame = root.requestAnimationFrame(animate);
     }
 

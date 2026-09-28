@@ -69,8 +69,8 @@ test('authoritative simulation is fixed at 20 Hz', () => {
     assert.equal(mission.SIMULATION_STEP_MS, 50);
 });
 
-test('three original side-view stages are published', () => {
-    assert.deepEqual(mission.stages.map(stage => stage.title), ['Carry Together', 'Open the Way', 'Light the Beacon']);
+test('Stage 1 shared-world title and legacy extension stages are published', () => {
+    assert.deepEqual(mission.stages.map(stage => stage.title), ['Reach Together', 'Open the Way', 'Light the Beacon']);
     assert.ok(mission.stages.every(stage => stage.world && stage.platforms && stage.exit));
 });
 
@@ -521,10 +521,10 @@ async function fixture() {
     return { database, engineService, service, round, teams, scoreCalls, setClock(value) { clock = value; }, getClock() { return clock; } };
 }
 
-test('existing V1 schema is reused without a destructive V2 migration', async () => {
+test('existing schema is extended additively with discrete cooperation telemetry', async () => {
     const fx = await fixture();
     const rows = await new Promise((resolve, reject) => fx.database.all("SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'campfire_challenge_carry_flame_%' ORDER BY name", (error, value) => error ? reject(error) : resolve(value)));
-    assert.deepEqual(rows.map(row => row.name), ['campfire_challenge_carry_flame_commands', 'campfire_challenge_carry_flame_rounds', 'campfire_challenge_carry_flame_teams']);
+    assert.deepEqual(rows.map(row => row.name), ['campfire_challenge_carry_flame_commands', 'campfire_challenge_carry_flame_contributions', 'campfire_challenge_carry_flame_rounds', 'campfire_challenge_carry_flame_teams']);
     await dbClose(fx.database);
 });
 
@@ -545,7 +545,7 @@ test('host start initializes scaled authoritative world', async () => {
     const snapshot = await fx.service.getPublicState(fx.round, fx.teams);
     assert.equal(started.deadline_at_ms, 181000);
     assert.equal(snapshot.phase, 'active');
-    assert.equal(snapshot.teams[0].state.version, 2);
+    assert.equal(snapshot.teams[0].state.version, 3);
     assert.equal(snapshot.teams[0].stage.playerCount, 3);
     await dbClose(fx.database);
 });
@@ -647,20 +647,22 @@ test('timer expiry resolves unfinished team at zero', async () => {
     await dbClose(fx.database);
 });
 
-test('duplicate completion persistence awards score only once', async () => {
+test('Stage 1 completion persists once without awarding competitive score', async () => {
     const fx = await fixture();
     await fx.service.getPublicState(fx.round, fx.teams); await fx.service.startStage(fx.round);
     const row = await dbGet(fx.database, 'SELECT state_json FROM campfire_challenge_carry_flame_teams WHERE round_id = 10 AND campfire_id = 1');
     const state = JSON.parse(row.state_json);
-    state.beacon_lit = true; state.exit_open = true; state.completed = true; state.completed_at_ms = 1100;
-    state.keepers.forEach(keeper => { keeper.exited = true; });
+    state.completed = true; state.completed_at_ms = 1100;
+    state.objectives.forEach(objective => {
+        objective.beacon_lit = true; objective.completed = true; objective.helper_unlocked = true; objective.completed_at_ms = 1100;
+    });
     await dbRun(fx.database, 'UPDATE campfire_challenge_carry_flame_teams SET state_json = ? WHERE round_id = 10 AND campfire_id = 1', [JSON.stringify(state)]);
     const fresh = live.createCarryTheFlameLiveService({ database: fx.database, engineService: fx.engineService, nowMs: () => fx.getClock() });
     await fresh.getPublicState(fx.round, fx.teams);
     await fresh.tickActive(); await fresh.tickActive();
-    assert.equal(fx.scoreCalls.length, 1);
+    assert.equal(fx.scoreCalls.length, 0);
     const persisted = await dbGet(fx.database, 'SELECT completed_at_ms, stage_score FROM campfire_challenge_carry_flame_teams WHERE round_id = 10 AND campfire_id = 1');
     assert.ok(persisted.completed_at_ms);
-    assert.ok(persisted.stage_score >= 9000);
+    assert.equal(persisted.stage_score, 0);
     await dbClose(fx.database);
 });
