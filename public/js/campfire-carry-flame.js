@@ -4,11 +4,16 @@
     const GAME_KEY = 'mission.carry-the-flame';
     const EVENT_PREFIX = 'challenge:mission02:carry-flame:';
     const INTERPOLATION_MS = 100;
-    const LOCAL_RECONCILIATION = 0.24;
+    const LOCAL_RECONCILIATION_MS = 80;
     const PREDICTED_RUN_SPEED = 250;
-    const LOCAL_AVATAR_CSS_PX = 52;
-    const REMOTE_AVATAR_CSS_PX = 42;
-    const PROJECTOR_AVATAR_CSS_PX = 42;
+    const LOCAL_AVATAR_CSS_PX = 48;
+    const REMOTE_AVATAR_CSS_PX = 40;
+    const PROJECTOR_AVATAR_CSS_PX = 38;
+    const CONTROLLER_WORLD_VIEW_WIDTH = 720;
+    const CONTROLLER_FLAME_CSS_PX = 30;
+    const PROJECTOR_FLAME_CSS_PX = 22;
+    const CONTROLLER_BEACON_MIN_WIDTH_CSS_PX = 34;
+    const CONTROLLER_BEACON_MIN_HEIGHT_CSS_PX = 54;
     const KEEPER_COLORS = ['#57d6ff', '#ff7ca8', '#8bf59a', '#ffd166', '#b69cff'];
     const local = {
         context: null,
@@ -412,7 +417,12 @@
 
     function controllerAvailable() {
         const mission = currentMission(), round = currentRound();
-        return Boolean(mission?.phase === 'active' && round?.status === 'active' && local.context?.assignment && local.context?.leasePayload && !ownTeam(mission)?.completed);
+        return Boolean(
+            mission?.phase === 'active' &&
+            round?.status === 'active' &&
+            local.context?.assignment &&
+            local.context?.leasePayload
+        );
     }
 
     async function sendControllerInput(control, pressed) {
@@ -584,11 +594,25 @@
 
     function safeAvatarUrl(value) {
         const source = typeof value === 'string' ? value.trim() : '';
-        if (!source || source.length > 2048 || source.startsWith('//')) return '';
+        if (!source || source.startsWith('//')) return '';
+
+        if (source.startsWith('data:image/')) {
+            if (source.length > 1500000) return '';
+            return /^data:image\/(?:png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(source)
+                ? source
+                : '';
+        }
+
+        if (source.length > 4096) return '';
+
         try {
             const parsed = new URL(source, root.location.origin);
-            return ['http:', 'https:'].includes(parsed.protocol) ? parsed.href : '';
-        } catch { return ''; }
+            return ['http:', 'https:'].includes(parsed.protocol)
+                ? parsed.href
+                : '';
+        } catch {
+            return '';
+        }
     }
 
     function avatarImage(source) {
@@ -689,14 +713,22 @@
             ) {
                 rendered.x +=
                     horizontalError *
-                    LOCAL_RECONCILIATION;
+                    Math.min(
+                        1,
+                        (deltaSeconds * 1000) /
+                        LOCAL_RECONCILIATION_MS
+                    );
             }
 
             // Vertical physics remains authoritative. Smooth each new server
             // jump/fall position rather than inventing client-side collisions.
             rendered.y +=
                 (keeper.y - rendered.y) *
-                LOCAL_RECONCILIATION;
+                Math.min(
+                    1,
+                    (deltaSeconds * 1000) /
+                    LOCAL_RECONCILIATION_MS
+                );
         } else {
             const blend =
                 Math.min(
@@ -790,7 +822,7 @@
         });
         let flameX = state.flame.x, flameY = state.flame.y;
         const bearer = state.keepers.find(keeper => Number(keeper.assignment_id) === Number(state.flame.bearer_assignment_id));
-        if (bearer) { const rendered = local.renderKeepers.get(`${team.campfire_id}:${bearer.assignment_id}`); if (rendered) { flameX = rendered.x + bearer.width / 2; flameY = rendered.y - 18; } }
+        if (bearer) { const rendered = local.renderKeepers.get(`${team.campfire_id}:${bearer.assignment_id}`); if (rendered) { flameX = rendered.x + bearer.width / 2; flameY = rendered.y - 26; } }
         ctx.fillStyle = '#ffb347'; ctx.font = `${Math.max(18, 34 * scale)}px sans-serif`; ctx.textAlign = 'center'; ctx.fillText('🔥', sx(flameX), sy(flameY)); ctx.textAlign = 'start';
     }
 
@@ -806,7 +838,9 @@
         const ctx = canvas.getContext('2d');
         if (!ctx) return;
         const own = state.keepers.find(keeper => Number(keeper.assignment_id) === Number(ownAssignmentId));
-        const viewWidth = controllerView ? Math.min(900, stage.world.width) : stage.world.width;
+        const viewWidth = controllerView
+            ? Math.min(CONTROLLER_WORLD_VIEW_WIDTH, stage.world.width)
+            : stage.world.width;
         const focus = own ? own.x + own.width / 2 : stage.world.width / 2;
         const cameraX = controllerView ? Math.max(0, Math.min(stage.world.width - viewWidth, focus - viewWidth / 2)) : 0;
         const scale = Math.min(width / viewWidth, height / stage.world.height);
@@ -875,9 +909,58 @@
         state.objectives.forEach(objective => {
             const theme = stage.teams.find(team => Number(team.campfire_id) === Number(objective.campfire_id))?.theme;
             ctx.fillStyle = objective.beacon_lit ? theme?.accent || '#fff4a8' : '#7f8ba0';
-            ctx.fillRect(sx(objective.beacon.x), sy(objective.beacon.y), objective.beacon.width * scale, objective.beacon.height * scale);
-            ctx.fillStyle = '#fff'; ctx.font = `800 ${Math.max(9, 17 * scale)}px sans-serif`; ctx.textAlign = 'center';
-            ctx.fillText(objective.beacon_lit ? 'LIT' : 'BEACON', sx(objective.beacon.x + objective.beacon.width / 2), sy(objective.beacon.y - 12));
+
+            const logicalBeaconWidth =
+                objective.beacon.width * scale;
+            const logicalBeaconHeight =
+                objective.beacon.height * scale;
+
+            const beaconWidth = controllerView
+                ? Math.max(
+                    logicalBeaconWidth,
+                    CONTROLLER_BEACON_MIN_WIDTH_CSS_PX * ratio
+                )
+                : logicalBeaconWidth;
+
+            const beaconHeight = controllerView
+                ? Math.max(
+                    logicalBeaconHeight,
+                    CONTROLLER_BEACON_MIN_HEIGHT_CSS_PX * ratio
+                )
+                : logicalBeaconHeight;
+
+            const beaconCenterX =
+                sx(
+                    objective.beacon.x +
+                    objective.beacon.width / 2
+                );
+
+            const beaconBottomY =
+                sy(
+                    objective.beacon.y +
+                    objective.beacon.height
+                );
+
+            const beaconTopY =
+                beaconBottomY -
+                beaconHeight;
+
+            ctx.fillRect(
+                beaconCenterX - beaconWidth / 2,
+                beaconTopY,
+                beaconWidth,
+                beaconHeight
+            );
+
+            ctx.fillStyle = '#fff';
+            ctx.font = `800 ${Math.max(9 * ratio, 17 * scale)}px sans-serif`;
+            ctx.textAlign = 'center';
+
+            ctx.fillText(
+                objective.beacon_lit ? 'LIT' : 'BEACON',
+                beaconCenterX,
+                beaconTopY - (8 * ratio)
+            );
         });
         state.keepers.forEach(keeper => {
             const rendered = keeperRenderState({ campfire_id: 'shared' }, keeper, ownAssignmentId, deltaSeconds);
@@ -914,10 +997,24 @@
             const bearer = state.keepers.find(keeper => Number(keeper.assignment_id) === Number(flame.bearer_assignment_id));
             if (bearer) {
                 const rendered = local.renderKeepers.get(`shared:${bearer.assignment_id}`);
-                if (rendered) { flameX = rendered.x + bearer.width / 2; flameY = rendered.y - 18; }
+                if (rendered) { flameX = rendered.x + bearer.width / 2; flameY = rendered.y - 26; }
             }
-            ctx.fillStyle = '#ffb347'; ctx.font = `${Math.max(16, 34 * scale)}px sans-serif`; ctx.textAlign = 'center';
-            ctx.fillText('🔥', sx(flameX), sy(flameY));
+            const flameCssPx = controllerView
+                ? CONTROLLER_FLAME_CSS_PX
+                : PROJECTOR_FLAME_CSS_PX;
+
+            ctx.fillStyle = '#ffb347';
+            ctx.font = `${Math.max(
+                flameCssPx * ratio,
+                38 * scale
+            )}px sans-serif`;
+            ctx.textAlign = 'center';
+
+            ctx.fillText(
+                '🔥',
+                sx(flameX),
+                sy(flameY)
+            );
         });
         ctx.textAlign = 'start';
     }

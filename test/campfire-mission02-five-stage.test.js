@@ -432,9 +432,9 @@ test('host progresses 1→5 without skipping, awards badge only after Stage 5, a
 
 test('client keeps screen-space avatars readable, caches identity, and resets render state by world version', () => {
     const client = fs.readFileSync(path.join(__dirname, '../public/js/campfire-carry-flame.js'), 'utf8');
-    assert.match(client, /LOCAL_AVATAR_CSS_PX\s*=\s*52/);
-    assert.match(client, /REMOTE_AVATAR_CSS_PX\s*=\s*42/);
-    assert.match(client, /PROJECTOR_AVATAR_CSS_PX\s*=\s*42/);
+    assert.match(client, /LOCAL_AVATAR_CSS_PX\s*=\s*48/);
+    assert.match(client, /REMOTE_AVATAR_CSS_PX\s*=\s*40/);
+    assert.match(client, /PROJECTOR_AVATAR_CSS_PX\s*=\s*38/);
     assert.match(client, /identityCache:\s*new Map/);
     assert.match(client, /mission\.identity_version === local\.identityVersion/);
     assert.match(client, /mission\.world_version !== local\.worldVersion/);
@@ -453,4 +453,85 @@ test('10 Hz Carry broadcasts strip static avatar bytes while retaining the V5 ho
     assert.match(hotPath, /realtimeInput/);
     assert.doesNotMatch(hotPath, /runMutation/);
     assert.doesNotMatch(hotPath, /recordContribution/);
+});
+
+
+test('real-device polish supports stored profile photos, helper controls, proportional view, and frame-rate-independent smoothing', () => {
+    const client = fs.readFileSync(
+        path.join(
+            __dirname,
+            '../public/js/campfire-carry-flame.js'
+        ),
+        'utf8'
+    );
+
+    assert.match(
+        client,
+        /LOCAL_AVATAR_CSS_PX\s*=\s*48/
+    );
+
+    assert.match(
+        client,
+        /REMOTE_AVATAR_CSS_PX\s*=\s*40/
+    );
+
+    assert.match(
+        client,
+        /PROJECTOR_AVATAR_CSS_PX\s*=\s*38/
+    );
+
+    assert.match(
+        client,
+        /CONTROLLER_WORLD_VIEW_WIDTH\s*=\s*720/
+    );
+
+    assert.match(
+        client,
+        /CONTROLLER_FLAME_CSS_PX\s*=\s*30/
+    );
+
+    assert.match(
+        client,
+        /CONTROLLER_BEACON_MIN_WIDTH_CSS_PX\s*=\s*34/
+    );
+
+    assert.match(
+        client,
+        /LOCAL_RECONCILIATION_MS\s*=\s*80/
+    );
+
+    assert.match(
+        client,
+        /data:image\\\/\(\?:png\|jpe\?g\|webp\|gif\);base64/
+    );
+
+    assert.doesNotMatch(
+        client,
+        /!ownTeam\(mission\)\?\.completed/
+    );
+
+    assert.match(
+        client,
+        /mission\?\.phase === 'active'/
+    );
+
+    assert.match(
+        client,
+        /CONTROLLER_WORLD_VIEW_WIDTH/
+    );
+
+    assert.match(
+        client,
+        /flameCssPx/
+    );
+
+    assert.match(
+        client,
+        /beaconWidth/
+    );
+
+    assert.match(
+        client,
+        /LOCAL_RECONCILIATION_MS/
+    );
 });
