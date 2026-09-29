@@ -372,7 +372,7 @@ test(
 
         assert.match(
             html,
-            /campfire-challenge\.js\?v=5/
+            /campfire-challenge\.js\?v=6/
         );
 
         assert.match(
@@ -382,12 +382,12 @@ test(
 
         assert.match(
             html,
-            /campfire-challenge-immersive\.js\?v=4/
+            /campfire-challenge-immersive\.js\?v=5/
         );
 
         assert.match(
             sw,
-            /fog-portal-v112/
+            /fog-portal-v113/
         );
     }
 );

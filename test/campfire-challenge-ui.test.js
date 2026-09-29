@@ -65,7 +65,7 @@ test('Campfire Challenges navigation uses the current cache-busted V10 asset', (
 
     assert.ok(
         html.includes(
-            '/js/v10-expansion.js?v=20260925c4'
+            '/js/v10-expansion.js?v=20260929c1'
         )
     );
 
@@ -229,7 +229,7 @@ test('Campfire Challenges is visible without reload and management remains permi
 
     assert.ok(
         html.includes(
-            '/css/games-phase2.css?v=20260925c5'
+            '/css/games-phase2.css?v=20260929c1'
         )
     );
 
@@ -241,7 +241,7 @@ test('Campfire Challenges is visible without reload and management remains permi
 
     assert.ok(
         html.includes(
-            '/js/campfire-challenge.js?v=5'
+            '/js/campfire-challenge.js?v=6'
         )
     );
 });

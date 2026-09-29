@@ -1,4 +1,4 @@
-const CACHE_NAME = 'fog-portal-v112';
+const CACHE_NAME = 'fog-portal-v113';
 const SHELL_FALLBACK_URL = '/index.html';
 const ESSENTIAL_SHELL_ASSETS = [
     '/index.html',
@@ -15,7 +15,7 @@ const ESSENTIAL_SHELL_ASSETS = [
     '/css/ministry-discernment-leadership.css?v=1',
     '/css/community-features.css?v=3',
     '/css/fog-premium.css?v=17',
-    '/css/games-phase2.css?v=20260925c5',
+    '/css/games-phase2.css?v=20260929c1',
     '/css/campfire-carry-flame.css?v=4',
     '/css/journal-premium.css?v=1',
     '/css/journal-guardian-guest.css',
@@ -38,7 +38,7 @@ const ESSENTIAL_SHELL_ASSETS = [
     '/js/v8-peters-leap.js?v=13.0',
     '/js/v8-jonahs-dive.js?v=13.0',
     '/js/v9-growth-games.js?v=13.0',
-    '/js/v10-expansion.js?v=20260925c4',
+    '/js/v10-expansion.js?v=20260929c1',
     '/js/campfire-carry-flame.js?v=10',
     '/js/member-broadcast.js?v=20260923b5',
     '/js/inbox-conversations.js?v=2',

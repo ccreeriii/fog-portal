@@ -15,6 +15,7 @@ const live = read('public/js/campfire-challenge-live.js');
 const carry = read('public/js/campfire-carry-flame.js');
 const realtime = read('lib/campfire-challenge-realtime.js');
 const css = read('public/css/games-phase2.css');
+const sw = read('public/sw.js');
 
 function uiNode() {
     const attributes = new Map();
@@ -224,4 +225,15 @@ test('Faith Quest, FOG Arcade, and internal Challenge contracts remain wired', (
     assert.match(realtime, /challenge:mission02:carry-flame:input/);
     assert.match(live, /challenge:snapshot/);
     assert.match(carry, /const EVENT_PREFIX = 'challenge:mission02:carry-flame:'/);
+});
+
+test('Games redesign publication versions are coherent', () => {
+    assert.match(html, /games-phase2\.css\?v=20260929c1/);
+    assert.match(html, /v10-expansion\.js\?v=20260929c1/);
+    assert.match(html, /campfire-challenge\.js\?v=6/);
+    assert.match(html, /campfire-challenge-live\.js\?v=13/);
+    assert.match(html, /campfire-challenge-immersive\.js\?v=5/);
+    assert.match(sw, /const CACHE_NAME = 'fog-portal-v113';/);
+    assert.match(sw, /games-phase2\.css\?v=20260929c1/);
+    assert.match(sw, /v10-expansion\.js\?v=20260929c1/);
 });

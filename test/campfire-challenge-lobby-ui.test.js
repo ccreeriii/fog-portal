@@ -206,13 +206,13 @@ test(
 
         assert.ok(
             html.includes(
-                '/js/campfire-challenge.js?v=5'
+                '/js/campfire-challenge.js?v=6'
             )
         );
 
         assert.match(
             sw,
-            /const CACHE_NAME = 'fog-portal-v112';/
+            /const CACHE_NAME = 'fog-portal-v113';/
         );
 
         assert.ok(

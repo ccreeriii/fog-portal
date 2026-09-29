@@ -198,12 +198,12 @@ test(
 
         assert.match(
             html,
-            /\/js\/campfire-challenge\.js\?v=5/
+            /\/js\/campfire-challenge\.js\?v=6/
         );
 
         assert.match(
             html,
-            /\/js\/campfire-challenge-live\.js\?v=9/
+            /\/js\/campfire-challenge-live\.js\?v=13/
         );
 
         assert.match(
