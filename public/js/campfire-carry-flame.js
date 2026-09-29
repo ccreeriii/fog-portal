@@ -117,6 +117,7 @@
             ['campfireCarryFlameStart', 'Start Stage', 'start-stage'],
             ['campfireCarryFlamePause', 'Pause', 'pause'],
             ['campfireCarryFlameResume', 'Resume', 'resume'],
+            ['campfireCarryFlameRetry', 'Retry Stage', 'retry-stage'],
             ['campfireCarryFlameNext', 'Next Stage', 'next-stage'],
             ['campfireCarryFlameComplete', 'Complete Mission', 'complete']
         ].forEach(([id, label, action]) => {
@@ -434,7 +435,10 @@
         if (!local.context?.leasePayload) return 'This device needs an active Keeper controller lease.';
         if (mission?.timer?.paused || round?.status === 'paused') return 'Stage paused. Waiting for the host to resume.';
         if (mission?.phase === 'prepared') return 'Waiting for the host to start the stage.';
-        if (mission?.phase === 'resolved') return 'Stage resolved. Waiting for the host to choose Next Stage.';
+        if (mission?.can_retry_stage) return 'Time is up. Waiting for the host to retry the stage.';
+        if (mission?.phase === 'resolved') return mission?.can_complete_round
+            ? 'Stage complete. Waiting for the host to complete the Mission.'
+            : 'Stage complete. Waiting for the host to choose Next Stage.';
         if (mission?.phase === 'mission-complete') return 'Mission complete. Together, we carried the Flame.';
         return 'Waiting for an active Keeper controller.';
     }
@@ -501,6 +505,7 @@
             campfireCarryFlameStart: Boolean(mission?.can_start_stage),
             campfireCarryFlamePause: Boolean(mission?.phase === 'active' && round?.status === 'active'),
             campfireCarryFlameResume: Boolean(mission?.phase === 'active' && round?.status === 'paused'),
+            campfireCarryFlameRetry: Boolean(mission?.can_retry_stage),
             campfireCarryFlameNext: Boolean(mission?.can_next_stage),
             campfireCarryFlameComplete: Boolean(mission?.can_complete_round)
         };
@@ -572,6 +577,7 @@
             ? 'MISSION COMPLETE · Together, we carried the Flame.'
             : ['all-campfires-lit', 'all-flames-delivered'].includes(mission.outcome)
                 ? 'Together, we carried the Flame.'
+                : mission.can_retry_stage ? 'TIME UP · Waiting for host to retry'
                 : mission.phase === 'resolved' ? 'Stage Resolved' : mission.phase === 'prepared' ? 'READY · Waiting for host…' : 'Help everyone carry the Flame';
         const lit = byId('campfireCarryFlameProjectorLit');
         if (lit) lit.textContent = mission.stage_number >= 4

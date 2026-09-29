@@ -685,6 +685,414 @@ test('host progresses 1→5 without skipping, awards badge only after Stage 5, a
     await close(fx.db);
 });
 
+
+test('timed-out Stage 4 blocks progression and retryStage rebuilds the same stage with command-sequence safety', async () => {
+    const fx = await fullMissionFixture();
+
+    let service = live.createCarryTheFlameLiveService({
+        database: fx.db,
+        engineService: fx.engineService,
+        nowMs: fx.now
+    });
+
+    // Ensure the mission lifecycle row exists, then position this
+    // isolated fixture directly at a prepared Stage 4.
+    await service.getPublicState(
+        fx.round,
+        fx.snapshotTeams
+    );
+
+    await run(
+        fx.db,
+        `UPDATE campfire_challenge_carry_flame_rounds
+         SET stage_number = 4,
+             phase = 'prepared',
+             stage_started_at_ms = NULL,
+             paused_at_ms = NULL,
+             accumulated_pause_ms = 0,
+             stage_resolved_at_ms = NULL,
+             updated_at_ms = ?
+         WHERE round_id = 10`,
+        [fx.now()]
+    );
+
+    service = live.createCarryTheFlameLiveService({
+        database: fx.db,
+        engineService: fx.engineService,
+        nowMs: fx.now
+    });
+
+    await service.startStage(fx.round);
+
+    let snapshot = await service.getPublicState(
+        fx.round,
+        fx.snapshotTeams
+    );
+
+    assert.equal(snapshot.stage_number, 4);
+    assert.equal(snapshot.phase, 'active');
+
+    // Establish persisted controller sequence history before timeout.
+    const firstInput = await service.input(
+        fx.round,
+        {
+            assignment_id: 101,
+            stage_number: 4,
+            command_id: 'retry-stage4-before-timeout-0001',
+            command_sequence: 1,
+            control: 'right',
+            pressed: true
+        },
+        { youthId: 1001 }
+    );
+
+    assert.equal(firstInput.accepted, true);
+
+    fx.advance(
+        Number(mission.STAGE_DURATION_MS || 180000) + 50
+    );
+
+    await service.tickActive();
+
+    snapshot = await service.getPublicState(
+        fx.round,
+        fx.snapshotTeams
+    );
+
+    assert.equal(snapshot.stage_number, 4);
+    assert.equal(snapshot.phase, 'resolved');
+    assert.equal(snapshot.resolution_reason, 'timeout');
+    assert.equal(snapshot.can_retry_stage, true);
+    assert.equal(snapshot.can_next_stage, false);
+    assert.equal(snapshot.can_complete_round, false);
+
+    await assert.rejects(
+        () => service.nextStage(fx.round),
+        error =>
+            error.code ===
+            'CARRY_FLAME_NEXT_STAGE_UNAVAILABLE'
+    );
+
+    const retry = await service.retryStage(
+        fx.round
+    );
+
+    assert.equal(retry.retried, true);
+    assert.equal(retry.stage_number, 4);
+    assert.equal(retry.phase, 'active');
+    assert.equal(retry.retry_count, 1);
+
+    const roundState = await get(
+        fx.db,
+        `SELECT
+            stage_number,
+            phase,
+            stage_started_at_ms,
+            paused_at_ms,
+            accumulated_pause_ms,
+            stage_resolved_at_ms
+         FROM campfire_challenge_carry_flame_rounds
+         WHERE round_id = 10`
+    );
+
+    assert.equal(roundState.stage_number, 4);
+    assert.equal(roundState.phase, 'active');
+    assert.equal(
+        Number(roundState.stage_started_at_ms),
+        Number(fx.now())
+    );
+    assert.equal(roundState.paused_at_ms, null);
+    assert.equal(
+        Number(roundState.accumulated_pause_ms),
+        0
+    );
+    assert.equal(
+        roundState.stage_resolved_at_ms,
+        null
+    );
+
+    const teamRow = await get(
+        fx.db,
+        `SELECT
+            state_json,
+            retry_count,
+            completed_at_ms,
+            elapsed_ms,
+            stage_score
+         FROM campfire_challenge_carry_flame_teams
+         WHERE round_id = 10
+           AND stage_number = 4
+           AND campfire_id = 1`
+    );
+
+    assert.equal(
+        Number(teamRow.retry_count),
+        1
+    );
+    assert.equal(teamRow.completed_at_ms, null);
+    assert.equal(teamRow.elapsed_ms, null);
+    assert.equal(Number(teamRow.stage_score), 0);
+
+    const freshState =
+        JSON.parse(teamRow.state_json);
+
+    assert.equal(
+        freshState.completed,
+        false
+    );
+
+    assert.equal(
+        Number(
+            freshState.objectives?.[0]
+                ?.delivered_flames || 0
+        ),
+        0
+    );
+
+    assert.equal(
+        Boolean(
+            freshState.objectives?.[0]
+                ?.beacon_lit
+        ),
+        false
+    );
+
+    const currentStageRecords = await get(
+        fx.db,
+        `SELECT COUNT(*) AS count
+         FROM campfire_challenge_carry_flame_stage_records
+         WHERE round_id = 10
+           AND stage_number = 4`
+    );
+
+    assert.equal(
+        Number(currentStageRecords.count),
+        0
+    );
+
+    snapshot = await service.getPublicState(
+        fx.round,
+        fx.snapshotTeams
+    );
+
+    assert.equal(snapshot.phase, 'active');
+    assert.equal(snapshot.stage_number, 4);
+    assert.equal(snapshot.can_retry_stage, false);
+    assert.ok(
+        Number(snapshot.timer.remaining_ms) >
+        Number(mission.STAGE_DURATION_MS || 180000) -
+            1000
+    );
+
+    await assert.rejects(
+        () => service.retryStage(fx.round),
+        error =>
+            error.code ===
+            'CARRY_FLAME_RETRY_UNAVAILABLE'
+    );
+
+    /*
+     * Retry must preserve the live server's authoritative command
+     * sequence. A browser/controller refresh has an empty local
+     * sequence cache, so it relies on keeper.last_command_sequence
+     * from the authoritative snapshot before sending its next input.
+     *
+     * A complete server-process restart intentionally starts a new
+     * realtime movement sequence epoch because continuous movement
+     * is DB-free by design. That is not the Retry Stage contract.
+     */
+
+    await assert.rejects(
+        () => service.input(
+            fx.round,
+            {
+                assignment_id: 101,
+                stage_number: 4,
+                command_id:
+                    'retry-stage4-stale-after-retry-0002',
+                command_sequence: 1,
+                control: 'right',
+                pressed: true
+            },
+            { youthId: 1001 }
+        ),
+        error =>
+            error.code ===
+            'CARRY_FLAME_STALE_COMMAND'
+    );
+
+    const refreshedSnapshot =
+        await service.getPublicState(
+            fx.round,
+            fx.snapshotTeams
+        );
+
+    const refreshedKeeper =
+        refreshedSnapshot.teams
+            .flatMap(
+                team =>
+                    Array.isArray(team.state?.keepers)
+                        ? team.state.keepers
+                        : []
+            )
+            .find(
+                keeper =>
+                    Number(keeper.assignment_id) === 101
+            );
+
+    assert.ok(
+        refreshedKeeper,
+        'Keeper 101 must remain present after Retry Stage.'
+    );
+
+    assert.equal(
+        Number(
+            refreshedKeeper.last_command_sequence
+        ),
+        1,
+        'Authoritative snapshot must preserve the latest live sequence for a refreshed controller.'
+    );
+
+    const nextInput = await service.input(
+        fx.round,
+        {
+            assignment_id: 101,
+            stage_number: 4,
+            command_id:
+                'retry-stage4-fresh-after-refresh-0003',
+            command_sequence: 2,
+            control: 'right',
+            pressed: true
+        },
+        { youthId: 1001 }
+    );
+
+    assert.equal(nextInput.accepted, true);
+});
+
+test('timed-out Stage 5 blocks Complete Mission and retryStage restarts Stage 5 without awards', async () => {
+    const fx = await fullMissionFixture();
+
+    let service = live.createCarryTheFlameLiveService({
+        database: fx.db,
+        engineService: fx.engineService,
+        nowMs: fx.now
+    });
+
+    await service.getPublicState(
+        fx.round,
+        fx.snapshotTeams
+    );
+
+    await run(
+        fx.db,
+        `UPDATE campfire_challenge_carry_flame_rounds
+         SET stage_number = 5,
+             phase = 'prepared',
+             stage_started_at_ms = NULL,
+             paused_at_ms = NULL,
+             accumulated_pause_ms = 0,
+             stage_resolved_at_ms = NULL,
+             updated_at_ms = ?
+         WHERE round_id = 10`,
+        [fx.now()]
+    );
+
+    service = live.createCarryTheFlameLiveService({
+        database: fx.db,
+        engineService: fx.engineService,
+        nowMs: fx.now
+    });
+
+    await service.startStage(fx.round);
+
+    fx.advance(
+        Number(mission.STAGE_DURATION_MS || 180000) + 50
+    );
+
+    await service.tickActive();
+
+    let snapshot = await service.getPublicState(
+        fx.round,
+        fx.snapshotTeams
+    );
+
+    assert.equal(snapshot.stage_number, 5);
+    assert.equal(snapshot.phase, 'resolved');
+    assert.equal(snapshot.resolution_reason, 'timeout');
+    assert.equal(snapshot.can_retry_stage, true);
+    assert.equal(snapshot.can_next_stage, false);
+    assert.equal(snapshot.can_complete_round, false);
+
+    await assert.rejects(
+        () => service.completeMission(fx.round),
+        error =>
+            error.code ===
+            'CARRY_FLAME_COMPLETE_UNAVAILABLE'
+    );
+
+    const completionsBefore = await get(
+        fx.db,
+        `SELECT COUNT(*) AS count
+         FROM campfire_challenge_carry_flame_mission_completions`
+    );
+
+    const badgesBefore = await get(
+        fx.db,
+        `SELECT COUNT(*) AS count
+         FROM campfire_game_member_badges`
+    );
+
+    assert.equal(
+        Number(completionsBefore.count),
+        0
+    );
+    assert.equal(
+        Number(badgesBefore.count),
+        0
+    );
+
+    const retry =
+        await service.retryStage(fx.round);
+
+    assert.equal(retry.retried, true);
+    assert.equal(retry.stage_number, 5);
+    assert.equal(retry.phase, 'active');
+    assert.equal(retry.retry_count, 1);
+
+    snapshot = await service.getPublicState(
+        fx.round,
+        fx.snapshotTeams
+    );
+
+    assert.equal(snapshot.stage_number, 5);
+    assert.equal(snapshot.phase, 'active');
+    assert.equal(snapshot.can_retry_stage, false);
+    assert.equal(snapshot.can_next_stage, false);
+    assert.equal(snapshot.can_complete_round, false);
+
+    const completionsAfter = await get(
+        fx.db,
+        `SELECT COUNT(*) AS count
+         FROM campfire_challenge_carry_flame_mission_completions`
+    );
+
+    const badgesAfter = await get(
+        fx.db,
+        `SELECT COUNT(*) AS count
+         FROM campfire_game_member_badges`
+    );
+
+    assert.equal(
+        Number(completionsAfter.count),
+        0
+    );
+    assert.equal(
+        Number(badgesAfter.count),
+        0
+    );
+});
+
 test('client keeps screen-space avatars readable, caches identity, and resets render state by world version', () => {
     const client = fs.readFileSync(path.join(__dirname, '../public/js/campfire-carry-flame.js'), 'utf8');
     assert.match(client, /LOCAL_AVATAR_CSS_PX\s*=\s*48/);
@@ -797,7 +1205,7 @@ test('real-device polish supports stored profile photos, helper controls, propor
 
     assert.match(
         client,
-        /Stage resolved\. Waiting for the host to choose Next Stage\./
+        /Stage complete\. Waiting for the host to choose Next Stage\./
     );
 
     assert.match(
