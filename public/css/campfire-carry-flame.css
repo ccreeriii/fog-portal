@@ -35,6 +35,9 @@
 .carry-flame-controller__role { color: var(--keeper-color, var(--carry-ember)); font-size: 0.76rem; font-weight: 900; letter-spacing: 0.12em; }
 .carry-flame-controller__role.is-bearer { color: #fff; padding: 0.38rem 0.68rem; border-radius: 999px; background: linear-gradient(135deg, var(--carry-flame), #ef233c); box-shadow: 0 0 1.5rem rgba(255, 107, 53, 0.58); }
 .carry-flame-controller__identity { display: flex; align-items: center; gap: 0.65rem; }
+.carry-flame-role-help-button { width: 2.4rem; height: 2.4rem; border: 2px solid var(--carry-ember); border-radius: 50%; color: #fff; background: #29213e; font-weight: 900; cursor: pointer; }
+.carry-flame-role-help-button:focus-visible,
+.carry-flame-role-action:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
 .carry-flame-avatar { display: grid; flex: 0 0 2.75rem; width: 2.75rem; height: 2.75rem; place-items: center; overflow: hidden; border: 3px solid var(--team-color, var(--carry-ember)); border-radius: 50%; background-color: #171b2f; background-position: center; background-size: cover; color: #fff; font-weight: 900; }
 .carry-flame-avatar:not(.carry-flame-avatar--fallback) { color: transparent; }
 .carry-flame-host__status { text-align: right; }
@@ -64,11 +67,19 @@
 .carry-flame-tutorial h3 { margin: 0; color: var(--carry-ember); letter-spacing: 0.12em; }
 .carry-flame-tutorial p { max-width: 42rem; margin: 0 auto; }
 .carry-flame-tutorial__controls { color: rgba(255, 249, 237, 0.72); font-size: 0.85rem; }
+.carry-flame-role-help { position: absolute; inset: 0.7rem; z-index: 8; overflow: auto; padding: 1rem; border: 1px solid rgba(255,179,71,.55); border-radius: .8rem; background: rgba(13,16,34,.98); }
+.carry-flame-role-help[hidden] { display: none; }
+.carry-flame-role-help h3, .carry-flame-role-help h4 { margin: 0 0 .45rem; color: var(--carry-ember); }
+.carry-flame-role-help section + section { margin-top: .8rem; padding-top: .8rem; border-top: 1px solid rgba(255,255,255,.16); }
+.carry-flame-role-help p { margin: .25rem 0; font-size: .84rem; }
 .carry-flame-ready { justify-self: center; margin-top: 0.4rem; padding: 0.45rem 1.1rem; border: 2px solid var(--carry-mint); border-radius: 999px; color: var(--carry-mint); letter-spacing: 0.14em; }
 
-.carry-flame-gamepad { display: grid; grid-template-columns: minmax(10rem, 1fr) minmax(8rem, 0.8fr); align-items: center; gap: clamp(1rem, 6vw, 3rem); max-width: 36rem; margin: 0.6rem auto 0; user-select: none; }
+.carry-flame-gamepad { display: grid; grid-template-columns: minmax(10rem, 1fr) minmax(8rem, 0.8fr); align-items: center; gap: clamp(1rem, 6vw, 3rem); max-width: 36rem; margin: 0.6rem auto 0; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: none; }
 .carry-flame-dpad { display: grid; grid-template: repeat(3, 3.6rem) / repeat(3, 3.6rem); grid-template-areas: ". up ." "left center right" ". down ."; justify-content: center; }
 .carry-flame-control { min-width: 0; border: 1px solid rgba(255, 255, 255, 0.23); color: #fff; background: linear-gradient(145deg, #473c61, #29213e); box-shadow: 0 0.28rem 0 #100c1d; font: inherit; font-weight: 900; touch-action: none; -webkit-tap-highlight-color: transparent; }
+.carry-flame-gamepad *,
+.carry-flame-viewport--controller,
+.carry-flame-viewport--controller * { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .carry-flame-control:active:not(:disabled) { transform: translateY(0.18rem); box-shadow: 0 0.1rem 0 #100c1d; }
 .carry-flame-control:disabled { opacity: 0.3; }
 .carry-flame-dpad .carry-flame-control { width: 3.6rem; height: 3.6rem; border-radius: 50%; font-size: 1.55rem; }
@@ -82,6 +93,10 @@
 .carry-flame-jump { width: clamp(5.7rem, 20vw, 7.2rem); aspect-ratio: 1; border-radius: 50%; background: linear-gradient(145deg, #65f0a8, #2baf78); color: #092119; font-size: 1rem; }
 .carry-flame-pass { width: 100%; min-height: 3rem; padding: 0.55rem; border-radius: 999px; background: linear-gradient(135deg, var(--carry-ember), var(--carry-flame)); color: #25120b; font-size: 0.82rem; animation: carry-pass-pulse 1.2s ease-in-out infinite alternate; }
 .carry-flame-pass[hidden] { display: none; }
+.carry-flame-role-action { width: 100%; min-height: 2.8rem; padding: .5rem; border-radius: .7rem; background: linear-gradient(135deg, #8e72d8, #5f45aa); }
+.carry-flame-role-action[hidden] { display: none; }
+.carry-flame-quick-signals { display: flex; gap: .35rem; overflow-x: auto; margin: .55rem auto 0; padding: .25rem; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: pan-x; }
+.carry-flame-quick-signals button { flex: 0 0 auto; }
 
 .carry-flame-projector { grid-column: 1 / -1; padding: clamp(1rem, 2vw, 2rem); }
 .carry-flame-projector__declaration { margin-bottom: 1rem; text-align: center; color: #fff3cd; font-size: clamp(1.1rem, 2.2vw, 1.8rem); font-weight: 800; }

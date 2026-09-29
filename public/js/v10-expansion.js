@@ -237,6 +237,10 @@ window.V10Expansion = {
                 }
             });
 
+        if (name === 'chat' && expanded) {
+            window.CampfireChallengeUI?.markChatRead?.();
+        }
+
         trigger?.focus();
     },
 

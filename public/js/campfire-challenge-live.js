@@ -5857,6 +5857,11 @@
         );
 
         socket.on(
+            'challenge:mission02:carry-flame:quick-signal',
+            payload => root.CampfireCarryFlame?.receiveQuickSignal?.(payload)
+        );
+
+        socket.on(
             'challenge:aborted',
             payload => {
                 const abortedChallengeId =

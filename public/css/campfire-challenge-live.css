@@ -2177,3 +2177,12 @@ body.campfire-projector-open {
         animation: none;
     }
 }
+.campfire-challenge-chat-unread {
+    display: inline-block;
+    min-width: 1.25rem;
+    margin-left: 0.25rem;
+    color: #d72d45;
+    font-weight: 900;
+}
+
+.campfire-challenge-chat-unread[hidden] { display: none; }

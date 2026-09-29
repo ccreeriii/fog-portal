@@ -13,7 +13,10 @@
         currentLobby: null,
         lobbyLoading: false,
         lobbyPollTimer: null,
-        heartbeatTimer: null
+        heartbeatTimer: null,
+        chatChallengeId: null,
+        chatKnownMessageIds: new Set(),
+        chatUnreadCount: 0
     };
 
     const byId = id =>
@@ -1633,6 +1636,54 @@
         return image;
     }
 
+    function chatIsOpen() {
+        const disclosure = byId('campfireChallengeChatDisclosure');
+        return Boolean(disclosure && disclosure.dataset.collapsed !== 'true');
+    }
+
+    function updateChatUnreadButton() {
+        const button = byId('campfireChallengeChatDisclosureButton');
+        if (!button) return;
+        let badge = byId('campfireChallengeChatUnreadBadge');
+        if (!badge) {
+            badge = document.createElement('span');
+            badge.id = 'campfireChallengeChatUnreadBadge';
+            badge.className = 'campfire-challenge-chat-unread';
+            badge.setAttribute('aria-hidden', 'true');
+            button.appendChild(badge);
+        }
+        const count = state.chatUnreadCount;
+        badge.hidden = count < 1;
+        badge.textContent = count > 0 ? ` ● ${count}` : '';
+        button.setAttribute('aria-label', count > 0
+            ? `Chat, ${count} unread message${count === 1 ? '' : 's'}`
+            : 'Chat, no unread messages');
+    }
+
+    function clearChatUnread() {
+        state.chatUnreadCount = 0;
+        updateChatUnreadButton();
+    }
+
+    function updateChatUnread(lobby, messages) {
+        const challengeId = Number(lobby?.challenge?.id || 0) || null;
+        if (challengeId !== state.chatChallengeId) {
+            state.chatChallengeId = challengeId;
+            state.chatKnownMessageIds = new Set(messages.map(message => String(message.id)));
+            clearChatUnread();
+            return;
+        }
+        for (const message of messages) {
+            const id = String(message.id);
+            if (!state.chatKnownMessageIds.has(id) && !message.mine && !message.is_deleted && !chatIsOpen()) {
+                state.chatUnreadCount += 1;
+            }
+            state.chatKnownMessageIds.add(id);
+        }
+        if (chatIsOpen()) clearChatUnread();
+        else updateChatUnreadButton();
+    }
+
     function closeLobbyReactionPickers(
         except = null
     ) {
@@ -1805,6 +1856,8 @@
             Boolean(
                 lobby.me
             );
+
+        updateChatUnread(lobby, messages);
 
         if (
             messages.length === 0
@@ -2244,6 +2297,9 @@
         }
 
         if (!lobby) {
+            state.chatChallengeId = null;
+            state.chatKnownMessageIds.clear();
+            clearChatUnread();
             empty.hidden =
                 false;
 
@@ -2889,7 +2945,8 @@
             init,
             load,
             refreshAccess,
-            loadLobby
+            loadLobby,
+            markChatRead: clearChatUnread
         });
 
     document.addEventListener(

@@ -8,9 +8,6 @@
     const PREDICTED_RUN_SPEED = 250;
     const PREDICTED_JUMP_IMPULSE = 710;
     const PREDICTED_GRAVITY = 1800;
-    const LOCAL_AVATAR_CSS_PX = 48;
-    const REMOTE_AVATAR_CSS_PX = 40;
-    const PROJECTOR_AVATAR_CSS_PX = 38;
     const CONTROLLER_WORLD_VIEW_WIDTH = 720;
     const CONTROLLER_VERTICAL_HEADROOM = 48;
     const CONTROLLER_FLAME_CSS_PX = 30;
@@ -147,6 +144,19 @@
         void sendControllerInput(control, next);
     }
 
+    function releaseAllControls() {
+        setHeldControl('left', false);
+        setHeldControl('right', false);
+    }
+
+    function protectGameplaySurface(surface) {
+        if (!surface || surface.dataset.carryProtected === 'true') return;
+        surface.dataset.carryProtected = 'true';
+        ['contextmenu', 'selectstart', 'dragstart'].forEach(name => {
+            surface.addEventListener(name, event => event.preventDefault());
+        });
+    }
+
     function bindHeldInput(button, control) {
         button.addEventListener('pointerdown', event => {
             event.preventDefault();
@@ -197,11 +207,11 @@
             center.style.translate = `${visualX}px 0`;
         };
 
-        const release = () => {
+        const release = event => {
+            if (event?.pointerId !== undefined && activePointer !== null && event.pointerId !== activePointer) return;
             activePointer = null;
             center.style.translate = '0 0';
-            setHeldControl('left', false);
-            setHeldControl('right', false);
+            releaseAllControls();
         };
 
         dpad.addEventListener('pointerdown', event => {
@@ -307,9 +317,13 @@
         });
 
         root.addEventListener('blur', () => {
-            setHeldControl('left', false);
-            setHeldControl('right', false);
+            releaseAllControls();
         });
+
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'hidden') releaseAllControls();
+        });
+        root.addEventListener('pagehide', releaseAllControls);
     }
 
     function ensureControllerPanel() {
@@ -325,8 +339,11 @@
         avatar.id = 'campfireCarryFlameAvatar';
         const role = element('strong', 'carry-flame-controller__role', 'KEEPER'); role.id = 'campfireCarryFlameRole';
         const status = element('span', null, 'Waiting for host…'); status.id = 'campfireCarryFlameControllerStatus';
+        const help = element('button', 'carry-flame-role-help-button', '?');
+        help.id = 'campfireCarryFlameRoleHelpButton'; help.type = 'button';
+        help.setAttribute('aria-label', 'Open role help'); help.setAttribute('aria-expanded', 'false'); help.setAttribute('aria-controls', 'campfireCarryFlameRoleHelp');
         identity.append(avatar, role);
-        header.append(identity, status);
+        header.append(identity, status, help);
         const viewport = element('div', 'carry-flame-viewport carry-flame-viewport--controller');
         const canvas = element('canvas', 'carry-flame-canvas'); canvas.id = 'campfireCarryFlameControllerCanvas'; canvas.setAttribute('aria-label', 'Side-view Carry the Flame platform world');
         const prompt = element('div', 'carry-flame-prompt', 'Work together.'); prompt.id = 'campfireCarryFlamePrompt';
@@ -338,7 +355,22 @@
             element('p', 'carry-flame-tutorial__controls', 'Move — left controller · Jump — right button · Pass Flame — appears when a teammate is close'),
             element('strong', 'carry-flame-ready', 'READY')
         );
-        viewport.append(canvas, prompt, tutorial);
+        const roleHelp = element('div', 'carry-flame-role-help');
+        roleHelp.id = 'campfireCarryFlameRoleHelp'; roleHelp.hidden = true;
+        roleHelp.setAttribute('role', 'dialog'); roleHelp.setAttribute('aria-modal', 'false'); roleHelp.setAttribute('aria-labelledby', 'campfireCarryFlameRoleHelpTitle');
+        const roleHelpTitle = element('h3', null, 'YOUR ROLE'); roleHelpTitle.id = 'campfireCarryFlameRoleHelpTitle';
+        const roleHelpBody = element('div', 'carry-flame-role-help__body'); roleHelpBody.id = 'campfireCarryFlameRoleHelpBody';
+        const roleHelpClose = element('button', 'btn btn-primary btn-sm', 'Close'); roleHelpClose.id = 'campfireCarryFlameRoleHelpClose'; roleHelpClose.type = 'button';
+        roleHelp.append(roleHelpTitle, roleHelpBody, roleHelpClose);
+        help.addEventListener('click', () => {
+            const opening = roleHelp.hidden;
+            roleHelp.hidden = !opening; help.setAttribute('aria-expanded', String(opening)); releaseAllControls();
+            if (opening) roleHelpClose.focus();
+        });
+        roleHelpClose.addEventListener('click', () => {
+            roleHelp.hidden = true; help.setAttribute('aria-expanded', 'false'); releaseAllControls(); help.focus();
+        });
+        viewport.append(canvas, prompt, tutorial, roleHelp);
         const controls = element('div', 'carry-flame-gamepad');
         const dpad = element('div', 'carry-flame-dpad');
         dpad.setAttribute(
@@ -361,9 +393,18 @@
         });
         const pass = roundButton('🔥 PASS FLAME', 'carry-flame-pass', 'Pass Flame to nearby teammate'); pass.id = 'campfireCarryFlamePass'; pass.hidden = true;
         pass.addEventListener('click', passFlame);
-        actions.append(jump, pass);
+        const roleAction = roundButton('USE ROLE', 'carry-flame-role-action', 'Use current role ability'); roleAction.id = 'campfireCarryFlameRoleAction'; roleAction.hidden = true;
+        roleAction.addEventListener('click', () => sendRoleAction(roleAction.dataset.roleAction));
+        actions.append(jump, pass, roleAction);
         controls.append(dpad, actions);
-        panel.append(header, viewport, controls);
+        const quickSignals = element('div', 'carry-flame-quick-signals');
+        ['Need Anchor!', 'Need Pathfinder!', 'Need Gatekeeper!', 'Need Relay!', 'Bring the Flame!', 'Ready here!'].forEach(signal => {
+            const button = element('button', 'btn btn-outline btn-xs', signal); button.type = 'button';
+            button.addEventListener('click', () => sendQuickSignal(signal)); quickSignals.appendChild(button);
+        });
+        protectGameplaySurface(viewport);
+        protectGameplaySurface(controls);
+        panel.append(header, viewport, controls, quickSignals);
         consoleNode.appendChild(panel);
         return panel;
     }
@@ -479,6 +520,32 @@
         } catch (error) { feedback(error.message, 'error'); }
     }
 
+    async function sendRoleAction(action) {
+        if (!controllerAvailable()) {
+            feedback(controllerUnavailableMessage(), 'error');
+            return;
+        }
+        const round = currentRound(), mission = currentMission();
+        try {
+            const response = await send(`${EVENT_PREFIX}role-action`, {
+                round_id: round.id, stage_number: mission.stage_number,
+                command_id: commandId(), command_sequence: nextSequence(), action,
+                ...local.context.leasePayload
+            }, 'Unable to use this role ability.');
+            feedback(response.accepted ? 'Role ability used.' : String(response.reason || 'Role ability unavailable').replaceAll('-', ' '), response.accepted ? 'success' : 'error');
+        } catch (error) { feedback(error.message, 'error'); }
+    }
+
+    async function sendQuickSignal(signal) {
+        const round = currentRound();
+        if (!round || !local.context?.leasePayload) return;
+        try {
+            await send(`${EVENT_PREFIX}quick-signal`, {
+                round_id: round.id, signal, ...local.context.leasePayload
+            }, 'Unable to send quick request.');
+        } catch (error) { feedback(error.message, 'error'); }
+    }
+
     function displayedRemainingMs(mission) {
         if (!mission?.timer || mission.phase === 'prepared') return null;
         const elapsed = mission.phase === 'active' && !mission.timer.paused ? Math.max(0, Date.now() - local.missionReceivedAtMs) : 0;
@@ -518,13 +585,19 @@
         const teamsNode = byId('campfireCarryFlameHostTeams'); teamsNode.replaceChildren();
         (mission?.teams || []).forEach(team => {
             const card = element('article', 'carry-flame-host-team');
-            card.append(element('strong', null, team.name || 'Campfire'), element('span', null, `${team.controller_count} Keepers · ${team.ready ? 'Ready' : 'Needs 3–5'} · ${team.completed ? 'Beacon lit' : `${team.retry_count} falls`}${team.helper_unlocked ? ' · Helping path open' : ''}`));
+            card.append(element('strong', null, team.name || 'Campfire'), element('span', null, `${team.controller_count} Keepers · ${team.ready ? 'Ready' : 'Needs 3–5'} · ${team.completed ? 'Beacon lit' : `${team.retry_count} falls`}${team.stage_score ? ` · ${team.stage_score} trial points` : ''}${team.helper_unlocked ? ' · Helping path open' : ''}`));
             if (mission.phase === 'active' && !team.completed) {
                 const reset = element('button', 'btn btn-outline btn-sm', 'Reset Team Stage'); reset.type = 'button'; reset.disabled = local.hostBusy;
                 reset.addEventListener('click', () => resetCampfire(team)); card.appendChild(reset);
             }
             teamsNode.appendChild(card);
         });
+        if (mission?.results?.length) {
+            const board = element('section', 'carry-flame-competitive-results');
+            board.appendChild(element('strong', null, mission.competitive_leaderboard_frozen ? 'Campfire Trials — Final Results' : 'Campfire Trials Leaderboard'));
+            mission.results.forEach(item => board.appendChild(element('p', null, `${item.rank}. ${item.name} · ${item.total_score} points · ${item.total_retries} retries`)));
+            teamsNode.appendChild(board);
+        }
     }
 
     function renderController() {
@@ -534,8 +607,12 @@
         const keeper = team?.state?.keepers?.find(item => Number(item.assignment_id) === Number(assignment?.id));
         const bearer = Boolean(keeper && mission?.world?.state?.flames?.some(flame =>
             Number(flame.bearer_assignment_id) === Number(keeper.assignment_id)));
+        const assignedRoles = (keeper?.roles || []).map(roleId => mission?.roles?.find(item => item.id === roleId)).filter(Boolean);
+        const roleNames = assignedRoles.map(item => item.name).join(' + ');
         const identity = keeper && local.identityCache.get(String(keeper.assignment_id));
-        const role = byId('campfireCarryFlameRole'); role.textContent = bearer ? `YOU · 🔥 K${keeper.slot_number} · FLAME BEARER` : keeper ? `YOU · K${keeper.slot_number}` : 'KEEPER';
+        const role = byId('campfireCarryFlameRole'); role.textContent = keeper
+            ? `YOU · K${keeper.slot_number} · ${roleNames || 'KEEPER'}${bearer ? ' · 🔥 FLAME BEARER (carrying)' : ''}`
+            : 'KEEPER';
         role.style.setProperty('--keeper-color', team?.theme?.primary || KEEPER_COLORS[0]);
         role.classList.toggle('is-bearer', bearer);
         const avatar = byId('campfireCarryFlameAvatar');
@@ -552,19 +629,49 @@
             ? `${team?.name || 'Campfire'} · ${mission.stage.title} · ${timerText(mission)}`
             : 'Waiting for host…';
         byId('campfireCarryFlamePrompt').textContent = team?.state?.message || (mission?.phase === 'prepared' ? 'Waiting for host…' : 'Work together.');
+        const roleHelpBody = byId('campfireCarryFlameRoleHelpBody');
+        if (roleHelpBody) {
+            roleHelpBody.replaceChildren();
+            assignedRoles.forEach(item => {
+                const section = element('section');
+                section.append(
+                    element('h4', null, item.name),
+                    element('p', null, `Ability: ${item.ability}`),
+                    element('p', null, `Your task: ${item.task}`),
+                    element('p', null, `You need: ${item.depends_on}`),
+                    element('p', null, `You help: ${item.helps}`),
+                    element('p', null, `Special control: ${item.action}`)
+                );
+                roleHelpBody.appendChild(section);
+            });
+        }
         const tutorial = byId('campfireCarryFlameTutorial');
         tutorial.hidden = mission?.phase !== 'prepared';
         if (mission?.phase === 'prepared') {
             const paragraphs = tutorial.querySelectorAll('p');
             tutorial.querySelector('h3').textContent = `STAGE ${mission.stage_number} · ${mission.stage.title}`;
-            if (paragraphs[0]) paragraphs[0].textContent = mission.stage.purpose;
-            if (paragraphs[1]) paragraphs[1].textContent = `${mission.formation?.encouragement || ''} · ${mission.formation?.scripture_reference || ''}`;
+            if (paragraphs[0]) paragraphs[0].textContent = `Mission: ${mission.stage.mission_goal || mission.stage.purpose}`;
+            if (paragraphs[1]) paragraphs[1].textContent = `Success: ${mission.stage.success_condition || 'Complete the shared objective.'}`;
+            if (paragraphs[2]) paragraphs[2].textContent = assignedRoles.length
+                ? `Your role${assignedRoles.length > 1 ? 's' : ''}: ${assignedRoles.map(item => `${item.name} — ${item.ability} You need ${item.depends_on} You help ${item.helps} Control: ${item.action}.`).join(' ')}`
+                : 'Claim a Keeper controller to receive your role briefing.';
         }
         const enabled = controllerAvailable();
         panel.querySelectorAll('[data-carry-input]').forEach(button => { button.disabled = !enabled; });
         const pass = byId('campfireCarryFlamePass');
         pass.hidden = !Boolean(bearer && keeper.pass_eligible_assignment_id && enabled);
         pass.disabled = !enabled;
+        const actionButton = byId('campfireCarryFlameRoleAction');
+        const actionable = assignedRoles.find(item => ['pathfinder', 'gatekeeper', 'anchor', 'relay'].includes(item.id));
+        if (actionButton) {
+            actionButton.hidden = !Boolean(actionable);
+            actionButton.disabled = !enabled;
+            actionButton.dataset.roleAction = actionable?.id === 'pathfinder' ? 'reveal'
+                : actionable?.id === 'gatekeeper' ? 'operate'
+                    : actionable?.id === 'anchor' ? 'anchor' : 'relay';
+            actionButton.textContent = actionable ? actionable.action.toUpperCase() : 'USE ROLE';
+            actionButton.setAttribute('aria-label', actionable ? `Use ${actionable.name} ability: ${actionable.action}` : 'Use current role ability');
+        }
     }
 
     function renderProjector() {
@@ -580,17 +687,17 @@
                 : mission.can_retry_stage ? 'TIME UP · Waiting for host to retry'
                 : mission.phase === 'resolved' ? 'Stage Resolved' : mission.phase === 'prepared' ? 'READY · Waiting for host…' : 'Help everyone carry the Flame';
         const lit = byId('campfireCarryFlameProjectorLit');
-        if (lit) lit.textContent = mission.stage_number >= 4
-            ? `Flames Delivered: ${mission.flames_delivered || 0} / ${mission.flames_required || (mission.stage_number === 4 ? 3 : 5)}`
+        if (lit) lit.textContent = mission.stage_number >= 6
+            ? `Flames Delivered: ${mission.flames_delivered || 0} / ${mission.flames_required || mission.campfires_total || 0}`
             : `Campfires Lit: ${mission.campfires_lit || 0} / ${mission.campfires_total || mission.teams.length}`;
         const formation = byId('campfireCarryFlameProjectorFormation');
-        if (formation) formation.textContent = mission.outcome === 'all-flames-delivered'
-            ? (mission.stage_number === 5 ? 'KEEP THE FIRE BURNING · Carry the light beyond the game.' : 'TOGETHER, WE CARRIED THE FLAME')
+        if (formation) formation.textContent = mission.transition?.message || (mission.outcome === 'all-flames-delivered'
+            ? (mission.stage_number === 10 ? 'KEEP THE FIRE BURNING · Carry the light beyond the game.' : 'TOGETHER, WE CARRIED THE FLAME')
             : mission.outcome === 'all-campfires-lit'
                 ? 'ALL CAMPFIRES HAVE LIT THEIR FLAMES'
             : mission.teams.some(team => team.helper_unlocked)
                 ? `${mission.teams.filter(team => team.helper_unlocked).map(team => team.name).join(' & ')} can now help others. · ${mission.formation?.help_scripture_reference || ''}`
-                : `${mission.formation?.encouragement || 'Help everyone carry the Flame.'} · ${mission.formation?.scripture_reference || ''}`;
+                : `${mission.formation?.encouragement || 'Help everyone carry the Flame.'} · ${mission.formation?.scripture_reference || ''}`);
         const prompt = byId('campfireCarryFlameProjectorPrompt');
         if (prompt) prompt.textContent = mission.world?.state?.message || (mission.phase === 'prepared' ? 'READY · Waiting for host…' : 'Help everyone carry the Flame.');
         const summary = byId('campfireCarryFlameContributionSummary');
@@ -1112,29 +1219,29 @@
             const rendered = keeperRenderState({ campfire_id: 'shared' }, keeper, ownAssignmentId, deltaSeconds);
             const identity = local.identityCache.get(String(keeper.assignment_id)) || {};
             const theme = stage.teams.find(team => Number(team.campfire_id) === Number(keeper.campfire_id))?.theme || stage.golden_unity_theme || {};
-            const centerX = sx(rendered.x + keeper.width / 2);
-            const centerY = sy(rendered.y + keeper.width / 2);
-            const cssDiameter = controllerView
-                ? (Number(keeper.assignment_id) === Number(ownAssignmentId) ? LOCAL_AVATAR_CSS_PX : REMOTE_AVATAR_CSS_PX)
-                : Math.min(54, Math.max(PROJECTOR_AVATAR_CSS_PX, rect.width / 28));
-            const radius = cssDiameter * ratio / 2;
+            const x = sx(rendered.x);
+            const y = sy(rendered.y);
+            const bodyWidth = keeper.width * scale;
+            const bodyHeight = keeper.height * scale;
+            const corner = Math.max(2 * ratio, Math.min(bodyWidth, bodyHeight) * 0.1);
             ctx.globalAlpha = keeper.disconnected_at_ms !== null ? .45 : 1;
-            ctx.beginPath(); ctx.arc(centerX, centerY, radius + Math.max(2, 4 * scale), 0, Math.PI * 2); ctx.fillStyle = theme.primary || '#57d6ff'; ctx.fill();
-            ctx.save(); ctx.beginPath(); ctx.arc(centerX, centerY, radius, 0, Math.PI * 2); ctx.clip();
+            ctx.fillStyle = theme.primary || '#57d6ff';
+            ctx.beginPath(); ctx.roundRect(x - 3 * ratio, y - 3 * ratio, bodyWidth + 6 * ratio, bodyHeight + 6 * ratio, corner); ctx.fill();
+            ctx.save(); ctx.beginPath(); ctx.roundRect(x, y, bodyWidth, bodyHeight, corner); ctx.clip();
             const image = avatarImage(identity.profile_picture);
-            if (image?.complete && image.naturalWidth) ctx.drawImage(image, centerX - radius, centerY - radius, radius * 2, radius * 2);
+            if (image?.complete && image.naturalWidth) ctx.drawImage(image, x, y, bodyWidth, bodyHeight);
             else {
-                ctx.fillStyle = '#15192b'; ctx.fillRect(centerX - radius, centerY - radius, radius * 2, radius * 2);
-                ctx.fillStyle = '#fff'; ctx.font = `900 ${Math.max(9, radius)}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-                ctx.fillText(identity.initials || '?', centerX, centerY);
+                ctx.fillStyle = '#15192b'; ctx.fillRect(x, y, bodyWidth, bodyHeight);
+                ctx.fillStyle = '#fff'; ctx.font = `900 ${Math.max(9, bodyHeight * .42)}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+                ctx.fillText(identity.initials || '?', x + bodyWidth / 2, y + bodyHeight / 2);
             }
             ctx.restore();
             ctx.fillStyle = theme.accent || '#fff'; ctx.font = `900 ${Math.max(11 * ratio, 17 * scale)}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
-            ctx.fillText(`${theme.symbol || ''} K${keeper.slot_number}`, centerX, centerY + radius + (15 * ratio));
+            ctx.fillText(`${theme.symbol || ''} K${keeper.slot_number}`, x + bodyWidth / 2, y + bodyHeight + (15 * ratio));
             if (Number(keeper.assignment_id) === Number(ownAssignmentId)) {
                 ctx.strokeStyle = '#fff'; ctx.lineWidth = Math.max(2 * ratio, 3 * scale);
-                ctx.beginPath(); ctx.arc(centerX, centerY, radius + (6 * ratio), 0, Math.PI * 2); ctx.stroke();
-                ctx.fillText('YOU', centerX, centerY - radius - (9 * ratio));
+                ctx.strokeRect(x - 5 * ratio, y - 5 * ratio, bodyWidth + 10 * ratio, bodyHeight + 10 * ratio);
+                ctx.fillText('YOU', x + bodyWidth / 2, y - (9 * ratio));
             }
             ctx.globalAlpha = 1;
         });
@@ -1194,6 +1301,7 @@
     function render(context) {
         local.context = context;
         const mission = currentMission();
+        if (!mission) releaseAllControls();
         refreshIdentityCache(mission);
         if (mission?.world_version && mission.world_version !== local.worldVersion) {
             local.worldVersion = mission.world_version;
@@ -1211,5 +1319,10 @@
         if (!local.animationFrame && root.requestAnimationFrame) local.animationFrame = root.requestAnimationFrame(animate);
     }
 
-    root.CampfireCarryFlame = Object.freeze({ render });
+    function receiveQuickSignal(payload) {
+        if (!isCarryRound() || Number(payload?.challenge_id) !== Number(currentRound()?.challenge_id)) return;
+        feedback(`K${payload.keeper_number || '?'}: ${payload.signal}`, 'success');
+    }
+
+    root.CampfireCarryFlame = Object.freeze({ render, receiveQuickSignal });
 })(window);
