@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
+const vm = require('node:vm');
 const sqlite3 = require('sqlite3').verbose();
 
 const mission = require('../lib/campfire-missions/carry-the-flame');
@@ -1099,11 +1100,147 @@ test('client keeps screen-space avatars readable, caches identity, and resets re
     assert.match(client, /REMOTE_AVATAR_CSS_PX\s*=\s*40/);
     assert.match(client, /PROJECTOR_AVATAR_CSS_PX\s*=\s*38/);
     assert.match(client, /identityCache:\s*new Map/);
-    assert.match(client, /mission\.identity_version === local\.identityVersion/);
+    assert.match(client, /const hasStaticIdentityPayload\s*=/);
+    assert.match(client, /if \(!hasStaticIdentityPayload\) return;/);
+    assert.match(client, /const sameVersionComplete\s*=/);
+    assert.match(client, /Object\.prototype\.hasOwnProperty\.call/);
+    assert.match(client, /avatar\.textContent = identity\?\.initials \|\| '\?'/);
+    assert.match(client, /avatar\.classList\.toggle\('carry-flame-avatar--fallback', !avatar\.style\.backgroundImage\)/);
     assert.match(client, /mission\.world_version !== local\.worldVersion/);
     assert.match(client, /local\.renderKeepers\.clear\(\)/);
     assert.match(client, /image\.addEventListener\('error'/);
     assert.equal(physics.PLAYER_WIDTH, 44);
+});
+
+test('lightweight Carry snapshots preserve identity and a same-version full snapshot repairs fallback identity', () => {
+    const source = fs.readFileSync(
+        path.join(__dirname, '../public/js/campfire-carry-flame.js'),
+        'utf8'
+    ).replace(
+        'root.CampfireCarryFlame = Object.freeze({ render });',
+        `root.CampfireCarryFlame = Object.freeze({
+            render,
+            __test: { local, refreshIdentityCache }
+        });`
+    );
+
+    class TestImage {
+        constructor() {
+            this.complete = true;
+            this.naturalWidth = 48;
+        }
+
+        addEventListener() {}
+
+        set src(value) {
+            this.currentSrc = value;
+        }
+    }
+
+    const root = {
+        location: { origin: 'https://community.example.test' }
+    };
+
+    vm.runInNewContext(source, {
+        window: root,
+        document: {},
+        Image: TestImage,
+        URL,
+        Map,
+        Set,
+        Object,
+        String,
+        Number,
+        Boolean,
+        Array,
+        Math,
+        Date,
+        Promise,
+        console
+    });
+
+    const harness = root.CampfireCarryFlame.__test;
+    const mission = {
+        game_key: 'mission.carry-the-flame',
+        identity_version: 'identity-stable'
+    };
+    const fullControllers = [
+        {
+            id: 101,
+            youth_id: 1001,
+            campfire_id: 1,
+            slot_number: 1,
+            name: 'Alex Rivera',
+            profile_picture: '/avatars/alex.jpg'
+        },
+        {
+            id: 102,
+            youth_id: 1002,
+            campfire_id: 1,
+            slot_number: 2,
+            name: 'Jordan Lee',
+            profile_picture: 'javascript:alert(1)'
+        }
+    ];
+
+    harness.local.context = {
+        snapshot: { mission, controllers: fullControllers }
+    };
+    harness.refreshIdentityCache(mission);
+
+    assert.deepEqual(
+        { ...harness.local.identityCache.get('101') },
+        {
+            assignment_id: 101,
+            youth_id: 1001,
+            campfire_id: 1,
+            keeper_number: 1,
+            name: 'Alex Rivera',
+            initials: 'AR',
+            profile_picture: '/avatars/alex.jpg'
+        }
+    );
+    assert.equal(
+        harness.local.identityCache.get('102').profile_picture,
+        null
+    );
+    assert.equal(
+        harness.local.identityCache.get('102').initials,
+        'JL'
+    );
+
+    const preservedIdentity = harness.local.identityCache.get('101');
+    harness.local.context.snapshot.controllers = fullControllers.map(
+        ({ name, profile_picture, campfire_name, ...dynamic }) => dynamic
+    );
+    harness.refreshIdentityCache(mission);
+    assert.equal(
+        harness.local.identityCache.get('101'),
+        preservedIdentity,
+        'a dynamic-only snapshot must not rebuild or wipe cached identity'
+    );
+
+    harness.local.identityCache = new Map([
+        ['101', {
+            assignment_id: 101,
+            keeper_number: 1,
+            name: 'Keeper 1',
+            initials: 'K1',
+            profile_picture: null
+        }]
+    ]);
+    harness.local.identityVersion = mission.identity_version;
+    harness.local.context.snapshot.controllers = fullControllers;
+    harness.refreshIdentityCache(mission);
+
+    assert.equal(
+        harness.local.identityCache.get('101').name,
+        'Alex Rivera'
+    );
+    assert.equal(
+        harness.local.identityCache.get('101').profile_picture,
+        '/avatars/alex.jpg'
+    );
 });
 
 test('10 Hz Carry broadcasts strip static avatar bytes while retaining the V5 hot path', () => {
@@ -1116,6 +1253,7 @@ test('10 Hz Carry broadcasts strip static avatar bytes while retaining the V5 ho
     assert.match(hotPath, /realtimeInput/);
     assert.doesNotMatch(hotPath, /runMutation/);
     assert.doesNotMatch(hotPath, /recordContribution/);
+    assert.doesNotMatch(hotPath, /\b(?:SELECT|INSERT|UPDATE|DELETE)\b/);
 });
 
 

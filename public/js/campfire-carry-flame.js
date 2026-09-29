@@ -660,25 +660,146 @@
     }
 
     function refreshIdentityCache(mission) {
-        if (!mission || mission.identity_version === local.identityVersion) return;
+        if (!mission) return;
+
+        const controllers =
+            Array.isArray(
+                local.context?.snapshot?.controllers
+            )
+                ? local.context.snapshot.controllers
+                : [];
+
+        /*
+         * The 10 Hz Carry physics snapshots deliberately strip
+         * name/profile_picture/campfire_name to keep the realtime
+         * payload light.
+         *
+         * Never rebuild identityCache from one of those dynamic-only
+         * snapshots. Doing so replaces real member identity with
+         * "Keeper 1", "Keeper 2", etc. and can hide profile photos.
+         */
+        const hasStaticIdentityPayload =
+            controllers.length > 0 &&
+            controllers.every(
+                controller =>
+                    Object.prototype.hasOwnProperty.call(
+                        controller,
+                        'name'
+                    )
+            );
+
+        if (!hasStaticIdentityPayload) return;
+
+        const normalized =
+            controllers.map(controller => {
+                const name =
+                    String(
+                        controller.name || ''
+                    ).trim() ||
+                    `Keeper ${Number(
+                        controller.slot_number || 0
+                    )}`;
+
+                const profilePicture =
+                    safeAvatarUrl(
+                        controller.profile_picture
+                    )
+                        ? controller.profile_picture
+                        : null;
+
+                return {
+                    assignment_id:
+                        Number(controller.id),
+
+                    youth_id:
+                        Number(controller.youth_id),
+
+                    campfire_id:
+                        Number(controller.campfire_id),
+
+                    keeper_number:
+                        Number(controller.slot_number),
+
+                    name,
+
+                    initials:
+                        initialsForName(name),
+
+                    profile_picture:
+                        profilePicture
+                };
+            });
+
+        /*
+         * The identity version may legitimately stay the same between
+         * a lightweight snapshot and the next full snapshot.
+         * Only short-circuit when the already-cached static identity is
+         * actually complete and identical.
+         */
+        const sameVersionComplete =
+            mission.identity_version ===
+                local.identityVersion &&
+            normalized.length ===
+                local.identityCache.size &&
+            normalized.every(identity => {
+                const cached =
+                    local.identityCache.get(
+                        String(
+                            identity.assignment_id
+                        )
+                    );
+
+                return Boolean(
+                    cached &&
+                    cached.name ===
+                        identity.name &&
+                    cached.profile_picture ===
+                        identity.profile_picture &&
+                    Number(
+                        cached.keeper_number
+                    ) ===
+                        Number(
+                            identity.keeper_number
+                        )
+                );
+            });
+
+        if (sameVersionComplete) return;
+
         const next = new Map();
         const activeSources = new Set();
-        for (const controller of (local.context?.snapshot?.controllers || [])) {
-            const name = String(controller.name || '').trim() || `Keeper ${Number(controller.slot_number || 0)}`;
-            const profilePicture = safeAvatarUrl(controller.profile_picture) ? controller.profile_picture : null;
-            next.set(String(controller.id), {
-                assignment_id: Number(controller.id), youth_id: Number(controller.youth_id),
-                campfire_id: Number(controller.campfire_id), keeper_number: Number(controller.slot_number),
-                name, initials: initialsForName(name), profile_picture: profilePicture
-            });
-            if (profilePicture) {
-                activeSources.add(profilePicture);
-                avatarImage(profilePicture);
+
+        for (const identity of normalized) {
+            next.set(
+                String(identity.assignment_id),
+                identity
+            );
+
+            if (identity.profile_picture) {
+                activeSources.add(
+                    identity.profile_picture
+                );
+
+                avatarImage(
+                    identity.profile_picture
+                );
             }
         }
-        for (const source of local.avatarImages.keys()) if (!activeSources.has(source)) local.avatarImages.delete(source);
+
+        for (
+            const source
+            of local.avatarImages.keys()
+        ) {
+            if (!activeSources.has(source)) {
+                local.avatarImages.delete(
+                    source
+                );
+            }
+        }
+
         local.identityCache = next;
-        local.identityVersion = mission.identity_version;
+        local.identityVersion =
+            mission.identity_version;
     }
 
     function keeperRenderState(
