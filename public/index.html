@@ -2347,27 +2347,69 @@
                     Choose Your Challenge
                 </h2>
                 <p>
-                    Learn through Faith Quest or chase a new high score
-                    in FOG Arcade. Daily rewards never limit play.
+                    Grow through Faith Quest, jump into FOG Arcade,
+                    or take on a live mission with your Campfire.
                 </p>
             </div>
         </section>
 
-        <div class="games-segmented" role="tablist" aria-label="Game categories">
-            <button id="gamesSegmentChallenges" class="games-segment" type="button" role="tab" aria-selected="false" aria-controls="gamesChallengePanel" onclick="V10Expansion.switchGamesSegment('challenge')">🔥 Live Challenges</button>
-            <button id="gamesSegmentFaith" class="games-segment active" type="button" role="tab" aria-selected="true" aria-controls="gamesFaithQuestPanel" onclick="V10Expansion.switchGamesSegment('faith')">📖 Faith Quest</button>
-            <button id="gamesSegmentArcade" class="games-segment" type="button" role="tab" aria-selected="false" aria-controls="gamesArcadePanel" onclick="V10Expansion.switchGamesSegment('arcade')">🎮 FOG Arcade</button>
+        <div id="gamesLanding" class="games-destination-grid" aria-label="Choose a Games experience">
+            <button id="gamesSegmentFaith" class="games-destination-card games-destination-card--faith" type="button" aria-controls="gamesFaithQuestPanel" aria-expanded="false" onclick="V10Expansion.switchGamesSegment('faith')">
+                <span class="games-destination-card__icon" aria-hidden="true">📖</span>
+                <span class="games-destination-card__copy"><strong>Faith Quest</strong><span>Grow through faith-filled challenges, reflection, and Scripture—one meaningful step at a time.</span></span>
+                <span class="games-destination-card__action">Explore Faith Quest <span aria-hidden="true">→</span></span>
+            </button>
+            <button id="gamesSegmentArcade" class="games-destination-card games-destination-card--arcade" type="button" aria-controls="gamesArcadePanel" aria-expanded="false" onclick="V10Expansion.switchGamesSegment('arcade')">
+                <span class="games-destination-card__icon" aria-hidden="true">🎮</span>
+                <span class="games-destination-card__copy"><strong>FOG Arcade</strong><span>Jump into quick, fun games, sharpen your skills, and enjoy friendly challenges along the way.</span></span>
+                <span class="games-destination-card__action">Enter FOG Arcade <span aria-hidden="true">→</span></span>
+            </button>
+            <button id="gamesSegmentChallenges" class="games-destination-card games-destination-card--campfire" type="button" aria-controls="gamesChallengePanel" aria-expanded="false" onclick="V10Expansion.switchGamesSegment('challenge')">
+                <span class="games-destination-card__icon" aria-hidden="true">🔥</span>
+                <span class="games-destination-card__copy"><strong>Campfire Challenges</strong><span>Team up with your Campfire, communicate, cooperate, and complete live missions together.</span></span>
+                <span class="games-destination-card__action">Enter Campfire Challenges <span aria-hidden="true">→</span></span>
+            </button>
         </div>
 
         <section id="gamesChallengePanel" class="games-segment-panel" role="tabpanel" aria-labelledby="gamesSegmentChallenges" hidden>
+            <button class="games-back-button" type="button" onclick="V10Expansion.switchGamesSegment('landing')">← Back to Games</button>
             <div class="games-section-header campfire-challenge-header">
                 <div>
-                    <p class="games-section-kicker">Live team experience</p>
-                    <h2>Campfire Challenge</h2>
-                    <p>Hosted Campfire games begin here. When a leader opens a Challenge, members gather in the lobby before the game starts.</p>
+                    <p class="games-section-kicker">Live team experiences</p>
+                    <h2>Campfire Challenges</h2>
+                    <p>Choose a mission. Gather your Campfire. Work together.</p>
                 </div>
                 <span class="campfire-challenge-phase">Realtime game engine</span>
             </div>
+
+            <section id="campfireChallengeActiveSummary" class="campfire-active-summary" aria-labelledby="campfireChallengeActiveSummaryTitle" hidden>
+                <div class="campfire-active-summary__icon" aria-hidden="true">🔥</div>
+                <div class="campfire-active-summary__copy">
+                    <span id="campfireChallengeActiveSummaryState">Challenge in progress</span>
+                    <h3 id="campfireChallengeActiveSummaryTitle">Campfire Challenge</h3>
+                    <p id="campfireChallengeActiveSummaryMeta">Live Challenge</p>
+                </div>
+                <button id="campfireChallengeResume" class="btn btn-primary" type="button" onclick="V10Expansion.resumeCampfireChallenge()">Resume Challenge</button>
+            </section>
+
+            <div id="campfireChallengeMissionSelection" class="campfire-mission-selection" aria-label="Choose a Campfire Challenge mission">
+                <button class="campfire-mission-option" type="button" data-campfire-mission="mission.i-am-a-child-of-god" onclick="V10Expansion.selectCampfireMission('mission.i-am-a-child-of-god')">
+                    <span class="campfire-mission-option__number">Mission 01</span><span class="campfire-mission-option__icon" aria-hidden="true">🔎</span>
+                    <strong>The Missing Flame</strong><span>Search, communicate, and work together to recover what was lost.</span>
+                    <span class="campfire-mission-option__action">Choose mission →</span>
+                </button>
+                <button class="campfire-mission-option" type="button" data-campfire-mission="mission.carry-the-flame" onclick="V10Expansion.selectCampfireMission('mission.carry-the-flame')">
+                    <span class="campfire-mission-option__number">Mission 02</span><span class="campfire-mission-option__icon" aria-hidden="true">🔥</span>
+                    <strong>Carry the Flame</strong><span>Move as one team, help one another, and carry every Flame to the Beacon.</span>
+                    <span class="campfire-mission-option__action">Choose mission →</span>
+                </button>
+            </div>
+
+            <section id="campfireChallengeExperience" class="campfire-challenge-experience" aria-labelledby="campfireChallengeSelectedMissionTitle" hidden>
+                <div class="campfire-challenge-experience__nav">
+                    <button class="games-back-button" type="button" onclick="V10Expansion.showCampfireChallenges()">← Campfire Challenges</button>
+                    <div><span id="campfireChallengeSelectedMissionNumber">Selected mission</span><h3 id="campfireChallengeSelectedMissionTitle">Campfire Challenge</h3></div>
+                </div>
 
             <section id="campfireChallengeLobby" class="campfire-challenge-lobby" aria-labelledby="campfireChallengeLobbyTitle">
                 <div class="campfire-challenge-lobby-intro">
@@ -2391,7 +2433,10 @@
                             <h3 id="campfireChallengeLiveTitle">Campfire Challenge</h3>
                             <p id="campfireChallengeLiveSummary">Waiting for Campfires to gather.</p>
                         </div>
-                        <button id="campfireChallengeAbortCurrent" class="btn btn-danger btn-sm" type="button" hidden>Abort &amp; Reset</button>
+                        <div class="campfire-challenge-primary-actions">
+                            <button id="campfireChallengeOpenGameView" class="btn btn-primary btn-sm" type="button" onclick="window.CampfireChallengeImmersive?.enter()" hidden>Open Game View</button>
+                            <button class="btn btn-outline btn-sm" type="button" aria-expanded="false" aria-controls="campfireChallengeRoster" onclick="V10Expansion.toggleChallengeDisclosure('participants', this)">View Campfires</button>
+                        </div>
                     </div>
 
                     <section id="campfireChallengeLiveEngine" class="campfire-live-engine" hidden>
@@ -2406,17 +2451,20 @@
                         </div>
 
                         <div class="campfire-live-grid">
-                            <section id="campfireChallengeHostConsole" class="campfire-live-console" hidden aria-labelledby="campfireChallengeHostTitle">
+                            <section id="campfireChallengeHostConsole" class="campfire-live-console" data-games-disclosure="host" data-collapsed="true" hidden aria-labelledby="campfireChallengeHostTitle">
                                 <div class="campfire-live-console-heading">
                                     <div>
-                                        <span class="campfire-live-label">Host Console</span>
-                                        <h3 id="campfireChallengeHostTitle">Run the live round</h3>
-                                        <p>Prepare rounds, control the timer, monitor controllers, and watch authoritative Campfire scores.</p>
+                                        <span class="campfire-live-label">Manager only</span>
+                                        <h3 id="campfireChallengeHostTitle">Host Controls</h3>
+                                        <p>Authoritative round controls and status.</p>
                                     </div>
-                                    <span id="campfireChallengeRoundStatus" class="campfire-live-status-pill">Waiting</span>
+                                    <div class="campfire-live-console-heading__actions">
+                                        <span id="campfireChallengeRoundStatus" class="campfire-live-status-pill">Waiting</span>
+                                        <button id="campfireChallengeHostDisclosure" class="campfire-disclosure-button" type="button" aria-expanded="false" aria-controls="campfireChallengeHostConsoleBody" onclick="V10Expansion.toggleChallengeDisclosure('host', this)">Show controls</button>
+                                    </div>
                                 </div>
 
-                                <div class="campfire-live-console-body">
+                                <div id="campfireChallengeHostConsoleBody" class="campfire-live-console-body">
                                     <form id="campfireChallengeRoundCreateForm" class="campfire-live-host-form">
                                         <div class="campfire-live-field">
                                             <label for="campfireChallengeRoundGameKey">Game key</label>
@@ -2465,6 +2513,11 @@
                                         <div id="campfireChallengeLiveControllers" class="campfire-live-controller-list">
                                             <p class="campfire-live-muted">No controllers have claimed a slot yet.</p>
                                         </div>
+                                    </div>
+
+                                    <div class="campfire-danger-zone">
+                                        <span>Advanced</span>
+                                        <button id="campfireChallengeAbortCurrent" class="btn btn-danger btn-sm" type="button" hidden>Abort &amp; Reset</button>
                                     </div>
                                 </div>
                             </section>
@@ -2561,26 +2614,30 @@
                         <p id="campfireChallengeJoinStatus" class="campfire-challenge-status" role="status" aria-live="polite"></p>
                     </section>
 
-                    <div class="campfire-challenge-live-grid">
-                        <section class="campfire-challenge-live-card" aria-labelledby="campfireChallengeRosterTitle">
+                    <div class="campfire-challenge-live-grid campfire-challenge-secondary-grid">
+                        <section id="campfireChallengeParticipantsDisclosure" class="campfire-challenge-live-card" aria-labelledby="campfireChallengeRosterTitle" data-games-disclosure="participants" data-collapsed="true">
                             <div class="campfire-challenge-live-card-heading">
                                 <div>
-                                    <span class="campfire-challenge-lobby-label">Participants</span>
-                                    <h3 id="campfireChallengeRosterTitle">Campfire roster</h3>
+                                    <span class="campfire-challenge-lobby-label">Who's Online · <span id="campfireChallengeOnlineSummary">0</span></span>
+                                    <h3 id="campfireChallengeRosterTitle">Participants · <span id="campfireChallengeParticipantCount">0</span></h3>
                                 </div>
-                                <span id="campfireChallengeOnlineCount" class="campfire-challenge-count-badge">0 online</span>
+                                <div class="campfire-challenge-live-card-heading__actions">
+                                    <span id="campfireChallengeOnlineCount" class="campfire-challenge-count-badge">0 online</span>
+                                    <button id="campfireChallengeParticipantsDisclosureButton" class="campfire-disclosure-button" type="button" aria-expanded="false" aria-controls="campfireChallengeRoster" onclick="V10Expansion.toggleChallengeDisclosure('participants', this)">Show</button>
+                                </div>
                             </div>
                             <div id="campfireChallengeRoster" class="campfire-challenge-roster">
                                 <p class="campfire-challenge-empty">Waiting for members to join.</p>
                             </div>
                         </section>
 
-                        <section class="campfire-challenge-live-card campfire-challenge-chat-card" aria-labelledby="campfireChallengeChatTitle">
+                        <section id="campfireChallengeChatDisclosure" class="campfire-challenge-live-card campfire-challenge-chat-card" aria-labelledby="campfireChallengeChatTitle" data-games-disclosure="chat" data-collapsed="true">
                             <div class="campfire-challenge-live-card-heading">
                                 <div>
-                                    <span class="campfire-challenge-lobby-label">Lobby chat</span>
-                                    <h3 id="campfireChallengeChatTitle">Talk with the room</h3>
+                                    <span class="campfire-challenge-lobby-label">Team</span>
+                                    <h3 id="campfireChallengeChatTitle">Chat</h3>
                                 </div>
+                                <button id="campfireChallengeChatDisclosureButton" class="campfire-disclosure-button" type="button" aria-expanded="false" aria-controls="campfireChallengeChatMessages" onclick="V10Expansion.toggleChallengeDisclosure('chat', this)">Show</button>
                             </div>
 
                             <div id="campfireChallengeChatMessages" class="campfire-challenge-chat-messages" aria-live="polite">
@@ -2600,16 +2657,17 @@
                 </div>
             </section>
 
-            <section id="campfireChallengeAdminSetup" class="campfire-challenge-admin" hidden>
+            <section id="campfireChallengeAdminSetup" class="campfire-challenge-admin" data-games-disclosure="setup" data-collapsed="true" hidden>
                 <div class="campfire-challenge-admin-heading">
                     <div>
                         <p class="games-section-kicker">Admin controls</p>
                         <h3>Challenge Setup</h3>
                         <p>Create or edit the hosted Challenge and choose 2–5 Games-enabled Campfires. This area is hidden from ordinary members.</p>
                     </div>
+                    <button id="campfireChallengeSetupDisclosure" class="campfire-disclosure-button" type="button" aria-expanded="false" aria-controls="campfireChallengeSetupBody" onclick="V10Expansion.toggleChallengeDisclosure('setup', this)">Show setup</button>
                 </div>
 
-                <div class="campfire-challenge-layout">
+                <div id="campfireChallengeSetupBody" class="campfire-challenge-layout">
                 <form id="campfireChallengeForm" class="campfire-challenge-card" novalidate>
                     <input id="campfireChallengeId" type="hidden">
                     <div class="campfire-challenge-card-heading">
@@ -2655,9 +2713,11 @@
                 </section>
                 </div>
             </section>
+            </section>
         </section>
 
-        <section id="gamesFaithQuestPanel" class="games-segment-panel" role="tabpanel" aria-labelledby="gamesSegmentFaith">
+        <section id="gamesFaithQuestPanel" class="games-segment-panel" role="tabpanel" aria-labelledby="gamesSegmentFaith" hidden>
+            <button class="games-back-button" type="button" onclick="V10Expansion.switchGamesSegment('landing')">← Back to Games</button>
             <div class="games-section-header games-section-header--faith">
                 <div>
                     <p class="games-section-kicker">Learning &amp; formation games</p>
@@ -2694,6 +2754,7 @@
         </section>
 
         <section id="gamesArcadePanel" class="games-segment-panel" role="tabpanel" aria-labelledby="gamesSegmentArcade" hidden>
+            <button class="games-back-button" type="button" onclick="V10Expansion.switchGamesSegment('landing')">← Back to Games</button>
             <div class="games-section-header games-section-header--arcade">
                 <div>
                     <p class="games-section-kicker">Action &amp; competition</p>

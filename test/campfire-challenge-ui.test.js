@@ -11,13 +11,18 @@ const challengeUi = fs.readFileSync(path.join(root, 'public', 'js', 'campfire-ch
 const groupsUi = fs.readFileSync(path.join(root, 'public', 'js', 'groups-campfire-refinement.js'), 'utf8');
 const gamesUi = fs.readFileSync(path.join(root, 'public', 'js', 'v10-expansion.js'), 'utf8');
 
-test('Games navigation preserves Faith Quest and FOG Arcade while adding authorized Live Challenges', () => {
+test('Games landing presents three intentional destinations before detailed content', () => {
+    assert.match(html, /id="gamesLanding"/);
     assert.match(html, /id="gamesSegmentChallenges"(?![^>]*\shidden\b)[^>]*>/);
     assert.match(html, /id="gamesSegmentFaith"/);
-    assert.match(html, />📖 Faith Quest</);
+    assert.match(html, /<strong>Faith Quest<\/strong>/);
     assert.match(html, /id="gamesSegmentArcade"/);
-    assert.match(html, />🎮 FOG Arcade</);
+    assert.match(html, /<strong>FOG Arcade<\/strong>/);
+    assert.match(html, /<strong>Campfire Challenges<\/strong>/);
     assert.match(html, /id="gamesChallengePanel"[^>]+hidden/);
+    assert.match(html, /id="gamesFaithQuestPanel"[^>]+hidden/);
+    assert.match(html, /id="gamesArcadePanel"[^>]+hidden/);
+    assert.match(gamesUi, /this\.switchGamesSegment\('landing'\)/);
     assert.match(gamesUi, /segment === 'challenge'/);
     assert.match(challengeUi, /hasPerm\('access_discipleship'\)/);
 });
@@ -47,7 +52,7 @@ test('Phase 1 UI contains no realtime, controller, scoring, or Life Point implem
 });
 
 
-test('Live Challenges navigation uses the current cache-busted V10 asset', () => {
+test('Campfire Challenges navigation uses the current cache-busted V10 asset', () => {
     const sw = fs.readFileSync(
         path.join(root, 'public/sw.js'),
         'utf8'
@@ -139,7 +144,7 @@ test('Campfire Challenge setup visual states remain readable and hide edit-only 
 });
 
 
-test('Live Challenges is visible without reload and management remains permission-gated', () => {
+test('Campfire Challenges is visible without reload and management remains permission-gated', () => {
     const challengeJs = fs.readFileSync(
         path.join(root, 'public/js/campfire-challenge.js'),
         'utf8'

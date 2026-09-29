@@ -486,6 +486,301 @@
     }
 }
 
+/* Games discovery and Campfire Challenge progressive disclosure. */
+.games-destination-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+    margin: 0;
+}
+
+.games-destination-grid[hidden],
+.campfire-challenge-experience[hidden],
+.campfire-active-summary[hidden],
+.campfire-mission-selection[hidden] {
+    display: none !important;
+}
+
+.games-destination-card {
+    --destination-accent: #2563eb;
+    position: relative;
+    min-width: 0;
+    min-height: 210px;
+    display: flex;
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 16px;
+    padding: 22px;
+    overflow: hidden;
+    border: 1px solid #e2e8f0;
+    border-radius: 18px;
+    background: #fff;
+    color: #0f172a;
+    box-shadow: 0 10px 26px rgba(15, 23, 42, .07);
+    text-align: left;
+    font: inherit;
+    cursor: pointer;
+    transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease;
+}
+
+.games-destination-card::before {
+    content: '';
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 4px;
+    background: var(--destination-accent);
+}
+
+.games-destination-card--faith { --destination-accent: #059669; }
+.games-destination-card--arcade { --destination-accent: #ea580c; }
+.games-destination-card--campfire { --destination-accent: #b45309; }
+
+.games-destination-card:hover {
+    transform: translateY(-2px);
+    border-color: #94a3b8;
+    box-shadow: 0 15px 34px rgba(15, 23, 42, .11);
+}
+
+.games-destination-card:focus-visible,
+.campfire-mission-option:focus-visible,
+.games-back-button:focus-visible,
+.campfire-disclosure-button:focus-visible {
+    outline: 3px solid rgba(37, 99, 235, .3);
+    outline-offset: 3px;
+}
+
+.games-destination-card__icon {
+    width: 46px;
+    height: 46px;
+    display: grid;
+    place-items: center;
+    border-radius: 14px;
+    background: #f8fafc;
+    font-size: 1.35rem;
+}
+
+.games-destination-card__copy {
+    display: grid;
+    gap: 7px;
+}
+
+.games-destination-card__copy strong {
+    color: #0f172a;
+    font-size: 1.08rem;
+    font-weight: 900;
+    letter-spacing: .025em;
+    text-transform: uppercase;
+}
+
+.games-destination-card__copy > span {
+    color: #64748b;
+    font-size: .88rem;
+    line-height: 1.55;
+}
+
+.games-destination-card__action {
+    margin-top: auto;
+    color: var(--destination-accent);
+    font-size: .84rem;
+    font-weight: 850;
+}
+
+.games-back-button {
+    min-height: 40px;
+    margin: 12px 16px 0;
+    padding: 8px 2px;
+    border: 0;
+    background: transparent;
+    color: #475569;
+    font: inherit;
+    font-size: .82rem;
+    font-weight: 800;
+    cursor: pointer;
+}
+
+.games-back-button:hover { color: #0f172a; }
+
+#gamesChallengePanel > .games-section-header {
+    padding-top: 14px;
+}
+
+.campfire-active-summary {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 14px;
+    margin: 18px 20px 0;
+    padding: 15px 16px;
+    border: 1px solid #fed7aa;
+    border-radius: 15px;
+    background: linear-gradient(135deg, #fff7ed, #fffbeb);
+}
+
+.campfire-active-summary__icon {
+    width: 42px;
+    height: 42px;
+    display: grid;
+    place-items: center;
+    border-radius: 13px;
+    background: #ffedd5;
+}
+
+.campfire-active-summary__copy { min-width: 0; }
+.campfire-active-summary__copy > span {
+    color: #c2410c;
+    font-size: .68rem;
+    font-weight: 900;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+}
+.campfire-active-summary h3,
+.campfire-active-summary p { margin: 2px 0 0; }
+.campfire-active-summary h3 { font-size: 1rem; }
+.campfire-active-summary p { color: #64748b; font-size: .8rem; }
+
+.campfire-mission-selection {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+    padding: 20px;
+}
+
+.campfire-mission-option {
+    min-width: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px 14px;
+    padding: 18px;
+    border: 1px solid #e2e8f0;
+    border-radius: 16px;
+    background: #fff;
+    color: #0f172a;
+    text-align: left;
+    font: inherit;
+    cursor: pointer;
+    transition: border-color .18s ease, box-shadow .18s ease;
+}
+
+.campfire-mission-option:hover {
+    border-color: #f59e0b;
+    box-shadow: 0 10px 24px rgba(120, 53, 15, .09);
+}
+
+.campfire-mission-option__number,
+.campfire-mission-option__action {
+    color: #b45309;
+    font-size: .7rem;
+    font-weight: 900;
+    letter-spacing: .07em;
+    text-transform: uppercase;
+}
+.campfire-mission-option__icon { font-size: 1.25rem; }
+.campfire-mission-option > strong,
+.campfire-mission-option > span:not([class]) { grid-column: 1 / -1; }
+.campfire-mission-option > strong { font-size: 1.05rem; }
+.campfire-mission-option > span:not([class]) { color: #64748b; font-size: .84rem; line-height: 1.5; }
+.campfire-mission-option__action { grid-column: 1 / -1; margin-top: 5px; }
+
+.campfire-challenge-experience { padding: 0 20px 20px; }
+.campfire-challenge-experience__nav {
+    display: flex;
+    align-items: end;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 10px 0 14px;
+    border-bottom: 1px solid #e2e8f0;
+}
+.campfire-challenge-experience__nav .games-back-button { margin: 0; }
+.campfire-challenge-experience__nav > div { text-align: right; }
+.campfire-challenge-experience__nav span {
+    color: #b45309;
+    font-size: .68rem;
+    font-weight: 900;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+}
+.campfire-challenge-experience__nav h3 { margin: 2px 0 0; font-size: 1rem; }
+
+.campfire-challenge-primary-actions,
+.campfire-live-console-heading__actions,
+.campfire-challenge-live-card-heading__actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.campfire-disclosure-button {
+    min-height: 34px;
+    padding: 6px 10px;
+    border: 1px solid #cbd5e1;
+    border-radius: 9px;
+    background: #fff;
+    color: #475569;
+    font: inherit;
+    font-size: .72rem;
+    font-weight: 850;
+    cursor: pointer;
+}
+
+body:not(.campfire-challenge-immersive-active)
+[data-games-disclosure="host"][data-collapsed="true"]
+#campfireChallengeHostConsoleBody,
+[data-games-disclosure="setup"][data-collapsed="true"]
+#campfireChallengeSetupBody,
+[data-games-disclosure="participants"][data-collapsed="true"]
+#campfireChallengeRoster,
+[data-games-disclosure="chat"][data-collapsed="true"]
+#campfireChallengeChatMessages,
+[data-games-disclosure="chat"][data-collapsed="true"]
+#campfireChallengeChatForm {
+    display: none !important;
+}
+
+.campfire-danger-zone {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: 8px;
+    padding-top: 12px;
+    border-top: 1px solid #fecaca;
+}
+.campfire-danger-zone > span {
+    color: #991b1b;
+    font-size: .7rem;
+    font-weight: 900;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+}
+
+.campfire-challenge-secondary-grid .campfire-challenge-live-card {
+    align-self: start;
+    min-height: 0;
+}
+
+@media (max-width: 900px) {
+    .games-destination-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .games-destination-card--campfire { grid-column: 1 / -1; min-height: 180px; }
+}
+
+@media (max-width: 620px) {
+    .games-destination-grid,
+    .campfire-mission-selection { grid-template-columns: 1fr; }
+    .games-destination-card,
+    .games-destination-card--campfire { grid-column: auto; min-height: 0; padding: 18px; }
+    .campfire-active-summary { grid-template-columns: auto minmax(0, 1fr); margin: 14px 14px 0; }
+    .campfire-active-summary .btn { grid-column: 1 / -1; width: 100%; }
+    .campfire-mission-selection { padding: 14px; }
+    .campfire-challenge-experience { padding: 0 14px 14px; }
+    .campfire-challenge-experience__nav { align-items: flex-start; flex-direction: column; }
+    .campfire-challenge-experience__nav > div { text-align: left; }
+    .campfire-challenge-live-heading { align-items: stretch; flex-direction: column; }
+    .campfire-challenge-primary-actions { justify-content: stretch; }
+    .campfire-challenge-primary-actions .btn { flex: 1; }
+}
+
 /* Phase 2.1 — compact real-score chips for large leaderboard values. */
 .top-scorers-container {
     display: flex;

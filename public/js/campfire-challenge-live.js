@@ -5532,6 +5532,19 @@
     }
 
     function renderSnapshot() {
+        if (
+            root.V10Expansion &&
+            typeof root.V10Expansion
+                .updateCampfireChallengeSummary ===
+                'function'
+        ) {
+            root.V10Expansion
+                .updateCampfireChallengeSummary({
+                    snapshot:
+                        state.snapshot || null
+                });
+        }
+
         const liveEngine =
             byId(
                 'campfireChallengeLiveEngine'

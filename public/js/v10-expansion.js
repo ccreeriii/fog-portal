@@ -3,6 +3,11 @@
 
 window.V10Expansion = {
     bulkDataCache: {},
+    campfireChallengeSummaryState: {
+        lobby: null,
+        snapshot: null,
+        activeMissionKey: null
+    },
     gameNames: ["David's Slingshot", "Noah's Ark: Rescue", "Moses' Red Sea Dash", "Peter's Leap of Faith", "Jonah's Deep Sea Dive", "Jericho: Walls Fall", "Fishers of Men: Perfect Cast", "Zacchaeus: Tree Climb", "Lost Sheep: Shepherd's Search", "Declaration Quest", "Catechism Clash", "Daily Manna Scramble", "Emoji Sermon Translator", "The Narrow Gate", "Shield of Faith: Reflex Tap"],
 
     arcadeFunFacts: Object.freeze({
@@ -68,7 +73,7 @@ window.V10Expansion = {
 
     init: function() {
         this.hookNavigation();
-        this.switchGamesSegment('faith');
+        this.switchGamesSegment('landing');
         this.loadEconomyStatus();
         this.loadFeaturedGames();
         setTimeout(() => this.applyLandingPages(), 800);
@@ -106,33 +111,246 @@ window.V10Expansion = {
     switchGamesSegment: function(segment) {
         const challenge = segment === 'challenge';
         const arcade = segment === 'arcade';
-        const faith = !challenge && !arcade;
+        const faith = segment === 'faith';
+        const landing = !challenge && !arcade && !faith;
+        const landingPanel = document.getElementById('gamesLanding');
         const challengePanel = document.getElementById('gamesChallengePanel');
         const faithPanel = document.getElementById('gamesFaithQuestPanel');
         const arcadePanel = document.getElementById('gamesArcadePanel');
         const challengeBtn = document.getElementById('gamesSegmentChallenges');
         const faithBtn = document.getElementById('gamesSegmentFaith');
         const arcadeBtn = document.getElementById('gamesSegmentArcade');
+        if (landingPanel) landingPanel.hidden = !landing;
         if (challengePanel) challengePanel.hidden = !challenge;
         if (faithPanel) faithPanel.hidden = !faith;
         if (arcadePanel) arcadePanel.hidden = !arcade;
         if (challengeBtn) {
             challengeBtn.classList.toggle('active', challenge);
-            challengeBtn.setAttribute('aria-selected', String(challenge));
+            challengeBtn.setAttribute('aria-expanded', String(challenge));
         }
         if (faithBtn) {
             faithBtn.classList.toggle('active', faith);
-            faithBtn.setAttribute('aria-selected', String(faith));
+            faithBtn.setAttribute('aria-expanded', String(faith));
         }
         if (arcadeBtn) {
             arcadeBtn.classList.toggle('active', arcade);
-            arcadeBtn.setAttribute('aria-selected', String(arcade));
+            arcadeBtn.setAttribute('aria-expanded', String(arcade));
         }
         if (faith) this.filterGrowthGames('indiv');
         if (challenge && window.CampfireChallengeUI) {
+            this.showCampfireChallenges();
             window.CampfireChallengeUI.load();
         }
+        window.CampfireChallengeImmersive?.sync();
         this.loadEconomyStatus();
+    },
+
+    showCampfireChallenges: function() {
+        const selection = document.getElementById(
+            'campfireChallengeMissionSelection'
+        );
+        const experience = document.getElementById(
+            'campfireChallengeExperience'
+        );
+
+        if (selection) selection.hidden = false;
+        if (experience) experience.hidden = true;
+        window.CampfireChallengeImmersive?.sync();
+    },
+
+    selectCampfireMission: function(gameKey) {
+        const missions = {
+            'mission.i-am-a-child-of-god': {
+                number: 'Mission 01',
+                title: 'The Missing Flame'
+            },
+            'mission.carry-the-flame': {
+                number: 'Mission 02',
+                title: 'Carry the Flame'
+            }
+        };
+        const selected = missions[gameKey] || {
+            number: 'Live mission',
+            title: 'Campfire Challenge'
+        };
+        const selection = document.getElementById(
+            'campfireChallengeMissionSelection'
+        );
+        const experience = document.getElementById(
+            'campfireChallengeExperience'
+        );
+        const number = document.getElementById(
+            'campfireChallengeSelectedMissionNumber'
+        );
+        const title = document.getElementById(
+            'campfireChallengeSelectedMissionTitle'
+        );
+
+        this.campfireChallengeSummaryState.activeMissionKey = gameKey;
+        if (number) number.textContent = selected.number;
+        if (title) title.textContent = selected.title;
+        if (selection) selection.hidden = true;
+        if (experience) experience.hidden = false;
+        window.CampfireChallengeImmersive?.sync();
+
+        experience?.scrollIntoView({
+            block: 'start',
+            behavior: 'smooth'
+        });
+    },
+
+    resumeCampfireChallenge: function() {
+        const snapshot =
+            this.campfireChallengeSummaryState.snapshot;
+        const gameKey =
+            snapshot?.round?.game_key ||
+            snapshot?.mission?.game_key ||
+            this.campfireChallengeSummaryState.activeMissionKey ||
+            null;
+
+        this.selectCampfireMission(gameKey);
+    },
+
+    toggleChallengeDisclosure: function(name, trigger) {
+        const disclosure = document.querySelector(
+            `[data-games-disclosure="${name}"]`
+        );
+        if (!disclosure) return;
+
+        const expanded =
+            disclosure.dataset.collapsed === 'true';
+        disclosure.dataset.collapsed = String(!expanded);
+
+        document
+            .querySelectorAll(
+                `[onclick*="toggleChallengeDisclosure('${name}'"]`
+            )
+            .forEach(button => {
+                button.setAttribute(
+                    'aria-expanded',
+                    String(expanded)
+                );
+                if (button.classList.contains('campfire-disclosure-button')) {
+                    button.textContent = expanded
+                        ? (name === 'host' ? 'Hide controls' : name === 'setup' ? 'Hide setup' : 'Hide')
+                        : (name === 'host' ? 'Show controls' : name === 'setup' ? 'Show setup' : 'Show');
+                }
+            });
+
+        trigger?.focus();
+    },
+
+    updateCampfireChallengeSummary: function(update = {}) {
+        const summaryState = this.campfireChallengeSummaryState;
+
+        if (Object.prototype.hasOwnProperty.call(update, 'lobby')) {
+            summaryState.lobby = update.lobby || null;
+        }
+        if (Object.prototype.hasOwnProperty.call(update, 'snapshot')) {
+            summaryState.snapshot = update.snapshot || null;
+        }
+
+        const lobby = summaryState.lobby;
+        const snapshot = summaryState.snapshot;
+        const challenge = snapshot?.challenge || lobby?.challenge;
+        const summary = document.getElementById(
+            'campfireChallengeActiveSummary'
+        );
+        if (!summary) return;
+
+        if (!challenge) {
+            summary.hidden = true;
+            return;
+        }
+
+        const round = snapshot?.round || null;
+        const mission = snapshot?.mission || null;
+        const gameKey = round?.game_key || mission?.game_key || null;
+        const missionTitle = gameKey === 'mission.carry-the-flame'
+            ? 'Carry the Flame'
+            : gameKey === 'mission.i-am-a-child-of-god'
+                ? 'The Missing Flame'
+                : challenge.title || 'Campfire Challenge';
+        const participants = Array.isArray(lobby?.participants)
+            ? lobby.participants
+            : [];
+        const teams = Array.isArray(snapshot?.teams)
+            ? snapshot.teams
+            : Array.isArray(lobby?.teams)
+                ? lobby.teams
+                : [];
+        const onlineCount = participants.filter(
+            participant => participant.online
+        ).length;
+        const stage = Number(mission?.stage_number || 0);
+        const stageTotal = Number(mission?.stage_total || 0);
+        const completed =
+            challenge.status === 'completed' ||
+            mission?.phase === 'mission-complete';
+
+        summary.hidden = false;
+        document.getElementById(
+            'campfireChallengeActiveSummaryState'
+        ).textContent = completed
+            ? 'Challenge completed'
+            : mission?.can_retry_stage
+                ? 'Stage ready to retry'
+                : round?.status === 'paused'
+                    ? 'Challenge paused'
+                    : 'Challenge in progress';
+        document.getElementById(
+            'campfireChallengeActiveSummaryTitle'
+        ).textContent = missionTitle;
+        document.getElementById(
+            'campfireChallengeActiveSummaryMeta'
+        ).textContent = [
+            stage ? `Stage ${stage}${stageTotal ? `/${stageTotal}` : ''}` : null,
+            `${onlineCount} online`,
+            `${teams.length} Campfire${teams.length === 1 ? '' : 's'}`
+        ].filter(Boolean).join(' · ');
+
+        const resume = document.getElementById(
+            'campfireChallengeResume'
+        );
+        if (resume) {
+            resume.textContent = completed
+                ? 'View Completed Challenge'
+                : 'Resume Challenge';
+        }
+
+        const openGame = document.getElementById(
+            'campfireChallengeOpenGameView'
+        );
+        if (openGame) {
+            openGame.hidden = !(
+                round &&
+                (lobby?.me || lobby?.can_manage)
+            );
+        }
+
+        if (gameKey) {
+            summaryState.activeMissionKey = gameKey;
+
+            const experience = document.getElementById(
+                'campfireChallengeExperience'
+            );
+            if (experience && !experience.hidden) {
+                const number = document.getElementById(
+                    'campfireChallengeSelectedMissionNumber'
+                );
+                const selectedTitle = document.getElementById(
+                    'campfireChallengeSelectedMissionTitle'
+                );
+                if (number) {
+                    number.textContent = gameKey === 'mission.carry-the-flame'
+                        ? 'Mission 02'
+                        : gameKey === 'mission.i-am-a-child-of-god'
+                            ? 'Mission 01'
+                            : 'Live mission';
+                }
+                if (selectedTitle) selectedTitle.textContent = missionTitle;
+            }
+        }
     },
 
     loadEconomyStatus: async function() {

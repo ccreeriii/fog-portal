@@ -101,6 +101,25 @@
         );
     }
 
+    function challengeExperienceVisible() {
+        const panel =
+            byId(
+                'gamesChallengePanel'
+            );
+
+        const experience =
+            byId(
+                'campfireChallengeExperience'
+            );
+
+        return Boolean(
+            panel &&
+            !panel.hidden &&
+            experience &&
+            !experience.hidden
+        );
+    }
+
     function makeButton({
         id,
         label,
@@ -982,6 +1001,7 @@
         state.reopen.hidden =
             !(
                 lobbyActive() &&
+                challengeExperienceVisible() &&
                 eligibleForImmersive() &&
                 !state.active
             );

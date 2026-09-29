@@ -1242,6 +1242,16 @@
                 'campfireChallengeOnlineCount'
             );
 
+        const onlineSummary =
+            byId(
+                'campfireChallengeOnlineSummary'
+            );
+
+        const participantCount =
+            byId(
+                'campfireChallengeParticipantCount'
+            );
+
         if (!container) return;
 
         container.replaceChildren();
@@ -1262,6 +1272,16 @@
         if (onlineNode) {
             onlineNode.textContent =
                 `${onlineCount} online`;
+        }
+
+        if (onlineSummary) {
+            onlineSummary.textContent =
+                String(onlineCount);
+        }
+
+        if (participantCount) {
+            participantCount.textContent =
+                String(participants.length);
         }
 
         const teams =
@@ -2210,6 +2230,18 @@
 
         state.currentLobby =
             lobby || null;
+
+        if (
+            root.V10Expansion &&
+            typeof root.V10Expansion
+                .updateCampfireChallengeSummary ===
+                'function'
+        ) {
+            root.V10Expansion
+                .updateCampfireChallengeSummary({
+                    lobby: lobby || null
+                });
+        }
 
         if (!lobby) {
             empty.hidden =
