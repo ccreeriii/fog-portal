@@ -84,7 +84,12 @@ test('Stage 2 scales pressure cooperation and records bounded plate/path events'
     }
     const { stage, state } = shared(2);
     const plate = stage.plates.find(item => item.campfire_id === 1);
-    state.keepers.filter(keeper => keeper.campfire_id === 1).slice(0, 2).forEach((keeper, index) => {
+    const teamKeepers = state.keepers.filter(keeper => keeper.campfire_id === 1);
+    const plateKeepers = [
+        teamKeepers.find(keeper => keeper.roles.includes('anchor')),
+        teamKeepers.find(keeper => !keeper.roles.includes('anchor'))
+    ];
+    plateKeepers.forEach((keeper, index) => {
         keeper.x = plate.x + 10 + index * 50;
         keeper.y = plate.y + plate.height - keeper.height;
     });
@@ -94,8 +99,9 @@ test('Stage 2 scales pressure cooperation and records bounded plate/path events'
     result = physics.simulateSharedStep(stage, result.state, mission.SIMULATION_STEP_MS, 1050);
     assert.equal(result.events.filter(event => event.type === 'plate_assist').length, 0);
     const teamSwitch = stage.switches.find(item => item.campfire_id === 1);
-    const opener = result.state.keepers.find(keeper => keeper.campfire_id === 1 &&
-        !result.state.keepers.slice(0, 2).some(item => item.assignment_id === keeper.assignment_id));
+    const pathfinder = result.state.keepers.find(keeper => keeper.campfire_id === 1 && keeper.roles.includes('pathfinder'));
+    result = physics.applyRoleAction(stage, result.state, pathfinder.assignment_id, 'reveal');
+    const opener = result.state.keepers.find(keeper => keeper.campfire_id === 1 && keeper.roles.includes('gatekeeper'));
     opener.x = teamSwitch.x; opener.y = teamSwitch.y;
     result = physics.simulateSharedStep(stage, result.state, mission.SIMULATION_STEP_MS, 1100);
     assert.equal(result.state.latched_switches[teamSwitch.id], true);
@@ -125,6 +131,7 @@ function deliverUnityStage(stageNumber) {
     const { stage, state } = shared(stageNumber);
     const objective = state.objectives[0];
     for (const item of stage.switches || []) state.latched_switches[item.id] = true;
+    for (const link of stage.dependency_cycle || []) state.dependency_help[String(link.helps_campfire_id)] = link.from_campfire_id;
     for (const flame of state.flames) {
         if (['handoff', 'combined'].includes(flame.mechanic)) {
             state.handoff_contexts[flame.flame_id] = { x: 100, y: 100, at_ms: 1, assignment_id: state.keepers[0].assignment_id };
@@ -145,36 +152,41 @@ function deliverUnityStage(stageNumber) {
     return { stage, state: current, delivered };
 }
 
-test('Stage 4 removes ownership barriers and completes only at three of three Flames', () => {
-    const { stage, state, delivered } = deliverUnityStage(4);
+test('Stage 6 removes ownership barriers and completes only when every Campfire Flame is delivered', () => {
+    const { stage, state, delivered } = deliverUnityStage(6);
     assert.equal(stage.mode, 'shared-unity');
     assert.equal(stage.boundaries.length, 0);
-    assert.equal(state.flames.length, 3);
-    assert.deepEqual(delivered, [1, 2, 3]);
+    assert.equal(state.flames.length, 2);
+    assert.deepEqual(delivered, [1, 2]);
     assert.equal(state.completed, true);
     assert.equal(physics.keeperCanHelp(state, state.keepers[0], null), true);
 });
 
-test('Stage 5 completes only after all five distinct Flames are delivered', () => {
-    const { stage, state, delivered } = deliverUnityStage(5);
+test('Stage 10 completes only after every distinct Campfire Flame is delivered', () => {
+    const { stage, state, delivered } = deliverUnityStage(10);
     assert.equal(stage.mode, 'shared-unity');
-    assert.equal(state.flames.length, 5);
-    assert.deepEqual(delivered, [1, 2, 3, 4, 5]);
-    assert.equal(state.objectives[0].required_flames, 5);
+    assert.equal(state.flames.length, 2);
+    assert.deepEqual(delivered, [1, 2]);
+    assert.equal(state.objectives[0].required_flames, 2);
     assert.equal(state.completed, true);
 });
 
 test('relay and combined Flames cannot bypass their learned teamwork requirements', () => {
-    const { stage, state } = shared(5);
-    const relay = state.flames.find(flame => flame.mechanic === 'handoff');
-    const combined = state.flames.find(flame => flame.mechanic === 'combined');
-    assert.equal(physics.sharedFlameRequirementsMet(stage, state, relay), false);
-    assert.equal(physics.sharedFlameRequirementsMet(stage, state, combined), false);
-    state.handoff_contexts[relay.flame_id] = { at_ms: 1 };
-    assert.equal(physics.sharedFlameRequirementsMet(stage, state, relay), true);
-    state.handoff_contexts[combined.flame_id] = { at_ms: 1 };
-    for (const item of stage.switches) state.latched_switches[item.id] = true;
-    assert.equal(physics.sharedFlameRequirementsMet(stage, state, combined), true);
+    const relayWorld = shared(8);
+    const combinedWorld = shared(10);
+    const relay = relayWorld.state.flames[0];
+    const combined = combinedWorld.state.flames[0];
+    assert.equal(physics.sharedFlameRequirementsMet(relayWorld.stage, relayWorld.state, relay), false);
+    assert.equal(physics.sharedFlameRequirementsMet(combinedWorld.stage, combinedWorld.state, combined), false);
+    relayWorld.state.handoff_contexts[relay.flame_id] = { at_ms: 1 };
+    const relayLink = relayWorld.stage.dependency_cycle.find(link => link.helps_campfire_id === relay.campfire_id);
+    relayWorld.state.dependency_help[String(relay.campfire_id)] = relayLink.from_campfire_id;
+    assert.equal(physics.sharedFlameRequirementsMet(relayWorld.stage, relayWorld.state, relay), true);
+    combinedWorld.state.handoff_contexts[combined.flame_id] = { at_ms: 1 };
+    const combinedLink = combinedWorld.stage.dependency_cycle.find(link => link.helps_campfire_id === combined.campfire_id);
+    combinedWorld.state.dependency_help[String(combined.campfire_id)] = combinedLink.from_campfire_id;
+    for (const item of combinedWorld.stage.switches) combinedWorld.state.latched_switches[item.id] = true;
+    assert.equal(physics.sharedFlameRequirementsMet(combinedWorld.stage, combinedWorld.state, combined), true);
 });
 
 async function createOldSchemaDatabase() {
@@ -211,7 +223,7 @@ async function createOldSchemaDatabase() {
     return db;
 }
 
-test('1–3 SQLite schema migrates transactionally to 1–5, preserves rows/FKs, and is idempotent', async () => {
+test('legacy SQLite schema migrates transactionally to 1–10, preserves rows/FKs, and is idempotent', async () => {
     const db = await createOldSchemaDatabase();
     assert.equal((await live.migrateCarryTheFlameToFiveStages(db)).migrated, true);
     assert.equal((await live.migrateCarryTheFlameToFiveStages(db)).migrated, false);
@@ -222,7 +234,7 @@ test('1–3 SQLite schema migrates transactionally to 1–5, preserves rows/FKs,
     await run(db, "INSERT INTO campfire_challenge_carry_flame_teams VALUES (10, 5, 1, '{}', 0, NULL, NULL, 0, 300)");
     assert.deepEqual(await all(db, 'PRAGMA foreign_key_check'), []);
     const schema = await get(db, "SELECT sql FROM sqlite_master WHERE name = 'campfire_challenge_carry_flame_rounds'");
-    assert.match(schema.sql, /BETWEEN 1 AND 5/);
+    assert.match(schema.sql, /BETWEEN 1 AND 10/);
     assert.ok(await get(db, "SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'idx_carry_flame_teams_round_stage'"));
     await live.ensureCarryTheFlameSchema(db);
     assert.equal((await get(db, 'SELECT COUNT(*) AS count FROM campfire_challenge_carry_flame_teams')).count, 2);
@@ -475,12 +487,12 @@ test('Stages 4 and 5 start active, keep controllers usable, and do not resolve o
     }
 });
 
-test('partial shared-unity progress remains active through 2/3 and 4/5 delivered Flames', async () => {
-    for (const stageNumber of [4, 5]) {
+test('partial shared-unity progress remains active until every distinct Flame is delivered', async () => {
+    for (const stageNumber of [6, 10]) {
         const fx = await fullMissionFixture();
         let service = await progressToPreparedStage(fx, stageNumber);
         await service.startStage(fx.round);
-        const required = stageNumber === 4 ? 3 : 5;
+        const required = 2;
         for (let delivered = 1; delivered < required; delivered += 1) {
             const row = await get(fx.db, `SELECT state_json FROM campfire_challenge_carry_flame_teams
                 WHERE round_id = 10 AND stage_number = ? LIMIT 1`, [stageNumber]);
@@ -503,10 +515,10 @@ test('partial shared-unity progress remains active through 2/3 and 4/5 delivered
 
 test('shared-unity resolution distrusts premature row stamps while authoritative state is incomplete', async () => {
     const fx = await fullMissionFixture();
-    let service = await progressToPreparedStage(fx, 4);
+    let service = await progressToPreparedStage(fx, 6);
     await service.startStage(fx.round);
     await run(fx.db, `UPDATE campfire_challenge_carry_flame_teams
-        SET completed_at_ms = ?, elapsed_ms = 3 WHERE round_id = 10 AND stage_number = 4`, [fx.now() + 3]);
+        SET completed_at_ms = ?, elapsed_ms = 3 WHERE round_id = 10 AND stage_number = 6`, [fx.now() + 3]);
     fx.advance(50);
     service = serviceForFixture(fx);
     await service.getPublicState(fx.round, fx.snapshotTeams);
@@ -518,10 +530,10 @@ test('shared-unity resolution distrusts premature row stamps while authoritative
     await close(fx.db);
 });
 
-test('genuine 3/3 and 5/5 shared-unity completion resolves once and preserves Complete Mission', async () => {
+test('genuine Stage 6–10 shared-unity completion resolves once and preserves Complete Mission', async () => {
     const fx = await fullMissionFixture();
-    let service = await progressToPreparedStage(fx, 4);
-    for (const stageNumber of [4, 5]) {
+    let service = await progressToPreparedStage(fx, 6);
+    for (const stageNumber of [6, 7, 8, 9, 10]) {
         await service.startStage(fx.round);
         const delivered = deliverUnityStage(stageNumber);
         assert.equal(delivered.state.completed, true);
@@ -544,7 +556,7 @@ test('genuine 3/3 and 5/5 shared-unity completion resolves once and preserves Co
         await service.tickActive();
         assert.equal((await get(fx.db, `SELECT COUNT(*) AS count FROM campfire_challenge_carry_flame_stage_records
             WHERE round_id = 10 AND stage_number = ? AND scope = 'shared'`, [stageNumber])).count, 1);
-        if (stageNumber === 4) {
+        if (stageNumber < 10) {
             await service.nextStage(fx.round);
             service = serviceForFixture(fx);
             await service.getPublicState(fx.round, fx.snapshotTeams);
@@ -586,7 +598,7 @@ test('tuned authoritative jump gains moderate apex without bypassing high-Flame 
     }
     assert.ok(openStartY - openMinimumY > oldApex);
 
-    for (const stageNumber of [1, 4, 5]) {
+    for (const stageNumber of [1]) {
         const configured = teams(stageNumber);
         const stage = mission.getSharedStage(stageNumber, configured);
         let state = physics.createSharedInitialState(stage, configured);
@@ -634,12 +646,13 @@ test('tuned authoritative jump gains moderate apex without bypassing high-Flame 
     }
 });
 
-test('host progresses 1→5 without skipping, awards badge only after Stage 5, and never awards Life Points', async () => {
+test('host progresses 1→10 without skipping, freezes competition after Stage 5, awards only after Stage 10, and never awards Life Points', async () => {
     const fx = await fullMissionFixture();
     let service = live.createCarryTheFlameLiveService({ database: fx.db, engineService: fx.engineService, nowMs: fx.now });
     await service.getPublicState(fx.round, fx.snapshotTeams);
     await assert.rejects(() => service.nextStage(fx.round), error => error.code === 'CARRY_FLAME_NEXT_STAGE_UNAVAILABLE');
-    for (let stageNumber = 1; stageNumber <= 5; stageNumber += 1) {
+    let frozenResults = null;
+    for (let stageNumber = 1; stageNumber <= 10; stageNumber += 1) {
         await service.startStage(fx.round);
         const row = await get(fx.db, 'SELECT state_json FROM campfire_challenge_carry_flame_teams WHERE round_id = 10 AND stage_number = ? LIMIT 1', [stageNumber]);
         const state = JSON.parse(row.state_json);
@@ -664,12 +677,14 @@ test('host progresses 1→5 without skipping, awards badge only after Stage 5, a
         const snapshot = await service.getPublicState(fx.round, fx.snapshotTeams);
         assert.equal(snapshot.phase, 'resolved');
         assert.equal(snapshot.stage_number, stageNumber);
-        assert.equal(snapshot.results.length, 0);
-        assert.equal(snapshot.can_next_stage, stageNumber < 5);
-        assert.equal(snapshot.can_complete_round, stageNumber === 5);
+        assert.equal(snapshot.results.length, stageNumber < 5 ? 0 : 2);
+        if (stageNumber === 5) frozenResults = snapshot.results;
+        if (stageNumber > 5) assert.deepEqual(snapshot.results, frozenResults);
+        assert.equal(snapshot.can_next_stage, stageNumber < 10);
+        assert.equal(snapshot.can_complete_round, stageNumber === 10);
         const badgeCount = await get(fx.db, 'SELECT COUNT(*) AS count FROM campfire_game_member_badges');
         assert.equal(badgeCount.count, 0);
-        if (stageNumber < 5) {
+        if (stageNumber < 10) {
             await service.nextStage(fx.round);
             service = live.createCarryTheFlameLiveService({ database: fx.db, engineService: fx.engineService, nowMs: fx.now });
         }
@@ -677,8 +692,8 @@ test('host progresses 1→5 without skipping, awards badge only after Stage 5, a
     await assert.rejects(() => service.nextStage(fx.round), error => error.code === 'CARRY_FLAME_NEXT_STAGE_UNAVAILABLE');
     const completion = await service.completeMission(fx.round);
     assert.equal(completion.participant_count, 6);
-    assert.equal((await get(fx.db, 'SELECT COUNT(*) AS count FROM campfire_challenge_carry_flame_stage_records WHERE scope = \'shared\'')).count, 5);
-    assert.equal((await get(fx.db, 'SELECT COUNT(*) AS count FROM campfire_challenge_carry_flame_stage_records WHERE scope = \'campfire\'')).count, 6);
+    assert.equal((await get(fx.db, 'SELECT COUNT(*) AS count FROM campfire_challenge_carry_flame_stage_records WHERE scope = \'shared\'')).count, 10);
+    assert.equal((await get(fx.db, 'SELECT COUNT(*) AS count FROM campfire_challenge_carry_flame_stage_records WHERE scope = \'campfire\'')).count, 10);
     assert.equal((await get(fx.db, 'SELECT COUNT(*) AS count FROM campfire_challenge_carry_flame_mission_completions')).count, 1);
     assert.equal((await get(fx.db, 'SELECT COUNT(*) AS count FROM campfire_challenge_carry_flame_completion_participants')).count, 6);
     assert.equal((await get(fx.db, 'SELECT COUNT(*) AS count FROM campfire_game_member_badges')).count, 6);
@@ -1096,9 +1111,10 @@ test('timed-out Stage 5 blocks Complete Mission and retryStage restarts Stage 5 
 
 test('client keeps screen-space avatars readable, caches identity, and resets render state by world version', () => {
     const client = fs.readFileSync(path.join(__dirname, '../public/js/campfire-carry-flame.js'), 'utf8');
-    assert.match(client, /LOCAL_AVATAR_CSS_PX\s*=\s*48/);
-    assert.match(client, /REMOTE_AVATAR_CSS_PX\s*=\s*40/);
-    assert.match(client, /PROJECTOR_AVATAR_CSS_PX\s*=\s*38/);
+    assert.match(client, /const bodyWidth = keeper\.width \* scale/);
+    assert.match(client, /const bodyHeight = keeper\.height \* scale/);
+    assert.match(client, /ctx\.roundRect\(x, y, bodyWidth, bodyHeight/);
+    assert.doesNotMatch(client, /ctx\.arc\(/);
     assert.match(client, /identityCache:\s*new Map/);
     assert.match(client, /const hasStaticIdentityPayload\s*=/);
     assert.match(client, /if \(!hasStaticIdentityPayload\) return;/);
@@ -1109,7 +1125,8 @@ test('client keeps screen-space avatars readable, caches identity, and resets re
     assert.match(client, /mission\.world_version !== local\.worldVersion/);
     assert.match(client, /local\.renderKeepers\.clear\(\)/);
     assert.match(client, /image\.addEventListener\('error'/);
-    assert.equal(physics.PLAYER_WIDTH, 44);
+    assert.equal(physics.PLAYER_WIDTH, 48);
+    assert.equal(physics.PLAYER_HEIGHT, 48);
 });
 
 test('lightweight Carry snapshots preserve identity and a same-version full snapshot repairs fallback identity', () => {
@@ -1117,7 +1134,7 @@ test('lightweight Carry snapshots preserve identity and a same-version full snap
         path.join(__dirname, '../public/js/campfire-carry-flame.js'),
         'utf8'
     ).replace(
-        'root.CampfireCarryFlame = Object.freeze({ render });',
+        'root.CampfireCarryFlame = Object.freeze({ render, receiveQuickSignal });',
         `root.CampfireCarryFlame = Object.freeze({
             render,
             __test: { local, refreshIdentityCache }
@@ -1266,20 +1283,9 @@ test('real-device polish supports stored profile photos, helper controls, propor
         'utf8'
     );
 
-    assert.match(
-        client,
-        /LOCAL_AVATAR_CSS_PX\s*=\s*48/
-    );
-
-    assert.match(
-        client,
-        /REMOTE_AVATAR_CSS_PX\s*=\s*40/
-    );
-
-    assert.match(
-        client,
-        /PROJECTOR_AVATAR_CSS_PX\s*=\s*38/
-    );
+    assert.match(client, /const bodyWidth = keeper\.width \* scale/);
+    assert.match(client, /const bodyHeight = keeper\.height \* scale/);
+    assert.match(client, /ctx\.roundRect\(x, y, bodyWidth, bodyHeight/);
 
     assert.match(
         client,

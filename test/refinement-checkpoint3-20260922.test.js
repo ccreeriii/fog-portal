@@ -315,7 +315,7 @@ test(
 
         assert.match(
             index,
-            /\/js\/v10-expansion\.js\?v=20260929c1/
+            /\/js\/v10-expansion\.js\?v=20260929c2/
         );
 
         assert.match(
@@ -325,12 +325,12 @@ test(
 
         assert.match(
             sw,
-            /fog-portal-v113/
+            /fog-portal-v114/
         );
 
         assert.match(
             sw,
-            /\/js\/v10-expansion\.js\?v=20260929c1/
+            /\/js\/v10-expansion\.js\?v=20260929c2/
         );
 
         assert.match(

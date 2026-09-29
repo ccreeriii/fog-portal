@@ -49,7 +49,7 @@ test('one authoritative shared world contains both Campfires, six Keepers, two F
     const { stage, state } = sharedPhysics();
     assert.equal(stage.shared_world, true);
     assert.equal(stage.teams.length, 2);
-    assert.equal(state.version, 4);
+    assert.equal(state.version, 5);
     assert.equal(state.keepers.length, 6);
     assert.equal(state.flames.length, 2);
     assert.equal(state.objectives.length, 2);
@@ -233,7 +233,7 @@ test('server persists local and overall elapsed times, cooperative events, and n
     await service.getPublicState(fx.round, fx.teams); liveClock = 71050; await service.tickActive();
     const snapshot = await service.getPublicState(fx.round, fx.teams);
     assert.equal(snapshot.phase, 'resolved');
-    assert.equal(snapshot.stage_total, 5);
+    assert.equal(snapshot.stage_total, 10);
     assert.equal(snapshot.can_next_stage, true);
     assert.equal(snapshot.can_complete_round, false);
     assert.equal(snapshot.overall_stage_elapsed_ms, 70050);

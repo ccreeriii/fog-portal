@@ -78,12 +78,12 @@ test('Mission 02 migration is idempotent, indexed, constrained, and scoped to mi
 });
 
 test('mobile controller, host, projector, and immersive snapshot integration are published', () => {
-    assert.match(html, /\/css\/campfire-carry-flame\.css\?v=4/);
-    assert.match(html, /\/js\/campfire-carry-flame\.js\?v=10/);
-    assert.match(html, /\/js\/campfire-challenge-live\.js\?v=13/);
+    assert.match(html, /\/css\/campfire-carry-flame\.css\?v=5/);
+    assert.match(html, /\/js\/campfire-carry-flame\.js\?v=11/);
+    assert.match(html, /\/js\/campfire-challenge-live\.js\?v=14/);
     assert.ok(
-        html.indexOf('/js/campfire-carry-flame.js?v=10') <
-        html.indexOf('/js/campfire-challenge-live.js?v=13')
+        html.indexOf('/js/campfire-carry-flame.js?v=11') <
+        html.indexOf('/js/campfire-challenge-live.js?v=14')
     );
     assert.match(liveClient, /root\.CampfireCarryFlame\.render/);
     assert.match(client, /campfireCarryFlamePrepare/);
@@ -109,9 +109,9 @@ test('mobile controller, host, projector, and immersive snapshot integration are
 });
 
 test('publication revisions include Mission 02 assets and a new service-worker generation', () => {
-    assert.match(sw, /const CACHE_NAME = 'fog-portal-v113';/);
-    assert.match(sw, /\/css\/campfire-carry-flame\.css\?v=4/);
-    assert.match(sw, /\/js\/campfire-carry-flame\.js\?v=10/);
+    assert.match(sw, /const CACHE_NAME = 'fog-portal-v114';/);
+    assert.match(sw, /\/css\/campfire-carry-flame\.css\?v=5/);
+    assert.match(sw, /\/js\/campfire-carry-flame\.js\?v=11/);
 });
 
 test('Mission 01 and protected Abort transport remain present and unchanged in authority', () => {

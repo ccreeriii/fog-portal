@@ -69,9 +69,11 @@ test('authoritative simulation is fixed at 20 Hz', () => {
     assert.equal(mission.SIMULATION_STEP_MS, 50);
 });
 
-test('the complete five-stage formation journey is published', () => {
+test('the complete ten-stage competition-to-unity journey is published', () => {
     assert.deepEqual(mission.stages.map(stage => stage.title), [
-        'Reach Together', 'Open the Way', 'Pass the Flame', 'One Fire', 'Carry It Together'
+        'Reach Together', 'Open the Way', 'Pass the Flame', 'Bridge Builders',
+        'Campfire Summit', 'Across the Fire', 'Shared Signals', 'Trade the Light',
+        'One Bridge', 'One Fire'
     ]);
     assert.ok(mission.stages.every(stage => stage.world && stage.platforms && stage.beacon));
 });
@@ -160,7 +162,7 @@ test('floor collision lands a falling Keeper', () => {
     state.keepers[0].vy = 100;
     state.keepers[0].grounded = false;
     const result = steps(stage, state, 10);
-    assert.equal(Math.round(result.state.keepers[0].y), 762);
+    assert.equal(Math.round(result.state.keepers[0].y), 772);
     assert.equal(result.state.keepers[0].grounded, true);
 });
 
@@ -227,7 +229,7 @@ test('Keeper stacking resolves interpenetration deliberately', () => {
 test('supported Keeper is carried stably when the base walks', () => {
     const { stage, state } = initial();
     state.keepers[0].x = 500; state.keepers[0].y = 762;
-    state.keepers[1].x = 500; state.keepers[1].y = 704; state.keepers[1].grounded = true; state.keepers[1].support_assignment_id = 101;
+    state.keepers[1].x = 500; state.keepers[1].y = 714; state.keepers[1].grounded = true; state.keepers[1].support_assignment_id = 101;
     state.inputs['101'].right = true;
     const beforeGap = state.keepers[1].x - state.keepers[0].x;
     const result = steps(stage, state, 1);
@@ -238,7 +240,7 @@ test('supported Keeper is carried stably when the base walks', () => {
 test('Keeper standing on teammate counts as grounded jump support', () => {
     const { stage, state } = initial();
     state.keepers[0].x = 500; state.keepers[0].y = 762;
-    state.keepers[1].x = 500; state.keepers[1].y = 704; state.keepers[1].grounded = true; state.keepers[1].support_assignment_id = 101;
+    state.keepers[1].x = 500; state.keepers[1].y = 714; state.keepers[1].grounded = true; state.keepers[1].support_assignment_id = 101;
     state.inputs['102'].jump_buffered = true;
     const result = steps(stage, state, 1);
     assert.ok(result.state.keepers[1].vy < 0);
@@ -371,13 +373,13 @@ test('one fall increments retry exactly once', () => {
     assert.equal(second.state.retry_count, 1);
 });
 
-test('bearer fall returns Flame to safe checkpoint', () => {
+test('bearer fall returns Flame to original stage spawn', () => {
     const { stage, state } = initial(3, 3);
     state.flame.bearer_assignment_id = 101;
     state.keepers[0].x = 700; state.keepers[0].y = 830;
     const result = steps(stage, state, 1);
     assert.equal(result.state.flame.bearer_assignment_id, null);
-    assert.equal(result.state.flame.x, state.flame.checkpoint_x);
+    assert.equal(result.state.flame.x, state.flame.origin_x);
 });
 
 test('non-bearer cannot light the Beacon', () => {
@@ -432,10 +434,16 @@ test('individual Keeper exits are tracked independently', () => {
 test('stage only completes when all required Keepers exit', () => {
     const { stage, state } = initial();
     state.beacon_lit = true; state.exit_open = true;
-    state.keepers.forEach(keeper => { keeper.x = stage.exit.x; keeper.y = stage.exit.y; });
-    const result = steps(stage, state, 1);
-    assert.equal(result.state.completed, true);
-    assert.ok(result.events.some(event => event.type === 'stage-completed'));
+    let current = state;
+    let events = [];
+    for (const assignmentId of state.keepers.map(keeper => keeper.assignment_id)) {
+        const keeper = current.keepers.find(item => item.assignment_id === assignmentId);
+        keeper.x = stage.exit.x; keeper.y = stage.exit.y;
+        const result = steps(stage, current, 1);
+        current = result.state; events = events.concat(result.events);
+    }
+    assert.equal(current.completed, true);
+    assert.ok(events.some(event => event.type === 'stage-completed'));
 });
 
 test('completed stage scoring uses server formula', () => {
@@ -533,7 +541,9 @@ test('schema includes cooperation, journey records, mission completion, and part
         'campfire_challenge_carry_flame_mission_completions',
         'campfire_challenge_carry_flame_rounds',
         'campfire_challenge_carry_flame_stage_records',
-        'campfire_challenge_carry_flame_teams'
+        'campfire_challenge_carry_flame_stage_variants',
+        'campfire_challenge_carry_flame_teams',
+        'campfire_challenge_carry_flame_variant_history'
     ]);
     await dbClose(fx.database);
 });
@@ -555,7 +565,7 @@ test('host start initializes scaled authoritative world', async () => {
     const snapshot = await fx.service.getPublicState(fx.round, fx.teams);
     assert.equal(started.deadline_at_ms, 181000);
     assert.equal(snapshot.phase, 'active');
-    assert.equal(snapshot.teams[0].state.version, 4);
+    assert.equal(snapshot.teams[0].state.version, 5);
     assert.equal(snapshot.teams[0].stage.playerCount, 3);
     await dbClose(fx.database);
 });
@@ -657,7 +667,7 @@ test('timer expiry resolves unfinished team at zero', async () => {
     await dbClose(fx.database);
 });
 
-test('Stage 1 completion persists once without awarding competitive score', async () => {
+test('Stage 1 completion persists one mission-local score without awarding Life Points', async () => {
     const fx = await fixture();
     await fx.service.getPublicState(fx.round, fx.teams); await fx.service.startStage(fx.round);
     const row = await dbGet(fx.database, 'SELECT state_json FROM campfire_challenge_carry_flame_teams WHERE round_id = 10 AND campfire_id = 1');
@@ -673,6 +683,6 @@ test('Stage 1 completion persists once without awarding competitive score', asyn
     assert.equal(fx.scoreCalls.length, 0);
     const persisted = await dbGet(fx.database, 'SELECT completed_at_ms, stage_score FROM campfire_challenge_carry_flame_teams WHERE round_id = 10 AND campfire_id = 1');
     assert.ok(persisted.completed_at_ms);
-    assert.equal(persisted.stage_score, 0);
+    assert.ok(persisted.stage_score > 0);
     await dbClose(fx.database);
 });

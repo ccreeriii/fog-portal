@@ -229,17 +229,17 @@ test(
     () => {
         assert.match(
             html,
-            /campfire-challenge-live\.css\?v=8/
+            /campfire-challenge-live\.css\?v=9/
         );
 
         assert.match(
             html,
-            /campfire-challenge-live\.js\?v=13/
+            /campfire-challenge-live\.js\?v=14/
         );
 
         assert.match(
             sw,
-            /fog-portal-v113/
+            /fog-portal-v114/
         );
     }
 );
