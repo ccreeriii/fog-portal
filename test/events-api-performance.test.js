@@ -511,7 +511,7 @@ test('event frontend consumes list references, selected detail, and deduplicates
     assert.ok(serviceWorkerSource.includes("url.pathname.startsWith('/api/')"), 'service worker still bypasses API reads');
     assert.ok(serviceWorkerSource.includes("'/js/app.js?v=13.8'"), 'service worker caches the coordinated app version');
     assert.ok(serviceWorkerSource.includes("'/js/v10-expansion.js?v=20260929c1'"), 'service worker caches the current Games refinement');
-    assert.ok(indexSource.includes('<script src="/js/app.js?v=13.8"></script>'), 'index serves the coordinated app version');
+    assert.ok(indexSource.includes('<script src="/js/app.js?v=13.11"></script>'), 'index serves the coordinated app version');
     assert.ok(indexSource.includes('<script src="/js/v10-expansion.js?v=20260929c1"></script>'), 'index serves the current Games refinement');
     assert.equal(appSource.includes("localStorage.setItem('fog_events_cache'"), false, 'legacy full-event cache is retired');
 
