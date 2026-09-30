@@ -818,3 +818,204 @@
         boot();
     }
 })(window);
+/* =========================================================
+   CARRY PORTRAIT REAL-PHONE FOLLOW-UP V3
+   - brighten Carry host card title/reset controls
+   - fit square controller stack to actual phone viewport
+   ========================================================= */
+(function () {
+    if (window.__carryPortraitRealPhoneV3Initialized) {
+        return;
+    }
+
+    window.__carryPortraitRealPhoneV3Initialized = true;
+
+    const TITLE_RE = /carry the flame/i;
+    const RESET_RE = /reset team stage|retry stage|reset stage/i;
+    const HOST_SCOPE_SELECTORS = [
+        '#campfireChallengeHostControls',
+        '#campfireChallengeHostConsole',
+        '.campfire-challenge-host-controls',
+        '.campfire-challenge-host-console',
+        '.campfire-challenge-live-board',
+        '.campfire-challenge-manager-board',
+        '.campfire-challenge-immersive-shell'
+    ];
+
+    function outerHeight(node) {
+        if (!node) {
+            return 0;
+        }
+
+        const style = window.getComputedStyle(node);
+        const rect = node.getBoundingClientRect();
+
+        return rect.height +
+            parseFloat(style.marginTop || '0') +
+            parseFloat(style.marginBottom || '0');
+    }
+
+    function queryHostScopes() {
+        const scopes = [];
+
+        HOST_SCOPE_SELECTORS.forEach((selector) => {
+            document.querySelectorAll(selector).forEach((node) => {
+                if (!scopes.includes(node)) {
+                    scopes.push(node);
+                }
+            });
+        });
+
+        if (!scopes.length) {
+            scopes.push(document);
+        }
+
+        return scopes;
+    }
+
+    function syncCarryHostContrastV3() {
+        queryHostScopes().forEach((scope) => {
+            scope.querySelectorAll('h1, h2, h3, h4, h5, strong, button, .button').forEach((node) => {
+                const text = (node.textContent || '').trim();
+
+                if (TITLE_RE.test(text)) {
+                    node.classList.add('carry-host-contrast-title');
+                }
+
+                if (RESET_RE.test(text)) {
+                    node.classList.add('carry-host-contrast-action');
+                }
+            });
+        });
+    }
+
+    function syncCarryPortraitScreenFitV3() {
+        const root = document.querySelector(
+            '.carry-flame-controller.carry-portrait-target-layout'
+        );
+
+        if (!root) {
+            return;
+        }
+
+        const isMobile = window.matchMedia('(max-width: 900px)').matches;
+
+        if (!isMobile) {
+            root.style.removeProperty('--carry-portrait-game-size');
+            root.classList.remove('carry-portrait-screen-fit-tight');
+            root.classList.remove('carry-portrait-screen-fit-compact');
+            return;
+        }
+
+        const viewport = root.querySelector('.carry-flame-viewport--controller');
+        const header = root.querySelector('.carry-flame-controller__header');
+        const soulNote = root.querySelector('.carry-flame-soul-note');
+        const gamepad = root.querySelector('.carry-flame-gamepad');
+        const memberControls = document.querySelector('#campfireChallengeMemberControls');
+
+        if (!viewport) {
+            return;
+        }
+
+        const rootRect = root.getBoundingClientRect();
+        const visualHeight = Math.floor(
+            (window.visualViewport && window.visualViewport.height) ||
+            window.innerHeight ||
+            document.documentElement.clientHeight ||
+            0
+        );
+
+        const widthLimit = Math.max(
+            240,
+            Math.min(
+                root.clientWidth || viewport.clientWidth || window.innerWidth,
+                window.innerWidth - 18
+            )
+        );
+
+        const reservedHeight =
+            outerHeight(header) +
+            outerHeight(soulNote) +
+            outerHeight(gamepad) +
+            outerHeight(memberControls) +
+            48;
+
+        let availableHeight = Math.floor(
+            visualHeight - Math.max(rootRect.top, 0) - reservedHeight
+        );
+
+        if (!Number.isFinite(availableHeight) || availableHeight <= 0) {
+            availableHeight = widthLimit;
+        }
+
+        const gameSize = Math.max(
+            240,
+            Math.min(widthLimit, availableHeight)
+        );
+
+        root.style.setProperty(
+            '--carry-portrait-game-size',
+            `${Math.round(gameSize)}px`
+        );
+
+        root.classList.toggle(
+            'carry-portrait-screen-fit-tight',
+            gameSize < 320
+        );
+
+        root.classList.toggle(
+            'carry-portrait-screen-fit-compact',
+            gameSize < 286
+        );
+    }
+
+    let rafId = 0;
+
+    function requestCarryPortraitV3Refresh() {
+        if (rafId) {
+            cancelAnimationFrame(rafId);
+        }
+
+        rafId = requestAnimationFrame(() => {
+            rafId = 0;
+            syncCarryHostContrastV3();
+            syncCarryPortraitScreenFitV3();
+        });
+    }
+
+    const observer = new MutationObserver(() => {
+        requestCarryPortraitV3Refresh();
+    });
+
+    if (document.body) {
+        /*
+         * Watch structural rendering only.
+         *
+         * V3 itself updates classes and inline sizing, so observing
+         * attributes here could make our own presentation changes
+         * schedule another refresh. Child-list observation is enough
+         * for dynamically rendered Carry / host elements.
+         */
+        observer.observe(document.body, {
+            subtree: true,
+            childList: true
+        });
+    }
+
+    window.addEventListener('load', requestCarryPortraitV3Refresh);
+    window.addEventListener('resize', requestCarryPortraitV3Refresh, { passive: true });
+    window.addEventListener('orientationchange', requestCarryPortraitV3Refresh);
+    window.addEventListener('pageshow', requestCarryPortraitV3Refresh);
+    document.addEventListener('visibilitychange', requestCarryPortraitV3Refresh);
+
+    if (window.visualViewport) {
+        window.visualViewport.addEventListener('resize', requestCarryPortraitV3Refresh, { passive: true });
+        window.visualViewport.addEventListener('scroll', requestCarryPortraitV3Refresh, { passive: true });
+    }
+
+    [0, 80, 220, 500, 900].forEach((delay) => {
+        window.setTimeout(requestCarryPortraitV3Refresh, delay);
+    });
+
+    requestCarryPortraitV3Refresh();
+}());
