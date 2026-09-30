@@ -34,21 +34,21 @@ const css = fs.readFileSync(
 );
 
 test(
-    'Carry publishes isolated landscape assets and SW v116',
+    'Carry publishes isolated landscape assets and SW v117',
     () => {
         assert.match(
             index,
-            /campfire-carry-landscape\.css\?v=2/
+            /campfire-carry-landscape\.css\?v=3/
         );
 
         assert.match(
             index,
-            /campfire-carry-landscape\.js\?v=2/
+            /campfire-carry-landscape\.js\?v=3/
         );
 
         assert.match(
             sw,
-            /fog-portal-v116/
+            /fog-portal-v117/
         );
     }
 );

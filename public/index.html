@@ -38,7 +38,7 @@
     <link rel="stylesheet" href="/css/campfire-challenge.css?v=5">
     <link rel="stylesheet" href="/css/campfire-challenge-live.css?v=9">
     <link rel="stylesheet" href="/css/campfire-carry-flame.css?v=6">
-    <link rel="stylesheet" href="/css/campfire-carry-landscape.css?v=2">
+    <link rel="stylesheet" href="/css/campfire-carry-landscape.css?v=3">
     <link rel="stylesheet" href="/css/campfire-challenge-immersive.css?v=4">
     <link rel="stylesheet" href="/css/game-immersive.css?v=2">
     <link rel="stylesheet" href="/css/games-featured-top3.css?v=3">
@@ -1362,6 +1362,102 @@
             <button type="submit" class="btn btn-primary" style="width: 100%; margin-top:15px;">Upload & Apply</button>
         </form>
 
+
+        <section
+            id="carryInstallGuideManager"
+            style="
+                margin-top:18px;
+                padding:18px;
+                border:1px solid var(--border-color);
+                border-radius:14px;
+                background:var(--surface-color, #fff);
+            "
+            aria-labelledby="carryInstallGuideManagerTitle"
+        >
+            <p
+                style="
+                    margin:0 0 4px;
+                    color:#F59E0B;
+                    font-size:.72rem;
+                    font-weight:800;
+                    letter-spacing:.08em;
+                    text-transform:uppercase;
+                "
+            >
+                Carry the Flame
+            </p>
+
+            <h3
+                id="carryInstallGuideManagerTitle"
+                style="margin:0 0 7px;"
+            >
+                📲 iPhone / PWA Installation Guide Video
+            </h3>
+
+            <p
+                style="
+                    margin:0 0 14px;
+                    color:var(--text-muted);
+                    font-size:.86rem;
+                    line-height:1.5;
+                "
+            >
+                Super Admin only. Upload the short MP4 tutorial
+                shown on the Carry portrait / Rotate Phone screen.
+                Keep the file concise and under 20 MB.
+            </p>
+
+            <form
+                id="carryInstallGuideForm"
+                onsubmit="window.handleCarryInstallGuideUpload(event)"
+            >
+                <div class="form-group">
+                    <label for="carryInstallGuideInput">
+                        Carry installation tutorial MP4
+                    </label>
+
+                    <input
+                        type="file"
+                        id="carryInstallGuideInput"
+                        class="form-control"
+                        accept="video/mp4"
+                        required
+                    >
+
+                    <small
+                        style="
+                            display:block;
+                            margin-top:6px;
+                            color:var(--text-muted);
+                        "
+                    >
+                        MP4 only · maximum 20 MB · short portrait
+                        tutorial recommended.
+                    </small>
+                </div>
+
+                <button
+                    type="submit"
+                    class="btn btn-primary"
+                    style="width:100%;margin-top:12px;"
+                >
+                    Upload Carry Installation Guide
+                </button>
+
+                <p
+                    id="carryInstallGuideUploadStatus"
+                    role="status"
+                    aria-live="polite"
+                    style="
+                        min-height:1.3em;
+                        margin:10px 0 0;
+                        color:var(--text-muted);
+                        font-size:.82rem;
+                    "
+                ></p>
+            </form>
+        </section>
+
         <section id="premiumBannerManager" class="premium-banner-manager" aria-labelledby="premiumBannerManagerTitle">
             <div class="premium-banner-manager__heading">
                 <div>
@@ -2200,6 +2296,139 @@
         };
         </script>
             <hr style="margin: 25px 0; border: none; border-top: 1px solid var(--border-color);">
+        <script>
+        window.handleCarryInstallGuideUpload =
+            async function(event) {
+                if (event) {
+                    event.preventDefault();
+                }
+
+                const form =
+                    event?.target ||
+                    document.getElementById(
+                        'carryInstallGuideForm'
+                    );
+
+                const input =
+                    document.getElementById(
+                        'carryInstallGuideInput'
+                    );
+
+                const status =
+                    document.getElementById(
+                        'carryInstallGuideUploadStatus'
+                    );
+
+                const button =
+                    form?.querySelector(
+                        'button[type="submit"]'
+                    );
+
+                const file =
+                    input?.files?.[0];
+
+                if (!file) {
+                    if (status) {
+                        status.textContent =
+                            'Please choose an MP4 video first.';
+                    }
+
+                    return;
+                }
+
+                if (
+                    file.type !== 'video/mp4'
+                ) {
+                    if (status) {
+                        status.textContent =
+                            'Please upload an MP4 video.';
+                    }
+
+                    return;
+                }
+
+                if (
+                    file.size >
+                    20 * 1024 * 1024
+                ) {
+                    if (status) {
+                        status.textContent =
+                            'Video is too large. Maximum size is 20 MB.';
+                    }
+
+                    return;
+                }
+
+                const originalText =
+                    button?.textContent ||
+                    'Upload Carry Installation Guide';
+
+                if (button) {
+                    button.disabled = true;
+                    button.textContent =
+                        'Uploading…';
+                }
+
+                if (status) {
+                    status.textContent =
+                        'Uploading Carry installation guide…';
+                }
+
+                try {
+                    await window.authReady;
+
+                    const response =
+                        await fetch(
+                            '/api/settings/carry-install-guide',
+                            {
+                                method: 'POST',
+                                headers: {
+                                    'Content-Type':
+                                        'video/mp4'
+                                },
+                                body: file
+                            }
+                        );
+
+                    const data =
+                        await response
+                            .json()
+                            .catch(
+                                () => ({})
+                            );
+
+                    if (!response.ok) {
+                        throw new Error(
+                            data.error ||
+                            'Upload failed.'
+                        );
+                    }
+
+                    if (status) {
+                        status.textContent =
+                            '✅ Carry installation guide uploaded successfully.';
+                    }
+
+                    form?.reset();
+                } catch (error) {
+                    if (status) {
+                        status.textContent =
+                            `❌ ${
+                                error?.message ||
+                                'Upload failed.'
+                            }`;
+                    }
+                } finally {
+                    if (button) {
+                        button.disabled = false;
+                        button.textContent =
+                            originalText;
+                    }
+                }
+            };
+        </script>
+
+
             <h2 style="color: #8B5CF6;">Featured Games Control</h2>
             <form id="featuredGamesForm" onsubmit="V10Expansion.saveFeaturedGames(event)">
                 <div class="form-group">
@@ -4121,8 +4350,8 @@
 <script src="/js/v10-expansion.js?v=20260930c1"></script>
 <script src="/js/campfire-challenge.js?v=8"></script>
 <script src="/socket.io/socket.io.js"></script>
-<script src="/js/campfire-carry-flame.js?v=12"></script>
-<script src="/js/campfire-carry-landscape.js?v=2"></script>
+<script src="/js/campfire-carry-flame.js?v=13"></script>
+<script src="/js/campfire-carry-landscape.js?v=3"></script>
 <script src="/js/campfire-challenge-live.js?v=15"></script>
     <script src="/js/campfire-challenge-immersive.js?v=6"></script>
 <script src="/js/member-broadcast.js?v=20260924b7"></script>

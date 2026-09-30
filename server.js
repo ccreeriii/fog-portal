@@ -5165,6 +5165,273 @@ app.post(
     }
 );
 
+
+/*
+ * Carry the Flame — installation guide media
+ *
+ * Public read, Strong Admin write.
+ * Stored under runtime-data so uploaded media is not tied to
+ * Git deployments and can be replaced without rebuilding assets.
+ */
+const CARRY_INSTALL_GUIDE_SETTING_KEY =
+    'carry_install_guide_video';
+
+const CARRY_INSTALL_GUIDE_MAX_BYTES =
+    20 * 1024 * 1024;
+
+const CARRY_INSTALL_GUIDE_DIRECTORY =
+    require('path').join(
+        __dirname,
+        'runtime-data',
+        'carry-media'
+    );
+
+const CARRY_INSTALL_GUIDE_FILENAME =
+    'carry-install-guide.mp4';
+
+require('fs').mkdirSync(
+    CARRY_INSTALL_GUIDE_DIRECTORY,
+    {
+        recursive: true
+    }
+);
+
+app.use(
+    '/runtime-media/carry',
+    express.static(
+        CARRY_INSTALL_GUIDE_DIRECTORY,
+        {
+            index: false,
+            dotfiles: 'deny',
+            fallthrough: true,
+            maxAge: '1h'
+        }
+    )
+);
+
+function readCarryInstallGuideSetting() {
+    return new Promise((resolve, reject) => {
+        db.get(
+            `SELECT value
+             FROM app_settings
+             WHERE key = ?`,
+            [
+                CARRY_INSTALL_GUIDE_SETTING_KEY
+            ],
+            (err, row) => {
+                if (err) {
+                    reject(err);
+                    return;
+                }
+
+                resolve(
+                    row &&
+                    typeof row.value === 'string'
+                        ? row.value
+                        : ''
+                );
+            }
+        );
+    });
+}
+
+function persistCarryInstallGuideSetting(
+    value
+) {
+    return new Promise((resolve, reject) => {
+        db.run(
+            `INSERT OR REPLACE
+             INTO app_settings (key, value)
+             VALUES (?, ?)`,
+            [
+                CARRY_INSTALL_GUIDE_SETTING_KEY,
+                value
+            ],
+            err => {
+                if (err) {
+                    reject(err);
+                    return;
+                }
+
+                resolve();
+            }
+        );
+    });
+}
+
+app.get(
+    '/api/settings/carry-install-guide',
+    async (req, res) => {
+        try {
+            const url =
+                await readCarryInstallGuideSetting();
+
+            res.setHeader(
+                'Cache-Control',
+                'no-store'
+            );
+
+            res.json({
+                url: url || null
+            });
+        } catch (error) {
+            console.error(
+                '[CARRY INSTALL GUIDE] read failed',
+                error
+            );
+
+            res.status(500).json({
+                error:
+                    'Unable to load Carry installation guide.'
+            });
+        }
+    }
+);
+
+app.post(
+    '/api/settings/carry-install-guide',
+    requireStrongAdmin,
+    express.raw({
+        type: 'video/mp4',
+        limit: '20mb'
+    }),
+    async (req, res) => {
+        const fs =
+            require('fs');
+
+        const path =
+            require('path');
+
+        let tempPath = null;
+
+        try {
+            const buffer =
+                Buffer.isBuffer(req.body)
+                    ? req.body
+                    : Buffer.alloc(0);
+
+            if (!buffer.length) {
+                return res.status(400).json({
+                    error:
+                        'An MP4 installation-guide video is required.'
+                });
+            }
+
+            if (
+                buffer.length >
+                CARRY_INSTALL_GUIDE_MAX_BYTES
+            ) {
+                return res.status(413).json({
+                    error:
+                        'The Carry installation video exceeds the 20 MB limit.'
+                });
+            }
+
+            /*
+             * Minimum MP4 container sanity check:
+             * bytes 4..7 must contain the ftyp box marker.
+             */
+            if (
+                buffer.length < 12 ||
+                buffer.toString(
+                    'ascii',
+                    4,
+                    8
+                ) !== 'ftyp'
+            ) {
+                return res.status(400).json({
+                    error:
+                        'The uploaded file is not a valid MP4 container.'
+                });
+            }
+
+            fs.mkdirSync(
+                CARRY_INSTALL_GUIDE_DIRECTORY,
+                {
+                    recursive: true
+                }
+            );
+
+            tempPath =
+                path.join(
+                    CARRY_INSTALL_GUIDE_DIRECTORY,
+                    `.carry-install-guide-${process.pid}-${Date.now()}.tmp`
+                );
+
+            const finalPath =
+                path.join(
+                    CARRY_INSTALL_GUIDE_DIRECTORY,
+                    CARRY_INSTALL_GUIDE_FILENAME
+                );
+
+            fs.writeFileSync(
+                tempPath,
+                buffer,
+                {
+                    mode: 0o640
+                }
+            );
+
+            fs.renameSync(
+                tempPath,
+                finalPath
+            );
+
+            tempPath = null;
+
+            const publicUrl =
+                `/runtime-media/carry/${CARRY_INSTALL_GUIDE_FILENAME}?v=${Date.now()}`;
+
+            await persistCarryInstallGuideSetting(
+                publicUrl
+            );
+
+            res.setHeader(
+                'Cache-Control',
+                'no-store'
+            );
+
+            res.json({
+                success: true,
+                url: publicUrl
+            });
+        } catch (error) {
+            if (
+                tempPath &&
+                require('fs').existsSync(
+                    tempPath
+                )
+            ) {
+                try {
+                    require('fs').unlinkSync(
+                        tempPath
+                    );
+                } catch (_) {}
+            }
+
+            console.error(
+                '[CARRY INSTALL GUIDE] upload failed',
+                error
+            );
+
+            res.status(
+                error &&
+                error.type ===
+                    'entity.too.large'
+                    ? 413
+                    : 500
+            ).json({
+                error:
+                    error &&
+                    error.type ===
+                        'entity.too.large'
+                        ? 'The Carry installation video exceeds the 20 MB limit.'
+                        : 'Unable to upload Carry installation guide.'
+            });
+        }
+    }
+);
+
 app.post('/api/settings/images', requireStrongAdmin, (req, res) => {
     const { logo, prodIcon, stagingIcon, faithQuestThumb, faithRegBanner } = req.body;
     try {

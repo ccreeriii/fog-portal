@@ -628,7 +628,35 @@
         byId('campfireCarryFlameControllerStatus').textContent = mission
             ? `${team?.name || 'Campfire'} · ${mission.stage.title} · ${timerText(mission)}`
             : 'Waiting for host…';
-        byId('campfireCarryFlamePrompt').textContent = team?.state?.message || (mission?.phase === 'prepared' ? 'Waiting for host…' : 'Work together.');
+        const rawTeamMessage =
+            String(
+                team?.state?.message ||
+                ''
+            ).trim();
+
+        const ownCampfireCompletionPrefix =
+            team?.name
+                ? `${team.name} HAS LIT THEIR FLAME!`
+                : '';
+
+        const controllerPromptMessage =
+            rawTeamMessage &&
+            ownCampfireCompletionPrefix &&
+            rawTeamMessage.startsWith(
+                ownCampfireCompletionPrefix
+            )
+                ? 'YOUR CAMPFIRE HAS LIT ITS FLAME! Your path is now open to help others.'
+                : rawTeamMessage;
+
+        byId(
+            'campfireCarryFlamePrompt'
+        ).textContent =
+            controllerPromptMessage ||
+            (
+                mission?.phase === 'prepared'
+                    ? 'Waiting for host…'
+                    : 'Work together.'
+            );
         const roleHelpBody = byId('campfireCarryFlameRoleHelpBody');
         if (roleHelpBody) {
             roleHelpBody.replaceChildren();
@@ -1178,16 +1206,99 @@
         const ctx = canvas.getContext('2d');
         if (!ctx) return;
         const own = state.keepers.find(keeper => Number(keeper.assignment_id) === Number(ownAssignmentId));
-        const viewWidth = controllerView
-            ? Math.min(CONTROLLER_WORLD_VIEW_WIDTH, stage.world.width)
-            : stage.world.width;
-        const focus = own ? own.x + own.width / 2 : stage.world.width / 2;
-        const cameraX = controllerView ? Math.max(0, Math.min(stage.world.width - viewWidth, focus - viewWidth / 2)) : 0;
-        const viewHeight = stage.world.height + (controllerView ? CONTROLLER_VERTICAL_HEADROOM : 0);
-        const scale = Math.min(width / viewWidth, height / viewHeight);
-        const offsetY = (height - stage.world.height * scale) / 2;
-        const sx = x => (x - cameraX) * scale;
-        const sy = y => offsetY + y * scale;
+        const viewHeight =
+            stage.world.height +
+            (
+                controllerView
+                    ? CONTROLLER_VERTICAL_HEADROOM
+                    : 0
+            );
+
+        /*
+         * Wide landscape phones previously kept the fixed
+         * 720-world-unit camera width. Height then became the
+         * limiting scale, leaving a large unused area to the
+         * right of the world.
+         *
+         * Match the controller camera width to the actual screen
+         * aspect ratio while preserving world geometry and a
+         * minimum 720-unit gameplay view.
+         */
+        const aspectMatchedControllerWidth =
+            height > 0
+                ? viewHeight *
+                    (width / height)
+                : CONTROLLER_WORLD_VIEW_WIDTH;
+
+        const viewWidth =
+            controllerView
+                ? Math.min(
+                    stage.world.width,
+                    Math.max(
+                        CONTROLLER_WORLD_VIEW_WIDTH,
+                        aspectMatchedControllerWidth
+                    )
+                )
+                : stage.world.width;
+
+        const focus =
+            own
+                ? own.x + own.width / 2
+                : stage.world.width / 2;
+
+        const cameraX =
+            controllerView
+                ? Math.max(
+                    0,
+                    Math.min(
+                        stage.world.width -
+                            viewWidth,
+                        focus -
+                            viewWidth / 2
+                    )
+                )
+                : 0;
+
+        const scale =
+            Math.min(
+                width / viewWidth,
+                height / viewHeight
+            );
+
+        const usedWorldWidth =
+            viewWidth * scale;
+
+        const offsetX =
+            controllerView
+                ? Math.max(
+                    0,
+                    (
+                        width -
+                        usedWorldWidth
+                    ) / 2
+                )
+                : 0;
+
+        const offsetY =
+            (
+                height -
+                stage.world.height *
+                    scale
+            ) / 2;
+
+        const sx =
+            x =>
+                offsetX +
+                (
+                    x -
+                    cameraX
+                ) *
+                    scale;
+
+        const sy =
+            y =>
+                offsetY +
+                y * scale;
         ctx.clearRect(0, 0, width, height);
         const gradient = ctx.createLinearGradient(0, 0, 0, height);
         gradient.addColorStop(0, '#10213c'); gradient.addColorStop(.72, '#293451'); gradient.addColorStop(1, '#101426');

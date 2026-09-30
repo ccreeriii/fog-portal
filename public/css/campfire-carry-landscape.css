@@ -388,3 +388,751 @@ html:not(.carry-needs-landscape)
         pointer-events: auto;
     }
 }
+
+/* ==========================================================
+   Carry final landscape UX polish
+   ========================================================== */
+
+/*
+ * Installation / Rotate gate
+ */
+.carry-landscape-gate__card {
+    max-height:
+        calc(
+            100dvh -
+            max(
+                1rem,
+                env(safe-area-inset-top)
+            ) -
+            max(
+                1rem,
+                env(safe-area-inset-bottom)
+            )
+        );
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+.carry-landscape-gate__hero {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 0.9rem;
+    text-align: left;
+}
+
+.carry-landscape-gate__hero
+.carry-landscape-gate__icon {
+    margin: 0;
+}
+
+.carry-landscape-gate__eyebrow {
+    margin: 0 0 0.15rem !important;
+    color: #fcd34d !important;
+    font-size: 0.72rem;
+    font-weight: 900;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+}
+
+.carry-landscape-gate__hero h2 {
+    margin: 0;
+}
+
+.carry-landscape-gate__hero p {
+    margin:
+        0.4rem
+        0
+        0;
+}
+
+.carry-landscape-install-guide {
+    margin:
+        1rem
+        0;
+    padding: 0.9rem;
+    border:
+        1px solid
+        rgba(
+            253,
+            230,
+            138,
+            0.26
+        );
+    border-radius: 1rem;
+    background:
+        rgba(
+            8,
+            10,
+            24,
+            0.54
+        );
+    text-align: left;
+}
+
+.carry-landscape-install-guide__heading {
+    display: flex;
+    gap: 0.65rem;
+    align-items: flex-start;
+}
+
+.carry-landscape-install-guide__heading strong,
+.carry-landscape-install-guide__heading span {
+    display: block;
+}
+
+.carry-landscape-install-guide__heading strong {
+    color: #fde68a;
+    font-size: 0.95rem;
+}
+
+.carry-landscape-install-guide__heading span {
+    margin-top: 0.25rem;
+    color:
+        rgba(
+            255,
+            249,
+            237,
+            0.78
+        );
+    font-size: 0.8rem;
+    line-height: 1.4;
+}
+
+.carry-landscape-install-guide__video {
+    overflow: hidden;
+    margin-top: 0.75rem;
+    border-radius: 0.8rem;
+    background: #070912;
+}
+
+.carry-landscape-install-guide__video video {
+    display: block;
+    width: 100%;
+    max-height: 18rem;
+    background: #000;
+}
+
+.carry-landscape-install-guide__status {
+    margin:
+        0.55rem
+        0
+        0;
+    color:
+        rgba(
+            255,
+            249,
+            237,
+            0.68
+        );
+    font-size: 0.74rem;
+    line-height: 1.35;
+}
+
+.carry-landscape-install-guide__steps {
+    margin:
+        0.65rem
+        0
+        0;
+    padding-left: 1.25rem;
+    color:
+        rgba(
+            255,
+            249,
+            237,
+            0.9
+        );
+    font-size: 0.78rem;
+    line-height: 1.42;
+}
+
+.carry-landscape-install-guide__steps li + li {
+    margin-top: 0.25rem;
+}
+
+.carry-landscape-gate__footnote {
+    line-height: 1.35;
+}
+
+/*
+ * Landscape controller:
+ * game viewport consumes essentially all available game area.
+ * Header and controls float above it instead of reducing
+ * canvas height/width.
+ */
+@media
+    (orientation: landscape)
+    and (pointer: coarse)
+    and (max-height: 650px) {
+
+    html.carry-landscape-session
+    .carry-flame-controller.carry-landscape-active {
+        display: block;
+        padding: 0;
+        overflow: hidden;
+    }
+
+    html.carry-landscape-session
+    .carry-flame-controller.carry-landscape-active
+    .carry-flame-viewport--controller {
+        position: absolute;
+        inset: 0;
+        z-index: 1;
+        width: 100%;
+        height: 100%;
+        min-height: 0;
+        max-height: none !important;
+        margin: 0;
+        border-radius: 0;
+    }
+
+    html.carry-landscape-session
+    .carry-flame-controller.carry-landscape-active
+    .carry-flame-canvas {
+        width: 100%;
+        height: 100%;
+    }
+
+    /*
+     * Compact translucent status overlay.
+     * Identity | Stage/Timer | ?
+     */
+    html.carry-landscape-session
+    .carry-flame-controller.carry-landscape-active
+    .carry-flame-controller__header {
+        position: absolute;
+        top:
+            max(
+                0.25rem,
+                env(safe-area-inset-top)
+            );
+        right:
+            max(
+                0.4rem,
+                env(safe-area-inset-right)
+            );
+        left:
+            max(
+                0.4rem,
+                env(safe-area-inset-left)
+            );
+        z-index: 30;
+
+        display: grid;
+        grid-template-columns:
+            minmax(0, 1.25fr)
+            minmax(9rem, auto)
+            2.25rem;
+        align-items: center;
+        gap: 0.45rem;
+
+        min-height: 2.7rem;
+        padding:
+            0.25rem
+            0.35rem;
+
+        border:
+            1px solid
+            rgba(
+                253,
+                230,
+                138,
+                0.18
+            );
+        border-radius: 0.75rem;
+
+        background:
+            rgba(
+                13,
+                10,
+                25,
+                0.76
+            );
+
+        backdrop-filter:
+            blur(0.55rem);
+    }
+
+    html.carry-landscape-session
+    .carry-flame-controller.carry-landscape-active
+    .carry-flame-controller__identity {
+        grid-column: 1;
+        min-width: 0;
+    }
+
+    html.carry-landscape-session
+    .carry-flame-controller.carry-landscape-active
+    #campfireCarryFlameControllerStatus {
+        grid-column: 2;
+        min-width: 0;
+        margin: 0;
+        overflow: hidden;
+        color: #fff9ed;
+        font-size: clamp(0.72rem, 1.6vw, 0.9rem);
+        line-height: 1.1;
+        text-align: right;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    html.carry-landscape-session
+    .carry-flame-controller.carry-landscape-active
+    .carry-flame-role-help-button {
+        position: static;
+        grid-column: 3;
+        justify-self: end;
+        width: 2.15rem;
+        height: 2.15rem;
+        margin: 0;
+    }
+
+    /*
+     * Prompt goes below the status bar so it cannot clash.
+     */
+    html.carry-landscape-session
+    .carry-flame-controller.carry-landscape-active
+    .carry-flame-prompt {
+        top: 3.15rem;
+        max-width:
+            min(
+                72%,
+                46rem
+            );
+        font-size: 0.7rem;
+    }
+
+    /*
+     * Controls float vertically in the middle at the sides.
+     * This keeps the spawn/floor area visible.
+     */
+    html.carry-landscape-session
+    .carry-flame-controller.carry-landscape-active
+    .carry-flame-gamepad {
+        position: absolute;
+        inset: 0;
+        z-index: 22;
+
+        display: block;
+        width: 100%;
+        height: 100%;
+        max-width: none;
+        margin: 0;
+        padding: 0;
+
+        border: 0;
+        background: transparent;
+        box-shadow: none;
+        backdrop-filter: none;
+
+        pointer-events: none;
+    }
+
+    html.carry-landscape-session
+    .carry-flame-controller.carry-landscape-active
+    .carry-flame-dpad {
+        position: absolute;
+        top: 52%;
+        left:
+            max(
+                0.65rem,
+                env(safe-area-inset-left)
+            );
+
+        transform:
+            translateY(-50%)
+            scale(0.78);
+
+        transform-origin:
+            left center;
+
+        pointer-events: auto;
+    }
+
+    html.carry-landscape-session
+    .carry-flame-controller.carry-landscape-active
+    .carry-flame-action-pad {
+        position: absolute;
+        top: 52%;
+        right:
+            max(
+                0.7rem,
+                env(safe-area-inset-right)
+            );
+
+        display: grid;
+        width: 5.6rem;
+        gap: 0.45rem;
+
+        transform:
+            translateY(-50%);
+
+        pointer-events: auto;
+    }
+
+    html.carry-landscape-session
+    .carry-flame-controller.carry-landscape-active
+    .carry-flame-jump {
+        width: 5.6rem;
+        max-width: 5.6rem;
+    }
+
+    html.carry-landscape-session
+    .carry-flame-controller.carry-landscape-active
+    .carry-flame-role-action,
+    html.carry-landscape-session
+    .carry-flame-controller.carry-landscape-active
+    .carry-flame-pass {
+        width: 5.6rem;
+    }
+
+    /*
+     * Role help uses the full landscape width efficiently.
+     */
+    html.carry-landscape-session
+    .carry-flame-controller.carry-landscape-active
+    .carry-flame-role-help {
+        inset:
+            3.2rem
+            0.65rem
+            0.55rem;
+        padding: 0.75rem;
+    }
+
+    html.carry-landscape-session
+    .carry-flame-controller.carry-landscape-active
+    #campfireCarryFlameRoleHelpBody {
+        display: grid;
+        grid-template-columns:
+            repeat(
+                2,
+                minmax(0, 1fr)
+            );
+        gap: 0.7rem;
+    }
+
+    html.carry-landscape-session
+    .carry-flame-controller.carry-landscape-active
+    #campfireCarryFlameRoleHelpBody
+    section {
+        margin: 0;
+        padding: 0.7rem;
+        border:
+            1px solid
+            rgba(
+                253,
+                230,
+                138,
+                0.18
+            );
+        border-radius: 0.7rem;
+        background:
+            rgba(
+                255,
+                255,
+                255,
+                0.035
+            );
+    }
+
+    html.carry-landscape-session
+    .carry-flame-controller.carry-landscape-active
+    #campfireCarryFlameRoleHelpBody
+    section + section {
+        margin-top: 0;
+        padding-top: 0.7rem;
+        border-top:
+            1px solid
+            rgba(
+                253,
+                230,
+                138,
+                0.18
+            );
+    }
+
+    html.carry-landscape-session
+    .carry-flame-controller.carry-landscape-active
+    .carry-flame-role-help p {
+        margin: 0.18rem 0;
+        font-size: clamp(0.66rem, 1.3vw, 0.78rem);
+        line-height: 1.3;
+    }
+
+    html.carry-landscape-session
+    .carry-flame-controller.carry-landscape-active
+    .carry-flame-role-help h4 {
+        font-size: clamp(0.82rem, 1.6vw, 1rem);
+    }
+
+    /*
+     * Cooperative signals remain bottom-center only on
+     * Stages 6–10.
+     */
+    html.carry-landscape-session
+    .carry-flame-controller.carry-landscape-active
+    .carry-flame-quick-signals {
+        right: 7.4rem;
+        bottom:
+            max(
+                0.35rem,
+                env(safe-area-inset-bottom)
+            );
+        left: 7.4rem;
+    }
+
+    /*
+     * Participants panel — retain useful totals but compress
+     * individual roster entries dramatically.
+     */
+    body.campfire-challenge-immersive-active
+    section[data-campfire-immersive-panel="participants"] {
+        width:
+            min(
+                46rem,
+                58vw
+            );
+        max-width:
+            calc(
+                100vw -
+                max(
+                    1rem,
+                    env(safe-area-inset-left)
+                ) -
+                max(
+                    1rem,
+                    env(safe-area-inset-right)
+                )
+            );
+        max-height:
+            calc(
+                100dvh -
+                1rem
+            );
+        overflow-y: auto;
+    }
+
+    body.campfire-challenge-immersive-active
+    section[data-campfire-immersive-panel="participants"]
+    #campfireChallengeRoster {
+        display: grid;
+        grid-template-columns:
+            repeat(
+                2,
+                minmax(0, 1fr)
+            );
+        gap: 0.5rem;
+    }
+
+    body.campfire-challenge-immersive-active
+    .campfire-challenge-roster-team {
+        margin: 0;
+        padding: 0.5rem;
+        border-radius: 0.7rem;
+    }
+
+    body.campfire-challenge-immersive-active
+    .campfire-challenge-roster-team
+    header {
+        margin-bottom: 0.3rem;
+    }
+
+    body.campfire-challenge-immersive-active
+    .campfire-challenge-roster-member {
+        display: grid;
+        grid-template-columns:
+            2rem
+            minmax(0, 1fr);
+        align-items: center;
+        gap: 0.45rem;
+        min-height: 0;
+        padding: 0.35rem 0.4rem;
+    }
+
+    body.campfire-challenge-immersive-active
+    .campfire-challenge-roster-member
+    > div:first-child {
+        width: 2rem !important;
+        height: 2rem !important;
+        min-width: 2rem !important;
+        min-height: 2rem !important;
+    }
+
+    body.campfire-challenge-immersive-active
+    .campfire-challenge-roster-member
+    strong {
+        font-size: 0.78rem;
+        line-height: 1.2;
+    }
+
+    body.campfire-challenge-immersive-active
+    .campfire-challenge-roster-member
+    small {
+        font-size: 0.65rem;
+        line-height: 1.15;
+    }
+
+    /*
+     * Chat panel — use landscape width, not tall narrow bubbles.
+     */
+    body.campfire-challenge-immersive-active
+    section[data-campfire-immersive-panel="chat"] {
+        width:
+            min(
+                48rem,
+                62vw
+            );
+        max-width:
+            calc(
+                100vw -
+                max(
+                    1rem,
+                    env(safe-area-inset-left)
+                ) -
+                max(
+                    1rem,
+                    env(safe-area-inset-right)
+                )
+            );
+        max-height:
+            calc(
+                100dvh -
+                1rem
+            );
+        overflow-y: auto;
+    }
+
+    body.campfire-challenge-immersive-active
+    #campfireChallengeChatMessages {
+        display: grid;
+        gap: 0.35rem;
+    }
+
+    body.campfire-challenge-immersive-active
+    .campfire-challenge-chat-row {
+        display: grid;
+        grid-template-columns:
+            2.15rem
+            minmax(0, 1fr);
+        align-items: start;
+        gap: 0.45rem;
+        width: 100%;
+    }
+
+    body.campfire-challenge-immersive-active
+    .campfire-challenge-chat-message {
+        display: grid;
+        grid-template-columns:
+            minmax(0, 1fr)
+            auto;
+        grid-template-rows:
+            auto
+            auto;
+        column-gap: 0.7rem;
+        row-gap: 0.15rem;
+
+        width: 100%;
+        max-width: none;
+        padding: 0.45rem 0.6rem;
+        border-radius: 0.65rem;
+    }
+
+    body.campfire-challenge-immersive-active
+    .campfire-challenge-chat-message-heading {
+        grid-column: 1;
+        grid-row: 1;
+        min-width: 0;
+    }
+
+    body.campfire-challenge-immersive-active
+    .campfire-challenge-chat-message
+    > p {
+        grid-column: 1;
+        grid-row: 2;
+        margin: 0.1rem 0 0;
+        line-height: 1.35;
+        overflow-wrap: anywhere;
+    }
+
+    body.campfire-challenge-immersive-active
+    .campfire-challenge-reaction-area {
+        grid-column: 2;
+        grid-row: 1;
+        align-self: center;
+
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        gap: 0.3rem;
+
+        margin: 0;
+    }
+
+    body.campfire-challenge-immersive-active
+    .campfire-challenge-chat-message-actions {
+        grid-column: 2;
+        grid-row: 2;
+        align-self: center;
+
+        display: flex;
+        justify-content: flex-end;
+        gap: 0.3rem;
+
+        margin: 0;
+    }
+
+    body.campfire-challenge-immersive-active
+    .campfire-challenge-react-button,
+    body.campfire-challenge-immersive-active
+    .campfire-challenge-chat-message-actions
+    .btn {
+        min-height: 1.85rem;
+        padding: 0.25rem 0.45rem;
+        font-size: 0.65rem;
+        white-space: nowrap;
+    }
+}
+
+@media
+    (orientation: landscape)
+    and (pointer: coarse)
+    and (max-height: 430px) {
+
+    html.carry-landscape-session
+    .carry-flame-controller.carry-landscape-active
+    .carry-flame-controller__role {
+        font-size: 0.62rem;
+    }
+
+    html.carry-landscape-session
+    .carry-flame-controller.carry-landscape-active
+    #campfireCarryFlameControllerStatus {
+        font-size: 0.66rem;
+    }
+
+    html.carry-landscape-session
+    .carry-flame-controller.carry-landscape-active
+    .carry-flame-dpad {
+        transform:
+            translateY(-50%)
+            scale(0.7);
+    }
+
+    html.carry-landscape-session
+    .carry-flame-controller.carry-landscape-active
+    .carry-flame-action-pad {
+        width: 5rem;
+    }
+
+    html.carry-landscape-session
+    .carry-flame-controller.carry-landscape-active
+    .carry-flame-jump,
+    html.carry-landscape-session
+    .carry-flame-controller.carry-landscape-active
+    .carry-flame-role-action,
+    html.carry-landscape-session
+    .carry-flame-controller.carry-landscape-active
+    .carry-flame-pass {
+        width: 5rem;
+        max-width: 5rem;
+    }
+}

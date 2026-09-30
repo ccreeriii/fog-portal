@@ -207,33 +207,106 @@
                 aria-labelledby="campfireCarryLandscapeGateTitle"
             >
                 <div
-                    class="carry-landscape-gate__icon"
-                    aria-hidden="true"
-                >↻</div>
-
-                <h2
-                    id="campfireCarryLandscapeGateTitle"
+                    class="carry-landscape-gate__hero"
                 >
-                    Rotate your phone
-                </h2>
+                    <div
+                        class="carry-landscape-gate__icon"
+                        aria-hidden="true"
+                    >↻</div>
 
-                <p>
-                    Carry the Flame is designed for landscape play.
-                    Turn your phone sideways for a larger game world
-                    and easier controls.
-                </p>
+                    <div>
+                        <p
+                            class="carry-landscape-gate__eyebrow"
+                        >
+                            Carry the Flame
+                        </p>
+
+                        <h2
+                            id="campfireCarryLandscapeGateTitle"
+                        >
+                            Get the best game experience
+                        </h2>
+
+                        <p>
+                            Carry the Flame is designed for landscape play.
+                            Rotate your phone sideways for a larger world
+                            and easier controls.
+                        </p>
+                    </div>
+                </div>
+
+                <section
+                    class="carry-landscape-install-guide"
+                    aria-labelledby="campfireCarryInstallGuideTitle"
+                >
+                    <div
+                        class="carry-landscape-install-guide__heading"
+                    >
+                        <div>
+                            <strong
+                                id="campfireCarryInstallGuideTitle"
+                            >
+                                📲 iPhone: install FOG Portal first
+                            </strong>
+
+                            <span>
+                                Opening the Portal from your Home Screen
+                                removes Safari's large address/tool bars
+                                and gives Carry more landscape space.
+                            </span>
+                        </div>
+                    </div>
+
+                    <div
+                        id="campfireCarryInstallGuideVideoWrap"
+                        class="carry-landscape-install-guide__video"
+                        hidden
+                    >
+                        <video
+                            id="campfireCarryInstallGuideVideo"
+                            controls
+                            playsinline
+                            preload="metadata"
+                        ></video>
+                    </div>
+
+                    <p
+                        id="campfireCarryInstallGuideStatus"
+                        class="carry-landscape-install-guide__status"
+                    >
+                        Loading installation guide…
+                    </p>
+
+                    <ol
+                        class="carry-landscape-install-guide__steps"
+                    >
+                        <li>
+                            Watch the short installation guide.
+                        </li>
+                        <li>
+                            Add FOG Portal to your iPhone Home Screen.
+                        </li>
+                        <li>
+                            Open the installed Portal, return to Carry,
+                            then rotate your phone to landscape.
+                        </li>
+                    </ol>
+                </section>
 
                 <button
                     id="campfireCarryTryLandscape"
                     type="button"
                     class="carry-landscape-gate__button"
                 >
-                    Try Full Screen + Landscape
+                    Continue: Full Screen + Landscape
                 </button>
 
-                <small>
-                    On iPhone, rotate the phone manually if
-                    automatic landscape is unavailable.
+                <small
+                    class="carry-landscape-gate__footnote"
+                >
+                    Already using the installed PWA? Just rotate your
+                    phone sideways. On iPhone, orientation normally
+                    changes manually.
                 </small>
             </div>
         `;
@@ -349,6 +422,81 @@
         clearControllerClasses();
 
         state.lastController = null;
+    }
+
+
+    async function loadCarryInstallGuide() {
+        const wrap =
+            document.getElementById(
+                'campfireCarryInstallGuideVideoWrap'
+            );
+
+        const video =
+            document.getElementById(
+                'campfireCarryInstallGuideVideo'
+            );
+
+        const status =
+            document.getElementById(
+                'campfireCarryInstallGuideStatus'
+            );
+
+        if (
+            !wrap ||
+            !video ||
+            !status
+        ) {
+            return;
+        }
+
+        try {
+            const response =
+                await fetch(
+                    '/api/settings/carry-install-guide',
+                    {
+                        cache: 'no-store',
+                        credentials: 'same-origin'
+                    }
+                );
+
+            if (!response.ok) {
+                throw new Error(
+                    'Guide unavailable'
+                );
+            }
+
+            const data =
+                await response.json();
+
+            const url =
+                typeof data?.url === 'string'
+                    ? data.url.trim()
+                    : '';
+
+            if (!url) {
+                wrap.hidden = true;
+
+                status.textContent =
+                    'Your Super Admin can upload the short installation video from the Portal profile settings.';
+
+                return;
+            }
+
+            video.src =
+                url;
+
+            wrap.hidden =
+                false;
+
+            status.textContent =
+                'Watch the guide, install the Portal, then reopen Carry from your Home Screen.';
+        } catch (_) {
+            wrap.hidden =
+                true;
+
+            status.textContent =
+                'Installation video is temporarily unavailable. You can still install the Portal from Safari and reopen it from your Home Screen.';
+        }
     }
 
     function applySignalsPolicy(
@@ -496,6 +644,9 @@
 
     function init() {
         ensurePortraitGate();
+
+        loadCarryInstallGuide()
+            .catch(() => {});
 
         const observer =
             new MutationObserver(queueSync);
