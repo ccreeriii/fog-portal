@@ -1,0 +1,379 @@
+/*
+ * Carry the Flame — Landscape Gameplay Polish
+ *
+ * UI-only layer.
+ * Does not modify authoritative physics, controller leases,
+ * Campfire ownership, scoring, or mission state.
+ */
+
+.carry-landscape-gate[hidden] {
+    display: none !important;
+}
+
+.carry-landscape-gate {
+    position: fixed;
+    inset: 0;
+    z-index: 2147483000;
+    display: grid;
+    place-items: center;
+    padding:
+        max(1rem, env(safe-area-inset-top))
+        max(1rem, env(safe-area-inset-right))
+        max(1rem, env(safe-area-inset-bottom))
+        max(1rem, env(safe-area-inset-left));
+    background:
+        radial-gradient(
+            circle at 50% 30%,
+            rgba(255, 179, 71, 0.22),
+            transparent 42%
+        ),
+        rgba(10, 7, 18, 0.985);
+    color: #fff9ed;
+    text-align: center;
+}
+
+.carry-landscape-gate__card {
+    width: min(28rem, 100%);
+    padding: 1.4rem;
+    border: 1px solid rgba(255, 179, 71, 0.5);
+    border-radius: 1.2rem;
+    background:
+        linear-gradient(
+            145deg,
+            rgba(54, 37, 69, 0.98),
+            rgba(22, 16, 38, 0.98)
+        );
+    box-shadow:
+        0 1.2rem 3rem rgba(0, 0, 0, 0.52);
+}
+
+.carry-landscape-gate__icon {
+    margin-bottom: 0.45rem;
+    color: #fcd34d;
+    font-size: 3rem;
+    font-weight: 900;
+    line-height: 1;
+    transform: rotate(-90deg);
+}
+
+.carry-landscape-gate h2 {
+    margin: 0;
+    color: #fde68a;
+    border: 0;
+    font-size: clamp(1.45rem, 6vw, 2rem);
+}
+
+.carry-landscape-gate p {
+    margin: 0.7rem auto 1rem;
+    max-width: 24rem;
+    color: rgba(255, 249, 237, 0.9);
+    line-height: 1.45;
+}
+
+.carry-landscape-gate__button {
+    width: 100%;
+    min-height: 3rem;
+    border: 0;
+    border-radius: 999px;
+    background:
+        linear-gradient(
+            135deg,
+            #fde68a,
+            #f59e0b
+        );
+    color: #291708;
+    font: inherit;
+    font-weight: 900;
+    cursor: pointer;
+}
+
+.carry-landscape-gate small {
+    display: block;
+    margin-top: 0.75rem;
+    color: rgba(255, 249, 237, 0.68);
+    line-height: 1.4;
+}
+
+/*
+ * Stages 1–5:
+ * quick-signal row is unnecessary and was presenting
+ * as unlabeled rounded rectangles on small screens.
+ */
+.carry-flame-controller.carry-signals-hidden
+.carry-flame-quick-signals {
+    display: none !important;
+}
+
+/*
+ * Stages 6–10:
+ * keep the same existing signal buttons, but make them
+ * clearly readable and compact.
+ */
+.carry-flame-controller.carry-signals-enabled
+.carry-flame-quick-signals {
+    display: flex !important;
+}
+
+.carry-flame-controller.carry-signals-enabled
+.carry-flame-quick-signals button {
+    flex: 0 0 auto;
+    min-width: max-content;
+    min-height: 2.15rem;
+    padding: 0.35rem 0.65rem;
+    border: 1px solid rgba(253, 230, 138, 0.48);
+    border-radius: 999px;
+    color: #fff9ed !important;
+    background: rgba(28, 22, 46, 0.94);
+    font-size: 0.72rem;
+    font-weight: 800;
+    opacity: 1;
+}
+
+/*
+ * Landscape-first mobile gameplay.
+ *
+ * Keep the existing Challenge top bar available and use
+ * the rest of the dynamic viewport for the game.
+ */
+@media
+    (orientation: landscape)
+    and (pointer: coarse)
+    and (max-height: 650px) {
+
+    html.carry-landscape-session,
+    html.carry-landscape-session body {
+        overscroll-behavior: none;
+    }
+
+    html.carry-landscape-session
+    .carry-flame-controller.carry-landscape-active {
+        position: fixed;
+        top:
+            max(
+                3.25rem,
+                env(safe-area-inset-top)
+            );
+        right: env(safe-area-inset-right);
+        bottom: env(safe-area-inset-bottom);
+        left: env(safe-area-inset-left);
+        z-index: 90;
+
+        display: grid;
+        grid-template-rows:
+            auto
+            minmax(0, 1fr);
+
+        width: auto;
+        height: auto;
+        min-height: 0;
+        max-height: none;
+
+        margin: 0;
+        padding: 0.28rem;
+        gap: 0.2rem;
+
+        overflow: hidden;
+
+        border-radius: 0;
+        background:
+            linear-gradient(
+                180deg,
+                #171126,
+                #0d0a19
+            );
+    }
+
+    html.carry-landscape-session
+    .carry-flame-controller.carry-landscape-active
+    .carry-flame-viewport--controller {
+        width: 100%;
+        height: 100%;
+        min-height: 0;
+        max-height: none !important;
+        margin: 0;
+        border-radius: 0.65rem;
+    }
+
+    html.carry-landscape-session
+    .carry-flame-controller.carry-landscape-active
+    .carry-flame-canvas {
+        width: 100%;
+        height: 100%;
+    }
+
+    /*
+     * Compact identity/status row.
+     */
+    html.carry-landscape-session
+    .carry-flame-controller.carry-landscape-active
+    .carry-flame-avatar {
+        flex-basis: 2.1rem;
+        width: 2.1rem;
+        height: 2.1rem;
+        border-width: 2px;
+    }
+
+    html.carry-landscape-session
+    .carry-flame-controller.carry-landscape-active
+    .carry-flame-controller__role {
+        font-size: 0.7rem;
+        line-height: 1.1;
+    }
+
+    html.carry-landscape-session
+    .carry-flame-controller.carry-landscape-active
+    .carry-flame-role-help-button {
+        position: absolute;
+        top: 0.35rem;
+        right: 0.42rem;
+        z-index: 30;
+
+        width: 2rem;
+        height: 2rem;
+        padding: 0;
+
+        background: rgba(32, 23, 49, 0.96);
+    }
+
+    /*
+     * Game controls float over the lower corners instead of
+     * consuming a full vertical row.
+     */
+    html.carry-landscape-session
+    .carry-flame-controller.carry-landscape-active
+    .carry-flame-gamepad {
+        position: absolute;
+        right: 0.45rem;
+        bottom:
+            max(
+                0.38rem,
+                env(safe-area-inset-bottom)
+            );
+        left: 0.45rem;
+        z-index: 20;
+
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+
+        width: auto;
+        max-width: none;
+        margin: 0;
+        padding: 0;
+
+        gap: 0.75rem;
+
+        background: transparent;
+        border: 0;
+        box-shadow: none;
+        backdrop-filter: none;
+
+        pointer-events: none;
+    }
+
+    html.carry-landscape-session
+    .carry-flame-controller.carry-landscape-active
+    .carry-flame-gamepad > * {
+        pointer-events: auto;
+    }
+
+    html.carry-landscape-session
+    .carry-flame-controller.carry-landscape-active
+    .carry-flame-dpad {
+        transform: scale(0.78);
+        transform-origin: left bottom;
+    }
+
+    html.carry-landscape-session
+    .carry-flame-controller.carry-landscape-active
+    .carry-flame-jump {
+        width: 5.15rem;
+        max-width: 5.15rem;
+        font-size: 0.9rem;
+        box-shadow:
+            0 0.35rem 1rem rgba(0, 0, 0, 0.38);
+    }
+
+    html.carry-landscape-session
+    .carry-flame-controller.carry-landscape-active
+    .carry-flame-pass,
+    html.carry-landscape-session
+    .carry-flame-controller.carry-landscape-active
+    .carry-flame-role-action {
+        min-height: 2.35rem;
+        font-size: 0.7rem;
+    }
+
+    /*
+     * Cooperative quick signals sit between left and right
+     * controls only in Stages 6–10.
+     */
+    html.carry-landscape-session
+    .carry-flame-controller.carry-landscape-active
+    .carry-flame-quick-signals {
+        position: absolute;
+        right: 7.25rem;
+        bottom:
+            max(
+                0.38rem,
+                env(safe-area-inset-bottom)
+            );
+        left: 7.25rem;
+        z-index: 19;
+
+        max-width: none;
+        margin: 0;
+        padding: 0.2rem;
+
+        overflow-x: auto;
+
+        border-radius: 999px;
+        background: rgba(12, 9, 25, 0.8);
+        backdrop-filter: blur(0.5rem);
+    }
+
+    html.carry-landscape-session
+    .carry-flame-controller.carry-landscape-active
+    .carry-flame-prompt {
+        top: 0.35rem;
+        max-width: 70%;
+        padding: 0.24rem 0.55rem;
+        font-size: 0.7rem;
+    }
+
+    html.carry-landscape-session
+    .carry-flame-controller.carry-landscape-active
+    .carry-flame-role-help {
+        inset: 0.35rem;
+        z-index: 40;
+    }
+
+    html.carry-landscape-session
+    .carry-flame-controller.carry-landscape-active
+    .carry-flame-ready {
+        margin-top: 0.15rem;
+        padding: 0.25rem 0.65rem;
+        font-size: 0.68rem;
+    }
+}
+
+/*
+ * Portrait phone:
+ * the gate handles the experience.
+ * The original portal layout remains unchanged behind it.
+ */
+@media
+    (orientation: portrait)
+    and (pointer: coarse)
+    and (max-width: 650px) {
+
+    html.carry-needs-landscape
+    .carry-flame-controller {
+        pointer-events: none;
+    }
+
+    html.carry-needs-landscape
+    .carry-landscape-gate {
+        pointer-events: auto;
+    }
+}

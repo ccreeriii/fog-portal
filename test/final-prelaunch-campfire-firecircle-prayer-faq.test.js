@@ -219,7 +219,7 @@ test('pre-launch PWA revisions are synchronized', () => {
 
     assert.match(
         sw,
-        /fog-portal-v115/
+        /fog-portal-v116/
     );
 
     assert.match(

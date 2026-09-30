@@ -109,7 +109,7 @@ test('mobile controller, host, projector, and immersive snapshot integration are
 });
 
 test('publication revisions include Mission 02 assets and a new service-worker generation', () => {
-    assert.match(sw, /const CACHE_NAME = 'fog-portal-v115';/);
+    assert.match(sw, /const CACHE_NAME = 'fog-portal-v116';/);
     assert.match(sw, /\/css\/campfire-carry-flame\.css\?v=6/);
     assert.match(sw, /\/js\/campfire-carry-flame\.js\?v=12/);
 });
