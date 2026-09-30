@@ -29,3 +29,6 @@ backups/
 # Runtime and operating-system artifacts
 *.log
 .DS_Store
+
+# Carry the Flame runtime-uploaded media
+runtime-data/carry-media/
