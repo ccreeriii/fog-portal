@@ -19865,6 +19865,52 @@ app.post(
 // Campfire Challenge — Phase 2 Lobby
 // ------------------------------------------------------------
 
+async function broadcastCampfireChallengeSnapshot(
+    challengeId
+) {
+    if (
+        !campfireChallengeRealtime ||
+        typeof campfireChallengeRealtime.broadcastSnapshot !== 'function'
+    ) {
+        return;
+    }
+
+    try {
+        await campfireChallengeRealtime.broadcastSnapshot(
+            challengeId
+        );
+    } catch {
+        console.warn(
+            '[CAMPFIRE CHALLENGE] Lobby mutation committed; realtime snapshot refresh failed'
+        );
+    }
+}
+
+async function broadcastCampfireChallengeChatChange(
+    challengeId,
+    messageId,
+    changeType
+) {
+    if (
+        !campfireChallengeRealtime ||
+        typeof campfireChallengeRealtime.broadcastLobbyMessageChanged !== 'function'
+    ) {
+        return;
+    }
+
+    try {
+        await campfireChallengeRealtime.broadcastLobbyMessageChanged(
+            challengeId,
+            messageId,
+            changeType
+        );
+    } catch {
+        console.warn(
+            '[CAMPFIRE CHALLENGE] Chat mutation committed; realtime chat notice failed'
+        );
+    }
+}
+
 app.post(
     '/api/admin/campfire-challenges/:id/lobby/open',
     requireAllPermissions([
@@ -19997,6 +20043,10 @@ app.post(
                         req.body.campfire_id
                 );
 
+            await broadcastCampfireChallengeSnapshot(
+                req.params.id
+            );
+
             return res.json({
                 success: true,
                 lobby
@@ -20020,6 +20070,10 @@ app.post(
                     req.params.id,
                     req.auth
                 );
+
+            await broadcastCampfireChallengeSnapshot(
+                req.params.id
+            );
 
             return res.json({
                 success: true,
@@ -20097,6 +20151,12 @@ app.post(
                     )
                 );
 
+            await broadcastCampfireChallengeChatChange(
+                req.params.id,
+                result.id,
+                'created'
+            );
+
             return res
                 .status(201)
                 .json({
@@ -20130,6 +20190,12 @@ app.post(
                             req.body.emoji
                     );
 
+            await broadcastCampfireChallengeChatChange(
+                req.params.id,
+                req.params.messageId,
+                'reaction'
+            );
+
             return res.json({
                 success: true,
                 reactions:
@@ -20158,6 +20224,12 @@ app.put(
                     req.body &&
                         req.body.message
                 );
+
+            await broadcastCampfireChallengeChatChange(
+                req.params.id,
+                result.id,
+                'updated'
+            );
 
             return res.json({
                 success: true,
@@ -20190,6 +20262,12 @@ app.delete(
                     req.auth,
                     manager
                 );
+
+            await broadcastCampfireChallengeChatChange(
+                req.params.id,
+                result.id,
+                'deleted'
+            );
 
             if (
                 result.deletion_kind ===

@@ -10,6 +10,16 @@ const {
     createCampfireChallengeLobbyService
 } = require('../lib/campfire-challenge-lobby');
 
+const {
+    ensureCampfireChallengeEngineSchema,
+    createCampfireChallengeEngineService
+} = require('../lib/campfire-challenge-engine');
+
+const {
+    ensureCampfireChallengeDeviceLeaseSchema,
+    createCampfireChallengeDeviceLeaseService
+} = require('../lib/campfire-challenge-device-lease');
+
 function run(database, sql, params = []) {
     return new Promise((resolve, reject) => {
         database.run(
@@ -354,18 +364,16 @@ test(
                 true
             );
 
-            await assert.rejects(
-                () =>
-                    service.joinLobby(
-                        100,
-                        actor(1),
-                        11
-                    ),
-                error =>
-                    error instanceof
-                        CampfireChallengeLobbyError &&
-                    error.code ===
-                        'TEAM_SWITCH_REQUIRES_LEAVE'
+            lobby =
+                await service.joinLobby(
+                    100,
+                    actor(1),
+                    11
+                );
+
+            assert.equal(
+                lobby.me.campfire_id,
+                11
             );
 
             await service.leaveLobby(
@@ -532,6 +540,245 @@ test(
                 lobby.participants[0].ready,
                 false
             );
+        } finally {
+            await close(database);
+        }
+    }
+);
+
+test(
+    'Campfire switching transactionally releases controller authority and permits a clean reclaim',
+    async () => {
+        const fixture =
+            await createFixture();
+
+        const {
+            database,
+            service: lobby
+        } = fixture;
+
+        const timestamp =
+            '2026-09-25T01:00:00.000Z';
+
+        const timestampMs =
+            Date.parse(timestamp);
+
+        try {
+            await ensureCampfireChallengeEngineSchema(
+                database
+            );
+
+            await ensureCampfireChallengeDeviceLeaseSchema(
+                database
+            );
+
+            const engine =
+                createCampfireChallengeEngineService({
+                    database,
+                    now: () => timestamp,
+                    nowMs: () => timestampMs
+                });
+
+            const leases =
+                createCampfireChallengeDeviceLeaseService({
+                    database,
+                    nowMs: () => timestampMs
+                });
+
+            await lobby.openLobby(
+                100,
+                actor(4)
+            );
+
+            await lobby.joinLobby(
+                100,
+                actor(1),
+                10
+            );
+
+            const prepared =
+                await engine.createRound(
+                    100,
+                    {
+                        game_key: 'mission.carry-the-flame',
+                        duration_ms: 180000
+                    },
+                    actor(4)
+                );
+
+            const first =
+                await engine.claimController(
+                    prepared.round.id,
+                    actor(1)
+                );
+
+            const firstLease =
+                await leases.acquireLease(
+                    first.assignment_id,
+                    actor(1),
+                    {
+                        device_id: 'controller-device-switch-A001'
+                    }
+                );
+
+            await lobby.joinLobby(
+                100,
+                actor(1),
+                11
+            );
+
+            const releasedFirst =
+                await new Promise((resolve, reject) => {
+                    database.get(
+                        `SELECT a.released_at,
+                                l.released_at_ms,
+                                l.release_reason
+                         FROM campfire_challenge_controller_assignments a
+                         JOIN campfire_challenge_controller_leases l
+                           ON l.assignment_id = a.id
+                         WHERE a.id = ?`,
+                        [first.assignment_id],
+                        (error, row) => error ? reject(error) : resolve(row)
+                    );
+                });
+
+            assert.ok(releasedFirst.released_at);
+            assert.equal(releasedFirst.released_at_ms, timestampMs);
+            assert.equal(releasedFirst.release_reason, 'campfire_changed');
+
+            const second =
+                await engine.claimController(
+                    prepared.round.id,
+                    actor(1)
+                );
+
+            assert.equal(second.campfire_id, 11);
+            assert.notEqual(second.assignment_id, first.assignment_id);
+
+            const secondLease =
+                await leases.acquireLease(
+                    second.assignment_id,
+                    actor(1),
+                    {
+                        device_id: 'controller-device-switch-A001'
+                    }
+                );
+
+            await assert.rejects(
+                () => leases.releaseOwnLease(
+                    second.assignment_id,
+                    actor(2),
+                    {
+                        device_id: 'controller-device-switch-A001',
+                        lease_token: secondLease.lease_token
+                    }
+                ),
+                error => error.code === 'CONTROLLER_IDENTITY_MISMATCH'
+            );
+
+            await lobby.joinLobby(
+                100,
+                actor(1),
+                10
+            );
+
+            const third =
+                await engine.claimController(
+                    prepared.round.id,
+                    actor(1)
+                );
+
+            assert.equal(third.campfire_id, 10);
+
+            const thirdLease =
+                await leases.acquireLease(
+                    third.assignment_id,
+                    actor(1),
+                    {
+                        device_id: 'controller-device-switch-A001'
+                    }
+                );
+
+            const active =
+                await new Promise((resolve, reject) => {
+                    database.get(
+                        `SELECT COUNT(*) AS count,
+                                COUNT(DISTINCT youth_id) AS youths,
+                                COUNT(DISTINCT participant_id) AS participants
+                         FROM campfire_challenge_controller_assignments
+                         WHERE round_id = ?
+                           AND released_at IS NULL`,
+                        [prepared.round.id],
+                        (error, row) => error ? reject(error) : resolve(row)
+                    );
+                });
+
+            assert.deepEqual(active, {
+                count: 1,
+                youths: 1,
+                participants: 1
+            });
+
+            /* Simulate a forensic stale row to verify defense in depth. */
+            await run(
+                database,
+                `UPDATE campfire_challenge_participants
+                 SET campfire_id = 11
+                 WHERE youth_id = 1
+                   AND challenge_id = 100`
+            );
+
+            await assert.rejects(
+                () => leases.assertLease(
+                    third.assignment_id,
+                    actor(1),
+                    {
+                        device_id: 'controller-device-switch-A001',
+                        lease_token: thirdLease.lease_token
+                    }
+                ),
+                error => error.code === 'CONTROLLER_ASSIGNMENT_NOT_ACTIVE'
+            );
+
+            await assert.rejects(
+                () => leases.assertRoundLeasesReady(
+                    prepared.round.id
+                ),
+                error => error.code === 'CONTROLLER_ASSIGNMENT_MISMATCH'
+            );
+
+            const snapshot =
+                await engine.getSnapshot(100);
+
+            assert.equal(snapshot.controllers.length, 0);
+            assert.equal(snapshot.teams.find(team => team.campfire_id === 10).controller_count, 0);
+
+            const staleRelease =
+                await leases.releaseOwnLease(
+                    third.assignment_id,
+                    actor(1),
+                    {
+                        device_id: 'controller-device-switch-A001',
+                        lease_token: thirdLease.lease_token
+                    }
+                );
+
+            assert.equal(staleRelease.released, true);
+            assert.equal(staleRelease.assignment_released, true);
+
+            await assert.rejects(
+                () => leases.releaseOwnLease(
+                    third.assignment_id,
+                    actor(1),
+                    {
+                        device_id: 'controller-device-switch-A001',
+                        lease_token: thirdLease.lease_token
+                    }
+                ),
+                error => error.code === 'CONTROLLER_ASSIGNMENT_NOT_ACTIVE'
+            );
+
+            assert.ok(firstLease.lease_token);
         } finally {
             await close(database);
         }

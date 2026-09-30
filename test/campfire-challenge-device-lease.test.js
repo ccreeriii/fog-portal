@@ -1067,12 +1067,42 @@ test(
                 error instanceof
                     CampfireChallengeDeviceLeaseError &&
                 error.code ===
-                    'CONTROLLER_LEASE_NOT_ACTIVE'
+                    'CONTROLLER_ASSIGNMENT_NOT_ACTIVE'
         );
+
+        const replacement =
+            await run(
+                db,
+                `INSERT INTO campfire_challenge_controller_assignments (
+                    challenge_id,
+                    round_id,
+                    campfire_id,
+                    participant_id,
+                    youth_id,
+                    user_id,
+                    slot_number,
+                    assigned_by_user_id,
+                    assigned_at,
+                    last_seen_at_ms
+                 )
+                 SELECT challenge_id,
+                        round_id,
+                        campfire_id,
+                        participant_id,
+                        youth_id,
+                        user_id,
+                        slot_number,
+                        assigned_by_user_id,
+                        assigned_at,
+                        last_seen_at_ms
+                 FROM campfire_challenge_controller_assignments
+                 WHERE id = ?`,
+                [context.assignmentId]
+            );
 
         const second =
             await service.acquireLease(
-                context.assignmentId,
+                replacement.lastID,
                 ACTOR,
                 {
                     device_id:
@@ -1082,12 +1112,12 @@ test(
 
         assert.equal(
             second.lease.generation,
-            2
+            1
         );
 
         const forced =
             await service.forceReleaseLease(
-                context.assignmentId,
+                replacement.lastID,
                 {
                     userId:
                         3,
@@ -1104,7 +1134,7 @@ test(
         await assert.rejects(
             () =>
                 service.assertLease(
-                    context.assignmentId,
+                    replacement.lastID,
                     ACTOR,
                     {
                         device_id:
