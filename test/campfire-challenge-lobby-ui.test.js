@@ -212,7 +212,7 @@ test(
 
         assert.match(
             sw,
-            /const CACHE_NAME = 'fog-portal-v118';/
+            /const CACHE_NAME = 'fog-portal-v119';/
         );
 
         assert.ok(
