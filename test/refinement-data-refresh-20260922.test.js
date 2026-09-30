@@ -209,7 +209,7 @@ test(
     () => {
         assert.match(
             index,
-            /\/js\/v10-expansion\.js\?v=20260929c2/
+            /\/js\/v10-expansion\.js\?v=20260930c1/
         );
 
         assert.match(
@@ -219,7 +219,7 @@ test(
 
         assert.match(
             sw,
-            /fog-portal-v114/
+            /fog-portal-v115/
         );
     }
 );

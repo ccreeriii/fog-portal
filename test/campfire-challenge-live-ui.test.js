@@ -57,7 +57,7 @@ test(
     () => {
         const phase2 =
             html.indexOf(
-                '/js/campfire-challenge.js?v=7'
+                '/js/campfire-challenge.js?v=8'
             );
 
         const socket =
@@ -67,7 +67,7 @@ test(
 
         const liveClient =
             html.indexOf(
-                '/js/campfire-challenge-live.js?v=14'
+                '/js/campfire-challenge-live.js?v=15'
             );
 
         assert.ok(

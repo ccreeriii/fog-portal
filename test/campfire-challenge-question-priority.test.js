@@ -151,12 +151,12 @@ test(
 
         assert.match(
             html,
-            /campfire-challenge-immersive\.js\?v=5/
+            /campfire-challenge-immersive\.js\?v=6/
         );
 
         assert.match(
             sw,
-            /const CACHE_NAME = 'fog-portal-v114';/
+            /const CACHE_NAME = 'fog-portal-v115';/
         );
     }
 );
