@@ -338,3 +338,483 @@
         boot();
     }
 })(window);
+
+/* =========================================================
+ * CARRY_PORTRAIT_SCREENSHOT_LAYOUT_V2
+ *
+ * Presentation-only refinement.
+ * Does not create controller commands and does not alter
+ * mission/physics state.
+ * ========================================================= */
+(function carryPortraitScreenshotLayoutV2(root) {
+    'use strict';
+
+    const document =
+        root.document;
+
+    if (!document) {
+        return;
+    }
+
+    let queued =
+        false;
+
+    function byId(id) {
+        return document.getElementById(
+            id
+        );
+    }
+
+    function mobileLayout() {
+        return !(
+            root.matchMedia &&
+            root.matchMedia(
+                '(min-width: 901px)'
+            ).matches
+        );
+    }
+
+    function controllerSlotText() {
+        const node =
+            byId(
+                'campfireChallengeControllerStateTitle'
+            );
+
+        const text =
+            String(
+                node &&
+                node.textContent
+                    ? node.textContent
+                    : ''
+            ).trim();
+
+        if (
+            !/^Controller\s*[·•-]\s*Slot\s+\d+/i
+                .test(text)
+        ) {
+            return '';
+        }
+
+        return text;
+    }
+
+    function syncControllerPlacement() {
+        const controller =
+            byId(
+                'campfireCarryFlameController'
+            );
+
+        const consoleNode =
+            byId(
+                'campfireChallengeControllerConsole'
+            );
+
+        const memberControls =
+            byId(
+                'campfireChallengeMemberControls'
+            );
+
+        if (
+            !controller ||
+            !consoleNode
+        ) {
+            return;
+        }
+
+        if (mobileLayout()) {
+            const targetParent =
+                memberControls &&
+                memberControls.parentElement;
+
+            if (!targetParent) {
+                return;
+            }
+
+            if (
+                controller.parentElement !==
+                    targetParent ||
+                controller.nextElementSibling !==
+                    memberControls
+            ) {
+                targetParent.insertBefore(
+                    controller,
+                    memberControls
+                );
+            }
+
+            return;
+        }
+
+        if (
+            controller.parentElement !==
+            consoleNode
+        ) {
+            consoleNode.appendChild(
+                controller
+            );
+        }
+    }
+
+    function syncControllerStateLocation() {
+        syncControllerPlacement();
+
+        const slotText =
+            controllerSlotText();
+
+        const controllerState =
+            byId(
+                'campfireChallengeControllerState'
+            );
+
+        const hasUsableController =
+            Boolean(
+                mobileLayout() &&
+                slotText &&
+                controllerState &&
+                controllerState
+                    .classList
+                    .contains(
+                        'campfire-live-controller-state--active'
+                    )
+            );
+
+        document.body
+            .classList.toggle(
+                'carry-portrait-has-controller',
+                hasUsableController
+            );
+
+        const memberControls =
+            byId(
+                'campfireChallengeMemberControls'
+            );
+
+        const campfire =
+            byId(
+                'campfireChallengeMyCampfire'
+            );
+
+        if (
+            !memberControls ||
+            !campfire
+        ) {
+            return;
+        }
+
+        let badges =
+            byId(
+                'campfirePortraitMemberBadges'
+            );
+
+        if (!badges) {
+            badges =
+                document.createElement(
+                    'span'
+                );
+
+            badges.id =
+                'campfirePortraitMemberBadges';
+
+            badges.className =
+                'carry-portrait-member-badges';
+
+            const live =
+                document.createElement(
+                    'span'
+                );
+
+            live.id =
+                'campfirePortraitLiveBadge';
+
+            live.className =
+                'carry-portrait-live-badge';
+
+            live.textContent =
+                'Live';
+
+            const controller =
+                document.createElement(
+                    'span'
+                );
+
+            controller.id =
+                'campfirePortraitControllerBadge';
+
+            controller.className =
+                'carry-portrait-controller-badge';
+
+            badges.append(
+                live,
+                controller
+            );
+
+            campfire.insertAdjacentElement(
+                'afterend',
+                badges
+            );
+        }
+
+        const controllerBadge =
+            byId(
+                'campfirePortraitControllerBadge'
+            );
+
+        if (controllerBadge) {
+            controllerBadge.textContent =
+                slotText;
+
+            controllerBadge.hidden =
+                !slotText;
+        }
+
+        const liveBadge =
+            byId(
+                'campfirePortraitLiveBadge'
+            );
+
+        if (liveBadge) {
+            liveBadge.hidden =
+                !slotText;
+        }
+
+        badges.hidden =
+            !slotText;
+    }
+
+    function syncGamePrompt() {
+        const prompt =
+            byId(
+                'campfireCarryFlamePrompt'
+            );
+
+        if (prompt) {
+            /*
+             * Keep its text in the DOM because the Mission
+             * Note uses the authoritative prompt as its copy,
+             * but do not render it over the game world.
+             */
+            prompt.hidden =
+                true;
+        }
+    }
+
+    function syncControls() {
+        const controller =
+            byId(
+                'campfireCarryFlameController'
+            );
+
+        if (!controller) {
+            return;
+        }
+
+        controller.classList.add(
+            'carry-portrait-target-layout'
+        );
+
+        const gamepad =
+            controller.querySelector(
+                '.carry-flame-gamepad'
+            );
+
+        const dpad =
+            controller.querySelector(
+                '.carry-flame-dpad'
+            );
+
+        const actions =
+            controller.querySelector(
+                '.carry-flame-action-pad'
+            );
+
+        const jump =
+            byId(
+                'campfireCarryFlameJump'
+            );
+
+        if (
+            !gamepad ||
+            !actions ||
+            !jump
+        ) {
+            return;
+        }
+
+        if (mobileLayout()) {
+            /*
+             * Do not clone/recreate Jump.
+             * Move the existing node so its original pointer
+             * listeners remain exactly the same.
+             */
+            if (
+                actions.parentElement !==
+                gamepad
+            ) {
+                if (
+                    dpad &&
+                    dpad.parentElement ===
+                    gamepad
+                ) {
+                    dpad.insertAdjacentElement(
+                        'afterend',
+                        actions
+                    );
+                } else {
+                    gamepad.append(
+                        actions
+                    );
+                }
+            }
+
+            if (
+                jump.parentElement !==
+                gamepad
+            ) {
+                actions.insertAdjacentElement(
+                    'afterend',
+                    jump
+                );
+            }
+
+            if (
+                jump.previousElementSibling !==
+                actions
+            ) {
+                actions.insertAdjacentElement(
+                    'afterend',
+                    jump
+                );
+            }
+        } else {
+            /*
+             * Restore the original desktop DOM hierarchy.
+             */
+            if (
+                jump.parentElement !==
+                actions
+            ) {
+                actions.insertBefore(
+                    jump,
+                    actions.firstChild
+                );
+            }
+        }
+    }
+
+    function syncQuickSignals() {
+        const controller =
+            byId(
+                'campfireCarryFlameController'
+            );
+
+        if (!controller) {
+            return;
+        }
+
+        const signals =
+            controller.querySelector(
+                '.carry-flame-quick-signals'
+            );
+
+        if (!signals) {
+            return;
+        }
+
+        const visibleButton =
+            Array
+                .from(
+                    signals.querySelectorAll(
+                        'button'
+                    )
+                )
+                .some(
+                    button =>
+                        !button.hidden
+                );
+
+        signals.classList.toggle(
+            'carry-portrait-no-signals',
+            !visibleButton
+        );
+    }
+
+    function sync() {
+        queued =
+            false;
+
+        syncControllerStateLocation();
+        syncGamePrompt();
+        syncControls();
+        syncQuickSignals();
+    }
+
+    function schedule() {
+        if (queued) {
+            return;
+        }
+
+        queued =
+            true;
+
+        if (
+            typeof root
+                .requestAnimationFrame ===
+            'function'
+        ) {
+            root.requestAnimationFrame(
+                sync
+            );
+        } else {
+            root.setTimeout(
+                sync,
+                0
+            );
+        }
+    }
+
+    function boot() {
+        sync();
+
+        const observer =
+            new MutationObserver(
+                schedule
+            );
+
+        observer.observe(
+            document.body,
+            {
+                childList: true,
+                subtree: true,
+                characterData: true,
+                attributes: true,
+                attributeFilter: [
+                    'hidden',
+                    'class'
+                ]
+            }
+        );
+
+        root.addEventListener(
+            'resize',
+            schedule,
+            {
+                passive: true
+            }
+        );
+    }
+
+    if (
+        document.readyState ===
+        'loading'
+    ) {
+        document.addEventListener(
+            'DOMContentLoaded',
+            boot,
+            {
+                once: true
+            }
+        );
+    } else {
+        boot();
+    }
+})(window);

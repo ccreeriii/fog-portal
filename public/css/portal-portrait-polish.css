@@ -287,3 +287,282 @@
         max-width: calc(100% - 1rem) !important;
     }
 }
+
+/* =========================================================
+   CARRY PORTRAIT SCREENSHOT LAYOUT V2
+   2026-09-30
+
+   Target:
+   header -> square game -> mission note ->
+   Move | contextual role action | Jump ->
+   compact member/ready footer
+   ========================================================= */
+
+/*
+ * The instruction already has a dedicated Mission Note card.
+ * Do not cover the game world with a duplicate prompt.
+ */
+.carry-flame-controller
+#campfireCarryFlamePrompt {
+    display: none !important;
+}
+
+/*
+ * Once a controller slot is successfully held, the old
+ * Controller/Campfire state strip above the game is redundant.
+ *
+ * IMPORTANT:
+ * the class is only applied by the portrait runtime when
+ * Controller · Slot N has a usable active lease. Claim / Recover
+ * states therefore remain available when needed.
+ */
+body.carry-portrait-has-controller
+#campfireChallengeControllerConsole {
+    display: none !important;
+}
+
+/*
+ * Keep the game/player identity header simple:
+ * Avatar | Role + stage/timer | Help.
+ */
+@media (max-width: 900px) {
+    .carry-flame-controller.carry-portrait-target-layout {
+        gap: 0 !important;
+        padding: 0.55rem !important;
+    }
+
+    .carry-flame-controller.carry-portrait-target-layout
+    .carry-flame-controller__header {
+        display: grid !important;
+        grid-template-columns:
+            minmax(0, 1fr)
+            auto !important;
+        align-items: center !important;
+        gap: 0.45rem !important;
+        padding: 0.15rem 0.15rem 0.35rem !important;
+    }
+
+    .carry-flame-controller.carry-portrait-target-layout
+    .carry-flame-controller__identity {
+        min-width: 0 !important;
+    }
+
+    .carry-flame-controller.carry-portrait-target-layout
+    .carry-flame-controller__role {
+        overflow: hidden;
+        font-size: clamp(
+            0.92rem,
+            4.6vw,
+            1.2rem
+        ) !important;
+        line-height: 1.05 !important;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .carry-flame-controller.carry-portrait-target-layout
+    #campfireCarryFlameControllerStatus {
+        margin-top: 0.12rem !important;
+        font-size: clamp(
+            0.8rem,
+            3.7vw,
+            1rem
+        ) !important;
+        line-height: 1.2 !important;
+    }
+
+    .carry-flame-controller.carry-portrait-target-layout
+    .carry-flame-role-help-button {
+        width: 2.65rem !important;
+        height: 2.65rem !important;
+        flex: 0 0 2.65rem !important;
+    }
+
+    /*
+     * The user's screenshot keeps the game almost square and
+     * lets it be the dominant visual surface.
+     */
+    .carry-flame-controller.carry-portrait-target-layout
+    .carry-flame-viewport--controller {
+        width: 100% !important;
+        max-width: 34rem !important;
+        margin: 0 auto !important;
+        aspect-ratio: 1 / 1 !important;
+        border-radius: 1rem !important;
+        overflow: hidden !important;
+    }
+
+    /*
+     * Dedicated Mission Note directly underneath the world.
+     */
+    .carry-flame-controller.carry-portrait-target-layout
+    .carry-flame-soul-note {
+        width: 100% !important;
+        max-width: 34rem !important;
+        margin: 0.45rem auto 0 !important;
+        padding: 0.65rem 0.75rem !important;
+    }
+
+    /*
+     * Screenshot control order:
+     *
+     *       MOVE | ROLE / PASS | JUMP
+     *
+     * Portrait JS moves Jump out of .carry-flame-action-pad
+     * without recreating it, so all original listeners remain.
+     */
+    .carry-flame-controller.carry-portrait-target-layout
+    .carry-flame-gamepad {
+        position: relative !important;
+        inset: auto !important;
+        display: grid !important;
+        grid-template-columns:
+            minmax(6.8rem, 1fr)
+            minmax(5.3rem, 0.78fr)
+            minmax(6.8rem, 1fr) !important;
+        align-items: center !important;
+        gap: clamp(
+            0.35rem,
+            2vw,
+            0.65rem
+        ) !important;
+        width: 100% !important;
+        max-width: 34rem !important;
+        min-height: 8rem !important;
+        margin: 0.4rem auto 0 !important;
+        padding: 0.45rem !important;
+        border-radius: 0.85rem !important;
+        background: #0d0a19 !important;
+        transform: none !important;
+    }
+
+    .carry-flame-controller.carry-portrait-target-layout
+    .carry-flame-dpad {
+        grid-column: 1 !important;
+        justify-self: center !important;
+        align-self: center !important;
+        margin: 0 !important;
+        transform: none !important;
+    }
+
+    .carry-flame-controller.carry-portrait-target-layout
+    .carry-flame-action-pad {
+        grid-column: 2 !important;
+        display: grid !important;
+        align-self: center !important;
+        justify-self: stretch !important;
+        gap: 0.4rem !important;
+        width: 100% !important;
+        margin: 0 !important;
+    }
+
+    .carry-flame-controller.carry-portrait-target-layout
+    .carry-flame-role-action,
+    .carry-flame-controller.carry-portrait-target-layout
+    .carry-flame-pass {
+        width: 100% !important;
+        min-width: 0 !important;
+        min-height: 2.8rem !important;
+        margin: 0 !important;
+        padding: 0.45rem 0.35rem !important;
+        font-size: clamp(
+            0.67rem,
+            2.9vw,
+            0.82rem
+        ) !important;
+        line-height: 1.1 !important;
+    }
+
+    .carry-flame-controller.carry-portrait-target-layout
+    #campfireCarryFlameJump {
+        grid-column: 3 !important;
+        justify-self: center !important;
+        align-self: center !important;
+        width: clamp(
+            6rem,
+            23vw,
+            7.4rem
+        ) !important;
+        margin: 0 !important;
+    }
+
+    /*
+     * Don't reserve an empty lane when quick cooperation
+     * controls are intentionally unavailable for this stage.
+     */
+    .carry-flame-controller.carry-portrait-target-layout
+    .carry-flame-quick-signals.carry-portrait-no-signals {
+        display: none !important;
+    }
+
+    /*
+     * Bottom member card becomes the single identity/status
+     * location:
+     * Dad Buds · Live · Controller · Slot N
+     */
+    body.campfire-challenge-gameplay-active
+    #campfireChallengeMemberControls
+    .carry-portrait-member-badges {
+        display: inline-flex !important;
+        align-items: center !important;
+        flex-wrap: wrap !important;
+        gap: 0.3rem !important;
+        margin-left: 0.35rem !important;
+        vertical-align: middle !important;
+    }
+
+    .carry-portrait-live-badge {
+        display: inline-flex;
+        align-items: center;
+        min-height: 1.35rem;
+        padding: 0.1rem 0.32rem;
+        border-radius: 999px;
+        background: rgba(22, 163, 74, 0.1);
+        color: #15803d;
+        font-size: 0.66rem;
+        font-weight: 800;
+        line-height: 1;
+    }
+
+    .carry-portrait-controller-badge {
+        display: inline-flex;
+        align-items: center;
+        min-height: 1.35rem;
+        padding: 0.1rem 0.35rem;
+        border-radius: 0.35rem;
+        background: rgba(16, 185, 129, 0.09);
+        color: #166534;
+        font-size: 0.68rem;
+        font-weight: 850;
+        line-height: 1;
+    }
+
+    /*
+     * Keep Ready and Leave Lobby readable but compact.
+     */
+    body.campfire-challenge-gameplay-active
+    #campfireChallengeMemberControls
+    #campfireChallengeReady,
+    body.campfire-challenge-gameplay-active
+    #campfireChallengeMemberControls
+    #campfireChallengeLeave {
+        min-height: 2.8rem !important;
+    }
+}
+
+@media (max-width: 390px) {
+    .carry-flame-controller.carry-portrait-target-layout
+    .carry-flame-gamepad {
+        grid-template-columns:
+            minmax(6.1rem, 1fr)
+            minmax(4.7rem, 0.74fr)
+            minmax(6rem, 0.95fr) !important;
+        gap: 0.25rem !important;
+        padding: 0.35rem !important;
+    }
+
+    .carry-flame-controller.carry-portrait-target-layout
+    #campfireCarryFlameJump {
+        width: 5.9rem !important;
+    }
+}
