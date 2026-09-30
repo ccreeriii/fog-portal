@@ -455,28 +455,89 @@
         }
     }
 
+    /*
+     * CARRY PORTRAIT V4
+     *
+     * Presentation readiness must follow what the player can
+     * actually use, not only the legacy Controller State CSS class.
+     *
+     * A valid portrait Carry surface requires:
+     *   - mobile layout,
+     *   - the real Carry controller to be mounted and visible,
+     *   - a rendered YOU · K# player identity,
+     *   - neither Claim nor Recover currently being offered.
+     *
+     * If a lease becomes unusable, the core Challenge renderer
+     * exposes Recover Control again. That immediately makes this
+     * return false so the fallback console becomes visible.
+     */
+    function controllerGameplayReady() {
+        if (!mobileLayout()) {
+            return false;
+        }
+
+        const controller =
+            byId(
+                'campfireCarryFlameController'
+            );
+
+        const role =
+            byId(
+                'campfireCarryFlameRole'
+            );
+
+        const claim =
+            byId(
+                'campfireChallengeControllerClaim'
+            );
+
+        const recover =
+            byId(
+                'campfireChallengeControllerRecover'
+            );
+
+        const roleText =
+            String(
+                role &&
+                role.textContent
+                    ? role.textContent
+                    : ''
+            ).trim();
+
+        const ownsKeeper =
+            /\bYOU\b[\s\S]*\bK\d+\b/i
+                .test(
+                    roleText
+                );
+
+        const fallbackVisible =
+            Boolean(
+                (
+                    claim &&
+                    !claim.hidden
+                ) ||
+                (
+                    recover &&
+                    !recover.hidden
+                )
+            );
+
+        return Boolean(
+            controller &&
+            !controller.hidden &&
+            ownsKeeper &&
+            !fallbackVisible
+        );
+    }
+
     function syncControllerStateLocation() {
         syncControllerPlacement();
 
         const slotText =
             controllerSlotText();
 
-        const controllerState =
-            byId(
-                'campfireChallengeControllerState'
-            );
-
         const hasUsableController =
-            Boolean(
-                mobileLayout() &&
-                slotText &&
-                controllerState &&
-                controllerState
-                    .classList
-                    .contains(
-                        'campfire-live-controller-state--active'
-                    )
-            );
+            controllerGameplayReady();
 
         document.body
             .classList.toggle(

@@ -748,3 +748,161 @@ body.carry-portrait-has-controller
     border-color: rgba(255, 243, 209, 0.58) !important;
     opacity: 1 !important;
 }
+
+/* =========================================================
+   CARRY PORTRAIT V4 — LIVE SHELL REMOVAL
+
+   Real-device diagnosis:
+   the generic Campfire Live Engine was still consuming the
+   gameplay viewport above the re-homed Carry controller.
+
+   Only when the portrait runtime confirms a usable Carry
+   controller do we remove that legacy presentation surface.
+   The DOM remains mounted and the Challenge runtime continues
+   updating it. If Claim / Recover becomes necessary, the body
+   class is removed and the fallback surface appears again.
+   ========================================================= */
+
+@media (max-width: 900px) {
+    html
+    body.campfire-challenge-immersive-active.campfire-challenge-gameplay-active.carry-portrait-has-controller
+    #campfireChallengeLobby.campfire-challenge-immersive-shell
+    #campfireChallengeLiveEngine:not([hidden]) {
+        display: none !important;
+        width: 0 !important;
+        min-width: 0 !important;
+        max-width: 0 !important;
+        height: 0 !important;
+        min-height: 0 !important;
+        max-height: 0 !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        gap: 0 !important;
+        overflow: hidden !important;
+        border: 0 !important;
+        background: transparent !important;
+        box-shadow: none !important;
+    }
+
+    html
+    body.campfire-challenge-immersive-active.campfire-challenge-gameplay-active.carry-portrait-has-controller
+    #campfireChallengeControllerConsole {
+        display: none !important;
+    }
+
+    html
+    body.campfire-challenge-immersive-active.campfire-challenge-gameplay-active.carry-portrait-has-controller
+    #campfireChallengeLiveFeedback {
+        display: none !important;
+        height: 0 !important;
+        min-height: 0 !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        overflow: hidden !important;
+    }
+
+    /*
+     * The REAL Carry controller was already moved out of the
+     * legacy Controller Console by syncControllerPlacement().
+     * Give that real node the complete portrait flow.
+     */
+    .carry-flame-controller.carry-portrait-target-layout {
+        position: relative !important;
+        display: grid !important;
+        grid-template-columns: minmax(0, 1fr) !important;
+        grid-template-rows:
+            auto
+            auto
+            auto
+            auto !important;
+        align-content: start !important;
+        width: 100% !important;
+        min-width: 0 !important;
+        height: auto !important;
+        min-height: 0 !important;
+        max-height: none !important;
+        margin: 0 !important;
+        padding: 0.48rem !important;
+        overflow: visible !important;
+    }
+
+    .carry-flame-controller.carry-portrait-target-layout
+    .carry-flame-controller__header {
+        grid-row: 1 !important;
+        order: 1 !important;
+        width: 100% !important;
+        min-width: 0 !important;
+        margin: 0 !important;
+    }
+
+    /*
+     * Actual playable Carry canvas.
+     *
+     * Use width as the authority and aspect-ratio for height.
+     * This prevents any inherited generic gameplay min-height
+     * from turning the game into a full-screen empty rectangle.
+     */
+    .carry-flame-controller.carry-portrait-target-layout
+    .carry-flame-viewport--controller {
+        position: relative !important;
+        grid-row: 2 !important;
+        order: 2 !important;
+        display: block !important;
+        width: min(100%, 22rem) !important;
+        max-width: 22rem !important;
+        height: auto !important;
+        min-height: 0 !important;
+        max-height: none !important;
+        aspect-ratio: 1 / 1 !important;
+        margin: 0.35rem auto 0 !important;
+        overflow: hidden !important;
+        flex: none !important;
+        align-self: start !important;
+    }
+
+    .carry-flame-controller.carry-portrait-target-layout
+    #campfireCarryFlameControllerCanvas {
+        position: absolute !important;
+        inset: 0 !important;
+        display: block !important;
+        width: 100% !important;
+        height: 100% !important;
+        max-width: none !important;
+        max-height: none !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        transform: none !important;
+    }
+
+    .carry-flame-controller.carry-portrait-target-layout
+    .carry-flame-soul-note {
+        grid-row: 3 !important;
+        order: 3 !important;
+        width: min(100%, 22rem) !important;
+        max-width: 22rem !important;
+        margin: 0.38rem auto 0 !important;
+    }
+
+    .carry-flame-controller.carry-portrait-target-layout
+    .carry-flame-gamepad {
+        grid-row: 4 !important;
+        order: 4 !important;
+        width: min(100%, 22rem) !important;
+        max-width: 22rem !important;
+        min-height: 6.4rem !important;
+        margin: 0.38rem auto 0 !important;
+        align-self: start !important;
+    }
+
+    /*
+     * Keep the status/member card after the playable controls.
+     */
+    body.campfire-challenge-gameplay-active
+    #campfireChallengeMemberControls:not([hidden]) {
+        position: relative !important;
+        height: auto !important;
+        min-height: 0 !important;
+        max-height: none !important;
+        margin-top: 0.38rem !important;
+    }
+}

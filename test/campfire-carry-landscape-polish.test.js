@@ -28,12 +28,12 @@ test(
     () => {
         assert.match(
             html,
-            /portal-portrait-polish\.css\?v=3/
+            /portal-portrait-polish\.css\?v=4/
         );
 
         assert.match(
             html,
-            /campfire-carry-portrait\.js\?v=3/
+            /campfire-carry-portrait\.js\?v=4/
         );
 
         assert.doesNotMatch(
@@ -48,12 +48,12 @@ test(
 
         assert.match(
             sw,
-            /portal-portrait-polish\.css\?v=3/
+            /portal-portrait-polish\.css\?v=4/
         );
 
         assert.match(
             sw,
-            /campfire-carry-portrait\.js\?v=3/
+            /campfire-carry-portrait\.js\?v=4/
         );
     }
 );

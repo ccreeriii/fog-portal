@@ -20,11 +20,11 @@ const JS = fs.readFileSync(
 test('real-phone follow-up publishes portrait CSS/JS v3 while keeping SW generation stable', () => {
     assert.match(
         INDEX,
-        /\/css\/portal-portrait-polish\.css\?v=3/
+        /\/css\/portal-portrait-polish\.css\?v=4/
     );
     assert.match(
         INDEX,
-        /\/js\/campfire-carry-portrait\.js\?v=3/
+        /\/js\/campfire-carry-portrait\.js\?v=4/
     );
     assert.doesNotMatch(
         INDEX,
