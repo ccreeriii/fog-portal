@@ -132,7 +132,7 @@ test('role actions are validated from authoritative Keeper roles', () => {
 
 test('Keeper bodies are square, spawn without overlap, and remain stable for 3/4/5 cases', () => {
     assert.equal(physics.PLAYER_WIDTH, physics.PLAYER_HEIGHT);
-    assert.equal(physics.PLAYER_WIDTH, 72);
+    assert.equal(physics.PLAYER_WIDTH, 96);
     assert.equal(mission.KEEPER_BODY_SIZE, physics.PLAYER_WIDTH);
     for (const count of [3, 4, 5]) {
         const stage = mission.getStage(1, count);
@@ -153,14 +153,103 @@ test('Keeper bodies are square, spawn without overlap, and remain stable for 3/4
 });
 
 test('wall-blocked Keeper chains cannot be penetrated', () => {
-    const stage = JSON.parse(JSON.stringify(mission.getStage(1, 3)));
-    stage.walls.push({ id: 'test-wall', x: 316, y: 700, width: 20, height: 120 });
-    let state = physics.createInitialState(stage, assignments(3));
-    state.keepers.forEach((keeper, index) => { keeper.x = 100 + index * keeper.width; keeper.y = stage.floorY - keeper.height; keeper.grounded = true; });
-    state.inputs[String(state.keepers[0].assignment_id)].right = true;
-    for (let step = 0; step < 30; step += 1) state = physics.simulateStep(stage, state, 50, 1000 + step * 50).state;
-    assert.deepEqual(state.keepers.map(keeper => keeper.x), [100, 172, 244]);
-    assert.ok(state.keepers.every(keeper => !physics.overlaps(keeper, stage.walls[0])));
+    const stage =
+        JSON.parse(
+            JSON.stringify(
+                mission.getStage(
+                    1,
+                    3
+                )
+            )
+        );
+
+    const wallX =
+        100 +
+        (
+            physics.PLAYER_WIDTH *
+            3
+        );
+
+    stage.walls.push({
+        id: 'test-wall',
+        x: wallX,
+        y: 700,
+        width: 20,
+        height: 120
+    });
+
+    let state =
+        physics.createInitialState(
+            stage,
+            assignments(3)
+        );
+
+    state.keepers.forEach(
+        (keeper, index) => {
+            keeper.x =
+                100 +
+                (
+                    index *
+                    keeper.width
+                );
+
+            keeper.y =
+                stage.floorY -
+                keeper.height;
+
+            keeper.grounded = true;
+        }
+    );
+
+    state.inputs[
+        String(
+            state.keepers[0]
+                .assignment_id
+        )
+    ].right = true;
+
+    for (
+        let step = 0;
+        step < 30;
+        step += 1
+    ) {
+        state =
+            physics.simulateStep(
+                stage,
+                state,
+                50,
+                1000 +
+                    step *
+                    50
+            ).state;
+    }
+
+    assert.deepEqual(
+        state.keepers.map(
+            keeper =>
+                keeper.x
+        ),
+        [
+            100,
+            100 +
+                physics.PLAYER_WIDTH,
+            100 +
+                (
+                    physics.PLAYER_WIDTH *
+                    2
+                )
+        ]
+    );
+
+    assert.ok(
+        state.keepers.every(
+            keeper =>
+                !physics.overlaps(
+                    keeper,
+                    stage.walls[0]
+                )
+        )
+    );
 });
 
 test('vertical Keeper stacking remains grounded support', () => {
@@ -175,67 +264,213 @@ test('vertical Keeper stacking remains grounded support', () => {
     assert.equal(state.keepers[0].grounded, true);
 });
 
-test('830 impulse satisfies solo, two-Keeper, and three-Keeper reach without trivializing high objectives', () => {
-    assert.equal(physics.JUMP_IMPULSE, 830);
+test('960 impulse preserves proportional jump reach while Stage 1 requires the full Keeper ladder', () => {
+    assert.equal(physics.PLAYER_WIDTH, 96);
+    assert.equal(physics.PLAYER_HEIGHT, 96);
+    assert.equal(physics.JUMP_IMPULSE, 960);
     assert.equal(physics.GRAVITY, 1800);
 
-    const stage = mission.getStage(1, 3);
-    const jumpApexBottom = startY => {
-        let state = physics.createInitialState(stage, assignments(3));
-        state.keepers[0].x = 100;
-        state.keepers[0].y = startY;
-        state.keepers[0].grounded = true;
-        state.keepers[1].x = 600;
-        state.keepers[2].x = 800;
-        state.inputs[String(state.keepers[0].assignment_id)].jump_buffered = true;
-        let minimumBottom = startY + physics.PLAYER_HEIGHT;
-        for (let step = 0; step < 24; step += 1) {
-            state = physics.simulateStep(stage, state, 50, 1000 + (step * 50)).state;
-            minimumBottom = Math.min(minimumBottom, state.keepers[0].y + physics.PLAYER_HEIGHT);
-        }
-        return minimumBottom;
-    };
+    const apex =
+        (physics.JUMP_IMPULSE * physics.JUMP_IMPULSE) /
+        (2 * physics.GRAVITY);
 
-    const soloBottom = jumpApexBottom(stage.floorY - physics.PLAYER_HEIGHT);
-    const twoKeeperBottom = jumpApexBottom(stage.floorY - (physics.PLAYER_HEIGHT * 2));
-    const threeKeeperBottom = jumpApexBottom(stage.floorY - (physics.PLAYER_HEIGHT * 3));
+    const bodyHeightRatio =
+        apex /
+        physics.PLAYER_HEIGHT;
 
-    assert.ok(soloBottom <= 650, `solo apex ${soloBottom} must reach the 650 low tier`);
-    assert.ok(soloBottom > 620, `solo apex ${soloBottom} must not reach the 620 teamwork tier`);
-    assert.ok(twoKeeperBottom <= 610, `two-Keeper apex ${twoKeeperBottom} must reach the 610 tier`);
-    assert.ok(twoKeeperBottom > 560, `two-Keeper apex ${twoKeeperBottom} must not trivialize the 560 three-Keeper tier`);
-    assert.ok(threeKeeperBottom <= 560, `three-Keeper apex ${threeKeeperBottom} must reach the 560 tier`);
+    assert.ok(
+        bodyHeightRatio >= 2.60 &&
+        bodyHeightRatio <= 2.72,
+        `jump apex/body ratio ${bodyHeightRatio} must remain proportional`
+    );
 
-    const client = source('public/js/campfire-carry-flame.js');
-    assert.match(client, /const PREDICTED_JUMP_IMPULSE = 830/);
+    for (const count of [3, 4, 5]) {
+        const stage =
+            mission.getStage(
+                1,
+                count
+            );
+
+        const ledge =
+            stage.platforms.find(
+                platform =>
+                    platform.id ===
+                    'flame-ledge'
+            );
+
+        assert.ok(
+            ledge,
+            `Stage 1 ${count}-Keeper flame ledge missing`
+        );
+
+        /*
+         * With one fewer Keeper than required in the ladder,
+         * the jumper's bottom must remain below the ledge.
+         */
+        const insufficientStackBottom =
+            stage.floorY -
+            (
+                (count - 2) *
+                physics.PLAYER_HEIGHT
+            ) -
+            apex;
+
+        /*
+         * With the full Keeper count participating in the ladder,
+         * the top jumper must be able to reach the ledge.
+         */
+        const fullStackBottom =
+            stage.floorY -
+            (
+                (count - 1) *
+                physics.PLAYER_HEIGHT
+            ) -
+            apex;
+
+        assert.ok(
+            insufficientStackBottom >
+                ledge.y,
+            `${count}-Keeper Stage 1 can be bypassed with only ${count - 1} Keepers`
+        );
+
+        assert.ok(
+            fullStackBottom <=
+                ledge.y,
+            `${count}-Keeper full ladder cannot reach its Flame ledge`
+        );
+
+        assert.equal(
+            stage.cooperation.requiredStackHeight,
+            count
+        );
+    }
 });
 
 test('render reconciliation prevents persistent visual penetration while preserving authoritative stacking', () => {
-    const context = { window: {} };
-    vm.runInNewContext(source('public/js/campfire-carry-flame.js'), context);
-    const reconcile = context.window.CampfireCarryFlame.reconcileRenderedKeeperPositions;
+    const context = {
+        window: {}
+    };
+
+    vm.runInNewContext(
+        source(
+            'public/js/campfire-carry-flame.js'
+        ),
+        context
+    );
+
+    const reconcile =
+        context.window
+            .CampfireCarryFlame
+            .reconcileRenderedKeeperPositions;
+
+    const size =
+        physics.PLAYER_WIDTH;
+
+    const floorY = 820;
+
+    const lowerY =
+        floorY -
+        size;
+
+    const upperY =
+        lowerY -
+        size;
 
     const sideBySide = [
-        { assignment_id: 1, x: 100, y: 748, width: 72, height: 72 },
-        { assignment_id: 2, x: 172, y: 748, width: 72, height: 72 }
+        {
+            assignment_id: 1,
+            x: 100,
+            y: lowerY,
+            width: size,
+            height: size
+        },
+        {
+            assignment_id: 2,
+            x: 100 + size,
+            y: lowerY,
+            width: size,
+            height: size
+        }
     ];
-    const sidePositions = new Map([
-        ['1', { x: 110, y: 748 }],
-        ['2', { x: 150, y: 748 }]
-    ]);
-    reconcile(sideBySide, sidePositions);
-    assert.ok(sidePositions.get('2').x >= sidePositions.get('1').x + 72);
+
+    const sidePositions =
+        new Map([
+            [
+                '1',
+                {
+                    x: 112,
+                    y: lowerY
+                }
+            ],
+            [
+                '2',
+                {
+                    x: 160,
+                    y: lowerY
+                }
+            ]
+        ]);
+
+    reconcile(
+        sideBySide,
+        sidePositions
+    );
+
+    assert.ok(
+        sidePositions.get('2').x >=
+            sidePositions.get('1').x +
+            size
+    );
 
     const stacked = [
-        { assignment_id: 1, x: 200, y: 676, width: 72, height: 72 },
-        { assignment_id: 2, x: 200, y: 748, width: 72, height: 72 }
+        {
+            assignment_id: 1,
+            x: 200,
+            y: upperY,
+            width: size,
+            height: size
+        },
+        {
+            assignment_id: 2,
+            x: 200,
+            y: lowerY,
+            width: size,
+            height: size
+        }
     ];
-    const stackPositions = new Map([
-        ['1', { x: 200, y: 700 }],
-        ['2', { x: 200, y: 730 }]
-    ]);
-    reconcile(stacked, stackPositions);
-    assert.ok(stackPositions.get('1').y + 72 <= stackPositions.get('2').y);
+
+    const stackPositions =
+        new Map([
+            [
+                '1',
+                {
+                    x: 200,
+                    y:
+                        upperY +
+                        24
+                }
+            ],
+            [
+                '2',
+                {
+                    x: 200,
+                    y:
+                        lowerY -
+                        18
+                }
+            ]
+        ]);
+
+    reconcile(
+        stacked,
+        stackPositions
+    );
+
+    assert.ok(
+        stackPositions.get('1').y +
+            size <=
+        stackPositions.get('2').y
+    );
 });
 
 test('hazards restore Keeper and carried Flame to immutable stage origins only', () => {

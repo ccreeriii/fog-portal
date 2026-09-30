@@ -233,7 +233,7 @@ test('Games redesign publication versions are coherent', () => {
     assert.match(html, /campfire-challenge\.js\?v=8/);
     assert.match(html, /campfire-challenge-live\.js\?v=15/);
     assert.match(html, /campfire-challenge-immersive\.js\?v=6/);
-    assert.match(sw, /const CACHE_NAME = 'fog-portal-v117';/);
+    assert.match(sw, /const CACHE_NAME = 'fog-portal-v118';/);
     assert.match(sw, /games-phase2\.css\?v=20260929c1/);
     assert.match(sw, /v10-expansion\.js\?v=20260930c1/);
 });

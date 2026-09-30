@@ -6,7 +6,7 @@
     const INTERPOLATION_MS = 100;
     const LOCAL_RECONCILIATION_MS = 80;
     const PREDICTED_RUN_SPEED = 250;
-    const PREDICTED_JUMP_IMPULSE = 830;
+    const PREDICTED_JUMP_IMPULSE = 960;
     const PREDICTED_GRAVITY = 1800;
     const CONTROLLER_WORLD_VIEW_WIDTH = 720;
     const CONTROLLER_VERTICAL_HEADROOM = 48;
@@ -364,11 +364,40 @@
         roleHelp.append(roleHelpTitle, roleHelpBody, roleHelpClose);
         help.addEventListener('click', () => {
             const opening = roleHelp.hidden;
-            roleHelp.hidden = !opening; help.setAttribute('aria-expanded', String(opening)); releaseAllControls();
-            if (opening) roleHelpClose.focus();
+
+            roleHelp.hidden = !opening;
+
+            help.setAttribute(
+                'aria-expanded',
+                String(opening)
+            );
+
+            panel.classList.toggle(
+                'carry-role-help-open',
+                opening
+            );
+
+            releaseAllControls();
+
+            if (opening) {
+                roleHelpClose.focus();
+            }
         });
         roleHelpClose.addEventListener('click', () => {
-            roleHelp.hidden = true; help.setAttribute('aria-expanded', 'false'); releaseAllControls(); help.focus();
+            roleHelp.hidden = true;
+
+            help.setAttribute(
+                'aria-expanded',
+                'false'
+            );
+
+            panel.classList.remove(
+                'carry-role-help-open'
+            );
+
+            releaseAllControls();
+
+            help.focus();
         });
         viewport.append(canvas, prompt, tutorial, roleHelp);
         const controls = element('div', 'carry-flame-gamepad');

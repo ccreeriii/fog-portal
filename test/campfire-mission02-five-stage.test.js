@@ -69,44 +69,296 @@ test('shared blueprints remain structural for three Campfires without two-team h
 
 test('Stage 2 scales pressure cooperation and records bounded plate/path events', () => {
     for (const count of [3, 4, 5]) {
-        const configured = [teams()[0], teams()[1]].map(team => ({
-            ...team,
-            playerCount: count,
-            assignments: Array.from({ length: count }, (_, index) => ({
-                id: team.campfire_id * 100 + index + 1,
-                youth_id: team.campfire_id * 1000 + index + 1,
-                slot_number: index + 1
-            }))
-        }));
-        const stage = mission.getSharedStage(2, configured);
-        const plate = stage.plates.find(item => item.campfire_id === 1);
-        assert.equal(plate.requiredKeepers, count - 1);
+        const configured =
+            [teams()[0], teams()[1]]
+                .map(team => ({
+                    ...team,
+
+                    playerCount:
+                        count,
+
+                    assignments:
+                        Array.from(
+                            {
+                                length:
+                                    count
+                            },
+                            (_, index) => ({
+                                id:
+                                    team.campfire_id *
+                                        100 +
+                                    index +
+                                    1,
+
+                                youth_id:
+                                    team.campfire_id *
+                                        1000 +
+                                    index +
+                                    1,
+
+                                slot_number:
+                                    index +
+                                    1
+                            })
+                        )
+                }));
+
+        const stage =
+            mission.getSharedStage(
+                2,
+                configured
+            );
+
+        const plate =
+            stage.plates.find(
+                item =>
+                    item.campfire_id ===
+                    1
+            );
+
+        const requiredWidth =
+            (
+                plate.requiredKeepers *
+                physics.PLAYER_WIDTH
+            ) +
+            (
+                Math.max(
+                    0,
+                    plate.requiredKeepers -
+                        1
+                ) *
+                mission.KEEPER_SPAWN_GAP
+            );
+
+        assert.equal(
+            plate.requiredKeepers,
+            count - 1
+        );
+
+        assert.ok(
+            plate.width >=
+                requiredWidth
+        );
+
+        const initialState =
+            physics.createSharedInitialState(
+                stage,
+                configured
+            );
+
+        const initialStep =
+            physics.simulateSharedStep(
+                stage,
+                initialState,
+                mission.SIMULATION_STEP_MS,
+                900
+            );
+
+        assert.equal(
+            initialStep.state.plates[
+                plate.id
+            ],
+            false
+        );
     }
-    const { stage, state } = shared(2);
-    const plate = stage.plates.find(item => item.campfire_id === 1);
-    const teamKeepers = state.keepers.filter(keeper => keeper.campfire_id === 1);
+
+    const {
+        stage,
+        state
+    } = shared(2);
+
+    const plate =
+        stage.plates.find(
+            item =>
+                item.campfire_id ===
+                1
+        );
+
+    const teamKeepers =
+        state.keepers.filter(
+            keeper =>
+                keeper.campfire_id ===
+                1
+        );
+
+    teamKeepers.forEach(
+        (keeper, index) => {
+            keeper.x =
+                40 +
+                (
+                    index *
+                    (
+                        keeper.width +
+                        mission.KEEPER_SPAWN_GAP
+                    )
+                );
+
+            keeper.y = 300;
+            keeper.grounded = false;
+
+            keeper.support_assignment_id =
+                null;
+        }
+    );
+
     const plateKeepers = [
-        teamKeepers.find(keeper => keeper.roles.includes('anchor')),
-        teamKeepers.find(keeper => !keeper.roles.includes('anchor'))
+        teamKeepers.find(
+            keeper =>
+                keeper.roles.includes(
+                    'anchor'
+                )
+        ),
+
+        teamKeepers.find(
+            keeper =>
+                !keeper.roles.includes(
+                    'anchor'
+                )
+        )
     ];
-    plateKeepers.forEach((keeper, index) => {
-        keeper.x = plate.x + 10 + index * 50;
-        keeper.y = plate.y + plate.height - keeper.height;
-    });
-    let result = physics.simulateSharedStep(stage, state, mission.SIMULATION_STEP_MS, 1000);
-    assert.equal(result.state.plates[plate.id], true);
-    assert.equal(result.events.filter(event => event.type === 'plate_assist').length, 2);
-    result = physics.simulateSharedStep(stage, result.state, mission.SIMULATION_STEP_MS, 1050);
-    assert.equal(result.events.filter(event => event.type === 'plate_assist').length, 0);
-    const teamSwitch = stage.switches.find(item => item.campfire_id === 1);
-    const pathfinder = result.state.keepers.find(keeper => keeper.campfire_id === 1 && keeper.roles.includes('pathfinder'));
-    result = physics.applyRoleAction(stage, result.state, pathfinder.assignment_id, 'reveal');
-    const opener = result.state.keepers.find(keeper => keeper.campfire_id === 1 && keeper.roles.includes('gatekeeper'));
-    opener.x = teamSwitch.x; opener.y = teamSwitch.y;
-    result = physics.simulateSharedStep(stage, result.state, mission.SIMULATION_STEP_MS, 1100);
-    assert.equal(result.state.latched_switches[teamSwitch.id], true);
-    assert.ok(result.events.some(event => event.type === 'path_opener'));
-    assert.ok(result.events.some(event => event.type === 'gate_assist'));
+
+    plateKeepers.forEach(
+        (keeper, index) => {
+            keeper.x =
+                plate.x +
+                (
+                    index *
+                    (
+                        keeper.width +
+                        mission.KEEPER_SPAWN_GAP
+                    )
+                );
+
+            keeper.y =
+                plate.y +
+                plate.height -
+                keeper.height;
+
+            keeper.grounded = true;
+        }
+    );
+
+    let result =
+        physics.simulateSharedStep(
+            stage,
+            state,
+            mission.SIMULATION_STEP_MS,
+            1000
+        );
+
+    assert.equal(
+        result.state.plates[
+            plate.id
+        ],
+        true
+    );
+
+    assert.equal(
+        result.events.filter(
+            event =>
+                event.type ===
+                    'plate_assist' &&
+                event.campfire_id ===
+                    1
+        ).length,
+        2
+    );
+
+    result =
+        physics.simulateSharedStep(
+            stage,
+            result.state,
+            mission.SIMULATION_STEP_MS,
+            1050
+        );
+
+    assert.equal(
+        result.events.filter(
+            event =>
+                event.type ===
+                    'plate_assist' &&
+                event.campfire_id ===
+                    1
+        ).length,
+        0
+    );
+
+    const teamSwitch =
+        stage.switches.find(
+            item =>
+                item.campfire_id ===
+                1
+        );
+
+    const pathfinder =
+        result.state.keepers.find(
+            keeper =>
+                keeper.campfire_id ===
+                    1 &&
+                keeper.roles.includes(
+                    'pathfinder'
+                )
+        );
+
+    result =
+        physics.applyRoleAction(
+            stage,
+            result.state,
+            pathfinder.assignment_id,
+            'reveal'
+        );
+
+    const opener =
+        result.state.keepers.find(
+            keeper =>
+                keeper.campfire_id ===
+                    1 &&
+                keeper.roles.includes(
+                    'gatekeeper'
+                )
+        );
+
+    opener.x =
+        teamSwitch.x;
+
+    opener.y =
+        stage.floorY -
+        opener.height;
+
+    opener.grounded = true;
+    opener.safe_x = opener.x;
+    opener.safe_y = opener.y;
+
+    result =
+        physics.simulateSharedStep(
+            stage,
+            result.state,
+            mission.SIMULATION_STEP_MS,
+            1100
+        );
+
+    assert.equal(
+        result.state.latched_switches[
+            teamSwitch.id
+        ],
+        true
+    );
+
+    assert.ok(
+        result.events.some(
+            event =>
+                event.type ===
+                'path_opener'
+        )
+    );
+
+    assert.ok(
+        result.events.some(
+            event =>
+                event.type ===
+                'gate_assist'
+        )
+    );
 });
 
 test('Stage 3 requires useful passing and bounds same-location pass farming', () => {
@@ -571,11 +823,28 @@ test('genuine Stage 6–10 shared-unity completion resolves once and preserves C
 });
 
 test('tuned authoritative jump gains the required apex without bypassing high-Flame cooperation', () => {
-    const oldApex = (650 ** 2) / (2 * physics.GRAVITY);
+    const oldApex = (830 ** 2) / (2 * physics.GRAVITY);
     const tunedApex = (physics.JUMP_IMPULSE ** 2) / (2 * physics.GRAVITY);
-    assert.equal(physics.JUMP_IMPULSE, 830);
-    assert.ok(tunedApex > oldApex * 1.6);
-    assert.ok(tunedApex < oldApex * 1.65);
+
+    const bodyScale =
+        physics.PLAYER_HEIGHT /
+        72;
+
+    const apexScale =
+        tunedApex /
+        oldApex;
+
+    assert.equal(
+        physics.JUMP_IMPULSE,
+        960
+    );
+
+    assert.ok(
+        Math.abs(
+            apexScale -
+            bodyScale
+        ) < 0.02
+    );
 
     const openStage = mission.getSharedStage(4, teams(4));
     let openState = physics.createSharedInitialState(openStage, teams(4));
@@ -1125,8 +1394,8 @@ test('client keeps screen-space avatars readable, caches identity, and resets re
     assert.match(client, /mission\.world_version !== local\.worldVersion/);
     assert.match(client, /local\.renderKeepers\.clear\(\)/);
     assert.match(client, /image\.addEventListener\('error'/);
-    assert.equal(physics.PLAYER_WIDTH, 72);
-    assert.equal(physics.PLAYER_HEIGHT, 72);
+    assert.equal(physics.PLAYER_WIDTH, 96);
+    assert.equal(physics.PLAYER_HEIGHT, 96);
 });
 
 test('lightweight Carry snapshots preserve identity and a same-version full snapshot repairs fallback identity', () => {
@@ -1303,7 +1572,7 @@ test('real-device polish supports stored profile photos, helper controls, propor
 
     assert.match(
         client,
-        /PREDICTED_JUMP_IMPULSE\s*=\s*830/
+        /PREDICTED_JUMP_IMPULSE\s*=\s*960/
     );
 
     assert.match(

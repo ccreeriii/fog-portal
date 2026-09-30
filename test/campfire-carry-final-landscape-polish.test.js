@@ -237,30 +237,45 @@ test(
             landscapeCss,
             /campfire-challenge-reaction-area/
         );
-    }
-);
 
-test(
-    'authoritative Keeper and jump contracts remain unchanged',
-    () => {
         assert.match(
-            physics,
-            /PLAYER_WIDTH\s*=\s*72/
+            landscapeCss,
+            /#campfireChallengeChatDisclosureButton/
         );
 
         assert.match(
-            physics,
-            /PLAYER_HEIGHT\s*=\s*72/
-        );
-
-        assert.match(
-            physics,
-            /JUMP_IMPULSE\s*=\s*830/
+            landscapeCss,
+            /carry-role-help-open/
         );
 
         assert.match(
             carry,
-            /PREDICTED_JUMP_IMPULSE\s*=\s*830/
+            /carry-role-help-open/
+        );
+    }
+);
+
+test(
+    'authoritative Keeper and jump contracts use enlarged proportional tuning',
+    () => {
+        assert.match(
+            physics,
+            /PLAYER_WIDTH\s*=\s*96/
+        );
+
+        assert.match(
+            physics,
+            /PLAYER_HEIGHT\s*=\s*96/
+        );
+
+        assert.match(
+            physics,
+            /JUMP_IMPULSE\s*=\s*960/
+        );
+
+        assert.match(
+            carry,
+            /PREDICTED_JUMP_IMPULSE\s*=\s*960/
         );
     }
 );
@@ -270,12 +285,12 @@ test(
     () => {
         assert.match(
             index,
-            /campfire-carry-flame\.js\?v=13/
+            /campfire-carry-flame\.js\?v=14/
         );
 
         assert.match(
             index,
-            /campfire-carry-landscape\.css\?v=3/
+            /campfire-carry-landscape\.css\?v=4/
         );
 
         assert.match(
@@ -285,17 +300,17 @@ test(
 
         assert.match(
             sw,
-            /fog-portal-v117/
+            /fog-portal-v118/
         );
 
         assert.match(
             sw,
-            /campfire-carry-flame\.js\?v=13/
+            /campfire-carry-flame\.js\?v=14/
         );
 
         assert.match(
             sw,
-            /campfire-carry-landscape\.css\?v=3/
+            /campfire-carry-landscape\.css\?v=4/
         );
 
         assert.match(

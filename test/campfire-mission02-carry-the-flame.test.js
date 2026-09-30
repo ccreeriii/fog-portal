@@ -157,24 +157,78 @@ test('gravity increases downward velocity in open air', () => {
 
 test('floor collision lands a falling Keeper', () => {
     const { stage, state } = initial();
+
     state.keepers[0].x = 1000;
     state.keepers[0].y = 700;
     state.keepers[0].vy = 100;
     state.keepers[0].grounded = false;
+
     const result = steps(stage, state, 10);
-    assert.equal(Math.round(result.state.keepers[0].y), 748);
-    assert.equal(result.state.keepers[0].grounded, true);
+
+    assert.equal(
+        Math.round(
+            result.state.keepers[0].y
+        ),
+        stage.floorY -
+            physics.PLAYER_HEIGHT
+    );
+
+    assert.equal(
+        result.state.keepers[0].grounded,
+        true
+    );
 });
 
 test('wall collision blocks horizontal movement', () => {
     const base = initial();
     const stage = mutableStage(base.stage);
-    stage.walls.push({ id: 'test-wall', x: 170, y: 650, width: 30, height: 170 });
+
+    const wallX = 260;
+
+    stage.walls.push({
+        id: 'test-wall',
+        x: wallX,
+        y: 650,
+        width: 30,
+        height: 170
+    });
+
     let state = base.state;
-    state.keepers[0].x = 120;
-    state = physics.setInput(state, 101, 'right', true).state;
-    const result = steps(stage, state, 8);
-    assert.ok(result.state.keepers[0].x <= 126.01);
+
+    state.keepers[0].x = 100;
+    state.keepers[0].y =
+        stage.floorY -
+        state.keepers[0].height;
+
+    state.keepers[0].grounded = true;
+
+    state = physics.setInput(
+        state,
+        101,
+        'right',
+        true
+    ).state;
+
+    const result = steps(
+        stage,
+        state,
+        20
+    );
+
+    assert.ok(
+        result.state.keepers[0].x <=
+            wallX -
+            result.state.keepers[0].width +
+            0.01
+    );
+
+    assert.equal(
+        physics.overlaps(
+            result.state.keepers[0],
+            stage.walls[0]
+        ),
+        false
+    );
 });
 
 test('ceiling collision cancels upward velocity', () => {
@@ -226,24 +280,128 @@ test('Keeper stacking resolves interpenetration deliberately', () => {
     assert.equal(result.state.keepers[1].grounded, true);
 });
 
-test('supported Keeper is carried stably when the base walks', () => {
+test('stacked Keeper follows a moving support with 96px bodies', () => {
     const { stage, state } = initial();
-    state.keepers[0].x = 500; state.keepers[0].y = 762;
-    state.keepers[1].x = 500; state.keepers[1].y = 714; state.keepers[1].grounded = true; state.keepers[1].support_assignment_id = 101;
-    state.inputs['101'].right = true;
-    const beforeGap = state.keepers[1].x - state.keepers[0].x;
-    const result = steps(stage, state, 1);
-    const afterGap = result.state.keepers[1].x - result.state.keepers[0].x;
-    assert.ok(Math.abs(afterGap - beforeGap) < 1);
+
+    const lower = state.keepers[0];
+    const upper = state.keepers[1];
+
+    state.keepers[2].x = 900;
+
+    lower.x = 500;
+    lower.y =
+        stage.floorY -
+        lower.height;
+
+    lower.grounded = true;
+
+    upper.x = 500;
+    upper.y =
+        lower.y -
+        upper.height;
+
+    upper.grounded = true;
+
+    upper.support_assignment_id =
+        lower.assignment_id;
+
+    state.inputs[
+        String(lower.assignment_id)
+    ].right = true;
+
+    const beforeGap =
+        upper.x -
+        lower.x;
+
+    const result =
+        steps(
+            stage,
+            state,
+            1
+        );
+
+    const movedLower =
+        result.state.keepers.find(
+            keeper =>
+                keeper.assignment_id ===
+                lower.assignment_id
+        );
+
+    const movedUpper =
+        result.state.keepers.find(
+            keeper =>
+                keeper.assignment_id ===
+                upper.assignment_id
+        );
+
+    const afterGap =
+        movedUpper.x -
+        movedLower.x;
+
+    assert.ok(
+        Math.abs(
+            afterGap -
+            beforeGap
+        ) < 1
+    );
+
+    assert.equal(
+        physics.overlaps(
+            movedLower,
+            movedUpper
+        ),
+        false
+    );
 });
 
 test('Keeper standing on teammate counts as grounded jump support', () => {
     const { stage, state } = initial();
-    state.keepers[0].x = 500; state.keepers[0].y = 762;
-    state.keepers[1].x = 500; state.keepers[1].y = 714; state.keepers[1].grounded = true; state.keepers[1].support_assignment_id = 101;
-    state.inputs['102'].jump_buffered = true;
-    const result = steps(stage, state, 1);
-    assert.ok(result.state.keepers[1].vy < 0);
+
+    const lower = state.keepers[0];
+    const upper = state.keepers[1];
+
+    state.keepers[2].x = 900;
+
+    lower.x = 500;
+    lower.y =
+        stage.floorY -
+        lower.height;
+
+    lower.grounded = true;
+
+    upper.x = 500;
+    upper.y =
+        lower.y -
+        upper.height;
+
+    upper.grounded = true;
+
+    upper.support_assignment_id =
+        lower.assignment_id;
+
+    state.inputs[
+        String(
+            upper.assignment_id
+        )
+    ].jump_buffered = true;
+
+    const result =
+        steps(
+            stage,
+            state,
+            1
+        );
+
+    const jumped =
+        result.state.keepers.find(
+            keeper =>
+                keeper.assignment_id ===
+                upper.assignment_id
+        );
+
+    assert.ok(
+        jumped.vy < 0
+    );
 });
 
 test('touching the free Flame picks it up automatically', () => {
@@ -344,15 +502,107 @@ test('Stage 3 far-side latch keeps the pressure bridge available for reunion', (
 });
 
 test('Stage 3 Flame arch blocks only the bearer and makes a nearby pass useful', () => {
-    const bearerWorld = initial(3, 3);
-    bearerWorld.state.flame.bearer_assignment_id = 101;
-    bearerWorld.state.keepers[0].x = 1248; bearerWorld.state.keepers[0].y = 748;
-    bearerWorld.state.keepers[1].x = 1350; bearerWorld.state.keepers[1].y = 578;
-    bearerWorld.state.keepers[2].x = 100;
-    bearerWorld.state.inputs['101'].right = true;
-    const blocked = steps(bearerWorld.stage, bearerWorld.state, 8).state;
-    assert.ok(blocked.keepers[0].x <= 1248.01);
-    assert.equal(physics.passFlame(bearerWorld.stage, blocked, 101).accepted, true);
+    const bearerWorld =
+        initial(
+            3,
+            3
+        );
+
+    const stage =
+        bearerWorld.stage;
+
+    const barrier =
+        stage.flameBarriers[0];
+
+    const receiveLedge =
+        stage.platforms.find(
+            platform =>
+                platform.id ===
+                'receive-ledge'
+        );
+
+    const bearer =
+        bearerWorld.state.keepers[0];
+
+    const recipient =
+        bearerWorld.state.keepers[1];
+
+    const spare =
+        bearerWorld.state.keepers[2];
+
+    bearerWorld.state.flame
+        .bearer_assignment_id =
+        bearer.assignment_id;
+
+    bearer.x =
+        barrier.x -
+        bearer.width;
+
+    bearer.y =
+        stage.floorY -
+        bearer.height;
+
+    bearer.grounded = true;
+
+    recipient.x =
+        receiveLedge.x;
+
+    recipient.y =
+        receiveLedge.y -
+        recipient.height;
+
+    recipient.grounded = true;
+
+    spare.x = 100;
+    spare.y =
+        stage.floorY -
+        spare.height;
+
+    spare.grounded = true;
+
+    bearerWorld.state.inputs[
+        String(
+            bearer.assignment_id
+        )
+    ].right = true;
+
+    const blocked =
+        steps(
+            stage,
+            bearerWorld.state,
+            8
+        ).state;
+
+    const blockedBearer =
+        blocked.keepers.find(
+            keeper =>
+                keeper.assignment_id ===
+                bearer.assignment_id
+        );
+
+    assert.ok(
+        blockedBearer.x +
+            blockedBearer.width <=
+            barrier.x +
+            0.01
+    );
+
+    const passed =
+        physics.passFlame(
+            stage,
+            blocked,
+            bearer.assignment_id
+        );
+
+    assert.equal(
+        passed.accepted,
+        true
+    );
+
+    assert.equal(
+        passed.recipient_assignment_id,
+        recipient.assignment_id
+    );
 });
 
 test('hazard fall respawns only the affected Keeper', () => {
