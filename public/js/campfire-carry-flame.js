@@ -6,7 +6,7 @@
     const INTERPOLATION_MS = 100;
     const LOCAL_RECONCILIATION_MS = 80;
     const PREDICTED_RUN_SPEED = 250;
-    const PREDICTED_JUMP_IMPULSE = 710;
+    const PREDICTED_JUMP_IMPULSE = 830;
     const PREDICTED_GRAVITY = 1800;
     const CONTROLLER_WORLD_VIEW_WIDTH = 720;
     const CONTROLLER_VERTICAL_HEADROOM = 48;
@@ -337,7 +337,7 @@
         const identity = element('div', 'carry-flame-controller__identity');
         const avatar = element('span', 'carry-flame-avatar carry-flame-avatar--fallback', '?');
         avatar.id = 'campfireCarryFlameAvatar';
-        const role = element('strong', 'carry-flame-controller__role', 'KEEPER'); role.id = 'campfireCarryFlameRole';
+        const role = element('strong', 'carry-flame-controller__role', 'ROLE PENDING'); role.id = 'campfireCarryFlameRole';
         const status = element('span', null, 'Waiting for host…'); status.id = 'campfireCarryFlameControllerStatus';
         const help = element('button', 'carry-flame-role-help-button', '?');
         help.id = 'campfireCarryFlameRoleHelpButton'; help.type = 'button';
@@ -611,8 +611,8 @@
         const roleNames = assignedRoles.map(item => item.name).join(' + ');
         const identity = keeper && local.identityCache.get(String(keeper.assignment_id));
         const role = byId('campfireCarryFlameRole'); role.textContent = keeper
-            ? `YOU · K${keeper.slot_number} · ${roleNames || 'KEEPER'}${bearer ? ' · 🔥 FLAME BEARER (carrying)' : ''}`
-            : 'KEEPER';
+            ? `YOU · K${keeper.slot_number} · ${roleNames || 'ROLE PENDING'}${bearer ? ' · 🔥 FLAME BEARER (carrying)' : ''}`
+            : 'ROLE PENDING · Claim a controller to receive your role';
         role.style.setProperty('--keeper-color', team?.theme?.primary || KEEPER_COLORS[0]);
         role.classList.toggle('is-bearer', bearer);
         const avatar = byId('campfireCarryFlameAvatar');
@@ -1008,6 +1008,90 @@
         return rendered;
     }
 
+    function reconcileRenderedKeeperPositions(
+        keepers,
+        renderedByAssignment
+    ) {
+        const active = keepers.filter(keeper => !keeper.exited);
+
+        for (let pass = 0; pass < 2; pass += 1) {
+            for (let leftIndex = 0; leftIndex < active.length; leftIndex += 1) {
+                for (let rightIndex = leftIndex + 1; rightIndex < active.length; rightIndex += 1) {
+                    const first = active[leftIndex];
+                    const second = active[rightIndex];
+                    const firstRendered = renderedByAssignment.get(String(first.assignment_id));
+                    const secondRendered = renderedByAssignment.get(String(second.assignment_id));
+                    if (!firstRendered || !secondRendered) continue;
+
+                    const renderOverlapX =
+                        firstRendered.x < secondRendered.x + second.width &&
+                        firstRendered.x + first.width > secondRendered.x;
+                    const renderOverlapY =
+                        firstRendered.y < secondRendered.y + second.height &&
+                        firstRendered.y + first.height > secondRendered.y;
+                    if (!renderOverlapX || !renderOverlapY) continue;
+
+                    const authoritativeVerticalOverlap =
+                        first.y < second.y + second.height &&
+                        first.y + first.height > second.y;
+
+                    if (!authoritativeVerticalOverlap) {
+                        const upper = first.y <= second.y ? first : second;
+                        const lower = upper === first ? second : first;
+                        const upperRendered = upper === first ? firstRendered : secondRendered;
+                        const lowerRendered = lower === first ? firstRendered : secondRendered;
+                        upperRendered.y = Math.min(
+                            upperRendered.y,
+                            lowerRendered.y - upper.height
+                        );
+                        continue;
+                    }
+
+                    const authoritativeLeft =
+                        first.x < second.x ||
+                        (
+                            first.x === second.x &&
+                            first.assignment_id < second.assignment_id
+                        )
+                            ? first
+                            : second;
+                    const authoritativeRight =
+                        authoritativeLeft === first ? second : first;
+                    const leftRendered = authoritativeLeft === first
+                        ? firstRendered
+                        : secondRendered;
+                    const rightRendered = authoritativeRight === first
+                        ? firstRendered
+                        : secondRendered;
+                    rightRendered.x = Math.max(
+                        rightRendered.x,
+                        leftRendered.x + authoritativeLeft.width
+                    );
+                }
+            }
+        }
+    }
+
+    function reconcileRenderedKeeperBodies(
+        team,
+        keepers
+    ) {
+        const renderedByAssignment =
+            new Map(
+                keepers.map(keeper => [
+                    String(keeper.assignment_id),
+                    local.renderKeepers.get(
+                        `${team.campfire_id}:${keeper.assignment_id}`
+                    )
+                ])
+            );
+
+        reconcileRenderedKeeperPositions(
+            keepers,
+            renderedByAssignment
+        );
+    }
+
     function drawWorld(canvas, mission, team, ownAssignmentId, deltaSeconds, controllerView) {
         if (!canvas || !team?.stage || !team.state) return;
         const rect = canvas.getBoundingClientRect();
@@ -1063,9 +1147,13 @@
         ctx.fillStyle = '#fff'; ctx.font = `bold ${Math.max(11, 18 * scale)}px sans-serif`; ctx.fillText('BEACON', sx(stage.beacon.x - 12), sy(stage.beacon.y - 10));
         ctx.strokeStyle = state.exit_open ? '#6effad' : '#ff637d'; ctx.lineWidth = Math.max(3, 6 * scale); ctx.strokeRect(sx(stage.exit.x), sy(stage.exit.y), stage.exit.width * scale, stage.exit.height * scale);
         ctx.fillStyle = '#fff'; ctx.fillText(state.exit_open ? 'EXIT' : 'LOCKED', sx(stage.exit.x), sy(stage.exit.y - 10));
+        state.keepers.filter(keeper => !keeper.exited).forEach(keeper => {
+            keeperRenderState(team, keeper, ownAssignmentId, deltaSeconds);
+        });
+        reconcileRenderedKeeperBodies(team, state.keepers);
         state.keepers.forEach(keeper => {
             if (keeper.exited) return;
-            const rendered = keeperRenderState(team, keeper, ownAssignmentId, deltaSeconds);
+            const rendered = local.renderKeepers.get(`${team.campfire_id}:${keeper.assignment_id}`);
             const x = sx(rendered.x), y = sy(rendered.y), w = keeper.width * scale, h = keeper.height * scale;
             ctx.fillStyle = KEEPER_COLORS[(keeper.slot_number - 1) % KEEPER_COLORS.length];
             ctx.globalAlpha = keeper.disconnected_at_ms !== null ? .45 : 1;
@@ -1216,7 +1304,11 @@
             );
         });
         state.keepers.forEach(keeper => {
-            const rendered = keeperRenderState({ campfire_id: 'shared' }, keeper, ownAssignmentId, deltaSeconds);
+            keeperRenderState({ campfire_id: 'shared' }, keeper, ownAssignmentId, deltaSeconds);
+        });
+        reconcileRenderedKeeperBodies({ campfire_id: 'shared' }, state.keepers);
+        state.keepers.forEach(keeper => {
+            const rendered = local.renderKeepers.get(`shared:${keeper.assignment_id}`);
             const identity = local.identityCache.get(String(keeper.assignment_id)) || {};
             const theme = stage.teams.find(team => Number(team.campfire_id) === Number(keeper.campfire_id))?.theme || stage.golden_unity_theme || {};
             const x = sx(rendered.x);
@@ -1226,7 +1318,7 @@
             const corner = Math.max(2 * ratio, Math.min(bodyWidth, bodyHeight) * 0.1);
             ctx.globalAlpha = keeper.disconnected_at_ms !== null ? .45 : 1;
             ctx.fillStyle = theme.primary || '#57d6ff';
-            ctx.beginPath(); ctx.roundRect(x - 3 * ratio, y - 3 * ratio, bodyWidth + 6 * ratio, bodyHeight + 6 * ratio, corner); ctx.fill();
+            ctx.beginPath(); ctx.roundRect(x, y, bodyWidth, bodyHeight, corner); ctx.fill();
             ctx.save(); ctx.beginPath(); ctx.roundRect(x, y, bodyWidth, bodyHeight, corner); ctx.clip();
             const image = avatarImage(identity.profile_picture);
             if (image?.complete && image.naturalWidth) ctx.drawImage(image, x, y, bodyWidth, bodyHeight);
@@ -1324,5 +1416,9 @@
         feedback(`K${payload.keeper_number || '?'}: ${payload.signal}`, 'success');
     }
 
-    root.CampfireCarryFlame = Object.freeze({ render, receiveQuickSignal });
+    root.CampfireCarryFlame = Object.freeze({
+        render,
+        receiveQuickSignal,
+        reconcileRenderedKeeperPositions
+    });
 })(window);

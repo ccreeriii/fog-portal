@@ -570,12 +570,12 @@ test('genuine Stage 6–10 shared-unity completion resolves once and preserves C
     await close(fx.db);
 });
 
-test('tuned authoritative jump gains moderate apex without bypassing high-Flame cooperation', () => {
+test('tuned authoritative jump gains the required apex without bypassing high-Flame cooperation', () => {
     const oldApex = (650 ** 2) / (2 * physics.GRAVITY);
     const tunedApex = (physics.JUMP_IMPULSE ** 2) / (2 * physics.GRAVITY);
-    assert.equal(physics.JUMP_IMPULSE, 710);
-    assert.ok(tunedApex > oldApex * 1.15);
-    assert.ok(tunedApex < oldApex * 1.25);
+    assert.equal(physics.JUMP_IMPULSE, 830);
+    assert.ok(tunedApex > oldApex * 1.6);
+    assert.ok(tunedApex < oldApex * 1.65);
 
     const openStage = mission.getSharedStage(4, teams(4));
     let openState = physics.createSharedInitialState(openStage, teams(4));
@@ -1125,8 +1125,8 @@ test('client keeps screen-space avatars readable, caches identity, and resets re
     assert.match(client, /mission\.world_version !== local\.worldVersion/);
     assert.match(client, /local\.renderKeepers\.clear\(\)/);
     assert.match(client, /image\.addEventListener\('error'/);
-    assert.equal(physics.PLAYER_WIDTH, 48);
-    assert.equal(physics.PLAYER_HEIGHT, 48);
+    assert.equal(physics.PLAYER_WIDTH, 72);
+    assert.equal(physics.PLAYER_HEIGHT, 72);
 });
 
 test('lightweight Carry snapshots preserve identity and a same-version full snapshot repairs fallback identity', () => {
@@ -1134,7 +1134,11 @@ test('lightweight Carry snapshots preserve identity and a same-version full snap
         path.join(__dirname, '../public/js/campfire-carry-flame.js'),
         'utf8'
     ).replace(
-        'root.CampfireCarryFlame = Object.freeze({ render, receiveQuickSignal });',
+        `root.CampfireCarryFlame = Object.freeze({
+        render,
+        receiveQuickSignal,
+        reconcileRenderedKeeperPositions
+    });`,
         `root.CampfireCarryFlame = Object.freeze({
             render,
             __test: { local, refreshIdentityCache }
@@ -1299,7 +1303,7 @@ test('real-device polish supports stored profile photos, helper controls, propor
 
     assert.match(
         client,
-        /PREDICTED_JUMP_IMPULSE\s*=\s*710/
+        /PREDICTED_JUMP_IMPULSE\s*=\s*830/
     );
 
     assert.match(

@@ -164,7 +164,7 @@ test(
     () => {
         assert.match(
             physics,
-            /const JUMP_IMPULSE = 710;/
+            /const JUMP_IMPULSE = 830;/
         );
 
         assert.match(

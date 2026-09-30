@@ -162,7 +162,7 @@ test('floor collision lands a falling Keeper', () => {
     state.keepers[0].vy = 100;
     state.keepers[0].grounded = false;
     const result = steps(stage, state, 10);
-    assert.equal(Math.round(result.state.keepers[0].y), 772);
+    assert.equal(Math.round(result.state.keepers[0].y), 748);
     assert.equal(result.state.keepers[0].grounded, true);
 });
 
@@ -346,12 +346,12 @@ test('Stage 3 far-side latch keeps the pressure bridge available for reunion', (
 test('Stage 3 Flame arch blocks only the bearer and makes a nearby pass useful', () => {
     const bearerWorld = initial(3, 3);
     bearerWorld.state.flame.bearer_assignment_id = 101;
-    bearerWorld.state.keepers[0].x = 1260; bearerWorld.state.keepers[0].y = 762;
-    bearerWorld.state.keepers[1].x = 1370; bearerWorld.state.keepers[1].y = 592;
+    bearerWorld.state.keepers[0].x = 1248; bearerWorld.state.keepers[0].y = 748;
+    bearerWorld.state.keepers[1].x = 1350; bearerWorld.state.keepers[1].y = 578;
     bearerWorld.state.keepers[2].x = 100;
     bearerWorld.state.inputs['101'].right = true;
     const blocked = steps(bearerWorld.stage, bearerWorld.state, 8).state;
-    assert.ok(blocked.keepers[0].x <= 1276.01);
+    assert.ok(blocked.keepers[0].x <= 1248.01);
     assert.equal(physics.passFlame(bearerWorld.stage, blocked, 101).accepted, true);
 });
 
