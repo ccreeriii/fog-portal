@@ -235,6 +235,11 @@
         state.chatOpen =
             Boolean(open);
 
+        if (state.chatOpen) {
+            root.CampfireChallengeUI
+                ?.markChatRead?.();
+        }
+
         if (
             state.chatSection
         ) {
@@ -622,6 +627,9 @@
 
         state.toolbar =
             toolbar;
+
+        root.CampfireChallengeUI
+            ?.renderChatUnread?.();
     }
 
     /*

@@ -176,11 +176,11 @@ test('Games navigation and active-summary state transition behavior is functiona
     assert.equal(nodes.campfireChallengeActiveSummaryState.textContent, 'Stage ready to retry');
     assert.equal(nodes.campfireChallengeActiveSummaryTitle.textContent, 'Carry the Flame');
     assert.equal(nodes.campfireChallengeActiveSummaryMeta.textContent, 'Stage 5/5 · 1 online · 2 Campfires');
-    assert.equal(nodes.campfireChallengeResume.textContent, 'Resume Challenge');
+    assert.equal(nodes.campfireChallengeResume.textContent, 'Return to Challenge');
     assert.equal(nodes.campfireChallengeOpenGameView.hidden, false);
 });
 
-test('active Challenge summary is state-derived and offers Resume Challenge', () => {
+test('active Challenge summary is state-derived and offers the appropriate return action', () => {
     assert.match(html, /id="campfireChallengeActiveSummary"[^>]*\shidden/);
     assert.match(html, /id="campfireChallengeResume"[\s\S]*?>Resume Challenge</);
     assert.match(games, /updateCampfireChallengeSummary:\s*function/);
@@ -229,11 +229,11 @@ test('Faith Quest, FOG Arcade, and internal Challenge contracts remain wired', (
 
 test('Games redesign publication versions are coherent', () => {
     assert.match(html, /games-phase2\.css\?v=20260929c1/);
-    assert.match(html, /v10-expansion\.js\?v=20260929c2/);
-    assert.match(html, /campfire-challenge\.js\?v=7/);
-    assert.match(html, /campfire-challenge-live\.js\?v=14/);
-    assert.match(html, /campfire-challenge-immersive\.js\?v=5/);
-    assert.match(sw, /const CACHE_NAME = 'fog-portal-v114';/);
+    assert.match(html, /v10-expansion\.js\?v=20260930c1/);
+    assert.match(html, /campfire-challenge\.js\?v=8/);
+    assert.match(html, /campfire-challenge-live\.js\?v=15/);
+    assert.match(html, /campfire-challenge-immersive\.js\?v=6/);
+    assert.match(sw, /const CACHE_NAME = 'fog-portal-v115';/);
     assert.match(sw, /games-phase2\.css\?v=20260929c1/);
-    assert.match(sw, /v10-expansion\.js\?v=20260929c2/);
+    assert.match(sw, /v10-expansion\.js\?v=20260930c1/);
 });

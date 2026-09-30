@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
+const vm = require('node:vm');
 const sqlite3 = require('sqlite3').verbose();
 
 const mission = require('../lib/campfire-missions/carry-the-flame');
@@ -131,25 +132,34 @@ test('role actions are validated from authoritative Keeper roles', () => {
 
 test('Keeper bodies are square, spawn without overlap, and remain stable for 3/4/5 cases', () => {
     assert.equal(physics.PLAYER_WIDTH, physics.PLAYER_HEIGHT);
+    assert.equal(physics.PLAYER_WIDTH, 72);
+    assert.equal(mission.KEEPER_BODY_SIZE, physics.PLAYER_WIDTH);
     for (const count of [3, 4, 5]) {
         const stage = mission.getStage(1, count);
         let state = physics.createInitialState(stage, assignments(count));
         assert.equal(state.keepers.some((left, index) => state.keepers.some((right, other) => other > index && physics.overlaps(left, right))), false);
-        state.keepers.forEach((keeper, index) => { keeper.x = 100 + index * keeper.width; keeper.y = 772; keeper.grounded = true; });
+        state.keepers.forEach((keeper, index) => { keeper.x = 100 + index * keeper.width; keeper.y = stage.floorY - keeper.height; keeper.grounded = true; });
         state.inputs[String(state.keepers[0].assignment_id)].right = true;
         for (let step = 0; step < 20; step += 1) state = physics.simulateStep(stage, state, 50, 1000 + step * 50).state;
         assert.equal(state.keepers.some((left, index) => state.keepers.some((right, other) => other > index && physics.overlaps(left, right))), false);
+    }
+
+    for (let stageNumber = 1; stageNumber <= 10; stageNumber += 1) {
+        const stage = mission.getSharedStage(stageNumber, teams(5, 5), `s${stageNumber}-v20`);
+        const state = physics.createSharedInitialState(stage, teams(5, 5));
+        assert.equal(state.keepers.some((left, index) => state.keepers.some((right, other) => other > index && physics.overlaps(left, right))), false);
+        assert.ok(state.keepers.every(keeper => keeper.x >= 0 && keeper.x + keeper.width <= stage.world.width));
     }
 });
 
 test('wall-blocked Keeper chains cannot be penetrated', () => {
     const stage = JSON.parse(JSON.stringify(mission.getStage(1, 3)));
-    stage.walls.push({ id: 'test-wall', x: 244, y: 700, width: 20, height: 120 });
+    stage.walls.push({ id: 'test-wall', x: 316, y: 700, width: 20, height: 120 });
     let state = physics.createInitialState(stage, assignments(3));
-    state.keepers.forEach((keeper, index) => { keeper.x = 100 + index * 48; keeper.y = 772; keeper.grounded = true; });
+    state.keepers.forEach((keeper, index) => { keeper.x = 100 + index * keeper.width; keeper.y = stage.floorY - keeper.height; keeper.grounded = true; });
     state.inputs[String(state.keepers[0].assignment_id)].right = true;
     for (let step = 0; step < 30; step += 1) state = physics.simulateStep(stage, state, 50, 1000 + step * 50).state;
-    assert.deepEqual(state.keepers.map(keeper => keeper.x), [100, 148, 196]);
+    assert.deepEqual(state.keepers.map(keeper => keeper.x), [100, 172, 244]);
     assert.ok(state.keepers.every(keeper => !physics.overlaps(keeper, stage.walls[0])));
 });
 
@@ -157,11 +167,75 @@ test('vertical Keeper stacking remains grounded support', () => {
     const stage = mission.getStage(1, 3);
     let state = physics.createInitialState(stage, assignments(3));
     const [upper, lower] = state.keepers;
-    lower.x = 250; lower.y = 772; lower.grounded = true;
-    upper.x = 250; upper.y = 720; upper.vy = 100; upper.grounded = false;
+    state.keepers[2].x = 600;
+    lower.x = 250; lower.y = stage.floorY - lower.height; lower.grounded = true;
+    upper.x = 250; upper.y = lower.y - upper.height; upper.vy = 100; upper.grounded = false;
     state = physics.simulateStep(stage, state, 50, 1000).state;
     assert.equal(state.keepers[0].support_assignment_id, lower.assignment_id);
     assert.equal(state.keepers[0].grounded, true);
+});
+
+test('830 impulse satisfies solo, two-Keeper, and three-Keeper reach without trivializing high objectives', () => {
+    assert.equal(physics.JUMP_IMPULSE, 830);
+    assert.equal(physics.GRAVITY, 1800);
+
+    const stage = mission.getStage(1, 3);
+    const jumpApexBottom = startY => {
+        let state = physics.createInitialState(stage, assignments(3));
+        state.keepers[0].x = 100;
+        state.keepers[0].y = startY;
+        state.keepers[0].grounded = true;
+        state.keepers[1].x = 600;
+        state.keepers[2].x = 800;
+        state.inputs[String(state.keepers[0].assignment_id)].jump_buffered = true;
+        let minimumBottom = startY + physics.PLAYER_HEIGHT;
+        for (let step = 0; step < 24; step += 1) {
+            state = physics.simulateStep(stage, state, 50, 1000 + (step * 50)).state;
+            minimumBottom = Math.min(minimumBottom, state.keepers[0].y + physics.PLAYER_HEIGHT);
+        }
+        return minimumBottom;
+    };
+
+    const soloBottom = jumpApexBottom(stage.floorY - physics.PLAYER_HEIGHT);
+    const twoKeeperBottom = jumpApexBottom(stage.floorY - (physics.PLAYER_HEIGHT * 2));
+    const threeKeeperBottom = jumpApexBottom(stage.floorY - (physics.PLAYER_HEIGHT * 3));
+
+    assert.ok(soloBottom <= 650, `solo apex ${soloBottom} must reach the 650 low tier`);
+    assert.ok(soloBottom > 620, `solo apex ${soloBottom} must not reach the 620 teamwork tier`);
+    assert.ok(twoKeeperBottom <= 610, `two-Keeper apex ${twoKeeperBottom} must reach the 610 tier`);
+    assert.ok(twoKeeperBottom > 560, `two-Keeper apex ${twoKeeperBottom} must not trivialize the 560 three-Keeper tier`);
+    assert.ok(threeKeeperBottom <= 560, `three-Keeper apex ${threeKeeperBottom} must reach the 560 tier`);
+
+    const client = source('public/js/campfire-carry-flame.js');
+    assert.match(client, /const PREDICTED_JUMP_IMPULSE = 830/);
+});
+
+test('render reconciliation prevents persistent visual penetration while preserving authoritative stacking', () => {
+    const context = { window: {} };
+    vm.runInNewContext(source('public/js/campfire-carry-flame.js'), context);
+    const reconcile = context.window.CampfireCarryFlame.reconcileRenderedKeeperPositions;
+
+    const sideBySide = [
+        { assignment_id: 1, x: 100, y: 748, width: 72, height: 72 },
+        { assignment_id: 2, x: 172, y: 748, width: 72, height: 72 }
+    ];
+    const sidePositions = new Map([
+        ['1', { x: 110, y: 748 }],
+        ['2', { x: 150, y: 748 }]
+    ]);
+    reconcile(sideBySide, sidePositions);
+    assert.ok(sidePositions.get('2').x >= sidePositions.get('1').x + 72);
+
+    const stacked = [
+        { assignment_id: 1, x: 200, y: 676, width: 72, height: 72 },
+        { assignment_id: 2, x: 200, y: 748, width: 72, height: 72 }
+    ];
+    const stackPositions = new Map([
+        ['1', { x: 200, y: 700 }],
+        ['2', { x: 200, y: 730 }]
+    ]);
+    reconcile(stacked, stackPositions);
+    assert.ok(stackPositions.get('1').y + 72 <= stackPositions.get('2').y);
 });
 
 test('hazards restore Keeper and carried Flame to immutable stage origins only', () => {
@@ -221,11 +295,78 @@ test('briefing, role help, role action and quick cooperation UI are permanent ac
 test('Chat unread state excludes own/history/visible messages and exposes an accessible count', () => {
     const client = source('public/js/campfire-challenge.js');
     assert.match(client, /chatKnownMessageIds/);
-    assert.match(client, /!message\.mine && !message\.is_deleted && !chatIsOpen\(\)/);
+    assert.match(client, /chatUnreadMessageIds/);
     assert.match(client, /challengeId !== state\.chatChallengeId/);
     assert.match(client, /clearChatUnread\(\)/);
     assert.match(client, /Chat, \$\{count\} unread message/);
     assert.match(source('public/js/v10-expansion.js'), /markChatRead/);
+
+    const context = {
+        window: {
+            addEventListener() {}
+        },
+        document: {
+            addEventListener() {}
+        }
+    };
+    vm.runInNewContext(client, context);
+    const evaluate = context.window.CampfireChallengeUI.evaluateChatUnread;
+    let result = evaluate(new Set(['1']), new Set(), [
+        { id: 1, mine: false, is_deleted: false }
+    ], false);
+    assert.equal(result.count, 0, 'bootstrap history stays read');
+    result = evaluate(result.known, result.unread, [
+        { id: 1, mine: false, is_deleted: false },
+        { id: 2, mine: false, is_deleted: false }
+    ], false);
+    assert.equal(result.count, 1);
+    result = evaluate(result.known, result.unread, [
+        { id: 2, mine: false, is_deleted: false },
+        { id: 3, mine: false, is_deleted: false },
+        { id: 4, mine: true, is_deleted: false }
+    ], false);
+    assert.equal(result.count, 2, 'duplicate and own delivery do not increment');
+    result = evaluate(result.known, result.unread, [
+        { id: 2, mine: false, is_deleted: true }
+    ], false);
+    assert.equal(result.count, 1, 'deleted unread message is removed');
+    result = evaluate(result.known, result.unread, [
+        { id: 5, mine: false, is_deleted: false }
+    ], true);
+    assert.equal(result.count, 0, 'visible Chat marks incoming messages read');
+
+    assert.match(source('lib/campfire-challenge-realtime.js'), /challenge:lobby-message-changed/);
+    assert.match(source('public/js/campfire-challenge-live.js'), /campfire-challenge:lobby-message-changed/);
+    assert.match(client, /#campfireChallengeImmersiveChat/);
+});
+
+test('Challenge CTA copy follows setup, active, paused, resolved, completed, and cancelled state', () => {
+    const client = source('public/js/v10-expansion.js');
+    const implementation = client.match(
+        /campfireChallengeCtaCopy:\s*function\(\s*challenge,\s*round,\s*mission\s*\)\s*\{([^]*?)\n\s*\},\n\n\s*updateCampfireChallengeSummary/
+    );
+    assert.ok(implementation, 'CTA state mapper must remain directly testable');
+    const copy = Function('challenge', 'round', 'mission', implementation[1]);
+    assert.equal(copy({ status: 'lobby_open' }, null, null), 'Open Challenge');
+    assert.equal(copy({ status: 'lobby_open' }, { status: 'setup' }, { phase: 'prepared' }), 'Open Challenge');
+    assert.equal(copy({ status: 'lobby_open' }, { status: 'active' }, { phase: 'active' }), 'Resume Challenge');
+    assert.equal(copy({ status: 'lobby_open' }, { status: 'paused' }, { phase: 'active' }), 'Resume Challenge');
+    assert.equal(copy({ status: 'lobby_open' }, { status: 'active' }, { phase: 'resolved' }), 'Return to Challenge');
+    assert.equal(copy({ status: 'completed' }, { status: 'completed' }, { phase: 'mission-complete' }), 'View Results');
+    assert.equal(copy({ status: 'cancelled' }, null, null), null);
+});
+
+test('role wording, heading contrast, and compact mobile layout match the playtest repair', () => {
+    const client = source('public/js/campfire-carry-flame.js');
+    const css = source('public/css/campfire-carry-flame.css');
+    assert.match(client, /ROLE PENDING · Claim a controller to receive your role/);
+    assert.doesNotMatch(client, /: 'KEEPER'/);
+    assert.match(css, /\.carry-flame-tutorial h3[^}]*#FDE68A/);
+    assert.match(css, /\.carry-flame-role-help h3[^}]*#FDE68A/);
+    assert.match(css, /\.carry-flame-role-help-button[^}]*grid-column:\s*2/);
+    assert.match(css, /height:\s*clamp\(11rem, 28dvh, 15\.5rem\)/);
+    assert.match(css, /env\(safe-area-inset-bottom\)/);
+    assert.match(css, /#campfireChallengeControllerConsole[^}]*\.campfire-live-console-body[^}]*gap:\s*4px/s);
 });
 
 test('lifecycle and realtime invariants remain explicit for ten stages', () => {

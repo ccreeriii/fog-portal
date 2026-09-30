@@ -241,7 +241,46 @@ window.V10Expansion = {
             window.CampfireChallengeUI?.markChatRead?.();
         }
 
+        if (name === 'chat') {
+            window.CampfireChallengeUI?.renderChatUnread?.();
+        }
+
         trigger?.focus();
+    },
+
+    campfireChallengeCtaCopy: function(
+        challenge,
+        round,
+        mission
+    ) {
+        if (challenge?.status === 'cancelled') return null;
+        if (
+            challenge?.status === 'completed' ||
+            mission?.phase === 'mission-complete'
+        ) {
+            return 'View Results';
+        }
+        if (
+            mission?.can_retry_stage ||
+            mission?.phase === 'resolved'
+        ) {
+            return 'Return to Challenge';
+        }
+        if (
+            round?.status === 'active' ||
+            round?.status === 'paused'
+        ) {
+            return 'Resume Challenge';
+        }
+        if (
+            !round ||
+            round.status === 'setup' ||
+            challenge?.status === 'setup' ||
+            challenge?.status === 'lobby_open'
+        ) {
+            return 'Open Challenge';
+        }
+        return 'Return to Challenge';
     },
 
     updateCampfireChallengeSummary: function(update = {}) {
@@ -292,6 +331,18 @@ window.V10Expansion = {
             challenge.status === 'completed' ||
             mission?.phase === 'mission-complete';
 
+        const ctaCopy =
+            this.campfireChallengeCtaCopy(
+                challenge,
+                round,
+                mission
+            );
+
+        if (!ctaCopy) {
+            summary.hidden = true;
+            return;
+        }
+
         summary.hidden = false;
         document.getElementById(
             'campfireChallengeActiveSummaryState'
@@ -317,9 +368,7 @@ window.V10Expansion = {
             'campfireChallengeResume'
         );
         if (resume) {
-            resume.textContent = completed
-                ? 'View Completed Challenge'
-                : 'Resume Challenge';
+            resume.textContent = ctaCopy;
         }
 
         const openGame = document.getElementById(

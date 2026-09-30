@@ -5674,6 +5674,17 @@
                     )
             };
 
+        if (
+            state.lease &&
+            !controllers.some(
+                controller =>
+                    Number(controller.id) ===
+                    Number(state.lease.assignment_id)
+            )
+        ) {
+            clearLease();
+        }
+
         state.snapshotReceivedAtMs =
             Date.now();
 
@@ -5854,6 +5865,20 @@
         socket.on(
             'challenge:snapshot',
             normalizeSnapshotEnvelope
+        );
+
+        socket.on(
+            'challenge:lobby-message-changed',
+            payload => {
+                root.dispatchEvent(
+                    new CustomEvent(
+                        'campfire-challenge:lobby-message-changed',
+                        {
+                            detail: payload || {}
+                        }
+                    )
+                );
+            }
         );
 
         socket.on(
