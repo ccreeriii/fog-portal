@@ -38,12 +38,12 @@ test(
     () => {
         assert.match(
             index,
-            /campfire-carry-landscape\.css\?v=1/
+            /campfire-carry-landscape\.css\?v=2/
         );
 
         assert.match(
             index,
-            /campfire-carry-landscape\.js\?v=1/
+            /campfire-carry-landscape\.js\?v=2/
         );
 
         assert.match(
@@ -72,8 +72,33 @@ test(
         );
 
         assert.match(
+            client,
+            /isActuallyVisible/
+        );
+
+        assert.match(
+            client,
+            /deactivateLandscapeExperience/
+        );
+
+        assert.match(
+            client,
+            /popstate/
+        );
+
+        assert.match(
+            client,
+            /hashchange/
+        );
+
+        assert.match(
             css,
             /\.carry-landscape-gate/
+        );
+
+        assert.match(
+            css,
+            /html:not\(\.carry-needs-landscape\)/
         );
     }
 );

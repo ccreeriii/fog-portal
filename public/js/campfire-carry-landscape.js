@@ -40,35 +40,121 @@
         );
     }
 
-    function controllerSurface() {
-        const controller =
-            document.querySelector('.carry-flame-controller');
-
-        if (!controller) {
-            return null;
+    /*
+     * Carry is mounted inside a single-page application.
+     *
+     * A controller may remain in the DOM after the member navigates
+     * away from Games / Challenge. DOM presence alone therefore
+     * MUST NOT activate landscape mode.
+     */
+    function isActuallyVisible(element) {
+        if (!element || !element.isConnected) {
+            return false;
         }
-
-        const canvas =
-            controller.querySelector(
-                '#campfireCarryFlameControllerCanvas'
-            );
-
-        if (!canvas) {
-            return null;
-        }
-
-        const style =
-            window.getComputedStyle(controller);
 
         if (
-            controller.hidden ||
-            style.display === 'none' ||
-            style.visibility === 'hidden'
+            element.hidden ||
+            element.closest('[hidden]')
         ) {
-            return null;
+            return false;
         }
 
-        return controller;
+        let node = element;
+
+        while (
+            node &&
+            node.nodeType === 1
+        ) {
+            if (
+                node.getAttribute &&
+                node.getAttribute('aria-hidden') === 'true'
+            ) {
+                return false;
+            }
+
+            const style =
+                window.getComputedStyle(node);
+
+            if (
+                style.display === 'none' ||
+                style.visibility === 'hidden' ||
+                style.contentVisibility === 'hidden'
+            ) {
+                return false;
+            }
+
+            node = node.parentElement;
+        }
+
+        if (
+            element.getClientRects().length === 0
+        ) {
+            return false;
+        }
+
+        const rect =
+            element.getBoundingClientRect();
+
+        if (
+            rect.width < 2 ||
+            rect.height < 2
+        ) {
+            return false;
+        }
+
+        const viewportWidth =
+            window.innerWidth ||
+            document.documentElement.clientWidth ||
+            0;
+
+        const viewportHeight =
+            window.innerHeight ||
+            document.documentElement.clientHeight ||
+            0;
+
+        /*
+         * A stale controller moved outside the SPA's active viewport
+         * must not keep Carry landscape mode alive.
+         */
+        if (
+            rect.right <= 0 ||
+            rect.bottom <= 0 ||
+            rect.left >= viewportWidth ||
+            rect.top >= viewportHeight
+        ) {
+            return false;
+        }
+
+        return true;
+    }
+
+    function controllerSurface() {
+        const controllers =
+            document.querySelectorAll(
+                '.carry-flame-controller'
+            );
+
+        for (const controller of controllers) {
+            if (!isActuallyVisible(controller)) {
+                continue;
+            }
+
+            const canvas =
+                controller.querySelector(
+                    '#campfireCarryFlameControllerCanvas'
+                );
+
+            if (
+                !canvas ||
+                !isActuallyVisible(canvas)
+            ) {
+                continue;
+            }
+
+            return controller;
+        }
+
+        return null;
     }
 
     function stageNumber(controller) {
@@ -108,6 +194,10 @@
             'carry-landscape-gate';
 
         gate.hidden = true;
+        gate.setAttribute(
+            'aria-hidden',
+            'true'
+        );
 
         gate.innerHTML = `
             <div
@@ -141,9 +231,7 @@
                     Try Full Screen + Landscape
                 </button>
 
-                <small
-                    id="campfireCarryLandscapeHint"
-                >
+                <small>
                     On iPhone, rotate the phone manually if
                     automatic landscape is unavailable.
                 </small>
@@ -163,12 +251,22 @@
                 const controller =
                     controllerSurface();
 
+                /*
+                 * Never request fullscreen from a stale or hidden
+                 * controller.
+                 */
+                if (!controller) {
+                    deactivateLandscapeExperience(
+                        gate
+                    );
+                    return;
+                }
+
                 const fullscreenTarget =
-                    controller?.closest(
+                    controller.closest(
                         '[data-campfire-immersive]'
                     ) ||
-                    controller ||
-                    document.documentElement;
+                    controller;
 
                 try {
                     if (
@@ -182,7 +280,9 @@
                             });
                     }
                 } catch (_) {
-                    // Full Screen is best-effort only.
+                    /*
+                     * Full Screen is best-effort.
+                     */
                 }
 
                 try {
@@ -195,7 +295,10 @@
                             .lock('landscape');
                     }
                 } catch (_) {
-                    // iOS Safari commonly requires manual rotation.
+                    /*
+                     * iPhone Safari commonly requires
+                     * manual rotation.
+                     */
                 }
 
                 queueSync();
@@ -203,6 +306,49 @@
         );
 
         return gate;
+    }
+
+    function clearControllerClasses() {
+        document
+            .querySelectorAll(
+                '.carry-flame-controller'
+            )
+            .forEach(controller => {
+                controller.classList.remove(
+                    'carry-landscape-active',
+                    'carry-signals-hidden',
+                    'carry-signals-enabled'
+                );
+            });
+    }
+
+    function deactivateLandscapeExperience(
+        suppliedGate
+    ) {
+        const gate =
+            suppliedGate ||
+            document.getElementById(
+                'campfireCarryLandscapeGate'
+            );
+
+        document.documentElement
+            .classList
+            .remove(
+                'carry-landscape-session',
+                'carry-needs-landscape'
+            );
+
+        if (gate) {
+            gate.hidden = true;
+            gate.setAttribute(
+                'aria-hidden',
+                'true'
+            );
+        }
+
+        clearControllerClasses();
+
+        state.lastController = null;
     }
 
     function applySignalsPolicy(
@@ -236,7 +382,9 @@
 
         signals.setAttribute(
             'aria-hidden',
-            cooperative ? 'false' : 'true'
+            cooperative
+                ? 'false'
+                : 'true'
         );
 
         if (cooperative) {
@@ -250,47 +398,38 @@
     function syncLandscapeExperience() {
         state.syncQueued = false;
 
-        const controller =
-            controllerSurface();
-
         const gate =
             ensurePortraitGate();
+
+        const controller =
+            controllerSurface();
 
         const sessionActive =
             Boolean(controller) &&
             isTouchDevice() &&
             isPhoneSized();
 
-        document.documentElement
-            .classList
-            .toggle(
-                'carry-landscape-session',
-                sessionActive
-            );
-
+        /*
+         * This cleanup path is the key SPA fix.
+         *
+         * The instant Carry is no longer genuinely visible,
+         * every landscape-specific global state is removed.
+         */
         if (!sessionActive) {
-            gate.hidden = true;
-
-            document.documentElement
-                .classList
-                .remove(
-                    'carry-needs-landscape'
-                );
-
-            state.lastController
-                ?.classList
-                .remove(
-                    'carry-landscape-active',
-                    'carry-signals-hidden',
-                    'carry-signals-enabled'
-                );
-
-            state.lastController = null;
+            deactivateLandscapeExperience(
+                gate
+            );
             return;
         }
 
         state.lastController =
             controller;
+
+        document.documentElement
+            .classList
+            .add(
+                'carry-landscape-session'
+            );
 
         const number =
             stageNumber(controller);
@@ -321,6 +460,13 @@
         );
 
         gate.hidden = !portrait;
+
+        gate.setAttribute(
+            'aria-hidden',
+            portrait
+                ? 'false'
+                : 'true'
+        );
     }
 
     function queueSync() {
@@ -332,6 +478,19 @@
 
         requestAnimationFrame(
             syncLandscapeExperience
+        );
+    }
+
+    function queueAfterNavigation() {
+        /*
+         * SPA navigation may change visible panels immediately
+         * after the route/click handler finishes.
+         */
+        queueMicrotask(queueSync);
+
+        window.setTimeout(
+            queueSync,
+            0
         );
     }
 
@@ -351,7 +510,9 @@
                 attributeFilter: [
                     'hidden',
                     'class',
-                    'style'
+                    'style',
+                    'aria-hidden',
+                    'open'
                 ]
             }
         );
@@ -368,9 +529,34 @@
             { passive: true }
         );
 
+        window.addEventListener(
+            'popstate',
+            queueAfterNavigation
+        );
+
+        window.addEventListener(
+            'hashchange',
+            queueAfterNavigation
+        );
+
+        window.addEventListener(
+            'pageshow',
+            queueAfterNavigation
+        );
+
         document.addEventListener(
             'fullscreenchange',
             queueSync
+        );
+
+        /*
+         * Bottom-nav / SPA clicks may switch page state without
+         * a full navigation. Resync after those handlers run.
+         */
+        document.addEventListener(
+            'click',
+            queueAfterNavigation,
+            true
         );
 
         if (

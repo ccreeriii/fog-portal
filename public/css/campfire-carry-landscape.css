@@ -10,6 +10,17 @@
     display: none !important;
 }
 
+/*
+ * SPA safety:
+ * even if the gate element remains mounted, it must never
+ * appear outside an explicitly active portrait Carry session.
+ */
+html:not(.carry-needs-landscape)
+.carry-landscape-gate {
+    display: none !important;
+    pointer-events: none !important;
+}
+
 .carry-landscape-gate {
     position: fixed;
     inset: 0;
