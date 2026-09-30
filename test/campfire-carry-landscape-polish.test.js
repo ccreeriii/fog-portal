@@ -28,12 +28,12 @@ test(
     () => {
         assert.match(
             html,
-            /portal-portrait-polish\.css\?v=4/
+            /portal-portrait-polish\.css\?v=5/
         );
 
         assert.match(
             html,
-            /campfire-carry-portrait\.js\?v=4/
+            /campfire-carry-portrait\.js\?v=5/
         );
 
         assert.doesNotMatch(
@@ -48,12 +48,12 @@ test(
 
         assert.match(
             sw,
-            /portal-portrait-polish\.css\?v=4/
+            /portal-portrait-polish\.css\?v=5/
         );
 
         assert.match(
             sw,
-            /campfire-carry-portrait\.js\?v=4/
+            /campfire-carry-portrait\.js\?v=5/
         );
     }
 );
@@ -174,26 +174,48 @@ test(
 );
 
 test(
-    'authenticated header exposes first-name identity beside avatar',
+    'global header stays compact while Carry owns first-name identity',
     () => {
+        const fsV5 =
+            require('node:fs');
+
+        const pathV5 =
+            require('node:path');
+
+        const portraitSourceV5 =
+            fsV5.readFileSync(
+                pathV5.join(
+                    __dirname,
+                    '..',
+                    'public/js/campfire-carry-portrait.js'
+                ),
+                'utf8'
+            );
+
         assert.match(
-            html,
-            /id="headerProfileFirstName"/
+            portraitSourceV5,
+            /headerProfileFirstName/
         );
 
         assert.match(
-            portraitJs,
-            /firstNameFromProfile/
+            portraitSourceV5,
+            /label\.hidden\s*=\s*true/
+        );
+
+        assert.doesNotMatch(
+            portraitSourceV5,
+            /label\.textContent\s*=\s*firstName/
         );
 
         assert.match(
-            portraitJs,
-            /myProfileName/
+            portraitSourceV5,
+            /campfireCarryPortraitFirstName/
         );
 
         assert.match(
-            portraitCss,
-            /header-profile-first-name/
+            portraitSourceV5,
+            /campfireCarryPortraitRoles/
         );
     }
 );
+

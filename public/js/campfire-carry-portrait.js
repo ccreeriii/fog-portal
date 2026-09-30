@@ -44,40 +44,32 @@
 
     function syncHeaderIdentity() {
         const button =
-            byId('headerProfileAvatar');
+            byId(
+                'headerProfileAvatar'
+            );
 
         const label =
-            byId('headerProfileFirstName');
-
-        if (!button || !label) {
-            return;
-        }
-
-        const firstName =
-            firstNameFromProfile();
-
-        if (
-            label.textContent !==
-            firstName
-        ) {
-            label.textContent =
-                firstName;
-        }
-
-        label.hidden =
-            !firstName;
-
-        if (firstName) {
-            button.setAttribute(
-                'aria-label',
-                `My Profile — ${firstName}`
+            byId(
+                'headerProfileFirstName'
             );
 
-            button.setAttribute(
-                'title',
-                `My Profile — ${firstName}`
-            );
-        } else {
+        /*
+         * V5:
+         * Keep the global portal header compact.
+         * Member first-name identity belongs inside the active
+         * Carry controller, not beside the global profile avatar.
+         */
+        if (label) {
+            if (label.textContent) {
+                label.textContent =
+                    '';
+            }
+
+            label.hidden =
+                true;
+        }
+
+        if (button) {
             button.setAttribute(
                 'aria-label',
                 'My Profile'
@@ -1080,3 +1072,410 @@
 
     requestCarryPortraitV3Refresh();
 }());
+
+/* =========================================================
+ * CARRY PORTRAIT V5 — MEMBER IDENTITY PRESENTATION
+ *
+ * Presentation only.
+ *
+ * Core Carry runtime keeps its original internal text:
+ *   YOU · K3 · Pathfinder + Anchor
+ *
+ * V5 does NOT rewrite that authoritative source. Instead it
+ * hides it visually when an assignment exists and presents:
+ *
+ *   Jeremiah
+ *   Pathfinder
+ *   Anchor
+ *
+ * The original node remains in the DOM for runtime updates,
+ * controller ownership logic, and diagnostics.
+ * ========================================================= */
+(function carryPortraitMemberIdentityV5(root) {
+    'use strict';
+
+    const document =
+        root.document;
+
+    if (
+        !document ||
+        root.__carryPortraitMemberIdentityV5
+    ) {
+        return;
+    }
+
+    root.__carryPortraitMemberIdentityV5 =
+        true;
+
+    let queued =
+        false;
+
+    function byId(id) {
+        return document.getElementById(
+            id
+        );
+    }
+
+    function profileFirstName() {
+        const profile =
+            byId(
+                'myProfileName'
+            );
+
+        const name =
+            String(
+                profile &&
+                profile.textContent
+                    ? profile.textContent
+                    : ''
+            ).trim();
+
+        if (
+            !name ||
+            name ===
+                'Community Member'
+        ) {
+            return '';
+        }
+
+        return (
+            name
+                .split(/\s+/)
+                .filter(Boolean)[0] ||
+            ''
+        );
+    }
+
+    function parseOwnedRoleText(value) {
+        const raw =
+            String(
+                value ||
+                ''
+            ).trim();
+
+        const match =
+            raw.match(
+                /^YOU\s*·\s*K\d+\s*·\s*(.+)$/i
+            );
+
+        if (!match) {
+            return null;
+        }
+
+        let tail =
+            String(
+                match[1] ||
+                ''
+            ).trim();
+
+        const bearer =
+            /🔥\s*FLAME\s+BEARER/i
+                .test(
+                    tail
+                );
+
+        tail =
+            tail
+                .replace(
+                    /\s*·\s*🔥\s*FLAME\s+BEARER\s*\(carrying\)\s*$/i,
+                    ''
+                )
+                .trim();
+
+        const roles =
+            tail
+                .split(/\s*\+\s*/)
+                .map(
+                    item =>
+                        item.trim()
+                )
+                .filter(
+                    item =>
+                        item &&
+                        !/^ROLE PENDING$/i
+                            .test(
+                                item
+                            )
+                );
+
+        return {
+            roles,
+            bearer
+        };
+    }
+
+    function ensurePresentation(identity) {
+        let copy =
+            byId(
+                'campfireCarryPortraitIdentity'
+            );
+
+        if (
+            copy &&
+            copy.parentElement !==
+                identity
+        ) {
+            copy.remove();
+            copy = null;
+        }
+
+        if (!copy) {
+            copy =
+                document.createElement(
+                    'span'
+                );
+
+            copy.id =
+                'campfireCarryPortraitIdentity';
+
+            copy.className =
+                'carry-portrait-player-copy';
+
+            const name =
+                document.createElement(
+                    'strong'
+                );
+
+            name.id =
+                'campfireCarryPortraitFirstName';
+
+            name.className =
+                'carry-portrait-player-name';
+
+            const roles =
+                document.createElement(
+                    'span'
+                );
+
+            roles.id =
+                'campfireCarryPortraitRoles';
+
+            roles.className =
+                'carry-portrait-player-roles';
+
+            const bearer =
+                document.createElement(
+                    'span'
+                );
+
+            bearer.id =
+                'campfireCarryPortraitBearer';
+
+            bearer.className =
+                'carry-portrait-player-bearer';
+
+            bearer.textContent =
+                '🔥 Flame Bearer';
+
+            bearer.hidden =
+                true;
+
+            copy.append(
+                name,
+                roles,
+                bearer
+            );
+
+            identity.append(
+                copy
+            );
+        }
+
+        return copy;
+    }
+
+    function syncIdentity() {
+        const role =
+            byId(
+                'campfireCarryFlameRole'
+            );
+
+        if (!role) {
+            return;
+        }
+
+        const identity =
+            role.closest(
+                '.carry-flame-controller__identity'
+            );
+
+        if (!identity) {
+            return;
+        }
+
+        const owned =
+            parseOwnedRoleText(
+                role.textContent
+            );
+
+        let copy =
+            byId(
+                'campfireCarryPortraitIdentity'
+            );
+
+        if (!owned) {
+            if (
+                role.hidden
+            ) {
+                role.hidden =
+                    false;
+            }
+
+            if (copy) {
+                copy.hidden =
+                    true;
+            }
+
+            return;
+        }
+
+        copy =
+            ensurePresentation(
+                identity
+            );
+
+        copy.hidden =
+            false;
+
+        if (!role.hidden) {
+            role.hidden =
+                true;
+        }
+
+        const nameNode =
+            byId(
+                'campfireCarryPortraitFirstName'
+            );
+
+        const rolesNode =
+            byId(
+                'campfireCarryPortraitRoles'
+            );
+
+        const bearerNode =
+            byId(
+                'campfireCarryPortraitBearer'
+            );
+
+        const firstName =
+            profileFirstName() ||
+            'Keeper';
+
+        if (
+            nameNode &&
+            nameNode.textContent !==
+                firstName
+        ) {
+            nameNode.textContent =
+                firstName;
+        }
+
+        if (rolesNode) {
+            const signature =
+                owned.roles.join(
+                    '\u001f'
+                );
+
+            if (
+                rolesNode.dataset.signature !==
+                    signature
+            ) {
+                rolesNode.replaceChildren();
+
+                owned.roles.forEach(
+                    roleName => {
+                        const line =
+                            document.createElement(
+                                'span'
+                            );
+
+                        line.className =
+                            'carry-portrait-player-role';
+
+                        line.textContent =
+                            roleName;
+
+                        rolesNode.append(
+                            line
+                        );
+                    }
+                );
+
+                rolesNode.dataset.signature =
+                    signature;
+            }
+        }
+
+        if (bearerNode) {
+            bearerNode.hidden =
+                !owned.bearer;
+        }
+    }
+
+    function schedule() {
+        if (queued) {
+            return;
+        }
+
+        queued =
+            true;
+
+        const run = () => {
+            queued =
+                false;
+            syncIdentity();
+        };
+
+        if (
+            typeof root.requestAnimationFrame ===
+                'function'
+        ) {
+            root.requestAnimationFrame(
+                run
+            );
+        } else {
+            root.setTimeout(
+                run,
+                0
+            );
+        }
+    }
+
+    function boot() {
+        syncIdentity();
+
+        const observer =
+            new MutationObserver(
+                schedule
+            );
+
+        observer.observe(
+            document.body,
+            {
+                subtree: true,
+                childList: true,
+                characterData: true
+            }
+        );
+
+        root.addEventListener(
+            'pageshow',
+            schedule
+        );
+    }
+
+    if (
+        document.readyState ===
+            'loading'
+    ) {
+        document.addEventListener(
+            'DOMContentLoaded',
+            boot,
+            {
+                once: true
+            }
+        );
+    } else {
+        boot();
+    }
+})(window);

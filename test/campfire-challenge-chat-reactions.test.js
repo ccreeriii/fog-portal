@@ -382,7 +382,7 @@ test(
 
         assert.match(
             html,
-            /campfire-challenge-immersive\.js\?v=6/
+            /campfire-challenge-immersive\.js\?v=7/
         );
 
         assert.match(

@@ -906,3 +906,313 @@ body.carry-portrait-has-controller
         margin-top: 0.38rem !important;
     }
 }
+
+/* =========================================================
+   CARRY PORTRAIT V5 — REAL CONTROLLER PHONE GEOMETRY
+
+   This intentionally targets the actual runtime IDs instead
+   of depending on inherited generic game layout classes.
+
+   It defeats the older mobile:
+       min-height: min(74vh, 42rem)
+   rule that can turn the controller into the giant dark
+   rectangle observed on the real iPhone.
+   ========================================================= */
+
+#headerProfileFirstName {
+    display: none !important;
+}
+
+@media (max-width: 900px) {
+    #campfireCarryFlameController:not([hidden]) {
+        position: relative !important;
+        display: grid !important;
+
+        grid-template-columns:
+            minmax(0, 1fr) !important;
+
+        grid-template-rows:
+            auto
+            auto
+            auto
+            auto
+            auto !important;
+
+        align-content: start !important;
+        align-items: start !important;
+
+        width: 100% !important;
+        min-width: 0 !important;
+        max-width: 100% !important;
+
+        height: auto !important;
+        min-height: 0 !important;
+        max-height: none !important;
+
+        margin: 0 !important;
+        padding: 0.45rem !important;
+
+        overflow: visible !important;
+    }
+
+    #campfireCarryFlameController
+    .carry-flame-controller__header {
+        grid-row: 1 !important;
+        order: 1 !important;
+
+        display: grid !important;
+        grid-template-columns:
+            minmax(0, 1fr)
+            auto !important;
+
+        align-items: center !important;
+
+        width: 100% !important;
+        min-width: 0 !important;
+
+        margin: 0 !important;
+        padding: 0.28rem 0.18rem 0.36rem !important;
+    }
+
+    #campfireCarryFlameController
+    .carry-flame-controller__identity {
+        display: flex !important;
+        align-items: center !important;
+
+        min-width: 0 !important;
+        gap: 0.58rem !important;
+    }
+
+    #campfireCarryFlameController
+    #campfireCarryFlameRole[hidden] {
+        display: none !important;
+    }
+
+    .carry-portrait-player-copy {
+        display: flex;
+        flex: 1 1 auto;
+        flex-direction: column;
+        align-items: flex-start;
+
+        min-width: 0;
+
+        line-height: 1.08;
+    }
+
+    .carry-portrait-player-name {
+        display: block;
+
+        width: 100%;
+
+        overflow: hidden;
+
+        color: #fff9ed;
+
+        font-size: clamp(1rem, 5vw, 1.3rem);
+        font-weight: 900;
+
+        letter-spacing: 0.015em;
+
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .carry-portrait-player-roles {
+        display: grid;
+        gap: 0.16rem;
+
+        width: 100%;
+
+        margin-top: 0.16rem;
+    }
+
+    .carry-portrait-player-role {
+        display: block;
+
+        color:
+            var(
+                --keeper-color,
+                #65f0a8
+            );
+
+        font-size: clamp(0.82rem, 4.25vw, 1.02rem);
+        font-weight: 900;
+
+        letter-spacing: 0.07em;
+        line-height: 1.08;
+    }
+
+    .carry-portrait-player-bearer {
+        display: inline-flex;
+
+        margin-top: 0.24rem;
+        padding: 0.16rem 0.42rem;
+
+        border-radius: 999px;
+
+        color: #fff;
+        background: rgba(239, 35, 60, 0.78);
+
+        font-size: 0.65rem;
+        font-weight: 900;
+    }
+
+    .carry-portrait-player-bearer[hidden] {
+        display: none !important;
+    }
+
+    /*
+     * CRITICAL REAL-DEVICE FIX:
+     *
+     * Explicit equal width + height.
+     *
+     * Do not rely on height:auto, min-height, flex growth,
+     * grid minmax rows, or inherited 16:9 sizing.
+     */
+    #campfireCarryFlameController
+    .carry-flame-viewport--controller {
+        position: relative !important;
+
+        grid-row: 2 !important;
+        order: 2 !important;
+
+        display: block !important;
+
+        width:
+            min(
+                calc(100vw - 1.4rem),
+                22rem
+            ) !important;
+
+        height:
+            min(
+                calc(100vw - 1.4rem),
+                22rem
+            ) !important;
+
+        min-width: 0 !important;
+        min-height: 0 !important;
+
+        max-width: 22rem !important;
+        max-height: 22rem !important;
+
+        aspect-ratio: auto !important;
+
+        margin:
+            0.28rem
+            auto
+            0 !important;
+
+        padding: 0 !important;
+
+        overflow: hidden !important;
+
+        flex: none !important;
+        align-self: start !important;
+    }
+
+    #campfireCarryFlameController
+    #campfireCarryFlameControllerCanvas {
+        position: absolute !important;
+
+        inset: 0 !important;
+
+        display: block !important;
+
+        width: 100% !important;
+        height: 100% !important;
+
+        min-width: 0 !important;
+        min-height: 0 !important;
+
+        max-width: none !important;
+        max-height: none !important;
+
+        margin: 0 !important;
+        padding: 0 !important;
+
+        transform: none !important;
+    }
+
+    #campfireCarryFlameController
+    .carry-flame-soul-note {
+        position: relative !important;
+
+        grid-row: 3 !important;
+        order: 3 !important;
+
+        display: grid !important;
+
+        width:
+            min(
+                calc(100vw - 1.4rem),
+                22rem
+            ) !important;
+
+        max-width: 22rem !important;
+
+        height: auto !important;
+        min-height: 0 !important;
+        max-height: none !important;
+
+        margin:
+            0.36rem
+            auto
+            0 !important;
+    }
+
+    #campfireCarryFlameController
+    .carry-flame-gamepad {
+        position: relative !important;
+
+        grid-row: 4 !important;
+        order: 4 !important;
+
+        display: grid !important;
+
+        width:
+            min(
+                calc(100vw - 1.4rem),
+                22rem
+            ) !important;
+
+        max-width: 22rem !important;
+
+        height: auto !important;
+        min-height: 6.25rem !important;
+        max-height: none !important;
+
+        margin:
+            0.36rem
+            auto
+            0 !important;
+
+        bottom: auto !important;
+
+        align-self: start !important;
+    }
+
+    #campfireCarryFlameController
+    .carry-flame-quick-signals {
+        position: relative !important;
+
+        grid-row: 5 !important;
+        order: 5 !important;
+
+        width:
+            min(
+                calc(100vw - 1.4rem),
+                22rem
+            ) !important;
+
+        max-width: 22rem !important;
+
+        height: auto !important;
+        min-height: 0 !important;
+
+        margin:
+            0.32rem
+            auto
+            0 !important;
+    }
+}

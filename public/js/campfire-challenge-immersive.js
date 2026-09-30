@@ -1169,22 +1169,42 @@
             return;
         }
 
-        const eligible =
+                const eligible =
             eligibleForImmersive();
+
+        /*
+         * REAL-DEVICE ROUTE GUARD V5
+         *
+         * A live Challenge may continue to exist while the user is
+         * simply browsing the Games list.
+         *
+         * Immersive mode is allowed ONLY while the actual selected
+         * Challenge experience is visible. Otherwise its html/body
+         * full-viewport state can leave the ordinary Games page
+         * scroll-locked.
+         */
+        const experienceVisible =
+            challengeExperienceVisible();
 
         if (
             state.active &&
-            !eligible
+            (
+                !eligible ||
+                !experienceVisible
+            )
         ) {
             exitImmersive({
                 dismiss:
                     false
             });
 
+            updateReopenVisibility();
+
             return;
         }
 
         if (
+            experienceVisible &&
             eligible &&
             !state.active &&
             !state.dismissed

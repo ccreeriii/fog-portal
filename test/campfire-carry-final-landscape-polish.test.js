@@ -90,12 +90,12 @@ test(
 
         assert.match(
             html,
-            /portal-portrait-polish\.css\?v=4/
+            /portal-portrait-polish\.css\?v=5/
         );
 
         assert.match(
             html,
-            /campfire-carry-portrait\.js\?v=4/
+            /campfire-carry-portrait\.js\?v=5/
         );
     }
 );
