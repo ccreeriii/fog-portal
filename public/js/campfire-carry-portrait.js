@@ -249,10 +249,27 @@
                 verse
             );
 
-            viewport.insertAdjacentElement(
-                'afterend',
-                note
-            );
+            /*
+                 * V13 SOURCE OF TRUTH:
+                 * Mission Note is created ABOVE the game on first paint.
+                 * No after-the-fact correction is required.
+                 */
+                const missionHeader =
+                    controller.querySelector(
+                        '.carry-flame-controller__header'
+                    );
+
+                if (missionHeader) {
+                    missionHeader.insertAdjacentElement(
+                        'afterend',
+                        note
+                    );
+                } else {
+                    controller.insertBefore(
+                        note,
+                        viewport
+                    );
+                }
         }
 
                 /*
@@ -1443,10 +1460,9 @@ syncSoulNoteCopy();
                 controller
             );
 
-            campfire.insertAdjacentElement(
-                'afterend',
-                badges
-            );
+            memberControls.appendChild(
+                    badges
+                );
         }
 
         const controllerBadge =
@@ -2838,6 +2854,33 @@ function syncFooterBadges() {
     }
 
 function moveRealLayoutNodes() {
+        function setImportant(
+            node,
+            property,
+            value
+        ) {
+            if (!node) {
+                return;
+            }
+
+            if (
+                node.style.getPropertyValue(
+                    property
+                ) === value &&
+                node.style.getPropertyPriority(
+                    property
+                ) === 'important'
+            ) {
+                return;
+            }
+
+            node.style.setProperty(
+                property,
+                value,
+                'important'
+            );
+        }
+
         const controller =
             byId(
                 'campfireCarryFlameController'
@@ -2864,18 +2907,25 @@ function moveRealLayoutNodes() {
                     '.carry-flame-gamepad'
                 );
 
-            const quickSignals =
+            const signals =
                 controller.querySelector(
                     '.carry-flame-quick-signals'
                 );
 
             controller.classList.add(
-                'carry-portrait-v12-final-layout'
+                'carry-portrait-v13-final-layout'
             );
 
             /*
-             * PHYSICAL DOM ORDER.
-             * Moving real nodes preserves all existing listeners.
+             * V13 FINAL PHYSICAL DOM ORDER:
+             *
+             * Header
+             * Mission Note
+             * Game
+             * Controls
+             * Quick Signals
+             *
+             * These are the REAL nodes.
              */
             if (
                 header &&
@@ -2932,36 +2982,54 @@ function moveRealLayoutNodes() {
 
             if (
                 gamepad &&
-                quickSignals &&
+                signals &&
                 (
-                    quickSignals.parentElement !== controller ||
-                    quickSignals.previousElementSibling !== gamepad
+                    signals.parentElement !== controller ||
+                    signals.previousElementSibling !== gamepad
                 )
             ) {
                 gamepad.insertAdjacentElement(
                     'afterend',
-                    quickSignals
+                    signals
                 );
             }
 
-            const orderedNodes = [
+            setImportant(
+                controller,
+                'display',
+                'grid'
+            );
+
+            setImportant(
+                controller,
+                'grid-template-columns',
+                'minmax(0, 1fr)'
+            );
+
+            setImportant(
+                controller,
+                'grid-template-rows',
+                'auto auto auto auto auto'
+            );
+
+            setImportant(
+                controller,
+                'align-content',
+                'start'
+            );
+
+            [
                 [header, '1'],
                 [note, '2'],
                 [viewport, '3'],
                 [gamepad, '4'],
-                [quickSignals, '5']
-            ];
-
-            orderedNodes.forEach(
+                [signals, '5']
+            ].forEach(
                 ([node, order]) => {
-                    if (!node) {
-                        return;
-                    }
-
-                    node.style.setProperty(
+                    setImportant(
+                        node,
                         'order',
-                        order,
-                        'important'
+                        order
                     );
                 }
             );
@@ -2970,6 +3038,11 @@ function moveRealLayoutNodes() {
         const memberControls =
             byId(
                 'campfireChallengeMemberControls'
+            );
+
+        const campfire =
+            byId(
+                'campfireChallengeMyCampfire'
             );
 
         const joinStatus =
@@ -2982,17 +3055,47 @@ function moveRealLayoutNodes() {
                 'campfirePortraitMemberBadges'
             );
 
-        if (!memberControls) {
+        if (
+            !memberControls ||
+            !campfire
+        ) {
             return;
         }
 
+        const identity =
+            campfire.parentElement;
+
+        const actions =
+            memberControls.querySelector(
+                '.campfire-challenge-member-actions'
+            );
+
+        const ready =
+            byId(
+                'campfireChallengeReady'
+            );
+
+        const leave =
+            byId(
+                'campfireChallengeLeave'
+            );
+
+        const identityLabel =
+            (
+                identity &&
+                identity !== memberControls
+            )
+                ? identity.querySelector(
+                    'small'
+                )
+                : null;
+
         memberControls.classList.add(
-            'carry-portrait-v12-footer'
+            'carry-portrait-v13-footer'
         );
 
         /*
-         * Put the EXISTING status nodes inside the white card.
-         * No cloning.
+         * EXISTING real nodes only.
          */
         if (
             joinStatus &&
@@ -3013,6 +3116,449 @@ function moveRealLayoutNodes() {
                 badges
             );
         }
+
+        /*
+         * INLINE !IMPORTANT is deliberate.
+         * Older V2–V12 CSS cannot center or overlay this footer.
+         */
+        setImportant(
+            memberControls,
+            'position',
+            'static'
+        );
+
+        setImportant(
+            memberControls,
+            'display',
+            'grid'
+        );
+
+        setImportant(
+            memberControls,
+            'grid-template-columns',
+            'minmax(0, 1fr) max-content'
+        );
+
+        setImportant(
+            memberControls,
+            'grid-template-rows',
+            'auto auto'
+        );
+
+        setImportant(
+            memberControls,
+            'grid-template-areas',
+            '"identity actions" "status badges"'
+        );
+
+        setImportant(
+            memberControls,
+            'align-items',
+            'center'
+        );
+
+        setImportant(
+            memberControls,
+            'column-gap',
+            '8px'
+        );
+
+        setImportant(
+            memberControls,
+            'row-gap',
+            '3px'
+        );
+
+        setImportant(
+            memberControls,
+            'width',
+            'calc(100% - 6px)'
+        );
+
+        setImportant(
+            memberControls,
+            'max-width',
+            'none'
+        );
+
+        setImportant(
+            memberControls,
+            'height',
+            'auto'
+        );
+
+        setImportant(
+            memberControls,
+            'min-height',
+            '0'
+        );
+
+        setImportant(
+            memberControls,
+            'margin',
+            '4px 3px 3px'
+        );
+
+        setImportant(
+            memberControls,
+            'padding',
+            '8px 9px 7px'
+        );
+
+        setImportant(
+            memberControls,
+            'overflow',
+            'visible'
+        );
+
+        setImportant(
+            memberControls,
+            'transform',
+            'none'
+        );
+
+        setImportant(
+            memberControls,
+            'box-sizing',
+            'border-box'
+        );
+
+        if (
+            identity &&
+            identity !== memberControls
+        ) {
+            setImportant(
+                identity,
+                'grid-area',
+                'identity'
+            );
+
+            setImportant(
+                identity,
+                'align-self',
+                'center'
+            );
+
+            setImportant(
+                identity,
+                'justify-self',
+                'start'
+            );
+
+            setImportant(
+                identity,
+                'min-width',
+                '0'
+            );
+
+            setImportant(
+                identity,
+                'margin',
+                '0'
+            );
+
+            setImportant(
+                identity,
+                'padding',
+                '0'
+            );
+
+            setImportant(
+                identity,
+                'text-align',
+                'left'
+            );
+        }
+
+        if (identityLabel) {
+            setImportant(
+                identityLabel,
+                'display',
+                'block'
+            );
+
+            setImportant(
+                identityLabel,
+                'text-align',
+                'left'
+            );
+
+            setImportant(
+                identityLabel,
+                'margin',
+                '0 0 2px'
+            );
+        }
+
+        setImportant(
+            campfire,
+            'display',
+            'block'
+        );
+
+        setImportant(
+            campfire,
+            'text-align',
+            'left'
+        );
+
+        setImportant(
+            campfire,
+            'margin',
+            '0'
+        );
+
+        if (actions) {
+            setImportant(
+                actions,
+                'grid-area',
+                'actions'
+            );
+
+            setImportant(
+                actions,
+                'display',
+                'flex'
+            );
+
+            setImportant(
+                actions,
+                'flex-flow',
+                'row nowrap'
+            );
+
+            setImportant(
+                actions,
+                'align-items',
+                'center'
+            );
+
+            setImportant(
+                actions,
+                'justify-content',
+                'flex-end'
+            );
+
+            setImportant(
+                actions,
+                'justify-self',
+                'end'
+            );
+
+            setImportant(
+                actions,
+                'gap',
+                '5px'
+            );
+
+            setImportant(
+                actions,
+                'width',
+                'auto'
+            );
+
+            setImportant(
+                actions,
+                'margin',
+                '0'
+            );
+
+            setImportant(
+                actions,
+                'padding',
+                '0'
+            );
+        }
+
+        [ready, leave].forEach(
+            button => {
+                if (!button) {
+                    return;
+                }
+
+                setImportant(
+                    button,
+                    'display',
+                    'inline-flex'
+                );
+
+                setImportant(
+                    button,
+                    'align-items',
+                    'center'
+                );
+
+                setImportant(
+                    button,
+                    'justify-content',
+                    'center'
+                );
+
+                setImportant(
+                    button,
+                    'width',
+                    'auto'
+                );
+
+                setImportant(
+                    button,
+                    'min-width',
+                    '0'
+                );
+
+                setImportant(
+                    button,
+                    'margin',
+                    '0'
+                );
+
+                setImportant(
+                    button,
+                    'white-space',
+                    'nowrap'
+                );
+            }
+        );
+
+        if (joinStatus) {
+            setImportant(
+                joinStatus,
+                'grid-area',
+                'status'
+            );
+
+            setImportant(
+                joinStatus,
+                'position',
+                'static'
+            );
+
+            setImportant(
+                joinStatus,
+                'justify-self',
+                'start'
+            );
+
+            setImportant(
+                joinStatus,
+                'align-self',
+                'start'
+            );
+
+            setImportant(
+                joinStatus,
+                'width',
+                '100%'
+            );
+
+            setImportant(
+                joinStatus,
+                'max-width',
+                'none'
+            );
+
+            setImportant(
+                joinStatus,
+                'margin',
+                '0'
+            );
+
+            setImportant(
+                joinStatus,
+                'padding',
+                '0'
+            );
+
+            setImportant(
+                joinStatus,
+                'text-align',
+                'left'
+            );
+
+            setImportant(
+                joinStatus,
+                'white-space',
+                'normal'
+            );
+
+            setImportant(
+                joinStatus,
+                'transform',
+                'none'
+            );
+        }
+
+        if (badges) {
+            setImportant(
+                badges,
+                'grid-area',
+                'badges'
+            );
+
+            setImportant(
+                badges,
+                'display',
+                'flex'
+            );
+
+            setImportant(
+                badges,
+                'flex-flow',
+                'row nowrap'
+            );
+
+            setImportant(
+                badges,
+                'align-items',
+                'center'
+            );
+
+            setImportant(
+                badges,
+                'justify-content',
+                'flex-end'
+            );
+
+            setImportant(
+                badges,
+                'justify-self',
+                'end'
+            );
+
+            setImportant(
+                badges,
+                'align-self',
+                'start'
+            );
+
+            setImportant(
+                badges,
+                'width',
+                'auto'
+            );
+
+            setImportant(
+                badges,
+                'margin',
+                '0'
+            );
+
+            setImportant(
+                badges,
+                'padding',
+                '0'
+            );
+
+            setImportant(
+                badges,
+                'white-space',
+                'nowrap'
+            );
+        }
+
+        memberControls.dataset
+            .carryFinalLayout =
+            'v13';
     }
 
     function nodeHeight(node) {

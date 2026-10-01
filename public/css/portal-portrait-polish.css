@@ -3587,3 +3587,199 @@ small {
             0.57rem !important;
     }
 }
+
+/* =========================================================
+   CARRY PORTRAIT V13 — SOURCE-OF-TRUTH FINAL LAYOUT
+   ========================================================= */
+
+#campfireCarryFlameController.carry-portrait-v13-final-layout {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) !important;
+    grid-template-rows: auto auto auto auto auto !important;
+    align-content: start !important;
+}
+
+#campfireCarryFlameController.carry-portrait-v13-final-layout
+.carry-flame-controller__header {
+    order: 1 !important;
+}
+
+#campfireCarryFlameController.carry-portrait-v13-final-layout
+#campfireCarryFlameSoulNote {
+    order: 2 !important;
+    width: calc(100% - 6px) !important;
+    margin: 0 3px 4px !important;
+    box-sizing: border-box !important;
+}
+
+#campfireCarryFlameController.carry-portrait-v13-final-layout
+.carry-flame-viewport--controller {
+    order: 3 !important;
+    width: calc(100% - 6px) !important;
+    margin: 0 3px 4px !important;
+    box-sizing: border-box !important;
+}
+
+#campfireCarryFlameController.carry-portrait-v13-final-layout
+.carry-flame-gamepad {
+    order: 4 !important;
+    position: relative !important;
+    bottom: auto !important;
+    width: calc(100% - 6px) !important;
+    margin: 0 3px 3px !important;
+    box-sizing: border-box !important;
+}
+
+#campfireCarryFlameController.carry-portrait-v13-final-layout
+.carry-flame-quick-signals {
+    order: 5 !important;
+    position: static !important;
+    width: calc(100% - 6px) !important;
+    margin: 0 3px 3px !important;
+    box-sizing: border-box !important;
+}
+
+#campfireChallengeMemberControls.carry-portrait-v13-footer:not([hidden]) {
+    position: static !important;
+    display: grid !important;
+
+    grid-template-columns:
+        minmax(0, 1fr)
+        max-content !important;
+
+    grid-template-rows:
+        auto
+        auto !important;
+
+    grid-template-areas:
+        "identity actions"
+        "status badges" !important;
+
+    align-items: center !important;
+
+    column-gap: 8px !important;
+    row-gap: 3px !important;
+
+    width: calc(100% - 6px) !important;
+    max-width: none !important;
+
+    height: auto !important;
+    min-height: 0 !important;
+
+    margin: 4px 3px 3px !important;
+    padding: 8px 9px 7px !important;
+
+    overflow: visible !important;
+    transform: none !important;
+
+    box-sizing: border-box !important;
+}
+
+#campfireChallengeMemberControls.carry-portrait-v13-footer
+> div:first-child {
+    grid-area: identity !important;
+    justify-self: start !important;
+    align-self: center !important;
+    min-width: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    text-align: left !important;
+}
+
+#campfireChallengeMemberControls.carry-portrait-v13-footer
+> div:first-child small,
+#campfireChallengeMemberControls.carry-portrait-v13-footer
+#campfireChallengeMyCampfire {
+    display: block !important;
+    text-align: left !important;
+}
+
+#campfireChallengeMemberControls.carry-portrait-v13-footer
+.campfire-challenge-member-actions {
+    grid-area: actions !important;
+
+    display: flex !important;
+    flex-flow: row nowrap !important;
+    align-items: center !important;
+    justify-content: flex-end !important;
+
+    justify-self: end !important;
+
+    gap: 5px !important;
+
+    width: auto !important;
+
+    margin: 0 !important;
+    padding: 0 !important;
+}
+
+#campfireChallengeMemberControls.carry-portrait-v13-footer
+#campfireChallengeReady,
+#campfireChallengeMemberControls.carry-portrait-v13-footer
+#campfireChallengeLeave {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+
+    width: auto !important;
+    min-width: 0 !important;
+
+    margin: 0 !important;
+
+    white-space: nowrap !important;
+}
+
+#campfireChallengeMemberControls.carry-portrait-v13-footer
+#campfireChallengeJoinStatus {
+    grid-area: status !important;
+
+    position: static !important;
+
+    justify-self: start !important;
+    align-self: start !important;
+
+    width: 100% !important;
+    max-width: none !important;
+
+    margin: 0 !important;
+    padding: 0 !important;
+
+    text-align: left !important;
+    white-space: normal !important;
+
+    transform: none !important;
+}
+
+#campfireChallengeMemberControls.carry-portrait-v13-footer
+#campfirePortraitMemberBadges {
+    grid-area: badges !important;
+
+    display: flex !important;
+    flex-flow: row nowrap !important;
+    align-items: center !important;
+    justify-content: flex-end !important;
+
+    justify-self: end !important;
+    align-self: start !important;
+
+    gap: 3px !important;
+
+    width: auto !important;
+
+    margin: 0 !important;
+    padding: 0 !important;
+
+    white-space: nowrap !important;
+}
+
+@media (max-width: 390px) {
+    #campfireChallengeMemberControls.carry-portrait-v13-footer:not([hidden]) {
+        column-gap: 5px !important;
+        padding: 7px 5px 6px !important;
+    }
+
+    #campfireChallengeMemberControls.carry-portrait-v13-footer
+    .campfire-challenge-member-actions {
+        gap: 3px !important;
+    }
+}

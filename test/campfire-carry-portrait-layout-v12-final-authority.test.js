@@ -51,22 +51,22 @@ test(
     () => {
         assert.match(
             html,
-            /portal-portrait-polish\.css\?v=12/
+            /portal-portrait-polish\.css\?v=13/
         );
 
         assert.match(
             html,
-            /campfire-carry-portrait\.js\?v=12/
+            /campfire-carry-portrait\.js\?v=13/
         );
 
         assert.match(
             sw,
-            /portal-portrait-polish\.css\?v=12/
+            /portal-portrait-polish\.css\?v=13/
         );
 
         assert.match(
             sw,
-            /campfire-carry-portrait\.js\?v=12/
+            /campfire-carry-portrait\.js\?v=13/
         );
 
         assert.match(
@@ -77,11 +77,11 @@ test(
 );
 
 test(
-    'V12 physically enforces Header Mission Game Controls Signals',
+    'V13 physically enforces Header Mission Game Controls Signals',
     () => {
         assert.match(
             portrait,
-            /carry-portrait-v12-final-layout/
+            /carry-portrait-v13-final-layout/
         );
 
         assert.match(
@@ -153,7 +153,7 @@ test(
 );
 
 test(
-    'V12 footer uses exact left and right column contract',
+    'V13 footer uses exact left and right column contract',
     () => {
         assert.match(
             portrait,
@@ -188,7 +188,7 @@ test(
 );
 
 test(
-    'V12 footer keeps Ready and Leave Lobby horizontal',
+    'V13 footer keeps Ready and Leave Lobby horizontal',
     () => {
         assert.match(
             css,
@@ -203,7 +203,7 @@ test(
 );
 
 test(
-    'V12 moves existing nodes and does not clone gameplay/footer controls',
+    'V13 moves existing nodes and does not clone gameplay/footer controls',
     () => {
         assert.doesNotMatch(
             portrait,
