@@ -1278,3 +1278,355 @@ body.carry-portrait-has-controller
         opacity: 1 !important;
     }
 }
+
+/* =========================================================
+   CARRY PORTRAIT V7 — SCREENSHOT 2 SPACE-OPTIMIZED LAYOUT
+   ========================================================= */
+
+@media (max-width: 900px) {
+    #campfireCarryFlameController.carry-portrait-v6-active {
+        gap: 0 !important;
+
+        padding:
+            0.2rem
+            0.12rem
+            0.28rem !important;
+    }
+
+    #campfireCarryFlameController.carry-portrait-v6-active
+    .carry-flame-controller__header {
+        display: grid !important;
+
+        grid-template-columns:
+            minmax(0, 1fr)
+            minmax(5rem, 7.4rem)
+            auto !important;
+
+        align-items: center !important;
+
+        column-gap:
+            0.28rem !important;
+
+        row-gap:
+            0 !important;
+
+        width:
+            100% !important;
+
+        margin:
+            0 !important;
+
+        padding:
+            0.05rem
+            0.1rem
+            0.16rem !important;
+    }
+
+    #campfireCarryFlameController.carry-portrait-v6-active
+    .carry-flame-controller__identity {
+        grid-column:
+            1 !important;
+
+        grid-row:
+            1 !important;
+
+        min-width:
+            0 !important;
+    }
+
+    /*
+     * Original authoritative status remains in DOM.
+     * Only its redundant visual row is removed.
+     */
+    #campfireCarryFlameController.carry-portrait-v6-active
+    #campfireCarryFlameControllerStatus {
+        display:
+            none !important;
+    }
+
+    #campfireCarryPortraitMissionMeta {
+        grid-column:
+            2 !important;
+
+        grid-row:
+            1 !important;
+
+        display:
+            grid;
+
+        justify-items:
+            end;
+
+        align-self:
+            center;
+
+        min-width:
+            0;
+
+        max-width:
+            7.4rem;
+
+        text-align:
+            right;
+    }
+
+    #campfireCarryPortraitMissionMeta[hidden] {
+        display:
+            none !important;
+    }
+
+    .carry-portrait-stage-title {
+        display:
+            block;
+
+        width:
+            100%;
+
+        overflow:
+            hidden;
+
+        color:
+            #fff9ed;
+
+        font-size:
+            clamp(
+                0.74rem,
+                3.7vw,
+                0.94rem
+            );
+
+        font-weight:
+            500;
+
+        line-height:
+            1.05;
+
+        text-overflow:
+            ellipsis;
+
+        white-space:
+            nowrap;
+    }
+
+    .carry-portrait-stage-timer {
+        display:
+            block;
+
+        margin-top:
+            0.08rem;
+
+        color:
+            rgba(
+                255,
+                249,
+                237,
+                0.94
+            );
+
+        font-size:
+            clamp(
+                0.7rem,
+                3.55vw,
+                0.9rem
+            );
+
+        font-variant-numeric:
+            tabular-nums;
+
+        line-height:
+            1;
+    }
+
+    #campfireCarryFlameController.carry-portrait-v6-active
+    #campfireCarryFlameRoleHelpButton {
+        grid-column:
+            3 !important;
+
+        grid-row:
+            1 !important;
+
+        justify-self:
+            end !important;
+
+        align-self:
+            center !important;
+
+        margin:
+            0 !important;
+    }
+
+    #campfireCarryFlameController.carry-portrait-v6-active
+    .carry-flame-viewport--controller {
+        margin:
+            0.08rem
+            auto
+            0 !important;
+    }
+
+    #campfireCarryFlameController.carry-portrait-v6-active
+    .carry-flame-soul-note {
+        margin:
+            0.18rem
+            auto
+            0 !important;
+
+        padding:
+            0.44rem
+            0.58rem !important;
+    }
+
+    #campfireCarryFlameController.carry-portrait-v6-active
+    .carry-flame-soul-note__label {
+        margin-bottom:
+            0.08rem !important;
+    }
+
+    #campfireCarryFlameController.carry-portrait-v6-active
+    .carry-flame-soul-note__copy {
+        line-height:
+            1.11 !important;
+    }
+
+    #campfireCarryFlameController.carry-portrait-v6-active
+    .carry-flame-soul-note__verse {
+        margin-top:
+            0.08rem !important;
+
+        line-height:
+            1.09 !important;
+    }
+
+    #campfireCarryFlameController.carry-portrait-v6-active
+    .carry-flame-gamepad {
+        grid-template-columns:
+            minmax(5.7rem, 0.86fr)
+            minmax(4.7rem, 0.78fr)
+            minmax(5.7rem, 0.94fr) !important;
+
+        align-items:
+            center !important;
+
+        column-gap:
+            0.28rem !important;
+
+        row-gap:
+            0 !important;
+
+        min-height:
+            6.7rem !important;
+
+        margin:
+            0.18rem
+            auto
+            0 !important;
+
+        padding:
+            0.24rem
+            0.2rem !important;
+    }
+
+    /* Smaller Screenshot-2 joystick. */
+    #campfireCarryFlameController.carry-portrait-v6-active
+    .carry-flame-dpad {
+        justify-self:
+            center !important;
+
+        width:
+            6.4rem !important;
+
+        height:
+            6.4rem !important;
+
+        margin:
+            0 !important;
+    }
+
+    #campfireCarryFlameController.carry-portrait-v6-active
+    .carry-flame-dpad__center {
+        width:
+            2.7rem !important;
+
+        height:
+            2.7rem !important;
+
+        margin:
+            -1.35rem
+            0
+            0
+            -1.35rem !important;
+    }
+
+    #campfireCarryFlameController.carry-portrait-v6-active
+    .carry-flame-dpad::before {
+        bottom:
+            0.3rem !important;
+
+        font-size:
+            0.53rem !important;
+    }
+
+    #campfireCarryFlameController.carry-portrait-v6-active
+    #campfireCarryFlameRoleAction,
+    #campfireCarryFlameController.carry-portrait-v6-active
+    #campfireCarryFlamePass,
+    #campfireCarryFlameController.carry-portrait-v6-active
+    #campfireCarryFlameJump {
+        margin:
+            0 !important;
+    }
+
+    #campfireCarryFlameController.carry-portrait-v6-active
+    .carry-flame-quick-signals {
+        margin:
+            0.14rem
+            auto
+            0 !important;
+    }
+}
+
+@media (max-width: 360px) {
+    #campfireCarryFlameController.carry-portrait-v6-active
+    .carry-flame-controller__header {
+        grid-template-columns:
+            minmax(0, 1fr)
+            minmax(4.4rem, 6rem)
+            auto !important;
+
+        column-gap:
+            0.18rem !important;
+    }
+
+    .carry-portrait-stage-title {
+        font-size:
+            0.69rem;
+    }
+
+    .carry-portrait-stage-timer {
+        font-size:
+            0.67rem;
+    }
+
+    #campfireCarryFlameController.carry-portrait-v6-active
+    .carry-flame-dpad {
+        width:
+            6rem !important;
+
+        height:
+            6rem !important;
+    }
+
+    #campfireCarryFlameController.carry-portrait-v6-active
+    .carry-flame-dpad__center {
+        width:
+            2.55rem !important;
+
+        height:
+            2.55rem !important;
+
+        margin:
+            -1.275rem
+            0
+            0
+            -1.275rem !important;
+    }
+}

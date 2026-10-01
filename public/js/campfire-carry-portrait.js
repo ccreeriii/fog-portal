@@ -865,12 +865,28 @@
                 )
             );
 
+        const mountWidth =
+            Math.max(
+                300,
+                Number(
+                    mount.getBoundingClientRect()
+                        .width ||
+                    screenWidth
+                )
+            );
+
+        /*
+         * V7 Screenshot-2 target:
+         * maximize the playable square inside the actual
+         * portrait runtime mount.
+         */
         const size =
             Math.max(
-                276,
+                292,
                 Math.min(
-                    screenWidth - 24,
-                    352
+                    mountWidth - 8,
+                    screenWidth - 16,
+                    372
                 )
             );
 
@@ -1030,7 +1046,7 @@
         setV6Important(
             viewport,
             'margin',
-            '6px auto 0'
+            '4px auto 0'
         );
 
         setV6Important(
@@ -1151,7 +1167,7 @@
             setV6Important(
                 soulNote,
                 'margin',
-                '6px auto 0'
+                '4px auto 0'
             );
         }
 
@@ -1194,7 +1210,7 @@
         setV6Important(
             gamepad,
             'margin',
-            '6px auto 0'
+            '4px auto 0'
         );
 
         setV6Important(
@@ -1225,7 +1241,7 @@
             setV6Important(
                 quickSignals,
                 'margin',
-                '6px auto 0'
+                '4px auto 0'
             );
         }
 
@@ -2195,6 +2211,322 @@
                 subtree: true,
                 childList: true,
                 characterData: true
+            }
+        );
+
+        root.addEventListener(
+            'pageshow',
+            schedule
+        );
+    }
+
+    if (
+        document.readyState ===
+            'loading'
+    ) {
+        document.addEventListener(
+            'DOMContentLoaded',
+            boot,
+            {
+                once: true
+            }
+        );
+    } else {
+        boot();
+    }
+})(window);
+
+/* =========================================================
+ * CARRY PORTRAIT V7 — COMPACT MISSION META
+ *
+ * Core Carry runtime remains authoritative for:
+ *   Campfire · stage · timer
+ *
+ * V7 only mirrors stage + timer beside Help.
+ * ========================================================= */
+(function carryPortraitMissionMetaV7(root) {
+    'use strict';
+
+    const document =
+        root.document;
+
+    if (
+        !document ||
+        root.__carryPortraitMissionMetaV7
+    ) {
+        return;
+    }
+
+    root.__carryPortraitMissionMetaV7 =
+        true;
+
+    let queued =
+        false;
+
+    let observedStatus =
+        null;
+
+    let statusObserver =
+        null;
+
+    function byId(id) {
+        return document.getElementById(
+            id
+        );
+    }
+
+    function parseStatus(value) {
+        const parts =
+            String(
+                value ||
+                ''
+            )
+                .split('·')
+                .map(
+                    item =>
+                        item.trim()
+                )
+                .filter(Boolean);
+
+        if (parts.length >= 3) {
+            return {
+                title:
+                    parts
+                        .slice(
+                            1,
+                            -1
+                        )
+                        .join(
+                            ' · '
+                        ),
+
+                timer:
+                    parts[
+                        parts.length - 1
+                    ]
+            };
+        }
+
+        return {
+            title: '',
+            timer: ''
+        };
+    }
+
+    function ensureMeta(
+        header,
+        help
+    ) {
+        let meta =
+            byId(
+                'campfireCarryPortraitMissionMeta'
+            );
+
+        if (
+            meta &&
+            meta.parentElement !==
+                header
+        ) {
+            meta.remove();
+            meta = null;
+        }
+
+        if (!meta) {
+            meta =
+                document.createElement(
+                    'span'
+                );
+
+            meta.id =
+                'campfireCarryPortraitMissionMeta';
+
+            meta.className =
+                'carry-portrait-mission-meta';
+
+            const title =
+                document.createElement(
+                    'strong'
+                );
+
+            title.id =
+                'campfireCarryPortraitStageTitle';
+
+            title.className =
+                'carry-portrait-stage-title';
+
+            const timer =
+                document.createElement(
+                    'span'
+                );
+
+            timer.id =
+                'campfireCarryPortraitStageTimer';
+
+            timer.className =
+                'carry-portrait-stage-timer';
+
+            meta.append(
+                title,
+                timer
+            );
+
+            if (
+                help &&
+                help.parentElement ===
+                    header
+            ) {
+                header.insertBefore(
+                    meta,
+                    help
+                );
+            } else {
+                header.append(
+                    meta
+                );
+            }
+        }
+
+        return meta;
+    }
+
+    function sync() {
+        const status =
+            byId(
+                'campfireCarryFlameControllerStatus'
+            );
+
+        if (!status) {
+            return;
+        }
+
+        const header =
+            status.closest(
+                '.carry-flame-controller__header'
+            );
+
+        if (!header) {
+            return;
+        }
+
+        const help =
+            byId(
+                'campfireCarryFlameRoleHelpButton'
+            );
+
+        const meta =
+            ensureMeta(
+                header,
+                help
+            );
+
+        const title =
+            byId(
+                'campfireCarryPortraitStageTitle'
+            );
+
+        const timer =
+            byId(
+                'campfireCarryPortraitStageTimer'
+            );
+
+        const parsed =
+            parseStatus(
+                status.textContent
+            );
+
+        if (
+            title &&
+            title.textContent !==
+                parsed.title
+        ) {
+            title.textContent =
+                parsed.title;
+        }
+
+        if (
+            timer &&
+            timer.textContent !==
+                parsed.timer
+        ) {
+            timer.textContent =
+                parsed.timer;
+        }
+
+        meta.hidden =
+            !(
+                parsed.title ||
+                parsed.timer
+            );
+
+        if (
+            observedStatus !==
+                status
+        ) {
+            if (statusObserver) {
+                statusObserver.disconnect();
+            }
+
+            observedStatus =
+                status;
+
+            statusObserver =
+                new MutationObserver(
+                    schedule
+                );
+
+            statusObserver.observe(
+                status,
+                {
+                    childList: true,
+                    subtree: true,
+                    characterData: true
+                }
+            );
+        }
+    }
+
+    function schedule() {
+        if (queued) {
+            return;
+        }
+
+        queued =
+            true;
+
+        const run = () => {
+            queued =
+                false;
+            sync();
+        };
+
+        if (
+            typeof root.requestAnimationFrame ===
+                'function'
+        ) {
+            root.requestAnimationFrame(
+                run
+            );
+        } else {
+            root.setTimeout(
+                run,
+                0
+            );
+        }
+    }
+
+    function boot() {
+        sync();
+
+        const observer =
+            new MutationObserver(
+                schedule
+            );
+
+        observer.observe(
+            document.body,
+            {
+                subtree: true,
+                childList: true
             }
         );
 

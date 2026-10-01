@@ -51,22 +51,22 @@ test(
     () => {
         assert.match(
             html,
-            /portal-portrait-polish\.css\?v=6/
+            /portal-portrait-polish\.css\?v=7/
         );
 
         assert.match(
             html,
-            /campfire-carry-portrait\.js\?v=6/
+            /campfire-carry-portrait\.js\?v=7/
         );
 
         assert.match(
             sw,
-            /portal-portrait-polish\.css\?v=6/
+            /portal-portrait-polish\.css\?v=7/
         );
 
         assert.match(
             sw,
-            /campfire-carry-portrait\.js\?v=6/
+            /campfire-carry-portrait\.js\?v=7/
         );
 
         assert.match(
@@ -81,7 +81,7 @@ test(
     () => {
         const portraitIndex =
             html.indexOf(
-                '/css/portal-portrait-polish.css?v=6'
+                '/css/portal-portrait-polish.css?v=7'
             );
 
         const challengeIndex =
