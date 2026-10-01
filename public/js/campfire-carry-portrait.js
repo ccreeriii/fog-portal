@@ -2551,3 +2551,5 @@
         boot();
     }
 })(window);
+
+// CARRY PORTRAIT V8 — TIGHTER FOOTER + MINIMAL SIDE GUTTERS

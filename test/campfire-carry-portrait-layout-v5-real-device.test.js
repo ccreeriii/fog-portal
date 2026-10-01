@@ -38,12 +38,12 @@ test(
     () => {
         assert.match(
             html,
-            /portal-portrait-polish\.css\?v=7/
+            /portal-portrait-polish\.css\?v=8/
         );
 
         assert.match(
             html,
-            /campfire-carry-portrait\.js\?v=7/
+            /campfire-carry-portrait\.js\?v=8/
         );
 
         assert.match(
@@ -53,12 +53,12 @@ test(
 
         assert.match(
             sw,
-            /portal-portrait-polish\.css\?v=7/
+            /portal-portrait-polish\.css\?v=8/
         );
 
         assert.match(
             sw,
-            /campfire-carry-portrait\.js\?v=7/
+            /campfire-carry-portrait\.js\?v=8/
         );
 
         assert.doesNotMatch(

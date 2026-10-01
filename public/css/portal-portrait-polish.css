@@ -1630,3 +1630,145 @@ body.carry-portrait-has-controller
             -1.275rem !important;
     }
 }
+
+/* =========================================================
+   CARRY PORTRAIT V8 — TIGHTER FOOTER + MINIMAL SIDE GUTTERS
+   2026-10-01
+
+   Goal:
+   - tighter side gutters
+   - bottom member card sits immediately after controls
+   - no control/footer overlap
+   - minimal dark dead space near the browser URL bar
+   ========================================================= */
+@media (max-width: 900px) {
+    body.campfire-challenge-gameplay-active
+    .carry-flame-controller.carry-portrait-target-layout {
+        justify-content: flex-start !important;
+        gap: 0 !important;
+        padding: 0.16rem 0.16rem 0.05rem !important;
+    }
+
+    body.campfire-challenge-gameplay-active
+    .carry-flame-controller.carry-portrait-target-layout
+    .carry-flame-controller__header {
+        width: calc(100% - 0.12rem) !important;
+        max-width: none !important;
+        margin: 0 auto 0.08rem !important;
+        padding: 0.06rem 0.1rem 0.12rem !important;
+    }
+
+    body.campfire-challenge-gameplay-active
+    .carry-flame-controller.carry-portrait-target-layout
+    .carry-flame-viewport--controller,
+    body.campfire-challenge-gameplay-active
+    .carry-flame-controller.carry-portrait-target-layout
+    .carry-flame-soul-note,
+    body.campfire-challenge-gameplay-active
+    .carry-flame-controller.carry-portrait-target-layout
+    .carry-flame-gamepad {
+        width: calc(100% - 0.12rem) !important;
+        max-width: none !important;
+    }
+
+    body.campfire-challenge-gameplay-active
+    .carry-flame-controller.carry-portrait-target-layout
+    .carry-flame-viewport--controller {
+        margin: 0 auto 0.10rem !important;
+    }
+
+    body.campfire-challenge-gameplay-active
+    .carry-flame-controller.carry-portrait-target-layout
+    .carry-flame-soul-note {
+        margin: 0 auto 0.14rem !important;
+        padding: 0.58rem 0.68rem !important;
+    }
+
+    body.campfire-challenge-gameplay-active
+    .carry-flame-controller.carry-portrait-target-layout
+    .carry-flame-gamepad {
+        margin: 0 auto 0.10rem !important;
+        padding: 0.28rem !important;
+        min-height: 6.95rem !important;
+        border-radius: 0.72rem !important;
+    }
+
+    body.campfire-challenge-gameplay-active
+    .carry-flame-controller.carry-portrait-target-layout
+    .carry-flame-dpad {
+        transform: scale(0.88) !important;
+        transform-origin: center center !important;
+    }
+
+    body.campfire-challenge-gameplay-active
+    .carry-flame-controller.carry-portrait-target-layout
+    #campfireCarryFlameJump {
+        width: clamp(5.85rem, 22vw, 7rem) !important;
+    }
+
+    body.campfire-challenge-gameplay-active
+    #campfireChallengeMemberControls {
+        position: static !important;
+        left: auto !important;
+        right: auto !important;
+        bottom: auto !important;
+        width: calc(100% - 0.12rem) !important;
+        max-width: none !important;
+        margin: 0 auto 0.02rem !important;
+        padding-top: 0 !important;
+        transform: none !important;
+        z-index: 1 !important;
+        clear: both !important;
+    }
+
+    body.campfire-challenge-gameplay-active
+    #campfireChallengeMemberControls::before,
+    body.campfire-challenge-gameplay-active
+    #campfireChallengeMemberControls::after {
+        display: none !important;
+    }
+
+    body.campfire-challenge-gameplay-active
+    #campfireChallengeMemberControls
+    > * {
+        margin-top: 0 !important;
+    }
+
+    body.campfire-challenge-gameplay-active
+    #campfireChallengeMemberControls
+    .campfire-challenge-member-controls__card,
+    body.campfire-challenge-gameplay-active
+    #campfireChallengeMemberControls
+    .campfire-challenge-member-status,
+    body.campfire-challenge-gameplay-active
+    #campfireChallengeMemberControls
+    .member-controls-card {
+        margin: 0 !important;
+    }
+}
+
+@media (max-width: 420px) {
+    body.campfire-challenge-gameplay-active
+    .carry-flame-controller.carry-portrait-target-layout
+    .carry-flame-controller__header,
+    body.campfire-challenge-gameplay-active
+    .carry-flame-controller.carry-portrait-target-layout
+    .carry-flame-viewport--controller,
+    body.campfire-challenge-gameplay-active
+    .carry-flame-controller.carry-portrait-target-layout
+    .carry-flame-soul-note,
+    body.campfire-challenge-gameplay-active
+    .carry-flame-controller.carry-portrait-target-layout
+    .carry-flame-gamepad,
+    body.campfire-challenge-gameplay-active
+    #campfireChallengeMemberControls {
+        width: calc(100% - 0.06rem) !important;
+    }
+
+    body.campfire-challenge-gameplay-active
+    .carry-flame-controller.carry-portrait-target-layout
+    .carry-flame-dpad {
+        transform: scale(0.84) !important;
+    }
+}
+/* END CARRY PORTRAIT V8 */
