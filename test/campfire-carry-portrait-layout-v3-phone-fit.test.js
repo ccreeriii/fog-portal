@@ -24,7 +24,7 @@ test('real-phone follow-up publishes portrait CSS/JS v3 while keeping SW generat
     );
     assert.match(
         INDEX,
-        /\/js\/campfire-carry-portrait\.js\?v=15/
+        /\/js\/campfire-carry-portrait\.js\?v=16/
     );
     assert.doesNotMatch(
         INDEX,

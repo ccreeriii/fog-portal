@@ -35,7 +35,7 @@ test(
 
         assert.match(
             html,
-            /campfire-carry-portrait\.js\?v=15/
+            /campfire-carry-portrait\.js\?v=16/
         );
 
         assert.match(
@@ -45,7 +45,7 @@ test(
 
         assert.match(
             sw,
-            /campfire-carry-portrait\.js\?v=15/
+            /campfire-carry-portrait\.js\?v=16/
         );
 
         assert.match(

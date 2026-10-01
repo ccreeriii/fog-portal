@@ -629,6 +629,193 @@
         }
     }
 
+
+    /*
+     * V16 — PLAYER-FACING IDENTITY COPY
+     *
+     * Authoritative mission state may keep using
+     * K1 / K2 / K3 internally.
+     *
+     * Only controller-facing copy is translated:
+     *
+     * own keeper  -> You
+     * teammate    -> first name
+     */
+    function keeperFirstName(identity) {
+        const value =
+            String(
+                identity?.name || ''
+            ).trim();
+
+        if (
+            !value ||
+            /^Keeper\s+\d+$/i.test(value)
+        ) {
+            return '';
+        }
+
+        return (
+            value.split(/\s+/)[0] ||
+            ''
+        );
+    }
+
+    function keeperIdentityForSlot(
+        team,
+        slotNumber
+    ) {
+        const slot =
+            Number(slotNumber);
+
+        const keeper =
+            team?.state?.keepers?.find(
+                item =>
+                    Number(
+                        item.slot_number
+                    ) === slot
+            );
+
+        if (keeper) {
+            const direct =
+                local.identityCache.get(
+                    String(
+                        keeper.assignment_id
+                    )
+                );
+
+            if (direct) {
+                return {
+                    keeper,
+                    identity: direct
+                };
+            }
+        }
+
+        const fallback =
+            Array.from(
+                local.identityCache.values()
+            ).find(
+                identity =>
+                    Number(
+                        identity.campfire_id
+                    ) ===
+                        Number(
+                            team?.campfire_id
+                        ) &&
+                    Number(
+                        identity.keeper_number
+                    ) === slot
+            );
+
+        return {
+            keeper,
+            identity: fallback || null
+        };
+    }
+
+    function keeperPlayerFacingName(
+        team,
+        slotNumber,
+        ownAssignmentId
+    ) {
+        const resolved =
+            keeperIdentityForSlot(
+                team,
+                slotNumber
+            );
+
+        const assignmentId =
+            Number(
+                resolved.keeper
+                    ?.assignment_id ??
+                resolved.identity
+                    ?.assignment_id ??
+                0
+            );
+
+        if (
+            assignmentId &&
+            assignmentId ===
+                Number(
+                    ownAssignmentId
+                )
+        ) {
+            return 'You';
+        }
+
+        const firstName =
+            keeperFirstName(
+                resolved.identity
+            );
+
+        return (
+            firstName ||
+            `K${Number(slotNumber)}`
+        );
+    }
+
+    function humanizeKeeperReferenceMessage(
+        value,
+        team,
+        ownAssignmentId
+    ) {
+        let text =
+            String(
+                value || ''
+            );
+
+        text =
+            text.replace(
+                /\bK(\d+)\b/g,
+                (
+                    _match,
+                    slotNumber
+                ) =>
+                    keeperPlayerFacingName(
+                        team,
+                        Number(slotNumber),
+                        ownAssignmentId
+                    )
+            );
+
+        /*
+         * Grammar corrections created only when
+         * the local keeper becomes "You".
+         */
+        text =
+            text
+                .replace(
+                    /\bYou now carries\b/g,
+                    'You now carry'
+                )
+                .replace(
+                    /\bYou carries\b/g,
+                    'You carry'
+                )
+                .replace(
+                    /\bYou has\b/g,
+                    'You have'
+                )
+                .replace(
+                    /\bYou is\b/g,
+                    'You are'
+                )
+                .replace(
+                    /\bYou was\b/g,
+                    'You were'
+                )
+                .replace(
+                    /\bYou does\b/g,
+                    'You do'
+                )
+                .replace(
+                    /\bYou helps\b/g,
+                    'You help'
+                );
+
+        return text;
+    }
+
     function renderController() {
         const panel = ensureControllerPanel(); if (!panel) return;
         const mission = currentMission(), assignment = local.context?.assignment, team = ownTeam(mission);
@@ -677,10 +864,17 @@
                 ? 'YOUR CAMPFIRE HAS LIT ITS FLAME! Your path is now open to help others.'
                 : rawTeamMessage;
 
+        const playerFacingPrompt =
+            humanizeKeeperReferenceMessage(
+                controllerPromptMessage,
+                team,
+                assignment?.id
+            );
+
         byId(
             'campfireCarryFlamePrompt'
         ).textContent =
-            controllerPromptMessage ||
+            playerFacingPrompt ||
             (
                 mission?.phase === 'prepared'
                     ? 'Waiting for host…'
@@ -1215,7 +1409,7 @@
             ctx.fillStyle = KEEPER_COLORS[(keeper.slot_number - 1) % KEEPER_COLORS.length];
             ctx.globalAlpha = keeper.disconnected_at_ms !== null ? .45 : 1;
             ctx.beginPath(); ctx.roundRect(x, y, w, h, Math.max(3, 10 * scale)); ctx.fill();
-            ctx.globalAlpha = 1; ctx.fillStyle = '#101426'; ctx.font = `bold ${Math.max(10, 18 * scale)}px sans-serif`; ctx.textAlign = 'center'; ctx.fillText(`K${keeper.slot_number}`, x + w / 2, y + h * .62); ctx.textAlign = 'start';
+            ctx.globalAlpha = 1; ctx.fillStyle = '#101426'; ctx.font = `bold ${Math.max(10, 18 * scale)}px sans-serif`; ctx.textAlign = 'center'; if (!controllerView) { ctx.fillText(`K${keeper.slot_number}`, x + w / 2, y + h * .62); } ctx.textAlign = 'start';
         });
         let flameX = state.flame.x, flameY = state.flame.y;
         const bearer = state.keepers.find(keeper => Number(keeper.assignment_id) === Number(state.flame.bearer_assignment_id));
@@ -1469,7 +1663,7 @@
             }
             ctx.restore();
             ctx.fillStyle = theme.accent || '#fff'; ctx.font = `900 ${Math.max(11 * ratio, 17 * scale)}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
-            ctx.fillText(`${theme.symbol || ''} K${keeper.slot_number}`, x + bodyWidth / 2, y + bodyHeight + (15 * ratio));
+            if (!controllerView) { ctx.fillText(`${theme.symbol || ''} K${keeper.slot_number}`, x + bodyWidth / 2, y + bodyHeight + (15 * ratio)); }
             if (Number(keeper.assignment_id) === Number(ownAssignmentId)) {
                 ctx.strokeStyle = '#fff'; ctx.lineWidth = Math.max(2 * ratio, 3 * scale);
                 ctx.strokeRect(x - 5 * ratio, y - 5 * ratio, bodyWidth + 10 * ratio, bodyHeight + 10 * ratio);

@@ -80,7 +80,7 @@ test(
     () => {
         assert.match(
             html,
-            /campfire-carry-flame\.js\?v=14/
+            /campfire-carry-flame\.js\?v=15/
         );
 
         assert.match(
@@ -95,7 +95,7 @@ test(
 
         assert.match(
             html,
-            /campfire-carry-portrait\.js\?v=15/
+            /campfire-carry-portrait\.js\?v=16/
         );
     }
 );

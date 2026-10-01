@@ -32,7 +32,7 @@ test(
 
         assert.ok(
             html.includes(
-                '/js/campfire-carry-portrait.js?v=15'
+                '/js/campfire-carry-portrait.js?v=16'
             )
         );
 
@@ -44,7 +44,7 @@ test(
 
         assert.ok(
             sw.includes(
-                '/js/campfire-carry-portrait.js?v=15'
+                '/js/campfire-carry-portrait.js?v=16'
             )
         );
 

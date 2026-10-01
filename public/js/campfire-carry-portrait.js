@@ -3199,7 +3199,7 @@ function moveRealLayoutNodes() {
         setImportant(
             memberControls,
             'row-gap',
-            '3px'
+            '1px'
         );
 
         setImportant(
@@ -3229,13 +3229,13 @@ function moveRealLayoutNodes() {
         setImportant(
             memberControls,
             'margin',
-            '4px 3px 6px'
+            '2px 3px 4px'
         );
 
         setImportant(
             memberControls,
             'padding',
-            '8px 9px'
+            '4px 8px 5px'
         );
 
         setImportant(
