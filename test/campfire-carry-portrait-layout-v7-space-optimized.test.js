@@ -26,25 +26,25 @@ test(
     () => {
         assert.ok(
             html.includes(
-                '/css/portal-portrait-polish.css?v=8'
+                '/css/portal-portrait-polish.css?v=9'
             )
         );
 
         assert.ok(
             html.includes(
-                '/js/campfire-carry-portrait.js?v=8'
+                '/js/campfire-carry-portrait.js?v=9'
             )
         );
 
         assert.ok(
             sw.includes(
-                '/css/portal-portrait-polish.css?v=8'
+                '/css/portal-portrait-polish.css?v=9'
             )
         );
 
         assert.ok(
             sw.includes(
-                '/js/campfire-carry-portrait.js?v=8'
+                '/js/campfire-carry-portrait.js?v=9'
             )
         );
 
@@ -57,36 +57,48 @@ test(
 );
 
 test(
-    'V7 expands square geometry from the actual mount',
+    'V7/V9 geometry follows the actual mount without the retired hard cap',
     () => {
-        assert.ok(
-            portrait.includes(
-                'const mountWidth ='
-            )
+        assert.match(
+            portrait,
+            /const mountWidth\s*=/
         );
 
-        assert.ok(
-            portrait.includes(
-                'mount.getBoundingClientRect()'
-            )
+        assert.match(
+            portrait,
+            /mountWidth\s*-\s*6/
         );
 
-        assert.ok(
-            portrait.includes(
-                'mountWidth - 8'
-            )
+        assert.match(
+            portrait,
+            /screenWidth\s*-\s*6/
         );
 
-        assert.ok(
-            portrait.includes(
-                'screenWidth - 16'
-            )
-        );
+        const start =
+            portrait.indexOf(
+                'function syncPortraitV6Geometry('
+            );
+
+        const end =
+            portrait.indexOf(
+                'function syncControllerStateLocation()',
+                start
+            );
 
         assert.ok(
-            portrait.includes(
-                '372'
-            )
+            start >= 0 &&
+            end > start
+        );
+
+        const geometry =
+            portrait.slice(
+                start,
+                end
+            );
+
+        assert.doesNotMatch(
+            geometry,
+            /^\s*372\s*,?\s*$/m
         );
     }
 );

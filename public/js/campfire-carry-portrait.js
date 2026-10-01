@@ -884,9 +884,8 @@
             Math.max(
                 292,
                 Math.min(
-                    mountWidth - 8,
-                    screenWidth - 16,
-                    372
+                    mountWidth - 6,
+                    screenWidth - 6
                 )
             );
 
@@ -2553,3 +2552,155 @@
 })(window);
 
 // CARRY PORTRAIT V8 — TIGHTER FOOTER + MINIMAL SIDE GUTTERS
+
+/* =========================================================
+ * CARRY PORTRAIT V9 — FINAL REAL-DEVICE LAYOUT
+ *
+ * Presentation-only footer placement.
+ * Existing controller and badge nodes are MOVED, never cloned.
+ * ========================================================= */
+(function carryPortraitV9FinalLayout(root) {
+    'use strict';
+
+    const document =
+        root.document;
+
+    if (!document) {
+        return;
+    }
+
+    let queued =
+        false;
+
+    function byId(id) {
+        return document.getElementById(
+            id
+        );
+    }
+
+    function mobileLayout() {
+        return !(
+            root.matchMedia &&
+            root.matchMedia(
+                '(min-width: 901px)'
+            ).matches
+        );
+    }
+
+    function syncFooterBadges() {
+        const memberControls =
+            byId(
+                'campfireChallengeMemberControls'
+            );
+
+        const campfire =
+            byId(
+                'campfireChallengeMyCampfire'
+            );
+
+        const badges =
+            byId(
+                'campfirePortraitMemberBadges'
+            );
+
+        if (
+            !memberControls ||
+            !campfire ||
+            !badges
+        ) {
+            return;
+        }
+
+        if (mobileLayout()) {
+            if (
+                badges.parentElement !==
+                memberControls
+            ) {
+                memberControls.appendChild(
+                    badges
+                );
+            }
+
+            return;
+        }
+
+        if (
+            badges.parentElement !==
+                campfire.parentElement ||
+            badges.previousElementSibling !==
+                campfire
+        ) {
+            campfire.insertAdjacentElement(
+                'afterend',
+                badges
+            );
+        }
+    }
+
+    function sync() {
+        queued = false;
+        syncFooterBadges();
+    }
+
+    function schedule() {
+        if (queued) {
+            return;
+        }
+
+        queued = true;
+
+        if (
+            typeof root.requestAnimationFrame ===
+            'function'
+        ) {
+            root.requestAnimationFrame(
+                sync
+            );
+        } else {
+            root.setTimeout(
+                sync,
+                0
+            );
+        }
+    }
+
+    function boot() {
+        sync();
+
+        const observer =
+            new MutationObserver(
+                schedule
+            );
+
+        observer.observe(
+            document.body,
+            {
+                childList: true,
+                subtree: true
+            }
+        );
+
+        root.addEventListener(
+            'resize',
+            schedule,
+            {
+                passive: true
+            }
+        );
+    }
+
+    if (
+        document.readyState ===
+        'loading'
+    ) {
+        document.addEventListener(
+            'DOMContentLoaded',
+            boot,
+            {
+                once: true
+            }
+        );
+    } else {
+        boot();
+    }
+})(window);
