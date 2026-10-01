@@ -51,22 +51,22 @@ test(
     () => {
         assert.match(
             html,
-            /portal-portrait-polish\.css\?v=13/
+            /portal-portrait-polish\.css\?v=14/
         );
 
         assert.match(
             html,
-            /campfire-carry-portrait\.js\?v=13/
+            /campfire-carry-portrait\.js\?v=14/
         );
 
         assert.match(
             sw,
-            /portal-portrait-polish\.css\?v=13/
+            /portal-portrait-polish\.css\?v=14/
         );
 
         assert.match(
             sw,
-            /campfire-carry-portrait\.js\?v=13/
+            /campfire-carry-portrait\.js\?v=14/
         );
 
         assert.match(
@@ -77,77 +77,104 @@ test(
 );
 
 test(
-    'V13 physically enforces Header Mission Game Controls Signals',
+    'V14 nests Mission Note inside the real player header above the game',
     () => {
-        assert.match(
-            portrait,
-            /carry-portrait-v13-final-layout/
+        const source =
+            require('node:fs')
+                .readFileSync(
+                    require('node:path').join(
+                        __dirname,
+                        '..',
+                        'public/js/campfire-carry-portrait.js'
+                    ),
+                    'utf8'
+                );
+
+        const strictAssert =
+            require('node:assert/strict');
+
+        strictAssert.match(
+            source,
+            /V14 SOURCE OF TRUTH/
         );
 
-        assert.match(
-            portrait,
-            /header\.insertAdjacentElement\(\s*'afterend',\s*note\s*\)/
+        strictAssert.match(
+            source,
+            /header\.appendChild\(\s*note\s*\)/
         );
 
-        assert.match(
-            portrait,
-            /note\.insertAdjacentElement\(\s*'afterend',\s*viewport\s*\)/
+        strictAssert.match(
+            source,
+            /carry-portrait-v14-header-note/
         );
 
-        assert.match(
-            portrait,
-            /viewport\.insertAdjacentElement\(\s*'afterend',\s*gamepad\s*\)/
-        );
-
-        assert.match(
-            css,
-            /campfireCarryFlameSoulNote[\s\S]*order:\s*2\s*!important/
-        );
-
-        assert.match(
-            css,
-            /carry-flame-viewport--controller[\s\S]*order:\s*3\s*!important/
-        );
-
-        assert.match(
-            css,
-            /carry-flame-gamepad[\s\S]*order:\s*4\s*!important/
+        strictAssert.match(
+            source,
+            /carry-portrait-v14-final-layout/
         );
     }
 );
 
 test(
-    'V12 has no desktop branch that restores Mission Note below game',
+    'V14 placement is universal and never restores Mission Note below game',
     () => {
-        const marker =
-            portrait.indexOf(
-                'CARRY PORTRAIT V12 — FINAL UNIVERSAL NOTE ORDER'
+        const strictAssert =
+            require('node:assert/strict');
+
+        const fs =
+            require('node:fs');
+
+        const path =
+            require('node:path');
+
+        const source =
+            fs.readFileSync(
+                path.join(
+                    __dirname,
+                    '..',
+                    'public/js/campfire-carry-portrait.js'
+                ),
+                'utf8'
             );
 
-        assert.ok(
-            marker >= 0
-        );
+        const start =
+            source.indexOf(
+                'function ensureSoulNote()'
+            );
 
         const end =
-            portrait.indexOf(
-                'syncSoulNoteCopy();',
-                marker
+            source.indexOf(
+                'function sync()',
+                start
             );
 
+        strictAssert.ok(
+            start >= 0
+        );
+
+        strictAssert.ok(
+            end > start
+        );
+
         const block =
-            portrait.slice(
-                marker,
+            source.slice(
+                start,
                 end
             );
 
-        assert.doesNotMatch(
+        strictAssert.match(
             block,
-            /portraitV11Mobile/
+            /V14 SOURCE OF TRUTH/
         );
 
-        assert.doesNotMatch(
+        strictAssert.match(
             block,
-            /viewport\.insertAdjacentElement\(\s*'afterend',\s*note/
+            /header\.appendChild\(\s*note\s*\)/
+        );
+
+        strictAssert.doesNotMatch(
+            block,
+            /viewport\.insertAdjacentElement\(\s*['"]afterend['"]\s*,\s*note\s*\)/
         );
     }
 );

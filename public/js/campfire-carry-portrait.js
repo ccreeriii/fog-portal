@@ -169,8 +169,11 @@
         }
     }
 
-    function ensureSoulNote() {
+function ensureSoulNote() {
         const controller =
+            byId(
+                'campfireCarryFlameController'
+            ) ||
             document.querySelector(
                 '.carry-flame-controller'
             );
@@ -179,12 +182,20 @@
             return;
         }
 
+        const header =
+            controller.querySelector(
+                '.carry-flame-controller__header'
+            );
+
         const viewport =
             controller.querySelector(
                 '.carry-flame-viewport--controller'
             );
 
-        if (!viewport) {
+        if (
+            !header ||
+            !viewport
+        ) {
             return;
         }
 
@@ -248,118 +259,40 @@
                 copy,
                 verse
             );
-
-            /*
-                 * V13 SOURCE OF TRUTH:
-                 * Mission Note is created ABOVE the game on first paint.
-                 * No after-the-fact correction is required.
-                 */
-                const missionHeader =
-                    controller.querySelector(
-                        '.carry-flame-controller__header'
-                    );
-
-                if (missionHeader) {
-                    missionHeader.insertAdjacentElement(
-                        'afterend',
-                        note
-                    );
-                } else {
-                    controller.insertBefore(
-                        note,
-                        viewport
-                    );
-                }
         }
 
-                /*
-         * CARRY PORTRAIT V12 — FINAL UNIVERSAL NOTE ORDER
+        /*
+         * V14 SOURCE OF TRUTH
          *
-         * The final layout is the same on mobile and desktop:
-         * Header -> Mission Note -> Game -> Controls -> Signals.
+         * Mission Note is no longer a sibling whose position
+         * can be changed by another controller layout layer.
+         *
+         * It is physically part of the visible PLAYER HEADER
+         * and spans a new full-width row underneath:
+         *
+         *   Name / Roles     Stage / Timer / Help
+         *   Mission Note
+         *   -----------------------------
+         *   Game
          */
-        const portraitV12Header =
-            controller.querySelector(
-                '.carry-flame-controller__header'
-            );
-
-        const portraitV12Gamepad =
-            controller.querySelector(
-                '.carry-flame-gamepad'
-            );
-
-        const portraitV12Signals =
-            controller.querySelector(
-                '.carry-flame-quick-signals'
-            );
-
         if (
-            portraitV12Header &&
-            (
-                note.parentElement !== controller ||
-                note.previousElementSibling !==
-                    portraitV12Header
-            )
+            note.parentElement !== header ||
+            note !== header.lastElementChild
         ) {
-            portraitV12Header
-                .insertAdjacentElement(
-                    'afterend',
-                    note
-                );
-        }
-
-        if (
-            viewport &&
-            note.nextElementSibling !== viewport
-        ) {
-            note.insertAdjacentElement(
-                'afterend',
-                viewport
+            header.appendChild(
+                note
             );
         }
 
-        if (
-            viewport &&
-            portraitV12Gamepad &&
-            viewport.nextElementSibling !==
-                portraitV12Gamepad
-        ) {
-            viewport.insertAdjacentElement(
-                'afterend',
-                portraitV12Gamepad
-            );
-        }
+        note.classList.add(
+            'carry-portrait-v14-header-note'
+        );
 
-        if (
-            portraitV12Gamepad &&
-            portraitV12Signals &&
-            portraitV12Gamepad.nextElementSibling !==
-                portraitV12Signals
-        ) {
-            portraitV12Gamepad
-                .insertAdjacentElement(
-                    'afterend',
-                    portraitV12Signals
-                );
-        }
+        controller.classList.add(
+            'carry-portrait-v14-final-layout'
+        );
 
-        [
-            [portraitV12Header, '1'],
-            [note, '2'],
-            [viewport, '3'],
-            [portraitV12Gamepad, '4'],
-            [portraitV12Signals, '5']
-        ].forEach(([node, order]) => {
-            if (node) {
-                node.style.setProperty(
-                    'order',
-                    order,
-                    'important'
-                );
-            }
-        });
-
-syncSoulNoteCopy();
+        syncSoulNoteCopy();
     }
 
     function sync() {
@@ -889,493 +822,569 @@ syncSoulNoteCopy();
             .carryPortraitV6Geometry;
     }
 
-    function syncPortraitV6Geometry(
-        active
-    ) {
-        const controller =
-            byId(
-                'campfireCarryFlameController'
-            );
-
-        if (!controller) {
-            return;
-        }
-
-        if (!mobileLayout()) {
-            clearPortraitV6Geometry();
-            return;
-        }
-
-        if (!active) {
-            setV6Important(
-                controller,
-                'display',
-                'none'
-            );
-
-            delete controller.dataset
-                .carryPortraitV6Geometry;
-
-            return;
-        }
-
-        const mount =
-            byId(
-                'campfireCarryPortraitMount'
-            );
-
-        const viewport =
-            controller.querySelector(
-                '.carry-flame-viewport--controller'
-            );
-
-        const canvas =
-            byId(
-                'campfireCarryFlameControllerCanvas'
-            );
-
-        const soulNote =
-            byId(
-                'campfireCarryFlameSoulNote'
-            );
-
-        const gamepad =
-            controller.querySelector(
-                '.carry-flame-gamepad'
-            );
-
-        const quickSignals =
-            controller.querySelector(
-                '.carry-flame-quick-signals'
-            );
-
-        if (
-            !mount ||
-            !viewport ||
-            !canvas ||
-            !gamepad
+function syncPortraitV6Geometry(
+            active
         ) {
-            return;
-        }
+            const controller =
+                byId(
+                    'campfireCarryFlameController'
+                );
 
-        const screenWidth =
-            Math.max(
-                300,
-                Number(
-                    root.innerWidth ||
-                    document.documentElement
-                        .clientWidth ||
-                    360
+            if (!controller) {
+                return;
+            }
+
+            if (!mobileLayout()) {
+                clearPortraitV6Geometry();
+                return;
+            }
+
+            if (!active) {
+                setV6Important(
+                    controller,
+                    'display',
+                    'none'
+                );
+
+                delete controller.dataset
+                    .carryPortraitV6Geometry;
+
+                return;
+            }
+
+            const mount =
+                byId(
+                    'campfireCarryPortraitMount'
+                );
+
+            const viewport =
+                controller.querySelector(
+                    '.carry-flame-viewport--controller'
+                );
+
+            const canvas =
+                byId(
+                    'campfireCarryFlameControllerCanvas'
+                );
+
+            const header =
+                controller.querySelector(
+                    '.carry-flame-controller__header'
+                );
+
+            const soulNote =
+                byId(
+                    'campfireCarryFlameSoulNote'
+                );
+
+            const gamepad =
+                controller.querySelector(
+                    '.carry-flame-gamepad'
+                );
+
+            const quickSignals =
+                controller.querySelector(
+                    '.carry-flame-quick-signals'
+                );
+
+            const memberControls =
+                byId(
+                    'campfireChallengeMemberControls'
+                );
+
+            if (
+                !mount ||
+                !viewport ||
+                !canvas ||
+                !header ||
+                !gamepad
+            ) {
+                return;
+            }
+
+            const screenWidth =
+                Math.max(
+                    300,
+                    Number(
+                        root.innerWidth ||
+                        document.documentElement
+                            .clientWidth ||
+                        360
+                    )
+                );
+
+            const mountWidth =
+                Math.max(
+                    300,
+                    Number(
+                        mount.getBoundingClientRect()
+                            .width ||
+                        screenWidth
+                    )
+                );
+
+            /*
+             * V14:
+             * width remains almost edge-to-edge.
+             */
+            const gameWidth =
+                Math.max(
+                    292,
+                    Math.min(
+                        mountWidth - 6,
+                        screenWidth - 6
+                    )
+                );
+
+            const visualHeight =
+                Math.max(
+                    0,
+                    Math.floor(
+                        (
+                            root.visualViewport &&
+                            root.visualViewport.height
+                        ) ||
+                        root.innerHeight ||
+                        document.documentElement
+                            .clientHeight ||
+                        0
+                    )
+                );
+
+            const controllerTop =
+                Math.max(
+                    0,
+                    Math.floor(
+                        controller
+                            .getBoundingClientRect()
+                            .top || 0
+                    )
+                );
+
+            const afterGameHeight =
+                outerHeight(
+                    gamepad
+                ) +
+                outerHeight(
+                    quickSignals
+                ) +
+                outerHeight(
+                    memberControls
+                ) +
+                18;
+
+            /*
+             * Mission Note is inside header in V14,
+             * so header height already includes it.
+             */
+            const fixedHeight =
+                outerHeight(
+                    header
+                ) +
+                afterGameHeight;
+
+            let gameHeight =
+                Math.floor(
+                    visualHeight -
+                    controllerTop -
+                    fixedHeight
+                );
+
+            if (
+                !Number.isFinite(
+                    gameHeight
                 )
-            );
+            ) {
+                gameHeight =
+                    gameWidth;
+            }
 
-        const mountWidth =
-            Math.max(
-                300,
-                Number(
-                    mount.getBoundingClientRect()
-                        .width ||
-                    screenWidth
-                )
-            );
+            /*
+             * Only game HEIGHT yields on short phones.
+             * Width / header / note / controls / footer remain.
+             */
+            gameHeight =
+                Math.max(
+                    180,
+                    Math.min(
+                        gameWidth,
+                        gameHeight
+                    )
+                );
 
-        /*
-         * V7 Screenshot-2 target:
-         * maximize the playable square inside the actual
-         * portrait runtime mount.
-         */
-        const size =
-            Math.max(
-                292,
-                Math.min(
-                    mountWidth - 6,
-                    screenWidth - 6
-                )
-            );
+            const widthPx =
+                `${Math.round(
+                    gameWidth
+                )}px`;
 
-        const sizePx =
-            `${Math.round(size)}px`;
+            const heightPx =
+                `${Math.round(
+                    gameHeight
+                )}px`;
 
-        setV6Important(
-            mount,
-            'display',
-            'block'
-        );
-
-        setV6Important(
-            mount,
-            'position',
-            'relative'
-        );
-
-        setV6Important(
-            mount,
-            'width',
-            '100%'
-        );
-
-        setV6Important(
-            mount,
-            'height',
-            'auto'
-        );
-
-        setV6Important(
-            mount,
-            'min-height',
-            '0px'
-        );
-
-        setV6Important(
-            mount,
-            'max-height',
-            'none'
-        );
-
-        setV6Important(
-            mount,
-            'overflow',
-            'visible'
-        );
-
-        setV6Important(
-            controller,
-            'display',
-            'grid'
-        );
-
-        setV6Important(
-            controller,
-            'grid-template-rows',
-            'auto auto auto auto auto'
-        );
-
-        setV6Important(
-            controller,
-            'align-content',
-            'start'
-        );
-
-        setV6Important(
-            controller,
-            'width',
-            '100%'
-        );
-
-        setV6Important(
-            controller,
-            'height',
-            'auto'
-        );
-
-        setV6Important(
-            controller,
-            'min-height',
-            '0px'
-        );
-
-        setV6Important(
-            controller,
-            'max-height',
-            'none'
-        );
-
-        setV6Important(
-            controller,
-            'max-width',
-            '100%'
-        );
-
-        setV6Important(
-            controller,
-            'overflow',
-            'visible'
-        );
-
-        setV6Important(
-            viewport,
-            'display',
-            'block'
-        );
-
-        setV6Important(
-            viewport,
-            'position',
-            'relative'
-        );
-
-        setV6Important(
-            viewport,
-            'width',
-            sizePx
-        );
-
-        setV6Important(
-            viewport,
-            'height',
-            sizePx
-        );
-
-        setV6Important(
-            viewport,
-            'min-width',
-            sizePx
-        );
-
-        setV6Important(
-            viewport,
-            'min-height',
-            sizePx
-        );
-
-        setV6Important(
-            viewport,
-            'max-width',
-            sizePx
-        );
-
-        setV6Important(
-            viewport,
-            'max-height',
-            sizePx
-        );
-
-        setV6Important(
-            viewport,
-            'aspect-ratio',
-            'auto'
-        );
-
-        setV6Important(
-            viewport,
-            'margin',
-            '4px auto 0'
-        );
-
-        setV6Important(
-            viewport,
-            'overflow',
-            'hidden'
-        );
-
-        setV6Important(
-            viewport,
-            'flex',
-            'none'
-        );
-
-        setV6Important(
-            canvas,
-            'display',
-            'block'
-        );
-
-        setV6Important(
-            canvas,
-            'position',
-            'absolute'
-        );
-
-        setV6Important(
-            canvas,
-            'inset',
-            '0px'
-        );
-
-        setV6Important(
-            canvas,
-            'width',
-            '100%'
-        );
-
-        setV6Important(
-            canvas,
-            'height',
-            '100%'
-        );
-
-        setV6Important(
-            canvas,
-            'min-width',
-            '0px'
-        );
-
-        setV6Important(
-            canvas,
-            'min-height',
-            '0px'
-        );
-
-        setV6Important(
-            canvas,
-            'max-width',
-            'none'
-        );
-
-        setV6Important(
-            canvas,
-            'max-height',
-            'none'
-        );
-
-        setV6Important(
-            canvas,
-            'margin',
-            '0px'
-        );
-
-        setV6Important(
-            canvas,
-            'padding',
-            '0px'
-        );
-
-        if (soulNote) {
             setV6Important(
-                soulNote,
+                mount,
                 'display',
-                'grid'
+                'block'
             );
 
             setV6Important(
-                soulNote,
+                mount,
                 'position',
                 'relative'
             );
 
             setV6Important(
-                soulNote,
+                mount,
                 'width',
-                sizePx
+                '100%'
             );
 
             setV6Important(
-                soulNote,
+                mount,
                 'height',
                 'auto'
             );
 
             setV6Important(
-                soulNote,
+                mount,
                 'min-height',
                 '0px'
             );
 
             setV6Important(
-                soulNote,
+                mount,
                 'max-height',
                 'none'
             );
 
             setV6Important(
-                soulNote,
-                'margin',
-                '4px auto 0'
-            );
-        }
-
-        setV6Important(
-            gamepad,
-            'display',
-            'grid'
-        );
-
-        setV6Important(
-            gamepad,
-            'position',
-            'relative'
-        );
-
-        setV6Important(
-            gamepad,
-            'width',
-            sizePx
-        );
-
-        setV6Important(
-            gamepad,
-            'height',
-            'auto'
-        );
-
-        setV6Important(
-            gamepad,
-            'min-height',
-            '0px'
-        );
-
-        setV6Important(
-            gamepad,
-            'max-height',
-            'none'
-        );
-
-        setV6Important(
-            gamepad,
-            'margin',
-            '4px auto 0'
-        );
-
-        setV6Important(
-            gamepad,
-            'bottom',
-            'auto'
-        );
-
-        if (quickSignals) {
-            setV6Important(
-                quickSignals,
-                'position',
-                'relative'
+                mount,
+                'overflow',
+                'visible'
             );
 
             setV6Important(
-                quickSignals,
+                controller,
+                'display',
+                'grid'
+            );
+
+            setV6Important(
+                controller,
+                'grid-template-rows',
+                'auto auto auto auto'
+            );
+
+            setV6Important(
+                controller,
+                'align-content',
+                'start'
+            );
+
+            setV6Important(
+                controller,
                 'width',
-                sizePx
+                '100%'
             );
 
             setV6Important(
-                quickSignals,
+                controller,
                 'height',
                 'auto'
             );
 
             setV6Important(
-                quickSignals,
+                controller,
+                'min-height',
+                '0px'
+            );
+
+            setV6Important(
+                controller,
+                'max-height',
+                'none'
+            );
+
+            setV6Important(
+                controller,
+                'overflow',
+                'visible'
+            );
+
+            setV6Important(
+                viewport,
+                'display',
+                'block'
+            );
+
+            setV6Important(
+                viewport,
+                'position',
+                'relative'
+            );
+
+            setV6Important(
+                viewport,
+                'width',
+                widthPx
+            );
+
+            setV6Important(
+                viewport,
+                'max-width',
+                'none'
+            );
+
+            setV6Important(
+                viewport,
+                'height',
+                heightPx
+            );
+
+            setV6Important(
+                viewport,
+                'min-height',
+                '180px'
+            );
+
+            setV6Important(
+                viewport,
+                'max-height',
+                heightPx
+            );
+
+            setV6Important(
+                viewport,
+                'aspect-ratio',
+                'auto'
+            );
+
+            setV6Important(
+                viewport,
                 'margin',
                 '4px auto 0'
             );
-        }
 
-        const geometryKey =
-            `${sizePx}:active`;
-
-        if (
-            controller.dataset
-                .carryPortraitV6Geometry !==
-            geometryKey
-        ) {
-            controller.dataset
-                .carryPortraitV6Geometry =
-                geometryKey;
-
-            root.requestAnimationFrame(
-                () => {
-                    /*
-                     * The authoritative Carry renderer already owns
-                     * its animation loop. This resize only makes it
-                     * re-measure the now-visible real canvas.
-                     */
-                    root.dispatchEvent(
-                        new Event(
-                            'resize'
-                        )
-                    );
-                }
+            setV6Important(
+                viewport,
+                'overflow',
+                'hidden'
             );
+
+            setV6Important(
+                viewport,
+                'flex',
+                'none'
+            );
+
+            setV6Important(
+                canvas,
+                'display',
+                'block'
+            );
+
+            setV6Important(
+                canvas,
+                'position',
+                'absolute'
+            );
+
+            setV6Important(
+                canvas,
+                'inset',
+                '0px'
+            );
+
+            setV6Important(
+                canvas,
+                'width',
+                '100%'
+            );
+
+            setV6Important(
+                canvas,
+                'height',
+                '100%'
+            );
+
+            setV6Important(
+                canvas,
+                'min-width',
+                '0px'
+            );
+
+            setV6Important(
+                canvas,
+                'min-height',
+                '0px'
+            );
+
+            setV6Important(
+                canvas,
+                'max-width',
+                'none'
+            );
+
+            setV6Important(
+                canvas,
+                'max-height',
+                'none'
+            );
+
+            setV6Important(
+                canvas,
+                'margin',
+                '0px'
+            );
+
+            setV6Important(
+                canvas,
+                'padding',
+                '0px'
+            );
+
+            if (soulNote) {
+                setV6Important(
+                    soulNote,
+                    'display',
+                    'grid'
+                );
+
+                setV6Important(
+                    soulNote,
+                    'position',
+                    'relative'
+                );
+
+                setV6Important(
+                    soulNote,
+                    'width',
+                    '100%'
+                );
+
+                setV6Important(
+                    soulNote,
+                    'height',
+                    'auto'
+                );
+
+                setV6Important(
+                    soulNote,
+                    'min-height',
+                    '0px'
+                );
+
+                setV6Important(
+                    soulNote,
+                    'max-height',
+                    'none'
+                );
+
+                setV6Important(
+                    soulNote,
+                    'margin',
+                    '4px 0 0'
+                );
+            }
+
+            setV6Important(
+                gamepad,
+                'display',
+                'grid'
+            );
+
+            setV6Important(
+                gamepad,
+                'position',
+                'relative'
+            );
+
+            setV6Important(
+                gamepad,
+                'width',
+                widthPx
+            );
+
+            setV6Important(
+                gamepad,
+                'height',
+                'auto'
+            );
+
+            setV6Important(
+                gamepad,
+                'min-height',
+                '0px'
+            );
+
+            setV6Important(
+                gamepad,
+                'max-height',
+                'none'
+            );
+
+            setV6Important(
+                gamepad,
+                'margin',
+                '4px auto 0'
+            );
+
+            setV6Important(
+                gamepad,
+                'bottom',
+                'auto'
+            );
+
+            if (quickSignals) {
+                setV6Important(
+                    quickSignals,
+                    'position',
+                    'relative'
+                );
+
+                setV6Important(
+                    quickSignals,
+                    'width',
+                    widthPx
+                );
+
+                setV6Important(
+                    quickSignals,
+                    'height',
+                    'auto'
+                );
+
+                setV6Important(
+                    quickSignals,
+                    'margin',
+                    '4px auto 0'
+                );
+            }
+
+            const geometryKey =
+                `${widthPx}x${heightPx}:v14`;
+
+            if (
+                controller.dataset
+                    .carryPortraitV6Geometry !==
+                    geometryKey
+            ) {
+                controller.dataset
+                    .carryPortraitV6Geometry =
+                    geometryKey;
+
+                root.requestAnimationFrame(
+                    () => {
+                        root.dispatchEvent(
+                            new Event(
+                                'resize'
+                            )
+                        );
+                    }
+                );
+            }
         }
-    }
 
     function syncControllerStateLocation() {
         syncControllerPlacement();
@@ -2916,82 +2925,50 @@ function moveRealLayoutNodes() {
                 'carry-portrait-v13-final-layout'
             );
 
-            /*
-             * V13 FINAL PHYSICAL DOM ORDER:
-             *
-             * Header
-             * Mission Note
-             * Game
-             * Controls
-             * Quick Signals
-             *
-             * These are the REAL nodes.
-             */
-            if (
-                header &&
-                header.parentElement === controller &&
-                controller.firstElementChild !== header
-            ) {
-                controller.insertBefore(
-                    header,
-                    controller.firstElementChild
-                );
-            }
+            controller.classList.add(
+                'carry-portrait-v14-final-layout'
+            );
 
+            /*
+             * Mission Note belongs INSIDE header.
+             */
             if (
                 header &&
                 note &&
                 (
-                    note.parentElement !== controller ||
-                    note.previousElementSibling !== header
+                    note.parentElement !== header ||
+                    note !== header.lastElementChild
                 )
             ) {
-                header.insertAdjacentElement(
-                    'afterend',
+                header.appendChild(
                     note
                 );
             }
 
+            /*
+             * Only four top-level controller rows remain.
+             * Existing real DOM nodes are moved, never cloned.
+             */
             if (
-                note &&
-                viewport &&
-                (
-                    viewport.parentElement !== controller ||
-                    viewport.previousElementSibling !== note
-                )
-            ) {
-                note.insertAdjacentElement(
-                    'afterend',
-                    viewport
-                );
-            }
-
-            if (
+                header &&
                 viewport &&
                 gamepad &&
-                (
-                    gamepad.parentElement !== controller ||
-                    gamepad.previousElementSibling !== viewport
-                )
+                signals
             ) {
-                viewport.insertAdjacentElement(
-                    'afterend',
-                    gamepad
-                );
-            }
+                const correct =
+                    controller.children[0] === header &&
+                    controller.children[1] === viewport &&
+                    controller.children[2] === gamepad &&
+                    controller.children[3] === signals;
 
-            if (
-                gamepad &&
-                signals &&
-                (
-                    signals.parentElement !== controller ||
-                    signals.previousElementSibling !== gamepad
-                )
-            ) {
-                gamepad.insertAdjacentElement(
-                    'afterend',
-                    signals
-                );
+                if (!correct) {
+                    controller.append(
+                        header,
+                        viewport,
+                        gamepad,
+                        signals
+                    );
+                }
             }
 
             setImportant(
@@ -3009,7 +2986,7 @@ function moveRealLayoutNodes() {
             setImportant(
                 controller,
                 'grid-template-rows',
-                'auto auto auto auto auto'
+                'auto auto auto auto'
             );
 
             setImportant(
@@ -3020,10 +2997,9 @@ function moveRealLayoutNodes() {
 
             [
                 [header, '1'],
-                [note, '2'],
-                [viewport, '3'],
-                [gamepad, '4'],
-                [signals, '5']
+                [viewport, '2'],
+                [gamepad, '3'],
+                [signals, '4']
             ].forEach(
                 ([node, order]) => {
                     setImportant(
@@ -3080,23 +3056,14 @@ function moveRealLayoutNodes() {
                 'campfireChallengeLeave'
             );
 
-        const identityLabel =
-            (
-                identity &&
-                identity !== memberControls
-            )
-                ? identity.querySelector(
-                    'small'
-                )
-                : null;
-
         memberControls.classList.add(
             'carry-portrait-v13-footer'
         );
 
-        /*
-         * EXISTING real nodes only.
-         */
+        memberControls.classList.add(
+            'carry-portrait-v14-footer'
+        );
+
         if (
             joinStatus &&
             joinStatus.parentElement !==
@@ -3118,13 +3085,15 @@ function moveRealLayoutNodes() {
         }
 
         /*
-         * INLINE !IMPORTANT is deliberate.
-         * Older V2–V12 CSS cannot center or overlay this footer.
+         * Screenshot-2 footer contract:
+         *
+         * identity       actions
+         * status         badges
          */
         setImportant(
             memberControls,
             'position',
-            'static'
+            'relative'
         );
 
         setImportant(
@@ -3177,12 +3146,6 @@ function moveRealLayoutNodes() {
 
         setImportant(
             memberControls,
-            'max-width',
-            'none'
-        );
-
-        setImportant(
-            memberControls,
             'height',
             'auto'
         );
@@ -3190,19 +3153,25 @@ function moveRealLayoutNodes() {
         setImportant(
             memberControls,
             'min-height',
-            '0'
+            '0px'
+        );
+
+        setImportant(
+            memberControls,
+            'max-height',
+            'none'
         );
 
         setImportant(
             memberControls,
             'margin',
-            '4px 3px 3px'
+            '4px 3px 6px'
         );
 
         setImportant(
             memberControls,
             'padding',
-            '8px 9px 7px'
+            '8px 9px'
         );
 
         setImportant(
@@ -3223,6 +3192,12 @@ function moveRealLayoutNodes() {
             'border-box'
         );
 
+        setImportant(
+            memberControls,
+            'z-index',
+            '3'
+        );
+
         if (
             identity &&
             identity !== memberControls
@@ -3235,14 +3210,14 @@ function moveRealLayoutNodes() {
 
             setImportant(
                 identity,
-                'align-self',
-                'center'
+                'justify-self',
+                'start'
             );
 
             setImportant(
                 identity,
-                'justify-self',
-                'start'
+                'align-self',
+                'center'
             );
 
             setImportant(
@@ -3270,26 +3245,6 @@ function moveRealLayoutNodes() {
             );
         }
 
-        if (identityLabel) {
-            setImportant(
-                identityLabel,
-                'display',
-                'block'
-            );
-
-            setImportant(
-                identityLabel,
-                'text-align',
-                'left'
-            );
-
-            setImportant(
-                identityLabel,
-                'margin',
-                '0 0 2px'
-            );
-        }
-
         setImportant(
             campfire,
             'display',
@@ -3300,12 +3255,6 @@ function moveRealLayoutNodes() {
             campfire,
             'text-align',
             'left'
-        );
-
-        setImportant(
-            campfire,
-            'margin',
-            '0'
         );
 
         if (actions) {
@@ -3329,14 +3278,14 @@ function moveRealLayoutNodes() {
 
             setImportant(
                 actions,
-                'align-items',
-                'center'
+                'justify-content',
+                'flex-end'
             );
 
             setImportant(
                 actions,
-                'justify-content',
-                'flex-end'
+                'align-items',
+                'center'
             );
 
             setImportant(
@@ -3362,12 +3311,6 @@ function moveRealLayoutNodes() {
                 'margin',
                 '0'
             );
-
-            setImportant(
-                actions,
-                'padding',
-                '0'
-            );
         }
 
         [ready, leave].forEach(
@@ -3384,18 +3327,6 @@ function moveRealLayoutNodes() {
 
                 setImportant(
                     button,
-                    'align-items',
-                    'center'
-                );
-
-                setImportant(
-                    button,
-                    'justify-content',
-                    'center'
-                );
-
-                setImportant(
-                    button,
                     'width',
                     'auto'
                 );
@@ -3408,14 +3339,14 @@ function moveRealLayoutNodes() {
 
                 setImportant(
                     button,
-                    'margin',
-                    '0'
+                    'white-space',
+                    'nowrap'
                 );
 
                 setImportant(
                     button,
-                    'white-space',
-                    'nowrap'
+                    'margin',
+                    '0'
                 );
             }
         );
@@ -3453,12 +3384,6 @@ function moveRealLayoutNodes() {
 
             setImportant(
                 joinStatus,
-                'max-width',
-                'none'
-            );
-
-            setImportant(
-                joinStatus,
                 'margin',
                 '0'
             );
@@ -3471,20 +3396,14 @@ function moveRealLayoutNodes() {
 
             setImportant(
                 joinStatus,
-                'text-align',
-                'left'
-            );
-
-            setImportant(
-                joinStatus,
                 'white-space',
                 'normal'
             );
 
             setImportant(
                 joinStatus,
-                'transform',
-                'none'
+                'text-align',
+                'left'
             );
         }
 
@@ -3509,14 +3428,14 @@ function moveRealLayoutNodes() {
 
             setImportant(
                 badges,
-                'align-items',
-                'center'
+                'justify-content',
+                'flex-end'
             );
 
             setImportant(
                 badges,
-                'justify-content',
-                'flex-end'
+                'align-items',
+                'center'
             );
 
             setImportant(
@@ -3545,12 +3464,6 @@ function moveRealLayoutNodes() {
 
             setImportant(
                 badges,
-                'padding',
-                '0'
-            );
-
-            setImportant(
-                badges,
                 'white-space',
                 'nowrap'
             );
@@ -3558,7 +3471,7 @@ function moveRealLayoutNodes() {
 
         memberControls.dataset
             .carryFinalLayout =
-            'v13';
+            'v14';
     }
 
     function nodeHeight(node) {
@@ -3901,3 +3814,71 @@ function moveRealLayoutNodes() {
         boot();
     }
 })(window);
+
+/* =========================================================
+ * CARRY PORTRAIT V14 — iOS LONG-PRESS GUARD
+ * ========================================================= */
+(function carryPortraitLongPressGuardV14(root) {
+    'use strict';
+
+    const document =
+        root.document;
+
+    if (
+        !document ||
+        root.__carryPortraitLongPressGuardV14
+    ) {
+        return;
+    }
+
+    root.__carryPortraitLongPressGuardV14 =
+        true;
+
+    function inGameSurface(target) {
+        if (
+            !target ||
+            typeof target.closest !==
+                'function'
+        ) {
+            return false;
+        }
+
+        return Boolean(
+            target.closest(
+                '#campfireCarryPortraitMount,' +
+                '#campfireChallengeMemberControls,' +
+                '.campfire-challenge-immersive-shell'
+            )
+        );
+    }
+
+    [
+        'contextmenu',
+        'selectstart',
+        'dragstart'
+    ].forEach(eventName => {
+        document.addEventListener(
+            eventName,
+            event => {
+                if (
+                    !document.body ||
+                    !document.body.classList
+                        .contains(
+                            'carry-portrait-has-controller'
+                        )
+                ) {
+                    return;
+                }
+
+                if (
+                    inGameSurface(
+                        event.target
+                    )
+                ) {
+                    event.preventDefault();
+                }
+            },
+            true
+        );
+    });
+}(window));

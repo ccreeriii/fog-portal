@@ -51,22 +51,22 @@ test(
     () => {
         assert.match(
             html,
-            /portal-portrait-polish\.css\?v=13/
+            /portal-portrait-polish\.css\?v=14/
         );
 
         assert.match(
             html,
-            /campfire-carry-portrait\.js\?v=13/
+            /campfire-carry-portrait\.js\?v=14/
         );
 
         assert.match(
             sw,
-            /portal-portrait-polish\.css\?v=13/
+            /portal-portrait-polish\.css\?v=14/
         );
 
         assert.match(
             sw,
-            /campfire-carry-portrait\.js\?v=13/
+            /campfire-carry-portrait\.js\?v=14/
         );
 
         assert.match(
@@ -81,7 +81,7 @@ test(
     () => {
         const portraitIndex =
             html.indexOf(
-                '/css/portal-portrait-polish.css?v=13'
+                '/css/portal-portrait-polish.css?v=14'
             );
 
         const challengeIndex =
@@ -152,31 +152,80 @@ test(
 );
 
 test(
-    'V6 applies final runtime geometry directly to real Carry nodes',
+    'V14 applies width-preserving height-responsive geometry to real Carry nodes',
     () => {
-        assert.match(
-            portrait,
+        const strictAssert =
+            require('node:assert/strict');
+
+        const fs =
+            require('node:fs');
+
+        const path =
+            require('node:path');
+
+        const source =
+            fs.readFileSync(
+                path.join(
+                    __dirname,
+                    '..',
+                    'public/js/campfire-carry-portrait.js'
+                ),
+                'utf8'
+            );
+
+        strictAssert.match(
+            source,
             /function syncPortraitV6Geometry/
         );
 
-        assert.match(
-            portrait,
-            /campfireCarryFlameControllerCanvas/
+        strictAssert.match(
+            source,
+            /const gameWidth/
         );
 
-        assert.match(
-            portrait,
-            /setV6Important\([\s\S]*viewport[\s\S]*'height'[\s\S]*sizePx/
+        strictAssert.match(
+            source,
+            /let gameHeight/
         );
 
-        assert.match(
-            portrait,
-            /setV6Important\([\s\S]*canvas[\s\S]*'height'[\s\S]*'100%'/
+        strictAssert.match(
+            source,
+            /const widthPx/
         );
 
-        assert.match(
-            portrait,
-            /setV6Important\([\s\S]*gamepad[\s\S]*'position'[\s\S]*'relative'/
+        strictAssert.match(
+            source,
+            /const heightPx/
+        );
+
+        strictAssert.match(
+            source,
+            /setV6Important\(\s*viewport,\s*['"]width['"]\s*,\s*widthPx\s*\)/
+        );
+
+        strictAssert.match(
+            source,
+            /setV6Important\(\s*viewport,\s*['"]height['"]\s*,\s*heightPx\s*\)/
+        );
+
+        strictAssert.match(
+            source,
+            /setV6Important\(\s*canvas,\s*['"]width['"]\s*,\s*['"]100%['"]\s*\)/
+        );
+
+        strictAssert.match(
+            source,
+            /setV6Important\(\s*canvas,\s*['"]height['"]\s*,\s*['"]100%['"]\s*\)/
+        );
+
+        /*
+         * V14 requirement:
+         * shorter phones yield GAME HEIGHT only;
+         * viewport width remains independently preserved.
+         */
+        strictAssert.doesNotMatch(
+            source,
+            /setV6Important\(\s*viewport,\s*['"]height['"]\s*,\s*sizePx\s*\)/
         );
     }
 );

@@ -3783,3 +3783,438 @@ small {
         gap: 3px !important;
     }
 }
+
+/* =========================================================
+   CARRY PORTRAIT V14 — FINAL PHONE POLISH
+   ========================================================= */
+
+/*
+ * While a valid Carry controller is active, the game-view UI
+ * behaves like a game surface, not selectable webpage copy.
+ */
+body.carry-portrait-has-controller,
+body.carry-portrait-has-controller *,
+#campfireCarryPortraitMount,
+#campfireCarryPortraitMount *,
+#campfireChallengeMemberControls,
+#campfireChallengeMemberControls *,
+.campfire-challenge-immersive-shell,
+.campfire-challenge-immersive-shell * {
+    -webkit-user-select: none !important;
+    user-select: none !important;
+
+    -webkit-touch-callout: none !important;
+    -webkit-user-drag: none !important;
+
+    -webkit-tap-highlight-color: transparent;
+}
+
+/*
+ * HEADER + NOTE are one visual unit.
+ */
+#campfireCarryFlameController.carry-portrait-v14-final-layout
+.carry-flame-controller__header {
+    order: 1 !important;
+
+    display: grid !important;
+
+    grid-template-columns:
+        minmax(0, 1fr)
+        auto
+        auto !important;
+
+    grid-auto-rows:
+        auto !important;
+
+    align-items:
+        start !important;
+
+    width:
+        100% !important;
+
+    box-sizing:
+        border-box !important;
+}
+
+#campfireCarryFlameController.carry-portrait-v14-final-layout
+#campfireCarryFlameSoulNote.carry-portrait-v14-header-note {
+    grid-column:
+        1 / -1 !important;
+
+    grid-row:
+        auto !important;
+
+    order:
+        99 !important;
+
+    width:
+        100% !important;
+
+    max-width:
+        none !important;
+
+    height:
+        auto !important;
+
+    min-height:
+        0 !important;
+
+    max-height:
+        none !important;
+
+    margin:
+        4px 0 0 !important;
+
+    box-sizing:
+        border-box !important;
+}
+
+/*
+ * Top-level controller is now:
+ * Header → Game → Controls → Signals
+ * Mission Note lives INSIDE Header.
+ */
+#campfireCarryFlameController.carry-portrait-v14-final-layout {
+    display:
+        grid !important;
+
+    grid-template-columns:
+        minmax(0, 1fr) !important;
+
+    grid-template-rows:
+        auto
+        auto
+        auto
+        auto !important;
+
+    align-content:
+        start !important;
+
+    width:
+        100% !important;
+
+    height:
+        auto !important;
+
+    min-height:
+        0 !important;
+
+    max-height:
+        none !important;
+
+    overflow:
+        visible !important;
+}
+
+#campfireCarryFlameController.carry-portrait-v14-final-layout
+.carry-flame-viewport--controller {
+    order:
+        2 !important;
+
+    box-sizing:
+        border-box !important;
+}
+
+#campfireCarryFlameController.carry-portrait-v14-final-layout
+.carry-flame-gamepad {
+    order:
+        3 !important;
+
+    position:
+        relative !important;
+
+    bottom:
+        auto !important;
+
+    box-sizing:
+        border-box !important;
+}
+
+#campfireCarryFlameController.carry-portrait-v14-final-layout
+.carry-flame-quick-signals {
+    order:
+        4 !important;
+
+    position:
+        relative !important;
+
+    box-sizing:
+        border-box !important;
+}
+
+/*
+ * FOOTER
+ *
+ * LEFT                      RIGHT
+ * You are representing      Ready | Leave Lobby
+ * Campfire
+ * ready/gather text         Live · Controller · Slot N
+ */
+#campfireChallengeMemberControls.carry-portrait-v14-footer:not([hidden]) {
+    position:
+        relative !important;
+
+    display:
+        grid !important;
+
+    grid-template-columns:
+        minmax(0, 1fr)
+        max-content !important;
+
+    grid-template-rows:
+        auto
+        auto !important;
+
+    grid-template-areas:
+        "identity actions"
+        "status badges" !important;
+
+    align-items:
+        center !important;
+
+    column-gap:
+        8px !important;
+
+    row-gap:
+        3px !important;
+
+    width:
+        calc(100% - 6px) !important;
+
+    max-width:
+        none !important;
+
+    height:
+        auto !important;
+
+    min-height:
+        0 !important;
+
+    max-height:
+        none !important;
+
+    margin:
+        4px 3px 6px !important;
+
+    padding:
+        8px 9px !important;
+
+    overflow:
+        visible !important;
+
+    transform:
+        none !important;
+
+    box-sizing:
+        border-box !important;
+
+    z-index:
+        3 !important;
+}
+
+#campfireChallengeMemberControls.carry-portrait-v14-footer
+> div:first-child {
+    grid-area:
+        identity !important;
+
+    justify-self:
+        start !important;
+
+    align-self:
+        center !important;
+
+    min-width:
+        0 !important;
+
+    margin:
+        0 !important;
+
+    padding:
+        0 !important;
+
+    text-align:
+        left !important;
+}
+
+#campfireChallengeMemberControls.carry-portrait-v14-footer
+> div:first-child small,
+#campfireChallengeMemberControls.carry-portrait-v14-footer
+#campfireChallengeMyCampfire {
+    display:
+        block !important;
+
+    text-align:
+        left !important;
+}
+
+#campfireChallengeMemberControls.carry-portrait-v14-footer
+.campfire-challenge-member-actions {
+    grid-area:
+        actions !important;
+
+    display:
+        flex !important;
+
+    flex-flow:
+        row nowrap !important;
+
+    align-items:
+        center !important;
+
+    justify-content:
+        flex-end !important;
+
+    justify-self:
+        end !important;
+
+    gap:
+        5px !important;
+
+    width:
+        auto !important;
+
+    margin:
+        0 !important;
+
+    padding:
+        0 !important;
+}
+
+#campfireChallengeMemberControls.carry-portrait-v14-footer
+#campfireChallengeReady,
+#campfireChallengeMemberControls.carry-portrait-v14-footer
+#campfireChallengeLeave {
+    display:
+        inline-flex !important;
+
+    align-items:
+        center !important;
+
+    justify-content:
+        center !important;
+
+    width:
+        auto !important;
+
+    min-width:
+        0 !important;
+
+    white-space:
+        nowrap !important;
+
+    margin:
+        0 !important;
+}
+
+#campfireChallengeMemberControls.carry-portrait-v14-footer
+#campfireChallengeJoinStatus {
+    grid-area:
+        status !important;
+
+    position:
+        static !important;
+
+    justify-self:
+        start !important;
+
+    align-self:
+        start !important;
+
+    width:
+        100% !important;
+
+    max-width:
+        none !important;
+
+    margin:
+        0 !important;
+
+    padding:
+        0 !important;
+
+    text-align:
+        left !important;
+
+    white-space:
+        normal !important;
+
+    transform:
+        none !important;
+}
+
+#campfireChallengeMemberControls.carry-portrait-v14-footer
+#campfirePortraitMemberBadges {
+    grid-area:
+        badges !important;
+
+    display:
+        flex !important;
+
+    flex-flow:
+        row nowrap !important;
+
+    align-items:
+        center !important;
+
+    justify-content:
+        flex-end !important;
+
+    justify-self:
+        end !important;
+
+    align-self:
+        start !important;
+
+    gap:
+        3px !important;
+
+    width:
+        auto !important;
+
+    margin:
+        0 !important;
+
+    padding:
+        0 !important;
+
+    white-space:
+        nowrap !important;
+}
+
+#campfireCarryPortraitMount {
+    margin-bottom:
+        0 !important;
+
+    padding-bottom:
+        0 !important;
+
+    overflow:
+        visible !important;
+}
+
+@media (max-width: 390px) {
+    #campfireChallengeMemberControls.carry-portrait-v14-footer:not([hidden]) {
+        column-gap:
+            5px !important;
+
+        padding:
+            7px 5px !important;
+    }
+
+    #campfireChallengeMemberControls.carry-portrait-v14-footer
+    .campfire-challenge-member-actions {
+        gap:
+            3px !important;
+    }
+
+    #campfireChallengeMemberControls.carry-portrait-v14-footer
+    #campfireChallengeReady,
+    #campfireChallengeMemberControls.carry-portrait-v14-footer
+    #campfireChallengeLeave {
+        padding-left:
+            0.5rem !important;
+
+        padding-right:
+            0.5rem !important;
+    }
+}

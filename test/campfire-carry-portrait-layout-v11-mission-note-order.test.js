@@ -48,22 +48,22 @@ test(
     () => {
         assert.match(
             html,
-            /portal-portrait-polish\.css\?v=13/
+            /portal-portrait-polish\.css\?v=14/
         );
 
         assert.match(
             html,
-            /campfire-carry-portrait\.js\?v=13/
+            /campfire-carry-portrait\.js\?v=14/
         );
 
         assert.match(
             sw,
-            /portal-portrait-polish\.css\?v=13/
+            /portal-portrait-polish\.css\?v=14/
         );
 
         assert.match(
             sw,
-            /campfire-carry-portrait\.js\?v=13/
+            /campfire-carry-portrait\.js\?v=14/
         );
 
         assert.match(
@@ -74,7 +74,7 @@ test(
 );
 
 test(
-    'V12 ensureSoulNote owns the authoritative universal placement',
+    'V14 nests Mission Note inside the real player header above the game',
     () => {
         const source =
             require('node:fs')
@@ -92,33 +92,28 @@ test(
 
         strictAssert.match(
             source,
-            /CARRY PORTRAIT V12 — FINAL UNIVERSAL NOTE ORDER/
+            /V14 SOURCE OF TRUTH/
         );
 
         strictAssert.match(
             source,
-            /note\.parentElement !== controller/
+            /header\.appendChild\(\s*note\s*\)/
         );
 
         strictAssert.match(
             source,
-            /portraitV12Header[\s\S]*?insertAdjacentElement\(\s*'afterend',\s*note\s*\)/
+            /carry-portrait-v14-header-note/
         );
 
         strictAssert.match(
             source,
-            /note\.insertAdjacentElement\(\s*'afterend',\s*viewport\s*\)/
-        );
-
-        strictAssert.match(
-            source,
-            /viewport\.insertAdjacentElement\(\s*'afterend',\s*portraitV12Gamepad\s*\)/
+            /carry-portrait-v14-final-layout/
         );
     }
 );
 
 test(
-    'V12 order is pinned Header Mission Game Controls Signals',
+    'V14 nests Mission Note inside the real player header above the game',
     () => {
         const source =
             require('node:fs')
@@ -136,32 +131,22 @@ test(
 
         strictAssert.match(
             source,
-            /\[portraitV12Header,\s*'1'\]/
+            /V14 SOURCE OF TRUTH/
         );
 
         strictAssert.match(
             source,
-            /\[note,\s*'2'\]/
+            /header\.appendChild\(\s*note\s*\)/
         );
 
         strictAssert.match(
             source,
-            /\[viewport,\s*'3'\]/
+            /carry-portrait-v14-header-note/
         );
 
         strictAssert.match(
             source,
-            /\[portraitV12Gamepad,\s*'4'\]/
-        );
-
-        strictAssert.match(
-            source,
-            /\[portraitV12Signals,\s*'5'\]/
-        );
-
-        strictAssert.match(
-            source,
-            /node\.style\.setProperty\(\s*'order',\s*order,\s*'important'\s*\)/
+            /carry-portrait-v14-final-layout/
         );
     }
 );

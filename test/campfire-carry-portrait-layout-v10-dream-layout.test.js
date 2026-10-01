@@ -51,22 +51,22 @@ test(
     () => {
         assert.match(
             html,
-            /portal-portrait-polish\.css\?v=13/
+            /portal-portrait-polish\.css\?v=14/
         );
 
         assert.match(
             html,
-            /campfire-carry-portrait\.js\?v=13/
+            /campfire-carry-portrait\.js\?v=14/
         );
 
         assert.match(
             sw,
-            /portal-portrait-polish\.css\?v=13/
+            /portal-portrait-polish\.css\?v=14/
         );
 
         assert.match(
             sw,
-            /campfire-carry-portrait\.js\?v=13/
+            /campfire-carry-portrait\.js\?v=14/
         );
 
         assert.match(
@@ -77,7 +77,7 @@ test(
 );
 
 test(
-    'V12 physically keeps the real Mission Note above the real game viewport',
+    'V14 nests Mission Note inside the real player header above the game',
     () => {
         const source =
             require('node:fs')
@@ -95,22 +95,22 @@ test(
 
         strictAssert.match(
             source,
-            /CARRY PORTRAIT V12 — FINAL UNIVERSAL NOTE ORDER/
+            /V14 SOURCE OF TRUTH/
         );
 
         strictAssert.match(
             source,
-            /portraitV12Header[\s\S]*?insertAdjacentElement\(\s*'afterend',\s*note\s*\)/
+            /header\.appendChild\(\s*note\s*\)/
         );
 
         strictAssert.match(
             source,
-            /note\.insertAdjacentElement\(\s*'afterend',\s*viewport\s*\)/
+            /carry-portrait-v14-header-note/
         );
 
         strictAssert.match(
             source,
-            /viewport\.insertAdjacentElement\(\s*'afterend',\s*portraitV12Gamepad\s*\)/
+            /carry-portrait-v14-final-layout/
         );
     }
 );

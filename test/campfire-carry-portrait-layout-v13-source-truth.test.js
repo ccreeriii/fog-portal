@@ -51,22 +51,22 @@ test(
     () => {
         assert.match(
             html,
-            /portal-portrait-polish\.css\?v=13/
+            /portal-portrait-polish\.css\?v=14/
         );
 
         assert.match(
             html,
-            /campfire-carry-portrait\.js\?v=13/
+            /campfire-carry-portrait\.js\?v=14/
         );
 
         assert.match(
             sw,
-            /portal-portrait-polish\.css\?v=13/
+            /portal-portrait-polish\.css\?v=14/
         );
 
         assert.match(
             sw,
-            /campfire-carry-portrait\.js\?v=13/
+            /campfire-carry-portrait\.js\?v=14/
         );
 
         assert.match(
@@ -77,21 +77,40 @@ test(
 );
 
 test(
-    'Mission Note is no longer initially created after game viewport',
+    'V14 nests Mission Note inside the real player header above the game',
     () => {
-        assert.doesNotMatch(
-            portrait,
-            /viewport\.insertAdjacentElement\(\s*['"]afterend['"]\s*,\s*note\s*\)/
+        const source =
+            require('node:fs')
+                .readFileSync(
+                    require('node:path').join(
+                        __dirname,
+                        '..',
+                        'public/js/campfire-carry-portrait.js'
+                    ),
+                    'utf8'
+                );
+
+        const strictAssert =
+            require('node:assert/strict');
+
+        strictAssert.match(
+            source,
+            /V14 SOURCE OF TRUTH/
         );
 
-        assert.match(
-            portrait,
-            /V13 SOURCE OF TRUTH/
+        strictAssert.match(
+            source,
+            /header\.appendChild\(\s*note\s*\)/
         );
 
-        assert.match(
-            portrait,
-            /missionHeader\.insertAdjacentElement\(\s*['"]afterend['"]\s*,\s*note\s*\)/
+        strictAssert.match(
+            source,
+            /carry-portrait-v14-header-note/
+        );
+
+        strictAssert.match(
+            source,
+            /carry-portrait-v14-final-layout/
         );
     }
 );
@@ -112,26 +131,40 @@ test(
 );
 
 test(
-    'V13 physically enforces Header Mission Game Controls Signals',
+    'V14 nests Mission Note inside the real player header above the game',
     () => {
-        assert.match(
-            portrait,
-            /carry-portrait-v13-final-layout/
+        const source =
+            require('node:fs')
+                .readFileSync(
+                    require('node:path').join(
+                        __dirname,
+                        '..',
+                        'public/js/campfire-carry-portrait.js'
+                    ),
+                    'utf8'
+                );
+
+        const strictAssert =
+            require('node:assert/strict');
+
+        strictAssert.match(
+            source,
+            /V14 SOURCE OF TRUTH/
         );
 
-        assert.match(
-            portrait,
-            /header\.insertAdjacentElement\(\s*['"]afterend['"]\s*,\s*note\s*\)/
+        strictAssert.match(
+            source,
+            /header\.appendChild\(\s*note\s*\)/
         );
 
-        assert.match(
-            portrait,
-            /note\.insertAdjacentElement\(\s*['"]afterend['"]\s*,\s*viewport\s*\)/
+        strictAssert.match(
+            source,
+            /carry-portrait-v14-header-note/
         );
 
-        assert.match(
-            portrait,
-            /viewport\.insertAdjacentElement\(\s*['"]afterend['"]\s*,\s*gamepad\s*\)/
+        strictAssert.match(
+            source,
+            /carry-portrait-v14-final-layout/
         );
     }
 );
