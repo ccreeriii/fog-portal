@@ -255,134 +255,94 @@
             );
         }
 
-        /*
-         * CARRY PORTRAIT V11 — AUTHORITATIVE NOTE ORDER
+                /*
+         * CARRY PORTRAIT V12 — FINAL UNIVERSAL NOTE ORDER
          *
-         * Final mobile structure:
-         * Header -> Mission Note -> Game -> Controls -> Signals
-         *
-         * This executes inside the original Mission Note sync so
-         * older portrait presentation layers cannot leave the note
-         * below the game.
+         * The final layout is the same on mobile and desktop:
+         * Header -> Mission Note -> Game -> Controls -> Signals.
          */
-        const portraitV11Mobile =
-            !(
-                root.matchMedia &&
-                root.matchMedia(
-                    '(min-width: 901px)'
-                ).matches
-            );
-
-        const portraitV11Header =
+        const portraitV12Header =
             controller.querySelector(
                 '.carry-flame-controller__header'
             );
 
-        const portraitV11Gamepad =
+        const portraitV12Gamepad =
             controller.querySelector(
                 '.carry-flame-gamepad'
             );
 
-        const portraitV11Signals =
+        const portraitV12Signals =
             controller.querySelector(
                 '.carry-flame-quick-signals'
             );
 
-        function setPortraitV11Order(
-            node,
-            value
+        if (
+            portraitV12Header &&
+            (
+                note.parentElement !== controller ||
+                note.previousElementSibling !==
+                    portraitV12Header
+            )
         ) {
-            if (!node) {
-                return;
-            }
-
-            if (
-                node.style.getPropertyValue(
-                    'order'
-                ) === value &&
-                node.style.getPropertyPriority(
-                    'order'
-                ) === 'important'
-            ) {
-                return;
-            }
-
-            node.style.setProperty(
-                'order',
-                value,
-                'important'
-            );
-        }
-
-        if (portraitV11Mobile) {
-            /*
-             * Move the EXISTING Mission Note.
-             * No cloning.
-             */
-            if (
-                note.parentElement !== controller ||
-                note.nextElementSibling !== viewport
-            ) {
-                controller.insertBefore(
-                    note,
-                    viewport
-                );
-            }
-
-            setPortraitV11Order(
-                portraitV11Header,
-                '1'
-            );
-
-            setPortraitV11Order(
-                note,
-                '2'
-            );
-
-            setPortraitV11Order(
-                viewport,
-                '3'
-            );
-
-            setPortraitV11Order(
-                portraitV11Gamepad,
-                '4'
-            );
-
-            setPortraitV11Order(
-                portraitV11Signals,
-                '5'
-            );
-        } else {
-            /*
-             * Restore historical desktop order.
-             */
-            if (
-                note.parentElement !== controller ||
-                note.previousElementSibling !== viewport
-            ) {
-                viewport.insertAdjacentElement(
+            portraitV12Header
+                .insertAdjacentElement(
                     'afterend',
                     note
                 );
-            }
-
-            [
-                portraitV11Header,
-                note,
-                viewport,
-                portraitV11Gamepad,
-                portraitV11Signals
-            ].forEach(node => {
-                if (node) {
-                    node.style.removeProperty(
-                        'order'
-                    );
-                }
-            });
         }
 
-        syncSoulNoteCopy();
+        if (
+            viewport &&
+            note.nextElementSibling !== viewport
+        ) {
+            note.insertAdjacentElement(
+                'afterend',
+                viewport
+            );
+        }
+
+        if (
+            viewport &&
+            portraitV12Gamepad &&
+            viewport.nextElementSibling !==
+                portraitV12Gamepad
+        ) {
+            viewport.insertAdjacentElement(
+                'afterend',
+                portraitV12Gamepad
+            );
+        }
+
+        if (
+            portraitV12Gamepad &&
+            portraitV12Signals &&
+            portraitV12Gamepad.nextElementSibling !==
+                portraitV12Signals
+        ) {
+            portraitV12Gamepad
+                .insertAdjacentElement(
+                    'afterend',
+                    portraitV12Signals
+                );
+        }
+
+        [
+            [portraitV12Header, '1'],
+            [note, '2'],
+            [viewport, '3'],
+            [portraitV12Gamepad, '4'],
+            [portraitV12Signals, '5']
+        ].forEach(([node, order]) => {
+            if (node) {
+                node.style.setProperty(
+                    'order',
+                    order,
+                    'important'
+                );
+            }
+        });
+
+syncSoulNoteCopy();
     }
 
     function sync() {
@@ -2714,15 +2674,10 @@
         );
     }
 
-    function syncFooterBadges() {
+function syncFooterBadges() {
         const memberControls =
             byId(
                 'campfireChallengeMemberControls'
-            );
-
-        const campfire =
-            byId(
-                'campfireChallengeMyCampfire'
             );
 
         const badges =
@@ -2732,33 +2687,16 @@
 
         if (
             !memberControls ||
-            !campfire ||
             !badges
         ) {
             return;
         }
 
-        if (mobileLayout()) {
-            if (
-                badges.parentElement !==
-                memberControls
-            ) {
-                memberControls.appendChild(
-                    badges
-                );
-            }
-
-            return;
-        }
-
         if (
             badges.parentElement !==
-                campfire.parentElement ||
-            badges.previousElementSibling !==
-                campfire
+                memberControls
         ) {
-            campfire.insertAdjacentElement(
-                'afterend',
+            memberControls.appendChild(
                 badges
             );
         }
@@ -2899,73 +2837,139 @@
         );
     }
 
-    function moveRealLayoutNodes() {
+function moveRealLayoutNodes() {
         const controller =
             byId(
                 'campfireCarryFlameController'
             );
 
-        const viewport =
-            controller
-                ? controller.querySelector(
-                    '.carry-flame-viewport--controller'
-                )
-                : null;
+        if (controller) {
+            const header =
+                controller.querySelector(
+                    '.carry-flame-controller__header'
+                );
 
-        const note =
-            byId(
-                'campfireCarryFlameSoulNote'
+            const note =
+                byId(
+                    'campfireCarryFlameSoulNote'
+                );
+
+            const viewport =
+                controller.querySelector(
+                    '.carry-flame-viewport--controller'
+                );
+
+            const gamepad =
+                controller.querySelector(
+                    '.carry-flame-gamepad'
+                );
+
+            const quickSignals =
+                controller.querySelector(
+                    '.carry-flame-quick-signals'
+                );
+
+            controller.classList.add(
+                'carry-portrait-v12-final-layout'
             );
 
-        if (
-            controller &&
-            viewport &&
-            note
-        ) {
-            if (mobileLayout()) {
-                /*
-                 * Screenshot-2:
-                 * Header -> Mission Note -> Game.
-                 *
-                 * Move the existing Mission Note.
-                 * Never clone it.
-                 */
-                if (
-                    note.parentElement !==
-                        controller ||
-                    note.nextElementSibling !==
-                        viewport
-                ) {
-                    controller.insertBefore(
-                        note,
-                        viewport
-                    );
-                }
-            } else if (
-                note.parentElement !==
-                    controller ||
-                note.previousElementSibling !==
-                    viewport
+            /*
+             * PHYSICAL DOM ORDER.
+             * Moving real nodes preserves all existing listeners.
+             */
+            if (
+                header &&
+                header.parentElement === controller &&
+                controller.firstElementChild !== header
             ) {
-                /*
-                 * Restore original desktop hierarchy:
-                 * Game -> Mission Note -> controls.
-                 */
-                viewport.insertAdjacentElement(
+                controller.insertBefore(
+                    header,
+                    controller.firstElementChild
+                );
+            }
+
+            if (
+                header &&
+                note &&
+                (
+                    note.parentElement !== controller ||
+                    note.previousElementSibling !== header
+                )
+            ) {
+                header.insertAdjacentElement(
                     'afterend',
                     note
                 );
             }
+
+            if (
+                note &&
+                viewport &&
+                (
+                    viewport.parentElement !== controller ||
+                    viewport.previousElementSibling !== note
+                )
+            ) {
+                note.insertAdjacentElement(
+                    'afterend',
+                    viewport
+                );
+            }
+
+            if (
+                viewport &&
+                gamepad &&
+                (
+                    gamepad.parentElement !== controller ||
+                    gamepad.previousElementSibling !== viewport
+                )
+            ) {
+                viewport.insertAdjacentElement(
+                    'afterend',
+                    gamepad
+                );
+            }
+
+            if (
+                gamepad &&
+                quickSignals &&
+                (
+                    quickSignals.parentElement !== controller ||
+                    quickSignals.previousElementSibling !== gamepad
+                )
+            ) {
+                gamepad.insertAdjacentElement(
+                    'afterend',
+                    quickSignals
+                );
+            }
+
+            const orderedNodes = [
+                [header, '1'],
+                [note, '2'],
+                [viewport, '3'],
+                [gamepad, '4'],
+                [quickSignals, '5']
+            ];
+
+            orderedNodes.forEach(
+                ([node, order]) => {
+                    if (!node) {
+                        return;
+                    }
+
+                    node.style.setProperty(
+                        'order',
+                        order,
+                        'important'
+                    );
+                }
+            );
         }
 
         const memberControls =
             byId(
                 'campfireChallengeMemberControls'
-            );
-
-        const campfire =
-            byId(
-                'campfireChallengeMyCampfire'
             );
 
         const joinStatus =
@@ -2982,67 +2986,32 @@
             return;
         }
 
-        if (mobileLayout()) {
-            memberControls.classList.add(
-                'carry-portrait-v10-footer'
-            );
+        memberControls.classList.add(
+            'carry-portrait-v12-footer'
+        );
 
-            /*
-             * The status and controller slot become real children
-             * of the white footer card, so they cannot float over
-             * the game controls.
-             */
-            if (
-                joinStatus &&
-                joinStatus.parentElement !==
-                    memberControls
-            ) {
-                memberControls.appendChild(
-                    joinStatus
-                );
-            }
-
-            if (
-                badges &&
-                badges.parentElement !==
-                    memberControls
-            ) {
-                memberControls.appendChild(
-                    badges
-                );
-            }
-        } else {
-            memberControls.classList.remove(
-                'carry-portrait-v10-footer'
-            );
-
-            if (
-                joinStatus &&
-                joinStatus.parentElement ===
-                    memberControls
-            ) {
+        /*
+         * Put the EXISTING status nodes inside the white card.
+         * No cloning.
+         */
+        if (
+            joinStatus &&
+            joinStatus.parentElement !==
                 memberControls
-                    .insertAdjacentElement(
-                        'afterend',
-                        joinStatus
-                    );
-            }
+        ) {
+            memberControls.appendChild(
+                joinStatus
+            );
+        }
 
-            if (
-                badges &&
-                campfire &&
-                (
-                    badges.parentElement !==
-                        campfire.parentElement ||
-                    badges.previousElementSibling !==
-                        campfire
-                )
-            ) {
-                campfire.insertAdjacentElement(
-                    'afterend',
-                    badges
-                );
-            }
+        if (
+            badges &&
+            badges.parentElement !==
+                memberControls
+        ) {
+            memberControls.appendChild(
+                badges
+            );
         }
     }
 

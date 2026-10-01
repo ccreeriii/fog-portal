@@ -28,12 +28,12 @@ test(
     () => {
         assert.match(
             html,
-            /portal-portrait-polish\.css\?v=11/
+            /portal-portrait-polish\.css\?v=12/
         );
 
         assert.match(
             html,
-            /campfire-carry-portrait\.js\?v=11/
+            /campfire-carry-portrait\.js\?v=12/
         );
 
         assert.doesNotMatch(
@@ -48,12 +48,12 @@ test(
 
         assert.match(
             sw,
-            /portal-portrait-polish\.css\?v=11/
+            /portal-portrait-polish\.css\?v=12/
         );
 
         assert.match(
             sw,
-            /campfire-carry-portrait\.js\?v=11/
+            /campfire-carry-portrait\.js\?v=12/
         );
     }
 );
@@ -129,7 +129,7 @@ test(
 );
 
 test(
-    'Carry presents a mission note and Scripture between game and controls',
+    'legacy Mission Note source remains available while V12 owns final placement',
     () => {
         assert.match(
             portraitJs,

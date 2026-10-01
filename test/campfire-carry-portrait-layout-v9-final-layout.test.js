@@ -52,22 +52,22 @@ test(
     () => {
         assert.match(
             index,
-            /portal-portrait-polish\.css\?v=11/
+            /portal-portrait-polish\.css\?v=12/
         );
 
         assert.match(
             index,
-            /campfire-carry-portrait\.js\?v=11/
+            /campfire-carry-portrait\.js\?v=12/
         );
 
         assert.match(
             sw,
-            /portal-portrait-polish\.css\?v=11/
+            /portal-portrait-polish\.css\?v=12/
         );
 
         assert.match(
             sw,
-            /campfire-carry-portrait\.js\?v=11/
+            /campfire-carry-portrait\.js\?v=12/
         );
 
         assert.match(

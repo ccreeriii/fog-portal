@@ -2998,3 +2998,592 @@ body.carry-portrait-has-controller
             0.57rem !important;
     }
 }
+
+/* =========================================================
+   CARRY PORTRAIT V12 — FINAL LAYOUT AUTHORITY
+
+   This block intentionally comes LAST.
+
+   Controller:
+     Header
+     Mission Note
+     Game
+     Controls
+     Quick Signals
+
+   Footer:
+     LEFT                         RIGHT
+     You are representing        Ready | Leave Lobby
+     Campfire Name
+     Join/Ready status           Live · Controller · Slot N
+   ========================================================= */
+
+#campfireCarryFlameController.carry-portrait-v12-final-layout {
+    display: grid !important;
+
+    grid-template-columns:
+        minmax(0, 1fr) !important;
+
+    grid-template-rows:
+        auto
+        auto
+        auto
+        auto
+        auto !important;
+
+    align-content:
+        start !important;
+
+    height:
+        auto !important;
+
+    min-height:
+        0 !important;
+
+    max-height:
+        none !important;
+
+    overflow:
+        visible !important;
+}
+
+#campfireCarryFlameController.carry-portrait-v12-final-layout
+.carry-flame-controller__header {
+    order: 1 !important;
+}
+
+#campfireCarryFlameController.carry-portrait-v12-final-layout
+#campfireCarryFlameSoulNote {
+    order: 2 !important;
+
+    width:
+        calc(100% - 6px) !important;
+
+    max-width:
+        none !important;
+
+    margin:
+        0
+        3px
+        4px !important;
+
+    box-sizing:
+        border-box !important;
+}
+
+#campfireCarryFlameController.carry-portrait-v12-final-layout
+.carry-flame-viewport--controller {
+    order: 3 !important;
+
+    width:
+        calc(100% - 6px) !important;
+
+    max-width:
+        none !important;
+
+    margin:
+        0
+        3px
+        4px !important;
+
+    box-sizing:
+        border-box !important;
+}
+
+#campfireCarryFlameController.carry-portrait-v12-final-layout
+.carry-flame-gamepad {
+    order: 4 !important;
+
+    position:
+        relative !important;
+
+    bottom:
+        auto !important;
+
+    width:
+        calc(100% - 6px) !important;
+
+    max-width:
+        none !important;
+
+    margin:
+        0
+        3px
+        3px !important;
+
+    box-sizing:
+        border-box !important;
+}
+
+#campfireCarryFlameController.carry-portrait-v12-final-layout
+.carry-flame-quick-signals {
+    order: 5 !important;
+
+    position:
+        static !important;
+
+    width:
+        calc(100% - 6px) !important;
+
+    max-width:
+        none !important;
+
+    margin:
+        0
+        3px
+        3px !important;
+
+    box-sizing:
+        border-box !important;
+}
+
+/*
+ * Keep the controller completely separate from the white footer.
+ */
+#campfireCarryPortraitMount {
+    margin-bottom:
+        0.34rem !important;
+}
+
+#campfireChallengeJoinPanel:not([hidden]) {
+    position:
+        static !important;
+
+    width:
+        100% !important;
+
+    max-width:
+        none !important;
+
+    height:
+        auto !important;
+
+    min-height:
+        0 !important;
+
+    max-height:
+        none !important;
+
+    margin:
+        0 !important;
+
+    padding:
+        0 !important;
+
+    overflow:
+        visible !important;
+
+    transform:
+        none !important;
+
+    box-sizing:
+        border-box !important;
+}
+
+/*
+ * WHITE FOOTER — exact Screenshot-3 arrangement.
+ */
+#campfireChallengeMemberControls.carry-portrait-v12-footer:not([hidden]) {
+    position:
+        static !important;
+
+    display:
+        grid !important;
+
+    grid-template-columns:
+        minmax(0, 1fr)
+        max-content !important;
+
+    grid-template-rows:
+        auto
+        auto !important;
+
+    grid-template-areas:
+        "identity actions"
+        "status badges" !important;
+
+    align-items:
+        center !important;
+
+    column-gap:
+        0.5rem !important;
+
+    row-gap:
+        0.18rem !important;
+
+    width:
+        calc(100% - 6px) !important;
+
+    max-width:
+        none !important;
+
+    height:
+        auto !important;
+
+    min-height:
+        4.8rem !important;
+
+    max-height:
+        none !important;
+
+    margin:
+        0
+        3px
+        3px !important;
+
+    padding:
+        0.46rem
+        0.52rem
+        0.42rem !important;
+
+    overflow:
+        visible !important;
+
+    transform:
+        none !important;
+
+    background:
+        #fffdf9 !important;
+
+    border:
+        1px solid
+        rgba(217, 142, 53, 0.45) !important;
+
+    border-radius:
+        0.72rem !important;
+
+    box-sizing:
+        border-box !important;
+
+    z-index:
+        2 !important;
+}
+
+/*
+ * LEFT TOP:
+ * You are representing
+ * Campfire name
+ */
+#campfireChallengeMemberControls.carry-portrait-v12-footer
+> div:first-child {
+    grid-area:
+        identity !important;
+
+    align-self:
+        center !important;
+
+    min-width:
+        0 !important;
+
+    margin:
+        0 !important;
+
+    padding:
+        0 !important;
+
+    text-align:
+        left !important;
+}
+
+#campfireChallengeMemberControls.carry-portrait-v12-footer
+> div:first-child
+small {
+    display:
+        block !important;
+
+    margin:
+        0 0 0.08rem !important;
+
+    color:
+        #687386 !important;
+
+    font-size:
+        0.68rem !important;
+
+    line-height:
+        1 !important;
+
+    text-align:
+        left !important;
+}
+
+#campfireChallengeMemberControls.carry-portrait-v12-footer
+#campfireChallengeMyCampfire {
+    display:
+        block !important;
+
+    margin:
+        0 !important;
+
+    color:
+        #552315 !important;
+
+    font-size:
+        1rem !important;
+
+    font-weight:
+        900 !important;
+
+    line-height:
+        1.02 !important;
+
+    text-align:
+        left !important;
+}
+
+/*
+ * RIGHT TOP:
+ * Ready + Leave Lobby, one horizontal row.
+ */
+#campfireChallengeMemberControls.carry-portrait-v12-footer
+.campfire-challenge-member-actions {
+    grid-area:
+        actions !important;
+
+    display:
+        flex !important;
+
+    flex-flow:
+        row nowrap !important;
+
+    align-items:
+        center !important;
+
+    justify-content:
+        flex-end !important;
+
+    gap:
+        0.3rem !important;
+
+    width:
+        auto !important;
+
+    margin:
+        0 !important;
+
+    padding:
+        0 !important;
+
+    justify-self:
+        end !important;
+}
+
+#campfireChallengeMemberControls.carry-portrait-v12-footer
+#campfireChallengeReady,
+#campfireChallengeMemberControls.carry-portrait-v12-footer
+#campfireChallengeLeave {
+    display:
+        inline-flex !important;
+
+    align-items:
+        center !important;
+
+    justify-content:
+        center !important;
+
+    width:
+        auto !important;
+
+    min-width:
+        0 !important;
+
+    height:
+        auto !important;
+
+    min-height:
+        2.35rem !important;
+
+    margin:
+        0 !important;
+
+    padding:
+        0.44rem
+        0.68rem !important;
+
+    white-space:
+        nowrap !important;
+
+    line-height:
+        1 !important;
+}
+
+/*
+ * LEFT BOTTOM:
+ * "You are ready. Stay nearby..."
+ */
+#campfireChallengeMemberControls.carry-portrait-v12-footer
+#campfireChallengeJoinStatus {
+    grid-area:
+        status !important;
+
+    align-self:
+        start !important;
+
+    justify-self:
+        start !important;
+
+    width:
+        100% !important;
+
+    max-width:
+        none !important;
+
+    margin:
+        0 !important;
+
+    padding:
+        0 !important;
+
+    background:
+        transparent !important;
+
+    border:
+        0 !important;
+
+    color:
+        #596475 !important;
+
+    font-size:
+        0.62rem !important;
+
+    line-height:
+        1.12 !important;
+
+    text-align:
+        left !important;
+
+    white-space:
+        normal !important;
+}
+
+/*
+ * RIGHT BOTTOM:
+ * Live · Controller · Slot N
+ */
+#campfireChallengeMemberControls.carry-portrait-v12-footer
+#campfirePortraitMemberBadges {
+    grid-area:
+        badges !important;
+
+    display:
+        flex !important;
+
+    flex-flow:
+        row nowrap !important;
+
+    align-items:
+        center !important;
+
+    justify-content:
+        flex-end !important;
+
+    justify-self:
+        end !important;
+
+    align-self:
+        start !important;
+
+    gap:
+        0.18rem !important;
+
+    width:
+        auto !important;
+
+    margin:
+        0 !important;
+
+    padding:
+        0 !important;
+
+    white-space:
+        nowrap !important;
+}
+
+#campfireChallengeMemberControls.carry-portrait-v12-footer
+.carry-portrait-live-badge,
+#campfireChallengeMemberControls.carry-portrait-v12-footer
+.carry-portrait-controller-badge {
+    display:
+        inline !important;
+
+    margin:
+        0 !important;
+
+    padding:
+        0 !important;
+
+    border:
+        0 !important;
+
+    background:
+        transparent !important;
+
+    font-size:
+        0.62rem !important;
+
+    font-weight:
+        800 !important;
+
+    line-height:
+        1.05 !important;
+
+    white-space:
+        nowrap !important;
+}
+
+#campfireChallengeMemberControls.carry-portrait-v12-footer
+.carry-portrait-live-badge {
+    color:
+        #15803d !important;
+}
+
+#campfireChallengeMemberControls.carry-portrait-v12-footer
+.carry-portrait-controller-badge {
+    color:
+        #506078 !important;
+}
+
+@media (max-width: 390px) {
+    /*
+     * Preserve the layout.
+     * The existing V10 geometry runtime remains responsible
+     * for shrinking ONLY the game viewport on short phones.
+     */
+    #campfireChallengeMemberControls.carry-portrait-v12-footer:not([hidden]) {
+        column-gap:
+            0.26rem !important;
+
+        padding:
+            0.4rem
+            0.3rem
+            0.36rem !important;
+    }
+
+    #campfireChallengeMemberControls.carry-portrait-v12-footer
+    .campfire-challenge-member-actions {
+        gap:
+            0.18rem !important;
+    }
+
+    #campfireChallengeMemberControls.carry-portrait-v12-footer
+    #campfireChallengeReady,
+    #campfireChallengeMemberControls.carry-portrait-v12-footer
+    #campfireChallengeLeave {
+        padding:
+            0.4rem
+            0.5rem !important;
+
+        font-size:
+            0.68rem !important;
+    }
+
+    #campfireChallengeMemberControls.carry-portrait-v12-footer
+    #campfireChallengeJoinStatus,
+    #campfireChallengeMemberControls.carry-portrait-v12-footer
+    .carry-portrait-live-badge,
+    #campfireChallengeMemberControls.carry-portrait-v12-footer
+    .carry-portrait-controller-badge {
+        font-size:
+            0.57rem !important;
+    }
+}

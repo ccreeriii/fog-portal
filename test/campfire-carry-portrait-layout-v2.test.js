@@ -43,22 +43,22 @@ test(
     () => {
         assert.match(
             html,
-            /portal-portrait-polish\.css\?v=11/
+            /portal-portrait-polish\.css\?v=12/
         );
 
         assert.match(
             html,
-            /campfire-carry-portrait\.js\?v=11/
+            /campfire-carry-portrait\.js\?v=12/
         );
 
         assert.match(
             sw,
-            /portal-portrait-polish\.css\?v=11/
+            /portal-portrait-polish\.css\?v=12/
         );
 
         assert.match(
             sw,
-            /campfire-carry-portrait\.js\?v=11/
+            /campfire-carry-portrait\.js\?v=12/
         );
 
         assert.match(
@@ -214,7 +214,7 @@ test(
 );
 
 test(
-    'Mission Note remains below the square game world',
+    'legacy Mission Note source remains available while V12 owns final placement',
     () => {
         assert.match(
             css,

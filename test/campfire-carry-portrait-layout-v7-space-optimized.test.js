@@ -26,25 +26,25 @@ test(
     () => {
         assert.ok(
             html.includes(
-                '/css/portal-portrait-polish.css?v=11'
+                '/css/portal-portrait-polish.css?v=12'
             )
         );
 
         assert.ok(
             html.includes(
-                '/js/campfire-carry-portrait.js?v=11'
+                '/js/campfire-carry-portrait.js?v=12'
             )
         );
 
         assert.ok(
             sw.includes(
-                '/css/portal-portrait-polish.css?v=11'
+                '/css/portal-portrait-polish.css?v=12'
             )
         );
 
         assert.ok(
             sw.includes(
-                '/js/campfire-carry-portrait.js?v=11'
+                '/js/campfire-carry-portrait.js?v=12'
             )
         );
 

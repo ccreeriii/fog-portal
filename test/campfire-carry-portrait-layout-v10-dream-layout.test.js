@@ -51,22 +51,22 @@ test(
     () => {
         assert.match(
             html,
-            /portal-portrait-polish\.css\?v=11/
+            /portal-portrait-polish\.css\?v=12/
         );
 
         assert.match(
             html,
-            /campfire-carry-portrait\.js\?v=11/
+            /campfire-carry-portrait\.js\?v=12/
         );
 
         assert.match(
             sw,
-            /portal-portrait-polish\.css\?v=11/
+            /portal-portrait-polish\.css\?v=12/
         );
 
         assert.match(
             sw,
-            /campfire-carry-portrait\.js\?v=11/
+            /campfire-carry-portrait\.js\?v=12/
         );
 
         assert.match(
@@ -77,21 +77,40 @@ test(
 );
 
 test(
-    'V10 physically moves the real Mission Note above the real game viewport',
+    'V12 physically keeps the real Mission Note above the real game viewport',
     () => {
-        assert.match(
-            portrait,
-            /function carryPortraitV10DreamLayout/
+        const source =
+            require('node:fs')
+                .readFileSync(
+                    require('node:path').join(
+                        __dirname,
+                        '..',
+                        'public/js/campfire-carry-portrait.js'
+                    ),
+                    'utf8'
+                );
+
+        const strictAssert =
+            require('node:assert/strict');
+
+        strictAssert.match(
+            source,
+            /CARRY PORTRAIT V12 — FINAL UNIVERSAL NOTE ORDER/
         );
 
-        assert.match(
-            portrait,
-            /controller\.insertBefore\(\s*note,\s*viewport\s*\)/
+        strictAssert.match(
+            source,
+            /portraitV12Header[\s\S]*?insertAdjacentElement\(\s*'afterend',\s*note\s*\)/
         );
 
-        assert.doesNotMatch(
-            portrait,
-            /note\.cloneNode/
+        strictAssert.match(
+            source,
+            /note\.insertAdjacentElement\(\s*'afterend',\s*viewport\s*\)/
+        );
+
+        strictAssert.match(
+            source,
+            /viewport\.insertAdjacentElement\(\s*'afterend',\s*portraitV12Gamepad\s*\)/
         );
     }
 );

@@ -38,12 +38,12 @@ test(
     () => {
         assert.match(
             html,
-            /portal-portrait-polish\.css\?v=11/
+            /portal-portrait-polish\.css\?v=12/
         );
 
         assert.match(
             html,
-            /campfire-carry-portrait\.js\?v=11/
+            /campfire-carry-portrait\.js\?v=12/
         );
 
         assert.match(
@@ -53,12 +53,12 @@ test(
 
         assert.match(
             sw,
-            /portal-portrait-polish\.css\?v=11/
+            /portal-portrait-polish\.css\?v=12/
         );
 
         assert.match(
             sw,
-            /campfire-carry-portrait\.js\?v=11/
+            /campfire-carry-portrait\.js\?v=12/
         );
 
         assert.doesNotMatch(
@@ -189,7 +189,7 @@ test(
 );
 
 test(
-    'Mission Note and gamepad follow the square game in normal flow',
+    'legacy V6 geometry remains compatible with V12 final placement',
     () => {
         assert.match(
             css,
