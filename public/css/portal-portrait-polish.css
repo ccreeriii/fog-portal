@@ -1216,3 +1216,65 @@ body.carry-portrait-has-controller
             0 !important;
     }
 }
+
+/* =========================================================
+   CARRY PORTRAIT V6 — RUNTIME MOUNT HARDENING
+   ========================================================= */
+
+#campfireCarryPortraitMount[hidden] {
+    display: none !important;
+}
+
+@media (max-width: 900px) {
+    #campfireCarryPortraitMount {
+        position: relative !important;
+
+        width: 100% !important;
+        height: auto !important;
+        min-height: 0 !important;
+        max-height: none !important;
+
+        margin: 0 !important;
+        padding: 0 !important;
+
+        overflow: visible !important;
+    }
+
+    #campfireCarryFlameController.carry-portrait-controller-fallback {
+        display: none !important;
+    }
+
+    #campfireCarryFlameController.carry-portrait-v6-active {
+        position: relative !important;
+
+        width: 100% !important;
+        height: auto !important;
+        min-height: 0 !important;
+        max-height: none !important;
+
+        overflow: visible !important;
+    }
+
+    #campfireCarryFlameController.carry-portrait-v6-active
+    .carry-flame-viewport--controller {
+        flex: none !important;
+
+        overflow: hidden !important;
+    }
+
+    #campfireCarryFlameController.carry-portrait-v6-active
+    #campfireCarryFlameControllerCanvas {
+        display: block !important;
+
+        opacity: 1 !important;
+        visibility: visible !important;
+    }
+
+    #campfireCarryFlameController.carry-portrait-v6-active
+    .carry-flame-soul-note,
+    #campfireCarryFlameController.carry-portrait-v6-active
+    .carry-flame-gamepad {
+        visibility: visible !important;
+        opacity: 1 !important;
+    }
+}

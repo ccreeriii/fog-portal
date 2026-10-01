@@ -43,22 +43,22 @@ test(
     () => {
         assert.match(
             html,
-            /portal-portrait-polish\.css\?v=5/
+            /portal-portrait-polish\.css\?v=6/
         );
 
         assert.match(
             html,
-            /campfire-carry-portrait\.js\?v=5/
+            /campfire-carry-portrait\.js\?v=6/
         );
 
         assert.match(
             sw,
-            /portal-portrait-polish\.css\?v=5/
+            /portal-portrait-polish\.css\?v=6/
         );
 
         assert.match(
             sw,
-            /campfire-carry-portrait\.js\?v=5/
+            /campfire-carry-portrait\.js\?v=6/
         );
 
         assert.match(
@@ -154,16 +154,21 @@ test(
 );
 
 test(
-    'portrait layout moves the real Carry controller before the member card without cloning it',
+    'legacy portrait contract follows the V6 real-node runtime mount without cloning it',
     () => {
         assert.match(
             portrait,
-            /function\s+syncControllerPlacement\(\)/
+            /function ensurePortraitMount\(\)/
         );
 
         assert.match(
             portrait,
-            /targetParent\.insertBefore\(\s*controller,\s*memberControls\s*\)/
+            /const usable\s*=\s*controllerGameplayReady\(\)/
+        );
+
+        assert.match(
+            portrait,
+            /mount\.appendChild\(\s*controller\s*\)/
         );
 
         assert.match(
@@ -173,7 +178,7 @@ test(
 
         assert.doesNotMatch(
             portrait,
-            /cloneNode\(/
+            /cloneNode\s*\(/
         );
     }
 );
