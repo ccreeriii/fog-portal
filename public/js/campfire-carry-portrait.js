@@ -1480,25 +1480,89 @@ function syncPortraitV6Geometry(
             );
 
         if (controllerBadge) {
-            controllerBadge.textContent =
-                slotText;
+                controllerBadge.textContent =
+                    slotText;
 
-            controllerBadge.hidden =
+                controllerBadge.hidden =
+                    !slotText;
+
+                if (slotText) {
+                    controllerBadge.style
+                        .setProperty(
+                            'display',
+                            'inline',
+                            'important'
+                        );
+                }
+            }
+
+            const liveBadge =
+                byId(
+                    'campfirePortraitLiveBadge'
+                );
+
+            if (liveBadge) {
+                liveBadge.textContent =
+                    'Live';
+
+                liveBadge.hidden =
+                    !slotText;
+
+                if (slotText) {
+                    liveBadge.style
+                        .setProperty(
+                            'display',
+                            'inline',
+                            'important'
+                        );
+                }
+            }
+
+            badges.hidden =
                 !slotText;
-        }
 
-        const liveBadge =
-            byId(
-                'campfirePortraitLiveBadge'
-            );
+            if (slotText) {
+                /*
+                 * V15 footer contract:
+                 * render as ONE visual status:
+                 *
+                 * Live Controller · Slot N
+                 *
+                 * Existing child IDs are preserved for compatibility.
+                 */
+                badges.classList.add(
+                    'carry-portrait-v15-controller-status'
+                );
 
-        if (liveBadge) {
-            liveBadge.hidden =
-                !slotText;
-        }
+                badges.setAttribute(
+                    'aria-label',
+                    `Live ${slotText}`
+                );
 
-        badges.hidden =
-            !slotText;
+                badges.style.setProperty(
+                    'display',
+                    'inline-flex',
+                    'important'
+                );
+
+                badges.style.setProperty(
+                    'visibility',
+                    'visible',
+                    'important'
+                );
+
+                badges.style.setProperty(
+                    'overflow',
+                    'visible',
+                    'important'
+                );
+
+                badges.style.setProperty(
+                    'white-space',
+                    'nowrap',
+                    'important'
+                );
+            }
     }
 
     function syncGamePrompt() {
@@ -3816,7 +3880,10 @@ function moveRealLayoutNodes() {
 })(window);
 
 /* =========================================================
- * CARRY PORTRAIT V14 — iOS LONG-PRESS GUARD
+ * CARRY PORTRAIT V15 — OPEN GAME VIEW TOUCH / SELECTION GUARD
+ *
+ * Applies to the WHOLE immersive game view.
+ * It does not depend on temporary controller lease/UI classes.
  * ========================================================= */
 (function carryPortraitLongPressGuardV14(root) {
     'use strict';
@@ -3831,25 +3898,79 @@ function moveRealLayoutNodes() {
         return;
     }
 
+    /*
+     * Keep the V14 guard identity for historical compatibility,
+     * while V15 strengthens its scope to the whole Open Game View.
+     */
     root.__carryPortraitLongPressGuardV14 =
         true;
 
-    function inGameSurface(target) {
-        if (
-            !target ||
-            typeof target.closest !==
-                'function'
-        ) {
-            return false;
-        }
+    root.__carryPortraitLongPressGuardV15 =
+        true;
 
+    const html =
+        document.documentElement;
+
+    function openGameViewActive() {
         return Boolean(
-            target.closest(
-                '#campfireCarryPortraitMount,' +
-                '#campfireChallengeMemberControls,' +
-                '.campfire-challenge-immersive-shell'
+            document.body &&
+            document.body.classList.contains(
+                'campfire-challenge-immersive-active'
             )
         );
+    }
+
+    function clearSelection() {
+        if (
+            typeof root.getSelection !==
+                'function'
+        ) {
+            return;
+        }
+
+        const selection =
+            root.getSelection();
+
+        if (
+            selection &&
+            selection.rangeCount
+        ) {
+            selection.removeAllRanges();
+        }
+    }
+
+    function syncProtectionState() {
+        const active =
+            openGameViewActive();
+
+        if (html) {
+            html.classList.toggle(
+                'carry-open-game-no-callout',
+                active
+            );
+        }
+
+        if (document.body) {
+            document.body.classList.toggle(
+                'carry-open-game-no-callout',
+                active
+            );
+        }
+
+        if (active) {
+            clearSelection();
+        }
+    }
+
+    function blockBrowserSelection(event) {
+        if (
+            !openGameViewActive()
+        ) {
+            return;
+        }
+
+        event.preventDefault();
+        clearSelection();
     }
 
     [
@@ -3859,26 +3980,86 @@ function moveRealLayoutNodes() {
     ].forEach(eventName => {
         document.addEventListener(
             eventName,
-            event => {
-                if (
-                    !document.body ||
-                    !document.body.classList
-                        .contains(
-                            'carry-portrait-has-controller'
-                        )
-                ) {
-                    return;
-                }
-
-                if (
-                    inGameSurface(
-                        event.target
-                    )
-                ) {
-                    event.preventDefault();
-                }
-            },
-            true
+            blockBrowserSelection,
+            {
+                capture: true,
+                passive: false
+            }
         );
     });
+
+    /*
+     * iOS may create a text range before showing its
+     * Copy / Find Selection / Look Up bubble.
+     * Clear that range immediately.
+     */
+    document.addEventListener(
+        'selectionchange',
+        () => {
+            if (
+                openGameViewActive()
+            ) {
+                clearSelection();
+            }
+        },
+        true
+    );
+
+    /*
+     * Do NOT prevent touchstart here:
+     * game pointer/touch controls must remain functional.
+     * We only clear any stale text selection.
+     */
+    document.addEventListener(
+        'touchstart',
+        () => {
+            if (
+                openGameViewActive()
+            ) {
+                clearSelection();
+            }
+        },
+        {
+            capture: true,
+            passive: true
+        }
+    );
+
+    const observer =
+        new MutationObserver(
+            syncProtectionState
+        );
+
+    function boot() {
+        if (!document.body) {
+            return;
+        }
+
+        syncProtectionState();
+
+        observer.observe(
+            document.body,
+            {
+                attributes: true,
+                attributeFilter: [
+                    'class'
+                ]
+            }
+        );
+    }
+
+    if (
+        document.readyState ===
+            'loading'
+    ) {
+        document.addEventListener(
+            'DOMContentLoaded',
+            boot,
+            {
+                once: true
+            }
+        );
+    } else {
+        boot();
+    }
 }(window));
