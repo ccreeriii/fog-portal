@@ -12,10 +12,10 @@ const index = fs.readFileSync(path.join(root, 'public/index.html'), 'utf8');
 const sw = fs.readFileSync(path.join(root, 'public/sw.js'), 'utf8');
 
 test('V8 portrait publication is coherent', () => {
-    assert.match(index, /portal-portrait-polish\.css\?v=9/);
-    assert.match(index, /campfire-carry-portrait\.js\?v=9/);
-    assert.match(sw, /portal-portrait-polish\.css\?v=9/);
-    assert.match(sw, /campfire-carry-portrait\.js\?v=9/);
+    assert.match(index, /portal-portrait-polish\.css\?v=10/);
+    assert.match(index, /campfire-carry-portrait\.js\?v=10/);
+    assert.match(sw, /portal-portrait-polish\.css\?v=10/);
+    assert.match(sw, /campfire-carry-portrait\.js\?v=10/);
     assert.match(sw, /fog-portal-v119/);
 });
 

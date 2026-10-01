@@ -2704,3 +2704,558 @@
         boot();
     }
 })(window);
+
+/* =========================================================
+ * CARRY PORTRAIT V10 — STRICT DREAM LAYOUT
+ *
+ * Screenshot-2 is authoritative.
+ *
+ * MOBILE REAL DOM:
+ *
+ *   Header
+ *   Mission Note
+ *   Game
+ *   Controls
+ *   Quick Signals
+ *
+ * Member footer:
+ *
+ *   Campfire identity        Ready | Leave Lobby
+ *   Join status              Live · Controller · Slot N
+ *
+ * Smaller screens reduce ONLY game viewport height.
+ * Existing real nodes/listeners are moved, NEVER cloned.
+ * ========================================================= */
+(function carryPortraitV10DreamLayout(root) {
+    'use strict';
+
+    const document =
+        root.document;
+
+    if (
+        !document ||
+        root.__carryPortraitV10DreamLayout
+    ) {
+        return;
+    }
+
+    root.__carryPortraitV10DreamLayout =
+        true;
+
+    let queued =
+        false;
+
+    let geometryQueued =
+        false;
+
+    function byId(id) {
+        return document.getElementById(
+            id
+        );
+    }
+
+    function mobileLayout() {
+        return !(
+            root.matchMedia &&
+            root.matchMedia(
+                '(min-width: 901px)'
+            ).matches
+        );
+    }
+
+    function controllerActive() {
+        return Boolean(
+            document.body &&
+            document.body.classList.contains(
+                'carry-portrait-has-controller'
+            )
+        );
+    }
+
+    function moveRealLayoutNodes() {
+        const controller =
+            byId(
+                'campfireCarryFlameController'
+            );
+
+        const viewport =
+            controller
+                ? controller.querySelector(
+                    '.carry-flame-viewport--controller'
+                )
+                : null;
+
+        const note =
+            byId(
+                'campfireCarryFlameSoulNote'
+            );
+
+        if (
+            controller &&
+            viewport &&
+            note
+        ) {
+            if (mobileLayout()) {
+                /*
+                 * Screenshot-2:
+                 * Header -> Mission Note -> Game.
+                 *
+                 * Move the existing Mission Note.
+                 * Never clone it.
+                 */
+                if (
+                    note.parentElement !==
+                        controller ||
+                    note.nextElementSibling !==
+                        viewport
+                ) {
+                    controller.insertBefore(
+                        note,
+                        viewport
+                    );
+                }
+            } else if (
+                note.parentElement !==
+                    controller ||
+                note.previousElementSibling !==
+                    viewport
+            ) {
+                /*
+                 * Restore original desktop hierarchy:
+                 * Game -> Mission Note -> controls.
+                 */
+                viewport.insertAdjacentElement(
+                    'afterend',
+                    note
+                );
+            }
+        }
+
+        const memberControls =
+            byId(
+                'campfireChallengeMemberControls'
+            );
+
+        const campfire =
+            byId(
+                'campfireChallengeMyCampfire'
+            );
+
+        const joinStatus =
+            byId(
+                'campfireChallengeJoinStatus'
+            );
+
+        const badges =
+            byId(
+                'campfirePortraitMemberBadges'
+            );
+
+        if (!memberControls) {
+            return;
+        }
+
+        if (mobileLayout()) {
+            memberControls.classList.add(
+                'carry-portrait-v10-footer'
+            );
+
+            /*
+             * The status and controller slot become real children
+             * of the white footer card, so they cannot float over
+             * the game controls.
+             */
+            if (
+                joinStatus &&
+                joinStatus.parentElement !==
+                    memberControls
+            ) {
+                memberControls.appendChild(
+                    joinStatus
+                );
+            }
+
+            if (
+                badges &&
+                badges.parentElement !==
+                    memberControls
+            ) {
+                memberControls.appendChild(
+                    badges
+                );
+            }
+        } else {
+            memberControls.classList.remove(
+                'carry-portrait-v10-footer'
+            );
+
+            if (
+                joinStatus &&
+                joinStatus.parentElement ===
+                    memberControls
+            ) {
+                memberControls
+                    .insertAdjacentElement(
+                        'afterend',
+                        joinStatus
+                    );
+            }
+
+            if (
+                badges &&
+                campfire &&
+                (
+                    badges.parentElement !==
+                        campfire.parentElement ||
+                    badges.previousElementSibling !==
+                        campfire
+                )
+            ) {
+                campfire.insertAdjacentElement(
+                    'afterend',
+                    badges
+                );
+            }
+        }
+    }
+
+    function nodeHeight(node) {
+        if (
+            !node ||
+            node.hidden
+        ) {
+            return 0;
+        }
+
+        const rect =
+            node.getBoundingClientRect();
+
+        return Math.max(
+            0,
+            Number(
+                rect.height ||
+                node.offsetHeight ||
+                0
+            )
+        );
+    }
+
+    function syncResponsiveGameHeight() {
+        geometryQueued =
+            false;
+
+        if (
+            !mobileLayout() ||
+            !controllerActive()
+        ) {
+            return;
+        }
+
+        const controller =
+            byId(
+                'campfireCarryFlameController'
+            );
+
+        if (!controller) {
+            return;
+        }
+
+        const viewport =
+            controller.querySelector(
+                '.carry-flame-viewport--controller'
+            );
+
+        const header =
+            controller.querySelector(
+                '.carry-flame-controller__header'
+            );
+
+        const note =
+            byId(
+                'campfireCarryFlameSoulNote'
+            );
+
+        const gamepad =
+            controller.querySelector(
+                '.carry-flame-gamepad'
+            );
+
+        const signals =
+            controller.querySelector(
+                '.carry-flame-quick-signals'
+            );
+
+        const memberControls =
+            byId(
+                'campfireChallengeMemberControls'
+            );
+
+        const toolbar =
+            byId(
+                'campfireChallengeImmersiveToolbar'
+            );
+
+        if (
+            !viewport ||
+            !header ||
+            !gamepad
+        ) {
+            return;
+        }
+
+        const viewportRect =
+            viewport.getBoundingClientRect();
+
+        const gameWidth =
+            Math.max(
+                280,
+                Number(
+                    viewportRect.width ||
+                    viewport.offsetWidth ||
+                    320
+                )
+            );
+
+        /*
+         * visualViewport is preferred on iPhone Safari because
+         * it represents the truly visible space above browser UI.
+         */
+        const screenHeight =
+            Math.max(
+                500,
+                Number(
+                    (
+                        root.visualViewport &&
+                        root.visualViewport.height
+                    ) ||
+                    root.innerHeight ||
+                    document.documentElement
+                        .clientHeight ||
+                    720
+                )
+            );
+
+        /*
+         * Everything except the game keeps its natural height.
+         * ONLY the game absorbs shorter phone heights.
+         */
+        const fixedHeight =
+            nodeHeight(toolbar) +
+            nodeHeight(header) +
+            nodeHeight(note) +
+            nodeHeight(gamepad) +
+            nodeHeight(signals) +
+            nodeHeight(memberControls);
+
+        /*
+         * Small buffer covers controller/card gaps and borders.
+         */
+        const availableHeight =
+            Math.max(
+                180,
+                screenHeight -
+                fixedHeight -
+                22
+            );
+
+        /*
+         * Screenshot-2 on a large iPhone is approximately
+         * 0.92 × game width in height.
+         */
+        const idealHeight =
+            gameWidth * 0.92;
+
+        /*
+         * On smaller devices, reduce ONLY this viewport.
+         */
+        const minimumHeight =
+            Math.max(
+                190,
+                Math.min(
+                    230,
+                    gameWidth * 0.58
+                )
+            );
+
+        const gameHeight =
+            Math.round(
+                Math.max(
+                    minimumHeight,
+                    Math.min(
+                        idealHeight,
+                        availableHeight
+                    )
+                )
+            );
+
+        const heightPx =
+            `${gameHeight}px`;
+
+        viewport.style.setProperty(
+            'height',
+            heightPx,
+            'important'
+        );
+
+        viewport.style.setProperty(
+            'min-height',
+            '0px',
+            'important'
+        );
+
+        viewport.style.setProperty(
+            'max-height',
+            'none',
+            'important'
+        );
+
+        viewport.style.setProperty(
+            'aspect-ratio',
+            'auto',
+            'important'
+        );
+
+        const geometryKey =
+            `${Math.round(gameWidth)}x${gameHeight}`;
+
+        if (
+            controller.dataset
+                .carryPortraitV10Geometry !==
+            geometryKey
+        ) {
+            controller.dataset
+                .carryPortraitV10Geometry =
+                geometryKey;
+
+            /*
+             * Let the authoritative Carry renderer re-measure
+             * the real canvas after the viewport height changed.
+             */
+            root.requestAnimationFrame(
+                () => {
+                    root.dispatchEvent(
+                        new Event(
+                            'resize'
+                        )
+                    );
+                }
+            );
+        }
+    }
+
+    function scheduleGeometry() {
+        if (geometryQueued) {
+            return;
+        }
+
+        geometryQueued =
+            true;
+
+        if (
+            typeof root.requestAnimationFrame ===
+                'function'
+        ) {
+            root.requestAnimationFrame(
+                syncResponsiveGameHeight
+            );
+        } else {
+            root.setTimeout(
+                syncResponsiveGameHeight,
+                0
+            );
+        }
+    }
+
+    function sync() {
+        queued =
+            false;
+
+        moveRealLayoutNodes();
+
+        /*
+         * Measure only after the DOM has been placed into its
+         * final Screenshot-2 structure.
+         */
+        scheduleGeometry();
+    }
+
+    function schedule() {
+        if (queued) {
+            return;
+        }
+
+        queued =
+            true;
+
+        if (
+            typeof root.requestAnimationFrame ===
+                'function'
+        ) {
+            root.requestAnimationFrame(
+                sync
+            );
+        } else {
+            root.setTimeout(
+                sync,
+                0
+            );
+        }
+    }
+
+    function boot() {
+        sync();
+
+        const observer =
+            new MutationObserver(
+                schedule
+            );
+
+        observer.observe(
+            document.body,
+            {
+                childList: true,
+                subtree: true,
+                characterData: true
+            }
+        );
+
+        root.addEventListener(
+            'resize',
+            schedule,
+            {
+                passive: true
+            }
+        );
+
+        if (root.visualViewport) {
+            root.visualViewport
+                .addEventListener(
+                    'resize',
+                    schedule,
+                    {
+                        passive: true
+                    }
+                );
+        }
+
+        root.addEventListener(
+            'pageshow',
+            schedule
+        );
+    }
+
+    if (
+        document.readyState ===
+            'loading'
+    ) {
+        document.addEventListener(
+            'DOMContentLoaded',
+            boot,
+            {
+                once: true
+            }
+        );
+    } else {
+        boot();
+    }
+})(window);
