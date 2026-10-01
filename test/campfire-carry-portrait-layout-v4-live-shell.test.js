@@ -30,22 +30,22 @@ test(
     () => {
         assert.match(
             html,
-            /portal-portrait-polish\.css\?v=10/
+            /portal-portrait-polish\.css\?v=11/
         );
 
         assert.match(
             html,
-            /campfire-carry-portrait\.js\?v=10/
+            /campfire-carry-portrait\.js\?v=11/
         );
 
         assert.match(
             sw,
-            /portal-portrait-polish\.css\?v=10/
+            /portal-portrait-polish\.css\?v=11/
         );
 
         assert.match(
             sw,
-            /campfire-carry-portrait\.js\?v=10/
+            /campfire-carry-portrait\.js\?v=11/
         );
 
         assert.match(

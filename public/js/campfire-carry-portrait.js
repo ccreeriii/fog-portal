@@ -255,6 +255,133 @@
             );
         }
 
+        /*
+         * CARRY PORTRAIT V11 — AUTHORITATIVE NOTE ORDER
+         *
+         * Final mobile structure:
+         * Header -> Mission Note -> Game -> Controls -> Signals
+         *
+         * This executes inside the original Mission Note sync so
+         * older portrait presentation layers cannot leave the note
+         * below the game.
+         */
+        const portraitV11Mobile =
+            !(
+                root.matchMedia &&
+                root.matchMedia(
+                    '(min-width: 901px)'
+                ).matches
+            );
+
+        const portraitV11Header =
+            controller.querySelector(
+                '.carry-flame-controller__header'
+            );
+
+        const portraitV11Gamepad =
+            controller.querySelector(
+                '.carry-flame-gamepad'
+            );
+
+        const portraitV11Signals =
+            controller.querySelector(
+                '.carry-flame-quick-signals'
+            );
+
+        function setPortraitV11Order(
+            node,
+            value
+        ) {
+            if (!node) {
+                return;
+            }
+
+            if (
+                node.style.getPropertyValue(
+                    'order'
+                ) === value &&
+                node.style.getPropertyPriority(
+                    'order'
+                ) === 'important'
+            ) {
+                return;
+            }
+
+            node.style.setProperty(
+                'order',
+                value,
+                'important'
+            );
+        }
+
+        if (portraitV11Mobile) {
+            /*
+             * Move the EXISTING Mission Note.
+             * No cloning.
+             */
+            if (
+                note.parentElement !== controller ||
+                note.nextElementSibling !== viewport
+            ) {
+                controller.insertBefore(
+                    note,
+                    viewport
+                );
+            }
+
+            setPortraitV11Order(
+                portraitV11Header,
+                '1'
+            );
+
+            setPortraitV11Order(
+                note,
+                '2'
+            );
+
+            setPortraitV11Order(
+                viewport,
+                '3'
+            );
+
+            setPortraitV11Order(
+                portraitV11Gamepad,
+                '4'
+            );
+
+            setPortraitV11Order(
+                portraitV11Signals,
+                '5'
+            );
+        } else {
+            /*
+             * Restore historical desktop order.
+             */
+            if (
+                note.parentElement !== controller ||
+                note.previousElementSibling !== viewport
+            ) {
+                viewport.insertAdjacentElement(
+                    'afterend',
+                    note
+                );
+            }
+
+            [
+                portraitV11Header,
+                note,
+                viewport,
+                portraitV11Gamepad,
+                portraitV11Signals
+            ].forEach(node => {
+                if (node) {
+                    node.style.removeProperty(
+                        'order'
+                    );
+                }
+            });
+        }
+
         syncSoulNoteCopy();
     }
 
