@@ -9014,6 +9014,7 @@ app.post('/api/login', (req, res) => {
     });
 });
 app.post('/api/logout', (req, res) => {
+    res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
     const activeSession = getValidSession(req);
     const sessionId = getSessionId(req);
     if (sessionId) sessionStore.delete(sessionId);

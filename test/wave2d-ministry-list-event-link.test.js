@@ -8,6 +8,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { Duplex } = require('node:stream');
 const test = require('node:test');
+const vm = require('node:vm');
 
 const fsp = fs.promises;
 const repositoryRoot = path.resolve(__dirname, '..');
@@ -111,6 +112,7 @@ function dispatchExpressRequest(app, pathname, { method = 'GET', cookie, body } 
             resolve({
                 status: res.statusCode,
                 contentType: String(res.getHeader('content-type') || ''),
+                setCookie: res.getHeader('set-cookie') || [],
                 json,
                 text
             });
@@ -531,5 +533,131 @@ test('Wave 2D — Canonical 13-ministry list, ministry_label persistence & bidir
         assert.equal(feedRes.status, 200);
         assert.ok(feedRes.json.myPreregisteredEventIds.includes(evtRow.id));
         assert.ok(feedRes.json.items.some(i => i.sourceType === 'preregistered' && i.linkedEventId === evtRow.id));
+    });
+
+    await t.test('5. Wave 2F: Zero duplicate linked cards (pending/approved/preregistered) & reliable POST /api/logout', async () => {
+        const ordinaryMember = await seedLeaderSession(isolated, {
+            username: 'wave2f_member',
+            email: 'wave2f.member@example.test',
+            name: 'Wave 2F Ordinary Member',
+            permissions: []
+        });
+
+        const metaRes = await isolated.request('/api/bookings/meta', { cookie: leader.cookie });
+        const spaceId = metaRes.json.spaces[0].id;
+        const resourceIds = metaRes.json.resources.slice(0, 3).map(r => r.id);
+
+        // Create Event + 1 linked PENDING booking on 2026-12-22 18:00 with multiple resources
+        const evtRes = await isolated.request('/api/events', {
+            method: 'POST',
+            cookie: leader.cookie,
+            body: {
+                name: 'Wave 2F Candlelight Vigil',
+                event_date: '2026-12-22',
+                time_start: '18:00',
+                venue: 'FOG Ministry Center'
+            }
+        });
+        assert.equal(evtRes.status, 200);
+        const vigilEventId = evtRes.json.id;
+
+        const pendingBookingRes = await isolated.request('/api/bookings', {
+            method: 'POST',
+            cookie: leader.cookie,
+            body: {
+                space_id: spaceId,
+                event_id: vigilEventId,
+                title: 'Wave 2F Candlelight Vigil',
+                ministry_label: 'Watchtower',
+                pic_name: 'Vigil PIC',
+                resource_ids: resourceIds,
+                start_at: '2026-12-22 18:00',
+                end_at: '2026-12-22 20:00',
+                expected_attendees: 60,
+                house_rules_accepted: true,
+                create_linked_event: false
+            }
+        });
+        assert.equal(pendingBookingRes.status, 201);
+        const vigilBookingId = pendingBookingRes.json.booking.id;
+
+        // Load the real mergeLinkedEventAndBookingItems from public/js/fog-calendar.js
+        const fogCalSource = await fsp.readFile(path.join(repositoryRoot, 'public', 'js', 'fog-calendar.js'), 'utf8');
+        const sandbox = {
+            window: {},
+            document: { getElementById: () => null },
+            Intl,
+            Date,
+            Number,
+            String,
+            Array,
+            Map,
+            Set,
+            Object,
+            Math,
+            Boolean,
+            encodeURIComponent
+        };
+        sandbox.window = sandbox;
+        vm.runInNewContext(fogCalSource, sandbox);
+        const mergeFn = sandbox.FogCalendar.mergeLinkedEventAndBookingItems;
+        assert.equal(typeof mergeFn, 'function');
+
+        // 1) Author/approver while booking is PENDING -> feed has 1 event + 1 booking (booking sorts before event!)
+        //    Real merge function MUST produce EXACTLY 1 merged card for 2026-12-22
+        const pendingFeed = await isolated.request('/api/calendar/feed?start=2026-12-22&end=2026-12-22', { cookie: leader.cookie });
+        assert.equal(pendingFeed.status, 200);
+        const rawBookings = pendingFeed.json.items.filter(i => i.sourceType === 'booking' && i.linkedBookingId === vigilBookingId);
+        const rawEvents = pendingFeed.json.items.filter(i => i.sourceType === 'event' && i.linkedEventId === vigilEventId);
+        assert.equal(rawBookings.length, 1);
+        assert.equal(rawEvents.length, 1);
+
+        const mergedPending = mergeFn(pendingFeed.json.items);
+        assert.equal(mergedPending.length, 1, 'Pending linked event + booking must merge into exactly 1 card');
+        assert.equal(mergedPending[0].status, 'pending');
+        assert.equal(mergedPending[0].linkedEventId, vigilEventId);
+        assert.equal(mergedPending[0].linkedBookingId, vigilBookingId);
+
+        // 2) Approve booking AND self-preregister -> still EXACTLY 1 merged card in All view
+        const approveRes = await isolated.request(`/api/bookings/${vigilBookingId}/review`, {
+            method: 'POST',
+            cookie: leader.cookie,
+            body: { decision: 'approved' }
+        });
+        assert.equal(approveRes.status, 200);
+
+        const preregRes = await isolated.request(`/api/calendar/events/${vigilEventId}/self-preregister`, {
+            method: 'POST',
+            cookie: leader.cookie
+        });
+        assert.equal(preregRes.status, 200);
+
+        const approvedFeed = await isolated.request('/api/calendar/feed?start=2026-12-22&end=2026-12-22', { cookie: leader.cookie });
+        assert.equal(approvedFeed.status, 200);
+        const mergedApproved = mergeFn(approvedFeed.json.items);
+        assert.equal(mergedApproved.length, 1, 'Approved linked event + booking + preregistration must merge into exactly 1 card in All view');
+        assert.equal(mergedApproved[0].status, 'approved');
+
+        // 3) Ordinary member without booking permissions -> EXACTLY 1 card
+        const memberFeed = await isolated.request('/api/calendar/feed?start=2026-12-22&end=2026-12-22', { cookie: ordinaryMember.cookie });
+        assert.equal(memberFeed.status, 200);
+        const mergedMember = mergeFn(memberFeed.json.items);
+        assert.equal(mergedMember.length, 1);
+
+        // 4) POST /api/logout clears cookie and invalidates session so old cookie gets 401
+        const logoutRes = await isolated.request('/api/logout', {
+            method: 'POST',
+            cookie: ordinaryMember.cookie,
+            body: { username: 'wave2f_member' }
+        });
+        assert.equal(logoutRes.status, 200);
+        assert.equal(logoutRes.json.success, true);
+        const setCookieStr = Array.isArray(logoutRes.setCookie) ? logoutRes.setCookie.join('; ') : String(logoutRes.setCookie || '');
+        assert.match(setCookieStr, /Max-Age=0/i, 'POST /api/logout must expire session cookie');
+
+        const afterLogout = await isolated.request('/api/calendar/feed?start=2026-12-22&end=2026-12-22', {
+            cookie: ordinaryMember.cookie
+        });
+        assert.equal(afterLogout.status, 401, 'Old session cookie must return 401 after POST /api/logout');
     });
 });

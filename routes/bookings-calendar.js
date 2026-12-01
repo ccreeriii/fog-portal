@@ -832,11 +832,15 @@ function mountBookingsCalendarRoutes(app, deps) {
                 }
             }
 
+            const seenEventIds = new Set();
             for (const evt of eventRows) {
+                const evtId = Number(evt.id);
+                if (!evtId || seenEventIds.has(evtId)) continue;
+                seenEventIds.add(evtId);
                 const linked = linkedByEventId.get(evt.id) || null;
                 const schedule = buildEventSchedule(evt.event_date, evt.time_start, linked);
                 items.push({
-                    id: `event-${evt.id}`,
+                    id: `event-${evtId}`,
                     sourceType: 'event',
                     title: evt.name || 'Community Event',
                     startAt: schedule.startAt,
@@ -845,8 +849,8 @@ function mountBookingsCalendarRoutes(app, deps) {
                     location: evt.venue || null,
                     status: 'scheduled',
                     colorToken: 'event',
-                    linkedEventId: evt.id,
-                    linkedBookingId: linked ? linked.id : null,
+                    linkedEventId: evtId,
+                    linkedBookingId: linked ? Number(linked.id) : null,
                     spaceId: linked ? linked.space_id : null,
                     spaceName: linked ? (linked.space_name || null) : null,
                     ministryId: null,
@@ -854,7 +858,7 @@ function mountBookingsCalendarRoutes(app, deps) {
                     picName: null,
                     resources: [],
                     meta: {
-                        eventId: evt.id,
+                        eventId: evtId,
                         eventPoints: Number(evt.event_points) || 0,
                         timeStart: evt.time_start || null
                     }
@@ -898,9 +902,13 @@ function mountBookingsCalendarRoutes(app, deps) {
             );
             const enrichedBookings = await attachResourcesToBookings(db, bookingRows);
 
+            const seenBookingIds = new Set();
             for (const b of enrichedBookings) {
+                const bId = Number(b.id);
+                if (!bId || seenBookingIds.has(bId)) continue;
+                seenBookingIds.add(bId);
                 items.push({
-                    id: `booking-${b.id}`,
+                    id: `booking-${bId}`,
                     sourceType: 'booking',
                     title: b.title,
                     startAt: b.start_at,
@@ -912,8 +920,8 @@ function mountBookingsCalendarRoutes(app, deps) {
                     }),
                     status: b.status,
                     colorToken: `booking-${b.status}`,
-                    linkedEventId: b.event_id || null,
-                    linkedBookingId: b.id,
+                    linkedEventId: b.event_id ? Number(b.event_id) : null,
+                    linkedBookingId: bId,
                     spaceId: b.space_id,
                     spaceName: b.space_name || null,
                     ministryId: b.ministry_id || null,
@@ -921,7 +929,7 @@ function mountBookingsCalendarRoutes(app, deps) {
                     picName: b.pic_name || null,
                     resources: b.resources,
                     meta: {
-                        bookingId: b.id,
+                        bookingId: bId,
                         purpose: b.purpose || null,
                         setupMinutes: Number(b.setup_minutes) || 0,
                         teardownMinutes: Number(b.teardown_minutes) || 0,

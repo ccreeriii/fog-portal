@@ -213,78 +213,143 @@
     }
 
     function mergeLinkedEventAndBookingItems(items) {
+        if (!Array.isArray(items)) return [];
+
         const bookingByEventId = new Map();
         const bookingById = new Map();
-
-        items.forEach(item => {
-            if (item && item.sourceType === 'booking') {
-                if (item.linkedEventId) bookingByEventId.set(Number(item.linkedEventId), item);
-                if (item.linkedBookingId) bookingById.set(Number(item.linkedBookingId), item);
-            }
-        });
-
-        const mergedBookingIds = new Set();
-        const result = [];
+        const eventById = new Map();
 
         items.forEach(item => {
             if (!item) return;
+            const eId = item.linkedEventId ? Number(item.linkedEventId) : 0;
+            const bId = item.linkedBookingId
+                ? Number(item.linkedBookingId)
+                : (item.meta && item.meta.bookingId ? Number(item.meta.bookingId) : 0);
+
+            if (item.sourceType === 'booking') {
+                if (eId && !bookingByEventId.has(eId)) bookingByEventId.set(eId, item);
+                if (bId && !bookingById.has(bId)) bookingById.set(bId, item);
+            } else if (item.sourceType === 'event') {
+                if (eId && !eventById.has(eId)) eventById.set(eId, item);
+            }
+        });
+
+        const emittedBookingIds = new Set();
+        const emittedEventIds = new Set();
+        const emittedCanonicalKeys = new Set();
+        const result = [];
+
+        function pushUnique(entry, canonicalKey) {
+            if (canonicalKey && emittedCanonicalKeys.has(canonicalKey)) return;
+            if (canonicalKey) emittedCanonicalKeys.add(canonicalKey);
+            result.push(entry);
+        }
+
+        function buildMergedItem(eventItem, bookingItem) {
+            const eId = Number(
+                (eventItem && eventItem.linkedEventId) ||
+                (bookingItem && bookingItem.linkedEventId) ||
+                0
+            ) || null;
+            const bId = Number(
+                (bookingItem && (bookingItem.linkedBookingId || (bookingItem.meta && bookingItem.meta.bookingId))) ||
+                (eventItem && eventItem.linkedBookingId) ||
+                0
+            ) || null;
+            return {
+                ...bookingItem,
+                id: `merged-event-${eId || 0}-booking-${bId || 0}`,
+                title: bookingItem.title || (eventItem && eventItem.title) || 'Community Event',
+                linkedEventId: eId,
+                linkedBookingId: bId,
+                location: bookingItem.location || (eventItem && eventItem.location) || bookingItem.spaceName || null,
+                meta: {
+                    ...((eventItem && eventItem.meta) || {}),
+                    ...((bookingItem && bookingItem.meta) || {}),
+                    mergedLinkedEvent: true
+                }
+            };
+        }
+
+        items.forEach(item => {
+            if (!item) return;
+            const eId = item.linkedEventId ? Number(item.linkedEventId) : 0;
+            const bId = item.linkedBookingId
+                ? Number(item.linkedBookingId)
+                : (item.meta && item.meta.bookingId ? Number(item.meta.bookingId) : 0);
+
+            if (item.sourceType === 'booking') {
+                if (bId && emittedBookingIds.has(bId)) return;
+                const matchedEvent = eId ? (eventById.get(eId) || null) : null;
+                if (bId) emittedBookingIds.add(bId);
+                if (eId) emittedEventIds.add(eId);
+                if (matchedEvent) {
+                    pushUnique(buildMergedItem(matchedEvent, item), `merged-${eId}-${bId}`);
+                } else {
+                    pushUnique(item, bId ? `booking-${bId}` : item.id);
+                }
+                return;
+            }
+
             if (item.sourceType === 'event') {
-                const matchedBooking = (item.linkedEventId && bookingByEventId.get(Number(item.linkedEventId))) ||
-                    (item.linkedBookingId && bookingById.get(Number(item.linkedBookingId))) ||
+                if (eId && emittedEventIds.has(eId)) return;
+                const matchedBooking = (eId && bookingByEventId.get(eId)) ||
+                    (bId && bookingById.get(bId)) ||
                     null;
 
                 if (matchedBooking) {
-                    const bId = Number(matchedBooking.linkedBookingId || (matchedBooking.meta && matchedBooking.meta.bookingId) || 0);
-                    if (bId && mergedBookingIds.has(bId)) return;
-                    if (bId) mergedBookingIds.add(bId);
-                    result.push({
-                        ...matchedBooking,
-                        id: `merged-event-${item.linkedEventId}-booking-${bId}`,
-                        title: matchedBooking.title || item.title,
-                        linkedEventId: item.linkedEventId || matchedBooking.linkedEventId || null,
-                        linkedBookingId: matchedBooking.linkedBookingId || item.linkedBookingId || null,
-                        location: matchedBooking.location || item.location || matchedBooking.spaceName || null,
-                        meta: {
-                            ...(item.meta || {}),
-                            ...(matchedBooking.meta || {}),
-                            mergedLinkedEvent: true
-                        }
-                    });
+                    const mbId = Number(matchedBooking.linkedBookingId || (matchedBooking.meta && matchedBooking.meta.bookingId) || 0);
+                    if ((mbId && emittedBookingIds.has(mbId)) || (eId && emittedEventIds.has(eId))) return;
+                    if (mbId) emittedBookingIds.add(mbId);
+                    if (eId) emittedEventIds.add(eId);
+                    pushUnique(buildMergedItem(item, matchedBooking), `merged-${eId}-${mbId}`);
                     return;
                 }
-                result.push(item);
+                if (eId) emittedEventIds.add(eId);
+                pushUnique(item, eId ? `event-${eId}` : item.id);
                 return;
             }
 
-            if (item.sourceType === 'booking') {
-                const bId = Number(item.linkedBookingId || (item.meta && item.meta.bookingId) || 0);
-                if (bId && mergedBookingIds.has(bId)) return;
-                result.push(item);
+            // In All view, suppress duplicate preregistered card when the event/booking is already visible
+            if (item.sourceType === 'preregistered' && eId && (eventById.has(eId) || bookingByEventId.has(eId) || emittedEventIds.has(eId))) {
                 return;
             }
 
-            result.push(item);
+            pushUnique(item, item.id);
         });
 
         return result;
+    }
+
+    function dedupeItemsById(items) {
+        const seen = new Set();
+        const out = [];
+        items.forEach(item => {
+            if (!item) return;
+            const key = String(item.id || `${item.sourceType}-${item.linkedBookingId || ''}-${item.linkedEventId || ''}-${item.startAt || ''}`);
+            if (seen.has(key)) return;
+            seen.add(key);
+            out.push(item);
+        });
+        return out;
     }
 
     function getFilteredItems() {
         const items = (state.feedData && Array.isArray(state.feedData.items)) ? state.feedData.items : [];
         switch (state.activeFilter) {
             case 'events':
-                return items.filter(i => i.sourceType === 'event');
+                return dedupeItemsById(items.filter(i => i.sourceType === 'event'));
             case 'bookings':
-                return items.filter(i => i.sourceType === 'booking' || i.sourceType === 'blackout');
+                return dedupeItemsById(items.filter(i => i.sourceType === 'booking' || i.sourceType === 'blackout'));
             case 'my_schedule':
-                return items.filter(i => i.sourceType === 'serving' || i.sourceType === 'personal_blockout' || i.sourceType === 'preregistered');
+                return dedupeItemsById(items.filter(i => i.sourceType === 'serving' || i.sourceType === 'personal_blockout' || i.sourceType === 'preregistered'));
             case 'milestones':
-                return items.filter(i => i.sourceType === 'milestone');
+                return dedupeItemsById(items.filter(i => i.sourceType === 'milestone'));
             case 'pending':
-                return items.filter(i => i.sourceType === 'booking' && i.status === 'pending');
+                return dedupeItemsById(items.filter(i => i.sourceType === 'booking' && i.status === 'pending'));
             case 'all':
             default:
-                return mergeLinkedEventAndBookingItems(items);
+                return dedupeItemsById(mergeLinkedEventAndBookingItems(items));
         }
     }
 
@@ -1080,10 +1145,9 @@
                         primary: true,
                         handler: ({ close }) => {
                             close();
-                            if (typeof window.launchPublicPrereg === 'function') {
+                            const opened = window.open(sharePath, '_blank', 'noopener');
+                            if (!opened && typeof window.launchPublicPrereg === 'function') {
                                 window.launchPublicPrereg(idNum);
-                            } else {
-                                window.open(sharePath, '_blank', 'noopener');
                             }
                         }
                     },
@@ -1271,6 +1335,7 @@
     const FogCalendar = {
         state,
         escapeHtml,
+        mergeLinkedEventAndBookingItems,
         closeActiveModal,
         ensureMetaLoaded,
         showBrandedPopup,

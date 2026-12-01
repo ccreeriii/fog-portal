@@ -1,9 +1,9 @@
 
 // --- RESTORED LOGOUT FUNCTION ---
 window.logout = async function() {
-    if (!confirm('Are you sure you want to log out?')) return;
     return window.performSecureLogout();
 };
+window.handleLogout = window.logout;
 
 let currentUser = null;
 let currentMember = null;
@@ -179,16 +179,15 @@ async function originalFetchWithTimeout(resource, options, timeoutMs = AUTH_REQU
 }
 
 async function sendServerLogout() {
-    if (!navigator.onLine) return false;
-
+    const usernamePayload = (typeof currentUser !== 'undefined' && currentUser) ? String(currentUser) : '';
     try {
         const response = await originalFetchWithTimeout('/api/logout', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-            body: JSON.stringify({}),
+            body: JSON.stringify({ username: usernamePayload }),
             credentials: 'same-origin',
             cache: 'no-store'
-        });
+        }, 4000);
         return response.ok || response.status === 401;
     } catch (e) {}
     return false;
@@ -670,25 +669,30 @@ window.resumeAuthenticatedOnlineExperience = function() {
 };
 
 window.performSecureLogout = async function() {
-    let logoutPendingStored = markLogoutPending();
+    ['fogCalDynamicModal', 'fogCalStatusPopup', 'fogWsModal', 'fogWsBookingModal'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.remove();
+    });
+    const serverLogoutComplete = await sendServerLogout();
+    let logoutPendingStored = false;
+    if (!serverLogoutComplete) {
+        logoutPendingStored = markLogoutPending();
+    } else {
+        clearLogoutPending();
+    }
+    removeLocalStorageItem('fog_user');
     removeLocalStorageItem(OFFLINE_VERIFIED_IDENTITY_KEY);
     if (typeof currentMember !== 'undefined' && currentMember && currentMember.id && window.KoinoniaOfflineData) {
         window.KoinoniaOfflineData.clearUserCache('member:' + currentMember.id);
     }
-    if (!logoutPendingStored) logoutPendingStored = markLogoutPending();
+    if (!serverLogoutComplete && !logoutPendingStored) markLogoutPending();
     window.clearAuthenticatedClientState();
-    window.koinoniaReadOnlyLock = true;
+    window.koinoniaReadOnlyLock = !serverLogoutComplete;
     window.renderUnauthenticatedShell();
-
-    const serverLogoutComplete = await sendServerLogout();
-    if (serverLogoutComplete) {
-        clearLogoutPending();
-        window.koinoniaReadOnlyLock = false;
-    }
     if (window.OfflineManager && typeof window.OfflineManager.updateUI === 'function') {
         window.OfflineManager.updateUI();
     }
-    setTimeout(() => window.location.reload(), 0);
+    window.location.replace('/');
     return serverLogoutComplete;
 };
 
@@ -5456,9 +5460,9 @@ const secureMinistriesTab = () => {
 document.addEventListener('DOMContentLoaded', secureMinistriesTab);
 
 window.logout = async function() {
-    if (!confirm('Are you sure you want to log out?')) return;
     return window.performSecureLogout();
 };
+window.handleLogout = window.logout;
 
 
 // ==========================================
