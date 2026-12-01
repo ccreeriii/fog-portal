@@ -1,0 +1,1104 @@
+/* ==========================================================================
+   FOG Unified Calendar & iCal Subscribe Modal (Wave 2C-1)
+   Modular frontend controller exposed on window.FogCalendar
+   ========================================================================== */
+(function (window, document) {
+    'use strict';
+
+    const MONTH_NAMES = [
+        'January', 'February', 'March', 'April', 'May', 'June',
+        'July', 'August', 'September', 'October', 'November', 'December'
+    ];
+    const SHORT_MONTH_NAMES = [
+        'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+        'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
+    ];
+    const WEEKDAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    const WEEKDAY_LONG = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+    const WEEK_START_HOUR = 7;  // 7:00 AM
+    const WEEK_END_HOUR = 23;   // 10:00 PM slot ends at 11:00 PM
+    const HOUR_HEIGHT_PX = 48;
+
+    function escapeHtml(value) {
+        if (value === null || value === undefined) return '';
+        return String(value)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    function pad2(n) {
+        return String(n).padStart(2, '0');
+    }
+
+    function formatDateYmd(date) {
+        return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
+    }
+
+    function parseDateYmd(ymd) {
+        const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(ymd || ''));
+        if (!match) return new Date();
+        return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+    }
+
+    function getManilaNowParts() {
+        try {
+            const parts = new Intl.DateTimeFormat('en-CA', {
+                timeZone: 'Asia/Manila',
+                year: 'numeric',
+                month: '2-digit',
+                day: '2-digit',
+                hour: '2-digit',
+                minute: '2-digit',
+                hour12: false
+            }).formatToParts(new Date());
+            const map = {};
+            parts.forEach(p => { map[p.type] = p.value; });
+            const hour = Number(map.hour) === 24 ? 0 : Number(map.hour);
+            return {
+                ymd: `${map.year}-${map.month}-${map.day}`,
+                hour,
+                minute: Number(map.minute)
+            };
+        } catch (e) {
+            const now = new Date();
+            return {
+                ymd: formatDateYmd(now),
+                hour: now.getHours(),
+                minute: now.getMinutes()
+            };
+        }
+    }
+
+    function addDays(date, delta) {
+        const d = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+        d.setDate(d.getDate() + delta);
+        return d;
+    }
+
+    function startOfWeek(date) {
+        return addDays(date, -date.getDay());
+    }
+
+    function formatClock12(hhmm) {
+        const match = /^(\d{2}):(\d{2})/.exec(String(hhmm || ''));
+        if (!match) return '';
+        const h = Number(match[1]);
+        const m = Number(match[2]);
+        const period = h >= 12 ? 'PM' : 'AM';
+        const h12 = h % 12 === 0 ? 12 : h % 12;
+        return `${h12}:${pad2(m)} ${period}`;
+    }
+
+    function extractDatePart(dtStr) {
+        if (!dtStr) return '';
+        return String(dtStr).slice(0, 10);
+    }
+
+    function extractTimePart(dtStr) {
+        if (!dtStr || String(dtStr).length < 16) return '';
+        return String(dtStr).slice(11, 16);
+    }
+
+    function formatTimeRange(item) {
+        if (item.allDay) return 'All Day';
+        const sTime = extractTimePart(item.startAt);
+        const eTime = extractTimePart(item.endAt);
+        if (!sTime) return 'All Day';
+        if (!eTime || eTime === sTime) return formatClock12(sTime);
+        return `${formatClock12(sTime)} – ${formatClock12(eTime)}`;
+    }
+
+    function formatLongDate(ymd) {
+        const d = parseDateYmd(ymd);
+        return `${WEEKDAY_LONG[d.getDay()]}, ${MONTH_NAMES[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`;
+    }
+
+    function normalizeColorKey(item) {
+        const token = String(item.colorToken || item.sourceType || 'event').toLowerCase();
+        if (token.startsWith('milestone')) return 'milestone';
+        if (token === 'personal-blockout' || item.sourceType === 'personal_blockout') return 'personal-blockout';
+        if (token === 'booking-approved') return 'booking-approved';
+        if (token === 'booking-pending') return 'booking-pending';
+        if (token === 'booking-rejected') return 'booking-rejected';
+        if (token === 'blackout') return 'blackout';
+        if (token === 'serving') return 'serving';
+        return 'event';
+    }
+
+    function getStatusLabel(item) {
+        if (item.sourceType === 'event') return 'Event';
+        if (item.sourceType === 'blackout') return 'Blackout';
+        if (item.sourceType === 'personal_blockout') return 'Blockout';
+        if (item.sourceType === 'serving') return item.status ? `Serving · ${item.status}` : 'Serving';
+        if (item.sourceType === 'milestone') {
+            const cat = (item.meta && item.meta.category) || item.status || 'Milestone';
+            return cat.charAt(0).toUpperCase() + cat.slice(1);
+        }
+        if (item.sourceType === 'booking') {
+            if (item.status === 'approved') return 'Approved';
+            if (item.status === 'pending') return 'Pending Approval';
+            if (item.status === 'rejected') return 'Declined';
+            return item.status || 'Booking';
+        }
+        return item.status || 'Scheduled';
+    }
+
+    function itemCoversDate(item, ymd) {
+        const startYmd = extractDatePart(item.startAt);
+        const endYmd = extractDatePart(item.endAt) || startYmd;
+        if (!startYmd) return false;
+        return ymd >= startYmd && ymd <= endYmd;
+    }
+
+    const manilaInit = getManilaNowParts();
+
+    const state = {
+        viewMode: 'month',       // 'month' | 'week' | 'agenda'
+        activeFilter: 'all',     // 'all' | 'events' | 'bookings' | 'my_schedule' | 'milestones' | 'pending'
+        cursorDate: parseDateYmd(manilaInit.ymd),
+        selectedDate: manilaInit.ymd,
+        feedData: null,
+        metaData: null,
+        loading: false,
+        error: null,
+        subscriptionData: null,
+        subscriptionScope: 'all'
+    };
+
+    let mountedContainer = null;
+    let activeFetchSeq = 0;
+    let metaLoadingPromise = null;
+
+    function getCapabilities() {
+        const feedCaps = (state.feedData && state.feedData.capabilities) || {};
+        const fallbackAccess = typeof window.hasPerm === 'function' && (
+            window.hasPerm('access_bookings') ||
+            window.hasPerm('request_bookings') ||
+            window.hasPerm('approve_bookings')
+        );
+        const fallbackRequest = typeof window.hasPerm === 'function' && (
+            window.hasPerm('request_bookings') ||
+            window.hasPerm('approve_bookings')
+        );
+        const fallbackApprove = typeof window.hasPerm === 'function' && window.hasPerm('approve_bookings');
+
+        return {
+            canAccessBookings: feedCaps.canAccessBookings !== undefined ? Boolean(feedCaps.canAccessBookings) : Boolean(fallbackAccess),
+            canRequestBookings: feedCaps.canRequestBookings !== undefined ? Boolean(feedCaps.canRequestBookings) : Boolean(fallbackRequest),
+            canApproveBookings: feedCaps.canApproveBookings !== undefined ? Boolean(feedCaps.canApproveBookings) : Boolean(fallbackApprove),
+            canManageMilestones: Boolean(feedCaps.canManageMilestones),
+            canViewInsights: Boolean(feedCaps.canViewInsights)
+        };
+    }
+
+    function getVisibleWindowRange() {
+        const cursor = state.cursorDate;
+        if (state.viewMode === 'week') {
+            const start = startOfWeek(cursor);
+            const end = addDays(start, 6);
+            return { start: formatDateYmd(start), end: formatDateYmd(end) };
+        }
+        // Month & Agenda cover the full visible calendar grid (including leading/trailing week days)
+        const firstOfMonth = new Date(cursor.getFullYear(), cursor.getMonth(), 1);
+        const lastOfMonth = new Date(cursor.getFullYear(), cursor.getMonth() + 1, 0);
+        const gridStart = addDays(firstOfMonth, -firstOfMonth.getDay());
+        const gridEnd = addDays(lastOfMonth, 6 - lastOfMonth.getDay());
+        return { start: formatDateYmd(gridStart), end: formatDateYmd(gridEnd) };
+    }
+
+    function getFilteredItems() {
+        const items = (state.feedData && Array.isArray(state.feedData.items)) ? state.feedData.items : [];
+        switch (state.activeFilter) {
+            case 'events':
+                return items.filter(i => i.sourceType === 'event');
+            case 'bookings':
+                return items.filter(i => i.sourceType === 'booking' || i.sourceType === 'blackout');
+            case 'my_schedule':
+                return items.filter(i => i.sourceType === 'serving' || i.sourceType === 'personal_blockout');
+            case 'milestones':
+                return items.filter(i => i.sourceType === 'milestone');
+            case 'pending':
+                return items.filter(i => i.sourceType === 'booking' && i.status === 'pending');
+            case 'all':
+            default:
+                return items;
+        }
+    }
+
+    function getToolbarTitle() {
+        const c = state.cursorDate;
+        if (state.viewMode === 'week') {
+            const ws = startOfWeek(c);
+            const we = addDays(ws, 6);
+            if (ws.getMonth() === we.getMonth()) {
+                return `${SHORT_MONTH_NAMES[ws.getMonth()]} ${ws.getDate()} – ${we.getDate()}, ${ws.getFullYear()}`;
+            }
+            if (ws.getFullYear() === we.getFullYear()) {
+                return `${SHORT_MONTH_NAMES[ws.getMonth()]} ${ws.getDate()} – ${SHORT_MONTH_NAMES[we.getMonth()]} ${we.getDate()}, ${ws.getFullYear()}`;
+            }
+            return `${SHORT_MONTH_NAMES[ws.getMonth()]} ${ws.getDate()}, ${ws.getFullYear()} – ${SHORT_MONTH_NAMES[we.getMonth()]} ${we.getDate()}, ${we.getFullYear()}`;
+        }
+        return `${MONTH_NAMES[c.getMonth()]} ${c.getFullYear()}`;
+    }
+
+    async function ensureMetaLoaded() {
+        const caps = getCapabilities();
+        if (!caps.canAccessBookings || state.metaData) return state.metaData;
+        if (metaLoadingPromise) return metaLoadingPromise;
+
+        metaLoadingPromise = fetch('/api/bookings/meta', { credentials: 'same-origin' })
+            .then(async res => {
+                if (!res.ok) return null;
+                const data = await res.json();
+                state.metaData = data;
+                return data;
+            })
+            .catch(() => null)
+            .finally(() => { metaLoadingPromise = null; });
+
+        return metaLoadingPromise;
+    }
+
+    async function fetchFeed() {
+        const seq = ++activeFetchSeq;
+        state.loading = true;
+        state.error = null;
+        render();
+
+        const range = getVisibleWindowRange();
+        const url = `/api/calendar/feed?start=${encodeURIComponent(range.start)}&end=${encodeURIComponent(range.end)}`;
+
+        try {
+            const res = await fetch(url, { credentials: 'same-origin' });
+            const data = await res.json().catch(() => null);
+            if (seq !== activeFetchSeq) return;
+
+            if (!res.ok) {
+                state.error = (data && data.error) ? data.error : 'Unable to load calendar feed.';
+                state.loading = false;
+                render();
+                return;
+            }
+
+            state.feedData = data;
+            state.loading = false;
+            state.error = null;
+
+            const caps = getCapabilities();
+            if (!caps.canAccessBookings && state.activeFilter === 'bookings') state.activeFilter = 'all';
+            if (!caps.canApproveBookings && state.activeFilter === 'pending') state.activeFilter = 'all';
+
+            render();
+
+            if (caps.canAccessBookings && !state.metaData) {
+                ensureMetaLoaded();
+            }
+        } catch (err) {
+            if (seq !== activeFetchSeq) return;
+            state.loading = false;
+            state.error = 'Unable to connect to the calendar server. Please try again.';
+            render();
+        }
+    }
+
+    /* ---------- Rendering Helpers ---------- */
+
+    function renderToolbarHtml(caps) {
+        const title = escapeHtml(getToolbarTitle());
+        const showIecBtn = caps.canAccessBookings || caps.canApproveBookings;
+        const showBookBtn = caps.canRequestBookings || caps.canApproveBookings;
+
+        return `
+            <div class="fog-cal-toolbar">
+                <div class="fog-cal-toolbar-left">
+                    <div class="fog-cal-nav-group">
+                        <button type="button" class="fog-cal-icon-btn" data-action="nav-prev" aria-label="Previous period">&lsaquo;</button>
+                        <button type="button" class="fog-cal-icon-btn" data-action="nav-next" aria-label="Next period">&rsaquo;</button>
+                    </div>
+                    <button type="button" class="fog-cal-today-btn" data-action="nav-today">Today</button>
+                    <h3 class="fog-cal-title">${title}</h3>
+                </div>
+                <div class="fog-cal-toolbar-right">
+                    <div class="fog-cal-segmented" role="tablist" aria-label="Calendar View">
+                        <button type="button" role="tab" aria-selected="${state.viewMode === 'month'}" class="fog-cal-seg-btn ${state.viewMode === 'month' ? 'is-active' : ''}" data-action="set-view" data-view="month">Month</button>
+                        <button type="button" role="tab" aria-selected="${state.viewMode === 'week'}" class="fog-cal-seg-btn ${state.viewMode === 'week' ? 'is-active' : ''}" data-action="set-view" data-view="week">Week</button>
+                        <button type="button" role="tab" aria-selected="${state.viewMode === 'agenda'}" class="fog-cal-seg-btn ${state.viewMode === 'agenda' ? 'is-active' : ''}" data-action="set-view" data-view="agenda">Agenda</button>
+                    </div>
+                    <button type="button" class="fog-cal-action-btn" data-action="open-subscribe">📅 Subscribe</button>
+                    ${showIecBtn ? '<button type="button" class="fog-cal-action-btn fog-cal-action-btn--accent" data-action="open-iec-workspace">🏢 IEC Center</button>' : ''}
+                    ${showBookBtn ? '<button type="button" class="fog-cal-action-btn fog-cal-action-btn--primary" data-action="open-booking-modal">➕ Book Center</button>' : ''}
+                </div>
+            </div>
+        `;
+    }
+
+    function renderFiltersHtml(caps) {
+        const pendingCount = (state.feedData && Number(state.feedData.pendingApprovalCount)) || 0;
+        const chips = [
+            { id: 'all', label: 'All' },
+            { id: 'events', label: 'Events' }
+        ];
+        if (caps.canAccessBookings) {
+            chips.push({ id: 'bookings', label: 'IEC Center' });
+        }
+        chips.push({ id: 'my_schedule', label: 'My Schedule' });
+        chips.push({ id: 'milestones', label: 'Milestones' });
+
+        let html = '<div class="fog-cal-filters" role="group" aria-label="Calendar Layer Filters">';
+        chips.forEach(ch => {
+            const active = state.activeFilter === ch.id ? 'is-active' : '';
+            html += `<button type="button" class="fog-cal-chip ${active}" data-action="set-filter" data-filter="${escapeHtml(ch.id)}">${escapeHtml(ch.label)}</button>`;
+        });
+
+        if (caps.canApproveBookings) {
+            const active = state.activeFilter === 'pending' ? 'is-active' : '';
+            html += `<button type="button" class="fog-cal-chip fog-cal-chip--pending ${active}" data-action="set-filter" data-filter="pending">Pending <span class="fog-cal-chip-badge">${escapeHtml(pendingCount)}</span></button>`;
+        }
+        html += '</div>';
+        return html;
+    }
+
+    function renderLegendHtml(caps) {
+        return `
+            <div class="fog-cal-legend" aria-label="Color Legend">
+                <span class="fog-cal-legend-item"><span class="fog-cal-dot fog-cal-dot--event"></span>Event</span>
+                ${caps.canAccessBookings ? '<span class="fog-cal-legend-item"><span class="fog-cal-dot fog-cal-dot--booking-approved"></span>Approved IEC</span>' : ''}
+                ${caps.canAccessBookings ? '<span class="fog-cal-legend-item"><span class="fog-cal-dot fog-cal-dot--booking-pending"></span>Pending</span>' : ''}
+                ${caps.canAccessBookings ? '<span class="fog-cal-legend-item"><span class="fog-cal-dot fog-cal-dot--blackout"></span>Blackout</span>' : ''}
+                <span class="fog-cal-legend-item"><span class="fog-cal-dot fog-cal-dot--serving"></span>Serving / Milestone</span>
+                <span class="fog-cal-legend-item"><span class="fog-cal-dot fog-cal-dot--personal-blockout"></span>Personal Blockout</span>
+            </div>
+        `;
+    }
+
+    function renderItemCardHtml(item, caps) {
+        const colorKey = normalizeColorKey(item);
+        const statusLabel = getStatusLabel(item);
+        const timeRange = formatTimeRange(item);
+        const locationText = item.location || item.spaceName || '';
+        const resources = Array.isArray(item.resources) ? item.resources : [];
+        const notesText = (item.meta && (item.meta.purpose || item.meta.reason || item.meta.notes || item.meta.reviewNotes)) || '';
+        const linkedEventId = item.linkedEventId ? Number(item.linkedEventId) : null;
+        const bookingId = item.linkedBookingId ? Number(item.linkedBookingId) : (item.meta && item.meta.bookingId ? Number(item.meta.bookingId) : null);
+
+        const actions = [];
+        if (linkedEventId) {
+            actions.push(`<button type="button" class="fog-cal-action-btn fog-cal-action-btn--sm fog-cal-action-btn--primary" data-action="open-event" data-event-id="${escapeHtml(linkedEventId)}">Open Event / Check-In</button>`);
+        }
+        if (item.sourceType === 'booking' && bookingId) {
+            if (caps.canApproveBookings && item.status === 'pending') {
+                actions.push(`<button type="button" class="fog-cal-action-btn fog-cal-action-btn--sm fog-cal-action-btn--accent" data-action="review-booking" data-booking-id="${escapeHtml(bookingId)}" data-decision="approved">Approve</button>`);
+                actions.push(`<button type="button" class="fog-cal-action-btn fog-cal-action-btn--sm fog-cal-action-btn--danger" data-action="review-booking" data-booking-id="${escapeHtml(bookingId)}" data-decision="rejected">Decline</button>`);
+            }
+            if ((item.status === 'pending' || item.status === 'approved') && (caps.canApproveBookings || caps.canRequestBookings)) {
+                actions.push(`<button type="button" class="fog-cal-action-btn fog-cal-action-btn--sm" data-action="cancel-booking" data-booking-id="${escapeHtml(bookingId)}">Cancel</button>`);
+            }
+        }
+
+        let badgesHtml = '';
+        if (item.ministryName || resources.length > 0) {
+            const parts = [];
+            if (item.ministryName) {
+                parts.push(`<span class="fog-cal-mini-chip fog-cal-mini-chip--ministry">🏛️ ${escapeHtml(item.ministryName)}</span>`);
+            }
+            resources.forEach(res => {
+                const qty = Number(res.quantity) > 1 ? ` ×${Number(res.quantity)}` : '';
+                parts.push(`<span class="fog-cal-mini-chip">🎛️ ${escapeHtml(res.name || res.slug || 'Resource')}${escapeHtml(qty)}</span>`);
+            });
+            badgesHtml = `<div class="fog-cal-badges-row">${parts.join('')}</div>`;
+        }
+
+        return `
+            <article class="fog-cal-item-card fog-cal-item-card--${escapeHtml(colorKey)}">
+                <div class="fog-cal-item-top">
+                    <h4 class="fog-cal-item-title">${escapeHtml(item.title || 'Untitled')}</h4>
+                    <span class="fog-cal-status-pill fog-cal-status-pill--${escapeHtml(colorKey)}">${escapeHtml(statusLabel)}</span>
+                </div>
+                <div class="fog-cal-item-meta">
+                    <span>🕒 ${escapeHtml(timeRange)}</span>
+                    ${locationText ? `<span>📍 ${escapeHtml(locationText)}</span>` : ''}
+                    ${item.picName ? `<span>👤 PIC: ${escapeHtml(item.picName)}</span>` : ''}
+                </div>
+                ${badgesHtml}
+                ${notesText ? `<p class="fog-cal-item-notes">${escapeHtml(notesText)}</p>` : ''}
+                ${actions.length > 0 ? `<div class="fog-cal-item-actions">${actions.join('')}</div>` : ''}
+            </article>
+        `;
+    }
+
+    function renderMonthViewHtml(filteredItems, caps) {
+        const todayYmd = getManilaNowParts().ymd;
+        const cursor = state.cursorDate;
+        const targetMonth = cursor.getMonth();
+        const firstOfMonth = new Date(cursor.getFullYear(), targetMonth, 1);
+        const lastOfMonth = new Date(cursor.getFullYear(), targetMonth + 1, 0);
+        const gridStart = addDays(firstOfMonth, -firstOfMonth.getDay());
+        const gridEnd = addDays(lastOfMonth, 6 - lastOfMonth.getDay());
+
+        let weekdayHtml = '';
+        WEEKDAY_SHORT.forEach(w => {
+            weekdayHtml += `<div class="fog-cal-weekday">${escapeHtml(w)}</div>`;
+        });
+
+        let cellsHtml = '';
+        for (let d = new Date(gridStart); d <= gridEnd; d = addDays(d, 1)) {
+            const ymd = formatDateYmd(d);
+            const isOutside = d.getMonth() !== targetMonth;
+            const isToday = ymd === todayYmd;
+            const isSelected = ymd === state.selectedDate;
+            const dayItems = filteredItems.filter(item => itemCoversDate(item, ymd));
+
+            const dotTokens = [];
+            for (let i = 0; i < dayItems.length && dotTokens.length < 3; i += 1) {
+                dotTokens.push(normalizeColorKey(dayItems[i]));
+            }
+            const extraCount = dayItems.length > 3 ? dayItems.length - 3 : 0;
+
+            const dotsHtml = dotTokens.map(tok => `<span class="fog-cal-dot fog-cal-dot--${escapeHtml(tok)}"></span>`).join('') +
+                (extraCount > 0 ? `<span class="fog-cal-day-overflow">+${escapeHtml(extraCount)}</span>` : '');
+
+            const classes = [
+                'fog-cal-day-cell',
+                isOutside ? 'is-outside' : '',
+                isToday ? 'is-today' : '',
+                isSelected ? 'is-selected' : ''
+            ].filter(Boolean).join(' ');
+
+            cellsHtml += `
+                <button type="button" class="${classes}" data-action="select-date" data-date="${escapeHtml(ymd)}" aria-label="${escapeHtml(formatLongDate(ymd))}">
+                    <span class="fog-cal-day-num">${escapeHtml(d.getDate())}</span>
+                    <span class="fog-cal-day-dots">${dotsHtml}</span>
+                </button>
+            `;
+        }
+
+        const selectedItems = filteredItems.filter(item => itemCoversDate(item, state.selectedDate));
+        const canBook = caps.canRequestBookings || caps.canApproveBookings;
+
+        let panelBodyHtml = '';
+        if (selectedItems.length === 0) {
+            panelBodyHtml = `
+                <div class="fog-cal-empty-day">
+                    <p>No scheduled items for this day.</p>
+                    ${canBook ? `<button type="button" class="fog-cal-action-btn fog-cal-action-btn--primary fog-cal-action-btn--sm" data-action="open-booking-modal" data-date="${escapeHtml(state.selectedDate)}">➕ Request This Date</button>` : ''}
+                </div>
+            `;
+        } else {
+            panelBodyHtml = selectedItems.map(item => renderItemCardHtml(item, caps)).join('');
+        }
+
+        return `
+            <div class="fog-cal-split">
+                <section class="fog-cal-month-card" aria-label="Monthly Calendar Grid">
+                    <div class="fog-cal-weekdays">${weekdayHtml}</div>
+                    <div class="fog-cal-month-grid">${cellsHtml}</div>
+                </section>
+                <aside class="fog-cal-day-panel" aria-label="Selected Day Schedule">
+                    <div class="fog-cal-day-panel-header">
+                        <div>
+                            <h4 class="fog-cal-day-panel-title">${escapeHtml(formatLongDate(state.selectedDate))}</h4>
+                            <p class="fog-cal-day-panel-sub">${escapeHtml(selectedItems.length)} ${selectedItems.length === 1 ? 'item' : 'items'}</p>
+                        </div>
+                        ${canBook ? `<button type="button" class="fog-cal-action-btn fog-cal-action-btn--sm" data-action="open-booking-modal" data-date="${escapeHtml(state.selectedDate)}">➕ Request This Date</button>` : ''}
+                    </div>
+                    <div class="fog-cal-day-panel-body">
+                        ${panelBodyHtml}
+                    </div>
+                </aside>
+            </div>
+        `;
+    }
+
+    function renderWeekViewHtml(filteredItems) {
+        const nowManila = getManilaNowParts();
+        const weekStart = startOfWeek(state.cursorDate);
+        const weekDays = [];
+        for (let i = 0; i < 7; i += 1) {
+            const d = addDays(weekStart, i);
+            weekDays.push({ date: d, ymd: formatDateYmd(d) });
+        }
+
+        let headerHtml = '<div class="fog-cal-week-corner">PHT</div>';
+        weekDays.forEach(wd => {
+            const isToday = wd.ymd === nowManila.ymd;
+            const isSelected = wd.ymd === state.selectedDate;
+            headerHtml += `
+                <button type="button" class="fog-cal-week-day-btn ${isToday ? 'is-today' : ''} ${isSelected ? 'is-selected' : ''}" data-action="select-date" data-date="${escapeHtml(wd.ymd)}">
+                    <span class="fog-cal-week-day-name">${escapeHtml(WEEKDAY_SHORT[wd.date.getDay()])}</span>
+                    <span class="fog-cal-week-day-num">${escapeHtml(wd.date.getDate())}</span>
+                </button>
+            `;
+        });
+
+        let allDayHtml = '<div class="fog-cal-week-allday-label">All Day</div>';
+        weekDays.forEach(wd => {
+            const dayAllDay = filteredItems.filter(item => itemCoversDate(item, wd.ymd) && (item.allDay || !extractTimePart(item.startAt)));
+            const pills = dayAllDay.map(item => {
+                const colorKey = normalizeColorKey(item);
+                const eventIdAttr = item.linkedEventId ? `data-event-id="${escapeHtml(item.linkedEventId)}"` : '';
+                const actionAttr = item.linkedEventId ? 'data-action="open-event"' : `data-action="select-date" data-date="${escapeHtml(wd.ymd)}"`;
+                return `<button type="button" class="fog-cal-week-pill fog-cal-week-pill--${escapeHtml(colorKey)}" ${actionAttr} ${eventIdAttr} title="${escapeHtml(item.title)}">${escapeHtml(item.title)}</button>`;
+            }).join('');
+            allDayHtml += `<div class="fog-cal-week-allday-cell">${pills}</div>`;
+        });
+
+        let timeLabelsHtml = '';
+        for (let h = WEEK_START_HOUR; h < WEEK_END_HOUR; h += 1) {
+            const period = h >= 12 ? 'PM' : 'AM';
+            const h12 = h % 12 === 0 ? 12 : h % 12;
+            timeLabelsHtml += `<div class="fog-cal-week-time-slot">${escapeHtml(h12)} ${escapeHtml(period)}</div>`;
+        }
+
+        const totalMinutes = (WEEK_END_HOUR - WEEK_START_HOUR) * 60;
+        const nowMinutes = (nowManila.hour - WEEK_START_HOUR) * 60 + nowManila.minute;
+        const showNowLine = nowMinutes >= 0 && nowMinutes <= totalMinutes;
+        const nowTopPx = Math.round((nowMinutes / 60) * HOUR_HEIGHT_PX);
+
+        let colsHtml = '';
+        weekDays.forEach(wd => {
+            const isToday = wd.ymd === nowManila.ymd;
+            const timedItems = filteredItems.filter(item => itemCoversDate(item, wd.ymd) && !item.allDay && Boolean(extractTimePart(item.startAt)));
+
+            let blocksHtml = '';
+            if (isToday && showNowLine) {
+                blocksHtml += `<div class="fog-cal-now-line" style="top:${escapeHtml(nowTopPx)}px;" title="Current Manila Time"></div>`;
+            }
+
+            timedItems.forEach(item => {
+                const startTime = extractTimePart(item.startAt);
+                const endTime = extractTimePart(item.endAt) || startTime;
+                const sParts = startTime.split(':').map(Number);
+                const eParts = endTime.split(':').map(Number);
+                let startMin = (sParts[0] - WEEK_START_HOUR) * 60 + (sParts[1] || 0);
+                let endMin = (eParts[0] - WEEK_START_HOUR) * 60 + (eParts[1] || 0);
+                if (endMin <= startMin) endMin = startMin + 60;
+
+                const clampedStart = Math.max(0, Math.min(totalMinutes - 30, startMin));
+                const clampedEnd = Math.max(clampedStart + 30, Math.min(totalMinutes, endMin));
+                const topPx = Math.round((clampedStart / 60) * HOUR_HEIGHT_PX);
+                const heightPx = Math.max(24, Math.round(((clampedEnd - clampedStart) / 60) * HOUR_HEIGHT_PX) - 2);
+                const colorKey = normalizeColorKey(item);
+                const actionAttr = item.linkedEventId
+                    ? `data-action="open-event" data-event-id="${escapeHtml(item.linkedEventId)}"`
+                    : `data-action="select-date-month" data-date="${escapeHtml(wd.ymd)}"`;
+
+                blocksHtml += `
+                    <button type="button" class="fog-cal-week-block fog-cal-week-block--${escapeHtml(colorKey)}" style="top:${escapeHtml(topPx)}px; height:${escapeHtml(heightPx)}px;" ${actionAttr} title="${escapeHtml(item.title)} (${escapeHtml(formatTimeRange(item))})">
+                        <span class="fog-cal-week-block-title">${escapeHtml(item.title)}</span>
+                        <span class="fog-cal-week-block-time">${escapeHtml(formatTimeRange(item))}</span>
+                    </button>
+                `;
+            });
+
+            colsHtml += `<div class="fog-cal-week-col ${isToday ? 'is-today' : ''}">${blocksHtml}</div>`;
+        });
+
+        return `
+            <section class="fog-cal-week-wrap" aria-label="Weekly Hourly Calendar">
+                <div class="fog-cal-week-scroll">
+                    <div class="fog-cal-week-inner">
+                        <div class="fog-cal-week-header">${headerHtml}</div>
+                        <div class="fog-cal-week-allday">${allDayHtml}</div>
+                        <div class="fog-cal-week-grid">
+                            <div class="fog-cal-week-times">${timeLabelsHtml}</div>
+                            ${colsHtml}
+                        </div>
+                    </div>
+                </div>
+            </section>
+        `;
+    }
+
+    function renderAgendaViewHtml(filteredItems, caps) {
+        const todayYmd = getManilaNowParts().ymd;
+        const grouped = new Map();
+
+        filteredItems.forEach(item => {
+            const key = extractDatePart(item.startAt);
+            if (!key) return;
+            if (!grouped.has(key)) grouped.set(key, []);
+            grouped.get(key).push(item);
+        });
+
+        const sortedDates = Array.from(grouped.keys()).sort();
+        if (sortedDates.length === 0) {
+            return `<div class="fog-cal-loading">No scheduled items found in this period for the selected filter.</div>`;
+        }
+
+        let html = '<div class="fog-cal-agenda">';
+        sortedDates.forEach(ymd => {
+            const dayItems = grouped.get(ymd);
+            const isToday = ymd === todayYmd;
+            const banners = [];
+            const cards = [];
+
+            dayItems.forEach(item => {
+                if (item.allDay && (item.sourceType === 'milestone' || item.sourceType === 'blackout' || item.sourceType === 'personal_blockout')) {
+                    const colorKey = normalizeColorKey(item);
+                    const statusLabel = getStatusLabel(item);
+                    banners.push(`
+                        <div class="fog-cal-banner fog-cal-banner--${escapeHtml(colorKey)}">
+                            <span>${escapeHtml(item.title)}</span>
+                            <span class="fog-cal-status-pill fog-cal-status-pill--${escapeHtml(colorKey)}">${escapeHtml(statusLabel)}</span>
+                        </div>
+                    `);
+                } else {
+                    cards.push(renderItemCardHtml(item, caps));
+                }
+            });
+
+            html += `
+                <section class="fog-cal-agenda-group">
+                    <div class="fog-cal-agenda-date-hdr ${isToday ? 'is-today' : ''}">
+                        <span class="fog-cal-agenda-date-label">${isToday ? 'Today · ' : ''}${escapeHtml(formatLongDate(ymd))}</span>
+                        <span class="fog-cal-day-panel-sub">${escapeHtml(dayItems.length)} ${dayItems.length === 1 ? 'item' : 'items'}</span>
+                    </div>
+                    <div class="fog-cal-agenda-items">
+                        ${banners.join('')}
+                        ${cards.join('')}
+                    </div>
+                </section>
+            `;
+        });
+        html += '</div>';
+        return html;
+    }
+
+    function render() {
+        if (!mountedContainer) return;
+        const caps = getCapabilities();
+        const filteredItems = getFilteredItems();
+
+        let bodyHtml = '';
+        if (state.loading && !state.feedData) {
+            bodyHtml = '<div class="fog-cal-loading">Loading unified calendar…</div>';
+        } else if (state.error) {
+            bodyHtml = `<div class="fog-cal-error">${escapeHtml(state.error)} <button type="button" class="fog-cal-action-btn fog-cal-action-btn--sm" data-action="retry-feed" style="margin-left:8px;">Retry</button></div>`;
+        } else if (state.viewMode === 'week') {
+            bodyHtml = renderWeekViewHtml(filteredItems);
+        } else if (state.viewMode === 'agenda') {
+            bodyHtml = renderAgendaViewHtml(filteredItems, caps);
+        } else {
+            bodyHtml = renderMonthViewHtml(filteredItems, caps);
+        }
+
+        mountedContainer.className = 'fog-cal-root';
+        mountedContainer.innerHTML = `
+            ${renderToolbarHtml(caps)}
+            ${renderFiltersHtml(caps)}
+            ${renderLegendHtml(caps)}
+            ${bodyHtml}
+        `;
+    }
+
+    /* ---------- Personal iCal (.ics) Subscribe Modal ---------- */
+
+    function closeActiveModal() {
+        const existing = document.getElementById('fogCalDynamicModal');
+        if (existing) existing.remove();
+    }
+
+    function buildSubscriptionUrl() {
+        if (!state.subscriptionData || !state.subscriptionData.feedPath) return '';
+        const base = window.location.origin + state.subscriptionData.feedPath;
+        if (state.subscriptionScope && state.subscriptionScope !== 'all') {
+            return `${base}?scope=${encodeURIComponent(state.subscriptionScope)}`;
+        }
+        return base;
+    }
+
+    function renderSubscribeModalContent(backdrop, copyFeedback) {
+        const caps = getCapabilities();
+        const scopes = [
+            { id: 'all', label: 'All Layers' },
+            { id: 'events', label: 'Events Only' }
+        ];
+        if (caps.canAccessBookings) {
+            scopes.push({ id: 'bookings', label: 'IEC Bookings' });
+        }
+        scopes.push({ id: 'mine', label: 'My Schedule' });
+
+        const urlValue = buildSubscriptionUrl();
+        const rotatedText = state.subscriptionData && state.subscriptionData.rotatedAt
+            ? `Last rotated: ${state.subscriptionData.rotatedAt}`
+            : 'Personal private feed link';
+
+        const scopeButtonsHtml = scopes.map(s => {
+            const active = state.subscriptionScope === s.id ? 'is-active' : '';
+            return `<button type="button" class="fog-cal-chip ${active}" data-modal-action="set-scope" data-scope="${escapeHtml(s.id)}">${escapeHtml(s.label)}</button>`;
+        }).join('');
+
+        backdrop.innerHTML = `
+            <div class="fog-cal-modal-card" role="dialog" aria-modal="true" aria-labelledby="fogCalSubModalTitle">
+                <div class="fog-cal-modal-header">
+                    <h3 id="fogCalSubModalTitle" class="fog-cal-modal-title">📅 Subscribe to Calendar (.ics)</h3>
+                    <button type="button" class="fog-cal-modal-close" data-modal-action="close" aria-label="Close">&times;</button>
+                </div>
+                <div class="fog-cal-modal-body">
+                    <p class="fog-cal-notice">Sync your FOG Community Calendar with Apple Calendar, Google Calendar, or Outlook using your private live feed URL.</p>
+                    <div>
+                        <label style="display:block; font-size:0.78rem; font-weight:700; margin-bottom:6px; color:var(--fog-cal-text-secondary);">Feed Scope</label>
+                        <div class="fog-cal-scope-pills">${scopeButtonsHtml}</div>
+                    </div>
+                    <div>
+                        <label for="fogCalSubUrlInput" style="display:block; font-size:0.78rem; font-weight:700; margin-bottom:6px; color:var(--fog-cal-text-secondary);">Your Private Subscription URL</label>
+                        <div class="fog-cal-url-row">
+                            <input id="fogCalSubUrlInput" type="text" class="fog-cal-url-input" readonly value="${escapeHtml(urlValue)}">
+                            <button type="button" class="fog-cal-action-btn fog-cal-action-btn--primary" data-modal-action="copy-url">${copyFeedback ? '✓ Copied!' : '📋 Copy Link'}</button>
+                        </div>
+                        <p class="fog-cal-notice" style="margin-top:6px;">${escapeHtml(rotatedText)} · Keep this URL private.</p>
+                    </div>
+                    <div class="fog-cal-help-box">
+                        <h4>How to Subscribe</h4>
+                        <ul>
+                            <li><strong>Apple Calendar (iPhone / iPad):</strong> Open <em>Calendar</em> &rarr; tap <em>Calendars</em> &rarr; <em>Add Calendar</em> &rarr; <em>Add Subscription Calendar</em> &rarr; paste the link.</li>
+                            <li><strong>Apple Calendar (Mac):</strong> File &rarr; <em>New Calendar Subscription…</em> &rarr; paste the link.</li>
+                            <li><strong>Google Calendar (Web):</strong> Left sidebar &rarr; <em>Other calendars (+)</em> &rarr; <em>From URL</em> &rarr; paste the link.</li>
+                        </ul>
+                    </div>
+                </div>
+                <div class="fog-cal-modal-footer">
+                    <button type="button" class="fog-cal-action-btn fog-cal-action-btn--danger" data-modal-action="rotate-token">🔄 Rotate Private Link</button>
+                    <button type="button" class="fog-cal-action-btn" data-modal-action="close">Done</button>
+                </div>
+            </div>
+        `;
+    }
+
+    async function openSubscribeModal() {
+        closeActiveModal();
+        const backdrop = document.createElement('div');
+        backdrop.id = 'fogCalDynamicModal';
+        backdrop.className = 'fog-cal-modal-backdrop';
+        backdrop.innerHTML = `
+            <div class="fog-cal-modal-card" role="dialog" aria-modal="true" aria-labelledby="fogCalSubModalTitle">
+                <div class="fog-cal-modal-header">
+                    <h3 id="fogCalSubModalTitle" class="fog-cal-modal-title">📅 Subscribe to Calendar (.ics)</h3>
+                    <button type="button" class="fog-cal-modal-close" data-modal-action="close" aria-label="Close">&times;</button>
+                </div>
+                <div class="fog-cal-modal-body">
+                    <div class="fog-cal-loading">Loading your private calendar link…</div>
+                </div>
+            </div>
+        `;
+        document.body.appendChild(backdrop);
+
+        backdrop.addEventListener('click', async function (evt) {
+            if (evt.target === backdrop) {
+                closeActiveModal();
+                return;
+            }
+            const btn = evt.target.closest('[data-modal-action]');
+            if (!btn) return;
+            const action = btn.getAttribute('data-modal-action');
+
+            if (action === 'close') {
+                closeActiveModal();
+                return;
+            }
+            if (action === 'set-scope') {
+                state.subscriptionScope = btn.getAttribute('data-scope') || 'all';
+                renderSubscribeModalContent(backdrop, false);
+                return;
+            }
+            if (action === 'copy-url') {
+                const url = buildSubscriptionUrl();
+                if (!url) return;
+                try {
+                    if (navigator.clipboard && navigator.clipboard.writeText) {
+                        await navigator.clipboard.writeText(url);
+                    } else {
+                        const input = document.getElementById('fogCalSubUrlInput');
+                        if (input) {
+                            input.select();
+                            document.execCommand('copy');
+                        }
+                    }
+                    renderSubscribeModalContent(backdrop, true);
+                    setTimeout(() => {
+                        if (document.body.contains(backdrop)) {
+                            renderSubscribeModalContent(backdrop, false);
+                        }
+                    }, 2200);
+                } catch (e) {
+                    alert('Copy failed. Please select and copy the URL manually.');
+                }
+                return;
+            }
+            if (action === 'rotate-token') {
+                const confirmed = window.confirm('Rotate your private calendar link? Any devices subscribed to the old URL will stop updating until you re-subscribe with the new link.');
+                if (!confirmed) return;
+                btn.disabled = true;
+                btn.textContent = 'Rotating…';
+                try {
+                    const res = await fetch('/api/calendar/subscription/rotate', {
+                        method: 'POST',
+                        credentials: 'same-origin',
+                        headers: { 'Content-Type': 'application/json' }
+                    });
+                    const data = await res.json().catch(() => null);
+                    if (!res.ok) {
+                        alert((data && data.error) || 'Unable to rotate calendar link.');
+                        renderSubscribeModalContent(backdrop, false);
+                        return;
+                    }
+                    state.subscriptionData = data;
+                    renderSubscribeModalContent(backdrop, false);
+                } catch (e) {
+                    alert('Unable to connect to the server to rotate link.');
+                    renderSubscribeModalContent(backdrop, false);
+                }
+            }
+        });
+
+        try {
+            const res = await fetch('/api/calendar/subscription', { credentials: 'same-origin' });
+            const data = await res.json().catch(() => null);
+            if (!document.body.contains(backdrop)) return;
+            if (!res.ok || !data || !data.feedPath) {
+                const msg = (data && data.error) || 'Unable to load calendar subscription link.';
+                backdrop.querySelector('.fog-cal-modal-body').innerHTML = `<div class="fog-cal-error">${escapeHtml(msg)}</div>`;
+                return;
+            }
+            state.subscriptionData = data;
+            renderSubscribeModalContent(backdrop, false);
+        } catch (e) {
+            if (!document.body.contains(backdrop)) return;
+            backdrop.querySelector('.fog-cal-modal-body').innerHTML = '<div class="fog-cal-error">Unable to connect to the server.</div>';
+        }
+    }
+
+    /* ---------- Delegated Interaction Handler ---------- */
+
+    function handleContainerClick(evt) {
+        const target = evt.target.closest('[data-action]');
+        if (!target || !mountedContainer || !mountedContainer.contains(target)) return;
+
+        const action = target.getAttribute('data-action');
+
+        if (action === 'nav-prev' || action === 'nav-next') {
+            const delta = action === 'nav-prev' ? -1 : 1;
+            if (state.viewMode === 'week') {
+                state.cursorDate = addDays(state.cursorDate, delta * 7);
+            } else {
+                state.cursorDate = new Date(state.cursorDate.getFullYear(), state.cursorDate.getMonth() + delta, 1);
+            }
+            state.selectedDate = formatDateYmd(state.cursorDate);
+            fetchFeed();
+            return;
+        }
+
+        if (action === 'nav-today') {
+            const todayYmd = getManilaNowParts().ymd;
+            state.cursorDate = parseDateYmd(todayYmd);
+            state.selectedDate = todayYmd;
+            fetchFeed();
+            return;
+        }
+
+        if (action === 'set-view') {
+            const view = target.getAttribute('data-view');
+            if (view === 'month' || view === 'week' || view === 'agenda') {
+                state.viewMode = view;
+                fetchFeed();
+            }
+            return;
+        }
+
+        if (action === 'set-filter') {
+            const filter = target.getAttribute('data-filter');
+            if (filter) {
+                state.activeFilter = filter;
+                render();
+            }
+            return;
+        }
+
+        if (action === 'select-date' || action === 'select-date-month') {
+            const ymd = target.getAttribute('data-date');
+            if (!ymd) return;
+            const parsed = parseDateYmd(ymd);
+            const monthChanged = parsed.getMonth() !== state.cursorDate.getMonth() || parsed.getFullYear() !== state.cursorDate.getFullYear();
+            state.selectedDate = ymd;
+            if (action === 'select-date-month') {
+                state.viewMode = 'month';
+                state.cursorDate = parsed;
+                fetchFeed();
+                return;
+            }
+            if (state.viewMode === 'month' && monthChanged) {
+                state.cursorDate = parsed;
+                fetchFeed();
+                return;
+            }
+            render();
+            return;
+        }
+
+        if (action === 'retry-feed') {
+            fetchFeed();
+            return;
+        }
+
+        if (action === 'open-subscribe') {
+            openSubscribeModal();
+            return;
+        }
+
+        if (action === 'open-event') {
+            const eventId = Number(target.getAttribute('data-event-id'));
+            if (eventId && typeof window.openAnalyticsModal === 'function') {
+                window.openAnalyticsModal(eventId);
+            }
+            return;
+        }
+
+        if (action === 'open-booking-modal') {
+            const date = target.getAttribute('data-date') || state.selectedDate;
+            FogCalendar.openBookingModal({ date });
+            return;
+        }
+
+        if (action === 'open-iec-workspace') {
+            FogCalendar.openIecWorkspace({ date: state.selectedDate });
+            return;
+        }
+
+        if (action === 'review-booking') {
+            const bookingId = Number(target.getAttribute('data-booking-id'));
+            const decision = target.getAttribute('data-decision');
+            if (bookingId && decision) {
+                FogCalendar.handleQuickReview(bookingId, decision);
+            }
+            return;
+        }
+
+        if (action === 'cancel-booking') {
+            const bookingId = Number(target.getAttribute('data-booking-id'));
+            if (bookingId) {
+                FogCalendar.handleQuickCancel(bookingId);
+            }
+        }
+    }
+
+    function bindContainerEvents(container) {
+        if (container.__fogCalBound) return;
+        container.addEventListener('click', handleContainerClick);
+        container.__fogCalBound = true;
+    }
+
+    /* ---------- Public API & Wave 2C-2 Extension Hooks ---------- */
+
+    const FogCalendar = {
+        state,
+        escapeHtml,
+        closeActiveModal,
+        ensureMetaLoaded,
+
+        mount(container) {
+            if (!container) return;
+            mountedContainer = container;
+            bindContainerEvents(container);
+
+            const legacyControls = document.getElementById('calendarControls');
+            if (legacyControls) legacyControls.style.display = 'none';
+
+            render();
+            fetchFeed();
+        },
+
+        refresh() {
+            if (!mountedContainer) return;
+            fetchFeed();
+        },
+
+        openSubscribeModal,
+
+        // Extension hooks populated in Wave 2C-2 (Booking Request Form & IEC Center Workspace)
+        openBookingModal(options) {
+            if (typeof FogCalendar._onOpenBookingModal === 'function') {
+                return FogCalendar._onOpenBookingModal(options || {});
+            }
+            alert('IEC Center Booking Request form will be enabled in Wave 2C-2.');
+        },
+
+        openIecWorkspace(options) {
+            if (typeof FogCalendar._onOpenIecWorkspace === 'function') {
+                return FogCalendar._onOpenIecWorkspace(options || {});
+            }
+            alert('IEC Center Approver & Resource Workspace will be enabled in Wave 2C-2.');
+        },
+
+        async handleQuickReview(bookingId, decision) {
+            if (typeof FogCalendar._onQuickReview === 'function') {
+                return FogCalendar._onQuickReview(bookingId, decision);
+            }
+            const verb = decision === 'approved' ? 'approve' : 'decline';
+            const notes = decision === 'rejected'
+                ? window.prompt('Optional reason for declining this booking:', '')
+                : '';
+            if (decision === 'rejected' && notes === null) return;
+            if (decision === 'approved' && !window.confirm(`Approve IEC booking #${bookingId}?`)) return;
+            try {
+                const res = await fetch(`/api/bookings/${encodeURIComponent(bookingId)}/review`, {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ decision, review_notes: notes || undefined })
+                });
+                const data = await res.json().catch(() => null);
+                if (!res.ok) {
+                    alert((data && data.error) || `Unable to ${verb} booking.`);
+                    return;
+                }
+                fetchFeed();
+            } catch (e) {
+                alert('Unable to connect to the server.');
+            }
+        },
+
+        async handleQuickCancel(bookingId) {
+            if (typeof FogCalendar._onQuickCancel === 'function') {
+                return FogCalendar._onQuickCancel(bookingId);
+            }
+            if (!window.confirm(`Cancel IEC booking #${bookingId}?`)) return;
+            try {
+                const res = await fetch(`/api/bookings/${encodeURIComponent(bookingId)}/cancel`, {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: { 'Content-Type': 'application/json' }
+                });
+                const data = await res.json().catch(() => null);
+                if (!res.ok) {
+                    alert((data && data.error) || 'Unable to cancel booking.');
+                    return;
+                }
+                fetchFeed();
+            } catch (e) {
+                alert('Unable to connect to the server.');
+            }
+        },
+
+        registerExtension(ext) {
+            if (!ext || typeof ext !== 'object') return;
+            if (typeof ext.openBookingModal === 'function') FogCalendar._onOpenBookingModal = ext.openBookingModal;
+            if (typeof ext.openIecWorkspace === 'function') FogCalendar._onOpenIecWorkspace = ext.openIecWorkspace;
+            if (typeof ext.handleQuickReview === 'function') FogCalendar._onQuickReview = ext.handleQuickReview;
+            if (typeof ext.handleQuickCancel === 'function') FogCalendar._onQuickCancel = ext.handleQuickCancel;
+        }
+    };
+
+    window.FogCalendar = FogCalendar;
+
+    // Hook window.renderCalendarView so switching to Calendar mode in #eventsTab mounts FogCalendar
+    window.renderCalendarView = function (container) {
+        if (!container) return;
+        const legacyControls = document.getElementById('calendarControls');
+        if (legacyControls) legacyControls.style.display = 'none';
+        window.FogCalendar.mount(container);
+    };
+})(window, document);

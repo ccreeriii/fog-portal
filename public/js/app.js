@@ -3573,7 +3573,7 @@ window.setEventViewMode = function(mode) {
     if (btnCal) btnCal.classList.toggle('active', mode === 'calendar');
 
     const calControls = document.getElementById('calendarControls');
-    if (calControls) calControls.style.display = mode === 'calendar' ? 'flex' : 'none';
+    if (calControls) calControls.style.display = (mode === 'calendar' && !window.FogCalendar) ? 'flex' : 'none';
 
     const container = document.getElementById('eventsListContainer');
     if (!container) return;
@@ -3581,6 +3581,11 @@ window.setEventViewMode = function(mode) {
     const visibleEvents = window.getVisibleEventsForCurrentUser(eventsData);
     const title = document.getElementById('eventListTitle');
     if (title) title.innerText = capabilities.isEventPlanner ? 'Events' : 'Upcoming Events';
+
+    if (eventViewMode === 'calendar') {
+        window.renderCalendarView(container, visibleEvents);
+        return;
+    }
 
     if (visibleEvents.length === 0) {
         const emptyMessage = capabilities.isEventPlanner ? 'No events published yet.' : 'No upcoming events are published yet.';
