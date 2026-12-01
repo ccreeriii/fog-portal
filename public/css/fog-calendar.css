@@ -1129,3 +1129,432 @@
         flex-direction: column;
     }
 }
+
+
+/* ==========================================================================
+   Wave 2C-2 — IEC Center Booking Modal, Workspace Tabs & Insights Dashboard
+   ========================================================================== */
+
+.fog-ws-tabs {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 10px 20px;
+    border-bottom: 1px solid var(--fog-cal-border);
+    background: var(--fog-cal-surface);
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+
+.fog-ws-tabs::-webkit-scrollbar {
+    display: none;
+}
+
+.fog-ws-tab-btn {
+    appearance: none;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--fog-cal-text-secondary);
+    font-size: 0.82rem;
+    font-weight: 600;
+    padding: 7px 13px;
+    border-radius: 9px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.fog-ws-tab-btn:hover {
+    background: var(--fog-cal-surface-muted);
+    color: var(--fog-cal-text);
+}
+
+.fog-ws-tab-btn.is-active {
+    background: #FFF7ED;
+    border-color: #FED7AA;
+    color: #C2410C;
+}
+
+.fog-ws-section-title {
+    margin: 4px 0 8px;
+    font-size: 0.88rem;
+    font-weight: 700;
+    color: var(--fog-cal-text);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.fog-ws-venue-banner {
+    background: linear-gradient(135deg, #F0F9FF 0%, #FFF7ED 100%);
+    border: 1px solid #BAE6FD;
+    border-radius: 12px;
+    padding: 11px 14px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 0.84rem;
+    color: var(--fog-cal-text);
+}
+
+.fog-ws-venue-banner strong {
+    display: block;
+    font-size: 0.88rem;
+    color: #0369A1;
+}
+
+.fog-ws-form-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 12px;
+}
+
+@media (min-width: 600px) {
+    .fog-ws-form-grid--2 {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .fog-ws-form-grid--3 {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
+.fog-ws-field {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+.fog-ws-label {
+    font-size: 0.76rem;
+    font-weight: 700;
+    color: var(--fog-cal-text-secondary);
+}
+
+.fog-ws-input,
+.fog-ws-select,
+.fog-ws-textarea {
+    width: 100%;
+    padding: 8px 10px;
+    border: 1px solid var(--fog-cal-border-strong);
+    border-radius: 9px;
+    background: var(--fog-cal-surface);
+    color: var(--fog-cal-text);
+    font-family: inherit;
+    font-size: 0.85rem;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.fog-ws-input:focus,
+.fog-ws-select:focus,
+.fog-ws-textarea:focus {
+    outline: none;
+    border-color: var(--fog-cal-event);
+    box-shadow: 0 0 0 3px rgba(255, 107, 0, 0.14);
+}
+
+.fog-ws-textarea {
+    min-height: 68px;
+    resize: vertical;
+}
+
+.fog-ws-check-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+    gap: 8px;
+}
+
+.fog-ws-check-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+    border: 1px solid var(--fog-cal-border);
+    border-radius: 9px;
+    background: var(--fog-cal-surface-subtle);
+    font-size: 0.8rem;
+    color: var(--fog-cal-text);
+    cursor: pointer;
+}
+
+.fog-ws-check-item input {
+    margin: 0;
+    accent-color: var(--fog-cal-event);
+}
+
+.fog-ws-toggle-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 9px;
+    padding: 10px 12px;
+    border: 1px solid var(--fog-cal-border);
+    border-radius: 10px;
+    background: var(--fog-cal-surface-subtle);
+    font-size: 0.82rem;
+    color: var(--fog-cal-text);
+    cursor: pointer;
+}
+
+.fog-ws-toggle-row input {
+    margin-top: 2px;
+    accent-color: var(--fog-cal-event);
+}
+
+.fog-ws-recur-box {
+    border: 1px solid var(--fog-cal-border);
+    border-radius: 12px;
+    padding: 12px 14px;
+    background: #FAFCFF;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.fog-ws-preview-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.fog-ws-preview-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 7px 10px;
+    border-radius: 8px;
+    font-size: 0.78rem;
+    border: 1px solid var(--fog-cal-border);
+    background: var(--fog-cal-surface);
+}
+
+.fog-ws-preview-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 0.7rem;
+    font-weight: 700;
+}
+
+.fog-ws-preview-pill--ok {
+    background: #DCFCE7;
+    color: #166534;
+}
+
+.fog-ws-preview-pill--conflict {
+    background: #FEE2E2;
+    color: #B91C1C;
+}
+
+.fog-ws-alert {
+    padding: 10px 12px;
+    border-radius: 10px;
+    font-size: 0.82rem;
+    line-height: 1.4;
+}
+
+.fog-ws-alert--error {
+    background: #FEF2F2;
+    border: 1px solid #FECACA;
+    color: #B91C1C;
+}
+
+.fog-ws-alert--success {
+    background: #F0FDF4;
+    border: 1px solid #BBF7D0;
+    color: #166534;
+}
+
+.fog-ws-queue-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.fog-ws-review-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    margin-top: 6px;
+}
+
+.fog-ws-review-input {
+    flex: 1;
+    min-width: 180px;
+    padding: 6px 10px;
+    border: 1px solid var(--fog-cal-border-strong);
+    border-radius: 8px;
+    font-size: 0.8rem;
+    background: var(--fog-cal-surface);
+}
+
+.fog-ws-dual-panel {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 16px;
+}
+
+@media (min-width: 720px) {
+    .fog-ws-dual-panel {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+.fog-ws-subcard {
+    border: 1px solid var(--fog-cal-border);
+    border-radius: 12px;
+    padding: 14px;
+    background: var(--fog-cal-surface-subtle);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.fog-ws-subcard h4 {
+    margin: 0;
+    font-size: 0.92rem;
+    color: var(--fog-cal-text);
+}
+
+.fog-ws-mini-row {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 9px 10px;
+    border: 1px solid var(--fog-cal-border);
+    border-radius: 9px;
+    background: var(--fog-cal-surface);
+    font-size: 0.8rem;
+}
+
+/* ---------- Insights Dashboard ---------- */
+.fog-ws-insights-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.fog-ws-kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+}
+
+@media (min-width: 680px) {
+    .fog-ws-kpi-grid {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+}
+
+.fog-ws-kpi-card {
+    border: 1px solid var(--fog-cal-border);
+    border-radius: 12px;
+    padding: 12px 14px;
+    background: var(--fog-cal-surface-subtle);
+}
+
+.fog-ws-kpi-label {
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: var(--fog-cal-text-muted);
+}
+
+.fog-ws-kpi-value {
+    margin-top: 4px;
+    font-size: 1.32rem;
+    font-weight: 800;
+    color: var(--fog-cal-text);
+    letter-spacing: -0.02em;
+}
+
+.fog-ws-kpi-sub {
+    margin-top: 2px;
+    font-size: 0.72rem;
+    color: var(--fog-cal-text-secondary);
+}
+
+.fog-ws-bar-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.fog-ws-bar-row {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 0.78rem;
+}
+
+.fog-ws-bar-meta {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    color: var(--fog-cal-text-secondary);
+}
+
+.fog-ws-bar-track {
+    height: 8px;
+    border-radius: 999px;
+    background: var(--fog-cal-surface-muted);
+    overflow: hidden;
+}
+
+.fog-ws-bar-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #FF6B00, #FB923C);
+}
+
+.fog-ws-bar-fill--blue {
+    background: linear-gradient(90deg, #0EA5E9, #38BDF8);
+}
+
+.fog-ws-table-wrap {
+    overflow-x: auto;
+    border: 1px solid var(--fog-cal-border);
+    border-radius: 10px;
+    background: var(--fog-cal-surface);
+}
+
+.fog-ws-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.78rem;
+}
+
+.fog-ws-table th,
+.fog-ws-table td {
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--fog-cal-border);
+    text-align: left;
+    white-space: nowrap;
+}
+
+.fog-ws-table th {
+    background: var(--fog-cal-surface-subtle);
+    font-weight: 700;
+    color: var(--fog-cal-text-secondary);
+}
+
+.fog-ws-table tr:last-child td {
+    border-bottom: none;
+}
+
+.fog-ws-variance--pos {
+    color: #166534;
+    font-weight: 700;
+}
+
+.fog-ws-variance--neg {
+    color: #B91C1C;
+    font-weight: 700;
+}
