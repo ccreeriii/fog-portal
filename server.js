@@ -126,6 +126,9 @@ const {
     ensureCampfireChallengeSchema,
     createCampfireChallengeService
 } = require('./lib/campfire-challenge');
+const {
+    initializeBookingsCalendarSchema
+} = require('./lib/bookings-calendar-schema');
 const app = express();
 
 const currentLegalPolicies = createCurrentPolicyEvidence({
@@ -151,6 +154,9 @@ const PORTAL_PERMISSION_NAMES = Object.freeze([
     'access_communications',
     'access_prayer',
     'access_prayer_journey',
+    'access_bookings',
+    'request_bookings',
+    'approve_bookings',
     'add_entries',
     'edit_entries',
     'delete_entries'
@@ -3717,6 +3723,7 @@ async function applyDeterministicRuntimeMigration() {
     await initializeLegalAcceptanceSchema(db, { currentPolicies: currentLegalPolicies });
     await ensureGameEconomySchema(db);
     await ensureCampfireChallengeSchema(db);
+    await initializeBookingsCalendarSchema(db);
 
     /*
      * Covenant-only DAILY Prayer Pals are intentionally isolated from
@@ -9424,7 +9431,10 @@ const YOUTH_DIRECTORY_SELECTOR_PERMISSIONS = Object.freeze([
     'access_events',
     'access_ministries',
     'access_permissions',
-    'access_discipleship'
+    'access_discipleship',
+    'access_bookings',
+    'request_bookings',
+    'approve_bookings'
 ]);
 
 app.get('/api/youth', requireAnyPermission(YOUTH_DIRECTORY_SELECTOR_PERMISSIONS), (req, res) => {
@@ -23542,5 +23552,23 @@ app.get('/api/admin/users/search', requireAuth, (req, res) => {
         res.json([]);
     }
 });
+
+// Unified Calendar & IEC Center Booking API routes (Wave 2A)
+const bookingsCalendarRoutePath = path.join(__dirname, 'routes', 'bookings-calendar.js');
+if (fs.existsSync(bookingsCalendarRoutePath)) {
+    const { mountBookingsCalendarRoutes } = require(bookingsCalendarRoutePath);
+    mountBookingsCalendarRoutes(app, {
+        db,
+        authorizeRequest,
+        requireAuth,
+        authorizationHasPermission,
+        isStrongAdmin,
+        getCanonicalAuditActor,
+        getCanonicalDisplayActor,
+        getManilaTime,
+        logActivity,
+        pushToUser
+    });
+}
 
 startServerAfterRuntimeSchemaReady();
