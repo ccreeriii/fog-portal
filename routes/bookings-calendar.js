@@ -309,30 +309,48 @@ async function findConflictsForOccurrence(database, {
 
     const bookingParams = [...relatedSpaceIds];
     let bookingSql = `
-        SELECT id, space_id, title, start_at, end_at, setup_minutes, teardown_minutes, status
-        FROM facility_bookings
-        WHERE status = 'approved'
-          AND space_id IN (${placeholders})
+        SELECT fb.id, fb.space_id, fb.title, fb.start_at, fb.end_at,
+               fb.setup_minutes, fb.teardown_minutes, fb.status,
+               fb.pic_name,
+               fs.name AS space_name,
+               COALESCE(NULLIF(TRIM(fb.ministry_label), ''), m.name, '${DEFAULT_BOOKING_MINISTRY_LABEL}') AS ministry_name,
+               y.name AS requester_name
+        FROM facility_bookings fb
+        LEFT JOIN facility_spaces fs ON fs.id = fb.space_id
+        LEFT JOIN ministries m ON m.id = fb.ministry_id
+        LEFT JOIN users u ON u.id = fb.requested_by_user_id
+        LEFT JOIN youth y ON y.id = u.youth_id
+        WHERE fb.status = 'approved'
+          AND fb.space_id IN (${placeholders})
     `;
     if (excludeBookingId != null) {
-        bookingSql += ' AND id <> ?';
+        bookingSql += ' AND fb.id <> ?';
         bookingParams.push(excludeBookingId);
     }
 
     const approvedBookings = await dbAll(database, bookingSql, bookingParams);
     for (const existing of approvedBookings) {
-        const existingStartMs = dateTimeToUtcMs(existing.start_at) - (Number(existing.setup_minutes) || 0) * MS_PER_MINUTE;
-        const existingEndMs = dateTimeToUtcMs(existing.end_at) + (Number(existing.teardown_minutes) || 0) * MS_PER_MINUTE;
+        const setupMins = Number(existing.setup_minutes) || 0;
+        const teardownMins = Number(existing.teardown_minutes) || 0;
+        const existingStartMs = dateTimeToUtcMs(existing.start_at) - setupMins * MS_PER_MINUTE;
+        const existingEndMs = dateTimeToUtcMs(existing.end_at) + teardownMins * MS_PER_MINUTE;
         if (effectiveStartMs < existingEndMs && effectiveEndMs > existingStartMs) {
+            const safePicName = (existing.pic_name && String(existing.pic_name).trim()) ||
+                (existing.requester_name && String(existing.requester_name).trim()) ||
+                'Ministry Leader';
             conflicts.push({
                 type: 'booking',
                 booking_id: existing.id,
                 space_id: existing.space_id,
+                space_name: existing.space_name || 'FOG Ministry Center',
                 title: existing.title,
                 start_at: existing.start_at,
                 end_at: existing.end_at,
-                setup_minutes: Number(existing.setup_minutes) || 0,
-                teardown_minutes: Number(existing.teardown_minutes) || 0,
+                setup_minutes: setupMins,
+                teardown_minutes: teardownMins,
+                buffer_applied: setupMins > 0 || teardownMins > 0 || setupMinutes > 0 || teardownMinutes > 0,
+                pic_name: safePicName,
+                ministry_name: existing.ministry_name || DEFAULT_BOOKING_MINISTRY_LABEL,
                 effective_start_at: utcMsToDateTime(existingStartMs),
                 effective_end_at: utcMsToDateTime(existingEndMs)
             });
@@ -1048,6 +1066,47 @@ function mountBookingsCalendarRoutes(app, deps) {
                 });
             }
 
+            const preregRows = await dbAll(
+                db,
+                `SELECT pr.id, pr.event_id, pr.created_at,
+                        e.name AS event_name, e.event_date, e.time_start, e.venue
+                 FROM pre_registrations pr
+                 JOIN events e ON e.id = pr.event_id
+                 WHERE pr.youth_id = ?
+                   AND e.event_date >= ?
+                   AND e.event_date <= ?
+                 ORDER BY e.event_date ASC, e.time_start ASC, e.id ASC`,
+                [youthId, startDate, endDate]
+            );
+
+            for (const pr of preregRows) {
+                const schedule = buildEventSchedule(pr.event_date, pr.time_start, null);
+                items.push({
+                    id: `preregistered-${pr.event_id}`,
+                    sourceType: 'preregistered',
+                    title: pr.event_name || 'Community Event',
+                    startAt: schedule.startAt,
+                    endAt: schedule.endAt,
+                    allDay: schedule.allDay,
+                    location: pr.venue || null,
+                    status: 'Pre-Registered',
+                    colorToken: 'preregistered',
+                    linkedEventId: pr.event_id,
+                    linkedBookingId: null,
+                    spaceId: null,
+                    spaceName: null,
+                    ministryId: null,
+                    ministryName: null,
+                    picName: null,
+                    resources: [],
+                    meta: {
+                        eventId: pr.event_id,
+                        preregistrationId: pr.id,
+                        registeredAt: pr.created_at || null
+                    }
+                });
+            }
+
             const personalBlockouts = await dbAll(
                 db,
                 `SELECT id, block_date, reason, created_at
@@ -1656,6 +1715,10 @@ function mountBookingsCalendarRoutes(app, deps) {
                 ? body.pic_name.trim().slice(0, 150)
                 : null;
 
+            if (picYouthId === null && !picName) {
+                return res.status(400).json({ error: 'Person-in-Charge (PIC) is required.' });
+            }
+
             const resourceSelection = normalizeResourceSelections(body);
             if (resourceSelection.error) {
                 return res.status(400).json({ error: resourceSelection.error });
@@ -1721,8 +1784,9 @@ function mountBookingsCalendarRoutes(app, deps) {
                     const picRow = await dbGet(db, 'SELECT id, name FROM youth WHERE id = ?', [picYouthId]);
                     if (!picRow) throw new BookingApiError(404, 'Selected Person-in-Charge was not found.');
                     if (!picName) picName = picRow.name;
-                } else if (!picName) {
-                    picName = getCanonicalDisplayActor(req) || null;
+                }
+                if (!picName) {
+                    throw new BookingApiError(400, 'Person-in-Charge (PIC) is required.');
                 }
 
                 if (resourceSelection.items.length > 0) {
@@ -2026,6 +2090,9 @@ function mountBookingsCalendarRoutes(app, deps) {
                     picName = typeof body.pic_name === 'string' && body.pic_name.trim()
                         ? body.pic_name.trim().slice(0, 150)
                         : null;
+                }
+                if (picYouthId === null && !picName) {
+                    throw new BookingApiError(400, 'Person-in-Charge (PIC) is required.');
                 }
 
                 const resourceSelection = normalizeResourceSelections(body);
@@ -2365,7 +2432,7 @@ function mountBookingsCalendarRoutes(app, deps) {
                 canViewInsights: canViewInsights(req.auth)
             };
 
-            const [spaces, pendingRow, items] = await Promise.all([
+            const [spaces, pendingRow, preregIdRows, items] = await Promise.all([
                 dbAll(
                     db,
                     `SELECT id, slug, name, location_label, parent_space_id, capacity, is_active
@@ -2376,6 +2443,9 @@ function mountBookingsCalendarRoutes(app, deps) {
                 capabilities.canApproveBookings
                     ? dbGet(db, "SELECT COUNT(*) AS cnt FROM facility_bookings WHERE status = 'pending'")
                     : Promise.resolve({ cnt: 0 }),
+                req.auth.youthId != null
+                    ? dbAll(db, 'SELECT event_id FROM pre_registrations WHERE youth_id = ?', [req.auth.youthId])
+                    : Promise.resolve([]),
                 loadUnifiedCalendarItems({
                     startDate,
                     endDate,
@@ -2393,12 +2463,76 @@ function mountBookingsCalendarRoutes(app, deps) {
                 range: { start: startDate, end: endDate },
                 capabilities,
                 pendingApprovalCount: pendingRow ? Number(pendingRow.cnt) || 0 : 0,
+                myPreregisteredEventIds: preregIdRows.map(r => Number(r.event_id)).filter(Boolean),
                 spaces,
                 items
             });
         } catch (error) {
             console.error('[CALENDAR] Failed to build unified feed:', error.message);
             return res.status(500).json({ error: 'Unable to load calendar feed.' });
+        }
+    });
+
+    // ---------------------------------------------------------
+    // POST /api/calendar/events/:eventId/self-preregister
+    // ---------------------------------------------------------
+    app.post('/api/calendar/events/:eventId/self-preregister', requireAuth, async (req, res) => {
+        try {
+            const eventId = parsePositiveInt(req.params.eventId);
+            if (!eventId) {
+                return res.status(400).json({ error: 'Invalid event ID.' });
+            }
+            const youthId = req.auth && req.auth.youthId ? Number(req.auth.youthId) : null;
+            if (!youthId) {
+                return res.status(400).json({ error: 'A linked member profile is required to pre-register.' });
+            }
+
+            const eventRow = await dbGet(
+                db,
+                'SELECT id, name, event_date, time_start, venue FROM events WHERE id = ?',
+                [eventId]
+            );
+            if (!eventRow) {
+                return res.status(404).json({ error: 'Event not found.' });
+            }
+
+            const existing = await dbGet(
+                db,
+                'SELECT id FROM pre_registrations WHERE youth_id = ? AND event_id = ?',
+                [youthId, eventId]
+            );
+
+            let alreadyRegistered = Boolean(existing);
+            if (!alreadyRegistered) {
+                const now = getManilaTime();
+                await dbRun(
+                    db,
+                    'INSERT OR IGNORE INTO pre_registrations (youth_id, event_id, created_at) VALUES (?, ?, ?)',
+                    [youthId, eventId, now]
+                );
+                const actor = getCanonicalAuditActor(req) || 'System';
+                logActivity(
+                    actor,
+                    'EVENT_SELF_PREREGISTERED',
+                    `Self pre-registered Youth ID ${youthId} for Event #${eventId} "${eventRow.name}"`
+                );
+            }
+
+            return res.json({
+                success: true,
+                alreadyRegistered,
+                event: {
+                    id: eventRow.id,
+                    name: eventRow.name,
+                    event_date: eventRow.event_date,
+                    time_start: eventRow.time_start || null,
+                    venue: eventRow.venue || null
+                },
+                sharePath: `/?event=${eventRow.id}`
+            });
+        } catch (error) {
+            console.error('[CALENDAR] Self pre-registration failed:', error.message);
+            return res.status(500).json({ error: 'Unable to complete pre-registration.' });
         }
     });
 

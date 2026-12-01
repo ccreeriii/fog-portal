@@ -1,5 +1,5 @@
 /* ==========================================================================
-   FOG IEC Center Booking Modal, Approver Queue, Blackouts/Milestones &
+   FOG Center Booking Modal, Approver Queue, Blackouts/Milestones &
    Turnout Utilization Insights Workspace (Wave 2C-2)
    Registers extension hooks on window.FogCalendar
    ========================================================================== */
@@ -192,7 +192,7 @@
                 if (entered === null) return;
                 reviewNotes = entered.trim();
             } else {
-                if (!window.confirm(`Approve IEC booking #${idNum}?`)) return;
+                if (!window.confirm(`Approve FOG Center booking #${idNum}?`)) return;
                 reviewNotes = '';
             }
         }
@@ -239,7 +239,7 @@
     async function handleQuickCancel(bookingId) {
         const idNum = Number(bookingId);
         if (!idNum) return;
-        if (!window.confirm(`Cancel IEC booking #${idNum}? This frees up the time slot.`)) return;
+        if (!window.confirm(`Cancel FOG Center booking #${idNum}? This frees up the time slot.`)) return;
 
         try {
             const res = await fetch(`/api/bookings/${encodeURIComponent(idNum)}/cancel`, {
@@ -318,7 +318,7 @@
         }
         const linkableEvents = Array.from(linkableEventsMap.values());
 
-        const defaultSpace = spaces[0] || { id: 1, name: 'FOG Ministry Center', location_label: 'IEC / IC3 Convention Center' };
+        const defaultSpace = spaces[0] || { id: 1, name: 'FOG Ministry Center', location_label: 'FOG Center' };
         const initialTitle = isEdit
             ? (editingBooking.title || '')
             : (preLinkedEvent ? (preLinkedEvent.name || '') : '');
@@ -364,7 +364,7 @@
                 <div class="fog-ws-venue-banner">
                     <span aria-hidden="true" style="font-size:1.3rem;">🏢</span>
                     <div>
-                        <strong>${escapeHtml(defaultSpace.name || 'FOG Ministry Center')} — ${escapeHtml(defaultSpace.location_label || 'IEC / IC3 Convention Center')}</strong>
+                        <strong>${escapeHtml(defaultSpace.name || 'FOG Ministry Center')} — FOG Center</strong>
                         <span>Primary Ministry Center Space</span>
                     </div>
                 </div>
@@ -466,7 +466,7 @@
         backdrop.innerHTML = `
             <div class="fog-cal-modal-card" style="max-width:640px;" role="dialog" aria-modal="true" aria-labelledby="fogWsBookingModalTitle">
                 <div class="fog-cal-modal-header">
-                    <h3 id="fogWsBookingModalTitle" class="fog-cal-modal-title">${isEdit ? '✏️ Edit IEC Center Booking' : '➕ Book IEC Ministry Center'}</h3>
+                    <h3 id="fogWsBookingModalTitle" class="fog-cal-modal-title">${isEdit ? '✏️ Edit FOG Center Booking' : '➕ Book FOG Center'}</h3>
                     <button type="button" class="fog-cal-modal-close" data-bm-action="close" aria-label="Close">&times;</button>
                 </div>
                 <form id="fogWsBookingForm" class="fog-cal-modal-body" novalidate>
@@ -516,8 +516,8 @@
                     </div>
                     <div class="fog-ws-form-grid fog-ws-form-grid--2">
                         <div class="fog-ws-field">
-                            <label class="fog-ws-label" for="fogWsPicInput">Person-in-Charge (PIC)</label>
-                            <input id="fogWsPicInput" name="pic_name" type="text" class="fog-ws-input" list="fogWsPicDatalist" placeholder="Search member or type name..." value="${escapeHtml(isEdit ? (editingBooking.pic_name || '') : '')}">
+                            <label class="fog-ws-label" for="fogWsPicInput">Person-in-Charge (PIC) *</label>
+                            <input id="fogWsPicInput" name="pic_name" type="text" class="fog-ws-input" list="fogWsPicDatalist" required placeholder="Search member or type PIC name..." value="${escapeHtml(isEdit ? (editingBooking.pic_name || '') : '')}">
                             <datalist id="fogWsPicDatalist">${picDatalistHtml}</datalist>
                         </div>
                         <div class="fog-ws-field">
@@ -747,6 +747,12 @@
 
             if (!payload.title) return showFormError('Booking title is required.');
             if (!payload.start_at || !payload.end_at) return showFormError('Date, start time, and end time are required.');
+            if (!payload.pic_name && !payload.pic_youth_id) {
+                showFormError('Person-in-Charge (PIC) is required.');
+                const picInput = backdrop.querySelector('#fogWsPicInput');
+                if (picInput) picInput.focus();
+                return;
+            }
             if (eventModeSelect && eventModeSelect.value === 'link_existing' && !payload.event_id) {
                 return showFormError('Please select an existing Portal Event to link.');
             }
@@ -769,12 +775,65 @@
                 });
                 const data = await res.json().catch(() => null);
                 if (!res.ok) {
-                    const conflicts = (data && data.conflicts) || (data && data.conflict_occurrences && data.conflict_occurrences[0] && data.conflict_occurrences[0].conflicts) || [];
-                    showFormError((data && data.error) || 'Unable to save booking.', conflicts);
                     if (submitBtn) {
                         submitBtn.disabled = false;
                         submitBtn.textContent = isEdit ? 'Save Changes' : 'Submit Booking Request';
                     }
+
+                    // Extract structured conflict details for 409 Branded Schedule Conflict Popup
+                    const rawConflicts = Array.isArray(data && data.conflicts) ? data.conflicts : [];
+                    const flatConflicts = [];
+                    rawConflicts.forEach(entry => {
+                        if (entry && Array.isArray(entry.conflicts)) {
+                            entry.conflicts.forEach(inner => flatConflicts.push(inner));
+                        } else if (entry && entry.type) {
+                            flatConflicts.push(entry);
+                        }
+                    });
+
+                    if (res.status === 409 && flatConflicts.length > 0 && typeof FogCal.showBrandedPopup === 'function') {
+                        const first = flatConflicts[0];
+                        const isBlackout = first.type === 'blackout';
+                        const conflictPic = first.pic_name || 'a Ministry Leader';
+                        const summaryRows = isBlackout
+                            ? [
+                                { label: 'Blackout', value: first.title || 'Center Blackout' },
+                                { label: 'Window', value: `${formatDateTimeHuman(first.start_at)} – ${formatDateTimeHuman(first.end_at)}` },
+                                ...(first.reason ? [{ label: 'Reason', value: first.reason }] : [])
+                            ]
+                            : [
+                                { label: 'Booking', value: first.title || 'Reserved Schedule' },
+                                { label: 'Scheduled Time', value: `${formatDateTimeHuman(first.start_at)} – ${String(first.end_at || '').slice(11, 16)}` },
+                                { label: 'Ministry', value: first.ministry_name || 'General/No Specific Ministry' },
+                                { label: 'Person-in-Charge', value: conflictPic }
+                            ];
+
+                        FogCal.showBrandedPopup({
+                            variant: 'conflict',
+                            icon: isBlackout ? '🚫' : '📅',
+                            title: isBlackout ? 'FOG Center Unavailable' : 'Schedule Already Booked',
+                            message: isBlackout
+                                ? 'The FOG Center is blocked during this date and time due to a scheduled center blackout. Please choose another available date and time.'
+                                : `This date and time slot at the FOG Center is already reserved by ${conflictPic}. Please coordinate directly with ${conflictPic} if you need to adjust or share the schedule, or select another available date and time.`,
+                            summaryRows,
+                            actions: [
+                                {
+                                    label: '← Back & Choose Another Date/Time',
+                                    primary: true,
+                                    handler: ({ close }) => {
+                                        close();
+                                        const dateField = backdrop.querySelector('#fogWsDate');
+                                        const startField = backdrop.querySelector('#fogWsStartTime');
+                                        if (dateField) dateField.focus();
+                                        else if (startField) startField.focus();
+                                    }
+                                }
+                            ]
+                        });
+                        return;
+                    }
+
+                    showFormError((data && data.error) || 'Unable to save booking.', flatConflicts);
                     return;
                 }
 
@@ -783,6 +842,46 @@
                 if (document.getElementById('fogWsModal')) {
                     setWorkspaceBanner(isEdit ? 'Booking updated successfully.' : 'Booking submitted successfully.', 'success');
                     await refreshWorkspaceTab();
+                }
+
+                // Branded Booking Confirmation Popup
+                if (typeof FogCal.showBrandedPopup === 'function') {
+                    const createdList = Array.isArray(data && data.bookings) ? data.bookings : (data && data.booking ? [data.booking] : []);
+                    const primaryBooking = createdList[0] || {};
+                    const isApproved = primaryBooking.status === 'approved';
+                    const scheduleDisplay = createdList.length > 1
+                        ? `${formatDateTimeHuman(primaryBooking.start_at)} (+${createdList.length - 1} more weekly dates)`
+                        : `${formatDateTimeHuman(primaryBooking.start_at || payload.start_at)} – ${String(primaryBooking.end_at || payload.end_at).slice(11, 16)}`;
+
+                    FogCal.showBrandedPopup({
+                        variant: isApproved ? 'success' : 'pending',
+                        icon: isApproved ? '✅' : '📨',
+                        title: isEdit
+                            ? 'Booking Updated'
+                            : (isApproved ? 'Booking Confirmed' : 'Booking Request Submitted'),
+                        message: isEdit
+                            ? 'Your FOG Center booking details have been updated.'
+                            : (isApproved
+                                ? 'Approved and added to the FOG Center calendar.'
+                                : 'Your request has been sent to the FOG Center approvers for review.'),
+                        summaryRows: [
+                            { label: 'Title', value: primaryBooking.title || payload.title },
+                            { label: 'Venue', value: 'FOG Center' },
+                            { label: 'Date & Time', value: scheduleDisplay },
+                            { label: 'Ministry', value: primaryBooking.ministry_name || payload.ministry_label || 'General/No Specific Ministry' },
+                            { label: 'Person-in-Charge', value: primaryBooking.pic_name || payload.pic_name || 'Assigned' }
+                        ],
+                        actions: [
+                            {
+                                label: 'Done & View Calendar',
+                                primary: true,
+                                handler: ({ close }) => {
+                                    close();
+                                    if (typeof FogCal.refresh === 'function') FogCal.refresh();
+                                }
+                            }
+                        ]
+                    });
                 }
             } catch (e) {
                 showFormError('Unable to connect to the server. Please try again.');
@@ -795,7 +894,7 @@
     }
 
     /* ======================================================================
-       3. IEC Center Workspace Modal (Tabbed: Requests | Blackouts | Insights)
+       3. FOG Ministry Workspace Modal (Tabbed: Requests | Blackouts | Insights)
        ====================================================================== */
 
     async function loadRequestsTabData(caps) {
@@ -878,8 +977,20 @@
             `;
         } else {
             const btns = [];
+            const preregIds = (FogCal.state && FogCal.state.feedData && Array.isArray(FogCal.state.feedData.myPreregisteredEventIds))
+                ? FogCal.state.feedData.myPreregisteredEventIds.map(Number)
+                : [];
+            const canManageEventDetails = typeof window.hasPerm === 'function' && (
+                window.hasPerm('access_events') ||
+                window.hasPerm('access_checkin') ||
+                window.hasPerm('edit_entries')
+            );
             if (b.event_id) {
-                btns.push(`<button type="button" class="fog-cal-action-btn fog-cal-action-btn--sm fog-cal-action-btn--primary" data-ws-action="open-event" data-event-id="${escapeHtml(b.event_id)}">Open Event</button>`);
+                const isPrereg = preregIds.includes(Number(b.event_id));
+                btns.push(`<button type="button" class="fog-cal-action-btn fog-cal-action-btn--sm ${isPrereg ? 'fog-cal-action-btn--accent' : 'fog-cal-action-btn--primary'}" data-ws-action="self-preregister" data-event-id="${escapeHtml(b.event_id)}" data-event-title="${escapeHtml(b.title || 'Community Event')}">${isPrereg ? '✅ Pre-Registered' : '✨ Pre-Register'}</button>`);
+                if (canManageEventDetails) {
+                    btns.push(`<button type="button" class="fog-cal-action-btn fog-cal-action-btn--sm" data-ws-action="open-event" data-event-id="${escapeHtml(b.event_id)}">⚙️ Details</button>`);
+                }
             }
             if (b.status === 'pending' || (b.status === 'approved' && caps.canApproveBookings)) {
                 btns.push(`<button type="button" class="fog-cal-action-btn fog-cal-action-btn--sm" data-ws-action="edit-booking" data-booking-id="${escapeHtml(b.id)}">✏️ Edit</button>`);
@@ -936,7 +1047,7 @@
 
         const myHtml = workspaceState.myBookings.length > 0
             ? workspaceState.myBookings.map(b => renderBookingCardForWorkspace(b, 'my-list', caps)).join('')
-            : '<div class="fog-cal-loading">You have not submitted any IEC Center booking requests yet.</div>';
+            : '<div class="fog-cal-loading">You have not submitted any FOG Center booking requests yet.</div>';
 
         return `
             <div class="fog-ws-section-title">
@@ -1208,7 +1319,7 @@
             ? `<div class="fog-ws-alert fog-ws-alert--${workspaceState.bannerType === 'error' ? 'error' : 'success'}">${escapeHtml(workspaceState.bannerMessage)}</div>`
             : '';
 
-        let bodyHtml = '<div class="fog-cal-loading">Loading IEC Center workspace…</div>';
+        let bodyHtml = '<div class="fog-cal-loading">Loading FOG Ministry Workspace…</div>';
         if (!loading) {
             if (workspaceState.activeTab === 'blackouts') {
                 bodyHtml = renderBlackoutsTabHtml(caps);
@@ -1222,7 +1333,7 @@
         backdrop.innerHTML = `
             <div class="fog-cal-modal-card fog-cal-modal-card--wide" role="dialog" aria-modal="true" aria-labelledby="fogWsModalTitle">
                 <div class="fog-cal-modal-header">
-                    <h3 id="fogWsModalTitle" class="fog-cal-modal-title">🏢 IEC Ministry Center Workspace</h3>
+                    <h3 id="fogWsModalTitle" class="fog-cal-modal-title">🏢 FOG Ministry Workspace</h3>
                     <button type="button" class="fog-cal-modal-close" data-ws-action="close" aria-label="Close">&times;</button>
                 </div>
                 <div class="fog-ws-tabs" role="tablist">
@@ -1297,6 +1408,14 @@
             }
             if (action === 'new-booking') {
                 openBookingModal({ date: getManilaTodayYmd() });
+                return;
+            }
+            if (action === 'self-preregister') {
+                const eventId = Number(btn.getAttribute('data-event-id'));
+                const eventTitle = btn.getAttribute('data-event-title') || 'Community Event';
+                if (eventId && typeof FogCal.handleSelfPreregister === 'function') {
+                    await FogCal.handleSelfPreregister(eventId, eventTitle);
+                }
                 return;
             }
             if (action === 'open-event') {

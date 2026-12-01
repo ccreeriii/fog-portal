@@ -3564,16 +3564,17 @@ window.renderEventActionButtons = function(event, capabilities) {
 // === END P9 PHASE C EVENT EXPERIENCE HELPERS ===
 
 window.setEventViewMode = function(mode) {
-    eventViewMode = mode;
+    const normalizedMode = mode === 'calendar' ? 'calendar' : 'list';
+    eventViewMode = normalizedMode;
     const btnList = document.getElementById('viewBtnList');
-    if (btnList) btnList.classList.toggle('active', mode === 'list');
+    if (btnList) btnList.classList.toggle('active', normalizedMode === 'list');
     const btnGrid = document.getElementById('viewBtnGrid');
-    if (btnGrid) btnGrid.classList.toggle('active', mode === 'grid');
+    if (btnGrid) btnGrid.classList.toggle('active', false);
     const btnCal = document.getElementById('viewBtnCal');
-    if (btnCal) btnCal.classList.toggle('active', mode === 'calendar');
+    if (btnCal) btnCal.classList.toggle('active', normalizedMode === 'calendar');
 
     const calControls = document.getElementById('calendarControls');
-    if (calControls) calControls.style.display = (mode === 'calendar' && !window.FogCalendar) ? 'flex' : 'none';
+    if (calControls) calControls.style.display = (normalizedMode === 'calendar' && !window.FogCalendar) ? 'flex' : 'none';
 
     const container = document.getElementById('eventsListContainer');
     if (!container) return;
@@ -3593,52 +3594,31 @@ window.setEventViewMode = function(mode) {
         return;
     }
 
-    if (eventViewMode === 'list') {
-        container.className = 'events-list-view';
-        container.innerHTML = visibleEvents.map(e => {
-            const safeName = e.name || 'Event';
-            const eventId = Number(e.id);
-            const titleAction = capabilities.canViewDetails ? ` onclick="openAnalyticsModal(${eventId})"` : '';
-            let linkBadges = '';
-            if (e.photos_url) linkBadges += `<a href="${e.photos_url}" target="_blank" class="badge badge-orange" style="text-decoration:none; margin-right: 4px;">📷 Photos</a>`;
-            if (e.materials_url) linkBadges += `<a href="${e.materials_url}" target="_blank" class="badge badge-blue" style="text-decoration:none;">📁 Materials</a>`;
-            return `
-            <div style="border-bottom: 1px solid var(--border-color); padding: 15px 0; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+    container.className = 'events-list-view';
+    container.innerHTML = visibleEvents.map(e => {
+        const safeName = e.name || 'Event';
+        const eventId = Number(e.id);
+        const titleAction = capabilities.canViewDetails ? ` onclick="openAnalyticsModal(${eventId})"` : '';
+        let linkBadges = '';
+        if (e.photos_url) linkBadges += `<a href="${e.photos_url}" target="_blank" class="badge badge-orange" style="text-decoration:none; margin-right: 4px;">📷 Photos</a>`;
+        if (e.materials_url) linkBadges += `<a href="${e.materials_url}" target="_blank" class="badge badge-blue" style="text-decoration:none;">📁 Materials</a>`;
+        const thumbHtml = e.poster_url
+            ? `<img src="${e.poster_url}" class="fog-event-list-thumb" alt="Event Poster" loading="lazy" onclick="openImageViewer(this.src)">`
+            : `<div class="fog-event-list-thumb-placeholder" aria-hidden="true"><span style="font-size:1.25rem;">📅</span><span>FOG</span></div>`;
+        return `
+        <div class="fog-event-list-row">
+            ${thumbHtml}
+            <div class="fog-event-list-body">
                 <div>
-                    <strong style="color: var(--primary); font-size: 1.1rem;"${titleAction}>${safeName}</strong><br>
+                    <strong style="color: var(--primary); font-size: 1.08rem; cursor:${capabilities.canViewDetails ? 'pointer' : 'default'};"${titleAction}>${safeName}</strong><br>
                     <small style="color: var(--text-muted); font-size: 0.85rem;">${e.event_date} ${e.time_start ? '@ ' + e.time_start : ''} | ${e.venue || 'No Location'}</small>
                     ${linkBadges ? `<div style="margin-top: 8px;">${linkBadges}</div>` : ''}
                 </div>
-                <div style="display: flex; gap: 6px;">
+                <div style="display: flex; gap: 6px; flex-wrap: wrap;">
                     ${window.renderEventActionButtons(e, capabilities)}
                 </div>
-            </div>`}).join('');
-    } else if (eventViewMode === 'grid') {
-        container.className = 'events-grid-view';
-        container.innerHTML = visibleEvents.map(e => {
-            const safeName = e.name || 'Event';
-            const eventId = Number(e.id);
-            const mediaAction = capabilities.canViewDetails
-                ? ` onclick="openAnalyticsModal(${eventId})"`
-                : (e.preregistration_available ? ` onclick="window.launchPublicPrereg(${eventId})"` : '');
-            let linkBadges = '';
-            if (e.photos_url) linkBadges += `<a href="${e.photos_url}" target="_blank" class="badge badge-orange" style="text-decoration:none; margin-right: 4px;">📷 Photos</a>`;
-            if (e.materials_url) linkBadges += `<a href="${e.materials_url}" target="_blank" class="badge badge-blue" style="text-decoration:none;">📁 Materials</a>`;
-            return `
-            <div class="event-card">
-                ${e.poster_url ? `<img src="${e.poster_url}" class="event-card-img"${mediaAction} alt="Poster" loading="lazy">` : `<div class="event-card-img" style="background: var(--bg-light); border-bottom: 1px solid var(--border-color); display: flex; align-items: center; justify-content: center; color: var(--text-muted); font-size: 0.85rem;"${mediaAction}>Blank Thumbnail</div>`}
-                <div style="padding: 15px; flex: 1; display: flex; flex-direction: column; justify-content: space-between;">
-                    <div>
-                        <h3 style="font-size: 1.1rem; margin-bottom: 6px; color: var(--text-main);"${mediaAction}>${safeName}</h3>
-                        <p style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 12px;">📅 ${e.event_date} ${e.time_start ? '@ ' + e.time_start : ''}<br>📍 ${e.venue || 'No Location'}</p>
-                        ${linkBadges ? `<div style="margin-bottom: 12px;">${linkBadges}</div>` : ''}
-                    </div>
-                    <div style="display: flex; gap: 6px; margin-top: 10px;">
-                        ${window.renderEventActionButtons(e, capabilities)}
-                    </div>
-                </div>
-            </div>`}).join('');
-    } else if (eventViewMode === 'calendar') window.renderCalendarView(container, visibleEvents);
+            </div>
+        </div>`}).join('');
 };
 
 window.loadEvents = async function() {
@@ -3667,18 +3647,18 @@ window.handleEventVenueModeChange = function() {
 
     const isFogCenter = modeEl.value === 'fog_center';
     if (isFogCenter) {
-        venueInput.value = 'FOG Ministry Center — IEC / IC3 Convention Center';
+        venueInput.value = 'FOG Ministry Center';
         venueInput.readOnly = true;
         venueInput.style.display = 'none';
         if (noteEl) {
             const canBook = typeof window.hasPerm === 'function' && (window.hasPerm('request_bookings') || window.hasPerm('approve_bookings'));
             noteEl.textContent = canBook
-                ? 'Venue set to FOG Ministry Center — IEC / IC3 Convention Center. Saving will open the IEC Center Booking form linked directly to this event.'
-                : 'Venue set to FOG Ministry Center — IEC / IC3 Convention Center. After saving, an authorized leader can link the center booking to this event.';
+                ? 'Venue set to FOG Ministry Center (FOG Center). Saving will open the FOG Center Booking form linked directly to this event.'
+                : 'Venue set to FOG Ministry Center (FOG Center). After saving, an authorized leader can link the FOG Center booking to this event.';
             noteEl.style.display = 'block';
         }
     } else {
-        if (venueInput.value === 'FOG Ministry Center — IEC / IC3 Convention Center') {
+        if (venueInput.value === 'FOG Ministry Center' || venueInput.value === 'FOG Ministry Center — IEC / IC3 Convention Center') {
             venueInput.value = '';
         }
         venueInput.readOnly = false;
@@ -3696,7 +3676,7 @@ window.handleCreateEvent = function(e) {
         let posterBase64 = null;
         if (fileInput.files.length > 0) posterBase64 = await window.getBase64(fileInput.files[0], 1200);
         const venueValue = venueMode === 'fog_center'
-            ? 'FOG Ministry Center — IEC / IC3 Convention Center'
+            ? 'FOG Ministry Center'
             : document.getElementById('evtVenue').value;
         const payload = {
             name: document.getElementById('evtName').value, event_date: document.getElementById('evtDate').value,

@@ -331,6 +331,7 @@ test('Wave 2D — Canonical 13-ministry list, ministry_label persistence & bidir
                 space_id: spaceId,
                 title: 'Guest Fellowship Night',
                 ministry_label: 'Others/External',
+                pic_name: 'Guest Coordinator',
                 start_at: '2026-12-10 18:00',
                 end_at: '2026-12-10 20:00',
                 expected_attendees: 40,
@@ -351,6 +352,7 @@ test('Wave 2D — Canonical 13-ministry list, ministry_label persistence & bidir
                 space_id: spaceId,
                 title: 'Seraphs Intercession',
                 ministry_label: 'Seraphs',
+                pic_name: 'Seraphs PIC',
                 start_at: '2026-12-11 09:00',
                 end_at: '2026-12-11 11:00',
                 expected_attendees: 20,
@@ -408,6 +410,7 @@ test('Wave 2D — Canonical 13-ministry list, ministry_label persistence & bidir
                 event_id: createdEventId,
                 title: 'Advent Worship Night',
                 ministry_label: 'Levites',
+                pic_name: 'Levites Leader',
                 start_at: '2026-12-15 18:00',
                 end_at: '2026-12-15 21:00',
                 expected_attendees: 100,
@@ -428,6 +431,7 @@ test('Wave 2D — Canonical 13-ministry list, ministry_label persistence & bidir
                 event_id: createdEventId,
                 title: 'Duplicate Link Attempt',
                 ministry_label: 'Levites',
+                pic_name: 'Levites Leader',
                 start_at: '2026-12-16 18:00',
                 end_at: '2026-12-16 20:00',
                 house_rules_accepted: true
@@ -449,5 +453,83 @@ test('Wave 2D — Canonical 13-ministry list, ministry_label persistence & bidir
 
         const updatedEvent = await get(isolated.db, 'SELECT venue FROM events WHERE id = ?', [createdEventId]);
         assert.match(updatedEvent.venue, /FOG Ministry Center/i);
+    });
+
+    await t.test('4. Wave 2E: Required PIC, rich non-PII 409 conflicts, and 1-tap self-preregister in My Schedule', async () => {
+        const metaRes = await isolated.request('/api/bookings/meta', { cookie: leader.cookie });
+        const spaceId = metaRes.json.spaces[0].id;
+
+        // Missing PIC must return 400
+        const missingPic = await isolated.request('/api/bookings', {
+            method: 'POST',
+            cookie: leader.cookie,
+            body: {
+                space_id: spaceId,
+                title: 'Missing PIC Booking',
+                ministry_label: 'Seraphs',
+                start_at: '2026-12-20 09:00',
+                end_at: '2026-12-20 11:00',
+                house_rules_accepted: true
+            }
+        });
+        assert.equal(missingPic.status, 400);
+        assert.match(missingPic.json.error, /Person-in-Charge/i);
+
+        // Overlapping booking on 2026-12-11 09:30-10:30 (conflicts with Seraphs Intercession by Seraphs PIC)
+        const clash = await isolated.request('/api/bookings', {
+            method: 'POST',
+            cookie: leader.cookie,
+            body: {
+                space_id: spaceId,
+                title: 'Overlapping Meeting',
+                ministry_label: 'JOY',
+                pic_name: 'JOY Leader',
+                start_at: '2026-12-11 09:30',
+                end_at: '2026-12-11 10:30',
+                house_rules_accepted: true
+            }
+        });
+        assert.equal(clash.status, 409);
+        const conflictDetail = clash.json.conflicts[0].conflicts[0];
+        assert.equal(conflictDetail.type, 'booking');
+        assert.equal(conflictDetail.title, 'Seraphs Intercession');
+        assert.equal(conflictDetail.pic_name, 'Seraphs PIC');
+        assert.equal(conflictDetail.ministry_name, 'Seraphs');
+        assert.equal(conflictDetail.start_at, '2026-12-11 09:00');
+        assert.equal(conflictDetail.end_at, '2026-12-11 11:00');
+        assert.equal(conflictDetail.email, undefined);
+        assert.equal(conflictDetail.mobile, undefined);
+
+        // Self-preregister requires auth
+        const evtRow = await get(isolated.db, 'SELECT id FROM events ORDER BY id DESC LIMIT 1');
+        const unauthPrereg = await isolated.request(`/api/calendar/events/${evtRow.id}/self-preregister`, {
+            method: 'POST'
+        });
+        assert.equal(unauthPrereg.status, 401);
+
+        // First call registers, second call is idempotent
+        const prereg1 = await isolated.request(`/api/calendar/events/${evtRow.id}/self-preregister`, {
+            method: 'POST',
+            cookie: leader.cookie
+        });
+        assert.equal(prereg1.status, 200);
+        assert.equal(prereg1.json.success, true);
+        assert.equal(prereg1.json.alreadyRegistered, false);
+        assert.equal(prereg1.json.sharePath, `/?event=${evtRow.id}`);
+
+        const prereg2 = await isolated.request(`/api/calendar/events/${evtRow.id}/self-preregister`, {
+            method: 'POST',
+            cookie: leader.cookie
+        });
+        assert.equal(prereg2.status, 200);
+        assert.equal(prereg2.json.alreadyRegistered, true);
+
+        // Feed includes event in myPreregisteredEventIds and under my_schedule layer
+        const feedRes = await isolated.request('/api/calendar/feed?start=2026-12-01&end=2026-12-31&layers=my_schedule', {
+            cookie: leader.cookie
+        });
+        assert.equal(feedRes.status, 200);
+        assert.ok(feedRes.json.myPreregisteredEventIds.includes(evtRow.id));
+        assert.ok(feedRes.json.items.some(i => i.sourceType === 'preregistered' && i.linkedEventId === evtRow.id));
     });
 });

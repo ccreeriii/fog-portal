@@ -592,6 +592,7 @@ test('Wave 2A — IEC Center Booking Schema, RBAC & Core API', { concurrency: fa
             body: {
                 space_id: defaultSpaceId,
                 title: 'Teardown Clash',
+                pic_name: 'Requester B',
                 start_at: '2026-12-10 12:15',
                 end_at: '2026-12-10 14:00',
                 setup_minutes: 0,
@@ -609,6 +610,7 @@ test('Wave 2A — IEC Center Booking Schema, RBAC & Core API', { concurrency: fa
             body: {
                 space_id: defaultSpaceId,
                 title: 'Setup Clash',
+                pic_name: 'Requester B',
                 start_at: '2026-12-10 08:00',
                 end_at: '2026-12-10 09:15',
                 setup_minutes: 0,
@@ -625,6 +627,7 @@ test('Wave 2A — IEC Center Booking Schema, RBAC & Core API', { concurrency: fa
             body: {
                 space_id: defaultSpaceId,
                 title: 'Afternoon Core Meeting',
+                pic_name: 'Requester B',
                 start_at: '2026-12-10 12:30',
                 end_at: '2026-12-10 14:00',
                 setup_minutes: 0,
@@ -647,6 +650,7 @@ test('Wave 2A — IEC Center Booking Schema, RBAC & Core API', { concurrency: fa
             body: {
                 space_id: childSpace.lastID,
                 title: 'Child Room Overlap',
+                pic_name: 'Requester B',
                 start_at: '2026-12-10 10:30',
                 end_at: '2026-12-10 11:30',
                 house_rules_accepted: true
@@ -675,6 +679,7 @@ test('Wave 2A — IEC Center Booking Schema, RBAC & Core API', { concurrency: fa
             body: {
                 space_id: defaultSpaceId,
                 title: 'Saturday Fellowship',
+                pic_name: 'Requester A',
                 start_at: '2026-12-12 10:00',
                 end_at: '2026-12-12 12:00',
                 house_rules_accepted: true
@@ -697,6 +702,7 @@ test('Wave 2A — IEC Center Booking Schema, RBAC & Core API', { concurrency: fa
             body: {
                 space_id: defaultSpaceId,
                 title: 'Competing Booking 1',
+                pic_name: 'Requester A',
                 start_at: '2026-12-15 15:00',
                 end_at: '2026-12-15 17:00',
                 create_linked_event: false,
@@ -709,6 +715,7 @@ test('Wave 2A — IEC Center Booking Schema, RBAC & Core API', { concurrency: fa
             body: {
                 space_id: defaultSpaceId,
                 title: 'Competing Booking 2',
+                pic_name: 'Requester B',
                 start_at: '2026-12-15 15:30',
                 end_at: '2026-12-15 17:30',
                 create_linked_event: false,
@@ -750,6 +757,7 @@ test('Wave 2A — IEC Center Booking Schema, RBAC & Core API', { concurrency: fa
             body: {
                 space_id: defaultSpaceId,
                 title: 'Christmas Choir Rehearsal',
+                pic_name: 'Choir Lead',
                 start_at: '2026-12-21 14:30',
                 end_at: '2026-12-21 15:30',
                 create_linked_event: false,
@@ -798,6 +806,7 @@ test('Wave 2A — IEC Center Booking Schema, RBAC & Core API', { concurrency: fa
             body: {
                 space_id: defaultSpaceId,
                 title: 'Alpha Weekly Course',
+                pic_name: 'Alpha Coordinator',
                 start_at: '2026-12-14 14:00',
                 end_at: '2026-12-14 16:00',
                 recurrence_rule: 'weekly',
@@ -815,6 +824,7 @@ test('Wave 2A — IEC Center Booking Schema, RBAC & Core API', { concurrency: fa
             body: {
                 space_id: defaultSpaceId,
                 title: 'Alpha Weekly Course',
+                pic_name: 'Alpha Coordinator',
                 start_at: '2026-12-14 14:00',
                 end_at: '2026-12-14 16:00',
                 recurrence_rule: 'weekly',

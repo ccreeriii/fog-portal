@@ -119,6 +119,7 @@
 
     function normalizeColorKey(item) {
         const token = String(item.colorToken || item.sourceType || 'event').toLowerCase();
+        if (token === 'preregistered' || item.sourceType === 'preregistered') return 'preregistered';
         if (token.startsWith('milestone')) return 'milestone';
         if (token === 'personal-blockout' || item.sourceType === 'personal_blockout') return 'personal-blockout';
         if (token === 'booking-approved') return 'booking-approved';
@@ -130,6 +131,7 @@
     }
 
     function getStatusLabel(item) {
+        if (item.sourceType === 'preregistered') return 'Pre-Registered';
         if (item.sourceType === 'event') return 'Event';
         if (item.sourceType === 'blackout') return 'Blackout';
         if (item.sourceType === 'personal_blockout') return 'Blockout';
@@ -275,7 +277,7 @@
             case 'bookings':
                 return items.filter(i => i.sourceType === 'booking' || i.sourceType === 'blackout');
             case 'my_schedule':
-                return items.filter(i => i.sourceType === 'serving' || i.sourceType === 'personal_blockout');
+                return items.filter(i => i.sourceType === 'serving' || i.sourceType === 'personal_blockout' || i.sourceType === 'preregistered');
             case 'milestones':
                 return items.filter(i => i.sourceType === 'milestone');
             case 'pending':
@@ -386,8 +388,8 @@
                         <button type="button" role="tab" aria-selected="${state.viewMode === 'agenda'}" class="fog-cal-seg-btn ${state.viewMode === 'agenda' ? 'is-active' : ''}" data-action="set-view" data-view="agenda">Agenda</button>
                     </div>
                     <button type="button" class="fog-cal-action-btn" data-action="open-subscribe">📅 Subscribe</button>
-                    ${showIecBtn ? '<button type="button" class="fog-cal-action-btn fog-cal-action-btn--accent" data-action="open-iec-workspace">🏢 IEC Center</button>' : ''}
-                    ${showBookBtn ? '<button type="button" class="fog-cal-action-btn fog-cal-action-btn--primary" data-action="open-booking-modal">➕ Book Center</button>' : ''}
+                    ${showIecBtn ? '<button type="button" class="fog-cal-action-btn fog-cal-action-btn--accent" data-action="open-iec-workspace">🏢 FOG Center</button>' : ''}
+                    ${showBookBtn ? '<button type="button" class="fog-cal-action-btn fog-cal-action-btn--primary" data-action="open-booking-modal">➕ Book FOG Center</button>' : ''}
                 </div>
             </div>
         `;
@@ -400,7 +402,7 @@
             { id: 'events', label: 'Events' }
         ];
         if (caps.canAccessBookings) {
-            chips.push({ id: 'bookings', label: 'IEC Center' });
+            chips.push({ id: 'bookings', label: 'FOG Center' });
         }
         chips.push({ id: 'my_schedule', label: 'My Schedule' });
         chips.push({ id: 'milestones', label: 'Milestones' });
@@ -423,9 +425,10 @@
         return `
             <div class="fog-cal-legend" aria-label="Color Legend">
                 <span class="fog-cal-legend-item"><span class="fog-cal-dot fog-cal-dot--event"></span>Event</span>
-                ${caps.canAccessBookings ? '<span class="fog-cal-legend-item"><span class="fog-cal-dot fog-cal-dot--booking-approved"></span>Approved IEC</span>' : ''}
+                ${caps.canAccessBookings ? '<span class="fog-cal-legend-item"><span class="fog-cal-dot fog-cal-dot--booking-approved"></span>Approved FOG Center</span>' : ''}
                 ${caps.canAccessBookings ? '<span class="fog-cal-legend-item"><span class="fog-cal-dot fog-cal-dot--booking-pending"></span>Pending</span>' : ''}
                 ${caps.canAccessBookings ? '<span class="fog-cal-legend-item"><span class="fog-cal-dot fog-cal-dot--blackout"></span>Blackout</span>' : ''}
+                <span class="fog-cal-legend-item"><span class="fog-cal-dot fog-cal-dot--preregistered"></span>Pre-Registered</span>
                 <span class="fog-cal-legend-item"><span class="fog-cal-dot fog-cal-dot--serving"></span>Serving / Milestone</span>
                 <span class="fog-cal-legend-item"><span class="fog-cal-dot fog-cal-dot--personal-blockout"></span>Personal Blockout</span>
             </div>
@@ -443,8 +446,20 @@
         const bookingId = item.linkedBookingId ? Number(item.linkedBookingId) : (item.meta && item.meta.bookingId ? Number(item.meta.bookingId) : null);
 
         const actions = [];
+        const preregIds = (state.feedData && Array.isArray(state.feedData.myPreregisteredEventIds))
+            ? state.feedData.myPreregisteredEventIds.map(Number)
+            : [];
+        const canManageEventDetails = typeof window.hasPerm === 'function' && (
+            window.hasPerm('access_events') ||
+            window.hasPerm('access_checkin') ||
+            window.hasPerm('edit_entries')
+        );
         if (linkedEventId) {
-            actions.push(`<button type="button" class="fog-cal-action-btn fog-cal-action-btn--sm fog-cal-action-btn--primary" data-action="open-event" data-event-id="${escapeHtml(linkedEventId)}">Open Event / Check-In</button>`);
+            const isPreregistered = preregIds.includes(linkedEventId) || item.sourceType === 'preregistered';
+            actions.push(`<button type="button" class="fog-cal-action-btn fog-cal-action-btn--sm ${isPreregistered ? 'fog-cal-action-btn--accent' : 'fog-cal-action-btn--primary'}" data-action="self-preregister" data-event-id="${escapeHtml(linkedEventId)}" data-event-title="${escapeHtml(item.title || 'Community Event')}">${isPreregistered ? '✅ Pre-Registered' : '✨ Pre-Register'}</button>`);
+            if (canManageEventDetails) {
+                actions.push(`<button type="button" class="fog-cal-action-btn fog-cal-action-btn--sm" data-action="open-event" data-event-id="${escapeHtml(linkedEventId)}">⚙️ Details</button>`);
+            }
         }
         if (item.sourceType === 'booking' && bookingId) {
             if (caps.canApproveBookings && item.status === 'pending') {
@@ -775,7 +790,7 @@
             { id: 'events', label: 'Events Only' }
         ];
         if (caps.canAccessBookings) {
-            scopes.push({ id: 'bookings', label: 'IEC Bookings' });
+            scopes.push({ id: 'bookings', label: 'FOG Center' });
         }
         scopes.push({ id: 'mine', label: 'My Schedule' });
 
@@ -929,6 +944,200 @@
         }
     }
 
+    /* ---------- Shared Branded FOG Portal Status Popup & 1-Tap Pre-Register ---------- */
+
+    function closeBrandedPopup() {
+        const existing = document.getElementById('fogCalStatusPopup');
+        if (existing) existing.remove();
+    }
+
+    function showBrandedPopup(config) {
+        closeBrandedPopup();
+        const opts = config || {};
+        const variant = opts.variant || 'success'; // 'conflict' | 'success' | 'pending' | 'prereg'
+        const icon = opts.icon || '✨';
+        const title = opts.title || 'FOG Portal';
+        const message = opts.message || '';
+        const summaryRows = Array.isArray(opts.summaryRows) ? opts.summaryRows : [];
+        const actions = Array.isArray(opts.actions) ? opts.actions : [];
+
+        const backdrop = document.createElement('div');
+        backdrop.id = 'fogCalStatusPopup';
+        backdrop.className = 'fog-status-modal-backdrop';
+
+        const summaryHtml = summaryRows.length > 0
+            ? `<div class="fog-status-summary-card">${summaryRows.map(r => `
+                <div class="fog-status-summary-row">
+                    <span class="fog-status-summary-label">${escapeHtml(r.label)}</span>
+                    <span class="fog-status-summary-val">${escapeHtml(r.value)}</span>
+                </div>
+            `).join('')}</div>`
+            : '';
+
+        const actionButtonsHtml = actions.map((act, idx) => {
+            const cls = act.primary
+                ? 'fog-cal-action-btn fog-cal-action-btn--primary fog-status-btn-full'
+                : (act.accent
+                    ? 'fog-cal-action-btn fog-cal-action-btn--accent fog-status-btn-full'
+                    : 'fog-cal-action-btn fog-status-btn-full');
+            return `<button type="button" class="${cls}" data-popup-act-idx="${escapeHtml(idx)}">${escapeHtml(act.label)}</button>`;
+        }).join('');
+
+        backdrop.innerHTML = `
+            <div class="fog-status-modal-card" role="dialog" aria-modal="true" aria-labelledby="fogStatusPopupTitle">
+                <div class="fog-status-top-bar fog-status-top-bar--${escapeHtml(variant)}"></div>
+                <div class="fog-status-body">
+                    <div class="fog-status-icon-circle fog-status-icon-circle--${escapeHtml(variant)}" aria-hidden="true">${escapeHtml(icon)}</div>
+                    <h3 id="fogStatusPopupTitle" class="fog-status-title">${escapeHtml(title)}</h3>
+                    ${message ? `<p class="fog-status-message">${escapeHtml(message)}</p>` : ''}
+                    ${summaryHtml}
+                    <div class="fog-status-actions">${actionButtonsHtml}</div>
+                </div>
+            </div>
+        `;
+
+        document.body.appendChild(backdrop);
+
+        backdrop.addEventListener('click', evt => {
+            if (evt.target === backdrop) {
+                closeBrandedPopup();
+                if (typeof opts.onClose === 'function') opts.onClose();
+                return;
+            }
+            const btn = evt.target.closest('[data-popup-act-idx]');
+            if (!btn) return;
+            const idx = Number(btn.getAttribute('data-popup-act-idx'));
+            const act = actions[idx];
+            if (!act) return;
+            if (typeof act.handler === 'function') {
+                act.handler({ close: closeBrandedPopup, button: btn });
+            } else {
+                closeBrandedPopup();
+            }
+        });
+    }
+
+    async function handleSelfPreregister(eventId, fallbackTitle) {
+        const idNum = Number(eventId);
+        if (!idNum) return;
+
+        try {
+            const res = await fetch(`/api/calendar/events/${encodeURIComponent(idNum)}/self-preregister`, {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/json' }
+            });
+            const data = await res.json().catch(() => null);
+            if (!res.ok || !data || !data.success) {
+                showBrandedPopup({
+                    variant: 'conflict',
+                    icon: '⚠️',
+                    title: 'Pre-Registration Unavailable',
+                    message: (data && data.error) || 'Unable to complete pre-registration right now.',
+                    actions: [{ label: 'Close', primary: true }]
+                });
+                return;
+            }
+
+            if (state.feedData) {
+                const currentIds = Array.isArray(state.feedData.myPreregisteredEventIds)
+                    ? state.feedData.myPreregisteredEventIds.map(Number)
+                    : [];
+                if (!currentIds.includes(idNum)) {
+                    state.feedData.myPreregisteredEventIds = [...currentIds, idNum];
+                }
+            }
+            fetchFeed();
+
+            const ev = data.event || {};
+            const eventTitle = ev.name || fallbackTitle || 'Community Event';
+            const sharePath = data.sharePath || `/?event=${idNum}`;
+            const shareUrl = `${window.location.origin}${sharePath}`;
+            const shareText = `Join me at ${eventTitle}! Pre-register here:`;
+
+            const summaryRows = [
+                { label: 'Event', value: eventTitle },
+                { label: 'Date', value: ev.event_date ? formatLongDate(ev.event_date) : 'Scheduled' }
+            ];
+            if (ev.time_start) {
+                summaryRows.push({ label: 'Time', value: formatClock12(String(ev.time_start).slice(0, 5)) || ev.time_start });
+            }
+            if (ev.venue) {
+                summaryRows.push({ label: 'Venue', value: ev.venue });
+            }
+
+            showBrandedPopup({
+                variant: 'prereg',
+                icon: data.alreadyRegistered ? '✅' : '🎉',
+                title: data.alreadyRegistered ? 'Already Pre-Registered!' : 'Pre-Registration Confirmed!',
+                message: data.alreadyRegistered
+                    ? `You are already pre-registered to ${eventTitle}! It is saved in your My Schedule calendar.`
+                    : `You have just been pre-registered to ${eventTitle}! It has been added to your My Schedule calendar.`,
+                summaryRows,
+                actions: [
+                    {
+                        label: '👥 Pre-Register Also',
+                        primary: true,
+                        handler: ({ close }) => {
+                            close();
+                            if (typeof window.launchPublicPrereg === 'function') {
+                                window.launchPublicPrereg(idNum);
+                            } else {
+                                window.open(sharePath, '_blank', 'noopener');
+                            }
+                        }
+                    },
+                    {
+                        label: '📤 Share Invite',
+                        accent: true,
+                        handler: async ({ button }) => {
+                            if (navigator.share) {
+                                try {
+                                    await navigator.share({ title: eventTitle, text: shareText, url: shareUrl });
+                                    return;
+                                } catch (shareErr) {
+                                    if (shareErr && shareErr.name === 'AbortError') return;
+                                }
+                            }
+                            try {
+                                if (navigator.clipboard && navigator.clipboard.writeText) {
+                                    await navigator.clipboard.writeText(shareUrl);
+                                    button.textContent = '✓ Invite Link Copied!';
+                                    setTimeout(() => { button.textContent = '📤 Share Invite'; }, 2200);
+                                    return;
+                                }
+                            } catch (e) {}
+                            window.prompt('Copy this invite link to share:', shareUrl);
+                        }
+                    },
+                    {
+                        label: '📋 Copy Share Link',
+                        handler: async ({ button }) => {
+                            try {
+                                if (navigator.clipboard && navigator.clipboard.writeText) {
+                                    await navigator.clipboard.writeText(shareUrl);
+                                    button.textContent = '✓ Copied!';
+                                    setTimeout(() => { button.textContent = '📋 Copy Share Link'; }, 2200);
+                                    return;
+                                }
+                            } catch (e) {}
+                            window.prompt('Copy this invite link:', shareUrl);
+                        }
+                    },
+                    { label: 'Done' }
+                ]
+            });
+        } catch (err) {
+            showBrandedPopup({
+                variant: 'conflict',
+                icon: '⚠️',
+                title: 'Connection Error',
+                message: 'Unable to connect to the server to complete pre-registration.',
+                actions: [{ label: 'Close', primary: true }]
+            });
+        }
+    }
+
     /* ---------- Delegated Interaction Handler ---------- */
 
     function handleContainerClick(evt) {
@@ -1006,6 +1215,15 @@
             return;
         }
 
+        if (action === 'self-preregister') {
+            const eventId = Number(target.getAttribute('data-event-id'));
+            const eventTitle = target.getAttribute('data-event-title') || 'Community Event';
+            if (eventId) {
+                handleSelfPreregister(eventId, eventTitle);
+            }
+            return;
+        }
+
         if (action === 'open-event') {
             const eventId = Number(target.getAttribute('data-event-id'));
             if (eventId && typeof window.openAnalyticsModal === 'function') {
@@ -1055,6 +1273,9 @@
         escapeHtml,
         closeActiveModal,
         ensureMetaLoaded,
+        showBrandedPopup,
+        closeBrandedPopup,
+        handleSelfPreregister,
 
         mount(container) {
             if (!container) return;
@@ -1075,19 +1296,19 @@
 
         openSubscribeModal,
 
-        // Extension hooks populated in Wave 2C-2 (Booking Request Form & IEC Center Workspace)
+        // Extension hooks populated in Wave 2C-2 (Booking Request Form & FOG Ministry Workspace)
         openBookingModal(options) {
             if (typeof FogCalendar._onOpenBookingModal === 'function') {
                 return FogCalendar._onOpenBookingModal(options || {});
             }
-            alert('IEC Center Booking Request form will be enabled in Wave 2C-2.');
+            alert('FOG Center Booking Request form is loading.');
         },
 
         openIecWorkspace(options) {
             if (typeof FogCalendar._onOpenIecWorkspace === 'function') {
                 return FogCalendar._onOpenIecWorkspace(options || {});
             }
-            alert('IEC Center Approver & Resource Workspace will be enabled in Wave 2C-2.');
+            alert('FOG Ministry Workspace is loading.');
         },
 
         async handleQuickReview(bookingId, decision) {
@@ -1099,7 +1320,7 @@
                 ? window.prompt('Optional reason for declining this booking:', '')
                 : '';
             if (decision === 'rejected' && notes === null) return;
-            if (decision === 'approved' && !window.confirm(`Approve IEC booking #${bookingId}?`)) return;
+            if (decision === 'approved' && !window.confirm(`Approve FOG Center booking #${bookingId}?`)) return;
             try {
                 const res = await fetch(`/api/bookings/${encodeURIComponent(bookingId)}/review`, {
                     method: 'POST',
@@ -1122,7 +1343,7 @@
             if (typeof FogCalendar._onQuickCancel === 'function') {
                 return FogCalendar._onQuickCancel(bookingId);
             }
-            if (!window.confirm(`Cancel IEC booking #${bookingId}?`)) return;
+            if (!window.confirm(`Cancel FOG Center booking #${bookingId}?`)) return;
             try {
                 const res = await fetch(`/api/bookings/${encodeURIComponent(bookingId)}/cancel`, {
                     method: 'POST',

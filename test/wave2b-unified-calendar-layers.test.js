@@ -384,6 +384,7 @@ test('Wave 2B — Unified Calendar Feed, Milestones, iCal (.ics) & Turnout Insig
             ministry_id: worshipMinistry.lastID,
             title: 'Worship Night; Choir, Praise',
             purpose: 'Acoustic set; full band',
+            pic_name: 'Worship Lead',
             start_at: `${d2} 18:00`,
             end_at: `${d2} 20:00`,
             expected_attendees: 50,
@@ -410,6 +411,7 @@ test('Wave 2B — Unified Calendar Feed, Milestones, iCal (.ics) & Turnout Insig
             space_id: spaceId,
             ministry_id: youthMinistry.lastID,
             title: 'Youth Encounter Night',
+            pic_name: 'Youth Lead',
             start_at: `${d3} 14:00`,
             end_at: `${d3} 17:00`,
             expected_attendees: 30,
@@ -429,6 +431,7 @@ test('Wave 2B — Unified Calendar Feed, Milestones, iCal (.ics) & Turnout Insig
         body: {
             space_id: spaceId,
             title: 'Core Leaders Planning',
+            pic_name: 'Core Lead',
             start_at: `${d4} 10:00`,
             end_at: `${d4} 12:00`,
             create_linked_event: false,
