@@ -1,6 +1,7 @@
 'use strict';
 
 const crypto = require('node:crypto');
+const { buildIcsCalendar } = require('../lib/ics-builder');
 
 const BOOKING_ACCESS_PERMISSIONS = Object.freeze([
     'access_bookings',
@@ -16,6 +17,10 @@ const BOOKING_REQUEST_PERMISSIONS = Object.freeze([
 const VALID_BOOKING_STATUSES = new Set(['pending', 'approved', 'rejected', 'cancelled']);
 const VALID_VISIBILITIES = new Set(['community', 'internal']);
 const VALID_RECURRENCE_RULES = new Set(['none', 'weekly']);
+const VALID_MILESTONE_CATEGORIES = new Set(['liturgical', 'community', 'prayer', 'alpha']);
+const VALID_CALENDAR_LAYERS = new Set(['events', 'bookings', 'blackouts', 'milestones', 'my_schedule']);
+const VALID_ICS_SCOPES = new Set(['all', 'events', 'bookings', 'mine']);
+const WEEKDAY_LABELS = Object.freeze(['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']);
 const MAX_RECURRENCE_COUNT = 12;
 const MAX_BUFFER_MINUTES = 480;
 const MS_PER_MINUTE = 60 * 1000;
@@ -446,6 +451,14 @@ function mountBookingsCalendarRoutes(app, deps) {
         isStrongAdmin(auth) ||
         authorizationHasPermission(auth, 'approve_bookings')
     );
+    const canManageMilestones = auth => Boolean(
+        canApproveBookings(auth) ||
+        (authorizationHasPermission(auth, 'access_events') && authorizationHasPermission(auth, 'edit_entries'))
+    );
+    const canViewInsights = auth => Boolean(
+        canApproveBookings(auth) ||
+        authorizationHasPermission(auth, 'access_analytics')
+    );
 
     const requireBookingAccess = (req, res, next) =>
         authorizeRequest(req, res, next, canAccessBookings);
@@ -453,6 +466,10 @@ function mountBookingsCalendarRoutes(app, deps) {
         authorizeRequest(req, res, next, canRequestBookings);
     const requireBookingApprove = (req, res, next) =>
         authorizeRequest(req, res, next, canApproveBookings);
+    const requireMilestoneManage = (req, res, next) =>
+        authorizeRequest(req, res, next, canManageMilestones);
+    const requireBookingInsights = (req, res, next) =>
+        authorizeRequest(req, res, next, canViewInsights);
 
     function safeNotifyUserByYouthId(youthId, title, message, urlPath = '/') {
         if (typeof pushToUser !== 'function' || !youthId) return;
@@ -494,6 +511,584 @@ function mountBookingsCalendarRoutes(app, deps) {
             })
             .catch(() => {});
     }
+
+    function normalizeDateOnly(raw) {
+        if (typeof raw !== 'string') return null;
+        const trimmed = raw.trim();
+        const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed);
+        if (!match) return null;
+        const year = Number(match[1]);
+        const month = Number(match[2]);
+        const day = Number(match[3]);
+        if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+        const utc = new Date(Date.UTC(year, month - 1, day));
+        if (
+            utc.getUTCFullYear() !== year ||
+            utc.getUTCMonth() !== month - 1 ||
+            utc.getUTCDate() !== day
+        ) {
+            return null;
+        }
+        return `${year}-${pad2(month)}-${pad2(day)}`;
+    }
+
+    function getCurrentManilaMonthRange() {
+        const manilaToday = String(getManilaTime() || '').slice(0, 10);
+        const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(manilaToday);
+        const year = match ? Number(match[1]) : new Date().getUTCFullYear();
+        const month = match ? Number(match[2]) : (new Date().getUTCMonth() + 1);
+        const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+        return {
+            start: `${year}-${pad2(month)}-01`,
+            end: `${year}-${pad2(month)}-${pad2(lastDay)}`
+        };
+    }
+
+    function shiftDateDays(dateStr, deltaDays) {
+        const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr);
+        if (!match) return dateStr;
+        const shifted = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]) + deltaDays));
+        return `${shifted.getUTCFullYear()}-${pad2(shifted.getUTCMonth() + 1)}-${pad2(shifted.getUTCDate())}`;
+    }
+
+    function normalizeEventTime(rawTime) {
+        if (typeof rawTime !== 'string') return null;
+        const trimmed = rawTime.trim();
+        if (!trimmed) return null;
+
+        const match24 = /^(\d{1,2}):(\d{2})(?::\d{2})?$/.exec(trimmed);
+        if (match24) {
+            const hour = Number(match24[1]);
+            const minute = Number(match24[2]);
+            if (hour >= 0 && hour <= 23 && minute >= 0 && minute <= 59) {
+                return `${pad2(hour)}:${pad2(minute)}`;
+            }
+            return null;
+        }
+
+        const match12 = /^(\d{1,2}):(\d{2})\s*(AM|PM)$/i.exec(trimmed);
+        if (match12) {
+            let hour = Number(match12[1]);
+            const minute = Number(match12[2]);
+            const meridiem = match12[3].toUpperCase();
+            if (hour < 1 || hour > 12 || minute < 0 || minute > 59) return null;
+            if (meridiem === 'AM') {
+                if (hour === 12) hour = 0;
+            } else if (hour !== 12) {
+                hour += 12;
+            }
+            return `${pad2(hour)}:${pad2(minute)}`;
+        }
+
+        return null;
+    }
+
+    function buildEventSchedule(eventDate, rawTime, linkedBooking) {
+        if (linkedBooking && linkedBooking.start_at && linkedBooking.end_at) {
+            return {
+                startAt: linkedBooking.start_at,
+                endAt: linkedBooking.end_at,
+                allDay: false
+            };
+        }
+        const hhmm = normalizeEventTime(rawTime);
+        if (hhmm) {
+            const startAt = `${eventDate} ${hhmm}`;
+            const endAt = utcMsToDateTime(dateTimeToUtcMs(startAt) + 120 * MS_PER_MINUTE);
+            return { startAt, endAt, allDay: false };
+        }
+        return { startAt: eventDate, endAt: eventDate, allDay: true };
+    }
+
+    function parsePermissionList(rawPermissions) {
+        if (Array.isArray(rawPermissions)) return rawPermissions;
+        if (typeof rawPermissions !== 'string' || !rawPermissions.trim()) return [];
+        try {
+            const parsed = JSON.parse(rawPermissions);
+            return Array.isArray(parsed) ? parsed : [];
+        } catch {
+            return [];
+        }
+    }
+
+    async function loadUnifiedCalendarItems({
+        startDate,
+        endDate,
+        layers,
+        spaceId = null,
+        mineOnly = false,
+        userId = null,
+        youthId = null,
+        canAccessBookingsFlag = false,
+        canApproveBookingsFlag = false
+    }) {
+        const items = [];
+        const startBound = `${startDate} 00:00`;
+        const endBound = `${endDate} 23:59`;
+
+        // (a) Community Events layer
+        if (layers.has('events')) {
+            const eventRows = await dbAll(
+                db,
+                `SELECT id, name, event_date, time_start, venue, event_points
+                 FROM events
+                 WHERE event_date >= ? AND event_date <= ?
+                 ORDER BY event_date ASC, time_start ASC, id ASC`,
+                [startDate, endDate]
+            );
+
+            const linkedByEventId = new Map();
+            if (eventRows.length > 0) {
+                const eventIds = eventRows.map(e => e.id);
+                const placeholders = eventIds.map(() => '?').join(', ');
+                const linkedBookings = await dbAll(
+                    db,
+                    `SELECT fb.id, fb.event_id, fb.space_id, fb.start_at, fb.end_at, fb.status,
+                            fs.name AS space_name
+                     FROM facility_bookings fb
+                     LEFT JOIN facility_spaces fs ON fs.id = fb.space_id
+                     WHERE fb.event_id IN (${placeholders})
+                       AND fb.status IN ('approved', 'pending')
+                     ORDER BY CASE WHEN fb.status = 'approved' THEN 0 ELSE 1 END, fb.id ASC`,
+                    eventIds
+                );
+                for (const lb of linkedBookings) {
+                    if (!linkedByEventId.has(lb.event_id)) {
+                        linkedByEventId.set(lb.event_id, lb);
+                    }
+                }
+            }
+
+            for (const evt of eventRows) {
+                const linked = linkedByEventId.get(evt.id) || null;
+                const schedule = buildEventSchedule(evt.event_date, evt.time_start, linked);
+                items.push({
+                    id: `event-${evt.id}`,
+                    sourceType: 'event',
+                    title: evt.name || 'Community Event',
+                    startAt: schedule.startAt,
+                    endAt: schedule.endAt,
+                    allDay: schedule.allDay,
+                    location: evt.venue || null,
+                    status: 'scheduled',
+                    colorToken: 'event',
+                    linkedEventId: evt.id,
+                    linkedBookingId: linked ? linked.id : null,
+                    spaceId: linked ? linked.space_id : null,
+                    spaceName: linked ? (linked.space_name || null) : null,
+                    ministryId: null,
+                    ministryName: null,
+                    picName: null,
+                    resources: [],
+                    meta: {
+                        eventId: evt.id,
+                        eventPoints: Number(evt.event_points) || 0,
+                        timeStart: evt.time_start || null
+                    }
+                });
+            }
+        }
+
+        // (b) Facility Bookings layer (strictly gated by booking permissions)
+        if (layers.has('bookings') && canAccessBookingsFlag) {
+            const conditions = [
+                'fb.start_at <= ?',
+                'fb.end_at >= ?',
+                "fb.status <> 'cancelled'"
+            ];
+            const params = [endBound, startBound];
+
+            if (spaceId !== null) {
+                conditions.push('fb.space_id = ?');
+                params.push(spaceId);
+            }
+            if (mineOnly) {
+                conditions.push('fb.requested_by_user_id = ?');
+                params.push(userId);
+            } else if (!canApproveBookingsFlag) {
+                conditions.push("(fb.status = 'approved' OR fb.requested_by_user_id = ?)");
+                params.push(userId);
+            }
+
+            const bookingRows = await dbAll(
+                db,
+                `SELECT fb.*,
+                        fs.name AS space_name,
+                        fs.location_label AS space_location_label,
+                        m.name AS ministry_name
+                 FROM facility_bookings fb
+                 LEFT JOIN facility_spaces fs ON fs.id = fb.space_id
+                 LEFT JOIN ministries m ON m.id = fb.ministry_id
+                 WHERE ${conditions.join(' AND ')}
+                 ORDER BY fb.start_at ASC, fb.id ASC`,
+                params
+            );
+            const enrichedBookings = await attachResourcesToBookings(db, bookingRows);
+
+            for (const b of enrichedBookings) {
+                items.push({
+                    id: `booking-${b.id}`,
+                    sourceType: 'booking',
+                    title: b.title,
+                    startAt: b.start_at,
+                    endAt: b.end_at,
+                    allDay: false,
+                    location: formatEventVenueForSpace({
+                        name: b.space_name,
+                        location_label: b.space_location_label
+                    }),
+                    status: b.status,
+                    colorToken: `booking-${b.status}`,
+                    linkedEventId: b.event_id || null,
+                    linkedBookingId: b.id,
+                    spaceId: b.space_id,
+                    spaceName: b.space_name || null,
+                    ministryId: b.ministry_id || null,
+                    ministryName: b.ministry_name || null,
+                    picName: b.pic_name || null,
+                    resources: b.resources,
+                    meta: {
+                        bookingId: b.id,
+                        purpose: b.purpose || null,
+                        setupMinutes: Number(b.setup_minutes) || 0,
+                        teardownMinutes: Number(b.teardown_minutes) || 0,
+                        expectedAttendees: Number(b.expected_attendees) || 0,
+                        requestedByUserId: b.requested_by_user_id,
+                        seriesId: b.series_id || null,
+                        visibility: b.visibility || 'community',
+                        reviewNotes: b.review_notes || null
+                    }
+                });
+            }
+        }
+
+        // (c) Facility Blackouts layer (gated by booking permissions)
+        if (layers.has('blackouts') && canAccessBookingsFlag) {
+            const conditions = ['fb.start_at <= ?', 'fb.end_at >= ?'];
+            const params = [endBound, startBound];
+            if (spaceId !== null) {
+                conditions.push('(fb.space_id IS NULL OR fb.space_id = ?)');
+                params.push(spaceId);
+            }
+
+            const blackoutRows = await dbAll(
+                db,
+                `SELECT fb.*, fs.name AS space_name, fs.location_label AS space_location_label
+                 FROM facility_blackouts fb
+                 LEFT JOIN facility_spaces fs ON fs.id = fb.space_id
+                 WHERE ${conditions.join(' AND ')}
+                 ORDER BY fb.start_at ASC, fb.id ASC`,
+                params
+            );
+
+            for (const blk of blackoutRows) {
+                items.push({
+                    id: `blackout-${blk.id}`,
+                    sourceType: 'blackout',
+                    title: blk.title,
+                    startAt: blk.start_at,
+                    endAt: blk.end_at,
+                    allDay: false,
+                    location: blk.space_name
+                        ? formatEventVenueForSpace({ name: blk.space_name, location_label: blk.space_location_label })
+                        : 'Entire Center',
+                    status: 'blackout',
+                    colorToken: 'blackout',
+                    linkedEventId: null,
+                    linkedBookingId: null,
+                    spaceId: blk.space_id || null,
+                    spaceName: blk.space_name || 'Entire Center',
+                    ministryId: null,
+                    ministryName: null,
+                    picName: null,
+                    resources: [],
+                    meta: {
+                        blackoutId: blk.id,
+                        reason: blk.reason || null
+                    }
+                });
+            }
+        }
+
+        // (d) Liturgical & Community Milestones layer (all authenticated members)
+        if (layers.has('milestones')) {
+            const milestoneRows = await dbAll(
+                db,
+                `SELECT id, title, category, start_date, end_date, notes, created_by_user_id, created_at
+                 FROM calendar_milestones
+                 WHERE start_date <= ? AND COALESCE(end_date, start_date) >= ?
+                 ORDER BY start_date ASC, id ASC`,
+                [endDate, startDate]
+            );
+
+            for (const m of milestoneRows) {
+                items.push({
+                    id: `milestone-${m.id}`,
+                    sourceType: 'milestone',
+                    title: m.title,
+                    startAt: m.start_date,
+                    endAt: m.end_date || m.start_date,
+                    allDay: true,
+                    location: null,
+                    status: m.category,
+                    colorToken: `milestone-${m.category}`,
+                    linkedEventId: null,
+                    linkedBookingId: null,
+                    spaceId: null,
+                    spaceName: null,
+                    ministryId: null,
+                    ministryName: null,
+                    picName: null,
+                    resources: [],
+                    meta: {
+                        milestoneId: m.id,
+                        category: m.category,
+                        notes: m.notes || null
+                    }
+                });
+            }
+        }
+
+        // (e) Personal Schedule overlay (strictly scoped to caller's canonical youth_id)
+        if (layers.has('my_schedule') && youthId != null) {
+            const servingRows = await dbAll(
+                db,
+                `SELECT er.id, er.event_id, er.role_name, er.sub_role, er.status,
+                        e.name AS event_name, e.event_date, e.time_start, e.venue
+                 FROM event_roles er
+                 JOIN events e ON e.id = er.event_id
+                 WHERE er.youth_id = ?
+                   AND e.event_date >= ?
+                   AND e.event_date <= ?
+                 ORDER BY e.event_date ASC, er.id ASC`,
+                [youthId, startDate, endDate]
+            );
+
+            for (const s of servingRows) {
+                const schedule = buildEventSchedule(s.event_date, s.time_start, null);
+                items.push({
+                    id: `serving-${s.id}`,
+                    sourceType: 'serving',
+                    title: `${s.event_name || 'Event'} (${s.role_name || 'Serving'})`,
+                    startAt: schedule.startAt,
+                    endAt: schedule.endAt,
+                    allDay: schedule.allDay,
+                    location: s.venue || null,
+                    status: s.status || 'Pending',
+                    colorToken: 'serving',
+                    linkedEventId: s.event_id,
+                    linkedBookingId: null,
+                    spaceId: null,
+                    spaceName: null,
+                    ministryId: null,
+                    ministryName: null,
+                    picName: null,
+                    resources: [],
+                    meta: {
+                        mappingId: s.id,
+                        roleName: s.role_name || null,
+                        subRole: s.sub_role || null,
+                        eventName: s.event_name || null
+                    }
+                });
+            }
+
+            const personalBlockouts = await dbAll(
+                db,
+                `SELECT id, block_date, reason, created_at
+                 FROM blockout_dates
+                 WHERE youth_id = ?
+                   AND block_date >= ?
+                   AND block_date <= ?
+                 ORDER BY block_date ASC, id ASC`,
+                [youthId, startDate, endDate]
+            );
+
+            for (const pb of personalBlockouts) {
+                items.push({
+                    id: `personal-blockout-${pb.id}`,
+                    sourceType: 'personal_blockout',
+                    title: pb.reason ? `Personal Blockout: ${pb.reason}` : 'Personal Blockout',
+                    startAt: pb.block_date,
+                    endAt: pb.block_date,
+                    allDay: true,
+                    location: null,
+                    status: 'blocked',
+                    colorToken: 'personal-blockout',
+                    linkedEventId: null,
+                    linkedBookingId: null,
+                    spaceId: null,
+                    spaceName: null,
+                    ministryId: null,
+                    ministryName: null,
+                    picName: null,
+                    resources: [],
+                    meta: {
+                        blockoutId: pb.id,
+                        reason: pb.reason || null
+                    }
+                });
+            }
+        }
+
+        items.sort((a, b) => {
+            if (a.startAt !== b.startAt) return a.startAt < b.startAt ? -1 : 1;
+            if (a.sourceType !== b.sourceType) return a.sourceType < b.sourceType ? -1 : 1;
+            return a.id < b.id ? -1 : (a.id > b.id ? 1 : 0);
+        });
+
+        return items;
+    }
+
+    // ---------------------------------------------------------
+    // GET /api/bookings/insights (must precede /api/bookings/:id)
+    // ---------------------------------------------------------
+    app.get('/api/bookings/insights', requireBookingInsights, async (req, res) => {
+        try {
+            const defaultRange = getCurrentManilaMonthRange();
+            const startDate = req.query.start ? normalizeDateOnly(String(req.query.start)) : defaultRange.start;
+            const endDate = req.query.end ? normalizeDateOnly(String(req.query.end)) : defaultRange.end;
+            if (!startDate || !endDate || startDate > endDate) {
+                return res.status(400).json({ error: 'Valid start and end dates (YYYY-MM-DD) are required, with start <= end.' });
+            }
+
+            const startBound = `${startDate} 00:00`;
+            const endBound = `${endDate} 23:59`;
+
+            const [approvedRows, pendingRow] = await Promise.all([
+                dbAll(
+                    db,
+                    `SELECT fb.id AS booking_id,
+                            fb.event_id,
+                            fb.ministry_id,
+                            fb.title,
+                            fb.start_at,
+                            fb.end_at,
+                            fb.expected_attendees,
+                            m.name AS ministry_name,
+                            COALESCE(att.actual_checkins, 0) AS actual_checkins
+                     FROM facility_bookings fb
+                     LEFT JOIN ministries m ON m.id = fb.ministry_id
+                     LEFT JOIN events e ON e.id = fb.event_id
+                     LEFT JOIN (
+                         SELECT event_id, COUNT(DISTINCT youth_id) AS actual_checkins
+                         FROM attendance
+                         GROUP BY event_id
+                     ) att ON att.event_id = e.id
+                     WHERE fb.status = 'approved'
+                       AND fb.start_at >= ?
+                       AND fb.start_at <= ?
+                     ORDER BY fb.start_at DESC, fb.id DESC`,
+                    [startBound, endBound]
+                ),
+                dbGet(db, "SELECT COUNT(*) AS cnt FROM facility_bookings WHERE status = 'pending'")
+            ]);
+
+            const round2 = value => Math.round(value * 100) / 100;
+            let totalBookedHours = 0;
+            let linkedEventsCount = 0;
+            let totalExpectedAttendees = 0;
+            let linkedExpectedAttendees = 0;
+            let totalActualCheckins = 0;
+
+            const ministryMap = new Map();
+            const weekdayBuckets = WEEKDAY_LABELS.map((day, dayIndex) => ({
+                dayIndex,
+                day,
+                bookingsCount: 0,
+                bookedHours: 0
+            }));
+            const linkedComparison = [];
+
+            for (const row of approvedRows) {
+                const startMs = dateTimeToUtcMs(row.start_at);
+                const endMs = dateTimeToUtcMs(row.end_at);
+                const hours = Number.isFinite(startMs) && Number.isFinite(endMs) && endMs > startMs
+                    ? (endMs - startMs) / (60 * MS_PER_MINUTE)
+                    : 0;
+                const expected = Number(row.expected_attendees) || 0;
+                const actual = row.event_id != null ? (Number(row.actual_checkins) || 0) : 0;
+
+                totalBookedHours += hours;
+                totalExpectedAttendees += expected;
+
+                if (row.event_id != null) {
+                    linkedEventsCount += 1;
+                    linkedExpectedAttendees += expected;
+                    totalActualCheckins += actual;
+                    linkedComparison.push({
+                        bookingId: row.booking_id,
+                        eventId: row.event_id,
+                        title: row.title,
+                        startAt: row.start_at,
+                        ministryName: row.ministry_name || 'General / Unassigned',
+                        expectedAttendees: expected,
+                        actualCheckins: actual,
+                        variance: actual - expected
+                    });
+                }
+
+                const minKey = row.ministry_id != null ? String(row.ministry_id) : 'unassigned';
+                if (!ministryMap.has(minKey)) {
+                    ministryMap.set(minKey, {
+                        ministryId: row.ministry_id != null ? row.ministry_id : null,
+                        ministryName: row.ministry_name || 'General / Unassigned',
+                        bookingsCount: 0,
+                        bookedHours: 0,
+                        expectedAttendees: 0,
+                        actualCheckins: 0
+                    });
+                }
+                const minBucket = ministryMap.get(minKey);
+                minBucket.bookingsCount += 1;
+                minBucket.bookedHours += hours;
+                minBucket.expectedAttendees += expected;
+                minBucket.actualCheckins += actual;
+
+                if (Number.isFinite(startMs)) {
+                    const weekdayIdx = new Date(startMs).getUTCDay();
+                    weekdayBuckets[weekdayIdx].bookingsCount += 1;
+                    weekdayBuckets[weekdayIdx].bookedHours += hours;
+                }
+            }
+
+            const byMinistry = Array.from(ministryMap.values())
+                .map(entry => ({
+                    ...entry,
+                    bookedHours: round2(entry.bookedHours)
+                }))
+                .sort((a, b) => (b.bookingsCount - a.bookingsCount) || (b.bookedHours - a.bookedHours));
+
+            const byWeekday = weekdayBuckets.map(entry => ({
+                ...entry,
+                bookedHours: round2(entry.bookedHours)
+            }));
+
+            const turnoutDenominator = linkedExpectedAttendees > 0 ? linkedExpectedAttendees : totalExpectedAttendees;
+            const turnoutRatePct = turnoutDenominator > 0
+                ? Math.round((totalActualCheckins / turnoutDenominator) * 1000) / 10
+                : 0;
+
+            return res.json({
+                range: { start: startDate, end: endDate },
+                summary: {
+                    totalBookings: approvedRows.length,
+                    totalBookedHours: round2(totalBookedHours),
+                    linkedEventsCount,
+                    totalExpectedAttendees,
+                    totalActualCheckins,
+                    turnoutRatePct,
+                    pendingCount: pendingRow ? Number(pendingRow.cnt) || 0 : 0
+                },
+                byMinistry,
+                byWeekday,
+                linkedComparison
+            });
+        } catch (error) {
+            console.error('[BOOKINGS] Failed to load booking insights:', error.message);
+            return res.status(500).json({ error: 'Unable to load booking utilization insights.' });
+        }
+    });
 
     // ---------------------------------------------------------
     // GET /api/bookings/meta
@@ -1525,6 +2120,469 @@ function mountBookingsCalendarRoutes(app, deps) {
             }
             console.error('[BOOKINGS] Failed to review booking:', error.message);
             return res.status(500).json({ error: 'Unable to review booking.' });
+        }
+    });
+
+    // =========================================================
+    // WAVE 2B: UNIFIED CALENDAR FEED, MILESTONES & ICAL (.ics)
+    // =========================================================
+
+    // ---------------------------------------------------------
+    // GET /api/calendar/feed
+    // ---------------------------------------------------------
+    app.get('/api/calendar/feed', requireAuth, async (req, res) => {
+        try {
+            const defaultRange = getCurrentManilaMonthRange();
+            const startDate = req.query.start ? normalizeDateOnly(String(req.query.start)) : defaultRange.start;
+            const endDate = req.query.end ? normalizeDateOnly(String(req.query.end)) : defaultRange.end;
+            if (!startDate || !endDate || startDate > endDate) {
+                return res.status(400).json({ error: 'Valid start and end dates (YYYY-MM-DD) are required, with start <= end.' });
+            }
+
+            let layers;
+            if (req.query.layers !== undefined && String(req.query.layers).trim() !== '') {
+                const requested = String(req.query.layers)
+                    .split(',')
+                    .map(s => s.trim().toLowerCase())
+                    .filter(Boolean);
+                const invalid = requested.find(l => !VALID_CALENDAR_LAYERS.has(l));
+                if (invalid) {
+                    return res.status(400).json({ error: `Unknown calendar layer: ${invalid}` });
+                }
+                layers = new Set(requested);
+            } else {
+                layers = new Set(VALID_CALENDAR_LAYERS);
+            }
+
+            let spaceId = null;
+            if (req.query.space_id !== undefined && req.query.space_id !== '') {
+                spaceId = parsePositiveInt(req.query.space_id);
+                if (!spaceId) return res.status(400).json({ error: 'Invalid space_id filter.' });
+            }
+            const mineOnly = String(req.query.mine || '') === '1' || String(req.query.mine || '').toLowerCase() === 'true';
+
+            const capabilities = {
+                canAccessBookings: canAccessBookings(req.auth),
+                canRequestBookings: canRequestBookings(req.auth),
+                canApproveBookings: canApproveBookings(req.auth),
+                canManageMilestones: canManageMilestones(req.auth),
+                canViewInsights: canViewInsights(req.auth)
+            };
+
+            const [spaces, pendingRow, items] = await Promise.all([
+                dbAll(
+                    db,
+                    `SELECT id, slug, name, location_label, parent_space_id, capacity, is_active
+                     FROM facility_spaces
+                     WHERE is_active = 1
+                     ORDER BY id ASC`
+                ),
+                capabilities.canApproveBookings
+                    ? dbGet(db, "SELECT COUNT(*) AS cnt FROM facility_bookings WHERE status = 'pending'")
+                    : Promise.resolve({ cnt: 0 }),
+                loadUnifiedCalendarItems({
+                    startDate,
+                    endDate,
+                    layers,
+                    spaceId,
+                    mineOnly,
+                    userId: req.auth.userId,
+                    youthId: req.auth.youthId,
+                    canAccessBookingsFlag: capabilities.canAccessBookings,
+                    canApproveBookingsFlag: capabilities.canApproveBookings
+                })
+            ]);
+
+            return res.json({
+                range: { start: startDate, end: endDate },
+                capabilities,
+                pendingApprovalCount: pendingRow ? Number(pendingRow.cnt) || 0 : 0,
+                spaces,
+                items
+            });
+        } catch (error) {
+            console.error('[CALENDAR] Failed to build unified feed:', error.message);
+            return res.status(500).json({ error: 'Unable to load calendar feed.' });
+        }
+    });
+
+    // ---------------------------------------------------------
+    // GET /api/calendar/milestones
+    // ---------------------------------------------------------
+    app.get('/api/calendar/milestones', requireAuth, async (req, res) => {
+        try {
+            const conditions = [];
+            const params = [];
+
+            if (req.query.start) {
+                const startDate = normalizeDateOnly(String(req.query.start));
+                if (!startDate) return res.status(400).json({ error: 'Invalid start date.' });
+                conditions.push('COALESCE(end_date, start_date) >= ?');
+                params.push(startDate);
+            }
+            if (req.query.end) {
+                const endDate = normalizeDateOnly(String(req.query.end));
+                if (!endDate) return res.status(400).json({ error: 'Invalid end date.' });
+                conditions.push('start_date <= ?');
+                params.push(endDate);
+            }
+            if (req.query.category) {
+                const category = String(req.query.category).trim().toLowerCase();
+                if (!VALID_MILESTONE_CATEGORIES.has(category)) {
+                    return res.status(400).json({ error: 'Invalid milestone category.' });
+                }
+                conditions.push('category = ?');
+                params.push(category);
+            }
+
+            const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+            const milestones = await dbAll(
+                db,
+                `SELECT id, title, category, start_date, end_date, notes, created_by_user_id, created_at
+                 FROM calendar_milestones
+                 ${whereClause}
+                 ORDER BY start_date ASC, id ASC`,
+                params
+            );
+            return res.json({ milestones });
+        } catch (error) {
+            console.error('[CALENDAR] Failed to load milestones:', error.message);
+            return res.status(500).json({ error: 'Unable to load calendar milestones.' });
+        }
+    });
+
+    // ---------------------------------------------------------
+    // POST /api/calendar/milestones
+    // ---------------------------------------------------------
+    app.post('/api/calendar/milestones', requireMilestoneManage, async (req, res) => {
+        try {
+            const body = req.body || {};
+            const title = typeof body.title === 'string' ? body.title.trim() : '';
+            const category = typeof body.category === 'string' ? body.category.trim().toLowerCase() : '';
+            const startDate = normalizeDateOnly(body.start_date);
+            const endDate = body.end_date === undefined || body.end_date === null || body.end_date === ''
+                ? startDate
+                : normalizeDateOnly(body.end_date);
+            const notes = typeof body.notes === 'string' && body.notes.trim()
+                ? body.notes.trim().slice(0, 1000)
+                : null;
+
+            if (!title || title.length > 200) {
+                return res.status(400).json({ error: 'Milestone title is required (max 200 characters).' });
+            }
+            if (!VALID_MILESTONE_CATEGORIES.has(category)) {
+                return res.status(400).json({ error: 'category must be one of liturgical, community, prayer, or alpha.' });
+            }
+            if (!startDate || !endDate || endDate < startDate) {
+                return res.status(400).json({ error: 'Valid start_date and optional end_date (YYYY-MM-DD, end_date >= start_date) are required.' });
+            }
+
+            const createdByUserId = req.auth.userId || null;
+            const now = getManilaTime();
+            const inserted = await dbRun(
+                db,
+                `INSERT INTO calendar_milestones (title, category, start_date, end_date, notes, created_by_user_id, created_at)
+                 VALUES (?, ?, ?, ?, ?, ?, ?)`,
+                [title, category, startDate, endDate, notes, createdByUserId, now]
+            );
+            const milestone = await dbGet(
+                db,
+                `SELECT id, title, category, start_date, end_date, notes, created_by_user_id, created_at
+                 FROM calendar_milestones
+                 WHERE id = ?`,
+                [inserted.lastID]
+            );
+
+            const actor = getCanonicalAuditActor(req) || 'System';
+            logActivity(
+                actor,
+                'CALENDAR_MILESTONE_CREATED',
+                `Created ${category} milestone #${milestone.id} "${title}" (${startDate}${endDate !== startDate ? ` to ${endDate}` : ''})`
+            );
+
+            return res.status(201).json({ success: true, milestone });
+        } catch (error) {
+            console.error('[CALENDAR] Failed to create milestone:', error.message);
+            return res.status(500).json({ error: 'Unable to create calendar milestone.' });
+        }
+    });
+
+    // ---------------------------------------------------------
+    // DELETE /api/calendar/milestones/:id
+    // ---------------------------------------------------------
+    app.delete('/api/calendar/milestones/:id', requireMilestoneManage, async (req, res) => {
+        try {
+            const milestoneId = parsePositiveInt(req.params.id);
+            if (!milestoneId) return res.status(400).json({ error: 'Invalid milestone ID.' });
+
+            const existing = await dbGet(
+                db,
+                'SELECT id, title FROM calendar_milestones WHERE id = ?',
+                [milestoneId]
+            );
+            if (!existing) return res.status(404).json({ error: 'Calendar milestone not found.' });
+
+            await dbRun(db, 'DELETE FROM calendar_milestones WHERE id = ?', [milestoneId]);
+
+            const actor = getCanonicalAuditActor(req) || 'System';
+            logActivity(actor, 'CALENDAR_MILESTONE_DELETED', `Deleted milestone #${milestoneId} "${existing.title}"`);
+
+            return res.json({ success: true, deleted: milestoneId });
+        } catch (error) {
+            console.error('[CALENDAR] Failed to delete milestone:', error.message);
+            return res.status(500).json({ error: 'Unable to delete calendar milestone.' });
+        }
+    });
+
+    // ---------------------------------------------------------
+    // GET /api/calendar/subscription
+    // ---------------------------------------------------------
+    app.get('/api/calendar/subscription', requireAuth, async (req, res) => {
+        try {
+            const userId = req.auth.userId;
+            if (!userId) {
+                return res.status(403).json({ error: 'Canonical user account is required for calendar subscriptions.' });
+            }
+
+            let row = await dbGet(
+                db,
+                'SELECT id, user_id, token, created_at, rotated_at FROM calendar_subscriptions WHERE user_id = ?',
+                [userId]
+            );
+            if (!row) {
+                const token = crypto.randomBytes(32).toString('hex');
+                const now = getManilaTime();
+                await dbRun(
+                    db,
+                    `INSERT OR IGNORE INTO calendar_subscriptions (user_id, token, created_at, rotated_at)
+                     VALUES (?, ?, ?, NULL)`,
+                    [userId, token, now]
+                );
+                row = await dbGet(
+                    db,
+                    'SELECT id, user_id, token, created_at, rotated_at FROM calendar_subscriptions WHERE user_id = ?',
+                    [userId]
+                );
+            }
+
+            return res.json({
+                token: row.token,
+                feedPath: `/api/calendar/ics/${row.token}.ics`,
+                createdAt: row.created_at,
+                rotatedAt: row.rotated_at || null
+            });
+        } catch (error) {
+            console.error('[CALENDAR] Failed to provision subscription token:', error.message);
+            return res.status(500).json({ error: 'Unable to load calendar subscription.' });
+        }
+    });
+
+    // ---------------------------------------------------------
+    // POST /api/calendar/subscription/rotate
+    // ---------------------------------------------------------
+    app.post('/api/calendar/subscription/rotate', requireAuth, async (req, res) => {
+        try {
+            const userId = req.auth.userId;
+            if (!userId) {
+                return res.status(403).json({ error: 'Canonical user account is required for calendar subscriptions.' });
+            }
+
+            const newToken = crypto.randomBytes(32).toString('hex');
+            const now = getManilaTime();
+
+            const existing = await dbGet(
+                db,
+                'SELECT id FROM calendar_subscriptions WHERE user_id = ?',
+                [userId]
+            );
+            if (existing) {
+                await dbRun(
+                    db,
+                    'UPDATE calendar_subscriptions SET token = ?, rotated_at = ? WHERE user_id = ?',
+                    [newToken, now, userId]
+                );
+            } else {
+                await dbRun(
+                    db,
+                    `INSERT INTO calendar_subscriptions (user_id, token, created_at, rotated_at)
+                     VALUES (?, ?, ?, ?)`,
+                    [userId, newToken, now, now]
+                );
+            }
+
+            const row = await dbGet(
+                db,
+                'SELECT id, user_id, token, created_at, rotated_at FROM calendar_subscriptions WHERE user_id = ?',
+                [userId]
+            );
+
+            const actor = getCanonicalAuditActor(req) || 'System';
+            logActivity(actor, 'CALENDAR_SUBSCRIPTION_ROTATED', `Rotated iCal subscription token for User ID ${userId}`);
+
+            return res.json({
+                token: row.token,
+                feedPath: `/api/calendar/ics/${row.token}.ics`,
+                createdAt: row.created_at,
+                rotatedAt: row.rotated_at || null
+            });
+        } catch (error) {
+            console.error('[CALENDAR] Failed to rotate subscription token:', error.message);
+            return res.status(500).json({ error: 'Unable to rotate calendar subscription token.' });
+        }
+    });
+
+    // ---------------------------------------------------------
+    // GET /api/calendar/ics/:token.ics
+    // ---------------------------------------------------------
+    app.get('/api/calendar/ics/:token.ics', async (req, res) => {
+        try {
+            const rawToken = typeof req.params.token === 'string' ? req.params.token.trim() : '';
+            if (!/^[a-f0-9]{64}$/i.test(rawToken)) {
+                return res.status(404).type('text/plain; charset=utf-8').send('Calendar subscription not found.');
+            }
+
+            const sub = await dbGet(
+                db,
+                'SELECT id, user_id, token FROM calendar_subscriptions WHERE token = ?',
+                [rawToken]
+            );
+            if (!sub) {
+                return res.status(404).type('text/plain; charset=utf-8').send('Calendar subscription not found.');
+            }
+
+            const user = await dbGet(
+                db,
+                'SELECT id, username, permissions, youth_id FROM users WHERE id = ?',
+                [sub.user_id]
+            );
+            if (!user) {
+                return res.status(404).type('text/plain; charset=utf-8').send('Calendar subscription not found.');
+            }
+
+            // Re-evaluate permissions live from DB so revoked permissions immediately stop exposing bookings.
+            const livePermissions = parsePermissionList(user.permissions);
+            const liveAuth = {
+                userId: user.id,
+                youthId: user.youth_id != null ? user.youth_id : null,
+                username: user.username,
+                permissions: livePermissions
+            };
+            const liveCanAccessBookings = canAccessBookings(liveAuth);
+            const liveCanApproveBookings = canApproveBookings(liveAuth);
+
+            const scope = typeof req.query.scope === 'string' && req.query.scope.trim()
+                ? req.query.scope.trim().toLowerCase()
+                : 'all';
+            if (!VALID_ICS_SCOPES.has(scope)) {
+                return res.status(400).type('text/plain; charset=utf-8').send('Invalid scope parameter.');
+            }
+
+            const todayManila = String(getManilaTime() || '').slice(0, 10);
+            const startDate = shiftDateDays(todayManila, -30);
+            const endDate = shiftDateDays(todayManila, 365);
+
+            let layers;
+            let mineOnly = false;
+            if (scope === 'events') {
+                layers = new Set(['events', 'milestones']);
+            } else if (scope === 'bookings') {
+                layers = new Set(['bookings', 'blackouts']);
+            } else if (scope === 'mine') {
+                layers = new Set(['my_schedule', 'bookings']);
+                mineOnly = true;
+            } else {
+                layers = new Set(['events', 'bookings', 'blackouts', 'milestones', 'my_schedule']);
+            }
+
+            const items = await loadUnifiedCalendarItems({
+                startDate,
+                endDate,
+                layers,
+                spaceId: null,
+                mineOnly,
+                userId: user.id,
+                youthId: user.youth_id != null ? user.youth_id : null,
+                canAccessBookingsFlag: liveCanAccessBookings,
+                canApproveBookingsFlag: liveCanApproveBookings
+            });
+
+            // Deduplicate approved booking + linked event pairs so subscribers don't receive double entries.
+            const coveredEventIds = new Set();
+            for (const item of items) {
+                if (item.sourceType === 'booking' && item.status === 'approved' && item.linkedEventId != null) {
+                    coveredEventIds.add(item.linkedEventId);
+                }
+            }
+
+            const icsEvents = [];
+            for (const item of items) {
+                if (item.sourceType === 'event' && item.linkedEventId != null && coveredEventIds.has(item.linkedEventId)) {
+                    continue;
+                }
+                if (item.sourceType === 'booking' && item.status === 'rejected') {
+                    continue;
+                }
+
+                let summary = item.title;
+                let descriptionParts = [];
+                let icsStatus = 'CONFIRMED';
+
+                if (item.sourceType === 'booking') {
+                    if (item.status === 'pending') {
+                        summary = `[Pending] ${item.title}`;
+                        icsStatus = 'TENTATIVE';
+                    }
+                    if (item.ministryName) descriptionParts.push(`Ministry: ${item.ministryName}`);
+                    if (item.picName) descriptionParts.push(`PIC: ${item.picName}`);
+                    if (item.resources && item.resources.length > 0) {
+                        descriptionParts.push(`Equipment: ${item.resources.map(r => r.name).join(', ')}`);
+                    }
+                    if (item.meta && item.meta.purpose) descriptionParts.push(item.meta.purpose);
+                } else if (item.sourceType === 'blackout') {
+                    summary = `[Center Blackout] ${item.title}`;
+                    if (item.meta && item.meta.reason) descriptionParts.push(item.meta.reason);
+                } else if (item.sourceType === 'milestone') {
+                    const catLabel = item.meta && item.meta.category
+                        ? item.meta.category.charAt(0).toUpperCase() + item.meta.category.slice(1)
+                        : 'Milestone';
+                    summary = `[${catLabel}] ${item.title}`;
+                    if (item.meta && item.meta.notes) descriptionParts.push(item.meta.notes);
+                } else if (item.sourceType === 'serving') {
+                    const roleLabel = item.meta && item.meta.roleName ? item.meta.roleName : 'Serving';
+                    const subLabel = item.meta && item.meta.subRole ? ` - ${item.meta.subRole}` : '';
+                    summary = `[Serving: ${roleLabel}${subLabel}] ${item.meta && item.meta.eventName ? item.meta.eventName : item.title}`;
+                    if (item.status && String(item.status).toLowerCase() === 'pending') icsStatus = 'TENTATIVE';
+                } else if (item.sourceType === 'personal_blockout') {
+                    summary = item.title;
+                    if (item.meta && item.meta.reason) descriptionParts.push(`Reason: ${item.meta.reason}`);
+                }
+
+                icsEvents.push({
+                    uid: `${item.id}@fog-portal.local`,
+                    startAt: item.startAt,
+                    endAt: item.endAt,
+                    allDay: item.allDay,
+                    summary,
+                    location: item.location || '',
+                    description: descriptionParts.join('\n'),
+                    status: icsStatus,
+                    category: item.sourceType
+                });
+            }
+
+            const payload = buildIcsCalendar({
+                calName: 'FOG Ministries Portal',
+                prodId: '-//Fire of God Ministries//Community Portal//EN',
+                timezone: 'Asia/Manila',
+                events: icsEvents
+            });
+
+            res.setHeader('Content-Type', 'text/calendar; charset=utf-8');
+            res.setHeader('Cache-Control', 'private, no-store');
+            return res.status(200).send(payload);
+        } catch (error) {
+            console.error('[CALENDAR] Failed to generate iCal feed:', error.message);
+            return res.status(500).type('text/plain; charset=utf-8').send('Unable to generate calendar feed.');
         }
     });
 }
