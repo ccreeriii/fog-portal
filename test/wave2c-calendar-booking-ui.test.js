@@ -74,6 +74,7 @@ function dispatchExpressRequest(app, pathname, { method = 'GET', cookie, body } 
             resolve({
                 status: res.statusCode,
                 contentType: String(res.getHeader('content-type') || ''),
+                cacheControl: String(res.getHeader('cache-control') || ''),
                 json,
                 text
             });
@@ -138,6 +139,10 @@ async function createIsolatedApplication() {
         await fsp.cp(
             path.join(repositoryRoot, 'public', 'index.html'),
             path.join(temporaryRoot, 'public', 'index.html')
+        );
+        await fsp.cp(
+            path.join(repositoryRoot, 'public', 'sw.js'),
+            path.join(temporaryRoot, 'public', 'sw.js')
         );
         await fsp.cp(
             path.join(repositoryRoot, 'public', 'css', 'fog-calendar.css'),
@@ -254,12 +259,13 @@ test('Wave 2C static calendar & workspace assets are served with valid content t
 test('public/index.html wires all Wave 2C assets, 3 booking permissions, and introduces zero duplicate IDs', async () => {
     const html = await fsp.readFile(path.join(repositoryRoot, 'public', 'index.html'), 'utf8');
 
-    assert.ok(html.includes('/css/fog-calendar.css?v=2c2'), 'index.html must link fog-calendar.css?v=2c2');
-    assert.ok(html.includes('/js/fog-calendar.js?v=2c1'), 'index.html must load fog-calendar.js?v=2c1');
-    assert.ok(html.includes('/js/fog-bookings-workspace.js?v=2c2'), 'index.html must load fog-bookings-workspace.js?v=2c2');
+    assert.ok(html.includes('/css/fog-calendar.css?v=2c3'), 'index.html must link fog-calendar.css?v=2c3');
+    assert.ok(html.includes('/js/app.js?v=13.12'), 'index.html must load app.js?v=13.12');
+    assert.ok(html.includes('/js/fog-calendar.js?v=2c3'), 'index.html must load fog-calendar.js?v=2c3');
+    assert.ok(html.includes('/js/fog-bookings-workspace.js?v=2c3'), 'index.html must load fog-bookings-workspace.js?v=2c3');
 
-    const calIdx = html.indexOf('/js/fog-calendar.js?v=2c1');
-    const wsIdx = html.indexOf('/js/fog-bookings-workspace.js?v=2c2');
+    const calIdx = html.indexOf('/js/fog-calendar.js?v=2c3');
+    const wsIdx = html.indexOf('/js/fog-bookings-workspace.js?v=2c3');
     assert.ok(wsIdx > calIdx, 'fog-bookings-workspace.js must load after fog-calendar.js');
 
     assert.ok(html.includes('class="permCheckModal" value="access_bookings"'), 'access_bookings checkbox missing');
@@ -319,5 +325,34 @@ test('fog-calendar.js and fog-bookings-workspace.js expose hooks, escapeHtml XSS
     ];
     for (const endpoint of requiredEndpoints) {
         assert.ok(combined.includes(endpoint), `Expected UI modules to wire endpoint: ${endpoint}`);
+    }
+});
+
+
+test('PWA service worker (/sw.js), root HTML (/ & /index.html), and /manifest.json enforce no-cache and Wave 2C v120 assets', async () => {
+    const isolated = await createIsolatedApplication();
+    try {
+        const swRes = await isolated.request('/sw.js');
+        assert.equal(swRes.status, 200);
+        assert.match(swRes.cacheControl, /no-cache/i);
+        assert.ok(swRes.text.includes('fog-portal-v120'), 'sw.js must bump CACHE_NAME to fog-portal-v120');
+        assert.ok(swRes.text.includes('/js/app.js?v=13.12'), 'sw.js must precache app.js?v=13.12');
+        assert.ok(swRes.text.includes('/css/fog-calendar.css?v=2c3'), 'sw.js must precache fog-calendar.css?v=2c3');
+        assert.ok(swRes.text.includes('/js/fog-calendar.js?v=2c3'), 'sw.js must precache fog-calendar.js?v=2c3');
+        assert.ok(swRes.text.includes('/js/fog-bookings-workspace.js?v=2c3'), 'sw.js must precache fog-bookings-workspace.js?v=2c3');
+
+        const rootRes = await isolated.request('/');
+        assert.equal(rootRes.status, 200);
+        assert.match(rootRes.cacheControl, /no-cache/i);
+
+        const indexRes = await isolated.request('/index.html');
+        assert.equal(indexRes.status, 200);
+        assert.match(indexRes.cacheControl, /no-cache/i);
+
+        const manifestRes = await isolated.request('/manifest.json');
+        assert.equal(manifestRes.status, 200);
+        assert.match(manifestRes.cacheControl, /no-cache/i);
+    } finally {
+        await isolated.close();
     }
 });

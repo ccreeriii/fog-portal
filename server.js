@@ -4752,6 +4752,7 @@ app.get('/api/admin/legal-acceptances', requirePermission('access_permissions'),
  */
 app.get('/manifest.json', (req, res) => {
     const isStaging = __dirname.includes('staging');
+    res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
     res.json({
         "name": isStaging ? "FOG MINISTRIES (STAGING)" : "FIRE OF GOD MINISTRIES",
         "short_name": isStaging ? "FOG Staging" : "FOG Portal",
@@ -4777,6 +4778,20 @@ app.use(express.static(path.join(__dirname, 'public'), {
 
         const requestPath =
             requestUrl.split('?', 1)[0];
+
+        if (
+            requestPath === '/sw.js' ||
+            requestPath === '/' ||
+            requestPath === '/index.html' ||
+            requestPath === '/manifest.json' ||
+            /\.html$/i.test(filePath)
+        ) {
+            res.setHeader(
+                'Cache-Control',
+                'no-cache, no-store, must-revalidate'
+            );
+            return;
+        }
 
         const isVersioned =
             /(?:\?|&)v=[A-Za-z0-9._-]+(?:&|$)/.test(requestUrl);
