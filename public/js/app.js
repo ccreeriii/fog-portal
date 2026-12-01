@@ -3659,21 +3659,78 @@ window.loadEvents = async function() {
     } catch(e) { console.error("Failed loading events.", e); }
 };
 
+window.handleEventVenueModeChange = function() {
+    const modeEl = document.getElementById('evtVenueMode');
+    const venueInput = document.getElementById('evtVenue');
+    const noteEl = document.getElementById('evtVenueCenterNote');
+    if (!modeEl || !venueInput) return;
+
+    const isFogCenter = modeEl.value === 'fog_center';
+    if (isFogCenter) {
+        venueInput.value = 'FOG Ministry Center — IEC / IC3 Convention Center';
+        venueInput.readOnly = true;
+        venueInput.style.display = 'none';
+        if (noteEl) {
+            const canBook = typeof window.hasPerm === 'function' && (window.hasPerm('request_bookings') || window.hasPerm('approve_bookings'));
+            noteEl.textContent = canBook
+                ? 'Venue set to FOG Ministry Center — IEC / IC3 Convention Center. Saving will open the IEC Center Booking form linked directly to this event.'
+                : 'Venue set to FOG Ministry Center — IEC / IC3 Convention Center. After saving, an authorized leader can link the center booking to this event.';
+            noteEl.style.display = 'block';
+        }
+    } else {
+        if (venueInput.value === 'FOG Ministry Center — IEC / IC3 Convention Center') {
+            venueInput.value = '';
+        }
+        venueInput.readOnly = false;
+        venueInput.style.display = '';
+        if (noteEl) noteEl.style.display = 'none';
+    }
+};
+
 window.handleCreateEvent = function(e) {
     e.preventDefault();
     const fileInput = document.getElementById('evtPoster');
+    const modeEl = document.getElementById('evtVenueMode');
+    const venueMode = modeEl ? modeEl.value : 'other';
     window.triggerActionConfirmation(`Publish new event?`, async () => {
         let posterBase64 = null;
         if (fileInput.files.length > 0) posterBase64 = await window.getBase64(fileInput.files[0], 1200);
+        const venueValue = venueMode === 'fog_center'
+            ? 'FOG Ministry Center — IEC / IC3 Convention Center'
+            : document.getElementById('evtVenue').value;
         const payload = {
             name: document.getElementById('evtName').value, event_date: document.getElementById('evtDate').value,
-            time_start: document.getElementById('evtTime').value, venue: document.getElementById('evtVenue').value,
+            time_start: document.getElementById('evtTime').value, venue: venueValue,
             poster: posterBase64, photos_url: document.getElementById('evtPhotosUrl').value,
             materials_url: document.getElementById('evtMaterialsUrl').value, actor: currentUser
         };
         try {
             const res = await fetch('/api/events', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
-            if (res.ok) { document.getElementById('createEventForm').reset(); alert('Event published successfully!'); window.switchEventSubTab('list'); }
+            if (res.ok) {
+                const created = await res.json().catch(() => null);
+                document.getElementById('createEventForm').reset();
+                if (modeEl) modeEl.value = 'other';
+                window.handleEventVenueModeChange();
+                window.switchEventSubTab('list');
+                const canBook = typeof window.hasPerm === 'function' && (window.hasPerm('request_bookings') || window.hasPerm('approve_bookings'));
+                if (
+                    venueMode === 'fog_center' &&
+                    created && created.id &&
+                    canBook &&
+                    window.FogCalendar && typeof window.FogCalendar.openBookingModal === 'function'
+                ) {
+                    window.FogCalendar.openBookingModal({
+                        linkedEvent: {
+                            id: Number(created.id),
+                            name: payload.name,
+                            event_date: payload.event_date,
+                            time_start: payload.time_start
+                        }
+                    });
+                } else {
+                    alert('Event published successfully!');
+                }
+            }
         } catch(e) { alert("Failed to connect to the server."); }
     });
 };

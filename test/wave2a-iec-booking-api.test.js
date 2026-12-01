@@ -415,7 +415,8 @@ test('Wave 2A — IEC Center Booking Schema, RBAC & Core API', { concurrency: fa
         assert.deepEqual(viewerMeta.json.capabilities, { canAccess: true, canRequest: false, canApprove: false });
         assert.equal(viewerMeta.json.spaces.length, 1);
         assert.equal(viewerMeta.json.resources.length, 5);
-        assert.ok(viewerMeta.json.ministries.some(m => m.id === ministry.lastID));
+        assert.equal(viewerMeta.json.ministries.length, 13);
+        assert.equal(viewerMeta.json.ministries[0].label, 'General/No Specific Ministry');
 
         const viewerSubmit = await appCtx.request('/api/bookings', {
             method: 'POST',

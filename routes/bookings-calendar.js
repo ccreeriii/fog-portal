@@ -21,6 +21,30 @@ const VALID_MILESTONE_CATEGORIES = new Set(['liturgical', 'community', 'prayer',
 const VALID_CALENDAR_LAYERS = new Set(['events', 'bookings', 'blackouts', 'milestones', 'my_schedule']);
 const VALID_ICS_SCOPES = new Set(['all', 'events', 'bookings', 'mine']);
 const WEEKDAY_LABELS = Object.freeze(['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']);
+const CANONICAL_BOOKING_MINISTRIES = Object.freeze([
+    'General/No Specific Ministry',
+    'Seraphs',
+    'JOY',
+    'Shepherds',
+    'Watchtower',
+    'Levites',
+    'VOW',
+    'Bezalel',
+    'MHYH',
+    'Lighthouse',
+    'Genesis',
+    'Torchbearers',
+    'Others/External'
+]);
+const DEFAULT_BOOKING_MINISTRY_LABEL = CANONICAL_BOOKING_MINISTRIES[0];
+const NON_DIRECTORY_MINISTRY_LABELS = new Set([
+    'general/no specific ministry',
+    'others/external'
+]);
+const CANONICAL_MINISTRY_BY_LOWER = new Map(
+    CANONICAL_BOOKING_MINISTRIES.map(label => [label.toLowerCase(), label])
+);
+const DEFAULT_CENTER_VENUE_LABEL = 'FOG Ministry Center — IEC / IC3 Convention Center';
 const MAX_RECURRENCE_COUNT = 12;
 const MAX_BUFFER_MINUTES = 480;
 const MS_PER_MINUTE = 60 * 1000;
@@ -390,7 +414,7 @@ async function loadEnrichedBookingById(database, bookingId) {
         `SELECT fb.*,
                 fs.name AS space_name,
                 fs.location_label AS space_location_label,
-                m.name AS ministry_name
+                COALESCE(NULLIF(TRIM(fb.ministry_label), ''), m.name, '${DEFAULT_BOOKING_MINISTRY_LABEL}') AS ministry_name
          FROM facility_bookings fb
          LEFT JOIN facility_spaces fs ON fs.id = fb.space_id
          LEFT JOIN ministries m ON m.id = fb.ministry_id
@@ -400,6 +424,137 @@ async function loadEnrichedBookingById(database, bookingId) {
     if (!row) return null;
     const [enriched] = await attachResourcesToBookings(database, [row]);
     return enriched;
+}
+
+function ministryLabelToKey(label) {
+    return String(label || '')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '_')
+        .replace(/^_+|_+$/g, '');
+}
+
+async function buildCanonicalMinistryOptions(database) {
+    const directoryRows = await dbAll(database, 'SELECT id, name FROM ministries ORDER BY id ASC');
+    const byLowerName = new Map();
+    for (const row of directoryRows) {
+        if (row && row.name) {
+            const lower = String(row.name).trim().toLowerCase();
+            if (!byLowerName.has(lower)) {
+                byLowerName.set(lower, row.id);
+            }
+        }
+    }
+
+    return CANONICAL_BOOKING_MINISTRIES.map(label => {
+        const lower = label.toLowerCase();
+        const ministryId = NON_DIRECTORY_MINISTRY_LABELS.has(lower)
+            ? null
+            : (byLowerName.get(lower) || null);
+        return {
+            key: ministryLabelToKey(label),
+            label,
+            ministry_id: ministryId
+        };
+    });
+}
+
+async function resolveBookingMinistry(database, {
+    rawLabel,
+    rawMinistryId,
+    fallbackLabel = DEFAULT_BOOKING_MINISTRY_LABEL,
+    fallbackMinistryId = null
+}) {
+    const labelProvided = rawLabel !== undefined && rawLabel !== null && String(rawLabel).trim() !== '';
+    const idProvided = rawMinistryId !== undefined && rawMinistryId !== null && rawMinistryId !== '';
+
+    if (labelProvided) {
+        const canonical = CANONICAL_MINISTRY_BY_LOWER.get(String(rawLabel).trim().toLowerCase());
+        if (!canonical) {
+            throw new BookingApiError(400, 'Invalid ministry_label. Select one of the 13 canonical ministries.');
+        }
+        const lower = canonical.toLowerCase();
+        if (NON_DIRECTORY_MINISTRY_LABELS.has(lower)) {
+            return { ministryLabel: canonical, ministryId: null };
+        }
+        const matched = await dbGet(
+            database,
+            'SELECT id FROM ministries WHERE LOWER(TRIM(name)) = ? LIMIT 1',
+            [lower]
+        );
+        return {
+            ministryLabel: canonical,
+            ministryId: matched ? matched.id : null
+        };
+    }
+
+    if (idProvided) {
+        const parsedId = parsePositiveInt(rawMinistryId);
+        if (!parsedId) throw new BookingApiError(400, 'Invalid ministry_id.');
+        const row = await dbGet(database, 'SELECT id, name FROM ministries WHERE id = ?', [parsedId]);
+        if (!row) throw new BookingApiError(404, 'Ministry not found.');
+        const matchedCanonical = row.name
+            ? CANONICAL_MINISTRY_BY_LOWER.get(String(row.name).trim().toLowerCase())
+            : null;
+        return {
+            ministryLabel: matchedCanonical || (row.name ? String(row.name).trim() : DEFAULT_BOOKING_MINISTRY_LABEL),
+            ministryId: row.id
+        };
+    }
+
+    if (rawLabel === null || rawLabel === '' || rawMinistryId === null || rawMinistryId === '') {
+        return {
+            ministryLabel: DEFAULT_BOOKING_MINISTRY_LABEL,
+            ministryId: null
+        };
+    }
+
+    return {
+        ministryLabel: fallbackLabel || DEFAULT_BOOKING_MINISTRY_LABEL,
+        ministryId: fallbackMinistryId
+    };
+}
+
+async function validateLinkableEventId(database, eventId, excludeBookingId = null) {
+    const evt = await dbGet(database, 'SELECT id, name, event_date, time_start, venue FROM events WHERE id = ?', [eventId]);
+    if (!evt) {
+        throw new BookingApiError(404, 'Selected Portal Event was not found.');
+    }
+    const params = [eventId];
+    let sql = `
+        SELECT id, title, status
+        FROM facility_bookings
+        WHERE event_id = ?
+          AND status IN ('pending', 'approved')
+    `;
+    if (excludeBookingId != null) {
+        sql += ' AND id <> ?';
+        params.push(excludeBookingId);
+    }
+    const conflict = await dbGet(database, sql, params);
+    if (conflict) {
+        throw new BookingApiError(
+            409,
+            `Portal Event #${eventId} is already linked to active booking #${conflict.id} ("${conflict.title}").`
+        );
+    }
+    return evt;
+}
+
+function isEmptyOrGenericVenue(venue) {
+    const v = String(venue || '').trim().toLowerCase();
+    return !v || v === 'no location' || v === 'tbd' || v === 'tba' || v === 'iec';
+}
+
+async function ensureEventVenueForCenter(database, eventId, space) {
+    if (!eventId) return;
+    const evt = await dbGet(database, 'SELECT id, venue FROM events WHERE id = ?', [eventId]);
+    if (!evt) return;
+    if (isEmptyOrGenericVenue(evt.venue)) {
+        const venueLabel = space && space.name && space.location_label
+            ? `${space.name} — ${space.location_label}`
+            : DEFAULT_CENTER_VENUE_LABEL;
+        await dbRun(database, 'UPDATE events SET venue = ? WHERE id = ?', [venueLabel, eventId]);
+    }
 }
 
 function formatEventVenueForSpace(space) {
@@ -715,7 +870,7 @@ function mountBookingsCalendarRoutes(app, deps) {
                 `SELECT fb.*,
                         fs.name AS space_name,
                         fs.location_label AS space_location_label,
-                        m.name AS ministry_name
+                        COALESCE(NULLIF(TRIM(fb.ministry_label), ''), m.name, '${DEFAULT_BOOKING_MINISTRY_LABEL}') AS ministry_name
                  FROM facility_bookings fb
                  LEFT JOIN facility_spaces fs ON fs.id = fb.space_id
                  LEFT JOIN ministries m ON m.id = fb.ministry_id
@@ -961,11 +1116,12 @@ function mountBookingsCalendarRoutes(app, deps) {
                     `SELECT fb.id AS booking_id,
                             fb.event_id,
                             fb.ministry_id,
+                            fb.ministry_label,
                             fb.title,
                             fb.start_at,
                             fb.end_at,
                             fb.expected_attendees,
-                            m.name AS ministry_name,
+                            COALESCE(NULLIF(TRIM(fb.ministry_label), ''), m.name, '${DEFAULT_BOOKING_MINISTRY_LABEL}') AS ministry_name,
                             COALESCE(att.actual_checkins, 0) AS actual_checkins
                      FROM facility_bookings fb
                      LEFT JOIN ministries m ON m.id = fb.ministry_id
@@ -1028,11 +1184,12 @@ function mountBookingsCalendarRoutes(app, deps) {
                     });
                 }
 
-                const minKey = row.ministry_id != null ? String(row.ministry_id) : 'unassigned';
+                const resolvedMinName = row.ministry_name || DEFAULT_BOOKING_MINISTRY_LABEL;
+                const minKey = resolvedMinName.toLowerCase();
                 if (!ministryMap.has(minKey)) {
                     ministryMap.set(minKey, {
                         ministryId: row.ministry_id != null ? row.ministry_id : null,
-                        ministryName: row.ministry_name || 'General / Unassigned',
+                        ministryName: resolvedMinName,
                         bookingsCount: 0,
                         bookedHours: 0,
                         expectedAttendees: 0,
@@ -1095,7 +1252,7 @@ function mountBookingsCalendarRoutes(app, deps) {
     // ---------------------------------------------------------
     app.get('/api/bookings/meta', requireBookingAccess, async (req, res) => {
         try {
-            const [spaces, resources, ministries] = await Promise.all([
+            const [spaces, resources, ministries, linkableEvents] = await Promise.all([
                 dbAll(
                     db,
                     `SELECT id, slug, name, location_label, parent_space_id, capacity, is_active, created_at
@@ -1110,11 +1267,19 @@ function mountBookingsCalendarRoutes(app, deps) {
                      WHERE is_active = 1
                      ORDER BY id ASC`
                 ),
+                buildCanonicalMinistryOptions(db),
                 dbAll(
                     db,
-                    `SELECT id, name
-                     FROM ministries
-                     ORDER BY name ASC`
+                    `SELECT e.id, e.name, e.event_date, e.time_start, e.venue
+                     FROM events e
+                     WHERE e.event_date >= date('now', '-14 days')
+                       AND NOT EXISTS (
+                           SELECT 1
+                           FROM facility_bookings fb
+                           WHERE fb.event_id = e.id
+                             AND fb.status IN ('pending', 'approved')
+                       )
+                     ORDER BY e.event_date ASC, e.time_start ASC, e.id ASC`
                 )
             ]);
 
@@ -1122,6 +1287,7 @@ function mountBookingsCalendarRoutes(app, deps) {
                 spaces,
                 resources,
                 ministries,
+                linkableEvents,
                 capabilities: {
                     canAccess: canAccessBookings(req.auth),
                     canRequest: canRequestBookings(req.auth),
@@ -1403,7 +1569,7 @@ function mountBookingsCalendarRoutes(app, deps) {
                 `SELECT fb.*,
                         fs.name AS space_name,
                         fs.location_label AS space_location_label,
-                        m.name AS ministry_name
+                        COALESCE(NULLIF(TRIM(fb.ministry_label), ''), m.name, '${DEFAULT_BOOKING_MINISTRY_LABEL}') AS ministry_name
                  FROM facility_bookings fb
                  LEFT JOIN facility_spaces fs ON fs.id = fb.space_id
                  LEFT JOIN ministries m ON m.id = fb.ministry_id
@@ -1469,16 +1635,17 @@ function mountBookingsCalendarRoutes(app, deps) {
                 return res.status(400).json({ error: 'visibility must be "community" or "internal".' });
             }
 
-            const createLinkedEvent = parseBooleanFlag(body.create_linked_event, true);
-            if (createLinkedEvent === null) {
+            const createLinkedEventRaw = parseBooleanFlag(body.create_linked_event, true);
+            if (createLinkedEventRaw === null) {
                 return res.status(400).json({ error: 'create_linked_event must be a boolean.' });
             }
 
-            let ministryId = null;
-            if (body.ministry_id !== undefined && body.ministry_id !== null && body.ministry_id !== '') {
-                ministryId = parsePositiveInt(body.ministry_id);
-                if (!ministryId) return res.status(400).json({ error: 'Invalid ministry_id.' });
+            let requestedEventId = null;
+            if (body.event_id !== undefined && body.event_id !== null && body.event_id !== '') {
+                requestedEventId = parsePositiveInt(body.event_id);
+                if (!requestedEventId) return res.status(400).json({ error: 'Invalid event_id.' });
             }
+            const createLinkedEvent = requestedEventId !== null ? false : createLinkedEventRaw;
 
             let picYouthId = null;
             if (body.pic_youth_id !== undefined && body.pic_youth_id !== null && body.pic_youth_id !== '') {
@@ -1506,6 +1673,9 @@ function mountBookingsCalendarRoutes(app, deps) {
                 return res.status(400).json({ error: `recurrence_count must be an integer between 1 and ${MAX_RECURRENCE_COUNT}.` });
             }
             const recurrenceCount = recurrenceRule === 'weekly' ? recurrenceCountRaw : 1;
+            if (requestedEventId !== null && recurrenceCount > 1) {
+                return res.status(400).json({ error: 'Cannot link a single Portal Event to multiple recurring booking occurrences.' });
+            }
             const skipConflicts = body.skip_conflicts === true;
 
             const callerCanApprove = canApproveBookings(req.auth);
@@ -1536,9 +1706,15 @@ function mountBookingsCalendarRoutes(app, deps) {
                     throw new BookingApiError(404, 'Active facility space not found.');
                 }
 
-                if (ministryId !== null) {
-                    const ministry = await dbGet(db, 'SELECT id FROM ministries WHERE id = ?', [ministryId]);
-                    if (!ministry) throw new BookingApiError(404, 'Ministry not found.');
+                const resolvedMinistry = await resolveBookingMinistry(db, {
+                    rawLabel: body.ministry_label,
+                    rawMinistryId: body.ministry_id
+                });
+                const ministryId = resolvedMinistry.ministryId;
+                const ministryLabel = resolvedMinistry.ministryLabel;
+
+                if (requestedEventId !== null) {
+                    await validateLinkableEventId(db, requestedEventId, null);
                 }
 
                 if (picYouthId !== null) {
@@ -1606,15 +1782,17 @@ function mountBookingsCalendarRoutes(app, deps) {
                     const inserted = await dbRun(
                         db,
                         `INSERT INTO facility_bookings (
-                            space_id, event_id, ministry_id, series_id, title, purpose,
+                            space_id, event_id, ministry_id, ministry_label, series_id, title, purpose,
                             start_at, end_at, setup_minutes, teardown_minutes, expected_attendees,
                             pic_youth_id, pic_name, requested_by_user_id, status, visibility,
                             create_linked_event, house_rules_accepted,
                             reviewed_by_user_id, reviewed_at, review_notes, created_at, updated_at
-                        ) VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?)`,
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?)`,
                         [
                             spaceId,
+                            requestedEventId,
                             ministryId,
+                            ministryLabel,
                             seriesId,
                             title,
                             purpose,
@@ -1647,18 +1825,22 @@ function mountBookingsCalendarRoutes(app, deps) {
                         );
                     }
 
-                    if (effectiveStatus === 'approved' && createLinkedEvent) {
-                        const eventId = await createLinkedEventRow(
-                            db,
-                            { title, start_at: occ.start_at },
-                            space,
-                            now
-                        );
-                        await dbRun(
-                            db,
-                            'UPDATE facility_bookings SET event_id = ? WHERE id = ?',
-                            [eventId, bookingId]
-                        );
+                    if (effectiveStatus === 'approved') {
+                        if (requestedEventId !== null) {
+                            await ensureEventVenueForCenter(db, requestedEventId, space);
+                        } else if (createLinkedEvent) {
+                            const eventId = await createLinkedEventRow(
+                                db,
+                                { title, start_at: occ.start_at },
+                                space,
+                                now
+                            );
+                            await dbRun(
+                                db,
+                                'UPDATE facility_bookings SET event_id = ? WHERE id = ?',
+                                [eventId, bookingId]
+                            );
+                        }
                     }
 
                     createdIds.push(bookingId);
@@ -1798,24 +1980,34 @@ function mountBookingsCalendarRoutes(app, deps) {
                     throw new BookingApiError(400, 'visibility must be "community" or "internal".');
                 }
 
-                const createLinkedEvent = body.create_linked_event !== undefined
-                    ? parseBooleanFlag(body.create_linked_event, Boolean(existing.create_linked_event))
-                    : Boolean(existing.create_linked_event);
-                if (createLinkedEvent === null) {
-                    throw new BookingApiError(400, 'create_linked_event must be a boolean.');
-                }
-
-                let ministryId = existing.ministry_id;
-                if (body.ministry_id !== undefined) {
-                    if (body.ministry_id === null || body.ministry_id === '') {
-                        ministryId = null;
+                let linkedEventId = existing.event_id;
+                if (body.event_id !== undefined) {
+                    if (body.event_id === null || body.event_id === '') {
+                        linkedEventId = null;
                     } else {
-                        ministryId = parsePositiveInt(body.ministry_id);
-                        if (!ministryId) throw new BookingApiError(400, 'Invalid ministry_id.');
-                        const ministry = await dbGet(db, 'SELECT id FROM ministries WHERE id = ?', [ministryId]);
-                        if (!ministry) throw new BookingApiError(404, 'Ministry not found.');
+                        const parsedEventId = parsePositiveInt(body.event_id);
+                        if (!parsedEventId) throw new BookingApiError(400, 'Invalid event_id.');
+                        await validateLinkableEventId(db, parsedEventId, bookingId);
+                        linkedEventId = parsedEventId;
                     }
                 }
+
+                const createLinkedEventRaw = body.create_linked_event !== undefined
+                    ? parseBooleanFlag(body.create_linked_event, Boolean(existing.create_linked_event))
+                    : Boolean(existing.create_linked_event);
+                if (createLinkedEventRaw === null) {
+                    throw new BookingApiError(400, 'create_linked_event must be a boolean.');
+                }
+                const createLinkedEvent = linkedEventId !== null ? false : createLinkedEventRaw;
+
+                const resolvedMinistry = await resolveBookingMinistry(db, {
+                    rawLabel: body.ministry_label,
+                    rawMinistryId: body.ministry_id,
+                    fallbackLabel: existing.ministry_label || DEFAULT_BOOKING_MINISTRY_LABEL,
+                    fallbackMinistryId: existing.ministry_id
+                });
+                const ministryId = resolvedMinistry.ministryId;
+                const ministryLabel = resolvedMinistry.ministryLabel;
 
                 let picYouthId = existing.pic_youth_id;
                 let picName = existing.pic_name;
@@ -1881,14 +2073,16 @@ function mountBookingsCalendarRoutes(app, deps) {
                 await dbRun(
                     db,
                     `UPDATE facility_bookings
-                     SET space_id = ?, ministry_id = ?, title = ?, purpose = ?,
+                     SET space_id = ?, event_id = ?, ministry_id = ?, ministry_label = ?, title = ?, purpose = ?,
                          start_at = ?, end_at = ?, setup_minutes = ?, teardown_minutes = ?,
                          expected_attendees = ?, pic_youth_id = ?, pic_name = ?,
                          visibility = ?, create_linked_event = ?, updated_at = ?
                      WHERE id = ?`,
                     [
                         spaceId,
+                        linkedEventId,
                         ministryId,
+                        ministryLabel,
                         title,
                         purpose,
                         startAt,
@@ -2052,12 +2246,14 @@ function mountBookingsCalendarRoutes(app, deps) {
                         );
                     }
 
-                    if (Number(existing.create_linked_event) === 1 && linkedEventId === null) {
-                        const space = await dbGet(
-                            db,
-                            'SELECT id, name, location_label FROM facility_spaces WHERE id = ?',
-                            [existing.space_id]
-                        );
+                    const space = await dbGet(
+                        db,
+                        'SELECT id, name, location_label FROM facility_spaces WHERE id = ?',
+                        [existing.space_id]
+                    );
+                    if (linkedEventId !== null) {
+                        await ensureEventVenueForCenter(db, linkedEventId, space);
+                    } else if (Number(existing.create_linked_event) === 1) {
                         linkedEventId = await createLinkedEventRow(db, existing, space, now);
                     }
 

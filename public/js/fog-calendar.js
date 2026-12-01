@@ -210,6 +210,63 @@
         return { start: formatDateYmd(gridStart), end: formatDateYmd(gridEnd) };
     }
 
+    function mergeLinkedEventAndBookingItems(items) {
+        const bookingByEventId = new Map();
+        const bookingById = new Map();
+
+        items.forEach(item => {
+            if (item && item.sourceType === 'booking') {
+                if (item.linkedEventId) bookingByEventId.set(Number(item.linkedEventId), item);
+                if (item.linkedBookingId) bookingById.set(Number(item.linkedBookingId), item);
+            }
+        });
+
+        const mergedBookingIds = new Set();
+        const result = [];
+
+        items.forEach(item => {
+            if (!item) return;
+            if (item.sourceType === 'event') {
+                const matchedBooking = (item.linkedEventId && bookingByEventId.get(Number(item.linkedEventId))) ||
+                    (item.linkedBookingId && bookingById.get(Number(item.linkedBookingId))) ||
+                    null;
+
+                if (matchedBooking) {
+                    const bId = Number(matchedBooking.linkedBookingId || (matchedBooking.meta && matchedBooking.meta.bookingId) || 0);
+                    if (bId && mergedBookingIds.has(bId)) return;
+                    if (bId) mergedBookingIds.add(bId);
+                    result.push({
+                        ...matchedBooking,
+                        id: `merged-event-${item.linkedEventId}-booking-${bId}`,
+                        title: matchedBooking.title || item.title,
+                        linkedEventId: item.linkedEventId || matchedBooking.linkedEventId || null,
+                        linkedBookingId: matchedBooking.linkedBookingId || item.linkedBookingId || null,
+                        location: matchedBooking.location || item.location || matchedBooking.spaceName || null,
+                        meta: {
+                            ...(item.meta || {}),
+                            ...(matchedBooking.meta || {}),
+                            mergedLinkedEvent: true
+                        }
+                    });
+                    return;
+                }
+                result.push(item);
+                return;
+            }
+
+            if (item.sourceType === 'booking') {
+                const bId = Number(item.linkedBookingId || (item.meta && item.meta.bookingId) || 0);
+                if (bId && mergedBookingIds.has(bId)) return;
+                result.push(item);
+                return;
+            }
+
+            result.push(item);
+        });
+
+        return result;
+    }
+
     function getFilteredItems() {
         const items = (state.feedData && Array.isArray(state.feedData.items)) ? state.feedData.items : [];
         switch (state.activeFilter) {
@@ -225,7 +282,7 @@
                 return items.filter(i => i.sourceType === 'booking' && i.status === 'pending');
             case 'all':
             default:
-                return items;
+                return mergeLinkedEventAndBookingItems(items);
         }
     }
 

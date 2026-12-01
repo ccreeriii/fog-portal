@@ -97,9 +97,25 @@
         };
     }
 
-    async function ensureMeta() {
-        if (FogCal.state && FogCal.state.metaData) return FogCal.state.metaData;
-        if (typeof FogCal.ensureMetaLoaded === 'function') {
+    const CANONICAL_MINISTRIES_FALLBACK = [
+        'General/No Specific Ministry',
+        'Seraphs',
+        'JOY',
+        'Shepherds',
+        'Watchtower',
+        'Levites',
+        'VOW',
+        'Bezalel',
+        'MHYH',
+        'Lighthouse',
+        'Genesis',
+        'Torchbearers',
+        'Others/External'
+    ].map(label => ({ key: label.toLowerCase().replace(/[^a-z0-9]+/g, '_'), label, ministry_id: null }));
+
+    async function ensureMeta(forceRefresh) {
+        if (!forceRefresh && FogCal.state && FogCal.state.metaData) return FogCal.state.metaData;
+        if (!forceRefresh && typeof FogCal.ensureMetaLoaded === 'function') {
             const loaded = await FogCal.ensureMetaLoaded();
             if (loaded) return loaded;
         }
@@ -112,6 +128,13 @@
         } catch (e) {
             return null;
         }
+    }
+
+    function addHoursToTime(hhmm, deltaHours) {
+        const match = /^(\d{2}):(\d{2})/.exec(String(hhmm || ''));
+        if (!match) return '11:00';
+        const total = Math.min(23 * 60 + 30, Number(match[1]) * 60 + Number(match[2]) + deltaHours * 60);
+        return `${pad2(Math.floor(total / 60))}:${pad2(total % 60)}`;
     }
 
     async function ensureYouthDirectory() {
@@ -257,25 +280,70 @@
     async function openBookingModal(options) {
         const opts = options || {};
         const editingBooking = opts.booking || null;
+        const preLinkedEvent = opts.linkedEvent && opts.linkedEvent.id ? opts.linkedEvent : null;
         const isEdit = Boolean(editingBooking && editingBooking.id);
         closeModalById('fogWsBookingModal');
 
-        const [meta, youthList] = await Promise.all([ensureMeta(), ensureYouthDirectory()]);
+        const [meta, youthList] = await Promise.all([ensureMeta(true), ensureYouthDirectory()]);
         const caps = getCapabilities();
         const spaces = (meta && Array.isArray(meta.spaces)) ? meta.spaces : [];
         const resources = (meta && Array.isArray(meta.resources)) ? meta.resources : [];
-        const ministries = (meta && Array.isArray(meta.ministries)) ? meta.ministries : [];
+        const ministries = (meta && Array.isArray(meta.ministries) && meta.ministries.length > 0)
+            ? meta.ministries
+            : CANONICAL_MINISTRIES_FALLBACK;
+        const linkableEventsRaw = (meta && Array.isArray(meta.linkableEvents)) ? meta.linkableEvents : [];
+
+        // Build deduped list of selectable linkable events (including preLinkedEvent or currently linked event when editing)
+        const linkableEventsMap = new Map();
+        linkableEventsRaw.forEach(ev => {
+            if (ev && ev.id) linkableEventsMap.set(Number(ev.id), ev);
+        });
+        if (preLinkedEvent) {
+            linkableEventsMap.set(Number(preLinkedEvent.id), {
+                id: Number(preLinkedEvent.id),
+                name: preLinkedEvent.name || `Event #${preLinkedEvent.id}`,
+                event_date: preLinkedEvent.event_date || '',
+                time_start: preLinkedEvent.time_start || '',
+                venue: preLinkedEvent.venue || ''
+            });
+        }
+        if (isEdit && editingBooking.event_id && !linkableEventsMap.has(Number(editingBooking.event_id))) {
+            linkableEventsMap.set(Number(editingBooking.event_id), {
+                id: Number(editingBooking.event_id),
+                name: `${editingBooking.title || 'Linked Event'} (Event #${editingBooking.event_id})`,
+                event_date: String(editingBooking.start_at || '').slice(0, 10),
+                time_start: String(editingBooking.start_at || '').slice(11, 16),
+                venue: editingBooking.space_name || ''
+            });
+        }
+        const linkableEvents = Array.from(linkableEventsMap.values());
 
         const defaultSpace = spaces[0] || { id: 1, name: 'FOG Ministry Center', location_label: 'IEC / IC3 Convention Center' };
+        const initialTitle = isEdit
+            ? (editingBooking.title || '')
+            : (preLinkedEvent ? (preLinkedEvent.name || '') : '');
         const initialDate = isEdit
             ? String(editingBooking.start_at || '').slice(0, 10)
-            : (opts.date || getManilaTodayYmd());
+            : (preLinkedEvent && preLinkedEvent.event_date ? preLinkedEvent.event_date : (opts.date || getManilaTodayYmd()));
         const initialStartTime = isEdit && String(editingBooking.start_at || '').length >= 16
             ? String(editingBooking.start_at).slice(11, 16)
-            : '09:00';
+            : (preLinkedEvent && preLinkedEvent.time_start ? String(preLinkedEvent.time_start).slice(0, 5) : '09:00');
         const initialEndTime = isEdit && String(editingBooking.end_at || '').length >= 16
             ? String(editingBooking.end_at).slice(11, 16)
-            : '11:00';
+            : (preLinkedEvent && preLinkedEvent.time_start ? addHoursToTime(String(preLinkedEvent.time_start).slice(0, 5), 2) : '11:00');
+
+        const selectedMinistryLabel = isEdit
+            ? (editingBooking.ministry_label || editingBooking.ministry_name || 'General/No Specific Ministry')
+            : 'General/No Specific Ministry';
+
+        const initialEventMode = preLinkedEvent
+            ? 'link_existing'
+            : (isEdit
+                ? (editingBooking.event_id ? 'link_existing' : (Number(editingBooking.create_linked_event) === 1 ? 'create_new' : 'none'))
+                : 'create_new');
+        const initialLinkedEventId = preLinkedEvent
+            ? Number(preLinkedEvent.id)
+            : (isEdit && editingBooking.event_id ? Number(editingBooking.event_id) : '');
 
         const selectedResourceIds = new Set(
             isEdit && Array.isArray(editingBooking.resource_ids)
@@ -314,10 +382,19 @@
                 </div>
             `;
 
-        const ministryOptionsHtml = ['<option value="">— General / No Specific Ministry —</option>']
-            .concat(ministries.map(m => {
-                const sel = isEdit && Number(editingBooking.ministry_id) === Number(m.id) ? 'selected' : '';
-                return `<option value="${escapeHtml(m.id)}" ${sel}>${escapeHtml(m.name)}</option>`;
+        const ministryOptionsHtml = ministries.map(m => {
+            const label = m.label || m.name || 'General/No Specific Ministry';
+            const sel = label.toLowerCase() === String(selectedMinistryLabel).toLowerCase() ? 'selected' : '';
+            const idAttr = m.ministry_id != null ? `data-ministry-id="${escapeHtml(m.ministry_id)}"` : '';
+            return `<option value="${escapeHtml(label)}" ${idAttr} ${sel}>${escapeHtml(label)}</option>`;
+        }).join('');
+
+        const linkableEventsOptionsHtml = ['<option value="">— Select an existing Portal Event —</option>']
+            .concat(linkableEvents.map(ev => {
+                const sel = Number(initialLinkedEventId) === Number(ev.id) ? 'selected' : '';
+                const dateInfo = ev.event_date ? `${ev.event_date}${ev.time_start ? ' @ ' + ev.time_start : ''}` : '';
+                const optionLabel = dateInfo ? `${ev.name} (${dateInfo})` : ev.name;
+                return `<option value="${escapeHtml(ev.id)}" ${sel}>${escapeHtml(optionLabel)}</option>`;
             })).join('');
 
         const bufferOptions = [0, 15, 30, 60];
@@ -384,7 +461,6 @@
             `
             : '';
 
-        const linkedEventChecked = isEdit ? Number(editingBooking.create_linked_event) === 1 : true;
         const houseRulesChecked = isEdit ? true : false;
 
         backdrop.innerHTML = `
@@ -399,11 +475,11 @@
                     <div class="fog-ws-form-grid fog-ws-form-grid--2">
                         <div class="fog-ws-field">
                             <label class="fog-ws-label" for="fogWsTitle">Activity / Booking Title *</label>
-                            <input id="fogWsTitle" name="title" type="text" class="fog-ws-input" maxlength="200" required placeholder="e.g., Worship Team Rehearsal" value="${escapeHtml(isEdit ? editingBooking.title : '')}">
+                            <input id="fogWsTitle" name="title" type="text" class="fog-ws-input" maxlength="200" required placeholder="e.g., Worship Team Rehearsal" value="${escapeHtml(initialTitle)}">
                         </div>
                         <div class="fog-ws-field">
                             <label class="fog-ws-label" for="fogWsMinistry">Ministry</label>
-                            <select id="fogWsMinistry" name="ministry_id" class="fog-ws-select">${ministryOptionsHtml}</select>
+                            <select id="fogWsMinistry" name="ministry_label" class="fog-ws-select">${ministryOptionsHtml}</select>
                         </div>
                     </div>
                     <div class="fog-ws-field">
@@ -454,10 +530,21 @@
                     </div>
                     ${resourcesHtml}
                     ${recurringSectionHtml}
-                    <label class="fog-ws-toggle-row">
-                        <input type="checkbox" name="create_linked_event" ${linkedEventChecked ? 'checked' : ''}>
-                        <span><strong>Create linked Portal Event for Attendance &amp; QR Check-In</strong> (auto-published when approved)</span>
-                    </label>
+                    <div class="fog-ws-recur-box" style="background:#FFFFFF;">
+                        <div class="fog-ws-field">
+                            <label class="fog-ws-label" for="fogWsEventMode">Portal Event Connection (Attendance &amp; QR Check-In)</label>
+                            <select id="fogWsEventMode" name="event_connection_mode" class="fog-ws-select">
+                                <option value="create_new" ${initialEventMode === 'create_new' ? 'selected' : ''}>✨ Create a new Portal Event upon approval</option>
+                                <option value="link_existing" ${initialEventMode === 'link_existing' ? 'selected' : ''}>🔗 Link to an existing Portal Event</option>
+                                <option value="none" ${initialEventMode === 'none' ? 'selected' : ''}>🔒 Internal Center Booking Only — no Portal Event</option>
+                            </select>
+                        </div>
+                        <div id="fogWsLinkEventWrap" class="fog-ws-field" style="display:${initialEventMode === 'link_existing' ? 'flex' : 'none'};">
+                            <label class="fog-ws-label" for="fogWsLinkedEventSelect">Select Portal Event to Link *</label>
+                            <select id="fogWsLinkedEventSelect" name="event_id" class="fog-ws-select">${linkableEventsOptionsHtml}</select>
+                            <p class="fog-cal-notice">Linking connects this room booking to the existing Portal Event with zero duplicate calendar cards.</p>
+                        </div>
+                    </div>
                     ${autoApproveHtml}
                     <label class="fog-ws-toggle-row" style="border-color:#FED7AA; background:#FFF7ED;">
                         <input type="checkbox" name="house_rules_accepted" ${houseRulesChecked ? 'checked' : ''} required>
@@ -477,10 +564,39 @@
         const alertBox = backdrop.querySelector('#fogWsBookingAlert');
         const recurToggle = backdrop.querySelector('#fogWsRecurToggle');
         const recurControls = backdrop.querySelector('#fogWsRecurControls');
+        const eventModeSelect = backdrop.querySelector('#fogWsEventMode');
+        const linkEventWrap = backdrop.querySelector('#fogWsLinkEventWrap');
+        const linkedEventSelect = backdrop.querySelector('#fogWsLinkedEventSelect');
 
         if (recurToggle && recurControls) {
             recurToggle.addEventListener('change', () => {
                 recurControls.style.display = recurToggle.checked ? 'flex' : 'none';
+            });
+        }
+
+        if (eventModeSelect && linkEventWrap) {
+            eventModeSelect.addEventListener('change', () => {
+                linkEventWrap.style.display = eventModeSelect.value === 'link_existing' ? 'flex' : 'none';
+            });
+        }
+
+        if (linkedEventSelect) {
+            linkedEventSelect.addEventListener('change', () => {
+                const chosenId = Number(linkedEventSelect.value);
+                if (!chosenId) return;
+                const ev = linkableEvents.find(item => Number(item.id) === chosenId);
+                if (!ev) return;
+                const titleInput = backdrop.querySelector('#fogWsTitle');
+                const dateInput = backdrop.querySelector('#fogWsDate');
+                const startInput = backdrop.querySelector('#fogWsStartTime');
+                const endInput = backdrop.querySelector('#fogWsEndTime');
+                if (titleInput && !titleInput.value.trim() && ev.name) titleInput.value = ev.name;
+                if (dateInput && ev.event_date) dateInput.value = ev.event_date;
+                if (startInput && ev.time_start) {
+                    const hhmm = String(ev.time_start).slice(0, 5);
+                    startInput.value = hhmm;
+                    if (endInput) endInput.value = addHoursToTime(hhmm, 2);
+                }
             });
         }
 
@@ -516,11 +632,25 @@
             const isRecurring = Boolean(recurToggle && recurToggle.checked);
             const recurCount = isRecurring ? Math.max(1, Math.min(12, Number(fd.get('recurrence_count')) || 1)) : 1;
 
+            const ministrySelect = backdrop.querySelector('#fogWsMinistry');
+            const selectedMinOpt = ministrySelect && ministrySelect.selectedOptions ? ministrySelect.selectedOptions[0] : null;
+            const ministryLabel = String(fd.get('ministry_label') || 'General/No Specific Ministry').trim();
+            const ministryIdAttr = selectedMinOpt ? selectedMinOpt.getAttribute('data-ministry-id') : null;
+            const ministryId = ministryIdAttr ? Number(ministryIdAttr) : null;
+
+            const eventMode = String(fd.get('event_connection_mode') || 'create_new');
+            const selectedEventId = eventMode === 'link_existing' && fd.get('event_id')
+                ? Number(fd.get('event_id'))
+                : null;
+            const createLinkedEvent = eventMode === 'create_new';
+
             return {
                 space_id: Number(fd.get('space_id')) || defaultSpace.id,
                 title: String(fd.get('title') || '').trim(),
                 purpose: String(fd.get('purpose') || '').trim() || undefined,
-                ministry_id: fd.get('ministry_id') ? Number(fd.get('ministry_id')) : null,
+                ministry_label: ministryLabel,
+                ministry_id: ministryId,
+                event_id: selectedEventId,
                 start_at: dateVal && startTime ? `${dateVal} ${startTime}` : '',
                 end_at: dateVal && endTime ? `${dateVal} ${endTime}` : '',
                 setup_minutes: Number(fd.get('setup_minutes')) || 0,
@@ -530,7 +660,7 @@
                 pic_name: picName || undefined,
                 resource_ids: resourceIds,
                 visibility: String(fd.get('visibility') || 'community'),
-                create_linked_event: Boolean(form.querySelector('input[name="create_linked_event"]')?.checked),
+                create_linked_event: createLinkedEvent,
                 house_rules_accepted: Boolean(form.querySelector('input[name="house_rules_accepted"]')?.checked),
                 recurrence_rule: isRecurring ? 'weekly' : 'none',
                 recurrence_count: recurCount,
@@ -617,6 +747,9 @@
 
             if (!payload.title) return showFormError('Booking title is required.');
             if (!payload.start_at || !payload.end_at) return showFormError('Date, start time, and end time are required.');
+            if (eventModeSelect && eventModeSelect.value === 'link_existing' && !payload.event_id) {
+                return showFormError('Please select an existing Portal Event to link.');
+            }
             if (!payload.house_rules_accepted) return showFormError('You must accept the center house rules before submitting.');
 
             const submitBtn = backdrop.querySelector('#fogWsBookingSubmitBtn');
