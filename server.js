@@ -21939,193 +21939,170 @@ app.post(
 
             try {
                 growthJourney =
-                    await GrowthJourney
-                        .withPrayerRhythmMutation(
+                    await PrayerCovenantDaily
+                        .runSerializedTransaction(
                             db,
                             async () => {
-                                await GrowthJourney.run(
-                                    db,
-                                    'BEGIN IMMEDIATE'
-                                );
-
-                                try {
-                                    const locked =
-                                        await GrowthJourney.get(
-                                            db,
-                                            `SELECT
-                                                id,
-                                                assignment_date,
-                                                sender_youth_id,
-                                                pal_youth_id,
-                                                enrollment_id,
-                                                sent_inbox_id,
-                                                sent_at
-                                             FROM prayer_covenant_daily_pals
-                                             WHERE id = ?
-                                               AND assignment_date = ?
-                                               AND sender_youth_id = ?
-                                             LIMIT 1`,
-                                            [
-                                                assignment.id,
-                                                daily.assignmentDate,
-                                                youthId
-                                            ]
-                                        );
-
-                                    if (!locked) {
-                                        const error =
-                                            new Error(
-                                                'Today’s Prayer Pal assignment is no longer available.'
-                                            );
-
-                                        error.code =
-                                            'DAILY_PRAYER_ASSIGNMENT_MISSING';
-
-                                        throw error;
-                                    }
-
-                                    if (
-                                        Number(
-                                            locked.pal_youth_id
-                                        ) !==
-                                        receiverId
-                                    ) {
-                                        const error =
-                                            new Error(
-                                                'Today’s Prayer Pal assignment changed.'
-                                            );
-
-                                        error.code =
-                                            'DAILY_PRAYER_RECIPIENT_CHANGED';
-
-                                        throw error;
-                                    }
-
-                                    if (
-                                        locked.sent_at
-                                    ) {
-                                        const error =
-                                            new Error(
-                                                'Today’s Prayer Covenant prayer has already been sent.'
-                                            );
-
-                                        error.code =
-                                            'DAILY_PRAYER_ALREADY_SENT';
-
-                                        throw error;
-                                    }
-
-                                    const inbox =
-                                        await GrowthJourney.run(
-                                            db,
-                                            `INSERT INTO personal_inbox (
-                                                sender_id,
-                                                receiver_id,
-                                                title,
-                                                message,
-                                                status,
-                                                created_at
-                                             ) VALUES (?, ?, ?, ?, ?, ?)`,
-                                            [
-                                                youthId,
-                                                receiverId,
-                                                '🙏 A Prayer from ' +
-                                                    canonicalSenderName,
-                                                message,
-                                                'Delivered',
-                                                timeNow
-                                            ]
-                                        );
-
-                                    inboxId =
-                                        inbox.lastID;
-
-                                    const claimed =
-                                        await GrowthJourney.run(
-                                            db,
-                                            `UPDATE prayer_covenant_daily_pals
-                                             SET sent_inbox_id = ?,
-                                                 sent_at = ?
-                                             WHERE id = ?
-                                               AND sent_at IS NULL`,
-                                            [
-                                                inboxId,
-                                                timeNow,
-                                                assignment.id
-                                            ]
-                                        );
-
-                                    if (
-                                        claimed.changes !==
-                                        1
-                                    ) {
-                                        const error =
-                                            new Error(
-                                                'Today’s Prayer Covenant prayer has already been sent.'
-                                            );
-
-                                        error.code =
-                                            'DAILY_PRAYER_ALREADY_SENT';
-
-                                        throw error;
-                                    }
-
-                                    const result =
-                                        await GrowthJourney
-                                            .recordPrayerCovenantCompletion(
-                                                db,
-                                                youthId,
-                                                {
-                                                    sourceKey:
-                                                        `personal-inbox:${inboxId}`,
-
-                                                    sourceTable:
-                                                        'personal_inbox',
-
-                                                    sourceId:
-                                                        inboxId,
-
-                                                    completedAt:
-                                                        timeNow,
-
-                                                    actor:
-                                                        req.auth.username ||
-                                                        canonicalSenderName,
-
-                                                    details: {
-                                                        prayerRecipientId:
-                                                            receiverId,
-
-                                                        dailyPrayerPalAssignmentId:
-                                                            assignment.id,
-
-                                                        assignmentDate:
-                                                            daily.assignmentDate
-                                                    },
-
-                                                    useExistingTransaction:
-                                                        true
-                                                }
-                                            );
-
-                                    await GrowthJourney.run(
+                                const locked =
+                                    await GrowthJourney.get(
                                         db,
-                                        'COMMIT'
+                                        `SELECT
+                                            id,
+                                            assignment_date,
+                                            sender_youth_id,
+                                            pal_youth_id,
+                                            enrollment_id,
+                                            sent_inbox_id,
+                                            sent_at
+                                         FROM prayer_covenant_daily_pals
+                                         WHERE id = ?
+                                           AND assignment_date = ?
+                                           AND sender_youth_id = ?
+                                         LIMIT 1`,
+                                        [
+                                            assignment.id,
+                                            daily.assignmentDate,
+                                            youthId
+                                        ]
                                     );
 
-                                    return result;
-                                } catch (error) {
-                                    await GrowthJourney
-                                        .run(
-                                            db,
-                                            'ROLLBACK'
-                                        )
-                                        .catch(
-                                            () => {}
+                                if (!locked) {
+                                    const error =
+                                        new Error(
+                                            'Today’s Prayer Pal assignment is no longer available.'
                                         );
+
+                                    error.code =
+                                        'DAILY_PRAYER_ASSIGNMENT_MISSING';
 
                                     throw error;
                                 }
+
+                                if (
+                                    Number(
+                                        locked.pal_youth_id
+                                    ) !==
+                                    receiverId
+                                ) {
+                                    const error =
+                                        new Error(
+                                            'Today’s Prayer Pal assignment changed.'
+                                        );
+
+                                    error.code =
+                                        'DAILY_PRAYER_RECIPIENT_CHANGED';
+
+                                    throw error;
+                                }
+
+                                if (
+                                    locked.sent_at
+                                ) {
+                                    const error =
+                                        new Error(
+                                            'Today’s Prayer Covenant prayer has already been sent.'
+                                        );
+
+                                    error.code =
+                                        'DAILY_PRAYER_ALREADY_SENT';
+
+                                    throw error;
+                                }
+
+                                const inbox =
+                                    await GrowthJourney.run(
+                                        db,
+                                        `INSERT INTO personal_inbox (
+                                            sender_id,
+                                            receiver_id,
+                                            title,
+                                            message,
+                                            status,
+                                            created_at
+                                         ) VALUES (?, ?, ?, ?, ?, ?)`,
+                                        [
+                                            youthId,
+                                            receiverId,
+                                            '🙏 A Prayer from ' +
+                                                canonicalSenderName,
+                                            message,
+                                            'Delivered',
+                                            timeNow
+                                        ]
+                                    );
+
+                                inboxId =
+                                    inbox.lastID;
+
+                                const claimed =
+                                    await GrowthJourney.run(
+                                        db,
+                                        `UPDATE prayer_covenant_daily_pals
+                                         SET sent_inbox_id = ?,
+                                             sent_at = ?
+                                         WHERE id = ?
+                                           AND sent_at IS NULL`,
+                                        [
+                                            inboxId,
+                                            timeNow,
+                                            assignment.id
+                                        ]
+                                    );
+
+                                if (
+                                    claimed.changes !==
+                                    1
+                                ) {
+                                    const error =
+                                        new Error(
+                                            'Today’s Prayer Covenant prayer has already been sent.'
+                                        );
+
+                                    error.code =
+                                        'DAILY_PRAYER_ALREADY_SENT';
+
+                                    throw error;
+                                }
+
+                                const result =
+                                    await GrowthJourney
+                                        .recordPrayerCovenantCompletion(
+                                            db,
+                                            youthId,
+                                            {
+                                                sourceKey:
+                                                    `personal-inbox:${inboxId}`,
+
+                                                sourceTable:
+                                                    'personal_inbox',
+
+                                                sourceId:
+                                                    inboxId,
+
+                                                completedAt:
+                                                    timeNow,
+
+                                                actor:
+                                                    req.auth.username ||
+                                                    canonicalSenderName,
+
+                                                details: {
+                                                    prayerRecipientId:
+                                                        receiverId,
+
+                                                    dailyPrayerPalAssignmentId:
+                                                        assignment.id,
+
+                                                    assignmentDate:
+                                                        daily.assignmentDate
+                                                },
+
+                                                useExistingTransaction:
+                                                    true
+                                            }
+                                        );
+
+                                return result;
                             }
                         );
             } catch (error) {
