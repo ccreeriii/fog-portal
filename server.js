@@ -1361,6 +1361,29 @@ function requireSelfOr(permission, getRequestedMemberId) {
     );
 }
 
+function requireSelfOrAnyPermission(permissions, getRequestedMemberId) {
+    const overridePermissions = normalizeRequiredPermissions(permissions);
+    if (typeof getRequestedMemberId !== 'function') {
+        throw new TypeError('A member ID resolver is required');
+    }
+    return (req, res, next) => authorizeRequest(
+        req,
+        res,
+        next,
+        auth => isCanonicalSelf(auth, getRequestedMemberId(req)) ||
+            overridePermissions.some(permission => authorizationHasPermission(auth, permission))
+    );
+}
+
+function escapeHtmlText(value) {
+    return String(value === undefined || value === null ? '' : value)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
 async function getAuthorizedProfilePasswordChange(req, res) {
     if (!Object.prototype.hasOwnProperty.call(req.body, 'password') || req.body.password === '') {
         return { requested: false };
@@ -4218,9 +4241,22 @@ db.run(`CREATE TABLE IF NOT EXISTS fq_daily_scores (
     date_played TEXT
 )`);
 
-// 2. Public score submission. This never awards authenticated member LP.
-app.post('/api/fq-leaderboard/submit', (req, res) => {
-    const validated = validatePublicLeaderboardSubmission(req.body || {});
+// 2. Authenticated Faith Quest daily leaderboard submission. Never awards LP.
+app.post('/api/fq-leaderboard/submit', requireAuth, (req, res) => {
+    const canonicalPlayerName = getCanonicalDisplayActor(req);
+    const rawProfilePicture = req.auth && req.auth.member && typeof req.auth.member.profile_picture === 'string'
+        ? req.auth.member.profile_picture.trim()
+        : '';
+    const canonicalAvatar = (
+        rawProfilePicture &&
+        rawProfilePicture.length <= 2048 &&
+        !/^data:/i.test(rawProfilePicture)
+    ) ? rawProfilePicture : '';
+    const validated = validatePublicLeaderboardSubmission({
+        ...(req.body || {}),
+        player_name: canonicalPlayerName,
+        avatar: canonicalAvatar
+    });
     if (validated.error) {
         return res.status(400).json({ success: false, error: validated.error });
     }
@@ -4707,6 +4743,24 @@ app.get('/api/admin/legal-acceptances', requirePermission('access_permissions'),
  * Versioned assets use explicit ?v= cache keys throughout the Portal.
  * Their URL changes whenever their deployed content changes.
  */
+app.get('/manifest.json', (req, res) => {
+    const isStaging = __dirname.includes('staging');
+    res.json({
+        "name": isStaging ? "FOG MINISTRIES (STAGING)" : "FIRE OF GOD MINISTRIES",
+        "short_name": isStaging ? "FOG Staging" : "FOG Portal",
+        "description": "Community Portal, CRM, and Transformational Discipleship Engine",
+        "start_url": "/", "display": "standalone", "background_color": "#F8FAFC",
+        "theme_color": isStaging ? "#10B981" : "#FF6B00",
+        "icons": [ { "src": isStaging ? "/img/icon-staging.png" : "/img/icon-prod.png", "sizes": "192x192", "type": "image/png" }, { "src": isStaging ? "/img/icon-staging.png" : "/img/icon-prod.png", "sizes": "512x512", "type": "image/png" } ]
+    });
+});
+
+app.get('/apple-touch-icon.png', (req, res) => {
+    const iconPath = __dirname.includes('staging') ? '/img/icon-staging.png' : '/img/icon-prod.png';
+    const absolutePath = path.join(__dirname, 'public', iconPath);
+    if (fs.existsSync(absolutePath)) res.sendFile(absolutePath); else res.status(404).send('Icon not uploaded yet.');
+});
+
 app.use(express.static(path.join(__dirname, 'public'), {
     setHeaders: (res, filePath) => {
         const requestUrl =
@@ -4744,24 +4798,6 @@ app.use(express.static(path.join(__dirname, 'public'), {
         }
     }
 }));
-
-app.get('/manifest.json', (req, res) => {
-    const isStaging = __dirname.includes('staging');
-    res.json({
-        "name": isStaging ? "FOG MINISTRIES (STAGING)" : "FIRE OF GOD MINISTRIES",
-        "short_name": isStaging ? "FOG Staging" : "FOG Portal",
-        "description": "Community Portal, CRM, and Transformational Discipleship Engine",
-        "start_url": "/", "display": "standalone", "background_color": "#F8FAFC",
-        "theme_color": isStaging ? "#10B981" : "#FF6B00",
-        "icons": [ { "src": isStaging ? "/img/icon-staging.png" : "/img/icon-prod.png", "sizes": "192x192", "type": "image/png" }, { "src": isStaging ? "/img/icon-staging.png" : "/img/icon-prod.png", "sizes": "512x512", "type": "image/png" } ]
-    });
-});
-
-app.get('/apple-touch-icon.png', (req, res) => {
-    const iconPath = __dirname.includes('staging') ? '/img/icon-staging.png' : '/img/icon-prod.png';
-    const absolutePath = path.join(__dirname, 'public', iconPath);
-    if (fs.existsSync(absolutePath)) res.sendFile(absolutePath); else res.status(404).send('Icon not uploaded yet.');
-});
 
 
 /* =========================================================
@@ -9381,18 +9417,39 @@ app.get('/api/activity-logs', requirePermission('access_activity'), (req, res) =
         }
     );
 });
-app.get('/api/youth', async (req, res) => {
-    const auth = await loadOptionalAuthorizationContext(req);
-    const sql = auth
+const YOUTH_DIRECTORY_SELECTOR_PERMISSIONS = Object.freeze([
+    'access_directory',
+    'access_checkin',
+    'access_attendance',
+    'access_events',
+    'access_ministries',
+    'access_permissions',
+    'access_discipleship'
+]);
+
+app.get('/api/youth', requireAnyPermission(YOUTH_DIRECTORY_SELECTOR_PERMISSIONS), (req, res) => {
+    const hasDirectoryAccess =
+        authorizationHasPermission(req.auth, 'access_directory') ||
+        isStrongAdmin(req.auth);
+    const sql = hasDirectoryAccess
         ? `SELECT id, name, age, email, mobile, social_media, birthday, parents_name, profile_picture, gender, account_tier, address FROM youth ORDER BY name ASC`
         : `SELECT id, name FROM youth ORDER BY name ASC`;
     db.all(sql, [], (err, rows) => {
         if (err) return res.status(500).json({ error: 'Unable to load member directory.' });
-        const sanitizeMember = auth ? sanitizeMemberForDirectory : sanitizeMemberForPublic;
-        res.json((rows || []).map(sanitizeMember));
+        const sanitizeMember = hasDirectoryAccess ? sanitizeMemberForDirectory : sanitizeMemberForPublic;
+        return res.json((rows || []).map(sanitizeMember));
     });
 });
-app.get('/api/youth/:id/history', (req, res) => { db.all(`SELECT a.checked_in_at, a.is_walkin, e.name as event_name, e.event_date FROM attendance a JOIN events e ON a.event_id = e.id WHERE a.youth_id = ? ORDER BY a.checked_in_at DESC`, [req.params.id], (err, rows) => { res.json(rows); }); });
+app.get('/api/youth/:id/history', requireSelfOrAnyPermission(['access_attendance', 'access_directory'], req => req.params.id), (req, res) => {
+    db.all(
+        `SELECT a.checked_in_at, a.is_walkin, e.name as event_name, e.event_date FROM attendance a JOIN events e ON a.event_id = e.id WHERE a.youth_id = ? ORDER BY a.checked_in_at DESC`,
+        [req.params.id],
+        (err, rows) => {
+            if (err) return res.status(500).json({ error: 'Unable to load attendance history.' });
+            return res.json(rows || []);
+        }
+    );
+});
 
 /*
  * Canonical leadership-only Directory creation.
@@ -10462,7 +10519,15 @@ app.post('/api/blockouts', (req, res) => { db.run(`INSERT INTO blockout_dates (y
 app.delete('/api/blockouts/:id', requireResourceOwnerOrAllPermissions('blockout', ['access_events', 'delete_entries']), (req, res) => { db.run(`DELETE FROM blockout_dates WHERE id = ?`, [req.params.id], function(err) { res.json({ success: true }); }); });
 
 // NEW DISCIPLESHIP API (WITH POINTS)
-app.get('/api/discipleship/next-step/:youth_id', (req, res) => { db.all(`SELECT p.*, m.status as member_status, m.completed_at FROM discipleship_pathways p LEFT JOIN member_milestones m ON p.id = m.pathway_id AND m.youth_id = ? ORDER BY p.step_order ASC`, [req.params.youth_id], (err, steps) => { let nextStep = steps.find(s => s.member_status !== 'Completed'); if (!nextStep && steps?.length || 0 > 0) nextStep = steps[steps?.length || 0 - 1]; res.json({ nextStep, allSteps: steps }); }); });
+app.get('/api/discipleship/next-step/:youth_id', requireSelfOrAnyPermission(['access_discipleship', 'access_directory'], req => req.params.youth_id), (req, res) => {
+    db.all(`SELECT p.*, m.status as member_status, m.completed_at FROM discipleship_pathways p LEFT JOIN member_milestones m ON p.id = m.pathway_id AND m.youth_id = ? ORDER BY p.step_order ASC`, [req.params.youth_id], (err, steps) => {
+        if (err) return res.status(500).json({ error: 'Unable to load next discipleship step.' });
+        const safeSteps = Array.isArray(steps) ? steps : [];
+        let nextStep = safeSteps.find(s => s.member_status !== 'Completed');
+        if (!nextStep && safeSteps.length > 0) nextStep = safeSteps[safeSteps.length - 1];
+        return res.json({ nextStep: nextStep || null, allSteps: safeSteps });
+    });
+});
 function retireLegacyPathwayMutation(req, res) {
     return res.status(410).json({
         success: false,
@@ -10475,8 +10540,25 @@ app.get('/api/discipleship/pathways', (req, res) => { db.all(`SELECT * FROM disc
 app.post('/api/discipleship/pathways', requireAllPermissions(['access_discipleship', 'edit_entries']), retireLegacyPathwayMutation);
 app.put('/api/discipleship/pathways/:id', requireAllPermissions(['access_discipleship', 'edit_entries']), retireLegacyPathwayMutation);
 app.delete('/api/discipleship/pathways/:id', requireAllPermissions(['access_discipleship', 'delete_entries']), retireLegacyPathwayMutation);
-app.get('/api/discipleship/member-progress/:youth_id', (req, res) => { db.all(`SELECT p.id as pathway_id, p.title, m.status, m.completed_at, m.notes as pastoral_notes FROM discipleship_pathways p LEFT JOIN member_milestones m ON p.id = m.pathway_id AND m.youth_id = ? ORDER BY p.step_order ASC`, [req.params.youth_id], (err, rows) => { res.json(rows); }); });
-app.get('/api/discipleship/analytics/stages', (req, res) => { db.all(`WITH UserMaxStep AS (SELECT youth_id, MAX(pathway_id) as max_path_id FROM member_milestones WHERE status = 'Completed' OR status = 'In Progress' GROUP BY youth_id) SELECT p.title, COUNT(u.youth_id) as user_count FROM discipleship_pathways p LEFT JOIN UserMaxStep u ON p.id = u.max_path_id GROUP BY p.id, p.title ORDER BY p.step_order ASC`, [], (err, stepRows) => { db.get(`SELECT COUNT(*) as total FROM youth`, [], (err, youthRow) => { const totalYouth = youthRow ? youthRow.total : 0; let assignedYouth = 0; stepRows.forEach(r => assignedYouth += r.user_count); res.json({ stages: stepRows, unassigned: totalYouth - assignedYouth > 0 ? totalYouth - assignedYouth : 0 }); }); }); });
+app.get('/api/discipleship/member-progress/:youth_id', requireSelfOrAnyPermission(['access_discipleship', 'access_directory'], req => req.params.youth_id), (req, res) => {
+    db.all(`SELECT p.id as pathway_id, p.title, m.status, m.completed_at, m.notes as pastoral_notes FROM discipleship_pathways p LEFT JOIN member_milestones m ON p.id = m.pathway_id AND m.youth_id = ? ORDER BY p.step_order ASC`, [req.params.youth_id], (err, rows) => {
+        if (err) return res.status(500).json({ error: 'Unable to load member discipleship progress.' });
+        return res.json(rows || []);
+    });
+});
+app.get('/api/discipleship/analytics/stages', requirePermission('access_discipleship'), (req, res) => {
+    db.all(`WITH UserMaxStep AS (SELECT youth_id, MAX(pathway_id) as max_path_id FROM member_milestones WHERE status = 'Completed' OR status = 'In Progress' GROUP BY youth_id) SELECT p.title, COUNT(u.youth_id) as user_count FROM discipleship_pathways p LEFT JOIN UserMaxStep u ON p.id = u.max_path_id GROUP BY p.id, p.title ORDER BY p.step_order ASC`, [], (err, stepRows) => {
+        if (err) return res.status(500).json({ error: 'Unable to load discipleship stage analytics.' });
+        const safeStepRows = Array.isArray(stepRows) ? stepRows : [];
+        db.get(`SELECT COUNT(*) as total FROM youth`, [], (err2, youthRow) => {
+            if (err2) return res.status(500).json({ error: 'Unable to load discipleship stage analytics.' });
+            const totalYouth = youthRow ? youthRow.total : 0;
+            let assignedYouth = 0;
+            safeStepRows.forEach(r => { assignedYouth += r.user_count; });
+            return res.json({ stages: safeStepRows, unassigned: totalYouth - assignedYouth > 0 ? totalYouth - assignedYouth : 0 });
+        });
+    });
+});
 
 // NEW JOURNAL API — CLIENT-SIDE ENCRYPTED / OWNER ONLY
 
@@ -15040,36 +15122,42 @@ app.get('/api/small-groups/:id/roster-status', requireGroupAccess(), (req, res) 
     );
 });
 
-app.post('/api/ai/chat', (req, res) => {
-    const { prompt, persona, is_private, actor } = req.body;
-    const q = (prompt || '').toLowerCase().trim();
+app.post('/api/ai/chat', (req, res, next) => authorizeRequest(
+    req,
+    res,
+    next,
+    auth => authorizationHasPermission(auth, 'access_ai') || isStrongAdmin(auth)
+), (req, res) => {
+    const { prompt, is_private } = req.body || {};
+    const canonicalActor = getCanonicalDisplayActor(req) || getCanonicalAuditActor(req) || 'System';
+    const q = (typeof prompt === 'string' ? prompt : '').toLowerCase().trim();
     const finalizeChat = (reply) => {
-        if (!is_private) db.run(`INSERT INTO ai_chat_logs (username, persona, prompt, response, is_private, created_at) VALUES (?, ?, ?, ?, 0, ?)`, [actor || 'System', 'Silas', prompt, reply, getManilaTime()]);
+        if (!is_private) db.run(`INSERT INTO ai_chat_logs (username, persona, prompt, response, is_private, created_at) VALUES (?, ?, ?, ?, 0, ?)`, [canonicalActor, 'Silas', typeof prompt === 'string' ? prompt : '', reply, getManilaTime()]);
         setTimeout(() => { res.json({ response: reply }); }, 600);
     };
 
     // 1. Minis Logic
     if (q === 'how many are minis' || q === 'how many minis' || q.includes('count minis')) {
-        db.get(`SELECT COUNT(*) as cnt FROM youth WHERE age <= 12`, [], (err, row) => { finalizeChat(`We currently have <strong>${row.cnt} Minis</strong> (age 12 and below). <br><br>💡 <em>Tip: You can ask "show minis list" to see their names and ages.</em>`); }); return;
+        db.get(`SELECT COUNT(*) as cnt FROM youth WHERE age <= 12`, [], (err, row) => { finalizeChat(`We currently have <strong>${row ? row.cnt : 0} Minis</strong> (age 12 and below). <br><br>💡 <em>Tip: You can ask "show minis list" to see their names and ages.</em>`); }); return;
     }
     if (q === 'show minis list' || q.includes('list of minis') || q.includes('who are the minis')) {
-        db.all(`SELECT name, age FROM youth WHERE age <= 12 ORDER BY name ASC`, [], (err, rows) => { if(!rows || rows?.length || 0===0) return finalizeChat("No minis found in the database."); let msg = `<strong>👶 List of Minis:</strong><br>`; rows.forEach(r => msg += `• ${r.name} (Age: ${r.age})<br>`); finalizeChat(msg); }); return;
+        db.all(`SELECT name, age FROM youth WHERE age <= 12 ORDER BY name ASC`, [], (err, rows) => { if (!rows || rows.length === 0) return finalizeChat("No minis found in the database."); let msg = `<strong>👶 List of Minis:</strong><br>`; rows.forEach(r => msg += `• ${escapeHtmlText(r.name)} (Age: ${escapeHtmlText(r.age)})<br>`); finalizeChat(msg); }); return;
     }
 
     // 2. Youth Logic
     if (q === 'how many are youth' || q === 'how many youth' || q.includes('count youth')) {
-        db.get(`SELECT COUNT(*) as cnt FROM youth WHERE age >= 13 AND age <= 21`, [], (err, row) => { finalizeChat(`We currently have <strong>${row.cnt} Youth</strong> (ages 13-21). <br><br>💡 <em>Tip: You can ask "show youth list" to see their names and ages.</em>`); }); return;
+        db.get(`SELECT COUNT(*) as cnt FROM youth WHERE age >= 13 AND age <= 21`, [], (err, row) => { finalizeChat(`We currently have <strong>${row ? row.cnt : 0} Youth</strong> (ages 13-21). <br><br>💡 <em>Tip: You can ask "show youth list" to see their names and ages.</em>`); }); return;
     }
     if (q === 'show youth list' || q.includes('list of youth') || q.includes('who are the youth')) {
-        db.all(`SELECT name, age FROM youth WHERE age >= 13 AND age <= 21 ORDER BY name ASC`, [], (err, rows) => { if(!rows || rows?.length || 0===0) return finalizeChat("No youth found in the database."); let msg = `<strong>🔥 List of Youth:</strong><br>`; rows.forEach(r => msg += `• ${r.name} (Age: ${r.age})<br>`); finalizeChat(msg); }); return;
+        db.all(`SELECT name, age FROM youth WHERE age >= 13 AND age <= 21 ORDER BY name ASC`, [], (err, rows) => { if (!rows || rows.length === 0) return finalizeChat("No youth found in the database."); let msg = `<strong>🔥 List of Youth:</strong><br>`; rows.forEach(r => msg += `• ${escapeHtmlText(r.name)} (Age: ${escapeHtmlText(r.age)})<br>`); finalizeChat(msg); }); return;
     }
 
     // 3. Adults Logic
     if (q === 'how many are adults' || q === 'how many adults' || q.includes('count adults')) {
-        db.get(`SELECT COUNT(*) as cnt FROM youth WHERE age >= 22`, [], (err, row) => { finalizeChat(`We currently have <strong>${row.cnt} Adults</strong> (ages 22+). <br><br>💡 <em>Tip: You can ask "show adult list" to see their names.</em>`); }); return;
+        db.get(`SELECT COUNT(*) as cnt FROM youth WHERE age >= 22`, [], (err, row) => { finalizeChat(`We currently have <strong>${row ? row.cnt : 0} Adults</strong> (ages 22+). <br><br>💡 <em>Tip: You can ask "show adult list" to see their names.</em>`); }); return;
     }
     if (q === 'show adult list' || q.includes('list of adults') || q.includes('who are the adults')) {
-        db.all(`SELECT name, age FROM youth WHERE age >= 22 ORDER BY name ASC`, [], (err, rows) => { if(!rows || rows?.length || 0===0) return finalizeChat("No adults found in the database."); let msg = `<strong>👥 List of Adults:</strong><br>`; rows.forEach(r => msg += `• ${r.name} (Age: ${r.age})<br>`); finalizeChat(msg); }); return;
+        db.all(`SELECT name, age FROM youth WHERE age >= 22 ORDER BY name ASC`, [], (err, rows) => { if (!rows || rows.length === 0) return finalizeChat("No adults found in the database."); let msg = `<strong>👥 List of Adults:</strong><br>`; rows.forEach(r => msg += `• ${escapeHtmlText(r.name)} (Age: ${escapeHtmlText(r.age)})<br>`); finalizeChat(msg); }); return;
     }
 
     // 4. Custom Roles Parser ("who has role core", "how many users have role usher")
@@ -15078,14 +15166,17 @@ app.post('/api/ai/chat', (req, res) => {
          if (matchStr) {
              // Extract the clean role keyword
              let roleName = matchStr.replace(/^(:|-|=|of|in)\s+/i, '').replace(/\?/g, '').trim();
-             if(roleName) {
+             if (roleName) {
+                 const safeRoleName = escapeHtmlText(roleName);
                  db.all(`SELECT y.name, m.name as min_name, mm.role FROM ministry_members mm JOIN youth y ON mm.youth_id = y.id JOIN ministries m ON mm.ministry_id = m.id WHERE LOWER(mm.role) LIKE ? OR LOWER(mm.sub_role) LIKE ?`, [`%${roleName}%`, `%${roleName}%`], (err, rows1) => {
                      db.all(`SELECT y.name, e.name as evt_name, er.role_name FROM event_roles er JOIN youth y ON er.youth_id = y.id JOIN events e ON er.event_id = e.id WHERE LOWER(er.role_name) LIKE ? OR LOWER(er.sub_role) LIKE ?`, [`%${roleName}%`, `%${roleName}%`], (err, rows2) => {
-                         let total = (rows1?rows1?.length || 0:0) + (rows2?rows2?.length || 0:0);
-                         if (total === 0) return finalizeChat(`I couldn't find anyone in the directory with the role "<strong>${roleName}</strong>".`);
-                         let msg = `Found <strong>${total}</strong> user(s) with a role matching "${roleName}":<br><br>`;
-                         if(rows1 && rows1?.length || 0>0) { msg += `<strong>Ministry Roles:</strong><br>`; rows1.forEach(r => msg += `• ${r.name} (${r.role} - ${r.min_name})<br>`); }
-                         if(rows2 && rows2?.length || 0>0) { msg += `<br><strong>Event Roles:</strong><br>`; rows2.forEach(r => msg += `• ${r.name} (${r.role_name} - ${r.evt_name})<br>`); }
+                         const ministryRows = Array.isArray(rows1) ? rows1 : [];
+                         const eventRows = Array.isArray(rows2) ? rows2 : [];
+                         const total = ministryRows.length + eventRows.length;
+                         if (total === 0) return finalizeChat(`I couldn't find anyone in the directory with the role "<strong>${safeRoleName}</strong>".`);
+                         let msg = `Found <strong>${total}</strong> user(s) with a role matching "${safeRoleName}":<br><br>`;
+                         if (ministryRows.length > 0) { msg += `<strong>Ministry Roles:</strong><br>`; ministryRows.forEach(r => msg += `• ${escapeHtmlText(r.name)} (${escapeHtmlText(r.role)} - ${escapeHtmlText(r.min_name)})<br>`); }
+                         if (eventRows.length > 0) { msg += `<br><strong>Event Roles:</strong><br>`; eventRows.forEach(r => msg += `• ${escapeHtmlText(r.name)} (${escapeHtmlText(r.role_name)} - ${escapeHtmlText(r.evt_name)})<br>`); }
                          finalizeChat(msg);
                      });
                  });
@@ -15096,16 +15187,16 @@ app.post('/api/ai/chat', (req, res) => {
 
     // 5. General Community Analytics
     if (q.includes('how many member') || q.includes('total member') || q === 'how many users') { 
-        db.get(`SELECT count(*) as total FROM youth`, [], (err, row) => { finalizeChat(`We currently have <strong>${row.total} registered members</strong> in the community.`); }); return; 
+        db.get(`SELECT count(*) as total FROM youth`, [], (err, row) => { finalizeChat(`We currently have <strong>${row ? row.total : 0} registered members</strong> in the community.`); }); return; 
     }
     if (q.includes('missing') || q.includes('absent')) {
         db.all(`SELECT y.name, MAX(a.checked_in_at) as last_seen FROM youth y LEFT JOIN attendance a ON y.id = a.youth_id GROUP BY y.id ORDER BY last_seen ASC LIMIT 10`, [], (err, rows) => { 
-            let msg = "<strong>⚠️ Haven't checked in recently:</strong><br>"; rows.forEach(r => msg += `• ${r.name}<br>`); finalizeChat(msg); 
+            let msg = "<strong>⚠️ Haven't checked in recently:</strong><br>"; (rows || []).forEach(r => msg += `• ${escapeHtmlText(r.name)}<br>`); finalizeChat(msg); 
         }); return;
     }
     if (q.includes('top points') || q.includes('highest points') || q.includes('leaderboard')) {
         db.all(`SELECT y.name, gp.points FROM gamification_points gp JOIN youth y ON gp.youth_id = y.id ORDER BY gp.points DESC LIMIT 5`, [], (err, rows) => {
-            let msg = `<strong>🏆 Top 5 Overall XP Leaders:</strong><br>`; rows.forEach((r, i) => msg += `${i+1}. ${r.name} (${r.points} XP)<br>`); finalizeChat(msg);
+            let msg = `<strong>🏆 Top 5 Overall XP Leaders:</strong><br>`; (rows || []).forEach((r, i) => msg += `${i+1}. ${escapeHtmlText(r.name)} (${escapeHtmlText(r.points)} XP)<br>`); finalizeChat(msg);
         }); return;
     }
 
@@ -20644,7 +20735,7 @@ app.get('/api/arcade/leaderboard', (req, res) => {
     });
 });
 
-app.get('/api/gamification/points/:youth_id', (req, res) => {
+app.get('/api/gamification/points/:youth_id', requireSelfOrAnyPermission(['access_directory', 'access_discipleship', 'access_activity'], req => req.params.youth_id), (req, res) => {
     db.get(`SELECT points, arcade_xp, growth_xp, event_xp FROM gamification_points WHERE youth_id = ?`, [req.params.youth_id], (err, row) => {
         let result = row ? row : { points: 0, arcade_xp: 0, growth_xp: 0, event_xp: 0 };
         
