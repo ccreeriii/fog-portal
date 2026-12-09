@@ -260,7 +260,7 @@ test('public/index.html wires all Wave 2C assets, 3 booking permissions, and int
     const html = await fsp.readFile(path.join(repositoryRoot, 'public', 'index.html'), 'utf8');
 
     assert.ok(html.includes('/css/fog-calendar.css?v=2c6'), 'index.html must link fog-calendar.css?v=2c6');
-    assert.ok(html.includes('/js/app.js?v=13.15'), 'index.html must load app.js?v=13.15');
+    assert.ok(html.includes('/js/app.js?v=13.16'), 'index.html must load app.js?v=13.16');
     assert.ok(html.includes('/js/fog-calendar.js?v=2c6'), 'index.html must load fog-calendar.js?v=2c6');
     assert.ok(html.includes('/js/fog-bookings-workspace.js?v=2c6'), 'index.html must load fog-bookings-workspace.js?v=2c6');
     assert.ok(html.includes('id="evtVenueMode"'), 'index.html must include #evtVenueMode selector');
@@ -354,14 +354,14 @@ test('fog-calendar.js and fog-bookings-workspace.js expose hooks, escapeHtml XSS
 });
 
 
-test('PWA service worker (/sw.js), root HTML (/ & /index.html), and /manifest.json enforce no-cache and Wave 2F v123 assets', async () => {
+test('PWA service worker (/sw.js), root HTML (/ & /index.html), and /manifest.json enforce no-cache and Wave 2F v124 assets', async () => {
     const isolated = await createIsolatedApplication();
     try {
         const swRes = await isolated.request('/sw.js');
         assert.equal(swRes.status, 200);
         assert.match(swRes.cacheControl, /no-cache/i);
-        assert.ok(swRes.text.includes('fog-portal-v123'), 'sw.js must bump CACHE_NAME to fog-portal-v123');
-        assert.ok(swRes.text.includes('/js/app.js?v=13.15'), 'sw.js must precache app.js?v=13.15');
+        assert.ok(swRes.text.includes('fog-portal-v124'), 'sw.js must bump CACHE_NAME to fog-portal-v124');
+        assert.ok(swRes.text.includes('/js/app.js?v=13.16'), 'sw.js must precache app.js?v=13.16');
         assert.ok(swRes.text.includes('/css/fog-calendar.css?v=2c6'), 'sw.js must precache fog-calendar.css?v=2c6');
         assert.ok(swRes.text.includes('/js/fog-calendar.js?v=2c6'), 'sw.js must precache fog-calendar.js?v=2c6');
         assert.ok(swRes.text.includes('/js/fog-bookings-workspace.js?v=2c6'), 'sw.js must precache fog-bookings-workspace.js?v=2c6');

@@ -3274,9 +3274,47 @@ window.loadPreregHeroMedia = function(event) {
     banner.src = sources[sourceIndex];
 };
 
+let preregSearchDebounceTimer = null;
+let preregSearchSeq = 0;
+
+function escapeHtml(value) {
+    return String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+function bindPreregSearchResultsDelegate() {
+    const container = document.getElementById('preregSearchResults');
+    if (!container || container.dataset.preregClickBound === '1') return;
+    container.dataset.preregClickBound = '1';
+    container.addEventListener('click', (event) => {
+        const btn = event.target && typeof event.target.closest === 'function'
+            ? event.target.closest('button[data-prereg-youth-id]')
+            : null;
+        if (!btn || btn.disabled) return;
+        const youthId = Number(btn.getAttribute('data-prereg-youth-id'));
+        if (!Number.isInteger(youthId) || youthId <= 0) return;
+        btn.disabled = true;
+        Promise.resolve(window.executePreregister(youthId)).finally(() => {
+            if (!currentPreRegYouthIds.has(youthId)) {
+                btn.disabled = false;
+            }
+        });
+    });
+}
+
 window.launchPublicPrereg = async function(eventId) {
     currentPreregEventId = eventId;
     currentPreregEventDetail = null;
+    if (preregSearchDebounceTimer) {
+        clearTimeout(preregSearchDebounceTimer);
+        preregSearchDebounceTimer = null;
+    }
+    preregSearchSeq += 1;
+    bindPreregSearchResultsDelegate();
     document.getElementById('mainContainer').style.display = 'block';
     const urlParams = new URLSearchParams(window.location.search);
     if (urlParams.get('event') !== String(eventId)) window.history.pushState(null, '', '?event=' + eventId);
@@ -3322,13 +3360,17 @@ window.launchPublicPrereg = async function(eventId) {
     }
 
     currentPreRegYouthIds = await preregIdsPromise;
-    if(youthData.length === 0) { const yRes = await fetch('/api/youth'); youthData = await yRes.json(); }
     window.switchTab('preregPublicTab'); window.showPreregStep(1);
 };
 
 window.closePublicPrereg = function() {
     currentPreregEventId = null;
     currentPreregEventDetail = null;
+    if (preregSearchDebounceTimer) {
+        clearTimeout(preregSearchDebounceTimer);
+        preregSearchDebounceTimer = null;
+    }
+    preregSearchSeq += 1;
     document.getElementById('mainHeader').style.display = 'block';
     window.history.pushState(null, '', window.location.pathname);
     window.location.reload();
@@ -3339,7 +3381,13 @@ window.showPreregStep = function(step) {
     document.getElementById('preregStep2').style.display = step === 2 ? 'block' : 'none';
     document.getElementById('preregStep3').style.display = step === 3 ? 'block' : 'none';
     document.getElementById('preregStepSuccess').style.display = step === 4 ? 'block' : 'none';
+    if (preregSearchDebounceTimer) {
+        clearTimeout(preregSearchDebounceTimer);
+        preregSearchDebounceTimer = null;
+    }
+    preregSearchSeq += 1;
     if(step === 2) {
+        bindPreregSearchResultsDelegate();
         document.getElementById('preregSearchInput').value = '';
         document.getElementById('preregSearchResults').innerHTML = '';
         document.getElementById('preregSearchResults').style.display = 'none';
@@ -3352,25 +3400,80 @@ window.showPreregStep = function(step) {
 };
 
 window.filterPreregSearch = function() {
-    const q = document.getElementById('preregSearchInput').value.toLowerCase().trim();
+    const inputEl = document.getElementById('preregSearchInput');
     const container = document.getElementById('preregSearchResults');
-    if (q.length < 2) { container.style.display = 'none'; return; }
+    if (!inputEl || !container) return;
+    bindPreregSearchResultsDelegate();
 
-    let matches = youthData.filter(y => (y.name || '').toLowerCase().includes(q));
-    if (matches.length > 0) {
-        container.innerHTML = matches.map(y => {
-            const isRegistered = currentPreRegYouthIds.has(y.id);
-            const btnHtml = isRegistered ? `<button type="button" class="btn btn-secondary btn-sm" disabled style="border: none; font-size: 0.75rem;">Already registered</button>` : `<button type="button" class="btn btn-primary btn-sm" style="font-size: 0.75rem;" onclick="executePreregister(${y.id}, '${y.qr_code}')">Register</button>`;
-            return `
-            <div style="padding: 12px; border-bottom: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center; gap: 10px;">
-                <div style="flex: 1; word-break: break-word; color: var(--text-main); font-weight:600;">${y.name || 'Unknown'}</div>
-                <div>${btnHtml}</div>
-            </div>`}).join('');
-        container.style.display = 'block';
-    } else {
-        container.innerHTML = `<div style="padding: 15px; color: var(--text-muted); text-align: center;">No matches found.</div>`;
-        container.style.display = 'block';
+    if (preregSearchDebounceTimer) {
+        clearTimeout(preregSearchDebounceTimer);
+        preregSearchDebounceTimer = null;
     }
+
+    const q = inputEl.value.trim();
+    if (q.length === 0) {
+        preregSearchSeq += 1;
+        container.innerHTML = '';
+        container.style.display = 'none';
+        return;
+    }
+    if (q.length < 3) {
+        preregSearchSeq += 1;
+        container.innerHTML = `<div style="padding: 12px 15px; color: var(--text-muted); text-align: center; font-size: 0.85rem;">Type at least 3 letters of your name to search...</div>`;
+        container.style.display = 'block';
+        return;
+    }
+    if (!currentPreregEventId) {
+        container.innerHTML = `<div style="padding: 15px; color: var(--text-muted); text-align: center;">Event details are still loading. Please try again.</div>`;
+        container.style.display = 'block';
+        return;
+    }
+
+    const seq = ++preregSearchSeq;
+    const eventId = currentPreregEventId;
+    preregSearchDebounceTimer = setTimeout(async () => {
+        preregSearchDebounceTimer = null;
+        try {
+            const res = await fetch(
+                `/api/preregister/search?event_id=${encodeURIComponent(eventId)}&q=${encodeURIComponent(q)}`
+            );
+            if (seq !== preregSearchSeq) return;
+            if (!res.ok) {
+                const errText = res.status === 429
+                    ? 'Too many searches right now. Please wait a moment and try again.'
+                    : 'Unable to search right now. Please try again.';
+                container.innerHTML = `<div style="padding: 15px; color: var(--text-muted); text-align: center;">${escapeHtml(errText)}</div>`;
+                container.style.display = 'block';
+                return;
+            }
+            const data = await res.json();
+            if (seq !== preregSearchSeq) return;
+            const matches = Array.isArray(data && data.results) ? data.results : [];
+            if (matches.length > 0) {
+                container.innerHTML = matches.map(y => {
+                    const memberId = Number(y.id);
+                    const isRegistered = Boolean(y.already_registered) || currentPreRegYouthIds.has(memberId);
+                    const safeName = escapeHtml(y.name || 'Unknown');
+                    const btnHtml = isRegistered
+                        ? `<button type="button" class="btn btn-secondary btn-sm" disabled style="border: none; font-size: 0.75rem;">Already registered</button>`
+                        : `<button type="button" class="btn btn-primary btn-sm" style="font-size: 0.75rem;" data-prereg-youth-id="${memberId}">Register</button>`;
+                    return `
+                    <div style="padding: 12px; border-bottom: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center; gap: 10px;">
+                        <div style="flex: 1; word-break: break-word; color: var(--text-main); font-weight:600;">${safeName}</div>
+                        <div>${btnHtml}</div>
+                    </div>`;
+                }).join('');
+                container.style.display = 'block';
+            } else {
+                container.innerHTML = `<div style="padding: 15px; color: var(--text-muted); text-align: center;">No matches found.</div>`;
+                container.style.display = 'block';
+            }
+        } catch (err) {
+            if (seq !== preregSearchSeq) return;
+            container.innerHTML = `<div style="padding: 15px; color: var(--text-muted); text-align: center;">Connection error. Please try searching again.</div>`;
+            container.style.display = 'block';
+        }
+    }, 220);
 };
 
 window.executePreregister = async function(youthId, qrCode) {
@@ -3378,10 +3481,12 @@ window.executePreregister = async function(youthId, qrCode) {
     try {
         const res = await fetch('/api/preregister', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ event_id: currentPreregEventId, youth_id: youthId }) });
         if(res.ok) {
-            currentPreRegYouthIds.add(youthId);
+            const data = await res.json().catch(() => ({}));
+            const resolvedQrCode = (data && data.qr_code) || qrCode || '';
+            currentPreRegYouthIds.add(Number(youthId));
             document.getElementById('preregSuccessQrContainer').innerHTML = '';
-            if(qrCode && window.QRCode && typeof window.QRCode.toDataURL === 'function') {
-                QRCode.toDataURL(qrCode, { width: 200 }, function (err, url) {
+            if(resolvedQrCode && window.QRCode && typeof window.QRCode.toDataURL === 'function') {
+                QRCode.toDataURL(resolvedQrCode, { width: 200 }, function (err, url) {
                     if (!err) {
                         const img = document.createElement('img'); img.src = url;
                         document.getElementById('preregSuccessQrContainer').appendChild(img);

@@ -1,16 +1,53 @@
-const eventId = window.location.pathname.split('/').pop();
+function escapeHtml(value) {
+    return String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+function getStandaloneEventId() {
+    const params = new URLSearchParams(window.location.search);
+    const fromQuery = params.get('event') || params.get('event_id');
+    if (fromQuery && /^\d+$/.test(fromQuery)) return fromQuery;
+    const fromPath = window.location.pathname.split('/').pop();
+    return fromPath && /^\d+$/.test(fromPath) ? fromPath : '';
+}
+
+const eventId = getStandaloneEventId();
 
 document.addEventListener('DOMContentLoaded', async () => {
+    const resultsDiv = document.getElementById('search-results');
+    if (resultsDiv) {
+        resultsDiv.addEventListener('click', (event) => {
+            const btn = event.target && typeof event.target.closest === 'function'
+                ? event.target.closest('button[data-prereg-youth-id]')
+                : null;
+            if (!btn || btn.disabled) return;
+            const youthId = Number(btn.getAttribute('data-prereg-youth-id'));
+            if (!Number.isInteger(youthId) || youthId <= 0) return;
+            btn.disabled = true;
+            submitPreRegistration(youthId);
+        });
+    }
+
+    if (!eventId) {
+        document.getElementById('public-title').innerText = "Event Not Found";
+        return;
+    }
+
     try {
-        const response = await fetch(`/api/events/${eventId}`);
+        const response = await fetch(`/api/events/${encodeURIComponent(eventId)}`);
         if (response.ok) {
             const event = await response.json();
-            document.getElementById('public-title').innerText = event.name;
-            document.getElementById('public-info').innerText = event.additional_info || '';
+            document.getElementById('public-title').innerText = event.prereg_title || event.name;
+            document.getElementById('public-info').innerText = event.prereg_info || event.additional_info || '';
             
-            if (event.poster_url) {
+            const bannerUrl = event.prereg_banner_url || event.poster_url;
+            if (bannerUrl) {
                 const banner = document.getElementById('public-banner');
-                banner.src = event.poster_url;
+                banner.src = bannerUrl;
                 banner.classList.remove('hidden');
             }
         } else {
@@ -33,14 +70,23 @@ function showNewForm() {
 }
 
 async function searchUser() {
-    const query = document.getElementById('search-name').value;
-    if (!query) return alert('Please enter a name to search.');
+    const query = document.getElementById('search-name').value.trim();
+    const resultsDiv = document.getElementById('search-results');
+    if (query.length < 3) {
+        resultsDiv.innerHTML = '<p style="color:#666; text-align:center;">Type at least 3 letters of your name to search...</p>';
+        return;
+    }
 
     try {
-        const response = await fetch(`/api/youth/search?q=${query}`);
-        const users = await response.json();
-        
-        const resultsDiv = document.getElementById('search-results');
+        const response = await fetch(
+            `/api/preregister/search?event_id=${encodeURIComponent(eventId)}&q=${encodeURIComponent(query)}`
+        );
+        if (!response.ok) {
+            resultsDiv.innerHTML = '<p style="color:red; text-align:center;">Unable to search right now. Please try again.</p>';
+            return;
+        }
+        const data = await response.json();
+        const users = Array.isArray(data && data.results) ? data.results : [];
         resultsDiv.innerHTML = ''; 
 
         if (users.length === 0) {
@@ -48,35 +94,39 @@ async function searchUser() {
             return;
         }
 
-        users.forEach(user => {
-            const userDiv = document.createElement('div');
-            userDiv.className = 'search-result';
-            // We pass the youth ID, their QR string, and their name to the submission function
-            userDiv.innerHTML = `
-                <span><strong>${user.name}</strong> (Age: ${user.age})</span>
-                <button class="btn" style="background:#27ae60;" onclick="submitPreRegistration(${user.id}, '${user.qr_code}', '${user.name}')">Pre-register Now</button>
+        resultsDiv.innerHTML = users.map(user => {
+            const memberId = Number(user.id);
+            const safeName = escapeHtml(user.name || 'Unknown');
+            const btnHtml = user.already_registered
+                ? `<button type="button" class="btn" style="background:#95a5a6;" disabled>Already registered</button>`
+                : `<button type="button" class="btn" style="background:#27ae60;" data-prereg-youth-id="${memberId}">Pre-register Now</button>`;
+            return `
+                <div class="search-result">
+                    <span><strong>${safeName}</strong></span>
+                    ${btnHtml}
+                </div>
             `;
-            resultsDiv.appendChild(userDiv);
-        });
+        }).join('');
     } catch (error) {
         console.error("Search error:", error);
+        resultsDiv.innerHTML = '<p style="color:red; text-align:center;">Connection error. Please try again.</p>';
     }
 }
 
-async function submitPreRegistration(youthId, qrCodeString, youthName) {
+async function submitPreRegistration(youthId, fallbackQrCode, fallbackName) {
     try {
-        const response = await fetch('/api/attendance/preregister', {
+        const response = await fetch('/api/preregister', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ youth_id: youthId, event_id: eventId })
         });
 
-        const result = await response.json();
+        const result = await response.json().catch(() => ({}));
         
-        if (response.ok) {
-            showSuccessScreen(qrCodeString, youthName);
+        if (response.ok && result.success) {
+            showSuccessScreen(result.qr_code || fallbackQrCode, result.name || fallbackName || 'Friend');
         } else {
-            alert(result.error || 'You are already pre-registered for this event.');
+            alert(result.error || 'Unable to complete pre-registration.');
         }
     } catch (error) {
         console.error("Registration error:", error);
@@ -100,8 +150,9 @@ async function registerNewUser() {
         const newUser = await userRes.json();
 
         if (newUser.id) {
-            // New user created, immediately pre-register them
             await submitPreRegistration(newUser.id, newUser.qr_code, newUser.name);
+        } else {
+            alert(newUser.error || 'Failed to create registration.');
         }
     } catch (error) {
         console.error("Error creating user:", error);
@@ -109,25 +160,22 @@ async function registerNewUser() {
 }
 
 function showSuccessScreen(qrCodeString, youthName) {
-    // Hide the divider
     document.getElementById('divider').style.display = 'none';
 
-    // Replace the registration section with the QR code and Thank You message
     const regSection = document.getElementById('registration-section');
-    
-    // Fallback if they don't have a QR code generated in the DB yet
-    const qrData = qrCodeString && qrCodeString !== 'null' ? qrCodeString : `FOG-ID-${youthName}`;
+    const qrData = qrCodeString && qrCodeString !== 'null' ? String(qrCodeString) : `FOG-ID-${String(youthName || '')}`;
+    const safeName = escapeHtml(youthName || 'Friend');
+    const safeQrData = escapeHtml(qrData);
 
     regSection.innerHTML = `
         <div class="success-message">
-            <h2>🎉 You are all set, ${youthName}!</h2>
+            <h2>🎉 You are all set, ${safeName}!</h2>
             <p>Your pre-registration was successful. Please take a screenshot of your QR Pass below and present it at the entrance.</p>
             <div id="qrcode"></div>
-            <p style="font-size: 12px; color: #888; margin-top: 10px;">ID: ${qrData}</p>
+            <p style="font-size: 12px; color: #888; margin-top: 10px;">ID: ${safeQrData}</p>
         </div>
     `;
 
-    // Generate the actual visual QR code inside the #qrcode div
     new QRCode(document.getElementById("qrcode"), {
         text: qrData,
         width: 200,

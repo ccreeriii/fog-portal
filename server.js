@@ -3192,6 +3192,8 @@ db.run(`ALTER TABLE youth ADD COLUMN profile_picture TEXT`, () => {});
     db.run(`ALTER TABLE events ADD COLUMN prereg_bottom_banner TEXT`, () => {});
     db.run(`ALTER TABLE events ADD COLUMN prereg_title TEXT`, () => {});
     db.run(`ALTER TABLE events ADD COLUMN prereg_info TEXT`, () => {});
+    db.run(`ALTER TABLE events ADD COLUMN gallery TEXT`, () => {});
+    db.run(`ALTER TABLE events ADD COLUMN additional_info TEXT`, () => {});
     db.run(`ALTER TABLE events ADD COLUMN event_points INTEGER DEFAULT 10`, () => {});
     db.run(`ALTER TABLE users ADD COLUMN youth_id INTEGER`, () => {});
     db.run(`ALTER TABLE ministry_members ADD COLUMN sub_role TEXT`, () => {});
@@ -10406,8 +10408,134 @@ app.post('/api/events/:id/prereg-settings', requireAllPermissions(['access_event
         }
     );
 });
-app.get('/api/events/:id/preregs', (req, res) => { db.all(`SELECT youth_id FROM pre_registrations WHERE event_id = ?`, [req.params.id], (err, rows) => { res.json(rows.map(r => r.youth_id)); }); });
-app.post('/api/preregister', (req, res) => { db.run(`INSERT OR IGNORE INTO pre_registrations (event_id, youth_id, created_at) VALUES (?, ?, ?)`, [req.body.event_id, req.body.youth_id, getManilaTime()], function(err) { res.json({ success: true }); }); });
+const PREREG_SEARCH_RATE_LIMIT_WINDOW_MS = 60 * 1000;
+const PREREG_SEARCH_RATE_LIMIT_MAX = 60;
+const preregSearchRateLimitBuckets = new Map();
+
+function checkPreregSearchRateLimit(req) {
+    const ip = getRecoveryClientAddress(req) || 'unknown';
+    const now = Date.now();
+    if (preregSearchRateLimitBuckets.size > 2000) {
+        for (const [key, bucket] of preregSearchRateLimitBuckets.entries()) {
+            if (now >= bucket.resetAt) preregSearchRateLimitBuckets.delete(key);
+        }
+    }
+    const existing = preregSearchRateLimitBuckets.get(ip);
+    if (!existing || now >= existing.resetAt) {
+        preregSearchRateLimitBuckets.set(ip, {
+            count: 1,
+            resetAt: now + PREREG_SEARCH_RATE_LIMIT_WINDOW_MS
+        });
+        return true;
+    }
+    if (existing.count >= PREREG_SEARCH_RATE_LIMIT_MAX) {
+        return false;
+    }
+    existing.count += 1;
+    return true;
+}
+
+app.get('/api/events/:id/preregs', (req, res) => {
+    db.all(`SELECT youth_id FROM pre_registrations WHERE event_id = ?`, [req.params.id], (err, rows) => {
+        if (err) return res.status(500).json({ error: 'Unable to load pre-registrations.' });
+        return res.json((rows || []).map(r => r.youth_id));
+    });
+});
+
+app.get('/api/preregister/search', (req, res) => {
+    if (!checkPreregSearchRateLimit(req)) {
+        return res.status(429).json({ error: 'Too many search requests. Please wait a moment and try again.' });
+    }
+    const rawEventId = req.query.event_id;
+    if (!isValidPositiveInteger(rawEventId)) {
+        return res.status(400).json({ error: 'A valid event_id is required.' });
+    }
+    const eventId = Number(rawEventId);
+    const query = String(req.query.q || '').trim();
+
+    db.get(`SELECT id FROM events WHERE id = ?`, [eventId], (eventErr, eventRow) => {
+        if (eventErr) return res.status(500).json({ error: 'Unable to verify event.' });
+        if (!eventRow) return res.status(404).json({ error: 'Event not found.' });
+
+        if (query.length < 3) {
+            return res.json({ results: [], minLength: 3 });
+        }
+
+        const escaped = query.toLowerCase().replace(/[\\%_]/g, '\\$&');
+        const containsPattern = `%${escaped}%`;
+        const prefixPattern = `${escaped}%`;
+
+        db.all(
+            `SELECT y.id, y.name,
+                    CASE WHEN p.youth_id IS NOT NULL THEN 1 ELSE 0 END AS already_registered
+             FROM youth y
+             LEFT JOIN pre_registrations p
+               ON p.youth_id = y.id AND p.event_id = ?
+             WHERE LOWER(y.name) LIKE ? ESCAPE '\\'
+             ORDER BY
+               CASE WHEN LOWER(y.name) LIKE ? ESCAPE '\\' THEN 0 ELSE 1 END ASC,
+               LOWER(y.name) ASC,
+               y.id ASC
+             LIMIT 15`,
+            [eventId, containsPattern, prefixPattern],
+            (searchErr, rows) => {
+                if (searchErr) return res.status(500).json({ error: 'Unable to search pre-registration records.' });
+                const results = (rows || []).map(row => ({
+                    id: Number(row.id),
+                    name: String(row.name || ''),
+                    already_registered: Boolean(row.already_registered)
+                }));
+                return res.json({ results });
+            }
+        );
+    });
+});
+
+app.post('/api/preregister', (req, res) => {
+    const rawEventId = req.body && req.body.event_id;
+    const rawYouthId = req.body && req.body.youth_id;
+    if (!isValidPositiveInteger(rawEventId) || !isValidPositiveInteger(rawYouthId)) {
+        return res.status(400).json({ error: 'Valid event_id and youth_id are required.' });
+    }
+    const eventId = Number(rawEventId);
+    const youthId = Number(rawYouthId);
+
+    db.get(`SELECT id FROM events WHERE id = ?`, [eventId], (eventErr, eventRow) => {
+        if (eventErr) return res.status(500).json({ error: 'Unable to verify event.' });
+        if (!eventRow) return res.status(404).json({ error: 'Event not found.' });
+
+        db.get(`SELECT id, name, qr_code FROM youth WHERE id = ?`, [youthId], (youthErr, youthRow) => {
+            if (youthErr) return res.status(500).json({ error: 'Unable to verify member.' });
+            if (!youthRow) return res.status(404).json({ error: 'Member not found.' });
+
+            db.run(
+                `INSERT OR IGNORE INTO pre_registrations (event_id, youth_id, created_at) VALUES (?, ?, ?)`,
+                [eventId, youthId, getManilaTime()],
+                function(insertErr) {
+                    if (insertErr) return res.status(500).json({ error: 'Unable to complete pre-registration.' });
+                    const alreadyRegistered = this.changes === 0;
+                    const insertedId = this.lastID;
+                    db.get(
+                        `SELECT id FROM pre_registrations WHERE event_id = ? AND youth_id = ?`,
+                        [eventId, youthId],
+                        (lookupErr, preregRow) => {
+                            if (lookupErr) return res.status(500).json({ error: 'Unable to load pre-registration record.' });
+                            return res.json({
+                                success: true,
+                                id: preregRow ? preregRow.id : insertedId,
+                                youth_id: youthRow.id,
+                                event_id: eventRow.id,
+                                qr_code: youthRow.qr_code || null,
+                                name: youthRow.name || '',
+                                already_registered: alreadyRegistered
+                            });
+                        }
+                    );
+                }
+            );
+        });
+    });
+});
 app.delete('/api/events/:event_id/preregs/:youth_id', requireAllPermissions(['access_events', 'delete_entries']), (req, res) => { db.run(`DELETE FROM pre_registrations WHERE event_id = ? AND youth_id = ?`, [req.params.event_id, req.params.youth_id], function(err) { res.json({ success: true, deleted: this.changes }); }); });
 
 app.get('/api/ministries', async (req, res) => {
