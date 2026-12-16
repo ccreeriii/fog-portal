@@ -111,28 +111,12 @@
                 Great game! You're already proving you have what it takes. Create your free player profile to permanently save your high scores, unlock digital badges, and join a welcoming family that plays and prays together.
             </p>
 
-            <!-- Google OAuth Integration -->
-            <div style="margin-bottom: 25px; display: flex; justify-content: center;">
-                <script src="https://accounts.google.com/gsi/client" async defer></script>
-                <div id="g_id_onload"
-                     data-client_id="100122228838-c3f4kfv31pakgc0o6vstrrngo8h3uhvn.apps.googleusercontent.com"
-                     data-context="signup"
-                     data-ux_mode="redirect"
-                     data-login_uri="/api/auth/google/callback"
-                     data-auto_prompt="false">
-                </div>
-                <div class="g_id_signin"
-                     data-type="standard"
-                     data-shape="rectangular"
-                     data-theme="outline"
-                     data-text="signup_with"
-                     data-size="large"
-                     data-logo_alignment="center"
-                     data-width="300">
-                </div>
+            <!-- Google OAuth Integration (hydrated via /api/config/public) -->
+            <div id="googleRegisterSection" style="margin-bottom: 25px; display: none; justify-content: center;" hidden>
+                <div id="googleRegisterButtonHost"></div>
             </div>
 
-            <div style="display: flex; align-items: center; margin: 25px 0;">
+            <div id="googleRegisterDivider" style="display: none; align-items: center; margin: 25px 0;" hidden>
                 <div style="flex: 1; height: 1px; background: var(--border-color);"></div>
                 <span style="padding: 0 15px; color: var(--text-muted); font-size: 0.85rem; font-weight: bold; text-transform: uppercase;">Or register with email</span>
                 <div style="flex: 1; height: 1px; background: var(--border-color);"></div>
@@ -304,5 +288,61 @@
         <span aria-hidden="true"> · </span>
         <a href="/terms/">Terms of Service</a>
     </footer>
+    <script>
+        (function initRegisterGoogleSignIn() {
+            const section = document.getElementById('googleRegisterSection');
+            const host = document.getElementById('googleRegisterButtonHost');
+            const divider = document.getElementById('googleRegisterDivider');
+            if (!section || !host) return;
+            fetch('/api/config/public', { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+                .then(res => (res && res.ok ? res.json() : null))
+                .then(data => {
+                    const clientId = data && typeof data.googleOauthClientId === 'string' ? data.googleOauthClientId.trim() : '';
+                    const enabled = Boolean(data && data.googleSignInEnabled && clientId);
+                    window.__FOG_PUBLIC_CONFIG__ = { googleOauthClientId: enabled ? clientId : null, googleSignInEnabled: enabled };
+                    if (!enabled) {
+                        section.hidden = true;
+                        section.style.display = 'none';
+                        if (divider) { divider.hidden = true; divider.style.display = 'none'; }
+                        return;
+                    }
+                    const render = () => {
+                        if (!window.google || !window.google.accounts || !window.google.accounts.id) return;
+                        window.google.accounts.id.initialize({
+                            client_id: clientId,
+                            ux_mode: 'redirect',
+                            login_uri: '/api/auth/google/callback',
+                            auto_select: false
+                        });
+                        host.textContent = '';
+                        window.google.accounts.id.renderButton(host, {
+                            type: 'standard',
+                            shape: 'rectangular',
+                            theme: 'outline',
+                            text: 'signup_with',
+                            size: 'large',
+                            logo_alignment: 'center',
+                            width: 300
+                        });
+                        section.hidden = false;
+                        section.style.display = 'flex';
+                        if (divider) { divider.hidden = false; divider.style.display = 'flex'; }
+                    };
+                    if (window.google && window.google.accounts && window.google.accounts.id) { render(); return; }
+                    const s = document.createElement('script');
+                    s.src = 'https://accounts.google.com/gsi/client';
+                    s.async = true;
+                    s.defer = true;
+                    s.onload = render;
+                    document.head.appendChild(s);
+                })
+                .catch(() => {
+                    window.__FOG_PUBLIC_CONFIG__ = { googleOauthClientId: null, googleSignInEnabled: false };
+                    section.hidden = true;
+                    section.style.display = 'none';
+                    if (divider) { divider.hidden = true; divider.style.display = 'none'; }
+                });
+        })();
+    </script>
 </body>
 </html>

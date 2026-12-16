@@ -928,15 +928,15 @@ test('Sprint 4A (6): XSS protection, frontend asset HTTP 200, scroll-safe modal 
         assert.ok(cssRes.text.includes('overscroll-behavior: contain;'), 'silas-ai.css must include overscroll-behavior: contain');
         assert.ok(cssRes.text.includes('touch-action: pan-y;'), 'silas-ai.css must include touch-action: pan-y');
 
-        // v135 Cache-busting contract (v=4a2 asset query bump)
+        // v136 Cache-busting contract (v=4a2 asset query bump)
         const html = await fsp.readFile(path.join(repositoryRoot, 'public', 'index.html'), 'utf8');
         const sw = await fsp.readFile(path.join(repositoryRoot, 'public', 'sw.js'), 'utf8');
 
         assert.ok(html.includes('/css/silas-ai.css?v=4a2'));
         assert.ok(html.includes('/js/silas-ai.js?v=4a2'));
-        assert.ok(html.includes('fog_sw_reloaded_v135'));
+        assert.ok(html.includes('fog_sw_reloaded_v136'));
 
-        assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v135'"));
+        assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v136'"));
         assert.ok(sw.includes('/css/silas-ai.css?v=4a2'));
         assert.ok(sw.includes('/js/silas-ai.js?v=4a2'));
     } finally {

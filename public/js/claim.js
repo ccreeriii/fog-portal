@@ -28,8 +28,49 @@
         '/claim'
     );
 
-    const GOOGLE_CLIENT_ID =
-        '100122228838-c3f4kfv31pakgc0o6vstrrngo8h3uhvn.apps.googleusercontent.com';
+    let publicConfigPromise = null;
+
+    const loadPublicConfig = () => {
+        if (
+            window.__FOG_PUBLIC_CONFIG__ &&
+            typeof window.__FOG_PUBLIC_CONFIG__ === 'object'
+        ) {
+            return Promise.resolve(window.__FOG_PUBLIC_CONFIG__);
+        }
+        if (publicConfigPromise) {
+            return publicConfigPromise;
+        }
+        publicConfigPromise = fetch('/api/config/public', {
+            method: 'GET',
+            credentials: 'same-origin',
+            headers: { Accept: 'application/json' }
+        })
+            .then(res => (res && res.ok ? res.json() : null))
+            .then(data => {
+                const clientId =
+                    data && typeof data.googleOauthClientId === 'string'
+                        ? data.googleOauthClientId.trim()
+                        : '';
+                const enabled = Boolean(
+                    data && data.googleSignInEnabled && clientId
+                );
+                const normalized = {
+                    googleOauthClientId: enabled ? clientId : null,
+                    googleSignInEnabled: enabled
+                };
+                window.__FOG_PUBLIC_CONFIG__ = normalized;
+                return normalized;
+            })
+            .catch(() => {
+                const fallback = {
+                    googleOauthClientId: null,
+                    googleSignInEnabled: false
+                };
+                window.__FOG_PUBLIC_CONFIG__ = fallback;
+                return fallback;
+            });
+        return publicConfigPromise;
+    };
 
     document.addEventListener(
         'DOMContentLoaded',
@@ -272,7 +313,7 @@
                         : 'Please sign in again using the method you just activated.';
             };
 
-            const loadGoogleButton = () => {
+            const loadGoogleButton = async () => {
                 if (
                     googleLoaded ||
                     !activationReady ||
@@ -281,19 +322,24 @@
                     return;
                 }
 
+                const publicConfig = await loadPublicConfig();
+                if (
+                    !activationReady ||
+                    !publicConfig ||
+                    !publicConfig.googleSignInEnabled ||
+                    !publicConfig.googleOauthClientId
+                ) {
+                    if (googleButton) googleButton.hidden = true;
+                    if (googleStatus) googleStatus.hidden = true;
+                    if (claimDivider) claimDivider.hidden = true;
+                    return;
+                }
+
                 googleLoaded = true;
 
-                const googleScript =
-                    document.createElement(
-                        'script'
-                    );
+                const googleClientId = publicConfig.googleOauthClientId;
 
-                googleScript.src =
-                    'https://accounts.google.com/gsi/client';
-
-                googleScript.async = true;
-
-                googleScript.onload = () => {
+                const renderClaimGoogleButton = () => {
                     if (
                         !window.google ||
                         !window.google.accounts ||
@@ -305,7 +351,7 @@
 
                     window.google.accounts.id.initialize({
                         client_id:
-                            GOOGLE_CLIENT_ID,
+                            googleClientId,
                         callback:
                             window.handleClaimGoogleCredential,
                         auto_select:
@@ -327,6 +373,32 @@
                                 'rectangular'
                         }
                     );
+                };
+
+                if (
+                    window.google &&
+                    window.google.accounts &&
+                    window.google.accounts.id
+                ) {
+                    renderClaimGoogleButton();
+                    return;
+                }
+
+                const googleScript =
+                    document.createElement(
+                        'script'
+                    );
+
+                googleScript.src =
+                    'https://accounts.google.com/gsi/client';
+
+                googleScript.async = true;
+
+                googleScript.onload = renderClaimGoogleButton;
+                googleScript.onerror = () => {
+                    if (googleButton) googleButton.hidden = true;
+                    if (googleStatus) googleStatus.hidden = true;
+                    if (claimDivider) claimDivider.hidden = true;
                 };
 
                 document.head.appendChild(

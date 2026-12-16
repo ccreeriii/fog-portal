@@ -12538,3 +12538,129 @@ setTimeout(() => {
         60 * 1000
     );
 })();
+
+(function initFogPublicConfigAndGoogleSignIn() {
+    let publicConfigPromise = null;
+    let googleGsiScriptPromise = null;
+
+    function normalizePublicConfig(raw) {
+        const clientId = raw && typeof raw.googleOauthClientId === 'string'
+            ? raw.googleOauthClientId.trim()
+            : '';
+        const enabled = Boolean(raw && raw.googleSignInEnabled && clientId);
+        return {
+            googleOauthClientId: enabled ? clientId : null,
+            googleSignInEnabled: enabled
+        };
+    }
+
+    function loadFogPublicConfig() {
+        if (window.__FOG_PUBLIC_CONFIG__ && typeof window.__FOG_PUBLIC_CONFIG__ === 'object') {
+            return Promise.resolve(normalizePublicConfig(window.__FOG_PUBLIC_CONFIG__));
+        }
+        if (publicConfigPromise) return publicConfigPromise;
+        publicConfigPromise = fetch('/api/config/public', {
+            method: 'GET',
+            credentials: 'same-origin',
+            headers: { Accept: 'application/json' }
+        })
+            .then(res => (res && res.ok ? res.json() : null))
+            .then(data => {
+                const normalized = normalizePublicConfig(data);
+                window.__FOG_PUBLIC_CONFIG__ = normalized;
+                return normalized;
+            })
+            .catch(() => {
+                const fallback = { googleOauthClientId: null, googleSignInEnabled: false };
+                window.__FOG_PUBLIC_CONFIG__ = fallback;
+                return fallback;
+            });
+        return publicConfigPromise;
+    }
+
+    function loadGoogleGsiScript() {
+        if (window.google && window.google.accounts && window.google.accounts.id) {
+            return Promise.resolve(true);
+        }
+        if (googleGsiScriptPromise) return googleGsiScriptPromise;
+        googleGsiScriptPromise = new Promise(resolve => {
+            const existing = document.querySelector('script[data-fog-gsi-client="1"]');
+            if (existing) {
+                existing.addEventListener('load', () => resolve(true), { once: true });
+                existing.addEventListener('error', () => resolve(false), { once: true });
+                return;
+            }
+            const script = document.createElement('script');
+            script.src = 'https://accounts.google.com/gsi/client';
+            script.async = true;
+            script.defer = true;
+            script.setAttribute('data-fog-gsi-client', '1');
+            script.onload = () => resolve(true);
+            script.onerror = () => resolve(false);
+            document.head.appendChild(script);
+        });
+        return googleGsiScriptPromise;
+    }
+
+    async function initFogGoogleSignIn() {
+        const container = document.getElementById('googleSignInContainer');
+        const buttonHost = document.getElementById('googleSignInButton');
+        const config = await loadFogPublicConfig();
+
+        if (!container || !buttonHost) return config;
+
+        if (!config.googleSignInEnabled || !config.googleOauthClientId) {
+            container.hidden = true;
+            buttonHost.textContent = '';
+            return config;
+        }
+
+        const loaded = await loadGoogleGsiScript();
+        if (
+            !loaded ||
+            !window.google ||
+            !window.google.accounts ||
+            !window.google.accounts.id
+        ) {
+            container.hidden = true;
+            return config;
+        }
+
+        try {
+            window.google.accounts.id.initialize({
+                client_id: config.googleOauthClientId,
+                callback: response => {
+                    if (typeof window.handleGoogleCredentialResponse === 'function') {
+                        window.handleGoogleCredentialResponse(response);
+                    }
+                },
+                auto_select: false
+            });
+            buttonHost.textContent = '';
+            window.google.accounts.id.renderButton(buttonHost, {
+                type: 'standard',
+                shape: 'rectangular',
+                theme: 'outline',
+                text: 'signin_with',
+                size: 'large',
+                logo_alignment: 'left'
+            });
+            container.hidden = false;
+        } catch (_err) {
+            container.hidden = true;
+        }
+
+        return config;
+    }
+
+    window.getFogPublicConfig = loadFogPublicConfig;
+    window.initFogGoogleSignIn = initFogGoogleSignIn;
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', () => {
+            void initFogGoogleSignIn();
+        }, { once: true });
+    } else {
+        void initFogGoogleSignIn();
+    }
+})();

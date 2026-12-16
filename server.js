@@ -10,7 +10,8 @@ const {
 const express = require('express');
 const crypto = require('crypto');
 const { OAuth2Client } = require('google-auth-library');
-const googleClient = new OAuth2Client('100122228838-c3f4kfv31pakgc0o6vstrrngo8h3uhvn.apps.googleusercontent.com');
+const GOOGLE_OAUTH_CLIENT_ID = String(process.env.GOOGLE_OAUTH_CLIENT_ID || process.env.GOOGLE_CLIENT_ID || '').trim();
+const googleClient = GOOGLE_OAUTH_CLIENT_ID ? new OAuth2Client(GOOGLE_OAUTH_CLIENT_ID) : null;
 const sqlite3 = require('sqlite3').verbose();
 const path = require('path');
 const fs = require('fs');
@@ -149,6 +150,12 @@ const {
 const {
     initFacilitatorHubSchema
 } = require('./lib/facilitator-hub-schema');
+const {
+    initHygieneArchiveSchema,
+    safeDeleteEvent,
+    safeDeleteYouth,
+    safeDeleteSmallGroup
+} = require('./lib/db-hygiene');
 let passFormsMasterSecret = '';
 const app = express();
 
@@ -1741,6 +1748,7 @@ const LEGAL_GATE_ALLOWED_API_PATHS = Object.freeze([
     '/api/login',
     '/api/logout',
     '/api/push/config',
+    '/api/config/public',
     '/api/legal/status',
     '/api/legal/accept',
     '/api/help/faq',
@@ -1888,6 +1896,15 @@ app.get('/api/push/config', (req, res) => {
     return res.json({
         enabled: pushNotificationsAvailable,
         publicKey: pushNotificationsAvailable ? VAPID_PUBLIC_KEY : null
+    });
+});
+
+app.get('/api/config/public', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store, private');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    return res.json({
+        googleOauthClientId: GOOGLE_OAUTH_CLIENT_ID || null,
+        googleSignInEnabled: Boolean(GOOGLE_OAUTH_CLIENT_ID)
     });
 });
 
@@ -2894,6 +2911,7 @@ const db = new sqlite3.Database(databasePath, (err) => {
     if (err) console.error('Database connection error:', err.message);
     else console.log('Connected to local SQLite database: fog_community.db');
     db.run('PRAGMA journal_mode = WAL;');
+    db.run('PRAGMA foreign_keys = ON;');
     console.log('[SCALABILITY] WAL Mode Activated for High Concurrency.');
 });
 
@@ -3771,6 +3789,8 @@ async function applyDeterministicRuntimeMigration() {
     await initializeFogEquipSchema(db, { getManilaTime });
     await initSilasAiSchema(db);
     await initFacilitatorHubSchema(db, { getManilaTime });
+    await runMigrationStatement('PRAGMA foreign_keys = ON;');
+    await initHygieneArchiveSchema(db);
     const passFormsInit = await initializePassAndFormsSchema(db);
     passFormsMasterSecret = passFormsInit.masterSecret;
     for (const ps of passFormsInit.persistentSessions) {
@@ -5758,12 +5778,15 @@ async function sendExistingGoogleMemberLogin(req, res, identity, member, matched
 }
 
 app.post('/api/auth/google', async (req, res) => {
+    if (!GOOGLE_OAUTH_CLIENT_ID || !googleClient) {
+        return res.status(503).json({ error: 'Google Sign-In is not configured on this server.' });
+    }
     const token = req.body && req.body.token;
     let identity;
     try {
         const ticket = await googleClient.verifyIdToken({
             idToken: token,
-            audience: '100122228838-c3f4kfv31pakgc0o6vstrrngo8h3uhvn.apps.googleusercontent.com',
+            audience: GOOGLE_OAUTH_CLIENT_ID,
         });
         identity = validateVerifiedGooglePayload(ticket.getPayload());
     } catch (error) {
@@ -7316,6 +7339,9 @@ app.post('/api/account-claim/activate-password', async (req, res) => {
 });
 
 app.post('/api/account-claim/activate-google', async (req, res) => {
+    if (!GOOGLE_OAUTH_CLIENT_ID || !googleClient) {
+        return sendNoStoreJson(res, 503, { error: 'Google Sign-In is not configured on this server.' });
+    }
     if (!checkAccountClaimActivationLimit(req, res)) return;
     const rawToken = req.body && req.body.token;
     const googleToken = req.body && req.body.google_token;
@@ -7330,7 +7356,7 @@ app.post('/api/account-claim/activate-google', async (req, res) => {
         if (!resolved) return rejectPublicAccountClaim(res);
         const ticket = await googleClient.verifyIdToken({
             idToken: googleToken,
-            audience: '100122228838-c3f4kfv31pakgc0o6vstrrngo8h3uhvn.apps.googleusercontent.com'
+            audience: GOOGLE_OAUTH_CLIENT_ID
         });
         identity = validateVerifiedGooglePayload(ticket.getPayload());
     } catch (error) {
@@ -9774,13 +9800,18 @@ app.post('/api/youth', async (req, res) => {
         return res.status(500).json({ error: 'Unable to register the member.' });
     }
 });
-app.delete('/api/youth/:id', requireAllPermissions(['access_directory', 'delete_entries']), (req, res) => {
+app.delete('/api/youth/:id', requireAllPermissions(['access_directory', 'delete_entries']), async (req, res) => {
     const actor = getCanonicalAuditActor(req);
-    db.run(`DELETE FROM youth WHERE id=?`, [req.params.id], function (err) {
-        db.run(`DELETE FROM users WHERE youth_id=?`, [req.params.id]);
+    try {
+        const { deleted } = await safeDeleteYouth(db, req.params.id);
         logActivity(actor, 'DELETE_MEMBER', `Deleted member record`);
-        res.json({ deleted: this.changes });
-    });
+        return res.json({ deleted });
+    } catch (err) {
+        if (err && /FOREIGN KEY/i.test(String(err.message || ''))) {
+            return res.status(409).json({ error: 'Cannot delete member while referenced by protected records.' });
+        }
+        return res.status(500).json({ error: 'Unable to delete member record.' });
+    }
 });
 app.get('/api/users/list', requirePermission('access_permissions'), (req, res) => { db.all(`SELECT u.id, u.username, u.permissions, u.youth_id, y.name as member_name, y.qr_code as member_code FROM users u LEFT JOIN youth y ON u.youth_id = y.id ORDER BY u.id DESC`, [], (err, rows) => { res.json(rows.map(r => ({ id: r.id, username: r.username, display_name: r.member_name ? `${r.member_name}` : r.username, qr_code: r.member_code || r.username, youth_id: r.youth_id, permissions: r.permissions || '[]' }))); }); });
 
@@ -10482,7 +10513,17 @@ app.get('/api/events/:id/poster.jpg', (req, res) => {
 });
 app.post('/api/events', requireAllPermissions(['access_events', 'add_entries']), (req, res) => { db.run(`INSERT INTO events (name, event_date, time_start, venue, poster, photos_url, materials_url, event_points, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, [req.body.name, req.body.event_date, req.body.time_start, req.body.venue, req.body.poster, req.body.photos_url, req.body.materials_url, req.body.event_points || 10, getManilaTime()], function (err) { res.json({ id: this.lastID }); }); });
 app.put('/api/events/:id', requireAllPermissions(['access_events', 'edit_entries']), (req, res) => { if (req.body.poster !== undefined && req.body.poster !== null) { db.run(`UPDATE events SET name=?, event_date=?, time_start=?, venue=?, poster=?, photos_url=?, materials_url=?, event_points=? WHERE id=?`, [req.body.name, req.body.event_date, req.body.time_start, req.body.venue, req.body.poster, req.body.photos_url, req.body.materials_url, req.body.event_points || 10, req.params.id], function(err) { res.json({ updated: this.changes }); }); } else { db.run(`UPDATE events SET name=?, event_date=?, time_start=?, venue=?, photos_url=?, materials_url=?, event_points=? WHERE id=?`, [req.body.name, req.body.event_date, req.body.time_start, req.body.venue, req.body.photos_url, req.body.materials_url, req.body.event_points || 10, req.params.id], function(err) { res.json({ updated: this.changes }); }); } });
-app.delete('/api/events/:id', requireAllPermissions(['access_events', 'delete_entries']), (req, res) => { db.run(`DELETE FROM events WHERE id=?`, [req.params.id], function (err) { res.json({ deleted: this.changes }); }); });
+app.delete('/api/events/:id', requireAllPermissions(['access_events', 'delete_entries']), async (req, res) => {
+    try {
+        const { deleted } = await safeDeleteEvent(db, req.params.id);
+        return res.json({ deleted });
+    } catch (err) {
+        if (err && /FOREIGN KEY/i.test(String(err.message || ''))) {
+            return res.status(409).json({ error: 'Cannot delete event while referenced by protected records.' });
+        }
+        return res.status(500).json({ error: 'Unable to delete event.' });
+    }
+});
 app.post('/api/events/:id/prereg-settings', requireAllPermissions(['access_events', 'edit_entries']), (req, res) => {
     const hasBanner = Object.prototype.hasOwnProperty.call(req.body, 'banner');
     const hasBottomBanner = Object.prototype.hasOwnProperty.call(req.body, 'bottom_banner');
@@ -14425,7 +14466,17 @@ app.put(
 );
 
 
-app.delete('/api/small-groups/:id', requireResourceOwnerOrAllPermissions('smallGroup', ['access_discipleship', 'delete_entries']), (req, res) => { db.run(`DELETE FROM small_groups WHERE id=?`, [req.params.id], function(err) { db.run(`DELETE FROM small_group_members WHERE group_id=?`, [req.params.id]); res.json({ success: true }); }); });
+app.delete('/api/small-groups/:id', requireResourceOwnerOrAllPermissions('smallGroup', ['access_discipleship', 'delete_entries']), async (req, res) => {
+    try {
+        await safeDeleteSmallGroup(db, req.params.id);
+        return res.json({ success: true });
+    } catch (err) {
+        if (err && /FOREIGN KEY/i.test(String(err.message || ''))) {
+            return res.status(409).json({ error: 'Cannot delete small group while referenced by protected records.' });
+        }
+        return res.status(500).json({ error: 'Unable to delete small group.' });
+    }
+});
 
 
 app.get('/api/small-groups/:id/sessions', requireGroupAccess(), (req, res) => {
