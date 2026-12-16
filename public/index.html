@@ -52,6 +52,7 @@
     <link rel="stylesheet" href="/css/fog-equip.css?v=3a1">
     <link rel="stylesheet" href="/css/silas-ai.css?v=4a2">
     <link rel="stylesheet" href="/css/facilitator-hub.css?v=4b1">
+    <link rel="stylesheet" href="/css/fog-profile.css?v=139">
     <style>
         .ai-chat-box { display: flex; flex-direction: column; gap: 15px; max-height: 450px; overflow-y: auto; padding: 15px; background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 12px; margin-bottom: 15px; }
         .chat-msg { max-width: 85%; padding: 12px 16px; border-radius: 12px; font-size: 0.95rem; line-height: 1.4; }
@@ -1124,43 +1125,48 @@
         </main>
     </div>
 
-    <div id="profileTab" class="tab-content">
-        <div class="card profile-header-card" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 20px; padding: 25px;">
-            
-        
-        <div class="profile-header-left" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 15px; width: 100%; text-align: center; margin-bottom: 20px;">
-            <div id="myProfileAvatar" class="avatar-circle" style="width: 130px; height: 130px; font-size: 3.5rem; margin: 0 auto;"></div>
-            <div style="display: flex; flex-direction: column; align-items: center; width: 100%;">
-                <h2 id="myProfileName" style="color: var(--primary); font-size: 1.8rem; margin: 0 0 8px 0; border: none; padding: 0; text-align: center;"></h2>
-                <div style="display: flex; flex-direction: column; gap: 8px; align-items: center;">
-                    <p id="myProfileCode" class="badge badge-orange" style="font-size: 1rem; margin: 0; padding: 8px 12px;"></p>
-                    <div id="myGamificationBadges" style="position: relative; display: flex; flex-direction: column; gap: 6px; align-items: center; margin-top: 8px; display: none;">
-                        <p id="overallXpBadgeToggle" class="badge" style="background: #FEF3C7; color: #D97706; font-size: 1.1rem; margin: 0; padding: 10px 20px; cursor: pointer; font-weight: bold; border: 1px solid #FDE68A; transition: 0.2s;">⭐ <span id="myPointsValue">0</span> Overall Life Points 🖱️</p>
-                        
-                        <div id="xpTooltip" style="display: none; background: #fff; border: 1px solid #E2E8F0; border-radius: 8px; padding: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.15); z-index: 100; flex-direction: row; gap: 8px; flex-wrap: wrap; justify-content: center; margin-top: 5px;">
-                            <p class="badge" style="background: #E0E7FF; color: #2563EB; font-size: 0.85rem; margin: 0; padding: 6px 12px;">🎮 <span id="myArcadeXp">0</span> Arcade</p>
-                            <p class="badge" style="background: #D1FAE5; color: #059669; font-size: 0.85rem; margin: 0; padding: 6px 12px;">🌱 <span id="myGrowthXp">0</span> Growth</p>
-                            <p class="badge" style="background: #F3E8FF; color: #DB2777; font-size: 0.85rem; margin: 0; padding: 6px 12px;">🎫 <span id="myEventXp">0</span> Events</p>
+    <div id="profileTab" class="tab-content fog-profile-shell">
+        <section class="card profile-header-card fp-hero-card" aria-labelledby="myProfileName">
+            <div class="fp-hero-inner">
+                <div class="fp-avatar-wrap">
+                    <div id="myProfileAvatar" class="avatar-circle"></div>
+                    <button type="button" class="fp-avatar-edit-btn" data-profile-action="edit-avatar" title="Update profile photo" aria-label="Update profile photo">📷</button>
+                </div>
+                <h2 id="myProfileName"></h2>
+                <span id="myProfileRolePill" class="fp-role-pill" hidden></span>
+                <div class="fp-pill-bar">
+                    <p id="myProfileCode" class="fp-pill fp-pill-code"></p>
+                    <div id="myGamificationBadges" class="fp-points-wrap">
+                        <p id="overallXpBadgeToggle" class="fp-pill fp-pill-points">⭐ <span id="myPointsValue">0</span> Life Points</p>
+                        <div id="xpTooltip" class="fp-xp-tooltip">
+                            <p class="badge" style="background: #E0E7FF; color: #2563EB; font-size: 0.78rem; margin: 0; padding: 5px 10px;">🎮 <span id="myArcadeXp">0</span> Arcade</p>
+                            <p class="badge" style="background: #D1FAE5; color: #059669; font-size: 0.78rem; margin: 0; padding: 5px 10px;">🌱 <span id="myGrowthXp">0</span> Growth</p>
+                            <p class="badge" style="background: #F3E8FF; color: #DB2777; font-size: 0.78rem; margin: 0; padding: 5px 10px;">🎫 <span id="myEventXp">0</span> Events</p>
                         </div>
                     </div>
+                    <button type="button" id="myCheckinQrBtn" class="fp-pill fp-pill-action" data-profile-action="open-checkin-qr">📲 Check-In QR</button>
                 </div>
             </div>
-        </div>
-        <div class="profile-header-right" style="display: flex; flex-direction: column; align-items: center; gap: 12px; background: var(--bg-light); padding: 15px; border-radius: 12px; border: 1px solid var(--border-color);">
-                <div id="myQrContainer" style="background: #fff; padding: 8px; border-radius: 8px;"></div>
-                <a id="myDownloadQrBtn" class="btn btn-primary btn-sm" download="My-FOG-Pass.png" style="width: 100%; font-weight: bold;">📥 Download QR Pass</a>
-            </div>
-        </div>
+        </section>
 
-        
-        <div style="background: #FFF; padding: 20px; border-radius: 12px; border: 1px solid var(--border-color); margin-bottom: 20px;">
-            <h3 style="font-size: 1.1rem; color: var(--text-main); margin-bottom: 10px; border-bottom: 2px solid var(--bg-light); padding-bottom: 5px;">Personal Details</h3>
-            <div id="myBioSummary" style="font-size: 0.95rem; color: var(--text-muted); line-height: 1.6; text-align: left;">Loading details...</div>
+        <section id="myFormsRespondedCard" class="fp-card fp-forms-card" aria-labelledby="myFormsRespondedHeading">
+            <div class="fp-card-header">
+                <h3 id="myFormsRespondedHeading" class="fp-card-title">📋 Forms Responded</h3>
+                <span class="fp-card-sub">Completion badges</span>
+            </div>
+            <div id="myFormsRespondedList" class="fp-forms-badges">
+                <p class="fp-empty-muted">No form submissions recorded yet.</p>
+            </div>
+        </section>
+
+        <div class="fp-section-card">
+            <h3 class="fp-card-title" style="margin-bottom: 12px;">Personal Details</h3>
+            <div id="myBioSummary" style="font-size: 0.92rem; color: var(--text-muted); line-height: 1.6; text-align: left;">Loading details...</div>
         </div>
-        <section id="myLegalPrivacySection" aria-labelledby="myLegalPrivacyTitle" style="background:#FFF; padding:20px; border-radius:12px; border:1px solid var(--border-color); margin-bottom:20px;">
-            <h3 id="myLegalPrivacyTitle" style="font-size:1.1rem; color:var(--text-main); margin-bottom:12px; border-bottom:2px solid var(--bg-light); padding-bottom:5px;">Legal &amp; Privacy</h3>
-            <div id="myLegalPrivacyStatus" style="font-size:0.9rem; color:var(--text-muted); line-height:1.6;">Loading legal status…</div>
-            <div style="display:flex; flex-wrap:wrap; gap:10px; margin-top:14px;">
+        <section id="myLegalPrivacySection" class="fp-section-card" aria-labelledby="myLegalPrivacyTitle">
+            <h3 id="myLegalPrivacyTitle" class="fp-card-title" style="margin-bottom: 10px;">Legal &amp; Privacy</h3>
+            <div id="myLegalPrivacyStatus" style="font-size:0.88rem; color:var(--text-muted); line-height:1.6;">Loading legal status…</div>
+            <div style="display:flex; flex-wrap:wrap; gap:10px; margin-top:12px;">
                 <a class="btn btn-outline btn-sm" href="/terms/" target="_blank" rel="noopener noreferrer">View Terms of Service</a>
                 <a class="btn btn-outline btn-sm" href="/privacy/" target="_blank" rel="noopener noreferrer">View Privacy Policy</a>
             </div>
@@ -4315,8 +4321,8 @@
         navigator.serviceWorker.addEventListener('controllerchange', () => {
             if (!hadSwController || swReloadTriggered) return;
             try {
-                if (sessionStorage.getItem('fog_sw_reloaded_v138') === '1') return;
-                sessionStorage.setItem('fog_sw_reloaded_v138', '1');
+                if (sessionStorage.getItem('fog_sw_reloaded_v139') === '1') return;
+                sessionStorage.setItem('fog_sw_reloaded_v139', '1');
             } catch (e) {}
             swReloadTriggered = true;
             window.location.reload();
@@ -4335,11 +4341,12 @@
 
 <script src="/js/offline-data.js?v=12.2"></script>
 <script src="/js/legal-acceptance.js?v=1"></script>
-<script src="/js/app.js?v=13.22"></script>
+<script src="/js/app.js?v=13.23"></script>
 <script src="/js/fog-calendar.js?v=2c6"></script>
 <script src="/js/fog-bookings-workspace.js?v=2c6"></script>
-<script src="/js/fog-pass.js?v=1b1"></script>
+<script src="/js/fog-pass.js?v=1b3"></script>
 <script src="/js/fog-forms.js?v=1b4"></script>
+<script src="/js/fog-profile-forms.js?v=139"></script>
 <script src="/js/growth-event-mapping-ui.js?v=3"></script>
 <script src="/js/growth-journey-leadership.js?v=3"></script>
 <script src="/js/watchtower.js?v=2"></script>
@@ -4374,13 +4381,31 @@
 <script src="/js/communications-conversations.js?v=3"></script>
 <script src="/js/communications-inbox-ux.js?v=5"></script>
 <script src="/js/game-immersive.js?v=2"></script>
-<script src="/js/embercare.js?v=2a2"></script>
+<script src="/js/embercare.js?v=3p2"></script>
 <script src="/js/event-roles-pro.js?v=2a1"></script>
 <script src="/js/fog-equip.js?v=3a2"></script>
 <script src="/js/silas-ai.js?v=4a2"></script>
 <script src="/js/facilitator-hub.js?v=4b1"></script>
 
 
+
+<div id="myCheckinQrModal" class="fp-modal-overlay" role="dialog" aria-modal="true" aria-labelledby="myCheckinQrTitle">
+    <div class="fp-modal-dialog">
+        <div class="fp-modal-topbar">
+            <h3 id="myCheckinQrTitle" class="fp-modal-topbar-title">📲 Event Check-In QR</h3>
+            <button type="button" class="fp-modal-close" data-profile-action="close-checkin-qr" aria-label="Close">✕</button>
+        </div>
+        <div class="fp-modal-scroll-body">
+            <div class="fp-qr-stage">
+                <div id="myCheckinQrMemberName" style="font-size:1.1rem;font-weight:800;color:#0F172A;"></div>
+                <div id="myCheckinQrMemberCode" class="fp-pill fp-pill-code"></div>
+                <div id="myQrContainer" class="fp-qr-frame"></div>
+                <p class="fp-empty-muted" style="max-width:300px;">Show this QR code at the welcome desk for instant event check-in.</p>
+                <a id="myDownloadQrBtn" class="btn btn-primary btn-sm" download="My-FOG-Pass.png" style="width:100%;max-width:260px;font-weight:700;display:inline-flex;justify-content:center;align-items:center;gap:6px;">📥 Download QR Pass</a>
+            </div>
+        </div>
+    </div>
+</div>
 
 <div id="viewProfileModal" class="modal">
     <div class="modal-content" style="max-width: 600px; padding: 0; overflow-y: auto; overflow-x: hidden; background: #F8FAFC;">

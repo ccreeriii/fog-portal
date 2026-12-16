@@ -6065,66 +6065,129 @@ window.openViewProfileModal = async function(id) {
         if(events && events.length) events.forEach(e => allRoles.push({...e, type: 'event'}));
         allRoles.sort((a, b) => new Date(b.assigned_at) - new Date(a.assigned_at));
 
-        const safeText = (val) => val || 'N/A';
-        const avatarHtml = member.profile_picture ? `<img src="${member.profile_picture}" style="width:100%; height:100%; object-fit:cover; border-radius:50%;">` : '👤';
+        const escProfileHtml = (val) => String(val == null ? '' : val)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+        const safeText = (val) => (val !== null && val !== undefined && String(val).trim() !== '' && val !== 'null')
+            ? escProfileHtml(val)
+            : 'N/A';
+        const safeAvatarSrc = (src) => {
+            const s = typeof src === 'string' ? src.trim() : '';
+            if (!s) return '';
+            if (/^(data:image\/|\/|https?:\/\/)/i.test(s)) return s;
+            return '';
+        };
+        const picSrc = safeAvatarSrc(member.profile_picture);
+        const memberNameDisplay = escProfileHtml(member.name || 'Unknown');
+        const avatarInitial = escProfileHtml((member.name || '?').trim().charAt(0).toUpperCase() || '👤');
+        const avatarHtml = picSrc
+            ? `<img src="${escProfileHtml(picSrc)}" alt="${memberNameDisplay}">`
+            : avatarInitial;
 
-        // Completely replace the modal's innerHTML to ensure a pristine layout matching "My Profile"
+        const primaryMinistry = Array.isArray(ministries) && ministries.length > 0
+            ? (ministries.find(m => String(m.role || '').toLowerCase() !== 'applicant') || ministries[0])
+            : null;
+        const ministryPillHtml = primaryMinistry && primaryMinistry.ministry_name
+            ? `<span class="fp-role-pill">🏛️ ${escProfileHtml(primaryMinistry.ministry_name)}${primaryMinistry.role ? ' · ' + escProfileHtml(primaryMinistry.role) : ''}</span>`
+            : '';
+        const ministriesSummaryText = Array.isArray(ministries) && ministries.length > 0
+            ? ministries.map(m => `${escProfileHtml(m.ministry_name || 'Ministry')}${m.role ? ' (' + escProfileHtml(m.role) + ')' : ''}`).join(', ')
+            : 'N/A';
+
+        const checkPerm = (perm) => typeof window.hasPerm === 'function' && window.hasPerm(perm);
+        const isSuper = window.currentUser === 'celsocreeriii@gmail.com';
+        const canManagePass = Boolean(
+            isSuper || checkPerm('access_directory') || checkPerm('access_permissions') || checkPerm('manage_permissions')
+        );
+        const canEditMember = Boolean(isSuper || checkPerm('edit_entries'));
+        const pointsNum = Number(member.points || 0);
+        const eventsAttendedCount = Array.isArray(history) ? history.length : 0;
+        const hasQrCode = Boolean(member.qr_code && String(member.qr_code).trim());
+
         let modalHtml = `
-        <div class="modal-content" style="max-width: 600px; padding: 0; background: #F8FAFC; overflow-y: auto; max-height: 90vh;">
-            <span class="close-modal" onclick="closeViewProfileModal()" style="position: absolute; top: 15px; right: 20px; font-size: 28px; cursor: pointer; z-index: 10;">&times;</span>
-
-            <div class="card profile-header-card" style="display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 20px; padding: 35px 25px 25px 25px; margin: 0; border-radius: 0; border-bottom: 1px solid var(--border-color);">
-                <div style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 15px; width: 100%; text-align: center;">
-                    <div class="avatar-circle" style="width: 130px; height: 130px; font-size: 3.5rem; margin: 0 auto;">${avatarHtml}</div>
-                    <h2 style="color: var(--primary); font-size: 1.8rem; margin: 0; border: none; padding: 0;">${member.name || 'Unknown'}</h2>
-                </div>
+        <div class="modal-content fp-dir-modal-content">
+            <div class="fp-modal-topbar">
+                <span class="fp-modal-topbar-title">Member Profile</span>
+                <button type="button" class="fp-modal-close" data-profile-action="close-dir-modal" aria-label="Close">✕</button>
             </div>
 
-            <div style="padding: 20px;">
-                <div style="background: #FFF; padding: 20px; border-radius: 12px; border: 1px solid var(--border-color); margin-bottom: 20px;">
-                    <h3 style="font-size: 1.1rem; color: var(--text-main); margin-bottom: 10px; border-bottom: 2px solid var(--bg-light); padding-bottom: 5px;">Personal Details</h3>
-                    <div style="font-size: 0.95rem; color: var(--text-muted); line-height: 1.6; text-align: left;">
-                        <strong>Email:</strong> ${emailVerificationBadgeHtml(member)} ${safeText(member.email)}<br>
-                        <strong>Age:</strong> ${safeText(member.age)}<br>
-                        <strong>Gender:</strong> ${safeText(member.gender)}<br>
-                        <strong>Birthday:</strong> ${safeText(member.birthday)}<br>
-                        <strong>Mobile:</strong> ${safeText(member.mobile)}<br>
-                        <strong>Social Media:</strong> ${safeText(member.social_media)}<br>
-                        <strong>Parents/Guardian:</strong> ${safeText(member.parents_name)}
-                    </div>
+            <div class="fp-dir-hero">
+                <div class="fp-dir-avatar">${avatarHtml}</div>
+                <h2 class="fp-dir-name">${memberNameDisplay}</h2>
+                ${ministryPillHtml}
+                <div id="injectedModalXP" class="fp-pill-bar">
+                    ${hasQrCode ? `<span class="fp-pill fp-pill-code">🔑 ${escProfileHtml(member.qr_code)}</span>` : ''}
+                    <span class="fp-pill" style="background:#FFFBEB;color:#B45309;border-color:#FDE68A;">⭐ ${escProfileHtml(pointsNum.toLocaleString())} Life Points</span>
+                    <span class="fp-pill">📅 ${escProfileHtml(eventsAttendedCount)} Events Attended</span>
                 </div>
+                <div class="fp-action-row">
+                    ${hasQrCode ? `<button type="button" class="fp-pill fp-pill-action" data-profile-action="toggle-dir-qr" aria-expanded="false" aria-controls="dirModalQrDrawer">📲 Check-In QR</button>` : ''}
+                    ${canManagePass ? `<button type="button" class="fp-pill fp-pill-soft-action" data-profile-action="open-dir-pass" data-youth-id="${escProfileHtml(youthId)}" data-member-name="${memberNameDisplay}">⚡ Pass Link</button>` : ''}
+                    ${canEditMember ? `<button type="button" class="fp-pill fp-pill-outline-action" data-profile-action="edit-dir-member" data-youth-id="${escProfileHtml(youthId)}">✏️ Edit</button>` : ''}
+                </div>
+                ${hasQrCode ? `
+                <div id="dirModalQrDrawer" class="fp-dir-qr-drawer" data-qr-code="${escProfileHtml(member.qr_code)}" data-member-name="${memberNameDisplay}" hidden>
+                    <div id="dirModalQrBox" class="fp-qr-frame"></div>
+                    <a id="dirModalDownloadQrBtn" class="btn btn-primary btn-sm" download="FOG-CheckIn-QR.png" href="#" style="width:100%;max-width:240px;">📥 Download Check-In QR</a>
+                </div>` : ''}
+            </div>
 
-                <div class="sub-nav" style="margin-bottom: 15px; justify-content: center; background: #FFF; padding: 5px; border-radius: 8px; border: 1px solid var(--border-color);">
-                    <button class="sub-nav-btn active" style="flex:1;" onclick="switchModalViewTab(this, 'viewRoles')">🎭 Roles</button>
-                    <button class="sub-nav-btn" style="flex:1;" onclick="switchModalViewTab(this, 'viewAttendance')">📋 Participation</button>
+            <div class="fp-dir-body">
+                <section id="dirModalFormsRespondedCard" class="fp-card fp-forms-card" aria-labelledby="dirModalFormsHeading">
+                    <div class="fp-card-header">
+                        <h3 id="dirModalFormsHeading" class="fp-card-title">📋 Forms Responded</h3>
+                        <span class="fp-card-sub">Completion badges</span>
+                    </div>
+                    <div id="dirModalFormsRespondedList" class="fp-forms-badges">
+                        <p class="fp-empty-muted">Loading form badges…</p>
+                    </div>
+                </section>
+
+                <section class="fp-card">
+                    <h3 class="fp-card-title" style="margin-bottom:8px;">Personal Details</h3>
+                    <div class="fp-kv-list">
+                        <div class="fp-kv-row"><span><strong>Email:</strong> ${emailVerificationBadgeHtml(member)} ${safeText(member.email)}</span></div>
+                        <div class="fp-kv-row"><span class="fp-kv-label">Age</span><span class="fp-kv-val">${safeText(member.age)}</span></div>
+                        <div class="fp-kv-row"><span class="fp-kv-label">Gender</span><span class="fp-kv-val">${safeText(member.gender)}</span></div>
+                        <div class="fp-kv-row"><span class="fp-kv-label">Birthday</span><span class="fp-kv-val">${safeText(member.birthday)}</span></div>
+                        <div class="fp-kv-row"><span class="fp-kv-label">Mobile</span><span class="fp-kv-val">${safeText(member.mobile)}</span></div>
+                        <div class="fp-kv-row"><span class="fp-kv-label">Social Media</span><span class="fp-kv-val">${safeText(member.social_media)}</span></div>
+                        <div class="fp-kv-row"><span class="fp-kv-label">Ministry</span><span class="fp-kv-val">${ministriesSummaryText}</span></div>
+                        <div class="fp-kv-row"><span class="fp-kv-label">Parents / Guardian</span><span class="fp-kv-val">${safeText(member.parents_name)}</span></div>
+                    </div>
+                </section>
+
+                <div class="sub-nav" style="margin:0; justify-content: center; background: #FFF; padding: 5px; border-radius: 12px; border: 1px solid #E2E8F0;">
+                    <button type="button" class="sub-nav-btn active" style="flex:1;" data-profile-action="switch-dir-tab" data-tab-target="viewRoles">🎭 Roles</button>
+                    <button type="button" class="sub-nav-btn" style="flex:1;" data-profile-action="switch-dir-tab" data-tab-target="viewAttendance">📋 Participation</button>
                 </div>
 
                 <div id="viewRoles" class="view-modal-tab" style="display: block;">
-                    <div class="card" style="margin-bottom: 0;">
-                        <div style="padding: 5px; text-align: left;">
-                            ${allRoles.length === 0 ? '<div style="color:var(--text-muted); text-align:center;">No roles assigned yet.</div>' : allRoles.map(r => `
-                            <div style="background: var(--bg-light); padding: 15px; border-radius: 8px; margin-bottom: 10px; border-left: 4px solid var(--border-color);">
-                                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:5px;">
-                                    <strong style="color: var(--primary); font-size: 1.05rem;">${r.type === 'ministry' ? '🏛️ ' + r.ministry_name : '📅 ' + r.event_name}</strong>
-                                </div>
-                                <div style="font-size:0.85rem; color:var(--text-muted); margin-top:5px;">
-                                    <strong>Role:</strong> ${r.role || r.role_name} ${r.sub_role ? ' | ' + r.sub_role : ''}<br>
-                                    <strong>Assigned:</strong> ${(r.assigned_at || '').split(' ')[0]}
-                                </div>
-                            </div>`).join('')}
-                        </div>
+                    <div class="fp-card">
+                        ${allRoles.length === 0 ? '<p class="fp-empty-muted" style="text-align:center;">No roles assigned yet.</p>' : allRoles.map(r => `
+                        <div class="fp-dir-list-item">
+                            <div>
+                                <div class="fp-dir-list-title">${r.type === 'ministry' ? '🏛️ ' + escProfileHtml(r.ministry_name || 'Ministry') : '📅 ' + escProfileHtml(r.event_name || 'Event')}</div>
+                                <div class="fp-dir-list-meta">Assigned: ${escProfileHtml((r.assigned_at || '').split(' ')[0] || 'N/A')}</div>
+                            </div>
+                            <span class="fp-dir-chip">${escProfileHtml(r.role || r.role_name || 'Member')}${r.sub_role ? ' · ' + escProfileHtml(r.sub_role) : ''}</span>
+                        </div>`).join('')}
                     </div>
                 </div>
 
                 <div id="viewAttendance" class="view-modal-tab" style="display: none;">
-                    <div class="card" style="margin-bottom: 0;">
-                        <div style="padding: 5px; text-align: left;">
-                            ${history.length === 0 ? '<div style="color:var(--text-muted); text-align:center;">No participation logs found.</div>' : history.map(a => `
-                            <div style="padding:15px; border-bottom:1px solid var(--border-color); display:flex; justify-content:space-between; align-items:center; background: #FFF; border-radius: 8px; margin-bottom: 8px;">
-                                <div><strong style="color: var(--primary); font-size: 1.05rem;">${a.event_name || 'Event'}</strong><br><small style="color:var(--text-muted);">${a.checked_in_at || ''}</small></div>
-                                ${a.is_walkin ? '<span class="badge badge-orange">Walk-in</span>' : '<span class="badge badge-green">Pre-Reg</span>'}
-                            </div>`).join('')}
-                        </div>
+                    <div class="fp-card">
+                        ${history.length === 0 ? '<p class="fp-empty-muted" style="text-align:center;">No participation logs found.</p>' : history.map(a => `
+                        <div class="fp-dir-list-item">
+                            <div>
+                                <div class="fp-dir-list-title">${escProfileHtml(a.event_name || 'Event')}</div>
+                                <div class="fp-dir-list-meta">${escProfileHtml(a.checked_in_at || '')}</div>
+                            </div>
+                            ${a.is_walkin ? '<span class="badge badge-orange">Walk-in</span>' : '<span class="badge badge-green">Pre-Reg</span>'}
+                        </div>`).join('')}
                     </div>
                 </div>
             </div>
@@ -6139,6 +6202,9 @@ window.openViewProfileModal = async function(id) {
 
         if (window.GrowthJourneyLeadership?.mountLeadershipJourneyReview) {
             void window.GrowthJourneyLeadership.mountLeadershipJourneyReview(youthId);
+        }
+        if (window.FogProfileForms?.loadDirectoryModalForms) {
+            void window.FogProfileForms.loadDirectoryModalForms(youthId, requestGeneration);
         }
     } catch(e) { 
         if (!isCurrentDirectoryProfileRequest(modal, youthId, requestGeneration)) return;
@@ -6370,15 +6436,19 @@ window.openViewProfileModal = async function(id) {
     await origOpenViewProfileModal(id);
     const youthId = normalizeDirectoryProfileYouthId(id);
     if (!youthId) return;
-    
-    // Inject XP specifically under the generated name header inside the modal
+
+    const modalNow = document.getElementById('viewProfileModal');
+    if (modalNow && modalNow.querySelector('#injectedModalXP')) return;
+
+    // Fallback injection only if minimalist pill bar was not rendered
     setTimeout(async () => {
         try {
             const modal = document.getElementById('viewProfileModal');
             if (
                 !modal ||
                 modal.dataset.profileYouthId !== String(youthId) ||
-                !modal.classList.contains('active')
+                !modal.classList.contains('active') ||
+                modal.querySelector('#injectedModalXP')
             ) return;
 
             const usersRes = await fetch('/api/youth');
@@ -9947,7 +10017,13 @@ window.openArcadePreGame = function(gameName, icon, desc, color) {
 // === V55: FORM RELOCATION & PROFILE TABS ===
 window.populateProfileTab = function(member) {
     if (!member) return;
-    const safeText = (val) => val && val !== 'null' ? val : 'N/A';
+    const escMyText = (val) => String(val == null ? '' : val)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    const safeText = (val) => val && val !== 'null' ? escMyText(val) : 'N/A';
 
     ['myMemberId','myEditName','myEditEmail','myEditAge','myEditBirthday','myEditSocial','myEditParents','myEditGender','myEditMobile','myEditAddress'].forEach(id => {
         const el = document.getElementById(id);
@@ -9965,12 +10041,19 @@ window.populateProfileTab = function(member) {
 
     if(document.getElementById('myProfileName')) document.getElementById('myProfileName').innerText = member.name || 'Community Member';
     const av = document.getElementById('myProfileAvatar');
-    if (av) av.innerHTML = member.profile_picture ? `<img src="${member.profile_picture}" style="width:100%; height:100%; object-fit:cover; border-radius:50%;">` : '👤';
+    if (av) {
+        const rawPic = typeof member.profile_picture === 'string' ? member.profile_picture.trim() : '';
+        const safePic = /^(data:image\/|\/|https?:\/\/)/i.test(rawPic) ? rawPic : '';
+        const initial = escMyText((member.name || 'U').trim().charAt(0).toUpperCase() || '👤');
+        av.innerHTML = safePic
+            ? `<img src="${escMyText(safePic)}" alt="${escMyText(member.name || 'Profile')}" style="width:100%; height:100%; object-fit:cover; border-radius:50%;">`
+            : initial;
+    }
 
     const codeEl = document.getElementById('myProfileCode');
     if (codeEl) {
-        codeEl.innerHTML = `🔑 Unique Pass ID: <strong style="letter-spacing:1px; color: #D97706;">${member.qr_code || 'N/A'}</strong>`;
-        codeEl.style.display = 'inline-block';
+        codeEl.textContent = `🔑 ${member.qr_code || 'N/A'}`;
+        codeEl.style.display = 'inline-flex';
     }
 
     const qrContainer = document.getElementById('myQrContainer');
@@ -10136,6 +10219,9 @@ window.populateProfileTab = function(member) {
     }
     if (typeof window.refreshLegalProfileStatus === 'function') {
         window.refreshLegalProfileStatus();
+    }
+    if (window.FogProfileForms && typeof window.FogProfileForms.onProfilePopulated === 'function') {
+        window.FogProfileForms.onProfilePopulated(member);
     }
 };
 

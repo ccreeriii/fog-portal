@@ -6,6 +6,7 @@ const {
     VALID_ENERGY_LEVELS,
     getManilaTimestampString
 } = require('../lib/embercare-roles-schema');
+const { loadMemberFormParticipations } = require('../lib/form-participations');
 
 const CARE_STATUS_SET = new Set(VALID_CARE_STATUSES);
 const TOUCHPOINT_CHANNEL_SET = new Set(VALID_TOUCHPOINT_CHANNELS);
@@ -1372,7 +1373,8 @@ function mountEmberCareRoutes(app, deps) {
                     prayerRows,
                     profileRow,
                     noteRows,
-                    equipTrainingMap
+                    equipTrainingMap,
+                    formsResponded
                 ] = await Promise.all([
                     dbGet(
                         db,
@@ -1489,7 +1491,8 @@ function mountEmberCareRoutes(app, deps) {
                                ORDER BY created_at DESC, id DESC`,
                         [youthId]
                     ),
-                    loadEquipTrainingMap(youthId)
+                    loadEquipTrainingMap(youthId),
+                    loadMemberFormParticipations(db, youthId)
                 ]);
 
                 const scopedCampfires = scope.isLead
@@ -1539,7 +1542,8 @@ function mountEmberCareRoutes(app, deps) {
                     drift_tier: computeDriftTier(daysAbsent),
                     social_media: memberRow.social_media || null,
                     scope_sources: scopeSources,
-                    equip_training: equipTraining
+                    equip_training: equipTraining,
+                    forms_responded: formsResponded
                 };
 
                 if (canSeeExtendedContact) {
@@ -1577,6 +1581,7 @@ function mountEmberCareRoutes(app, deps) {
                     member: memberSummary,
                     scope_sources: scopeSources,
                     equip_training: equipTraining,
+                    forms_responded: formsResponded,
                     recent_attendance: recentEvents,
                     groups: memberGroups,
                     campfires: scopedCampfires,

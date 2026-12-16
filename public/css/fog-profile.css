@@ -1,0 +1,868 @@
+/* ==========================================================================
+   FOG Portal v139 — Minimalist Profile System & Metadata-Only Form Badges
+   Mobile-First (360px+) · Generous Whitespace · v129 Scroll-Safe Modals
+   ========================================================================== */
+
+:root {
+    --fp-surface: #FFFFFF;
+    --fp-canvas: #F8FAFC;
+    --fp-subtle: #F1F5F9;
+    --fp-border: #E2E8F0;
+    --fp-border-soft: #EEF2F6;
+    --fp-ink: #0F172A;
+    --fp-ink-secondary: #334155;
+    --fp-muted: #64748B;
+    --fp-accent: #EA580C;
+    --fp-accent-dark: #C2410C;
+    --fp-accent-soft: #FFF7ED;
+    --fp-accent-border: #FED7AA;
+    --fp-emerald-bg: #ECFDF5;
+    --fp-emerald-border: #A7F3D0;
+    --fp-emerald-ink: #047857;
+    --fp-amber-bg: #FFFBEB;
+    --fp-amber-border: #FDE68A;
+    --fp-amber-ink: #B45309;
+    --fp-radius: 18px;
+    --fp-radius-sm: 12px;
+    --fp-shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.04);
+    --fp-shadow-sm: 0 4px 16px rgba(15, 23, 42, 0.05);
+    --fp-shadow-md: 0 16px 40px rgba(15, 23, 42, 0.16);
+}
+
+#profileTab,
+#profileTab *,
+#myCheckinQrModal,
+#myCheckinQrModal *,
+#viewProfileModal,
+#viewProfileModal * {
+    box-sizing: border-box;
+}
+
+/* --------------------------------------------------------------------------
+   1. MY PROFILE SHELL & MINIMALIST CENTERED HERO
+   Overrides legacy styles.css mobile 2-column grid cleanly.
+   -------------------------------------------------------------------------- */
+#profileTab.fog-profile-shell {
+    max-width: 780px;
+    margin: 0 auto;
+    padding-bottom: 24px;
+}
+
+#profileTab .profile-header-card.fp-hero-card {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    justify-content: center !important;
+    grid-template-columns: none !important;
+    grid-template-rows: none !important;
+    text-align: center !important;
+    gap: 14px !important;
+    padding: 32px 20px 26px !important;
+    margin: 0 0 16px 0 !important;
+    background: var(--fp-surface) !important;
+    border: 1px solid var(--fp-border) !important;
+    border-radius: var(--fp-radius) !important;
+    box-shadow: var(--fp-shadow-xs) !important;
+}
+
+#profileTab .fp-hero-inner {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    gap: 12px;
+    text-align: center;
+}
+
+.fp-avatar-wrap {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin: 0 auto;
+}
+
+#profileTab #myProfileAvatar.avatar-circle {
+    width: 112px !important;
+    height: 112px !important;
+    min-width: 112px;
+    min-height: 112px;
+    border-radius: 50% !important;
+    font-size: 2.8rem !important;
+    margin: 0 !important;
+    border: 4px solid #FFFFFF !important;
+    box-shadow: 0 0 0 1px var(--fp-border), 0 10px 24px rgba(15, 23, 42, 0.09) !important;
+    background: linear-gradient(145deg, #FFF7ED 0%, #F1F5F9 100%);
+    color: var(--fp-accent-dark);
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+#profileTab #myProfileAvatar img,
+#viewProfileModal .fp-dir-avatar img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    border-radius: 50%;
+    display: block;
+}
+
+.fp-avatar-edit-btn {
+    position: absolute;
+    right: 2px;
+    bottom: 2px;
+    width: 34px;
+    height: 34px;
+    border-radius: 999px;
+    border: 2px solid #FFFFFF;
+    background: var(--fp-ink);
+    color: #FFFFFF;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.88rem;
+    cursor: pointer;
+    box-shadow: 0 4px 10px rgba(15, 23, 42, 0.18);
+    transition: transform 0.15s ease, background 0.15s ease;
+    padding: 0;
+}
+
+.fp-avatar-edit-btn:hover,
+.fp-avatar-edit-btn:focus-visible {
+    background: var(--fp-accent);
+    transform: translateY(-1px);
+    outline: none;
+}
+
+#profileTab #myProfileName {
+    margin: 2px 0 0 0 !important;
+    padding: 0 !important;
+    border: none !important;
+    font-size: 1.5rem !important;
+    font-weight: 800 !important;
+    letter-spacing: -0.02em;
+    line-height: 1.2 !important;
+    color: var(--fp-ink) !important;
+    text-align: center !important;
+    word-break: break-word;
+}
+
+.fp-role-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 12px;
+    border-radius: 999px;
+    background: var(--fp-subtle);
+    color: var(--fp-ink-secondary);
+    border: 1px solid var(--fp-border);
+    font-size: 0.78rem;
+    font-weight: 700;
+    line-height: 1.3;
+    max-width: 100%;
+}
+
+.fp-role-pill[hidden] {
+    display: none !important;
+}
+
+/* Horizontal Pill Bar (Pass ID · Life Points · Check-In QR) */
+.fp-pill-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    width: 100%;
+    margin-top: 4px;
+}
+
+.fp-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 7px 13px;
+    border-radius: 999px;
+    font-size: 0.82rem;
+    font-weight: 700;
+    line-height: 1.25;
+    border: 1px solid var(--fp-border);
+    background: var(--fp-canvas);
+    color: var(--fp-ink-secondary);
+    margin: 0;
+    white-space: nowrap;
+    max-width: 100%;
+    transition: background 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+}
+
+#profileTab #myProfileCode.fp-pill-code {
+    background: var(--fp-canvas) !important;
+    color: var(--fp-ink-secondary) !important;
+    border: 1px solid var(--fp-border) !important;
+    padding: 7px 13px !important;
+    font-size: 0.82rem !important;
+    font-weight: 700 !important;
+    border-radius: 999px !important;
+    margin: 0 !important;
+    display: inline-flex !important;
+    align-items: center;
+    gap: 5px;
+    letter-spacing: 0.01em;
+}
+
+#profileTab #myGamificationBadges.fp-points-wrap {
+    position: relative;
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    margin: 0 !important;
+}
+
+#profileTab #overallXpBadgeToggle.fp-pill-points {
+    background: var(--fp-amber-bg) !important;
+    color: var(--fp-amber-ink) !important;
+    border: 1px solid var(--fp-amber-border) !important;
+    padding: 7px 13px !important;
+    font-size: 0.82rem !important;
+    font-weight: 700 !important;
+    border-radius: 999px !important;
+    margin: 0 !important;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+}
+
+#profileTab #overallXpBadgeToggle.fp-pill-points:hover {
+    background: #FEF3C7 !important;
+}
+
+#profileTab #xpTooltip.fp-xp-tooltip {
+    display: none;
+    position: absolute;
+    top: calc(100% + 8px);
+    left: 50%;
+    transform: translateX(-50%);
+    background: var(--fp-surface);
+    border: 1px solid var(--fp-border);
+    border-radius: 12px;
+    padding: 10px 12px;
+    box-shadow: 0 12px 28px rgba(15, 23, 42, 0.14);
+    z-index: 120;
+    flex-direction: row;
+    gap: 6px;
+    flex-wrap: nowrap;
+    justify-content: center;
+    white-space: nowrap;
+}
+
+.fp-pill-action {
+    background: var(--fp-ink);
+    color: #FFFFFF;
+    border-color: var(--fp-ink);
+    cursor: pointer;
+}
+
+.fp-pill-action:hover,
+.fp-pill-action:focus-visible {
+    background: var(--fp-accent);
+    border-color: var(--fp-accent);
+    transform: translateY(-1px);
+    outline: none;
+}
+
+.fp-pill-soft-action {
+    background: var(--fp-accent-soft);
+    color: var(--fp-accent-dark);
+    border-color: var(--fp-accent-border);
+    cursor: pointer;
+}
+
+.fp-pill-soft-action:hover,
+.fp-pill-soft-action:focus-visible {
+    background: #FFEDD5;
+    outline: none;
+}
+
+.fp-pill-outline-action {
+    background: var(--fp-surface);
+    color: var(--fp-ink-secondary);
+    border-color: var(--fp-border);
+    cursor: pointer;
+}
+
+.fp-pill-outline-action:hover,
+.fp-pill-outline-action:focus-visible {
+    background: var(--fp-subtle);
+    border-color: #CBD5E1;
+    outline: none;
+}
+
+/* --------------------------------------------------------------------------
+   2. MINIMALIST PROFILE CARDS & FORMS RESPONDED BADGES
+   -------------------------------------------------------------------------- */
+.fp-card,
+#profileTab .fp-section-card {
+    background: var(--fp-surface);
+    border: 1px solid var(--fp-border);
+    border-radius: var(--fp-radius);
+    padding: 20px;
+    margin-bottom: 16px;
+    box-shadow: var(--fp-shadow-xs);
+}
+
+.fp-card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 12px;
+}
+
+.fp-card-title {
+    margin: 0;
+    font-size: 0.98rem;
+    font-weight: 800;
+    color: var(--fp-ink);
+    letter-spacing: -0.01em;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+}
+
+.fp-card-sub {
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--fp-muted);
+}
+
+.fp-forms-badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.fp-form-badge {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 7px 12px;
+    border-radius: 999px;
+    background: var(--fp-emerald-bg);
+    border: 1px solid var(--fp-emerald-border);
+    color: var(--fp-emerald-ink);
+    font-size: 0.8rem;
+    font-weight: 700;
+    line-height: 1.3;
+    max-width: 100%;
+}
+
+.fp-form-badge-title {
+    color: #065F46;
+    overflow-wrap: anywhere;
+}
+
+.fp-form-badge-date {
+    font-size: 0.74rem;
+    font-weight: 600;
+    color: #047857;
+    opacity: 0.85;
+}
+
+.fp-form-badge-count {
+    font-size: 0.7rem;
+    font-weight: 800;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: rgba(4, 120, 87, 0.14);
+    color: #065F46;
+}
+
+.fp-empty-muted {
+    margin: 0;
+    font-size: 0.86rem;
+    color: var(--fp-muted);
+    line-height: 1.5;
+}
+
+/* Minimalist Key-Value Details Grid */
+.fp-kv-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+}
+
+.fp-kv-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px 12px;
+    padding: 10px 2px;
+    border-bottom: 1px solid var(--fp-border-soft);
+    font-size: 0.88rem;
+    color: var(--fp-ink);
+    line-height: 1.45;
+}
+
+.fp-kv-row:last-child {
+    border-bottom: none;
+    padding-bottom: 2px;
+}
+
+.fp-kv-row strong,
+.fp-kv-label {
+    color: var(--fp-muted);
+    font-size: 0.76rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+
+.fp-kv-val {
+    font-weight: 600;
+    color: var(--fp-ink);
+    text-align: right;
+    overflow-wrap: anywhere;
+}
+
+/* Clean Segmented Switcher for Personal Details / Edit */
+#profileTab #architectProfileTabs {
+    background: var(--fp-subtle) !important;
+    border: 1px solid var(--fp-border) !important;
+    border-radius: 14px !important;
+    padding: 5px !important;
+    margin-bottom: 14px !important;
+    box-shadow: none !important;
+}
+
+#profileTab .sub-nav {
+    background: var(--fp-subtle);
+    border: 1px solid var(--fp-border);
+    border-radius: 14px;
+    padding: 5px;
+    margin-bottom: 14px !important;
+}
+
+#profileTab .sub-nav .sub-nav-btn {
+    border-radius: 10px;
+}
+
+/* --------------------------------------------------------------------------
+   3. COLLAPSIBLE MY QUICK-LOGIN PASS CARD (CLOSED BY DEFAULT)
+   -------------------------------------------------------------------------- */
+#fogQuickLoginPassCard.fog-pass-card {
+    background: var(--fp-surface);
+    border: 1px solid var(--fp-border);
+    border-radius: var(--fp-radius);
+    padding: 0;
+    margin-bottom: 16px;
+    box-shadow: var(--fp-shadow-xs);
+    overflow: hidden;
+}
+
+.fog-pass-toggle-btn {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 16px 18px;
+    background: transparent;
+    border: none;
+    text-align: left;
+    cursor: pointer;
+    color: var(--fp-ink);
+    transition: background 0.15s ease;
+}
+
+.fog-pass-toggle-btn:hover,
+.fog-pass-toggle-btn:focus-visible {
+    background: var(--fp-canvas);
+    outline: none;
+}
+
+.fog-pass-toggle-main {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    min-width: 0;
+    flex: 1 1 auto;
+}
+
+.fog-pass-card-title {
+    margin: 0;
+    font-size: 0.98rem;
+    font-weight: 800;
+    color: var(--fp-ink);
+    letter-spacing: -0.01em;
+}
+
+.fog-pass-status-pills {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+
+.fog-pass-pill-pin {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 0.74rem;
+    font-weight: 700;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: var(--fp-subtle);
+    color: var(--fp-ink-secondary);
+    border: 1px solid var(--fp-border);
+}
+
+.fog-pass-chevron-hint {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+    font-size: 0.76rem;
+    font-weight: 700;
+    color: var(--fp-muted);
+    padding: 5px 10px;
+    border-radius: 999px;
+    background: var(--fp-canvas);
+    border: 1px solid var(--fp-border);
+}
+
+.fog-pass-chevron {
+    display: inline-block;
+    font-size: 0.9rem;
+    transition: transform 0.2s ease;
+}
+
+.fog-pass-toggle-btn[aria-expanded="true"] .fog-pass-chevron {
+    transform: rotate(180deg);
+}
+
+.fog-pass-collapsible-body {
+    padding: 4px 18px 18px;
+    border-top: 1px solid var(--fp-border-soft);
+}
+
+.fog-pass-collapsible-body[hidden] {
+    display: none !important;
+}
+
+/* --------------------------------------------------------------------------
+   4. EVENT CHECK-IN QR MODAL & DIRECTORY PROFILE MODAL (v129 SCROLL-SAFE)
+   -------------------------------------------------------------------------- */
+#myCheckinQrModal.fp-modal-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 10300;
+    background: rgba(15, 23, 42, 0.62);
+    backdrop-filter: blur(4px);
+    display: none;
+    align-items: flex-end;
+    justify-content: center;
+    padding: 0;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
+}
+
+#myCheckinQrModal.fp-modal-overlay.active {
+    display: flex;
+}
+
+#myCheckinQrModal .fp-modal-dialog {
+    width: 100%;
+    max-width: 440px;
+    height: auto;
+    max-height: 92dvh;
+    background: var(--fp-surface);
+    border-radius: 22px 22px 0 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    box-shadow: var(--fp-shadow-md);
+}
+
+.fp-modal-topbar {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 14px 18px;
+    background: var(--fp-surface);
+    border-bottom: 1px solid var(--fp-border);
+    position: sticky;
+    top: 0;
+    z-index: 15;
+}
+
+.fp-modal-topbar-title {
+    margin: 0;
+    font-size: 0.96rem;
+    font-weight: 800;
+    color: var(--fp-ink);
+    letter-spacing: -0.01em;
+}
+
+.fp-modal-close {
+    width: 34px;
+    height: 34px;
+    border-radius: 999px;
+    border: 1px solid var(--fp-border);
+    background: var(--fp-canvas);
+    color: var(--fp-ink-secondary);
+    font-size: 1rem;
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    padding: 0;
+    transition: background 0.15s ease, color 0.15s ease;
+}
+
+.fp-modal-close:hover,
+.fp-modal-close:focus-visible {
+    background: var(--fp-subtle);
+    color: var(--fp-ink);
+    outline: none;
+}
+
+.fp-modal-scroll-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
+    padding: 20px 18px calc(22px + env(safe-area-inset-bottom, 0px));
+}
+
+.fp-qr-stage {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 12px;
+}
+
+.fp-qr-frame {
+    background: #FFFFFF;
+    border: 1px solid var(--fp-border);
+    border-radius: 16px;
+    padding: 14px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 224px;
+    min-height: 224px;
+    box-shadow: var(--fp-shadow-xs);
+}
+
+.fp-qr-frame img,
+.fp-qr-frame canvas {
+    width: 210px !important;
+    height: 210px !important;
+    max-width: 100%;
+    border-radius: 8px;
+    display: block;
+}
+
+/* Directory Profile Modal (#viewProfileModal) — v129 Scroll-Safe & Minimalist */
+#viewProfileModal.modal {
+    align-items: flex-end !important;
+    justify-content: center !important;
+    padding: 0 !important;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
+}
+
+#viewProfileModal .modal-content.fp-dir-modal-content {
+    width: 100% !important;
+    max-width: 600px !important;
+    height: 92vh !important;
+    height: 92dvh !important;
+    max-height: 92vh !important;
+    max-height: 92dvh !important;
+    min-height: 0 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    background: var(--fp-canvas) !important;
+    border-radius: 22px 22px 0 0 !important;
+    display: flex !important;
+    flex-direction: column !important;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    -webkit-overflow-scrolling: touch !important;
+    overscroll-behavior: contain !important;
+    touch-action: pan-y !important;
+    transform: none !important;
+}
+
+.fp-dir-hero {
+    background: var(--fp-surface);
+    padding: 26px 20px 22px;
+    text-align: center;
+    border-bottom: 1px solid var(--fp-border);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+}
+
+.fp-dir-avatar {
+    width: 104px !important;
+    height: 104px !important;
+    min-width: 104px;
+    min-height: 104px;
+    border-radius: 50%;
+    font-size: 2.6rem;
+    margin: 0 auto;
+    border: 4px solid #FFFFFF;
+    box-shadow: 0 0 0 1px var(--fp-border), 0 10px 24px rgba(15, 23, 42, 0.08);
+    background: linear-gradient(145deg, #FFF7ED 0%, #F1F5F9 100%);
+    color: var(--fp-accent-dark);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+}
+
+.fp-dir-name {
+    margin: 2px 0 0;
+    font-size: 1.45rem;
+    font-weight: 800;
+    color: var(--fp-ink);
+    letter-spacing: -0.02em;
+    line-height: 1.2;
+    word-break: break-word;
+}
+
+.fp-action-row {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+    margin-top: 6px;
+    width: 100%;
+}
+
+.fp-dir-qr-drawer {
+    width: 100%;
+    margin-top: 12px;
+    padding: 16px;
+    background: var(--fp-canvas);
+    border: 1px solid var(--fp-border);
+    border-radius: 14px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+}
+
+.fp-dir-qr-drawer[hidden] {
+    display: none !important;
+}
+
+.fp-dir-body {
+    padding: 16px 16px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.fp-dir-body .fp-card {
+    margin-bottom: 0;
+    padding: 16px 18px;
+}
+
+.fp-dir-list-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 11px 0;
+    border-bottom: 1px solid var(--fp-border-soft);
+}
+
+.fp-dir-list-item:last-child {
+    border-bottom: none;
+    padding-bottom: 0;
+}
+
+.fp-dir-list-title {
+    font-weight: 700;
+    font-size: 0.9rem;
+    color: var(--fp-ink);
+    line-height: 1.35;
+}
+
+.fp-dir-list-meta {
+    font-size: 0.78rem;
+    color: var(--fp-muted);
+    margin-top: 2px;
+}
+
+.fp-dir-chip {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 0.73rem;
+    font-weight: 700;
+    background: var(--fp-subtle);
+    color: var(--fp-ink-secondary);
+    white-space: nowrap;
+}
+
+/* --------------------------------------------------------------------------
+   5. DESKTOP ENHANCEMENTS (>= 768px)
+   -------------------------------------------------------------------------- */
+@media (min-width: 768px) {
+    #profileTab .profile-header-card.fp-hero-card {
+        padding: 38px 32px 30px !important;
+    }
+
+    #profileTab #myProfileAvatar.avatar-circle {
+        width: 124px !important;
+        height: 124px !important;
+        min-width: 124px;
+        min-height: 124px;
+        font-size: 3.1rem !important;
+    }
+
+    #profileTab #myProfileName {
+        font-size: 1.7rem !important;
+    }
+
+    #myCheckinQrModal.fp-modal-overlay,
+    #viewProfileModal.modal {
+        align-items: center !important;
+        padding: 20px !important;
+    }
+
+    #myCheckinQrModal .fp-modal-dialog {
+        border-radius: 22px;
+    }
+
+    #viewProfileModal .modal-content.fp-dir-modal-content {
+        height: auto !important;
+        max-height: 92dvh !important;
+        border-radius: 22px !important;
+    }
+
+    .fp-dir-body {
+        padding: 20px 22px 24px;
+    }
+}

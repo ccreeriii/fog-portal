@@ -16,6 +16,8 @@
 
     const state = {
         myPass: null,
+        myPassExpanded: false,
+        myPassQrRenderedForUrl: '',
         pinStatus: null,
         pinStatusFetchedAt: 0,
         activePinResolve: null,
@@ -168,20 +170,30 @@
         const style = document.createElement('style');
         style.id = 'fogPassStyles';
         style.textContent = `
-            .fog-pass-card { background: linear-gradient(135deg, #FFF7ED 0%, #FFFFFF 65%); border: 1px solid #FED7AA; border-radius: 16px; padding: 20px; margin-bottom: 20px; box-shadow: 0 4px 14px rgba(249, 115, 22, 0.08); }
-            .fog-pass-card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
-            .fog-pass-card-title { margin: 0; font-size: 1.12rem; color: #9A3412; font-weight: 800; }
-            .fog-pass-badge { display: inline-flex; align-items: center; gap: 5px; font-size: 0.76rem; font-weight: 700; padding: 4px 10px; border-radius: 999px; background: #DCFCE7; color: #166534; }
+            .fog-pass-card { background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 18px; padding: 0; margin-bottom: 16px; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04); overflow: hidden; }
+            .fog-pass-card-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding: 16px 18px; }
+            .fog-pass-card-title { margin: 0; font-size: 0.98rem; color: #0F172A; font-weight: 800; letter-spacing: -0.01em; }
+            .fog-pass-badge { display: inline-flex; align-items: center; gap: 4px; font-size: 0.74rem; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: #ECFDF5; color: #047857; border: 1px solid #A7F3D0; }
+            .fog-pass-pill-pin { display: inline-flex; align-items: center; gap: 4px; font-size: 0.74rem; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: #F1F5F9; color: #334155; border: 1px solid #E2E8F0; }
+            .fog-pass-toggle-btn { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 18px; background: transparent; border: none; text-align: left; cursor: pointer; color: #0F172A; transition: background 0.15s ease; }
+            .fog-pass-toggle-btn:hover, .fog-pass-toggle-btn:focus-visible { background: #F8FAFC; outline: none; }
+            .fog-pass-toggle-main { display: flex; flex-direction: column; gap: 7px; min-width: 0; flex: 1 1 auto; }
+            .fog-pass-status-pills { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+            .fog-pass-chevron-hint { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; font-size: 0.75rem; font-weight: 700; color: #64748B; padding: 5px 10px; border-radius: 999px; background: #F8FAFC; border: 1px solid #E2E8F0; }
+            .fog-pass-chevron { display: inline-block; transition: transform 0.2s ease; }
+            .fog-pass-toggle-btn[aria-expanded="true"] .fog-pass-chevron { transform: rotate(180deg); }
+            .fog-pass-collapsible-body { padding: 14px 18px 18px; border-top: 1px solid #EEF2F6; }
+            .fog-pass-collapsible-body[hidden] { display: none !important; }
             .fog-pass-body { display: flex; gap: 20px; align-items: center; flex-wrap: wrap; }
             .fog-pass-qr-box { background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 12px; padding: 10px; display: flex; align-items: center; justify-content: center; min-width: 196px; min-height: 196px; }
             .fog-pass-info { flex: 1; min-width: 220px; }
-            .fog-pass-hint { font-size: 0.88rem; color: #475569; margin: 0 0 12px; line-height: 1.5; }
+            .fog-pass-hint { font-size: 0.86rem; color: #475569; margin: 0 0 12px; line-height: 1.5; }
             .fog-pass-url-box { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.78rem; background: #F8FAFC; border: 1px solid #CBD5E1; border-radius: 8px; padding: 8px 10px; word-break: break-all; color: #0F172A; margin-bottom: 12px; }
             .fog-pass-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-            .fog-pass-meta { font-size: 0.78rem; color: #64748B; margin-top: 10px; }
-            .fog-pass-modal-overlay { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.68); z-index: 10020; display: none; align-items: center; justify-content: center; padding: 16px; backdrop-filter: blur(3px); }
+            .fog-pass-meta { font-size: 0.76rem; color: #64748B; margin-top: 10px; }
+            .fog-pass-modal-overlay { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.68); z-index: 10020; display: none; align-items: center; justify-content: center; padding: 16px; backdrop-filter: blur(3px); overscroll-behavior: contain; touch-action: pan-y; }
             .fog-pass-modal-overlay.active { display: flex; }
-            .fog-pass-modal-card { background: #FFFFFF; border-radius: 20px; width: 100%; max-width: 420px; padding: 24px 22px; box-shadow: 0 24px 60px rgba(15, 23, 42, 0.35); position: relative; max-height: 92vh; overflow-y: auto; }
+            .fog-pass-modal-card { background: #FFFFFF; border-radius: 20px; width: 100%; max-width: 420px; padding: 24px 22px; box-shadow: 0 24px 60px rgba(15, 23, 42, 0.35); position: relative; max-height: 92vh; max-height: 92dvh; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; touch-action: pan-y; }
             .fog-pin-dots { display: flex; justify-content: center; gap: 16px; margin: 18px 0 14px; }
             .fog-pin-dot { width: 18px; height: 18px; border-radius: 50%; border: 2px solid #CBD5E1; background: #F8FAFC; transition: all 0.15s ease; }
             .fog-pin-dot.filled { background: #F97316; border-color: #EA580C; transform: scale(1.1); }
@@ -475,8 +487,40 @@
         const badge = document.getElementById('fogMyPassPinStatus');
         if (!badge || !state.pinStatus) return;
         badge.textContent = state.pinStatus.hasPin
-            ? (state.pinStatus.pinUnlocked ? '🔓 4-Digit PIN Active (Unlocked)' : '🔒 4-Digit PIN Active')
-            : '✨ 4-Digit PIN Not Set Yet';
+            ? '🔒 4-Digit PIN Active'
+            : '✨ Set PIN';
+    }
+
+    function setMyPassExpanded(card, expanded) {
+        if (!card) return;
+        state.myPassExpanded = Boolean(expanded);
+        const toggleBtn = card.querySelector('[data-fog-pass-action="toggle-my-pass"]');
+        const bodyEl = card.querySelector('#fogMyPassCollapsibleBody');
+        const labelEl = card.querySelector('.fog-pass-reveal-label');
+        if (toggleBtn) {
+            toggleBtn.setAttribute('aria-expanded', state.myPassExpanded ? 'true' : 'false');
+        }
+        if (bodyEl) {
+            if (state.myPassExpanded) bodyEl.removeAttribute('hidden');
+            else bodyEl.setAttribute('hidden', '');
+        }
+        if (labelEl) {
+            labelEl.textContent = state.myPassExpanded ? 'Hide pass' : 'Tap to reveal';
+        }
+        if (
+            state.myPassExpanded &&
+            state.myPass &&
+            state.myPass.passUrl &&
+            state.myPassQrRenderedForUrl !== state.myPass.passUrl
+        ) {
+            state.myPassQrRenderedForUrl = state.myPass.passUrl;
+            renderQrIntoContainer(
+                card.querySelector('#fogMyPassQrBox'),
+                state.myPass.passUrl,
+                card.querySelector('#fogMyPassDownloadBtn'),
+                'My-FOG-Quick-Login-Pass.png'
+            );
+        }
     }
 
     async function loadMyPassCard() {
@@ -502,7 +546,9 @@
                 const btn = evt.target.closest('[data-fog-pass-action]');
                 if (!btn) return;
                 const action = btn.getAttribute('data-fog-pass-action');
-                if (action === 'copy-my-pass' && state.myPass && state.myPass.passUrl) {
+                if (action === 'toggle-my-pass') {
+                    setMyPassExpanded(card, !state.myPassExpanded);
+                } else if (action === 'copy-my-pass' && state.myPass && state.myPass.passUrl) {
                     const ok = await copyToClipboard(state.myPass.passUrl);
                     showToast(ok ? 'Quick-Login Pass link copied!' : 'Could not copy link.', !ok);
                 } else if (action === 'rotate-my-pass') {
@@ -519,7 +565,8 @@
                         const data = await res.json();
                         if (!res.ok || !data.success) throw new Error(data.error || 'Failed to rotate pass');
                         state.myPass = { ...state.myPass, ...data };
-                        renderMyPassCardContents(card, state.myPass);
+                        state.myPassQrRenderedForUrl = '';
+                        renderMyPassCardContents(card, state.myPass, { expanded: true });
                         showToast('New Quick-Login Pass created! Old link revoked.');
                     } catch (err) {
                         showToast(err.message || 'Unable to reset pass.', true);
@@ -533,12 +580,14 @@
             });
         }
 
+        state.myPassExpanded = false;
+        state.myPassQrRenderedForUrl = '';
+
         card.innerHTML = `
             <div class="fog-pass-card-head">
                 <h3 id="fogMyPassHeading" class="fog-pass-card-title">⚡ My Quick-Login Pass</h3>
                 <span class="fog-pass-badge">Loading…</span>
             </div>
-            <p class="fog-pass-hint">Fetching your non-expiring personal QR login pass…</p>
         `;
 
         try {
@@ -552,55 +601,73 @@
                 lockedUntil: null
             };
             state.pinStatusFetchedAt = Date.now();
-            renderMyPassCardContents(card, data);
+            renderMyPassCardContents(card, data, { expanded: false });
         } catch (err) {
             card.innerHTML = `
                 <div class="fog-pass-card-head">
                     <h3 id="fogMyPassHeading" class="fog-pass-card-title">⚡ My Quick-Login Pass</h3>
+                    <span class="fog-pass-pill-pin" style="color:#B91C1C;">Unavailable offline</span>
                 </div>
-                <p class="fog-pass-hint" style="color:#B91C1C;">Could not load your Quick-Login Pass right now. Please refresh when online.</p>
             `;
         }
     }
 
-    function renderMyPassCardContents(card, data) {
-        const pinLabel = data.hasPin
-            ? (data.pinUnlocked ? '🔓 4-Digit PIN Active (Unlocked)' : '🔒 4-Digit PIN Active')
-            : '✨ 4-Digit PIN Not Set Yet';
+    function renderMyPassCardContents(card, data, options = {}) {
+        const isExpanded = Boolean(options.expanded);
+        state.myPassExpanded = isExpanded;
+        state.myPassQrRenderedForUrl = '';
+
+        const expandedAttr = isExpanded ? 'aria-expanded="true"' : 'aria-expanded="false"';
+        const pinLabel = data.hasPin ? '🔒 4-Digit PIN Active' : '✨ Set PIN';
         const usedMeta = data.lastUsedAt
             ? `Used ${Number(data.useCount || 0)} time(s) · Last used ${escapeHtml(new Date(data.lastUsedAt).toLocaleString())}`
             : 'Not used yet — scan or open your personal link anytime for 1-tap login.';
 
         card.innerHTML = `
-            <div class="fog-pass-card-head">
-                <div>
+            <button type="button"
+                    class="fog-pass-toggle-btn"
+                    data-fog-pass-action="toggle-my-pass"
+                    ${expandedAttr}
+                    aria-controls="fogMyPassCollapsibleBody">
+                <div class="fog-pass-toggle-main">
                     <h3 id="fogMyPassHeading" class="fog-pass-card-title">⚡ My Quick-Login Pass</h3>
-                    <div id="fogMyPassPinStatus" style="font-size:0.78rem;color:#475569;margin-top:3px;font-weight:600;">${escapeHtml(pinLabel)}</div>
-                </div>
-                <span class="fog-pass-badge">✓ Non-Expiring · 365-Day Session</span>
-            </div>
-            <div class="fog-pass-body">
-                <div id="fogMyPassQrBox" class="fog-pass-qr-box"></div>
-                <div class="fog-pass-info">
-                    <p class="fog-pass-hint"><strong>Keep your pass private — tap Reset anytime if accidentally shared.</strong> Scanning this QR or opening your link logs you straight into the FOG Portal without typing a password.</p>
-                    <div class="fog-pass-url-box">${escapeHtml(data.passUrl || '')}</div>
-                    <div class="fog-pass-actions">
-                        <button type="button" class="btn btn-primary btn-sm" data-fog-pass-action="copy-my-pass">📋 Copy Login Link</button>
-                        <a id="fogMyPassDownloadBtn" class="btn btn-outline btn-sm" download="My-FOG-Quick-Login-Pass.png" href="#">📥 Download QR Pass</a>
-                        <button type="button" class="btn btn-outline btn-sm" data-fog-pass-action="rotate-my-pass" style="color:#DC2626;border-color:#FCA5A5;">🔄 Reset / Revoke Pass</button>
-                        ${!data.hasPin ? '<button type="button" class="btn btn-outline btn-sm" data-fog-pass-action="setup-my-pin">🔒 Set 4-Digit PIN</button>' : ''}
+                    <div class="fog-pass-status-pills">
+                        <span class="fog-pass-badge">✓ 365-Day Session</span>
+                        <span id="fogMyPassPinStatus" class="fog-pass-pill-pin">${escapeHtml(pinLabel)}</span>
                     </div>
-                    <div class="fog-pass-meta">${usedMeta}</div>
+                </div>
+                <span class="fog-pass-chevron-hint">
+                    <span class="fog-pass-reveal-label">${isExpanded ? 'Hide pass' : 'Tap to reveal'}</span>
+                    <span class="fog-pass-chevron" aria-hidden="true">▾</span>
+                </span>
+            </button>
+            <div id="fogMyPassCollapsibleBody" class="fog-pass-collapsible-body"${isExpanded ? '' : ' hidden'}>
+                <div class="fog-pass-body">
+                    <div id="fogMyPassQrBox" class="fog-pass-qr-box"></div>
+                    <div class="fog-pass-info">
+                        <p class="fog-pass-hint"><strong>Keep your pass private — tap Reset anytime if accidentally shared.</strong> Scanning this QR or opening your link logs you straight into the FOG Portal without typing a password.</p>
+                        <div class="fog-pass-url-box">${escapeHtml(data.passUrl || '')}</div>
+                        <div class="fog-pass-actions">
+                            <button type="button" class="btn btn-primary btn-sm" data-fog-pass-action="copy-my-pass">📋 Copy Login Link</button>
+                            <a id="fogMyPassDownloadBtn" class="btn btn-outline btn-sm" download="My-FOG-Quick-Login-Pass.png" href="#">📥 Download QR Pass</a>
+                            <button type="button" class="btn btn-outline btn-sm" data-fog-pass-action="rotate-my-pass" style="color:#DC2626;border-color:#FCA5A5;">🔄 Reset / Revoke Pass</button>
+                            ${!data.hasPin ? '<button type="button" class="btn btn-outline btn-sm" data-fog-pass-action="setup-my-pin">🔒 Set 4-Digit PIN</button>' : ''}
+                        </div>
+                        <div class="fog-pass-meta">${usedMeta}</div>
+                    </div>
                 </div>
             </div>
         `;
 
-        renderQrIntoContainer(
-            card.querySelector('#fogMyPassQrBox'),
-            data.passUrl,
-            card.querySelector('#fogMyPassDownloadBtn'),
-            'My-FOG-Quick-Login-Pass.png'
-        );
+        if (isExpanded && data.passUrl) {
+            state.myPassQrRenderedForUrl = data.passUrl;
+            renderQrIntoContainer(
+                card.querySelector('#fogMyPassQrBox'),
+                data.passUrl,
+                card.querySelector('#fogMyPassDownloadBtn'),
+                'My-FOG-Quick-Login-Pass.png'
+            );
+        }
     }
 
     // ----------------------------------------------------------------------

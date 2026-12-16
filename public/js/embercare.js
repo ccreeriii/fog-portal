@@ -146,6 +146,46 @@
         }).join('');
     }
 
+    function formatShortFormDate(isoValue) {
+        if (!isoValue) return '';
+        const raw = String(isoValue).trim();
+        if (!raw) return '';
+        const parsed = new Date(raw);
+        if (!Number.isNaN(parsed.getTime())) {
+            try {
+                return parsed.toLocaleDateString(undefined, {
+                    month: 'short',
+                    day: 'numeric',
+                    year: 'numeric'
+                });
+            } catch (e) {
+                return raw.slice(0, 10);
+            }
+        }
+        return raw.slice(0, 10);
+    }
+
+    function renderFormsRespondedCardHtml(formsResponded) {
+        const list = Array.isArray(formsResponded) ? formsResponded : [];
+        return `
+            <section class="ec-modal-card ec-forms-responded-card" data-ec-forms-strip="true">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+                    <h4 style="margin:0;font-size:0.9rem;color:#0F172A;">📋 Forms Responded</h4>
+                    <span style="font-size:0.72rem;color:#64748B;font-weight:600;">Completion badges</span>
+                </div>
+                ${list.length === 0
+                    ? '<div style="font-size:0.82rem;color:#64748B;">No form submissions recorded yet.</div>'
+                    : `<div class="ec-badge-row">${list.map((item) => {
+                        const title = item && item.title ? String(item.title) : 'Form';
+                        const dateStr = formatShortFormDate(item && item.submitted_at);
+                        const count = Number(item && item.submission_count ? item.submission_count : 1);
+                        const countSuffix = count > 1 ? ` (×${count})` : '';
+                        return `<span class="ec-badge ec-badge-green">✓ ${escapeHtml(title)}${dateStr ? ` · ${escapeHtml(dateStr)}` : ''}${escapeHtml(countSuffix)}</span>`;
+                    }).join('')}</div>`}
+            </section>
+        `;
+    }
+
     function renderEquipTrainingBadgeHtml(equipTraining) {
         if (!equipTraining || !equipTraining.enrolled) return '';
         if (equipTraining.status === 'completed' || equipTraining.certified_at) {
@@ -1143,6 +1183,10 @@
         const ministries = Array.isArray(d.ministries) ? d.ministries : [];
         const scopeSources = Array.isArray(d.scope_sources) ? d.scope_sources : (Array.isArray(m.scope_sources) ? m.scope_sources : []);
         const equipTraining = d.equip_training || m.equip_training || null;
+        const formsResponded = Array.isArray(d.forms_responded)
+            ? d.forms_responded
+            : (Array.isArray(m.forms_responded) ? m.forms_responded : []);
+        const formsRespondedCardHtml = renderFormsRespondedCardHtml(formsResponded);
         const trainingBadgeHtml = renderEquipTrainingBadgeHtml(equipTraining);
         const trainingCardHtml = equipTraining && equipTraining.enrolled
             ? `
@@ -1182,6 +1226,7 @@
 
                 <div class="ec-modal-body">
                     ${trainingCardHtml}
+                    ${formsRespondedCardHtml}
                     <section class="ec-modal-card">
                         <h4 style="margin:0 0 10px;font-size:0.92rem;color:#0F172A;">🧭 Care Plan &amp; Follow-Up</h4>
                         <div class="erp-form-grid">

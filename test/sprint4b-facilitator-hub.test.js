@@ -998,9 +998,9 @@ test('Sprint 4B (4): XSS safety, zero private_journals queries, frontend asset H
 
         assert.ok(html.includes('/css/facilitator-hub.css?v=4b1'));
         assert.ok(html.includes('/js/facilitator-hub.js?v=4b1'));
-        assert.ok(html.includes('fog_sw_reloaded_v138'));
+        assert.ok(html.includes('fog_sw_reloaded_v139'));
 
-        assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v138'"));
+        assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v139'"));
         assert.ok(sw.includes('/css/facilitator-hub.css?v=4b1'));
         assert.ok(sw.includes('/js/facilitator-hub.js?v=4b1'));
     } finally {

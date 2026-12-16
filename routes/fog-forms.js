@@ -3,6 +3,10 @@
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
+const {
+    loadMemberFormParticipations,
+    hasEmberCareScopeForYouth
+} = require('../lib/form-participations');
 
 const fsp = fs.promises;
 
@@ -1655,6 +1659,57 @@ function mountFogFormsRoutes(app, deps) {
                 }
                 console.error('[FOG Forms] POST /api/forms/upload-image error:', error);
                 return res.status(500).json({ success: false, error: 'Unable to upload image.' });
+            }
+        }
+    );
+
+    // 3B. Member Form Participations (Metadata-Only Badges — Strict RBAC): GET /api/forms/member/:youthId/participations
+    app.get(
+        '/api/forms/member/:youthId/participations',
+        (req, res, next) => authorizeRequest(req, res, next),
+        async (req, res) => {
+            res.setHeader('Cache-Control', 'no-store');
+            try {
+                const targetYouthId = parsePositiveInt(req.params.youthId);
+                if (!targetYouthId) {
+                    return res.status(400).json({ success: false, error: 'Invalid member ID.' });
+                }
+
+                const auth = req.auth;
+                const callerYouthId = parsePositiveInt(auth && auth.youthId);
+                let allowed = Boolean(
+                    (callerYouthId && callerYouthId === targetYouthId) ||
+                    isStrongAdmin(auth) ||
+                    authorizationHasPermission(auth, 'access_directory') ||
+                    authorizationHasPermission(auth, 'access_forms') ||
+                    authorizationHasPermission(auth, 'access_shepherd_lead')
+                );
+
+                if (!allowed) {
+                    allowed = await hasEmberCareScopeForYouth(db, auth, targetYouthId, {
+                        authorizationHasPermission
+                    });
+                }
+
+                if (!allowed) {
+                    return res.status(403).json({
+                        success: false,
+                        error: 'You do not have permission to view this member’s form participations.'
+                    });
+                }
+
+                const forms = await loadMemberFormParticipations(db, targetYouthId);
+                return res.json({
+                    success: true,
+                    youth_id: targetYouthId,
+                    forms
+                });
+            } catch (error) {
+                console.error('[FOG Forms] GET /api/forms/member/:youthId/participations error:', error);
+                return res.status(500).json({
+                    success: false,
+                    error: 'Unable to load member form participations.'
+                });
             }
         }
     );
