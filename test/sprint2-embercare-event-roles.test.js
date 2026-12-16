@@ -824,12 +824,12 @@ test('Sprint 2 Part 3: Frontend Assets HTTP 200, Scroll-Safe CSS, Z-Index Fix, P
         assert.ok(html.includes('/css/embercare-roles.css?v=2a1'));
         assert.ok(html.includes('/js/embercare.js?v=2a1'));
         assert.ok(html.includes('/js/event-roles-pro.js?v=2a1'));
-        assert.ok(html.includes('fog_sw_reloaded_v130'));
+        assert.ok(html.includes('fog_sw_reloaded_v131'));
         assert.ok(html.includes('value="access_shepherd_lead"'));
         assert.ok(html.includes('value="access_facilitator_care"'));
         assert.ok(html.includes('value="access_facilitator_trainee"'));
 
-        assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v130'"));
+        assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v131'"));
         assert.ok(sw.includes('/css/embercare-roles.css?v=2a1'));
         assert.ok(sw.includes('/js/embercare.js?v=2a1'));
         assert.ok(sw.includes('/js/event-roles-pro.js?v=2a1'));

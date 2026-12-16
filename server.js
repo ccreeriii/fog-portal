@@ -140,6 +140,9 @@ const {
 const {
     initializeEmberCareAndRolesSchema
 } = require('./lib/embercare-roles-schema');
+const {
+    initializeFogEquipSchema
+} = require('./lib/fog-equip-schema');
 let passFormsMasterSecret = '';
 const app = express();
 
@@ -3758,6 +3761,7 @@ async function applyDeterministicRuntimeMigration() {
     await ensureCampfireChallengeSchema(db);
     await initializeBookingsCalendarSchema(db);
     await initializeEmberCareAndRolesSchema(db, { getManilaTime });
+    await initializeFogEquipSchema(db, { getManilaTime });
     const passFormsInit = await initializePassAndFormsSchema(db);
     passFormsMasterSecret = passFormsInit.masterSecret;
     for (const ps of passFormsInit.persistentSessions) {
@@ -23815,6 +23819,22 @@ if (fs.existsSync(eventRolesBulkRoutePath)) {
         getManilaTime,
         logActivity,
         pushToUser
+    });
+}
+
+// FOG Equip Online Facilitator Training Mini-LMS routes (Sprint 3)
+const fogEquipRoutePath = path.join(__dirname, 'routes', 'fog-equip.js');
+if (fs.existsSync(fogEquipRoutePath)) {
+    const { mountFogEquipRoutes } = require(fogEquipRoutePath);
+    mountFogEquipRoutes(app, {
+        db,
+        authorizeRequest,
+        authorizationHasPermission,
+        isStrongAdmin,
+        getCanonicalAuditActor,
+        getManilaTime,
+        logActivity,
+        privateUploadsDir: path.join(__dirname, 'private_uploads', 'equip')
     });
 }
 

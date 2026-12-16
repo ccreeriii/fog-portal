@@ -32,3 +32,6 @@ backups/
 
 # Carry the Flame runtime-uploaded media
 runtime-data/carry-media/
+
+# FOG Equip private authenticated training videos
+private_uploads/
