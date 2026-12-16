@@ -889,7 +889,7 @@ test('Sprint 4B (3): 1-Tap Cover Board, Trainee role guard, Blockout conflict ch
     }
 });
 
-test('Sprint 4B (4): XSS safety, zero private_journals queries, frontend asset HTTP 200, scroll-safe modal CSS & v134 cache-busting', async () => {
+test('Sprint 4B (4): XSS safety, zero private_journals queries, frontend asset HTTP 200, scroll-safe modal CSS & v135 cache-busting', async () => {
     const isolated = await createIsolatedApplication();
     try {
         const lead = await isolated.createUserSession({
@@ -992,15 +992,15 @@ test('Sprint 4B (4): XSS safety, zero private_journals queries, frontend asset H
         assert.ok(cssRes.text.includes('overscroll-behavior: contain;'), 'facilitator-hub.css must include overscroll-behavior: contain');
         assert.ok(cssRes.text.includes('touch-action: pan-y;'), 'facilitator-hub.css must include touch-action: pan-y');
 
-        // 6. v134 Cache-busting contract
+        // 6. v135 Cache-busting contract
         const html = await fsp.readFile(path.join(repositoryRoot, 'public', 'index.html'), 'utf8');
         const sw = await fsp.readFile(path.join(repositoryRoot, 'public', 'sw.js'), 'utf8');
 
         assert.ok(html.includes('/css/facilitator-hub.css?v=4b1'));
         assert.ok(html.includes('/js/facilitator-hub.js?v=4b1'));
-        assert.ok(html.includes('fog_sw_reloaded_v134'));
+        assert.ok(html.includes('fog_sw_reloaded_v135'));
 
-        assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v134'"));
+        assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v135'"));
         assert.ok(sw.includes('/css/facilitator-hub.css?v=4b1'));
         assert.ok(sw.includes('/js/facilitator-hub.js?v=4b1'));
     } finally {

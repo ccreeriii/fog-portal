@@ -1,4 +1,4 @@
-const CACHE_NAME = 'fog-portal-v134';
+const CACHE_NAME = 'fog-portal-v135';
 const SHELL_FALLBACK_URL = '/index.html';
 const ESSENTIAL_SHELL_ASSETS = [
     '/index.html',
@@ -27,6 +27,7 @@ const ESSENTIAL_SHELL_ASSETS = [
     '/css/fog-equip.css?v=3a1',
     '/css/silas-ai.css?v=4a2',
     '/css/facilitator-hub.css?v=4b1',
+    '/css/fog-faq.css?v=4c1',
     '/js/offline-data.js?v=12.2',
     '/js/app.js?v=13.19',
     '/js/fog-calendar.js?v=2c6',
@@ -38,6 +39,7 @@ const ESSENTIAL_SHELL_ASSETS = [
     '/js/fog-equip.js?v=3a2',
     '/js/silas-ai.js?v=4a2',
     '/js/facilitator-hub.js?v=4b1',
+    '/js/fog-faq.js?v=4c1',
     '/js/growth-event-mapping-ui.js?v=3',
     '/js/growth-journey-leadership.js?v=3',
     '/js/watchtower.js?v=2',
@@ -154,6 +156,7 @@ self.addEventListener('fetch', (event) => {
     if (url.pathname === '/recover-account' || url.pathname.startsWith('/recover-account/')) return;
     if (url.pathname === '/js/claim.js' || url.pathname === '/css/claim.css') return;
     if (url.pathname === '/js/account-recovery.js') return;
+    if (url.pathname === '/faq' || url.pathname.startsWith('/faq/')) return;
 
     if (request.mode === 'navigate' || url.pathname === '/' || url.pathname === '/index.html') {
         event.respondWith(networkFirstNavigation(request));

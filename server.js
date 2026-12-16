@@ -4499,6 +4499,23 @@ app.get(['/recover-account', '/recover-account/'], (req, res) => {
     return res.sendFile(path.join(__dirname, 'public', 'recover-account.html'));
 });
 
+app.get(['/faq', '/faq/'], async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+    res.setHeader('Vary', 'Cookie');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    const auth = await loadOptionalAuthorizationContext(req);
+    try {
+        const { renderFaqPageHtml } = require('./lib/help-faq');
+        const html = renderFaqPageHtml({
+            authenticated: Boolean(auth)
+        });
+        return res.status(200).type('text/html; charset=utf-8').send(html);
+    } catch (error) {
+        console.error('FAQ page render failed');
+        return res.status(500).type('text/plain; charset=utf-8').send('Help Center is temporarily unavailable.');
+    }
+});
+
 app.get('/api/help/faq', async (req, res) => {
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
     res.setHeader('Vary', 'Cookie');
@@ -4514,23 +4531,29 @@ app.get('/api/help/faq', async (req, res) => {
     }
 
     try {
-        // Keep the FAQ model server-only so filtered-out help text never reaches the browser.
-        const { FAQ_PREVIEW_PROFILES, getFaqSectionsForAccess } = require('./lib/help-faq');
+        const { FAQ_AUDIENCE_TABS, FAQ_PREVIEW_PROFILES, getFaqSectionsForAccess } = require('./lib/help-faq');
         if (hasPreviewRequest && (!requestedPreview || !FAQ_PREVIEW_PROFILES.has(requestedPreview))) {
             return res.status(400).json({ success: false, error: 'Unknown preview profile' });
         }
+
+        const requestedAudience = typeof req.query.audience === 'string'
+            ? req.query.audience.trim().toLowerCase()
+            : 'all';
 
         const sections = getFaqSectionsForAccess({
             authenticated: Boolean(auth),
             hasPermission: permission => authorizationHasPermission(auth, permission),
             isAdministrator: isStrongAdmin(auth),
-            preview: requestedPreview
+            preview: requestedPreview,
+            audience: requestedAudience
         });
 
         return res.json({
             success: true,
+            authenticated: Boolean(auth),
             canPreview,
             preview: requestedPreview || 'actual',
+            audiences: FAQ_AUDIENCE_TABS,
             sections
         });
     } catch (error) {
@@ -4635,7 +4658,7 @@ function buildContactSupportMessage(input, auth) {
     });
 }
 
-app.post('/api/help/contact-support', async (req, res) => {
+app.post('/api/help/contact-support', requireAuth, async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('Pragma', 'no-cache');
     res.setHeader('Vary', 'Cookie');
@@ -4645,7 +4668,7 @@ app.post('/api/help/contact-support', async (req, res) => {
         return res.status(400).json({ success: false, message: CONTACT_SUPPORT_VALIDATION_MESSAGE });
     }
 
-    const auth = await loadOptionalAuthorizationContext(req);
+    const auth = req.auth;
     const canonicalYouthId = normalizeCanonicalId(auth && auth.youthId);
     const canonicalUserId = normalizeCanonicalId(auth && auth.userId);
     const subject = canonicalYouthId
@@ -4678,7 +4701,7 @@ app.post('/api/help/contact-support', async (req, res) => {
             payload: buildContactSupportMessage(input, auth)
         });
         logActivity(
-            canonicalYouthId ? `Member ${canonicalYouthId}` : 'Anonymous',
+            canonicalYouthId ? `Member ${canonicalYouthId}` : 'Member',
             'SUPPORT_REQUEST_QUEUED',
             'Support request queued for encrypted email delivery'
         );
