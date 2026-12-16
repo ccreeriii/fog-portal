@@ -48,6 +48,11 @@ const FORM_IMAGE_MAX_BYTES = 5 * 1024 * 1024; // 5 MB
 const FORM_SUBMIT_RATE_WINDOW_MS = 15 * 60 * 1000;
 const FORM_SUBMIT_RATE_LIMIT = 25;
 const FORM_SUBMIT_MAX_IP_KEYS = 2048;
+const FORM_LOOKUP_RATE_WINDOW_MS = 60 * 1000;
+const FORM_LOOKUP_RATE_LIMIT = 60;
+const FORM_LOOKUP_MAX_IP_KEYS = 2048;
+const FORM_LOOKUP_MAX_RESULTS = 12;
+const FULL_NAME_LABEL_RE = /^(full\s*name|your\s*full\s*name|your\s*name|name)$/i;
 
 const WELL_KNOWN_BRANCH_LABELS = Object.freeze({
     new_facilitator: 'Brand-New / First-Time Facilitator',
@@ -400,6 +405,28 @@ function getAllQuestions(schema, { includeDisplayBlocks = false } = {}) {
 function sanitizeAnswerText(value, maxLen = 4000) {
     if (value == null) return '';
     return String(value).trim().slice(0, maxLen);
+}
+
+function normalizeComparableName(value) {
+    return String(value == null ? '' : value)
+        .trim()
+        .toLowerCase()
+        .replace(/\s+/g, ' ');
+}
+
+function escapeSqlLikePattern(value) {
+    return String(value == null ? '' : value).replace(/[\\%_]/g, '\\$&');
+}
+
+function findFullNameQuestion(schema) {
+    const questions = getAllQuestions(schema, { includeDisplayBlocks: false });
+    const byId = questions.find(q => q.id === 'full_name' || q.id === 'respondent_name');
+    if (byId) return byId;
+    return (
+        questions.find(
+            q => q.type === 'short_text' && FULL_NAME_LABEL_RE.test(String(q.label || '').trim())
+        ) || null
+    );
 }
 
 function evaluateQuestionCondition(question, answers) {
@@ -1107,12 +1134,18 @@ function mountFogFormsRoutes(app, deps) {
     const formsUploadDir = path.join(resolvedPublicDir, 'uploads', 'forms');
 
     const submitRateBuckets = new Map();
+    const lookupRateBuckets = new Map();
     const rateCleanupTimer = setInterval(() => {
         const now = Date.now();
         for (const [ip, timestamps] of submitRateBuckets) {
             const fresh = timestamps.filter(ts => now - ts < FORM_SUBMIT_RATE_WINDOW_MS);
             if (fresh.length === 0) submitRateBuckets.delete(ip);
             else submitRateBuckets.set(ip, fresh);
+        }
+        for (const [ip, timestamps] of lookupRateBuckets) {
+            const fresh = timestamps.filter(ts => now - ts < FORM_LOOKUP_RATE_WINDOW_MS);
+            if (fresh.length === 0) lookupRateBuckets.delete(ip);
+            else lookupRateBuckets.set(ip, fresh);
         }
     }, 5 * 60 * 1000);
     rateCleanupTimer.unref();
@@ -1135,6 +1168,24 @@ function mountFogFormsRoutes(app, deps) {
         return true;
     }
 
+    function checkLookupRateLimit(req) {
+        const ip = (req.ip || (req.socket && req.socket.remoteAddress) || 'unknown').toString();
+        const now = Date.now();
+        const existing = lookupRateBuckets.get(ip) || [];
+        const fresh = existing.filter(ts => now - ts < FORM_LOOKUP_RATE_WINDOW_MS);
+        if (fresh.length >= FORM_LOOKUP_RATE_LIMIT) {
+            lookupRateBuckets.set(ip, fresh);
+            return false;
+        }
+        if (!lookupRateBuckets.has(ip) && lookupRateBuckets.size >= FORM_LOOKUP_MAX_IP_KEYS) {
+            const oldestKey = lookupRateBuckets.keys().next().value;
+            if (oldestKey) lookupRateBuckets.delete(oldestKey);
+        }
+        fresh.push(now);
+        lookupRateBuckets.set(ip, fresh);
+        return true;
+    }
+
     function hasFormsLeaderPermission(auth) {
         return Boolean(
             isStrongAdmin(auth) ||
@@ -1153,6 +1204,106 @@ function mountFogFormsRoutes(app, deps) {
             return res.status(404).type('text/plain').send('Form not found.');
         }
         return res.redirect(302, `/?form=${encodeURIComponent(rawSlug.toLowerCase())}`);
+    });
+
+    // 2A. Public Form 3-Letter Non-PII Member Lookup: GET /api/forms/public/:slug/member-lookup?q=...
+    app.get('/api/forms/public/:slug/member-lookup', async (req, res) => {
+        res.setHeader('Cache-Control', 'no-store');
+        try {
+            if (!checkLookupRateLimit(req)) {
+                return res.status(429).json({
+                    success: false,
+                    error: 'Too many lookup requests. Please wait a moment and try again.'
+                });
+            }
+
+            const rawSlug = typeof req.params.slug === 'string' ? req.params.slug.trim().toLowerCase() : '';
+            if (!isValidSlugParam(rawSlug)) {
+                return res.status(400).json({ success: false, error: 'Invalid form slug.' });
+            }
+
+            const form = await dbGet(
+                db,
+                `SELECT id, slug, status, allow_public, schema_json FROM fog_forms WHERE slug = ?`,
+                [rawSlug]
+            );
+            if (!form) {
+                return res.status(404).json({ success: false, error: 'Form not found.' });
+            }
+            if (form.status !== 'active') {
+                return res.status(403).json({
+                    success: false,
+                    error: 'This form is not currently accepting responses.'
+                });
+            }
+            if (Number(form.allow_public) !== 1) {
+                return res.status(403).json({
+                    success: false,
+                    error: 'Public member lookup is not enabled for this form.'
+                });
+            }
+
+            const schema = safeParseJson(form.schema_json, null);
+            const schedule = checkScheduleWindow(schema);
+            if (!schedule.open) {
+                return res.status(403).json({
+                    success: false,
+                    error: schedule.reason
+                });
+            }
+
+            const rawQuery = typeof req.query.q === 'string' ? req.query.q : '';
+            const trimmedQuery = rawQuery.trim().slice(0, 100);
+            if (trimmedQuery.length < 3) {
+                return res.json({ success: true, matches: [] });
+            }
+
+            const normalizedQuery = trimmedQuery.toLowerCase().replace(/\s+/g, ' ');
+            const tokens = normalizedQuery.split(' ').filter(Boolean).slice(0, 6);
+            if (tokens.length === 0) {
+                return res.json({ success: true, matches: [] });
+            }
+
+            const whereClauses = [`name IS NOT NULL`, `TRIM(name) != ''`];
+            const params = [];
+            for (const token of tokens) {
+                whereClauses.push(`LOWER(name) LIKE ? ESCAPE '\\'`);
+                params.push(`%${escapeSqlLikePattern(token)}%`);
+            }
+
+            const escapedFull = escapeSqlLikePattern(normalizedQuery);
+            const prefixPattern = `${escapedFull}%`;
+            const containsPattern = `%${escapedFull}%`;
+            params.push(prefixPattern, containsPattern);
+
+            const rows = await dbAll(
+                db,
+                `SELECT id, name
+                 FROM youth
+                 WHERE ${whereClauses.join(' AND ')}
+                 ORDER BY
+                    CASE
+                        WHEN LOWER(name) LIKE ? ESCAPE '\\' THEN 0
+                        WHEN LOWER(name) LIKE ? ESCAPE '\\' THEN 1
+                        ELSE 2
+                    END ASC,
+                    LOWER(name) ASC,
+                    id ASC
+                 LIMIT ${FORM_LOOKUP_MAX_RESULTS}`,
+                params
+            );
+
+            // Strictly non-PII payload: ONLY { id, full_name }
+            const matches = rows.map(row => ({
+                id: Number(row.id),
+                full_name: String(row.name || '').trim()
+            }));
+
+            return res.json({ success: true, matches });
+        } catch (error) {
+            console.error('[FOG Forms] GET /api/forms/public/:slug/member-lookup error:', error);
+            return res.status(500).json({ success: false, error: 'Unable to look up member profiles.' });
+        }
     });
 
     // 2. Public/Member form definition fetch: GET /api/forms/public/:slug
@@ -1230,8 +1381,8 @@ function mountFogFormsRoutes(app, deps) {
         }
     });
 
-    // 3. Submit response: POST /api/forms/:slug/submit
-    app.post('/api/forms/:slug/submit', async (req, res) => {
+    // 3. Submit response: POST /api/forms/:slug/submit & POST /api/forms/public/:slug/submit
+    async function handleFormSubmit(req, res) {
         res.setHeader('Cache-Control', 'no-store');
         try {
             if (!checkSubmitRateLimit(req)) {
@@ -1278,7 +1429,16 @@ function mountFogFormsRoutes(app, deps) {
                 });
             }
 
-            const youthId = auth && Number.isSafeInteger(auth.youthId) && auth.youthId > 0 ? auth.youthId : null;
+            let youthId = null;
+            if (auth) {
+                if (Number.isSafeInteger(auth.youthId) && auth.youthId > 0) {
+                    youthId = auth.youthId;
+                } else if (Number.isSafeInteger(auth.userId) && auth.userId > 0) {
+                    const userRow = await dbGet(db, `SELECT youth_id FROM users WHERE id = ?`, [auth.userId]);
+                    const linkedYouthId = userRow ? parsePositiveInt(userRow.youth_id) : null;
+                    if (linkedYouthId) youthId = linkedYouthId;
+                }
+            }
 
             // Enforce oneResponsePerUser when logged in
             if (schema.oneResponsePerUser && youthId) {
@@ -1290,7 +1450,7 @@ function mountFogFormsRoutes(app, deps) {
                 if (duplicate) {
                     return res.status(409).json({
                         success: false,
-                        error: 'You have already submitted a response to this form.'
+                        error: 'You have already submitted a response for this form.'
                     });
                 }
             }
@@ -1311,9 +1471,56 @@ function mountFogFormsRoutes(app, deps) {
                 });
             }
 
+            const fullNameQuestion = findFullNameQuestion(schema);
+            const submittedFullName = fullNameQuestion
+                ? sanitizeAnswerText(validation.answers[fullNameQuestion.id], 200)
+                : sanitizeAnswerText(
+                    validation.answers.full_name ||
+                    validation.answers.respondent_name ||
+                    (req.body && req.body.respondent_name) ||
+                    '',
+                    200
+                );
+
+            let verifiedGuestYouthName = '';
+            if (!auth) {
+                const selectedYouthId = parsePositiveInt(req.body && req.body.selected_youth_id);
+                if (selectedYouthId && submittedFullName) {
+                    const youthRow = await dbGet(db, `SELECT id, name FROM youth WHERE id = ?`, [selectedYouthId]);
+                    if (
+                        youthRow &&
+                        youthRow.name &&
+                        normalizeComparableName(submittedFullName) === normalizeComparableName(youthRow.name)
+                    ) {
+                        youthId = Number(youthRow.id);
+                        verifiedGuestYouthName = sanitizeAnswerText(youthRow.name, 200);
+                    } else {
+                        youthId = null;
+                    }
+                } else {
+                    youthId = null;
+                }
+
+                // Enforce oneResponsePerUser for verified public member links
+                if (schema.oneResponsePerUser && youthId) {
+                    const duplicate = await dbGet(
+                        db,
+                        `SELECT id FROM fog_form_responses WHERE form_id = ? AND youth_id = ? LIMIT 1`,
+                        [form.id, youthId]
+                    );
+                    if (duplicate) {
+                        return res.status(409).json({
+                            success: false,
+                            error: 'You have already submitted a response for this form.'
+                        });
+                    }
+                }
+            }
+
             const respondentName = sanitizeAnswerText(
+                verifiedGuestYouthName ||
+                submittedFullName ||
                 (req.body && req.body.respondent_name) ||
-                validation.answers.full_name ||
                 (auth && auth.member && auth.member.name) ||
                 (auth && auth.username) ||
                 'Guest Respondent',
@@ -1349,10 +1556,13 @@ function mountFogFormsRoutes(app, deps) {
                 confirmation_message: form.confirmation_message || 'Thank you! Your response has been recorded.'
             });
         } catch (error) {
-            console.error('[FOG Forms] POST /api/forms/:slug/submit error:', error);
+            console.error('[FOG Forms] POST form submit error:', error);
             return res.status(500).json({ success: false, error: 'Unable to submit form response.' });
         }
-    });
+    }
+
+    app.post('/api/forms/:slug/submit', handleFormSubmit);
+    app.post('/api/forms/public/:slug/submit', handleFormSubmit);
 
     // 3B. Leader: Upload banner or question image: POST /api/forms/upload-image
     app.post(

@@ -390,6 +390,9 @@ function showTabWithoutOnlineHooks(tabId) {
         button.classList.toggle('active', button.getAttribute('data-target') === tabId);
     });
     window.scrollTo(0, 0);
+    if (tabId === 'loginTab' && typeof window.initFogGoogleSignIn === 'function') {
+        void window.initFogGoogleSignIn({ forceRender: true });
+    }
 }
 
 window.showOfflineReadonlyView = function(tabId) {
@@ -12448,6 +12451,13 @@ setTimeout(() => {
                 );
             }
 
+            if (
+                tabId === 'loginTab' &&
+                typeof window.initFogGoogleSignIn === 'function'
+            ) {
+                void window.initFogGoogleSignIn({ forceRender: true });
+            }
+
             return result;
         };
 
@@ -12541,7 +12551,9 @@ setTimeout(() => {
 
 (function initFogPublicConfigAndGoogleSignIn() {
     let publicConfigPromise = null;
-    let googleGsiScriptPromise = null;
+    let publicConfigResolvedFromServer = false;
+    let googleGsiReadyPromise = null;
+    let activeRenderToken = 0;
 
     function normalizePublicConfig(raw) {
         const clientId = raw && typeof raw.googleOauthClientId === 'string'
@@ -12555,99 +12567,219 @@ setTimeout(() => {
     }
 
     function loadFogPublicConfig() {
-        if (window.__FOG_PUBLIC_CONFIG__ && typeof window.__FOG_PUBLIC_CONFIG__ === 'object') {
+        if (
+            publicConfigResolvedFromServer &&
+            window.__FOG_PUBLIC_CONFIG__ &&
+            typeof window.__FOG_PUBLIC_CONFIG__ === 'object'
+        ) {
             return Promise.resolve(normalizePublicConfig(window.__FOG_PUBLIC_CONFIG__));
         }
         if (publicConfigPromise) return publicConfigPromise;
         publicConfigPromise = fetch('/api/config/public', {
             method: 'GET',
             credentials: 'same-origin',
+            cache: 'no-store',
             headers: { Accept: 'application/json' }
         })
-            .then(res => (res && res.ok ? res.json() : null))
+            .then(res => {
+                if (!res || !res.ok) throw new Error('public-config-unavailable');
+                return res.json();
+            })
             .then(data => {
                 const normalized = normalizePublicConfig(data);
+                publicConfigResolvedFromServer = true;
                 window.__FOG_PUBLIC_CONFIG__ = normalized;
                 return normalized;
             })
             .catch(() => {
+                publicConfigPromise = null;
                 const fallback = { googleOauthClientId: null, googleSignInEnabled: false };
-                window.__FOG_PUBLIC_CONFIG__ = fallback;
+                if (!publicConfigResolvedFromServer) {
+                    window.__FOG_PUBLIC_CONFIG__ = fallback;
+                }
                 return fallback;
             });
         return publicConfigPromise;
     }
 
-    function loadGoogleGsiScript() {
-        if (window.google && window.google.accounts && window.google.accounts.id) {
-            return Promise.resolve(true);
-        }
-        if (googleGsiScriptPromise) return googleGsiScriptPromise;
-        googleGsiScriptPromise = new Promise(resolve => {
-            const existing = document.querySelector('script[data-fog-gsi-client="1"]');
-            if (existing) {
-                existing.addEventListener('load', () => resolve(true), { once: true });
-                existing.addEventListener('error', () => resolve(false), { once: true });
-                return;
-            }
-            const script = document.createElement('script');
-            script.src = 'https://accounts.google.com/gsi/client';
-            script.async = true;
-            script.defer = true;
-            script.setAttribute('data-fog-gsi-client', '1');
-            script.onload = () => resolve(true);
-            script.onerror = () => resolve(false);
-            document.head.appendChild(script);
-        });
-        return googleGsiScriptPromise;
+    function isGoogleAccountsIdReady() {
+        return Boolean(
+            window.google &&
+            window.google.accounts &&
+            window.google.accounts.id &&
+            typeof window.google.accounts.id.initialize === 'function' &&
+            typeof window.google.accounts.id.renderButton === 'function'
+        );
     }
 
-    async function initFogGoogleSignIn() {
+    function waitForGoogleGsiReady(timeoutMs = 10000) {
+        if (isGoogleAccountsIdReady()) {
+            return Promise.resolve(true);
+        }
+        if (googleGsiReadyPromise) return googleGsiReadyPromise;
+
+        googleGsiReadyPromise = new Promise(resolve => {
+            let settled = false;
+            let pollIntervalId = null;
+            let timeoutId = null;
+            let script = document.querySelector(
+                'script[data-fog-gsi-client="1"], script[src^="https://accounts.google.com/gsi/client"]'
+            );
+
+            const cleanup = () => {
+                if (pollIntervalId !== null) {
+                    clearInterval(pollIntervalId);
+                    pollIntervalId = null;
+                }
+                if (timeoutId !== null) {
+                    clearTimeout(timeoutId);
+                    timeoutId = null;
+                }
+                if (script) {
+                    script.removeEventListener('load', onScriptLoad);
+                    script.removeEventListener('error', onScriptError);
+                }
+            };
+
+            const finish = ok => {
+                if (settled) return;
+                settled = true;
+                cleanup();
+                if (!ok) {
+                    googleGsiReadyPromise = null;
+                }
+                resolve(ok);
+            };
+
+            const checkReady = () => {
+                if (isGoogleAccountsIdReady()) {
+                    finish(true);
+                    return true;
+                }
+                return false;
+            };
+
+            const onScriptLoad = () => {
+                checkReady();
+            };
+
+            const onScriptError = () => {
+                if (!checkReady()) {
+                    finish(false);
+                }
+            };
+
+            if (!script) {
+                script = document.createElement('script');
+                script.src = 'https://accounts.google.com/gsi/client';
+                script.async = true;
+                script.defer = true;
+                script.setAttribute('data-fog-gsi-client', '1');
+                script.addEventListener('load', onScriptLoad);
+                script.addEventListener('error', onScriptError);
+                document.head.appendChild(script);
+            } else {
+                script.addEventListener('load', onScriptLoad);
+                script.addEventListener('error', onScriptError);
+            }
+
+            if (checkReady()) return;
+
+            pollIntervalId = setInterval(() => {
+                checkReady();
+            }, 150);
+
+            timeoutId = setTimeout(() => {
+                if (!checkReady()) {
+                    finish(false);
+                }
+            }, timeoutMs);
+        });
+
+        return googleGsiReadyPromise;
+    }
+
+    function setGoogleSignInVisible(container, divider, visible) {
+        if (container) {
+            container.hidden = !visible;
+            container.style.display = visible ? '' : 'none';
+        }
+        if (divider) {
+            divider.hidden = !visible;
+            divider.style.display = visible ? 'flex' : 'none';
+        }
+    }
+
+    async function initFogGoogleSignIn(options = {}) {
+        const forceRender = Boolean(options && options.forceRender);
         const container = document.getElementById('googleSignInContainer');
+        const divider = document.getElementById('googleSignInDivider');
         const buttonHost = document.getElementById('googleSignInButton');
+        const renderToken = ++activeRenderToken;
         const config = await loadFogPublicConfig();
 
-        if (!container || !buttonHost) return config;
+        if (renderToken !== activeRenderToken || !container || !buttonHost) {
+            return config;
+        }
 
         if (!config.googleSignInEnabled || !config.googleOauthClientId) {
-            container.hidden = true;
+            setGoogleSignInVisible(container, divider, false);
             buttonHost.textContent = '';
             return config;
         }
 
-        const loaded = await loadGoogleGsiScript();
-        if (
-            !loaded ||
-            !window.google ||
-            !window.google.accounts ||
-            !window.google.accounts.id
-        ) {
-            container.hidden = true;
+        const loaded = await waitForGoogleGsiReady(10000);
+        if (renderToken !== activeRenderToken) {
+            return config;
+        }
+        if (!loaded || !isGoogleAccountsIdReady()) {
+            setGoogleSignInVisible(container, divider, false);
             return config;
         }
 
         try {
-            window.google.accounts.id.initialize({
-                client_id: config.googleOauthClientId,
-                callback: response => {
-                    if (typeof window.handleGoogleCredentialResponse === 'function') {
-                        window.handleGoogleCredentialResponse(response);
-                    }
-                },
-                auto_select: false
-            });
+            setGoogleSignInVisible(container, divider, true);
+
+            if (
+                !forceRender &&
+                window.__fogGsiInitialized &&
+                window.__fogGsiInitializedClientId === config.googleOauthClientId &&
+                buttonHost.childElementCount > 0
+            ) {
+                return config;
+            }
+
+            if (
+                !window.__fogGsiInitialized ||
+                window.__fogGsiInitializedClientId !== config.googleOauthClientId
+            ) {
+                window.google.accounts.id.initialize({
+                    client_id: config.googleOauthClientId,
+                    callback: response => {
+                        if (typeof window.handleGoogleCredentialResponse === 'function') {
+                            window.handleGoogleCredentialResponse(response);
+                        }
+                    },
+                    auto_select: false
+                });
+                window.__fogGsiInitialized = true;
+                window.__fogGsiInitializedClientId = config.googleOauthClientId;
+            }
+
+            const measuredWidth = buttonHost.clientWidth || container.clientWidth || 0;
+            const containerWidth = measuredWidth >= 200 ? measuredWidth : 300;
             buttonHost.textContent = '';
             window.google.accounts.id.renderButton(buttonHost, {
                 type: 'standard',
-                shape: 'rectangular',
                 theme: 'outline',
-                text: 'signin_with',
                 size: 'large',
+                width: Math.min(340, containerWidth || 300),
+                text: 'signin_with',
+                shape: 'rectangular',
                 logo_alignment: 'left'
             });
-            container.hidden = false;
         } catch (_err) {
-            container.hidden = true;
+            setGoogleSignInVisible(container, divider, false);
         }
 
         return config;

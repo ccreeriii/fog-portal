@@ -339,25 +339,70 @@
 
                 const googleClientId = publicConfig.googleOauthClientId;
 
+                const hideClaimGoogleUi = () => {
+                    if (googleButton) {
+                        googleButton.hidden = true;
+                        googleButton.style.display = 'none';
+                    }
+                    if (googleStatus) {
+                        googleStatus.hidden = true;
+                        googleStatus.style.display = 'none';
+                    }
+                    if (claimDivider) {
+                        claimDivider.hidden = true;
+                        claimDivider.style.display = 'none';
+                    }
+                };
+
+                const showClaimGoogleUi = () => {
+                    if (googleButton) {
+                        googleButton.hidden = false;
+                        googleButton.style.display = '';
+                    }
+                    if (googleStatus) {
+                        googleStatus.hidden = false;
+                        googleStatus.style.display = '';
+                    }
+                    if (claimDivider) {
+                        claimDivider.hidden = false;
+                        claimDivider.style.display = '';
+                    }
+                };
+
+                const isGsiReady = () => Boolean(
+                    window.google &&
+                    window.google.accounts &&
+                    window.google.accounts.id &&
+                    typeof window.google.accounts.id.initialize === 'function' &&
+                    typeof window.google.accounts.id.renderButton === 'function'
+                );
+
                 const renderClaimGoogleButton = () => {
-                    if (
-                        !window.google ||
-                        !window.google.accounts ||
-                        !window.google.accounts.id ||
-                        !activationReady
-                    ) {
-                        return;
+                    if (!isGsiReady() || !activationReady) {
+                        return false;
                     }
 
-                    window.google.accounts.id.initialize({
-                        client_id:
-                            googleClientId,
-                        callback:
-                            window.handleClaimGoogleCredential,
-                        auto_select:
-                            false
-                    });
+                    showClaimGoogleUi();
 
+                    if (
+                        !window.__fogGsiInitialized ||
+                        window.__fogGsiInitializedClientId !== googleClientId
+                    ) {
+                        window.google.accounts.id.initialize({
+                            client_id:
+                                googleClientId,
+                            callback:
+                                window.handleClaimGoogleCredential,
+                            auto_select:
+                                false
+                        });
+                        window.__fogGsiInitialized = true;
+                        window.__fogGsiInitializedClientId = googleClientId;
+                    }
+
+                    const measuredWidth = googleButton.clientWidth || 0;
+                    const containerWidth = measuredWidth >= 200 ? measuredWidth : 300;
+                    googleButton.textContent = '';
                     window.google.accounts.id.renderButton(
                         googleButton,
                         {
@@ -367,43 +412,95 @@
                                 'outline',
                             size:
                                 'large',
+                            width: Math.min(340, containerWidth || 300),
                             text:
                                 'continue_with',
                             shape:
                                 'rectangular'
                         }
                     );
+                    return true;
                 };
 
-                if (
-                    window.google &&
-                    window.google.accounts &&
-                    window.google.accounts.id
-                ) {
-                    renderClaimGoogleButton();
+                if (renderClaimGoogleButton()) {
                     return;
                 }
 
-                const googleScript =
-                    document.createElement(
-                        'script'
-                    );
+                let pollId = null;
+                let timeoutId = null;
+                let settled = false;
+                let googleScript = document.querySelector(
+                    'script[data-fog-gsi-client="1"], script[src^="https://accounts.google.com/gsi/client"]'
+                );
 
-                googleScript.src =
-                    'https://accounts.google.com/gsi/client';
-
-                googleScript.async = true;
-
-                googleScript.onload = renderClaimGoogleButton;
-                googleScript.onerror = () => {
-                    if (googleButton) googleButton.hidden = true;
-                    if (googleStatus) googleStatus.hidden = true;
-                    if (claimDivider) claimDivider.hidden = true;
+                const cleanupGsiWatch = () => {
+                    if (pollId !== null) {
+                        clearInterval(pollId);
+                        pollId = null;
+                    }
+                    if (timeoutId !== null) {
+                        clearTimeout(timeoutId);
+                        timeoutId = null;
+                    }
+                    if (googleScript) {
+                        googleScript.removeEventListener('load', onGsiLoad);
+                        googleScript.removeEventListener('error', onGsiError);
+                    }
                 };
 
-                document.head.appendChild(
-                    googleScript
-                );
+                const onGsiLoad = () => {
+                    if (settled) return;
+                    if (renderClaimGoogleButton()) {
+                        settled = true;
+                        cleanupGsiWatch();
+                    }
+                };
+
+                const onGsiError = () => {
+                    if (settled) return;
+                    settled = true;
+                    cleanupGsiWatch();
+                    googleLoaded = false;
+                    hideClaimGoogleUi();
+                };
+
+                if (!googleScript) {
+                    googleScript =
+                        document.createElement(
+                            'script'
+                        );
+                    googleScript.src =
+                        'https://accounts.google.com/gsi/client';
+                    googleScript.async = true;
+                    googleScript.defer = true;
+                    googleScript.setAttribute('data-fog-gsi-client', '1');
+                    googleScript.addEventListener('load', onGsiLoad);
+                    googleScript.addEventListener('error', onGsiError);
+                    document.head.appendChild(
+                        googleScript
+                    );
+                } else {
+                    googleScript.addEventListener('load', onGsiLoad);
+                    googleScript.addEventListener('error', onGsiError);
+                }
+
+                pollId = setInterval(() => {
+                    if (settled) return;
+                    if (renderClaimGoogleButton()) {
+                        settled = true;
+                        cleanupGsiWatch();
+                    }
+                }, 150);
+
+                timeoutId = setTimeout(() => {
+                    if (settled) return;
+                    if (!renderClaimGoogleButton()) {
+                        settled = true;
+                        cleanupGsiWatch();
+                        googleLoaded = false;
+                        hideClaimGoogleUi();
+                    }
+                }, 10000);
             };
 
             const showActivation = ({

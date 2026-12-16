@@ -76,14 +76,35 @@
                         if (divider) { divider.hidden = true; divider.style.display = 'none'; }
                         return;
                     }
+                    const isGsiReady = () => Boolean(
+                        window.google &&
+                        window.google.accounts &&
+                        window.google.accounts.id &&
+                        typeof window.google.accounts.id.initialize === 'function' &&
+                        typeof window.google.accounts.id.renderButton === 'function'
+                    );
+                    const hideUi = () => {
+                        section.hidden = true;
+                        section.style.display = 'none';
+                        if (divider) { divider.hidden = true; divider.style.display = 'none'; }
+                    };
                     const render = () => {
-                        if (!window.google || !window.google.accounts || !window.google.accounts.id) return;
-                        window.google.accounts.id.initialize({
-                            client_id: clientId,
-                            ux_mode: 'redirect',
-                            login_uri: '/api/auth/google/callback',
-                            auto_select: false
-                        });
+                        if (!isGsiReady()) return false;
+                        section.hidden = false;
+                        section.style.display = 'flex';
+                        if (divider) { divider.hidden = false; divider.style.display = 'flex'; }
+                        if (!window.__fogGsiInitialized || window.__fogGsiInitializedClientId !== clientId) {
+                            window.google.accounts.id.initialize({
+                                client_id: clientId,
+                                ux_mode: 'redirect',
+                                login_uri: '/api/auth/google/callback',
+                                auto_select: false
+                            });
+                            window.__fogGsiInitialized = true;
+                            window.__fogGsiInitializedClientId = clientId;
+                        }
+                        const measuredWidth = host.clientWidth || section.clientWidth || 0;
+                        const containerWidth = measuredWidth >= 200 ? measuredWidth : 300;
                         host.textContent = '';
                         window.google.accounts.id.renderButton(host, {
                             type: 'standard',
@@ -92,19 +113,54 @@
                             text: 'signup_with',
                             size: 'large',
                             logo_alignment: 'center',
-                            width: 300
+                            width: Math.min(340, containerWidth || 300)
                         });
-                        section.hidden = false;
-                        section.style.display = 'flex';
-                        if (divider) { divider.hidden = false; divider.style.display = 'flex'; }
+                        return true;
                     };
-                    if (window.google && window.google.accounts && window.google.accounts.id) { render(); return; }
-                    const s = document.createElement('script');
-                    s.src = 'https://accounts.google.com/gsi/client';
-                    s.async = true;
-                    s.defer = true;
-                    s.onload = render;
-                    document.head.appendChild(s);
+                    if (render()) return;
+                    let settled = false;
+                    let pollId = null;
+                    let timeoutId = null;
+                    let s = document.querySelector('script[data-fog-gsi-client="1"], script[src^="https://accounts.google.com/gsi/client"]');
+                    const cleanup = () => {
+                        if (pollId !== null) { clearInterval(pollId); pollId = null; }
+                        if (timeoutId !== null) { clearTimeout(timeoutId); timeoutId = null; }
+                        if (s) {
+                            s.removeEventListener('load', onLoad);
+                            s.removeEventListener('error', onError);
+                        }
+                    };
+                    const onLoad = () => {
+                        if (settled) return;
+                        if (render()) { settled = true; cleanup(); }
+                    };
+                    const onError = () => {
+                        if (settled) return;
+                        settled = true;
+                        cleanup();
+                        hideUi();
+                    };
+                    if (!s) {
+                        s = document.createElement('script');
+                        s.src = 'https://accounts.google.com/gsi/client';
+                        s.async = true;
+                        s.defer = true;
+                        s.setAttribute('data-fog-gsi-client', '1');
+                        s.addEventListener('load', onLoad);
+                        s.addEventListener('error', onError);
+                        document.head.appendChild(s);
+                    } else {
+                        s.addEventListener('load', onLoad);
+                        s.addEventListener('error', onError);
+                    }
+                    pollId = setInterval(() => {
+                        if (settled) return;
+                        if (render()) { settled = true; cleanup(); }
+                    }, 150);
+                    timeoutId = setTimeout(() => {
+                        if (settled) return;
+                        if (!render()) { settled = true; cleanup(); hideUi(); }
+                    }, 10000);
                 })
                 .catch(() => {
                     window.__FOG_PUBLIC_CONFIG__ = { googleOauthClientId: null, googleSignInEnabled: false };

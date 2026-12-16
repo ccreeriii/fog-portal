@@ -53,6 +53,8 @@
 
     const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
     const ALLOWED_IMAGE_MIME_RE = /^image\/(png|jpeg|jpg|webp|gif)$/i;
+    const FULL_NAME_LABEL_RE = /^(full\s*name|your\s*full\s*name|your\s*name|name)$/i;
+    const MEMBER_LOOKUP_DEBOUNCE_MS = 220;
 
     const state = {
         formsList: [],
@@ -64,6 +66,18 @@
         responsesPageSize: '10', // '10' | '20' | '30' | '50' | 'all'
         responsesPage: 1,
         detailModalResponseId: null,
+        selectedYouthId: null,
+        selectedYouthName: '',
+        memberLookup: {
+            questionId: null,
+            query: '',
+            matches: [],
+            loading: false,
+            noMatches: false,
+            open: false,
+            requestSeq: 0,
+            timer: null
+        },
         runner: {
             slug: null,
             form: null,
@@ -378,6 +392,190 @@
     // ----------------------------------------------------------------------
     // 1. MULTI-STEP BRANCHING & CONDITIONAL FORM RUNNER
     // ----------------------------------------------------------------------
+    function normalizeMemberName(value) {
+        return String(value == null ? '' : value)
+            .trim()
+            .toLowerCase()
+            .replace(/\s+/g, ' ');
+    }
+
+    function isFullNameQuestion(q) {
+        if (!q || typeof q !== 'object') return false;
+        if (q.id === 'full_name' || q.id === 'respondent_name') return true;
+        if (q.type === 'short_text' && FULL_NAME_LABEL_RE.test(String(q.label || '').trim())) {
+            return true;
+        }
+        return false;
+    }
+
+    function isLoggedInPortalUser() {
+        return Boolean(
+            window.koinoniaAuthStatus === 'authenticated' ||
+            (window.currentMember && window.currentMember.id) ||
+            (window.currentUser && window.currentUser.id)
+        );
+    }
+
+    function shouldEnableGuestMemberLookup(q) {
+        if (!q || !isFullNameQuestion(q)) return false;
+        if (state.runner.previewMode) return false;
+        if (!state.runner.form || !state.runner.form.allow_public) return false;
+        if (isLoggedInPortalUser()) return false;
+        return true;
+    }
+
+    function findRunnerFullNameQuestion() {
+        const form = state.runner.form;
+        const sections = (form && form.schema && Array.isArray(form.schema.sections)) ? form.schema.sections : [];
+        let fallbackMatch = null;
+        for (const sec of sections) {
+            for (const q of (sec && Array.isArray(sec.questions) ? sec.questions : [])) {
+                if (q.id === 'full_name' || q.id === 'respondent_name') return q;
+                if (!fallbackMatch && isFullNameQuestion(q)) fallbackMatch = q;
+            }
+        }
+        return fallbackMatch;
+    }
+
+    function resetGuestMemberLookupState() {
+        if (state.memberLookup.timer) {
+            clearTimeout(state.memberLookup.timer);
+            state.memberLookup.timer = null;
+        }
+        state.selectedYouthId = null;
+        state.selectedYouthName = '';
+        state.memberLookup.questionId = null;
+        state.memberLookup.query = '';
+        state.memberLookup.matches = [];
+        state.memberLookup.loading = false;
+        state.memberLookup.noMatches = false;
+        state.memberLookup.open = false;
+        state.memberLookup.requestSeq += 1;
+    }
+
+    function renderMemberLookupSlotHtml(qId) {
+        const currentVal = state.runner.answers[qId] || '';
+        const isLinked = Boolean(
+            state.selectedYouthId &&
+            state.selectedYouthName &&
+            normalizeMemberName(currentVal) === normalizeMemberName(state.selectedYouthName)
+        );
+
+        if (isLinked) {
+            return `
+                <div class="fog-member-linked-pill" role="status" aria-live="polite">
+                    <span class="fog-member-linked-text">✅ Linked to existing FOG profile</span>
+                    <button type="button" class="fog-member-clear-btn" data-form-clear-member="${escapeHtml(qId)}">Change</button>
+                </div>
+            `;
+        }
+
+        let dropdownHtml = '';
+        if (state.memberLookup.open && state.memberLookup.questionId === qId) {
+            if (state.memberLookup.loading) {
+                dropdownHtml = `<div class="fog-member-lookup-status">Searching FOG profiles…</div>`;
+            } else if (state.memberLookup.matches.length > 0) {
+                dropdownHtml = `
+                    <div class="fog-member-dropdown" role="listbox" aria-label="Matching FOG member profiles">
+                        ${state.memberLookup.matches.map((match) => `
+                            <button type="button" class="fog-member-option" role="option" data-form-member-q="${escapeHtml(qId)}" data-form-member-id="${escapeHtml(match.id)}" data-form-member-name="${escapeHtml(match.full_name)}">
+                                <span class="fog-member-option-name">${escapeHtml(match.full_name)}</span>
+                                <span class="fog-member-option-cta">Select</span>
+                            </button>
+                        `).join('')}
+                    </div>
+                `;
+            } else if (state.memberLookup.noMatches) {
+                dropdownHtml = `<div class="fog-member-lookup-empty" role="status" aria-live="polite">No existing profile found — just finish typing your full name to submit as a new guest.</div>`;
+            }
+        }
+
+        return `
+            <div class="fog-member-lookup-hint">Already in FOG? Type at least 3 letters of your name to select your profile (or type your full name if you're new).</div>
+            ${dropdownHtml}
+        `;
+    }
+
+    function updateMemberLookupSlot(container, qId) {
+        if (!container || !qId) return;
+        const slot = container.querySelector(`[data-form-member-slot="${CSS.escape(qId)}"]`);
+        if (slot) {
+            slot.innerHTML = renderMemberLookupSlotHtml(qId);
+        }
+    }
+
+    async function runGuestMemberLookup(container, qId, rawQuery) {
+        const trimmed = String(rawQuery || '').trim();
+        if (trimmed.length < 3 || !state.runner.slug || state.runner.previewMode || isLoggedInPortalUser()) {
+            return;
+        }
+        if (
+            state.selectedYouthId &&
+            normalizeMemberName(trimmed) === normalizeMemberName(state.selectedYouthName)
+        ) {
+            return;
+        }
+
+        const seq = ++state.memberLookup.requestSeq;
+        state.memberLookup.questionId = qId;
+        state.memberLookup.query = trimmed;
+        state.memberLookup.loading = true;
+        state.memberLookup.noMatches = false;
+        state.memberLookup.open = true;
+        updateMemberLookupSlot(container, qId);
+
+        try {
+            const url = `/api/forms/public/${encodeURIComponent(state.runner.slug)}/member-lookup?q=${encodeURIComponent(trimmed)}`;
+            const res = await fetch(url, {
+                method: 'GET',
+                credentials: 'same-origin',
+                cache: 'no-store',
+                headers: { Accept: 'application/json' }
+            });
+            if (seq !== state.memberLookup.requestSeq) return;
+            const data = await res.json().catch(() => ({}));
+            if (seq !== state.memberLookup.requestSeq) return;
+
+            const latestVal = String(state.runner.answers[qId] || '').trim();
+            if (latestVal.length < 3) {
+                state.memberLookup.loading = false;
+                state.memberLookup.open = false;
+                state.memberLookup.matches = [];
+                state.memberLookup.noMatches = false;
+                updateMemberLookupSlot(container, qId);
+                return;
+            }
+
+            if (!res.ok || !data || !data.success) {
+                state.memberLookup.loading = false;
+                state.memberLookup.open = false;
+                state.memberLookup.matches = [];
+                state.memberLookup.noMatches = false;
+                updateMemberLookupSlot(container, qId);
+                return;
+            }
+
+            const matches = Array.isArray(data.matches)
+                ? data.matches
+                    .filter((item) => item && Number.isInteger(Number(item.id)) && Number(item.id) > 0 && typeof item.full_name === 'string' && item.full_name.trim())
+                    .map((item) => ({ id: Number(item.id), full_name: item.full_name.trim() }))
+                : [];
+
+            state.memberLookup.loading = false;
+            state.memberLookup.matches = matches;
+            state.memberLookup.noMatches = matches.length === 0;
+            state.memberLookup.open = true;
+            updateMemberLookupSlot(container, qId);
+        } catch (_err) {
+            if (seq !== state.memberLookup.requestSeq) return;
+            state.memberLookup.loading = false;
+            state.memberLookup.open = false;
+            state.memberLookup.matches = [];
+            state.memberLookup.noMatches = false;
+            updateMemberLookupSlot(container, qId);
+        }
+    }
+
     function getActiveRunnerSections() {
         const form = state.runner.form;
         if (!form || !form.schema) return [];
@@ -484,7 +682,18 @@
         }
 
         if (q.type === 'short_text') {
-            controlHtml = `<input type="text" class="fog-input" data-fog-q-input="${escapeHtml(q.id)}" value="${escapeHtml(currentVal || '')}" placeholder="${escapeHtml(q.placeholder || 'Your answer')}" ${q.required ? 'required' : ''}>`;
+            if (shouldEnableGuestMemberLookup(q)) {
+                controlHtml = `
+                    <div class="fog-member-lookup-wrap" data-form-member-lookup-wrap="${escapeHtml(q.id)}">
+                        <input type="text" class="fog-input" autocomplete="off" data-fog-q-input="${escapeHtml(q.id)}" data-form-member-input="${escapeHtml(q.id)}" value="${escapeHtml(currentVal || '')}" placeholder="${escapeHtml(q.placeholder || 'Your answer')}" ${q.required ? 'required' : ''}>
+                        <div class="fog-member-lookup-slot" data-form-member-slot="${escapeHtml(q.id)}">
+                            ${renderMemberLookupSlotHtml(q.id)}
+                        </div>
+                    </div>
+                `;
+            } else {
+                controlHtml = `<input type="text" class="fog-input" data-fog-q-input="${escapeHtml(q.id)}" value="${escapeHtml(currentVal || '')}" placeholder="${escapeHtml(q.placeholder || 'Your answer')}" ${q.required ? 'required' : ''}>`;
+            }
         } else if (q.type === 'paragraph') {
             controlHtml = `<textarea class="fog-textarea" rows="4" data-fog-q-input="${escapeHtml(q.id)}" placeholder="${escapeHtml(q.placeholder || 'Write your answer...')}" ${q.required ? 'required' : ''}>${escapeHtml(currentVal || '')}</textarea>`;
         } else if (q.type === 'email') {
@@ -710,6 +919,40 @@
                 if (qId) {
                     state.runner.answers[qId] = qInput.value;
                     refreshInlineRunnerConditions(container);
+
+                    const memberLookupQId = qInput.getAttribute('data-form-member-input');
+                    if (memberLookupQId && !isLoggedInPortalUser() && !state.runner.previewMode) {
+                        const rawValue = qInput.value;
+                        const trimmed = String(rawValue || '').trim();
+                        if (
+                            state.selectedYouthId &&
+                            normalizeMemberName(rawValue) !== normalizeMemberName(state.selectedYouthName)
+                        ) {
+                            state.selectedYouthId = null;
+                            state.selectedYouthName = '';
+                        }
+                        if (state.memberLookup.timer) {
+                            clearTimeout(state.memberLookup.timer);
+                            state.memberLookup.timer = null;
+                        }
+                        const lockedToSelection = Boolean(
+                            state.selectedYouthId &&
+                            normalizeMemberName(trimmed) === normalizeMemberName(state.selectedYouthName)
+                        );
+                        if (lockedToSelection || trimmed.length < 3) {
+                            state.memberLookup.requestSeq += 1;
+                            state.memberLookup.loading = false;
+                            state.memberLookup.open = false;
+                            state.memberLookup.matches = [];
+                            state.memberLookup.noMatches = false;
+                            updateMemberLookupSlot(container, memberLookupQId);
+                        } else {
+                            state.memberLookup.timer = setTimeout(() => {
+                                state.memberLookup.timer = null;
+                                void runGuestMemberLookup(container, memberLookupQId, trimmed);
+                            }, MEMBER_LOOKUP_DEBOUNCE_MS);
+                        }
+                    }
                 }
                 return;
             }
@@ -728,6 +971,54 @@
         });
 
         container.addEventListener('click', async (evt) => {
+            const memberOption = evt.target.closest('[data-form-member-id]');
+            if (memberOption) {
+                const selectedId = Number(memberOption.getAttribute('data-form-member-id'));
+                const selectedName = String(memberOption.getAttribute('data-form-member-name') || '').trim();
+                const qId = memberOption.getAttribute('data-form-member-q') || 'full_name';
+                if (Number.isInteger(selectedId) && selectedId > 0 && selectedName) {
+                    if (state.memberLookup.timer) {
+                        clearTimeout(state.memberLookup.timer);
+                        state.memberLookup.timer = null;
+                    }
+                    state.memberLookup.requestSeq += 1;
+                    state.selectedYouthId = selectedId;
+                    state.selectedYouthName = selectedName;
+                    state.runner.answers[qId] = selectedName;
+                    state.memberLookup.open = false;
+                    state.memberLookup.loading = false;
+                    state.memberLookup.matches = [];
+                    state.memberLookup.noMatches = false;
+                    const inputEl = container.querySelector(`[data-fog-q-input="${CSS.escape(qId)}"]`);
+                    if (inputEl) inputEl.value = selectedName;
+                    updateMemberLookupSlot(container, qId);
+                    refreshInlineRunnerConditions(container);
+                }
+                return;
+            }
+
+            const clearMemberBtn = evt.target.closest('[data-form-clear-member]');
+            if (clearMemberBtn) {
+                const qId = clearMemberBtn.getAttribute('data-form-clear-member') || 'full_name';
+                resetGuestMemberLookupState();
+                state.runner.answers[qId] = '';
+                const inputEl = container.querySelector(`[data-fog-q-input="${CSS.escape(qId)}"]`);
+                if (inputEl) {
+                    inputEl.value = '';
+                    inputEl.focus();
+                }
+                updateMemberLookupSlot(container, qId);
+                refreshInlineRunnerConditions(container);
+                return;
+            }
+
+            if (state.memberLookup.open && !evt.target.closest('[data-form-member-lookup-wrap]')) {
+                const openQId = state.memberLookup.questionId;
+                state.memberLookup.open = false;
+                state.memberLookup.loading = false;
+                if (openQId) updateMemberLookupSlot(container, openQId);
+            }
+
             const scaleBtn = evt.target.closest('[data-fog-scale-q]');
             if (scaleBtn) {
                 captureCurrentStepInputs(container);
@@ -832,13 +1123,26 @@
             renderRunner();
 
             try {
+                const fullNameQ = findRunnerFullNameQuestion();
+                const submittedFullName =
+                    (fullNameQ && state.runner.answers[fullNameQ.id]) ||
+                    state.runner.answers.full_name ||
+                    '';
+                const selectedYouthId =
+                    !isLoggedInPortalUser() &&
+                    state.selectedYouthId &&
+                    normalizeMemberName(submittedFullName) === normalizeMemberName(state.selectedYouthName)
+                        ? state.selectedYouthId
+                        : null;
+
                 const res = await fetch(`/api/forms/${encodeURIComponent(state.runner.slug)}/submit`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     credentials: 'same-origin',
                     body: JSON.stringify({
                         answers: state.runner.answers,
-                        respondent_name: state.runner.answers.full_name || (window.currentMember && window.currentMember.name) || ''
+                        respondent_name: submittedFullName || (window.currentMember && window.currentMember.name) || '',
+                        selected_youth_id: selectedYouthId
                     })
                 });
                 const data = await res.json().catch(() => ({}));
@@ -862,6 +1166,7 @@
 
     function openDraftPreview(draftForm) {
         ensureContainers();
+        resetGuestMemberLookupState();
         state.runner = {
             slug: draftForm.slug || 'preview',
             form: draftForm,
@@ -880,6 +1185,7 @@
 
     async function openFormRunner(slug) {
         ensureContainers();
+        resetGuestMemberLookupState();
         state.runner = {
             slug,
             form: null,
@@ -908,6 +1214,12 @@
                 return;
             }
             state.runner.form = data.form;
+            if (isLoggedInPortalUser() && window.currentMember && window.currentMember.name) {
+                const fullNameQ = findRunnerFullNameQuestion();
+                if (fullNameQ && !state.runner.answers[fullNameQ.id]) {
+                    state.runner.answers[fullNameQ.id] = window.currentMember.name;
+                }
+            }
             renderRunner();
         } catch (err) {
             state.runner.errorMsg = 'Unable to load this form right now. Please try again.';

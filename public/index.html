@@ -46,7 +46,7 @@
     <link rel="stylesheet" href="/css/journal-premium.css?v=1">
     <link rel="stylesheet" href="/css/birthday-blessings.css?v=1">
     <link rel="stylesheet" href="/css/fog-calendar.css?v=2c6">
-    <link rel="stylesheet" href="/css/fog-forms.css?v=1b3">
+    <link rel="stylesheet" href="/css/fog-forms.css?v=1b4">
     <link rel="stylesheet" href="/css/embercare-roles.css?v=2a2">
     <link rel="stylesheet" href="/css/fog-equip.css?v=3a1">
     <link rel="stylesheet" href="/css/silas-ai.css?v=4a2">
@@ -1018,12 +1018,12 @@
                 <button type="button" class="btn btn-outline" style="width: 100%; margin-top: 10px;" onclick="openForgotPassword()">Forgot password?</button>
 
             <div id="googleSignInContainer" style="margin-top: 25px; text-align: center;" hidden>
-                <div style="display: flex; align-items: center; justify-content: center; margin-bottom: 15px;">
+                <div id="googleSignInDivider" style="display: flex; align-items: center; justify-content: center; margin-bottom: 15px;">
                     <hr style="flex: 1; border: none; border-top: 1px solid var(--border-color);">
                     <span style="padding: 0 10px; font-size: 0.8rem; color: var(--text-muted);">Or continue with</span>
                     <hr style="flex: 1; border: none; border-top: 1px solid var(--border-color);">
                 </div>
-                <div id="googleSignInButton" style="display: flex; justify-content: center; width: 100%;"></div>
+                <div id="googleSignInButton" style="display: flex; justify-content: center; width: 100%; min-height: 44px;"></div>
             </div>
             </form>
         </div>
@@ -4314,8 +4314,8 @@
         navigator.serviceWorker.addEventListener('controllerchange', () => {
             if (!hadSwController || swReloadTriggered) return;
             try {
-                if (sessionStorage.getItem('fog_sw_reloaded_v136') === '1') return;
-                sessionStorage.setItem('fog_sw_reloaded_v136', '1');
+                if (sessionStorage.getItem('fog_sw_reloaded_v137') === '1') return;
+                sessionStorage.setItem('fog_sw_reloaded_v137', '1');
             } catch (e) {}
             swReloadTriggered = true;
             window.location.reload();
@@ -4334,11 +4334,11 @@
 
 <script src="/js/offline-data.js?v=12.2"></script>
 <script src="/js/legal-acceptance.js?v=1"></script>
-<script src="/js/app.js?v=13.20"></script>
+<script src="/js/app.js?v=13.21"></script>
 <script src="/js/fog-calendar.js?v=2c6"></script>
 <script src="/js/fog-bookings-workspace.js?v=2c6"></script>
 <script src="/js/fog-pass.js?v=1b1"></script>
-<script src="/js/fog-forms.js?v=1b3"></script>
+<script src="/js/fog-forms.js?v=1b4"></script>
 <script src="/js/growth-event-mapping-ui.js?v=3"></script>
 <script src="/js/growth-journey-leadership.js?v=3"></script>
 <script src="/js/watchtower.js?v=2"></script>

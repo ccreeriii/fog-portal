@@ -268,6 +268,145 @@
     box-shadow: 0 0 0 3px rgba(234, 88, 12, 0.14);
 }
 
+/* Public Form 3-Letter Non-PII Member Autocomplete */
+.fog-member-lookup-wrap {
+    position: relative;
+    width: 100%;
+}
+
+.fog-member-lookup-slot {
+    margin-top: 6px;
+}
+
+.fog-member-lookup-hint {
+    font-size: 0.8rem;
+    color: var(--fog-form-muted);
+    line-height: 1.45;
+}
+
+.fog-member-lookup-status {
+    margin-top: 6px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: #F8FAFC;
+    border: 1px solid var(--fog-form-border);
+    color: var(--fog-form-muted);
+    font-size: 0.84rem;
+    font-weight: 600;
+}
+
+.fog-member-lookup-empty {
+    margin-top: 6px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: #F8FAFC;
+    border: 1px dashed #CBD5E1;
+    color: #475569;
+    font-size: 0.83rem;
+    line-height: 1.45;
+}
+
+.fog-member-dropdown {
+    margin-top: 8px;
+    background: #FFFFFF;
+    border: 1.5px solid #CBD5E1;
+    border-radius: 12px;
+    box-shadow: 0 10px 24px rgba(15, 23, 42, 0.1);
+    max-height: 280px;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
+}
+
+.fog-member-option {
+    width: 100%;
+    min-height: 44px;
+    padding: 10px 14px;
+    border: none;
+    border-bottom: 1px solid #F1F5F9;
+    background: #FFFFFF;
+    color: var(--fog-form-ink);
+    font-size: 0.94rem;
+    font-weight: 600;
+    font-family: inherit;
+    text-align: left;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    cursor: pointer;
+    transition: background 0.12s ease;
+}
+
+.fog-member-option:last-child {
+    border-bottom: none;
+}
+
+.fog-member-option:hover,
+.fog-member-option:focus-visible {
+    background: #FFF7ED;
+    outline: none;
+}
+
+.fog-member-option-name {
+    word-break: break-word;
+    line-height: 1.35;
+}
+
+.fog-member-option-cta {
+    font-size: 0.76rem;
+    font-weight: 700;
+    color: var(--fog-form-accent);
+    background: var(--fog-form-accent-soft);
+    padding: 4px 10px;
+    border-radius: 999px;
+    flex-shrink: 0;
+}
+
+.fog-member-linked-pill {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 2px;
+    padding: 8px 12px;
+    border-radius: 12px;
+    background: #ECFDF5;
+    border: 1px solid #A7F3D0;
+    color: #065F46;
+    font-size: 0.84rem;
+    font-weight: 700;
+    line-height: 1.35;
+}
+
+.fog-member-linked-text {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.fog-member-clear-btn {
+    min-height: 32px;
+    padding: 4px 11px;
+    border-radius: 999px;
+    border: 1px solid #6EE7B7;
+    background: #FFFFFF;
+    color: #047857;
+    font-size: 0.78rem;
+    font-weight: 700;
+    font-family: inherit;
+    cursor: pointer;
+    transition: background 0.12s ease, border-color 0.12s ease;
+}
+
+.fog-member-clear-btn:hover,
+.fog-member-clear-btn:focus-visible {
+    background: #D1FAE5;
+    border-color: #34D399;
+    outline: none;
+}
+
 .fog-form-choice-list {
     display: flex;
     flex-direction: column;
