@@ -137,6 +137,9 @@ const {
     initializePassAndFormsSchema,
     expirePinUnlockCookie
 } = require('./lib/pass-and-forms-schema');
+const {
+    initializeEmberCareAndRolesSchema
+} = require('./lib/embercare-roles-schema');
 let passFormsMasterSecret = '';
 const app = express();
 
@@ -166,6 +169,9 @@ const PORTAL_PERMISSION_NAMES = Object.freeze([
     'access_bookings',
     'request_bookings',
     'approve_bookings',
+    'access_shepherd_lead',
+    'access_facilitator_care',
+    'access_facilitator_trainee',
     'add_entries',
     'edit_entries',
     'delete_entries'
@@ -3751,6 +3757,7 @@ async function applyDeterministicRuntimeMigration() {
     await ensureGameEconomySchema(db);
     await ensureCampfireChallengeSchema(db);
     await initializeBookingsCalendarSchema(db);
+    await initializeEmberCareAndRolesSchema(db, { getManilaTime });
     const passFormsInit = await initializePassAndFormsSchema(db);
     passFormsMasterSecret = passFormsInit.masterSecret;
     for (const ps of passFormsInit.persistentSessions) {
@@ -23774,6 +23781,40 @@ if (fs.existsSync(fogFormsRoutePath)) {
         isStrongAdmin,
         getCanonicalAuditActor,
         logActivity
+    });
+}
+
+// EmberCare Pastoral Care Suite routes (Sprint 2)
+const emberCareRoutePath = path.join(__dirname, 'routes', 'embercare.js');
+if (fs.existsSync(emberCareRoutePath)) {
+    const { mountEmberCareRoutes } = require(emberCareRoutePath);
+    mountEmberCareRoutes(app, {
+        db,
+        authorizeRequest,
+        authorizationHasPermission,
+        isStrongAdmin,
+        getCanonicalAuditActor,
+        getCanonicalDisplayActor,
+        getManilaTime,
+        logActivity
+    });
+}
+
+// Easy Event Roles: Templates, Copy-From-Event, Bulk CSV Import routes (Sprint 2)
+const eventRolesBulkRoutePath = path.join(__dirname, 'routes', 'event-roles-bulk.js');
+if (fs.existsSync(eventRolesBulkRoutePath)) {
+    const { mountEventRolesBulkRoutes } = require(eventRolesBulkRoutePath);
+    mountEventRolesBulkRoutes(app, {
+        db,
+        requireAuth,
+        authorizeRequest,
+        authorizationHasPermission,
+        isStrongAdmin,
+        getCanonicalAuditActor,
+        getCanonicalDisplayActor,
+        getManilaTime,
+        logActivity,
+        pushToUser
     });
 }
 

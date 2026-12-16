@@ -1,0 +1,903 @@
+/* ==========================================================================
+   FOG Portal Sprint 2 (v130) — EmberCare Pastoral Care & Easy Event Roles
+   Mobile-First (360px+) · v129 Scroll-Safe Modals · Permanent Z-Index Fix
+   ========================================================================== */
+
+:root {
+    --ec-accent: #EA580C;
+    --ec-accent-dark: #C2410C;
+    --ec-accent-soft: #FFF7ED;
+    --ec-surface: #FFFFFF;
+    --ec-canvas: #F8FAFC;
+    --ec-border: #E2E8F0;
+    --ec-ink: #0F172A;
+    --ec-muted: #64748B;
+    --ec-radius: 16px;
+}
+
+.ec-root,
+.ec-root *,
+.ec-modal-overlay,
+.ec-modal-overlay *,
+.erp-toolbar,
+.erp-toolbar *,
+.erp-modal-overlay,
+.erp-modal-overlay * {
+    box-sizing: border-box;
+}
+
+/* --------------------------------------------------------------------------
+   1. PERMANENT MODAL STACKING (Z-INDEX) FIX
+   Ensures nested modals (#editEventRoleModal, #confirmModal, EmberCare &
+   EventRolesPro drawers/modals) ALWAYS render cleanly ABOVE #eventAnalyticsModal.
+   -------------------------------------------------------------------------- */
+body #eventAnalyticsModal.modal,
+#eventAnalyticsModal {
+    z-index: 1050 !important;
+}
+
+body #editEventRoleModal.modal,
+#editEventRoleModal,
+.ec-modal-overlay,
+.erp-modal-overlay {
+    z-index: 10200 !important;
+}
+
+body #confirmModal.modal,
+#confirmModal {
+    z-index: 110000 !important;
+}
+
+body #fogPinGateModal.fog-pass-modal-overlay {
+    z-index: 110500 !important;
+}
+
+/* --------------------------------------------------------------------------
+   2. CRITICAL MOBILE MODAL SCROLL ARCHITECTURE (v129)
+   -------------------------------------------------------------------------- */
+.ec-modal-overlay,
+.erp-modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.66);
+    display: none;
+    align-items: flex-end;
+    justify-content: center;
+    padding: 0;
+    touch-action: pan-y;
+    overscroll-behavior: contain;
+    backdrop-filter: blur(3px);
+}
+
+.ec-modal-overlay.active,
+.erp-modal-overlay.active {
+    display: flex;
+}
+
+.ec-modal-dialog,
+.erp-modal-dialog {
+    background: var(--ec-canvas);
+    width: 100%;
+    max-width: 780px;
+    height: 92vh;
+    height: 92dvh;
+    max-height: 92vh;
+    max-height: 92dvh;
+    border-radius: 20px 20px 0 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    box-shadow: 0 24px 60px rgba(15, 23, 42, 0.42);
+}
+
+.ec-modal-header,
+.erp-modal-header {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 14px 16px;
+    background: var(--ec-surface);
+    border-bottom: 1px solid var(--ec-border);
+}
+
+.ec-modal-title-wrap,
+.erp-modal-title-wrap {
+    min-width: 0;
+    flex: 1 1 auto;
+}
+
+.ec-modal-title,
+.erp-modal-title {
+    margin: 0;
+    font-size: 1.08rem;
+    font-weight: 800;
+    color: var(--ec-ink);
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+}
+
+.ec-modal-subtitle,
+.erp-modal-subtitle {
+    margin: 3px 0 0;
+    font-size: 0.8rem;
+    color: var(--ec-muted);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+}
+
+.ec-modal-close,
+.erp-modal-close {
+    flex: 0 0 auto;
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    border: 1px solid var(--ec-border);
+    background: var(--ec-surface);
+    color: #334155;
+    font-size: 1.1rem;
+    font-weight: 800;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.ec-modal-body,
+.erp-modal-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
+    display: block;
+    padding: 14px 14px 28px;
+}
+
+.ec-modal-body > * + *,
+.erp-modal-body > * + * {
+    margin-top: 12px;
+}
+
+.ec-modal-footer,
+.erp-modal-footer {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding: 12px 16px;
+    background: var(--ec-surface);
+    border-top: 1px solid var(--ec-border);
+}
+
+.ec-modal-card,
+.erp-modal-card,
+.ec-card,
+.erp-slot-card,
+.erp-csv-card {
+    flex-shrink: 0;
+    height: auto;
+    overflow: visible;
+    background: var(--ec-surface);
+    border: 1px solid var(--ec-border);
+    border-radius: 14px;
+    padding: 14px;
+    max-width: 100%;
+}
+
+/* --------------------------------------------------------------------------
+   3. EMBERCARE WORKSPACE LAYOUT
+   -------------------------------------------------------------------------- */
+.ec-shell {
+    width: 100%;
+    max-width: 980px;
+    margin: 0 auto;
+    padding: 4px 0 36px;
+}
+
+.ec-hero {
+    background: linear-gradient(135deg, #FFF7ED 0%, #FFFFFF 65%, #FEF2F2 100%);
+    border: 1px solid #FED7AA;
+    border-left: 5px solid var(--ec-accent);
+    border-radius: var(--ec-radius);
+    padding: 16px;
+    margin-bottom: 14px;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.ec-hero-title {
+    margin: 0 0 4px;
+    font-size: 1.28rem;
+    font-weight: 800;
+    color: #9A3412;
+    line-height: 1.25;
+}
+
+.ec-hero-sub {
+    margin: 0;
+    font-size: 0.86rem;
+    color: #475569;
+    line-height: 1.45;
+}
+
+.ec-hero-actions {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    align-items: center;
+}
+
+.ec-scope-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 5px 10px;
+    border-radius: 999px;
+    font-size: 0.74rem;
+    font-weight: 800;
+    background: #FFEDD5;
+    color: #9A3412;
+}
+
+.ec-kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    margin-bottom: 14px;
+}
+
+.ec-kpi-card {
+    background: var(--ec-surface);
+    border: 1px solid var(--ec-border);
+    border-radius: 14px;
+    padding: 12px;
+    text-align: left;
+    cursor: pointer;
+    transition: border-color 0.15s ease, transform 0.1s ease;
+    width: 100%;
+    min-width: 0;
+}
+
+.ec-kpi-card:hover {
+    border-color: var(--ec-accent);
+}
+
+.ec-kpi-val {
+    display: block;
+    font-size: 1.45rem;
+    font-weight: 900;
+    line-height: 1.1;
+    color: var(--ec-ink);
+}
+
+.ec-kpi-label {
+    display: block;
+    margin-top: 4px;
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: var(--ec-muted);
+}
+
+.ec-kpi-card.tier-yellow .ec-kpi-val { color: #B45309; }
+.ec-kpi-card.tier-orange .ec-kpi-val { color: #EA580C; }
+.ec-kpi-card.tier-red .ec-kpi-val { color: #DC2626; }
+.ec-kpi-card.tier-green .ec-kpi-val { color: #059669; }
+.ec-kpi-card.tier-blue .ec-kpi-val { color: #2563EB; }
+.ec-kpi-card.tier-purple .ec-kpi-val { color: #7C3AED; }
+
+.ec-subnav {
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    padding: 4px 2px 8px;
+    margin-bottom: 12px;
+    -webkit-overflow-scrolling: touch;
+}
+
+.ec-subnav-btn {
+    flex: 0 0 auto;
+    min-height: 40px;
+    padding: 8px 13px;
+    border-radius: 999px;
+    border: 1.5px solid var(--ec-border);
+    background: var(--ec-surface);
+    color: #334155;
+    font-size: 0.84rem;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.ec-subnav-btn.active {
+    background: var(--ec-accent);
+    border-color: var(--ec-accent);
+    color: #FFFFFF;
+}
+
+.ec-subnav-count {
+    font-size: 0.72rem;
+    font-weight: 800;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.08);
+}
+
+.ec-subnav-btn.active .ec-subnav-count {
+    background: rgba(255, 255, 255, 0.24);
+    color: #FFFFFF;
+}
+
+.ec-filter-bar {
+    background: var(--ec-surface);
+    border: 1px solid var(--ec-border);
+    border-radius: 14px;
+    padding: 12px;
+    margin-bottom: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.ec-pill-row {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+.ec-pill {
+    min-height: 36px;
+    padding: 6px 12px;
+    border-radius: 999px;
+    border: 1.5px solid var(--ec-border);
+    background: var(--ec-canvas);
+    color: #334155;
+    font-size: 0.8rem;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.ec-pill.active {
+    background: #0F172A;
+    border-color: #0F172A;
+    color: #FFFFFF;
+}
+
+.ec-filter-inputs {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 8px;
+}
+
+.ec-input,
+.ec-select,
+.ec-textarea,
+.erp-input,
+.erp-select,
+.erp-textarea {
+    width: 100%;
+    max-width: 100%;
+    min-height: 42px;
+    padding: 9px 12px;
+    font-size: 16px;
+    line-height: 1.35;
+    color: var(--ec-ink);
+    background: #FFFFFF;
+    border: 1.5px solid #CBD5E1;
+    border-radius: 10px;
+    font-family: inherit;
+}
+
+.ec-textarea,
+.erp-textarea {
+    min-height: 86px;
+    resize: vertical;
+}
+
+.ec-input:focus,
+.ec-select:focus,
+.ec-textarea:focus,
+.erp-input:focus,
+.erp-select:focus,
+.erp-textarea:focus {
+    outline: none;
+    border-color: var(--ec-accent);
+    box-shadow: 0 0 0 3px rgba(234, 88, 12, 0.14);
+}
+
+.ec-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.ec-member-card {
+    background: var(--ec-surface);
+    border: 1px solid var(--ec-border);
+    border-radius: 14px;
+    padding: 13px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.ec-member-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 10px;
+}
+
+.ec-member-name {
+    margin: 0;
+    font-size: 0.98rem;
+    font-weight: 800;
+    color: var(--ec-ink);
+    overflow-wrap: anywhere;
+}
+
+.ec-member-meta {
+    font-size: 0.8rem;
+    color: var(--ec-muted);
+    margin-top: 2px;
+    line-height: 1.4;
+}
+
+.ec-badge-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+}
+
+.ec-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 0.73rem;
+    font-weight: 800;
+    white-space: nowrap;
+}
+
+.ec-badge-yellow { background: #FEF3C7; color: #92400E; }
+.ec-badge-orange { background: #FFEDD5; color: #C2410C; }
+.ec-badge-red { background: #FEE2E2; color: #B91C1C; }
+.ec-badge-green { background: #DCFCE7; color: #166534; }
+.ec-badge-blue { background: #DBEAFE; color: #1D4ED8; }
+.ec-badge-purple { background: #F3E8FF; color: #6D28D9; }
+.ec-badge-slate { background: #F1F5F9; color: #475569; }
+
+.ec-card-actions {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+}
+
+.ec-btn,
+.erp-btn {
+    min-height: 38px;
+    padding: 7px 13px;
+    border-radius: 10px;
+    border: 1.5px solid var(--ec-border);
+    background: var(--ec-surface);
+    color: var(--ec-ink);
+    font-size: 0.82rem;
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    text-decoration: none;
+}
+
+.ec-btn-primary,
+.erp-btn-primary {
+    background: var(--ec-accent);
+    border-color: var(--ec-accent);
+    color: #FFFFFF;
+}
+
+.ec-btn-primary:hover,
+.erp-btn-primary:hover {
+    background: var(--ec-accent-dark);
+}
+
+.ec-btn-soft,
+.erp-btn-soft {
+    background: var(--ec-accent-soft);
+    border-color: #FDBA74;
+    color: #9A3412;
+}
+
+.ec-btn-success,
+.erp-btn-success {
+    background: #ECFDF5;
+    border-color: #6EE7B7;
+    color: #065F46;
+}
+
+.ec-btn-danger,
+.erp-btn-danger {
+    background: #FEF2F2;
+    border-color: #FCA5A5;
+    color: #B91C1C;
+}
+
+.ec-btn:disabled,
+.erp-btn:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
+.ec-pagination {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-top: 12px;
+    padding: 10px 12px;
+    background: var(--ec-surface);
+    border: 1px solid var(--ec-border);
+    border-radius: 12px;
+    font-size: 0.82rem;
+    color: var(--ec-muted);
+}
+
+.ec-pagination-controls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.ec-channel-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.ec-channel-pill {
+    min-height: 36px;
+    padding: 6px 11px;
+    border-radius: 999px;
+    border: 1.5px solid var(--ec-border);
+    background: var(--ec-canvas);
+    color: #334155;
+    font-size: 0.8rem;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.ec-channel-pill.active {
+    background: var(--ec-accent-soft);
+    border-color: var(--ec-accent);
+    color: #9A3412;
+}
+
+.ec-note-item {
+    border: 1px solid var(--ec-border);
+    border-radius: 12px;
+    padding: 11px 12px;
+    background: #FFFFFF;
+}
+
+.ec-note-item.is-restricted {
+    border-color: #DDD6FE;
+    background: #FAF5FF;
+}
+
+.ec-note-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 6px;
+    font-size: 0.78rem;
+    color: var(--ec-muted);
+}
+
+.ec-note-text {
+    margin: 0;
+    font-size: 0.9rem;
+    color: var(--ec-ink);
+    line-height: 1.5;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.ec-energy-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    margin: 10px 0;
+}
+
+.ec-energy-btn {
+    min-height: 56px;
+    padding: 10px 8px;
+    border-radius: 12px;
+    border: 1.5px solid var(--ec-border);
+    background: var(--ec-canvas);
+    color: var(--ec-ink);
+    font-size: 0.86rem;
+    font-weight: 800;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+}
+
+.ec-energy-btn.active {
+    border-color: var(--ec-accent);
+    background: var(--ec-accent-soft);
+    color: #9A3412;
+}
+
+.ec-pulse-alert {
+    border-left: 4px solid #DC2626;
+    background: #FEF2F2;
+    border-color: #FECACA;
+}
+
+.ec-pulse-warn {
+    border-left: 4px solid #D97706;
+    background: #FFFBEB;
+    border-color: #FDE68A;
+}
+
+.ec-locked-card {
+    background: var(--ec-surface);
+    border: 1px solid #FED7AA;
+    border-radius: 16px;
+    padding: 28px 18px;
+    text-align: center;
+    max-width: 480px;
+    margin: 24px auto;
+}
+
+.ec-empty {
+    text-align: center;
+    padding: 26px 14px;
+    color: var(--ec-muted);
+    background: var(--ec-surface);
+    border: 1px dashed #CBD5E1;
+    border-radius: 14px;
+    font-size: 0.9rem;
+}
+
+/* --------------------------------------------------------------------------
+   4. EASY EVENT ROLES PRO TOOLBAR & MODALS
+   -------------------------------------------------------------------------- */
+.erp-toolbar {
+    background: linear-gradient(135deg, #FFF7ED 0%, #FFFFFF 100%);
+    border: 1px solid #FED7AA;
+    border-radius: 12px;
+    padding: 12px;
+    margin-bottom: 14px;
+}
+
+.erp-toolbar-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 10px;
+}
+
+.erp-toolbar-title {
+    margin: 0;
+    font-size: 0.92rem;
+    font-weight: 800;
+    color: #9A3412;
+}
+
+.erp-toolbar-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+}
+
+.erp-toolbar-btn {
+    min-height: 40px;
+    padding: 8px 10px;
+    border-radius: 10px;
+    border: 1.5px solid #FDBA74;
+    background: #FFFFFF;
+    color: #9A3412;
+    font-size: 0.82rem;
+    font-weight: 800;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    text-align: center;
+}
+
+.erp-toolbar-btn:hover {
+    background: #FFF7ED;
+    border-color: var(--ec-accent);
+}
+
+.erp-template-pills {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.erp-template-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    border: 1.5px solid var(--ec-border);
+    background: #FFFFFF;
+}
+
+.erp-template-item.active {
+    border-color: var(--ec-accent);
+    background: var(--ec-accent-soft);
+}
+
+.erp-member-picker {
+    position: relative;
+    width: 100%;
+}
+
+.erp-member-dropdown {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: calc(100% + 4px);
+    background: #FFFFFF;
+    border: 1.5px solid #CBD5E1;
+    border-radius: 10px;
+    max-height: 190px;
+    overflow-y: auto;
+    z-index: 40;
+    box-shadow: 0 12px 26px rgba(15, 23, 42, 0.16);
+}
+
+.erp-member-opt {
+    display: block;
+    width: 100%;
+    text-align: left;
+    padding: 9px 12px;
+    border: none;
+    border-bottom: 1px solid #F1F5F9;
+    background: #FFFFFF;
+    color: var(--ec-ink);
+    font-size: 0.88rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.erp-member-opt:hover {
+    background: #FFF7ED;
+}
+
+.erp-selected-chip {
+    display: inline-flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+    min-height: 40px;
+    padding: 7px 11px;
+    border-radius: 10px;
+    background: #ECFDF5;
+    border: 1.5px solid #6EE7B7;
+    color: #065F46;
+    font-size: 0.86rem;
+    font-weight: 700;
+}
+
+.erp-chip-clear {
+    border: none;
+    background: rgba(6, 95, 70, 0.12);
+    color: #065F46;
+    width: 26px;
+    height: 26px;
+    border-radius: 999px;
+    font-weight: 900;
+    cursor: pointer;
+    flex: 0 0 auto;
+}
+
+.erp-form-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 8px;
+}
+
+.erp-conflict-box {
+    background: #FEF2F2;
+    border: 1px solid #FECACA;
+    border-radius: 12px;
+    padding: 12px;
+    color: #991B1B;
+    font-size: 0.84rem;
+}
+
+.erp-toast {
+    position: fixed;
+    bottom: 84px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 10500;
+    padding: 11px 18px;
+    border-radius: 12px;
+    font-weight: 700;
+    font-size: 0.88rem;
+    color: #FFFFFF;
+    background: #0F766E;
+    box-shadow: 0 12px 28px rgba(15, 23, 42, 0.3);
+    max-width: 92vw;
+    text-align: center;
+}
+
+@media (min-width: 640px) {
+    .ec-modal-overlay,
+    .erp-modal-overlay {
+        align-items: center;
+        padding: 18px;
+    }
+
+    .ec-modal-dialog,
+    .erp-modal-dialog {
+        height: auto;
+        max-height: 92vh;
+        max-height: 92dvh;
+        border-radius: 20px;
+    }
+
+    .ec-modal-body,
+    .erp-modal-body {
+        padding: 18px 20px 28px;
+    }
+
+    .ec-kpi-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .ec-filter-inputs {
+        grid-template-columns: 2fr 1fr 1fr;
+    }
+
+    .ec-energy-grid {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+
+    .erp-toolbar-grid {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+
+    .erp-form-grid {
+        grid-template-columns: 1fr 1fr;
+    }
+}

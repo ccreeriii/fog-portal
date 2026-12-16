@@ -1532,6 +1532,12 @@ const PERMISSION_DISPLAY_LABELS = Object.freeze({
     access_communications: 'Broadcasts',
     access_prayer: 'Watchtower Prayer',
     access_prayer_journey: 'Prayer Journey Monitor',
+    access_bookings: 'FOG Center Calendar (View)',
+    request_bookings: 'FOG Center (Request Booking)',
+    approve_bookings: 'FOG Center (Approve & Manage)',
+    access_shepherd_lead: 'EmberCare: Shepherd Lead — Full Flock & Pastoral Notes',
+    access_facilitator_care: 'EmberCare: Facilitator Care — Assigned Fire Circle',
+    access_facilitator_trainee: 'Facilitator Trainee — Training Only',
     add_entries: 'Add Entries',
     edit_entries: 'Edit Entries',
     delete_entries: 'Delete Entries'
