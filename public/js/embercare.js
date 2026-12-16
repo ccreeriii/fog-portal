@@ -33,10 +33,13 @@
 
     const state = {
         lastUserKey: null,
+        dynamicAccess: false,
+        dynamicAccessUserKey: null,
         pinUnlocked: false,
         loading: false,
-        activeSubTab: 'drift', // drift | first_timers | follow_ups | birthdays | pulse
+        activeSubTab: 'drift', // drift | first_timers | follow_ups | birthdays | pulse | training
         windowFilter: '14', // 14 | 28 | 60
+        sourceFilter: 'all', // all | fire_circle | campfire | ministry
         searchQuery: '',
         statusFilter: 'all',
         groupFilter: '',
@@ -55,7 +58,14 @@
         noteStatusAfter: '',
         noteNextCheckin: '',
         noteRestricted: false,
-        drawerBusy: false
+        drawerBusy: false,
+        campfireModalOpen: false,
+        campfireLoading: false,
+        campfireSaving: false,
+        campfireData: null,
+        campfireForm: null,
+        campfireSearch: '',
+        campfireSelectedIds: new Set()
     };
 
     function escapeHtml(value) {
@@ -71,14 +81,87 @@
         return window.currentUser === 'celsocreeriii@gmail.com';
     }
 
-    function canAccessEmberCare() {
+    function hasStaticEmberCarePerm() {
         if (window.koinoniaAuthStatus !== 'authenticated') return false;
         if (isSuperadmin()) return true;
         if (typeof window.hasPerm !== 'function') return false;
         return Boolean(
             window.hasPerm('access_shepherd_lead') ||
+            window.hasPerm('access_ministry_care') ||
             window.hasPerm('access_facilitator_care')
         );
+    }
+
+    function canAccessEmberCare() {
+        if (window.koinoniaAuthStatus !== 'authenticated') return false;
+        return Boolean(hasStaticEmberCarePerm() || state.dynamicAccess);
+    }
+
+    async function probeDynamicAccess() {
+        if (window.koinoniaAuthStatus !== 'authenticated') {
+            state.dynamicAccess = false;
+            state.dynamicAccessUserKey = null;
+            return;
+        }
+        const userKey = String(window.currentUser || '');
+        if (hasStaticEmberCarePerm()) {
+            state.dynamicAccess = true;
+            state.dynamicAccessUserKey = userKey;
+            injectSidebarButton();
+            return;
+        }
+        if (state.dynamicAccessUserKey === userKey) return;
+        state.dynamicAccessUserKey = userKey;
+        try {
+            const res = await fetch('/api/embercare/access', {
+                credentials: 'same-origin',
+                cache: 'no-store'
+            });
+            const data = await res.json().catch(() => ({}));
+            state.dynamicAccess = Boolean(res.ok && data && data.success && data.can_access);
+        } catch (err) {
+            state.dynamicAccess = false;
+        }
+        injectSidebarButton();
+    }
+
+    function renderScopeSourcesHtml(scopeSources) {
+        if (!Array.isArray(scopeSources) || scopeSources.length === 0) return '';
+        return scopeSources.map(src => {
+            if (!src || !src.type) return '';
+            if (src.type === 'fire_circle') {
+                return `<span class="ec-badge ec-badge-orange">🔥 Fire Circle: ${escapeHtml(src.label)}</span>`;
+            }
+            if (src.type === 'campfire') {
+                const suffix = src.date ? ` (${escapeHtml(src.date)})` : '';
+                return `<span class="ec-badge ec-badge-amber">🏕️ Campfire: ${escapeHtml(src.label)}${suffix}</span>`;
+            }
+            if (src.type === 'ministry') {
+                return `<span class="ec-badge ec-badge-indigo">⛪ Ministry: ${escapeHtml(src.label)}</span>`;
+            }
+            if (src.type === 'assigned') {
+                return `<span class="ec-badge ec-badge-slate">📌 ${escapeHtml(src.label || 'Assigned')}</span>`;
+            }
+            return '';
+        }).join('');
+    }
+
+    function renderEquipTrainingBadgeHtml(equipTraining) {
+        if (!equipTraining || !equipTraining.enrolled) return '';
+        if (equipTraining.status === 'completed' || equipTraining.certified_at) {
+            return '<span class="ec-badge ec-badge-green">🏆 Certified Facilitator</span>';
+        }
+        const done = Number(equipTraining.modules_completed || 0);
+        const total = Number(equipTraining.total_modules || 0);
+        const pct = Number(equipTraining.completion_pct || 0);
+        return `<span class="ec-badge ec-badge-indigo">🎓 Training: ${escapeHtml(done)}/${escapeHtml(total)} (${escapeHtml(pct)}%)</span>`;
+    }
+
+    function getScopeBannerLabel(roleScope) {
+        if (roleScope === 'lead') return '🛡️ Shepherd Lead · Full Flock';
+        if (roleScope === 'ministry') return '⛪ Ministry Head · Own Ministry';
+        if (roleScope === 'multi') return '🔥 Multi-Scope Care · Ministry & Circles';
+        return '🔥 Facilitator Care · Fire Circles & Campfires';
     }
 
     function getStatusMeta(statusKey) {
@@ -169,6 +252,17 @@
             document.body.appendChild(overlay);
             bindDrawerEvents(overlay);
         }
+
+        if (!document.getElementById('emberCareCampfireModal')) {
+            const overlay = document.createElement('div');
+            overlay.id = 'emberCareCampfireModal';
+            overlay.className = 'ec-modal-overlay';
+            overlay.setAttribute('role', 'dialog');
+            overlay.setAttribute('aria-modal', 'true');
+            overlay.setAttribute('aria-labelledby', 'ecCampfireModalTitle');
+            document.body.appendChild(overlay);
+            bindCampfireModalEvents(overlay);
+        }
     }
 
     function injectSidebarButton() {
@@ -235,7 +329,10 @@
 
     async function openWorkspace() {
         if (!canAccessEmberCare()) {
-            showToast('EmberCare is limited to Shepherd Leads and Fire Circle Facilitators.', true);
+            await probeDynamicAccess();
+        }
+        if (!canAccessEmberCare()) {
+            showToast('EmberCare is limited to Shepherd Leads, Ministry Heads, and Fire Circle / Campfire Facilitators.', true);
             return false;
         }
         const userKey = String(window.currentUser || '');
@@ -244,7 +341,10 @@
             state.pinUnlocked = false;
             state.dashboard = null;
             state.pulses = null;
+            state.sourceFilter = 'all';
+            state.activeSubTab = 'drift';
             closeMemberDrawer();
+            closeCampfireModal();
         }
         showEmberCareTabDirect();
 
@@ -274,6 +374,7 @@
 
         const params = new URLSearchParams();
         if (state.windowFilter) params.set('window', state.windowFilter);
+        if (state.sourceFilter && state.sourceFilter !== 'all') params.set('source', state.sourceFilter);
         if (state.searchQuery.trim()) params.set('search', state.searchQuery.trim());
         if (state.statusFilter && state.statusFilter !== 'all') params.set('status', state.statusFilter);
         if (state.groupFilter) params.set('group_id', state.groupFilter);
@@ -359,6 +460,217 @@
         state.drawerData = null;
     }
 
+    async function openCampfireModal() {
+        ensureContainers();
+        const overlay = document.getElementById('emberCareCampfireModal');
+        if (!overlay) return;
+
+        state.campfireModalOpen = true;
+        state.campfireLoading = true;
+        state.campfireSaving = false;
+        state.campfireSearch = '';
+        state.campfireSelectedIds = new Set();
+        state.campfireForm = {
+            title: '',
+            session_date: (state.dashboard && state.dashboard.as_of_date) || '',
+            event_id: '',
+            facilitator_youth_id: '',
+            co_facilitator_youth_id: '',
+            notes: ''
+        };
+
+        overlay.classList.add('active');
+        renderCampfireModal();
+
+        try {
+            const res = await fetch('/api/embercare/campfires', {
+                credentials: 'same-origin',
+                cache: 'no-store'
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok || !data.success) {
+                throw new Error(data.error || `Unable to load Campfires (${res.status})`);
+            }
+            state.campfireData = data;
+            if (!state.campfireForm.session_date && data.today_date) {
+                state.campfireForm.session_date = data.today_date;
+            }
+            if (data.caller_youth_id && !state.campfireForm.facilitator_youth_id) {
+                state.campfireForm.facilitator_youth_id = String(data.caller_youth_id);
+            }
+        } catch (err) {
+            showToast(err.message || 'Unable to load Campfire session data.', true);
+            closeCampfireModal();
+            return;
+        } finally {
+            state.campfireLoading = false;
+            renderCampfireModal();
+        }
+    }
+
+    function closeCampfireModal() {
+        state.campfireModalOpen = false;
+        const overlay = document.getElementById('emberCareCampfireModal');
+        if (overlay) {
+            overlay.classList.remove('active');
+            overlay.innerHTML = '';
+        }
+    }
+
+    function captureCampfireFormFromDom(overlay) {
+        if (!overlay || !state.campfireForm) return;
+        const val = (id) => {
+            const el = overlay.querySelector(`#${id}`);
+            return el ? el.value : undefined;
+        };
+        if (val('ecCampfireTitle') !== undefined) state.campfireForm.title = val('ecCampfireTitle');
+        if (val('ecCampfireDate') !== undefined) state.campfireForm.session_date = val('ecCampfireDate');
+        if (val('ecCampfireEvent') !== undefined) state.campfireForm.event_id = val('ecCampfireEvent');
+        if (val('ecCampfireFacilitator') !== undefined) state.campfireForm.facilitator_youth_id = val('ecCampfireFacilitator');
+        if (val('ecCampfireCoFacilitator') !== undefined) state.campfireForm.co_facilitator_youth_id = val('ecCampfireCoFacilitator');
+        if (val('ecCampfireNotes') !== undefined) state.campfireForm.notes = val('ecCampfireNotes');
+    }
+
+    function renderCampfireModal() {
+        const overlay = document.getElementById('emberCareCampfireModal');
+        if (!overlay || !state.campfireModalOpen) return;
+
+        if (state.campfireLoading || !state.campfireData || !state.campfireForm) {
+            overlay.innerHTML = `
+                <div class="ec-modal-dialog">
+                    <div class="ec-modal-header">
+                        <div class="ec-modal-title-wrap">
+                            <h3 id="ecCampfireModalTitle" class="ec-modal-title">🏕️ Log Campfire Session</h3>
+                        </div>
+                        <button type="button" class="ec-modal-close" data-ec-campfire-action="close" aria-label="Close">✕</button>
+                    </div>
+                    <div class="ec-modal-body">
+                        <div class="ec-empty">Loading Campfire roster &amp; recent sessions…</div>
+                    </div>
+                </div>
+            `;
+            return;
+        }
+
+        const data = state.campfireData;
+        const f = state.campfireForm;
+        const isLead = data.role_scope === 'lead';
+        const members = Array.isArray(data.members) ? data.members : [];
+        const recentEvents = Array.isArray(data.recent_events) ? data.recent_events : [];
+        const sessions = Array.isArray(data.sessions) ? data.sessions : [];
+        const searchTerm = state.campfireSearch.trim().toLowerCase();
+        const filteredMembers = members
+            .filter(m => !searchTerm || String(m.name || '').toLowerCase().includes(searchTerm))
+            .slice(0, 60);
+
+        const recentSessionsHtml = sessions.length === 0
+            ? '<div style="font-size:0.82rem;color:#64748B;">No Campfire sessions logged yet.</div>'
+            : `<div class="ec-list">${sessions.slice(0, 8).map(s => `
+                <div class="ec-campfire-session-item">
+                    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;flex-wrap:wrap;">
+                        <div>
+                            <strong style="font-size:0.88rem;color:#0F172A;">${escapeHtml(s.title)}</strong>
+                            <div style="font-size:0.78rem;color:#64748B;">
+                                ${escapeHtml(s.session_date)} · Facilitator: ${escapeHtml(s.facilitator_name || 'Leader')}${s.co_facilitator_name ? ` &amp; ${escapeHtml(s.co_facilitator_name)}` : ''}
+                            </div>
+                        </div>
+                        <span class="ec-badge ec-badge-amber">🏕️ ${escapeHtml(s.participant_count)} participant(s)</span>
+                    </div>
+                </div>
+            `).join('')}</div>`;
+
+        overlay.innerHTML = `
+            <div class="ec-modal-dialog">
+                <div class="ec-modal-header">
+                    <div class="ec-modal-title-wrap">
+                        <h3 id="ecCampfireModalTitle" class="ec-modal-title">🏕️ Log Campfire Session</h3>
+                        <div class="ec-modal-subtitle">
+                            Record your dynamic Campfire circle in 15 seconds — participants appear right on your Drift Radar.
+                        </div>
+                    </div>
+                    <button type="button" class="ec-modal-close" data-ec-campfire-action="close" aria-label="Close">✕</button>
+                </div>
+
+                <div class="ec-modal-body">
+                    <section class="ec-modal-card">
+                        <div style="margin-bottom:10px;">
+                            <label style="display:block;font-size:0.78rem;font-weight:700;color:#475569;margin-bottom:4px;" for="ecCampfireTitle">Campfire Title *</label>
+                            <input type="text" id="ecCampfireTitle" class="ec-input" maxlength="160" placeholder="e.g. Youth Hangout - Campfire Circle 1" value="${escapeHtml(f.title)}">
+                        </div>
+                        <div class="erp-form-grid">
+                            <div>
+                                <label style="display:block;font-size:0.78rem;font-weight:700;color:#475569;margin-bottom:4px;" for="ecCampfireDate">Session Date *</label>
+                                <input type="date" id="ecCampfireDate" class="ec-input" value="${escapeHtml(f.session_date)}">
+                            </div>
+                            <div>
+                                <label style="display:block;font-size:0.78rem;font-weight:700;color:#475569;margin-bottom:4px;" for="ecCampfireEvent">Linked Event (optional)</label>
+                                <select id="ecCampfireEvent" class="ec-select">
+                                    <option value="">— None —</option>
+                                    ${recentEvents.map(ev => `<option value="${escapeHtml(ev.id)}" ${String(f.event_id) === String(ev.id) ? 'selected' : ''}>${escapeHtml(ev.name)}${ev.event_date ? ` (${escapeHtml(ev.event_date)})` : ''}</option>`).join('')}
+                                </select>
+                            </div>
+                        </div>
+                        <div class="erp-form-grid" style="margin-top:8px;">
+                            ${isLead ? `
+                                <div>
+                                    <label style="display:block;font-size:0.78rem;font-weight:700;color:#475569;margin-bottom:4px;" for="ecCampfireFacilitator">Facilitator *</label>
+                                    <select id="ecCampfireFacilitator" class="ec-select">
+                                        <option value="">— Select Facilitator —</option>
+                                        ${members.map(m => `<option value="${escapeHtml(m.id)}" ${String(f.facilitator_youth_id) === String(m.id) ? 'selected' : ''}>${escapeHtml(m.name)}</option>`).join('')}
+                                    </select>
+                                </div>
+                            ` : `
+                                <div>
+                                    <label style="display:block;font-size:0.78rem;font-weight:700;color:#475569;margin-bottom:4px;">Facilitator</label>
+                                    <div class="ec-input" style="background:#F8FAFC;color:#475569;display:flex;align-items:center;">You (auto-assigned)</div>
+                                </div>
+                            `}
+                            <div>
+                                <label style="display:block;font-size:0.78rem;font-weight:700;color:#475569;margin-bottom:4px;" for="ecCampfireCoFacilitator">Co-Facilitator (optional)</label>
+                                <select id="ecCampfireCoFacilitator" class="ec-select">
+                                    <option value="">— None —</option>
+                                    ${members.map(m => `<option value="${escapeHtml(m.id)}" ${String(f.co_facilitator_youth_id) === String(m.id) ? 'selected' : ''}>${escapeHtml(m.name)}</option>`).join('')}
+                                </select>
+                            </div>
+                        </div>
+                        <div style="margin-top:10px;">
+                            <label style="display:block;font-size:0.78rem;font-weight:700;color:#475569;margin-bottom:4px;" for="ecCampfireSearch">
+                                Circle Participants (${escapeHtml(state.campfireSelectedIds.size)} selected) *
+                            </label>
+                            <input type="search" id="ecCampfireSearch" class="ec-input" data-ec-campfire-search="1" placeholder="Type member name to add to this Campfire…" value="${escapeHtml(state.campfireSearch)}">
+                            <div class="ec-campfire-checklist">
+                                ${filteredMembers.length === 0
+                                    ? '<div style="padding:8px;font-size:0.82rem;color:#64748B;">No matching members found.</div>'
+                                    : filteredMembers.map(m => `
+                                        <label class="ec-campfire-check-row">
+                                            <input type="checkbox" data-ec-campfire-member="${escapeHtml(m.id)}" ${state.campfireSelectedIds.has(Number(m.id)) ? 'checked' : ''}>
+                                            <span>${escapeHtml(m.name)}</span>
+                                        </label>
+                                    `).join('')}
+                            </div>
+                        </div>
+                        <div style="margin-top:10px;">
+                            <label style="display:block;font-size:0.78rem;font-weight:700;color:#475569;margin-bottom:4px;" for="ecCampfireNotes">Quick Notes (optional)</label>
+                            <textarea id="ecCampfireNotes" class="ec-textarea" maxlength="1000" placeholder="Highlights, prayer themes, or follow-up reminders…">${escapeHtml(f.notes)}</textarea>
+                        </div>
+                    </section>
+
+                    <section class="ec-modal-card">
+                        <h4 style="margin:0 0 8px;font-size:0.92rem;color:#0F172A;">🔥 Recent Campfire Sessions (${escapeHtml(sessions.length)})</h4>
+                        ${recentSessionsHtml}
+                    </section>
+                </div>
+
+                <div class="ec-modal-footer">
+                    <button type="button" class="ec-btn" data-ec-campfire-action="close">Cancel</button>
+                    <button type="button" class="ec-btn ec-btn-primary" data-ec-campfire-action="submit" ${state.campfireSaving ? 'disabled' : ''}>
+                        ${state.campfireSaving ? 'Saving…' : `🏕️ Save Campfire (${escapeHtml(state.campfireSelectedIds.size)})`}
+                    </button>
+                </div>
+            </div>
+        `;
+    }
+
     // ----------------------------------------------------------------------
     // 3. RENDERERS
     // ----------------------------------------------------------------------
@@ -397,7 +709,12 @@
 
         const kpis = data.kpis || {};
         const isLead = data.role_scope === 'lead';
-        const scopeLabel = isLead ? '🛡️ Shepherd Lead · Full Flock' : '🔥 Facilitator Care · Assigned Fire Circle';
+        const canLogCampfire = Boolean(isLead || data.can_log_campfire);
+        const scopeLabel = getScopeBannerLabel(data.role_scope);
+
+        if (state.activeSubTab === 'training' && !isLead) {
+            state.activeSubTab = 'drift';
+        }
 
         let bodyHtml = '';
         if (state.activeSubTab === 'drift') bodyHtml = renderDriftRadarSection(data);
@@ -405,6 +722,9 @@
         else if (state.activeSubTab === 'follow_ups') bodyHtml = renderFollowUpsSection(data);
         else if (state.activeSubTab === 'birthdays') bodyHtml = renderBirthdaysSection(data);
         else if (state.activeSubTab === 'pulse') bodyHtml = renderLeaderPulseSection(data);
+        else if (state.activeSubTab === 'training' && isLead) {
+            bodyHtml = `<section class="ec-card ec-training-host"><div id="ecEmbeddedTrainingHost"></div></section>`;
+        }
 
         container.innerHTML = `
             <div class="ec-shell">
@@ -415,6 +735,7 @@
                     </div>
                     <div class="ec-hero-actions">
                         <span class="ec-scope-pill">${escapeHtml(scopeLabel)}</span>
+                        ${canLogCampfire ? `<button type="button" class="ec-btn ec-btn-primary" data-ec-action="open-campfire-modal">🏕️ Log Campfire</button>` : ''}
                         ${isLead ? `<a class="ec-btn ec-btn-soft" href="/api/embercare/export.csv" download="embercare-drift-radar.csv">📥 Export CSV</a>` : ''}
                         <button type="button" class="ec-btn" data-ec-action="reload">🔄 Refresh</button>
                     </div>
@@ -463,11 +784,27 @@
                     <button type="button" class="ec-subnav-btn ${state.activeSubTab === 'pulse' ? 'active' : ''}" data-ec-subtab="pulse">
                         💚 Leader Pulse
                     </button>
+                    ${isLead ? `
+                        <button type="button" class="ec-subnav-btn ${state.activeSubTab === 'training' ? 'active' : ''}" data-ec-subtab="training">
+                            🎓 Training
+                        </button>
+                    ` : ''}
                 </nav>
 
                 ${bodyHtml}
             </div>
         `;
+
+        if (state.activeSubTab === 'training' && isLead) {
+            const host = document.getElementById('ecEmbeddedTrainingHost');
+            if (host) {
+                if (window.FogEquip && typeof window.FogEquip.renderAdminTrackerInto === 'function') {
+                    void window.FogEquip.renderAdminTrackerInto(host);
+                } else {
+                    host.innerHTML = `<div class="ec-empty">FOG Equip training tracker is loading…</div>`;
+                }
+            }
+        }
     }
 
     function renderDriftRadarSection(data) {
@@ -487,8 +824,14 @@
                     <button type="button" class="ec-pill ${state.windowFilter === '28' ? 'active' : ''}" data-ec-window="28">28d+ Orange/Red</button>
                     <button type="button" class="ec-pill ${state.windowFilter === '60' ? 'active' : ''}" data-ec-window="60">60d+ Red Priority</button>
                 </div>
+                <div class="ec-pill-row" role="group" aria-label="Relationship scope source filter">
+                    <button type="button" class="ec-pill ${state.sourceFilter === 'all' ? 'active' : ''}" data-ec-source="all">All Sources</button>
+                    <button type="button" class="ec-pill ${state.sourceFilter === 'fire_circle' ? 'active' : ''}" data-ec-source="fire_circle">🔥 Fire Circles</button>
+                    <button type="button" class="ec-pill ${state.sourceFilter === 'campfire' ? 'active' : ''}" data-ec-source="campfire">🏕️ Campfires</button>
+                    <button type="button" class="ec-pill ${state.sourceFilter === 'ministry' ? 'active' : ''}" data-ec-source="ministry">⛪ Ministries</button>
+                </div>
                 <div class="ec-filter-inputs">
-                    <input type="search" class="ec-input" data-ec-filter="search" placeholder="Search member, shepherd, or Fire Circle…" value="${escapeHtml(state.searchQuery)}">
+                    <input type="search" class="ec-input" data-ec-filter="search" placeholder="Search member, shepherd, circle, or ministry…" value="${escapeHtml(state.searchQuery)}">
                     <select class="ec-select" data-ec-filter="status" aria-label="Care status filter">
                         <option value="all" ${state.statusFilter === 'all' ? 'selected' : ''}>All Care Statuses</option>
                         ${CARE_STATUS_OPTIONS.map(opt => `<option value="${escapeHtml(opt.value)}" ${state.statusFilter === opt.value ? 'selected' : ''}>${escapeHtml(opt.label)}</option>`).join('')}
@@ -507,7 +850,9 @@
 
         const cardsHtml = visibleRows.map(m => {
             const statusMeta = getStatusMeta(m.care_status);
-            const groupNames = (m.groups || []).map(g => g.name).join(', ');
+            const scopeBadgesHtml = renderScopeSourcesHtml(m.scope_sources);
+            const fallbackGroupNames = !scopeBadgesHtml ? (m.groups || []).map(g => g.name).join(', ') : '';
+            const trainingBadgeHtml = renderEquipTrainingBadgeHtml(m.equip_training);
             return `
                 <article class="ec-member-card">
                     <div class="ec-member-top">
@@ -524,9 +869,11 @@
                     <div class="ec-badge-row">
                         ${getDriftBadgeHtml(m.days_absent, m.drift_tier)}
                         <span class="ec-badge ${statusMeta.badgeClass}">${escapeHtml(statusMeta.label)}</span>
+                        ${trainingBadgeHtml}
+                        ${scopeBadgesHtml}
+                        ${fallbackGroupNames ? `<span class="ec-badge ec-badge-slate">🔥 ${escapeHtml(fallbackGroupNames)}</span>` : ''}
                         ${m.assigned_shepherd_name ? `<span class="ec-badge ec-badge-slate">👤 ${escapeHtml(m.assigned_shepherd_name)}</span>` : '<span class="ec-badge ec-badge-slate">Unassigned</span>'}
                         ${m.next_checkin_date ? `<span class="ec-badge ec-badge-blue">📅 Due ${escapeHtml(m.next_checkin_date)}</span>` : ''}
-                        ${groupNames ? `<span class="ec-badge ec-badge-slate">🔥 ${escapeHtml(groupNames)}</span>` : ''}
                         ${m.note_count > 0 ? `<span class="ec-badge ec-badge-slate">📝 ${escapeHtml(m.note_count)}</span>` : ''}
                     </div>
                 </article>
@@ -585,6 +932,8 @@
                             <div class="ec-badge-row">
                                 ${m.hot_welcome ? '<span class="ec-badge ec-badge-orange">🔥 Hot 14d Window</span>' : '<span class="ec-badge ec-badge-slate">15–30d Window</span>'}
                                 <span class="ec-badge ${statusMeta.badgeClass}">${escapeHtml(statusMeta.label)}</span>
+                                ${renderEquipTrainingBadgeHtml(m.equip_training)}
+                                ${renderScopeSourcesHtml(m.scope_sources)}
                                 <span class="ec-badge ec-badge-slate">${escapeHtml(m.age_bracket)}</span>
                                 ${m.note_count > 0 ? `<span class="ec-badge ec-badge-green">📝 ${escapeHtml(m.note_count)} touchpoint(s)</span>` : '<span class="ec-badge ec-badge-yellow">No welcome note yet</span>'}
                             </div>
@@ -626,6 +975,8 @@
                             <div class="ec-badge-row">
                                 ${dueBadge}
                                 <span class="ec-badge ${statusMeta.badgeClass}">${escapeHtml(statusMeta.label)}</span>
+                                ${renderEquipTrainingBadgeHtml(m.equip_training)}
+                                ${renderScopeSourcesHtml(m.scope_sources)}
                                 ${m.days_absent != null && m.days_absent >= 14 ? getDriftBadgeHtml(m.days_absent, m.drift_tier) : ''}
                             </div>
                             <div class="ec-card-actions">
@@ -787,7 +1138,32 @@
         const recentEvents = Array.isArray(d.recent_attendance) ? d.recent_attendance : [];
         const prayers = Array.isArray(d.prayer_requests) ? d.prayer_requests : [];
         const groups = Array.isArray(d.groups) ? d.groups : [];
+        const campfires = Array.isArray(d.campfires) ? d.campfires : [];
         const ministries = Array.isArray(d.ministries) ? d.ministries : [];
+        const scopeSources = Array.isArray(d.scope_sources) ? d.scope_sources : (Array.isArray(m.scope_sources) ? m.scope_sources : []);
+        const equipTraining = d.equip_training || m.equip_training || null;
+        const trainingBadgeHtml = renderEquipTrainingBadgeHtml(equipTraining);
+        const trainingCardHtml = equipTraining && equipTraining.enrolled
+            ? `
+                <section class="ec-modal-card">
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+                        <h4 style="margin:0;font-size:0.92rem;color:#0F172A;">🎓 Facilitator Training (FOG Equip)</h4>
+                        ${trainingBadgeHtml}
+                    </div>
+                    <div style="font-size:0.84rem;color:#334155;margin-bottom:6px;">
+                        <strong>${escapeHtml(equipTraining.course_title)}</strong> · ${escapeHtml(equipTraining.modules_completed)}/${escapeHtml(equipTraining.total_modules)} modules (${escapeHtml(equipTraining.completion_pct)}%)
+                        ${equipTraining.certified_at ? ` · Certified ${escapeHtml(equipTraining.certified_at)}` : ''}
+                    </div>
+                    ${equipTraining.status !== 'completed' ? `
+                        <div style="display:flex;justify-content:flex-end;margin-top:8px;">
+                            <button type="button" class="ec-btn ec-btn-soft" data-ec-drawer-action="copy-training-reminder">
+                                📋 Copy Training Reminder
+                            </button>
+                        </div>
+                    ` : ''}
+                </section>
+            `
+            : '';
 
         overlay.innerHTML = `
             <div class="ec-modal-dialog">
@@ -797,12 +1173,14 @@
                         <div class="ec-modal-subtitle">
                             ${getDriftBadgeHtml(m.days_absent, m.drift_tier)}
                             <span class="ec-badge ${statusMeta.badgeClass}">${escapeHtml(statusMeta.label)}</span>
+                            ${trainingBadgeHtml}
                         </div>
                     </div>
                     <button type="button" class="ec-modal-close" data-ec-drawer-action="close" aria-label="Close">✕</button>
                 </div>
 
                 <div class="ec-modal-body">
+                    ${trainingCardHtml}
                     <section class="ec-modal-card">
                         <h4 style="margin:0 0 10px;font-size:0.92rem;color:#0F172A;">🧭 Care Plan &amp; Follow-Up</h4>
                         <div class="erp-form-grid">
@@ -843,8 +1221,10 @@
                             ${m.birthday_mmdd ? `<span class="ec-badge ec-badge-purple">🎂 ${escapeHtml(m.birthday_mmdd)}</span>` : ''}
                             ${m.social_media ? `<span class="ec-badge ec-badge-blue">💬 ${escapeHtml(m.social_media)}</span>` : ''}
                             ${m.mobile ? `<span class="ec-badge ec-badge-slate">📞 ${escapeHtml(m.mobile)}</span>` : ''}
+                            ${renderScopeSourcesHtml(scopeSources)}
                         </div>
                         ${groups.length > 0 ? `<div style="font-size:0.82rem;color:#334155;margin-bottom:4px;"><strong>Fire Circles:</strong> ${escapeHtml(groups.map(g => g.name).join(', '))}</div>` : ''}
+                        ${campfires.length > 0 ? `<div style="font-size:0.82rem;color:#334155;margin-bottom:4px;"><strong>Campfires:</strong> ${escapeHtml(campfires.map(cf => `${cf.title}${cf.session_date ? ` (${cf.session_date})` : ''}`).join(', '))}</div>` : ''}
                         ${ministries.length > 0 ? `<div style="font-size:0.82rem;color:#334155;margin-bottom:6px;"><strong>Ministries:</strong> ${escapeHtml(ministries.map(mi => `${mi.name} (${mi.role || 'Member'})`).join(', '))}</div>` : ''}
                         <div style="margin-top:8px;">
                             <div style="font-size:0.78rem;font-weight:800;color:#475569;margin-bottom:4px;">Recent Attendance (Last 5)</div>
@@ -944,6 +1324,12 @@
                 return;
             }
 
+            const campfireOpenBtn = evt.target.closest('[data-ec-action="open-campfire-modal"]');
+            if (campfireOpenBtn) {
+                openCampfireModal();
+                return;
+            }
+
             const kpiBtn = evt.target.closest('[data-ec-kpi]');
             if (kpiBtn) {
                 const target = kpiBtn.getAttribute('data-ec-kpi');
@@ -973,6 +1359,14 @@
             const windowBtn = evt.target.closest('[data-ec-window]');
             if (windowBtn) {
                 state.windowFilter = windowBtn.getAttribute('data-ec-window') || '14';
+                state.driftPage = 1;
+                loadDashboard();
+                return;
+            }
+
+            const sourceBtn = evt.target.closest('[data-ec-source]');
+            if (sourceBtn) {
+                state.sourceFilter = sourceBtn.getAttribute('data-ec-source') || 'all';
                 state.driftPage = 1;
                 loadDashboard();
                 return;
@@ -1134,6 +1528,19 @@
                 return;
             }
 
+            if (action === 'copy-training-reminder' && state.drawerData) {
+                const memberName = (state.drawerData.member && state.drawerData.member.name) || 'friend';
+                const firstName = memberName.split(/\s+/)[0] || 'friend';
+                const tr = state.drawerData.equip_training || (state.drawerData.member && state.drawerData.member.equip_training);
+                const courseTitle = (tr && tr.course_title) || 'FOG Equip training';
+                const done = tr ? Number(tr.modules_completed || 0) : 0;
+                const total = tr ? Number(tr.total_modules || 0) : 0;
+                const reminder = `Hey ${firstName}! 🔥 Cheering for you as you prepare to facilitate! You're at ${done}/${total} modules on "${courseTitle}" in FOG Equip on Koinonia. Take a few minutes this week to finish your next quick lesson — we're praying for you! 🙏`;
+                const ok = await copyToClipboard(reminder);
+                showToast(ok ? `Copied training reminder for ${firstName}!` : 'Unable to copy training reminder.', !ok);
+                return;
+            }
+
             if (action === 'save-profile' && state.drawerYouthId) {
                 const statusVal = overlay.querySelector('#ecPlanStatus')?.value || 'active';
                 const nextDateVal = overlay.querySelector('#ecPlanNextDate')?.value || '';
@@ -1213,6 +1620,91 @@
         });
     }
 
+    function bindCampfireModalEvents(overlay) {
+        overlay.addEventListener('change', (evt) => {
+            const cb = evt.target.closest('[data-ec-campfire-member]');
+            if (cb) {
+                captureCampfireFormFromDom(overlay);
+                const yid = Number(cb.getAttribute('data-ec-campfire-member'));
+                if (cb.checked) state.campfireSelectedIds.add(yid);
+                else state.campfireSelectedIds.delete(yid);
+                renderCampfireModal();
+            }
+        });
+
+        overlay.addEventListener('input', (evt) => {
+            if (evt.target.matches('[data-ec-campfire-search]')) {
+                captureCampfireFormFromDom(overlay);
+                state.campfireSearch = evt.target.value || '';
+                renderCampfireModal();
+                const input = overlay.querySelector('#ecCampfireSearch');
+                if (input) {
+                    input.focus();
+                    input.setSelectionRange(input.value.length, input.value.length);
+                }
+            }
+        });
+
+        overlay.addEventListener('click', async (evt) => {
+            if (evt.target === overlay) {
+                closeCampfireModal();
+                return;
+            }
+            const actionBtn = evt.target.closest('[data-ec-campfire-action]');
+            if (!actionBtn) return;
+            const action = actionBtn.getAttribute('data-ec-campfire-action');
+
+            if (action === 'close') {
+                closeCampfireModal();
+                return;
+            }
+
+            if (action === 'submit') {
+                captureCampfireFormFromDom(overlay);
+                const f = state.campfireForm || {};
+                const title = String(f.title || '').trim();
+                if (!title) {
+                    showToast('Please enter a Campfire title first.', true);
+                    return;
+                }
+                if (state.campfireSelectedIds.size === 0) {
+                    showToast('Select at least one participant for this Campfire circle.', true);
+                    return;
+                }
+
+                const payload = {
+                    title,
+                    session_date: f.session_date || undefined,
+                    event_id: f.event_id ? Number(f.event_id) : undefined,
+                    facilitator_youth_id: f.facilitator_youth_id ? Number(f.facilitator_youth_id) : undefined,
+                    co_facilitator_youth_id: f.co_facilitator_youth_id ? Number(f.co_facilitator_youth_id) : undefined,
+                    notes: String(f.notes || '').trim(),
+                    participant_youth_ids: Array.from(state.campfireSelectedIds)
+                };
+
+                state.campfireSaving = true;
+                renderCampfireModal();
+                try {
+                    const res = await fetch('/api/embercare/campfires', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        credentials: 'same-origin',
+                        body: JSON.stringify(payload)
+                    });
+                    const data = await res.json().catch(() => ({}));
+                    if (!res.ok || !data.success) throw new Error(data.error || 'Could not log Campfire session.');
+                    showToast('🏕️ Campfire logged! Participants added to your Drift Radar.');
+                    closeCampfireModal();
+                    await loadDashboard();
+                } catch (err) {
+                    showToast(err.message || 'Unable to log Campfire session.', true);
+                    state.campfireSaving = false;
+                    renderCampfireModal();
+                }
+            }
+        });
+    }
+
     // ----------------------------------------------------------------------
     // 5. BOOTSTRAP WRAPPERS
     // ----------------------------------------------------------------------
@@ -1222,6 +1714,7 @@
             const wrapped = function () {
                 const res = orig.apply(this, arguments);
                 injectSidebarButton();
+                void probeDynamicAccess();
                 return res;
             };
             wrapped._emberCareWrapped = true;
@@ -1262,11 +1755,13 @@
             wrapBuildNav();
             wrapSwitchTab();
             injectSidebarButton();
+            void probeDynamicAccess();
         });
         window.addEventListener('load', () => {
             wrapBuildNav();
             wrapSwitchTab();
             injectSidebarButton();
+            void probeDynamicAccess();
         });
     }
 
@@ -1275,6 +1770,8 @@
         loadDashboard,
         openMemberDrawer,
         closeMemberDrawer,
+        openCampfireModal,
+        closeCampfireModal,
         canAccessEmberCare,
         escapeHtml
     };

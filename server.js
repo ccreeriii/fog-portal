@@ -173,6 +173,7 @@ const PORTAL_PERMISSION_NAMES = Object.freeze([
     'request_bookings',
     'approve_bookings',
     'access_shepherd_lead',
+    'access_ministry_care',
     'access_facilitator_care',
     'access_facilitator_trainee',
     'add_entries',

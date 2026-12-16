@@ -11,6 +11,14 @@ const CARE_STATUS_SET = new Set(VALID_CARE_STATUSES);
 const TOUCHPOINT_CHANNEL_SET = new Set(VALID_TOUCHPOINT_CHANNELS);
 const ENERGY_LEVEL_SET = new Set(VALID_ENERGY_LEVELS);
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
+const VALID_SCOPE_SOURCES = Object.freeze([
+    'all',
+    'fire_circle',
+    'campfire',
+    'ministry',
+    'assigned'
+]);
+const SCOPE_SOURCE_SET = new Set(VALID_SCOPE_SOURCES);
 
 function dbRun(database, sql, params = []) {
     return new Promise((resolve, reject) => {
@@ -300,19 +308,53 @@ function mountEmberCareRoutes(app, deps) {
         );
     }
 
-    function canAccessEmberCare(auth) {
+    function canLogCampfireSession(auth) {
         return Boolean(
             isShepherdLead(auth) ||
             authorizationHasPermission(auth, 'access_facilitator_care')
         );
     }
 
-    function canSubmitLeaderPulse(auth) {
-        return Boolean(
+    async function hasDynamicFacilitationScope(youthId) {
+        const yid = parsePositiveInt(youthId);
+        if (!yid) return false;
+        const sgRow = await dbGet(
+            db,
+            `SELECT id
+             FROM small_groups
+             WHERE leader_id = ? OR co_leader_id = ?
+             LIMIT 1`,
+            [yid, yid]
+        );
+        if (sgRow) return true;
+        const cfRow = await dbGet(
+            db,
+            `SELECT id
+             FROM embercare_campfire_sessions
+             WHERE facilitator_youth_id = ? OR co_facilitator_youth_id = ?
+             LIMIT 1`,
+            [yid, yid]
+        );
+        return Boolean(cfRow);
+    }
+
+    async function canAccessEmberCare(auth) {
+        if (isShepherdLead(auth)) return true;
+        if (authorizationHasPermission(auth, 'access_ministry_care')) return true;
+        if (authorizationHasPermission(auth, 'access_facilitator_care')) return true;
+        return hasDynamicFacilitationScope(auth && auth.youthId);
+    }
+
+    async function canSubmitLeaderPulse(auth) {
+        if (
             isShepherdLead(auth) ||
+            authorizationHasPermission(auth, 'access_ministry_care') ||
             authorizationHasPermission(auth, 'access_facilitator_care') ||
             authorizationHasPermission(auth, 'access_facilitator_trainee')
-        );
+        ) {
+            return true;
+        }
+        return hasDynamicFacilitationScope(auth && auth.youthId);
     }
 
     async function resolveCallerScope(auth) {
@@ -320,41 +362,101 @@ function mountEmberCareRoutes(app, deps) {
             return {
                 roleScope: 'lead',
                 isLead: true,
+                isMinistryHead: false,
+                isFacilitator: false,
+                canLogCampfire: true,
                 allowedYouthIds: null, // unrestricted flock
-                ownedGroupIds: null
+                ownedGroupIds: null,
+                facilitatedCampfireSessionIds: null,
+                allowedMinistryIds: null
             };
         }
 
+        const callerUserId = parsePositiveInt(auth && auth.userId);
         const callerYouthId = parsePositiveInt(auth && auth.youthId);
-        if (!callerYouthId) {
-            return {
-                roleScope: 'facilitator',
-                isLead: false,
-                allowedYouthIds: new Set(),
-                ownedGroupIds: new Set()
-            };
-        }
+        const hasMinistryPerm = Boolean(authorizationHasPermission(auth, 'access_ministry_care'));
+        const hasFacilitatorPerm = Boolean(authorizationHasPermission(auth, 'access_facilitator_care'));
 
-        // Fire Circles / small_groups owned by the facilitator OR where they are an approved Admin/co-facilitator
-        const ownedGroups = await dbAll(
-            db,
-            `SELECT DISTINCT sg.id
-             FROM small_groups sg
-             LEFT JOIN small_group_members sgm
-               ON sgm.group_id = sg.id
-              AND sgm.youth_id = ?
-              AND COALESCE(sgm.status, 'Approved') = 'Approved'
-              AND COALESCE(sgm.role, 'Member') = 'Admin'
-             WHERE sg.leader_id = ?
-                OR sgm.id IS NOT NULL`,
-            [callerYouthId, callerYouthId]
-        );
-
-        const ownedGroupIds = new Set(
-            ownedGroups.map(r => parsePositiveInt(r.id)).filter(Boolean)
-        );
+        const ownedGroupIds = new Set();
+        const facilitatedCampfireSessionIds = new Set();
+        const allowedMinistryIds = new Set();
         const allowedYouthIds = new Set();
 
+        // 1. Fixed Fire Circles & Campfire small_groups (leader_id, co_leader_id, or approved Admin)
+        if (callerYouthId) {
+            const ownedGroups = await dbAll(
+                db,
+                `SELECT DISTINCT sg.id
+                 FROM small_groups sg
+                 LEFT JOIN small_group_members sgm
+                   ON sgm.group_id = sg.id
+                  AND sgm.youth_id = ?
+                  AND COALESCE(sgm.status, 'Approved') = 'Approved'
+                  AND COALESCE(sgm.role, 'Member') = 'Admin'
+                 WHERE sg.leader_id = ?
+                    OR sg.co_leader_id = ?
+                    OR sgm.id IS NOT NULL`,
+                [callerYouthId, callerYouthId, callerYouthId]
+            );
+            for (const row of ownedGroups) {
+                const gid = parsePositiveInt(row.id);
+                if (gid) ownedGroupIds.add(gid);
+            }
+
+            // 2. Dynamic Campfire sessions facilitated or co-facilitated by caller
+            const cfSessions = await dbAll(
+                db,
+                `SELECT id
+                 FROM embercare_campfire_sessions
+                 WHERE facilitator_youth_id = ?
+                    OR co_facilitator_youth_id = ?`,
+                [callerYouthId, callerYouthId]
+            );
+            for (const row of cfSessions) {
+                const sid = parsePositiveInt(row.id);
+                if (sid) facilitatedCampfireSessionIds.add(sid);
+            }
+        }
+
+        // 3. Ministry Head scopes (access_ministry_care): explicit overrides UNION own ministry_members
+        if (hasMinistryPerm) {
+            if (callerUserId) {
+                const overrideRows = await dbAll(
+                    db,
+                    `SELECT ministry_id
+                     FROM embercare_ministry_scopes
+                     WHERE user_id = ?`,
+                    [callerUserId]
+                );
+                for (const row of overrideRows) {
+                    const mid = parsePositiveInt(row.ministry_id);
+                    if (mid) allowedMinistryIds.add(mid);
+                }
+            }
+            if (callerYouthId) {
+                const myMinistryRows = await dbAll(
+                    db,
+                    `SELECT ministry_id
+                     FROM ministry_members
+                     WHERE youth_id = ?
+                       AND LOWER(COALESCE(role, '')) != 'applicant'`,
+                    [callerYouthId]
+                );
+                for (const row of myMinistryRows) {
+                    const mid = parsePositiveInt(row.ministry_id);
+                    if (mid) allowedMinistryIds.add(mid);
+                }
+            }
+        }
+
+        const isMinistryHead = hasMinistryPerm;
+        const isFacilitator = Boolean(
+            hasFacilitatorPerm ||
+            ownedGroupIds.size > 0 ||
+            facilitatedCampfireSessionIds.size > 0
+        );
+
+        // Resolve allowed youth IDs cleanly as union of caller's active scopes
         if (ownedGroupIds.size > 0) {
             const placeholders = Array.from(ownedGroupIds).map(() => '?').join(', ');
             const groupMembers = await dbAll(
@@ -371,30 +473,272 @@ function mountEmberCareRoutes(app, deps) {
             }
         }
 
-        // Explicitly assigned members in embercare_profiles
-        const assignedProfiles = await dbAll(
-            db,
-            `SELECT youth_id
-             FROM embercare_profiles
-             WHERE assigned_shepherd_youth_id = ?`,
-            [callerYouthId]
-        );
-        for (const row of assignedProfiles) {
-            const yid = parsePositiveInt(row.youth_id);
-            if (yid) allowedYouthIds.add(yid);
+        if (facilitatedCampfireSessionIds.size > 0) {
+            const placeholders = Array.from(facilitatedCampfireSessionIds).map(() => '?').join(', ');
+            const cfMembers = await dbAll(
+                db,
+                `SELECT DISTINCT youth_id
+                 FROM embercare_campfire_members
+                 WHERE session_id IN (${placeholders})`,
+                Array.from(facilitatedCampfireSessionIds)
+            );
+            for (const row of cfMembers) {
+                const yid = parsePositiveInt(row.youth_id);
+                if (yid) allowedYouthIds.add(yid);
+            }
         }
 
+        if (allowedMinistryIds.size > 0) {
+            const placeholders = Array.from(allowedMinistryIds).map(() => '?').join(', ');
+            const minMembers = await dbAll(
+                db,
+                `SELECT DISTINCT youth_id
+                 FROM ministry_members
+                 WHERE ministry_id IN (${placeholders})
+                   AND LOWER(COALESCE(role, '')) != 'applicant'`,
+                Array.from(allowedMinistryIds)
+            );
+            for (const row of minMembers) {
+                const yid = parsePositiveInt(row.youth_id);
+                if (yid) allowedYouthIds.add(yid);
+            }
+        }
+
+        if (isFacilitator && callerYouthId) {
+            const assignedProfiles = await dbAll(
+                db,
+                `SELECT youth_id
+                 FROM embercare_profiles
+                 WHERE assigned_shepherd_youth_id = ?`,
+                [callerYouthId]
+            );
+            for (const row of assignedProfiles) {
+                const yid = parsePositiveInt(row.youth_id);
+                if (yid) allowedYouthIds.add(yid);
+            }
+        }
+
+        const roleScope = isMinistryHead && isFacilitator
+            ? 'multi'
+            : isMinistryHead
+                ? 'ministry'
+                : 'facilitator';
+
         return {
-            roleScope: 'facilitator',
+            roleScope,
             isLead: false,
+            isMinistryHead,
+            isFacilitator,
+            canLogCampfire: hasFacilitatorPerm,
             allowedYouthIds,
-            ownedGroupIds
+            ownedGroupIds,
+            facilitatedCampfireSessionIds,
+            allowedMinistryIds
         };
     }
 
     function isYouthInScope(scope, youthId) {
         if (scope.isLead) return true;
         return Boolean(scope.allowedYouthIds && scope.allowedYouthIds.has(youthId));
+    }
+
+    async function loadEquipTrainingMap(singleYouthId = null) {
+        const trainingByYouth = new Map();
+        const tables = await dbAll(
+            db,
+            `SELECT name
+             FROM sqlite_master
+             WHERE type = 'table'
+               AND name IN ('equip_courses', 'equip_modules', 'equip_enrollments', 'equip_module_progress')`
+        );
+        if (tables.length < 4) {
+            return trainingByYouth;
+        }
+
+        const [moduleCountRows, completedRows, enrollmentRows] = await Promise.all([
+            dbAll(
+                db,
+                `SELECT course_id, COUNT(*) AS total_modules
+                 FROM equip_modules
+                 GROUP BY course_id`
+            ),
+            singleYouthId
+                ? dbAll(
+                    db,
+                    `SELECT course_id, youth_id, COUNT(*) AS completed_modules
+                     FROM equip_module_progress
+                     WHERE completed_at IS NOT NULL
+                       AND youth_id = ?
+                     GROUP BY course_id, youth_id`,
+                    [singleYouthId]
+                )
+                : dbAll(
+                    db,
+                    `SELECT course_id, youth_id, COUNT(*) AS completed_modules
+                     FROM equip_module_progress
+                     WHERE completed_at IS NOT NULL
+                     GROUP BY course_id, youth_id`
+                ),
+            singleYouthId
+                ? dbAll(
+                    db,
+                    `SELECT
+                        e.id,
+                        e.course_id,
+                        e.youth_id,
+                        e.status,
+                        e.certified_at,
+                        e.updated_at,
+                        c.title AS course_title,
+                        c.track_type
+                     FROM equip_enrollments e
+                     JOIN equip_courses c ON c.id = e.course_id
+                     WHERE e.youth_id = ?
+                     ORDER BY
+                        CASE WHEN c.track_type IN ('new_facilitator', 'returning_facilitator') THEN 0 ELSE 1 END ASC,
+                        CASE WHEN e.certified_at IS NOT NULL OR e.status = 'completed' THEN 0
+                             WHEN e.status = 'in_progress' THEN 1
+                             ELSE 2 END ASC,
+                        e.updated_at DESC,
+                        e.id DESC`,
+                    [singleYouthId]
+                )
+                : dbAll(
+                    db,
+                    `SELECT
+                        e.id,
+                        e.course_id,
+                        e.youth_id,
+                        e.status,
+                        e.certified_at,
+                        e.updated_at,
+                        c.title AS course_title,
+                        c.track_type
+                     FROM equip_enrollments e
+                     JOIN equip_courses c ON c.id = e.course_id
+                     ORDER BY
+                        CASE WHEN c.track_type IN ('new_facilitator', 'returning_facilitator') THEN 0 ELSE 1 END ASC,
+                        CASE WHEN e.certified_at IS NOT NULL OR e.status = 'completed' THEN 0
+                             WHEN e.status = 'in_progress' THEN 1
+                             ELSE 2 END ASC,
+                        e.updated_at DESC,
+                        e.id DESC`
+                )
+        ]);
+
+        const totalByCourse = new Map();
+        for (const row of moduleCountRows) {
+            const cid = parsePositiveInt(row.course_id);
+            if (cid) totalByCourse.set(cid, Number(row.total_modules || 0));
+        }
+
+        const doneByPair = new Map();
+        for (const row of completedRows) {
+            const cid = parsePositiveInt(row.course_id);
+            const yid = parsePositiveInt(row.youth_id);
+            if (cid && yid) doneByPair.set(`${cid}:${yid}`, Number(row.completed_modules || 0));
+        }
+
+        for (const row of enrollmentRows) {
+            const yid = parsePositiveInt(row.youth_id);
+            const cid = parsePositiveInt(row.course_id);
+            if (!yid || !cid || trainingByYouth.has(yid)) continue;
+
+            const totalModules = totalByCourse.get(cid) || 0;
+            const rawDone = doneByPair.get(`${cid}:${yid}`) || 0;
+            const modulesCompleted = totalModules > 0 ? Math.min(totalModules, rawDone) : rawDone;
+            const isCompleted = row.status === 'completed' || Boolean(row.certified_at);
+            const completionPct = isCompleted
+                ? 100
+                : (totalModules > 0 ? Math.min(100, Math.round((modulesCompleted / totalModules) * 100)) : 0);
+
+            trainingByYouth.set(yid, {
+                enrolled: true,
+                course_id: cid,
+                course_title: row.course_title || 'FOG Equip Track',
+                track_type: row.track_type || 'general',
+                status: isCompleted ? 'completed' : (row.status || 'enrolled'),
+                modules_completed: isCompleted && totalModules > 0 ? totalModules : modulesCompleted,
+                total_modules: totalModules,
+                completion_pct: completionPct,
+                certified_at: row.certified_at || null
+            });
+        }
+
+        return trainingByYouth;
+    }
+
+    function buildScopeSourcesForMember({
+        scope,
+        callerYouthId,
+        groups = [],
+        campfireSessions = [],
+        ministries = [],
+        assignedShepherdId = null,
+        assignedShepherdName = null
+    }) {
+        const sources = [];
+        const seen = new Set();
+        const pushUnique = (item) => {
+            const key = `${item.type}|${String(item.label || '').toLowerCase()}|${item.date || ''}`;
+            if (seen.has(key)) return;
+            seen.add(key);
+            sources.push(item);
+        };
+
+        for (const g of groups) {
+            const gid = parsePositiveInt(g.id);
+            if (!gid) continue;
+            if (!scope.isLead && !(scope.ownedGroupIds && scope.ownedGroupIds.has(gid))) continue;
+            const gType = String(g.group_type || '').trim().toLowerCase() === 'campfire'
+                ? 'campfire'
+                : 'fire_circle';
+            pushUnique({
+                type: gType,
+                label: g.name || `Group #${gid}`
+            });
+        }
+
+        for (const cf of campfireSessions) {
+            const sid = parsePositiveInt(cf.session_id || cf.id);
+            if (!sid) continue;
+            if (!scope.isLead && !(scope.facilitatedCampfireSessionIds && scope.facilitatedCampfireSessionIds.has(sid))) {
+                continue;
+            }
+            pushUnique({
+                type: 'campfire',
+                label: cf.title || `Campfire #${sid}`,
+                date: cf.session_date || undefined
+            });
+        }
+
+        for (const mi of ministries) {
+            const mid = parsePositiveInt(mi.ministry_id || mi.id);
+            if (!mid) continue;
+            if (!scope.isLead && !(scope.allowedMinistryIds && scope.allowedMinistryIds.has(mid))) {
+                continue;
+            }
+            pushUnique({
+                type: 'ministry',
+                label: mi.name || mi.ministry_name || `Ministry #${mid}`
+            });
+        }
+
+        if (assignedShepherdId) {
+            if (scope.isLead) {
+                pushUnique({
+                    type: 'assigned',
+                    label: assignedShepherdName ? `Assigned: ${assignedShepherdName}` : 'Assigned'
+                });
+            } else if (callerYouthId && assignedShepherdId === callerYouthId) {
+                pushUnique({
+                    type: 'assigned',
+                    label: 'Assigned'
+                });
+            }
+        }
+
+        return sources;
     }
 
     async function buildDashboardDataset(auth, query = {}) {
@@ -412,10 +756,22 @@ function mountEmberCareRoutes(app, deps) {
             ? query.status.trim().toLowerCase()
             : '';
         const groupIdFilter = parsePositiveInt(query.group_id);
+        const rawSourceFilter = typeof query.source === 'string'
+            ? query.source.trim().toLowerCase()
+            : 'all';
+        const sourceFilter = SCOPE_SOURCE_SET.has(rawSourceFilter) ? rawSourceFilter : 'all';
 
-        if (groupIdFilter && !scope.isLead && !scope.ownedGroupIds.has(groupIdFilter)) {
+        const scopeMeta = {
+            is_lead: scope.isLead,
+            is_ministry_head: scope.isMinistryHead,
+            is_facilitator: scope.isFacilitator
+        };
+
+        if (groupIdFilter && !scope.isLead && !(scope.ownedGroupIds && scope.ownedGroupIds.has(groupIdFilter))) {
             return {
                 role_scope: scope.roleScope,
+                scopes: scopeMeta,
+                can_log_campfire: scope.canLogCampfire,
                 as_of_date: todayYmd,
                 kpis: {
                     drift_14_27: 0,
@@ -430,7 +786,8 @@ function mountEmberCareRoutes(app, deps) {
                 follow_ups: [],
                 upcoming_birthdays: [],
                 shepherds: [],
-                groups: []
+                groups: [],
+                ministries: []
             };
         }
 
@@ -441,7 +798,11 @@ function mountEmberCareRoutes(app, deps) {
             noteStatsRows,
             groupRows,
             groupMemberRows,
-            shepherdCandidates
+            campfireMemberRows,
+            ministryRows,
+            ministryMemberRows,
+            shepherdCandidates,
+            equipTrainingByYouth
         ] = await Promise.all([
             dbAll(
                 db,
@@ -488,16 +849,36 @@ function mountEmberCareRoutes(app, deps) {
             ),
             dbAll(
                 db,
-                `SELECT id, name, leader_id, group_type
+                `SELECT id, name, leader_id, co_leader_id, group_type
                  FROM small_groups
                  ORDER BY name ASC`
             ),
             dbAll(
                 db,
-                `SELECT sgm.group_id, sgm.youth_id, sg.name AS group_name
+                `SELECT sgm.group_id, sgm.youth_id, sg.name AS group_name, sg.group_type
                  FROM small_group_members sgm
                  JOIN small_groups sg ON sg.id = sgm.group_id
                  WHERE COALESCE(sgm.status, 'Approved') = 'Approved'`
+            ),
+            dbAll(
+                db,
+                `SELECT cm.session_id, cm.youth_id, cs.title, cs.session_date, cs.facilitator_youth_id, cs.co_facilitator_youth_id
+                 FROM embercare_campfire_members cm
+                 JOIN embercare_campfire_sessions cs ON cs.id = cm.session_id
+                 ORDER BY cs.session_date DESC, cs.id DESC`
+            ),
+            dbAll(
+                db,
+                `SELECT id, name
+                 FROM ministries
+                 ORDER BY name ASC`
+            ),
+            dbAll(
+                db,
+                `SELECT mm.ministry_id, mm.youth_id, m.name AS ministry_name
+                 FROM ministry_members mm
+                 JOIN ministries m ON m.id = mm.ministry_id
+                 WHERE LOWER(COALESCE(mm.role, '')) != 'applicant'`
             ),
             scope.isLead
                 ? dbAll(
@@ -508,7 +889,8 @@ function mountEmberCareRoutes(app, deps) {
                      WHERE u.youth_id IS NOT NULL
                      ORDER BY y.name ASC`
                 )
-                : Promise.resolve([])
+                : Promise.resolve([]),
+            loadEquipTrainingMap(null)
         ]);
 
         // Map attendance per youth
@@ -547,9 +929,9 @@ function mountEmberCareRoutes(app, deps) {
             }
         }
 
-        // Map groups per youth
+        // Map groups, campfires, and ministries per youth
         const groupsByYouth = new Map();
-        const addGroupToYouth = (yid, groupId, groupName) => {
+        const addGroupToYouth = (yid, groupId, groupName, groupType) => {
             if (!yid || !groupId) return;
             let list = groupsByYouth.get(yid);
             if (!list) {
@@ -557,14 +939,54 @@ function mountEmberCareRoutes(app, deps) {
                 groupsByYouth.set(yid, list);
             }
             if (!list.some(g => g.id === groupId)) {
-                list.push({ id: groupId, name: groupName || `Group #${groupId}` });
+                list.push({
+                    id: groupId,
+                    name: groupName || `Group #${groupId}`,
+                    group_type: groupType || 'fire_circle'
+                });
             }
         };
         for (const row of groupMemberRows) {
-            addGroupToYouth(parsePositiveInt(row.youth_id), parsePositiveInt(row.group_id), row.group_name);
+            addGroupToYouth(parsePositiveInt(row.youth_id), parsePositiveInt(row.group_id), row.group_name, row.group_type);
         }
         for (const g of groupRows) {
-            addGroupToYouth(parsePositiveInt(g.leader_id), parsePositiveInt(g.id), g.name);
+            addGroupToYouth(parsePositiveInt(g.leader_id), parsePositiveInt(g.id), g.name, g.group_type);
+            addGroupToYouth(parsePositiveInt(g.co_leader_id), parsePositiveInt(g.id), g.name, g.group_type);
+        }
+
+        const campfiresByYouth = new Map();
+        for (const row of campfireMemberRows) {
+            const yid = parsePositiveInt(row.youth_id);
+            const sid = parsePositiveInt(row.session_id);
+            if (!yid || !sid) continue;
+            let list = campfiresByYouth.get(yid);
+            if (!list) {
+                list = [];
+                campfiresByYouth.set(yid, list);
+            }
+            list.push({
+                session_id: sid,
+                title: row.title,
+                session_date: row.session_date
+            });
+        }
+
+        const ministriesByYouth = new Map();
+        for (const row of ministryMemberRows) {
+            const yid = parsePositiveInt(row.youth_id);
+            const mid = parsePositiveInt(row.ministry_id);
+            if (!yid || !mid) continue;
+            let list = ministriesByYouth.get(yid);
+            if (!list) {
+                list = [];
+                ministriesByYouth.set(yid, list);
+            }
+            if (!list.some(m => m.ministry_id === mid)) {
+                list.push({
+                    ministry_id: mid,
+                    name: row.ministry_name || `Ministry #${mid}`
+                });
+            }
         }
 
         const callerYouthId = parsePositiveInt(auth && auth.youthId);
@@ -593,6 +1015,9 @@ function mountEmberCareRoutes(app, deps) {
             const profile = profileByYouth.get(yid) || null;
             const noteStat = noteStatsByYouth.get(yid) || { note_count: 0, last_note_at: null };
             const memberGroups = groupsByYouth.get(yid) || [];
+            const memberCampfires = campfiresByYouth.get(yid) || [];
+            const memberMinistries = ministriesByYouth.get(yid) || [];
+            const equipTraining = equipTrainingByYouth.get(yid) || null;
 
             const daysAbsent = att.last_event_date
                 ? computeDaysAbsent(att.last_event_date, todayYmd)
@@ -609,6 +1034,15 @@ function mountEmberCareRoutes(app, deps) {
                 ? String(profile.next_checkin_date).trim()
                 : null;
             const tags = profile ? sanitizeTags(safeParseJson(profile.tags_json, [])) : [];
+            const scopeSources = buildScopeSourcesForMember({
+                scope,
+                callerYouthId,
+                groups: memberGroups,
+                campfireSessions: memberCampfires,
+                ministries: memberMinistries,
+                assignedShepherdId,
+                assignedShepherdName
+            });
 
             const baseCard = {
                 youth_id: yid,
@@ -626,7 +1060,9 @@ function mountEmberCareRoutes(app, deps) {
                 tags,
                 last_note_at: noteStat.last_note_at,
                 note_count: noteStat.note_count,
-                groups: memberGroups
+                groups: memberGroups.map(g => ({ id: g.id, name: g.name, group_type: g.group_type })),
+                scope_sources: scopeSources,
+                equip_training: equipTraining
             };
 
             // 1. Attendance Drift Radar (returning members att >= 2, days_absent >= 14)
@@ -683,7 +1119,9 @@ function mountEmberCareRoutes(app, deps) {
                         days_until: upcoming.days_until,
                         turning_age: upcoming.turning_age,
                         care_status: careStatus,
-                        groups: memberGroups
+                        groups: memberGroups.map(g => ({ id: g.id, name: g.name, group_type: g.group_type })),
+                        scope_sources: scopeSources,
+                        equip_training: equipTraining
                     });
                 }
             }
@@ -696,7 +1134,8 @@ function mountEmberCareRoutes(app, deps) {
                     item.name,
                     item.assigned_shepherd_name || '',
                     item.last_event_name || '',
-                    ...(item.groups || []).map(g => g.name)
+                    ...(item.groups || []).map(g => g.name),
+                    ...(item.scope_sources || []).map(s => s.label)
                 ].join(' ').toLowerCase();
                 if (!hay.includes(searchTerm)) return false;
             }
@@ -705,6 +1144,9 @@ function mountEmberCareRoutes(app, deps) {
             }
             if (groupIdFilter) {
                 if (!(item.groups || []).some(g => g.id === groupIdFilter)) return false;
+            }
+            if (sourceFilter && sourceFilter !== 'all') {
+                if (!(item.scope_sources || []).some(s => s.type === sourceFilter)) return false;
             }
             return true;
         };
@@ -747,6 +1189,7 @@ function mountEmberCareRoutes(app, deps) {
         const upcomingBirthdays = upcomingBirthdaysAll
             .filter(item => {
                 if (groupIdFilter && !(item.groups || []).some(g => g.id === groupIdFilter)) return false;
+                if (sourceFilter && sourceFilter !== 'all' && !(item.scope_sources || []).some(s => s.type === sourceFilter)) return false;
                 if (searchTerm && !item.name.toLowerCase().includes(searchTerm)) return false;
                 return true;
             })
@@ -765,17 +1208,22 @@ function mountEmberCareRoutes(app, deps) {
                 const perms = safeParseJson(cand.permissions, []);
                 const permArr = Array.isArray(perms) ? perms : [];
                 const isLeadPerm = permArr.includes('access_shepherd_lead');
+                const isMinPerm = permArr.includes('access_ministry_care');
                 const isFacPerm = permArr.includes('access_facilitator_care');
-                if (isLeadPerm || isFacPerm) {
+                if (isLeadPerm || isMinPerm || isFacPerm) {
                     seenShepherdIds.add(yid);
                     shepherds.push({
                         youth_id: yid,
                         name: cand.name || `Leader #${yid}`,
-                        role_label: isLeadPerm ? 'Shepherd Lead' : 'Facilitator Care'
+                        role_label: isLeadPerm
+                            ? 'Shepherd Lead'
+                            : isMinPerm
+                                ? 'Ministry Head'
+                                : 'Facilitator Care'
                     });
                 }
             }
-            // Also include Fire Circle owners who may not yet have explicit permissions
+            // Also include Fire Circle owners & co-leaders who may not yet have explicit permissions
             const youthNameById = new Map(youthRows.map(y => [parsePositiveInt(y.id), y.name]));
             for (const g of groupRows) {
                 const lid = parsePositiveInt(g.leader_id);
@@ -787,16 +1235,31 @@ function mountEmberCareRoutes(app, deps) {
                         role_label: 'Fire Circle Leader'
                     });
                 }
+                const colid = parsePositiveInt(g.co_leader_id);
+                if (colid && !seenShepherdIds.has(colid) && youthNameById.has(colid)) {
+                    seenShepherdIds.add(colid);
+                    shepherds.push({
+                        youth_id: colid,
+                        name: youthNameById.get(colid),
+                        role_label: 'Fire Circle Co-Leader'
+                    });
+                }
             }
             shepherds.sort((a, b) => a.name.localeCompare(b.name));
         }
 
         const visibleGroups = groupRows
-            .filter(g => scope.isLead || scope.ownedGroupIds.has(parsePositiveInt(g.id)))
-            .map(g => ({ id: parsePositiveInt(g.id), name: g.name }));
+            .filter(g => scope.isLead || (scope.ownedGroupIds && scope.ownedGroupIds.has(parsePositiveInt(g.id))))
+            .map(g => ({ id: parsePositiveInt(g.id), name: g.name, group_type: g.group_type || 'fire_circle' }));
+
+        const visibleMinistries = ministryRows
+            .filter(m => scope.isLead || (scope.allowedMinistryIds && scope.allowedMinistryIds.has(parsePositiveInt(m.id))))
+            .map(m => ({ id: parsePositiveInt(m.id), name: m.name }));
 
         return {
             role_scope: scope.roleScope,
+            scopes: scopeMeta,
+            can_log_campfire: scope.canLogCampfire,
             as_of_date: todayYmd,
             kpis: {
                 drift_14_27: drift14_27,
@@ -811,9 +1274,42 @@ function mountEmberCareRoutes(app, deps) {
             follow_ups: followUps,
             upcoming_birthdays: upcomingBirthdays,
             shepherds,
-            groups: visibleGroups
+            groups: visibleGroups,
+            ministries: visibleMinistries
         };
     }
+
+    // 0. GET /api/embercare/access (Lightweight capability check for sidebar auto-visibility)
+    app.get(
+        '/api/embercare/access',
+        (req, res, next) => authorizeRequest(req, res, next),
+        async (req, res) => {
+            res.setHeader('Cache-Control', 'no-store');
+            try {
+                const allowed = await canAccessEmberCare(req.auth);
+                if (!allowed) {
+                    return res.json({
+                        success: true,
+                        can_access: false,
+                        role_scope: null,
+                        is_lead: false,
+                        can_log_campfire: false
+                    });
+                }
+                const scope = await resolveCallerScope(req.auth);
+                return res.json({
+                    success: true,
+                    can_access: true,
+                    role_scope: scope.roleScope,
+                    is_lead: scope.isLead,
+                    can_log_campfire: scope.canLogCampfire
+                });
+            } catch (error) {
+                console.error('[EmberCare] GET /api/embercare/access error:', error);
+                return res.status(500).json({ success: false, error: 'Unable to check EmberCare access.' });
+            }
+        }
+    );
 
     // 1. GET /api/embercare/dashboard
     app.get(
@@ -871,10 +1367,12 @@ function mountEmberCareRoutes(app, deps) {
                     attSummary,
                     recentEvents,
                     memberGroups,
+                    memberCampfires,
                     memberMinistries,
                     prayerRows,
                     profileRow,
-                    noteRows
+                    noteRows,
+                    equipTrainingMap
                 ] = await Promise.all([
                     dbGet(
                         db,
@@ -910,9 +1408,19 @@ function mountEmberCareRoutes(app, deps) {
                            ON sgm.group_id = sg.id
                           AND sgm.youth_id = ?
                           AND COALESCE(sgm.status, 'Approved') = 'Approved'
-                         WHERE sg.leader_id = ? OR sgm.id IS NOT NULL
+                         WHERE sg.leader_id = ? OR sg.co_leader_id = ? OR sgm.id IS NOT NULL
                          ORDER BY sg.name ASC`,
-                        [youthId, youthId]
+                        [youthId, youthId, youthId]
+                    ),
+                    dbAll(
+                        db,
+                        `SELECT cs.id AS session_id, cs.title, cs.session_date, cs.facilitator_youth_id, fy.name AS facilitator_name
+                         FROM embercare_campfire_members cm
+                         JOIN embercare_campfire_sessions cs ON cs.id = cm.session_id
+                         LEFT JOIN youth fy ON fy.id = cs.facilitator_youth_id
+                         WHERE cm.youth_id = ?
+                         ORDER BY cs.session_date DESC, cs.id DESC`,
+                        [youthId]
                     ),
                     dbAll(
                         db,
@@ -920,6 +1428,7 @@ function mountEmberCareRoutes(app, deps) {
                          FROM ministry_members mm
                          JOIN ministries m ON m.id = mm.ministry_id
                          WHERE mm.youth_id = ?
+                           AND LOWER(COALESCE(mm.role, '')) != 'applicant'
                          ORDER BY m.name ASC`,
                         [youthId]
                     ),
@@ -979,13 +1488,18 @@ function mountEmberCareRoutes(app, deps) {
                                  AND COALESCE(is_restricted, 0) = 0
                                ORDER BY created_at DESC, id DESC`,
                         [youthId]
-                    )
+                    ),
+                    loadEquipTrainingMap(youthId)
                 ]);
+
+                const scopedCampfires = scope.isLead
+                    ? memberCampfires
+                    : memberCampfires.filter(cf => scope.facilitatedCampfireSessionIds && scope.facilitatedCampfireSessionIds.has(parsePositiveInt(cf.session_id)));
 
                 const scopedPrayers = scope.isLead
                     ? prayerRows
                     : prayerRows
-                        .filter(p => p.group_id == null || scope.ownedGroupIds.has(parsePositiveInt(p.group_id)))
+                        .filter(p => p.group_id == null || (scope.ownedGroupIds && scope.ownedGroupIds.has(parsePositiveInt(p.group_id))))
                         .slice(0, 5);
 
                 // Double-enforce restricted note stripping in memory as defense-in-depth
@@ -998,6 +1512,17 @@ function mountEmberCareRoutes(app, deps) {
                 const totalAttendance = attSummary ? Number(attSummary.total_attendance || 0) : 0;
                 const lastEventDate = attSummary && attSummary.last_event_date ? attSummary.last_event_date : null;
                 const daysAbsent = lastEventDate ? computeDaysAbsent(lastEventDate, todayYmd) : null;
+                const equipTraining = equipTrainingMap.get(youthId) || null;
+                const callerYouthId = parsePositiveInt(req.auth && req.auth.youthId);
+                const scopeSources = buildScopeSourcesForMember({
+                    scope,
+                    callerYouthId,
+                    groups: memberGroups,
+                    campfireSessions: scopedCampfires,
+                    ministries: memberMinistries,
+                    assignedShepherdId: profileRow ? parsePositiveInt(profileRow.assigned_shepherd_youth_id) : null,
+                    assignedShepherdName: profileRow ? profileRow.assigned_shepherd_name : null
+                });
 
                 const memberSummary = {
                     youth_id: memberRow.id,
@@ -1012,7 +1537,9 @@ function mountEmberCareRoutes(app, deps) {
                     last_event_date: lastEventDate,
                     days_absent: daysAbsent,
                     drift_tier: computeDriftTier(daysAbsent),
-                    social_media: memberRow.social_media || null
+                    social_media: memberRow.social_media || null,
+                    scope_sources: scopeSources,
+                    equip_training: equipTraining
                 };
 
                 if (canSeeExtendedContact) {
@@ -1048,8 +1575,11 @@ function mountEmberCareRoutes(app, deps) {
                     can_assign_shepherd: scope.isLead,
                     can_create_restricted: scope.isLead,
                     member: memberSummary,
+                    scope_sources: scopeSources,
+                    equip_training: equipTraining,
                     recent_attendance: recentEvents,
                     groups: memberGroups,
+                    campfires: scopedCampfires,
                     ministries: memberMinistries,
                     prayer_requests: scopedPrayers,
                     profile,
@@ -1534,6 +2064,311 @@ function mountEmberCareRoutes(app, deps) {
             } catch (error) {
                 console.error('[EmberCare] GET /api/embercare/export.csv error:', error);
                 return res.status(500).json({ success: false, error: 'Unable to export EmberCare CSV.' });
+            }
+        }
+    );
+
+    // 8. GET /api/embercare/campfires (Recent Campfire sessions: all for Leads, own facilitated for Facilitators)
+    app.get(
+        '/api/embercare/campfires',
+        (req, res, next) => authorizeRequest(req, res, next, canAccessEmberCare),
+        async (req, res) => {
+            res.setHeader('Cache-Control', 'no-store');
+            try {
+                const scope = await resolveCallerScope(req.auth);
+                const callerYouthId = parsePositiveInt(req.auth && req.auth.youthId);
+
+                const sessionRows = scope.isLead
+                    ? await dbAll(
+                        db,
+                        `SELECT
+                            s.id,
+                            s.title,
+                            s.event_id,
+                            s.session_date,
+                            s.facilitator_youth_id,
+                            s.co_facilitator_youth_id,
+                            s.notes,
+                            s.created_by,
+                            s.created_at,
+                            fy.name AS facilitator_name,
+                            cfy.name AS co_facilitator_name,
+                            e.name AS event_name
+                         FROM embercare_campfire_sessions s
+                         LEFT JOIN youth fy ON fy.id = s.facilitator_youth_id
+                         LEFT JOIN youth cfy ON cfy.id = s.co_facilitator_youth_id
+                         LEFT JOIN events e ON e.id = s.event_id
+                         ORDER BY s.session_date DESC, s.id DESC
+                         LIMIT 100`
+                    )
+                    : callerYouthId
+                        ? await dbAll(
+                            db,
+                            `SELECT
+                                s.id,
+                                s.title,
+                                s.event_id,
+                                s.session_date,
+                                s.facilitator_youth_id,
+                                s.co_facilitator_youth_id,
+                                s.notes,
+                                s.created_by,
+                                s.created_at,
+                                fy.name AS facilitator_name,
+                                cfy.name AS co_facilitator_name,
+                                e.name AS event_name
+                             FROM embercare_campfire_sessions s
+                             LEFT JOIN youth fy ON fy.id = s.facilitator_youth_id
+                             LEFT JOIN youth cfy ON cfy.id = s.co_facilitator_youth_id
+                             LEFT JOIN events e ON e.id = s.event_id
+                             WHERE s.facilitator_youth_id = ?
+                                OR s.co_facilitator_youth_id = ?
+                             ORDER BY s.session_date DESC, s.id DESC
+                             LIMIT 100`,
+                            [callerYouthId, callerYouthId]
+                        )
+                        : [];
+
+                const sessionIds = sessionRows.map(r => parsePositiveInt(r.id)).filter(Boolean);
+                const participantsBySession = new Map();
+                if (sessionIds.length > 0) {
+                    const placeholders = sessionIds.map(() => '?').join(', ');
+                    const partRows = await dbAll(
+                        db,
+                        `SELECT cm.session_id, cm.youth_id, y.name
+                         FROM embercare_campfire_members cm
+                         JOIN youth y ON y.id = cm.youth_id
+                         WHERE cm.session_id IN (${placeholders})
+                         ORDER BY y.name ASC`,
+                        sessionIds
+                    );
+                    for (const row of partRows) {
+                        const sid = parsePositiveInt(row.session_id);
+                        const yid = parsePositiveInt(row.youth_id);
+                        if (!sid || !yid) continue;
+                        let arr = participantsBySession.get(sid);
+                        if (!arr) {
+                            arr = [];
+                            participantsBySession.set(sid, arr);
+                        }
+                        arr.push({ youth_id: yid, name: row.name || `Member #${yid}` });
+                    }
+                }
+
+                const sessions = sessionRows.map(s => {
+                    const participants = participantsBySession.get(parsePositiveInt(s.id)) || [];
+                    return {
+                        id: parsePositiveInt(s.id),
+                        title: s.title,
+                        event_id: parsePositiveInt(s.event_id),
+                        event_name: s.event_name || null,
+                        session_date: s.session_date,
+                        facilitator_youth_id: parsePositiveInt(s.facilitator_youth_id),
+                        facilitator_name: s.facilitator_name || null,
+                        co_facilitator_youth_id: parsePositiveInt(s.co_facilitator_youth_id),
+                        co_facilitator_name: s.co_facilitator_name || null,
+                        notes: s.notes || null,
+                        participant_count: participants.length,
+                        participants,
+                        created_by: s.created_by || null,
+                        created_at: s.created_at
+                    };
+                });
+
+                const canLog = canLogCampfireSession(req.auth);
+                let members = [];
+                let recentEvents = [];
+                if (canLog) {
+                    [members, recentEvents] = await Promise.all([
+                        dbAll(db, `SELECT id, name FROM youth ORDER BY name ASC`),
+                        dbAll(
+                            db,
+                            `SELECT id, name, event_date
+                             FROM events
+                             ORDER BY event_date DESC, id DESC
+                             LIMIT 40`
+                        )
+                    ]);
+                }
+
+                return res.json({
+                    success: true,
+                    role_scope: scope.roleScope,
+                    can_log_campfire: canLog,
+                    today_date: getManilaTodayYmd(nowDateFn()),
+                    caller_youth_id: callerYouthId,
+                    sessions,
+                    members,
+                    recent_events: recentEvents
+                });
+            } catch (error) {
+                console.error('[EmberCare] GET /api/embercare/campfires error:', error);
+                return res.status(500).json({ success: false, error: 'Unable to load Campfire sessions.' });
+            }
+        }
+    );
+
+    // 9. POST /api/embercare/campfires (Log a dynamic Campfire session atomically)
+    app.post(
+        '/api/embercare/campfires',
+        (req, res, next) => authorizeRequest(req, res, next, canLogCampfireSession),
+        async (req, res) => {
+            res.setHeader('Cache-Control', 'no-store');
+            try {
+                const body = req.body && typeof req.body === 'object' ? req.body : {};
+                const isLead = isShepherdLead(req.auth);
+                const callerYouthId = parsePositiveInt(req.auth && req.auth.youthId);
+
+                const title = typeof body.title === 'string' ? body.title.trim().slice(0, 160) : '';
+                if (!title) {
+                    return res.status(400).json({ success: false, error: 'Campfire title is required.' });
+                }
+
+                let sessionDate = getManilaTodayYmd(nowDateFn());
+                if (body.session_date !== undefined && body.session_date !== null && String(body.session_date).trim() !== '') {
+                    const parsed = parseYmdDate(String(body.session_date));
+                    if (!parsed) {
+                        return res.status(400).json({
+                            success: false,
+                            error: 'session_date must be a valid YYYY-MM-DD date.'
+                        });
+                    }
+                    sessionDate = parsed.ymd;
+                }
+
+                let eventId = null;
+                if (body.event_id !== undefined && body.event_id !== null && String(body.event_id).trim() !== '') {
+                    const parsedEventId = parsePositiveInt(body.event_id);
+                    if (!parsedEventId) {
+                        return res.status(400).json({ success: false, error: 'Invalid event_id.' });
+                    }
+                    const evRow = await dbGet(db, `SELECT id FROM events WHERE id = ?`, [parsedEventId]);
+                    if (!evRow) {
+                        return res.status(404).json({ success: false, error: 'Linked event not found.' });
+                    }
+                    eventId = parsedEventId;
+                }
+
+                const facilitatorYouthId = isLead
+                    ? (parsePositiveInt(body.facilitator_youth_id) || callerYouthId)
+                    : callerYouthId;
+                if (!facilitatorYouthId) {
+                    return res.status(400).json({
+                        success: false,
+                        error: 'A valid facilitator member profile is required.'
+                    });
+                }
+                const facRow = await dbGet(db, `SELECT id, name FROM youth WHERE id = ?`, [facilitatorYouthId]);
+                if (!facRow) {
+                    return res.status(404).json({ success: false, error: 'Facilitator member not found.' });
+                }
+
+                let coFacilitatorYouthId = null;
+                if (
+                    body.co_facilitator_youth_id !== undefined &&
+                    body.co_facilitator_youth_id !== null &&
+                    String(body.co_facilitator_youth_id).trim() !== ''
+                ) {
+                    const parsedCoFac = parsePositiveInt(body.co_facilitator_youth_id);
+                    if (!parsedCoFac) {
+                        return res.status(400).json({ success: false, error: 'Invalid co_facilitator_youth_id.' });
+                    }
+                    if (parsedCoFac !== facilitatorYouthId) {
+                        const coFacRow = await dbGet(db, `SELECT id FROM youth WHERE id = ?`, [parsedCoFac]);
+                        if (!coFacRow) {
+                            return res.status(404).json({ success: false, error: 'Co-facilitator member not found.' });
+                        }
+                        coFacilitatorYouthId = parsedCoFac;
+                    }
+                }
+
+                const rawParticipants = Array.isArray(body.participant_youth_ids)
+                    ? body.participant_youth_ids
+                    : [];
+                const requestedParticipantIds = Array.from(
+                    new Set(rawParticipants.map(parsePositiveInt).filter(Boolean))
+                );
+                if (requestedParticipantIds.length === 0) {
+                    return res.status(400).json({
+                        success: false,
+                        error: 'Select at least one participant for this Campfire session.'
+                    });
+                }
+
+                const placeholders = requestedParticipantIds.map(() => '?').join(', ');
+                const existingYouthRows = await dbAll(
+                    db,
+                    `SELECT id, name FROM youth WHERE id IN (${placeholders}) ORDER BY name ASC`,
+                    requestedParticipantIds
+                );
+                if (existingYouthRows.length === 0) {
+                    return res.status(400).json({
+                        success: false,
+                        error: 'No valid participant member profiles were found.'
+                    });
+                }
+
+                const notes = typeof body.notes === 'string' ? body.notes.trim().slice(0, 1000) : '';
+                const nowStr = manilaTimestampFn();
+                const auditActor = getCanonicalAuditActor(req) || getCanonicalDisplayActor(req) || 'Authorized Leader';
+
+                const createdSession = await withImmediateTransaction(async () => {
+                    const insertRes = await dbRun(
+                        db,
+                        `INSERT INTO embercare_campfire_sessions
+                            (title, event_id, session_date, facilitator_youth_id, co_facilitator_youth_id, notes, created_by, created_at)
+                         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+                        [
+                            title,
+                            eventId,
+                            sessionDate,
+                            facilitatorYouthId,
+                            coFacilitatorYouthId,
+                            notes || null,
+                            auditActor,
+                            nowStr
+                        ]
+                    );
+                    const sessionId = insertRes.lastID;
+                    for (const yRow of existingYouthRows) {
+                        await dbRun(
+                            db,
+                            `INSERT OR IGNORE INTO embercare_campfire_members (session_id, youth_id)
+                             VALUES (?, ?)`,
+                            [sessionId, yRow.id]
+                        );
+                    }
+                    return {
+                        id: sessionId,
+                        title,
+                        event_id: eventId,
+                        session_date: sessionDate,
+                        facilitator_youth_id: facilitatorYouthId,
+                        facilitator_name: facRow.name,
+                        co_facilitator_youth_id: coFacilitatorYouthId,
+                        notes: notes || null,
+                        participant_count: existingYouthRows.length,
+                        participants: existingYouthRows.map(y => ({ youth_id: y.id, name: y.name })),
+                        created_by: auditActor,
+                        created_at: nowStr
+                    };
+                });
+
+                if (typeof logActivity === 'function') {
+                    logActivity(
+                        auditActor,
+                        'EMBERCARE_CAMPFIRE_LOGGED',
+                        `Logged Campfire session #${createdSession.id} (${createdSession.participant_count} participants)`
+                    );
+                }
+
+                return res.status(201).json({
+                    success: true,
+                    session: createdSession
+                });
+            } catch (error) {
+                console.error('[EmberCare] POST /api/embercare/campfires error:', error);
+                return res.status(500).json({ success: false, error: 'Unable to log Campfire session.' });
             }
         }
     );

@@ -480,6 +480,8 @@ body #fogPinGateModal.fog-pass-modal-overlay {
 .ec-badge-green { background: #DCFCE7; color: #166534; }
 .ec-badge-blue { background: #DBEAFE; color: #1D4ED8; }
 .ec-badge-purple { background: #F3E8FF; color: #6D28D9; }
+.ec-badge-indigo { background: #EEF2FF; color: #3730A3; }
+.ec-badge-amber { background: #FEF3C7; color: #B45309; }
 .ec-badge-slate { background: #F1F5F9; color: #475569; }
 
 .ec-card-actions {
@@ -685,6 +687,53 @@ body #fogPinGateModal.fog-pass-modal-overlay {
     border: 1px dashed #CBD5E1;
     border-radius: 14px;
     font-size: 0.9rem;
+}
+
+.ec-training-host {
+    padding: 14px;
+}
+
+.ec-campfire-checklist {
+    margin-top: 8px;
+    max-height: 210px;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
+    border: 1px solid var(--ec-border);
+    border-radius: 10px;
+    padding: 6px;
+    background: var(--ec-canvas);
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.ec-campfire-check-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 9px;
+    border-radius: 8px;
+    background: var(--ec-surface);
+    border: 1px solid var(--ec-border);
+    font-size: 0.86rem;
+    font-weight: 600;
+    color: var(--ec-ink);
+    cursor: pointer;
+}
+
+.ec-campfire-check-row input[type="checkbox"] {
+    width: 18px;
+    height: 18px;
+    flex: 0 0 auto;
+}
+
+.ec-campfire-session-item {
+    border: 1px solid var(--ec-border);
+    border-radius: 10px;
+    padding: 9px 11px;
+    background: var(--ec-canvas);
 }
 
 /* --------------------------------------------------------------------------

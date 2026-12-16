@@ -47,7 +47,7 @@
     <link rel="stylesheet" href="/css/birthday-blessings.css?v=1">
     <link rel="stylesheet" href="/css/fog-calendar.css?v=2c6">
     <link rel="stylesheet" href="/css/fog-forms.css?v=1b3">
-    <link rel="stylesheet" href="/css/embercare-roles.css?v=2a1">
+    <link rel="stylesheet" href="/css/embercare-roles.css?v=2a2">
     <link rel="stylesheet" href="/css/fog-equip.css?v=3a1">
     <style>
         .ai-chat-box { display: flex; flex-direction: column; gap: 15px; max-height: 450px; overflow-y: auto; padding: 15px; background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 12px; margin-bottom: 15px; }
@@ -4119,7 +4119,8 @@
                 <label><input type="checkbox" class="permCheckModal" value="request_bookings"> FOG Center (Request Booking)</label>
                 <label><input type="checkbox" class="permCheckModal" value="approve_bookings"> FOG Center (Approve &amp; Manage)</label>
                 <label title="Full pastoral flock access, Drift Radar, Leader Pulses, restricted pastoral notes, and CSV export."><input type="checkbox" class="permCheckModal" value="access_shepherd_lead"> 🔥 EmberCare: Shepherd Lead — Full Flock &amp; Pastoral Notes</label>
-                <label title="Pastoral care access strictly scoped to assigned Fire Circles and explicitly assigned members."><input type="checkbox" class="permCheckModal" value="access_facilitator_care"> 🔥 EmberCare: Facilitator Care — Assigned Fire Circle</label>
+                <label title="Pastoral care access strictly scoped to members of your own ministry (or assigned ministry scope)."><input type="checkbox" class="permCheckModal" value="access_ministry_care"> ⛪ EmberCare: Ministry Head — Scoped to Own Ministry</label>
+                <label title="Pastoral care access strictly scoped to assigned Fire Circles, dynamic Campfires, and explicitly assigned members."><input type="checkbox" class="permCheckModal" value="access_facilitator_care"> 🔥 EmberCare: Facilitator Care — Assigned Fire Circle</label>
                 <label title="Training &amp; leader energy pulse check-in only. No access to member pastoral care data."><input type="checkbox" class="permCheckModal" value="access_facilitator_trainee"> 🌱 Facilitator Trainee — Training Only</label>
                 <hr>
                 <label style="color:var(--primary);"><input type="checkbox" class="permCheckModal" value="add_entries"> ➕ Add Entries</label>
@@ -4344,8 +4345,8 @@
         navigator.serviceWorker.addEventListener('controllerchange', () => {
             if (!hadSwController || swReloadTriggered) return;
             try {
-                if (sessionStorage.getItem('fog_sw_reloaded_v131') === '1') return;
-                sessionStorage.setItem('fog_sw_reloaded_v131', '1');
+                if (sessionStorage.getItem('fog_sw_reloaded_v132') === '1') return;
+                sessionStorage.setItem('fog_sw_reloaded_v132', '1');
             } catch (e) {}
             swReloadTriggered = true;
             window.location.reload();
@@ -4403,9 +4404,9 @@
 <script src="/js/communications-conversations.js?v=3"></script>
 <script src="/js/communications-inbox-ux.js?v=5"></script>
 <script src="/js/game-immersive.js?v=2"></script>
-<script src="/js/embercare.js?v=2a1"></script>
+<script src="/js/embercare.js?v=2a2"></script>
 <script src="/js/event-roles-pro.js?v=2a1"></script>
-<script src="/js/fog-equip.js?v=3a1"></script>
+<script src="/js/fog-equip.js?v=3a2"></script>
 
 
 

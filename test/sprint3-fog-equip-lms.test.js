@@ -17,6 +17,13 @@ const {
     RETURNING_FACILITATOR_COURSE_SLUG,
     initializeFogEquipSchema
 } = require('../lib/fog-equip-schema');
+const { getManilaTodayYmd } = require('../routes/embercare');
+
+function shiftYmd(ymd, deltaDays) {
+    const [y, m, d] = ymd.split('-').map(Number);
+    const dt = new Date(Date.UTC(y, m - 1, d) + deltaDays * 24 * 60 * 60 * 1000);
+    return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}-${String(dt.getUTCDate()).padStart(2, '0')}`;
+}
 
 function run(database, sql, params = []) {
     return new Promise((resolve, reject) => {
@@ -145,9 +152,24 @@ function dispatchExpressRequest(app, pathname, { method = 'GET', cookie, body, r
         });
 
         app(req, res, err => {
-            if (err && !settled) {
+            if (!settled) {
                 settled = true;
-                reject(err);
+                if (err) reject(err);
+                else {
+                    res.statusCode = 404;
+                    resolve({
+                        status: 404,
+                        contentType: '',
+                        cacheControl: '',
+                        contentRange: '',
+                        acceptRanges: '',
+                        contentLength: '',
+                        contentDisposition: '',
+                        buffer: Buffer.alloc(0),
+                        json: null,
+                        text: ''
+                    });
+                }
             }
         });
 
@@ -201,8 +223,16 @@ async function createIsolatedApplication() {
             path.join(temporaryRoot, 'public', 'css', 'fog-equip.css')
         );
         await fsp.cp(
+            path.join(repositoryRoot, 'public', 'css', 'embercare-roles.css'),
+            path.join(temporaryRoot, 'public', 'css', 'embercare-roles.css')
+        );
+        await fsp.cp(
             path.join(repositoryRoot, 'public', 'js', 'fog-equip.js'),
             path.join(temporaryRoot, 'public', 'js', 'fog-equip.js')
+        );
+        await fsp.cp(
+            path.join(repositoryRoot, 'public', 'js', 'embercare.js'),
+            path.join(temporaryRoot, 'public', 'js', 'embercare.js')
         );
         await fsp.cp(
             path.join(repositoryRoot, 'public', 'js', 'fog-pass.js'),
@@ -898,13 +928,356 @@ test('Sprint 3 FOG Equip: Admin RBAC, 1-click 2027 Form Sync, Facilitator Promot
     }
 });
 
-test('Sprint 3 FOG Equip: Frontend assets, v129 scroll-safe CSS, zero PIN gate, XSS hygiene & v131 cache-busting', async () => {
+test('Sprint 3 FOG Equip: Video real-duration sync (163s replacing seeded 300s) & video_ended completion while blocking scrubs', async () => {
+    const isolated = await createIsolatedApplication();
+    try {
+        const trainee = await isolated.createUserSession({
+            name: 'Video Sync Trainee',
+            username: 'video.sync.trainee',
+            permissions: ['access_facilitator_trainee']
+        });
+
+        const coursesRes = await isolated.request('/api/equip/courses', { cookie: trainee.cookie });
+        assert.equal(coursesRes.status, 200);
+        const newTrack = coursesRes.json.courses.find(c => c.slug === NEW_FACILITATOR_COURSE_SLUG);
+        assert.ok(newTrack);
+
+        const detailRes = await isolated.request(`/api/equip/courses/${newTrack.id}`, { cookie: trainee.cookie });
+        assert.equal(detailRes.status, 200);
+        const ytMod = detailRes.json.modules.find(m => m.content_type === 'youtube');
+        assert.ok(ytMod, 'Seeded YouTube module must exist');
+        assert.equal(Number(ytMod.duration_seconds), 300, 'Seeded placeholder starts at 300s');
+
+        // 1. Synthetic scrubbing jump + tiny spoof duration MUST be clamped and MUST NOT shrink DB duration
+        const spoofJump = await isolated.request(`/api/equip/modules/${ytMod.id}/progress`, {
+            method: 'POST',
+            cookie: trainee.cookie,
+            body: { delta_seconds: 400, current_position: 280, duration_seconds: 10 }
+        });
+        assert.equal(spoofJump.status, 200);
+        assert.equal(spoofJump.json.progress.clamped, true);
+        assert.equal(spoofJump.json.progress.watch_verified, 0);
+        const modAfterSpoof = await get(isolated.db, `SELECT duration_seconds FROM equip_modules WHERE id = ?`, [ytMod.id]);
+        assert.equal(Number(modAfterSpoof.duration_seconds), 300, 'Spoofed clamped jump must never overwrite DB duration');
+
+        // 2. Legitimate learner opens the real 2:43 (163s) YouTube clip and sends metadata duration sync
+        const learner2 = await isolated.createUserSession({
+            name: 'Honest Video Learner',
+            username: 'honest.video.learner',
+            permissions: []
+        });
+        const metaSync = await isolated.request(`/api/equip/modules/${ytMod.id}/progress`, {
+            method: 'POST',
+            cookie: learner2.cookie,
+            body: { delta_seconds: 0, current_position: 0, duration_seconds: 163 }
+        });
+        assert.equal(metaSync.status, 200);
+        assert.equal(metaSync.json.progress.duration_seconds, 163);
+        assert.equal(metaSync.json.progress.watch_verified, 0);
+
+        const modAfterSync = await get(isolated.db, `SELECT duration_seconds FROM equip_modules WHERE id = ?`, [ytMod.id]);
+        assert.equal(Number(modAfterSync.duration_seconds), 163, 'Valid player duration (163s) must sync to equip_modules');
+
+        // 3. Scrubbing straight to the end with video_ended: true after only 15s watched MUST NOT unlock
+        const earlyEnd = await isolated.request(`/api/equip/modules/${ytMod.id}/progress`, {
+            method: 'POST',
+            cookie: learner2.cookie,
+            body: { delta_seconds: 15, current_position: 163, duration_seconds: 163, video_ended: true }
+        });
+        assert.equal(earlyEnd.status, 200);
+        assert.equal(earlyEnd.json.progress.watched_seconds, 15);
+        assert.equal(earlyEnd.json.progress.watch_verified, 0, 'Scrubbing to end before 80% real watch must stay locked');
+
+        // 4. Legitimate incremental heartbeats across real wall-clock windows reach 135s (~82.8% of 163s: >= 80%, < 85%)
+        for (let step = 1; step <= 8; step++) {
+            const backdatedIso = new Date(Date.now() - 25 * 1000).toISOString();
+            await run(
+                isolated.db,
+                `UPDATE equip_module_progress SET last_heartbeat_at = ? WHERE module_id = ? AND youth_id = ?`,
+                [backdatedIso, ytMod.id, learner2.youthId]
+            );
+            const hb = await isolated.request(`/api/equip/modules/${ytMod.id}/progress`, {
+                method: 'POST',
+                cookie: learner2.cookie,
+                body: {
+                    delta_seconds: 15,
+                    current_position: Math.min(160, 15 + step * 15),
+                    duration_seconds: 163
+                }
+            });
+            assert.equal(hb.status, 200);
+            assert.equal(hb.json.progress.clamped, false);
+        }
+
+        const beforeEndRow = await get(
+            isolated.db,
+            `SELECT watched_seconds, watch_pct, watch_verified FROM equip_module_progress WHERE module_id = ? AND youth_id = ?`,
+            [ytMod.id, learner2.youthId]
+        );
+        assert.equal(Number(beforeEndRow.watched_seconds), 135);
+        assert.equal(Number(beforeEndRow.watch_verified), 0, '82.8% is still below 85% before video_ended fires');
+
+        // 5. Video hits 2:43 (163s) and fires video_ended: true -> snaps to 100% and watch_verified === 1
+        const backdatedFinal = new Date(Date.now() - 10 * 1000).toISOString();
+        await run(
+            isolated.db,
+            `UPDATE equip_module_progress SET last_heartbeat_at = ? WHERE module_id = ? AND youth_id = ?`,
+            [backdatedFinal, ytMod.id, learner2.youthId]
+        );
+        const endedRes = await isolated.request(`/api/equip/modules/${ytMod.id}/progress`, {
+            method: 'POST',
+            cookie: learner2.cookie,
+            body: {
+                delta_seconds: 2,
+                current_position: 163,
+                duration_seconds: 163,
+                video_ended: true
+            }
+        });
+        assert.equal(endedRes.status, 200);
+        assert.equal(endedRes.json.progress.duration_seconds, 163);
+        assert.equal(endedRes.json.progress.watched_seconds, 163);
+        assert.equal(endedRes.json.progress.watch_pct, 100);
+        assert.equal(endedRes.json.progress.watch_verified, 1, 'Finishing 2:43 video after legitimate watch must unlock quiz at 100%');
+    } finally {
+        await isolated.close();
+    }
+});
+
+test('Sprint 3 Polish (v132): Multi-Scope EmberCare — Campfire Facilitation, Ministry Head Scoping & Unified Training', async () => {
+    const isolated = await createIsolatedApplication();
+    try {
+        const todayYmd = getManilaTodayYmd();
+        const d50 = shiftYmd(todayYmd, -50);
+        const d30 = shiftYmd(todayYmd, -30);
+
+        const ev50 = await run(isolated.db, `INSERT INTO events (name, event_date) VALUES ('Youth Hangout A', ?)`, [d50]);
+        const ev30 = await run(isolated.db, `INSERT INTO events (name, event_date) VALUES ('Youth Hangout B', ?)`, [d30]);
+
+        const markDrifter = async (youthId) => {
+            await run(isolated.db, `INSERT INTO attendance (youth_id, event_id, checked_in_at) VALUES (?, ?, ?)`, [youthId, ev50.lastID, `${d50} 18:00:00`]);
+            await run(isolated.db, `INSERT INTO attendance (youth_id, event_id, checked_in_at) VALUES (?, ?, ?)`, [youthId, ev30.lastID, `${d30} 18:00:00`]);
+        };
+
+        // Users across all scopes
+        const shepherdLead = await isolated.createUserSession({
+            name: 'Shepherd Lead Core',
+            username: 'shepherd.core.v132',
+            permissions: ['access_shepherd_lead']
+        });
+        const facA = await isolated.createUserSession({
+            name: 'Facilitator A',
+            username: 'fac.a.v132',
+            permissions: ['access_facilitator_care']
+        });
+        const facB = await isolated.createUserSession({
+            name: 'Facilitator B',
+            username: 'fac.b.v132',
+            permissions: ['access_facilitator_care']
+        });
+        const minHead = await isolated.createUserSession({
+            name: 'Seraphs Head',
+            username: 'minhead.seraphs.v132',
+            permissions: ['access_ministry_care']
+        });
+        const coLeaderNoPerm = await isolated.createUserSession({
+            name: 'Co-Leader Auto',
+            username: 'coleader.auto.v132',
+            permissions: []
+        });
+        const traineeOnly = await isolated.createUserSession({
+            name: 'Trainee Only',
+            username: 'trainee.only.v132',
+            permissions: ['access_facilitator_trainee']
+        });
+
+        // Target drifter members (none in shared circles initially)
+        const youthX = await isolated.createUserSession({ name: 'Campfire Guest X', username: 'youth.x.v132', permissions: [] });
+        const youthSeraphs = await isolated.createUserSession({ name: 'Seraphs Member S', username: 'youth.s.v132', permissions: [] });
+        const youthOther = await isolated.createUserSession({ name: 'Other Ministry Member O', username: 'youth.o.v132', permissions: [] });
+        const youthFireCircle = await isolated.createUserSession({ name: 'Fire Circle Member F', username: 'youth.f.v132', permissions: [] });
+
+        await markDrifter(youthX.youthId);
+        await markDrifter(youthSeraphs.youthId);
+        await markDrifter(youthOther.youthId);
+        await markDrifter(youthFireCircle.youthId);
+
+        // Create Ministries: Seraphs (minHead + youthSeraphs) and Levites (youthOther)
+        const seraphsMin = await run(isolated.db, `INSERT INTO ministries (name, description) VALUES ('Seraphs', 'Worship Ministry')`);
+        const levitesMin = await run(isolated.db, `INSERT INTO ministries (name, description) VALUES ('Levites', 'Tech Ministry')`);
+        await run(isolated.db, `INSERT INTO ministry_members (ministry_id, youth_id, role) VALUES (?, ?, 'Head')`, [seraphsMin.lastID, minHead.youthId]);
+        await run(isolated.db, `INSERT INTO ministry_members (ministry_id, youth_id, role) VALUES (?, ?, 'Member')`, [seraphsMin.lastID, youthSeraphs.youthId]);
+        await run(isolated.db, `INSERT INTO ministry_members (ministry_id, youth_id, role) VALUES (?, ?, 'Member')`, [levitesMin.lastID, youthOther.youthId]);
+
+        // Create Fire Circle with co_leader_id = coLeaderNoPerm (zero explicit EmberCare perms)
+        const fcRow = await run(
+            isolated.db,
+            `INSERT INTO small_groups (name, leader_id, co_leader_id, group_type, created_at)
+             VALUES ('St. John Fire Circle', ?, ?, 'fire_circle', '2026-01-01 08:00:00')`,
+            [shepherdLead.youthId, coLeaderNoPerm.youthId]
+        );
+        await run(
+            isolated.db,
+            `INSERT INTO small_group_members (group_id, youth_id, status, role, joined_at)
+             VALUES (?, ?, 'Approved', 'Member', '2026-01-01')`,
+            [fcRow.lastID, youthFireCircle.youthId]
+        );
+
+        // 1. Dynamic Campfire Facilitation Scoping
+        const logCampfire = await isolated.request('/api/embercare/campfires', {
+            method: 'POST',
+            cookie: facA.cookie,
+            body: {
+                title: 'Youth Hangout - Campfire Circle 1',
+                event_id: ev30.lastID,
+                session_date: d30,
+                participant_youth_ids: [youthX.youthId],
+                notes: 'Great first conversation around faith!'
+            }
+        });
+        assert.equal(logCampfire.status, 201);
+        assert.equal(logCampfire.json.success, true);
+        assert.equal(logCampfire.json.session.participant_count, 1);
+
+        const facACampfires = await isolated.request('/api/embercare/campfires', { cookie: facA.cookie });
+        assert.equal(facACampfires.status, 200);
+        assert.equal(facACampfires.json.sessions.length, 1);
+
+        const facBCampfires = await isolated.request('/api/embercare/campfires', { cookie: facB.cookie });
+        assert.equal(facBCampfires.status, 200);
+        assert.equal(facBCampfires.json.sessions.length, 0);
+
+        const facADash = await isolated.request('/api/embercare/dashboard?source=campfire', { cookie: facA.cookie });
+        assert.equal(facADash.status, 200);
+        assert.deepEqual(facADash.json.drift_radar.map(r => r.youth_id), [youthX.youthId]);
+        assert.ok(
+            facADash.json.drift_radar[0].scope_sources.some(s => s.type === 'campfire' && s.label.includes('Youth Hangout')),
+            'Youth X must carry campfire origin badge on Facilitator A Drift Radar'
+        );
+
+        const facADashFcOnly = await isolated.request('/api/embercare/dashboard?source=fire_circle', { cookie: facA.cookie });
+        assert.equal(facADashFcOnly.status, 200);
+        assert.equal(facADashFcOnly.json.drift_radar.length, 0, 'source=fire_circle must exclude campfire-only Youth X');
+
+        const facAXDetail = await isolated.request(`/api/embercare/member/${youthX.youthId}`, { cookie: facA.cookie });
+        assert.equal(facAXDetail.status, 200);
+        assert.ok(facAXDetail.json.scope_sources.some(s => s.type === 'campfire'));
+
+        // Facilitator B MUST get 403 on Youth X and MUST NOT see Youth X on dashboard
+        const facBDash = await isolated.request('/api/embercare/dashboard', { cookie: facB.cookie });
+        assert.equal(facBDash.status, 200);
+        assert.equal(facBDash.json.drift_radar.some(r => r.youth_id === youthX.youthId), false);
+        const facBXDetail = await isolated.request(`/api/embercare/member/${youthX.youthId}`, { cookie: facB.cookie });
+        assert.equal(facBXDetail.status, 403);
+
+        // Co-leader without explicit permissions gets automatic scoped EmberCare access to their Fire Circle ONLY
+        const coAccess = await isolated.request('/api/embercare/access', { cookie: coLeaderNoPerm.cookie });
+        assert.equal(coAccess.status, 200);
+        assert.equal(coAccess.json.can_access, true);
+        const coDash = await isolated.request('/api/embercare/dashboard', { cookie: coLeaderNoPerm.cookie });
+        assert.equal(coDash.status, 200);
+        assert.deepEqual(coDash.json.drift_radar.map(r => r.youth_id), [youthFireCircle.youthId]);
+        assert.ok(coDash.json.drift_radar[0].scope_sources.some(s => s.type === 'fire_circle'));
+        assert.equal((await isolated.request(`/api/embercare/member/${youthX.youthId}`, { cookie: coLeaderNoPerm.cookie })).status, 403);
+
+        // Trainee-only with zero Fire Circle/Campfire/Ministry scope gets 403 on EmberCare & can_access=false
+        const traineeAccess = await isolated.request('/api/embercare/access', { cookie: traineeOnly.cookie });
+        assert.equal(traineeAccess.status, 200);
+        assert.equal(traineeAccess.json.can_access, false);
+        assert.equal((await isolated.request('/api/embercare/dashboard', { cookie: traineeOnly.cookie })).status, 403);
+        assert.equal((await isolated.request('/api/embercare/campfires', { cookie: traineeOnly.cookie })).status, 403);
+
+        // 2. Ministry Head Scoping (access_ministry_care) + Restricted Note Stripping
+        const restrictedNoteSecret = 'SERAPHS_CONFIDENTIAL_PASTORAL_NOTE_DO_NOT_LEAK';
+        await isolated.request(`/api/embercare/member/${youthSeraphs.youthId}/notes`, {
+            method: 'POST',
+            cookie: shepherdLead.cookie,
+            body: { channel: 'messenger', note_text: 'Checking in on rehearsals', is_restricted: false }
+        });
+        await isolated.request(`/api/embercare/member/${youthSeraphs.youthId}/notes`, {
+            method: 'POST',
+            cookie: shepherdLead.cookie,
+            body: { channel: 'in_person', note_text: restrictedNoteSecret, is_restricted: true }
+        });
+
+        const minDash = await isolated.request('/api/embercare/dashboard?source=ministry', { cookie: minHead.cookie });
+        assert.equal(minDash.status, 200);
+        assert.equal(minDash.json.role_scope, 'ministry');
+        assert.deepEqual(minDash.json.drift_radar.map(r => r.youth_id), [youthSeraphs.youthId]);
+        assert.ok(
+            minDash.json.drift_radar[0].scope_sources.some(s => s.type === 'ministry' && s.label === 'Seraphs'),
+            'Ministry Head must see Seraphs ministry origin badge'
+        );
+        assert.equal(minDash.json.drift_radar[0].note_count, 1, 'Restricted note must be excluded from Ministry Head note_count');
+
+        const minInDetail = await isolated.request(`/api/embercare/member/${youthSeraphs.youthId}`, { cookie: minHead.cookie });
+        assert.equal(minInDetail.status, 200);
+        assert.equal(minInDetail.json.notes.length, 1);
+        assert.equal(minInDetail.text.includes(restrictedNoteSecret), false, 'Ministry Head must NEVER receive is_restricted = 1 notes');
+
+        // Ministry Head gets 403 on non-Seraphs member, pulses, export.csv, and POST campfires
+        assert.equal((await isolated.request(`/api/embercare/member/${youthOther.youthId}`, { cookie: minHead.cookie })).status, 403);
+        assert.equal((await isolated.request(`/api/embercare/member/${youthX.youthId}`, { cookie: minHead.cookie })).status, 403);
+        assert.equal((await isolated.request('/api/embercare/pulses', { cookie: minHead.cookie })).status, 403);
+        assert.equal((await isolated.request('/api/embercare/export.csv', { cookie: minHead.cookie })).status, 403);
+        assert.equal(
+            (await isolated.request('/api/embercare/campfires', {
+                method: 'POST',
+                cookie: minHead.cookie,
+                body: { title: 'Blocked', participant_youth_ids: [youthSeraphs.youthId] }
+            })).status,
+            403
+        );
+
+        // 3. Unified Facilitator Training enrichment inside EmberCare dashboard & member drawer
+        const coursesRes = await isolated.request('/api/equip/courses', { cookie: youthX.cookie });
+        const retCourse = coursesRes.json.courses.find(c => c.slug === RETURNING_FACILITATOR_COURSE_SLUG);
+        const retDetail = await isolated.request(`/api/equip/courses/${retCourse.id}`, { cookie: youthX.cookie });
+        const firstMod = retDetail.json.modules[0];
+
+        // Youth X completes Module 1 of Returning Refresher (1/3 in_progress)
+        await isolated.request(`/api/equip/modules/${firstMod.id}/progress`, {
+            method: 'POST',
+            cookie: youthX.cookie,
+            body: { reading_acknowledged: true }
+        });
+        await isolated.request(`/api/equip/modules/${firstMod.id}/quiz`, {
+            method: 'POST',
+            cookie: youthX.cookie,
+            body: { answers: [1, 1] }
+        });
+
+        const leadDashAfterEquip = await isolated.request('/api/embercare/dashboard', { cookie: shepherdLead.cookie });
+        assert.equal(leadDashAfterEquip.status, 200);
+        const xCard = leadDashAfterEquip.json.drift_radar.find(r => r.youth_id === youthX.youthId);
+        const oCard = leadDashAfterEquip.json.drift_radar.find(r => r.youth_id === youthOther.youthId);
+        assert.ok(xCard && xCard.equip_training, 'Enrolled member must include equip_training on dashboard');
+        assert.equal(xCard.equip_training.enrolled, true);
+        assert.equal(xCard.equip_training.track_type, 'returning_facilitator');
+        assert.equal(xCard.equip_training.status, 'in_progress');
+        assert.equal(xCard.equip_training.modules_completed, 1);
+        assert.equal(xCard.equip_training.total_modules, 3);
+        assert.equal(xCard.equip_training.completion_pct, 33);
+        assert.equal(oCard.equip_training, null, 'Unenrolled member must return equip_training: null');
+
+        const xDrawer = await isolated.request(`/api/embercare/member/${youthX.youthId}`, { cookie: shepherdLead.cookie });
+        assert.equal(xDrawer.status, 200);
+        assert.ok(xDrawer.json.equip_training && xDrawer.json.equip_training.modules_completed === 1);
+        assert.ok(xDrawer.json.member.equip_training && xDrawer.json.member.equip_training.total_modules === 3);
+    } finally {
+        await isolated.close();
+    }
+});
+
+test('Sprint 3 FOG Equip: Frontend assets, v129 scroll-safe CSS, zero PIN gate, XSS hygiene, EmberCare unification & v132 cache-busting', async () => {
     const isolated = await createIsolatedApplication();
     try {
         const cssRes = await isolated.request('/css/fog-equip.css');
         const jsRes = await isolated.request('/js/fog-equip.js');
+        const ecJsRes = await isolated.request('/js/embercare.js');
         assert.equal(cssRes.status, 200);
         assert.equal(jsRes.status, 200);
+        assert.equal(ecJsRes.status, 200);
 
         // v129 scroll-safe modal CSS contract
         assert.ok(cssRes.text.includes('height: 92dvh;'), 'fog-equip.css must use 92dvh modal height');
@@ -926,25 +1299,43 @@ test('Sprint 3 FOG Equip: Frontend assets, v129 scroll-safe CSS, zero PIN gate, 
             'fog-pass.js must NEVER put fogEquipTab behind the 4-digit PIN gate'
         );
 
-        // Zero inline dynamic onclick/onchange/onsubmit handlers in fog-equip.js
+        // Zero inline dynamic onclick/onchange/onsubmit handlers in fog-equip.js & embercare.js
         assert.equal(
             /\bon(?:click|change|submit)\s*=/i.test(jsRes.text),
             false,
             'fog-equip.js must use delegated data-* handlers with zero inline onclick/onchange/onsubmit'
         );
+        assert.equal(
+            /\bon(?:click|change|submit)\s*=/i.test(ecJsRes.text),
+            false,
+            'embercare.js must use delegated data-* handlers with zero inline onclick/onchange/onsubmit'
+        );
         assert.ok(jsRes.text.includes('escapeHtml('), 'fog-equip.js must sanitize dynamic text via escapeHtml');
+        assert.ok(jsRes.text.includes('renderAdminTrackerInto'), 'fog-equip.js must expose renderAdminTrackerInto');
+        assert.ok(jsRes.text.includes('video_ended:'), 'fog-equip.js must send video_ended on media completion');
 
-        // v131 Cache-Busting contract in index.html & sw.js
+        // Unified EmberCare Training tab, Campfire modal & multi-scope checks
+        assert.ok(ecJsRes.text.includes('renderAdminTrackerInto'), 'embercare.js must mount FogEquip.renderAdminTrackerInto');
+        assert.ok(ecJsRes.text.includes('data-ec-subtab="training"'), 'embercare.js must render 🎓 Training sub-tab');
+        assert.ok(ecJsRes.text.includes('emberCareCampfireModal'), 'embercare.js must include 🏕️ Log Campfire modal');
+        assert.ok(ecJsRes.text.includes('copy-training-reminder'), 'embercare.js must include Copy Training Reminder button');
+        assert.ok(ecJsRes.text.includes('access_ministry_care'), 'embercare.js must support access_ministry_care');
+
+        // v132 Cache-Busting contract in index.html & sw.js
         const html = await fsp.readFile(path.join(repositoryRoot, 'public', 'index.html'), 'utf8');
         const sw = await fsp.readFile(path.join(repositoryRoot, 'public', 'sw.js'), 'utf8');
 
+        assert.ok(html.includes('/css/embercare-roles.css?v=2a2'));
         assert.ok(html.includes('/css/fog-equip.css?v=3a1'));
-        assert.ok(html.includes('/js/fog-equip.js?v=3a1'));
-        assert.ok(html.includes('fog_sw_reloaded_v131'));
+        assert.ok(html.includes('/js/embercare.js?v=2a2'));
+        assert.ok(html.includes('/js/fog-equip.js?v=3a2'));
+        assert.ok(html.includes('fog_sw_reloaded_v132'));
 
-        assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v131'"));
+        assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v132'"));
+        assert.ok(sw.includes('/css/embercare-roles.css?v=2a2'));
         assert.ok(sw.includes('/css/fog-equip.css?v=3a1'));
-        assert.ok(sw.includes('/js/fog-equip.js?v=3a1'));
+        assert.ok(sw.includes('/js/embercare.js?v=2a2'));
+        assert.ok(sw.includes('/js/fog-equip.js?v=3a2'));
     } finally {
         await isolated.close();
     }

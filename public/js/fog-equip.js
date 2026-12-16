@@ -44,6 +44,10 @@
         lastVideoPos: null,
         heartbeatInFlight: false,
         activePlayerModuleId: null,
+        durationSyncedForModId: null,
+        queuedEndedFlush: null,
+        embeddedHostEl: null,
+        embeddedSubTab: 'matrix',
 
         // Admin Matrix State
         matrixLoading: false,
@@ -437,10 +441,59 @@
         }
     }
 
+    function renderEmbeddedTracker() {
+        const host = state.embeddedHostEl;
+        if (!host || !document.contains(host)) return;
+
+        const isManage = state.embeddedSubTab === 'manage';
+        const bodyHtml = isManage ? renderManageCoursesView() : renderAdminMatrixView();
+        host.innerHTML = `
+            <div class="eq-embedded-wrap">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
+                    <div class="eq-subnav" role="tablist" style="margin:0;padding:0;">
+                        <button type="button" class="eq-subnav-btn ${!isManage ? 'active' : ''}" data-eq-embedded-tab="matrix">
+                            📊 Completion Matrix
+                        </button>
+                        <button type="button" class="eq-subnav-btn ${isManage ? 'active' : ''}" data-eq-embedded-tab="manage">
+                            🛠 Manage Courses
+                        </button>
+                    </div>
+                    <button type="button" class="eq-btn eq-btn-sm" data-eq-action="open-full-equip">
+                        🎓 Open Full FOG Equip
+                    </button>
+                </div>
+                ${bodyHtml}
+            </div>
+        `;
+    }
+
+    async function renderAdminTrackerInto(containerEl) {
+        if (!containerEl) return;
+        ensureContainers();
+        containerEl.classList.add('eq-root');
+        state.embeddedHostEl = containerEl;
+        bindWorkspaceEvents(containerEl);
+
+        if (!isEquipAdmin()) {
+            containerEl.innerHTML = `<div class="eq-empty">Facilitator Training Tracker is available to Shepherd Leads and Admins.</div>`;
+            return;
+        }
+
+        state.canManage = true;
+        renderEmbeddedTracker();
+
+        if (!Array.isArray(state.courses) || state.courses.length === 0) {
+            await loadCourses();
+        }
+        await loadAdminMatrix();
+        renderEmbeddedTracker();
+    }
+
     // ----------------------------------------------------------------------
     // 3. WORKSPACE RENDERING
     // ----------------------------------------------------------------------
     function renderWorkspace() {
+        renderEmbeddedTracker();
         const container = document.getElementById('fogEquipTab');
         if (!container) return;
 
@@ -778,7 +831,12 @@
     // ----------------------------------------------------------------------
     function teardownPlaybackTrackers(flushRemaining = true) {
         if (flushRemaining && state.activePlayerModuleId && state.pendingDeltaSec >= 1) {
-            void flushWatchHeartbeat(state.activePlayerModuleId, state.lastVideoPos || 0);
+            const dur = state.ytPlayer && typeof state.ytPlayer.getDuration === 'function'
+                ? state.ytPlayer.getDuration()
+                : undefined;
+            void flushWatchHeartbeat(state.activePlayerModuleId, state.lastVideoPos || 0, {
+                duration_seconds: dur
+            });
         }
         if (state.ytPollTimer) {
             clearInterval(state.ytPollTimer);
@@ -791,6 +849,8 @@
         state.pendingDeltaSec = 0;
         state.lastVideoPos = null;
         state.activePlayerModuleId = null;
+        state.durationSyncedForModId = null;
+        state.queuedEndedFlush = null;
     }
 
     async function openCoursePlayer(courseId, preferredModuleIndex = null) {
@@ -851,22 +911,53 @@
     }
 
     async function flushWatchHeartbeat(moduleId, currentPosition, extra = {}) {
-        if (!moduleId || state.heartbeatInFlight) return;
-        const delta = Math.floor(state.pendingDeltaSec);
-        if (!extra.reading_acknowledged && delta < 1) return;
+        if (!moduleId) return;
+        const isVideoEnded = extra.video_ended === true;
+        const isSyncDuration = extra.sync_duration === true;
+        const rawDur = Number(extra.duration_seconds);
+        const validDur = Number.isFinite(rawDur) && rawDur >= 10 && rawDur <= 14400
+            ? Math.round(rawDur)
+            : undefined;
+
+        if (state.heartbeatInFlight) {
+            if (isVideoEnded) {
+                state.queuedEndedFlush = {
+                    moduleId,
+                    currentPosition,
+                    extra: Object.assign({}, extra, { video_ended: true })
+                };
+            }
+            return;
+        }
+
+        const delta = isVideoEnded
+            ? Math.max(0, Math.round(state.pendingDeltaSec))
+            : Math.floor(state.pendingDeltaSec);
+
+        if (!extra.reading_acknowledged && !isVideoEnded && !isSyncDuration && delta < 1) return;
+        if (isSyncDuration && !validDur && delta < 1) return;
 
         state.heartbeatInFlight = true;
-        if (!extra.reading_acknowledged) {
+        if (!extra.reading_acknowledged && delta > 0) {
             state.pendingDeltaSec = Math.max(0, state.pendingDeltaSec - delta);
         }
 
         try {
+            const posSec = Math.max(
+                0,
+                Math.floor(
+                    isVideoEnded && validDur && (!Number.isFinite(Number(currentPosition)) || Number(currentPosition) < validDur - 2)
+                        ? validDur
+                        : (Number(currentPosition) || 0)
+                )
+            );
             const payload = extra.reading_acknowledged
                 ? { reading_acknowledged: true }
                 : {
                     delta_seconds: delta,
-                    current_position: Math.max(0, Math.floor(Number(currentPosition) || 0)),
-                    duration_seconds: extra.duration_seconds ? Math.round(extra.duration_seconds) : undefined
+                    current_position: posSec,
+                    duration_seconds: validDur,
+                    video_ended: isVideoEnded ? true : undefined
                 };
 
             const res = await fetch(`/api/equip/modules/${Number(moduleId)}/progress`, {
@@ -881,6 +972,9 @@
                 if (targetMod) {
                     const wasVerified = Number(targetMod.progress && targetMod.progress.watch_verified) === 1;
                     targetMod.progress = Object.assign({}, targetMod.progress, data.progress);
+                    if (Number.isFinite(Number(data.progress.duration_seconds)) && Number(data.progress.duration_seconds) >= 10) {
+                        targetMod.duration_seconds = Math.round(Number(data.progress.duration_seconds));
+                    }
                     updateWatchProgressUi(targetMod, !wasVerified && Number(data.progress.watch_verified) === 1);
                 }
             }
@@ -888,6 +982,11 @@
             // Non-blocking network retry on next tick
         } finally {
             state.heartbeatInFlight = false;
+            if (state.queuedEndedFlush) {
+                const queued = state.queuedEndedFlush;
+                state.queuedEndedFlush = null;
+                void flushWatchHeartbeat(queued.moduleId, queued.currentPosition, queued.extra);
+            }
         }
     }
 
@@ -956,6 +1055,24 @@
             const videoEl = document.getElementById('eqHtml5Video');
             if (!videoEl) return;
 
+            const syncHtml5DurationOnce = () => {
+                if (state.durationSyncedForModId === Number(mod.id)) return;
+                const dur = Number(videoEl.duration);
+                if (Number.isFinite(dur) && dur >= 10 && dur <= 14400) {
+                    state.durationSyncedForModId = Number(mod.id);
+                    void flushWatchHeartbeat(mod.id, videoEl.currentTime || 0, {
+                        duration_seconds: Math.round(dur),
+                        sync_duration: true
+                    });
+                }
+            };
+
+            videoEl.addEventListener('loadedmetadata', syncHtml5DurationOnce);
+            videoEl.addEventListener('play', syncHtml5DurationOnce);
+            if (videoEl.readyState >= 1) {
+                syncHtml5DurationOnce();
+            }
+
             videoEl.addEventListener('timeupdate', () => {
                 if (videoEl.paused || videoEl.ended) {
                     state.lastVideoPos = videoEl.currentTime;
@@ -971,7 +1088,7 @@
                 }
                 state.lastVideoPos = cur;
                 if (state.pendingDeltaSec >= 10) {
-                    void flushWatchHeartbeat(mod.id, cur, { duration_seconds: videoEl.duration });
+                    void flushWatchHeartbeat(mod.id, cur, { duration_seconds: Math.round(videoEl.duration || 0) });
                 }
             });
 
@@ -981,14 +1098,19 @@
 
             videoEl.addEventListener('pause', () => {
                 if (state.pendingDeltaSec >= 1) {
-                    void flushWatchHeartbeat(mod.id, videoEl.currentTime, { duration_seconds: videoEl.duration });
+                    void flushWatchHeartbeat(mod.id, videoEl.currentTime, { duration_seconds: Math.round(videoEl.duration || 0) });
                 }
             });
 
             videoEl.addEventListener('ended', () => {
-                if (state.pendingDeltaSec >= 1) {
-                    void flushWatchHeartbeat(mod.id, videoEl.currentTime, { duration_seconds: videoEl.duration });
-                }
+                const dur = Number.isFinite(videoEl.duration) && videoEl.duration >= 10
+                    ? Math.round(videoEl.duration)
+                    : undefined;
+                const endPos = dur || Math.round(videoEl.currentTime || 0);
+                void flushWatchHeartbeat(mod.id, endPos, {
+                    duration_seconds: dur,
+                    video_ended: true
+                });
             });
             return;
         }
@@ -999,6 +1121,25 @@
             ensureYoutubeApiLoaded(() => {
                 const host = document.getElementById('eqYtPlayerHost');
                 if (!host || !state.playerOpen || state.activePlayerModuleId !== Number(mod.id)) return;
+                const getYtDurationRounded = () => {
+                    if (!state.ytPlayer || typeof state.ytPlayer.getDuration !== 'function') return undefined;
+                    const d = Number(state.ytPlayer.getDuration());
+                    return Number.isFinite(d) && d >= 10 && d <= 14400 ? Math.round(d) : undefined;
+                };
+                const syncYtDurationOnce = () => {
+                    if (state.durationSyncedForModId === Number(mod.id)) return;
+                    const dur = getYtDurationRounded();
+                    if (dur) {
+                        state.durationSyncedForModId = Number(mod.id);
+                        const pos = state.ytPlayer && typeof state.ytPlayer.getCurrentTime === 'function'
+                            ? state.ytPlayer.getCurrentTime()
+                            : 0;
+                        void flushWatchHeartbeat(mod.id, pos, {
+                            duration_seconds: dur,
+                            sync_duration: true
+                        });
+                    }
+                };
                 try {
                     state.ytPlayer = new window.YT.Player('eqYtPlayerHost', {
                         videoId,
@@ -1008,16 +1149,33 @@
                             modestbranding: 1
                         },
                         events: {
+                            onReady: () => {
+                                syncYtDurationOnce();
+                            },
                             onStateChange: (event) => {
                                 if (!window.YT || !window.YT.PlayerState) return;
-                                if (event.data === window.YT.PlayerState.PAUSED || event.data === window.YT.PlayerState.ENDED) {
+                                if (event.data === window.YT.PlayerState.PLAYING) {
+                                    syncYtDurationOnce();
+                                    return;
+                                }
+                                if (event.data === window.YT.PlayerState.PAUSED) {
                                     const pos = state.ytPlayer && typeof state.ytPlayer.getCurrentTime === 'function'
                                         ? state.ytPlayer.getCurrentTime()
                                         : 0;
-                                    const dur = state.ytPlayer && typeof state.ytPlayer.getDuration === 'function'
-                                        ? state.ytPlayer.getDuration()
-                                        : undefined;
+                                    const dur = getYtDurationRounded();
                                     void flushWatchHeartbeat(mod.id, pos, { duration_seconds: dur });
+                                    return;
+                                }
+                                if (event.data === window.YT.PlayerState.ENDED) {
+                                    const dur = getYtDurationRounded();
+                                    const rawPos = state.ytPlayer && typeof state.ytPlayer.getCurrentTime === 'function'
+                                        ? state.ytPlayer.getCurrentTime()
+                                        : 0;
+                                    const endPos = dur || rawPos;
+                                    void flushWatchHeartbeat(mod.id, endPos, {
+                                        duration_seconds: dur,
+                                        video_ended: true
+                                    });
                                 }
                             }
                         }
@@ -1025,15 +1183,14 @@
                     state.ytPollTimer = setInterval(() => {
                         if (!state.ytPlayer || typeof state.ytPlayer.getPlayerState !== 'function') return;
                         if (window.YT && state.ytPlayer.getPlayerState() === window.YT.PlayerState.PLAYING) {
+                            syncYtDurationOnce();
                             state.pendingDeltaSec += 1;
                             const pos = typeof state.ytPlayer.getCurrentTime === 'function'
                                 ? state.ytPlayer.getCurrentTime()
                                 : 0;
                             state.lastVideoPos = pos;
                             if (state.pendingDeltaSec >= 10) {
-                                const dur = typeof state.ytPlayer.getDuration === 'function'
-                                    ? state.ytPlayer.getDuration()
-                                    : undefined;
+                                const dur = getYtDurationRounded();
                                 void flushWatchHeartbeat(mod.id, pos, { duration_seconds: dur });
                             }
                         }
@@ -1802,7 +1959,23 @@
     // 6. DELEGATED EVENT LISTENERS (ZERO INLINE ONCLICK)
     // ----------------------------------------------------------------------
     function bindWorkspaceEvents(tab) {
+        if (!tab || tab._fogEquipEventsBound) return;
+        tab._fogEquipEventsBound = true;
+
         tab.addEventListener('click', async (evt) => {
+            const embeddedTabBtn = evt.target.closest('[data-eq-embedded-tab]');
+            if (embeddedTabBtn) {
+                const nextEmbedded = embeddedTabBtn.getAttribute('data-eq-embedded-tab') || 'matrix';
+                state.embeddedSubTab = nextEmbedded;
+                renderEmbeddedTracker();
+                if (nextEmbedded === 'matrix') {
+                    await loadAdminMatrix();
+                } else if (nextEmbedded === 'manage') {
+                    await loadCourses();
+                }
+                return;
+            }
+
             const subTabBtn = evt.target.closest('[data-eq-tab]');
             if (subTabBtn) {
                 const nextTab = subTabBtn.getAttribute('data-eq-tab');
@@ -1948,6 +2121,10 @@
                 } catch (err) {
                     showToast(err.message || 'Unable to delete course.', true);
                 }
+                return;
+            }
+            if (action === 'open-full-equip') {
+                await openWorkspace();
                 return;
             }
             if (action === 'refresh-courses') {
@@ -2502,6 +2679,7 @@
         loadCourses,
         openCoursePlayer,
         closePlayerModal,
+        renderAdminTrackerInto,
         isEquipAdmin,
         escapeHtml
     };

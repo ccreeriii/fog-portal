@@ -1154,11 +1154,11 @@ function mountFogEquipRoutes(app, deps) {
                 );
 
                 const storedDuration = Math.max(10, Number(mod.duration_seconds) || 300);
-                // Never allow a client to shrink the required duration below DB duration
-                const clientDur = Number(body.duration_seconds);
-                const effectiveDuration = Number.isFinite(clientDur) && clientDur > storedDuration
-                    ? Math.min(14400, Math.round(clientDur))
-                    : storedDuration;
+                const reportedDur = Number(body.duration_seconds);
+                const hasValidReportedDur =
+                    Number.isFinite(reportedDur) && reportedDur >= 10 && reportedDur <= 14400;
+                const roundedReportedDur = hasValidReportedDur ? Math.round(reportedDur) : null;
+                let effectiveDuration = storedDuration;
                 const minWatchPct = Math.max(10, Math.min(100, Number(mod.min_watch_pct) || 85));
 
                 let watchedSeconds = existing ? Number(existing.watched_seconds || 0) : 0;
@@ -1167,6 +1167,7 @@ function mountFogEquipRoutes(app, deps) {
                 let watchVerified = existing && Number(existing.watch_verified) === 1 ? 1 : 0;
                 let clamped = false;
                 let acceptedDelta = 0;
+                let nextHeartbeatAt = existing ? existing.last_heartbeat_at : null;
 
                 if (mod.content_type === 'reading') {
                     if (body.reading_acknowledged === true) {
@@ -1174,6 +1175,7 @@ function mountFogEquipRoutes(app, deps) {
                         maxPositionSeconds = Math.max(maxPositionSeconds, effectiveDuration);
                         watchPct = 100;
                         watchVerified = 1;
+                        nextHeartbeatAt = nowIso;
                     }
                 } else {
                     const rawDelta = Math.max(0, Number(body.delta_seconds) || 0);
@@ -1190,14 +1192,55 @@ function mountFogEquipRoutes(app, deps) {
                     acceptedDelta = Math.max(0, Math.min(Math.round(rawDelta), maxAllowed));
                     if (rawDelta > acceptedDelta) clamped = true;
 
+                    const rawPos = Number.isFinite(Number(body.current_position))
+                        ? Math.max(0, Number(body.current_position))
+                        : 0;
+
+                    // Sync real player-reported duration (e.g. 163s for a 2:43 clip replacing a 300s placeholder),
+                    // while still rejecting spoofed/inconsistent jumps where delta was clamped or position exceeds duration.
+                    if (roundedReportedDur !== null) {
+                        const isCoherentDurationReport = !clamped && rawPos <= roundedReportedDur + 2;
+                        if (isCoherentDurationReport) {
+                            effectiveDuration = roundedReportedDur;
+                            if (roundedReportedDur !== storedDuration) {
+                                await dbRun(
+                                    db,
+                                    `UPDATE equip_modules
+                                     SET duration_seconds = ?,
+                                         updated_at = ?
+                                     WHERE id = ?`,
+                                    [roundedReportedDur, nowTs, moduleId]
+                                );
+                            }
+                        } else if (roundedReportedDur > storedDuration) {
+                            effectiveDuration = roundedReportedDur;
+                        }
+                    }
+
+                    if (acceptedDelta > 0 || body.video_ended === true) {
+                        nextHeartbeatAt = nowIso;
+                    }
+
                     watchedSeconds = Math.min(effectiveDuration, watchedSeconds + acceptedDelta);
 
-                    const reportedPos = Math.max(0, Math.min(effectiveDuration, Math.floor(Number(body.current_position) || 0)));
+                    const reportedPos = Math.max(0, Math.min(effectiveDuration, Math.floor(rawPos)));
                     maxPositionSeconds = Math.max(maxPositionSeconds, reportedPos);
 
-                    watchPct = Math.min(100, Math.round((watchedSeconds / effectiveDuration) * 1000) / 10);
-                    if (watchPct >= minWatchPct) {
+                    const isVideoEnded = body.video_ended === true;
+                    if (
+                        isVideoEnded &&
+                        watchedSeconds >= effectiveDuration * 0.80 &&
+                        reportedPos >= effectiveDuration - 2
+                    ) {
+                        watchedSeconds = Math.max(watchedSeconds, effectiveDuration);
+                        maxPositionSeconds = Math.max(maxPositionSeconds, effectiveDuration);
+                        watchPct = 100;
                         watchVerified = 1;
+                    } else {
+                        watchPct = Math.min(100, Math.round((watchedSeconds / effectiveDuration) * 1000) / 10);
+                        if (watchPct >= minWatchPct) {
+                            watchVerified = 1;
+                        }
                     }
                 }
 
@@ -1212,7 +1255,7 @@ function mountFogEquipRoutes(app, deps) {
                              last_heartbeat_at = ?,
                              updated_at = ?
                          WHERE id = ?`,
-                        [watchedSeconds, maxPositionSeconds, watchPct, watchVerified, nowIso, nowTs, existing.id]
+                        [watchedSeconds, maxPositionSeconds, watchPct, watchVerified, nextHeartbeatAt, nowTs, existing.id]
                     );
                 } else {
                     await dbRun(
@@ -1230,7 +1273,7 @@ function mountFogEquipRoutes(app, deps) {
                             maxPositionSeconds,
                             watchPct,
                             watchVerified,
-                            nowIso,
+                            nextHeartbeatAt,
                             nowTs
                         ]
                     );
@@ -1249,6 +1292,7 @@ function mountFogEquipRoutes(app, deps) {
                 return {
                     watched_seconds: watchedSeconds,
                     max_position_seconds: maxPositionSeconds,
+                    duration_seconds: effectiveDuration,
                     watch_pct: watchPct,
                     watch_verified: watchVerified,
                     min_watch_pct: minWatchPct,

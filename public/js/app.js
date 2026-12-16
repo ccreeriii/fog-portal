@@ -1536,6 +1536,7 @@ const PERMISSION_DISPLAY_LABELS = Object.freeze({
     request_bookings: 'FOG Center (Request Booking)',
     approve_bookings: 'FOG Center (Approve & Manage)',
     access_shepherd_lead: 'EmberCare: Shepherd Lead — Full Flock & Pastoral Notes',
+    access_ministry_care: 'EmberCare: Ministry Head — Scoped to Own Ministry',
     access_facilitator_care: 'EmberCare: Facilitator Care — Assigned Fire Circle',
     access_facilitator_trainee: 'Facilitator Trainee — Training Only',
     add_entries: 'Add Entries',
