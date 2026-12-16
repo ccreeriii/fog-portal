@@ -1290,7 +1290,7 @@ function mountBookingsCalendarRoutes(app, deps) {
 
             const turnoutDenominator = linkedExpectedAttendees > 0 ? linkedExpectedAttendees : totalExpectedAttendees;
             const turnoutRatePct = turnoutDenominator > 0
-                ? Math.round((totalActualCheckins / turnoutDenominator) * 1000) / 10
+                ? Math.min(100, Math.round((totalActualCheckins / turnoutDenominator) * 1000) / 10)
                 : 0;
 
             return res.json({

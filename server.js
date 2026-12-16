@@ -35,6 +35,10 @@ const BIRTHDAY_BLESSINGS_NOTIFICATIONS_ENABLED =
     process.env.BIRTHDAY_BLESSINGS_NOTIFICATIONS_ENABLED === '1';
 const { createSqliteBackupManager } = require('./lib/sqlite-backup');
 const {
+    computeEventAttendanceStats,
+    EVENT_ROSTER_WITH_HISTORY_SQL
+} = require('./lib/event-attendance-stats');
+const {
     CRYPTO_VERSION: PRIVATE_JOURNAL_CRYPTO_VERSION,
     ENTRY_ALGORITHM: PRIVATE_JOURNAL_ENTRY_ALGORITHM,
     validateEncryptedEntryPayload,
@@ -10341,13 +10345,19 @@ app.get('/api/events/:id/analytics', requireAnyPermission(['access_events', 'acc
             const eventWithMedia = addEventMediaReferences(event);
             db.get(`SELECT COUNT(*) as total_youth FROM youth WHERE age IS NOT NULL AND age != ''`, [], (err2, totalYouthRow) => {
                 const totalDirectory = totalYouthRow ? totalYouthRow.total_youth : 1;
-                db.all(`SELECT a.id as log_id, a.checked_in_at, a.is_walkin, a.youth_id, y.name, y.age, y.email, y.qr_code, y.profile_picture FROM attendance a JOIN youth y ON a.youth_id = y.id WHERE a.event_id = ? ORDER BY a.checked_in_at DESC`, [eventId], (err3, roster) => {
+                db.all(EVENT_ROSTER_WITH_HISTORY_SQL, [eventId], (err3, roster) => {
+                    if (err3) return res.status(500).json({ error: 'Unable to load event attendance roster.' });
                     db.all(`SELECT p.youth_id, p.created_at, y.name, y.age, y.email, y.qr_code, y.profile_picture FROM pre_registrations p JOIN youth y ON p.youth_id = y.id WHERE p.event_id = ? ORDER BY p.created_at DESC`, [eventId], (err4, preRegList) => {
-                        const totalTurnout = roster?.length || 0; const walkins = roster.filter(r => r.is_walkin === 1)?.length || 0; const checkedInPreRegs = totalTurnout - walkins; const totalPreRegistered = preRegList?.length || 0;
+                        if (err4) return res.status(500).json({ error: 'Unable to load event pre-registrations.' });
+                        const stats = computeEventAttendanceStats(roster, preRegList);
                         const eventResponse = authorizationHasPermission(req.auth, 'edit_entries')
                             ? sanitizeEventForStaff(eventWithMedia)
                             : sanitizeEventForPublic(eventWithMedia);
-                        res.json({ event: eventResponse, totalDirectory, totalTurnout, turnoutPercentage: totalPreRegistered > 0 ? ((checkedInPreRegs / totalPreRegistered) * 100).toFixed(1) : '0.0', walkins, preReg: checkedInPreRegs, totalPreRegistered, roster, preRegList });
+                        res.json({
+                            event: eventResponse,
+                            totalDirectory,
+                            ...stats
+                        });
                     });
                 });
             });

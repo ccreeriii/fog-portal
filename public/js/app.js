@@ -2403,18 +2403,22 @@ window.updateActiveEventBanner = async function() {
         try {
             const res = await fetch(`/api/events/${eventId}/analytics`);
             const data = await res.json();
-            if(data && data.roster && data.roster.length > 0) {
+            if(data && Array.isArray(data.roster)) {
                 data.roster.forEach(r => checkedInYouthIds.add(r.youth_id));
-                document.getElementById('liveTotal').innerText = data.totalTurnout || 0;
-                document.getElementById('livePreRegTotal').innerText = data.totalPreRegistered || 0;
-                document.getElementById('livePreReg').innerText = data.preReg || 0;
-                document.getElementById('liveWalkin').innerText = data.walkins || 0;
-            } else {
-                document.getElementById('liveTotal').innerText = '0';
-                document.getElementById('livePreRegTotal').innerText = (data && data.totalPreRegistered) ? data.totalPreRegistered : '0';
-                document.getElementById('livePreReg').innerText = '0';
-                document.getElementById('liveWalkin').innerText = '0';
             }
+            const arrived = Number(data?.arrived_count ?? data?.totalTurnout ?? 0);
+            const preRegTotal = Number(data?.prereg_total ?? data?.totalPreRegistered ?? 0);
+            const preRegArrived = Number(data?.prereg_arrived ?? data?.preReg ?? 0);
+            const walkins = Number(data?.walkin_returning_count ?? data?.walkins ?? 0);
+            const firstTimers = Number(data?.first_timer_count ?? 0);
+            const turnoutText = (data && data.turnout_rate !== null && data.turnout_rate !== undefined)
+                ? `Turnout: ${Number(data.turnout_rate).toFixed(1)}%`
+                : 'Turnout: —';
+            if (document.getElementById('liveTotal')) document.getElementById('liveTotal').innerText = arrived;
+            if (document.getElementById('livePreRegTotal')) document.getElementById('livePreRegTotal').innerText = `${preRegArrived}/${preRegTotal}`;
+            if (document.getElementById('liveTurnoutSub')) document.getElementById('liveTurnoutSub').innerText = turnoutText;
+            if (document.getElementById('livePreReg')) document.getElementById('livePreReg').innerText = walkins;
+            if (document.getElementById('liveWalkin')) document.getElementById('liveWalkin').innerText = firstTimers;
         } catch(e) { console.error("Failed to load active banner stats", e); }
     } else {
         document.getElementById('checkinCounters').style.display = 'none';
@@ -2529,9 +2533,9 @@ window.handleWalkin = async function(e) {
     if (regData.id) {
         const checkinRes = await fetch('/api/checkin', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ youth_id: regData.id, event_id: eventId, is_walkin: 1, actor: currentUser }) });
         const checkinData = await checkinRes.json();
-        if (checkinData.success) { alert(`Successfully registered and checked in walk-in: ${payload.name}`); e.target.reset(); youthData = []; window.updateActiveEventBanner(); }
+        if (checkinData.success) { alert(`Successfully registered and checked in new guest / first-timer: ${payload.name}`); e.target.reset(); youthData = []; window.updateActiveEventBanner(); }
         else alert(checkinData.error || 'Registration succeeded, but check-in failed.');
-    } else alert(regData.error || 'Failed to register walk-in.');
+    } else alert(regData.error || 'Failed to register new guest.');
 };
 
 window.loadDirectory = async function() {
@@ -4093,10 +4097,20 @@ window.openAnalyticsModal = async function(eventId) {
         if(data.event.materials_url) linksHtml += `<a href="${data.event.materials_url}" target="_blank" class="badge badge-blue" style="text-decoration: none;">📁 Materials</a>`;
         if(document.getElementById('analyticsEventLinks')) document.getElementById('analyticsEventLinks').innerHTML = linksHtml;
 
-        if(document.getElementById('statTotalTurnout')) document.getElementById('statTotalTurnout').innerText = data.totalTurnout || 0;
-        if(document.getElementById('statTotalPreReg')) document.getElementById('statTotalPreReg').innerText = data.totalPreRegistered || 0;
-        if(document.getElementById('statWalkins')) document.getElementById('statWalkins').innerText = data.walkins || 0;
-        if(document.getElementById('statTurnoutPercent')) document.getElementById('statTurnoutPercent').innerText = `${data.turnoutPercentage || '0.0'}%`;
+        const arrivedCount = Number(data.arrived_count ?? data.totalTurnout ?? 0);
+        const preRegTotal = Number(data.prereg_total ?? data.totalPreRegistered ?? 0);
+        const preRegArrived = Number(data.prereg_arrived ?? data.preReg ?? 0);
+        const walkinReturning = Number(data.walkin_returning_count ?? data.walkins ?? 0);
+        const firstTimers = Number(data.first_timer_count ?? 0);
+        const turnoutDisplay = (data.turnout_rate !== null && data.turnout_rate !== undefined)
+            ? `Turnout: ${Number(data.turnout_rate).toFixed(1)}%`
+            : 'Turnout: —';
+
+        if(document.getElementById('statTotalTurnout')) document.getElementById('statTotalTurnout').innerText = arrivedCount;
+        if(document.getElementById('statTotalPreReg')) document.getElementById('statTotalPreReg').innerText = `${preRegArrived}/${preRegTotal}`;
+        if(document.getElementById('statTurnoutPercent')) document.getElementById('statTurnoutPercent').innerText = turnoutDisplay;
+        if(document.getElementById('statWalkins')) document.getElementById('statWalkins').innerText = walkinReturning;
+        if(document.getElementById('statFirstTimers')) document.getElementById('statFirstTimers').innerText = firstTimers;
 
         const editBtn = document.getElementById('analyticsEditEventBtn');
         if(editBtn) {
@@ -4111,6 +4125,7 @@ window.openAnalyticsModal = async function(eventId) {
         if(document.getElementById('cardTurnout')) document.getElementById('cardTurnout').style.opacity = '1';
         if(document.getElementById('cardPreReg')) document.getElementById('cardPreReg').style.opacity = '0.5';
         if(document.getElementById('cardWalkin')) document.getElementById('cardWalkin').style.opacity = '0.5';
+        if(document.getElementById('cardFirstTimer')) document.getElementById('cardFirstTimer').style.opacity = '0.5';
 
         window.switchAnalyticsSubTab('overview');
 
@@ -4174,6 +4189,7 @@ window.setAnalyticsCardFilter = function(type) {
     if(document.getElementById('cardTurnout')) document.getElementById('cardTurnout').style.opacity = type === 'all' ? '1' : '0.5';
     if(document.getElementById('cardPreReg')) document.getElementById('cardPreReg').style.opacity = type === 'prereg' ? '1' : '0.5';
     if(document.getElementById('cardWalkin')) document.getElementById('cardWalkin').style.opacity = type === 'walkin' ? '1' : '0.5';
+    if(document.getElementById('cardFirstTimer')) document.getElementById('cardFirstTimer').style.opacity = type === 'first_timer' ? '1' : '0.5';
     window.filterAnalyticsRoster();
 };
 
@@ -4187,7 +4203,8 @@ window.filterAnalyticsRoster = function() {
 
     let sourceList = [];
     if (currentRosterFilter === 'prereg') sourceList = currentAnalyticsData.preRegList || [];
-    else if (currentRosterFilter === 'walkin') sourceList = (currentAnalyticsData.roster || []).filter(r => r.is_walkin === 1);
+    else if (currentRosterFilter === 'walkin') sourceList = (currentAnalyticsData.roster || []).filter(r => r.is_walkin_returning === true);
+    else if (currentRosterFilter === 'first_timer') sourceList = (currentAnalyticsData.roster || []).filter(r => r.is_first_timer === true);
     else sourceList = currentAnalyticsData.roster || [];
 
     const filtered = sourceList.filter(r => {
@@ -4212,30 +4229,48 @@ window.renderAnalyticsRoster = function(list) {
     if (list.length === 0) { rosterContainer.innerHTML = `<p style="text-align:center; color:var(--text-muted); margin:15px 0; font-size: 0.9rem;">No attendees found.</p>`; return; }
 
     rosterContainer.innerHTML = list.map(r => {
-        const safeName = r.name || 'Unknown';
-        const avatarHtml = r.profile_picture ? `<img src="${r.profile_picture}" class="avatar-circle" style="width: 36px; height: 36px; font-size: 0.85rem; cursor:pointer;" onclick="openImageViewer(this.src)">` : `<div class="avatar-circle" style="width: 36px; height: 36px; font-size: 0.85rem;">${safeName.charAt(0).toUpperCase()}</div>`;
+        const rawName = r.name || 'Unknown';
+        const safeName = escapeHtml(rawName);
+        const jsSafeName = escapeHtml(rawName.replace(/\\/g, '\\\\').replace(/'/g, "\\'"));
+        const safePic = r.profile_picture ? escapeHtml(r.profile_picture) : '';
+        const avatarHtml = safePic
+            ? `<img src="${safePic}" class="avatar-circle" style="width: 36px; height: 36px; font-size: 0.85rem; cursor:pointer;" onclick="openImageViewer(this.src)">`
+            : `<div class="avatar-circle" style="width: 36px; height: 36px; font-size: 0.85rem;">${escapeHtml(rawName.charAt(0).toUpperCase())}</div>`;
         let statusBadge = '', actionButtons = '', timeText = '';
 
         if (currentRosterFilter === 'prereg') {
             const arrived = (currentAnalyticsData.roster || []).find(a => a.youth_id === r.youth_id);
             if (arrived) {
-                statusBadge = `<span style="font-size:11px; color:var(--success); background: rgba(16,185,129,0.1); padding: 3px 8px; border-radius: 6px; margin-left: 8px;">Arrived</span>`;
-                timeText = `<span style="color: var(--success); font-size: 0.8rem; font-weight: 600;">${new Date(arrived.checked_in_at).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}</span>`;
+                statusBadge = `<span style="font-size:11px; color:var(--success); background: rgba(16,185,129,0.12); padding: 3px 8px; border-radius: 6px; margin-left: 8px; font-weight: 600;">Arrived</span>`;
+                if (arrived.is_first_timer) {
+                    statusBadge += `<span style="font-size:11px; color:#7C3AED; background: rgba(139,92,246,0.12); padding: 3px 8px; border-radius: 6px; margin-left: 6px; font-weight: 600;">First-Timer</span>`;
+                }
+                timeText = `<span style="color: var(--success); font-size: 0.8rem; font-weight: 600;">${escapeHtml(new Date(arrived.checked_in_at).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'}))}</span>`;
             } else {
-                statusBadge = `<span style="font-size:11px; color:#F59E0B; background: rgba(245,158,11,0.1); padding: 3px 8px; border-radius: 6px; margin-left: 8px;">Expected</span>`;
+                statusBadge = `<span style="font-size:11px; color:#F59E0B; background: rgba(245,158,11,0.12); padding: 3px 8px; border-radius: 6px; margin-left: 8px; font-weight: 600;">Expected</span>`;
                 timeText = `<span style="color: #F59E0B; font-size: 0.8rem; font-weight: 600;">Not Arrived</span>`;
                 if (window.hasPerm('delete_entries')) {
                     actionButtons = `<div style="display: flex; gap: 5px; margin-top: 6px; justify-content: flex-end;">
-                        <button type="button" class="btn btn-danger btn-sm" style="font-size: 10px; padding: 4px 8px;" onclick="triggerDeletePreReg(${currentAnalyticsData.event.id}, ${r.youth_id}, '${safeName.replace(/'/g, "\\'")}')">🗑️ Remove</button>
+                        <button type="button" class="btn btn-danger btn-sm" style="font-size: 10px; padding: 4px 8px;" onclick="triggerDeletePreReg(${Number(currentAnalyticsData.event.id)}, ${Number(r.youth_id)}, '${jsSafeName}')">🗑️ Remove</button>
                     </div>`;
                 }
             }
         } else {
-            statusBadge = `<span style="font-size:11px; color:var(--text-muted); background: var(--bg-light); border: 1px solid var(--border-color); padding: 3px 8px; border-radius: 6px; margin-left: 8px;">${r.is_walkin ? 'Walk-in' : 'Pre-Reg'}</span>`;
-            timeText = `<span style="color: var(--success); font-size: 0.8rem; font-weight: 600;">${new Date(r.checked_in_at).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}</span>`;
+            const badges = [];
+            if (r.is_prereg) {
+                badges.push(`<span style="font-size:11px; color:var(--success); background: rgba(16,185,129,0.12); padding: 3px 8px; border-radius: 6px; margin-left: 8px; font-weight: 600;">Pre-Reg</span>`);
+            }
+            if (r.is_first_timer) {
+                badges.push(`<span style="font-size:11px; color:#7C3AED; background: rgba(139,92,246,0.12); padding: 3px 8px; border-radius: 6px; margin-left: ${badges.length ? '6px' : '8px'}; font-weight: 600;">First-Timer</span>`);
+            }
+            if (!r.is_prereg && !r.is_first_timer) {
+                badges.push(`<span style="font-size:11px; color:#D97706; background: rgba(245,158,11,0.12); padding: 3px 8px; border-radius: 6px; margin-left: 8px; font-weight: 600;">Walk-In</span>`);
+            }
+            statusBadge = badges.join('');
+            timeText = `<span style="color: var(--success); font-size: 0.8rem; font-weight: 600;">${escapeHtml(new Date(r.checked_in_at).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'}))}</span>`;
             if (window.hasPerm('delete_entries')) {
                 actionButtons = `<div style="display: flex; gap: 5px; margin-top: 6px; justify-content: flex-end;">
-                    <button type="button" class="btn btn-danger btn-sm" style="font-size: 10px; padding: 4px 8px;" onclick="triggerDeleteAttendance(${r.log_id}, '${safeName.replace(/'/g, "\\'")}')">🗑️ Remove</button>
+                    <button type="button" class="btn btn-danger btn-sm" style="font-size: 10px; padding: 4px 8px;" onclick="triggerDeleteAttendance(${Number(r.log_id)}, '${jsSafeName}')">🗑️ Remove</button>
                 </div>`;
             }
         }
@@ -4245,7 +4280,7 @@ window.renderAnalyticsRoster = function(list) {
                 ${avatarHtml}
                 <div>
                     <strong style="color: var(--text-main); font-size: 0.95rem;">${safeName}</strong>${statusBadge}<br>
-                    <small style="color: var(--text-muted);">${r.age ? 'Age: '+r.age : ''}</small>
+                    <small style="color: var(--text-muted);">${r.age ? 'Age: ' + escapeHtml(String(r.age)) : ''}</small>
                 </div>
             </div>
             <div style="text-align: right;">${timeText}${actionButtons}</div>
@@ -4436,7 +4471,8 @@ window.exportAnalyticsCSV = function() {
     let isExpectedView = (currentRosterFilter === 'prereg');
 
     if (isExpectedView) sourceList = currentAnalyticsData.preRegList || [];
-    else if (currentRosterFilter === 'walkin') sourceList = (currentAnalyticsData.roster || []).filter(r => r.is_walkin === 1);
+    else if (currentRosterFilter === 'walkin') sourceList = (currentAnalyticsData.roster || []).filter(r => r.is_walkin_returning === true);
+    else if (currentRosterFilter === 'first_timer') sourceList = (currentAnalyticsData.roster || []).filter(r => r.is_first_timer === true);
     else sourceList = currentAnalyticsData.roster || [];
     const rows = [['Member Name', 'Unique Pass ID / Email', 'Status / Timestamp']];
     sourceList.forEach(r => {
@@ -4445,7 +4481,15 @@ window.exportAnalyticsCSV = function() {
         if (isExpectedView) {
             const arrived = (currentAnalyticsData.roster || []).find(a => a.youth_id === r.youth_id);
             status = arrived ? `Arrived at ${arrived.checked_in_at}` : 'Expected (Not Arrived)';
-        } else { status = r.is_walkin ? `Walk-in (${r.checked_in_at})` : `Pre-Reg (${r.checked_in_at})`; }
+        } else if (r.is_prereg && r.is_first_timer) {
+            status = `Pre-Reg / First-Timer (${r.checked_in_at})`;
+        } else if (r.is_prereg) {
+            status = `Pre-Reg (${r.checked_in_at})`;
+        } else if (r.is_first_timer) {
+            status = `First-Timer (${r.checked_in_at})`;
+        } else {
+            status = `Walk-In (${r.checked_in_at})`;
+        }
         rows.push([`"${r.name || 'Unknown'}"`, `"${identifier}"`, `"${status}"`]);
     });
     window.downloadCSV(rows, `Roster_${(currentAnalyticsData.event.name || 'Event').replace(/\s+/g, '_')}.csv`);
@@ -9616,18 +9660,22 @@ window.updateActiveEventBanner = async function() {
         try {
             const res = await fetch(`/api/events/${eventId}/analytics`);
             const data = await res.json();
-            if(data && data.roster && data.roster.length > 0) {
+            if(data && Array.isArray(data.roster)) {
                 data.roster.forEach(r => checkedInYouthIds.add(r.youth_id));
-                document.getElementById('liveTotal').innerText = data.totalTurnout || 0;
-                document.getElementById('livePreRegTotal').innerText = data.totalPreRegistered || 0;
-                document.getElementById('livePreReg').innerText = data.preReg || 0;
-                document.getElementById('liveWalkin').innerText = data.walkins || 0;
-            } else {
-                document.getElementById('liveTotal').innerText = '0';
-                document.getElementById('livePreRegTotal').innerText = (data && data.totalPreRegistered) ? data.totalPreRegistered : '0';
-                document.getElementById('livePreReg').innerText = '0';
-                document.getElementById('liveWalkin').innerText = '0';
             }
+            const arrived = Number(data?.arrived_count ?? data?.totalTurnout ?? 0);
+            const preRegTotal = Number(data?.prereg_total ?? data?.totalPreRegistered ?? 0);
+            const preRegArrived = Number(data?.prereg_arrived ?? data?.preReg ?? 0);
+            const walkins = Number(data?.walkin_returning_count ?? data?.walkins ?? 0);
+            const firstTimers = Number(data?.first_timer_count ?? 0);
+            const turnoutText = (data && data.turnout_rate !== null && data.turnout_rate !== undefined)
+                ? `Turnout: ${Number(data.turnout_rate).toFixed(1)}%`
+                : 'Turnout: —';
+            if (document.getElementById('liveTotal')) document.getElementById('liveTotal').innerText = arrived;
+            if (document.getElementById('livePreRegTotal')) document.getElementById('livePreRegTotal').innerText = `${preRegArrived}/${preRegTotal}`;
+            if (document.getElementById('liveTurnoutSub')) document.getElementById('liveTurnoutSub').innerText = turnoutText;
+            if (document.getElementById('livePreReg')) document.getElementById('livePreReg').innerText = walkins;
+            if (document.getElementById('liveWalkin')) document.getElementById('liveWalkin').innerText = firstTimers;
         } catch(e) { 
             console.error("Failed to load active banner stats", e); 
         } finally {
