@@ -930,9 +930,9 @@ test('Sprint 4A (6): XSS protection, frontend asset HTTP 200, scroll-safe modal 
 
         assert.ok(html.includes('/css/silas-ai.css?v=4a1'));
         assert.ok(html.includes('/js/silas-ai.js?v=4a1'));
-        assert.ok(html.includes('fog_sw_reloaded_v133'));
+        assert.ok(html.includes('fog_sw_reloaded_v134'));
 
-        assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v133'"));
+        assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v134'"));
         assert.ok(sw.includes('/css/silas-ai.css?v=4a1'));
         assert.ok(sw.includes('/js/silas-ai.js?v=4a1'));
     } finally {

@@ -735,6 +735,7 @@
                     </div>
                     <div class="ec-hero-actions">
                         <span class="ec-scope-pill">${escapeHtml(scopeLabel)}</span>
+                        ${(!window.FacilitatorHub || window.FacilitatorHub.canAccessHub()) ? `<button type="button" class="ec-btn ec-btn-soft" data-fhub-nav="open">🤝 Facilitator Hub</button>` : ''}
                         ${canLogCampfire ? `<button type="button" class="ec-btn ec-btn-primary" data-ec-action="open-campfire-modal">🏕️ Log Campfire</button>` : ''}
                         ${isLead ? `<a class="ec-btn ec-btn-soft" href="/api/embercare/export.csv" download="embercare-drift-radar.csv">📥 Export CSV</a>` : ''}
                         <button type="button" class="ec-btn" data-ec-action="reload">🔄 Refresh</button>

@@ -531,6 +531,7 @@
                     <div class="eq-hero-badges">
                         <span class="eq-badge eq-badge-orange">🌱 Brand-New &amp; 🔥 Returning Tracks</span>
                         ${certifiedCount > 0 ? `<span class="eq-badge eq-badge-green">🏆 ${escapeHtml(certifiedCount)} Certified</span>` : ''}
+                        ${window.FacilitatorHub && window.FacilitatorHub.canAccessHub() ? `<button type="button" class="eq-btn eq-btn-soft" data-fhub-nav="open">🤝 Facilitator Hub</button>` : ''}
                     </div>
                 </section>
 

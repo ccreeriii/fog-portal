@@ -146,6 +146,9 @@ const {
 const {
     initSilasAiSchema
 } = require('./lib/silas-ai-schema');
+const {
+    initFacilitatorHubSchema
+} = require('./lib/facilitator-hub-schema');
 let passFormsMasterSecret = '';
 const app = express();
 
@@ -3767,6 +3770,7 @@ async function applyDeterministicRuntimeMigration() {
     await initializeEmberCareAndRolesSchema(db, { getManilaTime });
     await initializeFogEquipSchema(db, { getManilaTime });
     await initSilasAiSchema(db);
+    await initFacilitatorHubSchema(db, { getManilaTime });
     const passFormsInit = await initializePassAndFormsSchema(db);
     passFormsMasterSecret = passFormsInit.masterSecret;
     for (const ps of passFormsInit.persistentSessions) {
@@ -23777,6 +23781,25 @@ if (fs.existsSync(silasAiRoutePath)) {
         getCanonicalDisplayActor,
         getCanonicalAuditActor,
         getManilaTime
+    });
+}
+
+// Facilitator Collaboration Hub (Weekly Prep Card, 30-Sec Debrief Pulse + EmberCare Bridge, 1-Tap Cover Board — Sprint 4B)
+const facilitatorHubRoutePath = path.join(__dirname, 'routes', 'facilitator-hub.js');
+if (fs.existsSync(facilitatorHubRoutePath)) {
+    const { registerFacilitatorHubRoutes } = require(facilitatorHubRoutePath);
+    registerFacilitatorHubRoutes(app, {
+        db,
+        requireAuth,
+        authorizeRequest,
+        getUserPermissions: (auth) => (auth && Array.isArray(auth.permissions) ? auth.permissions : []),
+        isSuperAdminUser: isStrongAdmin,
+        isStrongAdmin,
+        getCanonicalDisplayActor,
+        getCanonicalAuditActor,
+        getManilaTime,
+        logActivity,
+        pushToUser
     });
 }
 
