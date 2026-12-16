@@ -3621,7 +3621,7 @@
                 <div style="background: rgba(255,107,0,0.1); border: 1px solid var(--primary); padding: 12px; border-radius: 8px; text-align: center;"><div id="liveTotal" style="font-size: 1.4rem; font-weight: 800; color: var(--primary);">0</div><div style="font-size: 0.7rem; color: var(--text-muted); font-weight: 700;">ARRIVED</div></div>
                 <div style="background: rgba(16,185,129,0.1); border: 1px solid var(--success); padding: 12px; border-radius: 8px; text-align: center;"><div id="livePreRegTotal" style="font-size: 1.4rem; font-weight: 800; color: var(--success);">0/0</div><div style="font-size: 0.7rem; color: var(--text-muted); font-weight: 700;">PRE-REG'D</div><div id="liveTurnoutSub" style="font-size: 0.65rem; color: var(--success); font-weight: 700; margin-top: 2px;">Turnout: —</div></div>
                 <div style="background: var(--bg-light); border: 1px solid var(--border-color); padding: 12px; border-radius: 8px; text-align: center;"><div id="livePreReg" style="font-size: 1.4rem; font-weight: 800; color: var(--text-main);">0</div><div style="font-size: 0.7rem; color: var(--text-muted); font-weight: 700;">WALK-INS</div></div>
-                <div style="background: rgba(139,92,246,0.1); border: 1px solid #8B5CF6; padding: 12px; border-radius: 8px; text-align: center;"><div id="liveWalkin" style="font-size: 1.4rem; font-weight: 800; color: #8B5CF6;">0</div><div style="font-size: 0.7rem; color: var(--text-muted); font-weight: 700;">FIRST-TIMERS</div></div>
+                <div style="background: rgba(139,92,246,0.1); border: 1px solid #8B5CF6; padding: 12px; border-radius: 8px; text-align: center;"><div id="liveWalkin" style="font-size: 1.4rem; font-weight: 800; color: #8B5CF6;">0</div><div style="font-size: 0.7rem; color: var(--text-muted); font-weight: 700;">NEW WALK-INS</div><div id="liveFirstTimersSub" style="font-size: 0.65rem; color: #7C3AED; font-weight: 700; margin-top: 2px; display: none;"></div></div>
             </div>
             <div style="display: flex; gap: 10px; border-bottom: 2px solid var(--border-color); padding-bottom: 20px; margin-bottom: 20px;"><button id="btnCheckinScanner" class="btn btn-outline active" onclick="switchCheckinMode('scanner')" style="flex:1;">📷 Scanner</button><button id="btnCheckinManual" class="btn btn-outline" onclick="switchCheckinMode('manual')" style="flex:1;">🔍 Search</button><button id="btnCheckinWalkin" class="btn btn-outline" onclick="switchCheckinMode('walkin')" style="flex:1; display:none;">✨ New Guest / First-Timer</button></div>
             <div id="checkinModeScanner" class="checkin-sub-tab active"><div id="reader" style="width: 100%; border-radius: 12px; overflow: hidden;"></div></div>
@@ -3794,8 +3794,8 @@
             <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 20px;">
                 <div id="cardTurnout" style="background: #FFF; padding: 15px; border-radius: 12px; text-align: center; cursor: pointer;" onclick="setAnalyticsCardFilter('all')"><div id="statTotalTurnout" style="font-size: 1.8rem; font-weight: 800; color: var(--primary);">0</div><div style="font-size: 0.75rem; font-weight: 700;">Arrived</div></div>
                 <div id="cardPreReg" style="background: #FFF; padding: 15px; border-radius: 12px; text-align: center; cursor: pointer; opacity: 0.5;" onclick="setAnalyticsCardFilter('prereg')"><div id="statTotalPreReg" style="font-size: 1.8rem; font-weight: 800; color: var(--success);">0/0</div><div style="font-size: 0.75rem; font-weight: 700;">Pre-Reg'd</div><div id="statTurnoutPercent" style="font-size: 0.7rem; color: var(--success); font-weight: 700; margin-top: 2px;">Turnout: —</div></div>
-                <div id="cardWalkin" style="background: #FFF; padding: 15px; border-radius: 12px; text-align: center; cursor: pointer; opacity: 0.5;" onclick="setAnalyticsCardFilter('walkin')"><div id="statWalkins" style="font-size: 1.8rem; font-weight: 800; color: var(--text-main);">0</div><div style="font-size: 0.75rem; font-weight: 700;">Walk-Ins</div><div style="font-size: 0.68rem; color: var(--text-muted); margin-top: 2px;">Existing Members</div></div>
-                <div id="cardFirstTimer" style="background: #FFF; padding: 15px; border-radius: 12px; text-align: center; cursor: pointer; opacity: 0.5;" onclick="setAnalyticsCardFilter('first_timer')"><div id="statFirstTimers" style="font-size: 1.8rem; font-weight: 800; color: #8B5CF6;">0</div><div style="font-size: 0.75rem; font-weight: 700;">First-Timers</div><div style="font-size: 0.68rem; color: var(--text-muted); margin-top: 2px;">New Guests</div></div>
+                <div id="cardWalkin" style="background: #FFF; padding: 15px; border-radius: 12px; text-align: center; cursor: pointer; opacity: 0.5;" onclick="setAnalyticsCardFilter('walkin')"><div id="statWalkins" style="font-size: 1.8rem; font-weight: 800; color: var(--text-main);">0</div><div style="font-size: 0.75rem; font-weight: 700;">Walk-Ins</div><div style="font-size: 0.68rem; color: var(--text-muted); margin-top: 2px;">Returning</div></div>
+                <div id="cardFirstTimer" style="background: #FFF; padding: 15px; border-radius: 12px; text-align: center; cursor: pointer; opacity: 0.5;" onclick="setAnalyticsCardFilter('first_timer')"><div id="statFirstTimers" style="font-size: 1.8rem; font-weight: 800; color: #8B5CF6;">0</div><div style="font-size: 0.75rem; font-weight: 700;">New Walk-Ins</div><div id="statFirstTimersSub" style="font-size: 0.68rem; color: #7C3AED; margin-top: 2px;">First-Timers</div></div>
             </div>
 
             <div style="background: #FFF; border-radius: 12px; padding: 15px;">
@@ -4338,8 +4338,8 @@
         navigator.serviceWorker.addEventListener('controllerchange', () => {
             if (!hadSwController || swReloadTriggered) return;
             try {
-                if (sessionStorage.getItem('fog_sw_reloaded_v125') === '1') return;
-                sessionStorage.setItem('fog_sw_reloaded_v125', '1');
+                if (sessionStorage.getItem('fog_sw_reloaded_v126') === '1') return;
+                sessionStorage.setItem('fog_sw_reloaded_v126', '1');
             } catch (e) {}
             swReloadTriggered = true;
             window.location.reload();
@@ -4358,7 +4358,7 @@
 
 <script src="/js/offline-data.js?v=12.2"></script>
 <script src="/js/legal-acceptance.js?v=1"></script>
-<script src="/js/app.js?v=13.17"></script>
+<script src="/js/app.js?v=13.18"></script>
 <script src="/js/fog-calendar.js?v=2c6"></script>
 <script src="/js/fog-bookings-workspace.js?v=2c6"></script>
 <script src="/js/growth-event-mapping-ui.js?v=3"></script>

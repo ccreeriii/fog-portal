@@ -344,15 +344,18 @@ test('Sprint 1A: Anniversary scenario computes exact turnout <=100%, separates W
         assert.equal(data.walkin_count, 49);
         assert.equal(data.walkins, 49);
         assert.equal(data.first_timer_count, 8);
+        assert.equal(data.new_walkin_count, 8);
         assert.equal(data.non_prereg_first_timer_count, 8);
+        assert.equal(data.prereg_first_timer_count, 0);
         assert.equal(
-            data.prereg_arrived + data.walkin_returning_count + data.first_timer_count,
+            data.prereg_arrived + data.walkin_returning_count + data.new_walkin_count,
             data.arrived_count
         );
 
         // Verify roster enrichment flags
         assert.equal(data.roster.filter(r => r.is_prereg).length, 34);
         assert.equal(data.roster.filter(r => r.is_walkin_returning).length, 49);
+        assert.equal(data.roster.filter(r => r.is_new_walkin).length, 8);
         assert.equal(data.roster.filter(r => r.is_first_timer).length, 8);
 
         // 2. Edge case: prereg_total === 0 returns turnout_rate === null (no Infinity / NaN)
@@ -389,7 +392,13 @@ test('Sprint 1A: Anniversary scenario computes exact turnout <=100%, separates W
         assert.equal(res3.json.turnout_rate, null);
         assert.equal(res3.json.turnoutPercentage, null);
         assert.equal(res3.json.walkin_returning_count, 3);
+        assert.equal(res3.json.new_walkin_count, 2);
+        assert.equal(res3.json.prereg_first_timer_count, 0);
         assert.equal(res3.json.first_timer_count, 2);
+        assert.equal(
+            res3.json.prereg_arrived + res3.json.walkin_returning_count + res3.json.new_walkin_count,
+            res3.json.arrived_count
+        );
 
         // 3. Edge case: First-Timer who pre-registered online ahead of time
         const event4 = await run(
@@ -439,34 +448,128 @@ test('Sprint 1A: Anniversary scenario computes exact turnout <=100%, separates W
         assert.equal(res4.json.prereg_arrived, 2);
         assert.equal(res4.json.turnout_rate, 100);
         assert.equal(res4.json.first_timer_count, 1);
+        assert.equal(res4.json.new_walkin_count, 0);
         assert.equal(res4.json.non_prereg_first_timer_count, 0);
+        assert.equal(res4.json.prereg_first_timer_count, 1);
         assert.equal(res4.json.walkin_returning_count, 1);
+        assert.equal(
+            res4.json.prereg_arrived + res4.json.walkin_returning_count + res4.json.new_walkin_count,
+            res4.json.arrived_count
+        );
 
         const onlineFtRow = res4.json.roster.find(r => r.youth_id === onlineFt.lastID);
         assert.ok(onlineFtRow, 'pre-registered first-timer must be in roster');
         assert.equal(onlineFtRow.is_prereg, true);
         assert.equal(onlineFtRow.is_first_timer, true);
         assert.equal(onlineFtRow.is_walkin_returning, false);
+        assert.equal(onlineFtRow.is_new_walkin, false);
+
+        // 4. Option A Alpha Batch 4 Week 2 scenario:
+        //    40 arrived = 14 pre-reg arrived (out of 17 pre-reg, including 1 pre-reg first-timer)
+        //               + 18 returning walk-ins
+        //               + 8 new walk-ins (non-prereg first-timers)
+        //    => first_timer_count = 9 (8 new walk-ins + 1 pre-reg first-timer), turnout_rate = 82.4
+        const event5 = await run(
+            db,
+            `INSERT INTO events (name, event_date, time_start, venue) VALUES (?, ?, ?, ?)`,
+            ['Alpha Batch 4 Week 2', '2026-09-01', '18:30', 'Main Hall']
+        );
+
+        // 16 existing members pre-registered: 13 arrive, 3 no-show
+        for (let i = 0; i < 16; i++) {
+            await run(
+                db,
+                `INSERT INTO pre_registrations (youth_id, event_id, created_at) VALUES (?, ?, ?)`,
+                [existingIds[i], event5.lastID, '2026-08-25 10:00:00']
+            );
+            if (i < 13) {
+                await run(
+                    db,
+                    `INSERT INTO attendance (youth_id, event_id, is_walkin, checked_in_at) VALUES (?, ?, 0, ?)`,
+                    [existingIds[i], event5.lastID, '2026-09-01 18:30:00']
+                );
+            }
+        }
+
+        // 1 brand-new First-Timer pre-registered online and arrived (brings pre-reg total to 17, pre-reg arrived to 14)
+        const alphaPreRegFt = await run(
+            db,
+            `INSERT INTO youth (name, age, email, qr_code) VALUES (?, ?, ?, ?)`,
+            ['Alpha PreReg First-Timer', 21, 'alpha-prereg-ft@test.local', 'QR-APFT-1']
+        );
+        await run(
+            db,
+            `INSERT INTO pre_registrations (youth_id, event_id, created_at) VALUES (?, ?, ?)`,
+            [alphaPreRegFt.lastID, event5.lastID, '2026-08-26 11:00:00']
+        );
+        await run(
+            db,
+            `INSERT INTO attendance (youth_id, event_id, is_walkin, checked_in_at) VALUES (?, ?, 0, ?)`,
+            [alphaPreRegFt.lastID, event5.lastID, '2026-09-01 18:32:00']
+        );
+
+        // 18 existing members arrive WITHOUT pre-registering (returning Walk-Ins)
+        for (let i = 16; i < 34; i++) {
+            await run(
+                db,
+                `INSERT INTO attendance (youth_id, event_id, is_walkin, checked_in_at) VALUES (?, ?, 0, ?)`,
+                [existingIds[i], event5.lastID, '2026-09-01 18:35:00']
+            );
+        }
+
+        // 8 brand-new First-Timers arrive WITHOUT pre-registering (New Walk-Ins)
+        for (let i = 1; i <= 8; i++) {
+            const alphaNewWalkin = await run(
+                db,
+                `INSERT INTO youth (name, age, email, qr_code) VALUES (?, ?, ?, ?)`,
+                [`Alpha New Walk-In ${i}`, 20, `alpha-nwi-${i}@test.local`, `QR-ANWI-${i}`]
+            );
+            await run(
+                db,
+                `INSERT INTO attendance (youth_id, event_id, is_walkin, checked_in_at) VALUES (?, ?, 1, ?)`,
+                [alphaNewWalkin.lastID, event5.lastID, '2026-09-01 18:40:00']
+            );
+        }
+
+        const res5 = await isolated.request(`/api/events/${event5.lastID}/analytics`, { cookie });
+        assert.equal(res5.status, 200);
+        assert.equal(res5.json.arrived_count, 40);
+        assert.equal(res5.json.prereg_arrived, 14);
+        assert.equal(res5.json.prereg_total, 17);
+        assert.equal(res5.json.turnout_rate, 82.4);
+        assert.equal(res5.json.walkin_returning_count, 18);
+        assert.equal(res5.json.new_walkin_count, 8);
+        assert.equal(res5.json.non_prereg_first_timer_count, 8);
+        assert.equal(res5.json.prereg_first_timer_count, 1);
+        assert.equal(res5.json.first_timer_count, 9);
+        assert.equal(
+            res5.json.prereg_arrived + res5.json.walkin_returning_count + res5.json.new_walkin_count,
+            res5.json.arrived_count
+        );
+        assert.equal(res5.json.roster.filter(r => r.is_new_walkin).length, 8);
+        assert.equal(res5.json.roster.filter(r => r.is_first_timer).length, 9);
     } finally {
         await isolated.close();
     }
 });
 
-test('Sprint 1A: UI counters, Event Details cards, and SW v125 cache-busting contract', async () => {
+test('Sprint 1A: UI counters, Event Details cards, and SW v126 cache-busting contract', async () => {
     const html = await fsp.readFile(path.join(repositoryRoot, 'public', 'index.html'), 'utf8');
     const sw = await fsp.readFile(path.join(repositoryRoot, 'public', 'sw.js'), 'utf8');
 
     assert.ok(html.includes('ARRIVED'), 'Check-In counter must label ARRIVED');
     assert.ok(html.includes("PRE-REG'D"), "Check-In counter must label PRE-REG'D");
     assert.ok(html.includes('WALK-INS'), 'Check-In counter must label WALK-INS');
-    assert.ok(html.includes('FIRST-TIMERS'), 'Check-In counter must label FIRST-TIMERS');
+    assert.ok(html.includes('NEW WALK-INS'), 'Check-In counter must label NEW WALK-INS');
     assert.ok(html.includes('id="liveTurnoutSub"'), 'Check-In counter must include turnout subtext element');
+    assert.ok(html.includes('id="liveFirstTimersSub"'), 'Check-In counter must include first-timers subtext element');
     assert.ok(html.includes('New Guest / First-Timer'), 'Walk-In tab must clearly label New Guest / First-Timer');
-    assert.ok(html.includes('id="cardFirstTimer"'), 'Event Details modal must include First-Timers card');
-    assert.ok(html.includes('id="statFirstTimers"'), 'Event Details modal must include First-Timers stat');
-    assert.ok(html.includes('fog_sw_reloaded_v125'), 'index.html must bump reload guard to fog_sw_reloaded_v125');
-    assert.ok(html.includes('/js/app.js?v=13.17'), 'index.html must load /js/app.js?v=13.17');
+    assert.ok(html.includes('id="cardFirstTimer"'), 'Event Details modal must include New Walk-Ins card');
+    assert.ok(html.includes('id="statFirstTimers"'), 'Event Details modal must include New Walk-Ins stat');
+    assert.ok(html.includes('id="statFirstTimersSub"'), 'Event Details modal must include First-Timers subtext');
+    assert.ok(html.includes('fog_sw_reloaded_v126'), 'index.html must bump reload guard to fog_sw_reloaded_v126');
+    assert.ok(html.includes('/js/app.js?v=13.18'), 'index.html must load /js/app.js?v=13.18');
 
-    assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v125'"), 'sw.js must bump CACHE_NAME to fog-portal-v125');
-    assert.ok(sw.includes('/js/app.js?v=13.17'), 'sw.js must precache /js/app.js?v=13.17');
+    assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v126'"), 'sw.js must bump CACHE_NAME to fog-portal-v126');
+    assert.ok(sw.includes('/js/app.js?v=13.18'), 'sw.js must precache /js/app.js?v=13.18');
 });

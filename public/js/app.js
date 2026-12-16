@@ -2410,7 +2410,9 @@ window.updateActiveEventBanner = async function() {
             const preRegTotal = Number(data?.prereg_total ?? data?.totalPreRegistered ?? 0);
             const preRegArrived = Number(data?.prereg_arrived ?? data?.preReg ?? 0);
             const walkins = Number(data?.walkin_returning_count ?? data?.walkins ?? 0);
-            const firstTimers = Number(data?.first_timer_count ?? 0);
+            const newWalkins = Number(data?.new_walkin_count ?? data?.non_prereg_first_timer_count ?? data?.first_timer_count ?? 0);
+            const firstTimers = Number(data?.first_timer_count ?? newWalkins);
+            const preRegFirstTimers = Number(data?.prereg_first_timer_count ?? Math.max(0, firstTimers - newWalkins));
             const turnoutText = (data && data.turnout_rate !== null && data.turnout_rate !== undefined)
                 ? `Turnout: ${Number(data.turnout_rate).toFixed(1)}%`
                 : 'Turnout: —';
@@ -2418,7 +2420,17 @@ window.updateActiveEventBanner = async function() {
             if (document.getElementById('livePreRegTotal')) document.getElementById('livePreRegTotal').innerText = `${preRegArrived}/${preRegTotal}`;
             if (document.getElementById('liveTurnoutSub')) document.getElementById('liveTurnoutSub').innerText = turnoutText;
             if (document.getElementById('livePreReg')) document.getElementById('livePreReg').innerText = walkins;
-            if (document.getElementById('liveWalkin')) document.getElementById('liveWalkin').innerText = firstTimers;
+            if (document.getElementById('liveWalkin')) document.getElementById('liveWalkin').innerText = newWalkins;
+            const liveFirstTimersSub = document.getElementById('liveFirstTimersSub');
+            if (liveFirstTimersSub) {
+                if (preRegFirstTimers > 0) {
+                    liveFirstTimersSub.innerText = `${firstTimers} 1st-timers`;
+                    liveFirstTimersSub.style.display = 'block';
+                } else {
+                    liveFirstTimersSub.innerText = '';
+                    liveFirstTimersSub.style.display = 'none';
+                }
+            }
         } catch(e) { console.error("Failed to load active banner stats", e); }
     } else {
         document.getElementById('checkinCounters').style.display = 'none';
@@ -4101,16 +4113,22 @@ window.openAnalyticsModal = async function(eventId) {
         const preRegTotal = Number(data.prereg_total ?? data.totalPreRegistered ?? 0);
         const preRegArrived = Number(data.prereg_arrived ?? data.preReg ?? 0);
         const walkinReturning = Number(data.walkin_returning_count ?? data.walkins ?? 0);
-        const firstTimers = Number(data.first_timer_count ?? 0);
+        const newWalkinCount = Number(data.new_walkin_count ?? data.non_prereg_first_timer_count ?? data.first_timer_count ?? 0);
+        const firstTimers = Number(data.first_timer_count ?? newWalkinCount);
+        const preRegFirstTimers = Number(data.prereg_first_timer_count ?? Math.max(0, firstTimers - newWalkinCount));
         const turnoutDisplay = (data.turnout_rate !== null && data.turnout_rate !== undefined)
             ? `Turnout: ${Number(data.turnout_rate).toFixed(1)}%`
             : 'Turnout: —';
+        const firstTimersSubText = preRegFirstTimers > 0
+            ? `${firstTimers} First-Timers total (+${preRegFirstTimers} pre-reg)`
+            : 'First-Timers';
 
         if(document.getElementById('statTotalTurnout')) document.getElementById('statTotalTurnout').innerText = arrivedCount;
         if(document.getElementById('statTotalPreReg')) document.getElementById('statTotalPreReg').innerText = `${preRegArrived}/${preRegTotal}`;
         if(document.getElementById('statTurnoutPercent')) document.getElementById('statTurnoutPercent').innerText = turnoutDisplay;
         if(document.getElementById('statWalkins')) document.getElementById('statWalkins').innerText = walkinReturning;
-        if(document.getElementById('statFirstTimers')) document.getElementById('statFirstTimers').innerText = firstTimers;
+        if(document.getElementById('statFirstTimers')) document.getElementById('statFirstTimers').innerText = newWalkinCount;
+        if(document.getElementById('statFirstTimersSub')) document.getElementById('statFirstTimersSub').innerText = firstTimersSubText;
 
         const editBtn = document.getElementById('analyticsEditEventBtn');
         if(editBtn) {
@@ -4204,7 +4222,7 @@ window.filterAnalyticsRoster = function() {
     let sourceList = [];
     if (currentRosterFilter === 'prereg') sourceList = currentAnalyticsData.preRegList || [];
     else if (currentRosterFilter === 'walkin') sourceList = (currentAnalyticsData.roster || []).filter(r => r.is_walkin_returning === true);
-    else if (currentRosterFilter === 'first_timer') sourceList = (currentAnalyticsData.roster || []).filter(r => r.is_first_timer === true);
+    else if (currentRosterFilter === 'first_timer') sourceList = (currentAnalyticsData.roster || []).filter(r => r.is_new_walkin === true);
     else sourceList = currentAnalyticsData.roster || [];
 
     const filtered = sourceList.filter(r => {
@@ -4259,11 +4277,12 @@ window.renderAnalyticsRoster = function(list) {
             const badges = [];
             if (r.is_prereg) {
                 badges.push(`<span style="font-size:11px; color:var(--success); background: rgba(16,185,129,0.12); padding: 3px 8px; border-radius: 6px; margin-left: 8px; font-weight: 600;">Pre-Reg</span>`);
-            }
-            if (r.is_first_timer) {
-                badges.push(`<span style="font-size:11px; color:#7C3AED; background: rgba(139,92,246,0.12); padding: 3px 8px; border-radius: 6px; margin-left: ${badges.length ? '6px' : '8px'}; font-weight: 600;">First-Timer</span>`);
-            }
-            if (!r.is_prereg && !r.is_first_timer) {
+                if (r.is_first_timer) {
+                    badges.push(`<span style="font-size:11px; color:#7C3AED; background: rgba(139,92,246,0.12); padding: 3px 8px; border-radius: 6px; margin-left: 6px; font-weight: 600;">First-Timer</span>`);
+                }
+            } else if (r.is_new_walkin || r.is_first_timer) {
+                badges.push(`<span style="font-size:11px; color:#7C3AED; background: rgba(139,92,246,0.12); padding: 3px 8px; border-radius: 6px; margin-left: 8px; font-weight: 600;">New Walk-In</span>`);
+            } else {
                 badges.push(`<span style="font-size:11px; color:#D97706; background: rgba(245,158,11,0.12); padding: 3px 8px; border-radius: 6px; margin-left: 8px; font-weight: 600;">Walk-In</span>`);
             }
             statusBadge = badges.join('');
@@ -4472,7 +4491,7 @@ window.exportAnalyticsCSV = function() {
 
     if (isExpectedView) sourceList = currentAnalyticsData.preRegList || [];
     else if (currentRosterFilter === 'walkin') sourceList = (currentAnalyticsData.roster || []).filter(r => r.is_walkin_returning === true);
-    else if (currentRosterFilter === 'first_timer') sourceList = (currentAnalyticsData.roster || []).filter(r => r.is_first_timer === true);
+    else if (currentRosterFilter === 'first_timer') sourceList = (currentAnalyticsData.roster || []).filter(r => r.is_new_walkin === true);
     else sourceList = currentAnalyticsData.roster || [];
     const rows = [['Member Name', 'Unique Pass ID / Email', 'Status / Timestamp']];
     sourceList.forEach(r => {
@@ -4485,8 +4504,8 @@ window.exportAnalyticsCSV = function() {
             status = `Pre-Reg / First-Timer (${r.checked_in_at})`;
         } else if (r.is_prereg) {
             status = `Pre-Reg (${r.checked_in_at})`;
-        } else if (r.is_first_timer) {
-            status = `First-Timer (${r.checked_in_at})`;
+        } else if (r.is_new_walkin || r.is_first_timer) {
+            status = `New Walk-In (${r.checked_in_at})`;
         } else {
             status = `Walk-In (${r.checked_in_at})`;
         }
@@ -9667,7 +9686,9 @@ window.updateActiveEventBanner = async function() {
             const preRegTotal = Number(data?.prereg_total ?? data?.totalPreRegistered ?? 0);
             const preRegArrived = Number(data?.prereg_arrived ?? data?.preReg ?? 0);
             const walkins = Number(data?.walkin_returning_count ?? data?.walkins ?? 0);
-            const firstTimers = Number(data?.first_timer_count ?? 0);
+            const newWalkins = Number(data?.new_walkin_count ?? data?.non_prereg_first_timer_count ?? data?.first_timer_count ?? 0);
+            const firstTimers = Number(data?.first_timer_count ?? newWalkins);
+            const preRegFirstTimers = Number(data?.prereg_first_timer_count ?? Math.max(0, firstTimers - newWalkins));
             const turnoutText = (data && data.turnout_rate !== null && data.turnout_rate !== undefined)
                 ? `Turnout: ${Number(data.turnout_rate).toFixed(1)}%`
                 : 'Turnout: —';
@@ -9675,7 +9696,17 @@ window.updateActiveEventBanner = async function() {
             if (document.getElementById('livePreRegTotal')) document.getElementById('livePreRegTotal').innerText = `${preRegArrived}/${preRegTotal}`;
             if (document.getElementById('liveTurnoutSub')) document.getElementById('liveTurnoutSub').innerText = turnoutText;
             if (document.getElementById('livePreReg')) document.getElementById('livePreReg').innerText = walkins;
-            if (document.getElementById('liveWalkin')) document.getElementById('liveWalkin').innerText = firstTimers;
+            if (document.getElementById('liveWalkin')) document.getElementById('liveWalkin').innerText = newWalkins;
+            const liveFirstTimersSub = document.getElementById('liveFirstTimersSub');
+            if (liveFirstTimersSub) {
+                if (preRegFirstTimers > 0) {
+                    liveFirstTimersSub.innerText = `${firstTimers} 1st-timers`;
+                    liveFirstTimersSub.style.display = 'block';
+                } else {
+                    liveFirstTimersSub.innerText = '';
+                    liveFirstTimersSub.style.display = 'none';
+                }
+            }
         } catch(e) { 
             console.error("Failed to load active banner stats", e); 
         } finally {
