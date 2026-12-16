@@ -163,7 +163,11 @@ async function createIsolatedApplication() {
     try {
         await fsp.cp(path.join(repositoryRoot, 'lib'), path.join(temporaryRoot, 'lib'), { recursive: true });
         await fsp.cp(path.join(repositoryRoot, 'routes'), path.join(temporaryRoot, 'routes'), { recursive: true });
-        await fsp.mkdir(path.join(temporaryRoot, 'public'), { recursive: true });
+        await fsp.mkdir(path.join(temporaryRoot, 'public', 'css'), { recursive: true });
+        await fsp.cp(
+            path.join(repositoryRoot, 'public', 'css', 'fog-forms.css'),
+            path.join(temporaryRoot, 'public', 'css', 'fog-forms.css')
+        );
         for (const directory of ['terms', 'privacy']) {
             await fsp.cp(
                 path.join(repositoryRoot, 'public', directory),
@@ -743,26 +747,362 @@ test('Sprint 1B FOG Forms Lifecycle: pre-seeded 2027 Facilitator Sign-Up, branch
         });
         assert.equal(updateRes.status, 200);
         assert.equal(updateRes.json.form.status, 'closed');
+
+        // Verify human-readable branch_label on seeded 2027-facilitator-signup analytics
+        const retResp = analyticsRes.json.responses.find(r => r.branch_key === 'returning_facilitator');
+        const newResp = analyticsRes.json.responses.find(r => r.branch_key === 'new_facilitator');
+        assert.ok(retResp && typeof retResp.branch_label === 'string' && retResp.branch_label.includes('Returning Facilitator'));
+        assert.ok(newResp && typeof newResp.branch_label === 'string' && newResp.branch_label.includes('Brand-New Facilitator'));
     } finally {
         await isolated.close();
     }
 });
 
-test('Sprint 1B Frontend Security, Cache-Busting v127, and XSS Contract', async () => {
+test('Sprint 1B Polish Studio v2: 11 field types, conditional logic, Google Forms routing, image upload, schedule/one-per-user, and response delete', async () => {
+    const isolated = await createIsolatedApplication();
+    try {
+        const leader = await createAccountSession(isolated, {
+            name: 'Studio Leader',
+            email: 'studio.leader@test.local',
+            permissions: ['access_events'],
+            sessionId: 'sess-studio-leader-1'
+        });
+        const member = await createAccountSession(isolated, {
+            name: 'Studio Youth',
+            email: 'studio.youth@test.local',
+            permissions: null,
+            sessionId: 'sess-studio-member-1'
+        });
+
+        // 0. Verify /css/fog-forms.css is served cleanly (200)
+        const cssRes = await isolated.request('/css/fog-forms.css');
+        assert.equal(cssRes.status, 200);
+        assert.ok(cssRes.text.includes('.fog-studio-modal'));
+
+        // 1. Image upload validation: valid 1x1 PNG succeeds; .exe / .html / spoofed content rejected; non-leader gets 403
+        const validPngBase64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2dIAAAAASUVORK5CYII=';
+        const validPngDataUrl = `data:image/png;base64,${validPngBase64}`;
+
+        const unauthUpload = await isolated.request('/api/forms/upload-image', {
+            method: 'POST',
+            cookie: member.cookie,
+            body: { dataUrl: validPngDataUrl, filename: 'banner.png' }
+        });
+        assert.equal(unauthUpload.status, 403);
+
+        const exeUpload = await isolated.request('/api/forms/upload-image', {
+            method: 'POST',
+            cookie: leader.cookie,
+            body: { dataUrl: validPngDataUrl, filename: 'malware.exe' }
+        });
+        assert.equal(exeUpload.status, 400);
+
+        const htmlUpload = await isolated.request('/api/forms/upload-image', {
+            method: 'POST',
+            cookie: leader.cookie,
+            body: { dataUrl: 'data:text/html;base64,PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg==', filename: 'xss.html' }
+        });
+        assert.equal(htmlUpload.status, 400);
+
+        const spoofedPngUpload = await isolated.request('/api/forms/upload-image', {
+            method: 'POST',
+            cookie: leader.cookie,
+            body: { dataUrl: 'data:image/png;base64,SGVsbG8gV29ybGQ=', filename: 'fake.png' }
+        });
+        assert.equal(spoofedPngUpload.status, 400);
+
+        const goodUpload = await isolated.request('/api/forms/upload-image', {
+            method: 'POST',
+            cookie: leader.cookie,
+            body: { dataUrl: validPngDataUrl, filename: 'camp-banner.png' }
+        });
+        assert.equal(goodUpload.status, 200);
+        assert.equal(goodUpload.json.success, true);
+        assert.match(goodUpload.json.url, /^\/uploads\/forms\/form-[a-z0-9-]+\.png$/i);
+
+        // Uploaded image is served statically
+        const servedImg = await isolated.request(goodUpload.json.url);
+        assert.equal(servedImg.status, 200);
+
+        // 2. Create Studio v2 form with banner, themeColor, 11 field types + image_block, conditional logic, and goToSectionId routing
+        const studioCreate = await isolated.request('/api/forms', {
+            method: 'POST',
+            cookie: leader.cookie,
+            body: {
+                title: 'Youth Camp Studio v2 Registration',
+                slug: 'youth-camp-v2',
+                status: 'active',
+                allow_public: true,
+                schema: {
+                    version: 2,
+                    bannerImageUrl: goodUpload.json.url,
+                    themeColor: '#4F46E5',
+                    submitLabel: 'Register Now',
+                    oneResponsePerUser: true,
+                    sections: [
+                        {
+                            id: 'sec_intro',
+                            title: 'Intro & RSVP',
+                            questions: [
+                                {
+                                    id: 'banner_info',
+                                    type: 'image_block',
+                                    label: 'Camp Flyer',
+                                    imageUrl: goodUpload.json.url,
+                                    caption: 'See you at Camp!'
+                                },
+                                {
+                                    id: 'full_name',
+                                    type: 'short_text',
+                                    label: 'Full Name',
+                                    required: true
+                                },
+                                {
+                                    id: 'email_addr',
+                                    type: 'email',
+                                    label: 'Email',
+                                    required: true
+                                },
+                                {
+                                    id: 'mobile_num',
+                                    type: 'phone',
+                                    label: 'Mobile Number',
+                                    required: false
+                                },
+                                {
+                                    id: 'attending',
+                                    type: 'radio',
+                                    label: 'Are you attending?',
+                                    required: true,
+                                    routeByAnswer: true,
+                                    options: [
+                                        { value: 'yes_camp', label: 'Yes, count me in!', goToSectionId: 'sec_details' },
+                                        { value: 'no_camp', label: 'Cannot make it this time', goToSectionId: '__submit__' }
+                                    ]
+                                },
+                                {
+                                    id: 'has_allergies',
+                                    type: 'dropdown',
+                                    label: 'Any food allergies?',
+                                    required: true,
+                                    options: ['No', 'Yes']
+                                },
+                                {
+                                    id: 'allergy_notes',
+                                    type: 'short_text',
+                                    label: 'Please list your allergies',
+                                    required: true,
+                                    condition: {
+                                        enabled: true,
+                                        sourceQuestionId: 'has_allergies',
+                                        operator: 'equals',
+                                        value: 'Yes'
+                                    }
+                                }
+                            ]
+                        },
+                        {
+                            id: 'sec_details',
+                            title: 'Camp Preferences',
+                            questions: [
+                                {
+                                    id: 'arrival_date',
+                                    type: 'date',
+                                    label: 'Preferred Arrival Date',
+                                    required: true
+                                },
+                                {
+                                    id: 'arrival_time',
+                                    type: 'time',
+                                    label: 'Arrival Time',
+                                    required: false
+                                },
+                                {
+                                    id: 'excitement_scale',
+                                    type: 'scale',
+                                    label: 'Excitement Level',
+                                    required: true,
+                                    scaleMin: 1,
+                                    scaleMax: 10,
+                                    minLabel: 'Chill',
+                                    maxLabel: 'Hyped!'
+                                },
+                                {
+                                    id: 'past_camp_rating',
+                                    type: 'rating',
+                                    label: 'Rate Last Year Camp',
+                                    required: true
+                                }
+                            ]
+                        }
+                    ]
+                }
+            }
+        });
+        assert.equal(studioCreate.status, 201);
+        assert.equal(studioCreate.json.form.schema.themeColor, '#4F46E5');
+        assert.equal(studioCreate.json.form.schema.bannerImageUrl, goodUpload.json.url);
+        const studioFormId = studioCreate.json.form.id;
+
+        // 3. Conditional logic enforcement: when has_allergies='Yes', allergy_notes IS required (400 if omitted)
+        const missingConditional = await isolated.request('/api/forms/youth-camp-v2/submit', {
+            method: 'POST',
+            body: {
+                answers: {
+                    full_name: 'Ana Conditional',
+                    email_addr: 'ana@test.local',
+                    attending: 'no_camp',
+                    has_allergies: 'Yes'
+                }
+            }
+        });
+        assert.equal(missingConditional.status, 400);
+        assert.ok(missingConditional.json.missingFields.some(f => f.id === 'allergy_notes'));
+
+        // 4. Google Forms __submit__ routing + hidden conditional field skipped:
+        //    attending='no_camp' routes to __submit__ (skipping sec_details required fields),
+        //    has_allergies='No' hides allergy_notes (skipping required allergy_notes).
+        const skipSubmit = await isolated.request('/api/forms/youth-camp-v2/submit', {
+            method: 'POST',
+            body: {
+                answers: {
+                    full_name: 'Carlos Decline',
+                    email_addr: 'carlos@test.local',
+                    attending: 'no_camp',
+                    has_allergies: 'No'
+                }
+            }
+        });
+        assert.equal(skipSubmit.status, 201);
+        assert.equal(skipSubmit.json.branch_key, 'no_camp');
+
+        // 5. Full submit going to sec_details with all new field types + oneResponsePerUser check
+        const fullSubmit = await isolated.request('/api/forms/youth-camp-v2/submit', {
+            method: 'POST',
+            cookie: member.cookie,
+            body: {
+                answers: {
+                    full_name: 'Studio Youth',
+                    email_addr: 'studio.youth@test.local',
+                    mobile_num: '09171234567',
+                    attending: 'yes_camp',
+                    has_allergies: 'Yes',
+                    allergy_notes: 'Peanuts',
+                    arrival_date: '2027-05-15',
+                    arrival_time: '08:30',
+                    excitement_scale: '9',
+                    past_camp_rating: '5'
+                }
+            }
+        });
+        assert.equal(fullSubmit.status, 201);
+        assert.equal(fullSubmit.json.branch_key, 'yes_camp');
+
+        // Second submission by same logged-in member blocked (409) by oneResponsePerUser
+        const dupSubmit = await isolated.request('/api/forms/youth-camp-v2/submit', {
+            method: 'POST',
+            cookie: member.cookie,
+            body: {
+                answers: {
+                    full_name: 'Studio Youth',
+                    email_addr: 'studio.youth@test.local',
+                    attending: 'no_camp',
+                    has_allergies: 'No'
+                }
+            }
+        });
+        assert.equal(dupSubmit.status, 409);
+
+        // 6. Analytics returns human-readable branch_label, scale average, rating average, dropdown counts, and sections metadata
+        const studioAnalytics = await isolated.request(`/api/forms/${studioFormId}/analytics`, { cookie: leader.cookie });
+        assert.equal(studioAnalytics.status, 200);
+        assert.equal(studioAnalytics.json.totalResponses, 2);
+        const yesResp = studioAnalytics.json.responses.find(r => r.branch_key === 'yes_camp');
+        assert.equal(yesResp.branch_label, 'Yes, count me in!');
+        const scaleQ = studioAnalytics.json.questions.find(q => q.id === 'excitement_scale');
+        assert.equal(scaleQ.average, 9);
+        const ratingQ = studioAnalytics.json.questions.find(q => q.id === 'past_camp_rating');
+        assert.equal(ratingQ.average, 5);
+        assert.ok(Array.isArray(studioAnalytics.json.sections) && studioAnalytics.json.sections.length === 2);
+
+        // 7. Single-response delete RBAC & cleanup
+        const unauthDelete = await isolated.request(`/api/forms/${studioFormId}/responses/${skipSubmit.json.responseId}`, {
+            method: 'DELETE',
+            cookie: member.cookie
+        });
+        assert.equal(unauthDelete.status, 403);
+
+        const leaderDelete = await isolated.request(`/api/forms/${studioFormId}/responses/${skipSubmit.json.responseId}`, {
+            method: 'DELETE',
+            cookie: leader.cookie
+        });
+        assert.equal(leaderDelete.status, 200);
+        assert.equal(leaderDelete.json.deletedId, skipSubmit.json.responseId);
+
+        const afterDeleteAnalytics = await isolated.request(`/api/forms/${studioFormId}/analytics`, { cookie: leader.cookie });
+        assert.equal(afterDeleteAnalytics.status, 200);
+        assert.equal(afterDeleteAnalytics.json.totalResponses, 1);
+
+        // 8. Schedule enforcement (openAt in future rejects submissions with 403)
+        const futureDate = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+        const schedUpdate = await isolated.request(`/api/forms/${studioFormId}`, {
+            method: 'PUT',
+            cookie: leader.cookie,
+            body: {
+                schema: {
+                    ...studioCreate.json.form.schema,
+                    openAt: futureDate
+                }
+            }
+        });
+        assert.equal(schedUpdate.status, 200);
+
+        const earlySubmit = await isolated.request('/api/forms/youth-camp-v2/submit', {
+            method: 'POST',
+            body: {
+                answers: {
+                    full_name: 'Too Early',
+                    email_addr: 'early@test.local',
+                    attending: 'no_camp',
+                    has_allergies: 'No'
+                }
+            }
+        });
+        assert.equal(earlySubmit.status, 403);
+    } finally {
+        await isolated.close();
+    }
+});
+
+test('Sprint 1B Frontend Security, Cache-Busting v128, Pagination, and XSS Contract', async () => {
     const html = await fsp.readFile(path.join(repositoryRoot, 'public', 'index.html'), 'utf8');
     const sw = await fsp.readFile(path.join(repositoryRoot, 'public', 'sw.js'), 'utf8');
     const passJs = await fsp.readFile(path.join(repositoryRoot, 'public', 'js', 'fog-pass.js'), 'utf8');
     const formsJs = await fsp.readFile(path.join(repositoryRoot, 'public', 'js', 'fog-forms.js'), 'utf8');
+    const formsCss = await fsp.readFile(path.join(repositoryRoot, 'public', 'css', 'fog-forms.css'), 'utf8');
 
-    assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v127'"));
+    assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v128'"));
     assert.ok(sw.includes('/js/app.js?v=13.19'));
     assert.ok(sw.includes('/js/fog-pass.js?v=1b1'));
-    assert.ok(sw.includes('/js/fog-forms.js?v=1b1'));
+    assert.ok(sw.includes('/css/fog-forms.css?v=1b2'));
+    assert.ok(sw.includes('/js/fog-forms.js?v=1b2'));
 
-    assert.ok(html.includes('fog_sw_reloaded_v127'));
+    assert.ok(html.includes('fog_sw_reloaded_v128'));
     assert.ok(html.includes('/js/app.js?v=13.19'));
     assert.ok(html.includes('/js/fog-pass.js?v=1b1'));
-    assert.ok(html.includes('/js/fog-forms.js?v=1b1'));
+    assert.ok(html.includes('/css/fog-forms.css?v=1b2'));
+    assert.ok(html.includes('/js/fog-forms.js?v=1b2'));
+
+    // Dedicated stylesheet contract
+    assert.ok(formsCss.includes('.fog-studio-modal'));
+    assert.ok(formsCss.includes('.fog-resp-row'));
+
+    // Pagination options (10, 20, 30, 50, all) contract
+    assert.ok(formsJs.includes('value="10"'));
+    assert.ok(formsJs.includes('value="20"'));
+    assert.ok(formsJs.includes('value="30"'));
+    assert.ok(formsJs.includes('value="50"'));
+    assert.ok(formsJs.includes('value="all"'));
 
     // XSS & clean modular contract
     assert.ok(passJs.includes('window.FogPass = FogPass;'));
