@@ -19,11 +19,13 @@
 
     const DEFAULT_FALLBACK_VERSE = 'The Lord is my shepherd; I shall not want. — Psalm 23:1';
     const SUPERADMIN_EMAIL = 'celsocreeriii@gmail.com';
+    const MANNA_SESSION_CACHE_PREFIX = 'fog_home_manna_v1_';
 
     const state = {
         initialized: false,
         activeSheet: null,
         mannaLoaded: false,
+        mannaLoadedForDate: null,
         mannaLoading: false,
         pointsSyncedForId: null,
         syncingGreeting: false,
@@ -63,6 +65,89 @@
         if (hour >= 4 && hour < 12) return 'Good morning';
         if (hour >= 12 && hour < 18) return 'Good afternoon';
         return 'Good evening';
+    }
+
+    function getManilaDateKey(referenceDate) {
+        const date = referenceDate instanceof Date ? referenceDate : new Date();
+        try {
+            const parts = new Intl.DateTimeFormat('en-CA', {
+                timeZone: 'Asia/Manila',
+                year: 'numeric',
+                month: '2-digit',
+                day: '2-digit'
+            }).formatToParts(date);
+            const year = parts.find(p => p.type === 'year');
+            const month = parts.find(p => p.type === 'month');
+            const day = parts.find(p => p.type === 'day');
+            if (year && month && day) {
+                return `${year.value}-${month.value}-${day.value}`;
+            }
+        } catch (err) {
+            // fallback to UTC+8 offset if Intl timeZone is unavailable
+        }
+        const shifted = new Date(date.getTime() + 8 * 60 * 60 * 1000);
+        const y = shifted.getUTCFullYear();
+        const m = String(shifted.getUTCMonth() + 1).padStart(2, '0');
+        const d = String(shifted.getUTCDate()).padStart(2, '0');
+        return `${y}-${m}-${d}`;
+    }
+
+    function formatManilaDateEyebrow(referenceDate) {
+        const date = referenceDate instanceof Date ? referenceDate : new Date();
+        try {
+            const formatted = new Intl.DateTimeFormat('en-US', {
+                timeZone: 'Asia/Manila',
+                weekday: 'long',
+                month: 'short',
+                day: 'numeric'
+            }).format(date);
+            if (formatted && typeof formatted === 'string') {
+                return formatted.toUpperCase();
+            }
+        } catch (err) {
+            // fallback to UTC+8 offset if Intl timeZone is unavailable
+        }
+        const shifted = new Date(date.getTime() + 8 * 60 * 60 * 1000);
+        const weekdays = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'];
+        const months = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+        return `${weekdays[shifted.getUTCDay()]}, ${months[shifted.getUTCMonth()]} ${shifted.getUTCDate()}`;
+    }
+
+    function getMannaSessionCacheKey(referenceDate) {
+        return `${MANNA_SESSION_CACHE_PREFIX}${getManilaDateKey(referenceDate)}`;
+    }
+
+    function readMannaSessionCache(referenceDate) {
+        try {
+            if (!window || !window.sessionStorage) return null;
+            const raw = window.sessionStorage.getItem(getMannaSessionCacheKey(referenceDate));
+            if (!raw) return null;
+            const parsed = JSON.parse(raw);
+            if (!parsed || typeof parsed !== 'object') return null;
+            if (!parsed.snippet && !parsed.season) return null;
+            return parsed;
+        } catch (err) {
+            return null;
+        }
+    }
+
+    function writeMannaSessionCache(payload, referenceDate) {
+        try {
+            if (!window || !window.sessionStorage || !payload) return;
+            window.sessionStorage.setItem(
+                getMannaSessionCacheKey(referenceDate),
+                JSON.stringify({
+                    season: payload.season || 'Daily Readings',
+                    snippet: payload.snippet || DEFAULT_FALLBACK_VERSE,
+                    meta: payload.meta || '',
+                    snippetData: payload.snippetData || null,
+                    liturgicalData: payload.liturgicalData || null,
+                    cachedAt: Date.now()
+                })
+            );
+        } catch (err) {
+            // ignore quota / private mode errors
+        }
     }
 
     function extractFirstName(member, fallbackText) {
@@ -182,8 +267,32 @@
         return false;
     }
 
+    function syncDateEyebrow(referenceDate) {
+        if (!document) return;
+        const dateEl = document.getElementById('fogHomeDateEyebrow') ||
+            document.querySelector('#pulseDashboardTab .fh-greeting-subtitle');
+        if (!dateEl) return;
+        const desired = formatManilaDateEyebrow(referenceDate || new Date());
+        if (dateEl.textContent !== desired) {
+            dateEl.textContent = desired;
+        }
+    }
+
+    function syncHomeActiveState() {
+        if (!document || !document.body) return false;
+        const homeTab = document.getElementById('pulseDashboardTab');
+        const isHomeActive = Boolean(
+            homeTab &&
+            homeTab.classList.contains('active') &&
+            homeTab.style.display !== 'none'
+        );
+        document.body.classList.toggle('fog-home-active', isHomeActive);
+        return isHomeActive;
+    }
+
     function syncGreeting() {
         if (!document || state.syncingGreeting) return;
+        syncDateEyebrow();
         const greetingEl = document.getElementById('journeyHomeGreeting');
         if (!greetingEl) return;
         const desired = formatManilaGreeting(window.currentMember || null, new Date(), greetingEl.textContent);
@@ -267,13 +376,24 @@
     async function loadHomeDailyManna(force) {
         if (!document) return;
         if (state.mannaLoading) return;
-        if (state.mannaLoaded && !force) return;
+        const todayKey = getManilaDateKey();
+        if (state.mannaLoaded && state.mannaLoadedForDate === todayKey && !force) return;
         if (!document.getElementById('fogHomeDailyManna')) return;
+
+        const sessionCached = readMannaSessionCache();
+        if (sessionCached && sessionCached.snippet) {
+            renderDailyManna(sessionCached.season, sessionCached.snippet, sessionCached.meta);
+            if (!force) {
+                state.mannaLoaded = true;
+                state.mannaLoadedForDate = todayKey;
+                return;
+            }
+        }
 
         state.mannaLoading = true;
 
         try {
-            if (window.KoinoniaOfflineData && typeof window.KoinoniaOfflineData.getPublicContent === 'function') {
+            if (!sessionCached && window.KoinoniaOfflineData && typeof window.KoinoniaOfflineData.getPublicContent === 'function') {
                 const cachedSnippet = await window.KoinoniaOfflineData.getPublicContent('readings_snippet').catch(() => null);
                 if (cachedSnippet && (cachedSnippet.snippet || cachedSnippet.daily_gospel)) {
                     renderDailyManna(
@@ -285,6 +405,7 @@
 
             if (window.koinoniaAuthStatus === 'offline-readonly' || (window.navigator && window.navigator.onLine === false)) {
                 state.mannaLoaded = true;
+                state.mannaLoadedForDate = todayKey;
                 return;
             }
 
@@ -312,9 +433,15 @@
                 : 'Take two quiet minutes with today’s Gospel and reflect.';
 
             renderDailyManna(season, snippet, meta);
-            state.mannaLoaded = true;
+            if (snippetData || liturgicalData) {
+                writeMannaSessionCache({ season, snippet, meta, snippetData, liturgicalData });
+                state.mannaLoaded = true;
+                state.mannaLoadedForDate = todayKey;
+            }
         } catch (err) {
-            renderDailyManna('Daily Readings', DEFAULT_FALLBACK_VERSE);
+            if (!sessionCached) {
+                renderDailyManna('Daily Readings', DEFAULT_FALLBACK_VERSE);
+            }
         } finally {
             state.mannaLoading = false;
         }
@@ -740,8 +867,26 @@
         });
     }
 
+    function debounceHomeSync(fn, delayMs) {
+        const wait = typeof delayMs === 'number' && delayMs >= 0 ? delayMs : 60;
+        let timerId = null;
+        return function () {
+            if (timerId !== null) clearTimeout(timerId);
+            timerId = setTimeout(() => {
+                timerId = null;
+                fn();
+            }, wait);
+        };
+    }
+
     function observeUnderlyingHomeWidgets() {
         if (!document || typeof MutationObserver !== 'function') return;
+
+        const homeTab = document.getElementById('pulseDashboardTab');
+        if (homeTab) {
+            const homeTabObserver = new MutationObserver(() => syncHomeActiveState());
+            homeTabObserver.observe(homeTab, { attributes: true, attributeFilter: ['class', 'style'] });
+        }
 
         const greetingEl = document.getElementById('journeyHomeGreeting');
         if (greetingEl) {
@@ -751,28 +896,32 @@
 
         const prayerCard = document.getElementById('journeyPrayerCard');
         if (prayerCard) {
-            const prayerObserver = new MutationObserver(() => syncPrayerDoorSummary());
+            const debouncedPrayerSync = debounceHomeSync(syncPrayerDoorSummary, 60);
+            const prayerObserver = new MutationObserver(debouncedPrayerSync);
             prayerObserver.observe(prayerCard, { childList: true, characterData: true, subtree: true });
         }
 
         const growthCard = document.getElementById('journeyGrowthCard');
         if (growthCard) {
-            const growthObserver = new MutationObserver(() => syncGrowthDoorSummary());
+            const debouncedGrowthSync = debounceHomeSync(syncGrowthDoorSummary, 60);
+            const growthObserver = new MutationObserver(debouncedGrowthSync);
             growthObserver.observe(growthCard, { childList: true, characterData: true, subtree: true });
         }
 
         const eventsCard = document.getElementById('journeyEventsCard');
         if (eventsCard) {
-            const eventsObserver = new MutationObserver(() => syncUpNextEventsCard());
+            const debouncedEventsSync = debounceHomeSync(syncUpNextEventsCard, 60);
+            const eventsObserver = new MutationObserver(debouncedEventsSync);
             eventsObserver.observe(eventsCard, { childList: true, subtree: true });
         }
 
         const pointsEl = document.getElementById('myPointsValue');
         if (pointsEl) {
-            const pointsObserver = new MutationObserver(() => {
+            const debouncedPointsSync = debounceHomeSync(() => {
                 const parsed = Number(String(pointsEl.textContent || '').replace(/[^\d.-]/g, ''));
                 if (Number.isFinite(parsed)) updatePointsDisplay(parsed);
-            });
+            }, 60);
+            const pointsObserver = new MutationObserver(debouncedPointsSync);
             pointsObserver.observe(pointsEl, { childList: true, characterData: true, subtree: true });
         }
 
@@ -791,8 +940,13 @@
                 closeAllDoorSheets();
             }
             const res = origSwitchTab.apply(this, arguments);
+            syncHomeActiveState();
+            if (res && typeof res.then === 'function') {
+                res.then(() => syncHomeActiveState(), () => syncHomeActiveState());
+            }
             if (tabId === 'pulseDashboardTab') {
                 setTimeout(() => {
+                    syncHomeActiveState();
                     syncGreeting();
                     syncPrayerDoorSummary();
                     syncGrowthDoorSummary();
@@ -809,6 +963,7 @@
     }
 
     function refreshAll() {
+        syncHomeActiveState();
         syncGreeting();
         syncPrayerDoorSummary();
         syncGrowthDoorSummary();
@@ -829,7 +984,7 @@
         refreshAll();
 
         if (typeof window.loadDailyManna !== 'function') {
-            window.loadDailyManna = () => loadHomeDailyManna(true);
+            window.loadDailyManna = (force) => loadHomeDailyManna(Boolean(force));
         }
 
         Promise.resolve(window.authReady)
@@ -850,8 +1005,13 @@
         escapeHtml,
         getManilaHour,
         getManilaGreetingPrefix,
+        getManilaDateKey,
+        formatManilaDateEyebrow,
+        getMannaSessionCacheKey,
         formatManilaGreeting,
         getAuthorizedLeaderShortcuts,
+        syncDateEyebrow,
+        syncHomeActiveState,
         openDoorSheet,
         closeDoorSheet,
         closeAllDoorSheets,

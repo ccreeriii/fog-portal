@@ -960,3 +960,16 @@ body.fh-sheet-open .bottom-nav {
         border-radius: 22px;
     }
 }
+
+/* ==========================================================================
+   CONTEXT-AWARE GLOBAL FOOTER (v141)
+   Hide duplicate Help & FAQ footer link ONLY when Home (#pulseDashboardTab)
+   is active, keeping Privacy Policy · Terms of Service · Help & FAQ intact
+   on Login, Profile, Events, Growth, Directory, Inbox, and all other tabs.
+   ========================================================================== */
+body.fog-home-active #globalFooterFaqItem,
+body.fog-home-active .fog-footer-faq-item,
+body.fog-home-active #globalFooterFaqSep,
+body.fog-home-active #globalFooterFaqLink {
+    display: none !important;
+}

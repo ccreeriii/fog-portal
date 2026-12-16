@@ -9024,9 +9024,13 @@ app.get(
 );
 
 app.get('/api/auth/me', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const presentedSessionId = getSessionId(req);
     const activeSession = getValidSession(req);
     if (!activeSession) {
-        expireSessionCookie(req, res);
+        if (presentedSessionId) {
+            expireSessionCookie(req, res);
+        }
         return res.status(401).json({ success: false, error: 'Authentication required' });
     }
 
@@ -9037,7 +9041,6 @@ app.get('/api/auth/me', (req, res) => {
             expireSessionCookie(req, res);
             return res.status(401).json({ success: false, error: 'Invalid session' });
         }
-        res.setHeader('Cache-Control', 'no-store');
         return res.json(identity);
     });
 });

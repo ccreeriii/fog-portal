@@ -166,6 +166,7 @@ function markLogoutPending() {
 function clearLogoutPending() {
     removeLocalStorageItem(OFFLINE_LOGOUT_PENDING_KEY);
 }
+window.clearLogoutPending = clearLogoutPending;
 
 async function originalFetchWithTimeout(resource, options, timeoutMs = AUTH_REQUEST_TIMEOUT_MS) {
     if (typeof AbortController !== 'function') return _originalFetch(resource, options);
@@ -275,7 +276,18 @@ window.applyCanonicalAuthenticatedIdentity = function(identity) {
     return sanitizedIdentity;
 };
 
+let authRefreshSequence = 0;
+
 window.refreshAuthenticatedIdentity = function() {
+    const requestSeq = ++authRefreshSequence;
+    const isStaleAttempt = () => requestSeq !== authRefreshSequence;
+    const fetchAuthMe = () => originalFetchWithTimeout('/api/auth/me', {
+        method: 'GET',
+        headers: { 'Accept': 'application/json' },
+        credentials: 'same-origin',
+        cache: 'no-store'
+    });
+
     const attempt = (async () => {
         clearLiveIdentity();
         window.koinoniaAuthStatus = 'checking';
@@ -285,6 +297,7 @@ window.refreshAuthenticatedIdentity = function() {
             removeLocalStorageItem(OFFLINE_VERIFIED_IDENTITY_KEY);
             window.koinoniaReadOnlyLock = true;
             const logoutResolved = await resolvePendingLogout();
+            if (isStaleAttempt()) return window.authReady;
             if (!logoutResolved) {
                 window.koinoniaAuthStatus = 'unauthenticated';
                 return { authenticated: false, reason: 'logout-pending' };
@@ -299,12 +312,18 @@ window.refreshAuthenticatedIdentity = function() {
         }
 
         try {
-            const response = await originalFetchWithTimeout('/api/auth/me', {
-                method: 'GET',
-                headers: { 'Accept': 'application/json' },
-                credentials: 'same-origin',
-                cache: 'no-store'
-            });
+            let response;
+            try {
+                response = await fetchAuthMe();
+            } catch (firstErr) {
+                if (isStaleAttempt()) return window.authReady;
+                if (!navigator.onLine) throw firstErr;
+                await new Promise(resolve => setTimeout(resolve, 350));
+                if (isStaleAttempt()) return window.authReady;
+                if (!navigator.onLine) throw firstErr;
+                response = await fetchAuthMe();
+            }
+            if (isStaleAttempt()) return window.authReady;
 
             if (response.status === 401) {
                 window.clearAuthenticatedClientState();
@@ -312,6 +331,7 @@ window.refreshAuthenticatedIdentity = function() {
             }
             if (response.status === 428) {
                 const payload = await response.json();
+                if (isStaleAttempt()) return window.authReady;
                 window.koinoniaAuthStatus = 'legal-required';
                 window.koinoniaReadOnlyLock = true;
                 if (payload && payload.legal_acceptance_required === true && window.showExistingUserLegalGate) {
@@ -326,9 +346,11 @@ window.refreshAuthenticatedIdentity = function() {
             }
 
             const identity = await response.json();
+            if (isStaleAttempt()) return window.authReady;
             const sanitizedIdentity = window.applyCanonicalAuthenticatedIdentity(identity);
             return { authenticated: true, identity: sanitizedIdentity };
         } catch (e) {
+            if (isStaleAttempt()) return window.authReady;
             const offlineReadonly = window.enterOfflineReadonlyIdentity();
             if (!offlineReadonly) window.clearAuthenticatedClientState({ clearOfflineSnapshot: false });
             return { authenticated: false, offlineReadonly, reason: 'unavailable' };
@@ -386,6 +408,9 @@ function showTabWithoutOnlineHooks(tabId) {
     document.querySelectorAll('.tab-content').forEach(element => element.classList.remove('active'));
     const target = document.getElementById(tabId);
     if (target) target.classList.add('active');
+    if (document.body) {
+        document.body.classList.toggle('fog-home-active', tabId === 'pulseDashboardTab');
+    }
     document.querySelectorAll('[data-koinonia-offline-control] [data-target]').forEach(button => {
         button.classList.toggle('active', button.getAttribute('data-target') === tabId);
     });
@@ -2029,6 +2054,7 @@ window.handleLogin = async function(e) {
     const data = await res.json();
 
     if (data.success) {
+        clearLogoutPending();
         const authResult = await window.refreshAuthenticatedIdentity();
         if (!authResult.authenticated) {
             alert('Sign-in succeeded, but the authenticated session could not be verified. Please sign in again.');
@@ -5184,6 +5210,7 @@ window.handleLogin = async function(e) {
         });
         const data = await res.json();
         if (data.success) {
+            clearLogoutPending();
             if (data.legal_acceptance_required === true) {
                 window.koinoniaAuthStatus = 'legal-required';
                 window.koinoniaReadOnlyLock = true;
@@ -12542,6 +12569,14 @@ setTimeout(() => {
                 typeof window.initFogGoogleSignIn === 'function'
             ) {
                 void window.initFogGoogleSignIn({ forceRender: true });
+            }
+
+            if (document.body) {
+                const homeTab = document.getElementById('pulseDashboardTab');
+                const isHomeActive = homeTab
+                    ? homeTab.classList.contains('active') && homeTab.style.display !== 'none'
+                    : tabId === 'pulseDashboardTab';
+                document.body.classList.toggle('fog-home-active', isHomeActive);
             }
 
             return result;
