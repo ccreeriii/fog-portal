@@ -1,0 +1,531 @@
+/* ==========================================================================
+   FOG Portal Sprint 4A (v133) — Silas AI v2
+   Mobile-First (360px+) · Scroll-Safe Budget Modal · Zero Horizontal Scroll
+   ========================================================================== */
+
+:root {
+    --silas-emerald: #059669;
+    --silas-emerald-dark: #047857;
+    --silas-emerald-soft: #ECFDF5;
+    --silas-amber: #D97706;
+    --silas-amber-soft: #FFFBEB;
+    --silas-red: #DC2626;
+    --silas-red-soft: #FEF2F2;
+    --silas-surface: #FFFFFF;
+    --silas-canvas: #F8FAFC;
+    --silas-border: #E2E8F0;
+    --silas-ink: #0F172A;
+    --silas-muted: #64748B;
+}
+
+.silas-root,
+.silas-root *,
+.silas-modal-overlay,
+.silas-modal-overlay * {
+    box-sizing: border-box;
+}
+
+.silas-root {
+    overflow-x: hidden;
+}
+
+.silas-card {
+    background: var(--silas-surface);
+    border: 1px solid var(--silas-border);
+    border-radius: 16px;
+    padding: 16px;
+    box-shadow: 0 6px 24px rgba(15, 23, 42, 0.06);
+}
+
+/* Header Strip */
+.silas-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 12px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--silas-border);
+}
+
+.silas-title-block {
+    min-width: 0;
+    flex: 1 1 200px;
+}
+
+.silas-title {
+    margin: 0;
+    font-size: 1.2rem;
+    font-weight: 800;
+    color: var(--silas-ink);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.silas-subtitle {
+    margin: 3px 0 0 0;
+    font-size: 0.8rem;
+    color: var(--silas-muted);
+}
+
+.silas-header-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.silas-mode-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 5px 11px;
+    border-radius: 999px;
+    font-size: 0.78rem;
+    font-weight: 700;
+    line-height: 1.2;
+    white-space: nowrap;
+}
+
+.silas-mode-pill--live {
+    background: var(--silas-emerald-soft);
+    color: var(--silas-emerald-dark);
+    border: 1px solid #A7F3D0;
+}
+
+.silas-mode-pill--offline {
+    background: var(--silas-amber-soft);
+    color: #B45309;
+    border: 1px solid #FDE68A;
+}
+
+.silas-budget-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 5px 10px;
+    border-radius: 999px;
+    font-size: 0.76rem;
+    font-weight: 700;
+    background: #F1F5F9;
+    color: #334155;
+    border: 1px solid var(--silas-border);
+    white-space: nowrap;
+}
+
+.silas-budget-badge--warn {
+    background: var(--silas-amber-soft);
+    color: #B45309;
+    border-color: #FCD34D;
+}
+
+.silas-budget-badge--cap {
+    background: var(--silas-red-soft);
+    color: var(--silas-red);
+    border-color: #FECACA;
+}
+
+.silas-btn {
+    appearance: none;
+    border: 1px solid var(--silas-border);
+    background: var(--silas-surface);
+    color: var(--silas-ink);
+    font-size: 0.8rem;
+    font-weight: 600;
+    padding: 6px 12px;
+    border-radius: 10px;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    white-space: nowrap;
+}
+
+.silas-btn:hover {
+    background: #F1F5F9;
+}
+
+.silas-btn--primary {
+    background: var(--silas-emerald);
+    border-color: var(--silas-emerald);
+    color: #FFFFFF;
+}
+
+.silas-btn--primary:hover {
+    background: var(--silas-emerald-dark);
+    border-color: var(--silas-emerald-dark);
+}
+
+.silas-btn--primary:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+/* Role-Aware Quick Prompt Chips */
+.silas-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 12px;
+}
+
+.silas-chip {
+    appearance: none;
+    background: #FFFFFF;
+    border: 1px solid #CBD5E1;
+    color: #0F172A;
+    padding: 6px 12px;
+    border-radius: 999px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    text-align: left;
+    max-width: 100%;
+}
+
+.silas-chip:hover {
+    background: var(--silas-emerald-soft);
+    border-color: var(--silas-emerald);
+    color: var(--silas-emerald-dark);
+}
+
+/* Chat Feed */
+.silas-chat-history {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-height: 240px;
+    max-height: 54vh;
+    max-height: 54dvh;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
+    padding: 14px;
+    background: var(--silas-canvas);
+    border: 1px solid var(--silas-border);
+    border-radius: 14px;
+    margin-bottom: 12px;
+}
+
+.silas-msg-wrap {
+    display: flex;
+    flex-direction: column;
+    max-width: 88%;
+    gap: 4px;
+}
+
+.silas-msg-wrap--user {
+    align-self: flex-end;
+    align-items: flex-end;
+}
+
+.silas-msg-wrap--ai {
+    align-self: flex-start;
+    align-items: flex-start;
+}
+
+.silas-msg {
+    padding: 11px 14px;
+    border-radius: 14px;
+    font-size: 0.92rem;
+    line-height: 1.5;
+    word-break: break-word;
+}
+
+.silas-msg--user {
+    background: var(--silas-emerald);
+    color: #FFFFFF;
+    border-bottom-right-radius: 4px;
+}
+
+.silas-msg--ai {
+    background: #FFFFFF;
+    color: var(--silas-ink);
+    border: 1px solid var(--silas-border);
+    border-bottom-left-radius: 4px;
+}
+
+.silas-msg code {
+    background: rgba(15, 23, 42, 0.08);
+    padding: 1px 5px;
+    border-radius: 5px;
+    font-size: 0.85em;
+}
+
+.silas-msg--user code {
+    background: rgba(255, 255, 255, 0.2);
+}
+
+.silas-sources-badge {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: #475569;
+    background: #F1F5F9;
+    border: 1px solid #E2E8F0;
+    padding: 3px 9px;
+    border-radius: 999px;
+}
+
+.silas-typing {
+    font-style: italic;
+    color: var(--silas-muted);
+    font-size: 0.85rem;
+}
+
+/* Composer Form */
+.silas-composer {
+    display: flex;
+    gap: 8px;
+    align-items: stretch;
+}
+
+.silas-input {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 11px 14px;
+    border: 1px solid #CBD5E1;
+    border-radius: 12px;
+    font-size: 0.95rem;
+    background: #FFFFFF;
+    color: var(--silas-ink);
+}
+
+.silas-input:focus {
+    outline: none;
+    border-color: var(--silas-emerald);
+    box-shadow: 0 0 0 3px rgba(5, 150, 105, 0.14);
+}
+
+.silas-privacy-foot {
+    margin: 10px 0 0 0;
+    font-size: 0.74rem;
+    color: var(--silas-muted);
+    line-height: 1.4;
+}
+
+/* ==========================================================================
+   SCROLL-SAFE SUPER ADMIN BUDGET & USAGE MODAL (v129 / Sprint 4A Standard)
+   ========================================================================== */
+.silas-modal-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 10300 !important;
+    background: rgba(15, 23, 42, 0.68);
+    display: none;
+    align-items: flex-end;
+    justify-content: center;
+    padding: 0;
+    touch-action: pan-y;
+    overscroll-behavior: contain;
+    backdrop-filter: blur(3px);
+}
+
+.silas-modal-overlay.active {
+    display: flex;
+}
+
+.silas-modal-dialog {
+    background: var(--silas-canvas);
+    width: 100%;
+    max-width: 720px;
+    height: 92vh;
+    height: 92dvh;
+    max-height: 92vh;
+    max-height: 92dvh;
+    border-radius: 20px 20px 0 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    box-shadow: 0 24px 60px rgba(15, 23, 42, 0.44);
+}
+
+.silas-modal-header {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 14px 16px;
+    background: var(--silas-surface);
+    border-bottom: 1px solid var(--silas-border);
+}
+
+.silas-modal-title {
+    margin: 0;
+    font-size: 1.05rem;
+    font-weight: 800;
+    color: var(--silas-ink);
+}
+
+.silas-modal-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.silas-section {
+    background: var(--silas-surface);
+    border: 1px solid var(--silas-border);
+    border-radius: 14px;
+    padding: 14px;
+}
+
+.silas-section-title {
+    margin: 0 0 10px 0;
+    font-size: 0.9rem;
+    font-weight: 800;
+    color: var(--silas-ink);
+}
+
+.silas-progress-track {
+    width: 100%;
+    height: 12px;
+    background: #E2E8F0;
+    border-radius: 999px;
+    overflow: hidden;
+    margin: 8px 0;
+}
+
+.silas-progress-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: var(--silas-emerald);
+    transition: width 0.25s ease;
+}
+
+.silas-progress-fill--warn {
+    background: var(--silas-amber);
+}
+
+.silas-progress-fill--cap {
+    background: var(--silas-red);
+}
+
+.silas-kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+}
+
+.silas-kpi-box {
+    background: var(--silas-canvas);
+    border: 1px solid var(--silas-border);
+    border-radius: 12px;
+    padding: 10px 12px;
+}
+
+.silas-kpi-label {
+    font-size: 0.72rem;
+    color: var(--silas-muted);
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+}
+
+.silas-kpi-value {
+    font-size: 1.2rem;
+    font-weight: 800;
+    color: var(--silas-ink);
+    margin-top: 3px;
+}
+
+.silas-settings-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    margin-bottom: 12px;
+}
+
+.silas-field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.silas-field label {
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: #334155;
+}
+
+.silas-field input[type="number"] {
+    width: 100%;
+    padding: 8px 10px;
+    border: 1px solid #CBD5E1;
+    border-radius: 10px;
+    font-size: 0.9rem;
+}
+
+.silas-toggle-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 12px;
+    background: var(--silas-canvas);
+    border: 1px solid var(--silas-border);
+    border-radius: 10px;
+    margin-bottom: 12px;
+    font-size: 0.85rem;
+    font-weight: 700;
+}
+
+.silas-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.silas-list-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 8px 10px;
+    border-radius: 10px;
+    background: var(--silas-canvas);
+    border: 1px solid var(--silas-border);
+    font-size: 0.8rem;
+}
+
+.silas-status-note {
+    font-size: 0.8rem;
+    font-weight: 600;
+    margin-top: 8px;
+}
+
+.silas-status-note--ok {
+    color: var(--silas-emerald-dark);
+}
+
+.silas-status-note--err {
+    color: var(--silas-red);
+}
+
+@media (min-width: 720px) {
+    .silas-modal-overlay {
+        align-items: center;
+        padding: 18px;
+    }
+
+    .silas-modal-dialog {
+        border-radius: 20px;
+    }
+
+    .silas-kpi-grid {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+}

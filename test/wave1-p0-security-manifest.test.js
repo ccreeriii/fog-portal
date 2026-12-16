@@ -134,9 +134,12 @@ async function createIsolatedApplication() {
     const temporaryRoot = await fsp.mkdtemp(path.join(os.tmpdir(), 'fog-wave1-p0-staging-'));
     let application;
     const previousNodePath = process.env.NODE_PATH;
+    const previousGeminiApiKey = process.env.GEMINI_API_KEY;
+    delete process.env.GEMINI_API_KEY;
 
     try {
         await fsp.cp(path.join(repositoryRoot, 'lib'), path.join(temporaryRoot, 'lib'), { recursive: true });
+        await fsp.cp(path.join(repositoryRoot, 'routes'), path.join(temporaryRoot, 'routes'), { recursive: true });
         await fsp.mkdir(path.join(temporaryRoot, 'public'), { recursive: true });
         for (const directory of ['terms', 'privacy']) {
             await fsp.cp(
@@ -221,6 +224,11 @@ async function createIsolatedApplication() {
                 } else {
                     process.env.NODE_PATH = previousNodePath;
                 }
+                if (previousGeminiApiKey === undefined) {
+                    delete process.env.GEMINI_API_KEY;
+                } else {
+                    process.env.GEMINI_API_KEY = previousGeminiApiKey;
+                }
                 Module._initPaths();
                 await fsp.rm(temporaryRoot, {
                     recursive: true,
@@ -238,6 +246,11 @@ async function createIsolatedApplication() {
             delete process.env.NODE_PATH;
         } else {
             process.env.NODE_PATH = previousNodePath;
+        }
+        if (previousGeminiApiKey === undefined) {
+            delete process.env.GEMINI_API_KEY;
+        } else {
+            process.env.GEMINI_API_KEY = previousGeminiApiKey;
         }
         Module._initPaths();
         await fsp.rm(temporaryRoot, {

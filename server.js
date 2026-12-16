@@ -143,6 +143,9 @@ const {
 const {
     initializeFogEquipSchema
 } = require('./lib/fog-equip-schema');
+const {
+    initSilasAiSchema
+} = require('./lib/silas-ai-schema');
 let passFormsMasterSecret = '';
 const app = express();
 
@@ -3763,6 +3766,7 @@ async function applyDeterministicRuntimeMigration() {
     await initializeBookingsCalendarSchema(db);
     await initializeEmberCareAndRolesSchema(db, { getManilaTime });
     await initializeFogEquipSchema(db, { getManilaTime });
+    await initSilasAiSchema(db);
     const passFormsInit = await initializePassAndFormsSchema(db);
     passFormsMasterSecret = passFormsInit.masterSecret;
     for (const ps of passFormsInit.persistentSessions) {
@@ -15338,88 +15342,8 @@ app.get('/api/small-groups/:id/roster-status', requireGroupAccess(), (req, res) 
     );
 });
 
-app.post('/api/ai/chat', (req, res, next) => authorizeRequest(
-    req,
-    res,
-    next,
-    auth => authorizationHasPermission(auth, 'access_ai') || isStrongAdmin(auth)
-), (req, res) => {
-    const { prompt, is_private } = req.body || {};
-    const canonicalActor = getCanonicalDisplayActor(req) || getCanonicalAuditActor(req) || 'System';
-    const q = (typeof prompt === 'string' ? prompt : '').toLowerCase().trim();
-    const finalizeChat = (reply) => {
-        if (!is_private) db.run(`INSERT INTO ai_chat_logs (username, persona, prompt, response, is_private, created_at) VALUES (?, ?, ?, ?, 0, ?)`, [canonicalActor, 'Silas', typeof prompt === 'string' ? prompt : '', reply, getManilaTime()]);
-        setTimeout(() => { res.json({ response: reply }); }, 600);
-    };
-
-    // 1. Minis Logic
-    if (q === 'how many are minis' || q === 'how many minis' || q.includes('count minis')) {
-        db.get(`SELECT COUNT(*) as cnt FROM youth WHERE age <= 12`, [], (err, row) => { finalizeChat(`We currently have <strong>${row ? row.cnt : 0} Minis</strong> (age 12 and below). <br><br>💡 <em>Tip: You can ask "show minis list" to see their names and ages.</em>`); }); return;
-    }
-    if (q === 'show minis list' || q.includes('list of minis') || q.includes('who are the minis')) {
-        db.all(`SELECT name, age FROM youth WHERE age <= 12 ORDER BY name ASC`, [], (err, rows) => { if (!rows || rows.length === 0) return finalizeChat("No minis found in the database."); let msg = `<strong>👶 List of Minis:</strong><br>`; rows.forEach(r => msg += `• ${escapeHtmlText(r.name)} (Age: ${escapeHtmlText(r.age)})<br>`); finalizeChat(msg); }); return;
-    }
-
-    // 2. Youth Logic
-    if (q === 'how many are youth' || q === 'how many youth' || q.includes('count youth')) {
-        db.get(`SELECT COUNT(*) as cnt FROM youth WHERE age >= 13 AND age <= 21`, [], (err, row) => { finalizeChat(`We currently have <strong>${row ? row.cnt : 0} Youth</strong> (ages 13-21). <br><br>💡 <em>Tip: You can ask "show youth list" to see their names and ages.</em>`); }); return;
-    }
-    if (q === 'show youth list' || q.includes('list of youth') || q.includes('who are the youth')) {
-        db.all(`SELECT name, age FROM youth WHERE age >= 13 AND age <= 21 ORDER BY name ASC`, [], (err, rows) => { if (!rows || rows.length === 0) return finalizeChat("No youth found in the database."); let msg = `<strong>🔥 List of Youth:</strong><br>`; rows.forEach(r => msg += `• ${escapeHtmlText(r.name)} (Age: ${escapeHtmlText(r.age)})<br>`); finalizeChat(msg); }); return;
-    }
-
-    // 3. Adults Logic
-    if (q === 'how many are adults' || q === 'how many adults' || q.includes('count adults')) {
-        db.get(`SELECT COUNT(*) as cnt FROM youth WHERE age >= 22`, [], (err, row) => { finalizeChat(`We currently have <strong>${row ? row.cnt : 0} Adults</strong> (ages 22+). <br><br>💡 <em>Tip: You can ask "show adult list" to see their names.</em>`); }); return;
-    }
-    if (q === 'show adult list' || q.includes('list of adults') || q.includes('who are the adults')) {
-        db.all(`SELECT name, age FROM youth WHERE age >= 22 ORDER BY name ASC`, [], (err, rows) => { if (!rows || rows.length === 0) return finalizeChat("No adults found in the database."); let msg = `<strong>👥 List of Adults:</strong><br>`; rows.forEach(r => msg += `• ${escapeHtmlText(r.name)} (Age: ${escapeHtmlText(r.age)})<br>`); finalizeChat(msg); }); return;
-    }
-
-    // 4. Custom Roles Parser ("who has role core", "how many users have role usher")
-    if (q.includes('role')) {
-         let matchStr = q.split('role')[1];
-         if (matchStr) {
-             // Extract the clean role keyword
-             let roleName = matchStr.replace(/^(:|-|=|of|in)\s+/i, '').replace(/\?/g, '').trim();
-             if (roleName) {
-                 const safeRoleName = escapeHtmlText(roleName);
-                 db.all(`SELECT y.name, m.name as min_name, mm.role FROM ministry_members mm JOIN youth y ON mm.youth_id = y.id JOIN ministries m ON mm.ministry_id = m.id WHERE LOWER(mm.role) LIKE ? OR LOWER(mm.sub_role) LIKE ?`, [`%${roleName}%`, `%${roleName}%`], (err, rows1) => {
-                     db.all(`SELECT y.name, e.name as evt_name, er.role_name FROM event_roles er JOIN youth y ON er.youth_id = y.id JOIN events e ON er.event_id = e.id WHERE LOWER(er.role_name) LIKE ? OR LOWER(er.sub_role) LIKE ?`, [`%${roleName}%`, `%${roleName}%`], (err, rows2) => {
-                         const ministryRows = Array.isArray(rows1) ? rows1 : [];
-                         const eventRows = Array.isArray(rows2) ? rows2 : [];
-                         const total = ministryRows.length + eventRows.length;
-                         if (total === 0) return finalizeChat(`I couldn't find anyone in the directory with the role "<strong>${safeRoleName}</strong>".`);
-                         let msg = `Found <strong>${total}</strong> user(s) with a role matching "${safeRoleName}":<br><br>`;
-                         if (ministryRows.length > 0) { msg += `<strong>Ministry Roles:</strong><br>`; ministryRows.forEach(r => msg += `• ${escapeHtmlText(r.name)} (${escapeHtmlText(r.role)} - ${escapeHtmlText(r.min_name)})<br>`); }
-                         if (eventRows.length > 0) { msg += `<br><strong>Event Roles:</strong><br>`; eventRows.forEach(r => msg += `• ${escapeHtmlText(r.name)} (${escapeHtmlText(r.role_name)} - ${escapeHtmlText(r.evt_name)})<br>`); }
-                         finalizeChat(msg);
-                     });
-                 });
-                 return;
-             }
-         }
-    }
-
-    // 5. General Community Analytics
-    if (q.includes('how many member') || q.includes('total member') || q === 'how many users') { 
-        db.get(`SELECT count(*) as total FROM youth`, [], (err, row) => { finalizeChat(`We currently have <strong>${row ? row.total : 0} registered members</strong> in the community.`); }); return; 
-    }
-    if (q.includes('missing') || q.includes('absent')) {
-        db.all(`SELECT y.name, MAX(a.checked_in_at) as last_seen FROM youth y LEFT JOIN attendance a ON y.id = a.youth_id GROUP BY y.id ORDER BY last_seen ASC LIMIT 10`, [], (err, rows) => { 
-            let msg = "<strong>⚠️ Haven't checked in recently:</strong><br>"; (rows || []).forEach(r => msg += `• ${escapeHtmlText(r.name)}<br>`); finalizeChat(msg); 
-        }); return;
-    }
-    if (q.includes('top points') || q.includes('highest points') || q.includes('leaderboard')) {
-        db.all(`SELECT y.name, gp.points FROM gamification_points gp JOIN youth y ON gp.youth_id = y.id ORDER BY gp.points DESC LIMIT 5`, [], (err, rows) => {
-            let msg = `<strong>🏆 Top 5 Overall XP Leaders:</strong><br>`; (rows || []).forEach((r, i) => msg += `${i+1}. ${escapeHtmlText(r.name)} (${escapeHtmlText(r.points)} XP)<br>`); finalizeChat(msg);
-        }); return;
-    }
-
-    // 6. Default Silas Greeting
-    const greeting = `Hello, I am Silas, your FOG ministry assistant.<br><br>I am connected directly to your community database. You can ask me things like:<br>• "How many are minis?"<br>• "Show youth list"<br>• "Who has the role core?"<br>• "Who has the highest points?"<br>• "Who is absent?"`;
-    finalizeChat(greeting);
-});
+// Silas AI v2 routes (/api/ai/chat, /api/ai/status, /api/ai/usage, /api/ai/settings)
+// are mounted via routes/silas-ai.js below.
 
 
 app.get('/api/liturgical/today', (req, res) => {
@@ -23836,6 +23760,23 @@ if (fs.existsSync(fogEquipRoutePath)) {
         getManilaTime,
         logActivity,
         privateUploadsDir: path.join(__dirname, 'private_uploads', 'equip')
+    });
+}
+
+// Silas AI v2 (Gemini Function Calling, Per-User RBAC, Budget Guard & Offline Fallback — Sprint 4A)
+const silasAiRoutePath = path.join(__dirname, 'routes', 'silas-ai.js');
+if (fs.existsSync(silasAiRoutePath)) {
+    const { registerSilasAiRoutes } = require(silasAiRoutePath);
+    registerSilasAiRoutes(app, {
+        db,
+        requireAuth,
+        requirePermission,
+        logActivity,
+        getUserPermissions: (auth) => (auth && Array.isArray(auth.permissions) ? auth.permissions : []),
+        isSuperAdminUser: isStrongAdmin,
+        getCanonicalDisplayActor,
+        getCanonicalAuditActor,
+        getManilaTime
     });
 }
 

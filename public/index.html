@@ -49,6 +49,7 @@
     <link rel="stylesheet" href="/css/fog-forms.css?v=1b3">
     <link rel="stylesheet" href="/css/embercare-roles.css?v=2a2">
     <link rel="stylesheet" href="/css/fog-equip.css?v=3a1">
+    <link rel="stylesheet" href="/css/silas-ai.css?v=4a1">
     <style>
         .ai-chat-box { display: flex; flex-direction: column; gap: 15px; max-height: 450px; overflow-y: auto; padding: 15px; background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 12px; margin-bottom: 15px; }
         .chat-msg { max-width: 85%; padding: 12px 16px; border-radius: 12px; font-size: 0.95rem; line-height: 1.4; }
@@ -3359,23 +3360,9 @@
     </div>
 
     <div id="aiAssistantTab" class="tab-content">
-        <div class="card">
-            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 15px;">
-                <h2 style="color: #10B981; margin: 0;">🤖 AI Ministry Assistant</h2>
-                <div style="display: none; align-items: center; gap: 15px;">
-                    <select id="aiPersonaSelect" class="form-control" style="width: auto; margin: 0; padding: 5px 10px;">
-                        <option value="General Assistant">General</option>
-                        <option value="Youth Pastor">Youth Pastor</option>
-                        <option value="Senior Pastor">Senior Pastor</option>
-                    </select>
-                    <div style="display:flex; align-items:center; gap:5px;"><input type="checkbox" id="aiPrivateToggle"><label for="aiPrivateToggle">Incognito</label></div>
-                </div>
-            </div>
-            <div id="aiChatHistory" class="ai-chat-box"><div class="chat-msg chat-ai">Hello, I am Silas, your FOG ministry assistant.</div></div>
-            <form style="display: flex; gap: 10px;" onsubmit="V7AIAssistant.sendMessage(event)">
-                <input type="text" id="aiChatInput" class="form-control" required style="flex: 1;">
-                <button type="submit" class="btn btn-primary" style="background: #10B981;">Send</button>
-            </form>
+        <div id="silasV2FallbackCard" class="card">
+            <h2 style="color: #10B981; margin: 0 0 12px 0;">🤖 Silas AI v2</h2>
+            <p style="color: var(--text-muted); margin: 0;">Loading Silas AI assistant...</p>
         </div>
     </div>
 
@@ -4345,8 +4332,8 @@
         navigator.serviceWorker.addEventListener('controllerchange', () => {
             if (!hadSwController || swReloadTriggered) return;
             try {
-                if (sessionStorage.getItem('fog_sw_reloaded_v132') === '1') return;
-                sessionStorage.setItem('fog_sw_reloaded_v132', '1');
+                if (sessionStorage.getItem('fog_sw_reloaded_v133') === '1') return;
+                sessionStorage.setItem('fog_sw_reloaded_v133', '1');
             } catch (e) {}
             swReloadTriggered = true;
             window.location.reload();
@@ -4407,6 +4394,7 @@
 <script src="/js/embercare.js?v=2a2"></script>
 <script src="/js/event-roles-pro.js?v=2a1"></script>
 <script src="/js/fog-equip.js?v=3a2"></script>
+<script src="/js/silas-ai.js?v=4a1"></script>
 
 
 
