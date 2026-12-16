@@ -133,6 +133,11 @@ const {
 const {
     initializeBookingsCalendarSchema
 } = require('./lib/bookings-calendar-schema');
+const {
+    initializePassAndFormsSchema,
+    expirePinUnlockCookie
+} = require('./lib/pass-and-forms-schema');
+let passFormsMasterSecret = '';
 const app = express();
 
 const currentLegalPolicies = createCurrentPolicyEvidence({
@@ -728,13 +733,17 @@ function shouldUseSecureSessionCookie(req) {
     return FORCE_SECURE_SESSION_COOKIE || Boolean(req.socket && req.socket.encrypted);
 }
 
-function setSessionCookie(req, res, sessionId, expiresAt) {
+function setSessionCookie(req, res, sessionId, expiresAt, options = {}) {
+    const effectiveTtlMs = Number.isFinite(options.ttlMs) && options.ttlMs > 0
+        ? options.ttlMs
+        : SESSION_TTL_MS;
+    const sameSite = options.sameSite === 'Lax' ? 'Lax' : 'Strict';
     const attributes = [
         `${SESSION_COOKIE_NAME}=${encodeURIComponent(sessionId)}`,
         'HttpOnly',
-        'SameSite=Strict',
+        `SameSite=${sameSite}`,
         'Path=/',
-        `Max-Age=${Math.floor(SESSION_TTL_MS / 1000)}`,
+        `Max-Age=${Math.floor(effectiveTtlMs / 1000)}`,
         `Expires=${new Date(expiresAt).toUTCString()}`
     ];
     if (shouldUseSecureSessionCookie(req)) attributes.push('Secure');
@@ -819,7 +828,7 @@ function getPendingGoogleSignup(req) {
     return pending ? Object.freeze({ pendingId, pending }) : null;
 }
 
-function createAuthenticatedSession(req, res, identity) {
+function createAuthenticatedSession(req, res, identity, options = {}) {
     const previousSessionId = getSessionId(req);
     if (previousSessionId) sessionStore.delete(previousSessionId);
 
@@ -835,7 +844,10 @@ function createAuthenticatedSession(req, res, identity) {
     do { sessionId = crypto.randomBytes(32).toString('hex'); }
     while (sessionStore.has(sessionId));
 
-    const expiresAt = now + SESSION_TTL_MS;
+    const effectiveTtlMs = Number.isFinite(options.ttlMs) && options.ttlMs > 0
+        ? options.ttlMs
+        : SESSION_TTL_MS;
+    const expiresAt = now + effectiveTtlMs;
     sessionStore.set(sessionId, {
         userId: identity.userId == null ? null : identity.userId,
         youthId: identity.youthId == null ? null : identity.youthId,
@@ -843,7 +855,11 @@ function createAuthenticatedSession(req, res, identity) {
         createdAt: now,
         expiresAt
     });
-    setSessionCookie(req, res, sessionId, expiresAt);
+    setSessionCookie(req, res, sessionId, expiresAt, {
+        ttlMs: effectiveTtlMs,
+        sameSite: options.sameSite
+    });
+    return { sessionId, createdAt: now, expiresAt };
 }
 
 function getValidSession(req) {
@@ -1228,7 +1244,12 @@ function authorizationHasPermission(auth, permission) {
 
 function invalidateAuthorizationSession(req, res, sessionId = null) {
     const activeSessionId = sessionId || getSessionId(req);
-    if (activeSessionId) sessionStore.delete(activeSessionId);
+    if (activeSessionId) {
+        sessionStore.delete(activeSessionId);
+        if (typeof db !== 'undefined' && db) {
+            db.run('DELETE FROM auth_persistent_sessions WHERE session_id = ?', [activeSessionId], () => {});
+        }
+    }
     if (res) expireSessionCookie(req, res);
 }
 
@@ -3730,6 +3751,19 @@ async function applyDeterministicRuntimeMigration() {
     await ensureGameEconomySchema(db);
     await ensureCampfireChallengeSchema(db);
     await initializeBookingsCalendarSchema(db);
+    const passFormsInit = await initializePassAndFormsSchema(db);
+    passFormsMasterSecret = passFormsInit.masterSecret;
+    for (const ps of passFormsInit.persistentSessions) {
+        if (!sessionStore.has(ps.session_id)) {
+            sessionStore.set(ps.session_id, {
+                userId: ps.user_id == null ? null : ps.user_id,
+                youthId: ps.youth_id == null ? null : ps.youth_id,
+                username: ps.username,
+                createdAt: ps.created_at,
+                expiresAt: ps.expires_at
+            });
+        }
+    }
 
     /*
      * Covenant-only DAILY Prayer Pals are intentionally isolated from
@@ -9023,8 +9057,14 @@ app.post('/api/logout', (req, res) => {
     res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
     const activeSession = getValidSession(req);
     const sessionId = getSessionId(req);
-    if (sessionId) sessionStore.delete(sessionId);
+    if (sessionId) {
+        sessionStore.delete(sessionId);
+        if (typeof db !== 'undefined' && db) {
+            db.run('DELETE FROM auth_persistent_sessions WHERE session_id = ?', [sessionId], () => {});
+        }
+    }
     expireSessionCookie(req, res);
+    expirePinUnlockCookie(req, res, { appendSetCookie, shouldUseSecureSessionCookie });
     const requestedUsername = req.body && req.body.username;
     logActivity(activeSession ? activeSession.session.username : requestedUsername, 'LOGOUT', 'User logged out');
     res.json({ success: true });
@@ -23699,6 +23739,41 @@ if (fs.existsSync(bookingsCalendarRoutePath)) {
         getManilaTime,
         logActivity,
         pushToUser
+    });
+}
+
+// Tiered Frictionless Pass Login & 4-Digit PIN Gate routes (Sprint 1B)
+const frictionlessPassRoutePath = path.join(__dirname, 'routes', 'frictionless-pass.js');
+if (fs.existsSync(frictionlessPassRoutePath)) {
+    const { mountFrictionlessPassRoutes } = require(frictionlessPassRoutePath);
+    mountFrictionlessPassRoutes(app, {
+        db,
+        requireAuth,
+        authorizeRequest,
+        authorizationHasPermission,
+        isStrongAdmin,
+        getCanonicalAuditActor,
+        logActivity,
+        parseCookies,
+        appendSetCookie,
+        shouldUseSecureSessionCookie,
+        createAuthenticatedSession,
+        getMasterSecret: () => passFormsMasterSecret
+    });
+}
+
+// Native FOG Forms v1 routes (Sprint 1B)
+const fogFormsRoutePath = path.join(__dirname, 'routes', 'fog-forms.js');
+if (fs.existsSync(fogFormsRoutePath)) {
+    const { mountFogFormsRoutes } = require(fogFormsRoutePath);
+    mountFogFormsRoutes(app, {
+        db,
+        authorizeRequest,
+        loadOptionalAuthorizationContext,
+        authorizationHasPermission,
+        isStrongAdmin,
+        getCanonicalAuditActor,
+        logActivity
     });
 }
 

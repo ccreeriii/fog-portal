@@ -4338,8 +4338,8 @@
         navigator.serviceWorker.addEventListener('controllerchange', () => {
             if (!hadSwController || swReloadTriggered) return;
             try {
-                if (sessionStorage.getItem('fog_sw_reloaded_v126') === '1') return;
-                sessionStorage.setItem('fog_sw_reloaded_v126', '1');
+                if (sessionStorage.getItem('fog_sw_reloaded_v127') === '1') return;
+                sessionStorage.setItem('fog_sw_reloaded_v127', '1');
             } catch (e) {}
             swReloadTriggered = true;
             window.location.reload();
@@ -4358,9 +4358,11 @@
 
 <script src="/js/offline-data.js?v=12.2"></script>
 <script src="/js/legal-acceptance.js?v=1"></script>
-<script src="/js/app.js?v=13.18"></script>
+<script src="/js/app.js?v=13.19"></script>
 <script src="/js/fog-calendar.js?v=2c6"></script>
 <script src="/js/fog-bookings-workspace.js?v=2c6"></script>
+<script src="/js/fog-pass.js?v=1b1"></script>
+<script src="/js/fog-forms.js?v=1b1"></script>
 <script src="/js/growth-event-mapping-ui.js?v=3"></script>
 <script src="/js/growth-journey-leadership.js?v=3"></script>
 <script src="/js/watchtower.js?v=2"></script>

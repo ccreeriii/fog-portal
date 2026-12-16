@@ -352,7 +352,7 @@ window.handleAuthenticatedApi401 = function() {
         if (sidebar) sidebar.innerHTML = '';
 
         const urlParams = new URLSearchParams(window.location.search);
-        const publicRequest = urlParams.get('play') || urlParams.get('read') || urlParams.get('event');
+        const publicRequest = urlParams.get('play') || urlParams.get('read') || urlParams.get('event') || urlParams.get('form');
         if (publicRequest) {
             window.isGuestMode = true;
             window.currentUser = 'Guest';
@@ -8585,7 +8585,39 @@ window.onload = async (e) => {
     const playParam = urlParams.get('play');
     const readParam = urlParams.get('read');
     const eventParam = urlParams.get('event');
+    const formParam = urlParams.get('form');
+    const passLoginParam = urlParams.get('pass_login');
     const hasAuthenticatedSession = window.koinoniaAuthStatus === 'authenticated';
+
+    // SCENARIO 0: Public or Authenticated FOG Form Runner (/?form=<slug>)
+    if (formParam) {
+        if (hasAuthenticatedSession && ogOnLoadPhaseB) {
+            await ogOnLoadPhaseB(e);
+        } else {
+            document.getElementById('mainHeader').style.display = 'block';
+            document.getElementById('mainContainer').style.display = 'block';
+            window.isGuestMode = true;
+            window.currentUser = 'Guest';
+            const loader = document.getElementById('globalPreloader');
+            if (loader) { loader.style.opacity = '0'; setTimeout(() => loader.style.display = 'none', 300); }
+            if (window.renderBottomNav) window.renderBottomNav('guest');
+        }
+        if (window.FogForms && typeof window.FogForms.openFormRunner === 'function') {
+            window.FogForms.openFormRunner(formParam);
+        }
+        return;
+    }
+
+    // SCENARIO 0B: Frictionless Pass Login Auto-Bootstrap (/?pass_login=1)
+    if (hasAuthenticatedSession && passLoginParam === '1') {
+        if (ogOnLoadPhaseB) await ogOnLoadPhaseB(e);
+        urlParams.delete('pass_login');
+        const nextSearch = urlParams.toString();
+        const cleanUrl = window.location.pathname + (nextSearch ? `?${nextSearch}` : '') + window.location.hash;
+        try { window.history.replaceState({}, '', cleanUrl); } catch (err) {}
+        if (window.switchTab) window.switchTab('pulseDashboardTab');
+        return;
+    }
 
     // SCENARIO 1: Unauthenticated Guest accessing Manna or Arcade
     if (!hasAuthenticatedSession && (playParam || readParam)) {
