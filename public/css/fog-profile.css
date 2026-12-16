@@ -1,5 +1,5 @@
 /* ==========================================================================
-   FOG Portal v139 — Minimalist Profile System & Metadata-Only Form Badges
+   FOG Portal v140 — Minimalist Profile System & Metadata-Only Form Badges
    Mobile-First (360px+) · Generous Whitespace · v129 Scroll-Safe Modals
    ========================================================================== */
 
@@ -312,6 +312,17 @@
     border-radius: var(--fp-radius);
     padding: 20px;
     margin-bottom: 16px;
+    box-shadow: var(--fp-shadow-xs);
+}
+
+#profileTab #myFormsRespondedCard {
+    margin-top: 16px;
+}
+
+#viewProfileModal #growthLeadershipJourneyReview {
+    margin: 0 16px 20px !important;
+    border-radius: var(--fp-radius);
+    border: 1px solid var(--fp-border);
     box-shadow: var(--fp-shadow-xs);
 }
 

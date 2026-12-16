@@ -6136,16 +6136,6 @@ window.openViewProfileModal = async function(id) {
             </div>
 
             <div class="fp-dir-body">
-                <section id="dirModalFormsRespondedCard" class="fp-card fp-forms-card" aria-labelledby="dirModalFormsHeading">
-                    <div class="fp-card-header">
-                        <h3 id="dirModalFormsHeading" class="fp-card-title">📋 Forms Responded</h3>
-                        <span class="fp-card-sub">Completion badges</span>
-                    </div>
-                    <div id="dirModalFormsRespondedList" class="fp-forms-badges">
-                        <p class="fp-empty-muted">Loading form badges…</p>
-                    </div>
-                </section>
-
                 <section class="fp-card">
                     <h3 class="fp-card-title" style="margin-bottom:8px;">Personal Details</h3>
                     <div class="fp-kv-list">
@@ -6190,6 +6180,16 @@ window.openViewProfileModal = async function(id) {
                         </div>`).join('')}
                     </div>
                 </div>
+
+                <section id="dirModalFormsRespondedCard" class="fp-card fp-forms-card" aria-labelledby="dirModalFormsHeading">
+                    <div class="fp-card-header">
+                        <h3 id="dirModalFormsHeading" class="fp-card-title">📋 Forms Responded</h3>
+                        <span class="fp-card-sub">Completion badges</span>
+                    </div>
+                    <div id="dirModalFormsRespondedList" class="fp-forms-badges">
+                        <p class="fp-empty-muted">Loading form badges…</p>
+                    </div>
+                </section>
             </div>
         </div>`;
 

@@ -1,0 +1,962 @@
+/* ==========================================================================
+   FOG Portal v140 — Minimalist 4-Zone Home Experience
+   Inspired by YouVersion · Glorify · Hallow · Planning Center Church Center
+   Mobile-First (360px+) · Progressive Disclosure · v129 Scroll-Safe Sheets
+   ========================================================================== */
+
+:root {
+    --fh-surface: #FFFFFF;
+    --fh-canvas: #FAFAF9;
+    --fh-subtle: #F5F3EF;
+    --fh-border: #E7E2DA;
+    --fh-border-soft: #F0ECE5;
+    --fh-ink: #1C1917;
+    --fh-ink-soft: #44403C;
+    --fh-muted: #78716C;
+    --fh-amber: #C2410C;
+    --fh-amber-deep: #9A3412;
+    --fh-amber-soft: #FFF7ED;
+    --fh-amber-border: #FED7AA;
+    --fh-ivory-top: #FFFDF9;
+    --fh-ivory-mid: #FFF6EA;
+    --fh-ivory-bot: #FDEBD6;
+    --fh-emerald: #047857;
+    --fh-emerald-bg: #ECFDF5;
+    --fh-emerald-border: #A7F3D0;
+    --fh-radius: 18px;
+    --fh-radius-sm: 13px;
+    --fh-shadow-xs: 0 1px 2px rgba(28, 25, 23, 0.04);
+    --fh-shadow-sm: 0 6px 20px rgba(28, 25, 23, 0.05);
+    --fh-shadow-hero: 0 10px 28px rgba(154, 52, 18, 0.08);
+    --fh-shadow-sheet: 0 20px 48px rgba(15, 23, 42, 0.22);
+}
+
+/* Ensure fixed scroll-safe sheets inside #pulseDashboardTab never clip */
+#pulseDashboardTab.fog-home-tab,
+#pulseDashboardTab:has(#journeyFirstDashboard.fh-home-shell) {
+    animation: none !important;
+    transform: none !important;
+    overflow: visible !important;
+    border-radius: 0 !important;
+    background: #FFFFFF !important;
+    box-shadow: none !important;
+}
+
+#pulseDashboardTab #journeyFirstDashboard.fh-home-shell,
+#pulseDashboardTab #journeyFirstDashboard.fh-home-shell * {
+    box-sizing: border-box;
+}
+
+#pulseDashboardTab #journeyFirstDashboard.fh-home-shell {
+    width: min(100%, 760px);
+    margin: 0 auto;
+    padding: 8px 14px calc(92px + env(safe-area-inset-bottom, 0px)) !important;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    overflow-x: clip;
+    background: #FFFFFF !important;
+    color: var(--fh-ink);
+}
+
+body.fh-sheet-open .bottom-nav {
+    display: none !important;
+}
+
+.fh-sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+}
+
+.fh-zone {
+    width: 100%;
+    min-width: 0;
+}
+
+/* --------------------------------------------------------------------------
+   ZONE 1 — CALM GREETING & QUICK GLANCE HEADER
+   Clean light surface overriding legacy heavy dark welcome banner
+   -------------------------------------------------------------------------- */
+#pulseDashboardTab #journeyFirstDashboard.fh-home-shell .journey-home__welcome.fh-greeting-header {
+    position: relative !important;
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    justify-content: flex-start !important;
+    gap: 12px !important;
+    min-height: 0 !important;
+    padding: 10px 2px 14px !important;
+    margin: 0 !important;
+    border: none !important;
+    border-bottom: 1px solid var(--fh-border-soft) !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    overflow: visible !important;
+}
+
+#pulseDashboardTab #journeyFirstDashboard.fh-home-shell .journey-home__welcome.fh-greeting-header::before,
+#pulseDashboardTab #journeyFirstDashboard.fh-home-shell .journey-home__welcome.fh-greeting-header::after {
+    display: none !important;
+    content: none !important;
+}
+
+.fh-greeting-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+}
+
+#pulseDashboardTab #journeyFirstDashboard.fh-home-shell .journey-home__portrait.fh-greeting-avatar {
+    position: relative !important;
+    inset: auto !important;
+    width: 46px !important;
+    height: 46px !important;
+    min-width: 46px;
+    min-height: 46px;
+    flex: 0 0 46px;
+    border-radius: 50% !important;
+    overflow: hidden;
+    border: 2px solid #FFFFFF;
+    box-shadow: 0 0 0 1px var(--fh-border), var(--fh-shadow-xs);
+    background: linear-gradient(145deg, #FFF7ED 0%, #F5F3EF 100%) !important;
+    display: flex !important;
+    align-items: center;
+    justify-content: center;
+}
+
+#pulseDashboardTab #journeyFirstDashboard.fh-home-shell .journey-home__portrait.fh-greeting-avatar::after {
+    display: none !important;
+    content: none !important;
+}
+
+#pulseDashboardTab #journeyFirstDashboard.fh-home-shell .journey-home__portrait.fh-greeting-avatar img {
+    width: 100% !important;
+    height: 100% !important;
+    object-fit: cover !important;
+    display: block;
+    filter: none !important;
+}
+
+#pulseDashboardTab #journeyFirstDashboard.fh-home-shell .journey-home__portrait--fallback.fh-greeting-avatar img {
+    width: 70% !important;
+    height: 70% !important;
+    object-fit: contain !important;
+}
+
+#pulseDashboardTab #journeyFirstDashboard.fh-home-shell .journey-home__welcome-copy.fh-greeting-copy {
+    width: auto !important;
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+#pulseDashboardTab #journeyFirstDashboard.fh-home-shell .journey-home__eyebrow.fh-greeting-subtitle {
+    margin: 0 0 2px 0 !important;
+    color: var(--fh-muted) !important;
+    font-size: 0.72rem !important;
+    font-weight: 700 !important;
+    letter-spacing: 0.06em !important;
+    text-transform: uppercase !important;
+    line-height: 1.3 !important;
+}
+
+#pulseDashboardTab #journeyFirstDashboard.fh-home-shell #journeyHomeGreeting.fh-greeting-title {
+    margin: 0 !important;
+    padding: 0 !important;
+    border: none !important;
+    color: var(--fh-ink) !important;
+    font-family: inherit !important;
+    font-size: clamp(1.22rem, 4.8vw, 1.55rem) !important;
+    font-weight: 800 !important;
+    letter-spacing: -0.02em !important;
+    line-height: 1.2 !important;
+    word-break: break-word;
+}
+
+.fh-glance-pills {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.fh-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 7px 13px;
+    min-height: 36px;
+    border-radius: 999px;
+    font: inherit;
+    font-size: 0.8rem;
+    font-weight: 700;
+    line-height: 1.2;
+    cursor: pointer;
+    white-space: nowrap;
+    max-width: 100%;
+    transition: transform 0.14s ease, background 0.15s ease, border-color 0.15s ease;
+}
+
+.fh-pill--qr {
+    background: var(--fh-ink);
+    color: #FFFFFF;
+    border: 1px solid var(--fh-ink);
+}
+
+.fh-pill--qr:hover,
+.fh-pill--qr:focus-visible {
+    background: var(--fh-amber);
+    border-color: var(--fh-amber);
+    transform: translateY(-1px);
+    outline: none;
+}
+
+.fh-pill--points {
+    background: #FFFBEB;
+    color: #B45309;
+    border: 1px solid #FDE68A;
+}
+
+.fh-pill--points:hover,
+.fh-pill--points:focus-visible {
+    background: #FEF3C7;
+    transform: translateY(-1px);
+    outline: none;
+}
+
+/* Harmonize optional Birthday Blessings banner when celebrants exist */
+#pulseDashboardTab #journeyFirstDashboard.fh-home-shell #birthdayBlessingsCard {
+    margin: 0 !important;
+    padding: 14px 16px !important;
+    border-radius: var(--fh-radius) !important;
+    border: 1px solid var(--fh-amber-border) !important;
+    background: #FFFDF9 !important;
+    box-shadow: var(--fh-shadow-xs) !important;
+}
+
+/* --------------------------------------------------------------------------
+   ZONE 2 — TODAY'S DAILY MANNA (PRIMARY FOCUS HERO)
+   Warm amber/ivory editorial card above the fold
+   -------------------------------------------------------------------------- */
+.fh-manna-hero {
+    position: relative;
+    padding: 20px 18px 18px;
+    border-radius: 20px;
+    border: 1px solid #F1DEC6;
+    background: linear-gradient(155deg, var(--fh-ivory-top) 0%, var(--fh-ivory-mid) 56%, var(--fh-ivory-bot) 100%);
+    box-shadow: var(--fh-shadow-hero);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.fh-manna-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.fh-manna-eyebrow {
+    font-size: 0.74rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--fh-amber-deep);
+}
+
+.fh-manna-season {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.78);
+    border: 1px solid rgba(194, 65, 12, 0.16);
+    color: var(--fh-amber-deep);
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.fh-manna-quote {
+    margin: 0;
+    padding: 0;
+    border: none;
+    color: var(--fh-ink);
+    font-family: Georgia, 'Times New Roman', serif;
+    font-size: clamp(1.06rem, 4.2vw, 1.24rem);
+    font-style: italic;
+    font-weight: 500;
+    line-height: 1.55;
+    overflow-wrap: anywhere;
+}
+
+.fh-manna-meta {
+    margin: 0;
+    color: var(--fh-muted);
+    font-size: 0.8rem;
+    line-height: 1.45;
+}
+
+.fh-manna-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 2px;
+}
+
+.fh-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 40px;
+    padding: 9px 15px;
+    border-radius: 12px;
+    font: inherit;
+    font-size: 0.84rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: transform 0.14s ease, background 0.15s ease, border-color 0.15s ease;
+    flex: 1 1 130px;
+}
+
+.fh-btn--primary {
+    background: var(--fh-amber);
+    color: #FFFFFF;
+    border: 1px solid var(--fh-amber);
+    box-shadow: 0 4px 12px rgba(194, 65, 12, 0.18);
+}
+
+.fh-btn--primary:hover,
+.fh-btn--primary:focus-visible {
+    background: var(--fh-amber-deep);
+    border-color: var(--fh-amber-deep);
+    transform: translateY(-1px);
+    outline: none;
+}
+
+.fh-btn--secondary {
+    background: rgba(255, 255, 255, 0.88);
+    color: var(--fh-ink-soft);
+    border: 1px solid #E5D4BE;
+}
+
+.fh-btn--secondary:hover,
+.fh-btn--secondary:focus-visible {
+    background: #FFFFFF;
+    border-color: #D4BCA0;
+    transform: translateY(-1px);
+    outline: none;
+}
+
+/* --------------------------------------------------------------------------
+   SHARED SECTION HEADER
+   -------------------------------------------------------------------------- */
+.fh-section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 10px;
+    padding: 0 2px;
+}
+
+.fh-section-label {
+    margin: 0;
+    padding: 0;
+    border: none;
+    font-size: 0.74rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--fh-muted);
+}
+
+.fh-link-subtle {
+    background: transparent;
+    border: none;
+    padding: 4px 2px;
+    font: inherit;
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: var(--fh-amber);
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.fh-link-subtle:hover,
+.fh-link-subtle:focus-visible {
+    color: var(--fh-amber-deep);
+    text-decoration: underline;
+    outline: none;
+}
+
+/* --------------------------------------------------------------------------
+   ZONE 3 — MY DAILY RHYTHM (2 COMPACT DOOR CARDS — CLOSED BY DEFAULT)
+   -------------------------------------------------------------------------- */
+.fh-door-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.fh-door-wrap {
+    width: 100%;
+    min-width: 0;
+}
+
+.fh-door-card {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 13px 14px;
+    border-radius: 16px;
+    border: 1px solid var(--fh-border);
+    background: var(--fh-surface);
+    color: var(--fh-ink);
+    text-align: left;
+    font: inherit;
+    cursor: pointer;
+    box-shadow: var(--fh-shadow-xs);
+    transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.14s ease, background 0.15s ease;
+}
+
+.fh-door-card:hover,
+.fh-door-card:focus-visible {
+    border-color: #D6CBC0;
+    background: #FFFDFB;
+    box-shadow: var(--fh-shadow-sm);
+    transform: translateY(-1px);
+    outline: none;
+}
+
+.fh-door-icon {
+    width: 40px;
+    height: 40px;
+    min-width: 40px;
+    border-radius: 12px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.15rem;
+    flex-shrink: 0;
+}
+
+.fh-door-icon--prayer {
+    background: var(--fh-amber-soft);
+    border: 1px solid var(--fh-amber-border);
+}
+
+.fh-door-icon--growth {
+    background: var(--fh-emerald-bg);
+    border: 1px solid var(--fh-emerald-border);
+}
+
+.fh-door-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    flex: 1 1 auto;
+}
+
+.fh-door-title {
+    font-size: 0.92rem;
+    font-weight: 800;
+    color: var(--fh-ink);
+    line-height: 1.25;
+}
+
+.fh-door-summary {
+    font-size: 0.78rem;
+    font-weight: 500;
+    color: var(--fh-muted);
+    line-height: 1.35;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.fh-door-cta {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    padding: 5px 10px;
+    border-radius: 999px;
+    background: var(--fh-subtle);
+    border: 1px solid var(--fh-border);
+    color: var(--fh-ink-soft);
+    font-size: 0.74rem;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.fh-door-cta--done {
+    background: var(--fh-emerald-bg);
+    border-color: var(--fh-emerald-border);
+    color: var(--fh-emerald);
+}
+
+/* --------------------------------------------------------------------------
+   SCROLL-SAFE PROGRESSIVE DISCLOSURE SHEET (v129 Mobile Scroll Standard)
+   height: 92dvh · min-height: 0 · -webkit-overflow-scrolling: touch
+   overscroll-behavior: contain · touch-action: pan-y
+   -------------------------------------------------------------------------- */
+.fh-sheet-overlay[hidden] {
+    display: none !important;
+}
+
+.fh-sheet-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 9200;
+    background: rgba(15, 23, 42, 0.58);
+    backdrop-filter: blur(4px);
+    display: none;
+    align-items: flex-end;
+    justify-content: center;
+    padding: 0;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
+}
+
+.fh-sheet-overlay.active {
+    display: flex;
+}
+
+.fh-sheet-dialog {
+    width: 100%;
+    max-width: 600px;
+    height: 92vh;
+    height: 92dvh;
+    max-height: 92dvh;
+    min-height: 0;
+    background: var(--fh-surface);
+    border-radius: 22px 22px 0 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    box-shadow: var(--fh-shadow-sheet);
+}
+
+.fh-sheet-topbar {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 14px 18px;
+    background: var(--fh-surface);
+    border-bottom: 1px solid var(--fh-border);
+    position: sticky;
+    top: 0;
+    z-index: 10;
+}
+
+.fh-sheet-title {
+    margin: 0;
+    padding: 0;
+    border: none;
+    font-size: 0.96rem;
+    font-weight: 800;
+    color: var(--fh-ink);
+    letter-spacing: -0.01em;
+}
+
+.fh-sheet-close {
+    width: 34px;
+    height: 34px;
+    border-radius: 999px;
+    border: 1px solid var(--fh-border);
+    background: var(--fh-canvas);
+    color: var(--fh-ink-soft);
+    font-size: 0.98rem;
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    padding: 0;
+}
+
+.fh-sheet-close:hover,
+.fh-sheet-close:focus-visible {
+    background: var(--fh-subtle);
+    color: var(--fh-ink);
+    outline: none;
+}
+
+.fh-sheet-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
+    padding: 16px 16px calc(24px + env(safe-area-inset-bottom, 0px));
+    background: var(--fh-canvas);
+}
+
+/* Harmonize existing Prayer Covenant & Growth Journey cards inside sheets */
+#pulseDashboardTab #journeyFirstDashboard.fh-home-shell .fh-sheet-body .journey-card {
+    margin: 0 0 12px 0 !important;
+    min-height: 0 !important;
+    padding: 18px !important;
+    border-radius: 18px !important;
+    animation: none !important;
+}
+
+#pulseDashboardTab #journeyFirstDashboard.fh-home-shell .fh-sheet-body .journey-card:last-child {
+    margin-bottom: 0 !important;
+}
+
+/* --------------------------------------------------------------------------
+   ZONE 4 — SINGLE "UP NEXT" GATHERING + 4-TILE QUICK STRIP + LEADER TOOLS
+   -------------------------------------------------------------------------- */
+.fh-community-zone {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.fh-community-zone .fh-section-head {
+    margin-bottom: -2px;
+}
+
+#pulseDashboardTab #journeyFirstDashboard.fh-home-shell #journeyEventsCard.fh-upnext-card {
+    margin: 0 !important;
+    padding: 14px 16px !important;
+    border-radius: var(--fh-radius) !important;
+    border: 1px solid var(--fh-border) !important;
+    background: var(--fh-surface) !important;
+    box-shadow: var(--fh-shadow-xs) !important;
+    animation: none !important;
+}
+
+#pulseDashboardTab #journeyFirstDashboard.fh-home-shell #journeyEventsCard.fh-upnext-card::before {
+    display: none !important;
+}
+
+#pulseDashboardTab #journeyFirstDashboard.fh-home-shell #journeyEventsCard.fh-upnext-card .journey-card__head {
+    display: none !important;
+}
+
+#pulseDashboardTab #journeyFirstDashboard.fh-home-shell #journeyEventsCard.fh-upnext-card .journey-events__list {
+    margin-top: 0 !important;
+    gap: 8px !important;
+}
+
+/* Highlight ONLY the single soonest upcoming gathering on Home by default */
+#pulseDashboardTab #journeyFirstDashboard.fh-home-shell #journeyEventsCard.fh-upnext-card:not(.fh-events-expanded) .journey-events__list .journey-event:nth-child(n + 2) {
+    display: none !important;
+}
+
+#pulseDashboardTab #journeyFirstDashboard.fh-home-shell #journeyEventsCard.fh-upnext-card .journey-event {
+    padding: 6px 2px !important;
+    border: none !important;
+    border-radius: 12px !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    grid-template-columns: 52px minmax(0, 1fr) auto !important;
+    gap: 12px !important;
+}
+
+#pulseDashboardTab #journeyFirstDashboard.fh-home-shell #journeyEventsCard.fh-upnext-card .journey-event:hover {
+    transform: none !important;
+    box-shadow: none !important;
+}
+
+#pulseDashboardTab #journeyFirstDashboard.fh-home-shell #journeyEventsCard.fh-upnext-card .journey-event__date {
+    padding: 8px 4px !important;
+    border-radius: 12px !important;
+    background: var(--fh-amber-soft) !important;
+    border: 1px solid var(--fh-amber-border);
+    color: var(--fh-amber-deep) !important;
+}
+
+#pulseDashboardTab #journeyFirstDashboard.fh-home-shell #journeyEventsCard.fh-upnext-card .journey-event__name {
+    font-size: 0.94rem !important;
+    font-weight: 800 !important;
+    color: var(--fh-ink) !important;
+}
+
+#pulseDashboardTab #journeyFirstDashboard.fh-home-shell #journeyEventsCard.fh-upnext-card .journey-event__meta {
+    font-size: 0.78rem !important;
+    color: var(--fh-muted) !important;
+}
+
+#pulseDashboardTab #journeyFirstDashboard.fh-home-shell #journeyEventsCard.fh-upnext-card .journey-event__arrow {
+    display: inline-flex;
+    align-items: center;
+    padding: 6px 11px;
+    border-radius: 999px;
+    background: var(--fh-amber-soft);
+    border: 1px solid var(--fh-amber-border);
+    color: var(--fh-amber-deep) !important;
+    font-size: 0.74rem;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+#pulseDashboardTab #journeyFirstDashboard.fh-home-shell #journeyEventsCard.fh-upnext-card .journey-empty,
+#pulseDashboardTab #journeyFirstDashboard.fh-home-shell #journeyEventsCard.fh-upnext-card .journey-loading {
+    padding: 8px 2px !important;
+    text-align: left !important;
+    font-size: 0.85rem !important;
+}
+
+/* Clean 4-Tile Community Quick Strip: 2x2 mobile -> 4x1 desktop */
+.fh-quick-strip {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    width: 100%;
+}
+
+.fh-quick-tile {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 8px;
+    min-width: 0;
+    min-height: 82px;
+    padding: 13px 14px;
+    border-radius: 16px;
+    border: 1px solid var(--fh-border);
+    background: var(--fh-surface);
+    color: var(--fh-ink);
+    font: inherit;
+    text-align: left;
+    text-decoration: none;
+    cursor: pointer;
+    box-shadow: var(--fh-shadow-xs);
+    transition: border-color 0.15s ease, transform 0.14s ease, box-shadow 0.15s ease;
+}
+
+.fh-quick-tile:hover,
+.fh-quick-tile:focus-visible {
+    border-color: #D6CBC0;
+    transform: translateY(-1px);
+    box-shadow: var(--fh-shadow-sm);
+    outline: none;
+}
+
+.fh-quick-tile-icon {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.05rem;
+}
+
+.fh-tile-icon--prayer { background: #FFF7ED; }
+.fh-tile-icon--forms { background: #EFF6FF; }
+.fh-tile-icon--arcade { background: #FEF3C7; }
+.fh-tile-icon--faq { background: #F1F5F9; }
+
+.fh-quick-tile-label {
+    font-size: 0.83rem;
+    font-weight: 800;
+    color: var(--fh-ink);
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+}
+
+/* Role-Aware Leader Shortcuts Strip (Hidden for Ordinary Youth) */
+.fh-leader-strip[hidden] {
+    display: none !important;
+}
+
+.fh-leader-strip {
+    border-radius: 16px;
+    border: 1px solid var(--fh-border);
+    background: var(--fh-canvas);
+    overflow: hidden;
+}
+
+.fh-leader-toggle {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 11px 14px;
+    background: transparent;
+    border: none;
+    color: var(--fh-ink-soft);
+    font: inherit;
+    font-size: 0.82rem;
+    font-weight: 800;
+    cursor: pointer;
+    text-align: left;
+}
+
+.fh-leader-toggle:hover,
+.fh-leader-toggle:focus-visible {
+    background: var(--fh-subtle);
+    outline: none;
+}
+
+.fh-leader-toggle-meta {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.fh-leader-count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: var(--fh-surface);
+    border: 1px solid var(--fh-border);
+    color: var(--fh-muted);
+    font-size: 0.72rem;
+    font-weight: 800;
+}
+
+.fh-leader-chevron {
+    display: inline-block;
+    transition: transform 0.18s ease;
+    color: var(--fh-muted);
+}
+
+.fh-leader-toggle[aria-expanded="true"] .fh-leader-chevron {
+    transform: rotate(180deg);
+}
+
+.fh-leader-body[hidden] {
+    display: none !important;
+}
+
+.fh-leader-body {
+    padding: 0 14px 13px;
+    border-top: 1px solid var(--fh-border-soft);
+}
+
+.fh-leader-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding-top: 11px;
+}
+
+.fh-leader-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 12px;
+    border-radius: 999px;
+    border: 1px solid var(--fh-border);
+    background: var(--fh-surface);
+    color: var(--fh-ink);
+    font: inherit;
+    font-size: 0.78rem;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.fh-leader-pill:hover,
+.fh-leader-pill:focus-visible {
+    border-color: var(--fh-amber-border);
+    background: var(--fh-amber-soft);
+    color: var(--fh-amber-deep);
+    outline: none;
+}
+
+/* Keep legacy Stay Connected card tucked cleanly without deleting its DOM ID */
+#pulseDashboardTab #journeyFirstDashboard.fh-home-shell #journeyConnectedCard.fh-legacy-connected {
+    display: none !important;
+}
+
+/* --------------------------------------------------------------------------
+   COMPACT 360px SAFETY & DESKTOP POLISH (>= 768px)
+   -------------------------------------------------------------------------- */
+@media (max-width: 400px) {
+    #pulseDashboardTab #journeyFirstDashboard.fh-home-shell {
+        padding-left: 10px !important;
+        padding-right: 10px !important;
+    }
+
+    .fh-manna-hero {
+        padding: 17px 14px 16px;
+    }
+
+    .fh-door-card {
+        padding: 12px;
+        gap: 10px;
+    }
+
+    .fh-door-cta {
+        padding: 4px 8px;
+        font-size: 0.71rem;
+    }
+}
+
+@media (min-width: 768px) {
+    #pulseDashboardTab #journeyFirstDashboard.fh-home-shell {
+        padding: 14px 20px 64px !important;
+        gap: 20px;
+    }
+
+    #pulseDashboardTab #journeyFirstDashboard.fh-home-shell .journey-home__welcome.fh-greeting-header {
+        flex-direction: row !important;
+        align-items: center !important;
+        justify-content: space-between !important;
+    }
+
+    .fh-manna-hero {
+        padding: 24px 24px 22px;
+    }
+
+    .fh-manna-actions {
+        justify-content: flex-start;
+    }
+
+    .fh-btn {
+        flex: 0 0 auto;
+        min-width: 156px;
+    }
+
+    .fh-quick-strip {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+
+    .fh-sheet-overlay {
+        align-items: center;
+        padding: 20px;
+    }
+
+    .fh-sheet-dialog {
+        height: auto;
+        max-height: 92dvh;
+        border-radius: 22px;
+    }
+}

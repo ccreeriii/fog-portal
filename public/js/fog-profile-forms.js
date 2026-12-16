@@ -1,5 +1,5 @@
 /* ==========================================================================
-   FOG Portal v139 — Minimalist Profile Helper & Metadata-Only Form Badges
+   FOG Portal v140 — Minimalist Profile Helper & Metadata-Only Form Badges
    Zero inline onclick · Strict escapeHtml() · Delegated data-* handlers
    ========================================================================== */
 (function (window, document) {
@@ -7,8 +7,7 @@
 
     const state = {
         myFormsRequestSeq: 0,
-        dirFormsRequestSeq: 0,
-        myRolePillYouthId: null
+        dirFormsRequestSeq: 0
     };
 
     function escapeHtml(value) {
@@ -190,46 +189,6 @@
         liveContainer.innerHTML = renderFormBadgesHtml(result.forms);
     }
 
-    async function updateMyProfileRolePill(youthId) {
-        const pill = document.getElementById('myProfileRolePill');
-        if (!pill) return;
-        const normalizedId = Number(youthId);
-        if (!Number.isSafeInteger(normalizedId) || normalizedId <= 0) {
-            pill.hidden = true;
-            pill.textContent = '';
-            return;
-        }
-        if (state.myRolePillYouthId === normalizedId && pill.textContent.trim()) {
-            return;
-        }
-        try {
-            const res = await fetch(`/api/youth/${encodeURIComponent(normalizedId)}/ministries`, {
-                credentials: 'same-origin',
-                cache: 'no-store'
-            });
-            if (!res.ok) return;
-            const rows = await res.json();
-            if (!Array.isArray(rows) || rows.length === 0) {
-                pill.hidden = true;
-                pill.textContent = '';
-                return;
-            }
-            const active = rows.find(r => String(r.role || '').toLowerCase() !== 'applicant') || rows[0];
-            if (!active || !active.ministry_name) {
-                pill.hidden = true;
-                return;
-            }
-            const label = active.role
-                ? `${active.ministry_name} · ${active.role}`
-                : active.ministry_name;
-            pill.textContent = `🏛️ ${label}`;
-            pill.hidden = false;
-            state.myRolePillYouthId = normalizedId;
-        } catch (e) {
-            // keep hidden cleanly if offline
-        }
-    }
-
     function openMyCheckinQrModal() {
         const modal = document.getElementById('myCheckinQrModal');
         if (!modal) return;
@@ -292,7 +251,6 @@
             qrBtn.hidden = !member.qr_code;
         }
         void loadMyFormsResponded(member.id);
-        void updateMyProfileRolePill(member.id);
     }
 
     function bindDelegatedEvents() {

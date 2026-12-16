@@ -580,29 +580,31 @@ test('v139 (3): Minimalist Profile CSS, Collapsible Quick-Login Pass, XSS Contra
         assert.ok(passJs.includes('function escapeHtml('), 'fog-pass.js must escape dynamic content');
         assert.equal(/\bonclick\s*=/i.test(passJs), false, 'fog-pass.js must have zero inline onclick attributes');
 
-        // 4. index.html minimalist hero + Forms Responded + Check-In QR Modal + v139 cache-busting
+        // 4. index.html minimalist hero + Forms Responded + Check-In QR Modal + v140 cache-busting
         const html = await fsp.readFile(path.join(repositoryRoot, 'public', 'index.html'), 'utf8');
         const profileTabStart = html.indexOf('<div id="profileTab"');
-        const profileTabEnd = html.indexOf('<div id="myProfileTabRoles"', profileTabStart);
-        assert.ok(profileTabStart >= 0 && profileTabEnd > profileTabStart);
-        const profileHeroSlice = html.slice(profileTabStart, profileTabEnd);
+        const profileHeroEnd = html.indexOf('<div id="myProfileTabRoles"', profileTabStart);
+        const profileTabEnd = html.indexOf('<div id="inboxTab"', profileTabStart);
+        assert.ok(profileTabStart >= 0 && profileHeroEnd > profileTabStart && profileTabEnd > profileHeroEnd);
+        const profileHeroSlice = html.slice(profileTabStart, profileHeroEnd);
+        const profileFullSlice = html.slice(profileTabStart, profileTabEnd);
         assert.equal(profileHeroSlice.includes('profile-header-right'), false, 'My Profile hero must NOT render the redundant side-by-side QR box');
         assert.ok(profileHeroSlice.includes('data-profile-action="open-checkin-qr"'), 'My Profile hero must include Check-In QR button');
-        assert.ok(profileHeroSlice.includes('id="myFormsRespondedCard"'), 'My Profile must include Forms Responded card');
+        assert.ok(profileFullSlice.includes('id="myFormsRespondedCard"'), 'My Profile must include Forms Responded card');
         assert.ok(html.includes('id="myCheckinQrModal"'), 'index.html must include Event Check-In QR modal');
-        assert.ok(html.includes('/css/fog-profile.css?v=139'), 'index.html must link /css/fog-profile.css?v=139');
-        assert.ok(html.includes('/js/fog-profile-forms.js?v=139'), 'index.html must load /js/fog-profile-forms.js?v=139');
-        assert.ok(html.includes('/js/app.js?v=13.23'), 'index.html must load /js/app.js?v=13.23');
+        assert.ok(html.includes('/css/fog-profile.css?v=140'), 'index.html must link /css/fog-profile.css?v=140');
+        assert.ok(html.includes('/js/fog-profile-forms.js?v=140'), 'index.html must load /js/fog-profile-forms.js?v=140');
+        assert.ok(html.includes('/js/app.js?v=13.24'), 'index.html must load /js/app.js?v=13.24');
         assert.ok(html.includes('/js/fog-pass.js?v=1b3'), 'index.html must load /js/fog-pass.js?v=1b3');
         assert.ok(html.includes('/js/embercare.js?v=3p2'), 'index.html must load /js/embercare.js?v=3p2');
-        assert.ok(html.includes('fog_sw_reloaded_v139'), 'index.html must bump reload guard to fog_sw_reloaded_v139');
+        assert.ok(html.includes('fog_sw_reloaded_v140'), 'index.html must bump reload guard to fog_sw_reloaded_v140');
 
-        // 5. Service worker v139 cache-busting
+        // 5. Service worker v140 cache-busting
         const sw = await fsp.readFile(path.join(repositoryRoot, 'public', 'sw.js'), 'utf8');
-        assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v139'"), 'sw.js must bump CACHE_NAME to fog-portal-v139');
-        assert.ok(sw.includes('/css/fog-profile.css?v=139'), 'sw.js must precache /css/fog-profile.css?v=139');
-        assert.ok(sw.includes('/js/fog-profile-forms.js?v=139'), 'sw.js must precache /js/fog-profile-forms.js?v=139');
-        assert.ok(sw.includes('/js/app.js?v=13.23'), 'sw.js must precache /js/app.js?v=13.23');
+        assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v140'"), 'sw.js must bump CACHE_NAME to fog-portal-v140');
+        assert.ok(sw.includes('/css/fog-profile.css?v=140'), 'sw.js must precache /css/fog-profile.css?v=140');
+        assert.ok(sw.includes('/js/fog-profile-forms.js?v=140'), 'sw.js must precache /js/fog-profile-forms.js?v=140');
+        assert.ok(sw.includes('/js/app.js?v=13.24'), 'sw.js must precache /js/app.js?v=13.24');
         assert.ok(sw.includes('/js/fog-pass.js?v=1b3'), 'sw.js must precache /js/fog-pass.js?v=1b3');
         assert.ok(sw.includes('/js/embercare.js?v=3p2'), 'sw.js must precache /js/embercare.js?v=3p2');
 

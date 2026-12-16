@@ -52,7 +52,8 @@
     <link rel="stylesheet" href="/css/fog-equip.css?v=3a1">
     <link rel="stylesheet" href="/css/silas-ai.css?v=4a2">
     <link rel="stylesheet" href="/css/facilitator-hub.css?v=4b1">
-    <link rel="stylesheet" href="/css/fog-profile.css?v=139">
+    <link rel="stylesheet" href="/css/fog-profile.css?v=140">
+    <link rel="stylesheet" href="/css/fog-home.css?v=140">
     <style>
         .ai-chat-box { display: flex; flex-direction: column; gap: 15px; max-height: 450px; overflow-y: auto; padding: 15px; background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 12px; margin-bottom: 15px; }
         .chat-msg { max-width: 85%; padding: 12px 16px; border-radius: 12px; font-size: 0.95rem; line-height: 1.4; }
@@ -1085,42 +1086,182 @@
     </div>
 
     
-    <div id="pulseDashboardTab" class="tab-content active">
-        <main id="journeyFirstDashboard" class="journey-home fog-premium" aria-labelledby="journeyHomeGreeting">
-            <header class="journey-home__welcome">
-                <div class="journey-home__welcome-copy">
-                    <p class="journey-home__eyebrow">Your community home</p>
-                    <h2 id="journeyHomeGreeting">Welcome home</h2>
-                    <p>Prayer, growth, and the next invitation for your journey.</p>
-                </div>
-                <div
-                    id="journeyHomePortraitFrame"
-                    class="journey-home__portrait journey-home__portrait--fallback"
-                >
-                    <img
-                        id="journeyHomePortrait"
-                        src="/img/logo.png"
-                        alt="Fire Of God Ministries logo"
-                        loading="eager"
-                        decoding="async"
+    <div id="pulseDashboardTab" class="tab-content active fog-home-tab">
+        <main id="journeyFirstDashboard" class="journey-home fog-premium fh-home-shell" aria-labelledby="journeyHomeGreeting">
+            <!-- ZONE 1: Calm Greeting & Quick Glance Header -->
+            <header class="journey-home__welcome fh-zone fh-greeting-header" data-home-zone="greeting">
+                <div class="fh-greeting-row">
+                    <div
+                        id="journeyHomePortraitFrame"
+                        class="journey-home__portrait journey-home__portrait--fallback fh-greeting-avatar"
                     >
+                        <img
+                            id="journeyHomePortrait"
+                            src="/img/logo.png"
+                            alt="Fire Of God Ministries logo"
+                            loading="eager"
+                            decoding="async"
+                        >
+                    </div>
+                    <div class="journey-home__welcome-copy fh-greeting-copy">
+                        <p class="journey-home__eyebrow fh-greeting-subtitle">Fire of God Ministries</p>
+                        <h2 id="journeyHomeGreeting" class="fh-greeting-title">Good day</h2>
+                    </div>
+                </div>
+                <div class="fh-glance-pills" aria-label="Quick glance actions">
+                    <button type="button" id="fogHomeCheckinQrBtn" class="fh-pill fh-pill--qr" data-home-action="open-checkin-qr">
+                        <span aria-hidden="true">📲</span> Check-In QR
+                    </button>
+                    <button type="button" id="fogHomePointsPill" class="fh-pill fh-pill--points" data-home-action="open-points" aria-label="View your Life Points">
+                        <span aria-hidden="true">⭐</span> <span id="fogHomePointsValue">0</span> pts
+                    </button>
                 </div>
             </header>
 
-            <section id="journeyPrayerCard" class="journey-card journey-prayer" aria-labelledby="journeyPrayerTitle" aria-live="polite">
-                <div class="journey-loading">Preparing today’s Prayer Covenant…</div>
+            <!-- ZONE 2: Today's Daily Manna (Primary Focus Hero) -->
+            <section id="fogHomeDailyManna" class="fh-zone fh-manna-hero" data-home-zone="daily-manna" aria-labelledby="fogHomeMannaHeading">
+                <div class="fh-manna-top">
+                    <span class="fh-manna-eyebrow">📖 Today’s Daily Manna</span>
+                    <span id="fogHomeMannaSeason" class="fh-manna-season">Daily Readings</span>
+                </div>
+                <h3 id="fogHomeMannaHeading" class="fh-sr-only">Today’s Daily Manna</h3>
+                <blockquote id="fogHomeMannaSnippet" class="fh-manna-quote">Loading today’s scripture…</blockquote>
+                <p id="fogHomeMannaMeta" class="fh-manna-meta">A calm two-minute pause in God’s Word.</p>
+                <div class="fh-manna-actions">
+                    <button type="button" class="fh-btn fh-btn--primary" data-home-action="open-readings">📖 Read Full Gospel</button>
+                    <button type="button" class="fh-btn fh-btn--secondary" data-home-action="open-journal">✍️ Reflect</button>
+                </div>
             </section>
 
-            <section id="journeyGrowthCard" class="journey-card journey-growth" aria-labelledby="journeyGrowthTitle" aria-live="polite">
-                <div class="journey-loading">Loading your Growth Journey…</div>
+            <!-- ZONE 3: My Daily Rhythm (2 Compact Door Cards — CLOSED by Default) -->
+            <section id="fogHomeRhythmZone" class="fh-zone fh-rhythm-zone" data-home-zone="daily-rhythm" aria-labelledby="fogHomeRhythmHeading">
+                <div class="fh-section-head">
+                    <h3 id="fogHomeRhythmHeading" class="fh-section-label">My Daily Rhythm</h3>
+                </div>
+                <div class="fh-door-stack">
+                    <div class="fh-door-wrap">
+                        <button type="button"
+                                id="fogHomeDoorPrayerBtn"
+                                class="fh-door-card fh-door-card--prayer"
+                                data-home-door="prayer-covenant"
+                                aria-expanded="false"
+                                aria-controls="fogHomeSheetPrayer">
+                            <span class="fh-door-icon fh-door-icon--prayer" aria-hidden="true">🙏</span>
+                            <span class="fh-door-text">
+                                <span class="fh-door-title">21-Day Prayer Covenant</span>
+                                <span id="fogHomeDoorPrayerSummary" class="fh-door-summary">Tap to pray for today’s pal</span>
+                            </span>
+                            <span id="fogHomeDoorPrayerBadge" class="fh-door-cta" aria-hidden="true">Open →</span>
+                        </button>
+                        <div id="fogHomeSheetPrayer"
+                             class="fh-sheet-overlay"
+                             data-home-sheet="prayer-covenant"
+                             role="dialog"
+                             aria-modal="true"
+                             aria-labelledby="fogHomeSheetPrayerTitle"
+                             hidden>
+                            <div class="fh-sheet-dialog">
+                                <div class="fh-sheet-topbar">
+                                    <h3 id="fogHomeSheetPrayerTitle" class="fh-sheet-title">🙏 21-Day Prayer Covenant</h3>
+                                    <button type="button" class="fh-sheet-close" data-home-action="close-sheet" data-home-sheet-target="prayer-covenant" aria-label="Close Prayer Covenant">✕</button>
+                                </div>
+                                <div class="fh-sheet-body">
+                                    <section id="journeyPrayerCard" class="journey-card journey-prayer" aria-labelledby="journeyPrayerTitle" aria-live="polite">
+                                        <div class="journey-loading">Preparing today’s Prayer Covenant…</div>
+                                    </section>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="fh-door-wrap">
+                        <button type="button"
+                                id="fogHomeDoorGrowthBtn"
+                                class="fh-door-card fh-door-card--growth"
+                                data-home-door="growth-journey"
+                                aria-expanded="false"
+                                aria-controls="fogHomeSheetGrowth">
+                            <span class="fh-door-icon fh-door-icon--growth" aria-hidden="true">🌱</span>
+                            <span class="fh-door-text">
+                                <span class="fh-door-title">Your Growth Journey</span>
+                                <span id="fogHomeDoorGrowthSummary" class="fh-door-summary">View your current stage &amp; next step</span>
+                            </span>
+                            <span id="fogHomeDoorGrowthBadge" class="fh-door-cta" aria-hidden="true">Open →</span>
+                        </button>
+                        <div id="fogHomeSheetGrowth"
+                             class="fh-sheet-overlay"
+                             data-home-sheet="growth-journey"
+                             role="dialog"
+                             aria-modal="true"
+                             aria-labelledby="fogHomeSheetGrowthTitle"
+                             hidden>
+                            <div class="fh-sheet-dialog">
+                                <div class="fh-sheet-topbar">
+                                    <h3 id="fogHomeSheetGrowthTitle" class="fh-sheet-title">🌱 Your Growth Journey</h3>
+                                    <button type="button" class="fh-sheet-close" data-home-action="close-sheet" data-home-sheet-target="growth-journey" aria-label="Close Growth Journey">✕</button>
+                                </div>
+                                <div class="fh-sheet-body">
+                                    <section id="journeyGrowthCard" class="journey-card journey-growth" aria-labelledby="journeyGrowthTitle" aria-live="polite">
+                                        <div class="journey-loading">Loading your Growth Journey…</div>
+                                    </section>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
             </section>
 
-            <section id="journeyEventsCard" class="journey-card journey-events" aria-labelledby="journeyEventsTitle" aria-live="polite">
-                <div class="journey-loading">Looking for what’s coming up…</div>
-            </section>
+            <!-- ZONE 4: Up Next Event, Clean 4-Tile Quick Strip & Role-Aware Leader Tools -->
+            <section id="fogHomeCommunityZone" class="fh-zone fh-community-zone" data-home-zone="up-next-and-quick-strip" aria-labelledby="fogHomeUpNextHeading">
+                <div class="fh-section-head">
+                    <h3 id="fogHomeUpNextHeading" class="fh-section-label">Up Next</h3>
+                    <button type="button" id="fogHomeAllEventsLink" class="fh-link-subtle" data-home-nav="events">See all events →</button>
+                </div>
 
-            <section id="journeyConnectedCard" class="journey-card journey-connected" aria-labelledby="journeyConnectedTitle">
-                <div class="journey-loading">Preparing ways to stay connected…</div>
+                <section id="journeyEventsCard" class="journey-card journey-events fh-upnext-card" aria-labelledby="journeyEventsTitle" aria-live="polite">
+                    <div class="journey-loading">Looking for what’s coming up…</div>
+                </section>
+
+                <div id="fogHomeQuickStrip" class="fh-quick-strip" role="navigation" aria-label="Community quick shortcuts">
+                    <button type="button" class="fh-quick-tile" data-home-nav="prayer-wall">
+                        <span class="fh-quick-tile-icon fh-tile-icon--prayer" aria-hidden="true">🙏</span>
+                        <span class="fh-quick-tile-label">Prayer Wall</span>
+                    </button>
+                    <button type="button" class="fh-quick-tile" data-home-nav="forms">
+                        <span class="fh-quick-tile-icon fh-tile-icon--forms" aria-hidden="true">📋</span>
+                        <span class="fh-quick-tile-label">FOG Forms</span>
+                    </button>
+                    <button type="button" class="fh-quick-tile" data-home-nav="arcade">
+                        <span class="fh-quick-tile-icon fh-tile-icon--arcade" aria-hidden="true">🎮</span>
+                        <span class="fh-quick-tile-label">Faith Quest &amp; Arcade</span>
+                    </button>
+                    <a class="fh-quick-tile" href="/faq/" data-home-nav="faq">
+                        <span class="fh-quick-tile-icon fh-tile-icon--faq" aria-hidden="true">❓</span>
+                        <span class="fh-quick-tile-label">Help &amp; FAQ</span>
+                    </a>
+                </div>
+
+                <div id="fogHomeLeaderStrip" class="fh-leader-strip" data-home-leader-strip="true" hidden>
+                    <button type="button"
+                            id="fogHomeLeaderToggle"
+                            class="fh-leader-toggle"
+                            data-home-action="toggle-leader-tools"
+                            aria-expanded="false"
+                            aria-controls="fogHomeLeaderBody">
+                        <span class="fh-leader-toggle-label">🛡️ Leader Tools</span>
+                        <span class="fh-leader-toggle-meta">
+                            <span id="fogHomeLeaderCount" class="fh-leader-count">0</span>
+                            <span class="fh-leader-chevron" aria-hidden="true">▾</span>
+                        </span>
+                    </button>
+                    <div id="fogHomeLeaderBody" class="fh-leader-body" hidden>
+                        <div id="fogHomeLeaderPills" class="fh-leader-pills"></div>
+                    </div>
+                </div>
+
+                <section id="journeyConnectedCard" class="journey-card journey-connected fh-legacy-connected" aria-labelledby="journeyConnectedTitle" hidden>
+                    <div class="journey-loading">Preparing ways to stay connected…</div>
+                </section>
             </section>
         </main>
     </div>
@@ -1133,7 +1274,6 @@
                     <button type="button" class="fp-avatar-edit-btn" data-profile-action="edit-avatar" title="Update profile photo" aria-label="Update profile photo">📷</button>
                 </div>
                 <h2 id="myProfileName"></h2>
-                <span id="myProfileRolePill" class="fp-role-pill" hidden></span>
                 <div class="fp-pill-bar">
                     <p id="myProfileCode" class="fp-pill fp-pill-code"></p>
                     <div id="myGamificationBadges" class="fp-points-wrap">
@@ -1146,16 +1286,6 @@
                     </div>
                     <button type="button" id="myCheckinQrBtn" class="fp-pill fp-pill-action" data-profile-action="open-checkin-qr">📲 Check-In QR</button>
                 </div>
-            </div>
-        </section>
-
-        <section id="myFormsRespondedCard" class="fp-card fp-forms-card" aria-labelledby="myFormsRespondedHeading">
-            <div class="fp-card-header">
-                <h3 id="myFormsRespondedHeading" class="fp-card-title">📋 Forms Responded</h3>
-                <span class="fp-card-sub">Completion badges</span>
-            </div>
-            <div id="myFormsRespondedList" class="fp-forms-badges">
-                <p class="fp-empty-muted">No form submissions recorded yet.</p>
             </div>
         </section>
 
@@ -1207,6 +1337,16 @@
                 <div id="myAttendancePagination" style="display: none; text-align: center; margin-top: 15px; padding-top: 15px; border-top: 1px solid var(--border-color);"></div>
             </div>
         </div>
+
+        <section id="myFormsRespondedCard" class="fp-card fp-forms-card" aria-labelledby="myFormsRespondedHeading">
+            <div class="fp-card-header">
+                <h3 id="myFormsRespondedHeading" class="fp-card-title">📋 Forms Responded</h3>
+                <span class="fp-card-sub">Completion badges</span>
+            </div>
+            <div id="myFormsRespondedList" class="fp-forms-badges">
+                <p class="fp-empty-muted">No form submissions recorded yet.</p>
+            </div>
+        </section>
 
         <div id="notificationPreferencesCard" class="card" style="margin-top:20px;">
             <h2 style="display:flex;align-items:center;gap:8px;">🔔 Notification Preferences</h2>
@@ -4321,8 +4461,8 @@
         navigator.serviceWorker.addEventListener('controllerchange', () => {
             if (!hadSwController || swReloadTriggered) return;
             try {
-                if (sessionStorage.getItem('fog_sw_reloaded_v139') === '1') return;
-                sessionStorage.setItem('fog_sw_reloaded_v139', '1');
+                if (sessionStorage.getItem('fog_sw_reloaded_v140') === '1') return;
+                sessionStorage.setItem('fog_sw_reloaded_v140', '1');
             } catch (e) {}
             swReloadTriggered = true;
             window.location.reload();
@@ -4341,12 +4481,12 @@
 
 <script src="/js/offline-data.js?v=12.2"></script>
 <script src="/js/legal-acceptance.js?v=1"></script>
-<script src="/js/app.js?v=13.23"></script>
+<script src="/js/app.js?v=13.24"></script>
 <script src="/js/fog-calendar.js?v=2c6"></script>
 <script src="/js/fog-bookings-workspace.js?v=2c6"></script>
 <script src="/js/fog-pass.js?v=1b3"></script>
 <script src="/js/fog-forms.js?v=1b4"></script>
-<script src="/js/fog-profile-forms.js?v=139"></script>
+<script src="/js/fog-profile-forms.js?v=140"></script>
 <script src="/js/growth-event-mapping-ui.js?v=3"></script>
 <script src="/js/growth-journey-leadership.js?v=3"></script>
 <script src="/js/watchtower.js?v=2"></script>
@@ -6177,5 +6317,6 @@
     <script src="/js/journal-policy-admin.js?v=20260922c4"></script>
     <script src="/js/birthday-blessings-ui.js?v=1"></script>
     <script src="/js/groups-campfire-refinement.js?v=20260924g2"></script>
+    <script src="/js/fog-home.js?v=140"></script>
 </body>
 </html>
