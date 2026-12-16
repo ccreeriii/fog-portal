@@ -697,6 +697,42 @@ function resolveBranchLabel(branchKey, branchLabels) {
     return humanizeBranchKey(branchKey);
 }
 
+const SHORT_MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+function formatManilaTimelineBucket(isoStr) {
+    const ts = Date.parse(isoStr || '');
+    if (!Number.isFinite(ts)) return null;
+    // Asia/Manila (UTC+8) fixed offset for deterministic date buckets
+    const manila = new Date(ts + 8 * 60 * 60 * 1000);
+    const y = manila.getUTCFullYear();
+    const m = manila.getUTCMonth();
+    const d = manila.getUTCDate();
+    return {
+        date: `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`,
+        label: `${SHORT_MONTH_NAMES[m]} ${d}`
+    };
+}
+
+function buildSubmissionTimeline(responses) {
+    const countsByDate = new Map();
+    const labelsByDate = new Map();
+    for (const resp of responses) {
+        const bucket = formatManilaTimelineBucket(resp && resp.submitted_at);
+        if (!bucket) continue;
+        countsByDate.set(bucket.date, (countsByDate.get(bucket.date) || 0) + 1);
+        if (!labelsByDate.has(bucket.date)) {
+            labelsByDate.set(bucket.date, bucket.label);
+        }
+    }
+    return Array.from(countsByDate.keys())
+        .sort((a, b) => a.localeCompare(b))
+        .map(date => ({
+            date,
+            label: labelsByDate.get(date) || date,
+            count: countsByDate.get(date) || 0
+        }));
+}
+
 function countAnsweredQuestions(answers) {
     if (!answers || typeof answers !== 'object') return 0;
     let count = 0;
@@ -911,6 +947,8 @@ function computeFormAnalytics(form, schema, allResponses, branchFilter = null) {
             })
     }));
 
+    const timeline = buildSubmissionTimeline(filtered);
+
     return {
         form: {
             id: form.id,
@@ -925,6 +963,7 @@ function computeFormAnalytics(form, schema, allResponses, branchFilter = null) {
         filteredResponsesCount: filtered.length,
         branchFilter: branchFilter || null,
         branchBreakdown,
+        timeline,
         sections: sectionMeta,
         questions: questionAnalytics,
         responses: filtered

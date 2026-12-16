@@ -790,6 +790,8 @@
     align-items: flex-end;
     justify-content: center;
     padding: 0;
+    touch-action: pan-y;
+    overscroll-behavior: contain;
 }
 
 .fog-studio-modal.active,
@@ -802,8 +804,10 @@
     background: #F8FAFC;
     width: 100%;
     max-width: 780px;
-    height: 94vh;
-    max-height: 94vh;
+    height: 92vh;
+    height: 92dvh;
+    max-height: 92vh;
+    max-height: 92dvh;
     border-radius: 20px 20px 0 0;
     display: flex;
     flex-direction: column;
@@ -819,7 +823,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 10px;
-    flex-shrink: 0;
+    flex: 0 0 auto;
 }
 
 .fog-studio-header h3 {
@@ -845,7 +849,7 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
     background: #FFFFFF;
     border-bottom: 1px solid var(--fog-form-border);
-    flex-shrink: 0;
+    flex: 0 0 auto;
 }
 
 .fog-studio-tab-btn {
@@ -868,13 +872,22 @@
     background: rgba(234, 88, 12, 0.04);
 }
 
-.fog-studio-body {
+.fog-studio-body,
+.fog-forms-modal-body {
     flex: 1 1 auto;
+    min-height: 0;
     overflow-y: auto;
-    padding: 14px 14px 24px;
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
+    overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
+    display: block;
+    padding: 14px 14px 28px;
+}
+
+.fog-studio-body > * + *,
+.fog-forms-modal-body > * + * {
+    margin-top: 14px;
 }
 
 .fog-studio-footer {
@@ -885,7 +898,7 @@
     align-items: center;
     justify-content: flex-end;
     gap: 10px;
-    flex-shrink: 0;
+    flex: 0 0 auto;
 }
 
 .fog-studio-footer .btn {
@@ -900,6 +913,9 @@
     display: flex;
     flex-direction: column;
     gap: 12px;
+    flex-shrink: 0;
+    height: auto;
+    overflow: visible;
 }
 
 .fog-field-group {
@@ -926,13 +942,16 @@
     background: #FFFFFF;
     border: 1px solid #CBD5E1;
     border-radius: 16px;
-    overflow: hidden;
+    flex-shrink: 0;
+    height: auto;
+    overflow: visible;
     box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
 }
 
 .fog-sec-card-bar {
     height: 6px;
     background: var(--fog-form-accent);
+    border-radius: 15px 15px 0 0;
 }
 
 .fog-sec-card-inner {
@@ -977,6 +996,9 @@
     display: flex;
     flex-direction: column;
     gap: 10px;
+    flex-shrink: 0;
+    height: auto;
+    overflow: visible;
 }
 
 .fog-q-card-header {
@@ -1243,18 +1265,24 @@
     display: flex;
     flex-direction: column;
     gap: 8px;
+    flex-shrink: 0;
+    height: auto;
+    overflow: visible;
 }
 
 .fog-resp-qa-section {
     background: #FFFFFF;
     border: 1px solid var(--fog-form-border);
     border-radius: 14px;
-    overflow: hidden;
+    flex-shrink: 0;
+    height: auto;
+    overflow: visible;
 }
 
 .fog-resp-qa-sec-title {
     padding: 10px 14px;
     background: #F1F5F9;
+    border-radius: 13px 13px 0 0;
     font-size: 0.8rem;
     font-weight: 800;
     color: #334155;
@@ -1314,6 +1342,122 @@
 }
 
 /* --------------------------------------------------------------------------
+   5B. GOOGLE FORMS–STYLE INLINE SVG ANALYTICS CHARTS
+   -------------------------------------------------------------------------- */
+.fog-chart-card {
+    background: #FFFFFF;
+    border: 1px solid var(--fog-form-border);
+    border-radius: 16px;
+    padding: 16px;
+    margin-bottom: 14px;
+    box-shadow: 0 3px 10px rgba(15, 23, 42, 0.04);
+}
+
+.fog-chart-kicker {
+    font-size: 0.72rem;
+    color: var(--fog-form-muted);
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    margin-bottom: 3px;
+}
+
+.fog-chart-title {
+    margin: 0 0 12px;
+    font-size: 0.98rem;
+    font-weight: 800;
+    color: var(--fog-form-ink);
+    line-height: 1.35;
+}
+
+.fog-donut-layout {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 16px;
+}
+
+.fog-donut-svg-wrap {
+    width: 176px;
+    height: 176px;
+    flex: 0 0 auto;
+}
+
+.fog-donut-svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+}
+
+.fog-chart-legend {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+}
+
+.fog-chart-legend-item {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 0.85rem;
+    color: #1E293B;
+    line-height: 1.35;
+}
+
+.fog-chart-legend-left {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    min-width: 0;
+    flex: 1;
+}
+
+.fog-chart-swatch {
+    width: 11px;
+    height: 11px;
+    border-radius: 3px;
+    margin-top: 4px;
+    flex: 0 0 auto;
+}
+
+.fog-chart-legend-label {
+    word-break: break-word;
+    font-weight: 600;
+}
+
+.fog-chart-legend-val {
+    white-space: nowrap;
+    font-weight: 800;
+    color: var(--fog-form-ink);
+    font-size: 0.83rem;
+}
+
+.fog-svg-chart-wrap {
+    width: 100%;
+    overflow: hidden;
+}
+
+.fog-svg-chart-wrap svg {
+    width: 100%;
+    height: auto;
+    display: block;
+}
+
+.fog-analytics-top-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 14px;
+    margin-bottom: 14px;
+}
+
+.fog-analytics-top-grid .fog-chart-card {
+    margin-bottom: 0;
+}
+
+/* --------------------------------------------------------------------------
    6. DESKTOP / TABLET ENHANCEMENTS (>= 720px)
    -------------------------------------------------------------------------- */
 @media (min-width: 720px) {
@@ -1343,11 +1487,23 @@
     .fog-resp-dialog {
         height: auto;
         max-height: 92vh;
+        max-height: 92dvh;
         border-radius: 20px;
     }
 
-    .fog-studio-body {
-        padding: 18px 20px 24px;
+    .fog-studio-body,
+    .fog-forms-modal-body {
+        padding: 18px 20px 28px;
+    }
+
+    .fog-donut-layout {
+        flex-direction: row;
+        align-items: center;
+        gap: 24px;
+    }
+
+    .fog-analytics-top-grid.two-col {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 
     .fog-resp-toolbar {

@@ -1013,10 +1013,21 @@ test('Sprint 1B Polish Studio v2: 11 field types, conditional logic, Google Form
         });
         assert.equal(dupSubmit.status, 409);
 
-        // 6. Analytics returns human-readable branch_label, scale average, rating average, dropdown counts, and sections metadata
+        // 6. Analytics returns human-readable branch_label, chronological timeline, scale average, rating average, dropdown counts, and sections metadata
         const studioAnalytics = await isolated.request(`/api/forms/${studioFormId}/analytics`, { cookie: leader.cookie });
         assert.equal(studioAnalytics.status, 200);
         assert.equal(studioAnalytics.json.totalResponses, 2);
+        assert.ok(Array.isArray(studioAnalytics.json.timeline) && studioAnalytics.json.timeline.length >= 1, 'analytics must include non-empty timeline');
+        const timelineTotal = studioAnalytics.json.timeline.reduce((sum, pt) => sum + Number(pt.count || 0), 0);
+        assert.equal(timelineTotal, 2, 'timeline counts must match filtered response count');
+        for (let i = 0; i < studioAnalytics.json.timeline.length; i += 1) {
+            const pt = studioAnalytics.json.timeline[i];
+            assert.match(pt.date, /^\d{4}-\d{2}-\d{2}$/);
+            assert.ok(typeof pt.label === 'string' && pt.label.length > 0);
+            if (i > 0) {
+                assert.ok(studioAnalytics.json.timeline[i - 1].date <= pt.date, 'timeline must be sorted chronologically');
+            }
+        }
         const yesResp = studioAnalytics.json.responses.find(r => r.branch_key === 'yes_camp');
         assert.equal(yesResp.branch_label, 'Yes, count me in!');
         const scaleQ = studioAnalytics.json.questions.find(q => q.id === 'excitement_scale');
@@ -1074,28 +1085,36 @@ test('Sprint 1B Polish Studio v2: 11 field types, conditional logic, Google Form
     }
 });
 
-test('Sprint 1B Frontend Security, Cache-Busting v128, Pagination, and XSS Contract', async () => {
+test('Sprint 1B Frontend Security, Cache-Busting v129, Modal Scroll, SVG Charts, Pagination, and XSS Contract', async () => {
     const html = await fsp.readFile(path.join(repositoryRoot, 'public', 'index.html'), 'utf8');
     const sw = await fsp.readFile(path.join(repositoryRoot, 'public', 'sw.js'), 'utf8');
     const passJs = await fsp.readFile(path.join(repositoryRoot, 'public', 'js', 'fog-pass.js'), 'utf8');
     const formsJs = await fsp.readFile(path.join(repositoryRoot, 'public', 'js', 'fog-forms.js'), 'utf8');
     const formsCss = await fsp.readFile(path.join(repositoryRoot, 'public', 'css', 'fog-forms.css'), 'utf8');
 
-    assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v128'"));
+    assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v129'"));
     assert.ok(sw.includes('/js/app.js?v=13.19'));
     assert.ok(sw.includes('/js/fog-pass.js?v=1b1'));
-    assert.ok(sw.includes('/css/fog-forms.css?v=1b2'));
-    assert.ok(sw.includes('/js/fog-forms.js?v=1b2'));
+    assert.ok(sw.includes('/css/fog-forms.css?v=1b3'));
+    assert.ok(sw.includes('/js/fog-forms.js?v=1b3'));
 
-    assert.ok(html.includes('fog_sw_reloaded_v128'));
+    assert.ok(html.includes('fog_sw_reloaded_v129'));
     assert.ok(html.includes('/js/app.js?v=13.19'));
     assert.ok(html.includes('/js/fog-pass.js?v=1b1'));
-    assert.ok(html.includes('/css/fog-forms.css?v=1b2'));
-    assert.ok(html.includes('/js/fog-forms.js?v=1b2'));
+    assert.ok(html.includes('/css/fog-forms.css?v=1b3'));
+    assert.ok(html.includes('/js/fog-forms.js?v=1b3'));
 
-    // Dedicated stylesheet contract
+    // Dedicated stylesheet + flex-scroll regression guards
     assert.ok(formsCss.includes('.fog-studio-modal'));
     assert.ok(formsCss.includes('.fog-resp-row'));
+    assert.ok(formsCss.includes('min-height: 0;'), 'modal scroll body must set min-height: 0');
+    assert.ok(formsCss.includes('-webkit-overflow-scrolling: touch;'), 'modal scroll body must set -webkit-overflow-scrolling: touch');
+    assert.ok(formsCss.includes('overscroll-behavior: contain;'), 'modal scroll body must contain overscroll');
+
+    // Inline SVG chart renderers (offline, zero CDN)
+    assert.ok(formsJs.includes('function renderSvgDonutChart('), 'fog-forms.js must include SVG Donut/Pie chart renderer');
+    assert.ok(formsJs.includes('function renderSvgVerticalColumnChart('), 'fog-forms.js must include SVG Vertical Column chart renderer');
+    assert.ok(formsJs.includes('function renderSvgTrendLineChart('), 'fog-forms.js must include SVG Trend Line chart renderer');
 
     // Pagination options (10, 20, 30, 50, all) contract
     assert.ok(formsJs.includes('value="10"'));

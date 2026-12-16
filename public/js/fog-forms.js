@@ -33,6 +33,17 @@
         { value: 'image_block', label: '🖼️ Image Display Block' }
     ];
 
+    const CHART_PALETTE = [
+        '#EA580C',
+        '#4F46E5',
+        '#10B981',
+        '#F59E0B',
+        '#0284C7',
+        '#8B5CF6',
+        '#EC4899',
+        '#14B8A6'
+    ];
+
     const CONDITION_OPERATORS = [
         { value: 'equals', label: 'equals' },
         { value: 'not_equals', label: 'does not equal' },
@@ -974,6 +985,232 @@
         `;
     }
 
+    // ----------------------------------------------------------------------
+    // 2A. INLINE SVG ANALYTICS CHART RENDERERS (ZERO CDN, 100% OFFLINE)
+    // ----------------------------------------------------------------------
+    let chartGradCounter = 0;
+
+    function renderSvgTrendLineChart(timeline, accent) {
+        const points = Array.isArray(timeline) ? timeline : [];
+        if (points.length === 0) {
+            return '<p style="color:#64748B;font-size:0.85rem;margin:0;">No submission timeline data yet.</p>';
+        }
+        const safeAccent = safeThemeColor(accent);
+        const width = 560;
+        const height = 195;
+        const padLeft = 36;
+        const padRight = 22;
+        const padTop = 26;
+        const padBottom = 34;
+        const plotW = width - padLeft - padRight;
+        const plotH = height - padTop - padBottom;
+
+        const maxVal = Math.max(1, ...points.map((p) => Number(p.count) || 0));
+        const yMax = maxVal <= 4 ? maxVal : Math.ceil(maxVal * 1.15);
+        const midVal = Math.round(yMax / 2);
+
+        const coords = points.map((p, idx) => {
+            const count = Number(p.count) || 0;
+            const x = points.length === 1
+                ? padLeft + plotW / 2
+                : padLeft + (idx / (points.length - 1)) * plotW;
+            const y = padTop + plotH - (count / yMax) * plotH;
+            return { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, count, label: p.label || p.date || '' };
+        });
+
+        const gradId = `fogTrendGrad_${++chartGradCounter}`;
+        const baselineY = padTop + plotH;
+
+        // Horizontal gridlines (0, mid, max)
+        const gridLevels = yMax > 1 ? [0, midVal, yMax] : [0, yMax];
+        const gridSvg = gridLevels.map((lv) => {
+            const gy = Math.round((padTop + plotH - (lv / yMax) * plotH) * 10) / 10;
+            return `
+                <line x1="${padLeft}" y1="${gy}" x2="${width - padRight}" y2="${gy}" stroke="#E2E8F0" stroke-width="1" ${lv > 0 ? 'stroke-dasharray="4 4"' : ''}></line>
+                <text x="${padLeft - 8}" y="${gy + 4}" text-anchor="end" font-size="11" font-weight="700" fill="#64748B">${escapeHtml(lv)}</text>
+            `;
+        }).join('');
+
+        let pathAndAreaSvg = '';
+        if (coords.length === 1) {
+            const c = coords[0];
+            pathAndAreaSvg = `
+                <line x1="${padLeft}" y1="${baselineY}" x2="${width - padRight}" y2="${baselineY}" stroke="#CBD5E1" stroke-width="1.5"></line>
+                <line x1="${c.x}" y1="${baselineY}" x2="${c.x}" y2="${c.y}" stroke="${escapeHtml(safeAccent)}" stroke-width="3" stroke-dasharray="4 3" opacity="0.55"></line>
+            `;
+        } else {
+            const linePoints = coords.map((c) => `${c.x},${c.y}`).join(' ');
+            const areaPath = `M ${coords[0].x},${baselineY} ` +
+                coords.map((c) => `L ${c.x},${c.y}`).join(' ') +
+                ` L ${coords[coords.length - 1].x},${baselineY} Z`;
+            pathAndAreaSvg = `
+                <path d="${areaPath}" fill="url(#${gradId})"></path>
+                <polyline points="${linePoints}" fill="none" stroke="${escapeHtml(safeAccent)}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"></polyline>
+            `;
+        }
+
+        const labelStep = coords.length > 8 ? Math.ceil(coords.length / 7) : 1;
+        const dotsAndLabelsSvg = coords.map((c, idx) => {
+            const showDate = idx === 0 || idx === coords.length - 1 || idx % labelStep === 0;
+            return `
+                <circle cx="${c.x}" cy="${c.y}" r="5.5" fill="${escapeHtml(safeAccent)}" stroke="#FFFFFF" stroke-width="2.5"></circle>
+                <text x="${c.x}" y="${Math.max(13, c.y - 11)}" text-anchor="middle" font-size="11" font-weight="800" fill="#0F172A">${escapeHtml(c.count)}</text>
+                ${showDate ? `<text x="${c.x}" y="${height - 10}" text-anchor="middle" font-size="10.5" font-weight="700" fill="#64748B">${escapeHtml(c.label)}</text>` : ''}
+            `;
+        }).join('');
+
+        return `
+            <div class="fog-svg-chart-wrap">
+                <svg viewBox="0 0 ${width} ${height}" role="img" aria-label="Submissions over time trend chart">
+                    <defs>
+                        <linearGradient id="${gradId}" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stop-color="${escapeHtml(safeAccent)}" stop-opacity="0.26"></stop>
+                            <stop offset="100%" stop-color="${escapeHtml(safeAccent)}" stop-opacity="0.02"></stop>
+                        </linearGradient>
+                    </defs>
+                    ${gridSvg}
+                    ${pathAndAreaSvg}
+                    ${dotsAndLabelsSvg}
+                </svg>
+            </div>
+        `;
+    }
+
+    function renderSvgDonutChart(items, centerTotal, centerSubLabel = 'responses') {
+        const list = Array.isArray(items) ? items : [];
+        const total = list.reduce((sum, it) => sum + (Number(it.count) || 0), 0);
+        const radius = 66;
+        const circumference = 2 * Math.PI * radius;
+        const nonZeroCount = list.filter((it) => (Number(it.count) || 0) > 0).length;
+
+        let offset = 0;
+        const slicesSvg = total === 0
+            ? `<circle cx="90" cy="90" r="${radius}" fill="none" stroke="#E2E8F0" stroke-width="26"></circle>`
+            : list.map((item, idx) => {
+                const count = Number(item.count) || 0;
+                if (count <= 0) return '';
+                const color = CHART_PALETTE[idx % CHART_PALETTE.length];
+                const rawLen = (count / total) * circumference;
+                const gap = nonZeroCount > 1 ? Math.min(2, rawLen * 0.12) : 0;
+                const dashLen = Math.max(1, rawLen - gap);
+                const dashOffset = -offset;
+                offset += rawLen;
+                return `<circle cx="90" cy="90" r="${radius}" fill="none" stroke="${color}" stroke-width="26" stroke-dasharray="${dashLen.toFixed(2)} ${circumference.toFixed(2)}" stroke-dashoffset="${dashOffset.toFixed(2)}" transform="rotate(-90 90 90)"></circle>`;
+            }).join('');
+
+        const legendHtml = list.length === 0
+            ? '<p style="color:#64748B;font-size:0.85rem;margin:0;">No options yet.</p>'
+            : `<div class="fog-chart-legend">` + list.map((item, idx) => {
+                const color = CHART_PALETTE[idx % CHART_PALETTE.length];
+                const pct = item.percentage != null
+                    ? Number(item.percentage)
+                    : (total > 0 ? Math.round(((Number(item.count) || 0) / total) * 1000) / 10 : 0);
+                return `
+                    <div class="fog-chart-legend-item">
+                        <div class="fog-chart-legend-left">
+                            <span class="fog-chart-swatch" style="background:${color};"></span>
+                            <span class="fog-chart-legend-label">${escapeHtml(item.label)}</span>
+                        </div>
+                        <span class="fog-chart-legend-val">${Number(item.count || 0)} (${pct}%)</span>
+                    </div>
+                `;
+            }).join('') + `</div>`;
+
+        return `
+            <div class="fog-donut-layout">
+                <div class="fog-donut-svg-wrap">
+                    <svg class="fog-donut-svg" viewBox="0 0 180 180" role="img" aria-label="Distribution donut chart">
+                        <circle cx="90" cy="90" r="${radius}" fill="none" stroke="#F1F5F9" stroke-width="26"></circle>
+                        ${slicesSvg}
+                        <text x="90" y="88" text-anchor="middle" font-size="24" font-weight="900" fill="#0F172A">${escapeHtml(centerTotal != null ? centerTotal : total)}</text>
+                        <text x="90" y="106" text-anchor="middle" font-size="11" font-weight="700" fill="#64748B">${escapeHtml(centerSubLabel)}</text>
+                    </svg>
+                </div>
+                ${legendHtml}
+            </div>
+        `;
+    }
+
+    function renderHorizontalBarChart(options, accent) {
+        const list = Array.isArray(options) ? options : [];
+        if (list.length === 0) {
+            return '<p style="color:#64748B;font-size:0.85rem;margin:0;">No responses yet.</p>';
+        }
+        const safeAccent = safeThemeColor(accent);
+        return list.map((opt) => `
+            <div class="fog-forms-bar-row">
+                <div class="fog-forms-bar-meta">
+                    <span>${escapeHtml(opt.label)}</span>
+                    <strong style="white-space:nowrap;">${Number(opt.count || 0)} (${Number(opt.percentage || 0)}%)</strong>
+                </div>
+                <div class="fog-forms-bar-track">
+                    <div class="fog-forms-bar-fill" style="width:${Math.min(100, Number(opt.percentage || 0))}%;background:${escapeHtml(safeAccent)};"></div>
+                </div>
+            </div>
+        `).join('');
+    }
+
+    function renderSvgVerticalColumnChart(q, accent) {
+        const opts = Array.isArray(q.options) ? q.options : [];
+        if (opts.length === 0) {
+            return '<p style="color:#64748B;font-size:0.85rem;margin:0;">No responses yet.</p>';
+        }
+        const barColor = q.type === 'rating' ? '#F59E0B' : safeThemeColor(accent);
+        const width = 520;
+        const height = 200;
+        const padLeft = 32;
+        const padRight = 16;
+        const padTop = 30;
+        const padBottom = 34;
+        const plotW = width - padLeft - padRight;
+        const plotH = height - padTop - padBottom;
+        const baselineY = padTop + plotH;
+
+        const maxCount = Math.max(1, ...opts.map((o) => Number(o.count) || 0));
+        const slotW = plotW / opts.length;
+        const barW = Math.min(46, Math.max(16, slotW * 0.62));
+
+        const gridSvg = [0, maxCount].map((lv) => {
+            const gy = Math.round((padTop + plotH - (lv / maxCount) * plotH) * 10) / 10;
+            return `
+                <line x1="${padLeft}" y1="${gy}" x2="${width - padRight}" y2="${gy}" stroke="#E2E8F0" stroke-width="1" ${lv > 0 ? 'stroke-dasharray="4 4"' : ''}></line>
+                <text x="${padLeft - 7}" y="${gy + 4}" text-anchor="end" font-size="10.5" font-weight="700" fill="#64748B">${escapeHtml(lv)}</text>
+            `;
+        }).join('');
+
+        const columnsSvg = opts.map((opt, idx) => {
+            const count = Number(opt.count) || 0;
+            const pct = Number(opt.percentage) || 0;
+            const barH = count > 0 ? Math.max(6, (count / maxCount) * plotH) : 2;
+            const cx = padLeft + idx * slotW + slotW / 2;
+            const bx = Math.round((cx - barW / 2) * 10) / 10;
+            const by = Math.round((baselineY - barH) * 10) / 10;
+            const topText = count > 0 ? `${count} (${pct}%)` : '0';
+            return `
+                <rect x="${bx}" y="${by}" width="${barW.toFixed(1)}" height="${barH.toFixed(1)}" rx="6" fill="${count > 0 ? escapeHtml(barColor) : '#E2E8F0'}"></rect>
+                <text x="${cx.toFixed(1)}" y="${Math.max(13, by - 7)}" text-anchor="middle" font-size="10" font-weight="800" fill="${count > 0 ? '#0F172A' : '#94A3B8'}">${escapeHtml(topText)}</text>
+                <text x="${cx.toFixed(1)}" y="${height - 11}" text-anchor="middle" font-size="11.5" font-weight="800" fill="#334155">${escapeHtml(opt.label)}</text>
+            `;
+        }).join('');
+
+        const scaleEndpointsHtml = q.type === 'scale' && (q.minLabel || q.maxLabel)
+            ? `<div class="fog-scale-labels" style="margin-top:4px;">
+                   <span>${escapeHtml(q.minLabel || '')}</span>
+                   <span>${escapeHtml(q.maxLabel || '')}</span>
+               </div>`
+            : '';
+
+        return `
+            <div class="fog-svg-chart-wrap">
+                <svg viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeHtml(q.label)} vertical column chart">
+                    ${gridSvg}
+                    ${columnsSvg}
+                </svg>
+            </div>
+            ${scaleEndpointsHtml}
+        `;
+    }
+
     function renderAnalyticsPanel(container) {
         const data = state.analyticsData;
         const form = data.form;
@@ -1003,37 +1240,75 @@
                </div>`
             : '';
 
+        // Top Overview Visual Charts: Submissions Over Time Trend + Track/Branch Donut
+        const hasTimeline = Array.isArray(data.timeline) && data.timeline.length > 0;
+        const hasBranches = Array.isArray(data.branchBreakdown) && data.branchBreakdown.length > 1;
+        const topChartsParts = [];
+        if (hasTimeline) {
+            topChartsParts.push(`
+                <div class="fog-chart-card">
+                    <div class="fog-chart-kicker">Activity Trend</div>
+                    <h4 class="fog-chart-title">📈 Submissions Over Time</h4>
+                    ${renderSvgTrendLineChart(data.timeline, accent)}
+                </div>
+            `);
+        }
+        if (hasBranches) {
+            topChartsParts.push(`
+                <div class="fog-chart-card">
+                    <div class="fog-chart-kicker">Track Breakdown</div>
+                    <h4 class="fog-chart-title">🍩 Responses by Track / Branch</h4>
+                    ${renderSvgDonutChart(data.branchBreakdown, Number(data.totalResponses || 0), 'total')}
+                </div>
+            `);
+        }
+        const topChartsHtml = topChartsParts.length > 0
+            ? `<div class="fog-analytics-top-grid ${topChartsParts.length > 1 ? 'two-col' : ''}">${topChartsParts.join('')}</div>`
+            : '';
+
         const chartsHtml = (data.questions || []).map((q) => {
-            if (q.type === 'radio' || q.type === 'checkbox' || q.type === 'dropdown' || q.type === 'scale' || q.type === 'rating') {
-                const avgBadge = (q.type === 'scale' || q.type === 'rating') && q.average != null
-                    ? `<div class="fog-avg-badge">${q.type === 'rating' ? '⭐' : '📊'} Average: ${escapeHtml(q.average)} / ${q.type === 'rating' ? 5 : escapeHtml(q.scaleMax || 5)}</div>`
-                    : '';
-                const bars = (q.options || []).map((opt) => `
-                    <div class="fog-forms-bar-row">
-                        <div class="fog-forms-bar-meta">
-                            <span>${escapeHtml(opt.label)}</span>
-                            <strong style="white-space:nowrap;">${Number(opt.count)} (${Number(opt.percentage)}%)</strong>
-                        </div>
-                        <div class="fog-forms-bar-track">
-                            <div class="fog-forms-bar-fill" style="width:${Math.min(100, Number(opt.percentage || 0))}%;"></div>
-                        </div>
-                    </div>
-                `).join('');
-                const othersHtml = Array.isArray(q.otherResponses) && q.otherResponses.length > 0
-                    ? `<div style="margin-top:8px;padding-top:8px;border-top:1px dashed #E2E8F0;font-size:0.82rem;color:#475569;">
-                           <strong>Other notes:</strong> ${q.otherResponses.map((o) => `${escapeHtml(o.respondentName)}: "${escapeHtml(o.text)}"`).join(' · ')}
-                       </div>`
-                    : '';
+            const othersHtml = Array.isArray(q.otherResponses) && q.otherResponses.length > 0
+                ? `<div style="margin-top:10px;padding-top:8px;border-top:1px dashed #E2E8F0;font-size:0.82rem;color:#475569;">
+                       <strong>Other notes:</strong> ${q.otherResponses.map((o) => `${escapeHtml(o.respondentName)}: "${escapeHtml(o.text)}"`).join(' · ')}
+                   </div>`
+                : '';
+
+            if (q.type === 'radio' || q.type === 'dropdown') {
                 return `
-                    <div class="card" style="margin-bottom:12px;">
-                        <div style="font-size:0.74rem;color:#64748B;font-weight:700;text-transform:uppercase;margin-bottom:3px;">${escapeHtml(q.sectionTitle)}</div>
-                        <h4 style="margin:0 0 10px;font-size:0.96rem;color:#0F172A;">${escapeHtml(q.label)}</h4>
-                        ${avgBadge}
-                        ${bars || '<p style="color:#64748B;font-size:0.85rem;margin:0;">No responses yet.</p>'}
+                    <div class="fog-chart-card">
+                        <div class="fog-chart-kicker">${escapeHtml(q.sectionTitle)}</div>
+                        <h4 class="fog-chart-title">${escapeHtml(q.label)}</h4>
+                        ${renderSvgDonutChart(q.options, Number(q.answeredCount || 0), 'answers')}
                         ${othersHtml}
                     </div>
                 `;
             }
+
+            if (q.type === 'checkbox') {
+                return `
+                    <div class="fog-chart-card">
+                        <div class="fog-chart-kicker">${escapeHtml(q.sectionTitle)}</div>
+                        <h4 class="fog-chart-title">${escapeHtml(q.label)}</h4>
+                        ${renderHorizontalBarChart(q.options, accent)}
+                        ${othersHtml}
+                    </div>
+                `;
+            }
+
+            if (q.type === 'scale' || q.type === 'rating') {
+                const avgBadge = q.average != null
+                    ? `<div class="fog-avg-badge">${q.type === 'rating' ? '⭐' : '📊'} Average: ${escapeHtml(q.average)} / ${q.type === 'rating' ? 5 : escapeHtml(q.scaleMax || 5)}</div>`
+                    : '';
+                return `
+                    <div class="fog-chart-card">
+                        <div class="fog-chart-kicker">${escapeHtml(q.sectionTitle)}</div>
+                        <h4 class="fog-chart-title">${escapeHtml(q.label)}</h4>
+                        ${avgBadge}
+                        ${renderSvgVerticalColumnChart(q, accent)}
+                    </div>
+                `;
+            }
+
             const texts = (q.textResponses || []).slice(0, 15).map((t) => `
                 <div style="padding:8px 10px;background:#F8FAFC;border-radius:8px;border:1px solid #E2E8F0;margin-bottom:6px;font-size:0.86rem;">
                     <div style="font-weight:700;color:#0F172A;font-size:0.8rem;">${escapeHtml(t.respondentName)}</div>
@@ -1041,9 +1316,9 @@
                 </div>
             `).join('');
             return `
-                <div class="card" style="margin-bottom:12px;">
-                    <div style="font-size:0.74rem;color:#64748B;font-weight:700;text-transform:uppercase;margin-bottom:3px;">${escapeHtml(q.sectionTitle)}</div>
-                    <h4 style="margin:0 0 10px;font-size:0.96rem;color:#0F172A;">${escapeHtml(q.label)} (${Number(q.answeredCount || 0)})</h4>
+                <div class="fog-chart-card">
+                    <div class="fog-chart-kicker">${escapeHtml(q.sectionTitle)}</div>
+                    <h4 class="fog-chart-title">${escapeHtml(q.label)} (${Number(q.answeredCount || 0)})</h4>
                     ${texts || '<p style="color:#64748B;font-size:0.85rem;margin:0;">No responses yet.</p>'}
                 </div>
             `;
@@ -1107,6 +1382,7 @@
 
                 <div class="fog-forms-kpi-grid">${kpiTiles.join('')}</div>
                 ${branchChipsHtml}
+                ${topChartsHtml}
 
                 <div class="card" style="margin-bottom:16px;">
                     <div class="fog-resp-toolbar">
@@ -1239,7 +1515,7 @@
                     <h3>Response Details</h3>
                     <button type="button" class="fog-icon-btn" data-fog-resp-modal-action="close">✕</button>
                 </div>
-                <div class="fog-studio-body"><p style="color:#64748B;">Response not found.</p></div>
+                <div class="fog-studio-body fog-forms-modal-body"><p style="color:#64748B;">Response not found.</p></div>
             `;
             return;
         }
@@ -1274,7 +1550,7 @@
                     <button type="button" class="fog-icon-btn" data-fog-resp-modal-action="close" aria-label="Close">✕</button>
                 </div>
             </div>
-            <div class="fog-studio-body">
+            <div class="fog-studio-body fog-forms-modal-body">
                 <div class="fog-resp-meta-card">
                     <div class="fog-resp-line1">
                         <span class="fog-resp-name" style="font-size:1.08rem;">${escapeHtml(resp.respondent_name || 'Guest')}</span>
@@ -1724,7 +2000,7 @@
                 const tab = btn.getAttribute('data-tab');
                 if (tab) {
                     state.builder.activeTab = tab;
-                    renderBuilderModal();
+                    renderBuilderModal(true);
                 }
             } else if (action === 'pick-swatch') {
                 const hex = btn.getAttribute('data-hex');
@@ -1936,7 +2212,7 @@
                 }]
             };
         }
-        renderBuilderModal();
+        renderBuilderModal(true);
         overlay.classList.add('active');
     }
 
@@ -2329,9 +2605,11 @@
         `;
     }
 
-    function renderBuilderModal() {
+    function renderBuilderModal(resetScroll = false) {
         const dialog = document.getElementById('fogFormBuilderDialog');
         if (!dialog) return;
+        const prevBody = dialog.querySelector('.fog-studio-body');
+        const prevScrollTop = (!resetScroll && prevBody) ? prevBody.scrollTop : 0;
         const b = state.builder;
         const accent = safeThemeColor(b.themeColor);
         dialog.style.setProperty('--fog-form-accent', accent);
@@ -2349,7 +2627,7 @@
                 <button type="button" role="tab" class="fog-studio-tab-btn ${b.activeTab === 'theme' ? 'active' : ''}" data-fog-builder-action="switch-tab" data-tab="theme">🎨 Theme & Banner</button>
                 <button type="button" role="tab" class="fog-studio-tab-btn ${b.activeTab === 'settings' ? 'active' : ''}" data-fog-builder-action="switch-tab" data-tab="settings">⚙️ Settings</button>
             </div>
-            <div class="fog-studio-body">
+            <div class="fog-studio-body fog-forms-modal-body">
                 ${renderBuilderTabContent()}
             </div>
             <div class="fog-studio-footer">
@@ -2357,6 +2635,10 @@
                 <button type="button" class="btn btn-primary" style="background:${escapeHtml(accent)};border-color:${escapeHtml(accent)};" data-fog-builder-action="save">💾 Save Form</button>
             </div>
         `;
+        const nextBody = dialog.querySelector('.fog-studio-body');
+        if (nextBody && prevScrollTop > 0) {
+            nextBody.scrollTop = prevScrollTop;
+        }
     }
 
     async function saveBuilderForm(saveBtn) {
