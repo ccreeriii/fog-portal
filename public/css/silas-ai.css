@@ -257,6 +257,43 @@
     background: rgba(255, 255, 255, 0.2);
 }
 
+.silas-msg-footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    max-width: 100%;
+}
+
+.silas-model-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    padding: 3px 9px;
+    border-radius: 999px;
+    white-space: nowrap;
+}
+
+.silas-model-tag--fast {
+    background: var(--silas-emerald-soft);
+    color: var(--silas-emerald-dark);
+    border: 1px solid #A7F3D0;
+}
+
+.silas-model-tag--deep {
+    background: #EEF2FF;
+    color: #4338CA;
+    border: 1px solid #C7D2FE;
+}
+
+.silas-model-tag--offline {
+    background: var(--silas-amber-soft);
+    color: #B45309;
+    border: 1px solid #FDE68A;
+}
+
 .silas-sources-badge {
     display: inline-flex;
     flex-wrap: wrap;
@@ -275,6 +312,91 @@
     font-style: italic;
     color: var(--silas-muted);
     font-size: 0.85rem;
+}
+
+/* Dual-Model 2-Pill Segmented Switcher (Mobile-First 360px+) */
+.silas-model-bar {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    margin-bottom: 8px;
+    max-width: 100%;
+}
+
+.silas-model-switcher {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px;
+    width: 100%;
+    max-width: 100%;
+    padding: 3px;
+    background: #F1F5F9;
+    border: 1px solid var(--silas-border);
+    border-radius: 999px;
+}
+
+.silas-model-pill {
+    appearance: none;
+    border: 1px solid transparent;
+    background: transparent;
+    color: #475569;
+    min-height: 36px;
+    min-width: 0;
+    padding: 6px 8px;
+    border-radius: 999px;
+    font-size: 0.74rem;
+    font-weight: 700;
+    line-height: 1.2;
+    text-align: center;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+    word-break: break-word;
+}
+
+.silas-model-pill:hover {
+    color: var(--silas-ink);
+    background: rgba(255, 255, 255, 0.7);
+}
+
+.silas-model-pill.is-active {
+    background: #FFFFFF;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.1);
+}
+
+.silas-model-pill--fast.is-active {
+    color: var(--silas-emerald-dark);
+    border-color: #A7F3D0;
+    background: var(--silas-emerald-soft);
+}
+
+.silas-model-pill--deep.is-active {
+    color: #4338CA;
+    border-color: #C7D2FE;
+    background: #EEF2FF;
+}
+
+@media (max-width: 420px) {
+    .silas-card {
+        padding: 12px;
+    }
+
+    .silas-model-pill {
+        font-size: 0.71rem;
+        padding: 6px 5px;
+    }
+}
+
+@media (min-width: 640px) {
+    .silas-model-switcher {
+        width: auto;
+        display: inline-grid;
+    }
+
+    .silas-model-pill {
+        padding: 7px 14px;
+        font-size: 0.78rem;
+        white-space: nowrap;
+    }
 }
 
 /* Composer Form */

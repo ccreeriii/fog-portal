@@ -9,6 +9,8 @@ const {
 } = require('../lib/silas-tools');
 const {
     DEFAULT_GEMINI_MODEL,
+    SILAS_MODEL_CATALOG,
+    ALLOWED_SILAS_MODELS,
     runSilasGeminiTurn
 } = require('../lib/silas-gemini-client');
 
@@ -695,13 +697,30 @@ function registerSilasAiRoutes(app, deps) {
         };
     }
 
+    function resolveDefaultSilasModel() {
+        const envModel = typeof process.env.GEMINI_MODEL === 'string'
+            ? process.env.GEMINI_MODEL.trim()
+            : '';
+        return envModel || DEFAULT_GEMINI_MODEL;
+    }
+
+    function getAllowedSilasModels() {
+        const allowed = new Set(ALLOWED_SILAS_MODELS);
+        const defaultModel = resolveDefaultSilasModel();
+        if (defaultModel) allowed.add(defaultModel);
+        return allowed;
+    }
+
+    function getSilasModelLabel(modelId) {
+        const match = SILAS_MODEL_CATALOG.find(item => item.id === modelId);
+        return match ? match.label : String(modelId || DEFAULT_GEMINI_MODEL);
+    }
+
     function getRuntimeEnv() {
         const apiKey = typeof process.env.GEMINI_API_KEY === 'string'
             ? process.env.GEMINI_API_KEY.trim()
             : '';
-        const model = (typeof process.env.GEMINI_MODEL === 'string' && process.env.GEMINI_MODEL.trim())
-            ? process.env.GEMINI_MODEL.trim()
-            : DEFAULT_GEMINI_MODEL;
+        const model = resolveDefaultSilasModel();
         return { apiKey, model };
     }
 
@@ -773,11 +792,31 @@ function registerSilasAiRoutes(app, deps) {
                 (typeof auth.username === 'string' && auth.username.trim()) ||
                 'Member';
 
+            let requestedModel = '';
+            if (body.model !== undefined && body.model !== null) {
+                if (typeof body.model !== 'string') {
+                    return res.status(400).json({
+                        success: false,
+                        error: 'Unsupported Silas AI model selected.'
+                    });
+                }
+                requestedModel = body.model.trim();
+            }
+
+            const { apiKey, model: defaultModel } = getRuntimeEnv();
+            const allowedModels = getAllowedSilasModels();
+            if (requestedModel && !allowedModels.has(requestedModel)) {
+                return res.status(400).json({
+                    success: false,
+                    error: 'Unsupported Silas AI model selected.'
+                });
+            }
+            const selectedModel = requestedModel || defaultModel;
+
             const [settings, monthSummary] = await Promise.all([
                 loadAiSettings(db),
                 loadCurrentMonthSummary(db)
             ]);
-            const { apiKey, model } = getRuntimeEnv();
 
             let fallbackReason = null;
             if (!settings.enabled) {
@@ -794,7 +833,7 @@ function registerSilasAiRoutes(app, deps) {
                 try {
                     const turn = await activeRunner({
                         apiKey,
-                        model,
+                        model: selectedModel,
                         userMessage: trimmedMessage,
                         history,
                         toolDeclarations,
@@ -806,7 +845,7 @@ function registerSilasAiRoutes(app, deps) {
                     const promptTokens = Math.max(0, Number(turn && turn.promptTokens) || 0);
                     const outputTokens = Math.max(0, Number(turn && turn.outputTokens) || 0);
                     const estimatedCostUsd = roundUsd(turn && turn.estimatedCostUsd ? turn.estimatedCostUsd : 0);
-                    const usedModel = (turn && typeof turn.model === 'string' && turn.model.trim()) ? turn.model.trim() : model;
+                    const usedModel = (turn && typeof turn.model === 'string' && turn.model.trim()) ? turn.model.trim() : selectedModel;
 
                     await recordAiUsageLog(db, {
                         userId,
@@ -830,6 +869,7 @@ function registerSilasAiRoutes(app, deps) {
                         mode: 'gemini',
                         fallback_reason: null,
                         model: usedModel,
+                        model_label: getSilasModelLabel(usedModel),
                         tools_called: toolsCalled,
                         usage: {
                             month_spend_usd: updatedSpend,
@@ -852,7 +892,7 @@ function registerSilasAiRoutes(app, deps) {
             await recordAiUsageLog(db, {
                 userId,
                 username,
-                model,
+                model: selectedModel,
                 mode: 'offline_fallback',
                 promptTokens: 0,
                 outputTokens: 0,
@@ -869,7 +909,8 @@ function registerSilasAiRoutes(app, deps) {
                 response: safeOfflineReply,
                 mode: 'offline_fallback',
                 fallback_reason: fallbackReason,
-                model,
+                model: selectedModel,
+                model_label: getSilasModelLabel(selectedModel),
                 tools_called: offlineToolsCalled,
                 usage: {
                     month_spend_usd: monthSummary.month_spend_usd,
@@ -914,6 +955,8 @@ function registerSilasAiRoutes(app, deps) {
                 mode,
                 fallback_reason: fallbackReason,
                 model,
+                default_model: model,
+                available_models: SILAS_MODEL_CATALOG,
                 month_spend_usd: monthSummary.month_spend_usd,
                 soft_cap_usd: settings.soft_cap_usd,
                 monthly_budget_usd: settings.monthly_budget_usd,

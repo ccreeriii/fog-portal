@@ -7,6 +7,24 @@
     'use strict';
 
     const MAX_HISTORY_MESSAGES = 6;
+    const MODEL_STORAGE_KEY = 'fog_silas_model';
+
+    const DEFAULT_MODEL_CATALOG = Object.freeze([
+        Object.freeze({
+            id: 'gemini-3.5-flash-lite',
+            label: '3.5 Flash-Lite',
+            shortLabel: '⚡ Fast',
+            badge: 'Fast · Economy',
+            description: 'Fastest & lowest cost ($0.30/$2.50 per 1M tokens) for everyday lookups.'
+        }),
+        Object.freeze({
+            id: 'gemini-4-hydrogen',
+            label: '4 Hydrogen',
+            shortLabel: '🧠 Deep',
+            badge: 'Deep · Reasoning',
+            description: 'Higher-intelligence Gemini 4 reasoning ($1.50/$7.50 per 1M tokens) for multi-tool analysis.'
+        })
+    ]);
 
     const TOOL_LABELS = Object.freeze({
         get_event_turnout_stats: 'Event Turnout Stats',
@@ -59,8 +77,9 @@
         mounted: false,
         sending: false,
         status: null,
+        selectedModel: '',
         history: [], // [{ role: 'user'|'model', text: '...' }]
-        messages: [], // [{ sender: 'user'|'ai', text: '...', tools: [], mode: '' }]
+        messages: [], // [{ sender: 'user'|'ai', text: '...', tools: [], mode: '', model: '', modelLabel: '' }]
         budgetModalOpen: false,
         usageLoading: false,
         usageData: null,
@@ -68,6 +87,72 @@
         settingsNotice: '',
         settingsError: ''
     };
+
+    function readStoredModel() {
+        try {
+            const raw = window.localStorage ? window.localStorage.getItem(MODEL_STORAGE_KEY) : '';
+            return typeof raw === 'string' ? raw.trim() : '';
+        } catch {
+            return '';
+        }
+    }
+
+    function writeStoredModel(modelId) {
+        try {
+            if (window.localStorage) {
+                window.localStorage.setItem(MODEL_STORAGE_KEY, String(modelId || ''));
+            }
+        } catch {
+            // Ignore storage errors in private browsing or restricted contexts
+        }
+    }
+
+    function getAvailableModels() {
+        if (state.status && Array.isArray(state.status.available_models) && state.status.available_models.length > 0) {
+            return state.status.available_models;
+        }
+        return DEFAULT_MODEL_CATALOG;
+    }
+
+    function getDefaultModelId() {
+        if (state.status && typeof state.status.default_model === 'string' && state.status.default_model.trim()) {
+            return state.status.default_model.trim();
+        }
+        if (state.status && typeof state.status.model === 'string' && state.status.model.trim()) {
+            return state.status.model.trim();
+        }
+        return 'gemini-3.5-flash-lite';
+    }
+
+    function resolveSelectedModel() {
+        const models = getAvailableModels();
+        const validIds = new Set(models.map(m => m && m.id).filter(Boolean));
+        if (state.selectedModel && validIds.has(state.selectedModel)) {
+            return state.selectedModel;
+        }
+        const stored = readStoredModel();
+        if (stored && validIds.has(stored)) {
+            state.selectedModel = stored;
+            return stored;
+        }
+        const fallbackDefault = getDefaultModelId();
+        if (validIds.has(fallbackDefault)) {
+            state.selectedModel = fallbackDefault;
+            return fallbackDefault;
+        }
+        const firstId = models[0] && models[0].id ? models[0].id : 'gemini-3.5-flash-lite';
+        state.selectedModel = firstId;
+        return firstId;
+    }
+
+    function selectModel(modelId) {
+        const trimmed = String(modelId || '').trim();
+        const models = getAvailableModels();
+        if (!models.some(m => m && m.id === trimmed)) return;
+        state.selectedModel = trimmed;
+        writeStoredModel(trimmed);
+        renderShell();
+    }
 
     function escapeHtml(value) {
         return String(value == null ? '' : value)
@@ -184,6 +269,16 @@
         const root = tab.querySelector('#silasV2Root');
 
         root.addEventListener('click', (evt) => {
+            const modelBtn = evt.target.closest('[data-silas-model]');
+            if (modelBtn) {
+                evt.preventDefault();
+                const modelId = modelBtn.getAttribute('data-silas-model') || '';
+                if (modelId) {
+                    selectModel(modelId);
+                }
+                return;
+            }
+
             const promptBtn = evt.target.closest('[data-silas-prompt]');
             if (promptBtn) {
                 evt.preventDefault();
@@ -268,6 +363,52 @@
         )).join('');
     }
 
+    function renderModelSwitcherHtml() {
+        const models = getAvailableModels();
+        const activeModelId = resolveSelectedModel();
+        const pills = models.map(m => {
+            const id = String(m.id || '');
+            const isActive = id === activeModelId;
+            const modCls = id === 'gemini-4-hydrogen' ? 'silas-model-pill--deep' : 'silas-model-pill--fast';
+            const activeCls = isActive ? ' is-active' : '';
+            const shortLabel = m.shortLabel || (id === 'gemini-4-hydrogen' ? '🧠 Deep' : '⚡ Fast');
+            const label = m.label || id;
+            const title = m.description || m.badge || label;
+            return (
+                `<button type="button" class="silas-model-pill ${modCls}${activeCls}" ` +
+                `data-silas-model="${escapeHtml(id)}" ` +
+                `aria-pressed="${isActive ? 'true' : 'false'}" ` +
+                `title="${escapeHtml(title)}">` +
+                `${escapeHtml(shortLabel)} &middot; ${escapeHtml(label)}` +
+                '</button>'
+            );
+        }).join('');
+
+        return (
+            '<div class="silas-model-bar">' +
+            '  <div class="silas-model-switcher" role="group" aria-label="Silas AI model selector">' +
+            pills +
+            '  </div>' +
+            '</div>'
+        );
+    }
+
+    function renderModelTagHtml(msg) {
+        if (!msg || !msg.mode) return '';
+        if (msg.mode === 'offline_fallback') {
+            return '<span class="silas-model-tag silas-model-tag--offline">⚡ Offline Safe Mode</span>';
+        }
+        const modelId = String(msg.model || '');
+        const match = getAvailableModels().find(m => m && m.id === modelId);
+        const isDeep = modelId === 'gemini-4-hydrogen' || Boolean(match && String(match.shortLabel || '').includes('🧠'));
+        const icon = isDeep ? '🧠' : '⚡';
+        const label = (typeof msg.modelLabel === 'string' && msg.modelLabel.trim())
+            ? msg.modelLabel.trim()
+            : ((match && match.label) || modelId || '3.5 Flash-Lite');
+        const modCls = isDeep ? 'silas-model-tag--deep' : 'silas-model-tag--fast';
+        return `<span class="silas-model-tag ${modCls}">${icon} ${escapeHtml(label)}</span>`;
+    }
+
     function renderMessagesHtml() {
         const chunks = state.messages.map(msg => {
             const isUser = msg.sender === 'user';
@@ -275,16 +416,23 @@
             const msgCls = isUser ? 'silas-msg--user' : 'silas-msg--ai';
             const bodyHtml = isUser ? escapeHtml(msg.text) : formatSafeMarkdown(msg.text);
 
-            let sourcesHtml = '';
-            if (!isUser && Array.isArray(msg.tools) && msg.tools.length > 0) {
-                const labels = msg.tools.map(t => TOOL_LABELS[t] || t);
-                sourcesHtml = `<div class="silas-sources-badge">🔎 Sources: ${escapeHtml(labels.join(' · '))}</div>`;
+            let footerHtml = '';
+            if (!isUser) {
+                const modelTagHtml = renderModelTagHtml(msg);
+                let sourcesHtml = '';
+                if (Array.isArray(msg.tools) && msg.tools.length > 0) {
+                    const labels = msg.tools.map(t => TOOL_LABELS[t] || t);
+                    sourcesHtml = `<span class="silas-sources-badge">🔎 Sources: ${escapeHtml(labels.join(' · '))}</span>`;
+                }
+                if (modelTagHtml || sourcesHtml) {
+                    footerHtml = `<div class="silas-msg-footer">${modelTagHtml}${sourcesHtml}</div>`;
+                }
             }
 
             return (
                 `<div class="silas-msg-wrap ${wrapCls}">` +
                 `<div class="silas-msg ${msgCls}">${bodyHtml}</div>` +
-                sourcesHtml +
+                footerHtml +
                 '</div>'
             );
         });
@@ -318,6 +466,7 @@
             '  </div>',
             `  <div class="silas-chips" id="silasQuickChips">${renderChipsHtml()}</div>`,
             `  <div id="aiChatHistory" class="silas-chat-history">${renderMessagesHtml()}</div>`,
+            `  ${renderModelSwitcherHtml()}`,
             '  <form class="silas-composer" data-silas-form="chat">',
             `    <input type="text" id="aiChatInput" class="silas-input" maxlength="1200" placeholder="Ask Silas about events, EmberCare, forms, Equip, or workflows..." autocomplete="off" value="${escapeHtml(preservedDraft)}" ${state.sending ? 'disabled' : ''}>`,
             `    <button type="submit" class="silas-btn silas-btn--primary" ${state.sending ? 'disabled' : ''}>${state.sending ? 'Sending...' : 'Send'}</button>`,
@@ -343,6 +492,19 @@
             const data = await res.json();
             if (data && data.success) {
                 state.status = data;
+                const models = getAvailableModels();
+                const validIds = new Set(models.map(m => m && m.id).filter(Boolean));
+                const stored = readStoredModel();
+                if (stored && validIds.has(stored)) {
+                    state.selectedModel = stored;
+                } else if (state.selectedModel && validIds.has(state.selectedModel)) {
+                    // Keep valid in-memory selection
+                } else {
+                    const defaultId = getDefaultModelId();
+                    state.selectedModel = validIds.has(defaultId)
+                        ? defaultId
+                        : (models[0] && models[0].id ? models[0].id : 'gemini-3.5-flash-lite');
+                }
                 renderShell();
                 return data;
             }
@@ -360,6 +522,7 @@
         if (!state.mounted) mountIntoTab();
 
         const historyToSend = state.history.slice(-MAX_HISTORY_MESSAGES);
+        const selectedModel = resolveSelectedModel();
         state.messages.push({ sender: 'user', text: message, tools: [], mode: '' });
         state.sending = true;
         renderShell();
@@ -371,7 +534,8 @@
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     message,
-                    history: historyToSend
+                    history: historyToSend,
+                    model: selectedModel
                 })
             });
             const data = await res.json().catch(() => ({}));
@@ -383,7 +547,9 @@
                     sender: 'ai',
                     text: replyText,
                     tools: toolsCalled,
-                    mode: data.mode || 'offline_fallback'
+                    mode: data.mode || 'offline_fallback',
+                    model: data.model || selectedModel,
+                    modelLabel: data.model_label || ''
                 });
                 state.history.push({ role: 'user', text: message });
                 state.history.push({ role: 'model', text: replyText });
@@ -538,7 +704,7 @@
             const recentHtml = u && Array.isArray(u.recent_logs) && u.recent_logs.length > 0
                 ? u.recent_logs.slice(0, 10).map(row => (
                     '<div class="silas-list-row">' +
-                    `<span><strong>${escapeHtml(row.username)}</strong> · ${escapeHtml(row.mode)} (${escapeHtml(row.status)})</span>` +
+                    `<span><strong>${escapeHtml(row.username)}</strong> · ${escapeHtml(row.mode)} · ${escapeHtml(row.model || '')} (${escapeHtml(row.status)})</span>` +
                     `<span>${escapeHtml(formatUsd(row.estimated_cost_usd))} · ${escapeHtml(row.created_at)}</span>` +
                     '</div>'
                 )).join('')
@@ -670,6 +836,7 @@
         mountIntoTab,
         onTabOpened,
         loadStatus,
+        selectModel,
         sendMessage,
         clearChat,
         openBudgetModal,

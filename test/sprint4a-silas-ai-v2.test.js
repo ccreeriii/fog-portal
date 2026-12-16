@@ -19,6 +19,8 @@ const {
 } = require('../lib/silas-tools');
 const {
     DEFAULT_GEMINI_MODEL,
+    SILAS_MODEL_CATALOG,
+    ALLOWED_SILAS_MODELS,
     estimateCostUsd,
     runSilasGeminiTurn
 } = require('../lib/silas-gemini-client');
@@ -914,6 +916,8 @@ test('Sprint 4A (6): XSS protection, frontend asset HTTP 200, scroll-safe modal 
         assert.ok(jsRes.text.includes('function escapeHtml('), 'silas-ai.js must define escapeHtml()');
         assert.ok(jsRes.text.includes('data-silas-action'), 'silas-ai.js must use delegated data-silas-action handlers');
         assert.ok(jsRes.text.includes('data-silas-prompt'), 'silas-ai.js must use delegated data-silas-prompt handlers');
+        assert.ok(jsRes.text.includes('data-silas-model'), 'silas-ai.js must use delegated data-silas-model handlers');
+        assert.ok(jsRes.text.includes('fog_silas_model'), 'silas-ai.js must persist model choice in fog_silas_model');
         assert.ok(!/\bonclick\s*=/i.test(jsRes.text), 'silas-ai.js must have ZERO raw inline onclick handlers');
         assert.ok(!/\bonsubmit\s*=/i.test(jsRes.text), 'silas-ai.js must have ZERO raw inline onsubmit handlers');
 
@@ -924,20 +928,166 @@ test('Sprint 4A (6): XSS protection, frontend asset HTTP 200, scroll-safe modal 
         assert.ok(cssRes.text.includes('overscroll-behavior: contain;'), 'silas-ai.css must include overscroll-behavior: contain');
         assert.ok(cssRes.text.includes('touch-action: pan-y;'), 'silas-ai.css must include touch-action: pan-y');
 
-        // v133 Cache-busting contract
+        // v134 Cache-busting contract (v=4a2 asset query bump)
         const html = await fsp.readFile(path.join(repositoryRoot, 'public', 'index.html'), 'utf8');
         const sw = await fsp.readFile(path.join(repositoryRoot, 'public', 'sw.js'), 'utf8');
 
-        assert.ok(html.includes('/css/silas-ai.css?v=4a1'));
-        assert.ok(html.includes('/js/silas-ai.js?v=4a1'));
+        assert.ok(html.includes('/css/silas-ai.css?v=4a2'));
+        assert.ok(html.includes('/js/silas-ai.js?v=4a2'));
         assert.ok(html.includes('fog_sw_reloaded_v134'));
 
         assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v134'"));
-        assert.ok(sw.includes('/css/silas-ai.css?v=4a1'));
-        assert.ok(sw.includes('/js/silas-ai.js?v=4a1'));
+        assert.ok(sw.includes('/css/silas-ai.css?v=4a2'));
+        assert.ok(sw.includes('/js/silas-ai.js?v=4a2'));
     } finally {
         if (prevKey === undefined) delete process.env.GEMINI_API_KEY;
         else process.env.GEMINI_API_KEY = prevKey;
+        await isolated.close();
+    }
+});
+
+test('Sprint 4A (7): Dual-model catalog, Gemini 4 Hydrogen thinkingConfig + thoughtSignature preservation, $1.50/$7.50 cost & whitelist 400', async () => {
+    const isolated = await createIsolatedApplication();
+    const prevKey = process.env.GEMINI_API_KEY;
+    const prevModel = process.env.GEMINI_MODEL;
+    const FAKE_API_KEY = 'TEST-DUAL-MODEL-KEY-SECRET';
+    process.env.GEMINI_API_KEY = FAKE_API_KEY;
+    delete process.env.GEMINI_MODEL;
+
+    try {
+        assert.deepEqual(ALLOWED_SILAS_MODELS, ['gemini-3.5-flash-lite', 'gemini-4-hydrogen']);
+        assert.equal(SILAS_MODEL_CATALOG.length, 2);
+        assert.equal(estimateCostUsd('gemini-3.5-flash-lite', 2000, 600), 0.0021);
+        assert.equal(estimateCostUsd('gemini-4-hydrogen', 2000, 600), 0.0075);
+
+        const superAdmin = await isolated.createSuperAdminSession();
+        await run(
+            isolated.db,
+            `INSERT INTO events (name, event_date, venue) VALUES (?, ?, ?)`,
+            ['Hydrogen Deep Dive Night', '2026-12-16', 'IEC Center']
+        );
+
+        // 1. GET /api/ai/status exposes default_model and available_models
+        const statusRes = await isolated.request('/api/ai/status', { cookie: superAdmin.cookie });
+        assert.equal(statusRes.status, 200);
+        assert.equal(statusRes.json.default_model, 'gemini-3.5-flash-lite');
+        assert.ok(Array.isArray(statusRes.json.available_models));
+        const modelIds = statusRes.json.available_models.map(m => m.id);
+        assert.ok(modelIds.includes('gemini-3.5-flash-lite'));
+        assert.ok(modelIds.includes('gemini-4-hydrogen'));
+
+        // 2. Unwhitelisted models return HTTP 400
+        for (const badModel of ['gemini-4-carbon', 'gpt-5']) {
+            const badRes = await isolated.request('/api/ai/chat', {
+                method: 'POST',
+                cookie: superAdmin.cookie,
+                body: { message: 'Summarize latest events', model: badModel }
+            });
+            assert.equal(badRes.status, 400, `Expected 400 for unwhitelisted model ${badModel}`);
+            assert.equal(badRes.json.success, false);
+            assert.equal(badRes.json.error, 'Unsupported Silas AI model selected.');
+        }
+
+        // 3. POST /api/ai/chat with gemini-4-hydrogen sends thinkingConfig.thinkingLevel='low',
+        //    preserves thoughtSignature across function-calling rounds, and logs $1.50/$7.50 cost
+        const fetchCalls = [];
+        const THOUGHT_SIG = 'sig_gemini4_hydrogen_tool_call_9981';
+        const mockFetch = async (url, init) => {
+            const parsedBody = JSON.parse(init.body);
+            fetchCalls.push({ url, body: parsedBody });
+            assert.ok(url.includes('/models/gemini-4-hydrogen:generateContent'), 'Must invoke gemini-4-hydrogen endpoint');
+            assert.equal(
+                parsedBody.generationConfig &&
+                parsedBody.generationConfig.thinkingConfig &&
+                parsedBody.generationConfig.thinkingConfig.thinkingLevel,
+                'low',
+                'gemini-4-hydrogen must include generationConfig.thinkingConfig.thinkingLevel = "low"'
+            );
+
+            if (fetchCalls.length === 1) {
+                return {
+                    ok: true,
+                    status: 200,
+                    async json() {
+                        return {
+                            usageMetadata: { promptTokenCount: 1000, candidatesTokenCount: 200 },
+                            candidates: [{
+                                content: {
+                                    role: 'model',
+                                    parts: [
+                                        { text: 'Checking event turnout records...', thought: true, thoughtSignature: THOUGHT_SIG },
+                                        {
+                                            functionCall: { name: 'get_event_turnout_stats', args: { limit: 3 } },
+                                            thoughtSignature: THOUGHT_SIG
+                                        }
+                                    ]
+                                }
+                            }]
+                        };
+                    }
+                };
+            }
+
+            // Round 2: verify exact candidate.content parts (including thoughtSignature) were preserved before functionResponse
+            const sentContents = parsedBody.contents;
+            const modelTurn = sentContents[sentContents.length - 2];
+            const fnResponseTurn = sentContents[sentContents.length - 1];
+            assert.equal(modelTurn.role, 'model');
+            const fcPart = modelTurn.parts.find(p => p && p.functionCall && p.functionCall.name === 'get_event_turnout_stats');
+            assert.ok(fcPart, 'Model turn must preserve functionCall part');
+            assert.equal(fcPart.thoughtSignature, THOUGHT_SIG, 'Model turn must preserve thoughtSignature verbatim');
+            assert.equal(modelTurn.parts[0].thoughtSignature, THOUGHT_SIG, 'Thought part signature must be preserved');
+            assert.equal(fnResponseTurn.role, 'user');
+            assert.ok(fnResponseTurn.parts.some(p => p.functionResponse && p.functionResponse.name === 'get_event_turnout_stats'));
+
+            return {
+                ok: true,
+                status: 200,
+                async json() {
+                    return {
+                        usageMetadata: { promptTokenCount: 1000, candidatesTokenCount: 400 },
+                        candidates: [{
+                            content: {
+                                role: 'model',
+                                parts: [
+                                    { text: 'Internal reasoning should not leak', thought: true },
+                                    { text: '**Hydrogen Deep Dive Night** is the latest scheduled event in the portal.' }
+                                ]
+                            }
+                        }]
+                    };
+                }
+            };
+        };
+
+        isolated.app.locals.silasGeminiRunner = (opts) => runSilasGeminiTurn({ ...opts, fetchFn: mockFetch });
+
+        const hydrogenRes = await isolated.request('/api/ai/chat', {
+            method: 'POST',
+            cookie: superAdmin.cookie,
+            body: { message: 'Analyze our latest event turnout deeply', model: 'gemini-4-hydrogen' }
+        });
+        assert.equal(hydrogenRes.status, 200);
+        assert.equal(hydrogenRes.json.success, true);
+        assert.equal(hydrogenRes.json.mode, 'gemini');
+        assert.equal(hydrogenRes.json.model, 'gemini-4-hydrogen');
+        assert.equal(hydrogenRes.json.model_label, '4 Hydrogen');
+        assert.deepEqual(hydrogenRes.json.tools_called, ['get_event_turnout_stats']);
+        assert.ok(hydrogenRes.json.reply.includes('Hydrogen Deep Dive Night'));
+        assert.ok(!hydrogenRes.json.reply.includes('Internal reasoning should not leak'));
+        assert.equal(fetchCalls.length, 2);
+
+        const usageRow = await get(isolated.db, `SELECT * FROM ai_usage_logs ORDER BY id DESC LIMIT 1`);
+        assert.equal(usageRow.model, 'gemini-4-hydrogen');
+        assert.equal(usageRow.mode, 'gemini');
+        assert.equal(usageRow.prompt_tokens, 2000);
+        assert.equal(usageRow.output_tokens, 600);
+        assert.equal(Number(usageRow.estimated_cost_usd), 0.0075);
+    } finally {
+        if (prevKey === undefined) delete process.env.GEMINI_API_KEY;
+        else process.env.GEMINI_API_KEY = prevKey;
+        if (prevModel === undefined) delete process.env.GEMINI_MODEL;
+        else process.env.GEMINI_MODEL = prevModel;
         await isolated.close();
     }
 });
