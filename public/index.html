@@ -21,6 +21,7 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js" async defer></script>
     <script src="https://unpkg.com/html5-qrcode" async defer></script>
     <script src="https://cdn.jsdelivr.net/npm/qrcode/build/qrcode.min.js" async defer></script>
+    <script src="https://accounts.google.com/gsi/client" async defer></script>
     <link rel="stylesheet" href="/css/styles.css?v=12.2">
     <link rel="stylesheet" href="/css/v2-styles.css?v=12.2">
     <link rel="stylesheet" href="/css/v3-styles.css?v=12.2">
@@ -4314,8 +4315,8 @@
         navigator.serviceWorker.addEventListener('controllerchange', () => {
             if (!hadSwController || swReloadTriggered) return;
             try {
-                if (sessionStorage.getItem('fog_sw_reloaded_v137') === '1') return;
-                sessionStorage.setItem('fog_sw_reloaded_v137', '1');
+                if (sessionStorage.getItem('fog_sw_reloaded_v138') === '1') return;
+                sessionStorage.setItem('fog_sw_reloaded_v138', '1');
             } catch (e) {}
             swReloadTriggered = true;
             window.location.reload();
@@ -4334,7 +4335,7 @@
 
 <script src="/js/offline-data.js?v=12.2"></script>
 <script src="/js/legal-acceptance.js?v=1"></script>
-<script src="/js/app.js?v=13.21"></script>
+<script src="/js/app.js?v=13.22"></script>
 <script src="/js/fog-calendar.js?v=2c6"></script>
 <script src="/js/fog-bookings-workspace.js?v=2c6"></script>
 <script src="/js/fog-pass.js?v=1b1"></script>

@@ -1,6 +1,7 @@
 'use strict';
 
 const assert = require('node:assert/strict');
+const { execFile } = require('node:child_process');
 const fs = require('node:fs');
 const http = require('node:http');
 const Module = require('node:module');
@@ -685,20 +686,20 @@ test('v137 (3): Bulletproof dynamic Google Sign-In render, zero hardcoded Client
         await fallbackApp.close();
     }
 
-    // 3. Static asset + cache-busting v137 contract
+    // 3. Static asset + cache-busting v138 contract
     const html = await fsp.readFile(path.join(repositoryRoot, 'public', 'index.html'), 'utf8');
     const sw = await fsp.readFile(path.join(repositoryRoot, 'public', 'sw.js'), 'utf8');
     const appJs = await fsp.readFile(path.join(repositoryRoot, 'public', 'js', 'app.js'), 'utf8');
     const formsJs = await fsp.readFile(path.join(repositoryRoot, 'public', 'js', 'fog-forms.js'), 'utf8');
     const formsCss = await fsp.readFile(path.join(repositoryRoot, 'public', 'css', 'fog-forms.css'), 'utf8');
 
-    assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v137'"));
-    assert.ok(sw.includes('/js/app.js?v=13.21'));
+    assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v138'"));
+    assert.ok(sw.includes('/js/app.js?v=13.22'));
     assert.ok(sw.includes('/js/fog-forms.js?v=1b4'));
     assert.ok(sw.includes('/css/fog-forms.css?v=1b4'));
 
-    assert.ok(html.includes('fog_sw_reloaded_v137'));
-    assert.ok(html.includes('/js/app.js?v=13.21'));
+    assert.ok(html.includes('fog_sw_reloaded_v138'));
+    assert.ok(html.includes('/js/app.js?v=13.22'));
     assert.ok(html.includes('/js/fog-forms.js?v=1b4'));
     assert.ok(html.includes('/css/fog-forms.css?v=1b4'));
     assert.ok(html.includes('id="googleSignInContainer"'));
@@ -706,6 +707,7 @@ test('v137 (3): Bulletproof dynamic Google Sign-In render, zero hardcoded Client
     assert.ok(html.includes('id="googleSignInButton"'));
 
     // 4. app.js Google Sign-In readiness, unhiding, duplicate-init guard, and re-render hooks
+    assert.ok(appJs.includes('ensureGoogleGsiScript'));
     assert.ok(appJs.includes('waitForGoogleGsiReady'));
     assert.ok(appJs.includes('__fogGsiInitialized'));
     assert.ok(appJs.includes('clearInterval('));
@@ -717,8 +719,21 @@ test('v137 (3): Bulletproof dynamic Google Sign-In render, zero hardcoded Client
     assert.ok(gsiIifeStart > 0, 'initFogPublicConfigAndGoogleSignIn IIFE must exist in app.js');
     const gsiIifeSource = appJs.slice(gsiIifeStart);
 
-    const containerEl = { hidden: true, style: { display: 'none' }, clientWidth: 360 };
-    const dividerEl = { hidden: true, style: { display: 'none' } };
+    const containerEl = {
+        hidden: true,
+        attrs: { hidden: '' },
+        style: { display: 'none' },
+        clientWidth: 360,
+        setAttribute(k, v) { this.attrs[k] = String(v); },
+        removeAttribute(k) { delete this.attrs[k]; }
+    };
+    const dividerEl = {
+        hidden: true,
+        attrs: { hidden: '' },
+        style: { display: 'none' },
+        setAttribute(k, v) { this.attrs[k] = String(v); },
+        removeAttribute(k) { delete this.attrs[k]; }
+    };
     const buttonHostEl = { hidden: false, style: {}, clientWidth: 360, textContent: '', childElementCount: 0 };
     const scriptListeners = {};
     const createdScripts = [];
@@ -791,8 +806,11 @@ test('v137 (3): Bulletproof dynamic Google Sign-In render, zero hardcoded Client
                     renderButton(host, opts) {
                         // Container & divider MUST already be unhidden before renderButton runs
                         assert.equal(containerEl.hidden, false, 'Container must be unhidden before renderButton');
-                        assert.equal(containerEl.style.display, '', 'Container display must be cleared before renderButton');
+                        assert.equal(containerEl.attrs.hidden, undefined, 'Container hidden attribute must be removed before renderButton');
+                        assert.equal(containerEl.style.display, 'block', 'Container display must be block before renderButton');
                         assert.equal(dividerEl.hidden, false, 'Divider must be unhidden before renderButton');
+                        assert.equal(dividerEl.attrs.hidden, undefined, 'Divider hidden attribute must be removed before renderButton');
+                        assert.equal(dividerEl.style.display, 'flex', 'Divider display must be flex before renderButton');
                         gsiCalls.renderButton.push({ host, opts });
                         host.childElementCount = 1;
                     }
@@ -841,4 +859,259 @@ test('v137 (3): Bulletproof dynamic Google Sign-In render, zero hardcoded Client
     assert.ok(formsCss.includes('-webkit-overflow-scrolling: touch;'));
     assert.ok(formsCss.includes('overscroll-behavior: contain;'));
     assert.ok(formsCss.includes('touch-action: pan-y;'));
+});
+
+async function runIsolatedDotenvChild({ dotenvContent = null, childEnvOverrides = {} } = {}) {
+    const temporaryRoot = await fsp.mkdtemp(path.join(os.tmpdir(), 'fog-hotfix-v138-'));
+    try {
+        await fsp.cp(path.join(repositoryRoot, 'lib'), path.join(temporaryRoot, 'lib'), { recursive: true });
+        await fsp.cp(path.join(repositoryRoot, 'routes'), path.join(temporaryRoot, 'routes'), { recursive: true });
+        await fsp.mkdir(path.join(temporaryRoot, 'public'), { recursive: true });
+        await fsp.cp(path.join(repositoryRoot, 'public', 'sw.js'), path.join(temporaryRoot, 'public', 'sw.js'));
+        await fsp.cp(path.join(repositoryRoot, 'public', 'index.html'), path.join(temporaryRoot, 'public', 'index.html'));
+        for (const directory of ['terms', 'privacy']) {
+            await fsp.cp(
+                path.join(repositoryRoot, 'public', directory),
+                path.join(temporaryRoot, 'public', directory),
+                { recursive: true }
+            );
+        }
+
+        if (dotenvContent !== null) {
+            await fsp.writeFile(path.join(temporaryRoot, '.env'), dotenvContent, 'utf8');
+        }
+
+        const serverSource = await fsp.readFile(path.join(repositoryRoot, 'server.js'), 'utf8');
+        const exportHook = [
+            'module.exports = {',
+            '    app,',
+            '    db,',
+            '    campfireChallengeDatabase,',
+            '    gameDatabase,',
+            '    ready: applyDeterministicRuntimeMigration()',
+            '};'
+        ].join('\n');
+        const isolatedSource = serverSource
+            .replace('void runDatabaseBackup();', 'void Promise.resolve();')
+            .replace(
+                'setInterval(() => { void runDatabaseBackup(); }, 1000 * 60 * 60);',
+                'setInterval(() => {}, 1000 * 60 * 60).unref();'
+            )
+            .replace(
+                'const PASSWORD_RECOVERY_WORKER_INTERVAL_MS = 30 * 1000;',
+                'const PASSWORD_RECOVERY_WORKER_INTERVAL_MS = 60 * 60 * 1000;'
+            )
+            .replace(
+                "cron.schedule('0 9 * * 1',",
+                "((expression, task, options) => ({ stop() {} }))('0 9 * * 1',"
+            )
+            .replace('startServerAfterRuntimeSchemaReady();', exportHook);
+
+        await fsp.writeFile(path.join(temporaryRoot, 'server.js'), isolatedSource, 'utf8');
+
+        const probeScript = [
+            "'use strict';",
+            "const http = require('node:http');",
+            "const { Duplex } = require('node:stream');",
+            'class MockSocket extends Duplex {',
+            '    constructor() { super({ highWaterMark: 1024 * 1024 }); this.remoteAddress = "127.0.0.1"; this.encrypted = false; }',
+            '    _read() {}',
+            '    _write(_chunk, _enc, cb) { cb(); }',
+            '    destroy() { return this; }',
+            '}',
+            'function dispatchGet(app, pathname) {',
+            '    return new Promise((resolve, reject) => {',
+            '        let settled = false;',
+            '        const socket = new MockSocket();',
+            '        const req = new http.IncomingMessage(socket);',
+            '        req._read = () => {};',
+            '        req.method = "GET";',
+            '        req.url = pathname;',
+            '        req.originalUrl = pathname;',
+            '        req.headers = { host: "isolated.test" };',
+            '        const res = new http.ServerResponse(req);',
+            '        res.assignSocket(socket);',
+            '        const chunks = [];',
+            '        const origWrite = res.write.bind(res);',
+            '        const origEnd = res.end.bind(res);',
+            '        const done = () => {',
+            '            if (settled) return;',
+            '            settled = true;',
+            '            const text = Buffer.concat(chunks).toString("utf8");',
+            '            resolve({ status: res.statusCode, text, json: JSON.parse(text) });',
+            '        };',
+            '        res.write = (c, e, cb) => { if (c) chunks.push(Buffer.isBuffer(c) ? c : Buffer.from(c, e || "utf8")); origWrite(c, e, cb); return true; };',
+            '        res.end = (c, e, cb) => { if (c && typeof c !== "function") chunks.push(Buffer.isBuffer(c) ? c : Buffer.from(c, e || "utf8")); const r = origEnd(c, e, cb); done(); return r; };',
+            '        res.once("finish", done);',
+            '        res.once("error", err => { if (!settled) { settled = true; reject(err); } });',
+            '        app(req, res, err => { if (!settled) { settled = true; reject(err || new Error("404")); } });',
+            '        setImmediate(() => req.push(null));',
+            '    });',
+            '}',
+            '(async () => {',
+            '    const mod = require("./server.js");',
+            '    await mod.ready;',
+            '    const cfg = await dispatchGet(mod.app, "/api/config/public");',
+            '    for (const db of [mod.db, mod.campfireChallengeDatabase, mod.gameDatabase]) {',
+            '        if (db) await new Promise(r => db.close(() => r()));',
+            '    }',
+            '    const result = {',
+            '        status: cfg.status,',
+            '        json: cfg.json,',
+            '        text: cfg.text,',
+            '        geminiKeyLoaded: process.env.GEMINI_API_KEY === "test-dotenv-key",',
+            '        geminiKeyEmpty: process.env.GEMINI_API_KEY === "",',
+            '        exportVar: process.env.FOG_TEST_EXPORT_VAR || null,',
+            '        doubleQuotedVar: process.env.FOG_TEST_DOUBLE_QUOTED || null,',
+            '        singleQuotedVar: process.env.FOG_TEST_SINGLE_QUOTED || null,',
+            '        inlineCommentVar: process.env.FOG_TEST_INLINE_COMMENT || null',
+            '    };',
+            '    process.stdout.write("__FOG_PROBE_JSON__:" + JSON.stringify(result) + "\\n", () => process.exit(0));',
+            '})().catch(err => {',
+            '    console.error(err);',
+            '    process.exit(1);',
+            '});'
+        ].join('\n');
+        const probePath = path.join(temporaryRoot, '_dotenv_probe.js');
+        await fsp.writeFile(probePath, probeScript, 'utf8');
+
+        const stripNames = new Set([
+            'GOOGLE_OAUTH_CLIENT_ID',
+            'GOOGLE_CLIENT_ID',
+            'GEMINI_API_KEY',
+            'FOG_DISABLE_DOTENV',
+            'FOG_TEST_EXPORT_VAR',
+            'FOG_TEST_DOUBLE_QUOTED',
+            'FOG_TEST_SINGLE_QUOTED',
+            'FOG_TEST_INLINE_COMMENT'
+        ]);
+        const childEnv = {};
+        for (const [k, v] of Object.entries(process.env)) {
+            if (!stripNames.has(k.toUpperCase())) {
+                childEnv[k] = v;
+            }
+        }
+        const nodeModulesDir = path.join(repositoryRoot, 'node_modules');
+        childEnv.NODE_PATH = childEnv.NODE_PATH
+            ? `${nodeModulesDir}${path.delimiter}${childEnv.NODE_PATH}`
+            : nodeModulesDir;
+
+        for (const [k, v] of Object.entries(childEnvOverrides)) {
+            if (v === undefined || v === null) {
+                delete childEnv[k];
+            } else {
+                childEnv[k] = String(v);
+            }
+        }
+
+        const stdout = await new Promise((resolve, reject) => {
+            execFile(
+                process.execPath,
+                [probePath],
+                { cwd: temporaryRoot, env: childEnv, timeout: 20000 },
+                (error, out, errOut) => {
+                    if (error) {
+                        return reject(new Error(`Isolated dotenv child failed: ${error.message}\n${errOut || out}`));
+                    }
+                    resolve(out);
+                }
+            );
+        });
+
+        const markerLine = stdout
+            .split(/\r?\n/)
+            .find(line => line.startsWith('__FOG_PROBE_JSON__:'));
+        assert.ok(markerLine, `Expected __FOG_PROBE_JSON__ marker in child output:\n${stdout}`);
+        return JSON.parse(markerLine.slice('__FOG_PROBE_JSON__:'.length));
+    } finally {
+        await fsp.rm(temporaryRoot, {
+            recursive: true,
+            force: true,
+            maxRetries: 5,
+            retryDelay: 100
+        }).catch(() => {});
+    }
+}
+
+test('v138 (4): Zero-dependency .env loader loads local .env without overwriting explicit env, and GSI script tag is guaranteed', async () => {
+    const sampleDotenv = [
+        '# Comment line should be ignored',
+        '',
+        'GOOGLE_OAUTH_CLIENT_ID=from-dotenv-test.apps.googleusercontent.com',
+        'GEMINI_API_KEY=test-dotenv-key',
+        'export FOG_TEST_EXPORT_VAR=exported-ok',
+        'FOG_TEST_DOUBLE_QUOTED="quoted # value"\r',
+        "FOG_TEST_SINGLE_QUOTED='single quoted value'",
+        'FOG_TEST_INLINE_COMMENT=trimmed-value # inline comment to strip',
+        '123_INVALID_KEY=should-ignore'
+    ].join('\n');
+
+    // 1. Sandbox .env loads automatically when keys are absent from child env
+    const loadedProbe = await runIsolatedDotenvChild({
+        dotenvContent: sampleDotenv
+    });
+    assert.equal(loadedProbe.status, 200);
+    assert.deepEqual(loadedProbe.json, {
+        googleOauthClientId: 'from-dotenv-test.apps.googleusercontent.com',
+        googleSignInEnabled: true
+    });
+    assert.equal(loadedProbe.geminiKeyLoaded, true, 'GEMINI_API_KEY should load from sandbox .env');
+    assert.equal(loadedProbe.text.includes('test-dotenv-key'), false, '/api/config/public must never leak GEMINI_API_KEY');
+    assert.equal(loadedProbe.exportVar, 'exported-ok');
+    assert.equal(loadedProbe.doubleQuotedVar, 'quoted # value');
+    assert.equal(loadedProbe.singleQuotedVar, 'single quoted value');
+    assert.equal(loadedProbe.inlineCommentVar, 'trimmed-value');
+
+    // 2. Explicit empty-string child env overrides sandbox .env (non-overwrite rule)
+    const overrideProbe = await runIsolatedDotenvChild({
+        dotenvContent: sampleDotenv,
+        childEnvOverrides: {
+            GOOGLE_OAUTH_CLIENT_ID: '',
+            GEMINI_API_KEY: ''
+        }
+    });
+    assert.equal(overrideProbe.status, 200);
+    assert.deepEqual(overrideProbe.json, {
+        googleOauthClientId: null,
+        googleSignInEnabled: false
+    });
+    assert.equal(overrideProbe.geminiKeyEmpty, true, 'Explicit empty GEMINI_API_KEY must not be overwritten by .env');
+
+    // 2b. FOG_DISABLE_DOTENV=1 skips reading .env cleanly
+    const disabledProbe = await runIsolatedDotenvChild({
+        dotenvContent: sampleDotenv,
+        childEnvOverrides: {
+            FOG_DISABLE_DOTENV: '1'
+        }
+    });
+    assert.equal(disabledProbe.status, 200);
+    assert.deepEqual(disabledProbe.json, {
+        googleOauthClientId: null,
+        googleSignInEnabled: false
+    });
+    assert.equal(disabledProbe.geminiKeyLoaded, false);
+
+    // 2c. Missing .env returns cleanly with zero errors
+    const missingProbe = await runIsolatedDotenvChild({
+        dotenvContent: null
+    });
+    assert.equal(missingProbe.status, 200);
+    assert.deepEqual(missingProbe.json, {
+        googleOauthClientId: null,
+        googleSignInEnabled: false
+    });
+
+    // 3. public/index.html & auth pages include https://accounts.google.com/gsi/client and ZERO hardcoded Client IDs
+    const html = await fsp.readFile(path.join(repositoryRoot, 'public', 'index.html'), 'utf8');
+    assert.ok(
+        html.includes('<script src="https://accounts.google.com/gsi/client" async defer></script>'),
+        'public/index.html <head> must include https://accounts.google.com/gsi/client script tag'
+    );
+    assert.equal(/apps\.googleusercontent\.com/i.test(html), false, 'public/index.html must contain ZERO hardcoded Client IDs');
+
+    for (const relPath of ['public/register.html', 'public/register-s.html', 'public/register-w.html', 'public/js/claim.js']) {
+        const content = await fsp.readFile(path.join(repositoryRoot, relPath), 'utf8');
+        assert.ok(content.includes('https://accounts.google.com/gsi/client'), `${relPath} must include https://accounts.google.com/gsi/client`);
+        assert.equal(/apps\.googleusercontent\.com/i.test(content), false, `${relPath} must contain ZERO hardcoded Client IDs`);
+    }
 });

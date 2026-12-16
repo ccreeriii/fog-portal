@@ -992,15 +992,15 @@ test('Sprint 4B (4): XSS safety, zero private_journals queries, frontend asset H
         assert.ok(cssRes.text.includes('overscroll-behavior: contain;'), 'facilitator-hub.css must include overscroll-behavior: contain');
         assert.ok(cssRes.text.includes('touch-action: pan-y;'), 'facilitator-hub.css must include touch-action: pan-y');
 
-        // 6. v137 Cache-busting contract
+        // 6. v138 Cache-busting contract
         const html = await fsp.readFile(path.join(repositoryRoot, 'public', 'index.html'), 'utf8');
         const sw = await fsp.readFile(path.join(repositoryRoot, 'public', 'sw.js'), 'utf8');
 
         assert.ok(html.includes('/css/facilitator-hub.css?v=4b1'));
         assert.ok(html.includes('/js/facilitator-hub.js?v=4b1'));
-        assert.ok(html.includes('fog_sw_reloaded_v137'));
+        assert.ok(html.includes('fog_sw_reloaded_v138'));
 
-        assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v137'"));
+        assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v138'"));
         assert.ok(sw.includes('/css/facilitator-hub.css?v=4b1'));
         assert.ok(sw.includes('/js/facilitator-hub.js?v=4b1'));
     } finally {

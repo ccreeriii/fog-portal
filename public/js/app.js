@@ -12612,6 +12612,23 @@ setTimeout(() => {
         );
     }
 
+    function ensureGoogleGsiScript() {
+        let script = document.querySelector(
+            'script[data-fog-gsi-client="1"], script[src*="accounts.google.com/gsi/client"]'
+        );
+        if (!script) {
+            script = document.createElement('script');
+            script.src = 'https://accounts.google.com/gsi/client';
+            script.async = true;
+            script.defer = true;
+            script.setAttribute('data-fog-gsi-client', '1');
+            if (document.head && typeof document.head.appendChild === 'function') {
+                document.head.appendChild(script);
+            }
+        }
+        return script;
+    }
+
     function waitForGoogleGsiReady(timeoutMs = 10000) {
         if (isGoogleAccountsIdReady()) {
             return Promise.resolve(true);
@@ -12622,9 +12639,7 @@ setTimeout(() => {
             let settled = false;
             let pollIntervalId = null;
             let timeoutId = null;
-            let script = document.querySelector(
-                'script[data-fog-gsi-client="1"], script[src^="https://accounts.google.com/gsi/client"]'
-            );
+            const script = ensureGoogleGsiScript();
 
             const cleanup = () => {
                 if (pollIntervalId !== null) {
@@ -12669,16 +12684,7 @@ setTimeout(() => {
                 }
             };
 
-            if (!script) {
-                script = document.createElement('script');
-                script.src = 'https://accounts.google.com/gsi/client';
-                script.async = true;
-                script.defer = true;
-                script.setAttribute('data-fog-gsi-client', '1');
-                script.addEventListener('load', onScriptLoad);
-                script.addEventListener('error', onScriptError);
-                document.head.appendChild(script);
-            } else {
+            if (script) {
                 script.addEventListener('load', onScriptLoad);
                 script.addEventListener('error', onScriptError);
             }
@@ -12702,10 +12708,20 @@ setTimeout(() => {
     function setGoogleSignInVisible(container, divider, visible) {
         if (container) {
             container.hidden = !visible;
-            container.style.display = visible ? '' : 'none';
+            if (visible && typeof container.removeAttribute === 'function') {
+                container.removeAttribute('hidden');
+            } else if (!visible && typeof container.setAttribute === 'function') {
+                container.setAttribute('hidden', '');
+            }
+            container.style.display = visible ? 'block' : 'none';
         }
         if (divider) {
             divider.hidden = !visible;
+            if (visible && typeof divider.removeAttribute === 'function') {
+                divider.removeAttribute('hidden');
+            } else if (!visible && typeof divider.setAttribute === 'function') {
+                divider.setAttribute('hidden', '');
+            }
             divider.style.display = visible ? 'flex' : 'none';
         }
     }
@@ -12728,6 +12744,7 @@ setTimeout(() => {
             return config;
         }
 
+        ensureGoogleGsiScript();
         const loaded = await waitForGoogleGsiReady(10000);
         if (renderToken !== activeRenderToken) {
             return config;

@@ -1,3 +1,6 @@
+const path = require('path');
+require('./lib/load-env').loadDotEnv(path.join(__dirname, '.env'));
+
 const http = require('http');
 const CampfireChallengeEngine = require('./lib/campfire-challenge-engine');
 const CampfireChallengeDeviceLease = require('./lib/campfire-challenge-device-lease');
@@ -13,7 +16,6 @@ const { OAuth2Client } = require('google-auth-library');
 const GOOGLE_OAUTH_CLIENT_ID = String(process.env.GOOGLE_OAUTH_CLIENT_ID || process.env.GOOGLE_CLIENT_ID || '').trim();
 const googleClient = GOOGLE_OAUTH_CLIENT_ID ? new OAuth2Client(GOOGLE_OAUTH_CLIENT_ID) : null;
 const sqlite3 = require('sqlite3').verbose();
-const path = require('path');
 const fs = require('fs');
 const sharp = require('sharp');
 const QRCode = require('qrcode');
