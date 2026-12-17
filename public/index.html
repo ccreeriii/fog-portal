@@ -52,6 +52,7 @@
     <link rel="stylesheet" href="/css/fog-equip.css?v=3a1">
     <link rel="stylesheet" href="/css/silas-ai.css?v=4a2">
     <link rel="stylesheet" href="/css/facilitator-hub.css?v=4b1">
+    <link rel="stylesheet" href="/css/fog-theme-unified.css?v=144">
     <link rel="stylesheet" href="/css/fog-profile.css?v=140">
     <link rel="stylesheet" href="/css/fog-home.css?v=143">
     <style>
@@ -4473,8 +4474,8 @@
         navigator.serviceWorker.addEventListener('controllerchange', () => {
             if (!hadSwController || swReloadTriggered) return;
             try {
-                if (sessionStorage.getItem('fog_sw_reloaded_v143') === '1') return;
-                sessionStorage.setItem('fog_sw_reloaded_v143', '1');
+                if (sessionStorage.getItem('fog_sw_reloaded_v144') === '1') return;
+                sessionStorage.setItem('fog_sw_reloaded_v144', '1');
             } catch (e) {}
             swReloadTriggered = true;
             window.location.reload();

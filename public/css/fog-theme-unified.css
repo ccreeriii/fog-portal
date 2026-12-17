@@ -1,0 +1,1088 @@
+/* ==========================================================================
+   FOG Portal v144 — App-Wide Unified Warm Minimalist Branding & Card System
+   Matches v143 Home Visual Language (YouVersion · Glorify · Hallow · Church Center)
+   Loaded AFTER styles.css & fog-premium.css, BEFORE fog-profile.css & fog-home.css
+
+   STRICT PRESERVATION GUARANTEES:
+   1. 100% retains all 6 top brown/image hero banners (.feature-intro--growth,
+      --prayer, --journal, --groups, --events, --arcade) and their custom
+      --fog-*-banner-photo / gradient / white-text contrast layers.
+   2. Never overrides active game play canvases/arenas (#gameImmersiveHost,
+      .games-active-area, #campfireChallengeLiveEngine, <canvas>).
+   3. Never alters v129 scroll-safe modal geometry (92dvh, min-height: 0,
+      -webkit-overflow-scrolling: touch, overscroll-behavior: contain,
+      touch-action: pan-y) or body.fog-home-active rules from v141–v143.
+   4. Preserves all semantic status badges (Drift Radar, Attendance counters,
+      Calendar layers, Silas mode/budget pills, and Chart.js visuals).
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   1. UNIFIED APP-WIDE DESIGN TOKENS (:root)
+   Exact v143 warm minimalist palette + token harmonization for feature modules
+   -------------------------------------------------------------------------- */
+:root {
+    /* Canonical v144 Warm Minimalist Tokens */
+    --ftu-canvas: #FAF8F5;
+    --ftu-surface: #FFFFFF;
+    --ftu-subtle: #F6F3EE;
+    --ftu-border: #EAE3DA;
+    --ftu-border-soft: #F1EAE1;
+    --ftu-control-border: #E5DDD3;
+    --ftu-ink: #1C1917;
+    --ftu-ink-soft: #44403C;
+    --ftu-muted: #6B655F;
+    --ftu-eyebrow: #78716C;
+
+    /* Warm-Amber Accent Pills & Primary Action Tokens */
+    --ftu-amber-pill-bg: #FFF7ED;
+    --ftu-amber-pill-hover: #FFEDD5;
+    --ftu-amber-pill-border: #FDBA74;
+    --ftu-amber-pill-text: #C2410C;
+    --ftu-primary: #EA580C;
+    --ftu-primary-hover: #C2410C;
+    --ftu-focus-ring: 0 0 0 3px rgba(253, 186, 116, 0.45);
+
+    /* Surfaces, Radii & Warm Elevation */
+    --ftu-radius-banner: 20px;
+    --ftu-radius-card: 18px;
+    --ftu-radius-control: 12px;
+    --ftu-radius-pill: 999px;
+    --ftu-shadow-card: 0 1px 2px rgba(28, 25, 23, 0.04), 0 4px 12px rgba(28, 25, 23, 0.03);
+    --ftu-shadow-card-hover: 0 4px 14px rgba(28, 25, 23, 0.07), 0 1px 3px rgba(28, 25, 23, 0.04);
+
+    /* Harmonize Core Portal Tokens (styles.css) */
+    --primary: #EA580C;
+    --primary-hover: #C2410C;
+    --bg-light: #FAF8F5;
+    --card-bg: #FFFFFF;
+    --text-main: #1C1917;
+    --text-muted: #6B655F;
+    --border-color: #EAE3DA;
+
+    /* Harmonize Legacy fog-premium Surface Tokens (Non-Banner Cards Only) */
+    --fog-premium-canvas: #FAF8F5;
+    --fog-premium-canvas-deep: #F6F1EA;
+    --fog-premium-paper: #FFFFFF;
+    --fog-premium-paper-warm: #FFFFFF;
+    --fog-premium-cream: #FFF7ED;
+    --fog-premium-ink: #1C1917;
+    --fog-premium-ink-soft: #44403C;
+    --fog-premium-muted: #6B655F;
+    --fog-premium-line: #EAE3DA;
+    --fog-premium-line-strong: #FDBA74;
+    --fog-premium-shadow-sm: 0 1px 2px rgba(28, 25, 23, 0.04), 0 4px 12px rgba(28, 25, 23, 0.03);
+
+    /* Harmonize Supporting Feature Module Tokens (Preserving Semantic Colors) */
+    --fog-cal-surface: #FFFFFF;
+    --fog-cal-surface-subtle: #FAF8F5;
+    --fog-cal-surface-muted: #F6F3EE;
+    --fog-cal-border: #EAE3DA;
+    --fog-cal-border-strong: #E5DDD3;
+    --fog-cal-text: #1C1917;
+    --fog-cal-text-secondary: #44403C;
+    --fog-cal-text-muted: #6B655F;
+    --fog-cal-event: #EA580C;
+    --fog-cal-radius-md: 12px;
+    --fog-cal-radius-lg: 18px;
+    --fog-cal-shadow-sm: 0 1px 2px rgba(28, 25, 23, 0.04);
+    --fog-cal-shadow-md: 0 4px 14px rgba(28, 25, 23, 0.06);
+
+    --fog-form-accent: #EA580C;
+    --fog-form-accent-soft: #FFF7ED;
+    --fog-form-border: #EAE3DA;
+    --fog-form-surface: #FFFFFF;
+    --fog-form-canvas: #FAF8F5;
+    --fog-form-ink: #1C1917;
+    --fog-form-muted: #6B655F;
+    --fog-form-radius: 18px;
+
+    --ec-accent: #EA580C;
+    --ec-accent-dark: #C2410C;
+    --ec-accent-soft: #FFF7ED;
+    --ec-surface: #FFFFFF;
+    --ec-canvas: #FAF8F5;
+    --ec-border: #EAE3DA;
+    --ec-ink: #1C1917;
+    --ec-muted: #6B655F;
+    --ec-radius: 18px;
+
+    --eq-accent: #EA580C;
+    --eq-accent-dark: #C2410C;
+    --eq-accent-soft: #FFF7ED;
+    --eq-surface: #FFFFFF;
+    --eq-canvas: #FAF8F5;
+    --eq-border: #EAE3DA;
+    --eq-ink: #1C1917;
+    --eq-muted: #6B655F;
+    --eq-radius: 18px;
+
+    --silas-surface: #FFFFFF;
+    --silas-canvas: #FAF8F5;
+    --silas-border: #EAE3DA;
+    --silas-ink: #1C1917;
+    --silas-muted: #6B655F;
+
+    --fhub-accent: #EA580C;
+    --fhub-accent-dark: #C2410C;
+    --fhub-accent-soft: #FFF7ED;
+    --fhub-surface: #FFFFFF;
+    --fhub-canvas: #FAF8F5;
+    --fhub-border: #EAE3DA;
+    --fhub-ink: #1C1917;
+    --fhub-muted: #6B655F;
+    --fhub-radius: 18px;
+}
+
+/* --------------------------------------------------------------------------
+   2. WARM #FAF8F5 APP-WIDE CANVAS & GLOBAL SHELL POLISH
+   Overrides legacy flat #FFFFFF shell experiment in fog-premium.css so every
+   page shares the soft warm off-white backdrop of v143 Home.
+   -------------------------------------------------------------------------- */
+html,
+body,
+body.koinonia-authenticated-header,
+body.koinonia-authenticated-header #mainContainer,
+#mainApp,
+#mainContainer {
+    background: #FAF8F5 !important;
+    background-color: #FAF8F5 !important;
+    color: var(--ftu-ink);
+}
+
+#mainContainer {
+    overflow-x: clip;
+}
+
+.tab-content,
+#discipleshipTab,
+#growthSubHome,
+#growthSubPrayer,
+#growthSubJournal,
+#growthSubGroups,
+#eventsTab,
+#arcadeTab,
+#inboxTab,
+#directoryTab,
+#ministriesTab,
+#worshipTab,
+#checkinTab,
+#watchtowerTab,
+#aiAssistantTab,
+#fogFormsTab,
+#fogFormRunnerTab,
+#fogEquipTab,
+#facilitatorHubTab,
+#embercareTab,
+#leaderboardsHubTab,
+#attendanceTab,
+#activityLogsTab,
+#permissionsTab,
+#communicationsAdminTab,
+#communitySpotlightAdminTab,
+#discipleshipAdminTab,
+#preregPublicTab,
+#loginTab,
+#forgotPasswordTab {
+    background: #FAF8F5 !important;
+    background-color: #FAF8F5 !important;
+    color: var(--ftu-ink);
+}
+
+#discipleshipTab,
+#eventsTab,
+#arcadeTab {
+    border-radius: 0 !important;
+    box-shadow: none !important;
+}
+
+/* Crisp #FFFFFF Top Header Bar with subtle warm hairline divider */
+header#mainHeader {
+    background: #FFFFFF !important;
+    border-bottom: 1px solid #EAE3DA !important;
+    box-shadow: 0 1px 3px rgba(28, 25, 23, 0.04);
+}
+
+header#mainHeader .fog-header-titles h1 {
+    color: var(--ftu-ink);
+    letter-spacing: 0.03em;
+}
+
+header#mainHeader .fog-header-titles h1 span {
+    color: var(--ftu-primary);
+}
+
+header#mainHeader .fog-header-titles p {
+    color: var(--ftu-muted);
+}
+
+header#mainHeader .hamburger-btn {
+    color: var(--ftu-ink);
+    border-radius: 10px;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+header#mainHeader .hamburger-btn:hover {
+    background: var(--ftu-subtle);
+    color: var(--ftu-primary);
+}
+
+/* Crisp #FFFFFF Mobile Bottom Navigation Bar */
+.bottom-nav,
+#bottomNav {
+    background: #FFFFFF !important;
+    border-top: 1px solid #EAE3DA;
+    box-shadow: 0 -2px 14px rgba(28, 25, 23, 0.05);
+}
+
+.bottom-nav-btn {
+    color: var(--ftu-muted);
+}
+
+.bottom-nav-btn.active {
+    color: var(--ftu-primary);
+}
+
+/* Crisp #FFFFFF Sidebar Navigation Drawer */
+.sidebar,
+#sidebarNav {
+    background: #FFFFFF;
+    border-right: 1px solid #EAE3DA;
+    box-shadow: 6px 0 28px rgba(28, 25, 23, 0.08);
+}
+
+.sidebar h2 {
+    color: var(--ftu-eyebrow);
+    font-size: 0.72rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+.sidebar .nav-btn {
+    color: var(--ftu-ink);
+    border-radius: 12px;
+    border: 1px solid transparent;
+}
+
+.sidebar .nav-btn:hover {
+    background: var(--ftu-canvas);
+    color: var(--ftu-ink);
+}
+
+.sidebar .nav-btn.active {
+    background: var(--ftu-amber-pill-bg);
+    border-color: var(--ftu-amber-pill-border);
+    color: var(--ftu-amber-pill-text);
+    font-weight: 700;
+}
+
+/* Global Footer */
+footer.fog-global-footer,
+body > footer {
+    color: var(--ftu-muted);
+    border-top-color: var(--ftu-border-soft);
+}
+
+/* --------------------------------------------------------------------------
+   3. STRICT PROTECTION OF ALL 6 TOP BROWN / IMAGE HERO BANNERS
+   Growth, Prayer, Private Journal, Groups, Events, and Games/Arcade.
+   NEVER set background, background-color, background-image, or dark text
+   on these hero banners! Retain 100% of their warm brown gradient, uploaded
+   --fog-*-banner-photo layers, and crisp white headline contrast.
+   Only unify rounded corners (20px) and clean bottom spacing above #FAF8F5.
+   -------------------------------------------------------------------------- */
+#growthSubHome .feature-intro--growth,
+#growthSubPrayer .feature-intro--prayer,
+#growthSubJournal .feature-intro--journal,
+#growthSubGroups .feature-intro--groups,
+#eventsTab .feature-intro--events,
+#arcadeTab .feature-intro--arcade {
+    border-radius: 20px !important;
+    margin-bottom: 18px !important;
+}
+
+/* --------------------------------------------------------------------------
+   4. UNIFIED CARD SYSTEM, HAIRLINES, TYPOGRAPHY & CONTROLS (APP-WIDE)
+   Excludes Home (#pulseDashboardTab), Profile (#profileTab), all 6 top hero
+   banners (.feature-intro*), editorial Daily Gospel (#liturgicalCard), and
+   active playable game canvases/arenas.
+   -------------------------------------------------------------------------- */
+.tab-content:not(#pulseDashboardTab):not(#profileTab):not(#arcadeTab) .card:not(#liturgicalCard):not(.lit-card):not(.feature-intro):not(.feature-intro--growth):not(.feature-intro--prayer):not(.feature-intro--journal):not(.feature-intro--groups):not(.feature-intro--events):not(.feature-intro--arcade):not(.fog-spiritual-hero):not(.fhub-hero),
+#growthSubHome .card:not(#liturgicalCard):not(.lit-card):not(.feature-intro--growth),
+#eventsTab .card:not(.feature-intro--events),
+#eventsTab .event-card,
+#arcadeTab > .card:not(.feature-intro--arcade),
+#arcadeGamesList .arcade-game-tile,
+#growthGamesGrid .arcade-game-tile,
+#growthSubHome .arcade-game-tile,
+#growthSubPrayer .feature-card,
+#growthSubPrayer .feature-list-row,
+#growthSubPrayer .prayer-card,
+#growthSubPrayer #prayerForm,
+#growthSubJournal .feature-card,
+#growthSubJournal .feature-list-row,
+#growthSubJournal .journal-card,
+#growthSubJournal .journal-form-polished,
+#growthSubGroups #smallGroupsContainer > .feature-card,
+#growthSubGroups #discoverGroupsContainer > .feature-card,
+#growthSubGroups #smallGroupsContainer > .card,
+#growthSubGroups #discoverGroupsContainer > .card,
+.pathway-step-card,
+.ministry-card,
+.song-card,
+.notification-card,
+.ministry-discernment-panel,
+.prayer-monitor-summary-card,
+#pendingApplicationsBoard {
+    background: #FFFFFF !important;
+    background-image: none !important;
+    border: 1px solid #EAE3DA !important;
+    border-radius: 18px !important;
+    box-shadow: 0 1px 2px rgba(28, 25, 23, 0.04), 0 4px 12px rgba(28, 25, 23, 0.03) !important;
+    color: var(--ftu-ink);
+}
+
+/* Remove legacy decorative blobs inside Prayer/Journal/Groups white cards */
+#growthSubPrayer .feature-card::before,
+#growthSubJournal .feature-card::before,
+#growthSubGroups .feature-card::before {
+    display: none !important;
+    content: none !important;
+}
+
+/* Hairline Dividers (#F1EAE1) */
+.tab-content:not(#pulseDashboardTab):not(#profileTab):not(#arcadeTab) .card:not(#liturgicalCard):not(.lit-card) h2 {
+    color: var(--ftu-ink);
+    border-bottom: 1px solid #F1EAE1;
+    padding-bottom: 10px;
+    letter-spacing: -0.015em;
+}
+
+.directory-list-item,
+.responsive-table th,
+.responsive-table td,
+.game-rank-row,
+.fog-event-list-row {
+    border-color: #F1EAE1;
+}
+
+.responsive-table th {
+    background: var(--ftu-subtle);
+    color: var(--ftu-eyebrow);
+    font-size: 0.72rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+/* Uppercase Section Eyebrows (0.72rem / 800 / 0.08em / #78716C) */
+.ftu-eyebrow,
+.member-transition-journey-callout__eyebrow,
+.premium-banner-manager__eyebrow,
+.campfire-challenge-lobby-label,
+.campfire-mission-option__number,
+.prayer-monitor-summary-card span,
+#arcadeTab .campfire-challenge-card .games-section-kicker,
+#arcadeTab .campfire-challenge-lobby-intro .games-section-kicker,
+#arcadeTab .campfire-challenge-admin .games-section-kicker {
+    font-size: 0.72rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #78716C;
+}
+
+/* Primary Action Buttons — Refined Warm Amber-Orange (#EA580C -> #C2410C)
+   Excludes #arcadeTab active game arenas; outer Games lobby/filter controls scoped explicitly. */
+.tab-content:not(#pulseDashboardTab):not(#profileTab):not(#arcadeTab) .btn-primary,
+#growthSubPrayer .btn-primary,
+#growthSubJournal .btn-primary,
+#growthSubGroups .btn-primary,
+#arcadeTab .games-filter-row .btn-primary,
+#arcadeTab .campfire-active-summary .btn-primary,
+#arcadeTab .campfire-challenge-admin .btn-primary,
+#arcadeTab #campfireChallengeJoinPanel .btn-primary,
+.member-transition-journey-primary,
+.fog-cal-action-btn--primary,
+.erp-btn-primary,
+.eq-btn-primary,
+.fhub-btn-primary {
+    background: #EA580C !important;
+    background-image: none !important;
+    border: 1px solid #EA580C !important;
+    border-radius: 12px !important;
+    color: #FFFFFF !important;
+    font-weight: 700;
+    box-shadow: 0 2px 6px rgba(234, 88, 12, 0.18) !important;
+    transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
+}
+
+.tab-content:not(#pulseDashboardTab):not(#profileTab):not(#arcadeTab) .btn-primary:hover:not(:disabled),
+#growthSubPrayer .btn-primary:hover:not(:disabled),
+#growthSubJournal .btn-primary:hover:not(:disabled),
+#growthSubGroups .btn-primary:hover:not(:disabled),
+#arcadeTab .games-filter-row .btn-primary:hover:not(:disabled),
+#arcadeTab .campfire-active-summary .btn-primary:hover:not(:disabled),
+#arcadeTab .campfire-challenge-admin .btn-primary:hover:not(:disabled),
+#arcadeTab #campfireChallengeJoinPanel .btn-primary:hover:not(:disabled),
+.member-transition-journey-primary:hover:not(:disabled),
+.fog-cal-action-btn--primary:hover:not(:disabled),
+.erp-btn-primary:hover:not(:disabled),
+.eq-btn-primary:hover:not(:disabled),
+.fhub-btn-primary:hover:not(:disabled) {
+    background: #C2410C !important;
+    border-color: #C2410C !important;
+    box-shadow: 0 4px 12px rgba(194, 65, 12, 0.24) !important;
+}
+
+/* Secondary / Neutral Controls & Inputs */
+.tab-content:not(#pulseDashboardTab):not(#profileTab):not(#arcadeTab) .btn-outline,
+#growthSubPrayer .btn-outline,
+#growthSubJournal .btn-outline,
+#growthSubGroups .btn-outline,
+#arcadeTab .games-filter-row .btn-outline,
+#arcadeTab .games-panel-toolbar .btn-outline,
+#arcadeTab .campfire-challenge-admin .btn-outline,
+#arcadeTab #campfireChallengeJoinPanel .btn-outline {
+    background: #FFFFFF;
+    border: 1px solid #E5DDD3;
+    border-radius: 12px;
+    color: var(--ftu-ink);
+    font-weight: 600;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.tab-content:not(#pulseDashboardTab):not(#profileTab):not(#arcadeTab) .btn-outline:hover:not(:disabled),
+#growthSubPrayer .btn-outline:hover:not(:disabled),
+#growthSubJournal .btn-outline:hover:not(:disabled),
+#growthSubGroups .btn-outline:hover:not(:disabled),
+#arcadeTab .games-filter-row .btn-outline:hover:not(:disabled),
+#arcadeTab .games-panel-toolbar .btn-outline:hover:not(:disabled),
+#arcadeTab .campfire-challenge-admin .btn-outline:hover:not(:disabled),
+#arcadeTab #campfireChallengeJoinPanel .btn-outline:hover:not(:disabled) {
+    background: var(--ftu-amber-pill-bg);
+    border-color: var(--ftu-amber-pill-border);
+    color: var(--ftu-amber-pill-text);
+}
+
+.tab-content:not(#pulseDashboardTab):not(#profileTab):not(#arcadeTab) .btn-outline.active {
+    background: #FFF7ED !important;
+    border-color: #FDBA74 !important;
+    color: #C2410C !important;
+    font-weight: 700;
+}
+
+.tab-content:not(#pulseDashboardTab):not(#profileTab):not(#arcadeTab) .form-control,
+#growthSubPrayer .form-control,
+#growthSubJournal .form-control,
+#growthSubGroups .form-control,
+#arcadeTab .campfire-challenge-admin .form-control,
+#arcadeTab #campfireChallengeJoinPanel .form-control,
+.journal-premium-search,
+.journal-premium-mood-filter,
+.fog-ws-input,
+.fog-ws-select,
+.fog-ws-textarea {
+    background: #FFFFFF !important;
+    border: 1px solid #E5DDD3 !important;
+    border-radius: 12px !important;
+    color: var(--ftu-ink) !important;
+    box-shadow: none;
+}
+
+.tab-content:not(#pulseDashboardTab):not(#profileTab):not(#arcadeTab) .form-control:focus,
+#growthSubPrayer .form-control:focus,
+#growthSubJournal .form-control:focus,
+#growthSubGroups .form-control:focus,
+#arcadeTab .campfire-challenge-admin .form-control:focus,
+#arcadeTab #campfireChallengeJoinPanel .form-control:focus,
+.journal-premium-search:focus,
+.journal-premium-mood-filter:focus,
+.fog-ws-input:focus,
+.fog-ws-select:focus,
+.fog-ws-textarea:focus {
+    border-color: #EA580C !important;
+    outline: none;
+    box-shadow: 0 0 0 3px rgba(253, 186, 116, 0.45) !important;
+}
+
+/* Unified Segmented Sub-Nav & Feature Tab Pill Bars */
+.tab-content:not(#pulseDashboardTab):not(#profileTab) .sub-nav,
+#growthSubHome .sub-nav,
+#eventsTab .sub-nav,
+#arcadeTab .sub-nav,
+#growthSubPrayer .feature-tabs,
+#growthSubJournal .feature-tabs,
+#growthSubGroups .feature-tabs,
+.fhub-subnav,
+.fog-cal-segmented {
+    background: #FFFFFF !important;
+    border: 1px solid #EAE3DA !important;
+    border-radius: 14px !important;
+    padding: 5px !important;
+    box-shadow: 0 1px 2px rgba(28, 25, 23, 0.03) !important;
+}
+
+.tab-content:not(#pulseDashboardTab):not(#profileTab) .sub-nav-btn,
+#growthSubHome .sub-nav-btn,
+#eventsTab .sub-nav-btn,
+#arcadeTab .sub-nav-btn,
+#growthSubPrayer .feature-tab,
+#growthSubJournal .feature-tab,
+#growthSubGroups .feature-tab,
+.fhub-subnav-btn,
+.fog-cal-seg-btn,
+.fog-ws-tab-btn {
+    border-radius: 10px !important;
+    color: var(--ftu-muted);
+    font-weight: 700;
+    border: 1px solid transparent;
+    background: transparent;
+}
+
+.tab-content:not(#pulseDashboardTab):not(#profileTab) .sub-nav-btn:hover,
+#growthSubHome .sub-nav-btn:hover,
+#eventsTab .sub-nav-btn:hover,
+#arcadeTab .sub-nav-btn:hover,
+#growthSubPrayer .feature-tab:hover,
+#growthSubJournal .feature-tab:hover,
+#growthSubGroups .feature-tab:hover {
+    background: var(--ftu-canvas);
+    color: var(--ftu-ink);
+}
+
+.tab-content:not(#pulseDashboardTab):not(#profileTab) .sub-nav-btn.active,
+#growthSubHome .sub-nav-btn.active,
+#eventsTab .sub-nav-btn.active,
+#arcadeTab .sub-nav-btn.active,
+#growthSubPrayer .feature-tab.active,
+#growthSubJournal .feature-tab.active,
+#growthSubGroups .feature-tab.active,
+.fhub-subnav-btn.active,
+.eq-subnav-btn.active,
+.fog-cal-seg-btn.is-active,
+.fog-ws-tab-btn.is-active {
+    background: #FFF7ED !important;
+    background-image: none !important;
+    border: 1px solid #FDBA74 !important;
+    color: #C2410C !important;
+    box-shadow: none !important;
+}
+
+/* --------------------------------------------------------------------------
+   5. PAGE-BY-PAGE COHESIVE STYLING (BELOW RETAINED TOP PHOTO/BROWN BANNERS)
+   -------------------------------------------------------------------------- */
+
+/* 5A. GROWTH (#discipleshipTab / #growthSubHome) */
+#growthSubHome #liturgicalCard,
+#growthSubHome .lit-card {
+    border-radius: 18px !important;
+}
+
+#growthSubHome .member-transition-journey-callout {
+    background: #FFFFFF;
+    border: 1px solid #EAE3DA;
+    border-left: 4px solid #EA580C;
+    border-radius: 18px;
+    box-shadow: var(--ftu-shadow-card);
+}
+
+#growthSubHome .pathway-step-card,
+#discipleshipTab .pathway-step-card {
+    padding: 16px 18px;
+    margin-bottom: 12px;
+}
+
+#growthSubHome .pathway-step-card:hover,
+#discipleshipTab .pathway-step-card:hover {
+    border-color: #FDBA74 !important;
+    box-shadow: var(--ftu-shadow-card-hover) !important;
+}
+
+#growthSubHome #gamActiveChallengesList > div,
+#growthSubHome #gamLeaderboardList > div {
+    border-color: #F1EAE1;
+}
+
+/* 5B. PRAYER (#growthSubPrayer — Prayer Wall, Prayer Covenant & Intercession) */
+#growthSubPrayer .feature-card,
+#growthSubPrayer .feature-list-row {
+    padding: 18px;
+}
+
+#growthSubPrayer .feature-card__title,
+#growthSubPrayer .feature-list-row h3,
+#growthSubPrayer .feature-list-row__title {
+    color: var(--ftu-ink);
+}
+
+#growthSubPrayer .feature-card__preview,
+#growthSubPrayer .feature-card__details,
+#growthSubPrayer .feature-list-row__details {
+    color: var(--ftu-ink-soft);
+}
+
+#growthSubPrayer .feature-card__actions,
+#growthSubPrayer .feature-list-row__actions {
+    padding-top: 12px;
+    border-top: 1px solid #F1EAE1;
+}
+
+/* Warm-amber "Praying / Amen" action pills matching v143 Check-In QR & Details pills */
+#growthSubPrayer .feature-card__actions .btn-outline,
+#growthSubPrayer .feature-list-row__actions .btn-outline,
+#growthSubPrayer .prayer-card .btn-outline,
+#growthSubPrayer button[data-prayer-action="pray"],
+#growthSubPrayer .prayer-amen-btn {
+    background: #FFF7ED !important;
+    border: 1px solid #FDBA74 !important;
+    color: #C2410C !important;
+    border-radius: 999px !important;
+    font-weight: 700 !important;
+}
+
+#growthSubPrayer .feature-card__actions .btn-outline:hover,
+#growthSubPrayer .feature-list-row__actions .btn-outline:hover,
+#growthSubPrayer .prayer-card .btn-outline:hover,
+#growthSubPrayer button[data-prayer-action="pray"]:hover,
+#growthSubPrayer .prayer-amen-btn:hover {
+    background: #FFEDD5 !important;
+}
+
+/* 5C. PRIVATE JOURNAL (#growthSubJournal — Editorial Cards & Sharp E2EE Controls) */
+#growthSubJournal .journal-premium-shell {
+    --journal-ink: #1C1917;
+    --journal-muted: #6B655F;
+    --journal-soft: #FAF8F5;
+    --journal-soft-2: #F6F3EE;
+    --journal-paper: #FFFFFF;
+    --journal-line: #EAE3DA;
+    --journal-brown: #EA580C;
+    --journal-brown-dark: #C2410C;
+    color: var(--ftu-ink);
+}
+
+#growthSubJournal .journal-premium-toolbar,
+#growthSubJournal .journal-premium-entry,
+#growthSubJournal .journal-premium-composer,
+#growthSubJournal .journal-premium-calendar,
+#growthSubJournal .journal-premium-calendar__detail {
+    background: #FFFFFF;
+    border: 1px solid #EAE3DA;
+    border-radius: 18px;
+    box-shadow: var(--ftu-shadow-card);
+}
+
+#growthSubJournal .journal-premium-entry:hover {
+    border-color: #FDBA74;
+    box-shadow: var(--ftu-shadow-card-hover);
+}
+
+#growthSubJournal .journal-premium-date {
+    background: #FFF7ED;
+    border: 1px solid #FED7AA;
+    color: #C2410C;
+    border-radius: 12px;
+}
+
+#growthSubJournal .journal-premium-open {
+    background: #FFF7ED;
+    border: 1px solid #FDBA74;
+    color: #C2410C;
+    border-radius: 999px;
+    font-weight: 700;
+}
+
+#growthSubJournal .journal-premium-open:hover {
+    background: #FFEDD5;
+}
+
+#growthSubJournal .journal-premium-view-switch {
+    background: var(--ftu-subtle);
+    border: 1px solid #EAE3DA;
+    border-radius: 12px;
+}
+
+#growthSubJournal .journal-premium-view-switch button[aria-pressed="true"],
+#growthSubJournal .journal-premium-view-switch button.active {
+    background: #FFFFFF;
+    color: #C2410C;
+    border: 1px solid #FDBA74;
+    border-radius: 9px;
+}
+
+#growthSubJournal .journal-premium-primary {
+    background: #EA580C;
+    border-color: #EA580C;
+    border-radius: 12px;
+    color: #FFFFFF;
+    font-weight: 700;
+}
+
+#growthSubJournal .journal-premium-primary:hover {
+    background: #C2410C;
+    border-color: #C2410C;
+}
+
+/* Keep E2EE Lock / Unlock & Privacy Notice controls crisp and unmistakable */
+#growthSubJournal .journal-family-privacy {
+    background: #FFF7ED;
+    border: 1px solid #FDBA74;
+    border-radius: 14px;
+    color: var(--ftu-ink);
+}
+
+/* 5D. GROUPS & MINISTRIES (#growthSubGroups & #ministriesTab) */
+#growthSubGroups #smallGroupsContainer > .feature-card:hover,
+#growthSubGroups #discoverGroupsContainer > .feature-card:hover,
+#ministriesTab .ministry-card:hover {
+    border-color: #FDBA74 !important;
+    box-shadow: var(--ftu-shadow-card-hover) !important;
+}
+
+#growthSubGroups .feature-card__actions,
+#ministriesTab .ministry-card .badge {
+    border-radius: 999px;
+}
+
+#growthSubGroups .feature-card__actions {
+    border-radius: 0;
+    padding-top: 12px;
+    border-top: 1px solid #F1EAE1;
+}
+
+#growthSubGroups .feature-card__actions .btn-outline {
+    background: #FFF7ED;
+    border: 1px solid #FDBA74;
+    color: #C2410C;
+    border-radius: 999px;
+    font-weight: 700;
+}
+
+#growthSubGroups .feature-card__actions .btn-outline:hover {
+    background: #FFEDD5;
+}
+
+#growthSubPrayer :is(.feature-state, .feature-empty, .feature-loading),
+#growthSubJournal :is(.feature-state, .feature-empty, .feature-loading),
+#growthSubGroups :is(.feature-state, .feature-empty, .feature-loading) {
+    background: #FFFFFF;
+    border: 1px dashed #E5DDD3;
+    border-radius: 18px;
+    color: var(--ftu-muted);
+}
+
+/* 5E. EVENTS & UNIFIED CALENDAR / BOOKINGS WORKSPACE (#eventsTab) */
+#eventsTab .events-list-view {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+}
+
+#eventsTab .fog-event-list-row {
+    background: #FFFFFF;
+    border-bottom: 1px solid #F1EAE1;
+    padding: 14px 4px;
+}
+
+#eventsTab .fog-event-list-row:last-child {
+    border-bottom: 0;
+}
+
+#eventsTab .fog-event-list-thumb-placeholder {
+    background: #FFF7ED;
+    border: 1px solid #FDBA74;
+    color: #C2410C;
+    border-radius: 12px;
+    font-weight: 800;
+}
+
+#eventsTab .fog-event-list-body strong {
+    color: var(--ftu-ink) !important;
+}
+
+#eventsTab .fog-event-list-body .btn-outline,
+#eventsTab .fog-event-list-body .btn-sm.btn-outline {
+    background: #FFF7ED;
+    border: 1px solid #FDBA74;
+    color: #C2410C;
+    border-radius: 999px;
+    font-weight: 700;
+}
+
+#eventsTab .fog-event-list-body .btn-outline:hover {
+    background: #FFEDD5;
+}
+
+/* Events List / Calendar View Switcher */
+#eventsTab #viewBtnList,
+#eventsTab #viewBtnCal {
+    border-radius: 10px;
+    border: 1px solid #E5DDD3;
+    background: #FFFFFF;
+    color: var(--ftu-muted);
+}
+
+#eventsTab #viewBtnList.active,
+#eventsTab #viewBtnCal.active {
+    background: #FFF7ED !important;
+    border-color: #FDBA74 !important;
+    color: #C2410C !important;
+}
+
+/* Unified Calendar & Bookings Surfaces (preserving semantic layer colors) */
+.fog-cal-toolbar,
+.fog-cal-month-card,
+.fog-cal-agenda-group,
+.fog-cal-week-wrap {
+    background: #FFFFFF;
+    border: 1px solid #EAE3DA;
+    border-radius: 18px;
+    box-shadow: var(--ftu-shadow-card);
+}
+
+.fog-ws-tabs {
+    background: #FFFFFF;
+    border-bottom: 1px solid #F1EAE1;
+}
+
+/* 5F. GAMES — FAITH QUEST, FOG ARCADE & CAMPFIRE CHALLENGES (#arcadeTab)
+   Unifies outer canvas, destination cards, game tiles, filter pills, and
+   leaderboard cards. STRICTLY excludes active game arenas & <canvas>:
+   #gameImmersiveHost, .games-active-area, #growthActiveGameArea,
+   #arcadeActiveGameArea, #campfireChallengeLiveEngine, .campfire-projector.
+   -------------------------------------------------------------------------- */
+#arcadeTab .games-destination-card,
+#arcadeTab .games-segment-panel,
+#arcadeTab .campfire-mission-option,
+#arcadeTab .game-ranking-card,
+#arcadeTab .game-ranking-panel,
+#arcadeTab .arcade-featured-game,
+#arcadeTab .campfire-challenge-card,
+#arcadeTab .campfire-challenge-live-card,
+#arcadeTab .campfire-challenge-lobby:not(.campfire-challenge-immersive-shell) {
+    background: #FFFFFF;
+    border: 1px solid #EAE3DA;
+    border-radius: 18px;
+    box-shadow: var(--ftu-shadow-card);
+    color: var(--ftu-ink);
+}
+
+#arcadeTab .games-destination-card:hover,
+#arcadeTab .campfire-mission-option:hover,
+#arcadeTab .arcade-game-tile:hover {
+    border-color: #FDBA74 !important;
+    box-shadow: var(--ftu-shadow-card-hover) !important;
+}
+
+#arcadeTab .games-destination-card__icon {
+    background: #FFF7ED;
+    border: 1px solid #FED7AA;
+    border-radius: 14px;
+}
+
+#arcadeTab .games-destination-card__copy strong {
+    color: var(--ftu-ink);
+}
+
+#arcadeTab .games-destination-card__copy > span,
+#arcadeTab .campfire-mission-option > span:not([class]) {
+    color: var(--ftu-muted);
+}
+
+#arcadeTab .games-destination-card__action,
+#arcadeTab .campfire-mission-option__action {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 6px 12px;
+    border-radius: 999px;
+    background: #FFF7ED;
+    border: 1px solid #FDBA74;
+    color: #C2410C;
+    font-weight: 700;
+}
+
+#arcadeTab .games-back-button {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 14px;
+    border-radius: 999px;
+    border: 1px solid #E5DDD3;
+    background: #FFFFFF;
+    color: var(--ftu-ink-soft);
+    font-weight: 700;
+}
+
+#arcadeTab .games-back-button:hover {
+    background: #FFF7ED;
+    border-color: #FDBA74;
+    color: #C2410C;
+}
+
+#arcadeTab .games-secondary-tabs {
+    background: var(--ftu-subtle);
+    border-bottom: 1px solid #F1EAE1;
+}
+
+#arcadeTab .games-filter-row .btn-primary,
+#arcadeTab .games-filter-row .btn-outline {
+    border-radius: 999px !important;
+}
+
+/* Warm-amber cohesive Play buttons on outer game selection tiles */
+#arcadeTab .arcade-game-tile .game-tile-action,
+#growthSubHome .arcade-game-tile .game-tile-action {
+    margin: 0 12px 12px;
+    padding: 9px 12px;
+    border-radius: 999px;
+    background: #FFF7ED !important;
+    border: 1px solid #FDBA74;
+    color: #C2410C !important;
+    font-weight: 800;
+    font-size: 0.78rem;
+    letter-spacing: 0.06em;
+    transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+#arcadeTab .arcade-game-tile:hover .game-tile-action,
+#growthSubHome .arcade-game-tile:hover .game-tile-action {
+    background: #EA580C !important;
+    border-color: #EA580C;
+    color: #FFFFFF !important;
+}
+
+#arcadeTab .arcade-featured-game .featured-action {
+    background: #EA580C !important;
+    color: #FFFFFF !important;
+    border-radius: 999px;
+    font-weight: 800;
+}
+
+#arcadeTab .arcade-featured-game .featured-action:hover {
+    background: #C2410C !important;
+}
+
+#arcadeTab .game-rank-row {
+    border-top: 1px solid #F1EAE1;
+}
+
+#arcadeTab .top-scorers-container > span {
+    background: #FAF8F5;
+    border-color: #EAE3DA;
+    color: var(--ftu-ink-soft);
+}
+
+/* 5G. SUPPORTING MEMBER & LEADER TABS
+   Inbox, Directory, FOG Forms, FOG Equip, Facilitator Hub, EmberCare,
+   Silas AI, Check-In, Watchtower & Admin/Settings.
+   Preserves all semantic alert badges, Drift Radar colors & counters.
+   -------------------------------------------------------------------------- */
+
+/* Inbox (#inboxTab) */
+#inboxTab .notification-card {
+    padding: 16px 18px;
+}
+
+#inboxTab .notification-card.unread {
+    background: #FFFBF5 !important;
+    border-color: #FDBA74 !important;
+    border-left: 4px solid #EA580C !important;
+}
+
+/* EmberCare (#embercareTab) & FOG Equip (#fogEquipTab) */
+#embercareTab .ec-hero,
+#fogEquipTab .eq-hero {
+    background: linear-gradient(180deg, #FFFBF5 0%, #FFFFFF 100%);
+    border: 1px solid #EAE3DA;
+    border-left: 4px solid #EA580C;
+    border-radius: 18px;
+    box-shadow: var(--ftu-shadow-card);
+}
+
+#embercareTab .ec-card,
+#embercareTab .ec-kpi-card,
+#embercareTab .ec-locked-card,
+#fogEquipTab .eq-card,
+#fogEquipTab .eq-course-card,
+#fogEquipTab .eq-kpi-card,
+#fogEquipTab .eq-matrix-card,
+#facilitatorHubTab .fhub-card,
+#fogFormsTab .fog-form-card,
+#fogFormRunnerTab .fog-form-card,
+#fogFormRunnerTab .fog-form-header-card {
+    background: #FFFFFF;
+    border: 1px solid #EAE3DA;
+    border-radius: 18px;
+    box-shadow: var(--ftu-shadow-card);
+}
+
+#fogEquipTab .eq-subnav-btn {
+    background: #FFFFFF;
+    border: 1px solid #E5DDD3;
+    color: var(--ftu-muted);
+}
+
+/* Silas AI (#aiAssistantTab) */
+#aiAssistantTab .silas-card {
+    background: #FFFFFF;
+    border: 1px solid #EAE3DA;
+    border-radius: 18px;
+    box-shadow: var(--ftu-shadow-card);
+}
+
+#aiAssistantTab .silas-chat-history,
+#aiAssistantTab .ai-chat-box {
+    background: #FAF8F5;
+    border: 1px solid #EAE3DA;
+    border-radius: 14px;
+}
+
+#aiAssistantTab .silas-chip,
+#aiAssistantTab .ai-pill-btn {
+    background: #FFF7ED;
+    border: 1px solid #FDBA74;
+    color: #C2410C;
+    border-radius: 999px;
+    font-weight: 700;
+}
+
+#aiAssistantTab .silas-chip:hover,
+#aiAssistantTab .ai-pill-btn:hover {
+    background: #FFEDD5;
+    color: #9A3412;
+}
+
+/* Watchtower / Prayer Covenant Monitor (#watchtowerTab) */
+#watchtowerTab .prayer-monitor-panel {
+    background: #FFFFFF;
+    border: 1px solid #EAE3DA;
+    border-radius: 18px;
+    box-shadow: var(--ftu-shadow-card);
+}
+
+/* --------------------------------------------------------------------------
+   6. MOBILE-FIRST 360px+ ZERO HORIZONTAL OVERFLOW SAFETY
+   Preserves all v129 scroll-safe modal mechanics untouched.
+   -------------------------------------------------------------------------- */
+@media (max-width: 520px) {
+    #mainContainer {
+        padding-left: 12px;
+        padding-right: 12px;
+    }
+
+    #growthSubHome .feature-intro--growth,
+    #growthSubPrayer .feature-intro--prayer,
+    #growthSubJournal .feature-intro--journal,
+    #growthSubGroups .feature-intro--groups,
+    #eventsTab .feature-intro--events,
+    #arcadeTab .feature-intro--arcade {
+        border-radius: 20px !important;
+        margin-bottom: 16px !important;
+    }
+
+    .tab-content:not(#pulseDashboardTab):not(#profileTab):not(#arcadeTab) .card:not(#liturgicalCard):not(.lit-card) {
+        padding: 18px 16px;
+    }
+}
