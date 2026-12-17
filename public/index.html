@@ -55,6 +55,7 @@
     <link rel="stylesheet" href="/css/fog-theme-unified.css?v=146">
     <link rel="stylesheet" href="/css/fog-profile.css?v=140">
     <link rel="stylesheet" href="/css/fog-home.css?v=146">
+    <link rel="stylesheet" href="/css/fog-home-spotlight.css?v=148">
     <link rel="stylesheet" href="/css/fog-event-details.css?v=147">
     <style>
         .ai-chat-box { display: flex; flex-direction: column; gap: 15px; max-height: 450px; overflow-y: auto; padding: 15px; background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 12px; margin-bottom: 15px; }
@@ -1129,6 +1130,18 @@
                     </button>
                 </div>
             </header>
+
+            <!-- FEATURED SPOTLIGHT CAROUSEL (v148) -->
+            <section id="fogHomeSpotlightZone" class="fh-zone fh-spotlight-zone" data-home-zone="spotlight" aria-labelledby="fogHomeSpotlightHeading" hidden>
+                <div class="fh-spotlight-head">
+                    <h3 id="fogHomeSpotlightHeading" class="fh-spotlight-eyebrow">FEATURED &amp; HIGHLIGHTS</h3>
+                    <button type="button" id="fogHomeSpotlightManageBtn" class="fh-spotlight-manage-btn" data-spotlight-action="open-manager" hidden>
+                        <span aria-hidden="true">✦</span>
+                        <span>Manage</span>
+                    </button>
+                </div>
+                <div id="fogHomeSpotlightHost" class="fh-spotlight-host" aria-live="polite"></div>
+            </section>
 
             <!-- ZONE 2: Today's Daily Manna (Primary Focus Hero) -->
             <section id="fogHomeDailyManna" class="fh-zone fh-manna-hero" data-home-zone="daily-manna" aria-labelledby="fogHomeMannaHeading">
@@ -4548,6 +4561,127 @@
     </div>
 </div>
 
+<!-- Homepage Featured Spotlight Admin Manager Modal (v148, v129 scroll-safe geometry) -->
+<div id="spotlightManagerModal" class="modal fh-spotlight-modal" role="dialog" aria-modal="true" aria-labelledby="spotlightManagerTitle" aria-hidden="true">
+    <div class="modal-content fh-spotlight-modal-dialog">
+        <div class="fh-sm-head">
+            <div>
+                <h2 id="spotlightManagerTitle" class="fh-sm-title">Featured Spotlights</h2>
+                <p class="fh-sm-sub">Pin announcements, highlight upcoming events, or link portal sections.</p>
+            </div>
+            <button type="button" id="spotlightManagerCloseBtn" class="fh-sm-close" data-spotlight-action="close-manager" aria-label="Close Featured Spotlights">&times;</button>
+        </div>
+        <div class="fh-sm-body">
+            <div id="spotlightManagerStatus" class="fh-sm-status" role="status" aria-live="polite" hidden></div>
+
+            <form id="spotlightManagerForm" class="fh-sm-card" novalidate>
+                <h3 id="spotlightFormHeading" class="fh-sm-card-title">Add Featured Announcement</h3>
+                <input type="hidden" id="spotlightEditId" value="">
+                <div class="fh-sm-grid">
+                    <div class="fh-sm-field fh-sm-field--full">
+                        <label class="fh-sm-label" for="spotlightTitleInput">Title *</label>
+                        <input type="text" id="spotlightTitleInput" class="fh-sm-input" maxlength="100" placeholder="e.g., Youth Revival Night 2026" required>
+                    </div>
+                    <div class="fh-sm-field fh-sm-field--full">
+                        <label class="fh-sm-label" for="spotlightSubtitleInput">Subtitle / Tagline</label>
+                        <input type="text" id="spotlightSubtitleInput" class="fh-sm-input" maxlength="160" placeholder="e.g., Saturday 4:00 PM · FOG Ministry Center">
+                    </div>
+                    <div class="fh-sm-field fh-sm-field--full">
+                        <label class="fh-sm-label" for="spotlightBadgeInput">Badge Label</label>
+                        <input type="text" id="spotlightBadgeInput" class="fh-sm-input" maxlength="24" value="Featured" placeholder="Featured">
+                        <div class="fh-sm-badge-presets">
+                            <button type="button" class="fh-sm-preset-pill" data-spotlight-action="preset-badge" data-badge-value="Featured">Featured</button>
+                            <button type="button" class="fh-sm-preset-pill" data-spotlight-action="preset-badge" data-badge-value="Announcement">Announcement</button>
+                            <button type="button" class="fh-sm-preset-pill" data-spotlight-action="preset-badge" data-badge-value="Registration Open">Registration Open</button>
+                            <button type="button" class="fh-sm-preset-pill" data-spotlight-action="preset-badge" data-badge-value="Highlight">Highlight</button>
+                        </div>
+                    </div>
+                    <div class="fh-sm-field fh-sm-field--full">
+                        <label class="fh-sm-label" for="spotlightImageFileInput">Banner Image (optional — auto-compressed)</label>
+                        <div class="fh-sm-upload-row">
+                            <input type="file" id="spotlightImageFileInput" class="fh-sm-input" accept="image/jpeg,image/png,image/webp">
+                            <p class="fh-sm-upload-hint">JPEG, PNG, or WebP (max 1.5 MB). Leave empty for a warm gradient announcement card.</p>
+                            <div id="spotlightImagePreviewWrap" class="fh-sm-preview" hidden>
+                                <img id="spotlightImagePreviewImg" class="fh-sm-preview-img" src="" alt="Spotlight banner preview">
+                                <div class="fh-sm-preview-info">
+                                    <span id="spotlightImageMeta" class="fh-sm-preview-meta"></span>
+                                    <div>
+                                        <button type="button" class="fh-sm-btn fh-sm-btn--sm fh-sm-btn--subtle" data-spotlight-action="clear-image">Remove Image</button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="fh-sm-field fh-sm-field--full">
+                        <label class="fh-sm-label" for="spotlightTargetTypeSelect">Destination When Tapped</label>
+                        <select id="spotlightTargetTypeSelect" class="fh-sm-select">
+                            <option value="none">None (display only)</option>
+                            <option value="event">Link to Event</option>
+                            <option value="tab">Open Portal Section</option>
+                            <option value="path">Internal Page Path</option>
+                        </select>
+                    </div>
+                    <div id="spotlightTargetEventWrap" class="fh-sm-field fh-sm-field--full" hidden>
+                        <label class="fh-sm-label" for="spotlightTargetEventSelect">Select Event</label>
+                        <select id="spotlightTargetEventSelect" class="fh-sm-select">
+                            <option value="">Choose an event…</option>
+                        </select>
+                    </div>
+                    <div id="spotlightTargetTabWrap" class="fh-sm-field fh-sm-field--full" hidden>
+                        <label class="fh-sm-label" for="spotlightTargetTabSelect">Portal Section</label>
+                        <select id="spotlightTargetTabSelect" class="fh-sm-select">
+                            <option value="events">Events</option>
+                            <option value="calendar">Unified Calendar</option>
+                            <option value="forms">FOG Forms</option>
+                            <option value="growth">Growth &amp; Discipleship</option>
+                            <option value="prayer">Prayer Wall</option>
+                            <option value="groups">Campfire Groups</option>
+                            <option value="arcade">Faith Quest &amp; Arcade</option>
+                            <option value="equip">FOG Equip</option>
+                            <option value="profile">My Profile</option>
+                            <option value="inbox">Inbox</option>
+                        </select>
+                    </div>
+                    <div id="spotlightTargetPathWrap" class="fh-sm-field fh-sm-field--full" hidden>
+                        <label class="fh-sm-label" for="spotlightTargetPathInput">Internal Path (must start with /)</label>
+                        <input type="text" id="spotlightTargetPathInput" class="fh-sm-input" maxlength="240" placeholder="/faq/">
+                    </div>
+                    <div class="fh-sm-field">
+                        <label class="fh-sm-label" for="spotlightStartsAtInput">Start Date (optional)</label>
+                        <input type="date" id="spotlightStartsAtInput" class="fh-sm-input">
+                    </div>
+                    <div class="fh-sm-field">
+                        <label class="fh-sm-label" for="spotlightEndsAtInput">End Date (optional)</label>
+                        <input type="date" id="spotlightEndsAtInput" class="fh-sm-input">
+                    </div>
+                    <div class="fh-sm-field">
+                        <label class="fh-sm-label" for="spotlightSortOrderInput">Sort Order (lower first)</label>
+                        <input type="number" id="spotlightSortOrderInput" class="fh-sm-input" value="0" min="-999" max="999">
+                    </div>
+                    <div class="fh-sm-field">
+                        <label class="fh-sm-label">Visibility</label>
+                        <label class="fh-sm-checkbox-row" for="spotlightIsActiveInput">
+                            <input type="checkbox" id="spotlightIsActiveInput" checked>
+                            <span>Active on Homepage</span>
+                        </label>
+                    </div>
+                </div>
+                <div class="fh-sm-form-actions">
+                    <button type="submit" id="spotlightSaveBtn" class="fh-sm-btn fh-sm-btn--primary">Save Spotlight</button>
+                    <button type="button" id="spotlightCancelEditBtn" class="fh-sm-btn fh-sm-btn--subtle" data-spotlight-action="cancel-edit" hidden>Cancel Edit</button>
+                </div>
+            </form>
+
+            <section class="fh-sm-card" aria-label="Pinned spotlights">
+                <h3 class="fh-sm-card-title">Pinned Announcements</h3>
+                <div id="spotlightManagerList" class="fh-sm-list">
+                    <p class="fh-sm-empty">Loading spotlights…</p>
+                </div>
+            </section>
+        </div>
+    </div>
+</div>
+
 <footer id="globalLegalFooter" class="fog-global-footer" aria-label="Legal" style="padding:24px 16px 34px; text-align:center; color:var(--text-muted); font-size:.84rem;">
     <a href="/privacy/">Privacy Policy</a>
     <span aria-hidden="true"> · </span>
@@ -4565,8 +4699,8 @@
         navigator.serviceWorker.addEventListener('controllerchange', () => {
             if (!hadSwController || swReloadTriggered) return;
             try {
-                if (sessionStorage.getItem('fog_sw_reloaded_v147') === '1') return;
-                sessionStorage.setItem('fog_sw_reloaded_v147', '1');
+                if (sessionStorage.getItem('fog_sw_reloaded_v148') === '1') return;
+                sessionStorage.setItem('fog_sw_reloaded_v148', '1');
             } catch (e) {}
             swReloadTriggered = true;
             window.location.reload();
@@ -6424,5 +6558,6 @@
     <script src="/js/birthday-blessings-ui.js?v=1"></script>
     <script src="/js/groups-campfire-refinement.js?v=20260924g2"></script>
     <script src="/js/fog-home.js?v=143"></script>
+    <script src="/js/fog-home-spotlight.js?v=148"></script>
 </body>
 </html>

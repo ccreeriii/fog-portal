@@ -978,16 +978,16 @@ test('v147 (3): Frontend Compressor (1400px), Zoomable Lightbox, Executive Event
     assert.ok(fakeEls.eventDuplicateBanner.innerHTML.includes('Harvest Night &lt;script&gt;'));
 });
 
-test('v147 (4): fog-portal-v147 Cache-Busting Contract across public/sw.js and public/index.html', async () => {
+test('v147 (4): fog-portal-v148 Cache-Busting Contract across public/sw.js and public/index.html', async () => {
     const sw = await fsp.readFile(path.join(repositoryRoot, 'public', 'sw.js'), 'utf8');
     const html = await fsp.readFile(path.join(repositoryRoot, 'public', 'index.html'), 'utf8');
 
-    assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v147'"), 'public/sw.js must bump CACHE_NAME to fog-portal-v147');
+    assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v148'"), 'public/sw.js must bump CACHE_NAME to fog-portal-v148');
     assert.ok(sw.includes('/css/fog-event-details.css?v=147'), 'public/sw.js must precache /css/fog-event-details.css?v=147');
     assert.ok(sw.includes('/js/fog-event-media.js?v=147'), 'public/sw.js must precache /js/fog-event-media.js?v=147');
     assert.ok(sw.includes('/js/app.js?v=13.29'), 'public/sw.js must precache /js/app.js?v=13.29');
 
-    assert.ok(html.includes('fog_sw_reloaded_v147'), 'public/index.html must bump reload guard to fog_sw_reloaded_v147');
+    assert.ok(html.includes('fog_sw_reloaded_v148'), 'public/index.html must bump reload guard to fog_sw_reloaded_v148');
     assert.ok(html.includes('/css/fog-event-details.css?v=147'), 'public/index.html must link /css/fog-event-details.css?v=147');
     assert.ok(html.includes('/js/fog-event-media.js?v=147'), 'public/index.html must load /js/fog-event-media.js?v=147');
     assert.ok(html.includes('/js/app.js?v=13.29'), 'public/index.html must load /js/app.js?v=13.29');

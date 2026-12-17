@@ -759,16 +759,16 @@ test('Wave 3A (3): Zero hardcoded Google OAuth Client IDs, .env.example safe pla
     }
 });
 
-test('Wave 3A (4): fog-portal-v147 cache-busting and dynamic frontend Google Sign-In wiring', async () => {
+test('Wave 3A (4): fog-portal-v148 cache-busting and dynamic frontend Google Sign-In wiring', async () => {
     const sw = await fsp.readFile(path.join(repositoryRoot, 'public', 'sw.js'), 'utf8');
     const html = await fsp.readFile(path.join(repositoryRoot, 'public', 'index.html'), 'utf8');
     const appJs = await fsp.readFile(path.join(repositoryRoot, 'public', 'js', 'app.js'), 'utf8');
     const claimJs = await fsp.readFile(path.join(repositoryRoot, 'public', 'js', 'claim.js'), 'utf8');
 
-    assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v147'"), 'public/sw.js must bump CACHE_NAME to fog-portal-v147');
+    assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v148'"), 'public/sw.js must bump CACHE_NAME to fog-portal-v148');
     assert.ok(sw.includes('/js/app.js?v=13.29'), 'public/sw.js must precache /js/app.js?v=13.29');
 
-    assert.ok(html.includes('fog_sw_reloaded_v147'), 'public/index.html must bump reload guard to fog_sw_reloaded_v147');
+    assert.ok(html.includes('fog_sw_reloaded_v148'), 'public/index.html must bump reload guard to fog_sw_reloaded_v148');
     assert.ok(html.includes('/js/app.js?v=13.29'), 'public/index.html must reference /js/app.js?v=13.29');
     assert.ok(html.includes('id="googleSignInContainer"'), 'public/index.html must include hidden #googleSignInContainer');
     assert.equal(html.includes('data-client_id='), false, 'public/index.html must not contain hardcoded data-client_id');

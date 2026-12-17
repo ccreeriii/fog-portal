@@ -3796,6 +3796,11 @@ async function applyDeterministicRuntimeMigration() {
         const { initEventMediaAndTemplatesSchema } = require(eventMediaSchemaPath);
         await initEventMediaAndTemplatesSchema(db, { getManilaTime });
     }
+    const homeSpotlightSchemaPath = path.join(__dirname, 'routes', 'home-spotlight.js');
+    if (fs.existsSync(homeSpotlightSchemaPath)) {
+        const { initHomeSpotlightSchema } = require(homeSpotlightSchemaPath);
+        await initHomeSpotlightSchema(db);
+    }
     await runMigrationStatement('PRAGMA foreign_keys = ON;');
     await initHygieneArchiveSchema(db);
     const passFormsInit = await initializePassAndFormsSchema(db);
@@ -23924,6 +23929,23 @@ if (fs.existsSync(eventMediaTemplatesRoutePath)) {
         getManilaTime,
         logActivity,
         eventPhotosDir: path.join(__dirname, 'uploads', 'event-photos')
+    });
+}
+
+// Homepage Featured Spotlight Carousel (v148)
+const homeSpotlightRoutePath = path.join(__dirname, 'routes', 'home-spotlight.js');
+if (fs.existsSync(homeSpotlightRoutePath)) {
+    const { mountHomeSpotlightRoutes } = require(homeSpotlightRoutePath);
+    mountHomeSpotlightRoutes(app, {
+        db,
+        requireAuth,
+        authorizeRequest,
+        authorizationHasPermission,
+        isStrongAdmin,
+        getCanonicalAuditActor,
+        getManilaTime,
+        logActivity,
+        spotlightImagesDir: path.join(__dirname, 'uploads', 'spotlight-images')
     });
 }
 

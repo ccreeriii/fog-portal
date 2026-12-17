@@ -597,11 +597,11 @@ test('v139 (3): Minimalist Profile CSS, Collapsible Quick-Login Pass, XSS Contra
         assert.ok(html.includes('/js/app.js?v=13.29'), 'index.html must load /js/app.js?v=13.29');
         assert.ok(html.includes('/js/fog-pass.js?v=1b3'), 'index.html must load /js/fog-pass.js?v=1b3');
         assert.ok(html.includes('/js/embercare.js?v=3p2'), 'index.html must load /js/embercare.js?v=3p2');
-        assert.ok(html.includes('fog_sw_reloaded_v147'), 'index.html must bump reload guard to fog_sw_reloaded_v147');
+        assert.ok(html.includes('fog_sw_reloaded_v148'), 'index.html must bump reload guard to fog_sw_reloaded_v148');
 
         // 5. Service worker v146 cache-busting
         const sw = await fsp.readFile(path.join(repositoryRoot, 'public', 'sw.js'), 'utf8');
-        assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v147'"), 'sw.js must bump CACHE_NAME to fog-portal-v147');
+        assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v148'"), 'sw.js must bump CACHE_NAME to fog-portal-v148');
         assert.ok(sw.includes('/css/fog-profile.css?v=140'), 'sw.js must precache /css/fog-profile.css?v=140');
         assert.ok(sw.includes('/js/fog-profile-forms.js?v=140'), 'sw.js must precache /js/fog-profile-forms.js?v=140');
         assert.ok(sw.includes('/js/app.js?v=13.29'), 'sw.js must precache /js/app.js?v=13.29');
