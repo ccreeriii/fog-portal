@@ -119,6 +119,7 @@
 
     function normalizeColorKey(item) {
         const token = String(item.colorToken || item.sourceType || 'event').toLowerCase();
+        if (token === 'birthday' || item.sourceType === 'birthday' || item.layer === 'birthdays') return 'birthday';
         if (token === 'preregistered' || item.sourceType === 'preregistered') return 'preregistered';
         if (token.startsWith('milestone')) return 'milestone';
         if (token === 'personal-blockout' || item.sourceType === 'personal_blockout') return 'personal-blockout';
@@ -131,6 +132,7 @@
     }
 
     function getStatusLabel(item) {
+        if (item.sourceType === 'birthday' || item.layer === 'birthdays') return 'Birthday';
         if (item.sourceType === 'preregistered') return 'Pre-Registered';
         if (item.sourceType === 'event') return 'Event';
         if (item.sourceType === 'blackout') return 'Blackout';
@@ -160,7 +162,8 @@
 
     const state = {
         viewMode: 'month',       // 'month' | 'week' | 'agenda'
-        activeFilter: 'all',     // 'all' | 'events' | 'bookings' | 'my_schedule' | 'milestones' | 'pending'
+        activeFilter: 'all',     // 'all' | 'events' | 'bookings' | 'my_schedule' | 'milestones' | 'birthdays' | 'pending'
+        showBirthdays: true,     // Enabled by default; toggleable in All view
         cursorDate: parseDateYmd(manilaInit.ymd),
         selectedDate: manilaInit.ymd,
         feedData: null,
@@ -345,11 +348,17 @@
                 return dedupeItemsById(items.filter(i => i.sourceType === 'serving' || i.sourceType === 'personal_blockout' || i.sourceType === 'preregistered'));
             case 'milestones':
                 return dedupeItemsById(items.filter(i => i.sourceType === 'milestone'));
+            case 'birthdays':
+                return dedupeItemsById(items.filter(i => i.sourceType === 'birthday' || i.layer === 'birthdays'));
             case 'pending':
                 return dedupeItemsById(items.filter(i => i.sourceType === 'booking' && i.status === 'pending'));
             case 'all':
-            default:
-                return dedupeItemsById(mergeLinkedEventAndBookingItems(items));
+            default: {
+                const visible = state.showBirthdays === false
+                    ? items.filter(i => i.sourceType !== 'birthday' && i.layer !== 'birthdays')
+                    : items;
+                return dedupeItemsById(mergeLinkedEventAndBookingItems(visible));
+            }
         }
     }
 
@@ -478,6 +487,10 @@
             html += `<button type="button" class="fog-cal-chip ${active}" data-action="set-filter" data-filter="${escapeHtml(ch.id)}">${escapeHtml(ch.label)}</button>`;
         });
 
+        const birthdaysActive = state.activeFilter === 'birthdays';
+        const birthdaysEnabledInAll = state.activeFilter === 'all' && state.showBirthdays !== false;
+        html += `<button type="button" class="fog-cal-chip fog-cal-chip--birthdays ${birthdaysActive ? 'is-active' : (birthdaysEnabledInAll ? 'is-layer-on' : '')}" data-action="set-filter" data-filter="birthdays" aria-pressed="${birthdaysActive ? 'true' : 'false'}"><span class="fog-cal-dot fog-cal-dot--birthday" aria-hidden="true"></span>Birthdays</button>`;
+
         if (caps.canApproveBookings) {
             const active = state.activeFilter === 'pending' ? 'is-active' : '';
             html += `<button type="button" class="fog-cal-chip fog-cal-chip--pending ${active}" data-action="set-filter" data-filter="pending">Pending <span class="fog-cal-chip-badge">${escapeHtml(pendingCount)}</span></button>`;
@@ -487,6 +500,7 @@
     }
 
     function renderLegendHtml(caps) {
+        const birthdaysOn = state.showBirthdays !== false;
         return `
             <div class="fog-cal-legend" aria-label="Color Legend">
                 <span class="fog-cal-legend-item"><span class="fog-cal-dot fog-cal-dot--event"></span>Event</span>
@@ -496,6 +510,7 @@
                 <span class="fog-cal-legend-item"><span class="fog-cal-dot fog-cal-dot--preregistered"></span>Pre-Registered</span>
                 <span class="fog-cal-legend-item"><span class="fog-cal-dot fog-cal-dot--serving"></span>Serving / Milestone</span>
                 <span class="fog-cal-legend-item"><span class="fog-cal-dot fog-cal-dot--personal-blockout"></span>Personal Blockout</span>
+                <button type="button" class="fog-cal-legend-item fog-cal-legend-toggle ${birthdaysOn ? 'is-on' : 'is-off'}" data-action="toggle-birthdays" aria-pressed="${birthdaysOn ? 'true' : 'false'}" title="${birthdaysOn ? 'Hide Birthdays layer' : 'Show Birthdays layer'}"><span class="fog-cal-dot fog-cal-dot--birthday"></span>Birthday</button>
             </div>
         `;
     }
@@ -503,6 +518,33 @@
     function renderItemCardHtml(item, caps) {
         const colorKey = normalizeColorKey(item);
         const statusLabel = getStatusLabel(item);
+        if (colorKey === 'birthday') {
+            const memberName = item.member_name || (item.title ? String(item.title).replace(/'s Birthday$/i, '') : 'Community Member');
+            const displayTitle = item.title || `${memberName}'s Birthday`;
+            const itemDate = extractDatePart(item.date || item.startAt);
+            const isBirthdayToday = Boolean(itemDate && itemDate === getManilaNowParts().ymd);
+            const youthIdNum = Number(item.youth_id || (item.meta && item.meta.youthId) || 0);
+            const canOpenBlessing = isBirthdayToday &&
+                typeof window.BirthdayBlessingsUI === 'object' &&
+                window.BirthdayBlessingsUI !== null &&
+                typeof window.BirthdayBlessingsUI.open === 'function';
+            const birthdayActionsHtml = canOpenBlessing
+                ? `<div class="fog-cal-item-actions"><button type="button" class="fog-cal-action-btn fog-cal-action-btn--sm fog-cal-action-btn--birthday" data-action="open-birthday-blessing" data-youth-id="${escapeHtml(youthIdNum)}">🎉 Send Blessing</button></div>`
+                : '';
+
+            return `
+                <article class="fog-cal-item-card fog-cal-item-card--birthday">
+                    <div class="fog-cal-item-top">
+                        <h4 class="fog-cal-item-title">🎂 ${escapeHtml(displayTitle)}</h4>
+                        <span class="fog-cal-status-pill fog-cal-status-pill--birthday">${escapeHtml(statusLabel)}</span>
+                    </div>
+                    <div class="fog-cal-item-meta">
+                        <span>🎉 All Day · Community Birthday</span>
+                    </div>
+                    ${birthdayActionsHtml}
+                </article>
+            `;
+        }
         const timeRange = formatTimeRange(item);
         const locationText = item.location || item.spaceName || '';
         const resources = Array.isArray(item.resources) ? item.resources : [];
@@ -589,9 +631,25 @@
             const isSelected = ymd === state.selectedDate;
             const dayItems = filteredItems.filter(item => itemCoversDate(item, ymd));
 
-            const dotTokens = [];
-            for (let i = 0; i < dayItems.length && dotTokens.length < 3; i += 1) {
-                dotTokens.push(normalizeColorKey(dayItems[i]));
+            const distinctTokens = [];
+            let hasBirthday = false;
+            for (let i = 0; i < dayItems.length; i += 1) {
+                const tok = normalizeColorKey(dayItems[i]);
+                if (tok === 'birthday') {
+                    hasBirthday = true;
+                    continue;
+                }
+                if (!distinctTokens.includes(tok)) {
+                    distinctTokens.push(tok);
+                }
+            }
+            const dotTokens = distinctTokens.slice(0, 3);
+            if (hasBirthday) {
+                if (dotTokens.length >= 3) {
+                    dotTokens[2] = 'birthday';
+                } else {
+                    dotTokens.push('birthday');
+                }
             }
             const extraCount = dayItems.length > 3 ? dayItems.length - 3 : 0;
 
@@ -678,7 +736,8 @@
                 const colorKey = normalizeColorKey(item);
                 const eventIdAttr = item.linkedEventId ? `data-event-id="${escapeHtml(item.linkedEventId)}"` : '';
                 const actionAttr = item.linkedEventId ? 'data-action="open-event"' : `data-action="select-date" data-date="${escapeHtml(wd.ymd)}"`;
-                return `<button type="button" class="fog-cal-week-pill fog-cal-week-pill--${escapeHtml(colorKey)}" ${actionAttr} ${eventIdAttr} title="${escapeHtml(item.title)}">${escapeHtml(item.title)}</button>`;
+                const pillLabel = colorKey === 'birthday' ? `🎂 ${item.title}` : item.title;
+                return `<button type="button" class="fog-cal-week-pill fog-cal-week-pill--${escapeHtml(colorKey)}" ${actionAttr} ${eventIdAttr} title="${escapeHtml(item.title)}">${escapeHtml(pillLabel)}</button>`;
             }).join('');
             allDayHtml += `<div class="fog-cal-week-allday-cell">${pills}</div>`;
         });
@@ -1242,8 +1301,36 @@
         if (action === 'set-filter') {
             const filter = target.getAttribute('data-filter');
             if (filter) {
-                state.activeFilter = filter;
+                if (filter === 'birthdays' && state.activeFilter === 'birthdays') {
+                    state.activeFilter = 'all';
+                } else {
+                    state.activeFilter = filter;
+                    if (filter === 'birthdays') {
+                        state.showBirthdays = true;
+                    }
+                }
                 render();
+            }
+            return;
+        }
+
+        if (action === 'toggle-birthdays') {
+            state.showBirthdays = state.showBirthdays === false;
+            if (!state.showBirthdays && state.activeFilter === 'birthdays') {
+                state.activeFilter = 'all';
+            }
+            render();
+            return;
+        }
+
+        if (action === 'open-birthday-blessing') {
+            const youthId = Number(target.getAttribute('data-youth-id'));
+            if (
+                typeof window.BirthdayBlessingsUI === 'object' &&
+                window.BirthdayBlessingsUI !== null &&
+                typeof window.BirthdayBlessingsUI.open === 'function'
+            ) {
+                window.BirthdayBlessingsUI.open(Number.isSafeInteger(youthId) && youthId > 0 ? youthId : null);
             }
             return;
         }
@@ -1357,6 +1444,15 @@
         refresh() {
             if (!mountedContainer) return;
             fetchFeed();
+        },
+
+        toggleBirthdaysLayer(forceValue) {
+            state.showBirthdays = typeof forceValue === 'boolean' ? forceValue : state.showBirthdays === false;
+            if (!state.showBirthdays && state.activeFilter === 'birthdays') {
+                state.activeFilter = 'all';
+            }
+            render();
+            return state.showBirthdays;
         },
 
         openSubscribeModal,

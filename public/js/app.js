@@ -3714,14 +3714,40 @@ window.renderEventActionButtons = function(event, capabilities) {
     if (capabilities.canEdit) {
         buttons.push(`<button type="button" class="btn btn-secondary btn-sm" onclick="openPreregSettings(${eventId})">Form</button>`);
         buttons.push(`<button type="button" class="btn btn-secondary btn-sm" onclick="openGrowthEventMapping(${eventId})">Growth</button>`);
-        buttons.push(`<button type="button" class="btn btn-outline btn-sm" onclick="openEditEventModal(${eventId})">Edit</button>`);
+        buttons.push(`<button type="button" class="icon-action-btn event-icon-action-btn event-icon-action-btn--edit" data-event-action="edit" data-event-id="${eventId}" aria-label="Edit event" title="Edit event"><span aria-hidden="true">✏️</span></button>`);
     }
     if (capabilities.canDelete) {
-        const safeName = String(event.name || 'Event').replace(/'/g, "\\'");
-        buttons.push(`<button type="button" class="btn btn-danger btn-sm" onclick="triggerDeleteEvent(${eventId}, '${safeName}')">Del</button>`);
+        const escapedName = escapeHtml(String(event.name || 'Event'));
+        buttons.push(`<button type="button" class="icon-action-btn event-icon-action-btn event-icon-action-btn--delete" data-event-action="delete" data-event-id="${eventId}" data-event-name="${escapedName}" aria-label="Delete event" title="Delete event"><span aria-hidden="true">🗑️</span></button>`);
     }
     return buttons.join('');
 };
+
+function bindEventListActionDelegate(container) {
+    if (!container || container.dataset.eventActionsBound === '1') return;
+    container.dataset.eventActionsBound = '1';
+    container.addEventListener('click', (evt) => {
+        const btn = evt.target && typeof evt.target.closest === 'function'
+            ? evt.target.closest('button[data-event-action]')
+            : null;
+        if (!btn || !container.contains(btn)) return;
+        const action = btn.getAttribute('data-event-action');
+        const eventId = Number(btn.getAttribute('data-event-id'));
+        if (!Number.isSafeInteger(eventId) || eventId <= 0) return;
+        if (action === 'edit') {
+            if (typeof window.openEditEventModal === 'function') {
+                window.openEditEventModal(eventId);
+            }
+            return;
+        }
+        if (action === 'delete') {
+            const eventName = btn.getAttribute('data-event-name') || 'Event';
+            if (typeof window.triggerDeleteEvent === 'function') {
+                window.triggerDeleteEvent(eventId, eventName);
+            }
+        }
+    });
+}
 // === END P9 PHASE C EVENT EXPERIENCE HELPERS ===
 
 window.setEventViewMode = function(mode) {
@@ -3755,16 +3781,20 @@ window.setEventViewMode = function(mode) {
         return;
     }
 
+    bindEventListActionDelegate(container);
     container.className = 'events-list-view';
     container.innerHTML = visibleEvents.map(e => {
-        const safeName = e.name || 'Event';
+        const safeName = escapeHtml(e.name || 'Event');
+        const safeDate = escapeHtml(e.event_date || '');
+        const safeTime = e.time_start ? escapeHtml(e.time_start) : '';
+        const safeVenue = escapeHtml(e.venue || 'No Location');
         const eventId = Number(e.id);
         const titleAction = capabilities.canViewDetails ? ` onclick="openAnalyticsModal(${eventId})"` : '';
         let linkBadges = '';
-        if (e.photos_url) linkBadges += `<a href="${e.photos_url}" target="_blank" class="badge badge-orange" style="text-decoration:none; margin-right: 4px;">📷 Photos</a>`;
-        if (e.materials_url) linkBadges += `<a href="${e.materials_url}" target="_blank" class="badge badge-blue" style="text-decoration:none;">📁 Materials</a>`;
+        if (e.photos_url) linkBadges += `<a href="${escapeHtml(e.photos_url)}" target="_blank" rel="noopener noreferrer" class="badge badge-orange" style="text-decoration:none; margin-right: 4px;">📷 Photos</a>`;
+        if (e.materials_url) linkBadges += `<a href="${escapeHtml(e.materials_url)}" target="_blank" rel="noopener noreferrer" class="badge badge-blue" style="text-decoration:none;">📁 Materials</a>`;
         const thumbHtml = e.poster_url
-            ? `<img src="${e.poster_url}" class="fog-event-list-thumb" alt="Event Poster" loading="lazy" onclick="openImageViewer(this.src)">`
+            ? `<img src="${escapeHtml(e.poster_url)}" class="fog-event-list-thumb" alt="Event Poster" loading="lazy" onclick="openImageViewer(this.src)">`
             : `<div class="fog-event-list-thumb-placeholder" aria-hidden="true"><span style="font-size:1.25rem;">📅</span><span>FOG</span></div>`;
         return `
         <div class="fog-event-list-row">
@@ -3772,10 +3802,10 @@ window.setEventViewMode = function(mode) {
             <div class="fog-event-list-body">
                 <div>
                     <strong style="color: var(--primary); font-size: 1.08rem; cursor:${capabilities.canViewDetails ? 'pointer' : 'default'};"${titleAction}>${safeName}</strong><br>
-                    <small style="color: var(--text-muted); font-size: 0.85rem;">${e.event_date} ${e.time_start ? '@ ' + e.time_start : ''} | ${e.venue || 'No Location'}</small>
+                    <small style="color: var(--text-muted); font-size: 0.85rem;">${safeDate} ${safeTime ? '@ ' + safeTime : ''} | ${safeVenue}</small>
                     ${linkBadges ? `<div style="margin-top: 8px;">${linkBadges}</div>` : ''}
                 </div>
-                <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+                <div class="event-actions">
                     ${window.renderEventActionButtons(e, capabilities)}
                 </div>
             </div>

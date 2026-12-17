@@ -21,6 +21,7 @@
     --fog-cal-serving: #8B5CF6;
     --fog-cal-milestone: #8B5CF6;
     --fog-cal-personal-blockout: #64748B;
+    --fog-cal-birthday: #EC4899;
 
     --fog-cal-radius-sm: 8px;
     --fog-cal-radius-md: 12px;
@@ -333,6 +334,50 @@
 .fog-cal-dot--serving,
 .fog-cal-dot--milestone { background: var(--fog-cal-serving); }
 .fog-cal-dot--personal-blockout { background: var(--fog-cal-personal-blockout); }
+.fog-cal-dot--birthday { background: var(--fog-cal-birthday); }
+
+.fog-cal-chip--birthdays {
+    border-color: #FBCFE8;
+    background: #FDF2F8;
+    color: #BE185D;
+}
+
+.fog-cal-chip--birthdays:hover {
+    background: #FCE7F3;
+    border-color: #F9A8D4;
+    color: #9D174D;
+}
+
+.fog-cal-chip--birthdays.is-active {
+    background: var(--fog-cal-birthday);
+    border-color: var(--fog-cal-birthday);
+    color: #FFFFFF;
+}
+
+.fog-cal-chip--birthdays.is-active .fog-cal-dot--birthday {
+    background: #FFFFFF;
+}
+
+.fog-cal-legend-toggle {
+    appearance: none;
+    background: transparent;
+    border: none;
+    padding: 0;
+    margin: 0;
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+    transition: opacity 0.15s ease, color 0.15s ease;
+}
+
+.fog-cal-legend-toggle:hover {
+    color: var(--fog-cal-text);
+}
+
+.fog-cal-legend-toggle.is-off {
+    opacity: 0.45;
+    text-decoration: line-through;
+}
 
 /* ---------- Status & Error Banners ---------- */
 .fog-cal-loading,
@@ -545,6 +590,11 @@
 .fog-cal-item-card--serving,
 .fog-cal-item-card--milestone { border-left-color: var(--fog-cal-serving); background: #FAF5FF; }
 .fog-cal-item-card--personal-blockout { border-left-color: var(--fog-cal-personal-blockout); background: #F8FAFC; }
+.fog-cal-item-card--birthday {
+    border-color: #FBCFE8;
+    border-left: 4px solid var(--fog-cal-birthday);
+    background: #FFF9FC;
+}
 
 .fog-cal-item-top {
     display: flex;
@@ -582,6 +632,23 @@
 .fog-cal-status-pill--serving,
 .fog-cal-status-pill--milestone { background: #EDE9FE; color: #6D28D9; }
 .fog-cal-status-pill--personal-blockout { background: #E2E8F0; color: #334155; }
+.fog-cal-status-pill--birthday {
+    background: #FDF2F8;
+    border: 1px solid #FBCFE8;
+    color: #BE185D;
+}
+
+.fog-cal-action-btn--birthday {
+    background: #FDF2F8;
+    border-color: #FBCFE8;
+    color: #BE185D;
+}
+
+.fog-cal-action-btn--birthday:hover {
+    background: #FCE7F3;
+    border-color: #F9A8D4;
+    color: #9D174D;
+}
 
 .fog-cal-item-meta {
     display: flex;
@@ -770,6 +837,7 @@
 .fog-cal-week-pill--blackout { background: #FEE2E2; color: #B91C1C; }
 .fog-cal-week-pill--event { background: #FFEDD5; color: #C2410C; }
 .fog-cal-week-pill--personal-blockout { background: #E2E8F0; color: #334155; }
+.fog-cal-week-pill--birthday { background: #FDF2F8; border: 1px solid #FBCFE8; color: #BE185D; }
 
 .fog-cal-week-grid {
     display: grid;
@@ -970,6 +1038,12 @@
     background: #F8FAFC;
     border-color: #CBD5E1;
     color: #334155;
+}
+
+.fog-cal-banner--birthday {
+    background: #FDF2F8;
+    border-color: #FBCFE8;
+    color: #BE185D;
 }
 
 /* ---------- Reusable Modal (iCal Subscribe & Wave 2C-2 Booking/IEC Workspace) ---------- */

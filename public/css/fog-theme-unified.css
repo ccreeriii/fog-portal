@@ -814,6 +814,80 @@ body > footer {
     background: #FFEDD5;
 }
 
+/* v145: Event card action bar + Directory-matching icon-only Edit/Delete buttons */
+#eventsTab .event-actions,
+#eventsTab .fog-event-list-body .event-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    max-width: 100%;
+}
+
+#eventsTab .event-actions .btn-sm {
+    height: 36px;
+    min-height: 36px;
+    padding: 0 12px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 1;
+    white-space: nowrap;
+}
+
+#eventsTab .event-actions .icon-action-btn,
+#eventsTab .event-icon-action-btn {
+    width: 36px;
+    height: 36px;
+    min-width: 36px;
+    min-height: 36px;
+    padding: 0;
+    border-radius: 10px;
+    border: 1px solid #EAE3DA;
+    background: #FFFFFF;
+    color: var(--ftu-ink, #1C1917);
+    font-size: 1rem;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    cursor: pointer;
+    transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, transform 0.16s ease;
+}
+
+#eventsTab .event-icon-action-btn--edit:hover,
+#eventsTab .event-icon-action-btn--edit:focus-visible {
+    background: #F5F0E8;
+    border-color: #D6CCC2;
+    color: #1C1917;
+    transform: translateY(-1px);
+}
+
+#eventsTab .event-icon-action-btn--delete {
+    color: #DC2626;
+}
+
+#eventsTab .event-icon-action-btn--delete:hover,
+#eventsTab .event-icon-action-btn--delete:focus-visible {
+    background: #FEF2F2;
+    border-color: #FECACA;
+    color: #B91C1C;
+    transform: translateY(-1px);
+}
+
+@media (max-width: 480px) {
+    #eventsTab .event-actions,
+    #eventsTab .fog-event-list-body .event-actions {
+        gap: 5px;
+    }
+
+    #eventsTab .event-actions .btn-sm {
+        padding: 0 10px;
+        font-size: 0.78rem;
+    }
+}
+
 /* Events List / Calendar View Switcher */
 #eventsTab #viewBtnList,
 #eventsTab #viewBtnCal {

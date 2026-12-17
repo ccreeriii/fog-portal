@@ -18,7 +18,7 @@ const VALID_BOOKING_STATUSES = new Set(['pending', 'approved', 'rejected', 'canc
 const VALID_VISIBILITIES = new Set(['community', 'internal']);
 const VALID_RECURRENCE_RULES = new Set(['none', 'weekly']);
 const VALID_MILESTONE_CATEGORIES = new Set(['liturgical', 'community', 'prayer', 'alpha']);
-const VALID_CALENDAR_LAYERS = new Set(['events', 'bookings', 'blackouts', 'milestones', 'my_schedule']);
+const VALID_CALENDAR_LAYERS = new Set(['events', 'bookings', 'blackouts', 'milestones', 'my_schedule', 'birthdays']);
 const VALID_ICS_SCOPES = new Set(['all', 'events', 'bookings', 'mine']);
 const WEEKDAY_LABELS = Object.freeze(['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']);
 const CANONICAL_BOOKING_MINISTRIES = Object.freeze([
@@ -130,6 +130,106 @@ function parseNonNegativeInt(value, fallback = 0, max = 100000) {
 
 function pad2(n) {
     return String(n).padStart(2, '0');
+}
+
+const BIRTHDAY_MONTH_NAMES = Object.freeze({
+    jan: 1, january: 1,
+    feb: 2, february: 2,
+    mar: 3, march: 3,
+    apr: 4, april: 4,
+    may: 5,
+    jun: 6, june: 6,
+    jul: 7, july: 7,
+    aug: 8, august: 8,
+    sep: 9, sept: 9, september: 9,
+    oct: 10, october: 10,
+    nov: 11, november: 11,
+    dec: 12, december: 12
+});
+
+function isLeapYear(year) {
+    return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+}
+
+function isValidBirthdayMonthDay(month, day) {
+    if (!Number.isInteger(month) || !Number.isInteger(day)) return false;
+    if (month < 1 || month > 12 || day < 1) return false;
+    // Validate against leap year 2000 so Feb 29 is valid while Feb 30 / Apr 31 are rejected.
+    const check = new Date(Date.UTC(2000, month - 1, day));
+    return check.getUTCMonth() === month - 1 && check.getUTCDate() === day;
+}
+
+function parseBirthdayMonthDay(rawBirthday) {
+    if (typeof rawBirthday !== 'string') return null;
+    const trimmed = rawBirthday.trim();
+    if (!trimmed) return null;
+
+    // 1. ISO YYYY-MM-DD or YYYY/MM/DD (never retains birth year)
+    let m = trimmed.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:$|[\sT])/);
+    if (m) {
+        const month = Number(m[2]);
+        const day = Number(m[3]);
+        return isValidBirthdayMonthDay(month, day) ? { month, day } : null;
+    }
+
+    // 2. MM/DD/YYYY or MM-DD-YYYY
+    m = trimmed.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/);
+    if (m) {
+        const month = Number(m[1]);
+        const day = Number(m[2]);
+        return isValidBirthdayMonthDay(month, day) ? { month, day } : null;
+    }
+
+    // 3. MM-DD or MM/DD (no year)
+    m = trimmed.match(/^(\d{1,2})[-/](\d{1,2})$/);
+    if (m) {
+        const month = Number(m[1]);
+        const day = Number(m[2]);
+        return isValidBirthdayMonthDay(month, day) ? { month, day } : null;
+    }
+
+    // 4. Month-name strings (e.g. "Jan 5, 2006", "February 29", "5 Jan 2006") — timezone-independent
+    m = trimmed.match(/^([A-Za-z]+)\.?\s+(\d{1,2})(?:st|nd|rd|th)?(?:[\s,]+\d{4})?$/);
+    if (m) {
+        const month = BIRTHDAY_MONTH_NAMES[m[1].toLowerCase()];
+        const day = Number(m[2]);
+        if (month && isValidBirthdayMonthDay(month, day)) return { month, day };
+    }
+    m = trimmed.match(/^(\d{1,2})(?:st|nd|rd|th)?\s+([A-Za-z]+)\.?(?:[\s,]+\d{4})?$/);
+    if (m) {
+        const month = BIRTHDAY_MONTH_NAMES[m[2].toLowerCase()];
+        const day = Number(m[1]);
+        if (month && isValidBirthdayMonthDay(month, day)) return { month, day };
+    }
+
+    return null;
+}
+
+function projectBirthdayDatesInRange(month, day, startDate, endDate) {
+    if (!isValidBirthdayMonthDay(month, day)) return [];
+    const startYear = Number(String(startDate).slice(0, 4));
+    const endYear = Number(String(endDate).slice(0, 4));
+    if (!Number.isInteger(startYear) || !Number.isInteger(endYear) || startYear > endYear) {
+        return [];
+    }
+    const clampedEndYear = Math.min(endYear, startYear + 10);
+    const projected = [];
+    for (let year = startYear; year <= clampedEndYear; year += 1) {
+        const projectedDay = (month === 2 && day === 29 && !isLeapYear(year)) ? 28 : day;
+        const check = new Date(Date.UTC(year, month - 1, projectedDay));
+        if (
+            check.getUTCFullYear() !== year ||
+            check.getUTCMonth() !== month - 1 ||
+            check.getUTCDate() !== projectedDay
+        ) {
+            continue;
+        }
+        const ymd = `${year}-${pad2(month)}-${pad2(projectedDay)}`;
+        if (ymd >= startDate && ymd <= endDate) {
+            projected.push(ymd);
+        }
+    }
+    return projected;
 }
 
 function normalizeBookingDateTime(raw) {
@@ -1150,6 +1250,78 @@ function mountBookingsCalendarRoutes(app, deps) {
                         reason: pb.reason || null
                     }
                 });
+            }
+        }
+
+        // (f) Community Birthdays layer (all authenticated members; strictly non-PII)
+        if (layers.has('birthdays')) {
+            let memberBirthdayRows = [];
+            try {
+                memberBirthdayRows = await dbAll(
+                    db,
+                    `SELECT y.id, y.name, y.birthday
+                     FROM youth y
+                     LEFT JOIN birthday_celebration_preferences p ON p.youth_id = y.id
+                     WHERE y.birthday IS NOT NULL
+                       AND TRIM(y.birthday) <> ''
+                       AND COALESCE(p.celebration_enabled, 1) = 1
+                     ORDER BY y.name COLLATE NOCASE ASC, y.id ASC`
+                );
+            } catch (err) {
+                if (err && /no such table:\s*birthday_celebration_preferences/i.test(String(err.message || ''))) {
+                    memberBirthdayRows = await dbAll(
+                        db,
+                        `SELECT id, name, birthday
+                         FROM youth
+                         WHERE birthday IS NOT NULL
+                           AND TRIM(birthday) <> ''
+                         ORDER BY name COLLATE NOCASE ASC, id ASC`
+                    );
+                } else {
+                    throw err;
+                }
+            }
+
+            for (const member of memberBirthdayRows) {
+                const youthIdNum = Number(member.id);
+                if (!Number.isSafeInteger(youthIdNum) || youthIdNum <= 0) continue;
+                const parsed = parseBirthdayMonthDay(member.birthday);
+                if (!parsed) continue;
+                const fullName = String(member.name || 'Community Member').trim() || 'Community Member';
+                const projectedDates = projectBirthdayDatesInRange(parsed.month, parsed.day, startDate, endDate);
+                for (const ymd of projectedDates) {
+                    items.push({
+                        id: `bday-${youthIdNum}-${ymd}`,
+                        layer: 'birthdays',
+                        type: 'birthday',
+                        category: 'birthday',
+                        sourceType: 'birthday',
+                        youth_id: youthIdNum,
+                        member_name: fullName,
+                        title: `${fullName}'s Birthday`,
+                        date: ymd,
+                        start_date: ymd,
+                        end_date: ymd,
+                        startAt: ymd,
+                        endAt: ymd,
+                        all_day: true,
+                        allDay: true,
+                        location: null,
+                        status: 'birthday',
+                        colorToken: 'birthday',
+                        linkedEventId: null,
+                        linkedBookingId: null,
+                        spaceId: null,
+                        spaceName: null,
+                        ministryId: null,
+                        ministryName: null,
+                        picName: null,
+                        resources: [],
+                        meta: {
+                            youthId: youthIdNum
+                        }
+                    });
+                }
             }
         }
 
