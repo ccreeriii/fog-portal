@@ -3791,6 +3791,11 @@ async function applyDeterministicRuntimeMigration() {
     await initializeFogEquipSchema(db, { getManilaTime });
     await initSilasAiSchema(db);
     await initFacilitatorHubSchema(db, { getManilaTime });
+    const eventMediaSchemaPath = path.join(__dirname, 'routes', 'event-media-templates.js');
+    if (fs.existsSync(eventMediaSchemaPath)) {
+        const { initEventMediaAndTemplatesSchema } = require(eventMediaSchemaPath);
+        await initEventMediaAndTemplatesSchema(db, { getManilaTime });
+    }
     await runMigrationStatement('PRAGMA foreign_keys = ON;');
     await initHygieneArchiveSchema(db);
     const passFormsInit = await initializePassAndFormsSchema(db);
@@ -10516,11 +10521,34 @@ app.get('/api/events/:id/poster.jpg', (req, res) => {
         return sendEventMedia(res, event.poster || event.prereg_banner);
     });
 });
-app.post('/api/events', requireAllPermissions(['access_events', 'add_entries']), (req, res) => { db.run(`INSERT INTO events (name, event_date, time_start, venue, poster, photos_url, materials_url, event_points, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, [req.body.name, req.body.event_date, req.body.time_start, req.body.venue, req.body.poster, req.body.photos_url, req.body.materials_url, req.body.event_points || 10, getManilaTime()], function (err) { res.json({ id: this.lastID }); }); });
+app.post('/api/events', requireAllPermissions(['access_events', 'add_entries']), (req, res) => {
+    const additionalInfo = typeof req.body.additional_info === 'string'
+        ? req.body.additional_info
+        : (typeof req.body.description === 'string' ? req.body.description : null);
+    db.run(
+        `INSERT INTO events (name, event_date, time_start, venue, poster, photos_url, materials_url, event_points, additional_info, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [req.body.name, req.body.event_date, req.body.time_start, req.body.venue, req.body.poster, req.body.photos_url, req.body.materials_url, req.body.event_points || 10, additionalInfo, getManilaTime()],
+        function (err) {
+            if (err) return res.status(500).json({ error: 'Unable to create event.' });
+            res.json({ id: this.lastID });
+        }
+    );
+});
 app.put('/api/events/:id', requireAllPermissions(['access_events', 'edit_entries']), (req, res) => { if (req.body.poster !== undefined && req.body.poster !== null) { db.run(`UPDATE events SET name=?, event_date=?, time_start=?, venue=?, poster=?, photos_url=?, materials_url=?, event_points=? WHERE id=?`, [req.body.name, req.body.event_date, req.body.time_start, req.body.venue, req.body.poster, req.body.photos_url, req.body.materials_url, req.body.event_points || 10, req.params.id], function(err) { res.json({ updated: this.changes }); }); } else { db.run(`UPDATE events SET name=?, event_date=?, time_start=?, venue=?, photos_url=?, materials_url=?, event_points=? WHERE id=?`, [req.body.name, req.body.event_date, req.body.time_start, req.body.venue, req.body.photos_url, req.body.materials_url, req.body.event_points || 10, req.params.id], function(err) { res.json({ updated: this.changes }); }); } });
 app.delete('/api/events/:id', requireAllPermissions(['access_events', 'delete_entries']), async (req, res) => {
     try {
+        const eventMediaRoutePath = path.join(__dirname, 'routes', 'event-media-templates.js');
+        const eventMediaModule = fs.existsSync(eventMediaRoutePath) ? require(eventMediaRoutePath) : null;
+        const photoPaths = eventMediaModule
+            ? await eventMediaModule.collectEventPhotoPaths(db, req.params.id)
+            : [];
         const { deleted } = await safeDeleteEvent(db, req.params.id);
+        if (deleted > 0 && eventMediaModule && photoPaths.length > 0) {
+            await eventMediaModule.unlinkEventPhotoFiles(
+                photoPaths,
+                path.join(__dirname, 'uploads', 'event-photos')
+            );
+        }
         return res.json({ deleted });
     } catch (err) {
         if (err && /FOREIGN KEY/i.test(String(err.message || ''))) {
@@ -23879,6 +23907,23 @@ if (fs.existsSync(facilitatorHubRoutePath)) {
         getManilaTime,
         logActivity,
         pushToUser
+    });
+}
+
+// Event Gallery Photos (Max 5, disk-backed) & Event Templates (v147)
+const eventMediaTemplatesRoutePath = path.join(__dirname, 'routes', 'event-media-templates.js');
+if (fs.existsSync(eventMediaTemplatesRoutePath)) {
+    const { mountEventMediaAndTemplatesRoutes } = require(eventMediaTemplatesRoutePath);
+    mountEventMediaAndTemplatesRoutes(app, {
+        db,
+        requireAuth,
+        authorizeRequest,
+        authorizationHasPermission,
+        isStrongAdmin,
+        getCanonicalAuditActor,
+        getManilaTime,
+        logActivity,
+        eventPhotosDir: path.join(__dirname, 'uploads', 'event-photos')
     });
 }
 

@@ -1868,6 +1868,9 @@ window.switchEventSubTab = function(tab) {
     document.getElementById('btnSubEventList').classList.toggle('active', tab === 'list');
     document.getElementById('btnSubEventCreate').classList.toggle('active', tab === 'create');
     if (tab === 'list') window.loadEvents();
+    if (tab === 'create' && window.FogEventMedia && typeof window.FogEventMedia.loadEventTemplates === 'function') {
+        window.FogEventMedia.loadEventTemplates(false);
+    }
 };
 
 window.switchMinistrySubTab = function(tab) {
@@ -3642,7 +3645,14 @@ window.submitEditEvent = async function() {
     const fileInput = document.getElementById('editEvtPoster');
     window.triggerActionConfirmation(`Confirm saving changes to event?`, async () => {
         let posterBase64 = null;
-        if (fileInput && fileInput.files.length > 0) posterBase64 = await window.getBase64(fileInput.files[0], 1200);
+        if (fileInput && fileInput.files.length > 0) {
+            if (window.FogEventMedia && typeof window.FogEventMedia.compressImageToDataUrl === 'function') {
+                const compressed = await window.FogEventMedia.compressImageToDataUrl(fileInput.files[0], { maxEdge: 1400, quality: 0.78 });
+                posterBase64 = compressed.dataUrl;
+            } else {
+                posterBase64 = await window.getBase64(fileInput.files[0], 1200);
+            }
+        }
         const payload = {
             name: document.getElementById('editEvtName').value, event_date: document.getElementById('editEvtDate').value,
             time_start: document.getElementById('editEvtTime').value, venue: document.getElementById('editEvtVenue').value,
@@ -4181,13 +4191,28 @@ window.handleCreateEvent = function(e) {
     const venueMode = modeEl ? modeEl.value : 'other';
     window.triggerActionConfirmation(`Publish new event?`, async () => {
         let posterBase64 = null;
-        if (fileInput.files.length > 0) posterBase64 = await window.getBase64(fileInput.files[0], 1200);
+        if (fileInput.files.length > 0) {
+            if (window.FogEventMedia && typeof window.FogEventMedia.compressImageToDataUrl === 'function') {
+                const compressed = await window.FogEventMedia.compressImageToDataUrl(fileInput.files[0], { maxEdge: 1400, quality: 0.78 });
+                posterBase64 = compressed.dataUrl;
+            } else {
+                posterBase64 = await window.getBase64(fileInput.files[0], 1200);
+            }
+        } else if (window.FogEventMedia && typeof window.FogEventMedia.resolvePrefillPosterDataUrl === 'function') {
+            posterBase64 = await window.FogEventMedia.resolvePrefillPosterDataUrl();
+        }
         const venueValue = venueMode === 'fog_center'
             ? 'FOG Ministry Center'
             : document.getElementById('evtVenue').value;
+        const pointsInput = document.getElementById('evtPoints');
+        const descInput = document.getElementById('evtDescription');
+        const saveTemplateChk = document.getElementById('evtSaveAsTemplateCheckbox');
+        const shouldSaveTemplate = Boolean(saveTemplateChk && saveTemplateChk.checked);
         const payload = {
             name: document.getElementById('evtName').value, event_date: document.getElementById('evtDate').value,
             time_start: document.getElementById('evtTime').value, venue: venueValue,
+            event_points: pointsInput ? (Number(pointsInput.value) || 10) : 10,
+            additional_info: descInput ? descInput.value.trim() : '',
             poster: posterBase64, photos_url: document.getElementById('evtPhotosUrl').value,
             materials_url: document.getElementById('evtMaterialsUrl').value, actor: currentUser
         };
@@ -4195,9 +4220,17 @@ window.handleCreateEvent = function(e) {
             const res = await fetch('/api/events', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
             if (res.ok) {
                 const created = await res.json().catch(() => null);
+                if (shouldSaveTemplate && window.FogEventMedia && typeof window.FogEventMedia.saveTemplateFromCreateForm === 'function') {
+                    await window.FogEventMedia.saveTemplateFromCreateForm({
+                        poster_url: posterBase64 && created && created.id ? `/api/events/${created.id}/media/poster` : undefined
+                    });
+                }
                 document.getElementById('createEventForm').reset();
                 if (modeEl) modeEl.value = 'other';
                 window.handleEventVenueModeChange();
+                if (window.FogEventMedia && typeof window.FogEventMedia.clearPrefillState === 'function') {
+                    window.FogEventMedia.clearPrefillState();
+                }
                 window.switchEventSubTab('list');
                 const canBook = typeof window.hasPerm === 'function' && (window.hasPerm('request_bookings') || window.hasPerm('approve_bookings'));
                 if (
@@ -4479,16 +4512,34 @@ window.openAnalyticsModal = async function(eventId) {
 
         const posterContainer = document.getElementById('analyticsModalPoster');
         if (posterContainer) {
-            if (data.event.poster_url) posterContainer.innerHTML = `<img src="${data.event.poster_url}" style="width: 100%; height: 100%; object-fit: cover; cursor:pointer;" onclick="openImageViewer(this.src)" loading="lazy">`;
-            else posterContainer.innerHTML = `<span style="font-size: 0.75rem; color: #aaa; text-align: center; font-weight: 600;">No<br>Poster</span>`;
+            if (data.event.poster_url) {
+                const safePosterUrl = escapeHtml(data.event.poster_url);
+                const safeEventName = escapeHtml(data.event.name || 'Event');
+                posterContainer.innerHTML = `<button type="button" class="fed-poster-trigger" data-poster-lightbox-url="${safePosterUrl}" data-poster-lightbox-title="${safeEventName}" aria-label="View full poster for ${safeEventName}"><img src="${safePosterUrl}" alt="${safeEventName} poster" loading="lazy" decoding="async"><span class="fed-poster-zoom-badge" aria-hidden="true">🔍</span></button>`;
+            } else {
+                posterContainer.innerHTML = `<span class="fed-poster-empty">No<br>Poster</span>`;
+            }
         }
 
         if(document.getElementById('analyticsEventTitle')) document.getElementById('analyticsEventTitle').innerText = data.event.name || 'Event';
-        if(document.getElementById('analyticsEventMeta')) document.getElementById('analyticsEventMeta').innerText = `📅 Date: ${data.event.event_date || ''} | 📍 Venue: ${data.event.venue || 'N/A'}`;
+        const metaEl = document.getElementById('analyticsEventMeta');
+        if (metaEl) {
+            if (window.FogEventMedia && typeof window.FogEventMedia.formatEventMetaPills === 'function') {
+                metaEl.innerHTML = window.FogEventMedia.formatEventMetaPills(data.event);
+            } else {
+                metaEl.innerText = `📅 ${data.event.event_date || ''} · 📍 ${data.event.venue || 'N/A'}`;
+            }
+        }
+        const descEl = document.getElementById('analyticsEventDescription');
+        if (descEl) {
+            const descText = String(data.event.additional_info || data.event.prereg_info || '').trim();
+            descEl.textContent = descText;
+            descEl.hidden = !descText;
+        }
 
         let linksHtml = '';
-        if(data.event.photos_url) linksHtml += `<a href="${data.event.photos_url}" target="_blank" class="badge badge-orange" style="text-decoration: none;">📷 Photos</a>`;
-        if(data.event.materials_url) linksHtml += `<a href="${data.event.materials_url}" target="_blank" class="badge badge-blue" style="text-decoration: none;">📁 Materials</a>`;
+        if(data.event.photos_url && /^https?:\/\//i.test(String(data.event.photos_url).trim())) linksHtml += `<a href="${escapeHtml(String(data.event.photos_url).trim())}" target="_blank" rel="noopener noreferrer" class="fed-pill-link">📷 Photos Album</a>`;
+        if(data.event.materials_url && /^https?:\/\//i.test(String(data.event.materials_url).trim())) linksHtml += `<a href="${escapeHtml(String(data.event.materials_url).trim())}" target="_blank" rel="noopener noreferrer" class="fed-pill-link fed-pill-link--stone">📁 Materials</a>`;
         if(document.getElementById('analyticsEventLinks')) document.getElementById('analyticsEventLinks').innerHTML = linksHtml;
 
         const arrivedCount = Number(data.arrived_count ?? data.totalTurnout ?? 0);
@@ -4512,20 +4563,34 @@ window.openAnalyticsModal = async function(eventId) {
         if(document.getElementById('statFirstTimers')) document.getElementById('statFirstTimers').innerText = newWalkinCount;
         if(document.getElementById('statFirstTimersSub')) document.getElementById('statFirstTimersSub').innerText = firstTimersSubText;
 
+        const dupBtn = document.getElementById('analyticsDuplicateEventBtn');
+        if (dupBtn) {
+            const canCreate = window.currentUser === 'celsocreeriii@gmail.com' || window.hasPerm('add_entries');
+            dupBtn.style.display = canCreate ? 'inline-flex' : 'none';
+        }
+
         const editBtn = document.getElementById('analyticsEditEventBtn');
         if(editBtn) {
             editBtn.onclick = () => window.openEditEventModal(eventId);
-            editBtn.style.display = window.hasPerm('edit_entries') ? 'block' : 'none';
+            editBtn.style.display = window.hasPerm('edit_entries') ? 'inline-flex' : 'none';
         }
 
         if(document.getElementById('attSearchNative')) document.getElementById('attSearchNative').value = '';
         if(document.getElementById('attAgeNative')) document.getElementById('attAgeNative').value = 'all';
         currentRosterFilter = 'all';
 
-        if(document.getElementById('cardTurnout')) document.getElementById('cardTurnout').style.opacity = '1';
-        if(document.getElementById('cardPreReg')) document.getElementById('cardPreReg').style.opacity = '0.5';
-        if(document.getElementById('cardWalkin')) document.getElementById('cardWalkin').style.opacity = '0.5';
-        if(document.getElementById('cardFirstTimer')) document.getElementById('cardFirstTimer').style.opacity = '0.5';
+        const kpiCards = [
+            ['cardTurnout', true],
+            ['cardPreReg', false],
+            ['cardWalkin', false],
+            ['cardFirstTimer', false]
+        ];
+        kpiCards.forEach(([cardId, isActive]) => {
+            const cardEl = document.getElementById(cardId);
+            if (!cardEl) return;
+            cardEl.style.opacity = isActive ? '1' : '0.5';
+            cardEl.classList.toggle('is-active-filter', isActive);
+        });
 
         window.switchAnalyticsSubTab('overview');
 
@@ -4548,6 +4613,9 @@ window.openAnalyticsModal = async function(eventId) {
 
         window.filterAnalyticsRoster();
         window.loadEventRoles(eventId);
+        if (window.FogEventMedia && typeof window.FogEventMedia.loadEventGallery === 'function') {
+            window.FogEventMedia.loadEventGallery(eventId, data.event);
+        }
 
         const modal = document.getElementById('eventAnalyticsModal');
         if(modal) modal.classList.add('active');
@@ -4560,6 +4628,9 @@ window.openAnalyticsModal = async function(eventId) {
 
 window.closeAnalyticsModal = function() {
     if(document.getElementById('eventAnalyticsModal')) document.getElementById('eventAnalyticsModal').classList.remove('active');
+    if (window.FogEventMedia && typeof window.FogEventMedia.resetEventGallery === 'function') {
+        window.FogEventMedia.resetEventGallery();
+    }
     currentAnalyticsData = null;
 };
 
@@ -4586,10 +4657,19 @@ window.saveEventRolesNotes = async function() {
 
 window.setAnalyticsCardFilter = function(type) {
     currentRosterFilter = type;
-    if(document.getElementById('cardTurnout')) document.getElementById('cardTurnout').style.opacity = type === 'all' ? '1' : '0.5';
-    if(document.getElementById('cardPreReg')) document.getElementById('cardPreReg').style.opacity = type === 'prereg' ? '1' : '0.5';
-    if(document.getElementById('cardWalkin')) document.getElementById('cardWalkin').style.opacity = type === 'walkin' ? '1' : '0.5';
-    if(document.getElementById('cardFirstTimer')) document.getElementById('cardFirstTimer').style.opacity = type === 'first_timer' ? '1' : '0.5';
+    const cardMap = [
+        ['cardTurnout', 'all'],
+        ['cardPreReg', 'prereg'],
+        ['cardWalkin', 'walkin'],
+        ['cardFirstTimer', 'first_timer']
+    ];
+    cardMap.forEach(([cardId, key]) => {
+        const el = document.getElementById(cardId);
+        if (!el) return;
+        const active = type === key;
+        el.style.opacity = active ? '1' : '0.5';
+        el.classList.toggle('is-active-filter', active);
+    });
     window.filterAnalyticsRoster();
 };
 
@@ -9754,7 +9834,12 @@ window.submitEditEvent = async function() {
     window.triggerActionConfirmation(`Confirm saving changes to event?`, async () => {
         let posterBase64 = null;
         if (fileInput && fileInput.files && fileInput.files.length > 0) {
-            posterBase64 = await window.getBase64(fileInput.files[0], 1200);
+            if (window.FogEventMedia && typeof window.FogEventMedia.compressImageToDataUrl === 'function') {
+                const compressed = await window.FogEventMedia.compressImageToDataUrl(fileInput.files[0], { maxEdge: 1400, quality: 0.78 });
+                posterBase64 = compressed.dataUrl;
+            } else {
+                posterBase64 = await window.getBase64(fileInput.files[0], 1200);
+            }
         }
         
         const safeGet = (elId) => { const el = document.getElementById(elId); return el ? el.value : ''; };

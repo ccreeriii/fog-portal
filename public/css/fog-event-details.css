@@ -1,0 +1,1095 @@
+/* ==========================================================================
+   FOG Portal v147 — Executive Event Details Redesign, Photo Highlights Strip,
+   Zoomable Lightbox & Event Templates Bar
+   Warm Minimalist Palette: #FAF8F5 canvas · #FFFFFF cards · #EAE3DA borders
+                            #1C1917 ink · #57534E stone · #EA580C warm amber
+   Preserves v129 scroll-safe modal geometry & Sprint 2 z-index stacking.
+   ========================================================================== */
+
+#eventAnalyticsModal,
+#eventAnalyticsModal *,
+#fogEventLightbox,
+#fogEventLightbox *,
+#eventTemplatesBar,
+#eventTemplatesBar * {
+    box-sizing: border-box;
+}
+
+#eventAnalyticsModal [hidden],
+#fogEventLightbox [hidden],
+#subTabEventCreate [hidden] {
+    display: none !important;
+}
+
+/* --------------------------------------------------------------------------
+   1. SCROLL-SAFE EXECUTIVE MODAL SHELL (v129 geometry, 360px+ safe)
+   -------------------------------------------------------------------------- */
+#eventAnalyticsModal.modal {
+    overscroll-behavior: contain;
+    touch-action: pan-y;
+    padding: 14px;
+    background: rgba(28, 25, 23, 0.56);
+    backdrop-filter: blur(4px);
+}
+
+#eventAnalyticsModal .modal-content.fed-modal-dialog {
+    background: #FAF8F5;
+    border: 1px solid #EAE3DA;
+    border-radius: 20px;
+    width: 100%;
+    max-width: 820px;
+    max-height: 92vh;
+    max-height: 92dvh;
+    padding: 0;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 24px 64px rgba(28, 25, 23, 0.24);
+}
+
+.fed-modal-scroll-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+@media (max-width: 640px) {
+    #eventAnalyticsModal.modal {
+        align-items: flex-end;
+        padding: 0;
+    }
+
+    #eventAnalyticsModal .modal-content.fed-modal-dialog {
+        height: 92vh;
+        height: 92dvh;
+        max-height: 92vh;
+        max-height: 92dvh;
+        border-radius: 20px 20px 0 0;
+        border-bottom: none;
+    }
+
+    .fed-modal-scroll-body {
+        padding: 14px 12px 22px;
+        gap: 12px;
+    }
+}
+
+/* --------------------------------------------------------------------------
+   2. ELEVATED EVENT HERO CARD & ACTION BAR
+   -------------------------------------------------------------------------- */
+.fed-hero-card {
+    background: #FFFFFF;
+    border: 1px solid #EAE3DA;
+    border-radius: 16px;
+    padding: 16px;
+    box-shadow: 0 4px 18px rgba(28, 25, 23, 0.04);
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.fed-hero-topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.fed-hero-eyebrow {
+    font-size: 0.7rem;
+    font-weight: 800;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    color: #EA580C;
+    background: #FFF7ED;
+    border: 1px solid #FED7AA;
+    padding: 4px 10px;
+    border-radius: 999px;
+}
+
+.fed-hero-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-left: auto;
+}
+
+.fed-action-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    height: 34px;
+    padding: 0 12px;
+    border-radius: 999px;
+    border: 1px solid #EAE3DA;
+    background: #FAF8F5;
+    color: #1C1917;
+    font-size: 0.8rem;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+.fed-action-btn:hover {
+    background: #FFF7ED;
+    border-color: #FED7AA;
+    color: #C2410C;
+}
+
+.fed-close-btn {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    border: 1px solid #EAE3DA;
+    background: #FAF8F5;
+    color: #57534E;
+    font-size: 1.35rem;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex: 0 0 auto;
+    transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+}
+
+.fed-close-btn:hover {
+    background: #1C1917;
+    color: #FFFFFF;
+    border-color: #1C1917;
+}
+
+.fed-hero-main {
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+    min-width: 0;
+}
+
+.fed-poster-frame {
+    position: relative;
+    width: 96px;
+    height: 128px;
+    flex: 0 0 96px;
+    border-radius: 14px;
+    overflow: hidden;
+    background: #F5F0E8;
+    border: 1px solid #EAE3DA;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.fed-poster-trigger {
+    position: relative;
+    display: block;
+    width: 100%;
+    height: 100%;
+    padding: 0;
+    border: none;
+    background: transparent;
+    cursor: zoom-in;
+}
+
+.fed-poster-trigger img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    transition: transform 0.22s ease;
+}
+
+.fed-poster-trigger:hover img {
+    transform: scale(1.03);
+}
+
+.fed-poster-zoom-badge {
+    position: absolute;
+    right: 6px;
+    bottom: 6px;
+    width: 24px;
+    height: 24px;
+    border-radius: 999px;
+    background: rgba(28, 25, 23, 0.72);
+    color: #FFFFFF;
+    font-size: 0.72rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+}
+
+.fed-poster-empty {
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: #A8A29E;
+    text-align: center;
+    line-height: 1.3;
+    padding: 8px;
+}
+
+.fed-hero-info {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+#eventAnalyticsModal #analyticsEventTitle {
+    margin: 0;
+    padding: 0;
+    border: none;
+    color: #1C1917;
+    font-size: 1.28rem;
+    font-weight: 800;
+    line-height: 1.25;
+    word-break: break-word;
+}
+
+.fed-meta-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 0;
+}
+
+.fed-meta-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: #FAF8F5;
+    border: 1px solid #EAE3DA;
+    color: #57534E;
+    font-size: 0.78rem;
+    font-weight: 600;
+    line-height: 1.3;
+    max-width: 100%;
+}
+
+.fed-meta-pill--venue span:last-child {
+    overflow-wrap: anywhere;
+}
+
+.fed-meta-pill__icon {
+    font-size: 0.8rem;
+    flex: 0 0 auto;
+}
+
+.fed-hero-description {
+    margin: 0;
+    font-size: 0.84rem;
+    line-height: 1.48;
+    color: #57534E;
+    word-break: break-word;
+}
+
+.fed-hero-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.fed-pill-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 5px 11px;
+    border-radius: 999px;
+    font-size: 0.78rem;
+    font-weight: 700;
+    text-decoration: none;
+    background: #FFF7ED;
+    color: #C2410C;
+    border: 1px solid #FED7AA;
+    transition: background-color 0.16s ease;
+}
+
+.fed-pill-link:hover {
+    background: #FFEDD5;
+}
+
+.fed-pill-link--stone {
+    background: #FAF8F5;
+    color: #44403C;
+    border-color: #EAE3DA;
+}
+
+.fed-pill-link--stone:hover {
+    background: #F5F0E8;
+}
+
+@media (max-width: 440px) {
+    .fed-poster-frame {
+        width: 78px;
+        height: 104px;
+        flex-basis: 78px;
+    }
+
+    #eventAnalyticsModal #analyticsEventTitle {
+        font-size: 1.12rem;
+    }
+}
+
+/* --------------------------------------------------------------------------
+   3. SUB-NAV SEGMENTED TABS (List / Roles)
+   -------------------------------------------------------------------------- */
+.fed-subnav {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+    background: #FFFFFF;
+    border: 1px solid #EAE3DA;
+    border-radius: 12px;
+    padding: 5px;
+    margin: 0 !important;
+}
+
+.fed-subnav .sub-nav-btn {
+    margin: 0;
+    border-radius: 9px;
+    font-weight: 700;
+    font-size: 0.86rem;
+    padding: 9px 12px;
+    color: #57534E;
+    background: transparent;
+    border: none;
+    transition: background-color 0.16s ease, color 0.16s ease;
+}
+
+.fed-subnav .sub-nav-btn.active {
+    background: #EA580C;
+    color: #FFFFFF;
+    box-shadow: 0 2px 8px rgba(234, 88, 12, 0.22);
+}
+
+/* --------------------------------------------------------------------------
+   4. RESPONSIVE 2×2 MOBILE -> 4×1 DESKTOP ATTENDANCE KPI GRID
+   -------------------------------------------------------------------------- */
+.fed-kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    margin-bottom: 14px;
+}
+
+@media (min-width: 720px) {
+    .fed-kpi-grid {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 12px;
+    }
+}
+
+.fed-kpi-card {
+    background: #FFFFFF;
+    border: 1px solid #EAE3DA;
+    border-radius: 14px;
+    padding: 14px 10px;
+    text-align: center;
+    cursor: pointer;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    transition: border-color 0.16s ease, box-shadow 0.16s ease, opacity 0.16s ease, transform 0.14s ease;
+}
+
+.fed-kpi-card:hover {
+    border-color: #D6CBBF;
+    box-shadow: 0 4px 12px rgba(28, 25, 23, 0.05);
+}
+
+.fed-kpi-card.is-active-filter {
+    border-color: #EA580C;
+    box-shadow: 0 0 0 2px rgba(234, 88, 12, 0.14);
+}
+
+.fed-kpi-value {
+    font-size: 1.62rem;
+    font-weight: 800;
+    line-height: 1.15;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.02em;
+    color: #1C1917;
+}
+
+.fed-kpi-value--amber {
+    color: #EA580C;
+}
+
+.fed-kpi-value--green {
+    color: #059669;
+}
+
+.fed-kpi-value--violet {
+    color: #7C3AED;
+}
+
+.fed-kpi-label {
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: #44403C;
+    line-height: 1.25;
+}
+
+.fed-kpi-sub {
+    font-size: 0.7rem;
+    font-weight: 600;
+    color: #78716C;
+    line-height: 1.25;
+}
+
+.fed-kpi-sub--green {
+    color: #059669;
+}
+
+.fed-kpi-sub--violet {
+    color: #7C3AED;
+}
+
+/* --------------------------------------------------------------------------
+   5. INTEGRATED EVENT PHOTO GALLERY STRIP (MAX 5 PHOTOS)
+   -------------------------------------------------------------------------- */
+.fed-highlights-card {
+    background: #FFFFFF;
+    border: 1px solid #EAE3DA;
+    border-radius: 14px;
+    padding: 14px;
+    margin-bottom: 14px;
+}
+
+.fed-highlights-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 10px;
+}
+
+.fed-highlights-eyebrow {
+    font-size: 0.72rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #57534E;
+}
+
+.fed-highlights-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.fed-add-photos-btn {
+    border: 1px solid #FED7AA;
+    background: #FFF7ED;
+    color: #C2410C;
+    border-radius: 999px;
+    padding: 5px 12px;
+    font-size: 0.78rem;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background-color 0.16s ease, border-color 0.16s ease;
+}
+
+.fed-add-photos-btn:hover:not(:disabled) {
+    background: #FFEDD5;
+    border-color: #FDBA74;
+}
+
+.fed-add-photos-btn:disabled {
+    opacity: 0.6;
+    cursor: wait;
+}
+
+.fed-highlights-status {
+    font-size: 0.78rem;
+    font-weight: 600;
+    padding: 6px 10px;
+    border-radius: 8px;
+    margin-bottom: 10px;
+    background: #FAF8F5;
+    color: #57534E;
+    border: 1px solid #EAE3DA;
+}
+
+.fed-highlights-status--success {
+    background: #ECFDF5;
+    color: #047857;
+    border-color: #A7F3D0;
+}
+
+.fed-highlights-status--error {
+    background: #FEF2F2;
+    color: #B91C1C;
+    border-color: #FECACA;
+}
+
+.fed-highlights-empty {
+    font-size: 0.82rem;
+    color: #78716C;
+    padding: 6px 2px 2px;
+}
+
+.fed-photo-strip {
+    display: flex;
+    gap: 10px;
+    overflow-x: auto;
+    padding: 2px 0 4px;
+    scroll-snap-type: x proximity;
+    -webkit-overflow-scrolling: touch;
+}
+
+.fed-photo-thumb-wrap {
+    position: relative;
+    flex: 0 0 96px;
+    width: 96px;
+    height: 96px;
+    scroll-snap-align: start;
+}
+
+@media (min-width: 720px) {
+    .fed-photo-thumb-wrap {
+        flex: 0 0 112px;
+        width: 112px;
+        height: 112px;
+    }
+}
+
+.fed-photo-thumb-btn {
+    width: 100%;
+    height: 100%;
+    padding: 0;
+    border: 1px solid #EAE3DA;
+    border-radius: 12px;
+    overflow: hidden;
+    background: #F5F0E8;
+    cursor: zoom-in;
+    display: block;
+}
+
+.fed-photo-thumb-btn img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    transition: transform 0.2s ease;
+}
+
+.fed-photo-thumb-btn:hover img {
+    transform: scale(1.05);
+}
+
+.fed-photo-remove-btn {
+    position: absolute;
+    top: 5px;
+    right: 5px;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, 0.7);
+    background: rgba(28, 25, 23, 0.78);
+    color: #FFFFFF;
+    font-size: 0.9rem;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    padding: 0;
+}
+
+.fed-photo-remove-btn:hover {
+    background: #DC2626;
+}
+
+/* --------------------------------------------------------------------------
+   6. HARMONIZED LIST / ROLES CARD & TOOLBAR
+   -------------------------------------------------------------------------- */
+.fed-surface-card {
+    background: #FFFFFF;
+    border: 1px solid #EAE3DA;
+    border-radius: 14px;
+    padding: 15px;
+}
+
+.fed-list-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 12px;
+}
+
+.fed-list-title {
+    margin: 0;
+    border: none !important;
+    font-size: 1rem;
+    font-weight: 800;
+    color: #1C1917;
+}
+
+.fed-list-toolbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: 8px;
+    align-items: center;
+    margin-bottom: 12px;
+}
+
+@media (max-width: 520px) {
+    .fed-list-toolbar {
+        grid-template-columns: minmax(0, 1fr) auto;
+    }
+
+    .fed-list-toolbar #attSearchNative {
+        grid-column: 1 / -1;
+    }
+}
+
+.fed-list-toolbar .form-control {
+    min-width: 0;
+    margin: 0;
+    border-color: #EAE3DA;
+    background: #FAF8F5;
+    border-radius: 10px;
+    height: 38px;
+    font-size: 0.86rem;
+}
+
+.fed-roster-count-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 38px;
+    padding: 0 12px;
+    border-radius: 10px;
+    background: #FAF8F5;
+    border: 1px solid #EAE3DA;
+    color: #57534E;
+    font-size: 0.78rem;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+#eventAnalyticsModal #analyticsRosterContainer {
+    max-height: 240px;
+    min-height: 52px;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    border-top: 1px solid #F3EDE4;
+    border-bottom: 1px solid #F3EDE4;
+}
+
+.fed-list-footer {
+    margin-top: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 10px;
+}
+
+.fed-export-btn {
+    border: 1px solid #EAE3DA !important;
+    background: #FAF8F5 !important;
+    color: #1C1917 !important;
+    border-radius: 10px !important;
+    font-weight: 700 !important;
+    font-size: 0.82rem !important;
+    padding: 8px 14px !important;
+}
+
+.fed-export-btn:hover {
+    background: #FFF7ED !important;
+    border-color: #FED7AA !important;
+    color: #C2410C !important;
+}
+
+/* --------------------------------------------------------------------------
+   7. ZOOMABLE FULL-SCREEN LIGHTBOX (#fogEventLightbox)
+   -------------------------------------------------------------------------- */
+.fed-lightbox {
+    position: fixed;
+    inset: 0;
+    z-index: 120000;
+    background: rgba(15, 23, 42, 0.94);
+    backdrop-filter: blur(6px);
+    display: none;
+    flex-direction: column;
+    color: #FFFFFF;
+    overscroll-behavior: contain;
+}
+
+.fed-lightbox.active {
+    display: flex;
+}
+
+.fed-lightbox__topbar {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 14px 16px;
+}
+
+.fed-lightbox__counter {
+    font-size: 0.84rem;
+    font-weight: 700;
+    padding: 5px 12px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.14);
+    color: #FFFFFF;
+    font-variant-numeric: tabular-nums;
+}
+
+.fed-lightbox__controls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-left: auto;
+}
+
+.fed-lightbox__btn {
+    height: 38px;
+    min-width: 38px;
+    padding: 0 12px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.28);
+    background: rgba(255, 255, 255, 0.14);
+    color: #FFFFFF;
+    font-size: 0.86rem;
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.fed-lightbox__btn:hover {
+    background: rgba(255, 255, 255, 0.25);
+}
+
+.fed-lightbox__btn--close {
+    width: 38px;
+    padding: 0;
+    font-size: 1.5rem;
+    line-height: 1;
+}
+
+.fed-lightbox__stage {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 8px 16px;
+}
+
+.fed-lightbox__viewport {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+}
+
+.fed-lightbox__viewport.is-zoomed {
+    display: block;
+    overflow: auto;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-x pan-y pinch-zoom;
+    text-align: center;
+}
+
+.fed-lightbox__img {
+    max-width: 92vw;
+    max-height: 76dvh;
+    width: auto;
+    height: auto;
+    object-fit: contain;
+    border-radius: 10px;
+    cursor: zoom-in;
+    user-select: none;
+    transition: transform 0.2s ease;
+}
+
+.fed-lightbox__img.is-zoomed {
+    max-width: none;
+    max-height: none;
+    width: min(190vw, 1800px);
+    height: auto;
+    cursor: zoom-out;
+}
+
+.fed-lightbox__nav {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: 2;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, 0.3);
+    background: rgba(15, 23, 42, 0.72);
+    color: #FFFFFF;
+    font-size: 1.8rem;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+}
+
+.fed-lightbox__nav:hover {
+    background: rgba(234, 88, 12, 0.9);
+    border-color: #EA580C;
+}
+
+.fed-lightbox__nav--prev {
+    left: 12px;
+}
+
+.fed-lightbox__nav--next {
+    right: 12px;
+}
+
+.fed-lightbox__caption {
+    flex: 0 0 auto;
+    text-align: center;
+    padding: 10px 18px 18px;
+    font-size: 0.88rem;
+    color: rgba(255, 255, 255, 0.9);
+}
+
+/* --------------------------------------------------------------------------
+   8. CREATE EVENT: TEMPLATES BAR, DUPLICATE BANNER & SAVE AS TEMPLATE
+   -------------------------------------------------------------------------- */
+.fed-duplicate-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 14px;
+    border-radius: 12px;
+    background: #FFF7ED;
+    border: 1px solid #FED7AA;
+    color: #9A3412;
+    font-size: 0.86rem;
+    margin-bottom: 14px;
+}
+
+.fed-duplicate-banner__clear {
+    border: 1px solid #FDBA74;
+    background: #FFFFFF;
+    color: #C2410C;
+    border-radius: 999px;
+    padding: 4px 10px;
+    font-size: 0.76rem;
+    font-weight: 700;
+    cursor: pointer;
+    flex: 0 0 auto;
+}
+
+.fed-templates-bar {
+    background: #FAF8F5;
+    border: 1px solid #EAE3DA;
+    border-radius: 14px;
+    padding: 14px;
+    margin-bottom: 18px;
+}
+
+.fed-templates-bar__head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 10px;
+}
+
+.fed-templates-bar__title {
+    margin: 0;
+    font-size: 0.88rem;
+    font-weight: 800;
+    color: #1C1917;
+    letter-spacing: 0.01em;
+}
+
+.fed-templates-bar__hint {
+    font-size: 0.76rem;
+    color: #78716C;
+}
+
+.fed-template-search {
+    margin-bottom: 10px !important;
+    background: #FFFFFF !important;
+    border: 1px solid #EAE3DA !important;
+    border-radius: 10px !important;
+    font-size: 0.85rem !important;
+    height: 38px;
+}
+
+.fed-templates-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.fed-template-chip {
+    display: inline-flex;
+    align-items: stretch;
+    border-radius: 11px;
+    border: 1px solid #EAE3DA;
+    background: #FFFFFF;
+    overflow: hidden;
+    max-width: 100%;
+    transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.fed-template-chip:hover {
+    border-color: #FDBA74;
+}
+
+.fed-template-chip.is-selected {
+    border-color: #EA580C;
+    background: #FFF7ED;
+    box-shadow: 0 0 0 2px rgba(234, 88, 12, 0.12);
+}
+
+.fed-template-chip__apply {
+    border: none;
+    background: transparent;
+    padding: 7px 11px;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1px;
+    cursor: pointer;
+    text-align: left;
+    min-width: 0;
+}
+
+.fed-template-chip__name {
+    font-size: 0.82rem;
+    font-weight: 700;
+    color: #1C1917;
+    line-height: 1.25;
+}
+
+.fed-template-chip__meta {
+    font-size: 0.7rem;
+    color: #78716C;
+    line-height: 1.2;
+}
+
+.fed-template-chip__del {
+    border: none;
+    border-left: 1px solid #F1EAE0;
+    background: transparent;
+    color: #78716C;
+    padding: 0 9px;
+    font-size: 1rem;
+    cursor: pointer;
+}
+
+.fed-template-chip__del:hover {
+    background: #FEE2E2;
+    color: #DC2626;
+}
+
+.fed-templates-empty {
+    font-size: 0.8rem;
+    color: #78716C;
+    padding: 4px 2px;
+}
+
+.fed-prefill-poster-notice {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 8px;
+    padding: 8px 10px;
+    border-radius: 9px;
+    background: #FAF8F5;
+    border: 1px solid #EAE3DA;
+    font-size: 0.78rem;
+    color: #57534E;
+}
+
+.fed-prefill-poster-clear {
+    border: 1px solid #EAE3DA;
+    background: #FFFFFF;
+    color: #57534E;
+    border-radius: 8px;
+    padding: 3px 9px;
+    font-size: 0.74rem;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.fed-save-template-box {
+    background: #FAF8F5;
+    border: 1px solid #EAE3DA;
+    border-radius: 12px;
+    padding: 12px 14px;
+    margin-bottom: 16px;
+}
+
+.fed-save-template-toggle {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.86rem;
+    font-weight: 700;
+    color: #1C1917;
+    cursor: pointer;
+    margin: 0;
+}
+
+.fed-save-template-fields {
+    margin-top: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.fed-save-template-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 160px);
+    gap: 8px;
+}
+
+@media (max-width: 520px) {
+    .fed-save-template-row {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+.fed-save-template-status {
+    margin: 4px 0 0;
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: #C2410C;
+}
