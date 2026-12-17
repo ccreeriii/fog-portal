@@ -1443,7 +1443,15 @@ window.onload = () => {
 window.onclick = function(event) {
     if (event.target.classList.contains('modal')) {
         event.target.classList.remove('active');
-        if(event.target.id === 'eventAnalyticsModal') currentAnalyticsData = null;
+        if (event.target.id === 'eventAnalyticsModal') {
+            currentAnalyticsData = null;
+            if (window.FogEventMedia && typeof window.FogEventMedia.resetEventGallery === 'function') {
+                window.FogEventMedia.resetEventGallery();
+            }
+            if (window.FogEventMedia && typeof window.FogEventMedia.syncModalScrollLock === 'function') {
+                window.FogEventMedia.syncModalScrollLock();
+            }
+        }
         if(event.target.id === 'ministryDetailsModal') currentMinistryId = null;
         if(event.target.id === 'confirmModal') pendingAction = null;
     }
@@ -4636,7 +4644,16 @@ window.openAnalyticsModal = async function(eventId) {
         }
 
         const modal = document.getElementById('eventAnalyticsModal');
-        if(modal) modal.classList.add('active');
+        if (modal) {
+            modal.classList.add('active');
+            const scrollBody = typeof modal.querySelector === 'function'
+                ? modal.querySelector('.fed-modal-scroll-body')
+                : null;
+            if (scrollBody) scrollBody.scrollTop = 0;
+        }
+        if (window.FogEventMedia && typeof window.FogEventMedia.syncModalScrollLock === 'function') {
+            window.FogEventMedia.syncModalScrollLock();
+        }
 
     } catch (error) {
         console.error("Analytics Modal Error:", error);
@@ -4648,6 +4665,9 @@ window.closeAnalyticsModal = function() {
     if(document.getElementById('eventAnalyticsModal')) document.getElementById('eventAnalyticsModal').classList.remove('active');
     if (window.FogEventMedia && typeof window.FogEventMedia.resetEventGallery === 'function') {
         window.FogEventMedia.resetEventGallery();
+    }
+    if (window.FogEventMedia && typeof window.FogEventMedia.syncModalScrollLock === 'function') {
+        window.FogEventMedia.syncModalScrollLock();
     }
     currentAnalyticsData = null;
 };

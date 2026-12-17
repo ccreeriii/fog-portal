@@ -1,6 +1,6 @@
 /* ==========================================================================
-   FOG Portal v147 — Executive Event Details Redesign, Photo Highlights Strip,
-   Zoomable Lightbox & Event Templates Bar
+   FOG Portal v147 / v150 — Executive Event Details Redesign, Photo Highlights
+   Strip, Zoomable Lightbox, Event Templates Bar & iOS WebKit Scroll Fix
    Warm Minimalist Palette: #FAF8F5 canvas · #FFFFFF cards · #EAE3DA borders
                             #1C1917 ink · #57534E stone · #EA580C warm amber
    Preserves v129 scroll-safe modal geometry & Sprint 2 z-index stacking.
@@ -22,64 +22,134 @@
 }
 
 /* --------------------------------------------------------------------------
-   1. SCROLL-SAFE EXECUTIVE MODAL SHELL (v129 geometry, 360px+ safe)
+   1. SCROLL-SAFE EXECUTIVE MODAL SHELL (v129 geometry + v150 iOS WebKit fix)
+   Defeats legacy .modal-content > div:first-child { min-height: min-content }
+   and mobile translateY() transforms that froze iOS Safari/Chrome scrolling.
    -------------------------------------------------------------------------- */
 #eventAnalyticsModal.modal {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden !important;
     overscroll-behavior: contain;
-    touch-action: pan-y;
     padding: 14px;
     background: rgba(28, 25, 23, 0.56);
     backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
 }
 
-#eventAnalyticsModal .modal-content.fed-modal-dialog {
+#eventAnalyticsModal.modal.active {
+    display: flex !important;
+}
+
+#eventAnalyticsModal .modal-content.fed-modal-dialog,
+#eventAnalyticsModal.modal.active .modal-content.fed-modal-dialog {
     background: #FAF8F5;
     border: 1px solid #EAE3DA;
     border-radius: 20px;
     width: 100%;
     max-width: 820px;
+    max-height: calc(100vh - 24px);
     max-height: 92vh;
+    max-height: calc(100dvh - 24px);
     max-height: 92dvh;
-    padding: 0;
-    overflow: hidden;
-    display: flex;
-    flex-direction: column;
+    padding: 0 !important;
+    margin: 0 auto;
+    overflow: hidden !important;
+    display: flex !important;
+    flex-direction: column !important;
+    min-height: 0 !important;
+    transform: none !important;
+    transition: none !important;
     box-shadow: 0 24px 64px rgba(28, 25, 23, 0.24);
 }
 
-.fed-modal-scroll-body {
-    flex: 1 1 auto;
-    min-height: 0;
-    overflow-y: auto;
-    overflow-x: hidden;
-    -webkit-overflow-scrolling: touch;
-    overscroll-behavior: contain;
+#eventAnalyticsModal .fed-modal-header {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding: 12px 16px;
+    background: #FFFFFF;
+    border-bottom: 1px solid #EAE3DA;
     touch-action: pan-y;
+}
+
+#eventAnalyticsModal .modal-content.fed-modal-dialog > .fed-modal-scroll-body,
+.fed-modal-scroll-body {
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    height: auto;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    -webkit-overflow-scrolling: touch !important;
+    overscroll-behavior: contain;
+    overscroll-behavior-y: contain !important;
+    touch-action: pan-y !important;
     padding: 16px;
+    padding-bottom: max(24px, env(safe-area-inset-bottom));
     display: flex;
     flex-direction: column;
     gap: 14px;
 }
 
+#eventAnalyticsModal .fed-modal-scroll-body > * {
+    flex-shrink: 0;
+}
+
 @media (max-width: 640px) {
     #eventAnalyticsModal.modal {
         align-items: flex-end;
-        padding: 0;
+        justify-content: center;
+        padding: max(12px, env(safe-area-inset-top)) 0 0;
+        overflow: hidden !important;
     }
 
-    #eventAnalyticsModal .modal-content.fed-modal-dialog {
+    #eventAnalyticsModal .modal-content.fed-modal-dialog,
+    #eventAnalyticsModal.modal.active .modal-content.fed-modal-dialog {
         height: 92vh;
         height: 92dvh;
-        max-height: 92vh;
+        max-height: calc(100vh - 24px);
+        max-height: calc(100dvh - 24px);
         max-height: 92dvh;
         border-radius: 20px 20px 0 0;
         border-bottom: none;
     }
 
+    #eventAnalyticsModal .fed-modal-header {
+        padding: 11px 14px;
+    }
+
+    #eventAnalyticsModal .modal-content.fed-modal-dialog > .fed-modal-scroll-body,
     .fed-modal-scroll-body {
-        padding: 14px 12px 22px;
+        padding: 14px 12px;
+        padding-bottom: max(24px, env(safe-area-inset-bottom));
         gap: 12px;
     }
+}
+
+/* --------------------------------------------------------------------------
+   1B. iOS-SAFE BACKGROUND PAGE SCROLL LOCK (v150)
+   Pins body at -scrollY while Event Details or Lightbox is open so background
+   page never moves on iOS Safari / Chrome while inner modal scrolls natively.
+   -------------------------------------------------------------------------- */
+html.fog-modal-scroll-lock {
+    overflow: hidden !important;
+    overscroll-behavior: none !important;
+}
+
+body.fog-modal-scroll-lock {
+    position: fixed !important;
+    left: 0 !important;
+    right: 0 !important;
+    width: 100% !important;
+    overflow: hidden !important;
+    overscroll-behavior: none !important;
 }
 
 /* --------------------------------------------------------------------------
@@ -552,9 +622,12 @@
     display: flex;
     gap: 10px;
     overflow-x: auto;
+    overflow-y: hidden;
     padding: 2px 0 4px;
     scroll-snap-type: x proximity;
     -webkit-overflow-scrolling: touch;
+    overscroll-behavior-x: contain;
+    touch-action: pan-x pan-y;
 }
 
 .fed-photo-thumb-wrap {
@@ -689,14 +762,30 @@
     white-space: nowrap;
 }
 
-#eventAnalyticsModal #analyticsRosterContainer {
+#eventAnalyticsModal #analyticsRosterContainer,
+#eventAnalyticsModal #eventRolesContainer {
     max-height: 240px;
-    min-height: 52px;
+    min-height: 52px !important;
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
     overscroll-behavior: contain;
+    touch-action: pan-y;
+}
+
+#eventAnalyticsModal #analyticsRosterContainer {
     border-top: 1px solid #F3EDE4;
     border-bottom: 1px solid #F3EDE4;
+}
+
+@media (max-width: 768px) {
+    #eventAnalyticsModal #analyticsRosterContainer,
+    #eventAnalyticsModal #eventRolesContainer {
+        max-height: none !important;
+        min-height: 48px !important;
+        height: auto !important;
+        overflow-y: visible !important;
+        touch-action: pan-y;
+    }
 }
 
 .fed-list-footer {
@@ -732,9 +821,11 @@
     z-index: 120000;
     background: rgba(15, 23, 42, 0.94);
     backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
     display: none;
     flex-direction: column;
     color: #FFFFFF;
+    overflow: hidden;
     overscroll-behavior: contain;
 }
 
@@ -748,7 +839,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    padding: 14px 16px;
+    padding: max(14px, env(safe-area-inset-top)) 16px 14px;
 }
 
 .fed-lightbox__counter {
@@ -877,7 +968,7 @@
 .fed-lightbox__caption {
     flex: 0 0 auto;
     text-align: center;
-    padding: 10px 18px 18px;
+    padding: 10px 18px max(18px, env(safe-area-inset-bottom));
     font-size: 0.88rem;
     color: rgba(255, 255, 255, 0.9);
 }

@@ -1,6 +1,6 @@
 /* ==========================================================================
-   FOG Portal v147 — Client-Compressed Event Gallery, Zoomable Lightbox,
-   Event Templates & 1-Click Duplicate Event Helper
+   FOG Portal v147 / v150 — Client-Compressed Event Gallery, Zoomable Lightbox,
+   Event Templates, 1-Click Duplicate Event & iOS-Safe Modal Scroll Lock
    Strict XSS Safety: escapeHtml() on all dynamic values, delegated listeners,
    ZERO inline dynamic onclick/oninput/onsubmit attributes.
    ========================================================================== */
@@ -11,6 +11,13 @@
     const DEFAULT_MAX_EDGE = 1400;
     const DEFAULT_QUALITY = 0.78;
     const MAX_UPLOAD_BYTES = Math.floor(1.5 * 1024 * 1024);
+    const SCROLL_LOCK_CLASS = 'fog-modal-scroll-lock';
+    const TRACKED_SCROLL_LOCK_MODAL_IDS = Object.freeze([
+        'eventAnalyticsModal',
+        'eventDetailsModal',
+        'memberEventModal',
+        'fogEventLightbox'
+    ]);
 
     const state = {
         activeEventId: null,
@@ -32,6 +39,12 @@
             index: 0,
             zoomed: false,
             lastFocused: null
+        },
+        scrollLock: {
+            locked: false,
+            savedScrollY: 0,
+            observer: null,
+            observedNodes: []
         },
         initialized: false
     };
@@ -332,6 +345,138 @@
     }
 
     // ----------------------------------------------------------------------
+    // 1B. iOS-SAFE BACKGROUND PAGE SCROLL LOCK (v150)
+    // Pins body at -scrollY while Event Details or Lightbox is open; restores
+    // exact scrollY with zero jump once all tracked modals close.
+    // ----------------------------------------------------------------------
+    function isTrackedModalOpen(el) {
+        if (!el) return false;
+        if (el.hidden === true) return false;
+        const inlineDisplay = el.style && typeof el.style.display === 'string'
+            ? el.style.display.trim().toLowerCase()
+            : '';
+        if (inlineDisplay === 'none') return false;
+
+        const hasOpenClass = Boolean(
+            el.classList &&
+            (el.classList.contains('active') || el.classList.contains('show'))
+        );
+        const hasVisibleDisplay = Boolean(inlineDisplay && inlineDisplay !== 'none');
+        if (!hasOpenClass && !hasVisibleDisplay) return false;
+
+        if (typeof window.getComputedStyle === 'function') {
+            try {
+                const computed = window.getComputedStyle(el);
+                if (computed && computed.display === 'none') return false;
+            } catch (_e) {}
+        }
+        return true;
+    }
+
+    function hasAnyTrackedModalOpen() {
+        let sawLightboxEl = false;
+        for (let i = 0; i < TRACKED_SCROLL_LOCK_MODAL_IDS.length; i++) {
+            const id = TRACKED_SCROLL_LOCK_MODAL_IDS[i];
+            const el = document.getElementById(id);
+            if (id === 'fogEventLightbox' && el) sawLightboxEl = true;
+            if (isTrackedModalOpen(el)) return true;
+        }
+        if (!sawLightboxEl && state.lightbox && state.lightbox.open) return true;
+        return false;
+    }
+
+    function readWindowScrollY() {
+        if (typeof window.scrollY === 'number' && Number.isFinite(window.scrollY)) {
+            return Math.max(0, window.scrollY);
+        }
+        if (typeof window.pageYOffset === 'number' && Number.isFinite(window.pageYOffset)) {
+            return Math.max(0, window.pageYOffset);
+        }
+        if (document.documentElement && typeof document.documentElement.scrollTop === 'number') {
+            return Math.max(0, document.documentElement.scrollTop);
+        }
+        if (document.body && typeof document.body.scrollTop === 'number') {
+            return Math.max(0, document.body.scrollTop);
+        }
+        return 0;
+    }
+
+    function observeTrackedModals() {
+        if (typeof window.MutationObserver !== 'function') return;
+        if (!state.scrollLock.observer) {
+            state.scrollLock.observer = new window.MutationObserver(() => {
+                syncModalScrollLock();
+            });
+        }
+        for (let i = 0; i < TRACKED_SCROLL_LOCK_MODAL_IDS.length; i++) {
+            const el = document.getElementById(TRACKED_SCROLL_LOCK_MODAL_IDS[i]);
+            if (el && state.scrollLock.observedNodes.indexOf(el) === -1) {
+                state.scrollLock.observedNodes.push(el);
+                try {
+                    state.scrollLock.observer.observe(el, {
+                        attributes: true,
+                        attributeFilter: ['class', 'style', 'hidden', 'aria-hidden']
+                    });
+                } catch (_e) {}
+            }
+        }
+    }
+
+    function syncModalScrollLock() {
+        observeTrackedModals();
+        const shouldLock = hasAnyTrackedModalOpen();
+        const html = document.documentElement;
+        const body = document.body;
+
+        if (shouldLock) {
+            if (!state.scrollLock.locked) {
+                state.scrollLock.savedScrollY = readWindowScrollY();
+                state.scrollLock.locked = true;
+            }
+            if (html && html.classList) {
+                html.classList.add(SCROLL_LOCK_CLASS);
+            }
+            if (body && body.classList) {
+                body.classList.add(SCROLL_LOCK_CLASS);
+            }
+            if (body && body.style) {
+                body.style.top = state.scrollLock.savedScrollY > 0
+                    ? `-${state.scrollLock.savedScrollY}px`
+                    : '0px';
+            }
+            return true;
+        }
+
+        const wasLocked = state.scrollLock.locked ||
+            Boolean(html && html.classList && html.classList.contains(SCROLL_LOCK_CLASS)) ||
+            Boolean(body && body.classList && body.classList.contains(SCROLL_LOCK_CLASS));
+
+        if (!wasLocked) {
+            return false;
+        }
+
+        const restoreY = state.scrollLock.savedScrollY;
+        state.scrollLock.locked = false;
+        state.scrollLock.savedScrollY = 0;
+
+        if (html && html.classList) {
+            html.classList.remove(SCROLL_LOCK_CLASS);
+        }
+        if (body && body.classList) {
+            body.classList.remove(SCROLL_LOCK_CLASS);
+        }
+        if (body && body.style) {
+            body.style.top = '';
+        }
+        if (typeof window.scrollTo === 'function') {
+            try {
+                window.scrollTo(0, restoreY);
+            } catch (_e) {}
+        }
+        return false;
+    }
+
+    // ----------------------------------------------------------------------
     // 2. ZOOMABLE FULL-SCREEN LIGHTBOX (#fogEventLightbox)
     // ----------------------------------------------------------------------
     function ensureLightboxElement() {
@@ -451,6 +596,7 @@
         state.lightbox.open = true;
 
         renderLightboxState();
+        syncModalScrollLock();
         const closeBtn = document.getElementById('fogLightboxCloseBtn');
         if (closeBtn && typeof closeBtn.focus === 'function') {
             closeBtn.focus();
@@ -462,6 +608,7 @@
         state.lightbox.open = false;
         state.lightbox.zoomed = false;
         renderLightboxState();
+        syncModalScrollLock();
         const prevFocus = state.lightbox.lastFocused;
         state.lightbox.lastFocused = null;
         if (prevFocus && typeof prevFocus.focus === 'function') {
@@ -863,6 +1010,7 @@
         if (typeof window.closeAnalyticsModal === 'function') {
             window.closeAnalyticsModal();
         }
+        syncModalScrollLock();
         if (typeof window.switchTab === 'function') {
             window.switchTab('eventsTab');
         }
@@ -1095,6 +1243,8 @@
         state.initialized = true;
 
         ensureLightboxElement();
+        observeTrackedModals();
+        syncModalScrollLock();
 
         // Delegated click handlers across lightbox, gallery, poster frame, templates, and duplicate button
         document.addEventListener('click', (e) => {
@@ -1257,6 +1407,7 @@
             if (!state.lightbox.open) return;
             if (e.key === 'Escape') {
                 e.preventDefault();
+                if (typeof e.stopPropagation === 'function') e.stopPropagation();
                 closeLightbox();
             } else if (e.key === 'ArrowLeft') {
                 e.preventDefault();
@@ -1272,10 +1423,13 @@
         MAX_PHOTOS,
         DEFAULT_MAX_EDGE,
         DEFAULT_QUALITY,
+        SCROLL_LOCK_CLASS,
+        TRACKED_SCROLL_LOCK_MODAL_IDS,
         escapeHtml,
         formatBytes,
         compressImageFile,
         compressImageToDataUrl,
+        syncModalScrollLock,
         openLightbox,
         closeLightbox,
         toggleLightboxZoom,
