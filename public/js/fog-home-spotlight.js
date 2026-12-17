@@ -1,8 +1,9 @@
 /* ==========================================================================
-   FOG Portal v148 — Homepage Featured Spotlight Carousel & Admin Manager
+   FOG Portal v149 — Homepage Featured Spotlight Carousel & Admin Manager
    Auto-curated Event Posters + Event Highlights + Admin-Pinned Announcements
    Strict XSS Safety: escapeHtml() on all dynamic values, delegated listeners,
-   ZERO inline onclick/oninput/onsubmit attributes, signature-diff zero flicker.
+   ZERO inline event attributes, signature-diff zero flicker, instant
+   post-login & Home-return recovery, reliable 3.5s self-healing auto-rotation.
    ========================================================================== */
 (function (root, factory) {
     'use strict';
@@ -18,7 +19,8 @@
 })(typeof window !== 'undefined' ? window : globalThis, function (window, document) {
     'use strict';
 
-    const AUTO_ADVANCE_MS = 6000;
+    const AUTO_ADVANCE_MS = 3500;
+    const TOUCH_RESUME_DELAY_MS = 2000;
     const ALLOWED_PORTAL_TABS = Object.freeze([
         'events',
         'forms',
@@ -35,13 +37,21 @@
     const state = {
         initialized: false,
         loading: false,
+        fetchPromise: null,
+        fetchSeq: 0,
+        inFlightAuthKey: '',
         loadedOnce: false,
         slides: [],
         canManage: false,
         activeIndex: 0,
         autoTimer: null,
+        touchResumeTimer: null,
         scrollSyncTimer: null,
+        programmaticScrollUntil: 0,
+        lastTouchAt: 0,
+        wasHomeActive: false,
         isPointerHovering: false,
+        isFocusWithin: false,
         isTouching: false,
         managerOpen: false,
         managerSpotlights: [],
@@ -50,7 +60,8 @@
         pendingImageData: '',
         pendingImageFilename: '',
         removeExistingImage: false,
-        saving: false
+        saving: false,
+        observersBound: false
     };
 
     function escapeHtml(value) {
@@ -96,14 +107,29 @@
     function isAuthenticated(env) {
         const ctx = env || window;
         if (!ctx) return false;
+        if (
+            ctx.koinoniaAuthStatus === 'offline-readonly' ||
+            ctx.koinoniaAuthStatus === 'guest' ||
+            ctx.isGuestMode === true
+        ) {
+            return false;
+        }
         if (ctx.koinoniaAuthStatus === 'authenticated') return true;
         return Boolean(
             ctx.currentMember &&
             Number.isSafeInteger(Number(ctx.currentMember.id)) &&
-            Number(ctx.currentMember.id) > 0 &&
-            ctx.koinoniaAuthStatus !== 'guest' &&
-            ctx.koinoniaAuthStatus !== 'unauthenticated'
+            Number(ctx.currentMember.id) > 0
         );
+    }
+
+    function getAuthKey(env) {
+        const ctx = env || window;
+        if (!ctx || !isAuthenticated(ctx)) return 'unauthenticated';
+        const memberId = ctx.currentMember && Number(ctx.currentMember.id);
+        if (Number.isSafeInteger(memberId) && memberId > 0) {
+            return `member:${memberId}`;
+        }
+        return `user:${String(ctx.currentUser || 'authenticated')}`;
     }
 
     function prefersReducedMotion(env) {
@@ -116,19 +142,62 @@
         }
     }
 
+    function isManagerModalOpen(doc) {
+        if (state.managerOpen) return true;
+        const d = doc || document;
+        if (!d) return false;
+        const modal = d.getElementById('spotlightManagerModal');
+        return Boolean(modal && modal.classList && modal.classList.contains('active'));
+    }
+
+    function isHomeActive(doc) {
+        const d = doc || document;
+        if (!d) return false;
+
+        const mainApp = d.getElementById('mainApp');
+        if (mainApp && (mainApp.hidden || (mainApp.style && mainApp.style.display === 'none'))) {
+            return false;
+        }
+        const mainContainer = d.getElementById('mainContainer');
+        if (mainContainer && (mainContainer.hidden || (mainContainer.style && mainContainer.style.display === 'none'))) {
+            return false;
+        }
+
+        const homeTab = d.getElementById('pulseDashboardTab');
+        const homeTabActive = Boolean(
+            homeTab &&
+            homeTab.classList &&
+            homeTab.classList.contains('active') &&
+            !homeTab.hidden &&
+            (!homeTab.style || homeTab.style.display !== 'none')
+        );
+        const bodyHomeActive = Boolean(
+            d.body &&
+            d.body.classList &&
+            d.body.classList.contains('fog-home-active')
+        );
+        return homeTabActive || bodyHomeActive;
+    }
+
     function isHomeVisible(env, doc) {
         const d = doc || document;
         if (!d) return false;
         if (d.hidden || (d.visibilityState && d.visibilityState !== 'visible')) return false;
-        if (!d.body || !d.body.classList || !d.body.classList.contains('fog-home-active')) return false;
+        if (!isHomeActive(d)) return false;
+        const zone = d.getElementById('fogHomeSpotlightZone');
+        if (zone && zone.hidden) return false;
         return true;
     }
 
     function shouldAutoAdvance(env, doc) {
+        const ctx = env || window;
+        const d = doc || document;
         if (state.slides.length <= 1) return false;
-        if (state.isPointerHovering || state.isTouching || state.managerOpen) return false;
-        if (prefersReducedMotion(env || window)) return false;
-        return isHomeVisible(env || window, doc || document);
+        if (state.isPointerHovering || state.isFocusWithin || state.isTouching || isManagerModalOpen(d)) {
+            return false;
+        }
+        if (prefersReducedMotion(ctx)) return false;
+        return isHomeVisible(ctx, d);
     }
 
     function buildSlidesSignature(slides, canManage) {
@@ -148,6 +217,21 @@
         });
     }
 
+    function clearTouchResumeTimer() {
+        if (state.touchResumeTimer !== null) {
+            clearTimeout(state.touchResumeTimer);
+            state.touchResumeTimer = null;
+        }
+    }
+
+    function resetTransientInteractionFlags() {
+        clearTouchResumeTimer();
+        state.isPointerHovering = false;
+        state.isFocusWithin = false;
+        state.isTouching = false;
+        state.lastTouchAt = 0;
+    }
+
     function stopAutoAdvance() {
         if (state.autoTimer !== null) {
             clearInterval(state.autoTimer);
@@ -155,10 +239,13 @@
         }
     }
 
-    function syncAutoAdvanceTimer() {
+    function startAutoAdvance(resetExisting = false) {
         if (!shouldAutoAdvance()) {
             stopAutoAdvance();
             return false;
+        }
+        if (resetExisting) {
+            stopAutoAdvance();
         }
         if (state.autoTimer !== null) return true;
         state.autoTimer = setInterval(() => {
@@ -166,9 +253,53 @@
                 stopAutoAdvance();
                 return;
             }
-            stepCarousel(1);
+            advanceToNextSlide();
         }, AUTO_ADVANCE_MS);
         return true;
+    }
+
+    function restartAutoAdvance() {
+        return startAutoAdvance(true);
+    }
+
+    function syncAutoAdvanceTimer() {
+        return startAutoAdvance(false);
+    }
+
+    function clearSpotlightState() {
+        stopAutoAdvance();
+        resetTransientInteractionFlags();
+        if (state.scrollSyncTimer !== null) {
+            clearTimeout(state.scrollSyncTimer);
+            state.scrollSyncTimer = null;
+        }
+        state.programmaticScrollUntil = 0;
+        state.fetchSeq += 1;
+        state.fetchPromise = null;
+        state.loading = false;
+        state.inFlightAuthKey = '';
+        state.loadedOnce = false;
+        state.wasHomeActive = false;
+        state.slides = [];
+        state.canManage = false;
+        state.activeIndex = 0;
+        state.managerSpotlights = [];
+        state.managerEvents = [];
+        state.editingId = null;
+
+        if (document) {
+            const zone = document.getElementById('fogHomeSpotlightZone');
+            const host = document.getElementById('fogHomeSpotlightHost');
+            const manageBtn = document.getElementById('fogHomeSpotlightManageBtn');
+            if (zone) zone.hidden = true;
+            if (manageBtn) manageBtn.hidden = true;
+            if (host) {
+                host.innerHTML = '';
+                if (host.dataset) {
+                    delete host.dataset.spotlightSignature;
+                }
+            }
+        }
     }
 
     function updatePaginationDots() {
@@ -181,77 +312,185 @@
         });
     }
 
-    function goToSlide(index, smooth = true) {
-        if (!document || state.slides.length === 0) return;
-        const count = state.slides.length;
-        const normalized = ((Number(index) || 0) % count + count) % count;
-        state.activeIndex = normalized;
-
-        const track = document.getElementById('fogHomeSpotlightTrack');
-        if (track && typeof track.scrollTo === 'function') {
-            const width = track.clientWidth || 0;
-            if (width > 0) {
-                try {
-                    track.scrollTo({
-                        left: normalized * width,
-                        behavior: smooth && !prefersReducedMotion() ? 'smooth' : 'auto'
-                    });
-                } catch (_err) {
-                    track.scrollLeft = normalized * width;
-                }
+    function getTrackSlideWidth(track) {
+        if (!track) return 0;
+        const clientWidth = Number(track.clientWidth) || 0;
+        if (clientWidth > 0) return clientWidth;
+        if (typeof track.getBoundingClientRect === 'function') {
+            try {
+                const rect = track.getBoundingClientRect();
+                const rectWidth = rect ? Number(rect.width) || 0 : 0;
+                if (rectWidth > 0) return rectWidth;
+            } catch (_err) {
+                return 0;
             }
         }
+        return 0;
+    }
+
+    function goToSlide(index, smooth = true) {
+        if (!document || state.slides.length === 0) return false;
+        const count = state.slides.length;
+        const normalized = ((Number(index) || 0) % count + count) % count;
+
+        const track = document.getElementById('fogHomeSpotlightTrack');
+        if (track) {
+            const width = getTrackSlideWidth(track);
+            if (width <= 0) {
+                // Layout still settling — retry cleanly on next tick instead of sticking at scrollLeft = 0
+                return false;
+            }
+
+            state.activeIndex = normalized;
+            updatePaginationDots();
+
+            const targetLeft = normalized * width;
+            const useSmooth = Boolean(smooth && !prefersReducedMotion());
+            state.programmaticScrollUntil = useSmooth ? Date.now() + 550 : 0;
+
+            if (typeof track.scrollTo === 'function') {
+                try {
+                    track.scrollTo({
+                        left: targetLeft,
+                        behavior: useSmooth ? 'smooth' : 'auto'
+                    });
+                } catch (_err) {
+                    track.scrollLeft = targetLeft;
+                }
+            } else {
+                track.scrollLeft = targetLeft;
+            }
+            return true;
+        }
+
+        state.activeIndex = normalized;
         updatePaginationDots();
+        return true;
+    }
+
+    function advanceToNextSlide() {
+        if (state.slides.length <= 1) return false;
+        const nextIndex = (state.activeIndex + 1) % state.slides.length;
+        return goToSlide(nextIndex, true);
     }
 
     function stepCarousel(delta) {
-        if (state.slides.length <= 1) return;
-        goToSlide(state.activeIndex + delta, true);
+        if (state.slides.length <= 1) return false;
+        const moved = goToSlide(state.activeIndex + delta, true);
+        if (moved && state.autoTimer !== null) {
+            restartAutoAdvance();
+        }
+        return moved;
+    }
+
+    function pauseForTouchInteraction(isTouchEvent) {
+        if (isTouchEvent) {
+            state.lastTouchAt = Date.now();
+            state.isPointerHovering = false;
+        }
+        clearTouchResumeTimer();
+        state.programmaticScrollUntil = 0;
+        state.isTouching = true;
+        stopAutoAdvance();
+    }
+
+    function scheduleTouchResume(isTouchEvent) {
+        if (isTouchEvent) {
+            state.lastTouchAt = Date.now();
+        }
+        clearTouchResumeTimer();
+        state.touchResumeTimer = setTimeout(() => {
+            state.touchResumeTimer = null;
+            state.isTouching = false;
+            if (isTouchEvent) {
+                state.isPointerHovering = false;
+                state.isFocusWithin = false;
+                state.lastTouchAt = 0;
+            }
+            restartAutoAdvance();
+        }, TOUCH_RESUME_DELAY_MS);
     }
 
     function bindTrackListeners() {
         if (!document) return;
         const track = document.getElementById('fogHomeSpotlightTrack');
-        if (!track || track.dataset.spotlightBound === '1') return;
-        track.dataset.spotlightBound = '1';
+        if (!track) return;
+        const container = document.getElementById('fogHomeSpotlightFrame') || track;
 
-        track.addEventListener('scroll', () => {
-            if (state.scrollSyncTimer !== null) clearTimeout(state.scrollSyncTimer);
-            state.scrollSyncTimer = setTimeout(() => {
-                state.scrollSyncTimer = null;
-                const width = track.clientWidth || 0;
-                if (width <= 0 || state.slides.length === 0) return;
-                const nextIdx = Math.max(
-                    0,
-                    Math.min(state.slides.length - 1, Math.round(track.scrollLeft / width))
-                );
-                if (nextIdx !== state.activeIndex) {
-                    state.activeIndex = nextIdx;
-                    updatePaginationDots();
-                }
-            }, 80);
-        }, { passive: true });
+        if (!container.dataset || container.dataset.spotlightHoverBound !== '1') {
+            if (container.dataset) container.dataset.spotlightHoverBound = '1';
 
-        track.addEventListener('pointerenter', () => {
-            state.isPointerHovering = true;
-            stopAutoAdvance();
-        });
-        track.addEventListener('pointerleave', () => {
-            state.isPointerHovering = false;
-            syncAutoAdvanceTimer();
-        });
-        track.addEventListener('touchstart', () => {
-            state.isTouching = true;
-            stopAutoAdvance();
-        }, { passive: true });
-        track.addEventListener('touchend', () => {
-            state.isTouching = false;
-            syncAutoAdvanceTimer();
-        }, { passive: true });
-        track.addEventListener('touchcancel', () => {
-            state.isTouching = false;
-            syncAutoAdvanceTimer();
-        }, { passive: true });
+            if (typeof container.addEventListener === 'function') {
+                container.addEventListener('mouseenter', () => {
+                    if (state.lastTouchAt && (Date.now() - state.lastTouchAt) < 1000) return;
+                    state.isPointerHovering = true;
+                    stopAutoAdvance();
+                });
+
+                container.addEventListener('mouseleave', () => {
+                    state.isPointerHovering = false;
+                    syncAutoAdvanceTimer();
+                });
+
+                container.addEventListener('focusin', () => {
+                    if (state.lastTouchAt && (Date.now() - state.lastTouchAt) < 1000) return;
+                    state.isFocusWithin = true;
+                    stopAutoAdvance();
+                });
+
+                container.addEventListener('focusout', (evt) => {
+                    const nextTarget = evt && evt.relatedTarget ? evt.relatedTarget : null;
+                    if (nextTarget && typeof container.contains === 'function' && container.contains(nextTarget)) {
+                        return;
+                    }
+                    state.isFocusWithin = false;
+                    syncAutoAdvanceTimer();
+                });
+            }
+        }
+
+        if (!track.dataset || track.dataset.spotlightBound !== '1') {
+            if (track.dataset) track.dataset.spotlightBound = '1';
+
+            if (typeof track.addEventListener === 'function') {
+                track.addEventListener('scroll', () => {
+                    if (state.scrollSyncTimer !== null) clearTimeout(state.scrollSyncTimer);
+                    state.scrollSyncTimer = setTimeout(() => {
+                        state.scrollSyncTimer = null;
+                        if (state.programmaticScrollUntil && Date.now() < state.programmaticScrollUntil) {
+                            return;
+                        }
+                        const width = getTrackSlideWidth(track);
+                        if (width <= 0 || state.slides.length === 0) return;
+                        const nextIdx = Math.max(
+                            0,
+                            Math.min(state.slides.length - 1, Math.round((Number(track.scrollLeft) || 0) / width))
+                        );
+                        if (nextIdx !== state.activeIndex) {
+                            state.activeIndex = nextIdx;
+                            updatePaginationDots();
+                        }
+                    }, 120);
+                }, { passive: true });
+
+                const onTouchPause = (evt) => {
+                    const isTouch = !evt || evt.type === 'touchstart' || !evt.pointerType || evt.pointerType === 'touch' || evt.pointerType === 'pen';
+                    pauseForTouchInteraction(isTouch);
+                };
+
+                const onTouchEnd = (evt) => {
+                    const isTouch = !evt || evt.type === 'touchend' || evt.type === 'touchcancel' || !evt.pointerType || evt.pointerType === 'touch' || evt.pointerType === 'pen';
+                    scheduleTouchResume(isTouch);
+                };
+
+                track.addEventListener('touchstart', onTouchPause, { passive: true });
+                track.addEventListener('touchend', onTouchEnd, { passive: true });
+                track.addEventListener('touchcancel', onTouchEnd, { passive: true });
+                track.addEventListener('pointerdown', onTouchPause, { passive: true });
+                track.addEventListener('pointerup', onTouchEnd, { passive: true });
+                track.addEventListener('pointercancel', onTouchEnd, { passive: true });
+            }
+        }
     }
 
     function renderSpotlightCarousel(slides, canManage) {
@@ -366,7 +605,7 @@
             : '';
 
         host.innerHTML = [
-            '<div class="fh-spotlight-frame">',
+            '<div id="fogHomeSpotlightFrame" class="fh-spotlight-frame">',
             `  <div id="fogHomeSpotlightTrack" class="fh-spotlight-track" role="region" aria-roledescription="carousel" aria-label="Featured and Highlights">${slidesHtml}</div>`,
             navHtml,
             '</div>',
@@ -381,7 +620,7 @@
         if (state.activeIndex > 0) {
             goToSlide(state.activeIndex, false);
         }
-        syncAutoAdvanceTimer();
+        restartAutoAdvance();
         return true;
     }
 
@@ -548,35 +787,110 @@
         }
     }
 
-    async function loadSpotlightFeed(force = false) {
-        if (!document || !document.getElementById('fogHomeSpotlightZone')) return;
-        if (!isAuthenticated()) {
-            const zone = document.getElementById('fogHomeSpotlightZone');
-            if (zone) zone.hidden = true;
-            stopAutoAdvance();
-            return;
+    function normalizeLoadOptions(arg) {
+        if (typeof arg === 'boolean') {
+            return { force: arg, bypassInFlight: arg };
         }
-        if (window.koinoniaAuthStatus === 'offline-readonly' || (window.navigator && window.navigator.onLine === false)) {
-            return;
+        if (arg && typeof arg === 'object') {
+            return {
+                force: Boolean(arg.force),
+                bypassInFlight: Boolean(arg.bypassInFlight)
+            };
         }
-        if (state.loading && !force) return;
+        return { force: false, bypassInFlight: false };
+    }
 
-        state.loading = true;
-        try {
-            const res = await fetch('/api/home/spotlight', {
-                credentials: 'same-origin',
-                cache: 'no-store'
-            });
-            if (!res.ok) return;
-            const data = await res.json();
-            if (!data || !Array.isArray(data.slides)) return;
-            state.loadedOnce = true;
-            renderSpotlightCarousel(data.slides, Boolean(data.canManage));
-        } catch (_err) {
-            // Keep existing rendered slides on transient network failure
-        } finally {
-            state.loading = false;
+    function loadSpotlightFeed(options = false) {
+        if (!document || !document.getElementById('fogHomeSpotlightZone')) {
+            return Promise.resolve(null);
         }
+
+        if (!isAuthenticated()) {
+            clearSpotlightState();
+            return Promise.resolve(null);
+        }
+
+        if (window.koinoniaAuthStatus === 'offline-readonly' || (window.navigator && window.navigator.onLine === false)) {
+            return Promise.resolve(null);
+        }
+
+        const fetchFn = (window && typeof window.fetch === 'function')
+            ? window.fetch.bind(window)
+            : (typeof fetch === 'function' ? fetch : null);
+        if (!fetchFn) {
+            return Promise.resolve(null);
+        }
+
+        const { force, bypassInFlight } = normalizeLoadOptions(options);
+        const authKey = getAuthKey();
+
+        if (state.fetchPromise) {
+            if (!bypassInFlight && (!force || state.inFlightAuthKey === authKey)) {
+                return state.fetchPromise;
+            }
+        }
+
+        const seq = ++state.fetchSeq;
+        state.loading = true;
+        state.inFlightAuthKey = authKey;
+
+        const promise = (async () => {
+            try {
+                const res = await fetchFn('/api/home/spotlight', {
+                    credentials: 'same-origin',
+                    cache: 'no-store'
+                });
+                if (seq !== state.fetchSeq) return null;
+
+                if (res && res.status === 401) {
+                    clearSpotlightState();
+                    return null;
+                }
+                if (!res || !res.ok) return null;
+
+                const data = await res.json();
+                if (seq !== state.fetchSeq) return null;
+                if (!isAuthenticated()) {
+                    clearSpotlightState();
+                    return null;
+                }
+                if (!data || !Array.isArray(data.slides)) return null;
+
+                state.loadedOnce = true;
+                renderSpotlightCarousel(data.slides, Boolean(data.canManage));
+                return data;
+            } catch (_err) {
+                // Keep existing rendered slides on transient network failure; never mark failed boot as loaded
+                return null;
+            } finally {
+                if (seq === state.fetchSeq) {
+                    state.loading = false;
+                    state.fetchPromise = null;
+                    state.inFlightAuthKey = '';
+                }
+            }
+        })();
+
+        state.fetchPromise = promise;
+        return promise;
+    }
+
+    function refresh(options) {
+        const opts = normalizeLoadOptions(options);
+        if (!isAuthenticated()) {
+            clearSpotlightState();
+            return Promise.resolve(null);
+        }
+        const promise = loadSpotlightFeed({ force: opts.force, bypassInFlight: opts.bypassInFlight });
+        if (isHomeActive()) {
+            state.wasHomeActive = true;
+            if (state.slides.length > 1) {
+                restartAutoAdvance();
+            } else {
+                syncAutoAdvanceTimer();
+            }
+        }
+        return promise;
     }
 
     // ----------------------------------------------------------------------
@@ -777,7 +1091,7 @@
                 document.body.style.overflow = '';
             }
         }
-        syncAutoAdvanceTimer();
+        restartAutoAdvance();
     }
 
     function startEditingSpotlight(id) {
@@ -1031,7 +1345,9 @@
             if (dotBtn) {
                 evt.preventDefault();
                 const idx = Number(dotBtn.getAttribute('data-spotlight-dot'));
-                goToSlide(idx, true);
+                if (goToSlide(idx, true) && state.autoTimer !== null) {
+                    restartAutoAdvance();
+                }
                 return;
             }
 
@@ -1110,12 +1426,56 @@
         });
 
         document.addEventListener('visibilitychange', () => {
-            if (document.hidden) {
+            if (document.hidden || (document.visibilityState && document.visibilityState !== 'visible')) {
                 stopAutoAdvance();
+                return;
+            }
+            if (!isAuthenticated()) {
+                if (state.slides.length > 0 || state.loadedOnce) {
+                    clearSpotlightState();
+                }
+                return;
+            }
+            resetTransientInteractionFlags();
+            if (isHomeActive()) {
+                state.wasHomeActive = true;
+                if (!state.loadedOnce) {
+                    void loadSpotlightFeed({ force: false });
+                }
+                restartAutoAdvance();
+            }
+        });
+    }
+
+    function handleHomeStateTransition() {
+        if (!isAuthenticated()) {
+            state.wasHomeActive = false;
+            if (state.slides.length > 0 || state.loadedOnce || state.autoTimer !== null) {
+                clearSpotlightState();
+            }
+            return;
+        }
+
+        const active = isHomeActive();
+        if (active) {
+            const becameActive = !state.wasHomeActive;
+            state.wasHomeActive = true;
+            if (becameActive) {
+                resetTransientInteractionFlags();
+            }
+            if (!state.loadedOnce || becameActive) {
+                void loadSpotlightFeed({ force: false });
+            }
+            if (becameActive) {
+                restartAutoAdvance();
             } else {
                 syncAutoAdvanceTimer();
             }
-        });
+        } else {
+            state.wasHomeActive = false;
+            resetTransientInteractionFlags();
+            stopAutoAdvance();
+        }
     }
 
     function hookHomeLifecycle() {
@@ -1123,23 +1483,37 @@
             const origRefresh = window.FogHome.refreshAll;
             const wrapped = function () {
                 const res = origRefresh.apply(this, arguments);
-                void loadSpotlightFeed(false);
-                syncAutoAdvanceTimer();
+                void refresh({ force: false });
                 return res;
             };
             wrapped._spotlightWrapped = true;
             window.FogHome.refreshAll = wrapped;
         }
 
-        if (document && document.body && typeof MutationObserver === 'function') {
-            const bodyObserver = new MutationObserver(() => {
-                if (isHomeVisible()) {
-                    syncAutoAdvanceTimer();
-                } else {
-                    stopAutoAdvance();
-                }
-            });
-            bodyObserver.observe(document.body, { attributes: true, attributeFilter: ['class'] });
+        if (state.observersBound || !document || typeof MutationObserver !== 'function') return;
+        state.observersBound = true;
+
+        const observer = new MutationObserver(() => {
+            handleHomeStateTransition();
+        });
+
+        if (document.body) {
+            observer.observe(document.body, { attributes: true, attributeFilter: ['class'] });
+        }
+
+        const homeTab = document.getElementById('pulseDashboardTab');
+        if (homeTab) {
+            observer.observe(homeTab, { attributes: true, attributeFilter: ['class', 'style', 'hidden'] });
+        }
+
+        const mainApp = document.getElementById('mainApp');
+        if (mainApp) {
+            observer.observe(mainApp, { attributes: true, attributeFilter: ['class', 'style', 'hidden'] });
+        }
+
+        const mainContainer = document.getElementById('mainContainer');
+        if (mainContainer && mainContainer !== mainApp) {
+            observer.observe(mainContainer, { attributes: true, attributeFilter: ['class', 'style', 'hidden'] });
         }
     }
 
@@ -1154,30 +1528,74 @@
             .catch(() => null)
             .finally(() => {
                 hookHomeLifecycle();
-                void loadSpotlightFeed(false);
+                if (isAuthenticated()) {
+                    void loadSpotlightFeed({ force: false });
+                } else {
+                    clearSpotlightState();
+                }
             });
 
         if (window && typeof window.addEventListener === 'function') {
+            window.addEventListener('fog:auth-ready', (evt) => {
+                if (evt && evt.detail && evt.detail.authenticated === false) {
+                    clearSpotlightState();
+                    return;
+                }
+                if (isAuthenticated()) {
+                    void refresh({ force: true });
+                }
+            });
+
+            window.addEventListener('fog:auth-cleared', () => {
+                clearSpotlightState();
+            });
+
+            window.addEventListener('pageshow', () => {
+                if (!isAuthenticated()) {
+                    clearSpotlightState();
+                    return;
+                }
+                resetTransientInteractionFlags();
+                if (isHomeActive()) {
+                    state.wasHomeActive = true;
+                    void loadSpotlightFeed({ force: false });
+                    restartAutoAdvance();
+                }
+            });
+
             window.addEventListener('online', () => {
-                void loadSpotlightFeed(true);
+                if (isAuthenticated()) {
+                    void loadSpotlightFeed({ force: true, bypassInFlight: true });
+                }
             });
         }
     }
 
     const publicApi = {
         AUTO_ADVANCE_MS,
+        TOUCH_RESUME_DELAY_MS,
         ALLOWED_PORTAL_TABS,
         escapeHtml,
         isSafeSlideImageUrl,
         isSafeRelativePath,
+        isAuthenticated,
+        isHomeActive,
+        isHomeVisible,
         prefersReducedMotion,
         shouldAutoAdvance,
         buildSlidesSignature,
         renderSpotlightCarousel,
         loadSpotlightFeed,
-        refresh: () => loadSpotlightFeed(false),
+        loadSpotlight: loadSpotlightFeed,
+        refresh,
+        clear: clearSpotlightState,
+        reset: clearSpotlightState,
         goToSlide,
+        advanceToNextSlide,
+        advanceSlide: advanceToNextSlide,
         stepCarousel,
+        startAutoAdvance,
+        restartAutoAdvance,
         syncAutoAdvanceTimer,
         stopAutoAdvance,
         executeSlideTarget,

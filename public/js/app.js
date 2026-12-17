@@ -251,6 +251,14 @@ window.clearAuthenticatedClientState = function(options = {}) {
         }
     }
     if (document.body) document.body.classList.remove('koinonia-offline-readonly');
+    if (window.FogHomeSpotlight && typeof window.FogHomeSpotlight.clear === 'function') {
+        window.FogHomeSpotlight.clear();
+    }
+    if (typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
+        try {
+            window.dispatchEvent(new CustomEvent('fog:auth-cleared'));
+        } catch (_err) {}
+    }
 };
 
 window.applyCanonicalAuthenticatedIdentity = function(identity) {
@@ -272,6 +280,13 @@ window.applyCanonicalAuthenticatedIdentity = function(identity) {
             displayName: sanitizedIdentity.member.name,
             displayTier: sanitizedIdentity.member.account_tier
         });
+    }
+    if (typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
+        try {
+            window.dispatchEvent(new CustomEvent('fog:auth-ready', {
+                detail: { authenticated: true, member: sanitizedIdentity ? sanitizedIdentity.member : null }
+            }));
+        } catch (_err) {}
     }
     return sanitizedIdentity;
 };
@@ -694,6 +709,9 @@ window.resumeAuthenticatedOnlineExperience = function() {
     if (window.loadSecretPrayerPal) window.loadSecretPrayerPal();
     if (window.switchTab) window.switchTab('pulseDashboardTab');
     if (window.renderHomeJourney) window.renderHomeJourney();
+    if (window.FogHomeSpotlight && typeof window.FogHomeSpotlight.refresh === 'function') {
+        window.FogHomeSpotlight.refresh({ force: true });
+    }
 };
 
 window.performSecureLogout = async function() {
@@ -5654,6 +5672,9 @@ window.handleLogin = async function(e) {
             if(window.loadSecretPrayerPal) window.loadSecretPrayerPal();
             switchTab('pulseDashboardTab');
             if(window.renderHomeJourney) window.renderHomeJourney();
+            if (window.FogHomeSpotlight && typeof window.FogHomeSpotlight.refresh === 'function') {
+                window.FogHomeSpotlight.refresh({ force: true });
+            }
         } else { alert(data.message); }
     } catch (err) { alert('Network Error'); }
     finally { 
@@ -5671,6 +5692,9 @@ window.checkLoginState = async function() {
         if(window.loadSecretPrayerPal) window.loadSecretPrayerPal();
         switchTab('pulseDashboardTab');
             if(window.renderHomeJourney) window.renderHomeJourney();
+            if (window.FogHomeSpotlight && typeof window.FogHomeSpotlight.refresh === 'function') {
+                window.FogHomeSpotlight.refresh({ force: true });
+            }
     } else if (window.koinoniaAuthStatus === 'legal-required') {
         if (window.showExistingUserLegalGate) window.showExistingUserLegalGate();
         const loader = document.getElementById('globalPreloader');

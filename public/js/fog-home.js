@@ -283,12 +283,18 @@
     function syncHomeActiveState() {
         if (!document || !document.body) return false;
         const homeTab = document.getElementById('pulseDashboardTab');
+        const wasActive = document.body.classList.contains('fog-home-active');
         const isHomeActive = Boolean(
             homeTab &&
             homeTab.classList.contains('active') &&
             homeTab.style.display !== 'none'
         );
         document.body.classList.toggle('fog-home-active', isHomeActive);
+        if (isHomeActive && !wasActive && window.FogHomeSpotlight && typeof window.FogHomeSpotlight.refresh === 'function') {
+            void window.FogHomeSpotlight.refresh({ force: false });
+        } else if (!isHomeActive && wasActive && window.FogHomeSpotlight && typeof window.FogHomeSpotlight.stopAutoAdvance === 'function') {
+            window.FogHomeSpotlight.stopAutoAdvance();
+        }
         return isHomeActive;
     }
 
@@ -977,12 +983,18 @@
             if (tabId !== 'pulseDashboardTab' && state.activeSheet) {
                 closeAllDoorSheets();
             }
+            if (tabId !== 'pulseDashboardTab' && window.FogHomeSpotlight && typeof window.FogHomeSpotlight.stopAutoAdvance === 'function') {
+                window.FogHomeSpotlight.stopAutoAdvance();
+            }
             const res = origSwitchTab.apply(this, arguments);
             syncHomeActiveState();
             if (res && typeof res.then === 'function') {
                 res.then(() => syncHomeActiveState(), () => syncHomeActiveState());
             }
             if (tabId === 'pulseDashboardTab') {
+                if (window.FogHomeSpotlight && typeof window.FogHomeSpotlight.refresh === 'function') {
+                    void window.FogHomeSpotlight.refresh({ force: false });
+                }
                 setTimeout(() => {
                     syncHomeActiveState();
                     syncGreeting();
@@ -992,6 +1004,9 @@
                     renderLeaderShortcuts();
                     void syncHomePoints(false);
                     void loadHomeDailyManna(false);
+                    if (window.FogHomeSpotlight && typeof window.FogHomeSpotlight.refresh === 'function') {
+                        void window.FogHomeSpotlight.refresh({ force: false });
+                    }
                 }, 40);
             }
             return res;
@@ -1009,6 +1024,9 @@
         renderLeaderShortcuts();
         void syncHomePoints(false);
         void loadHomeDailyManna(false);
+        if (window.FogHomeSpotlight && typeof window.FogHomeSpotlight.refresh === 'function') {
+            void window.FogHomeSpotlight.refresh({ force: false });
+        }
     }
 
     function init() {

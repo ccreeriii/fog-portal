@@ -4699,8 +4699,8 @@
         navigator.serviceWorker.addEventListener('controllerchange', () => {
             if (!hadSwController || swReloadTriggered) return;
             try {
-                if (sessionStorage.getItem('fog_sw_reloaded_v148') === '1') return;
-                sessionStorage.setItem('fog_sw_reloaded_v148', '1');
+                if (sessionStorage.getItem('fog_sw_reloaded_v149') === '1') return;
+                sessionStorage.setItem('fog_sw_reloaded_v149', '1');
             } catch (e) {}
             swReloadTriggered = true;
             window.location.reload();
@@ -4719,7 +4719,7 @@
 
 <script src="/js/offline-data.js?v=12.2"></script>
 <script src="/js/legal-acceptance.js?v=1"></script>
-<script src="/js/app.js?v=13.29"></script>
+<script src="/js/app.js?v=13.30"></script>
 <script src="/js/fog-event-media.js?v=147"></script>
 <script src="/js/fog-calendar.js?v=2c7"></script>
 <script src="/js/fog-bookings-workspace.js?v=2c6"></script>
@@ -5161,6 +5161,9 @@
         if (data.is_new) alert('Welcome to FOG Ministries! Welcome to the app! Your account has been created seamlessly.');
         if (window.loadDailyManna) window.loadDailyManna();
         switchTab('pulseDashboardTab');
+        if (window.FogHomeSpotlight && typeof window.FogHomeSpotlight.refresh === 'function') {
+            window.FogHomeSpotlight.refresh({ force: true });
+        }
     };
 
     window.handleGoogleCredentialResponse = async function(response) {
@@ -6557,7 +6560,7 @@
     <script src="/js/journal-policy-admin.js?v=20260922c4"></script>
     <script src="/js/birthday-blessings-ui.js?v=1"></script>
     <script src="/js/groups-campfire-refinement.js?v=20260924g2"></script>
-    <script src="/js/fog-home.js?v=143"></script>
-    <script src="/js/fog-home-spotlight.js?v=148"></script>
+    <script src="/js/fog-home.js?v=149"></script>
+    <script src="/js/fog-home-spotlight.js?v=149"></script>
 </body>
 </html>
