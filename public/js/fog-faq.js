@@ -2,7 +2,7 @@
     'use strict';
 
     /**
-     * FOG Portal Post-Sprint 4 (v135) — Searchable Help Center & FAQ Client
+     * FOG Portal v151 (Synced to v150) — Searchable Help Center & FAQ Client
      * - 100% delegated data-faq-* handlers (ZERO inline onclick/oninput/onsubmit)
      * - Strict escapeHtml() XSS hygiene
      * - Instant live search, 4 audience filter tabs, category jump pills, Expand/Collapse All,

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'fog-portal-v150';
+const CACHE_NAME = 'fog-portal-v151';
 const SHELL_FALLBACK_URL = '/index.html';
 const ESSENTIAL_SHELL_ASSETS = [
     '/index.html',
@@ -27,7 +27,7 @@ const ESSENTIAL_SHELL_ASSETS = [
     '/css/fog-equip.css?v=3a1',
     '/css/silas-ai.css?v=4a2',
     '/css/facilitator-hub.css?v=4b1',
-    '/css/fog-faq.css?v=4c1',
+    '/css/fog-faq.css?v=151',
     '/css/fog-theme-unified.css?v=146',
     '/css/fog-profile.css?v=140',
     '/css/fog-home.css?v=146',
@@ -48,7 +48,7 @@ const ESSENTIAL_SHELL_ASSETS = [
     '/js/fog-equip.js?v=3a2',
     '/js/silas-ai.js?v=4a2',
     '/js/facilitator-hub.js?v=4b1',
-    '/js/fog-faq.js?v=4c1',
+    '/js/fog-faq.js?v=151',
     '/js/growth-event-mapping-ui.js?v=3',
     '/js/growth-journey-leadership.js?v=3',
     '/js/watchtower.js?v=2',

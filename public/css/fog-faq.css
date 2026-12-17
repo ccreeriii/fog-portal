@@ -1,18 +1,18 @@
 /* ==========================================================================
-   FOG Portal Post-Sprint 4 (v135) — Searchable Help Center & FAQ
-   Mobile-First (360px+) · v129 Scroll-Safe Modals · Zero Horizontal Overflow
+   FOG Portal v151 (Synced to v150) — Searchable Help Center & FAQ
+   Mobile-First (360px+) · v144 Warm Minimalist Palette · v129 Scroll-Safe Modals
    ========================================================================== */
 
 :root {
     --faq-accent: #EA580C;
     --faq-accent-dark: #C2410C;
     --faq-accent-soft: #FFF7ED;
-    --faq-warm-bg: #FFFBF7;
+    --faq-warm-bg: #FAF8F5;
     --faq-surface: #FFFFFF;
-    --faq-ink: #1E1B22;
-    --faq-muted: #5C5563;
-    --faq-border: #EADCD3;
-    --faq-border-strong: #D9C5B8;
+    --faq-ink: #1C1917;
+    --faq-muted: #6B655F;
+    --faq-border: #EAE3DA;
+    --faq-border-strong: #E5DDD3;
     --faq-emerald: #047857;
     --faq-emerald-soft: #ECFDF5;
     --faq-indigo: #4338CA;
@@ -21,7 +21,7 @@
     --faq-amber-soft: #FFFBEB;
     --faq-red: #B91C1C;
     --faq-red-soft: #FEF2F2;
-    --faq-shadow: 0 10px 30px rgba(84, 52, 34, 0.08);
+    --faq-shadow: 0 4px 14px rgba(28, 25, 23, 0.06);
     --faq-radius: 18px;
 }
 
@@ -42,7 +42,7 @@ body.faq-page {
     padding: 0;
     min-height: 100vh;
     overflow-x: hidden;
-    background: linear-gradient(180deg, #FFF7EE 0%, #FFFDFB 240px, #FAF7F4 100%);
+    background: var(--faq-warm-bg);
     color: var(--faq-ink);
     font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
     font-size: 16px;
@@ -80,7 +80,7 @@ a {
     position: sticky;
     top: 0;
     z-index: 40;
-    background: rgba(255, 251, 247, 0.94);
+    background: rgba(250, 248, 245, 0.94);
     backdrop-filter: blur(10px);
     border-bottom: 1px solid var(--faq-border);
 }

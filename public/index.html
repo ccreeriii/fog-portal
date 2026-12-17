@@ -4699,8 +4699,8 @@
         navigator.serviceWorker.addEventListener('controllerchange', () => {
             if (!hadSwController || swReloadTriggered) return;
             try {
-                if (sessionStorage.getItem('fog_sw_reloaded_v150') === '1') return;
-                sessionStorage.setItem('fog_sw_reloaded_v150', '1');
+                if (sessionStorage.getItem('fog_sw_reloaded_v151') === '1') return;
+                sessionStorage.setItem('fog_sw_reloaded_v151', '1');
             } catch (e) {}
             swReloadTriggered = true;
             window.location.reload();
