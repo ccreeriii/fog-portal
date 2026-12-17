@@ -706,22 +706,22 @@ test('v142 (4): Legacy app.js intervals (dynamicJourneyContainer & ogIntervalV19
     assert.deepEqual(clearedIds.sort(), [1, 2], 'Both legacy intervals must clearInterval() cleanly once Journey-First Home is detected');
 });
 
-test('v142 (5): fog-portal-v145 Cache-Busting Contract across public/sw.js and public/index.html', async () => {
+test('v142 (5): fog-portal-v146 Cache-Busting Contract across public/sw.js and public/index.html', async () => {
     const sw = await fsp.readFile(path.join(repositoryRoot, 'public', 'sw.js'), 'utf8');
     const html = await fsp.readFile(path.join(repositoryRoot, 'public', 'index.html'), 'utf8');
     const homeJs = await fsp.readFile(path.join(repositoryRoot, 'public', 'js', 'fog-home.js'), 'utf8');
     const journeyJs = await fsp.readFile(path.join(repositoryRoot, 'public', 'js', 'journey-dashboard.js'), 'utf8');
 
-    assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v145'"), 'sw.js must bump CACHE_NAME to fog-portal-v145');
-    assert.ok(sw.includes('/js/app.js?v=13.27'), 'sw.js must precache /js/app.js?v=13.27');
+    assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v146'"), 'sw.js must bump CACHE_NAME to fog-portal-v146');
+    assert.ok(sw.includes('/js/app.js?v=13.28'), 'sw.js must precache /js/app.js?v=13.28');
     assert.ok(sw.includes('/js/fog-home.js?v=143'), 'sw.js must precache /js/fog-home.js?v=143');
-    assert.ok(sw.includes('/css/fog-home.css?v=143'), 'sw.js must precache /css/fog-home.css?v=143');
+    assert.ok(sw.includes('/css/fog-home.css?v=146'), 'sw.js must precache /css/fog-home.css?v=146');
     assert.ok(sw.includes('/js/journey-dashboard.js?v=11'), 'sw.js must precache /js/journey-dashboard.js?v=11');
 
-    assert.ok(html.includes('fog_sw_reloaded_v145'), 'index.html must bump reload guard to fog_sw_reloaded_v145');
-    assert.ok(html.includes('/js/app.js?v=13.27'), 'index.html must load /js/app.js?v=13.27');
+    assert.ok(html.includes('fog_sw_reloaded_v146'), 'index.html must bump reload guard to fog_sw_reloaded_v146');
+    assert.ok(html.includes('/js/app.js?v=13.28'), 'index.html must load /js/app.js?v=13.28');
     assert.ok(html.includes('/js/fog-home.js?v=143'), 'index.html must load /js/fog-home.js?v=143');
-    assert.ok(html.includes('/css/fog-home.css?v=143'), 'index.html must link /css/fog-home.css?v=143');
+    assert.ok(html.includes('/css/fog-home.css?v=146'), 'index.html must link /css/fog-home.css?v=146');
     assert.ok(html.includes('/js/journey-dashboard.js?v=11'), 'index.html must load /js/journey-dashboard.js?v=11');
 
     assert.equal(/\bon(click|input|submit|change)\s*=/i.test(homeJs), false, 'fog-home.js must keep zero inline handlers');

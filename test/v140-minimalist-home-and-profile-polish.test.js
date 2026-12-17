@@ -322,11 +322,12 @@ test('v140 (2): Minimalist 4-Zone Home Page Contract, Progressive Disclosure Doo
 
         const zone1Idx = homeSlice.indexOf('data-home-zone="greeting"');
         const zone2Idx = homeSlice.indexOf('data-home-zone="daily-manna"');
+        const upNextIdx = homeSlice.indexOf('data-home-zone="up-next"');
         const zone3Idx = homeSlice.indexOf('data-home-zone="daily-rhythm"');
         const zone4Idx = homeSlice.indexOf('data-home-zone="up-next-and-quick-strip"');
         assert.ok(
-            zone1Idx > 0 && zone1Idx < zone2Idx && zone2Idx < zone3Idx && zone3Idx < zone4Idx,
-            'Home tab must contain all 4 zones in exact order: Greeting -> Daily Manna -> Daily Rhythm -> Up Next & Quick Strip'
+            zone1Idx > 0 && zone1Idx < zone2Idx && zone2Idx < upNextIdx && upNextIdx < zone3Idx && zone3Idx < zone4Idx,
+            'Home tab must contain all zones in v146 order: Greeting -> Daily Manna -> Up Next -> Daily Rhythm -> Community Quick Strip'
         );
 
         // Zone 1 elements
@@ -352,13 +353,13 @@ test('v140 (2): Minimalist 4-Zone Home Page Contract, Progressive Disclosure Doo
         assert.match(homeSlice, /id="fogHomeSheetGrowth"[\s\S]*?hidden/,
             'Growth Journey sheet must be hidden by default');
 
-        // Existing DOM IDs preserved in canonical order
+        // Existing DOM IDs preserved in v146 canonical order (Up Next -> Daily Rhythm -> Connected)
         const prayerIdx = homeSlice.indexOf('id="journeyPrayerCard"');
         const growthIdx = homeSlice.indexOf('id="journeyGrowthCard"');
         const eventsIdx = homeSlice.indexOf('id="journeyEventsCard"');
         const connectedIdx = homeSlice.indexOf('id="journeyConnectedCard"');
-        assert.ok(prayerIdx > 0 && prayerIdx < growthIdx && growthIdx < eventsIdx && eventsIdx < connectedIdx,
-            'Existing Home card IDs must stay intact in canonical order');
+        assert.ok(eventsIdx > 0 && eventsIdx < prayerIdx && prayerIdx < growthIdx && growthIdx < connectedIdx,
+            'Existing Home card IDs must stay intact in v146 canonical order');
 
         // Zone 4 Up Next + 4-Tile Quick Strip + Role-Gated Leader Strip
         assert.ok(homeSlice.includes('id="fogHomeAllEventsLink"'), 'Zone 4 must include See all events link');
@@ -452,21 +453,21 @@ test('v140 (2): Minimalist 4-Zone Home Page Contract, Progressive Disclosure Doo
     }
 });
 
-test('v140 (3): fog-portal-v145 Cache-Busting Contract across public/sw.js and public/index.html', async () => {
+test('v140 (3): fog-portal-v146 Cache-Busting Contract across public/sw.js and public/index.html', async () => {
     const html = await fsp.readFile(path.join(repositoryRoot, 'public', 'index.html'), 'utf8');
     const sw = await fsp.readFile(path.join(repositoryRoot, 'public', 'sw.js'), 'utf8');
 
-    assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v145'"), 'sw.js must bump CACHE_NAME to fog-portal-v145');
-    assert.ok(sw.includes('/css/fog-home.css?v=143'), 'sw.js must precache /css/fog-home.css?v=143');
+    assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v146'"), 'sw.js must bump CACHE_NAME to fog-portal-v146');
+    assert.ok(sw.includes('/css/fog-home.css?v=146'), 'sw.js must precache /css/fog-home.css?v=146');
     assert.ok(sw.includes('/js/fog-home.js?v=143'), 'sw.js must precache /js/fog-home.js?v=143');
     assert.ok(sw.includes('/css/fog-profile.css?v=140'), 'sw.js must precache /css/fog-profile.css?v=140');
     assert.ok(sw.includes('/js/fog-profile-forms.js?v=140'), 'sw.js must precache /js/fog-profile-forms.js?v=140');
-    assert.ok(sw.includes('/js/app.js?v=13.27'), 'sw.js must precache /js/app.js?v=13.27');
+    assert.ok(sw.includes('/js/app.js?v=13.28'), 'sw.js must precache /js/app.js?v=13.28');
 
-    assert.ok(html.includes('fog_sw_reloaded_v145'), 'index.html must bump reload guard to fog_sw_reloaded_v145');
-    assert.ok(html.includes('/css/fog-home.css?v=143'), 'index.html must link /css/fog-home.css?v=143');
+    assert.ok(html.includes('fog_sw_reloaded_v146'), 'index.html must bump reload guard to fog_sw_reloaded_v146');
+    assert.ok(html.includes('/css/fog-home.css?v=146'), 'index.html must link /css/fog-home.css?v=146');
     assert.ok(html.includes('/js/fog-home.js?v=143'), 'index.html must load /js/fog-home.js?v=143');
     assert.ok(html.includes('/css/fog-profile.css?v=140'), 'index.html must link /css/fog-profile.css?v=140');
     assert.ok(html.includes('/js/fog-profile-forms.js?v=140'), 'index.html must load /js/fog-profile-forms.js?v=140');
-    assert.ok(html.includes('/js/app.js?v=13.27'), 'index.html must load /js/app.js?v=13.27');
+    assert.ok(html.includes('/js/app.js?v=13.28'), 'index.html must load /js/app.js?v=13.28');
 });

@@ -679,7 +679,7 @@ test('v145 (3): Calendar Frontend Birthdays Layer, Rose-Pink Dot (#EC4899), Filt
     assert.ok(fakeContainer.innerHTML.includes('fog-cal-item-card--birthday'), 'Toggling Birthdays layer back on must restore birthday cards');
 });
 
-test('v145 (4): fog-portal-v145 Cache-Busting Contract across public/sw.js and public/index.html', async t => {
+test('v145 (4): fog-portal-v146 Cache-Busting Contract across public/sw.js and public/index.html', async t => {
     const appCtx = await createIsolatedApplication();
     t.after(() => appCtx.close());
 
@@ -689,15 +689,15 @@ test('v145 (4): fog-portal-v145 Cache-Busting Contract across public/sw.js and p
     assert.equal(swRes.status, 200);
     assert.equal(htmlRes.status, 200);
 
-    assert.ok(swRes.text.includes("CACHE_NAME = 'fog-portal-v145'"), 'sw.js must bump CACHE_NAME to fog-portal-v145');
-    assert.ok(swRes.text.includes('/js/app.js?v=13.27'), 'sw.js must precache /js/app.js?v=13.27');
-    assert.ok(swRes.text.includes('/css/fog-theme-unified.css?v=145'), 'sw.js must precache /css/fog-theme-unified.css?v=145');
+    assert.ok(swRes.text.includes("CACHE_NAME = 'fog-portal-v146'"), 'sw.js must bump CACHE_NAME to fog-portal-v146');
+    assert.ok(swRes.text.includes('/js/app.js?v=13.28'), 'sw.js must precache /js/app.js?v=13.28');
+    assert.ok(swRes.text.includes('/css/fog-theme-unified.css?v=146'), 'sw.js must precache /css/fog-theme-unified.css?v=146');
     assert.ok(swRes.text.includes('/js/fog-calendar.js?v=2c7'), 'sw.js must precache /js/fog-calendar.js?v=2c7');
     assert.ok(swRes.text.includes('/css/fog-calendar.css?v=2c7'), 'sw.js must precache /css/fog-calendar.css?v=2c7');
 
-    assert.ok(htmlRes.text.includes('fog_sw_reloaded_v145'), 'index.html must bump reload guard to fog_sw_reloaded_v145');
-    assert.ok(htmlRes.text.includes('/js/app.js?v=13.27'), 'index.html must load /js/app.js?v=13.27');
-    assert.ok(htmlRes.text.includes('/css/fog-theme-unified.css?v=145'), 'index.html must link /css/fog-theme-unified.css?v=145');
+    assert.ok(htmlRes.text.includes('fog_sw_reloaded_v146'), 'index.html must bump reload guard to fog_sw_reloaded_v146');
+    assert.ok(htmlRes.text.includes('/js/app.js?v=13.28'), 'index.html must load /js/app.js?v=13.28');
+    assert.ok(htmlRes.text.includes('/css/fog-theme-unified.css?v=146'), 'index.html must link /css/fog-theme-unified.css?v=146');
     assert.ok(htmlRes.text.includes('/js/fog-calendar.js?v=2c7'), 'index.html must load /js/fog-calendar.js?v=2c7');
     assert.ok(htmlRes.text.includes('/css/fog-calendar.css?v=2c7'), 'index.html must link /css/fog-calendar.css?v=2c7');
 });

@@ -201,7 +201,7 @@ test('Home information architecture and final runtime module are ordered and foc
     const growth = index.indexOf('id="journeyGrowthCard"');
     const events = index.indexOf('id="journeyEventsCard"');
     const connected = index.indexOf('id="journeyConnectedCard"');
-    assert.ok(prayer > 0 && prayer < growth && growth < events && events < connected);
+    assert.ok(events > 0 && events < prayer && prayer < growth && growth < connected);
 
     const finalModule = index.indexOf('/js/journey-dashboard.js?v=11');
     const historicalDashboard = index.indexOf('id="dashboardReorderEngine"');
@@ -227,7 +227,7 @@ test('Home information architecture and final runtime module are ordered and foc
 test('mobile dashboard assets advance the explicit PWA cache coherently', () => {
     assert.match(index, /\/css\/journey-dashboard\.css\?v=4/);
     assert.match(index, /\/js\/journey-dashboard\.js\?v=11/);
-    assert.match(serviceWorker, /const CACHE_NAME = 'fog-portal-v145'/);
+    assert.match(serviceWorker, /const CACHE_NAME = 'fog-portal-v146'/);
     assert.match(serviceWorker, /'\/css\/journey-dashboard\.css\?v=4'/);
     assert.match(serviceWorker, /'\/js\/journey-dashboard\.js\?v=11'/);
     assert.match(dashboardStyles, /env\(safe-area-inset-bottom\)/);

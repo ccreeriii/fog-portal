@@ -3658,28 +3658,128 @@ window.submitEditEvent = async function() {
 
 // === P9 PHASE C EVENT EXPERIENCE HELPERS ===
 window.getManilaDateKey = function(referenceDate = new Date()) {
-    const parts = new Intl.DateTimeFormat('en-US', {
-        timeZone: 'Asia/Manila',
-        year: 'numeric',
-        month: '2-digit',
-        day: '2-digit'
-    }).formatToParts(referenceDate);
-    const values = Object.fromEntries(parts.map(part => [part.type, part.value]));
-    return `${values.year}-${values.month}-${values.day}`;
+    const date = referenceDate instanceof Date && !Number.isNaN(referenceDate.getTime())
+        ? referenceDate
+        : new Date();
+    try {
+        const formatted = new Intl.DateTimeFormat('en-CA', {
+            timeZone: 'Asia/Manila',
+            year: 'numeric',
+            month: '2-digit',
+            day: '2-digit'
+        }).format(date);
+        if (/^\d{4}-\d{2}-\d{2}$/.test(formatted)) {
+            return formatted;
+        }
+        const parts = new Intl.DateTimeFormat('en-CA', {
+            timeZone: 'Asia/Manila',
+            year: 'numeric',
+            month: '2-digit',
+            day: '2-digit'
+        }).formatToParts(date);
+        const values = Object.fromEntries(parts.map(part => [part.type, part.value]));
+        if (values.year && values.month && values.day) {
+            return `${values.year}-${values.month}-${values.day}`;
+        }
+    } catch (_err) {
+        // Fallback to UTC+8 offset if Intl timeZone is unavailable
+    }
+    const shifted = new Date(date.getTime() + 8 * 60 * 60 * 1000);
+    const y = shifted.getUTCFullYear();
+    const m = String(shifted.getUTCMonth() + 1).padStart(2, '0');
+    const d = String(shifted.getUTCDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+};
+
+window.normalizeEventDateKey = function(event) {
+    const raw = event && typeof event === 'object' ? (event.event_date || event.date || '') : String(event || '');
+    const match = String(raw).trim().match(/^(\d{4}-\d{2}-\d{2})/);
+    return match ? match[1] : '';
+};
+
+window.normalizeEventTimeKey = function(event) {
+    const raw = event && typeof event === 'object' ? (event.time_start || event.time || '') : String(event || '');
+    const match = String(raw).trim().match(/^(\d{1,2}):(\d{2})/);
+    if (!match) return '00:00';
+    const hour = String(Number(match[1])).padStart(2, '0');
+    return `${hour}:${match[2]}`;
+};
+
+window.partitionAndSortEvents = function(sourceEvents, referenceDate = new Date()) {
+    const today = window.getManilaDateKey(referenceDate);
+    const list = Array.isArray(sourceEvents) ? sourceEvents.filter(Boolean) : [];
+    const upcoming = [];
+    const past = [];
+
+    for (const event of list) {
+        const dateKey = window.normalizeEventDateKey(event);
+        if (!dateKey || dateKey >= today) {
+            upcoming.push(event);
+        } else {
+            past.push(event);
+        }
+    }
+
+    upcoming.sort((left, right) => {
+        const leftDate = window.normalizeEventDateKey(left);
+        const rightDate = window.normalizeEventDateKey(right);
+        if (leftDate && !rightDate) return -1;
+        if (!leftDate && rightDate) return 1;
+        const dateOrder = leftDate.localeCompare(rightDate);
+        if (dateOrder !== 0) return dateOrder;
+        const timeOrder = window.normalizeEventTimeKey(left).localeCompare(window.normalizeEventTimeKey(right));
+        if (timeOrder !== 0) return timeOrder;
+        return Number(left.id || 0) - Number(right.id || 0);
+    });
+
+    past.sort((left, right) => {
+        const leftDate = window.normalizeEventDateKey(left);
+        const rightDate = window.normalizeEventDateKey(right);
+        const dateOrder = rightDate.localeCompare(leftDate);
+        if (dateOrder !== 0) return dateOrder;
+        const timeOrder = window.normalizeEventTimeKey(right).localeCompare(window.normalizeEventTimeKey(left));
+        if (timeOrder !== 0) return timeOrder;
+        return Number(right.id || 0) - Number(left.id || 0);
+    });
+
+    return { today, upcoming, past };
+};
+
+window.matchesEventSearchQuery = function(event, query) {
+    const normalized = String(query == null ? '' : query).trim().toLowerCase();
+    if (!normalized) return true;
+    if (!event || typeof event !== 'object') return false;
+    const dateKey = window.normalizeEventDateKey(event);
+    const monthNames = [
+        'january jan', 'february feb', 'march mar', 'april apr',
+        'may', 'june jun', 'july jul', 'august aug',
+        'september sep sept', 'october oct', 'november nov', 'december dec'
+    ];
+    let monthHint = '';
+    if (dateKey) {
+        const monthIdx = Number(dateKey.slice(5, 7)) - 1;
+        if (monthIdx >= 0 && monthIdx < monthNames.length) {
+            monthHint = monthNames[monthIdx];
+        }
+    }
+    const haystack = [
+        event.name,
+        event.title,
+        event.venue,
+        event.location,
+        event.event_date,
+        event.date,
+        event.time_start,
+        event.description,
+        monthHint
+    ].map(value => String(value == null ? '' : value).toLowerCase()).join(' ');
+    const tokens = normalized.split(/\s+/).filter(Boolean);
+    return tokens.every(token => haystack.includes(token));
 };
 
 window.getUpcomingEvents = function(sourceEvents, referenceDate = new Date()) {
-    const today = window.getManilaDateKey(referenceDate);
-    return (Array.isArray(sourceEvents) ? sourceEvents : [])
-        .filter(event => /^\d{4}-\d{2}-\d{2}$/.test(event.event_date || '') && event.event_date >= today)
-        .slice()
-        .sort((left, right) => {
-            const dateOrder = left.event_date.localeCompare(right.event_date);
-            if (dateOrder !== 0) return dateOrder;
-            const timeOrder = (left.time_start || '').localeCompare(right.time_start || '');
-            if (timeOrder !== 0) return timeOrder;
-            return Number(left.id || 0) - Number(right.id || 0);
-        });
+    const { upcoming } = window.partitionAndSortEvents(sourceEvents, referenceDate);
+    return upcoming.filter(event => Boolean(window.normalizeEventDateKey(event)));
 };
 
 window.getEventViewerCapabilities = function() {
@@ -3696,9 +3796,11 @@ window.getEventViewerCapabilities = function() {
 
 window.getVisibleEventsForCurrentUser = function(sourceEvents, referenceDate = new Date()) {
     const capabilities = window.getEventViewerCapabilities();
-    return capabilities.isEventPlanner
-        ? (Array.isArray(sourceEvents) ? sourceEvents.slice() : [])
-        : window.getUpcomingEvents(sourceEvents, referenceDate);
+    if (!capabilities.isEventPlanner) {
+        return window.getUpcomingEvents(sourceEvents, referenceDate);
+    }
+    const { upcoming, past } = window.partitionAndSortEvents(sourceEvents, referenceDate);
+    return upcoming.concat(past);
 };
 
 window.renderEventActionButtons = function(event, capabilities) {
@@ -3750,18 +3852,253 @@ function bindEventListActionDelegate(container) {
 }
 // === END P9 PHASE C EVENT EXPERIENCE HELPERS ===
 
+// === V146 EVENTS LIST SORTING, COLLAPSIBLE PAST EVENTS & LIVE SEARCH ===
+let eventSearchQuery = '';
+let pastEventsUserExpanded = false;
+
+function renderEventListCardHtml(e, capabilities, isPast) {
+    const safeName = escapeHtml(e.name || e.title || 'Event');
+    const safeDate = escapeHtml(e.event_date || e.date || '');
+    const safeTime = e.time_start ? escapeHtml(e.time_start) : '';
+    const safeVenue = escapeHtml(e.venue || e.location || 'No Location');
+    const eventId = Number(e.id);
+    const hasSafeId = Number.isSafeInteger(eventId) && eventId > 0;
+    const canOpenDetails = Boolean(capabilities && capabilities.canViewDetails && hasSafeId);
+    const titleAttrs = canOpenDetails
+        ? ` data-event-details-id="${eventId}" role="button" tabindex="0"`
+        : '';
+    let linkBadges = '';
+    if (e.photos_url) linkBadges += `<a href="${escapeHtml(e.photos_url)}" target="_blank" rel="noopener noreferrer" class="badge badge-orange" style="text-decoration:none; margin-right: 4px;">📷 Photos</a>`;
+    if (e.materials_url) linkBadges += `<a href="${escapeHtml(e.materials_url)}" target="_blank" rel="noopener noreferrer" class="badge badge-blue" style="text-decoration:none;">📁 Materials</a>`;
+    const thumbHtml = e.poster_url
+        ? `<img src="${escapeHtml(e.poster_url)}" class="fog-event-list-thumb" alt="Event Poster" loading="lazy" data-event-poster="1">`
+        : `<div class="fog-event-list-thumb-placeholder" aria-hidden="true"><span style="font-size:1.25rem;">📅</span><span>FOG</span></div>`;
+    const rowClass = isPast ? 'fog-event-list-row fog-event-list-row--past' : 'fog-event-list-row';
+    return `
+        <div class="${rowClass}" data-event-id="${hasSafeId ? eventId : ''}" data-event-date="${safeDate}">
+            ${thumbHtml}
+            <div class="fog-event-list-body">
+                <div class="fog-event-list-info">
+                    <strong class="fog-event-list-title" style="color: var(--primary); font-size: 1.08rem; cursor:${canOpenDetails ? 'pointer' : 'default'};"${titleAttrs}>${safeName}</strong><br>
+                    <small class="fog-event-list-meta" style="color: var(--text-muted); font-size: 0.85rem;">${safeDate} ${safeTime ? '@ ' + safeTime : ''} | ${safeVenue}</small>
+                    ${linkBadges ? `<div style="margin-top: 8px;">${linkBadges}</div>` : ''}
+                </div>
+                <div class="event-actions">
+                    ${window.renderEventActionButtons(e, capabilities || {})}
+                </div>
+            </div>
+        </div>`;
+}
+
+window.renderEventsListMarkup = function(sourceEvents, options = {}) {
+    const capabilities = options.capabilities || {
+        isEventPlanner: false,
+        canViewDetails: false,
+        canCreate: false,
+        canEdit: false,
+        canDelete: false
+    };
+    const referenceDate = options.referenceDate || new Date();
+    const rawQuery = options.searchQuery != null ? String(options.searchQuery) : '';
+    const trimmedQuery = rawQuery.trim();
+    const hasSearch = trimmedQuery.length > 0;
+    const baseEvents = Array.isArray(sourceEvents) ? sourceEvents : [];
+
+    if (baseEvents.length === 0) {
+        const emptyMessage = capabilities.isEventPlanner
+            ? 'No events published yet.'
+            : 'No upcoming events are published yet.';
+        return {
+            html: `<div class="fog-events-empty-state">${emptyMessage}</div>`,
+            upcoming: [],
+            past: [],
+            pastExpanded: false
+        };
+    }
+
+    const { upcoming, past } = window.partitionAndSortEvents(baseEvents, referenceDate);
+    const filteredUpcoming = hasSearch
+        ? upcoming.filter(ev => window.matchesEventSearchQuery(ev, trimmedQuery))
+        : upcoming;
+    const filteredPast = hasSearch
+        ? past.filter(ev => window.matchesEventSearchQuery(ev, trimmedQuery))
+        : past;
+
+    if (hasSearch && filteredUpcoming.length === 0 && filteredPast.length === 0) {
+        return {
+            html: `<div class="fog-events-empty-state">No events matched &ldquo;${escapeHtml(trimmedQuery)}&rdquo;. Try another name, venue, or date.</div>`,
+            upcoming: [],
+            past: [],
+            pastExpanded: false
+        };
+    }
+
+    const sections = [];
+    const upcomingListHtml = filteredUpcoming.length > 0
+        ? `<div id="upcomingEventsList" class="fog-events-group-list">${filteredUpcoming.map(e => renderEventListCardHtml(e, capabilities, false)).join('')}</div>`
+        : `<div class="fog-events-empty-state fog-events-empty-state--compact">${hasSearch
+            ? `No upcoming events matched &ldquo;${escapeHtml(trimmedQuery)}&rdquo;.`
+            : 'No upcoming events are scheduled yet.'}</div>`;
+
+    sections.push(`
+        <section id="upcomingEventsSection" class="fog-events-section fog-events-section--upcoming" aria-labelledby="upcomingEventsHeading">
+            <div class="fog-events-section-head">
+                <h3 id="upcomingEventsHeading" class="fog-events-section-title">Upcoming Events</h3>
+                <span class="fog-events-count-pill">(${filteredUpcoming.length})</span>
+            </div>
+            ${upcomingListHtml}
+        </section>`);
+
+    let isPastExpanded = false;
+    if (filteredPast.length > 0) {
+        isPastExpanded = Boolean(options.pastExpanded || hasSearch);
+        const pastCountLabel = hasSearch
+            ? `(${filteredPast.length} ${filteredPast.length === 1 ? 'match' : 'matches'})`
+            : `(${filteredPast.length})`;
+        sections.push(`
+        <section id="pastEventsSection" class="fog-events-section fog-events-section--past${isPastExpanded ? ' is-expanded' : ''}" aria-label="Past Events">
+            <button
+                type="button"
+                id="pastEventsToggleBtn"
+                class="fog-past-events-toggle"
+                aria-expanded="${isPastExpanded ? 'true' : 'false'}"
+                aria-controls="pastEventsList"
+            >
+                <span class="fog-past-events-toggle__lead">
+                    <span class="fog-past-events-toggle__title">Past Events</span>
+                    <span id="pastEventsCountBadge" class="fog-past-events-count">${pastCountLabel}</span>
+                </span>
+                <span class="fog-past-events-chevron" aria-hidden="true">▾</span>
+            </button>
+            <div id="pastEventsList" class="fog-past-events-body fog-events-group-list"${isPastExpanded ? '' : ' hidden'}>
+                ${filteredPast.map(e => renderEventListCardHtml(e, capabilities, true)).join('')}
+            </div>
+        </section>`);
+    }
+
+    return {
+        html: sections.join(''),
+        upcoming: filteredUpcoming,
+        past: filteredPast,
+        pastExpanded: isPastExpanded
+    };
+};
+
+function bindEventSearchControls() {
+    const input = document.getElementById('eventSearchInput');
+    const clearBtn = document.getElementById('eventSearchClearBtn');
+    if (input && input.dataset.eventSearchBound !== '1') {
+        input.dataset.eventSearchBound = '1';
+        input.addEventListener('input', () => {
+            eventSearchQuery = input.value || '';
+            if (clearBtn) clearBtn.hidden = !eventSearchQuery.trim();
+            if (eventViewMode !== 'calendar') {
+                window.setEventViewMode(eventViewMode);
+            }
+        });
+        input.addEventListener('keydown', (evt) => {
+            if (evt.key === 'Escape' && input.value) {
+                input.value = '';
+                eventSearchQuery = '';
+                if (clearBtn) clearBtn.hidden = true;
+                if (eventViewMode !== 'calendar') {
+                    window.setEventViewMode(eventViewMode);
+                }
+            }
+        });
+    }
+    if (clearBtn && clearBtn.dataset.eventSearchClearBound !== '1') {
+        clearBtn.dataset.eventSearchClearBound = '1';
+        clearBtn.addEventListener('click', () => {
+            if (input) input.value = '';
+            eventSearchQuery = '';
+            clearBtn.hidden = true;
+            if (eventViewMode !== 'calendar') {
+                window.setEventViewMode(eventViewMode);
+            }
+            if (input && typeof input.focus === 'function') {
+                input.focus();
+            }
+        });
+    }
+    if (clearBtn) {
+        clearBtn.hidden = !String(eventSearchQuery || '').trim();
+    }
+}
+
+function bindEventListEnhancementsDelegate(container) {
+    if (!container || container.dataset.eventEnhancementsBound === '1') return;
+    container.dataset.eventEnhancementsBound = '1';
+    container.addEventListener('click', (evt) => {
+        const target = evt.target;
+        if (!target || typeof target.closest !== 'function') return;
+
+        const toggleBtn = target.closest('#pastEventsToggleBtn');
+        if (toggleBtn && container.contains(toggleBtn)) {
+            const nextExpanded = toggleBtn.getAttribute('aria-expanded') !== 'true';
+            toggleBtn.setAttribute('aria-expanded', nextExpanded ? 'true' : 'false');
+            const listEl = container.querySelector('#pastEventsList') || document.getElementById('pastEventsList');
+            const sectionEl = toggleBtn.closest('#pastEventsSection');
+            if (listEl) listEl.hidden = !nextExpanded;
+            if (sectionEl) sectionEl.classList.toggle('is-expanded', nextExpanded);
+            if (!String(eventSearchQuery || '').trim()) {
+                pastEventsUserExpanded = nextExpanded;
+            }
+            return;
+        }
+
+        const posterImg = target.closest('img[data-event-poster="1"]');
+        if (posterImg && container.contains(posterImg)) {
+            if (typeof window.openImageViewer === 'function') {
+                window.openImageViewer(posterImg.src);
+            }
+            return;
+        }
+
+        const detailsEl = target.closest('[data-event-details-id]');
+        if (detailsEl && container.contains(detailsEl)) {
+            const eventId = Number(detailsEl.getAttribute('data-event-details-id'));
+            if (Number.isSafeInteger(eventId) && eventId > 0 && typeof window.openAnalyticsModal === 'function') {
+                window.openAnalyticsModal(eventId);
+            }
+        }
+    });
+
+    container.addEventListener('keydown', (evt) => {
+        if (evt.key !== 'Enter' && evt.key !== ' ') return;
+        const target = evt.target;
+        if (!target || typeof target.closest !== 'function') return;
+        const detailsEl = target.closest('[data-event-details-id]');
+        if (!detailsEl || !container.contains(detailsEl)) return;
+        evt.preventDefault();
+        const eventId = Number(detailsEl.getAttribute('data-event-details-id'));
+        if (Number.isSafeInteger(eventId) && eventId > 0 && typeof window.openAnalyticsModal === 'function') {
+            window.openAnalyticsModal(eventId);
+        }
+    });
+}
+// === END V146 EVENTS LIST HELPERS ===
+
 window.setEventViewMode = function(mode) {
-    const normalizedMode = mode === 'calendar' ? 'calendar' : 'list';
+    const normalizedMode = mode === 'calendar' ? 'calendar' : (mode === 'grid' ? 'grid' : 'list');
     eventViewMode = normalizedMode;
     const btnList = document.getElementById('viewBtnList');
     if (btnList) btnList.classList.toggle('active', normalizedMode === 'list');
     const btnGrid = document.getElementById('viewBtnGrid');
-    if (btnGrid) btnGrid.classList.toggle('active', false);
+    if (btnGrid) btnGrid.classList.toggle('active', normalizedMode === 'grid');
     const btnCal = document.getElementById('viewBtnCal');
     if (btnCal) btnCal.classList.toggle('active', normalizedMode === 'calendar');
 
     const calControls = document.getElementById('calendarControls');
     if (calControls) calControls.style.display = (normalizedMode === 'calendar' && !window.FogCalendar) ? 'flex' : 'none';
+
+    const searchBar = document.getElementById('eventSearchBar');
+    if (searchBar) {
+        const showSearch = normalizedMode !== 'calendar';
+        searchBar.hidden = !showSearch;
+        searchBar.style.display = showSearch ? '' : 'none';
+    }
+    bindEventSearchControls();
 
     const container = document.getElementById('eventsListContainer');
     if (!container) return;
@@ -3775,41 +4112,20 @@ window.setEventViewMode = function(mode) {
         return;
     }
 
-    if (visibleEvents.length === 0) {
-        const emptyMessage = capabilities.isEventPlanner ? 'No events published yet.' : 'No upcoming events are published yet.';
-        container.innerHTML = `<p style="color:var(--text-muted); text-align:center; padding: 20px;">${emptyMessage}</p>`;
-        return;
+    const searchInput = document.getElementById('eventSearchInput');
+    if (searchInput && typeof searchInput.value === 'string' && searchInput.value !== eventSearchQuery) {
+        eventSearchQuery = searchInput.value;
     }
 
     bindEventListActionDelegate(container);
-    container.className = 'events-list-view';
-    container.innerHTML = visibleEvents.map(e => {
-        const safeName = escapeHtml(e.name || 'Event');
-        const safeDate = escapeHtml(e.event_date || '');
-        const safeTime = e.time_start ? escapeHtml(e.time_start) : '';
-        const safeVenue = escapeHtml(e.venue || 'No Location');
-        const eventId = Number(e.id);
-        const titleAction = capabilities.canViewDetails ? ` onclick="openAnalyticsModal(${eventId})"` : '';
-        let linkBadges = '';
-        if (e.photos_url) linkBadges += `<a href="${escapeHtml(e.photos_url)}" target="_blank" rel="noopener noreferrer" class="badge badge-orange" style="text-decoration:none; margin-right: 4px;">📷 Photos</a>`;
-        if (e.materials_url) linkBadges += `<a href="${escapeHtml(e.materials_url)}" target="_blank" rel="noopener noreferrer" class="badge badge-blue" style="text-decoration:none;">📁 Materials</a>`;
-        const thumbHtml = e.poster_url
-            ? `<img src="${escapeHtml(e.poster_url)}" class="fog-event-list-thumb" alt="Event Poster" loading="lazy" onclick="openImageViewer(this.src)">`
-            : `<div class="fog-event-list-thumb-placeholder" aria-hidden="true"><span style="font-size:1.25rem;">📅</span><span>FOG</span></div>`;
-        return `
-        <div class="fog-event-list-row">
-            ${thumbHtml}
-            <div class="fog-event-list-body">
-                <div>
-                    <strong style="color: var(--primary); font-size: 1.08rem; cursor:${capabilities.canViewDetails ? 'pointer' : 'default'};"${titleAction}>${safeName}</strong><br>
-                    <small style="color: var(--text-muted); font-size: 0.85rem;">${safeDate} ${safeTime ? '@ ' + safeTime : ''} | ${safeVenue}</small>
-                    ${linkBadges ? `<div style="margin-top: 8px;">${linkBadges}</div>` : ''}
-                </div>
-                <div class="event-actions">
-                    ${window.renderEventActionButtons(e, capabilities)}
-                </div>
-            </div>
-        </div>`}).join('');
+    bindEventListEnhancementsDelegate(container);
+    container.className = normalizedMode === 'grid' ? 'events-grid-view' : 'events-list-view';
+    const rendered = window.renderEventsListMarkup(visibleEvents, {
+        capabilities,
+        searchQuery: eventSearchQuery,
+        pastExpanded: pastEventsUserExpanded
+    });
+    container.innerHTML = rendered.html;
 };
 
 window.loadEvents = async function() {

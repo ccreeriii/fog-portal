@@ -52,9 +52,9 @@
     <link rel="stylesheet" href="/css/fog-equip.css?v=3a1">
     <link rel="stylesheet" href="/css/silas-ai.css?v=4a2">
     <link rel="stylesheet" href="/css/facilitator-hub.css?v=4b1">
-    <link rel="stylesheet" href="/css/fog-theme-unified.css?v=145">
+    <link rel="stylesheet" href="/css/fog-theme-unified.css?v=146">
     <link rel="stylesheet" href="/css/fog-profile.css?v=140">
-    <link rel="stylesheet" href="/css/fog-home.css?v=143">
+    <link rel="stylesheet" href="/css/fog-home.css?v=146">
     <style>
         .ai-chat-box { display: flex; flex-direction: column; gap: 15px; max-height: 450px; overflow-y: auto; padding: 15px; background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 12px; margin-bottom: 15px; }
         .chat-msg { max-width: 85%; padding: 12px 16px; border-radius: 12px; font-size: 0.95rem; line-height: 1.4; }
@@ -1144,12 +1144,24 @@
                 </div>
             </section>
 
-            <!-- ZONE 3: My Daily Rhythm (2 Compact Door Cards — CLOSED by Default) -->
+            <!-- ZONE 3: Up Next (Top 3 Upcoming Events — Elevated Above My Daily Rhythm in v146) -->
+            <section id="fogHomeUpNextZone" class="fh-zone fh-upnext-zone" data-home-zone="up-next" aria-labelledby="fogHomeUpNextHeading">
+                <div class="fh-section-head">
+                    <h3 id="fogHomeUpNextHeading" class="fh-section-label">Up Next</h3>
+                    <button type="button" id="fogHomeAllEventsLink" class="fh-link-subtle" data-home-nav="events">See all events →</button>
+                </div>
+
+                <section id="journeyEventsCard" class="journey-card journey-events fh-upnext-card" aria-labelledby="journeyEventsTitle" aria-live="polite">
+                    <div class="journey-loading">Looking for what’s coming up…</div>
+                </section>
+            </section>
+
+            <!-- ZONE 4: My Daily Rhythm (2 Compact Door Cards — CLOSED by Default) -->
             <section id="fogHomeRhythmZone" class="fh-zone fh-rhythm-zone" data-home-zone="daily-rhythm" aria-labelledby="fogHomeRhythmHeading">
                 <div class="fh-section-head">
                     <h3 id="fogHomeRhythmHeading" class="fh-section-label">My Daily Rhythm</h3>
                 </div>
-                <div class="fh-door-stack">
+                <div id="fogHomeDoorsZone" class="fh-door-stack">
                     <div class="fh-door-wrap">
                         <button type="button"
                                 id="fogHomeDoorPrayerBtn"
@@ -1222,17 +1234,8 @@
                 </div>
             </section>
 
-            <!-- ZONE 4: Up Next Event, Clean 4-Tile Quick Strip & Role-Aware Leader Tools -->
-            <section id="fogHomeCommunityZone" class="fh-zone fh-community-zone" data-home-zone="up-next-and-quick-strip" aria-labelledby="fogHomeUpNextHeading">
-                <div class="fh-section-head">
-                    <h3 id="fogHomeUpNextHeading" class="fh-section-label">Up Next</h3>
-                    <button type="button" id="fogHomeAllEventsLink" class="fh-link-subtle" data-home-nav="events">See all events →</button>
-                </div>
-
-                <section id="journeyEventsCard" class="journey-card journey-events fh-upnext-card" aria-labelledby="journeyEventsTitle" aria-live="polite">
-                    <div class="journey-loading">Looking for what’s coming up…</div>
-                </section>
-
+            <!-- ZONE 5: Clean 4-Tile Community Quick Strip & Role-Aware Leader Tools -->
+            <section id="fogHomeCommunityZone" class="fh-zone fh-community-zone" data-home-zone="up-next-and-quick-strip" aria-label="Community shortcuts and leader tools">
                 <div id="fogHomeQuickStrip" class="fh-quick-strip fh-quick-grid" role="navigation" aria-label="Community quick shortcuts">
                     <button type="button" class="fh-quick-tile" data-home-nav="prayer-wall">
                         <span class="fh-quick-tile-icon fh-tile-icon--prayer" aria-hidden="true">🙏</span>
@@ -3829,6 +3832,25 @@
                     <div style="display: flex; gap: 8px;"><button id="viewBtnList" class="btn btn-outline btn-sm active" onclick="setEventViewMode('list')">☰</button><button id="viewBtnCal" class="btn btn-outline btn-sm" onclick="setEventViewMode('calendar')">📅</button></div>
                 </div>
                 <div id="calendarControls" style="display: none; align-items: center; justify-content: space-between; margin-bottom: 20px;"><button class="btn btn-outline btn-sm" onclick="changeCalendarMonth(-1)">◀</button><h3 id="calendarMonthTitle" style="font-size: 1.2rem; color: var(--primary);"></h3><button class="btn btn-outline btn-sm" onclick="changeCalendarMonth(1)">▶</button></div>
+                <div id="eventSearchBar" class="fog-event-search-bar" role="search">
+                    <span class="fog-event-search-icon" aria-hidden="true">🔍</span>
+                    <input
+                        type="search"
+                        id="eventSearchInput"
+                        class="fog-event-search-input"
+                        placeholder="Search events by name, venue, or date..."
+                        aria-label="Search events by name, venue, or date"
+                        autocomplete="off"
+                    >
+                    <button
+                        type="button"
+                        id="eventSearchClearBtn"
+                        class="fog-event-search-clear"
+                        aria-label="Clear event search"
+                        title="Clear search"
+                        hidden
+                    >✕</button>
+                </div>
                 <div id="eventsListContainer"></div>
             </div>
         </div>
@@ -4474,8 +4496,8 @@
         navigator.serviceWorker.addEventListener('controllerchange', () => {
             if (!hadSwController || swReloadTriggered) return;
             try {
-                if (sessionStorage.getItem('fog_sw_reloaded_v145') === '1') return;
-                sessionStorage.setItem('fog_sw_reloaded_v145', '1');
+                if (sessionStorage.getItem('fog_sw_reloaded_v146') === '1') return;
+                sessionStorage.setItem('fog_sw_reloaded_v146', '1');
             } catch (e) {}
             swReloadTriggered = true;
             window.location.reload();
@@ -4494,7 +4516,7 @@
 
 <script src="/js/offline-data.js?v=12.2"></script>
 <script src="/js/legal-acceptance.js?v=1"></script>
-<script src="/js/app.js?v=13.27"></script>
+<script src="/js/app.js?v=13.28"></script>
 <script src="/js/fog-calendar.js?v=2c7"></script>
 <script src="/js/fog-bookings-workspace.js?v=2c6"></script>
 <script src="/js/fog-pass.js?v=1b3"></script>
