@@ -465,6 +465,7 @@
             });
             card.appendChild(joinAction);
         }
+        if (card.dataset) card.dataset.journeyRendered = '1';
     }
 
     function invitationDestination(invitation) {
@@ -540,11 +541,85 @@
             });
             card.appendChild(button);
         }
+        if (card.dataset) card.dataset.journeyRendered = '1';
+    }
+
+    function buildEventsSignature(events) {
+        if (!Array.isArray(events) || events.length === 0) return 'empty';
+        return JSON.stringify(
+            events.map(e => [
+                e.id || '',
+                e.name || '',
+                e.eventDate || '',
+                e.timeStart || '',
+                e.venue || ''
+            ])
+        );
+    }
+
+    function isHomeShellEventsCard(document, card) {
+        if (card && typeof card.closest === 'function') {
+            if (card.closest('#journeyFirstDashboard.fh-home-shell')) return true;
+        }
+        const dashboard = document && typeof document.getElementById === 'function'
+            ? document.getElementById('journeyFirstDashboard')
+            : null;
+        if (dashboard && dashboard.classList && typeof dashboard.classList.contains === 'function') {
+            return dashboard.classList.contains('fh-home-shell');
+        }
+        if (dashboard && typeof dashboard.className === 'string') {
+            return /\bfh-home-shell\b/.test(dashboard.className);
+        }
+        return false;
+    }
+
+    function cardHasRenderedData(card) {
+        if (!card) return false;
+        if (card.dataset && (card.dataset.journeyRendered === '1' || Boolean(card.dataset.eventsSignature))) {
+            return true;
+        }
+        if (typeof card.querySelector === 'function') {
+            return Boolean(
+                card.querySelector('.journey-events__list, .journey-empty, .journey-phases, .journey-action, .journey-card__head')
+            );
+        }
+        return false;
+    }
+
+    function renderLoading(document) {
+        [
+            ['journeyPrayerCard', 'Preparing today’s Prayer Covenant…'],
+            ['journeyGrowthCard', 'Loading your Growth Journey…'],
+            ['journeyEventsCard', 'Looking for what’s coming up…']
+        ].forEach(([id, label]) => {
+            const card = document.getElementById(id);
+            if (!card) return;
+            // Stale-while-revalidate: never collapse already-rendered cards during refresh.
+            if (cardHasRenderedData(card)) return;
+            if (typeof card.querySelector === 'function' && card.querySelector('.journey-loading')) return;
+            clear(card);
+            card.appendChild(element(document, 'div', 'journey-loading', label));
+        });
     }
 
     function renderEvents(document, window, payload) {
         const card = document.getElementById('journeyEventsCard');
         if (!card) return;
+        const events = selectUpcomingEvents((payload && payload.upcomingEvents) || []);
+        const nextSignature = buildEventsSignature(events);
+        const existingSignature = card.dataset ? card.dataset.eventsSignature : undefined;
+        const hasRenderedExpectedBody = typeof card.querySelector === 'function'
+            ? Boolean(
+                nextSignature === 'empty'
+                    ? card.querySelector('.journey-empty')
+                    : card.querySelector('.journey-events__list')
+            )
+            : Boolean(card.firstChild);
+
+        if (existingSignature === nextSignature && hasRenderedExpectedBody) {
+            return;
+        }
+
         clear(card);
         appendCardHeading(
             document,
@@ -554,7 +629,6 @@
             'journeyEventsTitle',
             'Your next invitation may begin with simply showing up.'
         );
-        const events = selectUpcomingEvents(payload.upcomingEvents || []);
         if (events.length === 0) {
             card.appendChild(element(
                 document,
@@ -562,11 +636,16 @@
                 'journey-empty',
                 'No upcoming gatherings are listed yet. Check Events again soon.'
             ));
+            if (card.dataset) {
+                card.dataset.eventsSignature = nextSignature;
+                card.dataset.journeyRendered = '1';
+            }
             return;
         }
 
+        const inHomeShell = isHomeShellEventsCard(document, card);
         const list = element(document, 'div', 'journey-events__list');
-        events.forEach(event => {
+        events.forEach((event, index) => {
             const button = element(document, 'button', 'journey-event');
             button.type = 'button';
             button.addEventListener('click', () => navigateTo(window, 'events'));
@@ -580,15 +659,21 @@
             const metadata = [event.timeStart, event.venue].filter(Boolean).join(' · ');
             detail.appendChild(element(document, 'span', 'journey-event__meta', metadata || 'Details in Events'));
             button.appendChild(detail);
-            button.appendChild(element(document, 'span', 'journey-event__arrow', '›'));
+            const arrowText = inHomeShell && index === 0 ? 'Details →' : '›';
+            button.appendChild(element(document, 'span', 'journey-event__arrow', arrowText));
             list.appendChild(button);
         });
         card.appendChild(list);
+        if (card.dataset) {
+            card.dataset.eventsSignature = nextSignature;
+            card.dataset.journeyRendered = '1';
+        }
     }
 
     function renderConnected(document, window) {
         const card = document.getElementById('journeyConnectedCard');
         if (!card) return;
+        if (card.dataset && card.dataset.connectedRendered === '1' && card.firstChild) return;
         clear(card);
         appendCardHeading(
             document,
@@ -612,12 +697,17 @@
             shortcuts.appendChild(button);
         });
         card.appendChild(shortcuts);
+        if (card.dataset) card.dataset.connectedRendered = '1';
     }
 
     function renderError(document, message) {
         ['journeyPrayerCard', 'journeyGrowthCard', 'journeyEventsCard'].forEach(id => {
             const card = document.getElementById(id);
             if (!card) return;
+            if (card.dataset) {
+                delete card.dataset.eventsSignature;
+                delete card.dataset.journeyRendered;
+            }
             clear(card);
             card.appendChild(element(document, 'div', 'journey-error', message));
         });
@@ -627,9 +717,15 @@
         if (window.__journeyFirstDashboardInstalled) return;
         window.__journeyFirstDashboardInstalled = true;
 
+        const DASHBOARD_BURST_WINDOW_MS = 1500;
+        const DASHBOARD_FRESH_TTL_MS = 5 * 60 * 1000;
+
         const state = {
             loadPromise: null,
+            inFlightMemberId: null,
             lastLoadedAt: 0,
+            lastMemberId: null,
+            lastPayload: null,
             growthMoment: null
         };
 
@@ -746,28 +842,55 @@
                         : 'Member profile picture';
         }
 
-        async function renderDashboard(options = {}) {
+        function renderDashboard(options = {}) {
             const member = authenticatedMember();
             const dashboard = document.getElementById('journeyFirstDashboard');
-            if (!member || !dashboard) return null;
+            if (!member || !dashboard) return Promise.resolve(null);
+            const memberId = Number(member.id);
             const force = options.force === true;
-            if (state.loadPromise) return state.loadPromise;
-            if (!force && Date.now() - state.lastLoadedAt < 5 * 60 * 1000) return null;
+            if (state.loadPromise && state.inFlightMemberId === memberId) {
+                return state.loadPromise;
+            }
+            const sameMember = state.lastMemberId === memberId;
+            if (!force && sameMember) {
+                const minIntervalMs = typeof options.minIntervalMs === 'number'
+                    ? options.minIntervalMs
+                    : DASHBOARD_FRESH_TTL_MS;
+                if (Date.now() - state.lastLoadedAt < Math.max(DASHBOARD_BURST_WINDOW_MS, minIntervalMs)) {
+                    return Promise.resolve(state.lastPayload);
+                }
+            }
 
+            if (state.lastMemberId !== null && state.lastMemberId !== memberId) {
+                ['journeyPrayerCard', 'journeyGrowthCard', 'journeyEventsCard'].forEach(id => {
+                    const card = document.getElementById(id);
+                    if (card && card.dataset) {
+                        delete card.dataset.eventsSignature;
+                        delete card.dataset.journeyRendered;
+                    }
+                });
+            }
+
+            state.inFlightMemberId = memberId;
             state.loadPromise = (async () => {
                 renderHomeIdentity(member);
                 renderConnected(document, window);
+                renderLoading(document);
 
                 if (window.koinoniaAuthStatus === 'offline-readonly' || window.navigator.onLine === false) {
                     const cached = await readOfflinePayload(member);
                     if (!cached) {
                         renderError(document, 'Reconnect to refresh your Prayer Covenant and Growth Journey.');
+                        state.lastMemberId = memberId;
+                        state.lastPayload = null;
                         state.lastLoadedAt = Date.now();
                         return null;
                     }
                     renderPrayer(document, window, cached, null, null);
                     renderGrowth(document, window, cached);
                     renderEvents(document, window, cached);
+                    state.lastMemberId = memberId;
+                    state.lastPayload = cached;
                     state.lastLoadedAt = Date.now();
                     return cached;
                 }
@@ -816,21 +939,26 @@
                 }
 
                 renderEvents(document, window, payload);
+                state.lastMemberId = memberId;
+                state.lastPayload = payload;
                 state.lastLoadedAt = Date.now();
 
                 if (window.KoinoniaOfflineData) {
                     window.KoinoniaOfflineData.saveDashboardSnapshot(
-                        `member:${Number(member.id)}`,
+                        `member:${memberId}`,
                         { journeyFirstDashboard: payload }
                     ).catch(() => {});
                 }
                 return payload;
             })().catch(() => {
                 renderError(document, 'Your Home could not be refreshed right now. Please try again shortly.');
+                state.lastMemberId = memberId;
+                state.lastPayload = null;
                 state.lastLoadedAt = Date.now();
                 return null;
             }).finally(() => {
                 state.loadPromise = null;
+                state.inFlightMemberId = null;
             });
 
             return state.loadPromise;
@@ -1590,7 +1718,7 @@
                 ? renderDashboard()
                 : null;
         };
-        window.loadSecretPrayerPal = () => renderDashboard({ force: true });
+        window.loadSecretPrayerPal = () => renderDashboard({ minIntervalMs: DASHBOARD_BURST_WINDOW_MS });
 
         const previousSwitchTab = window.switchTab;
         window.switchTab = async function(tabId, subTabId) {
@@ -1625,6 +1753,9 @@
         applyDailyPrayerActionState,
         buildJourneyModel,
         selectUpcomingEvents,
+        buildEventsSignature,
+        renderEvents,
+        renderLoading,
         install
     };
 });

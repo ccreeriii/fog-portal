@@ -29,6 +29,8 @@
         mannaLoading: false,
         pointsSyncedForId: null,
         syncingGreeting: false,
+        syncingEventsCard: false,
+        eventsObserver: null,
         leaderRefreshTimer: null
     };
 
@@ -530,15 +532,28 @@
         const count = eventButtons.length;
 
         if (allLink) {
-            allLink.textContent = count > 0
+            const nextLinkText = count > 0
                 ? `See all upcoming events (${count}) →`
                 : 'See all events →';
+            if (allLink.textContent !== nextLinkText) {
+                allLink.textContent = nextLinkText;
+            }
         }
 
         if (count > 0) {
             const firstArrow = eventButtons[0].querySelector('.journey-event__arrow');
             if (firstArrow && firstArrow.textContent !== 'Details →') {
-                firstArrow.textContent = 'Details →';
+                state.syncingEventsCard = true;
+                try {
+                    firstArrow.textContent = 'Details →';
+                    if (state.eventsObserver && typeof state.eventsObserver.takeRecords === 'function') {
+                        state.eventsObserver.takeRecords();
+                    }
+                } finally {
+                    Promise.resolve().then(() => {
+                        state.syncingEventsCard = false;
+                    });
+                }
             }
         }
     }
@@ -911,7 +926,11 @@
         const eventsCard = document.getElementById('journeyEventsCard');
         if (eventsCard) {
             const debouncedEventsSync = debounceHomeSync(syncUpNextEventsCard, 60);
-            const eventsObserver = new MutationObserver(debouncedEventsSync);
+            const eventsObserver = new MutationObserver(() => {
+                if (state.syncingEventsCard) return;
+                debouncedEventsSync();
+            });
+            state.eventsObserver = eventsObserver;
             eventsObserver.observe(eventsCard, { childList: true, subtree: true });
         }
 
@@ -1012,6 +1031,7 @@
         getAuthorizedLeaderShortcuts,
         syncDateEyebrow,
         syncHomeActiveState,
+        syncUpNextEventsCard,
         openDoorSheet,
         closeDoorSheet,
         closeAllDoorSheets,

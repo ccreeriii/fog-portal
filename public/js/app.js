@@ -8451,8 +8451,12 @@ window.renderHomeJourney = async function() {
     container.innerHTML = html;
 };
 
-// Force Failsafe Render 
-setInterval(() => {
+// Force Failsafe Render (v142: stop legacy 2s polling when Journey-First Home Dashboard is active)
+const legacyDynamicJourneyInterval = setInterval(() => {
+    if (window.__journeyFirstDashboardInstalled || document.getElementById('journeyFirstDashboard')) {
+        clearInterval(legacyDynamicJourneyInterval);
+        return;
+    }
     const container = document.getElementById('dynamicJourneyContainer');
     if (container && container.innerHTML === '') window.renderHomeJourney();
 }, 2000);
@@ -9250,8 +9254,19 @@ window.renderGrowthPathwayCard = async function() {
     } catch(e) { console.error('Error rendering growth pathway:', e); }
 };
 
-// 3. HOOK INTERVALS
+// 3. HOOK INTERVALS (v142: stop legacy 1.5s polling when Journey-First Home Dashboard is active or target is absent/rendered)
 const ogIntervalV19 = setInterval(() => {
+    if (window.__journeyFirstDashboardInstalled || document.getElementById('journeyFirstDashboard')) {
+        clearInterval(ogIntervalV19);
+        return;
+    }
+    const growTab = document.getElementById('growTab');
+    if (!growTab) return;
+    const existingBox = document.getElementById('dynamicGrowthPathwayBox');
+    if (existingBox && existingBox.innerHTML.trim() !== '') {
+        clearInterval(ogIntervalV19);
+        return;
+    }
     window.renderGrowthPathwayCard();
 }, 1500);
 // --- END V19 ---

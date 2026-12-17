@@ -643,6 +643,10 @@ body.fh-sheet-open .bottom-nav {
 }
 
 #pulseDashboardTab #journeyFirstDashboard.fh-home-shell #journeyEventsCard.fh-upnext-card {
+    display: flex !important;
+    flex-direction: column;
+    justify-content: center;
+    min-height: 82px;
     margin: 0 !important;
     padding: 14px 16px !important;
     border-radius: var(--fh-radius) !important;
