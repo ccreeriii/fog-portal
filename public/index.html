@@ -53,7 +53,7 @@
     <link rel="stylesheet" href="/css/silas-ai.css?v=4a2">
     <link rel="stylesheet" href="/css/facilitator-hub.css?v=4b1">
     <link rel="stylesheet" href="/css/fog-profile.css?v=140">
-    <link rel="stylesheet" href="/css/fog-home.css?v=142">
+    <link rel="stylesheet" href="/css/fog-home.css?v=143">
     <style>
         .ai-chat-box { display: flex; flex-direction: column; gap: 15px; max-height: 450px; overflow-y: auto; padding: 15px; background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 12px; margin-bottom: 15px; }
         .chat-msg { max-width: 85%; padding: 12px 16px; border-radius: 12px; font-size: 0.95rem; line-height: 1.4; }
@@ -1088,12 +1088,16 @@
     
     <div id="pulseDashboardTab" class="tab-content active fog-home-tab">
         <main id="journeyFirstDashboard" class="journey-home fog-premium fh-home-shell" aria-labelledby="journeyHomeGreeting">
-            <!-- ZONE 1: Calm Greeting & Quick Glance Header -->
-            <header class="journey-home__welcome fh-zone fh-greeting-header" data-home-zone="greeting">
+            <!-- ZONE 1: Elevated Welcome Identity Card -->
+            <header id="fogHomeHeroZone" class="journey-home__welcome fh-zone fh-greeting-header fh-welcome-card" data-home-zone="greeting">
                 <div class="fh-greeting-row">
-                    <div
+                    <button
+                        type="button"
                         id="journeyHomePortraitFrame"
                         class="journey-home__portrait journey-home__portrait--fallback fh-greeting-avatar"
+                        data-home-nav="profile"
+                        aria-label="Open My Profile"
+                        title="My Profile"
                     >
                         <img
                             id="journeyHomePortrait"
@@ -1102,18 +1106,24 @@
                             loading="eager"
                             decoding="async"
                         >
-                    </div>
+                    </button>
                     <div class="journey-home__welcome-copy fh-greeting-copy">
                         <p id="fogHomeDateEyebrow" class="journey-home__eyebrow fh-greeting-subtitle fh-greeting-date">Today</p>
                         <h2 id="journeyHomeGreeting" class="fh-greeting-title">Good day</h2>
+                        <div class="fh-identity-meta">
+                            <button type="button" id="fogHomePointsPill" class="fh-pill fh-pill--points" data-home-action="open-points" aria-label="View your Life Points">
+                                <span aria-hidden="true">⭐</span> <span id="fogHomePointsValue">0</span> pts
+                            </button>
+                        </div>
                     </div>
                 </div>
-                <div class="fh-glance-pills" aria-label="Quick glance actions">
+                <div class="fh-welcome-actions fh-glance-pills" aria-label="Quick glance actions">
                     <button type="button" id="fogHomeCheckinQrBtn" class="fh-pill fh-pill--qr" data-home-action="open-checkin-qr">
-                        <span aria-hidden="true">📲</span> Check-In QR
-                    </button>
-                    <button type="button" id="fogHomePointsPill" class="fh-pill fh-pill--points" data-home-action="open-points" aria-label="View your Life Points">
-                        <span aria-hidden="true">⭐</span> <span id="fogHomePointsValue">0</span> pts
+                        <span class="fh-pill-qr-lead">
+                            <span class="fh-pill-qr-icon" aria-hidden="true">📲</span>
+                            <span class="fh-pill-qr-label">My Check-In QR</span>
+                        </span>
+                        <span class="fh-pill-qr-arrow" aria-hidden="true">→</span>
                     </button>
                 </div>
             </header>
@@ -1222,7 +1232,7 @@
                     <div class="journey-loading">Looking for what’s coming up…</div>
                 </section>
 
-                <div id="fogHomeQuickStrip" class="fh-quick-strip" role="navigation" aria-label="Community quick shortcuts">
+                <div id="fogHomeQuickStrip" class="fh-quick-strip fh-quick-grid" role="navigation" aria-label="Community quick shortcuts">
                     <button type="button" class="fh-quick-tile" data-home-nav="prayer-wall">
                         <span class="fh-quick-tile-icon fh-tile-icon--prayer" aria-hidden="true">🙏</span>
                         <span class="fh-quick-tile-label">Prayer Wall</span>
@@ -4463,8 +4473,8 @@
         navigator.serviceWorker.addEventListener('controllerchange', () => {
             if (!hadSwController || swReloadTriggered) return;
             try {
-                if (sessionStorage.getItem('fog_sw_reloaded_v142') === '1') return;
-                sessionStorage.setItem('fog_sw_reloaded_v142', '1');
+                if (sessionStorage.getItem('fog_sw_reloaded_v143') === '1') return;
+                sessionStorage.setItem('fog_sw_reloaded_v143', '1');
             } catch (e) {}
             swReloadTriggered = true;
             window.location.reload();
@@ -6310,7 +6320,7 @@
     <script src="/js/member-transition-journey.js?v=2"></script>
     <script src="/js/member-transition-leadership.js?v=2"></script>
     <script src="/js/ministry-discernment-leadership.js?v=2"></script>
-<script src="/js/journey-dashboard.js?v=10"></script>
+<script src="/js/journey-dashboard.js?v=11"></script>
 <script src="/js/postlaunch-hotfix.js?v=20260922c2"></script>
     <script src="/js/community-feature-polish.js?v=7"></script>
     <script src="/js/journal-crypto.js?v=1"></script>
@@ -6320,6 +6330,6 @@
     <script src="/js/journal-policy-admin.js?v=20260922c4"></script>
     <script src="/js/birthday-blessings-ui.js?v=1"></script>
     <script src="/js/groups-campfire-refinement.js?v=20260924g2"></script>
-    <script src="/js/fog-home.js?v=142"></script>
+    <script src="/js/fog-home.js?v=143"></script>
 </body>
 </html>

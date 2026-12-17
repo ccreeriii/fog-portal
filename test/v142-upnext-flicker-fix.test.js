@@ -573,7 +573,7 @@ test('v142 (3): Zero 60ms arrow width jump, idempotent fog-home.js sync, and sta
         }
     ];
 
-    // Inside .fh-home-shell: first arrow renders 'Details →' immediately on frame 1; secondary row keeps '›'
+    // Inside .fh-home-shell: top 3 visible rows render 'Details →' immediately on frame 1
     const homeDom = createFakeDom({ withHomeShell: true });
     Dashboard.renderEvents(homeDom.doc, {}, { upcomingEvents: events });
     const homeArrows = homeDom.eventsCard.querySelectorAll('.journey-event__arrow');
@@ -585,8 +585,8 @@ test('v142 (3): Zero 60ms arrow width jump, idempotent fog-home.js sync, and sta
     );
     assert.equal(
         homeArrows[1].textContent,
-        '›',
-        'Secondary Up Next rows must keep "›"'
+        'Details →',
+        'Top 3 visible Up Next rows inside .fh-home-shell must render "Details →" on initial paint'
     );
 
     // Outside .fh-home-shell fallback: keeps '›'
@@ -706,23 +706,23 @@ test('v142 (4): Legacy app.js intervals (dynamicJourneyContainer & ogIntervalV19
     assert.deepEqual(clearedIds.sort(), [1, 2], 'Both legacy intervals must clearInterval() cleanly once Journey-First Home is detected');
 });
 
-test('v142 (5): fog-portal-v142 Cache-Busting Contract across public/sw.js and public/index.html', async () => {
+test('v142 (5): fog-portal-v143 Cache-Busting Contract across public/sw.js and public/index.html', async () => {
     const sw = await fsp.readFile(path.join(repositoryRoot, 'public', 'sw.js'), 'utf8');
     const html = await fsp.readFile(path.join(repositoryRoot, 'public', 'index.html'), 'utf8');
     const homeJs = await fsp.readFile(path.join(repositoryRoot, 'public', 'js', 'fog-home.js'), 'utf8');
     const journeyJs = await fsp.readFile(path.join(repositoryRoot, 'public', 'js', 'journey-dashboard.js'), 'utf8');
 
-    assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v142'"), 'sw.js must bump CACHE_NAME to fog-portal-v142');
+    assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v143'"), 'sw.js must bump CACHE_NAME to fog-portal-v143');
     assert.ok(sw.includes('/js/app.js?v=13.26'), 'sw.js must precache /js/app.js?v=13.26');
-    assert.ok(sw.includes('/js/fog-home.js?v=142'), 'sw.js must precache /js/fog-home.js?v=142');
-    assert.ok(sw.includes('/css/fog-home.css?v=142'), 'sw.js must precache /css/fog-home.css?v=142');
-    assert.ok(sw.includes('/js/journey-dashboard.js?v=10'), 'sw.js must precache /js/journey-dashboard.js?v=10');
+    assert.ok(sw.includes('/js/fog-home.js?v=143'), 'sw.js must precache /js/fog-home.js?v=143');
+    assert.ok(sw.includes('/css/fog-home.css?v=143'), 'sw.js must precache /css/fog-home.css?v=143');
+    assert.ok(sw.includes('/js/journey-dashboard.js?v=11'), 'sw.js must precache /js/journey-dashboard.js?v=11');
 
-    assert.ok(html.includes('fog_sw_reloaded_v142'), 'index.html must bump reload guard to fog_sw_reloaded_v142');
+    assert.ok(html.includes('fog_sw_reloaded_v143'), 'index.html must bump reload guard to fog_sw_reloaded_v143');
     assert.ok(html.includes('/js/app.js?v=13.26'), 'index.html must load /js/app.js?v=13.26');
-    assert.ok(html.includes('/js/fog-home.js?v=142'), 'index.html must load /js/fog-home.js?v=142');
-    assert.ok(html.includes('/css/fog-home.css?v=142'), 'index.html must link /css/fog-home.css?v=142');
-    assert.ok(html.includes('/js/journey-dashboard.js?v=10'), 'index.html must load /js/journey-dashboard.js?v=10');
+    assert.ok(html.includes('/js/fog-home.js?v=143'), 'index.html must load /js/fog-home.js?v=143');
+    assert.ok(html.includes('/css/fog-home.css?v=143'), 'index.html must link /css/fog-home.css?v=143');
+    assert.ok(html.includes('/js/journey-dashboard.js?v=11'), 'index.html must load /js/journey-dashboard.js?v=11');
 
     assert.equal(/\bon(click|input|submit|change)\s*=/i.test(homeJs), false, 'fog-home.js must keep zero inline handlers');
     assert.equal(/\bon(click|input|submit|change)\s*=/i.test(journeyJs), false, 'journey-dashboard.js must keep zero inline handlers');

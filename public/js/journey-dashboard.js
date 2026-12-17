@@ -659,7 +659,7 @@
             const metadata = [event.timeStart, event.venue].filter(Boolean).join(' · ');
             detail.appendChild(element(document, 'span', 'journey-event__meta', metadata || 'Details in Events'));
             button.appendChild(detail);
-            const arrowText = inHomeShell && index === 0 ? 'Details →' : '›';
+            const arrowText = inHomeShell && index < 3 ? 'Details →' : '›';
             button.appendChild(element(document, 'span', 'journey-event__arrow', arrowText));
             list.appendChild(button);
         });

@@ -302,7 +302,7 @@ test('v140 (2): Minimalist 4-Zone Home Page Contract, Progressive Disclosure Doo
         assert.ok(cssRes.text.includes('-webkit-overflow-scrolling: touch'), 'fog-home.css must include touch momentum scrolling');
         assert.ok(cssRes.text.includes('overscroll-behavior: contain'), 'fog-home.css must include overscroll-behavior: contain');
         assert.ok(cssRes.text.includes('touch-action: pan-y'), 'fog-home.css must include touch-action: pan-y');
-        assert.ok(cssRes.text.includes('.journey-event:nth-child(n + 2)'), 'fog-home.css must hide secondary events by default for single Up Next card');
+        assert.ok(cssRes.text.includes('.journey-event:nth-child(n + 4)'), 'fog-home.css must hide 4th+ events by default for Top 3 Up Next card');
 
         // 3. XSS & zero inline event handlers contract in fog-home.js
         assert.ok(jsRes.text.includes('function escapeHtml('), 'fog-home.js must define escapeHtml()');
@@ -452,20 +452,20 @@ test('v140 (2): Minimalist 4-Zone Home Page Contract, Progressive Disclosure Doo
     }
 });
 
-test('v140 (3): fog-portal-v142 Cache-Busting Contract across public/sw.js and public/index.html', async () => {
+test('v140 (3): fog-portal-v143 Cache-Busting Contract across public/sw.js and public/index.html', async () => {
     const html = await fsp.readFile(path.join(repositoryRoot, 'public', 'index.html'), 'utf8');
     const sw = await fsp.readFile(path.join(repositoryRoot, 'public', 'sw.js'), 'utf8');
 
-    assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v142'"), 'sw.js must bump CACHE_NAME to fog-portal-v142');
-    assert.ok(sw.includes('/css/fog-home.css?v=142'), 'sw.js must precache /css/fog-home.css?v=142');
-    assert.ok(sw.includes('/js/fog-home.js?v=142'), 'sw.js must precache /js/fog-home.js?v=142');
+    assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v143'"), 'sw.js must bump CACHE_NAME to fog-portal-v143');
+    assert.ok(sw.includes('/css/fog-home.css?v=143'), 'sw.js must precache /css/fog-home.css?v=143');
+    assert.ok(sw.includes('/js/fog-home.js?v=143'), 'sw.js must precache /js/fog-home.js?v=143');
     assert.ok(sw.includes('/css/fog-profile.css?v=140'), 'sw.js must precache /css/fog-profile.css?v=140');
     assert.ok(sw.includes('/js/fog-profile-forms.js?v=140'), 'sw.js must precache /js/fog-profile-forms.js?v=140');
     assert.ok(sw.includes('/js/app.js?v=13.26'), 'sw.js must precache /js/app.js?v=13.26');
 
-    assert.ok(html.includes('fog_sw_reloaded_v142'), 'index.html must bump reload guard to fog_sw_reloaded_v142');
-    assert.ok(html.includes('/css/fog-home.css?v=142'), 'index.html must link /css/fog-home.css?v=142');
-    assert.ok(html.includes('/js/fog-home.js?v=142'), 'index.html must load /js/fog-home.js?v=142');
+    assert.ok(html.includes('fog_sw_reloaded_v143'), 'index.html must bump reload guard to fog_sw_reloaded_v143');
+    assert.ok(html.includes('/css/fog-home.css?v=143'), 'index.html must link /css/fog-home.css?v=143');
+    assert.ok(html.includes('/js/fog-home.js?v=143'), 'index.html must load /js/fog-home.js?v=143');
     assert.ok(html.includes('/css/fog-profile.css?v=140'), 'index.html must link /css/fog-profile.css?v=140');
     assert.ok(html.includes('/js/fog-profile-forms.js?v=140'), 'index.html must load /js/fog-profile-forms.js?v=140');
     assert.ok(html.includes('/js/app.js?v=13.26'), 'index.html must load /js/app.js?v=13.26');

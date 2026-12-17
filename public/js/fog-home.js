@@ -540,20 +540,30 @@
             }
         }
 
-        if (count > 0) {
-            const firstArrow = eventButtons[0].querySelector('.journey-event__arrow');
-            if (firstArrow && firstArrow.textContent !== 'Details →') {
-                state.syncingEventsCard = true;
-                try {
-                    firstArrow.textContent = 'Details →';
-                    if (state.eventsObserver && typeof state.eventsObserver.takeRecords === 'function') {
-                        state.eventsObserver.takeRecords();
-                    }
-                } finally {
-                    Promise.resolve().then(() => {
-                        state.syncingEventsCard = false;
-                    });
+        const visibleCount = Math.min(count, 3);
+        const arrowsToUpdate = [];
+        for (let i = 0; i < visibleCount; i += 1) {
+            const arrow = eventButtons[i] && typeof eventButtons[i].querySelector === 'function'
+                ? eventButtons[i].querySelector('.journey-event__arrow')
+                : null;
+            if (arrow && arrow.textContent !== 'Details →') {
+                arrowsToUpdate.push(arrow);
+            }
+        }
+
+        if (arrowsToUpdate.length > 0) {
+            state.syncingEventsCard = true;
+            try {
+                for (let i = 0; i < arrowsToUpdate.length; i += 1) {
+                    arrowsToUpdate[i].textContent = 'Details →';
                 }
+                if (state.eventsObserver && typeof state.eventsObserver.takeRecords === 'function') {
+                    state.eventsObserver.takeRecords();
+                }
+            } finally {
+                Promise.resolve().then(() => {
+                    state.syncingEventsCard = false;
+                });
             }
         }
     }
@@ -686,6 +696,15 @@
 
     function navigateCommunityShortcut(target) {
         closeAllDoorSheets();
+
+        if (target === 'profile') {
+            if (typeof window.switchTab === 'function') {
+                window.switchTab('profileTab');
+            } else if (typeof window.hubNavTo === 'function') {
+                window.hubNavTo('profile');
+            }
+            return;
+        }
 
         if (target === 'events') {
             if (typeof window.hubNavTo === 'function') {

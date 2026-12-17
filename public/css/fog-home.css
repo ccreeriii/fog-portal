@@ -1,22 +1,24 @@
 /* ==========================================================================
-   FOG Portal v140 — Minimalist 4-Zone Home Experience
+   FOG Portal v143 — Minimalist Homepage Visual Elevation
    Inspired by YouVersion · Glorify · Hallow · Planning Center Church Center
    Mobile-First (360px+) · Progressive Disclosure · v129 Scroll-Safe Sheets
    ========================================================================== */
 
 :root {
     --fh-surface: #FFFFFF;
-    --fh-canvas: #FAFAF9;
-    --fh-subtle: #F5F3EF;
-    --fh-border: #E7E2DA;
-    --fh-border-soft: #F0ECE5;
+    --fh-canvas: #FAF8F5;
+    --fh-subtle: #F6F3EE;
+    --fh-border: #EAE3DA;
+    --fh-border-soft: #F1EAE1;
     --fh-ink: #1C1917;
     --fh-ink-soft: #44403C;
     --fh-muted: #78716C;
     --fh-amber: #C2410C;
     --fh-amber-deep: #9A3412;
     --fh-amber-soft: #FFF7ED;
-    --fh-amber-border: #FED7AA;
+    --fh-amber-hover: #FFEDD5;
+    --fh-amber-border: #FDBA74;
+    --fh-amber-border-soft: #FED7AA;
     --fh-ivory-top: #FFFDF9;
     --fh-ivory-mid: #FFF6EA;
     --fh-ivory-bot: #FDEBD6;
@@ -26,19 +28,28 @@
     --fh-radius: 18px;
     --fh-radius-sm: 13px;
     --fh-shadow-xs: 0 1px 2px rgba(28, 25, 23, 0.04);
-    --fh-shadow-sm: 0 6px 20px rgba(28, 25, 23, 0.05);
+    --fh-shadow-card: 0 2px 10px rgba(28, 25, 23, 0.04), 0 1px 2px rgba(28, 25, 23, 0.03);
+    --fh-shadow-welcome: 0 8px 24px rgba(154, 52, 18, 0.07), 0 1px 3px rgba(28, 25, 23, 0.04);
+    --fh-shadow-sm: 0 8px 22px rgba(28, 25, 23, 0.06);
     --fh-shadow-hero: 0 10px 28px rgba(154, 52, 18, 0.08);
     --fh-shadow-sheet: 0 20px 48px rgba(15, 23, 42, 0.22);
 }
 
+/* Warm off-white Home page canvas vs. crisp white cards */
+body.fog-home-active,
+body.koinonia-authenticated-header.fog-home-active {
+    background: #FAF8F5 !important;
+}
+
 /* Ensure fixed scroll-safe sheets inside #pulseDashboardTab never clip */
 #pulseDashboardTab.fog-home-tab,
-#pulseDashboardTab:has(#journeyFirstDashboard.fh-home-shell) {
+#pulseDashboardTab:has(#journeyFirstDashboard.fh-home-shell),
+#pulseDashboardTab:has(#journeyFirstDashboard.fog-premium) {
     animation: none !important;
     transform: none !important;
     overflow: visible !important;
     border-radius: 0 !important;
-    background: #FFFFFF !important;
+    background: #FAF8F5 !important;
     box-shadow: none !important;
 }
 
@@ -47,15 +58,16 @@
     box-sizing: border-box;
 }
 
-#pulseDashboardTab #journeyFirstDashboard.fh-home-shell {
+#pulseDashboardTab #journeyFirstDashboard.fh-home-shell,
+#pulseDashboardTab:has(#journeyFirstDashboard.fog-premium) #journeyFirstDashboard.fh-home-shell {
     width: min(100%, 760px);
     margin: 0 auto;
-    padding: 8px 14px calc(92px + env(safe-area-inset-bottom, 0px)) !important;
+    padding: 12px 14px calc(92px + env(safe-area-inset-bottom, 0px)) !important;
     display: flex;
     flex-direction: column;
     gap: 16px;
     overflow-x: clip;
-    background: #FFFFFF !important;
+    background: #FAF8F5 !important;
     color: var(--fh-ink);
 }
 
@@ -81,8 +93,9 @@ body.fh-sheet-open .bottom-nav {
 }
 
 /* --------------------------------------------------------------------------
-   ZONE 1 — CALM GREETING & QUICK GLANCE HEADER
-   Clean light surface overriding legacy heavy dark welcome banner
+   ZONE 1 — ELEVATED WELCOME IDENTITY CARD (v143)
+   Warm-ivory surface gradient, larger circular avatar, inline points chip
+   and soft warm-amber Check-In QR action row
    -------------------------------------------------------------------------- */
 #pulseDashboardTab #journeyFirstDashboard.fh-home-shell .journey-home__welcome.fh-greeting-header {
     position: relative !important;
@@ -90,15 +103,14 @@ body.fh-sheet-open .bottom-nav {
     flex-direction: column !important;
     align-items: stretch !important;
     justify-content: flex-start !important;
-    gap: 12px !important;
+    gap: 14px !important;
     min-height: 0 !important;
-    padding: 10px 2px 14px !important;
+    padding: 18px 18px 15px !important;
     margin: 0 !important;
-    border: none !important;
-    border-bottom: 1px solid var(--fh-border-soft) !important;
-    border-radius: 0 !important;
-    background: transparent !important;
-    box-shadow: none !important;
+    border: 1px solid #EFE4D6 !important;
+    border-radius: 20px !important;
+    background: linear-gradient(180deg, #FFFBF5 0%, #FFFFFF 100%) !important;
+    box-shadow: var(--fh-shadow-welcome) !important;
     overflow: visible !important;
 }
 
@@ -111,26 +123,38 @@ body.fh-sheet-open .bottom-nav {
 .fh-greeting-row {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: 15px;
     min-width: 0;
 }
 
 #pulseDashboardTab #journeyFirstDashboard.fh-home-shell .journey-home__portrait.fh-greeting-avatar {
     position: relative !important;
     inset: auto !important;
-    width: 46px !important;
-    height: 46px !important;
-    min-width: 46px;
-    min-height: 46px;
-    flex: 0 0 46px;
+    width: 68px !important;
+    height: 68px !important;
+    min-width: 68px;
+    min-height: 68px;
+    flex: 0 0 68px;
+    padding: 0 !important;
+    margin: 0 !important;
+    appearance: none;
     border-radius: 50% !important;
     overflow: hidden;
-    border: 2px solid #FFFFFF;
-    box-shadow: 0 0 0 1px var(--fh-border), var(--fh-shadow-xs);
+    border: 3px solid #FFFFFF !important;
+    box-shadow: 0 0 0 2px #FDBA74, 0 6px 14px rgba(194, 65, 12, 0.14) !important;
     background: linear-gradient(145deg, #FFF7ED 0%, #F5F3EF 100%) !important;
     display: flex !important;
     align-items: center;
     justify-content: center;
+    cursor: pointer;
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+#pulseDashboardTab #journeyFirstDashboard.fh-home-shell .journey-home__portrait.fh-greeting-avatar:hover,
+#pulseDashboardTab #journeyFirstDashboard.fh-home-shell .journey-home__portrait.fh-greeting-avatar:focus-visible {
+    transform: scale(1.03);
+    box-shadow: 0 0 0 2.5px #FB923C, 0 8px 18px rgba(194, 65, 12, 0.2) !important;
+    outline: none;
 }
 
 #pulseDashboardTab #journeyFirstDashboard.fh-home-shell .journey-home__portrait.fh-greeting-avatar::after {
@@ -159,11 +183,11 @@ body.fh-sheet-open .bottom-nav {
 }
 
 #pulseDashboardTab #journeyFirstDashboard.fh-home-shell .journey-home__eyebrow.fh-greeting-subtitle {
-    margin: 0 0 2px 0 !important;
-    color: var(--fh-muted) !important;
-    font-size: 0.72rem !important;
-    font-weight: 700 !important;
-    letter-spacing: 0.06em !important;
+    margin: 0 0 3px 0 !important;
+    color: #9A6B47 !important;
+    font-size: 0.71rem !important;
+    font-weight: 800 !important;
+    letter-spacing: 0.07em !important;
     text-transform: uppercase !important;
     line-height: 1.3 !important;
 }
@@ -174,18 +198,28 @@ body.fh-sheet-open .bottom-nav {
     border: none !important;
     color: var(--fh-ink) !important;
     font-family: inherit !important;
-    font-size: clamp(1.22rem, 4.8vw, 1.55rem) !important;
+    font-size: clamp(1.18rem, 4.7vw, 1.52rem) !important;
     font-weight: 800 !important;
     letter-spacing: -0.02em !important;
-    line-height: 1.2 !important;
+    line-height: 1.22 !important;
     word-break: break-word;
 }
 
-.fh-glance-pills {
+.fh-identity-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-top: 7px;
+}
+
+.fh-welcome-actions.fh-glance-pills {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 8px;
+    padding-top: 13px;
+    border-top: 1px solid #F3ECE3;
 }
 
 .fh-pill {
@@ -203,26 +237,66 @@ body.fh-sheet-open .bottom-nav {
     cursor: pointer;
     white-space: nowrap;
     max-width: 100%;
-    transition: transform 0.14s ease, background 0.15s ease, border-color 0.15s ease;
+    transition: transform 0.14s ease, background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 
 .fh-pill--qr {
-    background: var(--fh-ink);
-    color: #FFFFFF;
-    border: 1px solid var(--fh-ink);
+    width: 100%;
+    justify-content: space-between;
+    padding: 10px 14px;
+    min-height: 44px;
+    border-radius: 13px;
+    background: #FFF7ED;
+    color: #C2410C;
+    border: 1px solid #FDBA74;
+    font-size: 0.85rem;
+    font-weight: 800;
+    box-shadow: 0 1px 2px rgba(194, 65, 12, 0.05);
 }
 
 .fh-pill--qr:hover,
 .fh-pill--qr:focus-visible {
-    background: var(--fh-amber);
-    border-color: var(--fh-amber);
+    background: #FFEDD5;
+    border-color: #FB923C;
+    color: #9A3412;
     transform: translateY(-1px);
     outline: none;
 }
 
+.fh-pill-qr-lead {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    min-width: 0;
+}
+
+.fh-pill-qr-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 8px;
+    background: #FFFFFF;
+    border: 1px solid #FED7AA;
+    font-size: 0.9rem;
+    flex-shrink: 0;
+}
+
+.fh-pill-qr-arrow {
+    font-size: 0.92rem;
+    font-weight: 800;
+    color: #C2410C;
+    flex-shrink: 0;
+}
+
 .fh-pill--points {
+    padding: 4px 10px;
+    min-height: 26px;
+    font-size: 0.76rem;
+    font-weight: 800;
     background: #FFFBEB;
-    color: #B45309;
+    color: #92400E;
     border: 1px solid #FDE68A;
 }
 
@@ -434,7 +508,7 @@ body.fh-sheet-open .bottom-nav {
     text-align: left;
     font: inherit;
     cursor: pointer;
-    box-shadow: var(--fh-shadow-xs);
+    box-shadow: var(--fh-shadow-card);
     transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.14s ease, background 0.15s ease;
 }
 
@@ -461,7 +535,7 @@ body.fh-sheet-open .bottom-nav {
 
 .fh-door-icon--prayer {
     background: var(--fh-amber-soft);
-    border: 1px solid var(--fh-amber-border);
+    border: 1px solid var(--fh-amber-border-soft);
 }
 
 .fh-door-icon--growth {
@@ -630,7 +704,7 @@ body.fh-sheet-open .bottom-nav {
 }
 
 /* --------------------------------------------------------------------------
-   ZONE 4 — SINGLE "UP NEXT" GATHERING + 4-TILE QUICK STRIP + LEADER TOOLS
+   ZONE 4 — TOP 3 "UP NEXT" GATHERINGS + COMPACT HORIZONTAL QUICK STRIP + LEADER TOOLS
    -------------------------------------------------------------------------- */
 .fh-community-zone {
     display: flex;
@@ -648,11 +722,11 @@ body.fh-sheet-open .bottom-nav {
     justify-content: center;
     min-height: 82px;
     margin: 0 !important;
-    padding: 14px 16px !important;
+    padding: 6px 14px !important;
     border-radius: var(--fh-radius) !important;
     border: 1px solid var(--fh-border) !important;
     background: var(--fh-surface) !important;
-    box-shadow: var(--fh-shadow-xs) !important;
+    box-shadow: var(--fh-shadow-card) !important;
     animation: none !important;
 }
 
@@ -666,70 +740,106 @@ body.fh-sheet-open .bottom-nav {
 
 #pulseDashboardTab #journeyFirstDashboard.fh-home-shell #journeyEventsCard.fh-upnext-card .journey-events__list {
     margin-top: 0 !important;
-    gap: 8px !important;
+    gap: 0 !important;
 }
 
-/* Highlight ONLY the single soonest upcoming gathering on Home by default */
-#pulseDashboardTab #journeyFirstDashboard.fh-home-shell #journeyEventsCard.fh-upnext-card:not(.fh-events-expanded) .journey-events__list .journey-event:nth-child(n + 2) {
+/* Display top 3 nearest upcoming gatherings inside one crisp white card */
+#pulseDashboardTab #journeyFirstDashboard.fh-home-shell #journeyEventsCard.fh-upnext-card:not(.fh-events-expanded) .journey-events__list .journey-event:nth-child(n + 4) {
     display: none !important;
 }
 
 #pulseDashboardTab #journeyFirstDashboard.fh-home-shell #journeyEventsCard.fh-upnext-card .journey-event {
-    padding: 6px 2px !important;
+    padding: 11px 4px !important;
     border: none !important;
-    border-radius: 12px !important;
+    border-radius: 0 !important;
     background: transparent !important;
     box-shadow: none !important;
-    grid-template-columns: 52px minmax(0, 1fr) auto !important;
-    gap: 12px !important;
+    grid-template-columns: 48px minmax(0, 1fr) auto !important;
+    gap: 11px !important;
+    transition: background 0.14s ease;
 }
 
-#pulseDashboardTab #journeyFirstDashboard.fh-home-shell #journeyEventsCard.fh-upnext-card .journey-event:hover {
+#pulseDashboardTab #journeyFirstDashboard.fh-home-shell #journeyEventsCard.fh-upnext-card .journey-event + .journey-event {
+    border-top: 1px solid #F1EAE1 !important;
+}
+
+#pulseDashboardTab #journeyFirstDashboard.fh-home-shell #journeyEventsCard.fh-upnext-card .journey-event:hover,
+#pulseDashboardTab #journeyFirstDashboard.fh-home-shell #journeyEventsCard.fh-upnext-card .journey-event:focus-visible {
+    background: #FCF9F5 !important;
     transform: none !important;
     box-shadow: none !important;
+    outline: none;
 }
 
 #pulseDashboardTab #journeyFirstDashboard.fh-home-shell #journeyEventsCard.fh-upnext-card .journey-event__date {
-    padding: 8px 4px !important;
-    border-radius: 12px !important;
+    padding: 7px 4px !important;
+    border-radius: 11px !important;
     background: var(--fh-amber-soft) !important;
     border: 1px solid var(--fh-amber-border);
-    color: var(--fh-amber-deep) !important;
+    color: var(--fh-amber) !important;
+}
+
+#pulseDashboardTab #journeyFirstDashboard.fh-home-shell #journeyEventsCard.fh-upnext-card .journey-event:nth-child(n + 2) .journey-event__date {
+    background: #F6F4F0 !important;
+    border: 1px solid #E7E1D8;
+    color: #57534E !important;
 }
 
 #pulseDashboardTab #journeyFirstDashboard.fh-home-shell #journeyEventsCard.fh-upnext-card .journey-event__name {
-    font-size: 0.94rem !important;
+    font-size: 0.92rem !important;
     font-weight: 800 !important;
     color: var(--fh-ink) !important;
+    line-height: 1.28;
+}
+
+#pulseDashboardTab #journeyFirstDashboard.fh-home-shell #journeyEventsCard.fh-upnext-card .journey-event:nth-child(n + 2) .journey-event__name {
+    font-size: 0.88rem !important;
+    font-weight: 700 !important;
+    color: var(--fh-ink-soft) !important;
 }
 
 #pulseDashboardTab #journeyFirstDashboard.fh-home-shell #journeyEventsCard.fh-upnext-card .journey-event__meta {
-    font-size: 0.78rem !important;
+    font-size: 0.77rem !important;
     color: var(--fh-muted) !important;
 }
 
 #pulseDashboardTab #journeyFirstDashboard.fh-home-shell #journeyEventsCard.fh-upnext-card .journey-event__arrow {
     display: inline-flex;
     align-items: center;
-    padding: 6px 11px;
+    padding: 5px 10px;
     border-radius: 999px;
     background: var(--fh-amber-soft);
-    border: 1px solid var(--fh-amber-border);
-    color: var(--fh-amber-deep) !important;
-    font-size: 0.74rem;
+    border: 1px solid var(--fh-amber-border-soft);
+    color: var(--fh-amber) !important;
+    font-size: 0.73rem;
     font-weight: 700;
     white-space: nowrap;
+    transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+#pulseDashboardTab #journeyFirstDashboard.fh-home-shell #journeyEventsCard.fh-upnext-card .journey-event:nth-child(n + 2) .journey-event__arrow {
+    background: #FAF8F5;
+    border-color: #E7E1D8;
+    color: #57534E !important;
+}
+
+#pulseDashboardTab #journeyFirstDashboard.fh-home-shell #journeyEventsCard.fh-upnext-card .journey-event:hover .journey-event__arrow,
+#pulseDashboardTab #journeyFirstDashboard.fh-home-shell #journeyEventsCard.fh-upnext-card .journey-event:focus-visible .journey-event__arrow {
+    background: var(--fh-amber-soft);
+    border-color: var(--fh-amber-border);
+    color: var(--fh-amber) !important;
 }
 
 #pulseDashboardTab #journeyFirstDashboard.fh-home-shell #journeyEventsCard.fh-upnext-card .journey-empty,
 #pulseDashboardTab #journeyFirstDashboard.fh-home-shell #journeyEventsCard.fh-upnext-card .journey-loading {
-    padding: 8px 2px !important;
+    padding: 12px 2px !important;
     text-align: left !important;
     font-size: 0.85rem !important;
 }
 
-/* Clean 4-Tile Community Quick Strip: 2x2 mobile -> 4x1 desktop */
-.fh-quick-strip {
+/* Compact Horizontal 4-Tile Community Quick Strip: 2x2 mobile -> 4x1 desktop */
+.fh-quick-strip,
+.fh-quick-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
@@ -738,14 +848,14 @@ body.fh-sheet-open .bottom-nav {
 
 .fh-quick-tile {
     display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    justify-content: center;
-    gap: 8px;
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 10px;
     min-width: 0;
-    min-height: 82px;
-    padding: 13px 14px;
-    border-radius: 16px;
+    min-height: 58px;
+    padding: 12px 13px;
+    border-radius: 15px;
     border: 1px solid var(--fh-border);
     background: var(--fh-surface);
     color: var(--fh-ink);
@@ -753,21 +863,24 @@ body.fh-sheet-open .bottom-nav {
     text-align: left;
     text-decoration: none;
     cursor: pointer;
-    box-shadow: var(--fh-shadow-xs);
-    transition: border-color 0.15s ease, transform 0.14s ease, box-shadow 0.15s ease;
+    box-shadow: var(--fh-shadow-card);
+    transition: border-color 0.15s ease, transform 0.14s ease, box-shadow 0.15s ease, background 0.15s ease;
 }
 
 .fh-quick-tile:hover,
 .fh-quick-tile:focus-visible {
     border-color: #D6CBC0;
+    background: #FFFDFB;
     transform: translateY(-1px);
     box-shadow: var(--fh-shadow-sm);
     outline: none;
 }
 
 .fh-quick-tile-icon {
-    width: 34px;
-    height: 34px;
+    width: 36px;
+    height: 36px;
+    min-width: 36px;
+    flex: 0 0 36px;
     border-radius: 10px;
     display: inline-flex;
     align-items: center;
@@ -781,11 +894,16 @@ body.fh-sheet-open .bottom-nav {
 .fh-tile-icon--faq { background: #F1F5F9; }
 
 .fh-quick-tile-label {
-    font-size: 0.83rem;
+    font-size: 0.81rem;
     font-weight: 800;
     color: var(--fh-ink);
-    line-height: 1.25;
-    overflow-wrap: anywhere;
+    line-height: 1.22;
+    min-width: 0;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    overflow-wrap: break-word;
 }
 
 /* Role-Aware Leader Shortcuts Strip (Hidden for Ordinary Youth) */
@@ -796,7 +914,8 @@ body.fh-sheet-open .bottom-nav {
 .fh-leader-strip {
     border-radius: 16px;
     border: 1px solid var(--fh-border);
-    background: var(--fh-canvas);
+    background: var(--fh-surface);
+    box-shadow: var(--fh-shadow-xs);
     overflow: hidden;
 }
 
@@ -904,9 +1023,18 @@ body.fh-sheet-open .bottom-nav {
    COMPACT 360px SAFETY & DESKTOP POLISH (>= 768px)
    -------------------------------------------------------------------------- */
 @media (max-width: 400px) {
-    #pulseDashboardTab #journeyFirstDashboard.fh-home-shell {
+    #pulseDashboardTab #journeyFirstDashboard.fh-home-shell,
+    #pulseDashboardTab:has(#journeyFirstDashboard.fog-premium) #journeyFirstDashboard.fh-home-shell {
         padding-left: 10px !important;
         padding-right: 10px !important;
+    }
+
+    #pulseDashboardTab #journeyFirstDashboard.fh-home-shell .journey-home__welcome.fh-greeting-header {
+        padding: 16px 14px 14px !important;
+    }
+
+    .fh-greeting-row {
+        gap: 13px;
     }
 
     .fh-manna-hero {
@@ -922,18 +1050,43 @@ body.fh-sheet-open .bottom-nav {
         padding: 4px 8px;
         font-size: 0.71rem;
     }
+
+    #pulseDashboardTab #journeyFirstDashboard.fh-home-shell #journeyEventsCard.fh-upnext-card {
+        padding: 6px 12px !important;
+    }
+
+    #pulseDashboardTab #journeyFirstDashboard.fh-home-shell #journeyEventsCard.fh-upnext-card .journey-event {
+        grid-template-columns: 46px minmax(0, 1fr) auto !important;
+        gap: 10px !important;
+    }
+
+    .fh-quick-tile {
+        padding: 10px 10px;
+        gap: 8px;
+    }
+
+    .fh-quick-tile-label {
+        font-size: 0.78rem;
+    }
 }
 
 @media (min-width: 768px) {
-    #pulseDashboardTab #journeyFirstDashboard.fh-home-shell {
-        padding: 14px 20px 64px !important;
+    #pulseDashboardTab #journeyFirstDashboard.fh-home-shell,
+    #pulseDashboardTab:has(#journeyFirstDashboard.fog-premium) #journeyFirstDashboard.fh-home-shell {
+        padding: 18px 20px 64px !important;
         gap: 20px;
     }
 
     #pulseDashboardTab #journeyFirstDashboard.fh-home-shell .journey-home__welcome.fh-greeting-header {
-        flex-direction: row !important;
-        align-items: center !important;
-        justify-content: space-between !important;
+        padding: 20px 22px 16px !important;
+    }
+
+    #pulseDashboardTab #journeyFirstDashboard.fh-home-shell .journey-home__portrait.fh-greeting-avatar {
+        width: 74px !important;
+        height: 74px !important;
+        min-width: 74px;
+        min-height: 74px;
+        flex: 0 0 74px;
     }
 
     .fh-manna-hero {
@@ -949,7 +1102,8 @@ body.fh-sheet-open .bottom-nav {
         min-width: 156px;
     }
 
-    .fh-quick-strip {
+    .fh-quick-strip,
+    .fh-quick-grid {
         grid-template-columns: repeat(4, minmax(0, 1fr));
     }
 
@@ -963,6 +1117,17 @@ body.fh-sheet-open .bottom-nav {
         max-height: 92dvh;
         border-radius: 22px;
     }
+}
+
+/* ==========================================================================
+   HOME-ONLY HEADER CLEANUP (v143)
+   Hide duplicate top-right header user avatar ONLY when Home is active;
+   keeps #headerNotificationBell (and unread badge) visible & right-aligned.
+   Automatically reappears on Profile, Events, Growth, Directory, Inbox, etc.
+   ========================================================================== */
+body.fog-home-active #headerProfileAvatar,
+body.fog-home-active #mainHeader #headerProfileAvatar {
+    display: none !important;
 }
 
 /* ==========================================================================
