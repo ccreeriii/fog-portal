@@ -457,7 +457,7 @@
             journal: 'Private Journal',
             admin: 'Admin & Permissions',
             shepherd: 'Shepherd Care Dashboard',
-            embercare: 'EmberCare Pastoral Care'
+            embercare: 'FlameKeep Pastoral Care'
         };
         state.pinSectionLabel = labelMap[sectionKey] || String(sectionKey || 'Sensitive Area');
         state.pinBuffer = '';

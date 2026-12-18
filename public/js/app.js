@@ -1589,9 +1589,9 @@ const PERMISSION_DISPLAY_LABELS = Object.freeze({
     access_bookings: 'FOG Center Calendar (View)',
     request_bookings: 'FOG Center (Request Booking)',
     approve_bookings: 'FOG Center (Approve & Manage)',
-    access_shepherd_lead: 'EmberCare: Shepherd Lead — Full Flock & Pastoral Notes',
-    access_ministry_care: 'EmberCare: Ministry Head — Scoped to Own Ministry',
-    access_facilitator_care: 'EmberCare: Facilitator Care — Assigned Fire Circle',
+    access_shepherd_lead: 'FlameKeep: Shepherd Lead — Full Flock & Pastoral Notes',
+    access_ministry_care: 'FlameKeep: Ministry Head — Scoped to Own Ministry',
+    access_facilitator_care: 'FlameKeep: Facilitator Care — Assigned Fire Circle',
     access_facilitator_trainee: 'Facilitator Trainee — Training Only',
     add_entries: 'Add Entries',
     edit_entries: 'Edit Entries',
@@ -2458,11 +2458,18 @@ window.initScanner = function() {
     }, (err) => {});
 };
 
+window.formatVisitingGuestsFootnote = function(count) {
+    const n = Number(count);
+    if (!Number.isFinite(n) || n <= 0) return '';
+    return `Includes ${n} visiting ${n === 1 ? 'guest' : 'guests'} from other communities`;
+};
+
 window.updateActiveEventBanner = async function() {
     const dropdown = document.getElementById('activeEventDropdown');
     if(!dropdown) return;
     const eventId = dropdown.value;
     checkedInYouthIds.clear();
+    const visitingFootnoteEl = document.getElementById('checkinVisitingGuestsFootnote');
     if(eventId) {
         document.getElementById('checkinCounters').style.display = 'grid';
         try {
@@ -2496,9 +2503,18 @@ window.updateActiveEventBanner = async function() {
                     liveFirstTimersSub.style.display = 'none';
                 }
             }
+            if (visitingFootnoteEl) {
+                const footnoteText = window.formatVisitingGuestsFootnote(data?.visiting_guests_count);
+                visitingFootnoteEl.textContent = footnoteText;
+                visitingFootnoteEl.hidden = !footnoteText;
+            }
         } catch(e) { console.error("Failed to load active banner stats", e); }
     } else {
         document.getElementById('checkinCounters').style.display = 'none';
+        if (visitingFootnoteEl) {
+            visitingFootnoteEl.textContent = '';
+            visitingFootnoteEl.hidden = true;
+        }
     }
     window.filterManualCheckin();
 };
@@ -3891,6 +3907,9 @@ window.matchesEventSearchQuery = function(event, query) {
         event.title,
         event.venue,
         event.location,
+        event.site_name,
+        event.site_area,
+        event.site_other,
         event.event_date,
         event.date,
         event.time_start,
@@ -3979,6 +3998,84 @@ function bindEventListActionDelegate(container) {
 // === V146 EVENTS LIST SORTING, COLLAPSIBLE PAST EVENTS & LIVE SEARCH ===
 let eventSearchQuery = '';
 let pastEventsUserExpanded = false;
+let eventSiteFilter = 'all';
+
+window.matchesEventSiteFilter = function(event, siteFilter) {
+    const normalized = String(siteFilter == null ? 'all' : siteFilter).trim().toLowerCase();
+    if (!normalized || normalized === 'all') return true;
+    if (!event || typeof event !== 'object') return false;
+    const eventSiteId = event.site_id != null && event.site_id !== '' ? Number(event.site_id) : null;
+    if (normalized === 'other') {
+        return !Number.isSafeInteger(eventSiteId) || eventSiteId <= 0;
+    }
+    const targetId = Number(normalized);
+    if (!Number.isSafeInteger(targetId) || targetId <= 0) return true;
+    return eventSiteId === targetId;
+};
+
+window.renderEventSiteFilterChips = function(sitesList, activeFilter = eventSiteFilter) {
+    const activeKey = String(activeFilter == null ? 'all' : activeFilter).trim().toLowerCase() || 'all';
+    const sites = Array.isArray(sitesList) ? sitesList : [];
+    const chips = [
+        `<button type="button" class="fog-event-site-filter-chip${activeKey === 'all' ? ' is-active' : ''}" data-event-site-filter="all" aria-pressed="${activeKey === 'all' ? 'true' : 'false'}">All Sites</button>`
+    ];
+    sites.forEach(site => {
+        if (!site || !site.id) return;
+        const sid = String(site.id);
+        const isActive = activeKey === sid;
+        const areaSuffix = site.area ? ` · ${site.area}` : '';
+        chips.push(
+            `<button type="button" class="fog-event-site-filter-chip${isActive ? ' is-active' : ''}" data-event-site-filter="${escapeHtml(sid)}" aria-pressed="${isActive ? 'true' : 'false'}">📍 ${escapeHtml(site.name || 'Site')}${escapeHtml(areaSuffix)}</button>`
+        );
+    });
+    const isOther = activeKey === 'other';
+    chips.push(
+        `<button type="button" class="fog-event-site-filter-chip${isOther ? ' is-active' : ''}" data-event-site-filter="other" aria-pressed="${isOther ? 'true' : 'false'}">Other / Custom</button>`
+    );
+    return chips.join('');
+};
+
+window.setEventSiteFilter = function(nextFilter) {
+    eventSiteFilter = String(nextFilter == null ? 'all' : nextFilter).trim() || 'all';
+    if (typeof window.refreshEventSiteFilterBar === 'function') {
+        window.refreshEventSiteFilterBar();
+    }
+    if (eventViewMode !== 'calendar') {
+        window.setEventViewMode(eventViewMode);
+    }
+};
+
+window.refreshEventSiteFilterBar = function() {
+    const bar = document.getElementById('eventSiteFilterBar');
+    if (!bar) return;
+    if (bar.dataset.eventSiteFilterBound !== '1') {
+        bar.dataset.eventSiteFilterBound = '1';
+        bar.addEventListener('click', (evt) => {
+            const chip = evt.target && typeof evt.target.closest === 'function'
+                ? evt.target.closest('button[data-event-site-filter]')
+                : null;
+            if (!chip || !bar.contains(chip)) return;
+            const nextVal = chip.getAttribute('data-event-site-filter') || 'all';
+            window.setEventSiteFilter(nextVal);
+        });
+    }
+    const activeSites = (window.FogSites && typeof window.FogSites.getActiveSites === 'function')
+        ? window.FogSites.getActiveSites()
+        : [];
+    bar.innerHTML = window.renderEventSiteFilterChips(activeSites, eventSiteFilter);
+};
+
+function renderEventSiteChipHtml(e) {
+    if (!e || typeof e !== 'object') return '';
+    if (e.site_name) {
+        const label = e.site_area ? `${e.site_name} · ${e.site_area}` : e.site_name;
+        return `<span class="fog-event-site-chip">📍 ${escapeHtml(label)}</span>`;
+    }
+    if (e.site_other) {
+        return `<span class="fog-event-site-chip fog-event-site-chip--custom">📍 ${escapeHtml(e.site_other)}</span>`;
+    }
+    return '';
+}
 
 function renderEventListCardHtml(e, capabilities, isPast) {
     const safeName = escapeHtml(e.name || e.title || 'Event');
@@ -3991,6 +4088,7 @@ function renderEventListCardHtml(e, capabilities, isPast) {
     const titleAttrs = canOpenDetails
         ? ` data-event-details-id="${eventId}" role="button" tabindex="0"`
         : '';
+    const siteChipHtml = renderEventSiteChipHtml(e);
     let linkBadges = '';
     if (e.photos_url) linkBadges += `<a href="${escapeHtml(e.photos_url)}" target="_blank" rel="noopener noreferrer" class="badge badge-orange" style="text-decoration:none; margin-right: 4px;">📷 Photos</a>`;
     if (e.materials_url) linkBadges += `<a href="${escapeHtml(e.materials_url)}" target="_blank" rel="noopener noreferrer" class="badge badge-blue" style="text-decoration:none;">📁 Materials</a>`;
@@ -3999,12 +4097,13 @@ function renderEventListCardHtml(e, capabilities, isPast) {
         : `<div class="fog-event-list-thumb-placeholder" aria-hidden="true"><span style="font-size:1.25rem;">📅</span><span>FOG</span></div>`;
     const rowClass = isPast ? 'fog-event-list-row fog-event-list-row--past' : 'fog-event-list-row';
     return `
-        <div class="${rowClass}" data-event-id="${hasSafeId ? eventId : ''}" data-event-date="${safeDate}">
+        <div class="${rowClass}" data-event-id="${hasSafeId ? eventId : ''}" data-event-date="${safeDate}" data-event-site-id="${e.site_id ? escapeHtml(String(e.site_id)) : ''}">
             ${thumbHtml}
             <div class="fog-event-list-body">
                 <div class="fog-event-list-info">
                     <strong class="fog-event-list-title" style="color: var(--primary); font-size: 1.08rem; cursor:${canOpenDetails ? 'pointer' : 'default'};"${titleAttrs}>${safeName}</strong><br>
                     <small class="fog-event-list-meta" style="color: var(--text-muted); font-size: 0.85rem;">${safeDate} ${safeTime ? '@ ' + safeTime : ''} | ${safeVenue}</small>
+                    ${siteChipHtml ? `<div class="fog-event-site-chip-row">${siteChipHtml}</div>` : ''}
                     ${linkBadges ? `<div style="margin-top: 8px;">${linkBadges}</div>` : ''}
                 </div>
                 <div class="event-actions">
@@ -4026,6 +4125,8 @@ window.renderEventsListMarkup = function(sourceEvents, options = {}) {
     const rawQuery = options.searchQuery != null ? String(options.searchQuery) : '';
     const trimmedQuery = rawQuery.trim();
     const hasSearch = trimmedQuery.length > 0;
+    const activeSiteFilter = options.siteFilter != null ? String(options.siteFilter).trim() : 'all';
+    const hasSiteFilter = Boolean(activeSiteFilter && activeSiteFilter.toLowerCase() !== 'all');
     const baseEvents = Array.isArray(sourceEvents) ? sourceEvents : [];
 
     if (baseEvents.length === 0) {
@@ -4041,16 +4142,21 @@ window.renderEventsListMarkup = function(sourceEvents, options = {}) {
     }
 
     const { upcoming, past } = window.partitionAndSortEvents(baseEvents, referenceDate);
-    const filteredUpcoming = hasSearch
-        ? upcoming.filter(ev => window.matchesEventSearchQuery(ev, trimmedQuery))
-        : upcoming;
-    const filteredPast = hasSearch
-        ? past.filter(ev => window.matchesEventSearchQuery(ev, trimmedQuery))
-        : past;
+    const filteredUpcoming = upcoming.filter(ev =>
+        window.matchesEventSiteFilter(ev, activeSiteFilter) &&
+        (!hasSearch || window.matchesEventSearchQuery(ev, trimmedQuery))
+    );
+    const filteredPast = past.filter(ev =>
+        window.matchesEventSiteFilter(ev, activeSiteFilter) &&
+        (!hasSearch || window.matchesEventSearchQuery(ev, trimmedQuery))
+    );
 
-    if (hasSearch && filteredUpcoming.length === 0 && filteredPast.length === 0) {
+    if ((hasSearch || hasSiteFilter) && filteredUpcoming.length === 0 && filteredPast.length === 0) {
+        const emptyText = hasSearch
+            ? `No events matched &ldquo;${escapeHtml(trimmedQuery)}&rdquo;${hasSiteFilter ? ' for the selected site' : ''}. Try another name, venue, site, or date.`
+            : 'No events scheduled for the selected site yet.';
         return {
-            html: `<div class="fog-events-empty-state">No events matched &ldquo;${escapeHtml(trimmedQuery)}&rdquo;. Try another name, venue, or date.</div>`,
+            html: `<div class="fog-events-empty-state">${emptyText}</div>`,
             upcoming: [],
             past: [],
             pastExpanded: false
@@ -4062,7 +4168,7 @@ window.renderEventsListMarkup = function(sourceEvents, options = {}) {
         ? `<div id="upcomingEventsList" class="fog-events-group-list">${filteredUpcoming.map(e => renderEventListCardHtml(e, capabilities, false)).join('')}</div>`
         : `<div class="fog-events-empty-state fog-events-empty-state--compact">${hasSearch
             ? `No upcoming events matched &ldquo;${escapeHtml(trimmedQuery)}&rdquo;.`
-            : 'No upcoming events are scheduled yet.'}</div>`;
+            : (hasSiteFilter ? 'No upcoming events scheduled for the selected site yet.' : 'No upcoming events are scheduled yet.')}</div>`;
 
     sections.push(`
         <section id="upcomingEventsSection" class="fog-events-section fog-events-section--upcoming" aria-labelledby="upcomingEventsHeading">
@@ -4222,7 +4328,14 @@ window.setEventViewMode = function(mode) {
         searchBar.hidden = !showSearch;
         searchBar.style.display = showSearch ? '' : 'none';
     }
+    const siteFilterBar = document.getElementById('eventSiteFilterBar');
+    if (siteFilterBar) {
+        const showSiteBar = normalizedMode !== 'calendar';
+        siteFilterBar.hidden = !showSiteBar;
+        siteFilterBar.style.display = showSiteBar ? '' : 'none';
+    }
     bindEventSearchControls();
+    window.refreshEventSiteFilterBar();
 
     const container = document.getElementById('eventsListContainer');
     if (!container) return;
@@ -4247,6 +4360,7 @@ window.setEventViewMode = function(mode) {
     const rendered = window.renderEventsListMarkup(visibleEvents, {
         capabilities,
         searchQuery: eventSearchQuery,
+        siteFilter: eventSiteFilter,
         pastExpanded: pastEventsUserExpanded
     });
     container.innerHTML = rendered.html;
@@ -4683,6 +4797,12 @@ window.openAnalyticsModal = async function(eventId) {
         if(document.getElementById('statWalkins')) document.getElementById('statWalkins').innerText = walkinReturning;
         if(document.getElementById('statFirstTimers')) document.getElementById('statFirstTimers').innerText = newWalkinCount;
         if(document.getElementById('statFirstTimersSub')) document.getElementById('statFirstTimersSub').innerText = firstTimersSubText;
+        const detailsFootnoteEl = document.getElementById('eventDetailsVisitingGuestsFootnote');
+        if (detailsFootnoteEl) {
+            const footnoteText = window.formatVisitingGuestsFootnote(data.visiting_guests_count);
+            detailsFootnoteEl.textContent = footnoteText;
+            detailsFootnoteEl.hidden = !footnoteText;
+        }
 
         const dupBtn = document.getElementById('analyticsDuplicateEventBtn');
         if (dupBtn) {

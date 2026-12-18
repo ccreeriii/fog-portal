@@ -237,7 +237,7 @@
 
         const shortcuts = [];
         if (hasEmberCare) {
-            shortcuts.push({ key: 'embercare', icon: '🔥', label: 'EmberCare' });
+            shortcuts.push({ key: 'embercare', icon: '🔥', label: 'FlameKeep' });
         }
         if (hasFacilitatorHub) {
             shortcuts.push({ key: 'facilitator-hub', icon: '🤝', label: 'Facilitator Hub' });

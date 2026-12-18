@@ -1,6 +1,7 @@
 /* ==========================================================================
-   FOG Portal Sprint 2 (v130) — EmberCare Pastoral Care Suite
-   3-Tier RBAC · 4-Digit PIN Protected · Strict XSS Safety (Zero inline onclick)
+   FOG Portal — FlameKeep Pastoral Care Suite (v153)
+   4-Tier RBAC · 4-Digit PIN Protected · Guest Isolation · Site Filtering
+   Zero-Downtime under /api/embercare/* · Strict XSS Safety (Zero inline onclick)
    ========================================================================== */
 (function (window, document) {
     'use strict';
@@ -43,6 +44,9 @@
         searchQuery: '',
         statusFilter: 'all',
         groupFilter: '',
+        homeSiteFilter: '',
+        attendedSiteFilter: '',
+        includeVisitingGuests: false,
         driftPage: 1,
         driftPageSize: '10', // '10' | '20' | '30' | '50' | 'all'
         dashboard: null,
@@ -186,6 +190,21 @@
         `;
     }
 
+    function renderAffiliationAndSiteBadgesHtml(member) {
+        if (!member) return '';
+        const parts = [];
+        if (member.affiliation_type === 'exploring') {
+            parts.push('<span class="ec-badge ec-badge-exploring" data-ec-badge="exploring">🧭 Exploring</span>');
+        } else if (member.affiliation_type === 'guest_other_community') {
+            const commSuffix = member.home_community_name ? ` · ${escapeHtml(member.home_community_name)}` : '';
+            parts.push(`<span class="ec-badge ec-badge-guest" data-ec-badge="visiting-guest">🤝 Visiting Guest${commSuffix}</span>`);
+        }
+        if (member.home_site_name) {
+            parts.push(`<span class="ec-badge ec-badge-site">📍 ${escapeHtml(member.home_site_name)}</span>`);
+        }
+        return parts.join('');
+    }
+
     function renderEquipTrainingBadgeHtml(equipTraining) {
         if (!equipTraining || !equipTraining.enrolled) return '';
         if (equipTraining.status === 'completed' || equipTraining.certified_at) {
@@ -320,7 +339,7 @@
         btn.className = 'nav-btn';
         btn.setAttribute('data-target', 'embercareTab');
         btn.setAttribute('data-embercare-nav', 'open');
-        btn.textContent = '🔥 EmberCare';
+        btn.textContent = '🔥 FlameKeep';
 
         const discipleshipAdminBtn = sidebar.querySelector('[data-target="discipleshipAdminTab"]');
         const directoryBtn = sidebar.querySelector('[data-target="directoryTab"]');
@@ -355,7 +374,7 @@
             <div class="ec-shell">
                 <div class="ec-locked-card">
                     <div style="font-size:2.2rem;margin-bottom:8px;">🔥🔒</div>
-                    <h2 style="margin:0 0 8px;color:#9A3412;border:none;padding:0;">EmberCare Pastoral Care</h2>
+                    <h2 style="margin:0 0 8px;color:#9A3412;border:none;padding:0;">FlameKeep Pastoral Care</h2>
                     <p style="margin:0 0 18px;color:#475569;font-size:0.9rem;line-height:1.5;">
                         Pastoral check-ins and shepherd notes are protected by your 4-Digit Quick PIN.
                     </p>
@@ -372,7 +391,7 @@
             await probeDynamicAccess();
         }
         if (!canAccessEmberCare()) {
-            showToast('EmberCare is limited to Shepherd Leads, Ministry Heads, and Fire Circle / Campfire Facilitators.', true);
+            showToast('FlameKeep is limited to Shepherd Leads, Ministry Heads, and Fire Circle / Campfire Facilitators.', true);
             return false;
         }
         const userKey = String(window.currentUser || '');
@@ -382,6 +401,9 @@
             state.dashboard = null;
             state.pulses = null;
             state.sourceFilter = 'all';
+            state.homeSiteFilter = '';
+            state.attendedSiteFilter = '';
+            state.includeVisitingGuests = false;
             state.activeSubTab = 'drift';
             closeMemberDrawer();
             closeCampfireModal();
@@ -406,18 +428,26 @@
     // ----------------------------------------------------------------------
     // 2. DATA LOADING
     // ----------------------------------------------------------------------
-    async function loadDashboard() {
-        ensureContainers();
-        state.pinUnlocked = true;
-        state.loading = true;
-        renderWorkspace();
-
+    function buildDashboardQueryParams() {
         const params = new URLSearchParams();
         if (state.windowFilter) params.set('window', state.windowFilter);
         if (state.sourceFilter && state.sourceFilter !== 'all') params.set('source', state.sourceFilter);
         if (state.searchQuery.trim()) params.set('search', state.searchQuery.trim());
         if (state.statusFilter && state.statusFilter !== 'all') params.set('status', state.statusFilter);
         if (state.groupFilter) params.set('group_id', state.groupFilter);
+        if (state.homeSiteFilter) params.set('home_site_id', state.homeSiteFilter);
+        if (state.attendedSiteFilter) params.set('attended_site_id', state.attendedSiteFilter);
+        if (state.includeVisitingGuests) params.set('include_visiting_guests', '1');
+        return params;
+    }
+
+    async function loadDashboard() {
+        ensureContainers();
+        state.pinUnlocked = true;
+        state.loading = true;
+        renderWorkspace();
+
+        const params = buildDashboardQueryParams();
 
         try {
             const res = await fetch(`/api/embercare/dashboard?${params.toString()}`, {
@@ -433,7 +463,7 @@
                 await loadPulses();
             }
         } catch (err) {
-            showToast(err.message || 'Unable to load EmberCare dashboard.', true);
+            showToast(err.message || 'Unable to load FlameKeep dashboard.', true);
         } finally {
             state.loading = false;
             renderWorkspace();
@@ -726,7 +756,7 @@
         if (state.loading && !state.dashboard) {
             container.innerHTML = `
                 <div class="ec-shell">
-                    <div class="ec-empty">🔥 Loading EmberCare Pastoral Care Dashboard…</div>
+                    <div class="ec-empty">🔥 Loading FlameKeep Pastoral Care Dashboard…</div>
                 </div>
             `;
             return;
@@ -737,7 +767,7 @@
             container.innerHTML = `
                 <div class="ec-shell">
                     <div class="ec-empty">
-                        Unable to load EmberCare data.
+                        Unable to load FlameKeep data.
                         <div style="margin-top:12px;">
                             <button type="button" class="ec-btn ec-btn-primary" data-ec-action="reload">Retry</button>
                         </div>
@@ -751,6 +781,8 @@
         const isLead = data.role_scope === 'lead';
         const canLogCampfire = Boolean(isLead || data.can_log_campfire);
         const scopeLabel = getScopeBannerLabel(data.role_scope);
+        const exportQuery = buildDashboardQueryParams().toString();
+        const exportHref = exportQuery ? `/api/embercare/export.csv?${exportQuery}` : '/api/embercare/export.csv';
 
         if (state.activeSubTab === 'training' && !isLead) {
             state.activeSubTab = 'drift';
@@ -770,19 +802,19 @@
             <div class="ec-shell">
                 <section class="ec-hero">
                     <div>
-                        <h2 class="ec-hero-title">🔥 EmberCare Pastoral Care</h2>
+                        <h2 class="ec-hero-title">🔥 FlameKeep Pastoral Care</h2>
                         <p class="ec-hero-sub">Spot quiet attendance drift early, welcome first-timers back, and shepherd every soul with grace.</p>
                     </div>
                     <div class="ec-hero-actions">
                         <span class="ec-scope-pill">${escapeHtml(scopeLabel)}</span>
                         ${(!window.FacilitatorHub || window.FacilitatorHub.canAccessHub()) ? `<button type="button" class="ec-btn ec-btn-soft" data-fhub-nav="open">🤝 Facilitator Hub</button>` : ''}
                         ${canLogCampfire ? `<button type="button" class="ec-btn ec-btn-primary" data-ec-action="open-campfire-modal">🏕️ Log Campfire</button>` : ''}
-                        ${isLead ? `<a class="ec-btn ec-btn-soft" href="/api/embercare/export.csv" download="embercare-drift-radar.csv">📥 Export CSV</a>` : ''}
+                        ${isLead ? `<a class="ec-btn ec-btn-soft" href="${escapeHtml(exportHref)}" download="flamekeep-drift-radar.csv">📥 Export CSV</a>` : ''}
                         <button type="button" class="ec-btn" data-ec-action="reload">🔄 Refresh</button>
                     </div>
                 </section>
 
-                <section class="ec-kpi-grid" aria-label="EmberCare summary KPIs">
+                <section class="ec-kpi-grid" aria-label="FlameKeep summary KPIs">
                     <button type="button" class="ec-kpi-card tier-yellow" data-ec-kpi="14">
                         <span class="ec-kpi-val">${escapeHtml(kpis.drift_14_27 || 0)}</span>
                         <span class="ec-kpi-label">🟡 14–27d Drift</span>
@@ -809,7 +841,7 @@
                     </button>
                 </section>
 
-                <nav class="ec-subnav" aria-label="EmberCare views">
+                <nav class="ec-subnav" aria-label="FlameKeep views">
                     <button type="button" class="ec-subnav-btn ${state.activeSubTab === 'drift' ? 'active' : ''}" data-ec-subtab="drift">
                         🎯 Drift Radar <span class="ec-subnav-count">${escapeHtml((data.drift_radar || []).length)}</span>
                     </button>
@@ -848,6 +880,45 @@
         }
     }
 
+    function renderSiteAndGuestControlsHtml(data, contextKey) {
+        const sites = Array.isArray(data && data.sites) && data.sites.length > 0
+            ? data.sites
+            : ((window.FogSites && typeof window.FogSites.getActiveSites === 'function') ? window.FogSites.getActiveSites() : []);
+        const hiddenCount = contextKey === 'first_timers'
+            ? Number((data && data.excluded_visiting_guests_first_timers) || 0)
+            : Number((data && data.excluded_visiting_guests_drift) || 0);
+        const totalHidden = Number((data && data.excluded_visiting_guests_count) || 0);
+        const displayHidden = hiddenCount > 0 ? hiddenCount : totalHidden;
+        const isShowingGuests = Boolean(state.includeVisitingGuests);
+        const toggleLabel = isShowingGuests
+            ? '🤝 Showing Visiting Guests'
+            : (displayHidden > 0 ? `🤝 Show Visiting Guests (${displayHidden} hidden)` : '🤝 Show Visiting Guests');
+
+        return `
+            <div class="ec-filter-inputs" style="margin-top:8px;">
+                <select class="ec-select" data-ec-filter="home_site" aria-label="Filter by Home Site">
+                    <option value="" ${!state.homeSiteFilter ? 'selected' : ''}>All Home Sites</option>
+                    ${sites.map(s => `<option value="${escapeHtml(s.id)}" ${String(state.homeSiteFilter) === String(s.id) ? 'selected' : ''}>📍 ${escapeHtml(s.name)}${s.area ? ` · ${escapeHtml(s.area)}` : ''}</option>`).join('')}
+                    <option value="other" ${state.homeSiteFilter === 'other' ? 'selected' : ''}>Other (Custom Home Site)</option>
+                    <option value="unspecified" ${state.homeSiteFilter === 'unspecified' ? 'selected' : ''}>Unspecified Home Site</option>
+                </select>
+                <select class="ec-select" data-ec-filter="attended_site" aria-label="Filter by Event Site">
+                    <option value="" ${!state.attendedSiteFilter ? 'selected' : ''}>All Event Sites</option>
+                    ${sites.map(s => `<option value="${escapeHtml(s.id)}" ${String(state.attendedSiteFilter) === String(s.id) ? 'selected' : ''}>📅 ${escapeHtml(s.name)}${s.area ? ` · ${escapeHtml(s.area)}` : ''}</option>`).join('')}
+                    <option value="other" ${state.attendedSiteFilter === 'other' ? 'selected' : ''}>Other / Custom Venue</option>
+                </select>
+            </div>
+            <div class="ec-guest-toggle-row">
+                <button type="button" class="ec-guest-toggle-btn ${isShowingGuests ? 'is-on' : ''}" data-ec-action="toggle-visiting-guests" aria-pressed="${isShowingGuests ? 'true' : 'false'}">
+                    ${escapeHtml(toggleLabel)}
+                </button>
+                <span class="ec-guest-toggle-hint">${isShowingGuests
+                    ? 'Visiting guests from other communities are included.'
+                    : 'Visiting guests from other communities are hidden by default; Exploring members stay included.'}</span>
+            </div>
+        `;
+    }
+
     function renderDriftRadarSection(data) {
         const list = Array.isArray(data.drift_radar) ? data.drift_radar : [];
         const groups = Array.isArray(data.groups) ? data.groups : [];
@@ -882,6 +953,7 @@
                         ${groups.map(g => `<option value="${escapeHtml(g.id)}" ${String(state.groupFilter) === String(g.id) ? 'selected' : ''}>${escapeHtml(g.name)}</option>`).join('')}
                     </select>
                 </div>
+                ${renderSiteAndGuestControlsHtml(data, 'drift')}
             </div>
         `;
 
@@ -894,6 +966,7 @@
             const scopeBadgesHtml = renderScopeSourcesHtml(m.scope_sources);
             const fallbackGroupNames = !scopeBadgesHtml ? (m.groups || []).map(g => g.name).join(', ') : '';
             const trainingBadgeHtml = renderEquipTrainingBadgeHtml(m.equip_training);
+            const affilSiteBadgesHtml = renderAffiliationAndSiteBadgesHtml(m);
             return `
                 <article class="ec-member-card">
                     <div class="ec-member-top">
@@ -910,6 +983,7 @@
                     <div class="ec-badge-row">
                         ${getDriftBadgeHtml(m.days_absent, m.drift_tier)}
                         <span class="ec-badge ${statusMeta.badgeClass}">${escapeHtml(statusMeta.label)}</span>
+                        ${affilSiteBadgesHtml}
                         ${trainingBadgeHtml}
                         ${scopeBadgesHtml}
                         ${fallbackGroupNames ? `<span class="ec-badge ec-badge-slate">🔥 ${escapeHtml(fallbackGroupNames)}</span>` : ''}
@@ -949,14 +1023,17 @@
 
     function renderFirstTimersSection(data) {
         const list = Array.isArray(data.first_timers) ? data.first_timers : [];
+        const controlsHtml = `<div class="ec-filter-bar">${renderSiteAndGuestControlsHtml(data, 'first_timers')}</div>`;
         if (list.length === 0) {
-            return `<div class="ec-empty">🌱 No first-time visitors from the last 30 days in this scope yet.</div>`;
+            return `${controlsHtml}<div class="ec-empty">🌱 No first-time visitors from the last 30 days match these filters yet.</div>`;
         }
 
         return `
+            ${controlsHtml}
             <div class="ec-list">
                 ${list.map(m => {
                     const statusMeta = getStatusMeta(m.care_status);
+                    const affilSiteBadgesHtml = renderAffiliationAndSiteBadgesHtml(m);
                     return `
                         <article class="ec-member-card">
                             <div class="ec-member-top">
@@ -973,6 +1050,7 @@
                             <div class="ec-badge-row">
                                 ${m.hot_welcome ? '<span class="ec-badge ec-badge-orange">🔥 Hot 14d Window</span>' : '<span class="ec-badge ec-badge-slate">15–30d Window</span>'}
                                 <span class="ec-badge ${statusMeta.badgeClass}">${escapeHtml(statusMeta.label)}</span>
+                                ${affilSiteBadgesHtml}
                                 ${renderEquipTrainingBadgeHtml(m.equip_training)}
                                 ${renderScopeSourcesHtml(m.scope_sources)}
                                 <span class="ec-badge ec-badge-slate">${escapeHtml(m.age_bracket)}</span>
@@ -1218,6 +1296,7 @@
                         <div class="ec-modal-subtitle">
                             ${getDriftBadgeHtml(m.days_absent, m.drift_tier)}
                             <span class="ec-badge ${statusMeta.badgeClass}">${escapeHtml(statusMeta.label)}</span>
+                            ${renderAffiliationAndSiteBadgesHtml(m)}
                             ${trainingBadgeHtml}
                         </div>
                     </div>
@@ -1283,7 +1362,7 @@
                             ${prayers.length === 0
                                 ? '<div style="font-size:0.8rem;color:#64748B;">No non-anonymous community or group prayers on record.</div>'
                                 : prayers.map(pr => `<div style="font-size:0.82rem;color:#334155;padding:4px 0;">• <strong>${escapeHtml(pr.title || 'Prayer')}</strong>: ${escapeHtml(pr.request || '')}</div>`).join('')}
-                            <div style="font-size:0.74rem;color:#94A3B8;margin-top:4px;">Private encrypted journals are never accessible to EmberCare.</div>
+                            <div style="font-size:0.74rem;color:#94A3B8;margin-top:4px;">Private encrypted journals are never accessible to FlameKeep.</div>
                         </div>
                     </section>
 
@@ -1344,7 +1423,7 @@
                 </div>
 
                 <div class="ec-modal-footer">
-                    <span style="font-size:0.78rem;color:#64748B;">EmberCare · Pastoral Care Log</span>
+                    <span style="font-size:0.78rem;color:#64748B;">FlameKeep · Pastoral Care Log</span>
                     <button type="button" class="ec-btn" data-ec-drawer-action="close">Close</button>
                 </div>
             </div>
@@ -1366,6 +1445,14 @@
 
             const reloadBtn = evt.target.closest('[data-ec-action="reload"]');
             if (reloadBtn) {
+                loadDashboard();
+                return;
+            }
+
+            const toggleGuestsBtn = evt.target.closest('[data-ec-action="toggle-visiting-guests"]');
+            if (toggleGuestsBtn) {
+                state.includeVisitingGuests = !state.includeVisitingGuests;
+                state.driftPage = 1;
                 loadDashboard();
                 return;
             }
@@ -1530,6 +1617,20 @@
             const groupEl = evt.target.closest('[data-ec-filter="group"]');
             if (groupEl) {
                 state.groupFilter = groupEl.value || '';
+                state.driftPage = 1;
+                loadDashboard();
+                return;
+            }
+            const homeSiteEl = evt.target.closest('[data-ec-filter="home_site"]');
+            if (homeSiteEl) {
+                state.homeSiteFilter = homeSiteEl.value || '';
+                state.driftPage = 1;
+                loadDashboard();
+                return;
+            }
+            const attendedSiteEl = evt.target.closest('[data-ec-filter="attended_site"]');
+            if (attendedSiteEl) {
+                state.attendedSiteFilter = attendedSiteEl.value || '';
                 state.driftPage = 1;
                 loadDashboard();
                 return;
@@ -1823,6 +1924,7 @@
     };
 
     window.EmberCare = EmberCare;
+    window.FlameKeep = EmberCare;
 
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', init, { once: true });

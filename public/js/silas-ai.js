@@ -28,7 +28,7 @@
 
     const TOOL_LABELS = Object.freeze({
         get_event_turnout_stats: 'Event Turnout Stats',
-        get_embercare_drift_summary: 'EmberCare Drift',
+        get_embercare_drift_summary: 'FlameKeep Drift',
         get_forms_analytics_summary: 'FOG Forms',
         get_equip_training_progress: 'FOG Equip LMS',
         get_iec_center_schedule: 'IEC Schedule',
@@ -43,13 +43,13 @@
         },
         {
             tool: 'get_embercare_drift_summary',
-            label: '🔥 Who\'s drifting in EmberCare?',
-            prompt: 'Who is drifting in EmberCare right now?'
+            label: '🔥 Who\'s drifting in FlameKeep?',
+            prompt: 'Who is drifting in FlameKeep right now?'
         },
         {
             tool: 'get_embercare_drift_summary',
             label: '🎂 Upcoming birthdays',
-            prompt: 'Show upcoming birthdays in EmberCare for the next 14 days.'
+            prompt: 'Show upcoming birthdays in FlameKeep for the next 14 days.'
         },
         {
             tool: 'get_forms_analytics_summary',
@@ -69,7 +69,7 @@
         {
             tool: 'get_portal_help_guide',
             label: '💡 Portal workflow guide',
-            prompt: 'How do FOG Equip and EmberCare work in the portal?'
+            prompt: 'How do FOG Equip and FlameKeep work in the portal?'
         }
     ]);
 
@@ -468,7 +468,7 @@
             `  <div id="aiChatHistory" class="silas-chat-history">${renderMessagesHtml()}</div>`,
             `  ${renderModelSwitcherHtml()}`,
             '  <form class="silas-composer" data-silas-form="chat">',
-            `    <input type="text" id="aiChatInput" class="silas-input" maxlength="1200" placeholder="Ask Silas about events, EmberCare, forms, Equip, or workflows..." autocomplete="off" value="${escapeHtml(preservedDraft)}" ${state.sending ? 'disabled' : ''}>`,
+            `    <input type="text" id="aiChatInput" class="silas-input" maxlength="1200" placeholder="Ask Silas about events, FlameKeep, forms, Equip, or workflows..." autocomplete="off" value="${escapeHtml(preservedDraft)}" ${state.sending ? 'disabled' : ''}>`,
             `    <button type="submit" class="silas-btn silas-btn--primary" ${state.sending ? 'disabled' : ''}>${state.sending ? 'Sending...' : 'Send'}</button>`,
             '  </form>',
             '  <p class="silas-privacy-foot">🔒 Privacy Note: Private Spiritual Journals are end-to-end encrypted (E2EE) and are never accessible to Silas AI or leadership.</p>',

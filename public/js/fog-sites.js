@@ -174,6 +174,16 @@
                 state.loadedActive = true;
             }
             populateAllSiteSelects();
+            if (typeof window.refreshEventSiteFilterBar === 'function') {
+                window.refreshEventSiteFilterBar();
+            }
+            try {
+                document.dispatchEvent(new CustomEvent('fog:sites-updated', {
+                    detail: { sites: state.activeSites.slice() }
+                }));
+            } catch (_evtErr) {
+                // Ignore in minimal environments without CustomEvent
+            }
             return list.slice();
         } catch (_err) {
             return includeInactive ? state.allSites.slice() : state.activeSites.slice();

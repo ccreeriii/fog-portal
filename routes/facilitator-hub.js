@@ -1244,7 +1244,7 @@ function registerFacilitatorHubRoutes(app, deps) {
                 if (!access.hasCareScope || access.isTraineeOnly) {
                     return res.status(403).json({
                         success: false,
-                        error: 'Trainees cannot directly create EmberCare follow-up records. Please use the support note field for Shepherd Leads to review.'
+                        error: 'Trainees cannot directly create FlameKeep follow-up records. Please use the support note field for Shepherd Leads to review.'
                     });
                 }
 
@@ -1253,7 +1253,7 @@ function registerFacilitatorHubRoutes(app, deps) {
                         if (!access.scopedYouthIds || !access.scopedYouthIds.has(flag.youth_id)) {
                             return res.status(403).json({
                                 success: false,
-                                error: 'One or more flagged youth are outside your EmberCare care scope.'
+                                error: 'One or more flagged youth are outside your FlameKeep care scope.'
                             });
                         }
                     }

@@ -889,6 +889,7 @@ function mountBookingsCalendarRoutes(app, deps) {
         endDate,
         layers,
         spaceId = null,
+        siteFilter = null,
         mineOnly = false,
         userId = null,
         youthId = null,
@@ -901,13 +902,24 @@ function mountBookingsCalendarRoutes(app, deps) {
 
         // (a) Community Events layer
         if (layers.has('events')) {
+            const eventConditions = ['e.event_date >= ?', 'e.event_date <= ?'];
+            const eventParams = [startDate, endDate];
+            if (siteFilter === 'other') {
+                eventConditions.push('e.site_id IS NULL');
+            } else if (typeof siteFilter === 'number' && Number.isSafeInteger(siteFilter) && siteFilter > 0) {
+                eventConditions.push('e.site_id = ?');
+                eventParams.push(siteFilter);
+            }
             const eventRows = await dbAll(
                 db,
-                `SELECT id, name, event_date, time_start, venue, event_points
-                 FROM events
-                 WHERE event_date >= ? AND event_date <= ?
-                 ORDER BY event_date ASC, time_start ASC, id ASC`,
-                [startDate, endDate]
+                `SELECT e.id, e.name, e.event_date, e.time_start, e.venue, e.event_points,
+                        e.site_id, e.site_other,
+                        s.name AS site_name, s.area AS site_area, s.category AS site_category
+                 FROM events e
+                 LEFT JOIN sites s ON s.id = e.site_id
+                 WHERE ${eventConditions.join(' AND ')}
+                 ORDER BY e.event_date ASC, e.time_start ASC, e.id ASC`,
+                eventParams
             );
 
             const linkedByEventId = new Map();
@@ -939,6 +951,7 @@ function mountBookingsCalendarRoutes(app, deps) {
                 seenEventIds.add(evtId);
                 const linked = linkedByEventId.get(evt.id) || null;
                 const schedule = buildEventSchedule(evt.event_date, evt.time_start, linked);
+                const evtSiteId = evt.site_id ? Number(evt.site_id) : null;
                 items.push({
                     id: `event-${evtId}`,
                     sourceType: 'event',
@@ -947,6 +960,10 @@ function mountBookingsCalendarRoutes(app, deps) {
                     endAt: schedule.endAt,
                     allDay: schedule.allDay,
                     location: evt.venue || null,
+                    siteId: evtSiteId,
+                    siteName: evt.site_name || null,
+                    siteArea: evt.site_area || null,
+                    siteOther: evt.site_other || null,
                     status: 'scheduled',
                     colorToken: 'event',
                     linkedEventId: evtId,
@@ -960,7 +977,11 @@ function mountBookingsCalendarRoutes(app, deps) {
                     meta: {
                         eventId: evtId,
                         eventPoints: Number(evt.event_points) || 0,
-                        timeStart: evt.time_start || null
+                        timeStart: evt.time_start || null,
+                        siteId: evtSiteId,
+                        siteName: evt.site_name || null,
+                        siteArea: evt.site_area || null,
+                        siteOther: evt.site_other || null
                     }
                 });
             }
@@ -2602,6 +2623,17 @@ function mountBookingsCalendarRoutes(app, deps) {
                 spaceId = parsePositiveInt(req.query.space_id);
                 if (!spaceId) return res.status(400).json({ error: 'Invalid space_id filter.' });
             }
+            let siteFilter = null;
+            if (req.query.site_id !== undefined && String(req.query.site_id).trim() !== '' && String(req.query.site_id).trim().toLowerCase() !== 'all') {
+                const rawSite = String(req.query.site_id).trim().toLowerCase();
+                if (rawSite === 'other') {
+                    siteFilter = 'other';
+                } else {
+                    const parsedSite = parsePositiveInt(rawSite);
+                    if (!parsedSite) return res.status(400).json({ error: 'Invalid site_id filter.' });
+                    siteFilter = parsedSite;
+                }
+            }
             const mineOnly = String(req.query.mine || '') === '1' || String(req.query.mine || '').toLowerCase() === 'true';
 
             const capabilities = {
@@ -2612,7 +2644,7 @@ function mountBookingsCalendarRoutes(app, deps) {
                 canViewInsights: canViewInsights(req.auth)
             };
 
-            const [spaces, pendingRow, preregIdRows, items] = await Promise.all([
+            const [spaces, sites, pendingRow, preregIdRows, items] = await Promise.all([
                 dbAll(
                     db,
                     `SELECT id, slug, name, location_label, parent_space_id, capacity, is_active
@@ -2620,6 +2652,13 @@ function mountBookingsCalendarRoutes(app, deps) {
                      WHERE is_active = 1
                      ORDER BY id ASC`
                 ),
+                dbAll(
+                    db,
+                    `SELECT id, name, category, area, is_default_hub
+                     FROM sites
+                     WHERE is_active = 1
+                     ORDER BY is_default_hub DESC, sort_order ASC, name ASC`
+                ).catch(() => []),
                 capabilities.canApproveBookings
                     ? dbGet(db, "SELECT COUNT(*) AS cnt FROM facility_bookings WHERE status = 'pending'")
                     : Promise.resolve({ cnt: 0 }),
@@ -2631,6 +2670,7 @@ function mountBookingsCalendarRoutes(app, deps) {
                     endDate,
                     layers,
                     spaceId,
+                    siteFilter,
                     mineOnly,
                     userId: req.auth.userId,
                     youthId: req.auth.youthId,
@@ -2645,6 +2685,7 @@ function mountBookingsCalendarRoutes(app, deps) {
                 pendingApprovalCount: pendingRow ? Number(pendingRow.cnt) || 0 : 0,
                 myPreregisteredEventIds: preregIdRows.map(r => Number(r.event_id)).filter(Boolean),
                 spaces,
+                sites,
                 items
             });
         } catch (error) {

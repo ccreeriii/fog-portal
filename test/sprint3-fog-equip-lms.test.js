@@ -1325,17 +1325,17 @@ test('Sprint 3 FOG Equip: Frontend assets, v129 scroll-safe CSS, zero PIN gate, 
         const html = await fsp.readFile(path.join(repositoryRoot, 'public', 'index.html'), 'utf8');
         const sw = await fsp.readFile(path.join(repositoryRoot, 'public', 'sw.js'), 'utf8');
 
-        assert.ok(html.includes('/css/embercare-roles.css?v=2a2'));
+        assert.ok(html.includes('/css/embercare-roles.css?v=153'));
         assert.ok(html.includes('/css/fog-equip.css?v=3a1'));
-        assert.ok(html.includes('/js/embercare.js?v=3p2'));
-        assert.ok(html.includes('/js/fog-equip.js?v=3a2'));
-        assert.ok(html.includes('fog_sw_reloaded_v152'));
+        assert.ok(html.includes('/js/embercare.js?v=153'));
+        assert.ok(html.includes('/js/fog-equip.js?v=153'));
+        assert.ok(html.includes('fog_sw_reloaded_v153'));
 
-        assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v152'"));
-        assert.ok(sw.includes('/css/embercare-roles.css?v=2a2'));
+        assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v153'"));
+        assert.ok(sw.includes('/css/embercare-roles.css?v=153'));
         assert.ok(sw.includes('/css/fog-equip.css?v=3a1'));
-        assert.ok(sw.includes('/js/embercare.js?v=3p2'));
-        assert.ok(sw.includes('/js/fog-equip.js?v=3a2'));
+        assert.ok(sw.includes('/js/embercare.js?v=153'));
+        assert.ok(sw.includes('/js/fog-equip.js?v=153'));
     } finally {
         await isolated.close();
     }

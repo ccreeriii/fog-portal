@@ -505,7 +505,7 @@
                     </div>
                     <div class="fhub-hero-actions">
                         <span class="fhub-role-pill">${escapeHtml(roleLabel)}</span>
-                        ${access.hasCareScope ? `<button type="button" class="fhub-btn fhub-btn-ghost-dark fhub-btn-sm" data-embercare-nav="open">🔥 EmberCare</button>` : ''}
+                        ${access.hasCareScope ? `<button type="button" class="fhub-btn fhub-btn-ghost-dark fhub-btn-sm" data-embercare-nav="open">🔥 FlameKeep</button>` : ''}
                         <button type="button" class="fhub-btn fhub-btn-ghost-dark fhub-btn-sm" data-fhub-action="reload">🔄 Refresh</button>
                     </div>
                 </section>
@@ -705,8 +705,8 @@
         const emberBridgeHtml = access.hasCareScope ? `
             <div class="fhub-ember-bridge-box">
                 <div class="fhub-ember-bridge-head">
-                    <span class="fhub-label" style="color:#9A3412;">🔥 Flag Youth for EmberCare Follow-Up (Optional · Max 5)</span>
-                    <span class="fhub-badge fhub-badge-orange">Auto-syncs to EmberCare Follow-Ups</span>
+                    <span class="fhub-label" style="color:#9A3412;">🔥 Flag Youth for FlameKeep Follow-Up (Optional · Max 5)</span>
+                    <span class="fhub-badge fhub-badge-orange">Auto-syncs to FlameKeep Follow-Ups</span>
                 </div>
                 ${selectableYouth.length > 0 ? `
                     <div class="fhub-flag-picker-row">
@@ -796,7 +796,7 @@
                             <div class="fhub-chip-list">
                                 ${flaggedList.map(fy => `
                                     <span class="fhub-badge fhub-badge-red">
-                                        🔥 ${escapeHtml(fy.name || `Youth #${fy.youth_id}`)}: ${escapeHtml(fy.reason || 'Follow-up')} ${fy.synced_to_embercare ? '· EmberCare' : ''}
+                                        🔥 ${escapeHtml(fy.name || `Youth #${fy.youth_id}`)}: ${escapeHtml(fy.reason || 'Follow-up')} ${fy.synced_to_embercare ? '· FlameKeep' : ''}
                                     </span>
                                 `).join('')}
                             </div>
@@ -1455,7 +1455,7 @@
             state.debriefFlagReason = '';
             showToast(
                 payload.flagged_youth.length > 0
-                    ? `⚡ Debrief saved & ${payload.flagged_youth.length} youth synced to EmberCare!`
+                    ? `⚡ Debrief saved & ${payload.flagged_youth.length} youth synced to FlameKeep!`
                     : '⚡ 30-Sec Debrief submitted!'
             );
             await loadOverview();

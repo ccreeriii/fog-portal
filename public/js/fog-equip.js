@@ -708,7 +708,7 @@
                                     📋 Copy Reminder
                                 </button>
                                 ${isPromoted
-                                    ? `<span class="eq-badge eq-badge-green" style="align-self:center;">🔥 EmberCare Enabled</span>`
+                                    ? `<span class="eq-badge eq-badge-green" style="align-self:center;">🔥 FlameKeep Enabled</span>`
                                     : `<button type="button" class="eq-btn eq-btn-sm eq-btn-success" data-eq-action="promote-facilitator" data-enrollment-id="${escapeHtml(row.enrollment_id)}" ${state.promotingId === row.enrollment_id ? 'disabled' : ''}>
                                         ${state.promotingId === row.enrollment_id ? 'Approving…' : '✅ Approve Facilitator'}
                                        </button>`

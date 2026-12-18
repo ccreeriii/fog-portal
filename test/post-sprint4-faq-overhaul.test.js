@@ -373,7 +373,7 @@ test('Post-Sprint 4 FAQ (1): GET /faq/ and /faq return HTTP 200 HTML with all Sp
                 '4-Digit',
                 '365-Day Persistent Session',
                 'FOG Forms',
-                'EmberCare',
+                'FlameKeep',
                 'Easy Event Roles',
                 'FOG Equip',
                 'Silas AI',
@@ -625,7 +625,7 @@ test('Post-Sprint 4 FAQ (3): Wave 1 Contact Support security contract (401 unaut
     }
 });
 
-test('Post-Sprint 4 FAQ (4): fog-portal-v152 cache-busting and FAQ static assets return HTTP 200', async () => {
+test('Post-Sprint 4 FAQ (4): fog-portal-v153 cache-busting and FAQ static assets return HTTP 200', async () => {
     const isolated = await createIsolatedApplication();
     try {
         const cssPath = `/css/fog-faq.css?v=${FAQ_ASSET_VERSION}`;
@@ -641,12 +641,12 @@ test('Post-Sprint 4 FAQ (4): fog-portal-v152 cache-busting and FAQ static assets
 
         const swRes = await isolated.request('/sw.js');
         assert.equal(swRes.status, 200);
-        assert.ok(swRes.text.includes("CACHE_NAME = 'fog-portal-v152'"), 'sw.js must bump CACHE_NAME to fog-portal-v152');
+        assert.ok(swRes.text.includes("CACHE_NAME = 'fog-portal-v153'"), 'sw.js must bump CACHE_NAME to fog-portal-v153');
         assert.ok(swRes.text.includes(cssPath), `sw.js must precache ${cssPath}`);
         assert.ok(swRes.text.includes(jsPath), `sw.js must precache ${jsPath}`);
 
         const indexHtml = await fsp.readFile(path.join(repositoryRoot, 'public', 'index.html'), 'utf8');
-        assert.ok(indexHtml.includes('fog_sw_reloaded_v152'), 'public/index.html must bump reload guard to fog_sw_reloaded_v152');
+        assert.ok(indexHtml.includes('fog_sw_reloaded_v153'), 'public/index.html must bump reload guard to fog_sw_reloaded_v153');
     } finally {
         await isolated.close();
     }

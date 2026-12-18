@@ -10733,6 +10733,20 @@ app.delete('/api/admin/growth/event-mappings/:id', requireGrowthEventConfigurati
 });
 
 app.get('/api/events', async (req, res) => {
+    const rawSiteFilter = req.query && req.query.site_id !== undefined ? String(req.query.site_id).trim().toLowerCase() : '';
+    const conditions = [];
+    const params = [];
+    if (rawSiteFilter && rawSiteFilter !== 'all') {
+        if (rawSiteFilter === 'other') {
+            conditions.push('e.site_id IS NULL');
+        } else if (isValidPositiveInteger(rawSiteFilter)) {
+            conditions.push('e.site_id = ?');
+            params.push(Number(rawSiteFilter));
+        } else {
+            return res.status(400).json({ error: 'Invalid site_id filter.' });
+        }
+    }
+    const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
     db.all(
         `SELECT e.id, e.name, e.event_date, e.time_start, e.venue,
                 e.site_id, e.site_other,
@@ -10743,8 +10757,9 @@ app.get('/api/events', async (req, res) => {
                 1 AS preregistration_available
          FROM events e
          LEFT JOIN sites s ON s.id = e.site_id
+         ${whereClause}
          ORDER BY e.event_date DESC`,
-        [],
+        params,
         (err, rows) => {
             if (err) return res.status(500).json({ error: 'Unable to load events.' });
             return res.json((rows || []).map(row => projectResponseFields(

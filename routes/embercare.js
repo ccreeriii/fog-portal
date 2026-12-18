@@ -762,6 +762,37 @@ function mountEmberCareRoutes(app, deps) {
             : 'all';
         const sourceFilter = SCOPE_SOURCE_SET.has(rawSourceFilter) ? rawSourceFilter : 'all';
 
+        const rawIncludeGuests = query.include_visiting_guests;
+        const includeVisitingGuestsFlag = (
+            rawIncludeGuests === true ||
+            rawIncludeGuests === 1 ||
+            String(rawIncludeGuests || '').trim().toLowerCase() === '1' ||
+            String(rawIncludeGuests || '').trim().toLowerCase() === 'true'
+        );
+
+        const rawAffiliationFilter = typeof query.affiliation_type === 'string'
+            ? query.affiliation_type.trim().toLowerCase()
+            : '';
+        const validAffiliations = new Set(['fog_member', 'exploring', 'guest_other_community', 'unspecified']);
+        const affiliationFilter = validAffiliations.has(rawAffiliationFilter) ? rawAffiliationFilter : '';
+        const effectiveIncludeVisitingGuests = includeVisitingGuestsFlag || affiliationFilter === 'guest_other_community';
+
+        const rawHomeSiteFilter = typeof query.home_site_id === 'string'
+            ? query.home_site_id.trim().toLowerCase()
+            : (query.home_site_id != null ? String(query.home_site_id).trim().toLowerCase() : '');
+        const homeSiteIdNum = parsePositiveInt(rawHomeSiteFilter);
+        const homeSiteFilterMode = homeSiteIdNum
+            ? 'id'
+            : (rawHomeSiteFilter === 'other' || rawHomeSiteFilter === 'unspecified' ? rawHomeSiteFilter : '');
+
+        const rawAttendedSiteFilter = typeof query.attended_site_id === 'string'
+            ? query.attended_site_id.trim().toLowerCase()
+            : (query.attended_site_id != null ? String(query.attended_site_id).trim().toLowerCase() : '');
+        const attendedSiteIdNum = parsePositiveInt(rawAttendedSiteFilter);
+        const attendedSiteFilterMode = attendedSiteIdNum
+            ? 'id'
+            : (rawAttendedSiteFilter === 'other' ? 'other' : '');
+
         const scopeMeta = {
             is_lead: scope.isLead,
             is_ministry_head: scope.isMinistryHead,
@@ -774,6 +805,10 @@ function mountEmberCareRoutes(app, deps) {
                 scopes: scopeMeta,
                 can_log_campfire: scope.canLogCampfire,
                 as_of_date: todayYmd,
+                include_visiting_guests: effectiveIncludeVisitingGuests,
+                excluded_visiting_guests_count: 0,
+                excluded_visiting_guests_drift: 0,
+                excluded_visiting_guests_first_timers: 0,
                 kpis: {
                     drift_14_27: 0,
                     drift_28_59: 0,
@@ -788,7 +823,8 @@ function mountEmberCareRoutes(app, deps) {
                 upcoming_birthdays: [],
                 shepherds: [],
                 groups: [],
-                ministries: []
+                ministries: [],
+                sites: []
             };
         }
 
@@ -803,13 +839,18 @@ function mountEmberCareRoutes(app, deps) {
             ministryRows,
             ministryMemberRows,
             shepherdCandidates,
-            equipTrainingByYouth
+            equipTrainingByYouth,
+            activeSites
         ] = await Promise.all([
             dbAll(
                 db,
-                `SELECT id, name, age, birthday, profile_picture
-                 FROM youth
-                 ORDER BY name ASC`
+                `SELECT y.id, y.name, y.age, y.birthday, y.profile_picture,
+                        y.affiliation_type, y.home_community_name,
+                        y.home_site_id, y.home_site_other,
+                        hs.name AS home_site_name, hs.area AS home_site_area
+                 FROM youth y
+                 LEFT JOIN sites hs ON hs.id = y.home_site_id
+                 ORDER BY y.name ASC`
             ),
             dbAll(
                 db,
@@ -818,9 +859,13 @@ function mountEmberCareRoutes(app, deps) {
                     a.event_id,
                     a.checked_in_at,
                     e.name AS event_name,
+                    e.site_id AS event_site_id,
+                    e.site_other AS event_site_other,
+                    es.name AS event_site_name,
                     COALESCE(NULLIF(TRIM(e.event_date), ''), SUBSTR(a.checked_in_at, 1, 10)) AS eff_date
                  FROM attendance a
                  LEFT JOIN events e ON e.id = a.event_id
+                 LEFT JOIN sites es ON es.id = e.site_id
                  ORDER BY eff_date DESC, a.checked_in_at DESC, a.id DESC`
             ),
             dbAll(
@@ -891,7 +936,14 @@ function mountEmberCareRoutes(app, deps) {
                      ORDER BY y.name ASC`
                 )
                 : Promise.resolve([]),
-            loadEquipTrainingMap(null)
+            loadEquipTrainingMap(null),
+            dbAll(
+                db,
+                `SELECT id, name, category, area, is_default_hub
+                 FROM sites
+                 WHERE is_active = 1
+                 ORDER BY is_default_hub DESC, sort_order ASC, name ASC`
+            ).catch(() => [])
         ]);
 
         // Map attendance per youth
@@ -899,16 +951,26 @@ function mountEmberCareRoutes(app, deps) {
         for (const row of attendanceRows) {
             const yid = parsePositiveInt(row.youth_id);
             if (!yid) continue;
+            const evSiteId = parsePositiveInt(row.event_site_id);
             let entry = attByYouth.get(yid);
             if (!entry) {
                 entry = {
                     total_attendance: 0,
                     last_event_name: row.event_name || 'Event',
-                    last_event_date: row.eff_date || null
+                    last_event_date: row.eff_date || null,
+                    last_event_site_id: evSiteId,
+                    last_event_site_name: row.event_site_name || row.event_site_other || null,
+                    attended_site_ids: new Set(),
+                    has_other_site_attendance: false
                 };
                 attByYouth.set(yid, entry);
             }
             entry.total_attendance += 1;
+            if (evSiteId) {
+                entry.attended_site_ids.add(evSiteId);
+            } else {
+                entry.has_other_site_attendance = true;
+            }
         }
 
         // Map profiles per youth
@@ -997,6 +1059,9 @@ function mountEmberCareRoutes(app, deps) {
         let drift60Plus = 0;
         let firstTimers30d = 0;
         let overdueFollowups = 0;
+        let excludedVisitingGuestsDrift = 0;
+        let excludedVisitingGuestsFirstTimers = 0;
+        const excludedVisitingGuestIds = new Set();
 
         const driftRadarAll = [];
         const firstTimersAll = [];
@@ -1011,7 +1076,11 @@ function mountEmberCareRoutes(app, deps) {
             const att = attByYouth.get(yid) || {
                 total_attendance: 0,
                 last_event_name: null,
-                last_event_date: null
+                last_event_date: null,
+                last_event_site_id: null,
+                last_event_site_name: null,
+                attended_site_ids: new Set(),
+                has_other_site_attendance: false
             };
             const profile = profileByYouth.get(yid) || null;
             const noteStat = noteStatsByYouth.get(yid) || { note_count: 0, last_note_at: null };
@@ -1019,6 +1088,12 @@ function mountEmberCareRoutes(app, deps) {
             const memberCampfires = campfiresByYouth.get(yid) || [];
             const memberMinistries = ministriesByYouth.get(yid) || [];
             const equipTraining = equipTrainingByYouth.get(yid) || null;
+
+            const affiliationType = y.affiliation_type ? String(y.affiliation_type).trim() : null;
+            const isVisitingGuest = affiliationType === 'guest_other_community';
+            const homeSiteId = parsePositiveInt(y.home_site_id);
+            const homeSiteOther = y.home_site_other ? String(y.home_site_other).trim() : null;
+            const homeSiteName = y.home_site_name || homeSiteOther || null;
 
             const daysAbsent = att.last_event_date
                 ? computeDaysAbsent(att.last_event_date, todayYmd)
@@ -1049,6 +1124,15 @@ function mountEmberCareRoutes(app, deps) {
                 youth_id: yid,
                 name: y.name || 'Unknown Member',
                 age_bracket: getAgeBracket(y.age),
+                affiliation_type: affiliationType,
+                home_community_name: y.home_community_name || null,
+                home_site_id: homeSiteId,
+                home_site_other: homeSiteOther,
+                home_site_name: homeSiteName,
+                home_site_area: y.home_site_area || null,
+                last_event_site_id: att.last_event_site_id || null,
+                last_event_site_name: att.last_event_site_name || null,
+                attended_site_ids: Array.from(att.attended_site_ids),
                 total_attendance: att.total_attendance,
                 last_event_name: att.last_event_name,
                 last_event_date: att.last_event_date,
@@ -1067,21 +1151,35 @@ function mountEmberCareRoutes(app, deps) {
             };
 
             // 1. Attendance Drift Radar (returning members att >= 2, days_absent >= 14)
+            //    Excludes visiting guests from other communities by default unless include_visiting_guests=1.
+            //    Keeps 'exploring' (No Community Yet / Exploring) INCLUDED.
             if (att.total_attendance >= 2 && daysAbsent !== null && daysAbsent >= 14) {
-                if (daysAbsent >= 60) drift60Plus += 1;
-                else if (daysAbsent >= 28) drift28_59 += 1;
-                else drift14_27 += 1;
+                if (isVisitingGuest && !effectiveIncludeVisitingGuests) {
+                    excludedVisitingGuestsDrift += 1;
+                    excludedVisitingGuestIds.add(yid);
+                } else {
+                    if (daysAbsent >= 60) drift60Plus += 1;
+                    else if (daysAbsent >= 28) drift28_59 += 1;
+                    else drift14_27 += 1;
 
-                driftRadarAll.push(baseCard);
+                    driftRadarAll.push(baseCard);
+                }
             }
 
             // 2. First-Time Visitor Queue (att === 1 within last 30 days)
+            //    Excludes visiting guests from other communities by default unless include_visiting_guests=1.
+            //    Keeps 'exploring' INCLUDED.
             if (att.total_attendance === 1 && daysAbsent !== null && daysAbsent >= 0 && daysAbsent <= 30) {
-                firstTimers30d += 1;
-                firstTimersAll.push({
-                    ...baseCard,
-                    hot_welcome: daysAbsent <= 14
-                });
+                if (isVisitingGuest && !effectiveIncludeVisitingGuests) {
+                    excludedVisitingGuestsFirstTimers += 1;
+                    excludedVisitingGuestIds.add(yid);
+                } else {
+                    firstTimers30d += 1;
+                    firstTimersAll.push({
+                        ...baseCard,
+                        hot_welcome: daysAbsent <= 14
+                    });
+                }
             }
 
             // 3. My Follow-Ups / Action Center
@@ -1116,6 +1214,11 @@ function mountEmberCareRoutes(app, deps) {
                     upcomingBirthdaysAll.push({
                         youth_id: yid,
                         name: y.name || 'Unknown Member',
+                        affiliation_type: affiliationType,
+                        home_site_id: homeSiteId,
+                        home_site_other: homeSiteOther,
+                        home_site_name: homeSiteName,
+                        attended_site_ids: Array.from(att.attended_site_ids),
                         birthday_mmdd: upcoming.birthday_mmdd,
                         days_until: upcoming.days_until,
                         turning_age: upcoming.turning_age,
@@ -1128,13 +1231,43 @@ function mountEmberCareRoutes(app, deps) {
             }
         }
 
-        // Apply optional query filters to drift_radar (while KPIs always reflect full scoped flock)
+        // Apply optional query filters to drift_radar, first_timers, follow_ups (while KPIs reflect scoped flock)
+        const matchesSiteAndAffiliationFilters = (item) => {
+            if (homeSiteFilterMode === 'id') {
+                if (item.home_site_id !== homeSiteIdNum) return false;
+            } else if (homeSiteFilterMode === 'other') {
+                if (item.home_site_id || !item.home_site_other) return false;
+            } else if (homeSiteFilterMode === 'unspecified') {
+                if (item.home_site_id || item.home_site_other) return false;
+            }
+
+            if (attendedSiteFilterMode === 'id') {
+                const attendedIds = Array.isArray(item.attended_site_ids) ? item.attended_site_ids : [];
+                if (!attendedIds.includes(attendedSiteIdNum)) return false;
+            } else if (attendedSiteFilterMode === 'other') {
+                const attInfo = attByYouth.get(item.youth_id);
+                if (!attInfo || !attInfo.has_other_site_attendance) return false;
+            }
+
+            if (affiliationFilter) {
+                if (affiliationFilter === 'unspecified') {
+                    if (item.affiliation_type) return false;
+                } else if (item.affiliation_type !== affiliationFilter) {
+                    return false;
+                }
+            }
+            return true;
+        };
+
         const matchesCommonFilters = (item) => {
+            if (!matchesSiteAndAffiliationFilters(item)) return false;
             if (searchTerm) {
                 const hay = [
                     item.name,
                     item.assigned_shepherd_name || '',
                     item.last_event_name || '',
+                    item.home_site_name || '',
+                    item.home_community_name || '',
                     ...(item.groups || []).map(g => g.name),
                     ...(item.scope_sources || []).map(s => s.label)
                 ].join(' ').toLowerCase();
@@ -1189,6 +1322,7 @@ function mountEmberCareRoutes(app, deps) {
 
         const upcomingBirthdays = upcomingBirthdaysAll
             .filter(item => {
+                if (!matchesSiteAndAffiliationFilters(item)) return false;
                 if (groupIdFilter && !(item.groups || []).some(g => g.id === groupIdFilter)) return false;
                 if (sourceFilter && sourceFilter !== 'all' && !(item.scope_sources || []).some(s => s.type === sourceFilter)) return false;
                 if (searchTerm && !item.name.toLowerCase().includes(searchTerm)) return false;
@@ -1262,6 +1396,10 @@ function mountEmberCareRoutes(app, deps) {
             scopes: scopeMeta,
             can_log_campfire: scope.canLogCampfire,
             as_of_date: todayYmd,
+            include_visiting_guests: effectiveIncludeVisitingGuests,
+            excluded_visiting_guests_count: excludedVisitingGuestIds.size,
+            excluded_visiting_guests_drift: excludedVisitingGuestsDrift,
+            excluded_visiting_guests_first_timers: excludedVisitingGuestsFirstTimers,
             kpis: {
                 drift_14_27: drift14_27,
                 drift_28_59: drift28_59,
@@ -1276,7 +1414,14 @@ function mountEmberCareRoutes(app, deps) {
             upcoming_birthdays: upcomingBirthdays,
             shepherds,
             groups: visibleGroups,
-            ministries: visibleMinistries
+            ministries: visibleMinistries,
+            sites: (activeSites || []).map(s => ({
+                id: parsePositiveInt(s.id),
+                name: s.name,
+                category: s.category || 'outreach_site',
+                area: s.area || '',
+                is_default_hub: Boolean(Number(s.is_default_hub))
+            }))
         };
     }
 
@@ -1306,8 +1451,8 @@ function mountEmberCareRoutes(app, deps) {
                     can_log_campfire: scope.canLogCampfire
                 });
             } catch (error) {
-                console.error('[EmberCare] GET /api/embercare/access error:', error);
-                return res.status(500).json({ success: false, error: 'Unable to check EmberCare access.' });
+                console.error('[FlameKeep] GET /api/embercare/access error:', error);
+                return res.status(500).json({ success: false, error: 'Unable to check FlameKeep access.' });
             }
         }
     );
@@ -1322,8 +1467,8 @@ function mountEmberCareRoutes(app, deps) {
                 const data = await buildDashboardDataset(req.auth, req.query || {});
                 return res.json({ success: true, ...data });
             } catch (error) {
-                console.error('[EmberCare] GET /api/embercare/dashboard error:', error);
-                return res.status(500).json({ success: false, error: 'Unable to load EmberCare dashboard.' });
+                console.error('[FlameKeep] GET /api/embercare/dashboard error:', error);
+                return res.status(500).json({ success: false, error: 'Unable to load FlameKeep dashboard.' });
             }
         }
     );
@@ -1344,15 +1489,18 @@ function mountEmberCareRoutes(app, deps) {
                 if (!isYouthInScope(scope, youthId)) {
                     return res.status(403).json({
                         success: false,
-                        error: 'You do not have EmberCare scope for this member.'
+                        error: 'You do not have FlameKeep scope for this member.'
                     });
                 }
 
                 const memberRow = await dbGet(
                     db,
-                    `SELECT id, name, age, birthday, gender, mobile, social_media, email, profile_picture
-                     FROM youth
-                     WHERE id = ?`,
+                    `SELECT y.id, y.name, y.age, y.birthday, y.gender, y.mobile, y.social_media, y.email, y.profile_picture,
+                            y.affiliation_type, y.home_community_name, y.home_site_id, y.home_site_other,
+                            hs.name AS home_site_name, hs.area AS home_site_area
+                     FROM youth y
+                     LEFT JOIN sites hs ON hs.id = y.home_site_id
+                     WHERE y.id = ?`,
                     [youthId]
                 );
                 if (!memberRow) {
@@ -1531,6 +1679,12 @@ function mountEmberCareRoutes(app, deps) {
                     youth_id: memberRow.id,
                     name: memberRow.name || 'Unknown Member',
                     age_bracket: getAgeBracket(memberRow.age),
+                    affiliation_type: memberRow.affiliation_type || null,
+                    home_community_name: memberRow.home_community_name || null,
+                    home_site_id: parsePositiveInt(memberRow.home_site_id),
+                    home_site_other: memberRow.home_site_other || null,
+                    home_site_name: memberRow.home_site_name || memberRow.home_site_other || null,
+                    home_site_area: memberRow.home_site_area || null,
                     birthday_mmdd: (() => {
                         const b = parseBirthdayParts(memberRow.birthday);
                         return b ? `${pad2(b.month)}-${pad2(b.day)}` : null;
@@ -1613,7 +1767,7 @@ function mountEmberCareRoutes(app, deps) {
                 if (!isYouthInScope(scope, youthId)) {
                     return res.status(403).json({
                         success: false,
-                        error: 'You do not have EmberCare scope to log notes for this member.'
+                        error: 'You do not have FlameKeep scope to log notes for this member.'
                     });
                 }
 
@@ -1791,7 +1945,7 @@ function mountEmberCareRoutes(app, deps) {
                 if (!isYouthInScope(scope, youthId)) {
                     return res.status(403).json({
                         success: false,
-                        error: 'You do not have EmberCare scope to update this member.'
+                        error: 'You do not have FlameKeep scope to update this member.'
                     });
                 }
 
@@ -2033,6 +2187,8 @@ function mountEmberCareRoutes(app, deps) {
                     'Youth ID',
                     'Member Name',
                     'Age Bracket',
+                    'Community Status',
+                    'Home Site',
                     'Total Attendance',
                     'Last Event',
                     'Last Event Date',
@@ -2044,12 +2200,21 @@ function mountEmberCareRoutes(app, deps) {
                     'Fire Circles'
                 ];
 
+                const formatAffilCsv = (t) => {
+                    if (t === 'fog_member') return 'FOG Member / Regular';
+                    if (t === 'exploring') return 'No Community Yet / Exploring';
+                    if (t === 'guest_other_community') return 'Guest — Another Community';
+                    return 'Unspecified';
+                };
+
                 const lines = [headers.map(neutralizeCsvCell).join(',')];
                 for (const row of dataset.drift_radar) {
                     const cells = [
                         row.youth_id,
                         row.name,
                         row.age_bracket,
+                        formatAffilCsv(row.affiliation_type),
+                        row.home_site_name || '',
                         row.total_attendance,
                         row.last_event_name || '',
                         row.last_event_date || '',
@@ -2064,11 +2229,11 @@ function mountEmberCareRoutes(app, deps) {
                 }
 
                 res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-                res.setHeader('Content-Disposition', 'attachment; filename="embercare-drift-radar.csv"');
+                res.setHeader('Content-Disposition', 'attachment; filename="flamekeep-drift-radar.csv"');
                 return res.send(`\uFEFF${lines.join('\r\n')}`);
             } catch (error) {
-                console.error('[EmberCare] GET /api/embercare/export.csv error:', error);
-                return res.status(500).json({ success: false, error: 'Unable to export EmberCare CSV.' });
+                console.error('[FlameKeep] GET /api/embercare/export.csv error:', error);
+                return res.status(500).json({ success: false, error: 'Unable to export FlameKeep CSV.' });
             }
         }
     );

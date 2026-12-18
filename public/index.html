@@ -46,9 +46,9 @@
     <link rel="stylesheet" href="/css/games-featured-top3.css?v=3">
     <link rel="stylesheet" href="/css/journal-premium.css?v=1">
     <link rel="stylesheet" href="/css/birthday-blessings.css?v=1">
-    <link rel="stylesheet" href="/css/fog-calendar.css?v=2c7">
+    <link rel="stylesheet" href="/css/fog-calendar.css?v=153">
     <link rel="stylesheet" href="/css/fog-forms.css?v=1b4">
-    <link rel="stylesheet" href="/css/embercare-roles.css?v=2a2">
+    <link rel="stylesheet" href="/css/embercare-roles.css?v=153">
     <link rel="stylesheet" href="/css/fog-equip.css?v=3a1">
     <link rel="stylesheet" href="/css/silas-ai.css?v=4a2">
     <link rel="stylesheet" href="/css/facilitator-hub.css?v=4b1">
@@ -57,7 +57,7 @@
     <link rel="stylesheet" href="/css/fog-home.css?v=146">
     <link rel="stylesheet" href="/css/fog-home-spotlight.css?v=148">
     <link rel="stylesheet" href="/css/fog-event-details.css?v=150">
-    <link rel="stylesheet" href="/css/fog-sites.css?v=152">
+    <link rel="stylesheet" href="/css/fog-sites.css?v=153">
     <style>
         .ai-chat-box { display: flex; flex-direction: column; gap: 15px; max-height: 450px; overflow-y: auto; padding: 15px; background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 12px; margin-bottom: 15px; }
         .chat-msg { max-width: 85%; padding: 12px 16px; border-radius: 12px; font-size: 0.95rem; line-height: 1.4; }
@@ -3774,6 +3774,7 @@
                 <div style="background: var(--bg-light); border: 1px solid var(--border-color); padding: 12px; border-radius: 8px; text-align: center;"><div id="livePreReg" style="font-size: 1.4rem; font-weight: 800; color: var(--text-main);">0</div><div style="font-size: 0.7rem; color: var(--text-muted); font-weight: 700;">WALK-INS</div></div>
                 <div style="background: rgba(139,92,246,0.1); border: 1px solid #8B5CF6; padding: 12px; border-radius: 8px; text-align: center;"><div id="liveWalkin" style="font-size: 1.4rem; font-weight: 800; color: #8B5CF6;">0</div><div style="font-size: 0.7rem; color: var(--text-muted); font-weight: 700;">NEW WALK-INS</div><div id="liveFirstTimersSub" style="font-size: 0.65rem; color: #7C3AED; font-weight: 700; margin-top: 2px; display: none;"></div></div>
             </div>
+            <div id="checkinVisitingGuestsFootnote" class="fog-visiting-guests-footnote" role="status" aria-live="polite" hidden></div>
             <div style="display: flex; gap: 10px; border-bottom: 2px solid var(--border-color); padding-bottom: 20px; margin-bottom: 20px;"><button id="btnCheckinScanner" class="btn btn-outline active" onclick="switchCheckinMode('scanner')" style="flex:1;">📷 Scanner</button><button id="btnCheckinManual" class="btn btn-outline" onclick="switchCheckinMode('manual')" style="flex:1;">🔍 Search</button><button id="btnCheckinWalkin" class="btn btn-outline" onclick="switchCheckinMode('walkin')" style="flex:1; display:none;">✨ New Guest / First-Timer</button></div>
             <div id="checkinModeScanner" class="checkin-sub-tab active"><div id="reader" style="width: 100%; border-radius: 12px; overflow: hidden;"></div></div>
             <div id="checkinModeManual" class="checkin-sub-tab"><input type="text" id="manualSearchInput" class="form-control" placeholder="Search..." oninput="filterManualCheckin()"><div id="manualCheckinResults" style="max-height: 400px; overflow-y: auto; margin-top: 15px;"></div></div>
@@ -3931,6 +3932,7 @@
                         hidden
                     >✕</button>
                 </div>
+                <div id="eventSiteFilterBar" class="fog-event-site-filter-bar" role="group" aria-label="Filter events by site"></div>
                 <div id="eventsListContainer"></div>
             </div>
         </div>
@@ -4039,6 +4041,7 @@
                     <div id="cardWalkin" class="fed-kpi-card" style="opacity: 0.5;" onclick="setAnalyticsCardFilter('walkin')"><div id="statWalkins" class="fed-kpi-value">0</div><div class="fed-kpi-label">Walk-Ins</div><div class="fed-kpi-sub">Returning</div></div>
                     <div id="cardFirstTimer" class="fed-kpi-card" style="opacity: 0.5;" onclick="setAnalyticsCardFilter('first_timer')"><div id="statFirstTimers" class="fed-kpi-value fed-kpi-value--violet">0</div><div class="fed-kpi-label">New Walk-Ins</div><div id="statFirstTimersSub" class="fed-kpi-sub fed-kpi-sub--violet">First-Timers</div></div>
                 </div>
+                <div id="eventDetailsVisitingGuestsFootnote" class="fog-visiting-guests-footnote" hidden></div>
 
                 <section id="eventHighlightsSection" class="fed-highlights-card" aria-label="Event Highlights" hidden></section>
 
@@ -4391,9 +4394,9 @@
                 <label><input type="checkbox" class="permCheckModal" value="access_bookings"> FOG Center Calendar (View)</label>
                 <label><input type="checkbox" class="permCheckModal" value="request_bookings"> FOG Center (Request Booking)</label>
                 <label><input type="checkbox" class="permCheckModal" value="approve_bookings"> FOG Center (Approve &amp; Manage)</label>
-                <label title="Full pastoral flock access, Drift Radar, Leader Pulses, restricted pastoral notes, and CSV export."><input type="checkbox" class="permCheckModal" value="access_shepherd_lead"> 🔥 EmberCare: Shepherd Lead — Full Flock &amp; Pastoral Notes</label>
-                <label title="Pastoral care access strictly scoped to members of your own ministry (or assigned ministry scope)."><input type="checkbox" class="permCheckModal" value="access_ministry_care"> ⛪ EmberCare: Ministry Head — Scoped to Own Ministry</label>
-                <label title="Pastoral care access strictly scoped to assigned Fire Circles, dynamic Campfires, and explicitly assigned members."><input type="checkbox" class="permCheckModal" value="access_facilitator_care"> 🔥 EmberCare: Facilitator Care — Assigned Fire Circle</label>
+                <label title="Full pastoral flock access, Drift Radar, Leader Pulses, restricted pastoral notes, and CSV export."><input type="checkbox" class="permCheckModal" value="access_shepherd_lead"> 🔥 FlameKeep: Shepherd Lead — Full Flock &amp; Pastoral Notes</label>
+                <label title="Pastoral care access strictly scoped to members of your own ministry (or assigned ministry scope)."><input type="checkbox" class="permCheckModal" value="access_ministry_care"> ⛪ FlameKeep: Ministry Head — Scoped to Own Ministry</label>
+                <label title="Pastoral care access strictly scoped to assigned Fire Circles, dynamic Campfires, and explicitly assigned members."><input type="checkbox" class="permCheckModal" value="access_facilitator_care"> 🔥 FlameKeep: Facilitator Care — Assigned Fire Circle</label>
                 <label title="Training &amp; leader energy pulse check-in only. No access to member pastoral care data."><input type="checkbox" class="permCheckModal" value="access_facilitator_trainee"> 🌱 Facilitator Trainee — Training Only</label>
                 <hr>
                 <label style="color:var(--primary);"><input type="checkbox" class="permCheckModal" value="add_entries"> ➕ Add Entries</label>
@@ -4741,8 +4744,8 @@
         navigator.serviceWorker.addEventListener('controllerchange', () => {
             if (!hadSwController || swReloadTriggered) return;
             try {
-                if (sessionStorage.getItem('fog_sw_reloaded_v152') === '1') return;
-                sessionStorage.setItem('fog_sw_reloaded_v152', '1');
+                if (sessionStorage.getItem('fog_sw_reloaded_v153') === '1') return;
+                sessionStorage.setItem('fog_sw_reloaded_v153', '1');
             } catch (e) {}
             swReloadTriggered = true;
             window.location.reload();
@@ -4761,12 +4764,12 @@
 
 <script src="/js/offline-data.js?v=12.2"></script>
 <script src="/js/legal-acceptance.js?v=1"></script>
-<script src="/js/app.js?v=13.32"></script>
+<script src="/js/app.js?v=13.33"></script>
 <script src="/js/fog-event-media.js?v=152"></script>
-<script src="/js/fog-sites.js?v=152"></script>
-<script src="/js/fog-calendar.js?v=2c7"></script>
+<script src="/js/fog-sites.js?v=153"></script>
+<script src="/js/fog-calendar.js?v=153"></script>
 <script src="/js/fog-bookings-workspace.js?v=2c6"></script>
-<script src="/js/fog-pass.js?v=1b3"></script>
+<script src="/js/fog-pass.js?v=153"></script>
 <script src="/js/fog-forms.js?v=1b4"></script>
 <script src="/js/fog-profile-forms.js?v=140"></script>
 <script src="/js/growth-event-mapping-ui.js?v=3"></script>
@@ -4803,11 +4806,11 @@
 <script src="/js/communications-conversations.js?v=3"></script>
 <script src="/js/communications-inbox-ux.js?v=5"></script>
 <script src="/js/game-immersive.js?v=2"></script>
-<script src="/js/embercare.js?v=3p2"></script>
+<script src="/js/embercare.js?v=153"></script>
 <script src="/js/event-roles-pro.js?v=2a1"></script>
-<script src="/js/fog-equip.js?v=3a2"></script>
-<script src="/js/silas-ai.js?v=4a2"></script>
-<script src="/js/facilitator-hub.js?v=4b1"></script>
+<script src="/js/fog-equip.js?v=153"></script>
+<script src="/js/silas-ai.js?v=153"></script>
+<script src="/js/facilitator-hub.js?v=153"></script>
 
 
 
@@ -6604,7 +6607,7 @@
     <script src="/js/journal-policy-admin.js?v=20260922c4"></script>
     <script src="/js/birthday-blessings-ui.js?v=1"></script>
     <script src="/js/groups-campfire-refinement.js?v=20260924g2"></script>
-    <script src="/js/fog-home.js?v=149"></script>
+    <script src="/js/fog-home.js?v=153"></script>
     <script src="/js/fog-home-spotlight.js?v=149"></script>
 </body>
 </html>

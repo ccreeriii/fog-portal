@@ -163,6 +163,7 @@
     const state = {
         viewMode: 'month',       // 'month' | 'week' | 'agenda'
         activeFilter: 'all',     // 'all' | 'events' | 'bookings' | 'my_schedule' | 'milestones' | 'birthdays' | 'pending'
+        siteFilter: 'all',       // 'all' | '<siteId>' | 'other' (filters event items only; preserves birthdays & other layers)
         showBirthdays: true,     // Enabled by default; toggleable in All view
         cursorDate: parseDateYmd(manilaInit.ymd),
         selectedDate: manilaInit.ymd,
@@ -266,6 +267,10 @@
                 linkedEventId: eId,
                 linkedBookingId: bId,
                 location: bookingItem.location || (eventItem && eventItem.location) || bookingItem.spaceName || null,
+                siteId: (eventItem && eventItem.siteId != null) ? eventItem.siteId : (bookingItem.siteId || null),
+                siteName: (eventItem && eventItem.siteName) || bookingItem.siteName || null,
+                siteArea: (eventItem && eventItem.siteArea) || bookingItem.siteArea || null,
+                siteOther: (eventItem && eventItem.siteOther) || bookingItem.siteOther || null,
                 meta: {
                     ...((eventItem && eventItem.meta) || {}),
                     ...((bookingItem && bookingItem.meta) || {}),
@@ -337,29 +342,66 @@
         return out;
     }
 
+    function getAvailableCalendarSites() {
+        const feedSites = (state.feedData && Array.isArray(state.feedData.sites)) ? state.feedData.sites : [];
+        if (feedSites.length > 0) return feedSites;
+        if (window.FogSites && typeof window.FogSites.getActiveSites === 'function') {
+            return window.FogSites.getActiveSites();
+        }
+        return [];
+    }
+
+    function matchesCalendarSiteFilter(item, siteFilter) {
+        if (!siteFilter || siteFilter === 'all') return true;
+        if (!item) return false;
+        // Preserve Rose-Pink Birthdays and all non-event layers (milestones, blockouts, unlinked bookings, etc.)
+        const isEventLayerItem = item.sourceType === 'event' || Boolean(item.meta && item.meta.mergedLinkedEvent);
+        if (!isEventLayerItem) return true;
+        const itemSiteId = item.siteId != null
+            ? Number(item.siteId)
+            : (item.meta && item.meta.siteId != null ? Number(item.meta.siteId) : null);
+        if (siteFilter === 'other') {
+            return !itemSiteId;
+        }
+        const targetId = Number(siteFilter);
+        if (!Number.isSafeInteger(targetId) || targetId <= 0) return true;
+        return itemSiteId === targetId;
+    }
+
     function getFilteredItems() {
         const items = (state.feedData && Array.isArray(state.feedData.items)) ? state.feedData.items : [];
+        const activeSite = state.siteFilter || 'all';
+        let base;
         switch (state.activeFilter) {
             case 'events':
-                return dedupeItemsById(items.filter(i => i.sourceType === 'event'));
+                base = dedupeItemsById(items.filter(i => i.sourceType === 'event'));
+                break;
             case 'bookings':
-                return dedupeItemsById(items.filter(i => i.sourceType === 'booking' || i.sourceType === 'blackout'));
+                base = dedupeItemsById(items.filter(i => i.sourceType === 'booking' || i.sourceType === 'blackout'));
+                break;
             case 'my_schedule':
-                return dedupeItemsById(items.filter(i => i.sourceType === 'serving' || i.sourceType === 'personal_blockout' || i.sourceType === 'preregistered'));
+                base = dedupeItemsById(items.filter(i => i.sourceType === 'serving' || i.sourceType === 'personal_blockout' || i.sourceType === 'preregistered'));
+                break;
             case 'milestones':
-                return dedupeItemsById(items.filter(i => i.sourceType === 'milestone'));
+                base = dedupeItemsById(items.filter(i => i.sourceType === 'milestone'));
+                break;
             case 'birthdays':
-                return dedupeItemsById(items.filter(i => i.sourceType === 'birthday' || i.layer === 'birthdays'));
+                base = dedupeItemsById(items.filter(i => i.sourceType === 'birthday' || i.layer === 'birthdays'));
+                break;
             case 'pending':
-                return dedupeItemsById(items.filter(i => i.sourceType === 'booking' && i.status === 'pending'));
+                base = dedupeItemsById(items.filter(i => i.sourceType === 'booking' && i.status === 'pending'));
+                break;
             case 'all':
             default: {
                 const visible = state.showBirthdays === false
                     ? items.filter(i => i.sourceType !== 'birthday' && i.layer !== 'birthdays')
                     : items;
-                return dedupeItemsById(mergeLinkedEventAndBookingItems(visible));
+                base = dedupeItemsById(mergeLinkedEventAndBookingItems(visible));
+                break;
             }
         }
+        if (activeSite === 'all') return base;
+        return base.filter(item => matchesCalendarSiteFilter(item, activeSite));
     }
 
     function getToolbarTitle() {
@@ -495,6 +537,20 @@
             const active = state.activeFilter === 'pending' ? 'is-active' : '';
             html += `<button type="button" class="fog-cal-chip fog-cal-chip--pending ${active}" data-action="set-filter" data-filter="pending">Pending <span class="fog-cal-chip-badge">${escapeHtml(pendingCount)}</span></button>`;
         }
+
+        const sites = getAvailableCalendarSites();
+        const currentSite = String(state.siteFilter || 'all');
+        const siteOptionsHtml = [
+            `<option value="all"${currentSite === 'all' ? ' selected' : ''}>📍 All Sites</option>`,
+            ...sites.map(site => {
+                const sid = String(site.id);
+                const label = site.area ? `${site.name} · ${site.area}` : site.name;
+                return `<option value="${escapeHtml(sid)}"${currentSite === sid ? ' selected' : ''}>📍 ${escapeHtml(label)}</option>`;
+            }),
+            `<option value="other"${currentSite === 'other' ? ' selected' : ''}>📍 Other / Custom</option>`
+        ].join('');
+        html += `<label class="fog-cal-site-filter-wrap"><span class="sr-only">Filter calendar events by site</span><select class="fog-cal-site-select${currentSite !== 'all' ? ' is-filtered' : ''}" data-cal-site-filter="1" aria-label="Filter calendar events by site">${siteOptionsHtml}</select></label>`;
+
         html += '</div>';
         return html;
     }
@@ -579,8 +635,14 @@
         }
 
         let badgesHtml = '';
-        if (item.ministryName || resources.length > 0) {
+        const siteLabel = item.siteName
+            ? (item.siteArea ? `${item.siteName} · ${item.siteArea}` : item.siteName)
+            : (item.siteOther || '');
+        if (siteLabel || item.ministryName || resources.length > 0) {
             const parts = [];
+            if (siteLabel) {
+                parts.push(`<span class="fog-cal-mini-chip fog-cal-mini-chip--site">📍 ${escapeHtml(siteLabel)}</span>`);
+            }
             if (item.ministryName) {
                 parts.push(`<span class="fog-cal-mini-chip fog-cal-mini-chip--ministry">🏛️ ${escapeHtml(item.ministryName)}</span>`);
             }
@@ -1411,9 +1473,19 @@
         }
     }
 
+    function handleContainerChange(evt) {
+        const selectEl = evt.target && typeof evt.target.closest === 'function'
+            ? evt.target.closest('select[data-cal-site-filter]')
+            : null;
+        if (!selectEl || !mountedContainer || !mountedContainer.contains(selectEl)) return;
+        state.siteFilter = selectEl.value || 'all';
+        render();
+    }
+
     function bindContainerEvents(container) {
         if (container.__fogCalBound) return;
         container.addEventListener('click', handleContainerClick);
+        container.addEventListener('change', handleContainerChange);
         container.__fogCalBound = true;
     }
 
@@ -1454,6 +1526,14 @@
             render();
             return state.showBirthdays;
         },
+
+        setSiteFilter(nextSiteFilter) {
+            state.siteFilter = nextSiteFilter ? String(nextSiteFilter) : 'all';
+            render();
+            return state.siteFilter;
+        },
+
+        matchesCalendarSiteFilter,
 
         openSubscribeModal,
 

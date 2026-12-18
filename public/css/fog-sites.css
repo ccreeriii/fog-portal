@@ -660,6 +660,91 @@ body.fog-modal-scroll-lock {
     color: #6B655F;
 }
 
+/* Events Tab Horizontal Scrollable Site Filter Chips (v153) */
+.fog-event-site-filter-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    overflow-x: auto;
+    padding: 2px 0 6px;
+    margin: -4px 0 14px;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+}
+
+.fog-event-site-filter-bar::-webkit-scrollbar {
+    display: none;
+}
+
+.fog-event-site-filter-chip {
+    appearance: none;
+    border: 1px solid #EAE3DA;
+    background: #FFFFFF;
+    color: #57534E;
+    font-size: 0.78rem;
+    font-weight: 600;
+    padding: 6px 12px;
+    border-radius: 999px;
+    cursor: pointer;
+    white-space: nowrap;
+    flex-shrink: 0;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.fog-event-site-filter-chip:hover {
+    background: #FAF8F5;
+    border-color: #D6CBC0;
+    color: #1C1917;
+}
+
+.fog-event-site-filter-chip.is-active {
+    background: #EA580C;
+    border-color: #EA580C;
+    color: #FFFFFF;
+}
+
+.fog-event-site-chip-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 5px;
+}
+
+.fog-event-site-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 9px;
+    border-radius: 999px;
+    background: #FAF8F5;
+    border: 1px solid #EAE3DA;
+    color: #7C2D12;
+    font-size: 0.74rem;
+    font-weight: 600;
+    line-height: 1.35;
+}
+
+.fog-event-site-chip--custom {
+    color: #57534E;
+}
+
+/* Check-In Station & Event Details Visiting-Guest Footnote (v153) */
+.fog-visiting-guests-footnote {
+    margin: -14px 0 18px;
+    padding: 7px 12px;
+    border-radius: 10px;
+    background: #FAF8F5;
+    border: 1px solid #EAE3DA;
+    color: #57534E;
+    font-size: 0.78rem;
+    font-weight: 600;
+    line-height: 1.4;
+}
+
+#eventDetailsVisitingGuestsFootnote {
+    margin: 10px 0 14px;
+}
+
 /* --------------------------------------------------------------------------
    5. RESPONSIVE MOBILE POLISH (360px+)
    -------------------------------------------------------------------------- */

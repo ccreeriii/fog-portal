@@ -206,7 +206,7 @@ function formatEmberCareReply(data, { askBirthdays, askFirstTimers }) {
         ministry_and_facilitator: 'Your Ministry & Facilitator Scopes'
     };
     const scopeLabel = scopeLabels[data.scope] || 'Your Authorized Scope';
-    const lines = [`**EmberCare Pastoral Summary** (${scopeLabel}, as of ${data.as_of_date}):`];
+    const lines = [`**FlameKeep Pastoral Summary** (${scopeLabel}, as of ${data.as_of_date}):`];
 
     if (askBirthdays && Array.isArray(data.upcoming_birthdays)) {
         lines.push(`• Upcoming birthdays (next 14 days): **${data.upcoming_birthdays_14d_count || 0}**`);
@@ -507,8 +507,10 @@ async function runOfflineSilasFallback(userMessage, toolCtx) {
         }
     }
 
-    // 4. EmberCare Drift / Birthdays / First-Timers
+    // 4. FlameKeep Drift / Birthdays / First-Timers
     if (
+        q.includes('flamekeep') ||
+        q.includes('flame keep') ||
         q.includes('embercare') ||
         q.includes('drift') ||
         q.includes('absent') ||
@@ -535,7 +537,7 @@ async function runOfflineSilasFallback(userMessage, toolCtx) {
             );
             if (!res.allowed) {
                 return {
-                    reply: 'Your current portal role does not have access to EmberCare pastoral drift data. Please reach out to your Shepherd Lead or Super Admin if you need pastoral care access.',
+                    reply: 'Your current portal role does not have access to FlameKeep pastoral drift data. Please reach out to your Shepherd Lead or Super Admin if you need pastoral care access.',
                     toolsCalled
                 };
             }
