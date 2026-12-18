@@ -4186,20 +4186,24 @@ window.formatEventListDateTimeLabel = function(dateStr, timeStr) {
     return [datePart, timePart].filter(Boolean).join(' · ');
 };
 
-function renderEventSiteChipHtml(e) {
+function resolveEventListVenueLabel(e) {
     if (!e || typeof e !== 'object') return '';
     if (e.site_name) {
-        const label = e.site_area ? `${e.site_name} · ${e.site_area}` : e.site_name;
-        return `<span class="fog-event-site-chip">📍 ${escapeHtml(label)}</span>`;
+        const siteName = String(e.site_name).trim();
+        const siteArea = e.site_area ? String(e.site_area).trim() : '';
+        return siteArea ? `${siteName} · ${siteArea}` : siteName;
     }
     if (e.site_other) {
-        return `<span class="fog-event-site-chip fog-event-site-chip--custom">📍 ${escapeHtml(e.site_other)}</span>`;
+        return String(e.site_other).trim();
     }
     const fallbackVenue = typeof (e.venue || e.location) === 'string' ? String(e.venue || e.location).trim() : '';
-    if (fallbackVenue) {
-        return `<span class="fog-event-site-chip fog-event-site-chip--custom">📍 ${escapeHtml(fallbackVenue)}</span>`;
-    }
-    return '';
+    return fallbackVenue;
+}
+
+function renderEventListVenueHtml(e) {
+    const label = resolveEventListVenueLabel(e);
+    if (!label) return '';
+    return `<div class="fog-event-list-venue">${escapeHtml(label)}</div>`;
 }
 
 function renderEventListCardHtml(e, capabilities, isPast) {
@@ -4207,16 +4211,14 @@ function renderEventListCardHtml(e, capabilities, isPast) {
     const rawDate = e.event_date || e.date || '';
     const safeDateAttr = escapeHtml(rawDate);
     const dateTimeLabel = window.formatEventListDateTimeLabel(rawDate, e.time_start || '');
-    const dateTimePillHtml = dateTimeLabel
-        ? `<span class="fog-event-datetime-pill"><span aria-hidden="true">📅</span> ${escapeHtml(dateTimeLabel)}</span>`
-        : `<span class="fog-event-datetime-pill"><span aria-hidden="true">📅</span> TBA</span>`;
+    const dateTimePillHtml = `<span class="fog-event-datetime-pill">${escapeHtml(dateTimeLabel || 'TBA')}</span>`;
     const eventId = Number(e.id);
     const hasSafeId = Number.isSafeInteger(eventId) && eventId > 0;
     const canOpenDetails = Boolean(capabilities && capabilities.canViewDetails && hasSafeId);
     const titleAttrs = canOpenDetails
         ? ` data-event-details-id="${eventId}" role="button" tabindex="0"`
         : '';
-    const siteChipHtml = renderEventSiteChipHtml(e);
+    const venueHtml = renderEventListVenueHtml(e);
     let linkBadges = '';
     if (e.photos_url) linkBadges += `<a href="${escapeHtml(e.photos_url)}" target="_blank" rel="noopener noreferrer" class="badge badge-orange" style="text-decoration:none; margin-right: 4px;">📷 Photos</a>`;
     if (e.materials_url) linkBadges += `<a href="${escapeHtml(e.materials_url)}" target="_blank" rel="noopener noreferrer" class="badge badge-blue" style="text-decoration:none;">📁 Materials</a>`;
@@ -4233,10 +4235,8 @@ function renderEventListCardHtml(e, capabilities, isPast) {
             <div class="fog-event-list-body">
                 <div class="fog-event-list-info">
                     <strong class="fog-event-list-title" style="cursor:${canOpenDetails ? 'pointer' : 'default'};"${titleAttrs}>${safeName}</strong>
-                    <div class="fog-event-list-pills">
-                        ${dateTimePillHtml}
-                        ${siteChipHtml}
-                    </div>
+                    ${venueHtml}
+                    ${dateTimePillHtml}
                     ${linkBadges ? `<div class="fog-event-link-badges">${linkBadges}</div>` : ''}
                 </div>
                 <div class="event-actions">

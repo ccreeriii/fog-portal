@@ -613,7 +613,7 @@ test('v155 (2): Events list renders poster thumb + 12-hour date/time pill + site
     const unifiedCss = await fsp.readFile(path.join(repositoryRoot, 'public', 'css', 'fog-theme-unified.css'), 'utf8');
 
     assert.ok(unifiedCss.includes('#eventsTab .fog-event-datetime-pill'), 'fog-theme-unified.css must style .fog-event-datetime-pill');
-    assert.ok(unifiedCss.includes('#eventsTab .fog-event-list-pills'), 'fog-theme-unified.css must style .fog-event-list-pills');
+    assert.ok(unifiedCss.includes('#eventsTab .fog-event-list-venue'), 'fog-theme-unified.css must style plain-text .fog-event-list-venue');
 
     const escapeHtmlSrc = extractBlock(appSrc, 'function escapeHtml(value)', 'function bindPreregSearchResultsDelegate()');
     const eventHelpersSrc = extractBlock(appSrc, '// === P9 PHASE C EVENT EXPERIENCE HELPERS ===', 'window.loadEvents = async function()');
@@ -678,8 +678,8 @@ test('v155 (2): Events list renders poster thumb + 12-hour date/time pill + site
     assert.equal(rendered.html.includes('@ 14:00'), false, 'Events list must not render legacy raw "@ 14:00" format');
     assert.ok(rendered.html.includes('src="/api/events/501/media/poster"'), 'Poster card must use lightweight poster URL');
     assert.ok(rendered.html.includes('fog-event-list-thumb-placeholder'), 'Event without poster must render calm placeholder');
-    assert.ok(rendered.html.includes('📍 IEC Convention Center · Cebu City'), 'Site pill must show Site · Area');
-    assert.ok(rendered.html.includes('📍 Parish Hall'), 'Fallback venue pill must render when site_name is absent');
+    assert.ok(rendered.html.includes('<div class="fog-event-list-venue">IEC Convention Center · Cebu City</div>'), 'Venue line must show plain-text Site · Area');
+    assert.ok(rendered.html.includes('<div class="fog-event-list-venue">Parish Hall</div>'), 'Fallback plain-text venue line must render when site_name is absent');
 
     // XSS safety + v145 actions + v146 collapsible past preserved
     assert.equal(rendered.html.includes('<script>bad()</script>'), false);
@@ -984,25 +984,25 @@ test('v155 (4): Custom Event slideshow thumbnail upload, RBAC/magic-byte validat
 // =========================================================================
 // 5. CACHE-BUSTING (v155) & SECURITY / DELEGATION CONTRACT
 // =========================================================================
-test('v155 (5): fog-portal-v155 Cache-Busting, Create/Edit Form Fields, escapeHtml & Zero Inline Dynamic Handlers', async () => {
+test('v155 (5): fog-portal-v156 Cache-Busting, Create/Edit Form Fields, escapeHtml & Zero Inline Dynamic Handlers', async () => {
     const sw = await fsp.readFile(path.join(repositoryRoot, 'public', 'sw.js'), 'utf8');
     const html = await fsp.readFile(path.join(repositoryRoot, 'public', 'index.html'), 'utf8');
     const mediaJs = await fsp.readFile(path.join(repositoryRoot, 'public', 'js', 'fog-event-media.js'), 'utf8');
 
     // Service Worker & index.html cache-busting alignment
-    assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v155'"), 'sw.js must bump CACHE_NAME to fog-portal-v155');
-    assert.ok(html.includes('fog_sw_reloaded_v155'), 'index.html must bump reload guard to fog_sw_reloaded_v155');
+    assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v156'"), 'sw.js must bump CACHE_NAME to fog-portal-v156');
+    assert.ok(html.includes('fog_sw_reloaded_v156'), 'index.html must bump reload guard to fog_sw_reloaded_v156');
 
     const expectedAssets = [
-        '/js/app.js?v=13.35',
+        '/js/app.js?v=13.36',
         '/js/journey-dashboard.js?v=155',
         '/js/fog-home.js?v=155',
         '/js/fog-sites.js?v=155',
         '/js/fog-event-media.js?v=155',
         '/js/fog-calendar.js?v=155',
-        '/css/fog-home.css?v=155',
+        '/css/fog-home.css?v=156',
         '/css/fog-sites.css?v=155',
-        '/css/fog-theme-unified.css?v=155'
+        '/css/fog-theme-unified.css?v=156'
     ];
     for (const asset of expectedAssets) {
         assert.ok(sw.includes(asset), `sw.js must precache ${asset}`);

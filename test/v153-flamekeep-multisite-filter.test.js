@@ -492,7 +492,7 @@ test('v153 (1): Simultaneous-Event Site Filtering on /api/events & /api/calendar
     assert.ok(indexHtml.includes('id="eventSiteFilterBar"'), 'index.html must include #eventSiteFilterBar');
     assert.ok(indexHtml.includes('id="eventsSiteFilterSelect"'), 'index.html must include #eventsSiteFilterSelect dropdown');
     assert.ok(appJs.includes('data-events-site-select'), 'app.js must wire delegated data-events-site-select dropdown');
-    assert.ok(appJs.includes('fog-event-site-chip'), 'app.js must render subtle site chip on event cards');
+    assert.ok(appJs.includes('fog-event-list-venue'), 'app.js must render clean plain-text site/venue line on event cards');
     assert.ok(calJs.includes('data-cal-filters-toggle'), 'fog-calendar.js must render collapsible filter panel toggle');
     assert.ok(calJs.includes('id="fogCalFilterPanel"'), 'fog-calendar.js must render #fogCalFilterPanel');
     assert.ok(calJs.includes('data-cal-site-filter'), 'fog-calendar.js must render compact site filter select');
@@ -1033,18 +1033,18 @@ test('v153 (5): Zero-downtime EmberCare -> FlameKeep rebrand across UI, Admin Pe
 // =========================================================================
 // 6. CACHE-BUSTING (v153) & SECURITY CONTRACT
 // =========================================================================
-test('v153 (6): fog-portal-v155 Cache-Busting, escapeHtml() & zero inline dynamic handlers contract', async () => {
+test('v153 (6): fog-portal-v156 Cache-Busting, escapeHtml() & zero inline dynamic handlers contract', async () => {
     const sw = await fsp.readFile(path.join(repositoryRoot, 'public', 'sw.js'), 'utf8');
     const indexHtml = await fsp.readFile(path.join(repositoryRoot, 'public', 'index.html'), 'utf8');
     const ecJs = await fsp.readFile(path.join(repositoryRoot, 'public', 'js', 'embercare.js'), 'utf8');
     const calJs = await fsp.readFile(path.join(repositoryRoot, 'public', 'js', 'fog-calendar.js'), 'utf8');
     const sitesJs = await fsp.readFile(path.join(repositoryRoot, 'public', 'js', 'fog-sites.js'), 'utf8');
 
-    assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v155'"));
-    assert.ok(indexHtml.includes('fog_sw_reloaded_v155'));
+    assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v156'"));
+    assert.ok(indexHtml.includes('fog_sw_reloaded_v156'));
 
     const expectedAssets = [
-        '/js/app.js?v=13.35',
+        '/js/app.js?v=13.36',
         '/js/fog-sites.js?v=155',
         '/css/fog-sites.css?v=155',
         '/js/fog-calendar.js?v=155',

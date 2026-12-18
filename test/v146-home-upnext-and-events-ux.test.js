@@ -136,7 +136,7 @@ test('v146 (1): Home Up Next Full-Width Titles, Uniform Typography, Poster Thumb
     assert.ok(footerRuleMatch, 'fog-home.css must style .journey-event__footer');
     assert.match(footerRuleMatch[1], /grid-column:\s*2/i, '.journey-event__footer must sit in column 2');
     assert.match(footerRuleMatch[1], /grid-row:\s*2/i, '.journey-event__footer must sit on row 2 beneath meta');
-    assert.match(footerRuleMatch[1], /justify-content:\s*flex-end/i, '.journey-event__footer must align pills bottom-right');
+    assert.match(footerRuleMatch[1], /justify-content:\s*space-between/i, '.journey-event__footer must align date pill left and Details pill right');
     assert.match(footerRuleMatch[1], /flex-wrap:\s*nowrap/i, '.journey-event__footer must stay single-line');
 
     const dtPillRuleMatch = homeCss.match(
@@ -420,17 +420,17 @@ test('v146 (3): Events Nearest-First Sorting, Collapsible Past Events (Closed by
     assert.equal(calendarRenderCount, 1);
 });
 
-test('v146 (4): fog-portal-v155 Cache-Busting Contract across public/sw.js and public/index.html', async () => {
+test('v146 (4): fog-portal-v156 Cache-Busting Contract across public/sw.js and public/index.html', async () => {
     const sw = await fsp.readFile(path.join(repositoryRoot, 'public', 'sw.js'), 'utf8');
     const html = await fsp.readFile(path.join(repositoryRoot, 'public', 'index.html'), 'utf8');
 
-    assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v155'"), 'public/sw.js must bump CACHE_NAME to fog-portal-v155');
-    assert.ok(sw.includes('/css/fog-home.css?v=155'), 'public/sw.js must precache /css/fog-home.css?v=155');
-    assert.ok(sw.includes('/css/fog-theme-unified.css?v=155'), 'public/sw.js must precache /css/fog-theme-unified.css?v=155');
-    assert.ok(sw.includes('/js/app.js?v=13.35'), 'public/sw.js must precache /js/app.js?v=13.35');
+    assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v156'"), 'public/sw.js must bump CACHE_NAME to fog-portal-v156');
+    assert.ok(sw.includes('/css/fog-home.css?v=156'), 'public/sw.js must precache /css/fog-home.css?v=156');
+    assert.ok(sw.includes('/css/fog-theme-unified.css?v=156'), 'public/sw.js must precache /css/fog-theme-unified.css?v=156');
+    assert.ok(sw.includes('/js/app.js?v=13.36'), 'public/sw.js must precache /js/app.js?v=13.36');
 
-    assert.ok(html.includes('fog_sw_reloaded_v155'), 'public/index.html must bump reload guard to fog_sw_reloaded_v155');
-    assert.ok(html.includes('/css/fog-home.css?v=155'), 'public/index.html must link /css/fog-home.css?v=155');
-    assert.ok(html.includes('/css/fog-theme-unified.css?v=155'), 'public/index.html must link /css/fog-theme-unified.css?v=155');
-    assert.ok(html.includes('/js/app.js?v=13.35'), 'public/index.html must load /js/app.js?v=13.35');
+    assert.ok(html.includes('fog_sw_reloaded_v156'), 'public/index.html must bump reload guard to fog_sw_reloaded_v156');
+    assert.ok(html.includes('/css/fog-home.css?v=156'), 'public/index.html must link /css/fog-home.css?v=156');
+    assert.ok(html.includes('/css/fog-theme-unified.css?v=156'), 'public/index.html must link /css/fog-theme-unified.css?v=156');
+    assert.ok(html.includes('/js/app.js?v=13.36'), 'public/index.html must load /js/app.js?v=13.36');
 });
