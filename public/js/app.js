@@ -4013,26 +4013,50 @@ window.matchesEventSiteFilter = function(event, siteFilter) {
     return eventSiteId === targetId;
 };
 
-window.renderEventSiteFilterChips = function(sitesList, activeFilter = eventSiteFilter) {
+window.renderEventSiteFilterOptions = function(sitesList, activeFilter = eventSiteFilter) {
     const activeKey = String(activeFilter == null ? 'all' : activeFilter).trim().toLowerCase() || 'all';
     const sites = Array.isArray(sitesList) ? sitesList : [];
-    const chips = [
-        `<button type="button" class="fog-event-site-filter-chip${activeKey === 'all' ? ' is-active' : ''}" data-event-site-filter="all" aria-pressed="${activeKey === 'all' ? 'true' : 'false'}">All Sites</button>`
+    const options = [
+        `<option value="all"${activeKey === 'all' ? ' selected' : ''}>📍 All Sites</option>`
     ];
     sites.forEach(site => {
         if (!site || !site.id) return;
         const sid = String(site.id);
         const isActive = activeKey === sid;
         const areaSuffix = site.area ? ` · ${site.area}` : '';
-        chips.push(
-            `<button type="button" class="fog-event-site-filter-chip${isActive ? ' is-active' : ''}" data-event-site-filter="${escapeHtml(sid)}" aria-pressed="${isActive ? 'true' : 'false'}">📍 ${escapeHtml(site.name || 'Site')}${escapeHtml(areaSuffix)}</button>`
+        options.push(
+            `<option value="${escapeHtml(sid)}"${isActive ? ' selected' : ''}>📍 ${escapeHtml(site.name || 'Site')}${escapeHtml(areaSuffix)}</option>`
         );
     });
     const isOther = activeKey === 'other';
-    chips.push(
-        `<button type="button" class="fog-event-site-filter-chip${isOther ? ' is-active' : ''}" data-event-site-filter="other" aria-pressed="${isOther ? 'true' : 'false'}">Other / Custom</button>`
+    options.push(
+        `<option value="other"${isOther ? ' selected' : ''}>📍 Other / Custom</option>`
     );
-    return chips.join('');
+    return options.join('');
+};
+
+window.renderEventSiteFilterControl = function(sitesList, activeFilter = eventSiteFilter) {
+    const activeKey = String(activeFilter == null ? 'all' : activeFilter).trim().toLowerCase() || 'all';
+    const isFiltered = activeKey !== 'all';
+    const optionsHtml = window.renderEventSiteFilterOptions(sitesList, activeKey);
+    return `
+        <label class="fog-event-site-select-wrap" for="eventsSiteFilterSelect">
+            <span class="fog-event-site-sr-only">Filter events by site</span>
+            <select
+                id="eventsSiteFilterSelect"
+                class="fog-event-site-select${isFiltered ? ' is-filtered' : ''}"
+                data-events-site-select="1"
+                aria-label="Filter events by site"
+            >${optionsHtml}</select>
+        </label>
+        <button
+            type="button"
+            id="eventsSiteFilterResetBtn"
+            class="fog-event-site-reset-btn"
+            data-events-site-reset="1"
+            aria-label="Reset site filter to All Sites"
+            ${isFiltered ? '' : 'hidden'}
+        >Reset</button>`;
 };
 
 window.setEventSiteFilter = function(nextFilter) {
@@ -4050,19 +4074,44 @@ window.refreshEventSiteFilterBar = function() {
     if (!bar) return;
     if (bar.dataset.eventSiteFilterBound !== '1') {
         bar.dataset.eventSiteFilterBound = '1';
-        bar.addEventListener('click', (evt) => {
-            const chip = evt.target && typeof evt.target.closest === 'function'
-                ? evt.target.closest('button[data-event-site-filter]')
+        bar.addEventListener('change', (evt) => {
+            const selectEl = evt.target && typeof evt.target.closest === 'function'
+                ? evt.target.closest('select[data-events-site-select]')
                 : null;
-            if (!chip || !bar.contains(chip)) return;
-            const nextVal = chip.getAttribute('data-event-site-filter') || 'all';
+            if (!selectEl || !bar.contains(selectEl)) return;
+            const nextVal = selectEl.value || 'all';
             window.setEventSiteFilter(nextVal);
+        });
+        bar.addEventListener('click', (evt) => {
+            const resetBtn = evt.target && typeof evt.target.closest === 'function'
+                ? evt.target.closest('button[data-events-site-reset]')
+                : null;
+            if (!resetBtn || !bar.contains(resetBtn)) return;
+            window.setEventSiteFilter('all');
         });
     }
     const activeSites = (window.FogSites && typeof window.FogSites.getActiveSites === 'function')
         ? window.FogSites.getActiveSites()
         : [];
-    bar.innerHTML = window.renderEventSiteFilterChips(activeSites, eventSiteFilter);
+    const activeKey = String(eventSiteFilter == null ? 'all' : eventSiteFilter).trim().toLowerCase() || 'all';
+    const isFiltered = activeKey !== 'all';
+    const existingSelect = typeof bar.querySelector === 'function'
+        ? bar.querySelector('select[data-events-site-select]')
+        : null;
+    const existingReset = typeof bar.querySelector === 'function'
+        ? bar.querySelector('button[data-events-site-reset]')
+        : null;
+
+    if (existingSelect && existingReset) {
+        existingSelect.innerHTML = window.renderEventSiteFilterOptions(activeSites, activeKey);
+        existingSelect.value = activeKey;
+        if (existingSelect.classList && typeof existingSelect.classList.toggle === 'function') {
+            existingSelect.classList.toggle('is-filtered', isFiltered);
+        }
+        existingReset.hidden = !isFiltered;
+    } else {
+        bar.innerHTML = window.renderEventSiteFilterControl(activeSites, activeKey);
+    }
 };
 
 function renderEventSiteChipHtml(e) {
@@ -4322,6 +4371,12 @@ window.setEventViewMode = function(mode) {
     const calControls = document.getElementById('calendarControls');
     if (calControls) calControls.style.display = (normalizedMode === 'calendar' && !window.FogCalendar) ? 'flex' : 'none';
 
+    const filterToolbar = document.getElementById('eventFilterToolbar');
+    if (filterToolbar) {
+        const showToolbar = normalizedMode !== 'calendar';
+        filterToolbar.hidden = !showToolbar;
+        filterToolbar.style.display = showToolbar ? '' : 'none';
+    }
     const searchBar = document.getElementById('eventSearchBar');
     if (searchBar) {
         const showSearch = normalizedMode !== 'calendar';

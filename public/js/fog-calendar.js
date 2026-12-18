@@ -164,6 +164,7 @@
         viewMode: 'month',       // 'month' | 'week' | 'agenda'
         activeFilter: 'all',     // 'all' | 'events' | 'bookings' | 'my_schedule' | 'milestones' | 'birthdays' | 'pending'
         siteFilter: 'all',       // 'all' | '<siteId>' | 'other' (filters event items only; preserves birthdays & other layers)
+        filtersOpen: false,      // Collapsible filter panel (closed by default)
         showBirthdays: true,     // Enabled by default; toggleable in All view
         cursorDate: parseDateYmd(manilaInit.ymd),
         selectedDate: manilaInit.ymd,
@@ -511,6 +512,28 @@
         `;
     }
 
+    function getCalendarFilterLabel(filterId) {
+        switch (filterId) {
+            case 'events': return 'Events';
+            case 'bookings': return 'FOG Center';
+            case 'my_schedule': return 'My Schedule';
+            case 'milestones': return 'Milestones';
+            case 'birthdays': return 'Birthdays';
+            case 'pending': return 'Pending';
+            default: return 'All';
+        }
+    }
+
+    function getCalendarSiteLabel(siteFilter, sitesList) {
+        const key = String(siteFilter || 'all');
+        if (!key || key === 'all') return '';
+        if (key === 'other') return 'Other / Custom';
+        const sites = Array.isArray(sitesList) ? sitesList : [];
+        const match = sites.find(s => s && String(s.id) === key);
+        if (match && match.name) return match.name;
+        return 'Site';
+    }
+
     function renderFiltersHtml(caps) {
         const pendingCount = (state.feedData && Number(state.feedData.pendingApprovalCount)) || 0;
         const chips = [
@@ -523,19 +546,20 @@
         chips.push({ id: 'my_schedule', label: 'My Schedule' });
         chips.push({ id: 'milestones', label: 'Milestones' });
 
-        let html = '<div class="fog-cal-filters" role="group" aria-label="Calendar Layer Filters">';
+        let layerChipsHtml = '';
         chips.forEach(ch => {
             const active = state.activeFilter === ch.id ? 'is-active' : '';
-            html += `<button type="button" class="fog-cal-chip ${active}" data-action="set-filter" data-filter="${escapeHtml(ch.id)}">${escapeHtml(ch.label)}</button>`;
+            const safeId = escapeHtml(ch.id);
+            layerChipsHtml += `<button type="button" class="fog-cal-chip ${active}" data-action="set-filter" data-filter="${safeId}" data-cal-filter="${safeId}" aria-pressed="${active ? 'true' : 'false'}">${escapeHtml(ch.label)}</button>`;
         });
 
         const birthdaysActive = state.activeFilter === 'birthdays';
         const birthdaysEnabledInAll = state.activeFilter === 'all' && state.showBirthdays !== false;
-        html += `<button type="button" class="fog-cal-chip fog-cal-chip--birthdays ${birthdaysActive ? 'is-active' : (birthdaysEnabledInAll ? 'is-layer-on' : '')}" data-action="set-filter" data-filter="birthdays" aria-pressed="${birthdaysActive ? 'true' : 'false'}"><span class="fog-cal-dot fog-cal-dot--birthday" aria-hidden="true"></span>Birthdays</button>`;
+        layerChipsHtml += `<button type="button" class="fog-cal-chip fog-cal-chip--birthdays ${birthdaysActive ? 'is-active' : (birthdaysEnabledInAll ? 'is-layer-on' : '')}" data-action="set-filter" data-filter="birthdays" data-cal-filter="birthdays" aria-pressed="${birthdaysActive ? 'true' : 'false'}"><span class="fog-cal-dot fog-cal-dot--birthday" aria-hidden="true"></span>Birthdays</button>`;
 
         if (caps.canApproveBookings) {
             const active = state.activeFilter === 'pending' ? 'is-active' : '';
-            html += `<button type="button" class="fog-cal-chip fog-cal-chip--pending ${active}" data-action="set-filter" data-filter="pending">Pending <span class="fog-cal-chip-badge">${escapeHtml(pendingCount)}</span></button>`;
+            layerChipsHtml += `<button type="button" class="fog-cal-chip fog-cal-chip--pending ${active}" data-action="set-filter" data-filter="pending" data-cal-filter="pending" aria-pressed="${active ? 'true' : 'false'}">Pending <span class="fog-cal-chip-badge">${escapeHtml(pendingCount)}</span></button>`;
         }
 
         const sites = getAvailableCalendarSites();
@@ -549,10 +573,63 @@
             }),
             `<option value="other"${currentSite === 'other' ? ' selected' : ''}>📍 Other / Custom</option>`
         ].join('');
-        html += `<label class="fog-cal-site-filter-wrap"><span class="sr-only">Filter calendar events by site</span><select class="fog-cal-site-select${currentSite !== 'all' ? ' is-filtered' : ''}" data-cal-site-filter="1" aria-label="Filter calendar events by site">${siteOptionsHtml}</select></label>`;
 
-        html += '</div>';
-        return html;
+        const activeParts = [];
+        if (state.activeFilter && state.activeFilter !== 'all') {
+            activeParts.push(getCalendarFilterLabel(state.activeFilter));
+        }
+        if (currentSite !== 'all') {
+            const siteLabel = getCalendarSiteLabel(currentSite, sites);
+            if (siteLabel) activeParts.push(siteLabel);
+        }
+        const hasActiveFilters = activeParts.length > 0;
+        const canReset = hasActiveFilters || state.showBirthdays === false;
+        const summaryText = activeParts.join(' · ');
+        const isOpen = Boolean(state.filtersOpen);
+
+        return `
+            <div class="fog-cal-filters-wrap">
+                <div class="fog-cal-filters-bar">
+                    <button
+                        type="button"
+                        class="fog-cal-filters-toggle${isOpen ? ' is-open' : ''}${hasActiveFilters ? ' has-active' : ''}"
+                        data-action="toggle-filters"
+                        data-cal-filters-toggle="1"
+                        aria-expanded="${isOpen ? 'true' : 'false'}"
+                        aria-controls="fogCalFilterPanel"
+                    >
+                        <span class="fog-cal-filters-toggle__label">🎛️ Filters</span>
+                        ${hasActiveFilters ? `<span class="fog-cal-filters-summary">· ${escapeHtml(summaryText)}</span>` : ''}
+                        <span class="fog-cal-filters-chevron" aria-hidden="true">▾</span>
+                    </button>
+                    ${hasActiveFilters ? '<button type="button" class="fog-cal-filters-clear" data-action="clear-filters" data-cal-filters-clear="1" aria-label="Clear calendar filters">Clear</button>' : ''}
+                </div>
+                <div
+                    id="fogCalFilterPanel"
+                    class="fog-cal-filter-panel${isOpen ? ' is-open' : ''}"
+                    role="region"
+                    aria-label="Calendar Filters"
+                    ${isOpen ? '' : 'hidden'}
+                >
+                    <div class="fog-cal-filter-section">
+                        <div class="fog-cal-filter-section-label">Show Layer</div>
+                        <div class="fog-cal-filters" role="group" aria-label="Calendar Layer Filters">
+                            ${layerChipsHtml}
+                        </div>
+                    </div>
+                    <div class="fog-cal-filter-section">
+                        <label class="fog-cal-filter-section-label" for="fogCalSiteFilterSelect">Site / Location</label>
+                        <div class="fog-cal-site-filter-wrap">
+                            <select id="fogCalSiteFilterSelect" class="fog-cal-site-select${currentSite !== 'all' ? ' is-filtered' : ''}" data-cal-site-filter="1" aria-label="Filter calendar events by site">${siteOptionsHtml}</select>
+                        </div>
+                    </div>
+                    <div class="fog-cal-filter-footer">
+                        <button type="button" class="fog-cal-filter-reset-btn" data-action="clear-filters" data-cal-filters-reset="1"${canReset ? '' : ' disabled'}>Reset Filters</button>
+                        <button type="button" class="fog-cal-filter-done-btn" data-action="close-filters" data-cal-filters-done="1">Done</button>
+                    </div>
+                </div>
+            </div>
+        `;
     }
 
     function renderLegendHtml(caps) {
@@ -1360,8 +1437,28 @@
             return;
         }
 
+        if (action === 'toggle-filters') {
+            state.filtersOpen = !state.filtersOpen;
+            render();
+            return;
+        }
+
+        if (action === 'close-filters') {
+            state.filtersOpen = false;
+            render();
+            return;
+        }
+
+        if (action === 'clear-filters') {
+            state.activeFilter = 'all';
+            state.siteFilter = 'all';
+            state.showBirthdays = true;
+            render();
+            return;
+        }
+
         if (action === 'set-filter') {
-            const filter = target.getAttribute('data-filter');
+            const filter = target.getAttribute('data-cal-filter') || target.getAttribute('data-filter');
             if (filter) {
                 if (filter === 'birthdays' && state.activeFilter === 'birthdays') {
                     state.activeFilter = 'all';
@@ -1531,6 +1628,25 @@
             state.siteFilter = nextSiteFilter ? String(nextSiteFilter) : 'all';
             render();
             return state.siteFilter;
+        },
+
+        toggleFiltersPanel(forceOpen) {
+            state.filtersOpen = typeof forceOpen === 'boolean' ? forceOpen : !state.filtersOpen;
+            render();
+            return state.filtersOpen;
+        },
+
+        resetFilters() {
+            state.activeFilter = 'all';
+            state.siteFilter = 'all';
+            state.showBirthdays = true;
+            render();
+            return { activeFilter: state.activeFilter, siteFilter: state.siteFilter };
+        },
+
+        refreshSiteFilterOptions() {
+            if (!mountedContainer) return;
+            render();
         },
 
         matchesCalendarSiteFilter,

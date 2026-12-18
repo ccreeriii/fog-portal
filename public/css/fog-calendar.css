@@ -227,18 +227,155 @@
     border-radius: 8px;
 }
 
-/* ---------- Filter Chips Bar ---------- */
-.fog-cal-filters {
+/* ---------- Collapsible Filter Control & Zero-Scroll Panel (v154) ---------- */
+.fog-cal-filters-wrap {
     display: flex;
-    align-items: center;
+    flex-direction: column;
     gap: 8px;
-    overflow-x: auto;
-    padding-bottom: 2px;
-    scrollbar-width: none;
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
 }
 
-.fog-cal-filters::-webkit-scrollbar {
-    display: none;
+.fog-cal-filters-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    max-width: 100%;
+}
+
+.fog-cal-filters-toggle {
+    appearance: none;
+    border: 1px solid #EAE3DA;
+    background: #FFFFFF;
+    color: #1C1917;
+    font: inherit;
+    font-size: 0.82rem;
+    font-weight: 600;
+    padding: 7px 13px;
+    border-radius: 999px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 100%;
+    box-shadow: 0 1px 2px rgba(28, 25, 23, 0.03);
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.fog-cal-filters-toggle:hover {
+    background: #FAF8F5;
+    border-color: #D6CBC0;
+}
+
+.fog-cal-filters-toggle.has-active {
+    background: #FFF7ED;
+    border-color: #FDBA74;
+    color: #C2410C;
+}
+
+.fog-cal-filters-toggle__label {
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.fog-cal-filters-summary {
+    display: inline-block;
+    max-width: 220px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 700;
+    color: #C2410C;
+}
+
+.fog-cal-filters-chevron {
+    display: inline-block;
+    font-size: 0.78rem;
+    line-height: 1;
+    flex-shrink: 0;
+    transition: transform 0.18s ease;
+}
+
+.fog-cal-filters-toggle.is-open .fog-cal-filters-chevron {
+    transform: rotate(180deg);
+}
+
+.fog-cal-filters-clear {
+    appearance: none;
+    border: 1px solid #FDBA74;
+    background: #FFF7ED;
+    color: #C2410C;
+    font: inherit;
+    font-size: 0.76rem;
+    font-weight: 700;
+    padding: 6px 11px;
+    border-radius: 999px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.fog-cal-filters-clear:hover {
+    background: #FFEDD5;
+    border-color: #EA580C;
+    color: #9A3412;
+}
+
+.fog-cal-filter-panel {
+    background: #FFFFFF;
+    border: 1px solid #EAE3DA;
+    border-radius: 14px;
+    padding: 14px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+    box-shadow: 0 2px 10px rgba(28, 25, 23, 0.05);
+    animation: fogCalFilterPanelOpen 0.16s ease;
+}
+
+.fog-cal-filter-panel[hidden] {
+    display: none !important;
+}
+
+@keyframes fogCalFilterPanelOpen {
+    from {
+        opacity: 0;
+        transform: translateY(-4px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.fog-cal-filter-section {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.fog-cal-filter-section-label {
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: #6B655F;
+    margin: 0;
+}
+
+.fog-cal-filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    max-width: 100%;
 }
 
 .fog-cal-chip {
@@ -260,22 +397,27 @@
 }
 
 .fog-cal-site-filter-wrap {
-    display: inline-flex;
+    display: flex;
     align-items: center;
-    margin-left: auto;
-    flex-shrink: 0;
+    width: 100%;
+    max-width: 100%;
 }
 
 .fog-cal-site-select {
     appearance: auto;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    height: 40px;
     border: 1px solid #EAE3DA;
     background: #FAF8F5;
     color: #1C1917;
-    font-size: 0.78rem;
+    font: inherit;
+    font-size: 0.84rem;
     font-weight: 600;
-    padding: 5px 10px;
-    border-radius: 999px;
-    max-width: 210px;
+    padding: 0 32px 0 12px;
+    border-radius: 10px;
     cursor: pointer;
     transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
 }
@@ -284,12 +426,76 @@
     outline: none;
     border-color: #EA580C;
     background: #FFFFFF;
+    box-shadow: 0 0 0 3px rgba(234, 88, 12, 0.14);
 }
 
 .fog-cal-site-select.is-filtered {
-    border-color: #EA580C;
+    border-color: #FDBA74;
     background: #FFF7ED;
-    color: #9A3412;
+    color: #C2410C;
+}
+
+.fog-cal-filter-footer {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    padding-top: 10px;
+    border-top: 1px solid #F1EAE1;
+}
+
+.fog-cal-filter-reset-btn {
+    appearance: none;
+    border: 1px solid #EAE3DA;
+    background: #FAF8F5;
+    color: #57534E;
+    font: inherit;
+    font-size: 0.8rem;
+    font-weight: 600;
+    padding: 7px 12px;
+    border-radius: 10px;
+    cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.fog-cal-filter-reset-btn:hover:not(:disabled) {
+    background: #FFF7ED;
+    border-color: #FDBA74;
+    color: #C2410C;
+}
+
+.fog-cal-filter-reset-btn:disabled {
+    opacity: 0.48;
+    cursor: not-allowed;
+}
+
+.fog-cal-filter-done-btn {
+    appearance: none;
+    border: 1px solid #EA580C;
+    background: #EA580C;
+    color: #FFFFFF;
+    font: inherit;
+    font-size: 0.8rem;
+    font-weight: 700;
+    padding: 7px 16px;
+    border-radius: 10px;
+    cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.fog-cal-filter-done-btn:hover {
+    background: #C2410C;
+    border-color: #C2410C;
+}
+
+@media (max-width: 480px) {
+    .fog-cal-filters-summary {
+        max-width: 148px;
+    }
+
+    .fog-cal-filter-panel {
+        padding: 12px;
+    }
 }
 
 .fog-cal-mini-chip--site {

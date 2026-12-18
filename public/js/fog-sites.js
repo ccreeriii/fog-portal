@@ -177,6 +177,9 @@
             if (typeof window.refreshEventSiteFilterBar === 'function') {
                 window.refreshEventSiteFilterBar();
             }
+            if (window.FogCalendar && typeof window.FogCalendar.refreshSiteFilterOptions === 'function') {
+                window.FogCalendar.refreshSiteFilterOptions();
+            }
             try {
                 document.dispatchEvent(new CustomEvent('fog:sites-updated', {
                     detail: { sites: state.activeSites.slice() }

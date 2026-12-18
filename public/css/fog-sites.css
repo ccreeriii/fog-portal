@@ -660,47 +660,135 @@ body.fog-modal-scroll-lock {
     color: #6B655F;
 }
 
-/* Events Tab Horizontal Scrollable Site Filter Chips (v153) */
+/* Events Tab Zero-Scroll Search + Compact Site Filter Dropdown (v154) */
+.fog-events-toolbar {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+    margin-bottom: 16px;
+}
+
+.fog-events-toolbar[hidden],
+.fog-event-site-filter-bar[hidden],
+.fog-event-site-reset-btn[hidden] {
+    display: none !important;
+}
+
+#eventsTab .fog-events-toolbar .fog-event-search-bar {
+    margin-bottom: 0;
+}
+
 .fog-event-site-filter-bar {
     display: flex;
     align-items: center;
     gap: 8px;
-    overflow-x: auto;
-    padding: 2px 0 6px;
-    margin: -4px 0 14px;
-    scrollbar-width: none;
-    -webkit-overflow-scrolling: touch;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
 }
 
-.fog-event-site-filter-bar::-webkit-scrollbar {
-    display: none;
+.fog-event-site-select-wrap {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    margin: 0;
 }
 
-.fog-event-site-filter-chip {
-    appearance: none;
+.fog-event-site-sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+}
+
+.fog-event-site-select {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+    height: 44px;
+    padding: 0 32px 0 12px;
     border: 1px solid #EAE3DA;
-    background: #FFFFFF;
-    color: #57534E;
-    font-size: 0.78rem;
+    border-radius: 14px;
+    background-color: #FFFFFF;
+    color: #1C1917;
+    font: inherit;
+    font-size: 0.86rem;
     font-weight: 600;
-    padding: 6px 12px;
-    border-radius: 999px;
+    cursor: pointer;
+    box-shadow: 0 1px 2px rgba(28, 25, 23, 0.03);
+    transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease, color 0.15s ease;
+}
+
+.fog-event-site-select:hover {
+    border-color: #D6CBC0;
+    background-color: #FAF8F5;
+}
+
+.fog-event-site-select:focus {
+    outline: none;
+    border-color: #EA580C;
+    background-color: #FFFFFF;
+    box-shadow: 0 0 0 3px rgba(234, 88, 12, 0.14);
+}
+
+.fog-event-site-select.is-filtered {
+    border-color: #FDBA74;
+    background-color: #FFF7ED;
+    color: #C2410C;
+}
+
+.fog-event-site-reset-btn {
+    appearance: none;
+    flex-shrink: 0;
+    height: 44px;
+    padding: 0 12px;
+    border-radius: 12px;
+    border: 1px solid #FDBA74;
+    background: #FFF7ED;
+    color: #C2410C;
+    font: inherit;
+    font-size: 0.8rem;
+    font-weight: 700;
     cursor: pointer;
     white-space: nowrap;
-    flex-shrink: 0;
     transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 
-.fog-event-site-filter-chip:hover {
-    background: #FAF8F5;
-    border-color: #D6CBC0;
-    color: #1C1917;
+.fog-event-site-reset-btn:hover {
+    background: #FFEDD5;
+    border-color: #EA580C;
+    color: #9A3412;
 }
 
-.fog-event-site-filter-chip.is-active {
-    background: #EA580C;
-    border-color: #EA580C;
-    color: #FFFFFF;
+@media (min-width: 640px) {
+    .fog-events-toolbar {
+        flex-direction: row;
+        align-items: center;
+        gap: 10px;
+    }
+
+    #eventsTab .fog-events-toolbar .fog-event-search-bar {
+        flex: 1 1 auto;
+        min-width: 0;
+    }
+
+    .fog-event-site-filter-bar {
+        flex: 0 1 268px;
+        width: auto;
+        min-width: 196px;
+    }
 }
 
 .fog-event-site-chip-row {

@@ -259,9 +259,9 @@ test('Wave 2C static calendar & workspace assets are served with valid content t
 test('public/index.html wires all Wave 2C assets, 3 booking permissions, and introduces zero duplicate IDs', async () => {
     const html = await fsp.readFile(path.join(repositoryRoot, 'public', 'index.html'), 'utf8');
 
-    assert.ok(html.includes('/css/fog-calendar.css?v=153'), 'index.html must link fog-calendar.css?v=153');
-    assert.ok(html.includes('/js/app.js?v=13.33'), 'index.html must load app.js?v=13.33');
-    assert.ok(html.includes('/js/fog-calendar.js?v=153'), 'index.html must load fog-calendar.js?v=153');
+    assert.ok(html.includes('/css/fog-calendar.css?v=154'), 'index.html must link fog-calendar.css?v=154');
+    assert.ok(html.includes('/js/app.js?v=13.34'), 'index.html must load app.js?v=13.34');
+    assert.ok(html.includes('/js/fog-calendar.js?v=154'), 'index.html must load fog-calendar.js?v=154');
     assert.ok(html.includes('/js/fog-bookings-workspace.js?v=2c6'), 'index.html must load fog-bookings-workspace.js?v=2c6');
     assert.ok(html.includes('id="evtVenueMode"'), 'index.html must include #evtVenueMode selector');
     assert.ok(html.includes('value="fog_center"'), 'index.html must include fog_center venue option');
@@ -271,7 +271,7 @@ test('public/index.html wires all Wave 2C assets, 3 booking permissions, and int
     assert.ok(html.includes('FOG Center (Request Booking)'), 'index.html must use FOG Center request permission label');
     assert.ok(html.includes('FOG Center (Approve &amp; Manage)'), 'index.html must use FOG Center approve permission label');
 
-    const calIdx = html.indexOf('/js/fog-calendar.js?v=153');
+    const calIdx = html.indexOf('/js/fog-calendar.js?v=154');
     const wsIdx = html.indexOf('/js/fog-bookings-workspace.js?v=2c6');
     assert.ok(wsIdx > calIdx, 'fog-bookings-workspace.js must load after fog-calendar.js');
 
@@ -360,10 +360,10 @@ test('PWA service worker (/sw.js), root HTML (/ & /index.html), and /manifest.js
         const swRes = await isolated.request('/sw.js');
         assert.equal(swRes.status, 200);
         assert.match(swRes.cacheControl, /no-cache/i);
-        assert.ok(swRes.text.includes('fog-portal-v153'), 'sw.js must bump CACHE_NAME to fog-portal-v153');
-        assert.ok(swRes.text.includes('/js/app.js?v=13.33'), 'sw.js must precache app.js?v=13.33');
-        assert.ok(swRes.text.includes('/css/fog-calendar.css?v=153'), 'sw.js must precache fog-calendar.css?v=153');
-        assert.ok(swRes.text.includes('/js/fog-calendar.js?v=153'), 'sw.js must precache fog-calendar.js?v=153');
+        assert.ok(swRes.text.includes('fog-portal-v154'), 'sw.js must bump CACHE_NAME to fog-portal-v154');
+        assert.ok(swRes.text.includes('/js/app.js?v=13.34'), 'sw.js must precache app.js?v=13.34');
+        assert.ok(swRes.text.includes('/css/fog-calendar.css?v=154'), 'sw.js must precache fog-calendar.css?v=154');
+        assert.ok(swRes.text.includes('/js/fog-calendar.js?v=154'), 'sw.js must precache fog-calendar.js?v=154');
         assert.ok(swRes.text.includes('/js/fog-bookings-workspace.js?v=2c6'), 'sw.js must precache fog-bookings-workspace.js?v=2c6');
 
         const rootRes = await isolated.request('/');

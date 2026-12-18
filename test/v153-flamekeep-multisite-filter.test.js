@@ -490,8 +490,11 @@ test('v153 (1): Simultaneous-Event Site Filtering on /api/events & /api/calendar
     const calJs = await fsp.readFile(path.join(repositoryRoot, 'public', 'js', 'fog-calendar.js'), 'utf8');
 
     assert.ok(indexHtml.includes('id="eventSiteFilterBar"'), 'index.html must include #eventSiteFilterBar');
-    assert.ok(appJs.includes('data-event-site-filter'), 'app.js must wire delegated data-event-site-filter chips');
+    assert.ok(indexHtml.includes('id="eventsSiteFilterSelect"'), 'index.html must include #eventsSiteFilterSelect dropdown');
+    assert.ok(appJs.includes('data-events-site-select'), 'app.js must wire delegated data-events-site-select dropdown');
     assert.ok(appJs.includes('fog-event-site-chip'), 'app.js must render subtle site chip on event cards');
+    assert.ok(calJs.includes('data-cal-filters-toggle'), 'fog-calendar.js must render collapsible filter panel toggle');
+    assert.ok(calJs.includes('id="fogCalFilterPanel"'), 'fog-calendar.js must render #fogCalFilterPanel');
     assert.ok(calJs.includes('data-cal-site-filter'), 'fog-calendar.js must render compact site filter select');
     assert.ok(calJs.includes('matchesCalendarSiteFilter'), 'fog-calendar.js must filter only event items while preserving birthdays');
 });
@@ -1030,22 +1033,22 @@ test('v153 (5): Zero-downtime EmberCare -> FlameKeep rebrand across UI, Admin Pe
 // =========================================================================
 // 6. CACHE-BUSTING (v153) & SECURITY CONTRACT
 // =========================================================================
-test('v153 (6): fog-portal-v153 Cache-Busting, escapeHtml() & zero inline dynamic handlers contract', async () => {
+test('v153 (6): fog-portal-v154 Cache-Busting, escapeHtml() & zero inline dynamic handlers contract', async () => {
     const sw = await fsp.readFile(path.join(repositoryRoot, 'public', 'sw.js'), 'utf8');
     const indexHtml = await fsp.readFile(path.join(repositoryRoot, 'public', 'index.html'), 'utf8');
     const ecJs = await fsp.readFile(path.join(repositoryRoot, 'public', 'js', 'embercare.js'), 'utf8');
     const calJs = await fsp.readFile(path.join(repositoryRoot, 'public', 'js', 'fog-calendar.js'), 'utf8');
     const sitesJs = await fsp.readFile(path.join(repositoryRoot, 'public', 'js', 'fog-sites.js'), 'utf8');
 
-    assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v153'"));
-    assert.ok(indexHtml.includes('fog_sw_reloaded_v153'));
+    assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v154'"));
+    assert.ok(indexHtml.includes('fog_sw_reloaded_v154'));
 
     const expectedAssets = [
-        '/js/app.js?v=13.33',
-        '/js/fog-sites.js?v=153',
-        '/css/fog-sites.css?v=153',
-        '/js/fog-calendar.js?v=153',
-        '/css/fog-calendar.css?v=153',
+        '/js/app.js?v=13.34',
+        '/js/fog-sites.js?v=154',
+        '/css/fog-sites.css?v=154',
+        '/js/fog-calendar.js?v=154',
+        '/css/fog-calendar.css?v=154',
         '/js/embercare.js?v=153',
         '/css/embercare-roles.css?v=153',
         '/js/fog-home.js?v=153',
