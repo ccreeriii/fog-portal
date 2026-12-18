@@ -578,13 +578,13 @@ test('v143 (4): Compact horizontal 4-tile quick strip & fog-portal-v148 cache-bu
     assert.ok(html.includes('data-home-nav="arcade"'));
     assert.ok(html.includes('data-home-nav="faq"'));
 
-    // fog-portal-v156 cache-busting across public/sw.js and public/index.html
-    assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v156'"), 'sw.js must bump CACHE_NAME to fog-portal-v156');
+    // fog-portal-v157 cache-busting across public/sw.js and public/index.html
+    assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v157'"), 'sw.js must bump CACHE_NAME to fog-portal-v157');
     assert.ok(sw.includes('/css/fog-home.css?v=156'), 'sw.js must precache /css/fog-home.css?v=156');
     assert.ok(sw.includes('/js/fog-home.js?v=155'), 'sw.js must precache /js/fog-home.js?v=155');
     assert.ok(sw.includes('/js/journey-dashboard.js?v=155'), 'sw.js must precache /js/journey-dashboard.js?v=155');
 
-    assert.ok(html.includes('fog_sw_reloaded_v156'), 'index.html must bump reload guard to fog_sw_reloaded_v156');
+    assert.ok(html.includes('fog_sw_reloaded_v157'), 'index.html must bump reload guard to fog_sw_reloaded_v157');
     assert.ok(html.includes('/css/fog-home.css?v=156'), 'index.html must link /css/fog-home.css?v=156');
     assert.ok(html.includes('/js/fog-home.js?v=155'), 'index.html must load /js/fog-home.js?v=155');
     assert.ok(html.includes('/js/journey-dashboard.js?v=155'), 'index.html must load /js/journey-dashboard.js?v=155');

@@ -1329,9 +1329,9 @@ test('Sprint 3 FOG Equip: Frontend assets, v129 scroll-safe CSS, zero PIN gate, 
         assert.ok(html.includes('/css/fog-equip.css?v=3a1'));
         assert.ok(html.includes('/js/embercare.js?v=153'));
         assert.ok(html.includes('/js/fog-equip.js?v=153'));
-        assert.ok(html.includes('fog_sw_reloaded_v156'));
+        assert.ok(html.includes('fog_sw_reloaded_v157'));
 
-        assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v156'"));
+        assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v157'"));
         assert.ok(sw.includes('/css/embercare-roles.css?v=153'));
         assert.ok(sw.includes('/css/fog-equip.css?v=3a1'));
         assert.ok(sw.includes('/js/embercare.js?v=153'));

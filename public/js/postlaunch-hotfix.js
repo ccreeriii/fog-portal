@@ -314,7 +314,6 @@
         ['home', '🏠', 'Home'],
         ['growth', '🌱', 'Growth'],
         ['prayer', '🙏', 'Prayer'],
-        ['journal', '📖', 'Journal'],
         ['groups', '👥', 'Groups'],
         ['events', '📅', 'Events'],
         ['arcade', '🎮', 'Games'],
@@ -322,7 +321,8 @@
     ]);
 
     function activeDestination(context) {
-        if (['home', 'growth', 'prayer', 'journal', 'groups', 'events', 'arcade', 'menu'].includes(context)) return context;
+        if (context === 'journal') return 'growth';
+        if (['home', 'growth', 'prayer', 'groups', 'events', 'arcade', 'menu'].includes(context)) return context;
         if (context === 'pulseDashboardTab') return 'home';
         if (context === 'eventsTab' || context === 'preregPublicTab') return 'events';
         if (context === 'arcadeTab') return 'arcade';
@@ -410,10 +410,23 @@
         const result = typeof previousSwitchGrowthSubTab === 'function'
             ? previousSwitchGrowthSubTab(normalized)
             : undefined;
-        const destinations = { Home: 'growth', Prayer: 'prayer', Journal: 'journal', Groups: 'groups' };
+        const destinations = { Home: 'growth', Prayer: 'prayer', Journal: 'growth', Groups: 'groups' };
         root.renderBottomNav(destinations[normalized] || 'growth');
         return result;
     };
+
+    if (!root.__fogSidebarJournalDelegated) {
+        root.__fogSidebarJournalDelegated = true;
+        document.addEventListener('click', event => {
+            const target = event.target && typeof event.target.closest === 'function'
+                ? event.target.closest('[data-sidebar-action="open-private-journal"]')
+                : null;
+            if (!target) return;
+            event.preventDefault();
+            if (typeof root.closeSidebar === 'function') root.closeSidebar();
+            void navigateBottom('journal');
+        });
+    }
 
     if (root.V2Discipleship) {
         root.V2Discipleship.loadPathways = async () => [];

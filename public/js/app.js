@@ -6119,7 +6119,6 @@ window.renderBottomNav = function(context) {
             <button class="bottom-nav-btn active" onclick="switchTab('discipleshipTab')"><span>🌱</span>Growth</button>
             <button class="bottom-nav-btn" onclick="switchTab('leaderboardsHubTab')"><span>🏆</span>Ranks</button>
             <button class="bottom-nav-btn" onclick="if(window.switchGrowthSubTab) window.switchGrowthSubTab('Milestones')"><span>🗺️</span>Paths</button>
-            <button class="bottom-nav-btn" onclick="if(window.switchGrowthSubTab) window.switchGrowthSubTab('Journal')"><span>📖</span>Journal</button>
             <button class="bottom-nav-btn" onclick="if(window.switchGrowthSubTab) window.switchGrowthSubTab('Groups')"><span>👥</span>Groups</button>
         `;
     } else {
@@ -8560,7 +8559,6 @@ document.addEventListener('DOMContentLoaded', () => {
                     <button class="bottom-nav-btn" onclick="if(typeof switchTab==='function') switchTab('profileTab')"><span>👤</span>Profile</button>
                     <button class="bottom-nav-btn active" onclick="if(typeof switchTab==='function') switchTab('growthTab')"><span>🌱</span>Growth</button>
                     <button class="bottom-nav-btn" onclick="if(typeof switchTab==='function') switchTab('pathwayTab')"><span>🗺️</span>Paths</button>
-                    <button class="bottom-nav-btn" onclick="if(typeof switchTab==='function') switchTab('journalTab')"><span>📖</span>Journal</button>
                     <button class="bottom-nav-btn" onclick="if(typeof switchTab==='function') switchTab('groupsTab')"><span>👥</span>Groups</button>
                     <button class="bottom-nav-btn" onclick="if(typeof openSidebar==='function') openSidebar(); else { const sb = document.getElementById('sidebarNav'); if(sb) { sb.style.display = window.getComputedStyle(sb).display === 'none' ? 'block' : 'none'; sb.style.zIndex='999999'; } }"><span>☰</span>Menu</button>
                 `;
@@ -8626,15 +8624,14 @@ window.renderBottomNav = function(context) {
     let bHtml = '';
 
     if (context === 'discipleshipTab') {
-        // Growth Mode (7 Icons)
+        // Growth Mode (6 Icons — Journal accessible via Sidebar & Growth Hub)
         bHtml = `
         <button class="bottom-nav-btn" data-target="profileTab" onclick="switchTab('profileTab')"><span>👤</span>Profile</button>
         <button class="bottom-nav-btn active" data-target="discipleshipTab" onclick="switchTab('discipleshipTab')"><span>🌱</span>Growth</button>
         <button class="bottom-nav-btn" onclick="if(window.switchGrowthSubTab) window.switchGrowthSubTab('Prayer')"><span>🙏</span>Prayer</button>
         <button class="bottom-nav-btn" onclick="if(window.switchGrowthSubTab) window.switchGrowthSubTab('Milestones')"><span>🗺️</span>Paths</button>
-        <button class="bottom-nav-btn" onclick="if(window.switchGrowthSubTab) window.switchGrowthSubTab('Journal')"><span>📖</span>Journal</button>
         <button class="bottom-nav-btn" onclick="if(window.switchGrowthSubTab) window.switchGrowthSubTab('Groups')"><span>👥</span>Groups</button>
-        <button class="bottom-nav-btn" onclick="window.openSidebar()" style="margin-left: auto;"><span>☰</span>Menu</button>
+        <button class="bottom-nav-btn" onclick="window.openSidebar()"><span>☰</span>Menu</button>
         `;
     } else {
         // Default Mode (7 Icons)
@@ -8645,7 +8642,7 @@ window.renderBottomNav = function(context) {
         <button class="bottom-nav-btn" data-target="discipleshipTab" onclick="switchTab('discipleshipTab')"><span>🌱</span>Grow</button>
         <button class="bottom-nav-btn" data-target="inboxTab" onclick="switchTab('inboxTab')"><span>🔔</span>Inbox</button>
         <button class="bottom-nav-btn" onclick="switchTab('discipleshipTab'); setTimeout(() => { if(window.switchGrowthSubTab) window.switchGrowthSubTab('Prayer'); }, 50);"><span>🙏</span>Prayer</button>
-        <button class="bottom-nav-btn" onclick="window.openSidebar()" style="margin-left: auto;"><span>☰</span>Menu</button>
+        <button class="bottom-nav-btn" onclick="window.openSidebar()"><span>☰</span>Menu</button>
         `;
     }
     
@@ -8872,9 +8869,8 @@ window.renderBottomNav = function(context) {
         <button class="bottom-nav-btn active" onclick="switchTab('discipleshipTab'); if(window.switchGrowthSubTab) window.switchGrowthSubTab('Home');"><span>🌱</span>Growth</button>
         <button class="bottom-nav-btn" onclick="if(window.switchGrowthSubTab) window.switchGrowthSubTab('Prayer')"><span>🙏</span>Prayer</button>
         <button class="bottom-nav-btn" onclick="if(window.switchGrowthSubTab) window.switchGrowthSubTab('Milestones')"><span>🗺️</span>Paths</button>
-        <button class="bottom-nav-btn" onclick="if(window.switchGrowthSubTab) window.switchGrowthSubTab('Journal')"><span>📖</span>Journal</button>
         <button class="bottom-nav-btn" onclick="if(window.switchGrowthSubTab) window.switchGrowthSubTab('Groups')"><span>👥</span>Groups</button>
-        <button class="bottom-nav-btn" onclick="window.openSidebar()" style="margin-left: auto;"><span>☰</span>Menu</button>
+        <button class="bottom-nav-btn" onclick="window.openSidebar()"><span>☰</span>Menu</button>
         `;
     } else {
         bHtml = `
@@ -8884,7 +8880,7 @@ window.renderBottomNav = function(context) {
         <button class="bottom-nav-btn ${context === 'discipleshipTab' ? 'active' : ''}" onclick="switchTab('discipleshipTab'); if(window.switchGrowthSubTab) window.switchGrowthSubTab('Home');"><span>🌱</span>Grow</button>
         <button class="bottom-nav-btn ${context === 'inboxTab' ? 'active' : ''}" onclick="switchTab('inboxTab')"><span>🔔</span>Inbox</button>
         <button class="bottom-nav-btn" onclick="switchTab('discipleshipTab'); setTimeout(() => { if(window.switchGrowthSubTab) window.switchGrowthSubTab('Prayer'); }, 50);"><span>🙏</span>Prayer</button>
-        <button class="bottom-nav-btn" onclick="window.openSidebar()" style="margin-left: auto;"><span>☰</span>Menu</button>
+        <button class="bottom-nav-btn" onclick="window.openSidebar()"><span>☰</span>Menu</button>
         `;
     }
     bottomNav.innerHTML = bHtml;
@@ -9011,9 +9007,8 @@ window.renderBottomNav = function(context) {
         <button class="bottom-nav-btn active" onclick="switchTab('discipleshipTab'); if(window.switchGrowthSubTab) window.switchGrowthSubTab('Home');"><span>🌱</span>Growth</button>
         <button class="bottom-nav-btn" onclick="if(window.switchGrowthSubTab) window.switchGrowthSubTab('Prayer')"><span>🙏</span>Prayer</button>
         <button class="bottom-nav-btn" onclick="if(window.switchGrowthSubTab) window.switchGrowthSubTab('Milestones')"><span>🗺️</span>Paths</button>
-        <button class="bottom-nav-btn" onclick="if(window.switchGrowthSubTab) window.switchGrowthSubTab('Journal')"><span>📖</span>Journal</button>
         <button class="bottom-nav-btn" onclick="if(window.switchGrowthSubTab) window.switchGrowthSubTab('Groups')"><span>👥</span>Groups</button>
-        <button class="bottom-nav-btn" onclick="window.openSidebar()" style="margin-left: auto;"><span>☰</span>Menu</button>
+        <button class="bottom-nav-btn" onclick="window.openSidebar()"><span>☰</span>Menu</button>
         `;
     } else {
         bHtml = `
@@ -9023,7 +9018,7 @@ window.renderBottomNav = function(context) {
         <button class="bottom-nav-btn ${context === 'discipleshipTab' ? 'active' : ''}" onclick="switchTab('discipleshipTab'); if(window.switchGrowthSubTab) window.switchGrowthSubTab('Home');"><span>🌱</span>Grow</button>
         <button class="bottom-nav-btn ${context === 'inboxTab' ? 'active' : ''}" onclick="switchTab('inboxTab')"><span>🔔</span>Inbox</button>
         <button class="bottom-nav-btn" onclick="switchTab('discipleshipTab'); setTimeout(() => { if(window.switchGrowthSubTab) window.switchGrowthSubTab('Prayer'); }, 50);"><span>🙏</span>Prayer</button>
-        <button class="bottom-nav-btn" onclick="window.openSidebar()" style="margin-left: auto;"><span>☰</span>Menu</button>
+        <button class="bottom-nav-btn" onclick="window.openSidebar()"><span>☰</span>Menu</button>
         `;
     }
     bottomNav.innerHTML = bHtml;
@@ -9102,9 +9097,8 @@ window.renderBottomNav = function(context) {
         <button class="bottom-nav-btn active" onclick="switchTab('discipleshipTab')"><span>🌱</span>Growth</button>
         <button class="bottom-nav-btn" onclick="if(window.switchGrowthSubTab) window.switchGrowthSubTab('Prayer')"><span>🙏</span>Prayer</button>
         <button class="bottom-nav-btn" onclick="if(window.switchGrowthSubTab) window.switchGrowthSubTab('Milestones')"><span>🗺️</span>Paths</button>
-        <button class="bottom-nav-btn" onclick="if(window.switchGrowthSubTab) window.switchGrowthSubTab('Journal')"><span>📖</span>Journal</button>
         <button class="bottom-nav-btn" onclick="if(window.switchGrowthSubTab) window.switchGrowthSubTab('Groups')"><span>👥</span>Groups</button>
-        <button class="bottom-nav-btn" onclick="window.openSidebar()" style="margin-left: auto;"><span>☰</span>Menu</button>
+        <button class="bottom-nav-btn" onclick="window.openSidebar()"><span>☰</span>Menu</button>
         `;
     } else {
         bHtml = `
@@ -9114,7 +9108,7 @@ window.renderBottomNav = function(context) {
         <button class="bottom-nav-btn ${context === 'discipleshipTab' ? 'active' : ''}" onclick="switchTab('discipleshipTab')"><span>🌱</span>Grow</button>
         <button class="bottom-nav-btn ${context === 'inboxTab' ? 'active' : ''}" onclick="switchTab('inboxTab')"><span>🔔</span>Inbox</button>
         <button class="bottom-nav-btn" onclick="switchTab('discipleshipTab'); setTimeout(() => { if(window.switchGrowthSubTab) window.switchGrowthSubTab('Prayer'); }, 50);"><span>🙏</span>Prayer</button>
-        <button class="bottom-nav-btn" onclick="window.openSidebar()" style="margin-left: auto;"><span>☰</span>Menu</button>
+        <button class="bottom-nav-btn" onclick="window.openSidebar()"><span>☰</span>Menu</button>
         `;
     }
     bottomNav.innerHTML = bHtml;
@@ -9194,9 +9188,8 @@ window.renderBottomNav = function(context) {
         <button class="bottom-nav-btn active" onclick="switchTab('discipleshipTab', 'Home')"><span>🌱</span>Growth</button>
         <button class="bottom-nav-btn" onclick="switchGrowthSubTab('Prayer')"><span>🙏</span>Prayer</button>
         <button class="bottom-nav-btn" onclick="switchGrowthSubTab('Milestones')"><span>🗺️</span>Paths</button>
-        <button class="bottom-nav-btn" onclick="switchGrowthSubTab('Journal')"><span>📖</span>Journal</button>
         <button class="bottom-nav-btn" onclick="switchGrowthSubTab('Groups')"><span>👥</span>Groups</button>
-        <button class="bottom-nav-btn" onclick="window.openSidebar()" style="margin-left: auto;"><span>☰</span>Menu</button>
+        <button class="bottom-nav-btn" onclick="window.openSidebar()"><span>☰</span>Menu</button>
         `;
     } else {
         bHtml = `
@@ -9206,7 +9199,7 @@ window.renderBottomNav = function(context) {
         <button class="bottom-nav-btn ${context === 'discipleshipTab' ? 'active' : ''}" onclick="switchTab('discipleshipTab', 'Home')"><span>🌱</span>Grow</button>
         <button class="bottom-nav-btn ${context === 'inboxTab' ? 'active' : ''}" onclick="switchTab('inboxTab')"><span>🔔</span>Inbox</button>
         <button class="bottom-nav-btn" onclick="switchTab('discipleshipTab', 'Prayer')"><span>🙏</span>Prayer</button>
-        <button class="bottom-nav-btn" onclick="window.openSidebar()" style="margin-left: auto;"><span>☰</span>Menu</button>
+        <button class="bottom-nav-btn" onclick="window.openSidebar()"><span>☰</span>Menu</button>
         `;
     }
     bottomNav.innerHTML = bHtml;
@@ -9236,6 +9229,7 @@ window.buildNav = function() {
         <button class="nav-btn" data-target="inboxTab" onclick="switchTab('inboxTab')">🔔 Inbox</button>
         <button class="nav-btn" data-target="arcadeTab" onclick="switchTab('arcadeTab')">🎮 Games</button>
         <button class="nav-btn" data-target="discipleshipTab" onclick="switchTab('discipleshipTab')">🌱 Spiritual Growth</button>
+        <button id="navBtnPrivateJournal" type="button" class="nav-btn" data-sidebar-action="open-private-journal">📖 Private Journal</button>
     `;
 
     if (isAdmin) {
@@ -11078,79 +11072,79 @@ window.populateProfileTab = function(member) {
                 : '<span class="fog-affil-badge fog-affil-badge--unspecified">Home Site: Unspecified</span>';
 
             bio.innerHTML = `
-                <div style="display: flex; flex-direction: column; gap: 12px; padding-top: 10px;">
-                    <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center; background: #FAF8F5; padding: 10px 14px; border-radius: 10px; border: 1px solid #EAE3DA;">
+                <div class="fp-bio-stack">
+                    <div class="fp-bio-affil-row">
                         ${myAffilBadgeHtml}
                         ${myHomeSiteChipHtml}
                     </div>
-                    <div style="display: grid; grid-template-columns: 1fr; gap: 12px;">
-                        <div style="display: flex; align-items: center; gap: 10px; background: #F8FAFC; padding: 10px 14px; border-radius: 10px; border: 1px solid #E2E8F0; overflow: hidden; min-width: 0;">
-                            <div style="width: 34px; height: 34px; border-radius: 8px; background: #EEF2FF; display: flex; align-items: center; justify-content: center; font-size: 1rem; flex-shrink: 0;">✉️</div>
-                            <div style="display: flex; flex-direction: column; overflow: hidden; min-width: 0;">
-                                <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-                                    <span style="font-size: 0.65rem; text-transform: uppercase; color: #64748B; font-weight: 800; letter-spacing: 0.5px;">Email Address</span>
+                    <div class="fp-bio-grid fp-bio-grid--single">
+                        <div class="fp-bio-tile">
+                            <div class="fp-bio-icon" aria-hidden="true">✉️</div>
+                            <div class="fp-bio-meta">
+                                <div class="fp-bio-label-row">
+                                    <span class="fp-bio-label">Email Address</span>
                                     ${emailVerificationBadgeHtml(member)}
                                 </div>
-                                <span style="font-size: 0.85rem; color: #0F172A; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${safeText(member.email)}">${safeText(member.email)}</span>
+                                <span class="fp-bio-value" title="${safeText(member.email)}">${safeText(member.email)}</span>
                             </div>
                         </div>
                     </div>
-                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px;">
-                        <div style="display: flex; align-items: center; gap: 10px; background: #F8FAFC; padding: 10px 14px; border-radius: 10px; border: 1px solid #E2E8F0; overflow: hidden; min-width: 0;">
-                            <div style="width: 34px; height: 34px; border-radius: 8px; background: #F0FDF4; display: flex; align-items: center; justify-content: center; font-size: 1rem; flex-shrink: 0;">👤</div>
-                            <div style="display: flex; flex-direction: column; overflow: hidden; min-width: 0;">
-                                <span style="font-size: 0.65rem; text-transform: uppercase; color: #64748B; font-weight: 800; letter-spacing: 0.5px;">Age</span>
-                                <span style="font-size: 0.85rem; color: #0F172A; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${safeText(member.age)}">${safeText(member.age)}</span>
+                    <div class="fp-bio-grid">
+                        <div class="fp-bio-tile">
+                            <div class="fp-bio-icon" aria-hidden="true">👤</div>
+                            <div class="fp-bio-meta">
+                                <span class="fp-bio-label">Age</span>
+                                <span class="fp-bio-value" title="${safeText(member.age)}">${safeText(member.age)}</span>
                             </div>
                         </div>
-                        <div style="display: flex; align-items: center; gap: 10px; background: #F8FAFC; padding: 10px 14px; border-radius: 10px; border: 1px solid #E2E8F0; overflow: hidden; min-width: 0;">
-                            <div style="width: 34px; height: 34px; border-radius: 8px; background: #FFF1F2; display: flex; align-items: center; justify-content: center; font-size: 1rem; flex-shrink: 0;">🎂</div>
-                            <div style="display: flex; flex-direction: column; overflow: hidden; min-width: 0;">
-                                <span style="font-size: 0.65rem; text-transform: uppercase; color: #64748B; font-weight: 800; letter-spacing: 0.5px;">Birthday</span>
-                                <span style="font-size: 0.85rem; color: #0F172A; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${safeText(member.birthday)}">${safeText(member.birthday)}</span>
-                            </div>
-                        </div>
-                    </div>
-                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px;">
-                        <div style="display: flex; align-items: center; gap: 10px; background: #F8FAFC; padding: 10px 14px; border-radius: 10px; border: 1px solid #E2E8F0; overflow: hidden; min-width: 0;">
-                            <div style="width: 34px; height: 34px; border-radius: 8px; background: #F5F3FF; display: flex; align-items: center; justify-content: center; font-size: 1rem; flex-shrink: 0;">🚻</div>
-                            <div style="display: flex; flex-direction: column; overflow: hidden; min-width: 0;">
-                                <span style="font-size: 0.65rem; text-transform: uppercase; color: #64748B; font-weight: 800; letter-spacing: 0.5px;">Gender</span>
-                                <span style="font-size: 0.85rem; color: #0F172A; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${safeText(member.gender)}">${safeText(member.gender)}</span>
-                            </div>
-                        </div>
-                        <div style="display: flex; align-items: center; gap: 10px; background: #F8FAFC; padding: 10px 14px; border-radius: 10px; border: 1px solid #E2E8F0; overflow: hidden; min-width: 0;">
-                            <div style="width: 34px; height: 34px; border-radius: 8px; background: #ECFDF5; display: flex; align-items: center; justify-content: center; font-size: 1rem; flex-shrink: 0;">📱</div>
-                            <div style="display: flex; flex-direction: column; overflow: hidden; min-width: 0;">
-                                <span style="font-size: 0.65rem; text-transform: uppercase; color: #64748B; font-weight: 800; letter-spacing: 0.5px;">Mobile Number</span>
-                                <span style="font-size: 0.85rem; color: #0F172A; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${safeText(member.mobile)}">${safeText(member.mobile)}</span>
+                        <div class="fp-bio-tile">
+                            <div class="fp-bio-icon" aria-hidden="true">🎂</div>
+                            <div class="fp-bio-meta">
+                                <span class="fp-bio-label">Birthday</span>
+                                <span class="fp-bio-value" title="${safeText(member.birthday)}">${safeText(member.birthday)}</span>
                             </div>
                         </div>
                     </div>
-                    <div style="display: grid; grid-template-columns: 1fr; gap: 12px;">
-                        <div style="display: flex; align-items: center; gap: 10px; background: #F8FAFC; padding: 10px 14px; border-radius: 10px; border: 1px solid #E2E8F0; overflow: hidden; min-width: 0;">
-                            <div style="width: 34px; height: 34px; border-radius: 8px; background: #F8FAFC; display: flex; align-items: center; justify-content: center; font-size: 1rem; flex-shrink: 0;">💬</div>
-                            <div style="display: flex; flex-direction: column; overflow: hidden; min-width: 0;">
-                                <span style="font-size: 0.65rem; text-transform: uppercase; color: #64748B; font-weight: 800; letter-spacing: 0.5px;">Social Media</span>
-                                <span style="font-size: 0.85rem; color: #0F172A; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${safeText(member.social_media)}">${safeText(member.social_media)}</span>
+                    <div class="fp-bio-grid">
+                        <div class="fp-bio-tile">
+                            <div class="fp-bio-icon" aria-hidden="true">🚻</div>
+                            <div class="fp-bio-meta">
+                                <span class="fp-bio-label">Gender</span>
+                                <span class="fp-bio-value" title="${safeText(member.gender)}">${safeText(member.gender)}</span>
+                            </div>
+                        </div>
+                        <div class="fp-bio-tile">
+                            <div class="fp-bio-icon" aria-hidden="true">📱</div>
+                            <div class="fp-bio-meta">
+                                <span class="fp-bio-label">Mobile Number</span>
+                                <span class="fp-bio-value" title="${safeText(member.mobile)}">${safeText(member.mobile)}</span>
                             </div>
                         </div>
                     </div>
-                    <div style="display: grid; grid-template-columns: 1fr; gap: 12px;">
-                        <div style="display: flex; align-items: center; gap: 10px; background: #F8FAFC; padding: 10px 14px; border-radius: 10px; border: 1px solid #E2E8F0; overflow: hidden; min-width: 0;">
-                            <div style="width: 34px; height: 34px; border-radius: 8px; background: #FEF2F2; display: flex; align-items: center; justify-content: center; font-size: 1rem; flex-shrink: 0;">🛡️</div>
-                            <div style="display: flex; flex-direction: column; overflow: hidden; min-width: 0;">
-                                <span style="font-size: 0.65rem; text-transform: uppercase; color: #64748B; font-weight: 800; letter-spacing: 0.5px;">Guardian</span>
-                                <span style="font-size: 0.85rem; color: #0F172A; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${safeText(member.parents_name)}">${safeText(member.parents_name)}</span>
+                    <div class="fp-bio-grid fp-bio-grid--single">
+                        <div class="fp-bio-tile">
+                            <div class="fp-bio-icon" aria-hidden="true">💬</div>
+                            <div class="fp-bio-meta">
+                                <span class="fp-bio-label">Social Media</span>
+                                <span class="fp-bio-value" title="${safeText(member.social_media)}">${safeText(member.social_media)}</span>
                             </div>
                         </div>
                     </div>
-                    <div style="display: grid; grid-template-columns: 1fr; gap: 12px;">
-                        <div style="display: flex; align-items: center; gap: 10px; background: #F8FAFC; padding: 10px 14px; border-radius: 10px; border: 1px solid #E2E8F0; overflow: hidden; min-width: 0;">
-                            <div style="width: 34px; height: 34px; border-radius: 8px; background: #FFF7ED; display: flex; align-items: center; justify-content: center; font-size: 1rem; flex-shrink: 0;">📍</div>
-                            <div style="display: flex; flex-direction: column; overflow: hidden; min-width: 0;">
-                                <span style="font-size: 0.65rem; text-transform: uppercase; color: #64748B; font-weight: 800; letter-spacing: 0.5px;">Address</span>
-                                <span style="font-size: 0.85rem; color: #0F172A; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${safeText(member.address)}">${safeText(member.address)}</span>
+                    <div class="fp-bio-grid fp-bio-grid--single">
+                        <div class="fp-bio-tile">
+                            <div class="fp-bio-icon" aria-hidden="true">🛡️</div>
+                            <div class="fp-bio-meta">
+                                <span class="fp-bio-label">Guardian</span>
+                                <span class="fp-bio-value" title="${safeText(member.parents_name)}">${safeText(member.parents_name)}</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="fp-bio-grid fp-bio-grid--single">
+                        <div class="fp-bio-tile">
+                            <div class="fp-bio-icon" aria-hidden="true">📍</div>
+                            <div class="fp-bio-meta">
+                                <span class="fp-bio-label">Address</span>
+                                <span class="fp-bio-value" title="${safeText(member.address)}">${safeText(member.address)}</span>
                             </div>
                         </div>
                     </div>
@@ -11159,47 +11153,39 @@ window.populateProfileTab = function(member) {
         }
 
         if (form && !document.getElementById('architectProfileTabs')) {
-            let bWrap = bio.parentElement && bio.parentElement.tagName === 'DIV' && bio.parentElement.id !== 'profileTab' ? bio.parentElement : bio;
-            let fWrap = form.closest('.card') || form.parentElement;
+            let bWrap = document.getElementById('myPersonalDetailsCard')
+                || (bio.parentElement && bio.parentElement.tagName === 'DIV' && bio.parentElement.id !== 'profileTab' ? bio.parentElement : bio);
+            let fWrap = document.getElementById('myEditProfileCard')
+                || form.closest('.card')
+                || form.parentElement;
 
             const legacyTitle = fWrap.querySelector('h2');
             if (legacyTitle) legacyTitle.style.display = 'none';
 
-            // 🚀 THE FIX: Physically relocate the Edit Form right beside the View Grid
-            if (fWrap && bWrap && fWrap.parentNode) {
+            // Keep Edit Form immediately beside the Personal Details card
+            if (fWrap && bWrap && fWrap.parentNode && bWrap.parentNode) {
                 bWrap.parentNode.insertBefore(fWrap, bWrap.nextSibling);
             }
 
             const tabs = document.createElement('div');
             tabs.id = 'architectProfileTabs';
-            tabs.style.cssText = 'display: flex; gap: 8px; background: #F1F5F9; border: 1px solid #E2E8F0; border-radius: 10px; padding: 6px; margin-bottom: 20px; width: 100%; box-sizing: border-box; box-shadow: 0 2px 5px rgba(0,0,0,0.02);';
+            tabs.className = 'fp-detail-tabs';
+            tabs.setAttribute('role', 'tablist');
+            tabs.setAttribute('aria-label', 'Personal Details and Edit Profile');
             tabs.innerHTML = `
-                <button id="btnArchView" type="button" style="flex: 1; font-weight: 800; border-radius: 8px; font-size: 0.9rem; padding: 10px; transition: all 0.2s; background: var(--primary, #059669); color: #FFF; border: none; cursor: pointer;">👤 Personal Details</button>
-                <button id="btnArchEdit" type="button" style="flex: 1; font-weight: 800; border-radius: 8px; font-size: 0.9rem; padding: 10px; background: transparent; transition: all 0.2s; color: var(--text-main, #334155); border: none; cursor: pointer;">✏️ Edit Profile Details</button>
+                <button id="btnArchView" type="button" class="fp-detail-tab-btn is-active" role="tab" aria-selected="true" data-profile-detail-tab="view">👤 Personal Details</button>
+                <button id="btnArchEdit" type="button" class="fp-detail-tab-btn" role="tab" aria-selected="false" data-profile-detail-tab="edit">✏️ Edit Profile Details</button>
             `;
 
             bWrap.parentNode.insertBefore(tabs, bWrap);
 
-            const btnV = document.getElementById('btnArchView');
-            const btnE = document.getElementById('btnArchEdit');
-
-            btnV.onclick = () => {
-                bWrap.style.display = 'block';
-                fWrap.style.display = 'none';
-                btnV.style.background = 'var(--primary, #059669)'; btnV.style.color = '#FFF';
-                btnE.style.background = 'transparent'; btnE.style.color = 'var(--text-main, #334155)';
-            };
-
-            btnE.onclick = () => {
-                bWrap.style.display = 'none';
-                fWrap.style.display = 'block';
-                btnV.style.background = 'transparent'; btnV.style.color = 'var(--text-main, #334155)';
-                btnE.style.background = 'var(--primary, #059669)'; btnE.style.color = '#FFF';
-            };
-
             fWrap.style.display = 'none';
             bWrap.style.display = 'block';
         }
+    }
+
+    if (window.FogProfileForms && typeof window.FogProfileForms.ensureProfileSectionOrder === 'function') {
+        window.FogProfileForms.ensureProfileSectionOrder();
     }
 
     if (typeof window.loadMyV3Roles === 'function') {

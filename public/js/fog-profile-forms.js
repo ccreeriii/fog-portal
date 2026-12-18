@@ -244,20 +244,114 @@
         }
     }
 
+    function switchProfileDetailTab(mode) {
+        const isEdit = mode === 'edit';
+        const bioEl = document.getElementById('myBioSummaryArchitect') || document.getElementById('myBioSummary');
+        const bWrap = document.getElementById('myPersonalDetailsCard')
+            || (bioEl && bioEl.parentElement && bioEl.parentElement.id !== 'profileTab' ? bioEl.parentElement : bioEl);
+        const fWrap = document.getElementById('myEditProfileCard')
+            || (document.querySelector('#profileTab form[onsubmit*="handleSelfProfileUpdate"]')?.closest('.card'));
+        const btnV = document.getElementById('btnArchView');
+        const btnE = document.getElementById('btnArchEdit');
+
+        if (bWrap) bWrap.style.display = isEdit ? 'none' : 'block';
+        if (fWrap) fWrap.style.display = isEdit ? 'block' : 'none';
+        if (btnV) {
+            btnV.classList.toggle('is-active', !isEdit);
+            btnV.setAttribute('aria-selected', isEdit ? 'false' : 'true');
+        }
+        if (btnE) {
+            btnE.classList.toggle('is-active', isEdit);
+            btnE.setAttribute('aria-selected', isEdit ? 'true' : 'false');
+        }
+    }
+
+    function toggleProfileAccordion(btn) {
+        if (!btn) return;
+        const panelId = btn.getAttribute('aria-controls');
+        if (!panelId) return;
+        const panel = document.getElementById(panelId);
+        if (!panel) return;
+        const nextExpanded = btn.getAttribute('aria-expanded') !== 'true';
+        btn.setAttribute('aria-expanded', nextExpanded ? 'true' : 'false');
+        if (nextExpanded) {
+            panel.removeAttribute('hidden');
+        } else {
+            panel.setAttribute('hidden', '');
+        }
+    }
+
+    function ensureProfileSectionOrder() {
+        const profileTab = document.getElementById('profileTab');
+        if (!profileTab) return;
+
+        const orderedSelectors = [
+            '.profile-header-card',
+            '#fogQuickLoginPassCard',
+            '#architectProfileTabs',
+            '#myPersonalDetailsCard',
+            '#myEditProfileCard',
+            '#myProfileActivityTabs',
+            '#myProfileTabRoles',
+            '#myProfileTabSchedule',
+            '#myProfileTabAttendance',
+            '#myFormsRespondedCard',
+            '#myLegalPrivacySection',
+            '#birthdayProfilePreferences',
+            '#notificationPreferencesCard',
+            '#adminSettingsCard',
+            '#adminBackupCard'
+        ];
+
+        let anchor = null;
+        for (const selector of orderedSelectors) {
+            const node = profileTab.querySelector(`:scope > ${selector}`) || document.querySelector(`#profileTab ${selector}`);
+            if (!node || node.parentNode !== profileTab) continue;
+            if (!anchor) {
+                anchor = node;
+                continue;
+            }
+            if (anchor.nextElementSibling !== node) {
+                profileTab.insertBefore(node, anchor.nextSibling);
+            }
+            anchor = node;
+        }
+    }
+
     function onProfilePopulated(member) {
         if (!member || !member.id) return;
         const qrBtn = document.getElementById('myCheckinQrBtn');
         if (qrBtn) {
             qrBtn.hidden = !member.qr_code;
         }
+        ensureProfileSectionOrder();
         void loadMyFormsResponded(member.id);
     }
 
+    let delegatedBound = false;
+
     function bindDelegatedEvents() {
+        if (delegatedBound) return;
+        delegatedBound = true;
+
         document.addEventListener('click', (evt) => {
             const checkinOverlay = document.getElementById('myCheckinQrModal');
             if (checkinOverlay && evt.target === checkinOverlay) {
                 closeMyCheckinQrModal();
+                return;
+            }
+
+            const accBtn = evt.target.closest('[data-profile-accordion-toggle]');
+            if (accBtn) {
+                evt.preventDefault();
+                toggleProfileAccordion(accBtn);
+                return;
+            }
+
+            const detailTabBtn = evt.target.closest('[data-profile-detail-tab]');
+            if (detailTabBtn) {
+                evt.preventDefault();
+                switchProfileDetailTab(detailTabBtn.getAttribute('data-profile-detail-tab'));
                 return;
             }
 
@@ -273,8 +367,7 @@
                 closeMyCheckinQrModal();
             } else if (action === 'edit-avatar') {
                 evt.preventDefault();
-                const editTabBtn = document.getElementById('btnArchEdit');
-                if (editTabBtn) editTabBtn.click();
+                switchProfileDetailTab('edit');
                 const fileInput = document.getElementById('myEditProfilePic');
                 if (fileInput) {
                     try {
@@ -327,6 +420,7 @@
 
     function init() {
         bindDelegatedEvents();
+        ensureProfileSectionOrder();
         if (typeof window.currentMember === 'object' && window.currentMember && window.currentMember.id) {
             onProfilePopulated(window.currentMember);
         }
@@ -340,7 +434,10 @@
         loadDirectoryModalForms,
         onProfilePopulated,
         openMyCheckinQrModal,
-        closeMyCheckinQrModal
+        closeMyCheckinQrModal,
+        switchProfileDetailTab,
+        toggleProfileAccordion,
+        ensureProfileSectionOrder
     };
 
     if (document.readyState === 'loading') {

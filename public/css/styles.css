@@ -120,12 +120,15 @@ header {
    MEMBER BOTTOM NAV
    ========================================= */
 .bottom-nav { position: fixed;
-    bottom: 0; left: 0; width: 100%; background: #FFFFFF; display: none; justify-content: space-around; align-items: center; box-shadow: 0 -2px 15px rgba(0,0,0,0.08);
-    z-index: 1500; padding-bottom: env(safe-area-inset-bottom); }
-.bottom-nav-btn { background: transparent; border: none; padding: 12px 0; width: 100%; font-size: 0.75rem; font-weight: 600;
-    color: var(--text-muted); cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 4px; transition: 0.2s; }
+    bottom: 0; left: 0; width: 100%; background: #FFFFFF; display: none; justify-content: space-between; align-items: stretch; box-shadow: 0 -2px 15px rgba(0,0,0,0.08);
+    z-index: 1500; box-sizing: border-box;
+    padding-left: max(18px, env(safe-area-inset-left));
+    padding-right: max(18px, env(safe-area-inset-right));
+    padding-bottom: max(6px, env(safe-area-inset-bottom)); }
+.bottom-nav-btn { background: transparent; border: none; padding: 8px 2px 6px; flex: 1 1 0; min-width: 0; min-height: 48px; font-size: 0.74rem; font-weight: 600;
+    color: var(--text-muted); cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; transition: 0.2s; }
 .bottom-nav-btn .icon { font-size: 1.4rem;
-    margin-bottom: 2px; }
+    line-height: 1.1; }
 .bottom-nav-btn.active { color: var(--primary); }
 
 .container { max-width: 1000px; margin: 20px auto; padding: 0 15px; }

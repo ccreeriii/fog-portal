@@ -1421,27 +1421,124 @@
         section =
             create(
                 'section',
-                'birthday-profile-section'
+                'birthday-profile-section fog-profile-accordion'
             );
 
         section.id =
             'birthdayProfilePreferences';
 
+        section.setAttribute(
+            'aria-labelledby',
+            'birthdayProfilePreferencesTitle'
+        );
+
         section.hidden =
             true;
 
-        const heading =
-            create(
-                'h3',
-                '',
-                '🎂 Birthday Blessings'
+        const accBtn =
+            document.createElement(
+                'button'
             );
 
-        section.appendChild(
-            heading
+        accBtn.type =
+            'button';
+
+        accBtn.className =
+            'fog-profile-accordion-btn';
+
+        accBtn.setAttribute(
+            'data-profile-accordion-toggle',
+            'birthday-blessings'
         );
 
-        section.appendChild(
+        accBtn.setAttribute(
+            'aria-expanded',
+            'false'
+        );
+
+        accBtn.setAttribute(
+            'aria-controls',
+            'fogProfileAccPanelBirthdayBlessings'
+        );
+
+        const accHead =
+            create(
+                'span',
+                'fog-profile-accordion-head'
+            );
+
+        const accIcon =
+            create(
+                'span',
+                'fog-profile-accordion-icon',
+                '🎂'
+            );
+
+        accIcon.setAttribute(
+            'aria-hidden',
+            'true'
+        );
+
+        const accCopy =
+            create(
+                'span',
+                'fog-profile-accordion-copy'
+            );
+
+        const accTitle =
+            create(
+                'span',
+                'fog-profile-accordion-title',
+                'Birthday Blessings'
+            );
+
+        accTitle.id =
+            'birthdayProfilePreferencesTitle';
+
+        const accSub =
+            create(
+                'span',
+                'fog-profile-accordion-sub',
+                'Public birthday celebration & blessing alerts'
+            );
+
+        accCopy.appendChild(accTitle);
+        accCopy.appendChild(accSub);
+        accHead.appendChild(accIcon);
+        accHead.appendChild(accCopy);
+
+        const accChev =
+            create(
+                'span',
+                'fog-profile-accordion-chevron',
+                '▾'
+            );
+
+        accChev.setAttribute(
+            'aria-hidden',
+            'true'
+        );
+
+        accBtn.appendChild(accHead);
+        accBtn.appendChild(accChev);
+
+        section.appendChild(accBtn);
+
+        const panel =
+            create(
+                'div',
+                'fog-profile-accordion-body'
+            );
+
+        panel.id =
+            'fogProfileAccPanelBirthdayBlessings';
+
+        panel.hidden =
+            true;
+
+        section.appendChild(panel);
+
+        panel.appendChild(
             create(
                 'p',
                 'birthday-profile-intro',
@@ -1458,7 +1555,7 @@
         date.id =
             'birthdayProfileDate';
 
-        section.appendChild(
+        panel.appendChild(
             date
         );
 
@@ -1509,7 +1606,7 @@
             celebrationToggle
         );
 
-        section.appendChild(
+        panel.appendChild(
             celebrationRow
         );
 
@@ -1560,7 +1657,7 @@
             notificationToggle
         );
 
-        section.appendChild(
+        panel.appendChild(
             notificationRow
         );
 
@@ -1578,7 +1675,7 @@
             'status'
         );
 
-        section.appendChild(
+        panel.appendChild(
             status
         );
 

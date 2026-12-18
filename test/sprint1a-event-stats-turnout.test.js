@@ -567,9 +567,9 @@ test('Sprint 1A: UI counters, Event Details cards, and SW v126 cache-busting con
     assert.ok(html.includes('id="cardFirstTimer"'), 'Event Details modal must include New Walk-Ins card');
     assert.ok(html.includes('id="statFirstTimers"'), 'Event Details modal must include New Walk-Ins stat');
     assert.ok(html.includes('id="statFirstTimersSub"'), 'Event Details modal must include First-Timers subtext');
-    assert.ok(html.includes('fog_sw_reloaded_v156'), 'index.html must bump reload guard to fog_sw_reloaded_v156');
-    assert.ok(html.includes('/js/app.js?v=13.36'), 'index.html must load /js/app.js?v=13.36');
+    assert.ok(html.includes('fog_sw_reloaded_v157'), 'index.html must bump reload guard to fog_sw_reloaded_v157');
+    assert.ok(html.includes('/js/app.js?v=13.37'), 'index.html must load /js/app.js?v=13.37');
 
-    assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v156'"), 'sw.js must bump CACHE_NAME to fog-portal-v156');
-    assert.ok(sw.includes('/js/app.js?v=13.36'), 'sw.js must precache /js/app.js?v=13.36');
+    assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v157'"), 'sw.js must bump CACHE_NAME to fog-portal-v157');
+    assert.ok(sw.includes('/js/app.js?v=13.37'), 'sw.js must precache /js/app.js?v=13.37');
 });
