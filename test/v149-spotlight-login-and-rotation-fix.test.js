@@ -629,21 +629,21 @@ test('v149 (3): 3.5-Second Auto-Rotation, 0->1->2->0 Cycling, Width-0 Guard & Se
     Spotlight.stopAutoAdvance();
 });
 
-test('v149 (4): fog-portal-v154 Cache-Busting Contract & Post-Login Auth Wiring', async () => {
+test('v149 (4): fog-portal-v155 Cache-Busting Contract & Post-Login Auth Wiring', async () => {
     const sw = await fsp.readFile(path.join(repositoryRoot, 'public', 'sw.js'), 'utf8');
     const html = await fsp.readFile(path.join(repositoryRoot, 'public', 'index.html'), 'utf8');
     const appJs = await fsp.readFile(path.join(repositoryRoot, 'public', 'js', 'app.js'), 'utf8');
     const spotlightJs = await fsp.readFile(path.join(repositoryRoot, 'public', 'js', 'fog-home-spotlight.js'), 'utf8');
 
-    assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v154'"), 'public/sw.js must bump CACHE_NAME to fog-portal-v154');
+    assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v155'"), 'public/sw.js must bump CACHE_NAME to fog-portal-v155');
     assert.ok(sw.includes("'/js/fog-home-spotlight.js?v=149'"), 'public/sw.js must precache /js/fog-home-spotlight.js?v=149');
-    assert.ok(sw.includes("'/js/fog-home.js?v=153'"), 'public/sw.js must precache /js/fog-home.js?v=153');
-    assert.ok(sw.includes("'/js/app.js?v=13.34'"), 'public/sw.js must precache /js/app.js?v=13.34');
+    assert.ok(sw.includes("'/js/fog-home.js?v=155'"), 'public/sw.js must precache /js/fog-home.js?v=155');
+    assert.ok(sw.includes("'/js/app.js?v=13.35'"), 'public/sw.js must precache /js/app.js?v=13.35');
 
-    assert.ok(html.includes('fog_sw_reloaded_v154'), 'public/index.html must bump reload guard to fog_sw_reloaded_v154');
+    assert.ok(html.includes('fog_sw_reloaded_v155'), 'public/index.html must bump reload guard to fog_sw_reloaded_v155');
     assert.ok(html.includes('/js/fog-home-spotlight.js?v=149'), 'public/index.html must load /js/fog-home-spotlight.js?v=149');
-    assert.ok(html.includes('/js/fog-home.js?v=153'), 'public/index.html must load /js/fog-home.js?v=153');
-    assert.ok(html.includes('/js/app.js?v=13.34'), 'public/index.html must load /js/app.js?v=13.34');
+    assert.ok(html.includes('/js/fog-home.js?v=155'), 'public/index.html must load /js/fog-home.js?v=155');
+    assert.ok(html.includes('/js/app.js?v=13.35'), 'public/index.html must load /js/app.js?v=13.35');
     assert.ok(html.includes('FogHomeSpotlight.refresh({ force: true })'), 'Google Sign-In completion must refresh spotlight');
 
     assert.ok(appJs.includes("'fog:auth-ready'"), 'app.js must dispatch fog:auth-ready when authenticated identity is applied');

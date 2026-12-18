@@ -281,6 +281,9 @@ window.applyCanonicalAuthenticatedIdentity = function(identity) {
             displayTier: sanitizedIdentity.member.account_tier
         });
     }
+    if (window.FogSites && typeof window.FogSites.loadSites === 'function') {
+        void window.FogSites.loadSites({ includeInactive: false, force: true });
+    }
     if (typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
         try {
             window.dispatchEvent(new CustomEvent('fog:auth-ready', {
@@ -1172,6 +1175,7 @@ const OfflineManager = {
             const publicReadDuringAuthLock = new Set([
                 '/api/readings/snippet',
                 '/api/liturgical/today',
+                '/api/sites',
                 '/api/legal/status',
                 '/api/legal/accept',
                 '/api/logout',
@@ -1873,7 +1877,14 @@ window.switchTab = function(tabId) {
     if (tabId !== 'checkinTab' && qrScanner) { qrScanner.clear().catch(e => console.log(e)); qrScanner = null; }
     if (tabId === 'checkinTab') { window.switchCheckinMode('scanner'); window.updateActiveEventBanner(); }
     if (tabId === 'directoryTab') window.loadDirectory();
-    if (tabId === 'eventsTab') window.loadEvents();
+    if (tabId === 'eventsTab') {
+        if (window.FogSites && typeof window.FogSites.ensureLoaded === 'function') {
+            void window.FogSites.ensureLoaded({ includeInactive: false, force: false });
+        } else if (window.FogSites && typeof window.FogSites.fetchSites === 'function') {
+            void window.FogSites.fetchSites({ includeInactive: false, force: false });
+        }
+        window.loadEvents();
+    }
     if (tabId === 'ministriesTab') window.loadMinistries();
     if (tabId === 'attendanceTab') window.loadAttendanceLogs();
     if (tabId === 'activityLogsTab') window.loadActivityLogs();
@@ -1894,8 +1905,15 @@ window.switchEventSubTab = function(tab) {
     document.getElementById('btnSubEventList').classList.toggle('active', tab === 'list');
     document.getElementById('btnSubEventCreate').classList.toggle('active', tab === 'create');
     if (tab === 'list') window.loadEvents();
-    if (tab === 'create' && window.FogEventMedia && typeof window.FogEventMedia.loadEventTemplates === 'function') {
-        window.FogEventMedia.loadEventTemplates(false);
+    if (tab === 'create') {
+        if (window.FogSites && typeof window.FogSites.ensureLoaded === 'function') {
+            void window.FogSites.ensureLoaded({ includeInactive: false, force: false });
+        } else if (window.FogSites && typeof window.FogSites.fetchSites === 'function') {
+            void window.FogSites.fetchSites({ includeInactive: false, force: false });
+        }
+        if (window.FogEventMedia && typeof window.FogEventMedia.loadEventTemplates === 'function') {
+            window.FogEventMedia.loadEventTemplates(false);
+        }
     }
 };
 
@@ -3773,6 +3791,10 @@ window.submitEditEvent = async function() {
     if(!form.checkValidity()) { form.reportValidity(); return; }
     const id = document.getElementById('editEvtId').value;
     const fileInput = document.getElementById('editEvtPoster');
+    const spotlightThumbInput = document.getElementById('editEvtSpotlightThumb');
+    const spotlightThumbFile = spotlightThumbInput && spotlightThumbInput.files && spotlightThumbInput.files.length > 0
+        ? spotlightThumbInput.files[0]
+        : null;
     window.triggerActionConfirmation(`Confirm saving changes to event?`, async () => {
         let posterBase64 = null;
         if (fileInput && fileInput.files.length > 0) {
@@ -4114,6 +4136,56 @@ window.refreshEventSiteFilterBar = function() {
     }
 };
 
+window.formatEventTime12h = function(timeStr) {
+    if (typeof timeStr !== 'string') return '';
+    const trimmed = timeStr.trim();
+    if (!trimmed) return '';
+
+    const already12h = /^(\d{1,2})(?::(\d{2}))?\s*(am|pm)$/i.exec(trimmed);
+    if (already12h) {
+        const hour = Number(already12h[1]);
+        const mins = already12h[2] !== undefined ? Number(already12h[2]) : 0;
+        if (!Number.isInteger(hour) || hour < 1 || hour > 12 || !Number.isInteger(mins) || mins < 0 || mins > 59) {
+            return '';
+        }
+        return `${hour}:${String(mins).padStart(2, '0')} ${already12h[3].toUpperCase()}`;
+    }
+
+    const match24h = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(trimmed);
+    if (!match24h) return '';
+    const hour24 = Number(match24h[1]);
+    const mins = Number(match24h[2]);
+    const secs = match24h[3] !== undefined ? Number(match24h[3]) : 0;
+    if (
+        !Number.isInteger(hour24) || hour24 < 0 || hour24 > 23 ||
+        !Number.isInteger(mins) || mins < 0 || mins > 59 ||
+        !Number.isInteger(secs) || secs < 0 || secs > 59
+    ) {
+        return '';
+    }
+    const suffix = hour24 >= 12 ? 'PM' : 'AM';
+    const hour12 = hour24 % 12 === 0 ? 12 : hour24 % 12;
+    return `${hour12}:${String(mins).padStart(2, '0')} ${suffix}`;
+};
+
+window.formatEventListDateTimeLabel = function(dateStr, timeStr) {
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const rawDate = typeof dateStr === 'string' ? dateStr.trim().slice(0, 10) : '';
+    let datePart = '';
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(rawDate);
+    if (match) {
+        const mIdx = Number(match[2]) - 1;
+        const day = Number(match[3]);
+        if (mIdx >= 0 && mIdx <= 11 && Number.isInteger(day) && day >= 1 && day <= 31) {
+            datePart = `${months[mIdx]} ${day}, ${match[1]}`;
+        }
+    } else if (rawDate) {
+        datePart = rawDate;
+    }
+    const timePart = window.formatEventTime12h(timeStr || '');
+    return [datePart, timePart].filter(Boolean).join(' · ');
+};
+
 function renderEventSiteChipHtml(e) {
     if (!e || typeof e !== 'object') return '';
     if (e.site_name) {
@@ -4123,14 +4195,21 @@ function renderEventSiteChipHtml(e) {
     if (e.site_other) {
         return `<span class="fog-event-site-chip fog-event-site-chip--custom">📍 ${escapeHtml(e.site_other)}</span>`;
     }
+    const fallbackVenue = typeof (e.venue || e.location) === 'string' ? String(e.venue || e.location).trim() : '';
+    if (fallbackVenue) {
+        return `<span class="fog-event-site-chip fog-event-site-chip--custom">📍 ${escapeHtml(fallbackVenue)}</span>`;
+    }
     return '';
 }
 
 function renderEventListCardHtml(e, capabilities, isPast) {
     const safeName = escapeHtml(e.name || e.title || 'Event');
-    const safeDate = escapeHtml(e.event_date || e.date || '');
-    const safeTime = e.time_start ? escapeHtml(e.time_start) : '';
-    const safeVenue = escapeHtml(e.venue || e.location || 'No Location');
+    const rawDate = e.event_date || e.date || '';
+    const safeDateAttr = escapeHtml(rawDate);
+    const dateTimeLabel = window.formatEventListDateTimeLabel(rawDate, e.time_start || '');
+    const dateTimePillHtml = dateTimeLabel
+        ? `<span class="fog-event-datetime-pill"><span aria-hidden="true">📅</span> ${escapeHtml(dateTimeLabel)}</span>`
+        : `<span class="fog-event-datetime-pill"><span aria-hidden="true">📅</span> TBA</span>`;
     const eventId = Number(e.id);
     const hasSafeId = Number.isSafeInteger(eventId) && eventId > 0;
     const canOpenDetails = Boolean(capabilities && capabilities.canViewDetails && hasSafeId);
@@ -4141,19 +4220,24 @@ function renderEventListCardHtml(e, capabilities, isPast) {
     let linkBadges = '';
     if (e.photos_url) linkBadges += `<a href="${escapeHtml(e.photos_url)}" target="_blank" rel="noopener noreferrer" class="badge badge-orange" style="text-decoration:none; margin-right: 4px;">📷 Photos</a>`;
     if (e.materials_url) linkBadges += `<a href="${escapeHtml(e.materials_url)}" target="_blank" rel="noopener noreferrer" class="badge badge-blue" style="text-decoration:none;">📁 Materials</a>`;
-    const thumbHtml = e.poster_url
-        ? `<img src="${escapeHtml(e.poster_url)}" class="fog-event-list-thumb" alt="Event Poster" loading="lazy" data-event-poster="1">`
-        : `<div class="fog-event-list-thumb-placeholder" aria-hidden="true"><span style="font-size:1.25rem;">📅</span><span>FOG</span></div>`;
+    const rawPosterUrl = typeof e.poster_url === 'string' && !/^data:/i.test(e.poster_url.trim())
+        ? e.poster_url.trim()
+        : (e.has_poster && hasSafeId ? `/api/events/${eventId}/media/poster` : '');
+    const thumbHtml = rawPosterUrl
+        ? `<img src="${escapeHtml(rawPosterUrl)}" class="fog-event-list-thumb" alt="${safeName} poster" loading="lazy" decoding="async" data-event-poster="1">`
+        : `<div class="fog-event-list-thumb-placeholder" aria-hidden="true"><span class="fog-event-list-thumb-icon">📅</span><span>FOG</span></div>`;
     const rowClass = isPast ? 'fog-event-list-row fog-event-list-row--past' : 'fog-event-list-row';
     return `
-        <div class="${rowClass}" data-event-id="${hasSafeId ? eventId : ''}" data-event-date="${safeDate}" data-event-site-id="${e.site_id ? escapeHtml(String(e.site_id)) : ''}">
+        <div class="${rowClass}" data-event-id="${hasSafeId ? eventId : ''}" data-event-date="${safeDateAttr}" data-event-site-id="${e.site_id ? escapeHtml(String(e.site_id)) : ''}">
             ${thumbHtml}
             <div class="fog-event-list-body">
                 <div class="fog-event-list-info">
-                    <strong class="fog-event-list-title" style="color: var(--primary); font-size: 1.08rem; cursor:${canOpenDetails ? 'pointer' : 'default'};"${titleAttrs}>${safeName}</strong><br>
-                    <small class="fog-event-list-meta" style="color: var(--text-muted); font-size: 0.85rem;">${safeDate} ${safeTime ? '@ ' + safeTime : ''} | ${safeVenue}</small>
-                    ${siteChipHtml ? `<div class="fog-event-site-chip-row">${siteChipHtml}</div>` : ''}
-                    ${linkBadges ? `<div style="margin-top: 8px;">${linkBadges}</div>` : ''}
+                    <strong class="fog-event-list-title" style="cursor:${canOpenDetails ? 'pointer' : 'default'};"${titleAttrs}>${safeName}</strong>
+                    <div class="fog-event-list-pills">
+                        ${dateTimePillHtml}
+                        ${siteChipHtml}
+                    </div>
+                    ${linkBadges ? `<div class="fog-event-link-badges">${linkBadges}</div>` : ''}
                 </div>
                 <div class="event-actions">
                     ${window.renderEventActionButtons(e, capabilities || {})}
@@ -4470,6 +4554,10 @@ window.handleEventVenueModeChange = function() {
 window.handleCreateEvent = function(e) {
     e.preventDefault();
     const fileInput = document.getElementById('evtPoster');
+    const spotlightThumbInput = document.getElementById('evtSpotlightThumb');
+    const spotlightThumbFile = spotlightThumbInput && spotlightThumbInput.files && spotlightThumbInput.files.length > 0
+        ? spotlightThumbInput.files[0]
+        : null;
     const modeEl = document.getElementById('evtVenueMode');
     const venueMode = modeEl ? modeEl.value : 'other';
     window.triggerActionConfirmation(`Publish new event?`, async () => {
@@ -4510,6 +4598,20 @@ window.handleCreateEvent = function(e) {
             const res = await fetch('/api/events', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
             if (res.ok) {
                 const created = await res.json().catch(() => null);
+                if (
+                    spotlightThumbFile &&
+                    created &&
+                    created.id &&
+                    window.FogEventMedia &&
+                    typeof window.FogEventMedia.uploadEventSpotlightThumbnail === 'function'
+                ) {
+                    const thumbRes = await window.FogEventMedia.uploadEventSpotlightThumbnail(created.id, spotlightThumbFile);
+                    if (thumbRes && !thumbRes.ok && thumbRes.error) {
+                        alert(`Event published, but custom slideshow image could not be saved: ${thumbRes.error}`);
+                    }
+                } else if (window.FogHomeSpotlight && typeof window.FogHomeSpotlight.refresh === 'function') {
+                    void window.FogHomeSpotlight.refresh({ force: true });
+                }
                 if (shouldSaveTemplate && window.FogEventMedia && typeof window.FogEventMedia.saveTemplateFromCreateForm === 'function') {
                     await window.FogEventMedia.saveTemplateFromCreateForm({
                         poster_url: posterBase64 && created && created.id ? `/api/events/${created.id}/media/poster` : undefined
@@ -8576,7 +8678,14 @@ window.switchTab = function(tabId) {
     if (tabId !== 'checkinTab' && typeof qrScanner !== 'undefined' && qrScanner) { qrScanner.clear().catch(e => console.log(e)); qrScanner = null; }
     if (tabId === 'checkinTab') { window.switchCheckinMode('scanner'); window.updateActiveEventBanner(); }
     if (tabId === 'directoryTab') window.loadDirectory();
-    if (tabId === 'eventsTab') window.loadEvents();
+    if (tabId === 'eventsTab') {
+        if (window.FogSites && typeof window.FogSites.ensureLoaded === 'function') {
+            void window.FogSites.ensureLoaded({ includeInactive: false, force: false });
+        } else if (window.FogSites && typeof window.FogSites.fetchSites === 'function') {
+            void window.FogSites.fetchSites({ includeInactive: false, force: false });
+        }
+        window.loadEvents();
+    }
     if (tabId === 'ministriesTab') window.loadMinistries();
     if (tabId === 'attendanceTab') window.loadAttendanceLogs();
     if (tabId === 'activityLogsTab') window.loadActivityLogs();
@@ -10153,7 +10262,14 @@ window.openEditEventModal = async function(eventId) {
         safeSet('editEvtPhotosUrl', e.photos_url || '');
         safeSet('editEvtMaterialsUrl', e.materials_url || '');
         safeSet('editEvtPoster', '');
-        if (window.FogSites && typeof window.FogSites.fetchSites === 'function') {
+        safeSet('editEvtSpotlightThumb', '');
+        if (window.FogEventMedia && typeof window.FogEventMedia.renderEditEventSpotlightPreview === 'function') {
+            window.FogEventMedia.renderEditEventSpotlightPreview(e);
+        }
+        if (window.FogSites && typeof window.FogSites.ensureLoaded === 'function') {
+            await window.FogSites.ensureLoaded({ includeInactive: false, force: false });
+            window.FogSites.applyEventSiteSelection('edit', e);
+        } else if (window.FogSites && typeof window.FogSites.fetchSites === 'function') {
             await window.FogSites.fetchSites({ includeInactive: false, force: false });
             window.FogSites.applyEventSiteSelection('edit', e);
         }
@@ -10173,6 +10289,10 @@ window.submitEditEvent = async function() {
     
     const id = document.getElementById('editEvtId').value;
     const fileInput = document.getElementById('editEvtPoster');
+    const spotlightThumbInput = document.getElementById('editEvtSpotlightThumb');
+    const spotlightThumbFile = spotlightThumbInput && spotlightThumbInput.files && spotlightThumbInput.files.length > 0
+        ? spotlightThumbInput.files[0]
+        : null;
     
     window.triggerActionConfirmation(`Confirm saving changes to event?`, async () => {
         let posterBase64 = null;
@@ -10205,7 +10325,23 @@ window.submitEditEvent = async function() {
         
         try {
             const res = await fetch(`/api/events/${id}`, { method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload) });
-            if(res.ok) { window.closeEditEventModal(); alert("Event updated successfully!"); window.loadEvents(); }
+            if(res.ok) {
+                if (
+                    spotlightThumbFile &&
+                    window.FogEventMedia &&
+                    typeof window.FogEventMedia.uploadEventSpotlightThumbnail === 'function'
+                ) {
+                    const thumbRes = await window.FogEventMedia.uploadEventSpotlightThumbnail(id, spotlightThumbFile);
+                    if (thumbRes && !thumbRes.ok && thumbRes.error) {
+                        alert(`Event updated, but custom slideshow image could not be saved: ${thumbRes.error}`);
+                    }
+                } else if (window.FogHomeSpotlight && typeof window.FogHomeSpotlight.refresh === 'function') {
+                    void window.FogHomeSpotlight.refresh({ force: true });
+                }
+                window.closeEditEventModal();
+                alert("Event updated successfully!");
+                window.loadEvents();
+            }
             else { const d = await res.json(); alert(d.error || "Error updating event"); }
         } catch(e) { alert("Error connecting to server."); throw e; }
     });
@@ -10697,6 +10833,11 @@ window.switchTab = async function(tabId, subTabId) {
     if (ogSwitchTabV57) await ogSwitchTabV57(tabId, subTabId);
     if (tabId === 'eventsTab') {
         window.applyGranularPermissions();
+        if (window.FogSites && typeof window.FogSites.ensureLoaded === 'function') {
+            void window.FogSites.ensureLoaded({ includeInactive: false, force: false });
+        } else if (window.FogSites && typeof window.FogSites.loadSites === 'function') {
+            void window.FogSites.loadSites({ includeInactive: false, force: false });
+        }
         window.loadEvents();
     }
 };
@@ -10709,11 +10850,19 @@ window.loadEvents = function() {
     if (eventsRequestInFlight) return eventsRequestInFlight;
 
     eventsRequestInFlight = (async () => {
+        // 0. Ensure Sites registry is hydrated so #eventsSiteFilterSelect displays all custom sites immediately
+        const sitesReadyPromise = (window.FogSites && typeof window.FogSites.ensureLoaded === 'function')
+            ? window.FogSites.ensureLoaded({ includeInactive: false, force: false }).catch(() => [])
+            : ((window.FogSites && typeof window.FogSites.loadSites === 'function')
+                ? window.FogSites.loadSites({ includeInactive: false, force: false }).catch(() => [])
+                : Promise.resolve([]));
+
         // 1. Force a fresh fetch directly from the source of truth
         const res = await fetch('/api/events');
         if (!res.ok) throw new Error("HTTP " + res.status);
 
         eventsData = await res.json();
+        await sitesReadyPromise;
         removeLocalStorageItem('fog_events_cache');
 
         if (window.KoinoniaOfflineData && Array.isArray(eventsData)) {

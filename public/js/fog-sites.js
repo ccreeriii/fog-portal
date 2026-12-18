@@ -53,6 +53,9 @@
         allSites: [],
         loadedActive: false,
         loadedAll: false,
+        inFlightActive: null,
+        inFlightAll: null,
+        fetchSeq: 0,
         editingSiteId: null,
         statusMessage: '',
         statusTone: 'neutral',
@@ -147,50 +150,109 @@
     }
 
     // ------------------------------------------------------------------
-    // 1. SITES FETCH & CACHE
+    // 1. SITES FETCH & CACHE (v155: idempotent, in-flight shared, never locks on empty/failed)
     // ------------------------------------------------------------------
-    async function fetchSites(options = {}) {
-        const includeInactive = Boolean(options.includeInactive);
-        const force = Boolean(options.force);
-
-        if (!force) {
-            if (includeInactive && state.loadedAll) return state.allSites.slice();
-            if (!includeInactive && state.loadedActive) return state.activeSites.slice();
+    function notifySitesHydrated() {
+        populateAllSiteSelects();
+        if (typeof window.refreshEventSiteFilterBar === 'function') {
+            window.refreshEventSiteFilterBar();
         }
-
-        const url = includeInactive ? '/api/sites?include_inactive=1' : '/api/sites';
+        if (window.FogCalendar && typeof window.FogCalendar.refreshSiteFilterOptions === 'function') {
+            window.FogCalendar.refreshSiteFilterOptions();
+        }
         try {
-            const res = await fetch(url, { credentials: 'same-origin', cache: 'no-store' });
-            if (!res.ok) return includeInactive ? state.allSites.slice() : state.activeSites.slice();
-            const data = await res.json();
-            const list = Array.isArray(data && data.sites) ? data.sites : [];
-            if (includeInactive) {
-                state.allSites = list;
-                state.loadedAll = true;
-                state.activeSites = list.filter(s => Boolean(s.is_active));
-                state.loadedActive = true;
-            } else {
-                state.activeSites = list;
-                state.loadedActive = true;
-            }
-            populateAllSiteSelects();
-            if (typeof window.refreshEventSiteFilterBar === 'function') {
-                window.refreshEventSiteFilterBar();
-            }
-            if (window.FogCalendar && typeof window.FogCalendar.refreshSiteFilterOptions === 'function') {
-                window.FogCalendar.refreshSiteFilterOptions();
-            }
-            try {
+            if (typeof CustomEvent === 'function' && document && typeof document.dispatchEvent === 'function') {
                 document.dispatchEvent(new CustomEvent('fog:sites-updated', {
                     detail: { sites: state.activeSites.slice() }
                 }));
-            } catch (_evtErr) {
-                // Ignore in minimal environments without CustomEvent
             }
-            return list.slice();
-        } catch (_err) {
-            return includeInactive ? state.allSites.slice() : state.activeSites.slice();
+        } catch (_evtErr) {
+            // Ignore in minimal environments without CustomEvent
         }
+    }
+
+    async function loadSites(options = {}) {
+        const includeInactive = Boolean(options && options.includeInactive);
+        const force = Boolean(options && options.force);
+
+        if (!force) {
+            if (includeInactive && state.loadedAll && state.allSites.length > 0) {
+                return state.allSites.slice();
+            }
+            if (!includeInactive && state.loadedActive && state.activeSites.length > 0) {
+                return state.activeSites.slice();
+            }
+            if (includeInactive && state.inFlightAll) {
+                return state.inFlightAll;
+            }
+            if (!includeInactive && state.inFlightActive) {
+                return state.inFlightActive;
+            }
+        }
+
+        const seq = ++state.fetchSeq;
+        const url = includeInactive ? '/api/sites?include_inactive=1' : '/api/sites';
+
+        const requestPromise = (async () => {
+            try {
+                const res = await fetch(url, { credentials: 'same-origin', cache: 'no-store' });
+                if (!res || !res.ok) {
+                    return includeInactive ? state.allSites.slice() : state.activeSites.slice();
+                }
+                const data = await res.json();
+                const list = Array.isArray(data && data.sites) ? data.sites : [];
+
+                // Ignore stale responses if a newer forced request has already completed
+                if (seq < state.fetchSeq && list.length === 0 && state.activeSites.length > 0) {
+                    return includeInactive ? state.allSites.slice() : state.activeSites.slice();
+                }
+
+                if (includeInactive) {
+                    state.allSites = list;
+                    state.loadedAll = list.length > 0;
+                    state.activeSites = list.filter(s => Boolean(s.is_active));
+                    state.loadedActive = state.activeSites.length > 0;
+                } else {
+                    state.activeSites = list;
+                    state.loadedActive = list.length > 0;
+                }
+                notifySitesHydrated();
+                return list.slice();
+            } catch (_err) {
+                return includeInactive ? state.allSites.slice() : state.activeSites.slice();
+            } finally {
+                if (includeInactive) {
+                    if (state.inFlightAll === requestPromise) state.inFlightAll = null;
+                } else if (state.inFlightActive === requestPromise) {
+                    state.inFlightActive = null;
+                }
+            }
+        })();
+
+        if (includeInactive) {
+            state.inFlightAll = requestPromise;
+        } else {
+            state.inFlightActive = requestPromise;
+        }
+        return requestPromise;
+    }
+
+    function ensureLoaded(options = {}) {
+        const includeInactive = Boolean(options && options.includeInactive);
+        const force = Boolean(options && options.force);
+        const needsFetch = force || (
+            includeInactive
+                ? (!state.loadedAll || state.allSites.length === 0)
+                : (!state.loadedActive || state.activeSites.length === 0)
+        );
+        if (!needsFetch) {
+            return Promise.resolve(includeInactive ? state.allSites.slice() : state.activeSites.slice());
+        }
+        return loadSites({ includeInactive, force });
+    }
+
+    function fetchSites(options = {}) {
+        return loadSites(options);
     }
 
     function getActiveSites() {
@@ -1093,7 +1155,29 @@
         });
 
         syncPermissionsUI();
-        void fetchSites({ includeInactive: false, force: false });
+        void loadSites({ includeInactive: false, force: false });
+
+        if (typeof window.addEventListener === 'function') {
+            window.addEventListener('fog:auth-ready', (evt) => {
+                if (evt && evt.detail && evt.detail.authenticated === false) return;
+                syncPermissionsUI();
+                void loadSites({ includeInactive: false, force: true });
+            });
+            window.addEventListener('fog:auth-cleared', () => {
+                state.loadedAll = false;
+                syncPermissionsUI();
+            });
+            window.addEventListener('online', () => {
+                void ensureLoaded({ includeInactive: false, force: false });
+            });
+        }
+
+        Promise.resolve(window.authReady)
+            .catch(() => null)
+            .finally(() => {
+                syncPermissionsUI();
+                void loadSites({ includeInactive: false, force: true });
+            });
     }
 
     if (document.readyState === 'loading') {
@@ -1109,6 +1193,8 @@
         escapeHtml,
         neutralizeCsvValue,
         canManageSites,
+        loadSites,
+        ensureLoaded,
         fetchSites,
         getActiveSites,
         findSiteById,

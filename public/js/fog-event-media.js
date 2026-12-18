@@ -346,6 +346,112 @@
     }
 
     // ----------------------------------------------------------------------
+    // 1A. CUSTOM EVENT SLIDESHOW / SPOTLIGHT THUMBNAIL (v155)
+    //     Compresses client-side via compressImageFile (<= 1400px, WebP/JPEG 0.78)
+    //     and persists as a disk-backed URL under uploads/spotlight-images/.
+    // ----------------------------------------------------------------------
+    function sanitizeEventSpotlightUrl(url) {
+        if (typeof url !== 'string') return '';
+        const trimmed = url.trim();
+        if (!trimmed || /^data:/i.test(trimmed)) return '';
+        if (/^\/(?:uploads|api\/events|img|runtime-media)\/[A-Za-z0-9._\-/]+(?:\?[A-Za-z0-9._=&-]+)?$/i.test(trimmed)) {
+            return trimmed;
+        }
+        return '';
+    }
+
+    function renderEditEventSpotlightPreview(eventObj) {
+        const host = document.getElementById('editEvtSpotlightPreview');
+        if (!host) return;
+        const eventId = eventObj && Number(eventObj.id);
+        const hasSafeId = Number.isSafeInteger(eventId) && eventId > 0;
+        const customUrl = sanitizeEventSpotlightUrl(eventObj && eventObj.spotlight_image_url);
+        if (customUrl && hasSafeId) {
+            host.innerHTML = [
+                '<div class="fog-edit-spotlight-card">',
+                `  <img src="${escapeHtml(customUrl)}" class="fog-edit-spotlight-thumb" alt="Custom slideshow image preview" loading="lazy" decoding="async">`,
+                '  <div class="fog-edit-spotlight-info">',
+                '    <span class="fog-edit-spotlight-label">Custom slideshow image active</span>',
+                `    <button type="button" class="btn btn-outline btn-sm fog-spotlight-remove-btn" data-event-spotlight-remove="${eventId}">Remove Custom Image</button>`,
+                '  </div>',
+                '</div>'
+            ].join('');
+            return;
+        }
+        host.innerHTML = '<div class="fog-edit-spotlight-fallback">Using Event Poster (default)</div>';
+    }
+
+    async function uploadEventSpotlightThumbnail(eventId, file) {
+        const numId = Number(eventId);
+        if (!Number.isSafeInteger(numId) || numId <= 0) {
+            return { ok: false, error: 'Invalid event ID.' };
+        }
+        if (!file) {
+            return { ok: true, skipped: true };
+        }
+        try {
+            const compressed = await compressImageToDataUrl(file, {
+                maxEdge: DEFAULT_MAX_EDGE,
+                quality: DEFAULT_QUALITY
+            });
+            const res = await fetch(`/api/events/${numId}/media/spotlight`, {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    dataUrl: compressed.dataUrl,
+                    filename: compressed.filename || (file && file.name) || 'spotlight.webp'
+                })
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                return { ok: false, error: (data && data.error) || 'Unable to upload slideshow image.' };
+            }
+            if (window.FogHomeSpotlight && typeof window.FogHomeSpotlight.refresh === 'function') {
+                void window.FogHomeSpotlight.refresh({ force: true });
+            }
+            return {
+                ok: true,
+                spotlight_image_url: data && data.spotlight_image_url ? data.spotlight_image_url : null
+            };
+        } catch (err) {
+            return {
+                ok: false,
+                error: (err && err.message) || 'Unable to compress or upload slideshow image.'
+            };
+        }
+    }
+
+    async function removeEventSpotlightThumbnail(eventId) {
+        const numId = Number(eventId);
+        if (!Number.isSafeInteger(numId) || numId <= 0) {
+            return { ok: false, error: 'Invalid event ID.' };
+        }
+        try {
+            const res = await fetch(`/api/events/${numId}/media/spotlight`, {
+                method: 'DELETE',
+                credentials: 'same-origin'
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                return { ok: false, error: (data && data.error) || 'Unable to remove custom slideshow image.' };
+            }
+            renderEditEventSpotlightPreview({ id: numId, spotlight_image_url: null });
+            const fileInput = document.getElementById('editEvtSpotlightThumb');
+            if (fileInput) fileInput.value = '';
+            if (window.FogHomeSpotlight && typeof window.FogHomeSpotlight.refresh === 'function') {
+                void window.FogHomeSpotlight.refresh({ force: true });
+            }
+            if (typeof window.loadEvents === 'function') {
+                void window.loadEvents();
+            }
+            return { ok: true, spotlight_image_url: null };
+        } catch (err) {
+            return { ok: false, error: 'Unable to connect to the server.' };
+        }
+    }
+
+    // ----------------------------------------------------------------------
     // 1B. iOS-SAFE BACKGROUND PAGE SCROLL LOCK (v150)
     // Pins body at -scrollY while Event Details or Lightbox is open; restores
     // exact scrollY with zero jump once all tracked modals close.
@@ -1394,6 +1500,26 @@
                 saveTemplateFromCreateForm();
                 return;
             }
+
+            const removeSpotlightBtn = target.closest('[data-event-spotlight-remove]');
+            if (removeSpotlightBtn) {
+                e.preventDefault();
+                const eventId = parseInt(removeSpotlightBtn.getAttribute('data-event-spotlight-remove'), 10);
+                if (!isNaN(eventId) && eventId > 0) {
+                    removeSpotlightBtn.disabled = true;
+                    removeSpotlightBtn.textContent = 'Removing...';
+                    void removeEventSpotlightThumbnail(eventId).then((res) => {
+                        if (!res || !res.ok) {
+                            removeSpotlightBtn.disabled = false;
+                            removeSpotlightBtn.textContent = 'Remove Custom Image';
+                            if (typeof window.alert === 'function') {
+                                window.alert((res && res.error) || 'Unable to remove custom slideshow image.');
+                            }
+                        }
+                    });
+                }
+                return;
+            }
         });
 
         // Delegated change listeners (photo upload input + save-as-template toggle + poster clear)
@@ -1465,6 +1591,9 @@
         formatBytes,
         compressImageFile,
         compressImageToDataUrl,
+        renderEditEventSpotlightPreview,
+        uploadEventSpotlightThumbnail,
+        removeEventSpotlightThumbnail,
         syncModalScrollLock,
         openLightbox,
         closeLightbox,

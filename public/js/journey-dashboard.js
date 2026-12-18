@@ -171,6 +171,19 @@
         };
     }
 
+    function sanitizeSafePosterUrl(value) {
+        if (typeof value !== 'string') return null;
+        const trimmed = value.trim();
+        if (!trimmed || /^data:/i.test(trimmed)) return null;
+        if (
+            /^\/(?:uploads|api\/events|img|runtime-media)\/[A-Za-z0-9._\-/]+(?:\?[A-Za-z0-9._=&-]+)?$/i.test(trimmed) ||
+            /^https?:\/\/[^\s<>"']+$/i.test(trimmed)
+        ) {
+            return trimmed;
+        }
+        return null;
+    }
+
     function selectUpcomingEvents(events, asOf = new Date()) {
         const today = manilaDateKey(asOf);
         if (!today || !Array.isArray(events)) return [];
@@ -188,13 +201,32 @@
                 return leftKey.localeCompare(rightKey);
             })
             .slice(0, 3)
-            .map(event => ({
-                id: Number(event.id),
-                name: typeof event.name === 'string' ? event.name : 'Community gathering',
-                eventDate: event.event_date.slice(0, 10),
-                timeStart: typeof event.time_start === 'string' ? event.time_start : '',
-                venue: typeof event.venue === 'string' ? event.venue : ''
-            }));
+            .map(event => {
+                const id = Number(event.id);
+                const mapped = {
+                    id,
+                    name: typeof event.name === 'string' ? event.name : 'Community gathering',
+                    eventDate: event.event_date.slice(0, 10),
+                    timeStart: typeof event.time_start === 'string' ? event.time_start : '',
+                    venue: typeof event.venue === 'string' ? event.venue : ''
+                };
+                const hasPosterMetadata =
+                    Object.prototype.hasOwnProperty.call(event, 'has_poster') ||
+                    Object.prototype.hasOwnProperty.call(event, 'hasPoster') ||
+                    Object.prototype.hasOwnProperty.call(event, 'poster_url') ||
+                    Object.prototype.hasOwnProperty.call(event, 'posterUrl');
+                if (hasPosterMetadata) {
+                    const safeUrl = sanitizeSafePosterUrl(event.posterUrl) || sanitizeSafePosterUrl(event.poster_url);
+                    const hasPoster = Boolean(safeUrl || event.hasPoster || event.has_poster);
+                    mapped.hasPoster = hasPoster;
+                    mapped.posterUrl = safeUrl || (
+                        hasPoster && Number.isSafeInteger(id) && id > 0
+                            ? `/api/events/${id}/media/poster`
+                            : null
+                    );
+                }
+                return mapped;
+            });
     }
 
     function element(document, tagName, className, text) {
@@ -224,12 +256,61 @@
     function formatEventDate(dateKey) {
         const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
             'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-        const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateKey || '');
-        if (!match) return { month: '', day: '' };
+        const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dateKey || '').trim());
+        if (!match) return { month: '', day: '', year: '' };
+        const monthIndex = Number(match[2]) - 1;
+        const dayNum = Number(match[3]);
+        if (monthIndex < 0 || monthIndex > 11 || !Number.isInteger(dayNum) || dayNum < 1 || dayNum > 31) {
+            return { month: '', day: '', year: '' };
+        }
         return {
-            month: months[Number(match[2]) - 1] || '',
-            day: String(Number(match[3]))
+            month: months[monthIndex] || '',
+            day: String(dayNum),
+            year: match[1]
         };
+    }
+
+    function formatEventTime12h(timeStr) {
+        if (typeof timeStr !== 'string') return '';
+        const trimmed = timeStr.trim();
+        if (!trimmed) return '';
+
+        const already12h = /^(\d{1,2})(?::(\d{2}))?\s*(am|pm)$/i.exec(trimmed);
+        if (already12h) {
+            const hour = Number(already12h[1]);
+            const mins = already12h[2] !== undefined ? Number(already12h[2]) : 0;
+            if (!Number.isInteger(hour) || hour < 1 || hour > 12 || !Number.isInteger(mins) || mins < 0 || mins > 59) {
+                return '';
+            }
+            const suffix = already12h[3].toUpperCase();
+            return `${hour}:${String(mins).padStart(2, '0')} ${suffix}`;
+        }
+
+        const match24h = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(trimmed);
+        if (!match24h) return '';
+        const hour24 = Number(match24h[1]);
+        const mins = Number(match24h[2]);
+        const secs = match24h[3] !== undefined ? Number(match24h[3]) : 0;
+        if (
+            !Number.isInteger(hour24) || hour24 < 0 || hour24 > 23 ||
+            !Number.isInteger(mins) || mins < 0 || mins > 59 ||
+            !Number.isInteger(secs) || secs < 0 || secs > 59
+        ) {
+            return '';
+        }
+        const suffix = hour24 >= 12 ? 'PM' : 'AM';
+        const hour12 = hour24 % 12 === 0 ? 12 : hour24 % 12;
+        return `${hour12}:${String(mins).padStart(2, '0')} ${suffix}`;
+    }
+
+    function formatEventDateTimeLabel(dateKey, timeStr, options) {
+        const includeYear = Boolean(options && options.includeYear);
+        const date = formatEventDate(dateKey);
+        const datePart = date.month && date.day
+            ? (includeYear && date.year ? `${date.month} ${date.day}, ${date.year}` : `${date.month} ${date.day}`)
+            : '';
+        const timePart = formatEventTime12h(timeStr);
+        return [datePart, timePart].filter(Boolean).join(' · ');
     }
 
     function navigateTo(window, destination) {
@@ -552,7 +633,9 @@
                 e.name || '',
                 e.eventDate || '',
                 e.timeStart || '',
-                e.venue || ''
+                e.venue || '',
+                e.posterUrl || '',
+                e.hasPoster ? '1' : '0'
             ])
         );
     }
@@ -649,18 +732,47 @@
             const button = element(document, 'button', 'journey-event');
             button.type = 'button';
             button.addEventListener('click', () => navigateTo(window, 'events'));
-            const date = formatEventDate(event.eventDate);
-            const dateBlock = element(document, 'span', 'journey-event__date');
-            dateBlock.appendChild(element(document, 'span', '', date.month));
-            dateBlock.appendChild(element(document, 'span', '', date.day));
-            button.appendChild(dateBlock);
-            const detail = element(document, 'span');
+
+            const safePosterUrl = sanitizeSafePosterUrl(event.posterUrl);
+            const thumb = element(
+                document,
+                'span',
+                safePosterUrl ? 'journey-event__thumb' : 'journey-event__thumb journey-event__thumb--fallback'
+            );
+            if (safePosterUrl) {
+                const img = element(document, 'img', 'journey-event__thumb-img');
+                img.src = safePosterUrl;
+                img.alt = event.name ? `${event.name} poster` : 'Event poster';
+                img.loading = 'lazy';
+                img.decoding = 'async';
+                if (typeof img.setAttribute === 'function') {
+                    img.setAttribute('loading', 'lazy');
+                }
+                thumb.appendChild(img);
+            } else {
+                const fallbackIcon = element(document, 'span', 'journey-event__thumb-icon', '📅');
+                if (typeof fallbackIcon.setAttribute === 'function') {
+                    fallbackIcon.setAttribute('aria-hidden', 'true');
+                }
+                thumb.appendChild(fallbackIcon);
+            }
+            button.appendChild(thumb);
+
+            const detail = element(document, 'span', 'journey-event__detail');
             detail.appendChild(element(document, 'span', 'journey-event__name', event.name));
-            const metadata = [event.timeStart, event.venue].filter(Boolean).join(' · ');
-            detail.appendChild(element(document, 'span', 'journey-event__meta', metadata || 'Details in Events'));
+            const cleanVenue = typeof event.venue === 'string' ? event.venue.trim() : '';
+            detail.appendChild(element(document, 'span', 'journey-event__meta', cleanVenue || 'Details in Events'));
             button.appendChild(detail);
+
+            const footer = element(document, 'span', 'journey-event__footer');
+            const dateTimeLabel = formatEventDateTimeLabel(event.eventDate, event.timeStart, { includeYear: false });
+            if (dateTimeLabel) {
+                footer.appendChild(element(document, 'span', 'journey-event__datetime-pill', dateTimeLabel));
+            }
             const arrowText = inHomeShell && index < 3 ? 'Details →' : '›';
-            button.appendChild(element(document, 'span', 'journey-event__arrow', arrowText));
+            footer.appendChild(element(document, 'span', 'journey-event__arrow', arrowText));
+            button.appendChild(footer);
+
             list.appendChild(button);
         });
         card.appendChild(list);
@@ -1710,6 +1822,9 @@
             }
         };
 
+        window.formatEventTime12h = formatEventTime12h;
+        window.formatEventDateTimeLabel = formatEventDateTimeLabel;
+
         window.renderJourneyDashboard = renderDashboard;
         window.renderHomeJourney = () => renderDashboard();
         window.renderHomeJourneyCard = () => {
@@ -1749,6 +1864,9 @@
         PHASES,
         PRAYER_STARTERS,
         manilaDateKey,
+        formatEventDate,
+        formatEventTime12h,
+        formatEventDateTimeLabel,
         buildPrayerModel,
         applyDailyPrayerActionState,
         buildJourneyModel,

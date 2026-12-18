@@ -578,14 +578,14 @@ test('v143 (4): Compact horizontal 4-tile quick strip & fog-portal-v148 cache-bu
     assert.ok(html.includes('data-home-nav="arcade"'));
     assert.ok(html.includes('data-home-nav="faq"'));
 
-    // fog-portal-v154 cache-busting across public/sw.js and public/index.html
-    assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v154'"), 'sw.js must bump CACHE_NAME to fog-portal-v154');
-    assert.ok(sw.includes('/css/fog-home.css?v=146'), 'sw.js must precache /css/fog-home.css?v=146');
-    assert.ok(sw.includes('/js/fog-home.js?v=153'), 'sw.js must precache /js/fog-home.js?v=153');
-    assert.ok(sw.includes('/js/journey-dashboard.js?v=11'), 'sw.js must precache /js/journey-dashboard.js?v=11');
+    // fog-portal-v155 cache-busting across public/sw.js and public/index.html
+    assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v155'"), 'sw.js must bump CACHE_NAME to fog-portal-v155');
+    assert.ok(sw.includes('/css/fog-home.css?v=155'), 'sw.js must precache /css/fog-home.css?v=155');
+    assert.ok(sw.includes('/js/fog-home.js?v=155'), 'sw.js must precache /js/fog-home.js?v=155');
+    assert.ok(sw.includes('/js/journey-dashboard.js?v=155'), 'sw.js must precache /js/journey-dashboard.js?v=155');
 
-    assert.ok(html.includes('fog_sw_reloaded_v154'), 'index.html must bump reload guard to fog_sw_reloaded_v154');
-    assert.ok(html.includes('/css/fog-home.css?v=146'), 'index.html must link /css/fog-home.css?v=146');
-    assert.ok(html.includes('/js/fog-home.js?v=153'), 'index.html must load /js/fog-home.js?v=153');
-    assert.ok(html.includes('/js/journey-dashboard.js?v=11'), 'index.html must load /js/journey-dashboard.js?v=11');
+    assert.ok(html.includes('fog_sw_reloaded_v155'), 'index.html must bump reload guard to fog_sw_reloaded_v155');
+    assert.ok(html.includes('/css/fog-home.css?v=155'), 'index.html must link /css/fog-home.css?v=155');
+    assert.ok(html.includes('/js/fog-home.js?v=155'), 'index.html must load /js/fog-home.js?v=155');
+    assert.ok(html.includes('/js/journey-dashboard.js?v=155'), 'index.html must load /js/journey-dashboard.js?v=155');
 });

@@ -458,6 +458,42 @@ function parseIsActive(raw, fallback = 1) {
     return fallback;
 }
 
+async function unlinkEventSpotlightImageIfUnreferenced(db, imageUrl, spotlightImagesDir) {
+    if (!imageUrl || typeof imageUrl !== 'string') return false;
+    const trimmed = imageUrl.trim();
+    if (!trimmed.startsWith('/uploads/spotlight-images/')) return false;
+    const baseName = path.basename(trimmed);
+    if (!SAFE_UUID_IMAGE_FILENAME_RE.test(baseName)) return false;
+
+    try {
+        const eventRef = await dbGet(
+            db,
+            `SELECT COUNT(*) AS count FROM events WHERE spotlight_image_url = ?`,
+            [trimmed]
+        );
+        if (eventRef && Number(eventRef.count) > 0) {
+            return false;
+        }
+    } catch (_err) {
+        return false;
+    }
+
+    try {
+        const pinnedRef = await dbGet(
+            db,
+            `SELECT COUNT(*) AS count FROM home_spotlights WHERE image_url = ?`,
+            [trimmed]
+        );
+        if (pinnedRef && Number(pinnedRef.count) > 0) {
+            return false;
+        }
+    } catch (_err) {
+        // home_spotlights may not exist in minimal unit fixtures; safe to continue
+    }
+
+    return unlinkSpotlightImageFile(baseName, spotlightImagesDir);
+}
+
 async function initHomeSpotlightSchema(db) {
     await dbRun(
         db,
@@ -485,6 +521,15 @@ async function initHomeSpotlightSchema(db) {
         `CREATE INDEX IF NOT EXISTS idx_home_spotlights_active_sort
          ON home_spotlights (is_active, sort_order, id DESC)`
     );
+
+    // v155: Additive-only migration for optional custom Event slideshow thumbnail
+    const eventColumns = await dbAll(db, `PRAGMA table_info('events')`);
+    if (Array.isArray(eventColumns) && eventColumns.length > 0) {
+        const hasSpotlightCol = eventColumns.some(col => col && col.name === 'spotlight_image_url');
+        if (!hasSpotlightCol) {
+            await dbRun(db, `ALTER TABLE events ADD COLUMN spotlight_image_url TEXT`);
+        }
+    }
 }
 
 function mountHomeSpotlightRoutes(app, deps) {
@@ -601,15 +646,17 @@ function mountHomeSpotlightRoutes(app, deps) {
                 });
             }
 
-            // Priority 2: Auto-Curated Upcoming Event Posters
+            // Priority 2: Auto-Curated Upcoming Events (Custom Slideshow Image -> Event Poster Fallback)
             if (slides.length < MAX_CAROUSEL_SLIDES) {
                 const upcomingRows = await dbAll(
                     db,
-                    `SELECT id, name, event_date, time_start, venue, poster
+                    `SELECT id, name, event_date, time_start, venue, poster, spotlight_image_url
                      FROM events
                      WHERE event_date >= ?
-                       AND poster IS NOT NULL
-                       AND TRIM(poster) <> ''
+                       AND (
+                           (spotlight_image_url IS NOT NULL AND TRIM(spotlight_image_url) <> '')
+                           OR (poster IS NOT NULL AND TRIM(poster) <> '')
+                       )
                      ORDER BY event_date ASC, COALESCE(time_start, '') ASC, id ASC
                      LIMIT 20`,
                     [todayManila]
@@ -621,10 +668,12 @@ function mountHomeSpotlightRoutes(app, deps) {
                     if (!Number.isSafeInteger(eventId) || eventId <= 0) continue;
                     if (pinnedEventIds.has(eventId)) continue;
 
+                    const customSpotlightUrl = resolveSafeSlideImageUrl(ev.spotlight_image_url || '');
                     const posterUrl = resolveSafeEventPosterUrl(eventId, ev.poster);
-                    if (!posterUrl) continue;
-                    if (seenImageUrls.has(posterUrl)) continue;
-                    seenImageUrls.add(posterUrl);
+                    const slideImageUrl = customSpotlightUrl || posterUrl;
+                    if (!slideImageUrl) continue;
+                    if (seenImageUrls.has(slideImageUrl)) continue;
+                    seenImageUrls.add(slideImageUrl);
 
                     slides.push({
                         id: `event-${eventId}`,
@@ -633,7 +682,7 @@ function mountHomeSpotlightRoutes(app, deps) {
                         title: sanitizeText(ev.name || 'Upcoming Event', MAX_TITLE_LENGTH),
                         subtitle: buildEventSubtitle(ev),
                         badge: 'Upcoming Event',
-                        image_url: posterUrl,
+                        image_url: slideImageUrl,
                         target_type: 'event',
                         target_value: String(eventId),
                         cta_label: 'View Event'
@@ -1084,6 +1133,133 @@ function mountHomeSpotlightRoutes(app, deps) {
             return res.status(500).json({ error: 'Unable to delete featured spotlight.' });
         }
     });
+
+    // ------------------------------------------------------------------
+    // 4. Custom Event Slideshow / Spotlight Thumbnail Upload & Remove (v155)
+    //    Saves compressed UUID file to uploads/spotlight-images/ (never Base64 in DB);
+    //    falls back cleanly to /api/events/:id/media/poster when unset/removed.
+    // ------------------------------------------------------------------
+    app.post('/api/events/:id/media/spotlight', requireSpotlightManage, async (req, res) => {
+        res.setHeader('Cache-Control', 'no-store');
+        if (!isPositiveIntParam(req.params.id)) {
+            return res.status(404).json({ error: 'Event not found.' });
+        }
+        const eventId = Number(req.params.id);
+        let writtenFilePath = null;
+
+        try {
+            const existing = await dbGet(
+                db,
+                `SELECT id, name, spotlight_image_url FROM events WHERE id = ?`,
+                [eventId]
+            );
+            if (!existing) {
+                return res.status(404).json({ error: 'Event not found.' });
+            }
+
+            const body = req.body && typeof req.body === 'object' ? req.body : {};
+            const rawImageData =
+                (typeof body.dataUrl === 'string' && body.dataUrl.trim()) ||
+                (typeof body.imageBase64 === 'string' && body.imageBase64.trim()) ||
+                (typeof body.image_data === 'string' && body.image_data.trim()) ||
+                '';
+            if (!rawImageData) {
+                return res.status(400).json({ error: 'Image payload is required.' });
+            }
+
+            const filename =
+                (typeof body.filename === 'string' && body.filename.trim()) ||
+                (typeof body.image_filename === 'string' && body.image_filename.trim()) ||
+                '';
+
+            const decoded = decodeAndValidateSpotlightImage(rawImageData, filename);
+            if (!decoded.ok) {
+                return res.status(400).json({ error: decoded.error });
+            }
+
+            await fsp.mkdir(resolvedImagesDir, { recursive: true });
+            const safeFilename = `${crypto.randomUUID()}.${decoded.ext}`;
+            const targetPath = path.join(resolvedImagesDir, safeFilename);
+            await fsp.writeFile(targetPath, decoded.buffer);
+            writtenFilePath = targetPath;
+
+            const nextUrl = `/uploads/spotlight-images/${safeFilename}`;
+            await dbRun(
+                db,
+                `UPDATE events SET spotlight_image_url = ? WHERE id = ?`,
+                [nextUrl, eventId]
+            );
+            writtenFilePath = null; // committed safely
+
+            if (existing.spotlight_image_url && existing.spotlight_image_url !== nextUrl) {
+                await unlinkEventSpotlightImageIfUnreferenced(db, existing.spotlight_image_url, resolvedImagesDir);
+            }
+
+            if (typeof logActivity === 'function') {
+                const actor = typeof getCanonicalAuditActor === 'function'
+                    ? (getCanonicalAuditActor(req) || getCanonicalAuditActor(req.auth) || (req.auth && req.auth.username) || 'leader')
+                    : (req.auth && req.auth.username) || 'leader';
+                logActivity(actor, 'EVENT_SPOTLIGHT_IMAGE_UPDATED', `Updated slideshow thumbnail for event #${eventId} ("${existing.name || 'Event'}")`);
+            }
+
+            return res.status(200).json({
+                ok: true,
+                event_id: eventId,
+                spotlight_image_url: nextUrl
+            });
+        } catch (err) {
+            if (writtenFilePath) {
+                await unlinkSpotlightImageFile(writtenFilePath, resolvedImagesDir);
+            }
+            console.error('[HomeSpotlight] POST /api/events/:id/media/spotlight error:', err);
+            return res.status(500).json({ error: 'Unable to save event slideshow thumbnail.' });
+        }
+    });
+
+    app.delete('/api/events/:id/media/spotlight', requireSpotlightManage, async (req, res) => {
+        res.setHeader('Cache-Control', 'no-store');
+        if (!isPositiveIntParam(req.params.id)) {
+            return res.status(404).json({ error: 'Event not found.' });
+        }
+        const eventId = Number(req.params.id);
+
+        try {
+            const existing = await dbGet(
+                db,
+                `SELECT id, name, spotlight_image_url FROM events WHERE id = ?`,
+                [eventId]
+            );
+            if (!existing) {
+                return res.status(404).json({ error: 'Event not found.' });
+            }
+
+            await dbRun(
+                db,
+                `UPDATE events SET spotlight_image_url = NULL WHERE id = ?`,
+                [eventId]
+            );
+
+            if (existing.spotlight_image_url) {
+                await unlinkEventSpotlightImageIfUnreferenced(db, existing.spotlight_image_url, resolvedImagesDir);
+            }
+
+            if (typeof logActivity === 'function') {
+                const actor = typeof getCanonicalAuditActor === 'function'
+                    ? (getCanonicalAuditActor(req) || getCanonicalAuditActor(req.auth) || (req.auth && req.auth.username) || 'leader')
+                    : (req.auth && req.auth.username) || 'leader';
+                logActivity(actor, 'EVENT_SPOTLIGHT_IMAGE_REMOVED', `Removed custom slideshow thumbnail for event #${eventId} ("${existing.name || 'Event'}")`);
+            }
+
+            return res.status(200).json({
+                ok: true,
+                event_id: eventId,
+                spotlight_image_url: null
+            });
+        } catch (err) {
+            console.error('[HomeSpotlight] DELETE /api/events/:id/media/spotlight error:', err);
+            return res.status(500).json({ error: 'Unable to remove event slideshow thumbnail.' });
+        }
+    });
 }
 
 module.exports = {
@@ -1097,5 +1273,6 @@ module.exports = {
     decodeAndValidateSpotlightImage,
     initHomeSpotlightSchema,
     mountHomeSpotlightRoutes,
-    unlinkSpotlightImageFile
+    unlinkSpotlightImageFile,
+    unlinkEventSpotlightImageIfUnreferenced
 };

@@ -1608,6 +1608,14 @@
 
             render();
             fetchFeed();
+            if (window.FogSites && typeof window.FogSites.ensureLoaded === 'function') {
+                void window.FogSites.ensureLoaded({ includeInactive: false, force: false });
+            } else if (window.FogSites && typeof window.FogSites.fetchSites === 'function') {
+                const currentSites = typeof window.FogSites.getActiveSites === 'function' ? window.FogSites.getActiveSites() : [];
+                if (!currentSites || currentSites.length === 0) {
+                    void window.FogSites.fetchSites({ includeInactive: false, force: true });
+                }
+            }
         },
 
         refresh() {

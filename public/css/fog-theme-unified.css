@@ -783,22 +783,97 @@ body > footer {
     background: #FFFFFF;
     border-bottom: 1px solid #F1EAE1;
     padding: 14px 4px;
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
 }
 
 #eventsTab .fog-event-list-row:last-child {
     border-bottom: 0;
 }
 
+#eventsTab .fog-event-list-thumb {
+    width: 68px;
+    height: 90px;
+    border-radius: 12px;
+    object-fit: cover;
+    flex-shrink: 0;
+    border: 1px solid #EAE3DA;
+    background: #FAF6F0;
+    box-shadow: 0 1px 3px rgba(28, 25, 23, 0.06);
+}
+
 #eventsTab .fog-event-list-thumb-placeholder {
-    background: #FFF7ED;
-    border: 1px solid #FDBA74;
+    width: 68px;
+    height: 90px;
+    flex-shrink: 0;
+    background: #FAF6F0;
+    border: 1px solid #EAE3DA;
     color: #C2410C;
     border-radius: 12px;
     font-weight: 800;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
 }
 
-#eventsTab .fog-event-list-body strong {
-    color: var(--ftu-ink) !important;
+#eventsTab .fog-event-list-thumb-icon {
+    font-size: 1.25rem;
+    line-height: 1;
+}
+
+#eventsTab .fog-event-list-body {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+}
+
+#eventsTab .fog-event-list-body strong,
+#eventsTab .fog-event-list-title {
+    display: block;
+    color: var(--ftu-ink, #1C1917) !important;
+    font-size: 1.02rem;
+    font-weight: 800;
+    line-height: 1.3;
+    letter-spacing: -0.01em;
+    overflow-wrap: break-word;
+}
+
+#eventsTab .fog-event-list-pills {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-top: 6px;
+}
+
+#eventsTab .fog-event-datetime-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: #FAF8F5;
+    border: 1px solid #EAE3DA;
+    color: #44403C;
+    font-size: 0.76rem;
+    font-weight: 700;
+    line-height: 1.25;
+    max-width: 100%;
+    white-space: nowrap;
+}
+
+#eventsTab .fog-event-link-badges {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-top: 7px;
 }
 
 #eventsTab .fog-event-list-body .btn-outline,
@@ -877,6 +952,27 @@ body > footer {
 }
 
 @media (max-width: 480px) {
+    #eventsTab .fog-event-list-row {
+        gap: 10px;
+        padding: 12px 2px;
+    }
+
+    #eventsTab .fog-event-list-thumb,
+    #eventsTab .fog-event-list-thumb-placeholder {
+        width: 58px;
+        height: 76px;
+        border-radius: 10px;
+    }
+
+    #eventsTab .fog-event-list-title {
+        font-size: 0.96rem;
+    }
+
+    #eventsTab .fog-event-datetime-pill {
+        padding: 3px 9px;
+        font-size: 0.74rem;
+    }
+
     #eventsTab .event-actions,
     #eventsTab .fog-event-list-body .event-actions {
         gap: 5px;
@@ -1182,6 +1278,83 @@ body > footer {
     border: 1px solid #E5DDD3;
     background: #FFFFFF;
     color: var(--ftu-muted);
+}
+
+/* v155: Custom Event Slideshow / Spotlight Thumbnail Picker & Preview */
+.fog-spotlight-thumb-field .fog-field-hint {
+    display: block;
+    margin-top: 5px;
+    font-size: 0.78rem;
+    line-height: 1.4;
+    color: #78716C;
+}
+
+.fog-edit-spotlight-preview {
+    margin-bottom: 8px;
+}
+
+.fog-edit-spotlight-card {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 9px 11px;
+    border-radius: 12px;
+    border: 1px solid #EAE3DA;
+    background: #FAF8F5;
+}
+
+.fog-edit-spotlight-thumb {
+    width: 72px;
+    height: 46px;
+    border-radius: 8px;
+    object-fit: cover;
+    border: 1px solid #EAE3DA;
+    background: #FFFFFF;
+    flex-shrink: 0;
+}
+
+.fog-edit-spotlight-info {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+    min-width: 0;
+}
+
+.fog-edit-spotlight-label {
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: #1C1917;
+}
+
+.fog-spotlight-remove-btn {
+    padding: 4px 10px;
+    border-radius: 999px;
+    border: 1px solid #FECACA;
+    background: #FEF2F2;
+    color: #B91C1C;
+    font-size: 0.74rem;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.fog-spotlight-remove-btn:hover,
+.fog-spotlight-remove-btn:focus-visible {
+    background: #FEE2E2;
+    border-color: #FCA5A5;
+    outline: none;
+}
+
+.fog-edit-spotlight-fallback {
+    display: inline-flex;
+    align-items: center;
+    padding: 5px 10px;
+    border-radius: 999px;
+    border: 1px solid #EAE3DA;
+    background: #FAF8F5;
+    color: #78716C;
+    font-size: 0.76rem;
+    font-weight: 600;
 }
 
 #eventsTab #viewBtnList.active,

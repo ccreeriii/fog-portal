@@ -79,40 +79,37 @@ function createFakeElement(id = '') {
     return el;
 }
 
-test('v146 (1): Home Up Next Full-Width Titles, Uniform Typography & Bottom-Right "Details →" CSS Contract', async () => {
+test('v146 (1): Home Up Next Full-Width Titles, Uniform Typography, Poster Thumb & Inline Date/Time + "Details →" CSS Contract', async () => {
     const homeCss = await fsp.readFile(path.join(repositoryRoot, 'public', 'css', 'fog-home.css'), 'utf8');
     const journeyJs = await fsp.readFile(path.join(repositoryRoot, 'public', 'js', 'journey-dashboard.js'), 'utf8');
 
-    // 1. 2-column grid layout for .journey-event (52px date badge + full remaining width)
+    // 1. 2-column grid layout for .journey-event (58px poster thumb + full remaining width)
     const eventRuleMatch = homeCss.match(
         /#pulseDashboardTab\s+#journeyFirstDashboard\.fh-home-shell\s+#journeyEventsCard\.fh-upnext-card\s+\.journey-event\s*\{([\s\S]*?)\}/
     );
     assert.ok(eventRuleMatch, 'fog-home.css must style #journeyEventsCard.fh-upnext-card .journey-event');
     const eventRule = eventRuleMatch[1];
-    assert.match(eventRule, /grid-template-columns:\s*52px\s+minmax\(0,\s*1fr\)\s*!important/i, 'Up Next .journey-event must use 2-column grid (52px minmax(0, 1fr))');
+    assert.match(eventRule, /grid-template-columns:\s*58px\s+minmax\(0,\s*1fr\)\s*!important/i, 'Up Next .journey-event must use 2-column grid (58px minmax(0, 1fr))');
     assert.match(eventRule, /column-gap:\s*12px/i, 'Up Next .journey-event must apply 12px column-gap');
     assert.match(eventRule, /row-gap:\s*8px/i, 'Up Next .journey-event must apply 8px row-gap');
     assert.match(eventRule, /align-items:\s*start/i, 'Up Next .journey-event must align-items: start');
     assert.equal(/grid-template-columns:\s*\d+px\s+minmax\(0,\s*1fr\)\s+auto/i.test(homeCss), false, 'fog-home.css must NOT revert .journey-event to 3-column grid at any breakpoint');
 
-    // 2. Column 1 (Date badge spans rows 1-2; warm-amber row 1 vs soft neutral rows 2-3)
-    const dateRuleMatch = homeCss.match(
-        /#pulseDashboardTab\s+#journeyFirstDashboard\.fh-home-shell\s+#journeyEventsCard\.fh-upnext-card\s+\.journey-event__date\s*\{([\s\S]*?)\}/
+    // 2. Column 1 (Poster Thumbnail container spans rows 1-2 with warm minimalist fallback tile)
+    const thumbRuleMatch = homeCss.match(
+        /#pulseDashboardTab\s+#journeyFirstDashboard\.fh-home-shell\s+#journeyEventsCard\.fh-upnext-card\s+\.journey-event__thumb\s*\{([\s\S]*?)\}/
     );
-    assert.ok(dateRuleMatch, 'fog-home.css must style .journey-event__date');
-    assert.match(dateRuleMatch[1], /grid-column:\s*1/i, '.journey-event__date must sit in column 1');
-    assert.match(dateRuleMatch[1], /grid-row:\s*1\s*\/\s*span\s*2/i, '.journey-event__date must span rows 1-2');
-    assert.match(
-        homeCss,
-        /#journeyEventsCard\.fh-upnext-card\s+\.journey-event:nth-child\(n\s*\+\s*2\)\s+\.journey-event__date\s*\{[\s\S]*?#F6F4F0/i,
-        'Rows 2-3 date badges must keep soft neutral distinction (#F6F4F0)'
-    );
+    assert.ok(thumbRuleMatch, 'fog-home.css must style .journey-event__thumb');
+    assert.match(thumbRuleMatch[1], /grid-column:\s*1/i, '.journey-event__thumb must sit in column 1');
+    assert.match(thumbRuleMatch[1], /grid-row:\s*1\s*\/\s*span\s*2/i, '.journey-event__thumb must span rows 1-2');
+    assert.match(thumbRuleMatch[1], /#FAF6F0/i, '.journey-event__thumb must use warm-ivory surface #FAF6F0');
+    assert.match(thumbRuleMatch[1], /#EAE3DA/i, '.journey-event__thumb must use warm border #EAE3DA');
 
     // 3. Column 2, Row 1 (Detail wrapper uses full remaining width)
     const detailRuleMatch = homeCss.match(
-        /\.journey-event\s*>\s*span:not\(\.journey-event__date\):not\(\.journey-event__arrow\)\s*\{([\s\S]*?)\}/
+        /\.journey-event__detail\s*\{([\s\S]*?)\}/
     );
-    assert.ok(detailRuleMatch, 'fog-home.css must place detail span in column 2 row 1');
+    assert.ok(detailRuleMatch, 'fog-home.css must place .journey-event__detail in column 2 row 1');
     assert.match(detailRuleMatch[1], /grid-column:\s*2/i);
     assert.match(detailRuleMatch[1], /grid-row:\s*1/i);
     assert.match(detailRuleMatch[1], /min-width:\s*0/i);
@@ -132,14 +129,27 @@ test('v146 (1): Home Up Next Full-Width Titles, Uniform Typography & Bottom-Righ
         'fog-home.css must NOT shrink or fade .journey-event__name on rows 2-3'
     );
 
-    // 5. Column 2, Row 2 bottom-right consistent warm-amber pill on .journey-event__arrow across ALL 3 rows
+    // 5. Column 2, Row 2 inline footer bar with .journey-event__datetime-pill + consistent warm-amber .journey-event__arrow
+    const footerRuleMatch = homeCss.match(
+        /#pulseDashboardTab\s+#journeyFirstDashboard\.fh-home-shell\s+#journeyEventsCard\.fh-upnext-card\s+\.journey-event__footer\s*\{([\s\S]*?)\}/
+    );
+    assert.ok(footerRuleMatch, 'fog-home.css must style .journey-event__footer');
+    assert.match(footerRuleMatch[1], /grid-column:\s*2/i, '.journey-event__footer must sit in column 2');
+    assert.match(footerRuleMatch[1], /grid-row:\s*2/i, '.journey-event__footer must sit on row 2 beneath meta');
+    assert.match(footerRuleMatch[1], /justify-content:\s*flex-end/i, '.journey-event__footer must align pills bottom-right');
+    assert.match(footerRuleMatch[1], /flex-wrap:\s*nowrap/i, '.journey-event__footer must stay single-line');
+
+    const dtPillRuleMatch = homeCss.match(
+        /#pulseDashboardTab\s+#journeyFirstDashboard\.fh-home-shell\s+#journeyEventsCard\.fh-upnext-card\s+\.journey-event__datetime-pill\s*\{([\s\S]*?)\}/
+    );
+    assert.ok(dtPillRuleMatch, 'fog-home.css must style .journey-event__datetime-pill');
+    assert.match(dtPillRuleMatch[1], /#FAF8F5/i, '.journey-event__datetime-pill must use subtle warm-ivory surface #FAF8F5');
+    assert.match(dtPillRuleMatch[1], /#EAE3DA/i, '.journey-event__datetime-pill must use warm border #EAE3DA');
+
     const arrowRuleMatch = homeCss.match(
         /#pulseDashboardTab\s+#journeyFirstDashboard\.fh-home-shell\s+#journeyEventsCard\.fh-upnext-card\s+\.journey-event__arrow\s*\{([\s\S]*?)\}/
     );
     assert.ok(arrowRuleMatch, 'fog-home.css must style .journey-event__arrow');
-    assert.match(arrowRuleMatch[1], /grid-column:\s*2/i, '.journey-event__arrow must sit in column 2');
-    assert.match(arrowRuleMatch[1], /grid-row:\s*2/i, '.journey-event__arrow must sit on row 2 beneath meta');
-    assert.match(arrowRuleMatch[1], /justify-self:\s*end/i, '.journey-event__arrow must align bottom-right (justify-self: end)');
     assert.match(arrowRuleMatch[1], /padding:\s*5px\s+12px/i, '.journey-event__arrow must use compact 5px 12px padding');
     assert.match(arrowRuleMatch[1], /font-size:\s*0\.78rem/i, '.journey-event__arrow must use 0.78rem font-size');
     assert.match(arrowRuleMatch[1], /background:\s*var\(--fh-amber-soft\)/i, '.journey-event__arrow must use warm-amber soft pill background');
@@ -410,17 +420,17 @@ test('v146 (3): Events Nearest-First Sorting, Collapsible Past Events (Closed by
     assert.equal(calendarRenderCount, 1);
 });
 
-test('v146 (4): fog-portal-v154 Cache-Busting Contract across public/sw.js and public/index.html', async () => {
+test('v146 (4): fog-portal-v155 Cache-Busting Contract across public/sw.js and public/index.html', async () => {
     const sw = await fsp.readFile(path.join(repositoryRoot, 'public', 'sw.js'), 'utf8');
     const html = await fsp.readFile(path.join(repositoryRoot, 'public', 'index.html'), 'utf8');
 
-    assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v154'"), 'public/sw.js must bump CACHE_NAME to fog-portal-v154');
-    assert.ok(sw.includes('/css/fog-home.css?v=146'), 'public/sw.js must precache /css/fog-home.css?v=146');
-    assert.ok(sw.includes('/css/fog-theme-unified.css?v=146'), 'public/sw.js must precache /css/fog-theme-unified.css?v=146');
-    assert.ok(sw.includes('/js/app.js?v=13.34'), 'public/sw.js must precache /js/app.js?v=13.34');
+    assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v155'"), 'public/sw.js must bump CACHE_NAME to fog-portal-v155');
+    assert.ok(sw.includes('/css/fog-home.css?v=155'), 'public/sw.js must precache /css/fog-home.css?v=155');
+    assert.ok(sw.includes('/css/fog-theme-unified.css?v=155'), 'public/sw.js must precache /css/fog-theme-unified.css?v=155');
+    assert.ok(sw.includes('/js/app.js?v=13.35'), 'public/sw.js must precache /js/app.js?v=13.35');
 
-    assert.ok(html.includes('fog_sw_reloaded_v154'), 'public/index.html must bump reload guard to fog_sw_reloaded_v154');
-    assert.ok(html.includes('/css/fog-home.css?v=146'), 'public/index.html must link /css/fog-home.css?v=146');
-    assert.ok(html.includes('/css/fog-theme-unified.css?v=146'), 'public/index.html must link /css/fog-theme-unified.css?v=146');
-    assert.ok(html.includes('/js/app.js?v=13.34'), 'public/index.html must load /js/app.js?v=13.34');
+    assert.ok(html.includes('fog_sw_reloaded_v155'), 'public/index.html must bump reload guard to fog_sw_reloaded_v155');
+    assert.ok(html.includes('/css/fog-home.css?v=155'), 'public/index.html must link /css/fog-home.css?v=155');
+    assert.ok(html.includes('/css/fog-theme-unified.css?v=155'), 'public/index.html must link /css/fog-theme-unified.css?v=155');
+    assert.ok(html.includes('/js/app.js?v=13.35'), 'public/index.html must load /js/app.js?v=13.35');
 });

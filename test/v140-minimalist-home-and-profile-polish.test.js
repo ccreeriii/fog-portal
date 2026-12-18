@@ -453,21 +453,21 @@ test('v140 (2): Minimalist 4-Zone Home Page Contract, Progressive Disclosure Doo
     }
 });
 
-test('v140 (3): fog-portal-v154 Cache-Busting Contract across public/sw.js and public/index.html', async () => {
+test('v140 (3): fog-portal-v155 Cache-Busting Contract across public/sw.js and public/index.html', async () => {
     const html = await fsp.readFile(path.join(repositoryRoot, 'public', 'index.html'), 'utf8');
     const sw = await fsp.readFile(path.join(repositoryRoot, 'public', 'sw.js'), 'utf8');
 
-    assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v154'"), 'sw.js must bump CACHE_NAME to fog-portal-v154');
-    assert.ok(sw.includes('/css/fog-home.css?v=146'), 'sw.js must precache /css/fog-home.css?v=146');
-    assert.ok(sw.includes('/js/fog-home.js?v=153'), 'sw.js must precache /js/fog-home.js?v=153');
+    assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v155'"), 'sw.js must bump CACHE_NAME to fog-portal-v155');
+    assert.ok(sw.includes('/css/fog-home.css?v=155'), 'sw.js must precache /css/fog-home.css?v=155');
+    assert.ok(sw.includes('/js/fog-home.js?v=155'), 'sw.js must precache /js/fog-home.js?v=155');
     assert.ok(sw.includes('/css/fog-profile.css?v=140'), 'sw.js must precache /css/fog-profile.css?v=140');
     assert.ok(sw.includes('/js/fog-profile-forms.js?v=140'), 'sw.js must precache /js/fog-profile-forms.js?v=140');
-    assert.ok(sw.includes('/js/app.js?v=13.34'), 'sw.js must precache /js/app.js?v=13.34');
+    assert.ok(sw.includes('/js/app.js?v=13.35'), 'sw.js must precache /js/app.js?v=13.35');
 
-    assert.ok(html.includes('fog_sw_reloaded_v154'), 'index.html must bump reload guard to fog_sw_reloaded_v154');
-    assert.ok(html.includes('/css/fog-home.css?v=146'), 'index.html must link /css/fog-home.css?v=146');
-    assert.ok(html.includes('/js/fog-home.js?v=153'), 'index.html must load /js/fog-home.js?v=153');
+    assert.ok(html.includes('fog_sw_reloaded_v155'), 'index.html must bump reload guard to fog_sw_reloaded_v155');
+    assert.ok(html.includes('/css/fog-home.css?v=155'), 'index.html must link /css/fog-home.css?v=155');
+    assert.ok(html.includes('/js/fog-home.js?v=155'), 'index.html must load /js/fog-home.js?v=155');
     assert.ok(html.includes('/css/fog-profile.css?v=140'), 'index.html must link /css/fog-profile.css?v=140');
     assert.ok(html.includes('/js/fog-profile-forms.js?v=140'), 'index.html must load /js/fog-profile-forms.js?v=140');
-    assert.ok(html.includes('/js/app.js?v=13.34'), 'index.html must load /js/app.js?v=13.34');
+    assert.ok(html.includes('/js/app.js?v=13.35'), 'index.html must load /js/app.js?v=13.35');
 });

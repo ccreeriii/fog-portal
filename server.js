@@ -934,7 +934,7 @@ const EVENT_LIST_RESPONSE_FIELDS = Object.freeze([
     'id', 'name', 'event_date', 'time_start', 'venue',
     'site_id', 'site_other', 'site_name', 'site_category', 'site_area',
     'photos_url', 'materials_url', 'event_points', 'has_poster', 'poster_url',
-    'preregistration_available'
+    'spotlight_image_url', 'preregistration_available'
 ]);
 
 const PUBLIC_EVENT_RESPONSE_FIELDS = Object.freeze([
@@ -1007,6 +1007,16 @@ function isValidPositiveInteger(value) {
     return /^[1-9]\d*$/.test(String(value || ''));
 }
 
+function sanitizeEventSpotlightUrl(value) {
+    if (typeof value !== 'string') return null;
+    const trimmed = value.trim();
+    if (!trimmed || /^data:/i.test(trimmed)) return null;
+    if (/^\/(?:uploads|api\/events|img|runtime-media)\/[A-Za-z0-9._\-/]+$/i.test(trimmed)) {
+        return trimmed;
+    }
+    return null;
+}
+
 function addEventMediaReferences(event) {
     if (!event) return null;
     const eventId = event.id;
@@ -1014,6 +1024,7 @@ function addEventMediaReferences(event) {
         ...event,
         has_poster: Boolean(event.has_poster),
         poster_url: event.has_poster ? `/api/events/${eventId}/media/poster` : null,
+        spotlight_image_url: sanitizeEventSpotlightUrl(event.spotlight_image_url),
         preregistration_available: Boolean(event.preregistration_available),
         has_prereg_banner: Boolean(event.has_prereg_banner),
         prereg_banner_url: event.has_prereg_banner ? `/api/events/${eventId}/media/prereg_banner` : null,
@@ -10753,6 +10764,7 @@ app.get('/api/events', async (req, res) => {
                 s.name AS site_name, s.category AS site_category, s.area AS site_area,
                 e.photos_url, e.materials_url,
                 e.event_points,
+                e.spotlight_image_url,
                 CASE WHEN e.poster IS NOT NULL AND e.poster <> '' THEN 1 ELSE 0 END AS has_poster,
                 1 AS preregistration_available
          FROM events e
@@ -10778,6 +10790,7 @@ app.get('/api/events/:id', async (req, res) => {
                         s.name AS site_name, s.category AS site_category, s.area AS site_area,
                         e.photos_url, e.materials_url,
                         e.gallery, e.prereg_info, e.additional_info, e.prereg_title, e.event_points,
+                        e.spotlight_image_url,
                         CASE WHEN e.poster IS NOT NULL AND e.poster <> '' THEN 1 ELSE 0 END AS has_poster,
                         1 AS preregistration_available,
                         CASE WHEN e.prereg_banner IS NOT NULL AND e.prereg_banner <> '' THEN 1 ELSE 0 END AS has_prereg_banner,
@@ -10804,6 +10817,7 @@ app.get('/api/events/:id/analytics', requireAnyPermission(['access_events', 'acc
                 e.photos_url, e.materials_url,
                 e.gallery, e.prereg_info, e.additional_info, e.prereg_title, e.event_points,
                 e.roles_restricted_notes,
+                e.spotlight_image_url,
                 CASE WHEN e.poster IS NOT NULL AND e.poster <> '' THEN 1 ELSE 0 END AS has_poster,
                 CASE WHEN e.prereg_banner IS NOT NULL AND e.prereg_banner <> '' THEN 1 ELSE 0 END AS has_prereg_banner,
                 CASE WHEN e.prereg_bottom_banner IS NOT NULL AND e.prereg_bottom_banner <> '' THEN 1 ELSE 0 END AS has_prereg_bottom_banner
@@ -10966,14 +10980,34 @@ app.delete('/api/events/:id', requireAllPermissions(['access_events', 'delete_en
     try {
         const eventMediaRoutePath = path.join(__dirname, 'routes', 'event-media-templates.js');
         const eventMediaModule = fs.existsSync(eventMediaRoutePath) ? require(eventMediaRoutePath) : null;
+        const homeSpotlightRoutePath = path.join(__dirname, 'routes', 'home-spotlight.js');
+        const homeSpotlightModule = fs.existsSync(homeSpotlightRoutePath) ? require(homeSpotlightRoutePath) : null;
         const photoPaths = eventMediaModule
             ? await eventMediaModule.collectEventPhotoPaths(db, req.params.id)
             : [];
+        const existingSpotlightRow = await new Promise((resolve) => {
+            db.get(`SELECT spotlight_image_url FROM events WHERE id = ?`, [req.params.id], (err, row) => {
+                resolve(err ? null : row);
+            });
+        });
         const { deleted } = await safeDeleteEvent(db, req.params.id);
         if (deleted > 0 && eventMediaModule && photoPaths.length > 0) {
             await eventMediaModule.unlinkEventPhotoFiles(
                 photoPaths,
                 path.join(__dirname, 'uploads', 'event-photos')
+            );
+        }
+        if (
+            deleted > 0 &&
+            existingSpotlightRow &&
+            existingSpotlightRow.spotlight_image_url &&
+            homeSpotlightModule &&
+            typeof homeSpotlightModule.unlinkEventSpotlightImageIfUnreferenced === 'function'
+        ) {
+            await homeSpotlightModule.unlinkEventSpotlightImageIfUnreferenced(
+                db,
+                existingSpotlightRow.spotlight_image_url,
+                path.join(__dirname, 'uploads', 'spotlight-images')
             );
         }
         return res.json({ deleted });
@@ -23133,6 +23167,7 @@ app.get('/api/growth-journey/me', requireAuth, async (req, res) => {
                 db,
                 `SELECT id, name, event_date, time_start, venue,
                         photos_url, materials_url, event_points,
+                        spotlight_image_url,
                         CASE WHEN poster IS NOT NULL AND poster <> '' THEN 1 ELSE 0 END AS has_poster,
                         1 AS preregistration_available
                  FROM events
@@ -23143,12 +23178,17 @@ app.get('/api/growth-journey/me', requireAuth, async (req, res) => {
             )
         ]);
 
-        const upcomingEvents = (upcomingEventRows || []).map(row =>
-            projectResponseFields(
+        const upcomingEvents = (upcomingEventRows || []).map(row => {
+            const projected = projectResponseFields(
                 addEventMediaReferences(row),
                 EVENT_LIST_RESPONSE_FIELDS
-            )
-        );
+            );
+            return {
+                ...projected,
+                hasPoster: Boolean(projected.has_poster),
+                posterUrl: projected.poster_url || null
+            };
+        });
 
         res.setHeader(
             'Cache-Control',

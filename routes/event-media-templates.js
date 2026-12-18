@@ -1007,7 +1007,7 @@ function mountEventMediaAndTemplatesRoutes(app, deps) {
             const source = await dbGet(
                 db,
                 `SELECT id, name, event_date, time_start, venue, site_id, site_other,
-                        poster, photos_url, materials_url, event_points,
+                        poster, spotlight_image_url, photos_url, materials_url, event_points,
                         additional_info, prereg_info, prereg_title
                  FROM events WHERE id = ?`,
                 [sourceEventId]
@@ -1063,8 +1063,8 @@ function mountEventMediaAndTemplatesRoutes(app, deps) {
             const insertRes = await dbRun(
                 db,
                 `INSERT INTO events
-                    (name, event_date, time_start, venue, site_id, site_other, poster, photos_url, materials_url, event_points, additional_info, created_at)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                    (name, event_date, time_start, venue, site_id, site_other, poster, spotlight_image_url, photos_url, materials_url, event_points, additional_info, created_at)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
                 [
                     name,
                     eventDate,
@@ -1073,6 +1073,7 @@ function mountEventMediaAndTemplatesRoutes(app, deps) {
                     siteId,
                     siteOther,
                     source.poster || null,
+                    source.spotlight_image_url || null,
                     body.photos_url !== undefined ? body.photos_url : (source.photos_url || null),
                     body.materials_url !== undefined ? body.materials_url : (source.materials_url || null),
                     Number.isFinite(eventPoints) ? eventPoints : 10,
@@ -1086,7 +1087,7 @@ function mountEventMediaAndTemplatesRoutes(app, deps) {
                 `SELECT e.id, e.name, e.event_date, e.time_start, e.venue,
                         e.site_id, e.site_other,
                         s.name AS site_name, s.category AS site_category, s.area AS site_area,
-                        e.photos_url, e.materials_url, e.event_points, e.additional_info
+                        e.spotlight_image_url, e.photos_url, e.materials_url, e.event_points, e.additional_info
                  FROM events e
                  LEFT JOIN sites s ON s.id = e.site_id
                  WHERE e.id = ?`,

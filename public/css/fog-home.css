@@ -766,7 +766,7 @@ body.fh-sheet-open .bottom-nav {
     border-radius: 0 !important;
     background: transparent !important;
     box-shadow: none !important;
-    grid-template-columns: 52px minmax(0, 1fr) !important;
+    grid-template-columns: 58px minmax(0, 1fr) !important;
     column-gap: 12px !important;
     row-gap: 8px !important;
     align-items: start !important;
@@ -785,24 +785,42 @@ body.fh-sheet-open .bottom-nav {
     outline: none;
 }
 
-#pulseDashboardTab #journeyFirstDashboard.fh-home-shell #journeyEventsCard.fh-upnext-card .journey-event__date {
+#pulseDashboardTab #journeyFirstDashboard.fh-home-shell #journeyEventsCard.fh-upnext-card .journey-event__thumb {
     grid-column: 1;
     grid-row: 1 / span 2;
     align-self: start;
-    padding: 7px 4px !important;
+    width: 58px;
+    height: 74px;
     border-radius: 11px !important;
-    background: var(--fh-amber-soft) !important;
-    border: 1px solid var(--fh-amber-border);
+    overflow: hidden;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    background: #FAF6F0 !important;
+    border: 1px solid #EAE3DA !important;
+    box-shadow: 0 1px 2px rgba(28, 25, 23, 0.04);
+}
+
+#pulseDashboardTab #journeyFirstDashboard.fh-home-shell #journeyEventsCard.fh-upnext-card .journey-event__thumb-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+#pulseDashboardTab #journeyFirstDashboard.fh-home-shell #journeyEventsCard.fh-upnext-card .journey-event__thumb--fallback {
+    background: #FAF6F0 !important;
+    border: 1px solid #EAE3DA !important;
     color: var(--fh-amber) !important;
 }
 
-#pulseDashboardTab #journeyFirstDashboard.fh-home-shell #journeyEventsCard.fh-upnext-card .journey-event:nth-child(n + 2) .journey-event__date {
-    background: #F6F4F0 !important;
-    border: 1px solid #E7E1D8;
-    color: #57534E !important;
+#pulseDashboardTab #journeyFirstDashboard.fh-home-shell #journeyEventsCard.fh-upnext-card .journey-event__thumb-icon {
+    font-size: 1.28rem;
+    line-height: 1;
 }
 
-#pulseDashboardTab #journeyFirstDashboard.fh-home-shell #journeyEventsCard.fh-upnext-card .journey-event > span:not(.journey-event__date):not(.journey-event__arrow) {
+#pulseDashboardTab #journeyFirstDashboard.fh-home-shell #journeyEventsCard.fh-upnext-card .journey-event__detail {
     grid-column: 2;
     grid-row: 1;
     min-width: 0;
@@ -830,10 +848,38 @@ body.fh-sheet-open .bottom-nav {
     text-overflow: clip;
 }
 
-#pulseDashboardTab #journeyFirstDashboard.fh-home-shell #journeyEventsCard.fh-upnext-card .journey-event__arrow {
+#pulseDashboardTab #journeyFirstDashboard.fh-home-shell #journeyEventsCard.fh-upnext-card .journey-event__footer {
     grid-column: 2;
     grid-row: 2;
-    justify-self: end;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    flex-wrap: nowrap;
+    min-width: 0;
+    width: 100%;
+}
+
+#pulseDashboardTab #journeyFirstDashboard.fh-home-shell #journeyEventsCard.fh-upnext-card .journey-event__datetime-pill {
+    display: inline-flex;
+    align-items: center;
+    min-width: 0;
+    max-width: 100%;
+    padding: 5px 10px;
+    border-radius: 999px;
+    background: #FAF8F5;
+    border: 1px solid #EAE3DA;
+    color: #57534E;
+    font-size: 0.76rem;
+    font-weight: 600;
+    line-height: 1.2;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+#pulseDashboardTab #journeyFirstDashboard.fh-home-shell #journeyEventsCard.fh-upnext-card .journey-event__arrow {
+    flex-shrink: 0;
     display: inline-flex !important;
     align-items: center;
     padding: 5px 12px;
@@ -1081,9 +1127,28 @@ body.fh-sheet-open .bottom-nav {
     }
 
     #pulseDashboardTab #journeyFirstDashboard.fh-home-shell #journeyEventsCard.fh-upnext-card .journey-event {
-        grid-template-columns: 48px minmax(0, 1fr) !important;
+        grid-template-columns: 56px minmax(0, 1fr) !important;
         column-gap: 10px !important;
         row-gap: 8px !important;
+    }
+
+    #pulseDashboardTab #journeyFirstDashboard.fh-home-shell #journeyEventsCard.fh-upnext-card .journey-event__thumb {
+        width: 56px;
+        height: 70px;
+    }
+
+    #pulseDashboardTab #journeyFirstDashboard.fh-home-shell #journeyEventsCard.fh-upnext-card .journey-event__footer {
+        gap: 6px;
+    }
+
+    #pulseDashboardTab #journeyFirstDashboard.fh-home-shell #journeyEventsCard.fh-upnext-card .journey-event__datetime-pill {
+        padding: 4px 8px;
+        font-size: 0.73rem;
+    }
+
+    #pulseDashboardTab #journeyFirstDashboard.fh-home-shell #journeyEventsCard.fh-upnext-card .journey-event__arrow {
+        padding: 4px 10px;
+        font-size: 0.75rem;
     }
 
     .fh-quick-tile {
