@@ -1,0 +1,713 @@
+/* ==========================================================================
+   FOG Portal v152 — 2027 Multi-Site Outreach Registry, Community Affiliation
+   Status Pills, Directory Multi-Site Filters & iOS-Safe Sites Manager Modal
+   Warm Minimalist Palette: #FAF8F5 canvas · #FFFFFF cards · #EAE3DA borders
+                            #1C1917 ink · #6B655F stone · #EA580C warm amber
+   ========================================================================== */
+
+#fogSitesManagerModal,
+#fogSitesManagerModal *,
+.fog-affil-panel,
+.fog-affil-panel *,
+.fog-dir-site-filters,
+.fog-dir-site-filters * {
+    box-sizing: border-box;
+}
+
+#fogSitesManagerModal [hidden],
+.fog-affil-panel [hidden],
+.fog-site-picker-wrap [hidden] {
+    display: none !important;
+}
+
+/* --------------------------------------------------------------------------
+   1. iOS-SAFE BACKGROUND PAGE SCROLL LOCK (v150 contract)
+   -------------------------------------------------------------------------- */
+html.fog-modal-scroll-lock {
+    overflow: hidden !important;
+    overscroll-behavior: none !important;
+}
+
+body.fog-modal-scroll-lock {
+    position: fixed !important;
+    left: 0 !important;
+    right: 0 !important;
+    width: 100% !important;
+    overflow: hidden !important;
+    overscroll-behavior: none !important;
+}
+
+/* --------------------------------------------------------------------------
+   2. SITES MANAGER MODAL (v150 iOS-Safe Fixed Header + Scroll Body)
+   -------------------------------------------------------------------------- */
+#fogSitesManagerModal.modal {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 10040 !important;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden !important;
+    overscroll-behavior: contain;
+    padding: 14px;
+    background: rgba(28, 25, 23, 0.56);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+}
+
+#fogSitesManagerModal.modal.active {
+    display: flex !important;
+}
+
+#fogSitesManagerModal .modal-content.fed-modal-dialog,
+#fogSitesManagerModal.modal.active .modal-content.fed-modal-dialog {
+    background: #FAF8F5;
+    border: 1px solid #EAE3DA;
+    border-radius: 20px;
+    width: 100%;
+    max-width: 720px;
+    max-height: calc(100vh - 24px);
+    max-height: 92vh;
+    max-height: calc(100dvh - 24px);
+    max-height: 92dvh;
+    padding: 0 !important;
+    margin: 0 auto;
+    overflow: hidden !important;
+    display: flex !important;
+    flex-direction: column !important;
+    min-height: 0 !important;
+    transform: none !important;
+    transition: none !important;
+    box-shadow: 0 24px 64px rgba(28, 25, 23, 0.24);
+}
+
+#fogSitesManagerModal .fed-modal-header {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 14px 18px;
+    background: #FFFFFF;
+    border-bottom: 1px solid #EAE3DA;
+    touch-action: pan-y;
+}
+
+#fogSitesManagerModal .fed-modal-scroll-body {
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    height: auto;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    -webkit-overflow-scrolling: touch !important;
+    overscroll-behavior: contain;
+    overscroll-behavior-y: contain !important;
+    touch-action: pan-y !important;
+    padding: 16px 18px;
+    padding-bottom: max(24px, env(safe-area-inset-bottom));
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+#fogSitesManagerModal .fed-modal-scroll-body > * {
+    flex-shrink: 0;
+}
+
+.fog-sites-modal-title-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.fog-sites-modal-title {
+    margin: 0;
+    padding: 0;
+    border: none;
+    font-size: 1.08rem;
+    font-weight: 800;
+    color: #1C1917;
+    line-height: 1.25;
+}
+
+.fog-sites-modal-subtitle {
+    margin: 0;
+    font-size: 0.78rem;
+    color: #6B655F;
+}
+
+.fog-sites-modal-close {
+    width: 36px;
+    height: 36px;
+    border-radius: 999px;
+    border: 1px solid #EAE3DA;
+    background: #FAF8F5;
+    color: #44403C;
+    font-size: 1.15rem;
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    transition: background-color 0.16s ease, border-color 0.16s ease;
+}
+
+.fog-sites-modal-close:hover {
+    background: #FFF7ED;
+    border-color: #FDBA74;
+    color: #C2410C;
+}
+
+/* Events Toolbar Subtle Sites Button */
+.fog-sites-toolbar-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 6px 12px;
+    border-radius: 999px;
+    border: 1px solid #EAE3DA;
+    background: #FFFFFF;
+    color: #44403C;
+    font-size: 0.8rem;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+.fog-sites-toolbar-btn:hover {
+    background: #FFF7ED;
+    border-color: #FDBA74;
+    color: #C2410C;
+}
+
+/* Inline Add/Edit Site Form Card */
+.fog-sites-form-card {
+    background: #FFFFFF;
+    border: 1px solid #EAE3DA;
+    border-radius: 16px;
+    padding: 15px 16px;
+    box-shadow: 0 1px 2px rgba(28, 25, 23, 0.04);
+}
+
+.fog-sites-form-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 12px;
+}
+
+.fog-sites-form-head h3 {
+    margin: 0;
+    font-size: 0.92rem;
+    font-weight: 800;
+    color: #1C1917;
+}
+
+.fog-sites-form-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+}
+
+.fog-sites-form-grid .fog-sites-field--full {
+    grid-column: 1 / -1;
+}
+
+.fog-sites-field label {
+    display: block;
+    font-size: 0.74rem;
+    font-weight: 700;
+    color: #57534E;
+    margin-bottom: 4px;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+}
+
+.fog-sites-field input,
+.fog-sites-field select {
+    width: 100%;
+    padding: 9px 11px;
+    border: 1px solid #E5DDD3;
+    border-radius: 10px;
+    background: #FAF8F5;
+    color: #1C1917;
+    font-size: 0.88rem;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.fog-sites-field input:focus,
+.fog-sites-field select:focus {
+    outline: none;
+    border-color: #EA580C;
+    background: #FFFFFF;
+    box-shadow: 0 0 0 3px rgba(253, 186, 116, 0.35);
+}
+
+.fog-sites-form-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 12px;
+    flex-wrap: wrap;
+}
+
+.fog-sites-status-banner {
+    margin: 0;
+    padding: 9px 12px;
+    border-radius: 10px;
+    font-size: 0.82rem;
+    font-weight: 600;
+    border: 1px solid #EAE3DA;
+    background: #FFFFFF;
+    color: #44403C;
+}
+
+.fog-sites-status-banner.is-success {
+    background: #ECFDF5;
+    border-color: #A7F3D0;
+    color: #065F46;
+}
+
+.fog-sites-status-banner.is-error {
+    background: #FEF2F2;
+    border-color: #FECACA;
+    color: #991B1B;
+}
+
+/* Sites Registry List */
+.fog-sites-list-section {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.fog-sites-list-heading {
+    margin: 2px 2px 4px;
+    font-size: 0.76rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: #78716C;
+}
+
+.fog-site-row {
+    background: #FFFFFF;
+    border: 1px solid #EAE3DA;
+    border-radius: 14px;
+    padding: 12px 14px;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.fog-site-row.is-inactive {
+    background: #F6F3EE;
+    opacity: 0.78;
+}
+
+.fog-site-row__main {
+    min-width: 0;
+    flex: 1 1 auto;
+}
+
+.fog-site-row__title-line {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 5px;
+}
+
+.fog-site-row__name {
+    font-size: 0.94rem;
+    font-weight: 800;
+    color: #1C1917;
+    word-break: break-word;
+}
+
+.fog-site-row__pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+}
+
+.fog-site-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 0.7rem;
+    font-weight: 700;
+    background: #FAF8F5;
+    border: 1px solid #EAE3DA;
+    color: #57534E;
+}
+
+.fog-site-pill--hub {
+    background: #FFF7ED;
+    border-color: #FDBA74;
+    color: #C2410C;
+}
+
+.fog-site-pill--inactive {
+    background: #F5F5F4;
+    border-color: #D6D3D1;
+    color: #78716C;
+}
+
+.fog-site-row__address {
+    margin: 5px 0 0;
+    font-size: 0.78rem;
+    color: #6B655F;
+    line-height: 1.35;
+}
+
+.fog-site-row__actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+}
+
+.fog-site-action-btn {
+    border: 1px solid #EAE3DA;
+    background: #FAF8F5;
+    color: #44403C;
+    border-radius: 9px;
+    padding: 5px 10px;
+    font-size: 0.76rem;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.fog-site-action-btn:hover {
+    background: #FFF7ED;
+    border-color: #FDBA74;
+    color: #C2410C;
+}
+
+.fog-site-action-btn--warn:hover {
+    background: #FEF2F2;
+    border-color: #FECACA;
+    color: #B91C1C;
+}
+
+.fog-site-action-btn--restore {
+    background: #ECFDF5;
+    border-color: #A7F3D0;
+    color: #065F46;
+}
+
+/* --------------------------------------------------------------------------
+   3. COMMUNITY AFFILIATION PILLS & HOME SITE PICKER
+   Used in Public Pre-Reg, Check-In New Guest, Profile Edit & Member Edit
+   -------------------------------------------------------------------------- */
+.fog-affil-panel {
+    background: #FAF8F5;
+    border: 1px solid #EAE3DA;
+    border-radius: 14px;
+    padding: 14px;
+    margin: 12px 0 16px;
+    text-align: left;
+}
+
+.fog-affil-panel--compact {
+    padding: 11px 12px;
+    margin: 10px 0 14px;
+}
+
+.fog-affil-label {
+    display: block;
+    font-size: 0.82rem;
+    font-weight: 800;
+    color: #1C1917;
+    margin: 0 0 8px;
+}
+
+.fog-affil-required {
+    color: #EA580C;
+    margin-left: 2px;
+}
+
+.fog-affil-helper {
+    margin: -4px 0 10px;
+    font-size: 0.76rem;
+    color: #6B655F;
+    line-height: 1.4;
+}
+
+.fog-affil-group {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.fog-affil-group--compact {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+}
+
+.fog-affil-pill {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    width: 100%;
+    padding: 10px 12px;
+    border-radius: 12px;
+    border: 1.5px solid #EAE3DA;
+    background: #FFFFFF;
+    color: #1C1917;
+    font-size: 0.86rem;
+    font-weight: 600;
+    cursor: pointer;
+    text-align: left;
+    transition: border-color 0.16s ease, background-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.fog-affil-pill:hover {
+    border-color: #FDBA74;
+    background: #FFFBF7;
+}
+
+.fog-affil-pill.is-selected {
+    border-color: #EA580C;
+    background: #FFF7ED;
+    color: #9A3412;
+    box-shadow: 0 0 0 2px rgba(234, 88, 12, 0.14);
+}
+
+.fog-affil-pill input[type="radio"] {
+    accent-color: #EA580C;
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    flex-shrink: 0;
+    cursor: pointer;
+}
+
+.fog-affil-group--compact .fog-affil-pill {
+    padding: 8px 8px;
+    font-size: 0.76rem;
+    justify-content: center;
+    text-align: center;
+    gap: 5px;
+}
+
+.fog-affil-conditional {
+    margin-top: 10px;
+    padding: 10px 12px;
+    border-radius: 11px;
+    background: #FFFFFF;
+    border: 1px solid #FDBA74;
+}
+
+.fog-affil-conditional label {
+    display: block;
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: #9A3412;
+    margin-bottom: 5px;
+}
+
+.fog-affil-home-site {
+    margin-top: 12px;
+}
+
+.fog-affil-home-site label {
+    display: block;
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: #57534E;
+    margin-bottom: 5px;
+}
+
+.fog-affil-home-site select,
+.fog-affil-home-site input,
+.fog-affil-conditional input {
+    width: 100%;
+    padding: 9px 11px;
+    border: 1px solid #E5DDD3;
+    border-radius: 10px;
+    background: #FFFFFF;
+    color: #1C1917;
+    font-size: 0.88rem;
+    box-sizing: border-box;
+}
+
+.fog-affil-home-site input {
+    margin-top: 8px;
+}
+
+.fog-affil-error {
+    margin: 8px 0 0;
+    padding: 8px 10px;
+    border-radius: 9px;
+    background: #FEF2F2;
+    border: 1px solid #FECACA;
+    color: #991B1B;
+    font-size: 0.8rem;
+    font-weight: 600;
+}
+
+/* --------------------------------------------------------------------------
+   4. PROFILE & DIRECTORY COMMUNITY BADGES + MULTI-SITE FILTER BAR
+   -------------------------------------------------------------------------- */
+.fog-affil-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    line-height: 1.3;
+    border: 1px solid #EAE3DA;
+    background: #FAF8F5;
+    color: #57534E;
+    max-width: 100%;
+}
+
+.fog-affil-badge--fog {
+    background: #FFF7ED;
+    border-color: #FDBA74;
+    color: #C2410C;
+}
+
+.fog-affil-badge--exploring {
+    background: #ECFDF5;
+    border-color: #A7F3D0;
+    color: #047857;
+}
+
+.fog-affil-badge--guest {
+    background: #EFF6FF;
+    border-color: #BFDBFE;
+    color: #1D4ED8;
+}
+
+.fog-affil-badge--unspecified {
+    background: #F5F5F4;
+    border-color: #E7E5E4;
+    color: #78716C;
+}
+
+.fog-site-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    background: #FAF8F5;
+    border: 1px solid #EAE3DA;
+    color: #44403C;
+}
+
+.fog-dir-badges-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin-top: 4px;
+}
+
+.fog-dir-site-filters {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    margin-bottom: 14px;
+}
+
+.fog-dir-site-filters select {
+    width: 100%;
+    padding: 8px 10px;
+    border: 1px solid #E5DDD3;
+    border-radius: 10px;
+    background: #FAF8F5;
+    color: #1C1917;
+    font-size: 0.82rem;
+    font-weight: 600;
+}
+
+.fog-dir-site-filters select:focus {
+    outline: none;
+    border-color: #EA580C;
+    background: #FFFFFF;
+}
+
+/* Site Picker Sync Note in Event Forms */
+.fog-site-picker-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.fog-site-picker-hint {
+    margin: 0;
+    font-size: 0.76rem;
+    color: #6B655F;
+}
+
+/* --------------------------------------------------------------------------
+   5. RESPONSIVE MOBILE POLISH (360px+)
+   -------------------------------------------------------------------------- */
+@media (max-width: 640px) {
+    #fogSitesManagerModal.modal {
+        align-items: flex-end;
+        justify-content: center;
+        padding: max(12px, env(safe-area-inset-top)) 0 0;
+    }
+
+    #fogSitesManagerModal .modal-content.fed-modal-dialog,
+    #fogSitesManagerModal.modal.active .modal-content.fed-modal-dialog {
+        height: 92vh;
+        height: 92dvh;
+        max-height: calc(100vh - 24px);
+        max-height: calc(100dvh - 24px);
+        max-height: 92dvh;
+        border-radius: 20px 20px 0 0;
+        border-bottom: none;
+    }
+
+    #fogSitesManagerModal .fed-modal-header {
+        padding: 12px 14px;
+    }
+
+    #fogSitesManagerModal .fed-modal-scroll-body {
+        padding: 14px 12px;
+        padding-bottom: max(24px, env(safe-area-inset-bottom));
+    }
+
+    .fog-sites-form-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .fog-site-row {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .fog-site-row__actions {
+        justify-content: flex-start;
+    }
+
+    .fog-dir-site-filters {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .fog-affil-group--compact {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}

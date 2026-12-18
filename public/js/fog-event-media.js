@@ -16,7 +16,8 @@
         'eventAnalyticsModal',
         'eventDetailsModal',
         'memberEventModal',
-        'fogEventLightbox'
+        'fogEventLightbox',
+        'fogSitesManagerModal'
     ]);
 
     const state = {
@@ -961,9 +962,11 @@
         const saveChk = document.getElementById('evtSaveAsTemplateCheckbox');
         const saveFields = document.getElementById('evtSaveAsTemplateFields');
         const tplName = document.getElementById('evtTemplateNameInput');
+        const siteSel = document.getElementById('evtSiteSelect');
         if (saveChk) saveChk.checked = false;
         if (saveFields) saveFields.hidden = true;
         if (tplName) tplName.value = '';
+        if (siteSel) siteSel.value = '';
         renderTemplateChips();
     }
 
@@ -985,7 +988,17 @@
 
         if (nameEl) nameEl.value = tpl.title_pattern || tpl.name || '';
         if (timeEl) timeEl.value = tpl.time_start || '';
-        syncVenueFields(tpl.venue || '');
+        if (
+            (tpl.default_site_id != null || (tpl.default_site_other && String(tpl.default_site_other).trim())) &&
+            window.FogSites &&
+            typeof window.FogSites.applyEventSiteSelection === 'function'
+        ) {
+            window.FogSites.applyEventSiteSelection('create', tpl);
+        } else {
+            const siteSel = document.getElementById('evtSiteSelect');
+            if (siteSel) siteSel.value = '';
+            syncVenueFields(tpl.venue || '');
+        }
         if (descEl) descEl.value = tpl.description || '';
         if (posterInput) posterInput.value = '';
 
@@ -1033,7 +1046,17 @@
 
         if (nameEl) nameEl.value = ev.name || '';
         if (timeEl) timeEl.value = ev.time_start || '';
-        syncVenueFields(ev.venue || '');
+        if (
+            (ev.site_id != null || (ev.site_other && String(ev.site_other).trim())) &&
+            window.FogSites &&
+            typeof window.FogSites.applyEventSiteSelection === 'function'
+        ) {
+            window.FogSites.applyEventSiteSelection('create', ev);
+        } else {
+            const siteSel = document.getElementById('evtSiteSelect');
+            if (siteSel) siteSel.value = '';
+            syncVenueFields(ev.venue || '');
+        }
         if (pointsEl) pointsEl.value = ev.event_points != null ? String(ev.event_points) : '10';
         if (photosUrlEl) photosUrlEl.value = ev.photos_url || '';
         if (materialsUrlEl) materialsUrlEl.value = ev.materials_url || '';
@@ -1129,11 +1152,22 @@
 
         const titlePattern = (overrides.title_pattern || (evtNameInput && evtNameInput.value) || '').trim();
         const templateName = (overrides.name || (nameInput && nameInput.value) || titlePattern).trim();
+        const siteSelection = (window.FogSites && typeof window.FogSites.readEventSiteSelection === 'function')
+            ? window.FogSites.readEventSiteSelection('create')
+            : null;
         const venue = overrides.venue !== undefined
             ? overrides.venue
-            : (evtVenueMode && evtVenueMode.value === 'fog_center'
-                ? 'FOG Ministry Center'
-                : ((evtVenueInput && evtVenueInput.value) || '').trim());
+            : (siteSelection && siteSelection.venue
+                ? siteSelection.venue
+                : (evtVenueMode && evtVenueMode.value === 'fog_center'
+                    ? 'FOG Ministry Center'
+                    : ((evtVenueInput && evtVenueInput.value) || '').trim()));
+        const defaultSiteId = overrides.default_site_id !== undefined
+            ? overrides.default_site_id
+            : (siteSelection ? siteSelection.site_id : null);
+        const defaultSiteOther = overrides.default_site_other !== undefined
+            ? overrides.default_site_other
+            : (siteSelection ? siteSelection.site_other : null);
         const timeStart = overrides.time_start !== undefined
             ? overrides.time_start
             : ((evtTimeInput && evtTimeInput.value) || '').trim();
@@ -1162,6 +1196,8 @@
                     name: templateName,
                     title_pattern: titlePattern,
                     venue,
+                    default_site_id: defaultSiteId,
+                    default_site_other: defaultSiteOther,
                     time_start: timeStart,
                     description,
                     poster_url: posterUrl,

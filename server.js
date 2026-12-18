@@ -911,7 +911,9 @@ function parseStoredPermissions(value) {
 const MEMBER_RESPONSE_FIELDS = Object.freeze([
     'id', 'name', 'age', 'email', 'mobile', 'social_media', 'birthday',
     'parents_name', 'qr_code', 'profile_picture', 'gender', 'account_tier',
-    'address'
+    'address',
+    'affiliation_type', 'home_community_name', 'home_site_id', 'home_site_other',
+    'home_site_name', 'home_site_area'
 ]);
 
 const AUTHENTICATED_MEMBER_RESPONSE_FIELDS = Object.freeze([
@@ -921,14 +923,17 @@ const AUTHENTICATED_MEMBER_RESPONSE_FIELDS = Object.freeze([
 
 const DIRECTORY_MEMBER_RESPONSE_FIELDS = Object.freeze([
     'id', 'name', 'age', 'email', 'mobile', 'social_media', 'birthday',
-    'parents_name', 'profile_picture', 'gender', 'account_tier', 'address'
+    'parents_name', 'profile_picture', 'gender', 'account_tier', 'address',
+    'affiliation_type', 'home_community_name', 'home_site_id', 'home_site_other',
+    'home_site_name', 'home_site_area'
 ]);
 
 const PUBLIC_MEMBER_RESPONSE_FIELDS = Object.freeze(['id', 'name']);
 
 const EVENT_LIST_RESPONSE_FIELDS = Object.freeze([
-    'id', 'name', 'event_date', 'time_start', 'venue', 'photos_url',
-    'materials_url', 'event_points', 'has_poster', 'poster_url',
+    'id', 'name', 'event_date', 'time_start', 'venue',
+    'site_id', 'site_other', 'site_name', 'site_category', 'site_area',
+    'photos_url', 'materials_url', 'event_points', 'has_poster', 'poster_url',
     'preregistration_available'
 ]);
 
@@ -1193,12 +1198,19 @@ function resolveCanonicalSessionIdentity(session, callback) {
         };
 
         if (youthId == null) return callback(null, user ? identity : null, user || null);
-        db.get(`SELECT * FROM youth WHERE id = ?`, [youthId], (err, member) => {
-            if (err) return callback(err);
-            if (!member) return callback(null, null);
-            identity.member = sanitizeMemberForAuth(member);
-            callback(null, identity, user || null);
-        });
+        db.get(
+            `SELECT y.*, hs.name AS home_site_name, hs.area AS home_site_area
+             FROM youth y
+             LEFT JOIN sites hs ON hs.id = y.home_site_id
+             WHERE y.id = ?`,
+            [youthId],
+            (err, member) => {
+                if (err) return callback(err);
+                if (!member) return callback(null, null);
+                identity.member = sanitizeMemberForAuth(member);
+                callback(null, identity, user || null);
+            }
+        );
     };
 
     if (session.userId != null) {
@@ -3800,6 +3812,11 @@ async function applyDeterministicRuntimeMigration() {
     if (fs.existsSync(homeSpotlightSchemaPath)) {
         const { initHomeSpotlightSchema } = require(homeSpotlightSchemaPath);
         await initHomeSpotlightSchema(db);
+    }
+    const sitesSchemaPath = path.join(__dirname, 'lib', 'sites-schema.js');
+    if (fs.existsSync(sitesSchemaPath)) {
+        const { ensureSitesSchema } = require(sitesSchemaPath);
+        await ensureSitesSchema(db, { getManilaTime });
     }
     await runMigrationStatement('PRAGMA foreign_keys = ON;');
     await initHygieneArchiveSchema(db);
@@ -9221,6 +9238,50 @@ async function updateYouthProfileWithEmailPolicy(req, res, fields) {
         assignments.push('profile_picture = ?');
         values.push(req.body.profile_picture);
     }
+
+    const hasAffilUpdate =
+        Object.prototype.hasOwnProperty.call(req.body, 'affiliation_type') ||
+        Object.prototype.hasOwnProperty.call(req.body, 'home_community_name') ||
+        Object.prototype.hasOwnProperty.call(req.body, 'home_site_id') ||
+        Object.prototype.hasOwnProperty.call(req.body, 'home_site_other');
+    if (hasAffilUpdate) {
+        const sitesSchemaModPath = path.join(__dirname, 'lib', 'sites-schema.js');
+        if (fs.existsSync(sitesSchemaModPath)) {
+            const { validateAffiliationPayload, validateHomeSiteExists } = require(sitesSchemaModPath);
+            const hasAffil = Object.prototype.hasOwnProperty.call(req.body, 'affiliation_type');
+            const hasHomeComm = Object.prototype.hasOwnProperty.call(req.body, 'home_community_name');
+            const hasHomeSite = Object.prototype.hasOwnProperty.call(req.body, 'home_site_id');
+            const hasHomeSiteOther = Object.prototype.hasOwnProperty.call(req.body, 'home_site_other');
+            const candidate = {
+                affiliation_type: hasAffil ? req.body.affiliation_type : existing.affiliation_type,
+                home_community_name: hasHomeComm
+                    ? req.body.home_community_name
+                    : (hasAffil && req.body.affiliation_type !== existing.affiliation_type ? '' : existing.home_community_name),
+                home_site_id: hasHomeSite ? req.body.home_site_id : existing.home_site_id,
+                home_site_other: hasHomeSiteOther
+                    ? req.body.home_site_other
+                    : (hasHomeSite ? '' : existing.home_site_other)
+            };
+            const affilCheck = validateAffiliationPayload(candidate, { requireAffiliation: false });
+            if (!affilCheck.ok) {
+                return res.status(400).json({ success: false, error: affilCheck.error });
+            }
+            if (affilCheck.value.home_site_id != null) {
+                const siteRow = await validateHomeSiteExists(db, affilCheck.value.home_site_id);
+                if (!siteRow) {
+                    return res.status(400).json({ success: false, error: 'Selected home site was not found.' });
+                }
+            }
+            assignments.push('affiliation_type = ?', 'home_community_name = ?', 'home_site_id = ?', 'home_site_other = ?');
+            values.push(
+                affilCheck.value.affiliation_type,
+                affilCheck.value.home_community_name,
+                affilCheck.value.home_site_id,
+                affilCheck.value.home_site_other
+            );
+        }
+    }
+
     const passwordChange = await getAuthorizedProfilePasswordChange(req, res);
     if (!passwordChange) return;
     if (passwordChange.requested) {
@@ -9264,7 +9325,13 @@ async function updateYouthProfileWithEmailPolicy(req, res, fields) {
         }
 
         logActivity(getCanonicalAuditActor(req), 'UPDATE_PROFILE', `Updated profile details for ID ${targetId}`);
-        const member = await googleAuthDatabaseGet('SELECT * FROM youth WHERE id = ?', [targetId]);
+        const member = await googleAuthDatabaseGet(
+            `SELECT y.*, hs.name AS home_site_name, hs.area AS home_site_area
+             FROM youth y
+             LEFT JOIN sites hs ON hs.id = y.home_site_id
+             WHERE y.id = ?`,
+            [targetId]
+        );
         const response = {
             success: true,
             member: selfUpdate ? sanitizeMemberForAuth(member) : sanitizeMemberForClient(member)
@@ -9375,6 +9442,33 @@ app.use(
     applyBirthdayDerivedAgeToProfileUpdate
 );
 
+
+app.get(
+    '/api/youth/profile/:id',
+    requireSelfOrAnyPermission(['access_directory', 'edit_entries'], req => req.params.id),
+    async (req, res) => {
+        res.setHeader('Cache-Control', 'no-store');
+        const targetId = normalizeCanonicalId(req.params.id);
+        if (targetId === null) return res.status(400).json({ success: false, error: 'Invalid member.' });
+        try {
+            const member = await googleAuthDatabaseGet(
+                `SELECT y.*, hs.name AS home_site_name, hs.area AS home_site_area
+                 FROM youth y
+                 LEFT JOIN sites hs ON hs.id = y.home_site_id
+                 WHERE y.id = ?`,
+                [targetId]
+            );
+            if (!member) return res.status(404).json({ success: false, error: 'Member not found.' });
+            const selfRead = isCanonicalSelf(req.auth, targetId);
+            return res.json({
+                success: true,
+                member: selfRead ? sanitizeMemberForAuth(member) : sanitizeMemberForClient(member)
+            });
+        } catch (err) {
+            return res.status(500).json({ success: false, error: 'Unable to load member profile.' });
+        }
+    }
+);
 
 app.put('/api/youth/profile/:id', requireSelfOr('edit_entries', req => req.params.id), async (req, res) => {
     return updateYouthProfileWithEmailPolicy(req, res, {
@@ -9583,17 +9677,187 @@ const YOUTH_DIRECTORY_SELECTOR_PERMISSIONS = Object.freeze([
     'approve_bookings'
 ]);
 
+function buildDirectoryFilterClause(query = {}) {
+    const clauses = [];
+    const params = [];
+
+    const rawAffil = query.affiliation_type == null ? '' : String(query.affiliation_type).trim();
+    if (rawAffil && rawAffil !== 'all') {
+        if (rawAffil === 'unspecified') {
+            clauses.push(`(y.affiliation_type IS NULL OR TRIM(y.affiliation_type) = '')`);
+        } else if (rawAffil === 'fog_member' || rawAffil === 'exploring' || rawAffil === 'guest_other_community') {
+            clauses.push(`y.affiliation_type = ?`);
+            params.push(rawAffil);
+        } else {
+            return { ok: false, error: 'Invalid affiliation_type filter.' };
+        }
+    }
+
+    const rawHomeSite = query.home_site_id == null ? '' : String(query.home_site_id).trim();
+    if (rawHomeSite && rawHomeSite !== 'all') {
+        if (rawHomeSite === 'unspecified') {
+            clauses.push(`y.home_site_id IS NULL AND (y.home_site_other IS NULL OR TRIM(y.home_site_other) = '')`);
+        } else if (rawHomeSite === 'other') {
+            clauses.push(`y.home_site_id IS NULL AND y.home_site_other IS NOT NULL AND TRIM(y.home_site_other) <> ''`);
+        } else if (isValidPositiveInteger(rawHomeSite)) {
+            clauses.push(`y.home_site_id = ?`);
+            params.push(Number(rawHomeSite));
+        } else {
+            return { ok: false, error: 'Invalid home_site_id filter.' };
+        }
+    }
+
+    const rawAttendedSite = query.attended_site_id == null ? '' : String(query.attended_site_id).trim();
+    if (rawAttendedSite && rawAttendedSite !== 'all') {
+        if (isValidPositiveInteger(rawAttendedSite)) {
+            clauses.push(
+                `EXISTS (
+                    SELECT 1
+                    FROM attendance att
+                    JOIN events ev ON ev.id = att.event_id
+                    WHERE att.youth_id = y.id
+                      AND ev.site_id = ?
+                )`
+            );
+            params.push(Number(rawAttendedSite));
+        } else {
+            return { ok: false, error: 'Invalid attended_site_id filter.' };
+        }
+    }
+
+    const rawAgeCat = query.age_category == null ? '' : String(query.age_category).trim().toLowerCase();
+    if (rawAgeCat && rawAgeCat !== 'all') {
+        if (rawAgeCat === 'minis') {
+            clauses.push(`y.age IS NOT NULL AND CAST(y.age AS INTEGER) <= 12`);
+        } else if (rawAgeCat === 'youth') {
+            clauses.push(`y.age IS NOT NULL AND CAST(y.age AS INTEGER) BETWEEN 13 AND 21`);
+        } else if (rawAgeCat === 'adult') {
+            clauses.push(`y.age IS NOT NULL AND CAST(y.age AS INTEGER) >= 22`);
+        }
+    }
+
+    const rawSearch = query.q == null ? '' : String(query.q).trim().toLowerCase();
+    if (rawSearch) {
+        const escaped = rawSearch.replace(/[\\%_]/g, '\\$&');
+        const pattern = `%${escaped}%`;
+        clauses.push(`(LOWER(COALESCE(y.name, '')) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(y.qr_code, '')) LIKE ? ESCAPE '\\')`);
+        params.push(pattern, pattern);
+    }
+
+    const whereSql = clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '';
+    return { ok: true, whereSql, params };
+}
+
+function renderDirectoryCsv(rows) {
+    const sitesSchemaModPath = path.join(__dirname, 'lib', 'sites-schema.js');
+    const sitesHelpers = fs.existsSync(sitesSchemaModPath) ? require(sitesSchemaModPath) : null;
+    const formatAffil = sitesHelpers && typeof sitesHelpers.formatAffiliationLabel === 'function'
+        ? sitesHelpers.formatAffiliationLabel
+        : (val) => (val ? String(val) : 'Unspecified');
+    const csvCell = sitesHelpers && typeof sitesHelpers.escapeCsvCell === 'function'
+        ? sitesHelpers.escapeCsvCell
+        : (val) => {
+            const s = val == null ? '' : String(val);
+            const neutralized = /^[\s\uFEFF]*[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+            return `"${neutralized.replace(/"/g, '""')}"`;
+        };
+
+    const header = [
+        'Member ID',
+        'Name',
+        'Email',
+        'Age',
+        'Birthday',
+        'Mobile',
+        'Parents',
+        'Community Status',
+        'Home Community / Org',
+        'Home Site'
+    ].map(csvCell).join(',');
+
+    const lines = [header];
+    for (const row of rows || []) {
+        const resolvedHomeSite = row.home_site_name || row.home_site_other || '';
+        lines.push([
+            row.id == null ? '' : String(row.id),
+            row.name || '',
+            row.email || '',
+            row.age == null ? '' : String(row.age),
+            row.birthday || '',
+            row.mobile || '',
+            row.parents_name || '',
+            formatAffil(row.affiliation_type),
+            row.home_community_name || '',
+            resolvedHomeSite
+        ].map(csvCell).join(','));
+    }
+    return lines.join('\r\n');
+}
+
+app.get('/api/youth/export.csv', requireAnyPermission(YOUTH_DIRECTORY_SELECTOR_PERMISSIONS), (req, res) => {
+    const hasDirectoryAccess =
+        authorizationHasPermission(req.auth, 'access_directory') ||
+        isStrongAdmin(req.auth);
+    if (!hasDirectoryAccess) return sendForbidden(res);
+
+    const filter = buildDirectoryFilterClause(req.query || {});
+    if (!filter.ok) return res.status(400).json({ error: filter.error });
+
+    const sql = `
+        SELECT y.id, y.name, y.age, y.email, y.mobile, y.social_media, y.birthday,
+               y.parents_name, y.profile_picture, y.gender, y.account_tier, y.address,
+               y.affiliation_type, y.home_community_name, y.home_site_id, y.home_site_other,
+               hs.name AS home_site_name, hs.area AS home_site_area
+        FROM youth y
+        LEFT JOIN sites hs ON hs.id = y.home_site_id
+        ${filter.whereSql}
+        ORDER BY y.name ASC
+    `;
+    db.all(sql, filter.params, (err, rows) => {
+        if (err) return res.status(500).json({ error: 'Unable to export member directory.' });
+        res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+        res.setHeader('Content-Disposition', 'attachment; filename="Community_Directory.csv"');
+        res.setHeader('Cache-Control', 'no-store');
+        return res.status(200).send(renderDirectoryCsv(rows));
+    });
+});
+
 app.get('/api/youth', requireAnyPermission(YOUTH_DIRECTORY_SELECTOR_PERMISSIONS), (req, res) => {
     const hasDirectoryAccess =
         authorizationHasPermission(req.auth, 'access_directory') ||
         isStrongAdmin(req.auth);
-    const sql = hasDirectoryAccess
-        ? `SELECT id, name, age, email, mobile, social_media, birthday, parents_name, profile_picture, gender, account_tier, address FROM youth ORDER BY name ASC`
-        : `SELECT id, name FROM youth ORDER BY name ASC`;
-    db.all(sql, [], (err, rows) => {
+    const wantsCsv = String(req.query && req.query.format || '').trim().toLowerCase() === 'csv';
+
+    if (!hasDirectoryAccess) {
+        if (wantsCsv) return sendForbidden(res);
+        return db.all(`SELECT id, name FROM youth ORDER BY name ASC`, [], (err, rows) => {
+            if (err) return res.status(500).json({ error: 'Unable to load member directory.' });
+            return res.json((rows || []).map(sanitizeMemberForPublic));
+        });
+    }
+
+    const filter = buildDirectoryFilterClause(req.query || {});
+    if (!filter.ok) return res.status(400).json({ error: filter.error });
+
+    const sql = `
+        SELECT y.id, y.name, y.age, y.email, y.mobile, y.social_media, y.birthday,
+               y.parents_name, y.profile_picture, y.gender, y.account_tier, y.address,
+               y.affiliation_type, y.home_community_name, y.home_site_id, y.home_site_other,
+               hs.name AS home_site_name, hs.area AS home_site_area
+        FROM youth y
+        LEFT JOIN sites hs ON hs.id = y.home_site_id
+        ${filter.whereSql}
+        ORDER BY y.name ASC
+    `;
+    db.all(sql, filter.params, (err, rows) => {
         if (err) return res.status(500).json({ error: 'Unable to load member directory.' });
-        const sanitizeMember = hasDirectoryAccess ? sanitizeMemberForDirectory : sanitizeMemberForPublic;
-        return res.json((rows || []).map(sanitizeMember));
+        if (wantsCsv) {
+            res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+            res.setHeader('Content-Disposition', 'attachment; filename="Community_Directory.csv"');
+            res.setHeader('Cache-Control', 'no-store');
+            return res.status(200).send(renderDirectoryCsv(rows));
+        }
+        return res.json((rows || []).map(sanitizeMemberForDirectory));
     });
 });
 app.get('/api/youth/:id/history', requireSelfOrAnyPermission(['access_attendance', 'access_directory'], req => req.params.id), (req, res) => {
@@ -9759,9 +10023,46 @@ app.post(
 );
 
 app.post('/api/youth', async (req, res) => {
-    const { name, age, email, mobile, social_media, birthday, parents_name, profile_picture, actor } = req.body;
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    const { name, age, email, mobile, social_media, birthday, parents_name, profile_picture, actor } = body;
     const normalizedEmail = email ? normalizeEmail(email) : null;
     if (email && !normalizedEmail) return res.status(400).json({ error: 'Enter a valid email address.' });
+
+    let affiliationType = null;
+    let homeCommunityName = null;
+    let homeSiteId = null;
+    let homeSiteOther = null;
+
+    const hasAffilInput =
+        Object.prototype.hasOwnProperty.call(body, 'affiliation_type') ||
+        Object.prototype.hasOwnProperty.call(body, 'home_community_name') ||
+        Object.prototype.hasOwnProperty.call(body, 'home_site_id') ||
+        Object.prototype.hasOwnProperty.call(body, 'home_site_other') ||
+        Boolean(body.affiliation_required);
+
+    if (hasAffilInput) {
+        const sitesSchemaModPath = path.join(__dirname, 'lib', 'sites-schema.js');
+        if (fs.existsSync(sitesSchemaModPath)) {
+            const { validateAffiliationPayload, validateHomeSiteExists } = require(sitesSchemaModPath);
+            const affilCheck = validateAffiliationPayload(body, {
+                requireAffiliation: Boolean(body.affiliation_required)
+            });
+            if (!affilCheck.ok) {
+                return res.status(400).json({ error: affilCheck.error });
+            }
+            if (affilCheck.value.home_site_id != null) {
+                const siteRow = await validateHomeSiteExists(db, affilCheck.value.home_site_id);
+                if (!siteRow) {
+                    return res.status(400).json({ error: 'Selected home site was not found.' });
+                }
+            }
+            affiliationType = affilCheck.value.affiliation_type;
+            homeCommunityName = affilCheck.value.home_community_name;
+            homeSiteId = affilCheck.value.home_site_id;
+            homeSiteOther = affilCheck.value.home_site_other;
+        }
+    }
+
     if (normalizedEmail && !emailRegistrationLimiter.check({
         ip: getRecoveryClientAddress(req),
         subject: normalizedEmail
@@ -9787,10 +10088,14 @@ app.post('/api/youth', async (req, res) => {
         const inserted = await googleAuthDatabaseRun(
             `INSERT INTO youth
                 (name, age, email, mobile, social_media, birthday, parents_name, qr_code,
-                 profile_picture, email_verified, email_verified_at, created_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, NULL, ?)`,
+                 profile_picture, email_verified, email_verified_at,
+                 affiliation_type, home_community_name, home_site_id, home_site_other,
+                 created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, NULL, ?, ?, ?, ?, ?)`,
             [name, age, normalizedEmail, mobile, social_media, birthday, parents_name,
-                qrCode, profile_picture || null, getManilaTime()]
+                qrCode, profile_picture || null,
+                affiliationType, homeCommunityName, homeSiteId, homeSiteOther,
+                getManilaTime()]
         );
         const youthId = inserted.lastID;
         await googleAuthDatabaseRun(
@@ -9809,7 +10114,16 @@ app.post('/api/youth', async (req, res) => {
                 console.warn(`[EMAIL] Registration verification queue failed code=${getSafeEmailRecoveryErrorCode(error, 'EMAIL_VERIFICATION_REQUEST_FAILED')}`);
             }
         }
-        return res.json({ id: youthId, qr_code: qrCode, email_verification_queued: verificationQueued });
+        return res.json({
+            id: youthId,
+            name: name || '',
+            qr_code: qrCode,
+            affiliation_type: affiliationType,
+            home_community_name: homeCommunityName,
+            home_site_id: homeSiteId,
+            home_site_other: homeSiteOther,
+            email_verification_queued: verificationQueued
+        });
     } catch (error) {
         console.error('Member registration failed');
         return res.status(500).json({ error: 'Unable to register the member.' });
@@ -10420,12 +10734,16 @@ app.delete('/api/admin/growth/event-mappings/:id', requireGrowthEventConfigurati
 
 app.get('/api/events', async (req, res) => {
     db.all(
-        `SELECT id, name, event_date, time_start, venue, photos_url, materials_url,
-                event_points,
-                CASE WHEN poster IS NOT NULL AND poster <> '' THEN 1 ELSE 0 END AS has_poster,
+        `SELECT e.id, e.name, e.event_date, e.time_start, e.venue,
+                e.site_id, e.site_other,
+                s.name AS site_name, s.category AS site_category, s.area AS site_area,
+                e.photos_url, e.materials_url,
+                e.event_points,
+                CASE WHEN e.poster IS NOT NULL AND e.poster <> '' THEN 1 ELSE 0 END AS has_poster,
                 1 AS preregistration_available
-         FROM events
-         ORDER BY event_date DESC`,
+         FROM events e
+         LEFT JOIN sites s ON s.id = e.site_id
+         ORDER BY e.event_date DESC`,
         [],
         (err, rows) => {
             if (err) return res.status(500).json({ error: 'Unable to load events.' });
@@ -10440,14 +10758,19 @@ app.get('/api/events/:id', async (req, res) => {
     if (!isValidPositiveInteger(req.params.id)) return res.status(404).json({ error: 'Event not found' });
     const auth = await loadOptionalAuthorizationContext(req);
     const canViewRestrictedNotes = authorizationHasPermission(auth, 'edit_entries');
-    const sql = `SELECT id, name, event_date, time_start, venue, photos_url, materials_url,
-                        gallery, prereg_info, additional_info, prereg_title, event_points,
-                        CASE WHEN poster IS NOT NULL AND poster <> '' THEN 1 ELSE 0 END AS has_poster,
+    const sql = `SELECT e.id, e.name, e.event_date, e.time_start, e.venue,
+                        e.site_id, e.site_other,
+                        s.name AS site_name, s.category AS site_category, s.area AS site_area,
+                        e.photos_url, e.materials_url,
+                        e.gallery, e.prereg_info, e.additional_info, e.prereg_title, e.event_points,
+                        CASE WHEN e.poster IS NOT NULL AND e.poster <> '' THEN 1 ELSE 0 END AS has_poster,
                         1 AS preregistration_available,
-                        CASE WHEN prereg_banner IS NOT NULL AND prereg_banner <> '' THEN 1 ELSE 0 END AS has_prereg_banner,
-                        CASE WHEN prereg_bottom_banner IS NOT NULL AND prereg_bottom_banner <> '' THEN 1 ELSE 0 END AS has_prereg_bottom_banner
-                        ${canViewRestrictedNotes ? ', roles_restricted_notes' : ''}
-                 FROM events WHERE id = ?`;
+                        CASE WHEN e.prereg_banner IS NOT NULL AND e.prereg_banner <> '' THEN 1 ELSE 0 END AS has_prereg_banner,
+                        CASE WHEN e.prereg_bottom_banner IS NOT NULL AND e.prereg_bottom_banner <> '' THEN 1 ELSE 0 END AS has_prereg_bottom_banner
+                        ${canViewRestrictedNotes ? ', e.roles_restricted_notes' : ''}
+                 FROM events e
+                 LEFT JOIN sites s ON s.id = e.site_id
+                 WHERE e.id = ?`;
     db.get(sql, [req.params.id], (err, event) => {
         if (err) return res.status(500).json({ error: 'Unable to load event.' });
         if (!event) return res.status(404).json({ error: 'Event not found' });
@@ -10460,13 +10783,18 @@ app.get('/api/events/:id', async (req, res) => {
 app.get('/api/events/:id/analytics', requireAnyPermission(['access_events', 'access_attendance', 'access_checkin']), (req, res) => {
     const eventId = req.params.id;
     db.get(
-        `SELECT id, name, event_date, time_start, venue, photos_url, materials_url,
-                gallery, prereg_info, additional_info, prereg_title, event_points,
-                roles_restricted_notes,
-                CASE WHEN poster IS NOT NULL AND poster <> '' THEN 1 ELSE 0 END AS has_poster,
-                CASE WHEN prereg_banner IS NOT NULL AND prereg_banner <> '' THEN 1 ELSE 0 END AS has_prereg_banner,
-                CASE WHEN prereg_bottom_banner IS NOT NULL AND prereg_bottom_banner <> '' THEN 1 ELSE 0 END AS has_prereg_bottom_banner
-        FROM events WHERE id = ?`,
+        `SELECT e.id, e.name, e.event_date, e.time_start, e.venue,
+                e.site_id, e.site_other,
+                s.name AS site_name, s.category AS site_category, s.area AS site_area,
+                e.photos_url, e.materials_url,
+                e.gallery, e.prereg_info, e.additional_info, e.prereg_title, e.event_points,
+                e.roles_restricted_notes,
+                CASE WHEN e.poster IS NOT NULL AND e.poster <> '' THEN 1 ELSE 0 END AS has_poster,
+                CASE WHEN e.prereg_banner IS NOT NULL AND e.prereg_banner <> '' THEN 1 ELSE 0 END AS has_prereg_banner,
+                CASE WHEN e.prereg_bottom_banner IS NOT NULL AND e.prereg_bottom_banner <> '' THEN 1 ELSE 0 END AS has_prereg_bottom_banner
+        FROM events e
+        LEFT JOIN sites s ON s.id = e.site_id
+        WHERE e.id = ?`,
         [eventId],
         (err, event) => {
             if (err) return res.status(500).json({ error: 'Unable to load event analytics.' });
@@ -10526,20 +10854,99 @@ app.get('/api/events/:id/poster.jpg', (req, res) => {
         return sendEventMedia(res, event.poster || event.prereg_banner);
     });
 });
-app.post('/api/events', requireAllPermissions(['access_events', 'add_entries']), (req, res) => {
-    const additionalInfo = typeof req.body.additional_info === 'string'
-        ? req.body.additional_info
-        : (typeof req.body.description === 'string' ? req.body.description : null);
+app.post('/api/events', requireAllPermissions(['access_events', 'add_entries']), async (req, res) => {
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    const additionalInfo = typeof body.additional_info === 'string'
+        ? body.additional_info
+        : (typeof body.description === 'string' ? body.description : null);
+
+    let siteId = null;
+    let siteOther = null;
+    let venue = body.venue;
+    const sitesSchemaModPath = path.join(__dirname, 'lib', 'sites-schema.js');
+    if (fs.existsSync(sitesSchemaModPath)) {
+        const { resolveSiteAndVenue } = require(sitesSchemaModPath);
+        try {
+            const resolved = await resolveSiteAndVenue(db, {
+                site_id: body.site_id,
+                site_other: body.site_other,
+                venue: body.venue
+            });
+            if (!resolved.ok) {
+                return res.status(400).json({ error: resolved.error });
+            }
+            siteId = resolved.site_id;
+            siteOther = resolved.site_other;
+            venue = resolved.venue;
+        } catch (err) {
+            return res.status(500).json({ error: 'Unable to resolve event site.' });
+        }
+    }
+
     db.run(
-        `INSERT INTO events (name, event_date, time_start, venue, poster, photos_url, materials_url, event_points, additional_info, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [req.body.name, req.body.event_date, req.body.time_start, req.body.venue, req.body.poster, req.body.photos_url, req.body.materials_url, req.body.event_points || 10, additionalInfo, getManilaTime()],
+        `INSERT INTO events (name, event_date, time_start, venue, site_id, site_other, poster, photos_url, materials_url, event_points, additional_info, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [body.name, body.event_date, body.time_start, venue, siteId, siteOther, body.poster, body.photos_url, body.materials_url, body.event_points || 10, additionalInfo, getManilaTime()],
         function (err) {
             if (err) return res.status(500).json({ error: 'Unable to create event.' });
-            res.json({ id: this.lastID });
+            res.json({ id: this.lastID, site_id: siteId, site_other: siteOther, venue });
         }
     );
 });
-app.put('/api/events/:id', requireAllPermissions(['access_events', 'edit_entries']), (req, res) => { if (req.body.poster !== undefined && req.body.poster !== null) { db.run(`UPDATE events SET name=?, event_date=?, time_start=?, venue=?, poster=?, photos_url=?, materials_url=?, event_points=? WHERE id=?`, [req.body.name, req.body.event_date, req.body.time_start, req.body.venue, req.body.poster, req.body.photos_url, req.body.materials_url, req.body.event_points || 10, req.params.id], function(err) { res.json({ updated: this.changes }); }); } else { db.run(`UPDATE events SET name=?, event_date=?, time_start=?, venue=?, photos_url=?, materials_url=?, event_points=? WHERE id=?`, [req.body.name, req.body.event_date, req.body.time_start, req.body.venue, req.body.photos_url, req.body.materials_url, req.body.event_points || 10, req.params.id], function(err) { res.json({ updated: this.changes }); }); } });
+app.put('/api/events/:id', requireAllPermissions(['access_events', 'edit_entries']), async (req, res) => {
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    const hasSiteFields =
+        Object.prototype.hasOwnProperty.call(body, 'site_id') ||
+        Object.prototype.hasOwnProperty.call(body, 'site_other');
+
+    let venue = body.venue;
+    let siteId = undefined;
+    let siteOther = undefined;
+
+    if (hasSiteFields) {
+        const sitesSchemaModPath = path.join(__dirname, 'lib', 'sites-schema.js');
+        if (fs.existsSync(sitesSchemaModPath)) {
+            const { resolveSiteAndVenue } = require(sitesSchemaModPath);
+            try {
+                const resolved = await resolveSiteAndVenue(db, {
+                    site_id: body.site_id,
+                    site_other: body.site_other,
+                    venue: body.venue
+                });
+                if (!resolved.ok) {
+                    return res.status(400).json({ error: resolved.error });
+                }
+                siteId = resolved.site_id;
+                siteOther = resolved.site_other;
+                venue = resolved.venue;
+            } catch (err) {
+                return res.status(500).json({ error: 'Unable to resolve event site.' });
+            }
+        }
+    }
+
+    const setParts = ['name=?', 'event_date=?', 'time_start=?', 'venue=?'];
+    const params = [body.name, body.event_date, body.time_start, venue];
+    if (hasSiteFields) {
+        setParts.push('site_id=?', 'site_other=?');
+        params.push(siteId, siteOther);
+    }
+    if (body.poster !== undefined && body.poster !== null) {
+        setParts.push('poster=?');
+        params.push(body.poster);
+    }
+    setParts.push('photos_url=?', 'materials_url=?', 'event_points=?');
+    params.push(body.photos_url, body.materials_url, body.event_points || 10, req.params.id);
+
+    db.run(`UPDATE events SET ${setParts.join(', ')} WHERE id=?`, params, function (err) {
+        if (err) return res.status(500).json({ error: 'Unable to update event.' });
+        const payload = { updated: this.changes, venue };
+        if (hasSiteFields) {
+            payload.site_id = siteId;
+            payload.site_other = siteOther;
+        }
+        return res.json(payload);
+    });
+});
 app.delete('/api/events/:id', requireAllPermissions(['access_events', 'delete_entries']), async (req, res) => {
     try {
         const eventMediaRoutePath = path.join(__dirname, 'routes', 'event-media-templates.js');
@@ -10663,50 +11070,121 @@ app.get('/api/preregister/search', (req, res) => {
     });
 });
 
-app.post('/api/preregister', (req, res) => {
-    const rawEventId = req.body && req.body.event_id;
-    const rawYouthId = req.body && req.body.youth_id;
+app.post('/api/preregister', async (req, res) => {
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    const rawEventId = body.event_id;
+    const rawYouthId = body.youth_id;
     if (!isValidPositiveInteger(rawEventId) || !isValidPositiveInteger(rawYouthId)) {
         return res.status(400).json({ error: 'Valid event_id and youth_id are required.' });
     }
     const eventId = Number(rawEventId);
     const youthId = Number(rawYouthId);
 
-    db.get(`SELECT id FROM events WHERE id = ?`, [eventId], (eventErr, eventRow) => {
-        if (eventErr) return res.status(500).json({ error: 'Unable to verify event.' });
+    const hasAffilInput =
+        Object.prototype.hasOwnProperty.call(body, 'affiliation_type') ||
+        Object.prototype.hasOwnProperty.call(body, 'home_community_name') ||
+        Object.prototype.hasOwnProperty.call(body, 'home_site_id') ||
+        Object.prototype.hasOwnProperty.call(body, 'home_site_other') ||
+        Boolean(body.affiliation_required);
+
+    let submittedAffil = null;
+    if (hasAffilInput) {
+        const sitesSchemaModPath = path.join(__dirname, 'lib', 'sites-schema.js');
+        if (fs.existsSync(sitesSchemaModPath)) {
+            const { validateAffiliationPayload, validateHomeSiteExists } = require(sitesSchemaModPath);
+            const affilCheck = validateAffiliationPayload(body, {
+                requireAffiliation: Boolean(body.affiliation_required)
+            });
+            if (!affilCheck.ok) {
+                return res.status(400).json({ error: affilCheck.error });
+            }
+            if (affilCheck.value.home_site_id != null) {
+                const siteRow = await validateHomeSiteExists(db, affilCheck.value.home_site_id);
+                if (!siteRow) {
+                    return res.status(400).json({ error: 'Selected home site was not found.' });
+                }
+            }
+            submittedAffil = affilCheck.value;
+        }
+    }
+
+    try {
+        const eventRow = await googleAuthDatabaseGet(`SELECT id FROM events WHERE id = ?`, [eventId]);
         if (!eventRow) return res.status(404).json({ error: 'Event not found.' });
 
-        db.get(`SELECT id, name, qr_code FROM youth WHERE id = ?`, [youthId], (youthErr, youthRow) => {
-            if (youthErr) return res.status(500).json({ error: 'Unable to verify member.' });
-            if (!youthRow) return res.status(404).json({ error: 'Member not found.' });
+        const youthRow = await googleAuthDatabaseGet(
+            `SELECT id, name, qr_code, affiliation_type, home_community_name, home_site_id, home_site_other
+             FROM youth WHERE id = ?`,
+            [youthId]
+        );
+        if (!youthRow) return res.status(404).json({ error: 'Member not found.' });
 
-            db.run(
-                `INSERT OR IGNORE INTO pre_registrations (event_id, youth_id, created_at) VALUES (?, ?, ?)`,
-                [eventId, youthId, getManilaTime()],
-                function(insertErr) {
-                    if (insertErr) return res.status(500).json({ error: 'Unable to complete pre-registration.' });
-                    const alreadyRegistered = this.changes === 0;
-                    const insertedId = this.lastID;
-                    db.get(
-                        `SELECT id FROM pre_registrations WHERE event_id = ? AND youth_id = ?`,
-                        [eventId, youthId],
-                        (lookupErr, preregRow) => {
-                            if (lookupErr) return res.status(500).json({ error: 'Unable to load pre-registration record.' });
-                            return res.json({
-                                success: true,
-                                id: preregRow ? preregRow.id : insertedId,
-                                youth_id: youthRow.id,
-                                event_id: eventRow.id,
-                                qr_code: youthRow.qr_code || null,
-                                name: youthRow.name || '',
-                                already_registered: alreadyRegistered
-                            });
-                        }
-                    );
-                }
+        if (submittedAffil) {
+            const youthSets = [];
+            const youthParams = [];
+            if (submittedAffil.affiliation_type) {
+                youthSets.push('affiliation_type = ?', 'home_community_name = ?');
+                youthParams.push(submittedAffil.affiliation_type, submittedAffil.home_community_name);
+            }
+            if (submittedAffil.home_site_id != null || submittedAffil.home_site_other) {
+                youthSets.push('home_site_id = ?', 'home_site_other = ?');
+                youthParams.push(submittedAffil.home_site_id, submittedAffil.home_site_other);
+            }
+            if (youthSets.length > 0) {
+                youthParams.push(youthId);
+                await googleAuthDatabaseRun(`UPDATE youth SET ${youthSets.join(', ')} WHERE id = ?`, youthParams);
+            }
+        }
+
+        const snapAffil = submittedAffil && submittedAffil.affiliation_type
+            ? submittedAffil.affiliation_type
+            : (youthRow.affiliation_type || null);
+        const snapComm = submittedAffil && submittedAffil.affiliation_type
+            ? submittedAffil.home_community_name
+            : (youthRow.home_community_name || null);
+        const snapSiteId = submittedAffil && (submittedAffil.home_site_id != null || submittedAffil.home_site_other)
+            ? submittedAffil.home_site_id
+            : (youthRow.home_site_id == null ? null : Number(youthRow.home_site_id));
+        const snapSiteOther = submittedAffil && (submittedAffil.home_site_id != null || submittedAffil.home_site_other)
+            ? submittedAffil.home_site_other
+            : (youthRow.home_site_other || null);
+
+        const insertRes = await googleAuthDatabaseRun(
+            `INSERT OR IGNORE INTO pre_registrations
+                (event_id, youth_id, created_at,
+                 affiliation_at_registration, home_community_at_registration,
+                 home_site_id_at_registration, home_site_other_at_registration)
+             VALUES (?, ?, ?, ?, ?, ?, ?)`,
+            [eventId, youthId, getManilaTime(), snapAffil, snapComm, snapSiteId, snapSiteOther]
+        );
+        const alreadyRegistered = insertRes.changes === 0;
+        if (alreadyRegistered && submittedAffil) {
+            await googleAuthDatabaseRun(
+                `UPDATE pre_registrations
+                 SET affiliation_at_registration = COALESCE(affiliation_at_registration, ?),
+                     home_community_at_registration = COALESCE(home_community_at_registration, ?),
+                     home_site_id_at_registration = COALESCE(home_site_id_at_registration, ?),
+                     home_site_other_at_registration = COALESCE(home_site_other_at_registration, ?)
+                 WHERE event_id = ? AND youth_id = ?`,
+                [snapAffil, snapComm, snapSiteId, snapSiteOther, eventId, youthId]
             );
+        }
+        const preregRow = await googleAuthDatabaseGet(
+            `SELECT id FROM pre_registrations WHERE event_id = ? AND youth_id = ?`,
+            [eventId, youthId]
+        );
+        return res.json({
+            success: true,
+            id: preregRow ? preregRow.id : insertRes.lastID,
+            youth_id: youthRow.id,
+            event_id: eventRow.id,
+            qr_code: youthRow.qr_code || null,
+            name: youthRow.name || '',
+            already_registered: alreadyRegistered
         });
-    });
+    } catch (err) {
+        return res.status(500).json({ error: 'Unable to complete pre-registration.' });
+    }
 });
 app.delete('/api/events/:event_id/preregs/:youth_id', requireAllPermissions(['access_events', 'delete_entries']), (req, res) => { db.run(`DELETE FROM pre_registrations WHERE event_id = ? AND youth_id = ?`, [req.params.event_id, req.params.youth_id], function(err) { res.json({ success: true, deleted: this.changes }); }); });
 
@@ -23946,6 +24424,22 @@ if (fs.existsSync(homeSpotlightRoutePath)) {
         getManilaTime,
         logActivity,
         spotlightImagesDir: path.join(__dirname, 'uploads', 'spotlight-images')
+    });
+}
+
+// 2027 Multi-Site Outreach Registry (v152)
+const sitesRoutePath = path.join(__dirname, 'routes', 'sites.js');
+if (fs.existsSync(sitesRoutePath)) {
+    const { mountSitesRoutes } = require(sitesRoutePath);
+    mountSitesRoutes(app, {
+        db,
+        authorizeRequest,
+        loadOptionalAuthorizationContext,
+        authorizationHasPermission,
+        isStrongAdmin,
+        getCanonicalAuditActor,
+        getManilaTime,
+        logActivity
     });
 }
 

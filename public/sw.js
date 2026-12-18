@@ -1,4 +1,4 @@
-const CACHE_NAME = 'fog-portal-v151';
+const CACHE_NAME = 'fog-portal-v152';
 const SHELL_FALLBACK_URL = '/index.html';
 const ESSENTIAL_SHELL_ASSETS = [
     '/index.html',
@@ -33,9 +33,11 @@ const ESSENTIAL_SHELL_ASSETS = [
     '/css/fog-home.css?v=146',
     '/css/fog-home-spotlight.css?v=148',
     '/css/fog-event-details.css?v=150',
+    '/css/fog-sites.css?v=152',
     '/js/offline-data.js?v=12.2',
-    '/js/app.js?v=13.31',
-    '/js/fog-event-media.js?v=150',
+    '/js/app.js?v=13.32',
+    '/js/fog-event-media.js?v=152',
+    '/js/fog-sites.js?v=152',
     '/js/fog-calendar.js?v=2c7',
     '/js/fog-bookings-workspace.js?v=2c6',
     '/js/fog-pass.js?v=1b3',

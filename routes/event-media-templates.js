@@ -389,6 +389,10 @@ function serializeTemplateRow(row) {
         name: row.name,
         title_pattern: row.title_pattern,
         venue: row.venue || '',
+        default_site_id: row.default_site_id == null ? null : Number(row.default_site_id),
+        default_site_other: row.default_site_other || '',
+        default_site_name: row.default_site_name || '',
+        default_site_area: row.default_site_area || '',
         time_start: row.time_start || '',
         description: row.description || '',
         poster_url: row.poster_url || '',
@@ -397,6 +401,12 @@ function serializeTemplateRow(row) {
         created_by: row.created_by || '',
         created_at: row.created_at || ''
     };
+}
+
+function loadSitesSchemaHelpers() {
+    const schemaPath = path.join(__dirname, '..', 'lib', 'sites-schema.js');
+    if (!fs.existsSync(schemaPath)) return null;
+    return require(schemaPath);
 }
 
 function mountEventMediaAndTemplatesRoutes(app, deps) {
@@ -740,14 +750,23 @@ function mountEventMediaAndTemplatesRoutes(app, deps) {
     // ------------------------------------------------------------------
     // 3. Event Templates API (Pre-seeded + Custom Reusable Templates)
     // ------------------------------------------------------------------
+    const TEMPLATE_SELECT_SQL = `
+        SELECT t.id, t.name, t.title_pattern, t.venue,
+               t.default_site_id, t.default_site_other,
+               s.name AS default_site_name, s.area AS default_site_area,
+               t.time_start, t.description, t.poster_url, t.category,
+               t.is_seeded, t.created_by, t.created_at
+        FROM event_templates t
+        LEFT JOIN sites s ON s.id = t.default_site_id
+    `;
+
     app.get('/api/event-templates', requireAuth, async (req, res) => {
         res.setHeader('Cache-Control', 'no-store');
         try {
             const rows = await dbAll(
                 db,
-                `SELECT id, name, title_pattern, venue, time_start, description, poster_url, category, is_seeded, created_by, created_at
-                 FROM event_templates
-                 ORDER BY is_seeded DESC, name ASC`
+                `${TEMPLATE_SELECT_SQL}
+                 ORDER BY t.is_seeded DESC, t.name ASC`
             );
             return res.status(200).json({
                 templates: rows.map(serializeTemplateRow)
@@ -764,7 +783,7 @@ function mountEventMediaAndTemplatesRoutes(app, deps) {
             const body = req.body || {};
             const name = sanitizeText(body.name, 120);
             const titlePattern = sanitizeText(body.title_pattern || body.name, 160);
-            const venue = sanitizeText(body.venue || '', 200);
+            const rawVenue = sanitizeText(body.venue || '', 200);
             const timeStart = sanitizeText(body.time_start || '', 20);
             const description = sanitizeText(body.description || '', 1000);
             const posterUrl = sanitizeTemplatePosterUrl(body.poster_url || '');
@@ -777,8 +796,26 @@ function mountEventMediaAndTemplatesRoutes(app, deps) {
                 return res.status(400).json({ error: 'Template title pattern is required.' });
             }
 
+            let defaultSiteId = null;
+            let defaultSiteOther = null;
+            let venue = rawVenue;
+            const sitesHelpers = loadSitesSchemaHelpers();
+            if (sitesHelpers && typeof sitesHelpers.resolveSiteAndVenue === 'function') {
+                const resolved = await sitesHelpers.resolveSiteAndVenue(db, {
+                    site_id: body.default_site_id !== undefined ? body.default_site_id : body.site_id,
+                    site_other: body.default_site_other !== undefined ? body.default_site_other : body.site_other,
+                    venue: rawVenue
+                });
+                if (!resolved.ok) {
+                    return res.status(400).json({ error: resolved.error });
+                }
+                defaultSiteId = resolved.site_id;
+                defaultSiteOther = resolved.site_other;
+                venue = resolved.venue;
+            }
+
             const createdBy = typeof getCanonicalAuditActor === 'function'
-                ? getCanonicalAuditActor(req.auth)
+                ? (getCanonicalAuditActor(req) || (req.auth && req.auth.username) || 'leader')
                 : (req.auth && req.auth.username) || 'leader';
             const createdAt = typeof getManilaTime === 'function'
                 ? getManilaTime()
@@ -787,16 +824,15 @@ function mountEventMediaAndTemplatesRoutes(app, deps) {
             const insertRes = await dbRun(
                 db,
                 `INSERT INTO event_templates
-                    (name, title_pattern, venue, time_start, description, poster_url, category, is_seeded, created_by, created_at)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
-                [name, titlePattern, venue, timeStart, description, posterUrl, category, createdBy, createdAt]
+                    (name, title_pattern, venue, default_site_id, default_site_other, time_start, description, poster_url, category, is_seeded, created_by, created_at)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
+                [name, titlePattern, venue, defaultSiteId, defaultSiteOther, timeStart, description, posterUrl, category, createdBy, createdAt]
             );
 
             const row = await dbGet(
                 db,
-                `SELECT id, name, title_pattern, venue, time_start, description, poster_url, category, is_seeded, created_by, created_at
-                 FROM event_templates
-                 WHERE id = ?`,
+                `${TEMPLATE_SELECT_SQL}
+                 WHERE t.id = ?`,
                 [insertRes.lastID]
             );
 
@@ -813,6 +849,111 @@ function mountEventMediaAndTemplatesRoutes(app, deps) {
             }
             console.error('[EventTemplates] POST /api/event-templates error:', err);
             return res.status(500).json({ error: 'Unable to save event template.' });
+        }
+    });
+
+    app.put('/api/event-templates/:id', requireEventManage, async (req, res) => {
+        res.setHeader('Cache-Control', 'no-store');
+        if (!isPositiveIntParam(req.params.id)) {
+            return res.status(404).json({ error: 'Event template not found.' });
+        }
+        const templateId = Number(req.params.id);
+
+        try {
+            const existing = await dbGet(
+                db,
+                `${TEMPLATE_SELECT_SQL} WHERE t.id = ?`,
+                [templateId]
+            );
+            if (!existing) {
+                return res.status(404).json({ error: 'Event template not found.' });
+            }
+
+            const body = req.body || {};
+            const name = Object.prototype.hasOwnProperty.call(body, 'name')
+                ? sanitizeText(body.name, 120)
+                : existing.name;
+            const titlePattern = Object.prototype.hasOwnProperty.call(body, 'title_pattern')
+                ? sanitizeText(body.title_pattern, 160)
+                : existing.title_pattern;
+            const timeStart = Object.prototype.hasOwnProperty.call(body, 'time_start')
+                ? sanitizeText(body.time_start || '', 20)
+                : (existing.time_start || '');
+            const description = Object.prototype.hasOwnProperty.call(body, 'description')
+                ? sanitizeText(body.description || '', 1000)
+                : (existing.description || '');
+            const posterUrl = Object.prototype.hasOwnProperty.call(body, 'poster_url')
+                ? sanitizeTemplatePosterUrl(body.poster_url || '')
+                : (existing.poster_url || '');
+            const category = Object.prototype.hasOwnProperty.call(body, 'category')
+                ? (sanitizeText(body.category || 'Recurring', 60) || 'Recurring')
+                : (existing.category || 'Recurring');
+
+            if (!name) {
+                return res.status(400).json({ error: 'Template name is required.' });
+            }
+            if (!titlePattern) {
+                return res.status(400).json({ error: 'Template title pattern is required.' });
+            }
+
+            let defaultSiteId = existing.default_site_id == null ? null : Number(existing.default_site_id);
+            let defaultSiteOther = existing.default_site_other || null;
+            let venue = Object.prototype.hasOwnProperty.call(body, 'venue')
+                ? sanitizeText(body.venue || '', 200)
+                : (existing.venue || '');
+
+            const hasSiteChange =
+                Object.prototype.hasOwnProperty.call(body, 'default_site_id') ||
+                Object.prototype.hasOwnProperty.call(body, 'default_site_other') ||
+                Object.prototype.hasOwnProperty.call(body, 'site_id') ||
+                Object.prototype.hasOwnProperty.call(body, 'site_other');
+
+            const sitesHelpers = loadSitesSchemaHelpers();
+            if (hasSiteChange && sitesHelpers && typeof sitesHelpers.resolveSiteAndVenue === 'function') {
+                const resolved = await sitesHelpers.resolveSiteAndVenue(db, {
+                    site_id: body.default_site_id !== undefined ? body.default_site_id : body.site_id,
+                    site_other: body.default_site_other !== undefined ? body.default_site_other : body.site_other,
+                    venue
+                });
+                if (!resolved.ok) {
+                    return res.status(400).json({ error: resolved.error });
+                }
+                defaultSiteId = resolved.site_id;
+                defaultSiteOther = resolved.site_other;
+                venue = resolved.venue;
+            }
+
+            await dbRun(
+                db,
+                `UPDATE event_templates
+                 SET name = ?, title_pattern = ?, venue = ?, default_site_id = ?, default_site_other = ?,
+                     time_start = ?, description = ?, poster_url = ?, category = ?
+                 WHERE id = ?`,
+                [name, titlePattern, venue, defaultSiteId, defaultSiteOther, timeStart, description, posterUrl, category, templateId]
+            );
+
+            const updated = await dbGet(
+                db,
+                `${TEMPLATE_SELECT_SQL} WHERE t.id = ?`,
+                [templateId]
+            );
+
+            if (typeof logActivity === 'function') {
+                const actor = typeof getCanonicalAuditActor === 'function'
+                    ? (getCanonicalAuditActor(req) || (req.auth && req.auth.username) || 'leader')
+                    : (req.auth && req.auth.username) || 'leader';
+                logActivity(actor, 'EVENT_TEMPLATE_UPDATED', `Updated event template "${name}" (#${templateId})`);
+            }
+
+            return res.status(200).json({
+                template: serializeTemplateRow(updated)
+            });
+        } catch (err) {
+            if (err && /UNIQUE constraint failed/i.test(String(err.message || ''))) {
+                return res.status(409).json({ error: 'An event template with that name already exists.' });
+            }
+            console.error('[EventTemplates] PUT /api/event-templates/:id error:', err);
+            return res.status(500).json({ error: 'Unable to update event template.' });
         }
     });
 
@@ -837,7 +978,7 @@ function mountEventMediaAndTemplatesRoutes(app, deps) {
 
             if (typeof logActivity === 'function') {
                 const actor = typeof getCanonicalAuditActor === 'function'
-                    ? getCanonicalAuditActor(req.auth)
+                    ? (getCanonicalAuditActor(req) || (req.auth && req.auth.username) || 'leader')
                     : (req.auth && req.auth.username) || 'leader';
                 logActivity(actor, 'EVENT_TEMPLATE_DELETED', `Deleted event template "${existing.name}" (#${templateId})`);
             }
@@ -849,6 +990,123 @@ function mountEventMediaAndTemplatesRoutes(app, deps) {
         } catch (err) {
             console.error('[EventTemplates] DELETE /api/event-templates/:id error:', err);
             return res.status(500).json({ error: 'Unable to delete event template.' });
+        }
+    });
+
+    // ------------------------------------------------------------------
+    // 4. Event Duplicate API (preserves/overrides site_id, site_other, venue)
+    // ------------------------------------------------------------------
+    app.post('/api/events/:id/duplicate', requireEventManage, async (req, res) => {
+        res.setHeader('Cache-Control', 'no-store');
+        if (!isPositiveIntParam(req.params.id)) {
+            return res.status(404).json({ error: 'Event not found.' });
+        }
+        const sourceEventId = Number(req.params.id);
+
+        try {
+            const source = await dbGet(
+                db,
+                `SELECT id, name, event_date, time_start, venue, site_id, site_other,
+                        poster, photos_url, materials_url, event_points,
+                        additional_info, prereg_info, prereg_title
+                 FROM events WHERE id = ?`,
+                [sourceEventId]
+            );
+            if (!source) {
+                return res.status(404).json({ error: 'Event not found.' });
+            }
+
+            const body = req.body && typeof req.body === 'object' ? req.body : {};
+            const name = sanitizeText(body.name !== undefined ? body.name : source.name, 200) || source.name;
+            const eventDate = sanitizeText(
+                body.event_date !== undefined ? body.event_date : (source.event_date || ''),
+                40
+            );
+            const timeStart = sanitizeText(
+                body.time_start !== undefined ? body.time_start : (source.time_start || ''),
+                20
+            );
+            const additionalInfo = body.additional_info !== undefined
+                ? sanitizeText(body.additional_info || '', 2000)
+                : (body.description !== undefined ? sanitizeText(body.description || '', 2000) : source.additional_info);
+            const eventPoints = body.event_points !== undefined && body.event_points !== null && body.event_points !== ''
+                ? Number(body.event_points)
+                : (source.event_points == null ? 10 : Number(source.event_points));
+
+            const hasSiteOverride =
+                Object.prototype.hasOwnProperty.call(body, 'site_id') ||
+                Object.prototype.hasOwnProperty.call(body, 'site_other') ||
+                Object.prototype.hasOwnProperty.call(body, 'venue');
+
+            let siteId = source.site_id == null ? null : Number(source.site_id);
+            let siteOther = source.site_other || null;
+            let venue = source.venue || '';
+
+            const sitesHelpers = loadSitesSchemaHelpers();
+            if (sitesHelpers && typeof sitesHelpers.resolveSiteAndVenue === 'function') {
+                const resolved = await sitesHelpers.resolveSiteAndVenue(db, hasSiteOverride
+                    ? { site_id: body.site_id, site_other: body.site_other, venue: body.venue }
+                    : { site_id: source.site_id, site_other: source.site_other, venue: source.venue }
+                );
+                if (!resolved.ok) {
+                    return res.status(400).json({ error: resolved.error });
+                }
+                siteId = resolved.site_id;
+                siteOther = resolved.site_other;
+                venue = resolved.venue;
+            }
+
+            const createdAt = typeof getManilaTime === 'function'
+                ? getManilaTime()
+                : new Date().toISOString();
+
+            const insertRes = await dbRun(
+                db,
+                `INSERT INTO events
+                    (name, event_date, time_start, venue, site_id, site_other, poster, photos_url, materials_url, event_points, additional_info, created_at)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                [
+                    name,
+                    eventDate,
+                    timeStart,
+                    venue,
+                    siteId,
+                    siteOther,
+                    source.poster || null,
+                    body.photos_url !== undefined ? body.photos_url : (source.photos_url || null),
+                    body.materials_url !== undefined ? body.materials_url : (source.materials_url || null),
+                    Number.isFinite(eventPoints) ? eventPoints : 10,
+                    additionalInfo || null,
+                    createdAt
+                ]
+            );
+
+            const created = await dbGet(
+                db,
+                `SELECT e.id, e.name, e.event_date, e.time_start, e.venue,
+                        e.site_id, e.site_other,
+                        s.name AS site_name, s.category AS site_category, s.area AS site_area,
+                        e.photos_url, e.materials_url, e.event_points, e.additional_info
+                 FROM events e
+                 LEFT JOIN sites s ON s.id = e.site_id
+                 WHERE e.id = ?`,
+                [insertRes.lastID]
+            );
+
+            if (typeof logActivity === 'function') {
+                const actor = typeof getCanonicalAuditActor === 'function'
+                    ? (getCanonicalAuditActor(req) || (req.auth && req.auth.username) || 'leader')
+                    : (req.auth && req.auth.username) || 'leader';
+                logActivity(actor, 'EVENT_DUPLICATED', `Duplicated event #${sourceEventId} into #${insertRes.lastID}`);
+            }
+
+            return res.status(201).json({
+                id: insertRes.lastID,
+                event: created
+            });
+        } catch (err) {
+            console.error('[EventTemplates] POST /api/events/:id/duplicate error:', err);
+            return res.status(500).json({ error: 'Unable to duplicate event.' });
         }
     });
 }

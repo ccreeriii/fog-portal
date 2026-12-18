@@ -2552,6 +2552,9 @@ window.openFastEditProfileModal = function(id) {
     document.getElementById('fastEditSocial').value = m.social_media || '';
     document.getElementById('fastEditParents').value = m.parents_name || '';
     document.getElementById('fastEditProfilePic').value = '';
+    if (window.FogSites && typeof window.FogSites.setAffiliationScopeValue === 'function') {
+        window.FogSites.setAffiliationScopeValue('fast-edit', m);
+    }
     document.getElementById('fastEditProfileModal').classList.add('active');
 };
 window.closeFastEditProfileModal = function() { document.getElementById('fastEditProfileModal').classList.remove('active'); };
@@ -2599,9 +2602,14 @@ window.handleWalkin = async function(e) {
     e.preventDefault();
     const eventId = document.getElementById('activeEventDropdown').value;
     if (!eventId) return alert('Please select an active event first!');
+    const affilResult = (window.FogSites && typeof window.FogSites.readAffiliationScope === 'function')
+        ? window.FogSites.readAffiliationScope('walkin', { requireAffiliation: false })
+        : { ok: true, value: {} };
+    if (!affilResult.ok) return;
     const payload = {
         name: document.getElementById('walkinName').value, age: document.getElementById('walkinAge').value,
         birthday: document.getElementById('walkinBirthday').value, email: document.getElementById('walkinEmail').value,
+        ...affilResult.value,
         actor: currentUser || 'Walk-in Registration'
     };
     const regRes = await fetch('/api/youth', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
@@ -2610,13 +2618,31 @@ window.handleWalkin = async function(e) {
     if (regData.id) {
         const checkinRes = await fetch('/api/checkin', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ youth_id: regData.id, event_id: eventId, is_walkin: 1, actor: currentUser }) });
         const checkinData = await checkinRes.json();
-        if (checkinData.success) { alert(`Successfully registered and checked in new guest / first-timer: ${payload.name}`); e.target.reset(); youthData = []; window.updateActiveEventBanner(); }
+        if (checkinData.success) {
+            alert(`Successfully registered and checked in new guest / first-timer: ${payload.name}`);
+            e.target.reset();
+            if (window.FogSites && typeof window.FogSites.setAffiliationScopeValue === 'function') {
+                window.FogSites.setAffiliationScopeValue('walkin', {});
+            }
+            youthData = [];
+            window.updateActiveEventBanner();
+        }
         else alert(checkinData.error || 'Registration succeeded, but check-in failed.');
     } else alert(regData.error || 'Failed to register new guest.');
 };
 
-window.loadDirectory = async function() {
-    if (youthData.length === 0) { const res = await fetch('/api/youth'); youthData = await res.json(); }
+window.loadDirectory = async function(forceRefresh = false) {
+    if (window.FogSites && typeof window.FogSites.fetchSites === 'function') {
+        void window.FogSites.fetchSites({ includeInactive: false, force: false });
+    }
+    const queryUrl = (window.FogSites && typeof window.FogSites.buildDirectoryQueryUrl === 'function')
+        ? window.FogSites.buildDirectoryQueryUrl()
+        : '/api/youth';
+    const hasFilterQuery = queryUrl.includes('?');
+    if (forceRefresh || hasFilterQuery || youthData.length === 0) {
+        const res = await fetch(queryUrl, { credentials: 'same-origin', cache: 'no-store' });
+        if (res.ok) youthData = await res.json();
+    }
     window.filterDirectory();
 };
 
@@ -2675,15 +2701,19 @@ window.renderDirectoryList = function() {
     let html = `<div>`;
     html += pagedData.map(y => {
         const safeName = y.name || 'Unknown';
-        const avatarHtml = y.profile_picture ? `<img src="${y.profile_picture}" class="avatar-circle" style="width: 36px; height: 36px; font-size: 0.9rem; cursor:pointer; flex-shrink: 0;" onclick="openImageViewer(this.src)">` : `<div class="avatar-circle" style="width: 36px; height: 36px; font-size: 0.9rem; flex-shrink: 0;">${safeName.charAt(0).toUpperCase()}</div>`;
+        const avatarHtml = y.profile_picture ? `<img src="${y.profile_picture}" class="avatar-circle" style="width: 36px; height: 36px; font-size: 0.9rem; cursor:pointer; flex-shrink: 0;" onclick="openImageViewer(this.src)">` : `<div class="avatar-circle" style="width: 36px; height: 36px; font-size: 0.9rem; flex-shrink: 0;">${escapeHtml(safeName.charAt(0).toUpperCase())}</div>`;
+        const badgesHtml = (window.FogSites && typeof window.FogSites.formatAffiliationBadge === 'function')
+            ? `<div class="fog-dir-badges-row">${window.FogSites.formatAffiliationBadge(y)}${window.FogSites.formatHomeSiteChip(y)}</div>`
+            : '';
 
         return `
         <div class="directory-list-item">
             <div class="directory-list-info">
                 ${avatarHtml}
                 <div class="directory-list-text">
-                    <strong class="directory-list-name">${safeName}</strong>
-                    <span class="directory-list-meta">Age: ${y.age || 'N/A'} | BDay: ${y.birthday || 'N/A'}</span>
+                    <strong class="directory-list-name">${escapeHtml(safeName)}</strong>
+                    <span class="directory-list-meta">Age: ${escapeHtml(y.age || 'N/A')} | BDay: ${escapeHtml(y.birthday || 'N/A')}</span>
+                    ${badgesHtml}
                 </div>
             </div>
 
@@ -2722,9 +2752,31 @@ window.changeDirPage = function(delta) { currentDirPage += delta; window.renderD
 window.changeDirPerPage = function(val) { dirPerPage = val === 'all' ? 'all' : parseInt(val); currentDirPage = 1; window.renderDirectoryList(); };
 
 window.exportDirectoryCSV = function() {
-    if(!filteredDir || filteredDir.length === 0) return alert('No directory entries to export based on current filter.');
-    const rows = [['Member ID', 'Name', 'Email', 'Age', 'Birthday', 'Mobile', 'Parents', 'Unique Pass ID']];
-    filteredDir.forEach(m => rows.push([m.id, `"${m.name || ''}"`, `"${m.email || ''}"`, m.age || '', `"${m.birthday || ''}"`, `"${m.mobile || ''}"`, `"${m.parents_name || ''}"`, `"${m.qr_code || ''}"`]));
+    if (!filteredDir || filteredDir.length === 0) return alert('No directory entries to export based on current filter.');
+    if (window.FogSites && typeof window.FogSites.buildDirectoryExportUrl === 'function') {
+        const q = (document.getElementById('directorySearchInput')?.value || '').trim();
+        const ageCategory = document.getElementById('filterAgeCategory')?.value || 'all';
+        const exportUrl = window.FogSites.buildDirectoryExportUrl({ q, ageCategory });
+        const link = document.createElement('a');
+        link.href = exportUrl;
+        link.download = 'Community_Directory.csv';
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        return;
+    }
+    const safeCell = (val) => {
+        const raw = val == null ? '' : String(val);
+        const safe = /^[\s\uFEFF]*[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+        return `"${safe.replace(/"/g, '""')}"`;
+    };
+    const rows = [['Member ID', 'Name', 'Email', 'Age', 'Birthday', 'Mobile', 'Parents', 'Community Status', 'Home Community / Org', 'Home Site']];
+    filteredDir.forEach(m => rows.push([
+        safeCell(m.id), safeCell(m.name), safeCell(m.email), safeCell(m.age), safeCell(m.birthday),
+        safeCell(m.mobile), safeCell(m.parents_name),
+        safeCell(m.affiliation_type || 'Unspecified'), safeCell(m.home_community_name),
+        safeCell(m.home_site_name || m.home_site_other)
+    ]));
     window.downloadCSV(rows, 'Community_Directory.csv');
 };
 
@@ -2785,6 +2837,9 @@ window.openEditMemberModal = function(youthId) {
     document.getElementById('editMemberSocial').value = m.social_media || '';
     document.getElementById('editMemberParents').value = m.parents_name || '';
     document.getElementById('editMemberProfilePic').value = '';
+    if (window.FogSites && typeof window.FogSites.setAffiliationScopeValue === 'function') {
+        window.FogSites.setAffiliationScopeValue('edit-member', m);
+    }
     document.getElementById('editMemberModal').classList.add('active');
 };
 
@@ -3472,11 +3527,23 @@ window.showPreregStep = function(step) {
         document.getElementById('preregSearchInput').value = '';
         document.getElementById('preregSearchResults').innerHTML = '';
         document.getElementById('preregSearchResults').style.display = 'none';
+        if (window.FogSites) {
+            if (typeof window.FogSites.fetchSites === 'function') void window.FogSites.fetchSites();
+            if (typeof window.FogSites.setAffiliationScopeValue === 'function') {
+                window.FogSites.setAffiliationScopeValue('prereg-return', {});
+            }
+        }
     }
     if(step === 3) {
         document.getElementById('preregNewName').value = '';
         document.getElementById('preregNewAge').value = '';
         document.getElementById('preregNewEmail').value = ''; document.getElementById('preregNewMobile').value = '';
+        if (window.FogSites) {
+            if (typeof window.FogSites.fetchSites === 'function') void window.FogSites.fetchSites();
+            if (typeof window.FogSites.setAffiliationScopeValue === 'function') {
+                window.FogSites.setAffiliationScopeValue('prereg-new', {});
+            }
+        }
     }
 };
 
@@ -3557,10 +3624,21 @@ window.filterPreregSearch = function() {
     }, 220);
 };
 
-window.executePreregister = async function(youthId, qrCode) {
+window.executePreregister = async function(youthId, qrCode, prevalidatedAffil) {
     if(!currentPreregEventId) return;
+    let affilPayload = prevalidatedAffil || null;
+    if (!affilPayload && window.FogSites && typeof window.FogSites.readAffiliationScope === 'function') {
+        const affilCheck = window.FogSites.readAffiliationScope('prereg-return', { requireAffiliation: true });
+        if (!affilCheck.ok) return;
+        affilPayload = { ...affilCheck.value, affiliation_required: true };
+    }
     try {
-        const res = await fetch('/api/preregister', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ event_id: currentPreregEventId, youth_id: youthId }) });
+        const reqBody = {
+            event_id: currentPreregEventId,
+            youth_id: youthId,
+            ...(affilPayload || {})
+        };
+        const res = await fetch('/api/preregister', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(reqBody) });
         if(res.ok) {
             const data = await res.json().catch(() => ({}));
             const resolvedQrCode = (data && data.qr_code) || qrCode || '';
@@ -3576,22 +3654,32 @@ window.executePreregister = async function(youthId, qrCode) {
                 });
             }
             window.showPreregStep(4);
-        } else alert("An error occurred during pre-registration.");
+        } else {
+            const errData = await res.json().catch(() => ({}));
+            alert(errData.error || "An error occurred during pre-registration.");
+        }
     } catch(e) { alert("Connection error during pre-registration."); }
 };
 
 window.submitNewPrereg = async function(e) {
     e.preventDefault();
     if(!currentPreregEventId) return;
+    let affilPayload = {};
+    if (window.FogSites && typeof window.FogSites.readAffiliationScope === 'function') {
+        const affilCheck = window.FogSites.readAffiliationScope('prereg-new', { requireAffiliation: true });
+        if (!affilCheck.ok) return;
+        affilPayload = { ...affilCheck.value, affiliation_required: true };
+    }
     const payload = {
         name: document.getElementById('preregNewName').value, age: document.getElementById('preregNewAge').value,
         mobile: document.getElementById('preregNewMobile').value, email: document.getElementById('preregNewEmail').value,
+        ...affilPayload,
         actor: 'Public Pre-Registration'
     };
     try {
         const regRes = await fetch('/api/youth', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
         const regData = await regRes.json();
-        if (regData.id) window.executePreregister(regData.id, regData.qr_code);
+        if (regData.id) window.executePreregister(regData.id, regData.qr_code, affilPayload);
         else alert(regData.error || 'Failed to create registration.');
     } catch(err) { alert("Network error."); }
 };
@@ -4227,9 +4315,14 @@ window.handleCreateEvent = function(e) {
         } else if (window.FogEventMedia && typeof window.FogEventMedia.resolvePrefillPosterDataUrl === 'function') {
             posterBase64 = await window.FogEventMedia.resolvePrefillPosterDataUrl();
         }
-        const venueValue = venueMode === 'fog_center'
-            ? 'FOG Ministry Center'
-            : document.getElementById('evtVenue').value;
+        const siteSelection = (window.FogSites && typeof window.FogSites.readEventSiteSelection === 'function')
+            ? window.FogSites.readEventSiteSelection('create')
+            : null;
+        const venueValue = siteSelection && siteSelection.venue
+            ? siteSelection.venue
+            : (venueMode === 'fog_center'
+                ? 'FOG Ministry Center'
+                : document.getElementById('evtVenue').value);
         const pointsInput = document.getElementById('evtPoints');
         const descInput = document.getElementById('evtDescription');
         const saveTemplateChk = document.getElementById('evtSaveAsTemplateCheckbox');
@@ -4237,6 +4330,8 @@ window.handleCreateEvent = function(e) {
         const payload = {
             name: document.getElementById('evtName').value, event_date: document.getElementById('evtDate').value,
             time_start: document.getElementById('evtTime').value, venue: venueValue,
+            site_id: siteSelection ? siteSelection.site_id : null,
+            site_other: siteSelection ? siteSelection.site_other : null,
             event_points: pointsInput ? (Number(pointsInput.value) || 10) : 10,
             additional_info: descInput ? descInput.value.trim() : '',
             poster: posterBase64, photos_url: document.getElementById('evtPhotosUrl').value,
@@ -6644,6 +6739,8 @@ window.openViewProfileModal = async function(id) {
                         <div class="fp-kv-row"><span class="fp-kv-label">Social Media</span><span class="fp-kv-val">${safeText(member.social_media)}</span></div>
                         <div class="fp-kv-row"><span class="fp-kv-label">Ministry</span><span class="fp-kv-val">${ministriesSummaryText}</span></div>
                         <div class="fp-kv-row"><span class="fp-kv-label">Parents / Guardian</span><span class="fp-kv-val">${safeText(member.parents_name)}</span></div>
+                        <div class="fp-kv-row"><span class="fp-kv-label">Community Status</span><span class="fp-kv-val">${(window.FogSites && typeof window.FogSites.formatAffiliationBadge === 'function') ? window.FogSites.formatAffiliationBadge(member) : 'Unspecified'}</span></div>
+                        <div class="fp-kv-row"><span class="fp-kv-label">Home Site</span><span class="fp-kv-val">${(window.FogSites && typeof window.FogSites.formatHomeSiteChip === 'function') ? window.FogSites.formatHomeSiteChip(member, { showUnspecified: true }) : 'Unspecified'}</span></div>
                     </div>
                 </section>
 
@@ -6784,13 +6881,18 @@ window.handleSelfProfileUpdate = async function(e) {
     if (fileInput && fileInput.files.length > 0) picBase64 = await window.getBase64(fileInput.files[0], 400);
 
     const genderVal = document.getElementById('myEditGender') ? document.getElementById('myEditGender').value : '';
+    const affilResult = (window.FogSites && typeof window.FogSites.readAffiliationScope === 'function')
+        ? window.FogSites.readAffiliationScope('my-profile', { requireAffiliation: false })
+        : { ok: true, value: {} };
+    if (!affilResult.ok) return;
 
     const payload = {
         name: document.getElementById('myEditName').value, email: document.getElementById('myEditEmail').value,
         age: document.getElementById('myEditAge').value, birthday: document.getElementById('myEditBirthday').value,
         social_media: document.getElementById('myEditSocial').value, parents_name: document.getElementById('myEditParents').value,
         password: document.getElementById('myEditPassword').value, profile_picture: picBase64, actor: currentUser,
-        gender: genderVal
+        gender: genderVal,
+        ...affilResult.value
     };
     window.triggerActionConfirmation('Save changes to your personal profile?', async () => {
         const res = await fetch(`/api/youth/profile/${id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
@@ -7301,12 +7403,18 @@ window.submitFastEditProfile = async function(doCheckIn) {
     let picBase64 = undefined;
     if (fileInput && fileInput.files && fileInput.files.length > 0) picBase64 = await window.getBase64(fileInput.files[0], 400);
 
+    const fastAffil = (window.FogSites && typeof window.FogSites.readAffiliationScope === 'function')
+        ? window.FogSites.readAffiliationScope('fast-edit', { requireAffiliation: false })
+        : { ok: true, value: {} };
+    if (!fastAffil.ok) return;
+
     const payload = {
         name: document.getElementById('fastEditName').value, email: document.getElementById('fastEditEmail').value,
         age: document.getElementById('fastEditAge').value, birthday: document.getElementById('fastEditBirthday').value,
         social_media: document.getElementById('fastEditSocial').value, parents_name: document.getElementById('fastEditParents').value,
         profile_picture: picBase64, 
         password: '', // CRITICAL FIX: Empty string preserves the existing password in backend!
+        ...fastAffil.value,
         actor: currentUser
     };
     window.triggerActionConfirmation(`Confirm updating profile for ${payload.name}?`, async () => {
@@ -7333,11 +7441,17 @@ window.saveMemberEditWithConfirm = async function() {
     let picBase64 = undefined;
     if (fileInput && fileInput.files && fileInput.files.length > 0) picBase64 = await window.getBase64(fileInput.files[0], 400);
 
+    const editAffil = (window.FogSites && typeof window.FogSites.readAffiliationScope === 'function')
+        ? window.FogSites.readAffiliationScope('edit-member', { requireAffiliation: false })
+        : { ok: true, value: {} };
+    if (!editAffil.ok) return;
+
     const payload = {
         name: document.getElementById('editMemberName').value, email: document.getElementById('editMemberEmail').value,
         age: document.getElementById('editMemberAge').value, birthday: document.getElementById('editMemberBirthday').value,
         social_media: document.getElementById('editMemberSocial').value, parents_name: document.getElementById('editMemberParents').value,
         password: '', // CRITICAL FIX: Empty string preserves the existing password in backend!
+        ...editAffil.value,
         profile_picture: picBase64, actor: currentUser
     };
     window.triggerActionConfirmation(`Confirm updating member profile for '${payload.name}'?`, async () => {
@@ -8399,6 +8513,9 @@ window.populateProfileTab = function(member) {
     if (typeof window.renderMyEmailVerificationStatus === 'function') {
         window.renderMyEmailVerificationStatus(member);
     }
+    if (window.FogSites && typeof window.FogSites.setAffiliationScopeValue === 'function') {
+        window.FogSites.setAffiliationScopeValue('my-profile', member);
+    }
     if (typeof window.refreshLegalProfileStatus === 'function') {
         window.refreshLegalProfileStatus();
     }
@@ -8542,6 +8659,9 @@ window.populateProfileTab = function(member) {
     });
     if (typeof window.renderMyEmailVerificationStatus === 'function') {
         window.renderMyEmailVerificationStatus(member);
+    }
+    if (window.FogSites && typeof window.FogSites.setAffiliationScopeValue === 'function') {
+        window.FogSites.setAffiliationScopeValue('my-profile', member);
     }
 
     if(document.getElementById('myProfileName')) document.getElementById('myProfileName').innerText = member.name || 'Community Member';
@@ -9858,6 +9978,10 @@ window.openEditEventModal = async function(eventId) {
         safeSet('editEvtPhotosUrl', e.photos_url || '');
         safeSet('editEvtMaterialsUrl', e.materials_url || '');
         safeSet('editEvtPoster', '');
+        if (window.FogSites && typeof window.FogSites.fetchSites === 'function') {
+            await window.FogSites.fetchSites({ includeInactive: false, force: false });
+            window.FogSites.applyEventSiteSelection('edit', e);
+        }
 
         window.closeAnalyticsModal();
         const modal = document.getElementById('editEventModal');
@@ -9887,11 +10011,16 @@ window.submitEditEvent = async function() {
         }
         
         const safeGet = (elId) => { const el = document.getElementById(elId); return el ? el.value : ''; };
+        const editSiteSelection = (window.FogSites && typeof window.FogSites.readEventSiteSelection === 'function')
+            ? window.FogSites.readEventSiteSelection('edit')
+            : null;
         const payload = {
             name: safeGet('editEvtName'), 
             event_date: safeGet('editEvtDate'),
             time_start: safeGet('editEvtTime'), 
-            venue: safeGet('editEvtVenue'),
+            venue: editSiteSelection && editSiteSelection.venue ? editSiteSelection.venue : safeGet('editEvtVenue'),
+            site_id: editSiteSelection ? editSiteSelection.site_id : undefined,
+            site_other: editSiteSelection ? editSiteSelection.site_other : undefined,
             poster: posterBase64, 
             photos_url: safeGet('editEvtPhotosUrl'),
             materials_url: safeGet('editEvtMaterialsUrl'), 
@@ -10244,6 +10373,9 @@ setInterval(() => {
             }
         }
     });
+    if (window.FogSites && typeof window.FogSites.syncPermissionsUI === 'function') {
+        window.FogSites.syncPermissionsUI();
+    }
 }, 1000);
 
 // 2. OPTIMISTIC UI & DEBOUNCING FOR EVENTS
@@ -10379,6 +10511,9 @@ window.applyGranularPermissions = function() {
             }
         }
     });
+    if (window.FogSites && typeof window.FogSites.syncPermissionsUI === 'function') {
+        window.FogSites.syncPermissionsUI();
+    }
 };
 
 // Re-bind to tab switches to guarantee execution
@@ -10555,6 +10690,9 @@ window.populateProfileTab = function(member) {
     if (typeof window.renderMyEmailVerificationStatus === 'function') {
         window.renderMyEmailVerificationStatus(member);
     }
+    if (window.FogSites && typeof window.FogSites.setAffiliationScopeValue === 'function') {
+        window.FogSites.setAffiliationScopeValue('my-profile', member);
+    }
 
     if(document.getElementById('myProfileName')) document.getElementById('myProfileName').innerText = member.name || 'Community Member';
     const av = document.getElementById('myProfileAvatar');
@@ -10596,15 +10734,31 @@ window.populateProfileTab = function(member) {
     const form = document.querySelector('form[onsubmit="handleSelfProfileUpdate(event)"]');
 
     if (bio) {
-        const currentState = [member.name, member.email, member.email_verified, member.pending_email, member.gender, member.mobile, member.address, member.age, member.birthday, member.social_media, member.parents_name].join('|');
+        const currentState = [
+            member.name, member.email, member.email_verified, member.pending_email,
+            member.gender, member.mobile, member.address, member.age, member.birthday,
+            member.social_media, member.parents_name,
+            member.affiliation_type, member.home_community_name, member.home_site_id,
+            member.home_site_name, member.home_site_other
+        ].join('|');
 
         if (bio.getAttribute('data-sync-state') !== currentState) {
             bio.setAttribute('data-sync-state', currentState);
             bio.style.display = 'block';
             bio.style.padding = '0';
+            const myAffilBadgeHtml = (window.FogSites && typeof window.FogSites.formatAffiliationBadge === 'function')
+                ? window.FogSites.formatAffiliationBadge(member)
+                : '<span class="fog-affil-badge fog-affil-badge--unspecified">Unspecified</span>';
+            const myHomeSiteChipHtml = (window.FogSites && typeof window.FogSites.formatHomeSiteChip === 'function')
+                ? window.FogSites.formatHomeSiteChip(member, { showUnspecified: true })
+                : '<span class="fog-affil-badge fog-affil-badge--unspecified">Home Site: Unspecified</span>';
 
             bio.innerHTML = `
                 <div style="display: flex; flex-direction: column; gap: 12px; padding-top: 10px;">
+                    <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center; background: #FAF8F5; padding: 10px 14px; border-radius: 10px; border: 1px solid #EAE3DA;">
+                        ${myAffilBadgeHtml}
+                        ${myHomeSiteChipHtml}
+                    </div>
                     <div style="display: grid; grid-template-columns: 1fr; gap: 12px;">
                         <div style="display: flex; align-items: center; gap: 10px; background: #F8FAFC; padding: 10px 14px; border-radius: 10px; border: 1px solid #E2E8F0; overflow: hidden; min-width: 0;">
                             <div style="width: 34px; height: 34px; border-radius: 8px; background: #EEF2FF; display: flex; align-items: center; justify-content: center; font-size: 1rem; flex-shrink: 0;">✉️</div>
