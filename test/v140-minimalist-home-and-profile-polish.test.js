@@ -453,21 +453,21 @@ test('v140 (2): Minimalist 4-Zone Home Page Contract, Progressive Disclosure Doo
     }
 });
 
-test('v140 (3): fog-portal-v158 Cache-Busting Contract across public/sw.js and public/index.html', async () => {
+test('v140 (3): fog-portal-v159 Cache-Busting Contract across public/sw.js and public/index.html', async () => {
     const html = await fsp.readFile(path.join(repositoryRoot, 'public', 'index.html'), 'utf8');
     const sw = await fsp.readFile(path.join(repositoryRoot, 'public', 'sw.js'), 'utf8');
 
-    assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v158'"), 'sw.js must bump CACHE_NAME to fog-portal-v158');
+    assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v159'"), 'sw.js must bump CACHE_NAME to fog-portal-v159');
     assert.ok(sw.includes('/css/fog-home.css?v=156'), 'sw.js must precache /css/fog-home.css?v=156');
     assert.ok(sw.includes('/js/fog-home.js?v=158'), 'sw.js must precache /js/fog-home.js?v=158');
     assert.ok(sw.includes('/css/fog-profile.css?v=157'), 'sw.js must precache /css/fog-profile.css?v=157');
     assert.ok(sw.includes('/js/fog-profile-forms.js?v=158'), 'sw.js must precache /js/fog-profile-forms.js?v=158');
-    assert.ok(sw.includes('/js/app.js?v=13.38'), 'sw.js must precache /js/app.js?v=13.38');
+    assert.ok(sw.includes('/js/app.js?v=13.39'), 'sw.js must precache /js/app.js?v=13.39');
 
-    assert.ok(html.includes('fog_sw_reloaded_v158'), 'index.html must bump reload guard to fog_sw_reloaded_v158');
+    assert.ok(html.includes('fog_sw_reloaded_v159'), 'index.html must bump reload guard to fog_sw_reloaded_v159');
     assert.ok(html.includes('/css/fog-home.css?v=156'), 'index.html must link /css/fog-home.css?v=156');
     assert.ok(html.includes('/js/fog-home.js?v=158'), 'index.html must load /js/fog-home.js?v=158');
     assert.ok(html.includes('/css/fog-profile.css?v=157'), 'index.html must link /css/fog-profile.css?v=157');
     assert.ok(html.includes('/js/fog-profile-forms.js?v=158'), 'index.html must load /js/fog-profile-forms.js?v=158');
-    assert.ok(html.includes('/js/app.js?v=13.38'), 'index.html must load /js/app.js?v=13.38');
+    assert.ok(html.includes('/js/app.js?v=13.39'), 'index.html must load /js/app.js?v=13.39');
 });

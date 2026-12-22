@@ -1550,7 +1550,7 @@ window.V10Expansion = {
         });
     },
 
-    offlineResultMarkup: function(gameName, score, playAgainHandler) {
+    offlineResultMarkup: function(gameName, score, playAgainHandler, queuedOffline) {
         this.bindOfflineResultDelegation();
         if (typeof playAgainHandler === 'function') {
             this._offlineReplayFn = playAgainHandler;
@@ -1559,12 +1559,15 @@ window.V10Expansion = {
         }
         const safeScore = Math.max(0, Math.floor(Number(score) || 0));
         const safeGame = this.escapeLeaderboardText(gameName || 'FOG Arcade');
+        const statusNote = queuedOffline === true
+            ? '📡 Score saved offline — XP will sync automatically when online'
+            : '📡 Played offline — connect to internet to sync Arcade XP';
         return `
             <div class="game-result-card">
                 <h2>🎮 ${safeGame}</h2>
                 <div style="font-size:2rem;font-weight:800;color:#EA580C;margin:8px 0;">${safeScore}</div>
                 <div class="fog-arcade-offline-note" role="status">
-                    📡 Played offline — connect to internet to sync Arcade XP
+                    ${statusNote}
                 </div>
                 <div class="game-result-actions">
                     <button type="button" class="btn btn-primary" data-arcade-offline-action="replay" data-arcade-offline-game="${safeGame}">▶ PLAY AGAIN</button>
@@ -1575,19 +1578,44 @@ window.V10Expansion = {
     },
 
     submitGameScore: async function(gameName, type, score) {
-        if (this.isArcadeOffline()) {
-            const offlineErr = new Error('Played offline — connect to internet to sync Arcade XP');
-            offlineErr.offline = true;
-            throw offlineErr;
-        }
         const payload = {
             game_name: gameName,
             score: Math.max(0, Math.floor(Number(score) || 0)),
             type,
             submission_id: window.crypto && window.crypto.randomUUID ? window.crypto.randomUUID() : `game-${Date.now()}-${Math.random()}`
         };
+        if (this.isArcadeOffline()) {
+            if (window.FogOfflineOutbox && typeof window.FogOfflineOutbox.enqueue === 'function') {
+                const queuedRecord = await window.FogOfflineOutbox.enqueue('/api/games/universal-submit', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                if (queuedRecord) {
+                    return {
+                        ok: true,
+                        success: true,
+                        queuedOffline: true,
+                        offlineQueued: true,
+                        queueId: queuedRecord.id,
+                        score: payload.score,
+                        message: 'Score saved offline — XP will sync automatically when online'
+                    };
+                }
+            }
+            const offlineErr = new Error('Played offline — connect to internet to sync Arcade XP');
+            offlineErr.offline = true;
+            throw offlineErr;
+        }
         const response = await fetch('/api/games/universal-submit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
         const data = await response.json().catch(() => ({}));
+        if (data && (data.queuedOffline || data.offlineQueued)) {
+            return {
+                ...data,
+                score: payload.score,
+                message: 'Score saved offline — XP will sync automatically when online'
+            };
+        }
         if (data && data.offline) {
             const offlineErr = new Error('Played offline — connect to internet to sync Arcade XP');
             offlineErr.offline = true;
@@ -1602,18 +1630,19 @@ window.V10Expansion = {
 
     submitUniversalScore: async function(gameName, type, score, accuracy, resultDetails) {
         const area = document.getElementById(type === 'growth' ? 'growthActiveGameArea' : 'arcadeActiveGameArea');
-        if (this.isArcadeOffline()) {
-            if (area) {
-                area.innerHTML = this.offlineResultMarkup(gameName, score, this.getPlayFunction(gameName));
-            }
-            return { success: false, offline: true, score };
-        }
         try {
             const data = await this.submitGameScore(
                 gameName,
                 type,
                 score
             );
+
+            if (data && (data.queuedOffline || data.offlineQueued)) {
+                if (area) {
+                    area.innerHTML = this.offlineResultMarkup(gameName, score, this.getPlayFunction(gameName), true);
+                }
+                return data;
+            }
 
             let leaderboardRows = [];
 
@@ -1660,7 +1689,7 @@ window.V10Expansion = {
         } catch (error) {
             if (area) {
                 if ((error && error.offline) || this.isArcadeOffline()) {
-                    area.innerHTML = this.offlineResultMarkup(gameName, score, this.getPlayFunction(gameName));
+                    area.innerHTML = this.offlineResultMarkup(gameName, score, this.getPlayFunction(gameName), false);
                 } else {
                     area.innerHTML = `<div class="game-result-card"><h2>Score not saved</h2><p>${this.escapeLeaderboardText(error.message)}</p><div class="game-result-actions"><button class="btn btn-primary" onclick='${this.getPlayFunction(gameName)}'>Try Again</button><button class="btn btn-outline" onclick="V10Expansion.exitGame()">Back to Games</button></div></div>`;
                 }
@@ -1671,12 +1700,6 @@ window.V10Expansion = {
 
     submitCanvasGameResult: async function(options) {
         const overlay = document.getElementById(options.overlayId);
-        if (this.isArcadeOffline()) {
-            if (overlay) {
-                overlay.innerHTML = this.offlineResultMarkup(options.gameName, options.score, options.playAgain);
-            }
-            return { success: false, offline: true, score: options.score };
-        }
         if (overlay) overlay.innerHTML = '<div class="game-result-card"><p>Saving score…</p></div>';
         try {
             const data =
@@ -1685,6 +1708,13 @@ window.V10Expansion = {
                     'arcade',
                     options.score
                 );
+
+            if (data && (data.queuedOffline || data.offlineQueued)) {
+                if (overlay) {
+                    overlay.innerHTML = this.offlineResultMarkup(options.gameName, options.score, options.playAgain, true);
+                }
+                return data;
+            }
 
             let leaderboardRows = [];
 
@@ -1728,7 +1758,7 @@ window.V10Expansion = {
         } catch (error) {
             if (overlay) {
                 if ((error && error.offline) || this.isArcadeOffline()) {
-                    overlay.innerHTML = this.offlineResultMarkup(options.gameName, options.score, options.playAgain);
+                    overlay.innerHTML = this.offlineResultMarkup(options.gameName, options.score, options.playAgain, false);
                 } else {
                     overlay.innerHTML = `<div class="game-result-card"><h2>Score not saved</h2><p>${this.escapeLeaderboardText(error.message)}</p><div class="game-result-actions"><button class="btn btn-primary" onclick='${options.playAgain}'>Try Again</button><button class="btn btn-outline" onclick="V10Expansion.exitGame()">Back to Games</button></div></div>`;
                 }

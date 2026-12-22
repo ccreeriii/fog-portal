@@ -267,7 +267,7 @@ test('v144 (1): Asset Delivery & Load Order — GET /css/fog-theme-unified.css r
 
     const stylesIdx = html.indexOf('/css/styles.css');
     const premiumIdx = html.indexOf('/css/fog-premium.css');
-    const unifiedIdx = html.indexOf('/css/fog-theme-unified.css?v=158');
+    const unifiedIdx = html.indexOf('/css/fog-theme-unified.css?v=159');
     const profileIdx = html.indexOf('/css/fog-profile.css');
     const homeIdx = html.indexOf('/css/fog-home.css');
 
@@ -446,7 +446,7 @@ test('v144 (3): Top Brown/Photo Hero Banner Protection — all 6 tab banners pre
     }
 });
 
-test('v144 (4): fog-portal-v158 Cache-Busting Contract across public/sw.js and public/index.html', async t => {
+test('v144 (4): fog-portal-v159 Cache-Busting Contract across public/sw.js and public/index.html', async t => {
     const isolated = await createIsolatedApplication();
     t.after(() => isolated.cleanup());
 
@@ -456,11 +456,11 @@ test('v144 (4): fog-portal-v158 Cache-Busting Contract across public/sw.js and p
     assert.equal(swRes.status, 200, '/sw.js must return HTTP 200');
     assert.equal(htmlRes.status, 200, '/index.html must return HTTP 200');
 
-    assert.ok(swRes.text.includes("CACHE_NAME = 'fog-portal-v158'"), 'sw.js must bump CACHE_NAME to fog-portal-v158');
-    assert.ok(swRes.text.includes('/css/fog-theme-unified.css?v=158'), 'sw.js must precache /css/fog-theme-unified.css?v=158');
+    assert.ok(swRes.text.includes("CACHE_NAME = 'fog-portal-v159'"), 'sw.js must bump CACHE_NAME to fog-portal-v159');
+    assert.ok(swRes.text.includes('/css/fog-theme-unified.css?v=159'), 'sw.js must precache /css/fog-theme-unified.css?v=159');
     assert.ok(swRes.text.includes('/css/fog-home.css?v=156'), 'sw.js must precache /css/fog-home.css?v=156');
     assert.ok(swRes.text.includes('/css/fog-profile.css?v=157'), 'sw.js must retain /css/fog-profile.css?v=157 precache');
 
-    assert.ok(htmlRes.text.includes('fog_sw_reloaded_v158'), 'index.html must bump reload guard to fog_sw_reloaded_v158');
-    assert.ok(htmlRes.text.includes('/css/fog-theme-unified.css?v=158'), 'index.html must link /css/fog-theme-unified.css?v=158');
+    assert.ok(htmlRes.text.includes('fog_sw_reloaded_v159'), 'index.html must bump reload guard to fog_sw_reloaded_v159');
+    assert.ok(htmlRes.text.includes('/css/fog-theme-unified.css?v=159'), 'index.html must link /css/fog-theme-unified.css?v=159');
 });

@@ -158,8 +158,13 @@ const {
     safeDeleteYouth,
     safeDeleteSmallGroup
 } = require('./lib/db-hygiene');
+const {
+    initOfflineIdempotencySchema,
+    createIdempotencyMiddleware
+} = require('./lib/offline-idempotency');
 let passFormsMasterSecret = '';
 const app = express();
+const offlineIdempotencyMiddleware = createIdempotencyMiddleware(() => db, { ttlDays: 7 });
 
 const currentLegalPolicies = createCurrentPolicyEvidence({
     termsContent: fs.readFileSync(path.join(__dirname, 'public', 'terms', 'index.html'), 'utf8'),
@@ -1968,7 +1973,7 @@ async function processPrayerCovenantReadyNotification(
     });
 }
 
-app.post('/api/prayer-pals/send', requireAuth, async (req, res) => {
+app.post('/api/prayer-pals/send', requireAuth, offlineIdempotencyMiddleware, async (req, res) => {
     try {
         if (!req.body || !req.body.sender_id) {
             return res.status(400).json({ success: false, error: 'Missing body data.' });
@@ -3830,6 +3835,7 @@ async function applyDeterministicRuntimeMigration() {
         await ensureSitesSchema(db, { getManilaTime });
     }
     await runMigrationStatement('PRAGMA foreign_keys = ON;');
+    await initOfflineIdempotencySchema(db);
     await initHygieneArchiveSchema(db);
     const passFormsInit = await initializePassAndFormsSchema(db);
     passFormsMasterSecret = passFormsInit.masterSecret;
@@ -4369,7 +4375,7 @@ db.run(`CREATE TABLE IF NOT EXISTS fq_daily_scores (
 )`);
 
 // 2. Authenticated Faith Quest daily leaderboard submission. Never awards LP.
-app.post('/api/fq-leaderboard/submit', requireAuth, (req, res) => {
+app.post('/api/fq-leaderboard/submit', requireAuth, offlineIdempotencyMiddleware, (req, res) => {
     const canonicalPlayerName = getCanonicalDisplayActor(req);
     const rawProfilePicture = req.auth && req.auth.member && typeof req.auth.member.profile_picture === 'string'
         ? req.auth.member.profile_picture.trim()
@@ -10155,7 +10161,7 @@ app.delete('/api/youth/:id', requireAllPermissions(['access_directory', 'delete_
 });
 app.get('/api/users/list', requirePermission('access_permissions'), (req, res) => { db.all(`SELECT u.id, u.username, u.permissions, u.youth_id, y.name as member_name, y.qr_code as member_code FROM users u LEFT JOIN youth y ON u.youth_id = y.id ORDER BY u.id DESC`, [], (err, rows) => { res.json(rows.map(r => ({ id: r.id, username: r.username, display_name: r.member_name ? `${r.member_name}` : r.username, qr_code: r.member_code || r.username, youth_id: r.youth_id, permissions: r.permissions || '[]' }))); }); });
 
-app.post('/api/checkin', requirePermission('access_checkin'), (req, res) => {
+app.post('/api/checkin', requirePermission('access_checkin'), offlineIdempotencyMiddleware, (req, res) => {
     const {
         youth_id,
         event_id,
@@ -13683,6 +13689,7 @@ app.post(
     requireAuth,
     requirePrivateJournalAccess,
     requireCurrentPrivateJournalKeyFingerprint,
+    offlineIdempotencyMiddleware,
     (req, res) => {
         const youthId =
             normalizeCanonicalId(
@@ -13860,6 +13867,7 @@ app.put(
     requireAuth,
     requirePrivateJournalAccess,
     requireCurrentPrivateJournalKeyFingerprint,
+    offlineIdempotencyMiddleware,
     (req, res) => {
         const youthId =
             normalizeCanonicalId(
@@ -14180,7 +14188,7 @@ app.get('/api/prayers', async (req, res) => {
         }
     );
 });
-app.post('/api/prayers', requireAuth, (req, res) => {
+app.post('/api/prayers', requireAuth, offlineIdempotencyMiddleware, (req, res) => {
     const youthId = normalizeCanonicalId(req.auth && req.auth.youthId);
     if (!youthId) return sendForbidden(res);
     db.run(`INSERT INTO prayer_requests (youth_id, title, request, is_anonymous, created_at) VALUES (?, ?, ?, ?, ?)`, [youthId, req.body.title, req.body.request, req.body.is_anonymous ? 1 : 0, getManilaTime()], function(err) {
@@ -14198,7 +14206,7 @@ app.post('/api/prayers', requireAuth, (req, res) => {
     });
 });
 app.put('/api/prayers/:id', requireResourceOwnerOrAllPermissions('prayer', ['edit_entries']), (req, res) => { db.run(`UPDATE prayer_requests SET title = ?, request = ?, is_anonymous = ? WHERE id = ?`, [req.body.title, req.body.request, req.body.is_anonymous ? 1 : 0, req.params.id], function(err) { if (err) return res.status(500).json({ error: 'Unable to update prayer request.' }); res.json({ success: true }); }); });
-app.post('/api/prayers/:id/intercede', requireAuth, (req, res) => {
+app.post('/api/prayers/:id/intercede', requireAuth, offlineIdempotencyMiddleware, (req, res) => {
     const youthId = normalizeCanonicalId(req.auth && req.auth.youthId);
     if (!youthId) return sendForbidden(res);
     db.run(`INSERT OR IGNORE INTO prayer_intercessions (prayer_id, youth_id, prayed_at) VALUES (?, ?, ?)`, [req.params.id, youthId, getManilaTime()], function(err) {
@@ -21828,6 +21836,7 @@ app.post(
     '/api/games/universal-submit',
     requireAuth,
     requireAuthenticatedGameMember,
+    offlineIdempotencyMiddleware,
     async (req, res) => {
         try {
             const game = getGameDefinition(req.body && req.body.game_name);
@@ -21917,6 +21926,7 @@ app.post(
     '/api/arcade/submit',
     requireAuth,
     requireAuthenticatedGameMember,
+    offlineIdempotencyMiddleware,
     async (req, res) => {
         try {
             const game = getGameDefinition(req.body && req.body.game_name);
@@ -21935,7 +21945,7 @@ app.post(
 );
 
 app.get('/api/growth-games/verse-scramble', (req, res) => { db.get(`SELECT * FROM brain_verse_scramble ORDER BY RANDOM() LIMIT 1`, [], (err, q) => { res.json(q || null); }); });
-app.post('/api/growth-games/verse-scramble/submit', requireAuth, requireAuthenticatedGameMember, async (req, res) => {
+app.post('/api/growth-games/verse-scramble/submit', requireAuth, requireAuthenticatedGameMember, offlineIdempotencyMiddleware, async (req, res) => {
     try {
         const gameId = normalizeGameRouteInteger(req.body.game_id);
         if (!gameId) throw new GameEconomyError('Invalid game identifier.', 'INVALID_GAME_RESULT', 400);
@@ -21948,7 +21958,7 @@ app.post('/api/growth-games/verse-scramble/submit', requireAuth, requireAuthenti
         return res.json(withLegacyPointsAlias(result));
     } catch (error) { return sendGameEconomyError(res, error); }
 });
-app.post('/api/growth-games/reflex/submit', requireAuth, requireAuthenticatedGameMember, async (req, res) => {
+app.post('/api/growth-games/reflex/submit', requireAuth, requireAuthenticatedGameMember, offlineIdempotencyMiddleware, async (req, res) => {
     try {
         if (typeof req.body.success !== 'boolean') {
             throw new GameEconomyError('Invalid reflex result.', 'INVALID_GAME_RESULT', 400);
@@ -21967,7 +21977,7 @@ app.post('/api/growth-games/reflex/submit', requireAuth, requireAuthenticatedGam
     } catch (error) { return sendGameEconomyError(res, error); }
 });
 app.get('/api/growth-games/narrow-gate', (req, res) => { db.all(`SELECT id, question, options, correct_index, category FROM brain_trivia_questions ORDER BY RANDOM() LIMIT 50`, [], (err, rows) => { res.json(rows || []); }); });
-app.post('/api/growth-games/narrow-gate/submit', requireAuth, requireAuthenticatedGameMember, async (req, res) => {
+app.post('/api/growth-games/narrow-gate/submit', requireAuth, requireAuthenticatedGameMember, offlineIdempotencyMiddleware, async (req, res) => {
     try {
         const streak = normalizeGameRouteInteger(req.body.streak, 0, 50);
         if (streak === null) throw new GameEconomyError('Invalid streak.', 'INVALID_GAME_RESULT', 400);
@@ -21990,7 +22000,7 @@ app.get('/api/growth-games/emoji', requireAuth, requireCanonicalGameQueryMember,
         db.get(`SELECT * FROM brain_emoji_translation WHERE id NOT IN (${placeholders}) ORDER BY RANDOM() LIMIT 1`, playedIds, (err, q) => { if (!q) return res.json({ exhausted: true }); res.json({ question: q, played_count: playedIds?.length || 0 }); });
     });
 });
-app.post('/api/growth-games/emoji/submit', requireAuth, requireAuthenticatedGameMember, async (req, res) => {
+app.post('/api/growth-games/emoji/submit', requireAuth, requireAuthenticatedGameMember, offlineIdempotencyMiddleware, async (req, res) => {
     try {
         const gameId = normalizeGameRouteInteger(req.body.game_id);
         if (!gameId) throw new GameEconomyError('Invalid game identifier.', 'INVALID_GAME_RESULT', 400);
@@ -22004,7 +22014,7 @@ app.post('/api/growth-games/emoji/submit', requireAuth, requireAuthenticatedGame
     } catch (error) { return sendGameEconomyError(res, error); }
 });
 app.get('/api/growth-games/crossword', (req, res) => { db.get(`SELECT * FROM brain_crosswords ORDER BY id DESC LIMIT 1`, [], (err, q) => { res.json(q || null); }); });
-app.post('/api/growth-games/crossword/submit', requireAuth, requireAuthenticatedGameMember, async (req, res) => {
+app.post('/api/growth-games/crossword/submit', requireAuth, requireAuthenticatedGameMember, offlineIdempotencyMiddleware, async (req, res) => {
     try {
         const gameId = normalizeGameRouteInteger(req.body.game_id);
         if (!gameId) throw new GameEconomyError('Invalid game identifier.', 'INVALID_GAME_RESULT', 400);
@@ -22018,7 +22028,7 @@ app.post('/api/growth-games/crossword/submit', requireAuth, requireAuthenticated
     } catch (error) { return sendGameEconomyError(res, error); }
 });
 app.get('/api/growth-games/trivia', (req, res) => { db.all(`SELECT id, question, options, correct_index, category FROM brain_trivia_questions ORDER BY RANDOM() LIMIT 10`, [], (err, rows) => { res.json(rows || []); }); });
-app.post('/api/growth-games/trivia/submit', requireAuth, requireAuthenticatedGameMember, async (req, res) => {
+app.post('/api/growth-games/trivia/submit', requireAuth, requireAuthenticatedGameMember, offlineIdempotencyMiddleware, async (req, res) => {
     try {
         const score = normalizeGameScore(req.body.score, 1000);
         if (score === null || !Number.isInteger(score)) {
@@ -22038,7 +22048,7 @@ app.get('/api/growth-games/poll', requireAuth, requireCanonicalGameQueryMember, 
         db.get(`SELECT id FROM brain_user_logs WHERE youth_id = ? AND game_type = 'poll' AND game_id = ?`, [youthId, poll.id], (err2, log) => { res.json({ poll, voted: !!log }); });
     });
 });
-app.post('/api/growth-games/poll/vote', requireAuth, requireAuthenticatedGameMember, async (req, res) => {
+app.post('/api/growth-games/poll/vote', requireAuth, requireAuthenticatedGameMember, offlineIdempotencyMiddleware, async (req, res) => {
     try {
         const pollId = normalizeGameRouteInteger(req.body.poll_id);
         if (!pollId || !['a', 'b'].includes(req.body.choice)) {
@@ -22064,7 +22074,7 @@ app.post('/api/growth-games/poll/vote', requireAuth, requireAuthenticatedGameMem
     } catch (error) { return sendGameEconomyError(res, error); }
 });
 app.get('/api/growth-games/whoami', (req, res) => { db.get(`SELECT id, clue1, clue2, clue3, answer FROM brain_whoami_questions ORDER BY RANDOM() LIMIT 1`, [], (err, q) => { res.json(q || null); }); });
-app.post('/api/growth-games/whoami/submit', requireAuth, requireAuthenticatedGameMember, async (req, res) => {
+app.post('/api/growth-games/whoami/submit', requireAuth, requireAuthenticatedGameMember, offlineIdempotencyMiddleware, async (req, res) => {
     try {
         const questionId = normalizeGameRouteInteger(req.body.question_id);
         const cluesUsed = normalizeGameRouteInteger(req.body.clues_used, 1, 3);
@@ -22082,7 +22092,7 @@ app.post('/api/growth-games/whoami/submit', requireAuth, requireAuthenticatedGam
     } catch (error) { return sendGameEconomyError(res, error); }
 });
 app.get('/api/growth-games/verse-chain', (req, res) => { const { group_id } = req.query; db.get(`SELECT * FROM brain_verse_chain ORDER BY id DESC LIMIT 1`, [], (err, verse) => { if (!verse) return res.json({ verse: null, contributions: [] }); if (!group_id) return res.json({ verse, contributions: [] }); db.all(`SELECT word_index, youth_id, guessed_word FROM brain_verse_contributions WHERE group_id = ? AND verse_id = ?`, [group_id, verse.id], (err2, contribs) => { res.json({ verse, contributions: contribs || [] }); }); }); });
-app.post('/api/growth-games/verse-chain/submit', requireAuth, requireAuthenticatedGameMember, async (req, res) => {
+app.post('/api/growth-games/verse-chain/submit', requireAuth, requireAuthenticatedGameMember, offlineIdempotencyMiddleware, async (req, res) => {
     try {
         const groupId = normalizeGameRouteInteger(req.body.group_id);
         const verseId = normalizeGameRouteInteger(req.body.verse_id);
@@ -22561,6 +22571,7 @@ app.get(
 app.post(
     '/api/prayer-covenant/daily-pal/send',
     requireAuth,
+    offlineIdempotencyMiddleware,
     async (req, res) => {
         const youthId =
             Number(
@@ -24351,6 +24362,11 @@ if (fs.existsSync(frictionlessPassRoutePath)) {
 const fogFormsRoutePath = path.join(__dirname, 'routes', 'fog-forms.js');
 if (fs.existsSync(fogFormsRoutePath)) {
     const { mountFogFormsRoutes } = require(fogFormsRoutePath);
+    const publicFormsIdempotencyMiddleware = createIdempotencyMiddleware(() => db, {
+        ttlDays: 7,
+        allowPublicActor: true,
+        loadOptionalAuth: loadOptionalAuthorizationContext
+    });
     mountFogFormsRoutes(app, {
         db,
         authorizeRequest,
@@ -24358,7 +24374,8 @@ if (fs.existsSync(fogFormsRoutePath)) {
         authorizationHasPermission,
         isStrongAdmin,
         getCanonicalAuditActor,
-        logActivity
+        logActivity,
+        idempotencyMiddleware: publicFormsIdempotencyMiddleware
     });
 }
 
@@ -24444,7 +24461,8 @@ if (fs.existsSync(facilitatorHubRoutePath)) {
         getCanonicalAuditActor,
         getManilaTime,
         logActivity,
-        pushToUser
+        pushToUser,
+        offlineIdempotencyMiddleware
     });
 }
 

@@ -491,8 +491,13 @@ function registerFacilitatorHubRoutes(app, deps) {
         getCanonicalAuditActor,
         getManilaTime,
         logActivity,
-        pushToUser
+        pushToUser,
+        offlineIdempotencyMiddleware
     } = deps;
+
+    const idempotencyGuard = typeof offlineIdempotencyMiddleware === 'function'
+        ? offlineIdempotencyMiddleware
+        : ((req, res, next) => next());
 
     const withImmediateTransaction = createTransactionRunner(db);
     const manilaNowFn = typeof getManilaTime === 'function'
@@ -1068,7 +1073,7 @@ function registerFacilitatorHubRoutes(app, deps) {
         }
     });
 
-    app.post('/api/facilitator-hub/prep/:id/ready', authMiddleware, requireHubMember, async (req, res) => {
+    app.post('/api/facilitator-hub/prep/:id/ready', authMiddleware, requireHubMember, idempotencyGuard, async (req, res) => {
         try {
             const prepId = parsePositiveInt(req.params.id);
             if (!prepId) {
@@ -1144,7 +1149,7 @@ function registerFacilitatorHubRoutes(app, deps) {
     // ----------------------------------------------------------------------
     // 3. 30-SECOND POST-SESSION DEBRIEF PULSE + EMBERCARE BRIDGE
     // ----------------------------------------------------------------------
-    app.post('/api/facilitator-hub/debriefs', authMiddleware, requireHubMember, async (req, res) => {
+    app.post('/api/facilitator-hub/debriefs', authMiddleware, requireHubMember, idempotencyGuard, async (req, res) => {
         try {
             const access = req.hubAccess;
             const body = req.body || {};

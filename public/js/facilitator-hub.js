@@ -542,7 +542,7 @@
 
         let bodyHtml = '';
         if (state.activeSubTab === 'debrief') {
-            bodyHtml = isOfflineNow() ? renderOnlineOnlySubtabNotice('30-Second Debrief') : renderDebriefTab(data);
+            bodyHtml = renderDebriefTab(data);
         } else if (state.activeSubTab === 'covers') {
             bodyHtml = isOfflineNow() ? renderOnlineOnlySubtabNotice('Cover Board') : renderCoversTab(data);
         } else {
@@ -860,11 +860,16 @@
                 `;
             }).join('');
 
+        const offlineDebriefNote = isOfflineNow()
+            ? `<div class="fog-offline-inline-banner" role="status">📡 Offline Mode — Your 30-Sec Debrief will be saved offline and synced automatically when back online.</div>`
+            : '';
+
         return `
             <section class="fhub-card">
                 <div class="fhub-section-bar">
                     <h3 class="fhub-section-title">⚡ 30-Second Post-Session Debrief</h3>
                 </div>
+                ${offlineDebriefNote}
                 <form class="fhub-form-grid" data-fhub-form="debrief">
                     <div class="fhub-form-grid-2">
                         ${groupSelectorHtml}
@@ -1355,6 +1360,17 @@
             if (!res.ok || !data.success) {
                 throw new Error(data.error || 'Unable to update readiness.');
             }
+            if (data.queuedOffline || data.offlineQueued) {
+                if (state.overview && Array.isArray(state.overview.prep_sessions)) {
+                    const target = state.overview.prep_sessions.find(s => Number(s.id) === Number(prepId));
+                    if (target) {
+                        target.my_ready_status = status;
+                    }
+                }
+                showToast('📡 Readiness saved offline — will sync automatically when back online.');
+                renderWorkspace();
+                return;
+            }
             if (state.overview && Array.isArray(state.overview.prep_sessions)) {
                 const target = state.overview.prep_sessions.find(s => Number(s.id) === Number(prepId));
                 if (target) {
@@ -1508,6 +1524,11 @@
             state.debriefFlags = [];
             state.debriefFlagSelectedYouthId = '';
             state.debriefFlagReason = '';
+            if (data.queuedOffline || data.offlineQueued) {
+                showToast('📡 30-Sec Debrief saved offline — will sync automatically when back online.');
+                renderWorkspace();
+                return;
+            }
             showToast(
                 payload.flagged_youth.length > 0
                     ? `⚡ Debrief saved & ${payload.flagged_youth.length} youth synced to FlameKeep!`

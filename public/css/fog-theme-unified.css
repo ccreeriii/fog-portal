@@ -1670,11 +1670,16 @@ body > footer {
 }
 
 /* --------------------------------------------------------------------------
-   7. v158 WARM MINIMALIST OFFLINE STATUS PILL & ONLINE-ONLY GUARD CARDS
-   Tokens: #FAF8F5 canvas, #FFFFFF card, #EAE3DA border, #FFF7ED / #FDBA74 / #9A3412
+   7. v158-v159 WARM MINIMALIST OFFLINE STATUS PILL, QUEUE INSPECTOR & GUARD CARDS
+   Tokens: #FAF8F5 canvas, #FFFFFF card, #EAE3DA border, #EA580C / #C2410C accent,
+           #FFF7ED / #FDBA74 / #9A3412 warm amber banner
    -------------------------------------------------------------------------- */
 #offlineBanner {
     display: none;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 8px;
     position: fixed;
     top: 0;
     left: 0;
@@ -1702,9 +1707,313 @@ body > footer {
     box-shadow: 0 2px 8px rgba(6, 95, 70, 0.08);
 }
 
+#offlineBanner.is-syncing {
+    background: #FFF7ED;
+    color: #C2410C;
+    border-bottom-color: #FDBA74;
+}
+
+#offlineBanner.is-attention {
+    background: #FEF2F2;
+    color: #991B1B;
+    border-bottom-color: #FCA5A5;
+}
+
+.fog-offline-banner-text {
+    display: inline-block;
+}
+
+.fog-offline-banner-btn {
+    appearance: none;
+    border: 1px solid #FDBA74;
+    background: #FFFFFF;
+    color: #C2410C;
+    font-size: 0.75rem;
+    font-weight: 800;
+    line-height: 1.2;
+    padding: 4px 10px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.fog-offline-banner-btn:hover,
+.fog-offline-banner-btn:focus-visible {
+    background: #EA580C;
+    border-color: #EA580C;
+    color: #FFFFFF;
+    outline: none;
+}
+
+#offlineBanner.is-attention .fog-offline-banner-btn {
+    border-color: #FCA5A5;
+    color: #991B1B;
+}
+
+#offlineBanner.is-attention .fog-offline-banner-btn:hover,
+#offlineBanner.is-attention .fog-offline-banner-btn:focus-visible {
+    background: #C2410C;
+    border-color: #C2410C;
+    color: #FFFFFF;
+}
+
 body.is-offline header,
 body.is-offline #mainHeader {
-    top: 34px;
+    top: 38px;
+}
+
+/* Warm Minimalist Offline Sync Queue Inspector Modal (#fogOfflineOutboxModal) */
+.fog-outbox-modal {
+    display: none;
+    position: fixed;
+    inset: 0;
+    z-index: 10040;
+    background: rgba(28, 25, 23, 0.48);
+    backdrop-filter: blur(3px);
+    -webkit-backdrop-filter: blur(3px);
+    padding: 16px;
+    box-sizing: border-box;
+    align-items: center;
+    justify-content: center;
+    overscroll-behavior: contain;
+}
+
+.fog-outbox-modal.active {
+    display: flex;
+}
+
+.fog-outbox-dialog {
+    width: 100%;
+    max-width: 520px;
+    max-height: calc(100dvh - 32px);
+    display: flex;
+    flex-direction: column;
+    background: #FFFFFF;
+    border: 1px solid #EAE3DA;
+    border-radius: 20px;
+    box-shadow: 0 20px 50px rgba(28, 25, 23, 0.18);
+    overflow: hidden;
+}
+
+.fog-outbox-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 18px 20px 14px;
+    background: #FAF8F5;
+    border-bottom: 1px solid #EAE3DA;
+    flex-shrink: 0;
+}
+
+.fog-outbox-title {
+    margin: 0;
+    font-size: 1.05rem;
+    font-weight: 800;
+    color: #1C1917;
+    line-height: 1.3;
+}
+
+.fog-outbox-summary {
+    margin: 4px 0 0;
+    font-size: 0.82rem;
+    color: #78716C;
+    line-height: 1.4;
+}
+
+.fog-outbox-close {
+    appearance: none;
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    border: 1px solid #EAE3DA;
+    background: #FFFFFF;
+    color: #57534E;
+    font-size: 1.25rem;
+    line-height: 1;
+    cursor: pointer;
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.fog-outbox-close:hover {
+    background: #FFF7ED;
+    border-color: #FDBA74;
+    color: #C2410C;
+}
+
+.fog-outbox-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    padding: 16px 20px;
+    background: #FAF8F5;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.fog-outbox-item {
+    background: #FFFFFF;
+    border: 1px solid #EAE3DA;
+    border-radius: 14px;
+    padding: 14px 16px;
+    box-shadow: 0 2px 8px rgba(28, 25, 23, 0.04);
+}
+
+.fog-outbox-item--failed {
+    border-color: #FDBA74;
+    border-left: 3px solid #C2410C;
+}
+
+.fog-outbox-item-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.fog-outbox-item-label {
+    margin: 0;
+    font-size: 0.94rem;
+    font-weight: 800;
+    color: #1C1917;
+}
+
+.fog-outbox-item-time {
+    display: block;
+    margin-top: 2px;
+    font-size: 0.78rem;
+    color: #78716C;
+}
+
+.fog-outbox-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 800;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.fog-outbox-badge--pending {
+    background: #FFF7ED;
+    color: #C2410C;
+    border: 1px solid #FDBA74;
+}
+
+.fog-outbox-badge--syncing {
+    background: #EFF6FF;
+    color: #1D4ED8;
+    border: 1px solid #BFDBFE;
+}
+
+.fog-outbox-badge--failed {
+    background: #FEF2F2;
+    color: #991B1B;
+    border: 1px solid #FCA5A5;
+}
+
+.fog-outbox-item-error {
+    margin: 10px 0 0;
+    padding: 8px 10px;
+    border-radius: 10px;
+    background: #FFF7ED;
+    border: 1px solid #FDBA74;
+    color: #9A3412;
+    font-size: 0.8rem;
+    line-height: 1.4;
+}
+
+.fog-outbox-item-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 12px;
+}
+
+.fog-outbox-btn {
+    appearance: none;
+    border-radius: 10px;
+    padding: 7px 13px;
+    font-size: 0.8rem;
+    font-weight: 700;
+    cursor: pointer;
+    border: 1px solid transparent;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.fog-outbox-btn:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
+.fog-outbox-btn--primary {
+    background: #EA580C;
+    border-color: #EA580C;
+    color: #FFFFFF;
+}
+
+.fog-outbox-btn--primary:hover:not(:disabled) {
+    background: #C2410C;
+    border-color: #C2410C;
+}
+
+.fog-outbox-btn--ghost {
+    background: #FFFFFF;
+    border-color: #EAE3DA;
+    color: #57534E;
+}
+
+.fog-outbox-btn--ghost:hover:not(:disabled) {
+    background: #FFF7ED;
+    border-color: #FDBA74;
+    color: #C2410C;
+}
+
+.fog-outbox-empty {
+    text-align: center;
+    padding: 28px 16px;
+    background: #FFFFFF;
+    border: 1px solid #EAE3DA;
+    border-radius: 16px;
+}
+
+.fog-outbox-empty-icon {
+    font-size: 1.8rem;
+    margin-bottom: 8px;
+}
+
+.fog-outbox-empty-title {
+    margin: 0 0 4px;
+    font-size: 0.96rem;
+    font-weight: 800;
+    color: #1C1917;
+}
+
+.fog-outbox-empty-copy {
+    margin: 0;
+    font-size: 0.84rem;
+    color: #78716C;
+    line-height: 1.45;
+}
+
+.fog-outbox-footer {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 10px;
+    padding: 14px 20px;
+    background: #FFFFFF;
+    border-top: 1px solid #EAE3DA;
+    flex-shrink: 0;
 }
 
 .fog-offline-guard-card {

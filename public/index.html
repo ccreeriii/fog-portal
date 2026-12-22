@@ -52,7 +52,7 @@
     <link rel="stylesheet" href="/css/fog-equip.css?v=3a1">
     <link rel="stylesheet" href="/css/silas-ai.css?v=4a2">
     <link rel="stylesheet" href="/css/facilitator-hub.css?v=4b1">
-    <link rel="stylesheet" href="/css/fog-theme-unified.css?v=158">
+    <link rel="stylesheet" href="/css/fog-theme-unified.css?v=159">
     <link rel="stylesheet" href="/css/fog-profile.css?v=157">
     <link rel="stylesheet" href="/css/fog-home.css?v=156">
     <link rel="stylesheet" href="/css/fog-home-spotlight.css?v=148">
@@ -4866,6 +4866,23 @@
     </div>
 </div>
 
+<div id="fogOfflineOutboxModal" class="fog-outbox-modal" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="fogOfflineOutboxTitle">
+    <div class="fog-outbox-dialog">
+        <div class="fog-outbox-header">
+            <div>
+                <h3 id="fogOfflineOutboxTitle" class="fog-outbox-title">📡 Offline Sync Queue</h3>
+                <p id="fogOfflineOutboxSummary" class="fog-outbox-summary">Saved actions sync automatically once you reconnect.</p>
+            </div>
+            <button type="button" class="fog-outbox-close" data-outbox-close="1" aria-label="Close Offline Sync Queue">&times;</button>
+        </div>
+        <div id="fogOfflineOutboxList" class="fog-outbox-body" aria-live="polite"></div>
+        <div class="fog-outbox-footer">
+            <button type="button" id="fogOfflineOutboxSyncAllBtn" class="fog-outbox-btn fog-outbox-btn--primary" data-outbox-sync-all="1">Sync All Now</button>
+            <button type="button" class="fog-outbox-btn fog-outbox-btn--ghost" data-outbox-close="1">Close</button>
+        </div>
+    </div>
+</div>
+
 <footer id="globalLegalFooter" class="fog-global-footer" aria-label="Legal" style="padding:24px 16px 34px; text-align:center; color:var(--text-muted); font-size:.84rem;">
     <a href="/privacy/">Privacy Policy</a>
     <span aria-hidden="true"> · </span>
@@ -4883,8 +4900,8 @@
         navigator.serviceWorker.addEventListener('controllerchange', () => {
             if (!hadSwController || swReloadTriggered) return;
             try {
-                if (sessionStorage.getItem('fog_sw_reloaded_v158') === '1') return;
-                sessionStorage.setItem('fog_sw_reloaded_v158', '1');
+                if (sessionStorage.getItem('fog_sw_reloaded_v159') === '1') return;
+                sessionStorage.setItem('fog_sw_reloaded_v159', '1');
             } catch (e) {}
             swReloadTriggered = true;
             window.location.reload();
@@ -4903,8 +4920,9 @@
 
 <script src="/js/offline-data.js?v=12.2"></script>
 <script src="/js/fog-offline-cache.js?v=158"></script>
+<script src="/js/fog-offline-outbox.js?v=159"></script>
 <script src="/js/legal-acceptance.js?v=1"></script>
-<script src="/js/app.js?v=13.38"></script>
+<script src="/js/app.js?v=13.39"></script>
 <script src="/js/fog-event-media.js?v=158"></script>
 <script src="/js/fog-sites.js?v=155"></script>
 <script src="/js/fog-calendar.js?v=155"></script>
@@ -4934,7 +4952,7 @@
 <script src="/js/v14-lost-sheep.js?v=2"></script>
 <script src="/js/v15-declaration-quest.js?v=1"></script>
 <script src="/js/v9-growth-games.js?v=13.0"></script>
-<script src="/js/v10-expansion.js?v=158"></script>
+<script src="/js/v10-expansion.js?v=159"></script>
 <script src="/js/campfire-challenge.js?v=8"></script>
 <script src="/socket.io/socket.io.js"></script>
 <script src="/js/campfire-carry-flame.js?v=15"></script>
@@ -4950,7 +4968,7 @@
 <script src="/js/event-roles-pro.js?v=2a1"></script>
 <script src="/js/fog-equip.js?v=158"></script>
 <script src="/js/silas-ai.js?v=158"></script>
-<script src="/js/facilitator-hub.js?v=158"></script>
+<script src="/js/facilitator-hub.js?v=159"></script>
 
 
 

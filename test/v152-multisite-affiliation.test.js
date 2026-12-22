@@ -958,7 +958,7 @@ test('v152 (5): Member Directory separates Home Site vs Attended Event Site and 
     }
 });
 
-test('v152 (6): Frontend assets, XSS/delegation safety, iOS modal scroll contract & fog-portal-v158 cache-busting', async () => {
+test('v152 (6): Frontend assets, XSS/delegation safety, iOS modal scroll contract & fog-portal-v159 cache-busting', async () => {
     const isolated = sharedIsolated;
     {
         const cssRes = await isolated.request('/css/fog-sites.css');
@@ -1007,16 +1007,16 @@ test('v152 (6): Frontend assets, XSS/delegation safety, iOS modal scroll contrac
         const sw = await fsp.readFile(path.join(repositoryRoot, 'public', 'sw.js'), 'utf8');
         const indexHtml = await fsp.readFile(path.join(repositoryRoot, 'public', 'index.html'), 'utf8');
 
-        assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v158'"), 'public/sw.js must bump CACHE_NAME to fog-portal-v158');
+        assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v159'"), 'public/sw.js must bump CACHE_NAME to fog-portal-v159');
         assert.ok(sw.includes("'/css/fog-sites.css?v=155'"), 'public/sw.js must precache /css/fog-sites.css?v=155');
         assert.ok(sw.includes("'/js/fog-sites.js?v=155'"), 'public/sw.js must precache /js/fog-sites.js?v=155');
-        assert.ok(sw.includes("'/js/app.js?v=13.38'"), 'public/sw.js must precache /js/app.js?v=13.38');
+        assert.ok(sw.includes("'/js/app.js?v=13.39'"), 'public/sw.js must precache /js/app.js?v=13.39');
         assert.ok(sw.includes("'/js/fog-event-media.js?v=158'"), 'public/sw.js must precache /js/fog-event-media.js?v=158');
 
-        assert.ok(indexHtml.includes('fog_sw_reloaded_v158'), 'public/index.html must bump reload guard to fog_sw_reloaded_v158');
+        assert.ok(indexHtml.includes('fog_sw_reloaded_v159'), 'public/index.html must bump reload guard to fog_sw_reloaded_v159');
         assert.ok(indexHtml.includes('/css/fog-sites.css?v=155'), 'public/index.html must load /css/fog-sites.css?v=155');
         assert.ok(indexHtml.includes('/js/fog-sites.js?v=155'), 'public/index.html must load /js/fog-sites.js?v=155');
-        assert.ok(indexHtml.includes('/js/app.js?v=13.38'), 'public/index.html must load /js/app.js?v=13.38');
+        assert.ok(indexHtml.includes('/js/app.js?v=13.39'), 'public/index.html must load /js/app.js?v=13.39');
         assert.ok(indexHtml.includes('/js/fog-event-media.js?v=158'), 'public/index.html must load /js/fog-event-media.js?v=158');
     }
 });

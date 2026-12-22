@@ -441,17 +441,17 @@ test('v154 (2): Unified Calendar uses closed-by-default collapsible Filters pane
 // =========================================================================
 // 3. CACHE-BUSTING (v154) & SECURITY CONTRACT
 // =========================================================================
-test('v154 (3): fog-portal-v158 Cache-Busting, escapeHtml() & zero inline dynamic handlers contract', async () => {
+test('v154 (3): fog-portal-v159 Cache-Busting, escapeHtml() & zero inline dynamic handlers contract', async () => {
     const sw = await fsp.readFile(path.join(repositoryRoot, 'public', 'sw.js'), 'utf8');
     const indexHtml = await fsp.readFile(path.join(repositoryRoot, 'public', 'index.html'), 'utf8');
     const calJs = await fsp.readFile(path.join(repositoryRoot, 'public', 'js', 'fog-calendar.js'), 'utf8');
     const sitesJs = await fsp.readFile(path.join(repositoryRoot, 'public', 'js', 'fog-sites.js'), 'utf8');
 
-    assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v158'"), 'public/sw.js must bump CACHE_NAME to fog-portal-v158');
-    assert.ok(indexHtml.includes('fog_sw_reloaded_v158'), 'public/index.html must bump reload guard to fog_sw_reloaded_v158');
+    assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v159'"), 'public/sw.js must bump CACHE_NAME to fog-portal-v159');
+    assert.ok(indexHtml.includes('fog_sw_reloaded_v159'), 'public/index.html must bump reload guard to fog_sw_reloaded_v159');
 
     const bumpedAssets = [
-        '/js/app.js?v=13.38',
+        '/js/app.js?v=13.39',
         '/css/fog-sites.css?v=155',
         '/js/fog-sites.js?v=155',
         '/css/fog-calendar.css?v=154',

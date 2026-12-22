@@ -252,6 +252,10 @@ window.clearAuthenticatedClientState = function(options = {}) {
         if (window.FogOfflineCache && typeof window.FogOfflineCache.clearAll === 'function') {
             void window.FogOfflineCache.clearAll();
         }
+        if (window.FogOfflineOutbox && typeof window.FogOfflineOutbox.clearAll === 'function') {
+            void window.FogOfflineOutbox.clearAll();
+        }
+        removeLocalStorageItem(OFFLINE_QUEUE_STORAGE_KEY);
     }
     if (document.body) document.body.classList.remove('koinonia-offline-readonly');
     if (window.FogHomeSpotlight && typeof window.FogHomeSpotlight.clear === 'function') {
@@ -933,6 +937,10 @@ window.performSecureLogout = async function() {
     if (window.FogOfflineCache && typeof window.FogOfflineCache.clearAll === 'function') {
         await window.FogOfflineCache.clearAll().catch(() => null);
     }
+    if (window.FogOfflineOutbox && typeof window.FogOfflineOutbox.clearAll === 'function') {
+        await window.FogOfflineOutbox.clearAll().catch(() => null);
+    }
+    removeLocalStorageItem(OFFLINE_QUEUE_STORAGE_KEY);
     if (!serverLogoutComplete && !logoutPendingStored) markLogoutPending();
     window.clearAuthenticatedClientState();
     window.koinoniaReadOnlyLock = !serverLogoutComplete;
@@ -962,8 +970,32 @@ window.showOfflineNotice = function(msg) {
     }, 2500);
 };
 
+function isSafeOfflineQueueableTarget(interactiveTarget) {
+    if (!interactiveTarget) return false;
+    if (interactiveTarget.closest('#offlineBanner, #fogOfflineOutboxModal, [data-outbox-open], [data-outbox-close], [data-outbox-retry], [data-outbox-discard], [data-outbox-sync-all]')) {
+        return true;
+    }
+    if (interactiveTarget.closest('[data-fhub-action="checkin-prep"], [data-fhub-form="debrief"], [data-fhub-vibe], [data-fhub-field]')) {
+        return true;
+    }
+    if (interactiveTarget.closest('#prayerForm, #prayerGuidelinesModal, #prayerWallContainer, [data-prayer-covenant-send]')) {
+        return true;
+    }
+    if (interactiveTarget.closest('#journalForm')) {
+        return true;
+    }
+    if (interactiveTarget.closest('#fogFormsTab form, .fog-form-runner form, [data-fog-runner-action]')) {
+        return true;
+    }
+    if (interactiveTarget.closest('#checkinTab, #walkinCheckinForm')) {
+        return true;
+    }
+    return false;
+}
+
 function isSafeOfflineReadInteraction(interactiveTarget) {
     if (!interactiveTarget) return false;
+    if (isSafeOfflineQueueableTarget(interactiveTarget)) return true;
     if (interactiveTarget.closest('[data-koinonia-offline-control]')) return true;
     if (interactiveTarget.closest('#existingUserLegalGate')) return true;
     if (interactiveTarget.closest('#hamburgerBtn, #sidebarOverlay, .sidebar-overlay')) return true;
@@ -981,7 +1013,10 @@ function isSafeOfflineReadInteraction(interactiveTarget) {
         return true;
     }
     if (interactiveTarget.closest('#discipleshipTab, #worshipTab, #fogEquipTab, #facilitatorHubTab, #ministriesTab, #profileTab')) {
-        if (interactiveTarget.closest('form, button[type="submit"], [data-ec-action], [data-fhub-action="open-prep-modal"], [data-fhub-action="open-cover-modal"], [data-fhub-claim], [data-fhub-cancel-cover], [data-fhub-reopen-cover]')) {
+        if (interactiveTarget.closest('[data-ec-action], [data-fhub-action="open-prep-modal"], [data-fhub-action="edit-prep"], [data-fhub-action="delete-prep"], [data-fhub-action="open-cover-modal"], [data-fhub-action="claim-cover"], [data-fhub-action="cancel-cover"], [data-fhub-action="reopen-cover"], [data-fhub-claim], [data-fhub-cancel-cover], [data-fhub-reopen-cover]')) {
+            return false;
+        }
+        if (interactiveTarget.closest('form, button[type="submit"]') && !isSafeOfflineQueueableTarget(interactiveTarget)) {
             return false;
         }
         return true;
@@ -992,7 +1027,7 @@ function isSafeOfflineReadInteraction(interactiveTarget) {
 function blockOfflineReadonlyInteraction(event) {
     if (!window.koinoniaReadOnlyLock) return;
     if (!event.target || typeof event.target.closest !== 'function') return;
-    const interactiveTarget = event.target.closest('button, a[href], input, select, textarea, form, [onclick], [data-offline-tab], [data-home-door], [data-home-action], [data-home-nav], [data-profile-action]');
+    const interactiveTarget = event.target.closest('button, a[href], input, select, textarea, form, [onclick], [data-offline-tab], [data-home-door], [data-home-action], [data-home-nav], [data-profile-action], [data-outbox-open], [data-outbox-close], [data-outbox-retry], [data-outbox-discard], [data-outbox-sync-all]');
     if (!interactiveTarget) return;
 
     // A legal-required session is intentionally read-only, but the mandatory
@@ -1005,6 +1040,9 @@ function blockOfflineReadonlyInteraction(event) {
     }
 
     if (event.type === 'submit') {
+        if (isSafeOfflineQueueableTarget(interactiveTarget)) {
+            return;
+        }
         event.preventDefault();
         event.stopImmediatePropagation();
         if (window.showOfflineNotice) {
@@ -1303,6 +1341,36 @@ function quarantineOfflineEntry(entry, reason) {
     };
 }
 
+function hasOfflineSyncBypassHeader(resource, options) {
+    const readFrom = (headers) => {
+        if (!headers) return '';
+        if (typeof headers.get === 'function') {
+            return String(headers.get('X-FOG-Offline-Sync') || headers.get('x-fog-offline-sync') || '');
+        }
+        if (Array.isArray(headers)) {
+            for (let i = 0; i < headers.length; i += 1) {
+                if (Array.isArray(headers[i]) && String(headers[i][0] || '').toLowerCase() === 'x-fog-offline-sync') {
+                    return String(headers[i][1] || '');
+                }
+            }
+            return '';
+        }
+        if (typeof headers === 'object') {
+            const keys = Object.keys(headers);
+            for (let i = 0; i < keys.length; i += 1) {
+                if (keys[i].toLowerCase() === 'x-fog-offline-sync') {
+                    return String(headers[keys[i]] || '');
+                }
+            }
+        }
+        return '';
+    };
+    const fromOpts = readFrom(options && options.headers);
+    if (fromOpts === '1') return true;
+    const fromRes = readFrom(resource && typeof resource === 'object' ? resource.headers : null);
+    return fromRes === '1';
+}
+
 const OfflineManager = {
     syncPromise: null,
     reconnectPromise: null,
@@ -1310,7 +1378,12 @@ const OfflineManager = {
     showingReconnectToast: false,
 
     init: function() {
-        readAndSanitizeOfflineQueue();
+        window.__fogRawFetch = _originalFetch;
+        if (window.FogOfflineOutbox && typeof window.FogOfflineOutbox.init === 'function') {
+            window.FogOfflineOutbox.init({ fetchFn: _originalFetch });
+        } else {
+            readAndSanitizeOfflineQueue();
+        }
         window.addEventListener('online', this.handleOnline.bind(this));
         window.addEventListener('offline', this.handleOffline.bind(this));
         this.updateUI();
@@ -1326,14 +1399,17 @@ const OfflineManager = {
         if (!banner) return;
         clearTimeout(this.reconnectToastTimer);
         this.showingReconnectToast = true;
+        banner.classList.remove('is-syncing', 'is-attention', 'is-queued');
         banner.classList.add('is-reconnected');
         banner.textContent = '✅ Back online — Refreshing data...';
-        banner.style.display = 'block';
+        banner.style.display = 'flex';
         if (document.body) document.body.classList.add('is-offline');
         this.reconnectToastTimer = setTimeout(() => {
             this.showingReconnectToast = false;
             banner.classList.remove('is-reconnected');
-            if (navigator.onLine && window.koinoniaAuthStatus !== 'offline-readonly') {
+            if (window.FogOfflineOutbox && typeof window.FogOfflineOutbox.updateBannerUI === 'function') {
+                void window.FogOfflineOutbox.updateBannerUI();
+            } else if (navigator.onLine && window.koinoniaAuthStatus !== 'offline-readonly') {
                 banner.style.display = 'none';
                 if (document.body) document.body.classList.remove('is-offline');
             } else {
@@ -1346,6 +1422,10 @@ const OfflineManager = {
         const banner = document.getElementById('offlineBanner');
         if (!banner) return;
         if (this.showingReconnectToast && navigator.onLine) {
+            return;
+        }
+        if (window.FogOfflineOutbox && typeof window.FogOfflineOutbox.updateBannerUI === 'function') {
+            void window.FogOfflineOutbox.updateBannerUI();
             return;
         }
         banner.classList.remove('is-reconnected');
@@ -1408,8 +1488,23 @@ const OfflineManager = {
         }
     },
 
-    handleOfflineMutation: function(resource, options, method) {
+    handleOfflineMutation: async function(resource, options, method) {
         this.updateUI();
+        const urlParts = getSameOriginRequestUrlParts(resource);
+        const targetPath = urlParts ? urlParts.pathname : normalizeOfflineMutationPath(resource);
+        const outbox = window.FogOfflineOutbox || null;
+
+        if (outbox && typeof outbox.enqueue === 'function' && targetPath && !hasPendingLogout()) {
+            const queuedRecord = await outbox.enqueue(targetPath, {
+                ...(options && typeof options === 'object' ? options : {}),
+                method
+            });
+            if (queuedRecord) {
+                return outbox.buildQueuedResponse(queuedRecord);
+            }
+            return createOfflineUnavailableResponse();
+        }
+
         const path = normalizeOfflineMutationPath(resource);
         const rule = getOfflineAllowlistRule(method, path);
 
@@ -1441,11 +1536,12 @@ const OfflineManager = {
         if (!writeSafeOfflineQueue(queue)) return createOfflineUnavailableResponse();
 
         return new Response(JSON.stringify({
-            success: false,
-            offline: true,
-            queued: true,
-            synchronized: false,
-            message: 'This approved offline change is pending synchronization.'
+            ok: true,
+            success: true,
+            queuedOffline: true,
+            offlineQueued: true,
+            queueId,
+            message: 'Saved offline — will sync automatically when back online.'
         }), {
             status: 202,
             headers: { 'Content-Type': 'application/json' }
@@ -1454,6 +1550,10 @@ const OfflineManager = {
 
     overrideFetch: function() {
         window.fetch = async function(resource, options) {
+            if (hasOfflineSyncBypassHeader(resource, options)) {
+                return _originalFetch.apply(this, arguments);
+            }
+
             const method = getOfflineRequestMethod(resource, options);
             const urlParts = getSameOriginRequestUrlParts(resource);
             const requestPath = urlParts ? urlParts.pathname : getSameOriginRequestPath(resource);
@@ -1474,6 +1574,7 @@ const OfflineManager = {
                     requestPath === '/api/logout' || requestPath === '/api/help/contact-support');
 
             const readCache = window.FogOfflineCache || null;
+            const outbox = window.FogOfflineOutbox || null;
             const cacheClassification = (
                 readCache &&
                 method === 'GET' &&
@@ -1485,6 +1586,20 @@ const OfflineManager = {
                 ? readCache.classifyRequest(fullPathWithSearch, method, activeMemberId)
                 : null;
             const isAllowlistedGet = Boolean(cacheClassification && cacheClassification.allowed);
+
+            const isMutatingApiRequest = Boolean(
+                requestPath &&
+                requestPath.startsWith('/api/') &&
+                !OFFLINE_SAFE_METHODS.has(method) &&
+                !isAllowedPublicRead
+            );
+            const canQueueMutation = Boolean(
+                isMutatingApiRequest &&
+                !hasPendingLogout() &&
+                outbox &&
+                typeof outbox.canQueue === 'function' &&
+                outbox.canQueue(requestPath, method, options)
+            );
 
             // Offline or offline-readonly GET: serve non-PII allowlisted snapshot from IndexedDB
             // (never blocked behind koinoniaReadOnlyLock 503!) and return clean offline JSON for online-only routes.
@@ -1503,6 +1618,15 @@ const OfflineManager = {
                     } catch (_cacheReadErr) {}
                 }
                 return createOfflineUnavailableResponse('Requires an internet connection — reconnect to use this feature.');
+            }
+
+            // Phase 2 Durable Outbox: allowlisted JSON writes enqueue cleanly while offline
+            // (never blocked behind koinoniaReadOnlyLock 503!).
+            if (
+                (!navigator.onLine || window.koinoniaAuthStatus === 'offline-readonly' || window.koinoniaReadOnlyLock) &&
+                canQueueMutation
+            ) {
+                return OfflineManager.handleOfflineMutation(resource, options, method);
             }
 
             if (
@@ -1532,6 +1656,9 @@ const OfflineManager = {
                             return readCache.buildCachedResponse(cached);
                         }
                     } catch (_fallbackErr) {}
+                }
+                if (canQueueMutation) {
+                    return OfflineManager.handleOfflineMutation(resource, options, method);
                 }
                 if (requestPath && requestPath.startsWith('/api/') && !navigator.onLine) {
                     return createOfflineUnavailableResponse('Requires an internet connection — reconnect to use this feature.');
@@ -1585,6 +1712,18 @@ const OfflineManager = {
     },
 
     runSyncQueue: async function() {
+        const outbox = window.FogOfflineOutbox || null;
+        if (outbox && typeof outbox.syncAll === 'function') {
+            if (!navigator.onLine || hasPendingLogout()) return;
+            try { await Promise.resolve(window.authReady); }
+            catch (_e) {}
+            if (!navigator.onLine || hasPendingLogout()) return;
+            if (typeof outbox.migrateLegacyQueue === 'function') {
+                await outbox.migrateLegacyQueue().catch(() => 0);
+            }
+            return outbox.syncAll({ force: true, fetchFn: _originalFetch });
+        }
+
         const queue = readAndSanitizeOfflineQueue();
         if (!navigator.onLine || !queue.some(entry => isSafeVersionedQueueEntry(entry))) return;
 
@@ -1682,6 +1821,25 @@ const OfflineManager = {
             console.warn(`[Offline Sync Engine] ${mismatchedOwnerCount} pending change(s) belong to another account and were not sent.`);
         }
     }
+};
+
+window.refreshActiveTabAfterOfflineSync = function() {
+    try {
+        const activeTabEl = document.querySelector('.tab-content.active');
+        const activeTabId = activeTabEl ? activeTabEl.id : '';
+        if (activeTabId === 'facilitatorHubTab' && window.FacilitatorHub && typeof window.FacilitatorHub.loadOverview === 'function') {
+            void window.FacilitatorHub.loadOverview();
+        } else if (activeTabId === 'discipleshipTab' && window.V2Discipleship && typeof window.V2Discipleship.loadPrayers === 'function') {
+            void window.V2Discipleship.loadPrayers();
+        } else if (activeTabId === 'arcadeTab' && window.V10Expansion && typeof window.V10Expansion.loadEconomyStatus === 'function') {
+            void window.V10Expansion.loadEconomyStatus();
+            if (window.V6Gamification && typeof window.V6Gamification.loadMyPoints === 'function') {
+                void window.V6Gamification.loadMyPoints();
+            }
+        } else if (activeTabId === 'pulseDashboardTab' && window.FogHome && typeof window.FogHome.refresh === 'function') {
+            void window.FogHome.refresh();
+        }
+    } catch (_err) {}
 };
 
 window.OfflineManager = OfflineManager;

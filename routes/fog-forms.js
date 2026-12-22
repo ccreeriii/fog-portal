@@ -1131,8 +1131,13 @@ function mountFogFormsRoutes(app, deps) {
         isStrongAdmin,
         getCanonicalAuditActor,
         logActivity,
-        publicDir
+        publicDir,
+        idempotencyMiddleware
     } = deps;
+
+    const formSubmitIdempotencyGuard = typeof idempotencyMiddleware === 'function'
+        ? idempotencyMiddleware
+        : ((req, res, next) => next());
 
     const resolvedPublicDir = publicDir || path.resolve(__dirname, '..', 'public');
     const formsUploadDir = path.join(resolvedPublicDir, 'uploads', 'forms');
@@ -1565,8 +1570,8 @@ function mountFogFormsRoutes(app, deps) {
         }
     }
 
-    app.post('/api/forms/:slug/submit', handleFormSubmit);
-    app.post('/api/forms/public/:slug/submit', handleFormSubmit);
+    app.post('/api/forms/:slug/submit', formSubmitIdempotencyGuard, handleFormSubmit);
+    app.post('/api/forms/public/:slug/submit', formSubmitIdempotencyGuard, handleFormSubmit);
 
     // 3B. Leader: Upload banner or question image: POST /api/forms/upload-image
     app.post(
