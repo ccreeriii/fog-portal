@@ -24516,4 +24516,19 @@ if (fs.existsSync(sitesRoutePath)) {
     });
 }
 
+// Phase 3 2027 Outreach Non-PII Offline Check-In Pack (v160)
+const offlineCheckinPackRoutePath = path.join(__dirname, 'routes', 'offline-checkin-pack.js');
+if (fs.existsSync(offlineCheckinPackRoutePath)) {
+    const { mountOfflineCheckinPackRoutes } = require(offlineCheckinPackRoutePath);
+    mountOfflineCheckinPackRoutes(app, {
+        db,
+        authorizeRequest,
+        authorizationHasPermission,
+        isStrongAdmin,
+        getCanonicalAuditActor,
+        getManilaTime,
+        logActivity
+    });
+}
+
 startServerAfterRuntimeSchemaReady();

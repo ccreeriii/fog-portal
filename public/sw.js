@@ -1,5 +1,5 @@
-const CACHE_NAME = 'fog-portal-v159';
-const MEDIA_CACHE_NAME = 'fog-portal-media-v159';
+const CACHE_NAME = 'fog-portal-v160';
+const MEDIA_CACHE_NAME = 'fog-portal-media-v160';
 const MEDIA_CACHE_MAX_ENTRIES = 40;
 const SHELL_FALLBACK_URL = '/index.html';
 const FAQ_FALLBACK_URL = '/faq/index.html';
@@ -10,8 +10,8 @@ const ESSENTIAL_SHELL_ASSETS = [
     '/manifest.json',
     '/faq/',
     '/faq/index.html',
-    '/css/fog-faq.css?v=157',
-    '/js/fog-faq.js?v=157',
+    '/css/fog-faq.css?v=160',
+    '/js/fog-faq.js?v=160',
     '/faq/faq.js',
     '/css/styles.css?v=157',
     '/css/v2-styles.css?v=12.2',
@@ -44,7 +44,7 @@ const ESSENTIAL_SHELL_ASSETS = [
     '/css/fog-equip.css?v=3a1',
     '/css/silas-ai.css?v=4a2',
     '/css/facilitator-hub.css?v=4b1',
-    '/css/fog-theme-unified.css?v=159',
+    '/css/fog-theme-unified.css?v=160',
     '/css/fog-profile.css?v=157',
     '/css/fog-home.css?v=156',
     '/css/fog-home-spotlight.css?v=148',
@@ -53,8 +53,9 @@ const ESSENTIAL_SHELL_ASSETS = [
     '/js/offline-data.js?v=12.2',
     '/js/fog-offline-cache.js?v=158',
     '/js/fog-offline-outbox.js?v=159',
+    '/js/fog-offline-checkin.js?v=160',
     '/js/legal-acceptance.js?v=1',
-    '/js/app.js?v=13.39',
+    '/js/app.js?v=13.40',
     '/js/fog-event-media.js?v=158',
     '/js/fog-sites.js?v=155',
     '/js/fog-calendar.js?v=155',

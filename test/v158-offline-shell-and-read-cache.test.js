@@ -178,8 +178,8 @@ test('v158 (1): 100% index.html -> sw.js precache parity, /faq/ shell, resilient
         clients: [{ url: 'https://portal.example.test/' }]
     });
 
-    assert.equal(sw.exports.CACHE_NAME, 'fog-portal-v159', 'sw.js CACHE_NAME must be fog-portal-v159');
-    assert.equal(sw.exports.MEDIA_CACHE_NAME, 'fog-portal-media-v159', 'sw.js MEDIA_CACHE_NAME must be fog-portal-media-v159');
+    assert.equal(sw.exports.CACHE_NAME, 'fog-portal-v160', 'sw.js CACHE_NAME must be fog-portal-v160');
+    assert.equal(sw.exports.MEDIA_CACHE_NAME, 'fog-portal-media-v160', 'sw.js MEDIA_CACHE_NAME must be fog-portal-media-v160');
     assert.equal(sw.exports.MEDIA_CACHE_MAX_ENTRIES, 40, 'sw.js /uploads/ SWR cache must be capped at 40 entries');
 
     // Permanent Drift Guard: 100% of /css/* and /js/* in public/index.html must appear in ESSENTIAL_SHELL_ASSETS
@@ -198,8 +198,8 @@ test('v158 (1): 100% index.html -> sw.js precache parity, /faq/ shell, resilient
         '/manifest.json',
         '/faq/',
         '/faq/index.html',
-        '/css/fog-faq.css?v=157',
-        '/js/fog-faq.js?v=157',
+        '/css/fog-faq.css?v=160',
+        '/js/fog-faq.js?v=160',
         '/faq/faq.js',
         '/js/fog-offline-cache.js?v=158',
         '/img/logo.png'
@@ -217,13 +217,13 @@ test('v158 (1): 100% index.html -> sw.js precache parity, /faq/ shell, resilient
     });
     await installWaitPromise;
     assert.equal(sw.self._skipWaitingCalled, true, 'SW install must succeed and call skipWaiting() even when optional icons 404');
-    assert.ok(sw.cacheStorageMap.get('fog-portal-v159').has('/index.html'), 'SW must cache /index.html during install');
-    assert.ok(sw.cacheStorageMap.get('fog-portal-v159').has('/faq/index.html'), 'SW must cache /faq/index.html during install');
-    assert.equal(sw.cacheStorageMap.get('fog-portal-v159').has('/img/icon-staging.png'), false, '404 optional icon must not pollute cache');
+    assert.ok(sw.cacheStorageMap.get('fog-portal-v160').has('/index.html'), 'SW must cache /index.html during install');
+    assert.ok(sw.cacheStorageMap.get('fog-portal-v160').has('/faq/index.html'), 'SW must cache /faq/index.html during install');
+    assert.equal(sw.cacheStorageMap.get('fog-portal-v160').has('/img/icon-staging.png'), false, '404 optional icon must not pollute cache');
 
     // Activate cleans stale fog-portal-v157 cache without deleting v158 shell or media cache
     sw.cacheStorageMap.set('fog-portal-v157', new Map([['/index.html', new Response('old')]]));
-    sw.cacheStorageMap.set('fog-portal-media-v159', new Map());
+    sw.cacheStorageMap.set('fog-portal-media-v160', new Map());
     let activatePromise = null;
     sw.listeners.get('activate')({
         waitUntil(p) {
@@ -232,8 +232,8 @@ test('v158 (1): 100% index.html -> sw.js precache parity, /faq/ shell, resilient
     });
     await activatePromise;
     assert.equal(sw.cacheStorageMap.has('fog-portal-v157'), false, 'activate must delete old fog-portal-v157 cache');
-    assert.equal(sw.cacheStorageMap.has('fog-portal-v159'), true, 'activate must keep fog-portal-v159');
-    assert.equal(sw.cacheStorageMap.has('fog-portal-media-v159'), true, 'activate must keep fog-portal-media-v159');
+    assert.equal(sw.cacheStorageMap.has('fog-portal-v160'), true, 'activate must keep fog-portal-v160');
+    assert.equal(sw.cacheStorageMap.has('fog-portal-media-v160'), true, 'activate must keep fog-portal-media-v160');
 
     // /api/* must NEVER be intercepted by Service Worker CacheStorage
     let apiIntercepted = false;
@@ -282,7 +282,7 @@ test('v158 (1): 100% index.html -> sw.js precache parity, /faq/ shell, resilient
         const res = await uploadPromise;
         assert.equal(res.status, 200);
     }
-    const mediaEntries = sw.cacheStorageMap.get('fog-portal-media-v159');
+    const mediaEntries = sw.cacheStorageMap.get('fog-portal-media-v160');
     assert.equal(mediaEntries.size, 40, '/uploads/ SWR cache must enforce max 40 entries');
     assert.equal(mediaEntries.has('https://portal.example.test/uploads/poster-1.webp'), false, 'Oldest upload entry must be evicted');
     assert.equal(mediaEntries.has('https://portal.example.test/uploads/poster-45.webp'), true, 'Newest upload entry must be retained');
@@ -633,14 +633,14 @@ test('v158 (4): Offline boot UX, warm-minimalist #offlineBanner, Tier 3 online-o
     }));
 
     // 1. Cache-busting alignment for v158
-    assert.ok(contents['public/sw.js'].includes("const CACHE_NAME = 'fog-portal-v159';"));
-    assert.ok(contents['public/index.html'].includes('fog_sw_reloaded_v159'));
+    assert.ok(contents['public/sw.js'].includes("const CACHE_NAME = 'fog-portal-v160';"));
+    assert.ok(contents['public/index.html'].includes('fog_sw_reloaded_v160'));
     assert.ok(contents['public/index.html'].includes('/js/fog-offline-cache.js?v=158'));
-    assert.ok(contents['public/index.html'].includes('/js/app.js?v=13.39'));
-    assert.ok(contents['public/index.html'].includes('/css/fog-theme-unified.css?v=159'));
+    assert.ok(contents['public/index.html'].includes('/js/app.js?v=13.40'));
+    assert.ok(contents['public/index.html'].includes('/css/fog-theme-unified.css?v=160'));
     assert.ok(
         contents['public/index.html'].indexOf('/js/fog-offline-cache.js?v=158') <
-        contents['public/index.html'].indexOf('/js/app.js?v=13.39'),
+        contents['public/index.html'].indexOf('/js/app.js?v=13.40'),
         'fog-offline-cache.js must load BEFORE app.js'
     );
 

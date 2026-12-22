@@ -420,17 +420,17 @@ test('v146 (3): Events Nearest-First Sorting, Collapsible Past Events (Closed by
     assert.equal(calendarRenderCount, 1);
 });
 
-test('v146 (4): fog-portal-v159 Cache-Busting Contract across public/sw.js and public/index.html', async () => {
+test('v146 (4): fog-portal-v160 Cache-Busting Contract across public/sw.js and public/index.html', async () => {
     const sw = await fsp.readFile(path.join(repositoryRoot, 'public', 'sw.js'), 'utf8');
     const html = await fsp.readFile(path.join(repositoryRoot, 'public', 'index.html'), 'utf8');
 
-    assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v159'"), 'public/sw.js must bump CACHE_NAME to fog-portal-v159');
+    assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v160'"), 'public/sw.js must bump CACHE_NAME to fog-portal-v160');
     assert.ok(sw.includes('/css/fog-home.css?v=156'), 'public/sw.js must precache /css/fog-home.css?v=156');
-    assert.ok(sw.includes('/css/fog-theme-unified.css?v=159'), 'public/sw.js must precache /css/fog-theme-unified.css?v=159');
-    assert.ok(sw.includes('/js/app.js?v=13.39'), 'public/sw.js must precache /js/app.js?v=13.39');
+    assert.ok(sw.includes('/css/fog-theme-unified.css?v=160'), 'public/sw.js must precache /css/fog-theme-unified.css?v=160');
+    assert.ok(sw.includes('/js/app.js?v=13.40'), 'public/sw.js must precache /js/app.js?v=13.40');
 
-    assert.ok(html.includes('fog_sw_reloaded_v159'), 'public/index.html must bump reload guard to fog_sw_reloaded_v159');
+    assert.ok(html.includes('fog_sw_reloaded_v160'), 'public/index.html must bump reload guard to fog_sw_reloaded_v160');
     assert.ok(html.includes('/css/fog-home.css?v=156'), 'public/index.html must link /css/fog-home.css?v=156');
-    assert.ok(html.includes('/css/fog-theme-unified.css?v=159'), 'public/index.html must link /css/fog-theme-unified.css?v=159');
-    assert.ok(html.includes('/js/app.js?v=13.39'), 'public/index.html must load /js/app.js?v=13.39');
+    assert.ok(html.includes('/css/fog-theme-unified.css?v=160'), 'public/index.html must link /css/fog-theme-unified.css?v=160');
+    assert.ok(html.includes('/js/app.js?v=13.40'), 'public/index.html must load /js/app.js?v=13.40');
 });

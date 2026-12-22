@@ -52,7 +52,7 @@
     <link rel="stylesheet" href="/css/fog-equip.css?v=3a1">
     <link rel="stylesheet" href="/css/silas-ai.css?v=4a2">
     <link rel="stylesheet" href="/css/facilitator-hub.css?v=4b1">
-    <link rel="stylesheet" href="/css/fog-theme-unified.css?v=159">
+    <link rel="stylesheet" href="/css/fog-theme-unified.css?v=160">
     <link rel="stylesheet" href="/css/fog-profile.css?v=157">
     <link rel="stylesheet" href="/css/fog-home.css?v=156">
     <link rel="stylesheet" href="/css/fog-home-spotlight.css?v=148">
@@ -3872,6 +3872,8 @@
         <div class="card">
             <h2>Event Check-In Station</h2>
             <div class="form-group" style="margin-bottom: 15px;"><label>Select Active Event</label><select id="activeEventDropdown" class="form-control" onchange="updateActiveEventBanner()"></select></div>
+            <div id="fogOfflineCheckinPackBar" class="fog-checkin-pack-bar" aria-live="polite"></div>
+            <div id="checkinOfflineStatusBanner" class="fog-checkin-status-banner" role="status" aria-live="polite" hidden></div>
             <div id="checkinCounters" style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 25px;">
                 <div style="background: rgba(255,107,0,0.1); border: 1px solid var(--primary); padding: 12px; border-radius: 8px; text-align: center;"><div id="liveTotal" style="font-size: 1.4rem; font-weight: 800; color: var(--primary);">0</div><div style="font-size: 0.7rem; color: var(--text-muted); font-weight: 700;">ARRIVED</div></div>
                 <div style="background: rgba(16,185,129,0.1); border: 1px solid var(--success); padding: 12px; border-radius: 8px; text-align: center;"><div id="livePreRegTotal" style="font-size: 1.4rem; font-weight: 800; color: var(--success);">0/0</div><div style="font-size: 0.7rem; color: var(--text-muted); font-weight: 700;">PRE-REG'D</div><div id="liveTurnoutSub" style="font-size: 0.65rem; color: var(--success); font-weight: 700; margin-top: 2px;">Turnout: —</div></div>
@@ -3880,9 +3882,19 @@
             </div>
             <div id="checkinVisitingGuestsFootnote" class="fog-visiting-guests-footnote" role="status" aria-live="polite" hidden></div>
             <div style="display: flex; gap: 10px; border-bottom: 2px solid var(--border-color); padding-bottom: 20px; margin-bottom: 20px;"><button id="btnCheckinScanner" class="btn btn-outline active" onclick="switchCheckinMode('scanner')" style="flex:1;">📷 Scanner</button><button id="btnCheckinManual" class="btn btn-outline" onclick="switchCheckinMode('manual')" style="flex:1;">🔍 Search</button><button id="btnCheckinWalkin" class="btn btn-outline" onclick="switchCheckinMode('walkin')" style="flex:1; display:none;">✨ New Guest / First-Timer</button></div>
-            <div id="checkinModeScanner" class="checkin-sub-tab active"><div id="reader" style="width: 100%; border-radius: 12px; overflow: hidden;"></div></div>
+            <div id="checkinModeScanner" class="checkin-sub-tab active">
+                <div id="reader" style="width: 100%; border-radius: 12px; overflow: hidden;"></div>
+                <div id="checkinOfflineQrEntry" class="fog-checkin-qr-fallback">
+                    <label for="checkinManualQrInput" class="fog-checkin-qr-label">Manual QR / Pass Code Entry</label>
+                    <div class="fog-checkin-qr-row">
+                        <input type="text" id="checkinManualQrInput" class="form-control" placeholder="Enter QR or Pass ID (e.g. FOG-MEMBER-001)" autocomplete="off">
+                        <button type="button" class="btn btn-primary btn-sm" data-offline-qr-submit="1">Check In</button>
+                    </div>
+                </div>
+            </div>
             <div id="checkinModeManual" class="checkin-sub-tab"><input type="text" id="manualSearchInput" class="form-control" placeholder="Search..." oninput="filterManualCheckin()"><div id="manualCheckinResults" style="max-height: 400px; overflow-y: auto; margin-top: 15px;"></div></div>
             <div id="checkinModeWalkin" class="checkin-sub-tab">
+                <div id="checkinWalkinOfflineNotice" class="fog-offline-inline-banner" role="status" aria-live="polite" hidden></div>
                 <div style="background: rgba(139,92,246,0.08); border: 1px solid rgba(139,92,246,0.3); color: var(--text-main); padding: 10px 12px; border-radius: 8px; font-size: 0.82rem; margin-bottom: 14px;">
                     <strong>New Guest / First-Timer Registration:</strong> Use <strong>Search</strong> for existing members (counts as Walk-In if not pre-registered). Use this form only for brand-new guests not yet in the database.
                 </div>
@@ -3891,7 +3903,7 @@
                     <div style="display: flex; gap: 15px;"><div class="form-group" style="flex: 1;"><label>Age *</label><input type="number" id="walkinAge" class="form-control" required></div><div class="form-group" style="flex: 1;"><label>Birthday</label><input type="date" id="walkinBirthday" class="form-control"></div></div>
                     <div class="form-group"><label>Email Address</label><input type="email" id="walkinEmail" class="form-control"></div>
                     <div id="walkinAffiliationHost"></div>
-                    <button type="submit" class="btn btn-primary" style="width: 100%;">Register & Check-In New Guest</button>
+                    <button type="submit" id="walkinSubmitBtn" class="btn btn-primary" style="width: 100%;">Register & Check-In New Guest</button>
                 </form>
             </div>
         </div>
@@ -4900,8 +4912,8 @@
         navigator.serviceWorker.addEventListener('controllerchange', () => {
             if (!hadSwController || swReloadTriggered) return;
             try {
-                if (sessionStorage.getItem('fog_sw_reloaded_v159') === '1') return;
-                sessionStorage.setItem('fog_sw_reloaded_v159', '1');
+                if (sessionStorage.getItem('fog_sw_reloaded_v160') === '1') return;
+                sessionStorage.setItem('fog_sw_reloaded_v160', '1');
             } catch (e) {}
             swReloadTriggered = true;
             window.location.reload();
@@ -4921,8 +4933,9 @@
 <script src="/js/offline-data.js?v=12.2"></script>
 <script src="/js/fog-offline-cache.js?v=158"></script>
 <script src="/js/fog-offline-outbox.js?v=159"></script>
+<script src="/js/fog-offline-checkin.js?v=160"></script>
 <script src="/js/legal-acceptance.js?v=1"></script>
-<script src="/js/app.js?v=13.39"></script>
+<script src="/js/app.js?v=13.40"></script>
 <script src="/js/fog-event-media.js?v=158"></script>
 <script src="/js/fog-sites.js?v=155"></script>
 <script src="/js/fog-calendar.js?v=155"></script>

@@ -255,6 +255,9 @@ window.clearAuthenticatedClientState = function(options = {}) {
         if (window.FogOfflineOutbox && typeof window.FogOfflineOutbox.clearAll === 'function') {
             void window.FogOfflineOutbox.clearAll();
         }
+        if (window.FogOfflineCheckin && typeof window.FogOfflineCheckin.clearAll === 'function') {
+            void window.FogOfflineCheckin.clearAll();
+        }
         removeLocalStorageItem(OFFLINE_QUEUE_STORAGE_KEY);
     }
     if (document.body) document.body.classList.remove('koinonia-offline-readonly');
@@ -467,6 +470,7 @@ function showTabWithoutOnlineHooks(tabId) {
 const OFFLINE_NAVIGABLE_TABS = new Set([
     'pulseDashboardTab',
     'eventsTab',
+    'checkinTab',
     'discipleshipTab',
     'arcadeTab',
     'worshipTab',
@@ -480,7 +484,6 @@ const OFFLINE_ONLINE_ONLY_TABS = Object.freeze({
     aiAssistantTab: 'Silas AI',
     embercareTab: 'FlameKeep',
     directoryTab: 'Member Directory',
-    checkinTab: 'Live Check-In Station',
     attendanceTab: 'Attendance Logs',
     activityLogsTab: 'Audit Logs',
     permissionsTab: 'Permissions',
@@ -545,6 +548,22 @@ function hydrateOfflineTabContent(tabId) {
         }
         if (typeof window.loadEvents === 'function') {
             void Promise.resolve(window.loadEvents()).catch(() => null);
+        }
+        return;
+    }
+    if (tabId === 'checkinTab') {
+        if (window.FogOfflineCheckin && typeof window.FogOfflineCheckin.purgeExpired === 'function') {
+            void window.FogOfflineCheckin.purgeExpired();
+        }
+        if (typeof window.ensureOfflineCheckinDropdownPopulated === 'function') {
+            void Promise.resolve(window.ensureOfflineCheckinDropdownPopulated())
+                .then(() => {
+                    if (typeof window.switchCheckinMode === 'function') window.switchCheckinMode('scanner');
+                    if (typeof window.updateActiveEventBanner === 'function') void window.updateActiveEventBanner();
+                })
+                .catch(() => null);
+        } else if (typeof window.updateActiveEventBanner === 'function') {
+            void window.updateActiveEventBanner();
         }
         return;
     }
@@ -651,9 +670,14 @@ window.renderOfflineReadonlyExperience = function() {
     if (mainContainer) mainContainer.style.display = 'block';
     if (hamburger) hamburger.style.display = 'block';
 
+    const canUseOfflineCheckin = Boolean(
+        typeof window.hasPerm === 'function' &&
+        (window.hasPerm('access_checkin') || window.hasPerm('access_attendance') || window.hasPerm('access_events'))
+    );
     const offlineNavigation = [
         '<button type="button" class="nav-btn active" data-target="pulseDashboardTab" data-offline-tab="pulseDashboardTab">🏠 Home</button>',
         '<button type="button" class="nav-btn" data-target="eventsTab" data-offline-tab="eventsTab">📅 Events &amp; Calendar</button>',
+        canUseOfflineCheckin ? '<button type="button" class="nav-btn" data-target="checkinTab" data-offline-tab="checkinTab">📷 Check-In Station</button>' : '',
         '<button type="button" class="nav-btn" data-target="discipleshipTab" data-offline-tab="discipleshipTab">🌱 Growth &amp; Groups</button>',
         '<button type="button" class="nav-btn" data-target="arcadeTab" data-offline-tab="arcadeTab">🎮 FOG Arcade</button>',
         '<button type="button" class="nav-btn" data-target="worshipTab" data-offline-tab="worshipTab">🎵 Worship Hub</button>',
@@ -661,7 +685,7 @@ window.renderOfflineReadonlyExperience = function() {
         '<button type="button" class="nav-btn" data-target="facilitatorHubTab" data-offline-tab="facilitatorHubTab">🤝 Weekly Prep</button>',
         '<button type="button" class="nav-btn" data-target="profileTab" data-offline-tab="profileTab">👤 My Profile</button>',
         '<button type="button" class="nav-btn text-danger" data-offline-action="logout">🚪 Sign Out</button>'
-    ].join('');
+    ].filter(Boolean).join('');
     if (sidebar) {
         sidebar.setAttribute('data-koinonia-offline-control', 'true');
         sidebar.innerHTML = `<div class="sidebar-header"><img src="/img/logo.png" alt="Logo" class="fog-header-logo"><h2>FOG Portal</h2></div>${offlineNavigation}`;
@@ -940,6 +964,9 @@ window.performSecureLogout = async function() {
     if (window.FogOfflineOutbox && typeof window.FogOfflineOutbox.clearAll === 'function') {
         await window.FogOfflineOutbox.clearAll().catch(() => null);
     }
+    if (window.FogOfflineCheckin && typeof window.FogOfflineCheckin.clearAll === 'function') {
+        await window.FogOfflineCheckin.clearAll().catch(() => null);
+    }
     removeLocalStorageItem(OFFLINE_QUEUE_STORAGE_KEY);
     if (!serverLogoutComplete && !logoutPendingStored) markLogoutPending();
     window.clearAuthenticatedClientState();
@@ -987,7 +1014,7 @@ function isSafeOfflineQueueableTarget(interactiveTarget) {
     if (interactiveTarget.closest('#fogFormsTab form, .fog-form-runner form, [data-fog-runner-action]')) {
         return true;
     }
-    if (interactiveTarget.closest('#checkinTab, #walkinCheckinForm')) {
+    if (interactiveTarget.closest('#checkinTab, #walkinCheckinForm, #fogOfflineCheckinPackBar, [data-offline-pack-download], [data-offline-pack-refresh], [data-offline-pack-purge], [data-offline-checkin-member], [data-offline-qr-submit]')) {
         return true;
     }
     return false;
@@ -1027,7 +1054,7 @@ function isSafeOfflineReadInteraction(interactiveTarget) {
 function blockOfflineReadonlyInteraction(event) {
     if (!window.koinoniaReadOnlyLock) return;
     if (!event.target || typeof event.target.closest !== 'function') return;
-    const interactiveTarget = event.target.closest('button, a[href], input, select, textarea, form, [onclick], [data-offline-tab], [data-home-door], [data-home-action], [data-home-nav], [data-profile-action], [data-outbox-open], [data-outbox-close], [data-outbox-retry], [data-outbox-discard], [data-outbox-sync-all]');
+    const interactiveTarget = event.target.closest('button, a[href], input, select, textarea, form, [onclick], [data-offline-tab], [data-home-door], [data-home-action], [data-home-nav], [data-profile-action], [data-outbox-open], [data-outbox-close], [data-outbox-retry], [data-outbox-discard], [data-outbox-sync-all], [data-offline-pack-download], [data-offline-pack-refresh], [data-offline-pack-purge], [data-offline-checkin-member], [data-offline-qr-submit]');
     if (!interactiveTarget) return;
 
     // A legal-required session is intentionally read-only, but the mandatory
@@ -1383,6 +1410,9 @@ const OfflineManager = {
             window.FogOfflineOutbox.init({ fetchFn: _originalFetch });
         } else {
             readAndSanitizeOfflineQueue();
+        }
+        if (window.FogOfflineCheckin && typeof window.FogOfflineCheckin.init === 'function') {
+            window.FogOfflineCheckin.init({ fetchFn: _originalFetch });
         }
         window.addEventListener('online', this.handleOnline.bind(this));
         window.addEventListener('offline', this.handleOffline.bind(this));
@@ -1838,6 +1868,11 @@ window.refreshActiveTabAfterOfflineSync = function() {
             }
         } else if (activeTabId === 'pulseDashboardTab' && window.FogHome && typeof window.FogHome.refresh === 'function') {
             void window.FogHome.refresh();
+        } else if (activeTabId === 'checkinTab' && typeof window.updateActiveEventBanner === 'function') {
+            void window.updateActiveEventBanner();
+        }
+        if (window.FogOfflineCheckin && typeof window.FogOfflineCheckin.handlePostOfflineSync === 'function') {
+            void window.FogOfflineCheckin.handlePostOfflineSync();
         }
     } catch (_err) {}
 };
@@ -2400,7 +2435,13 @@ window.switchTab = function(tabId) {
     const targetTab = document.getElementById(tabId);
     if (targetTab) targetTab.classList.add('active');
     if (tabId !== 'checkinTab' && qrScanner) { qrScanner.clear().catch(e => console.log(e)); qrScanner = null; }
-    if (tabId === 'checkinTab') { window.switchCheckinMode('scanner'); window.updateActiveEventBanner(); }
+    if (tabId === 'checkinTab') {
+        if (window.FogOfflineCheckin && typeof window.FogOfflineCheckin.purgeExpired === 'function') {
+            void window.FogOfflineCheckin.purgeExpired();
+        }
+        window.switchCheckinMode('scanner');
+        window.updateActiveEventBanner();
+    }
     if (tabId === 'directoryTab') window.loadDirectory();
     if (tabId === 'eventsTab') {
         if (window.FogSites && typeof window.FogSites.ensureLoaded === 'function') {
@@ -2648,6 +2689,7 @@ window.switchCheckinMode = function(mode) {
     if (mode === 'scanner') window.initScanner();
     else if (qrScanner) { qrScanner.clear().catch(e => console.log(e)); qrScanner = null; }
     if (mode === 'manual') window.filterManualCheckin();
+    if (mode === 'walkin' && typeof window.updateWalkinOfflineState === 'function') window.updateWalkinOfflineState();
 };
 
 window.handleLogin = async function(e) {
@@ -3013,25 +3055,283 @@ window.handlePublicRegistration = async function(e) {
     }
 };
 
+let checkinStatusBannerTimer = null;
+let lastScannedQrCode = '';
+let lastScannedQrAt = 0;
+
+window.isCheckinOfflineMode = function() {
+    return Boolean(!navigator.onLine || window.koinoniaAuthStatus === 'offline-readonly');
+};
+
+window.showCheckinStatusBanner = function(message, tone = 'info') {
+    const el = document.getElementById('checkinOfflineStatusBanner');
+    if (!el) return;
+    clearTimeout(checkinStatusBannerTimer);
+    el.classList.remove('fog-checkin-status-banner--success', 'fog-checkin-status-banner--warning', 'fog-checkin-status-banner--info');
+    el.classList.add(`fog-checkin-status-banner--${tone}`);
+    el.textContent = String(message || '');
+    el.hidden = !message;
+    if (message) {
+        checkinStatusBannerTimer = setTimeout(() => {
+            el.hidden = true;
+        }, 5500);
+    }
+};
+
+window.updateWalkinOfflineState = function() {
+    const notice = document.getElementById('checkinWalkinOfflineNotice');
+    const submitBtn = document.getElementById('walkinSubmitBtn');
+    const isOffline = window.isCheckinOfflineMode();
+    if (notice) {
+        if (isOffline) {
+            notice.textContent = '📡 New Guest registration requires an internet connection to create a new member record. Use Scanner or Search with your Offline Check-In Pack for returning members, or note guest details until back online.';
+            notice.hidden = false;
+        } else {
+            notice.textContent = '';
+            notice.hidden = true;
+        }
+    }
+    if (submitBtn) {
+        submitBtn.disabled = isOffline;
+    }
+};
+
+window.ensureOfflineCheckinDropdownPopulated = async function() {
+    const dropdown = document.getElementById('activeEventDropdown');
+    if (!dropdown) return;
+    if (dropdown.options && dropdown.options.length > 1 && dropdown.value) return;
+
+    const mergedEvents = [];
+    const seenIds = new Set();
+
+    if (Array.isArray(eventsData) && eventsData.length > 0) {
+        eventsData.forEach((evt) => {
+            if (evt && evt.id && !seenIds.has(Number(evt.id))) {
+                seenIds.add(Number(evt.id));
+                mergedEvents.push(evt);
+            }
+        });
+    } else {
+        try {
+            const res = await fetch('/api/events');
+            if (res && res.ok) {
+                const list = await res.json();
+                if (Array.isArray(list)) {
+                    eventsData = list;
+                    list.forEach((evt) => {
+                        if (evt && evt.id && !seenIds.has(Number(evt.id))) {
+                            seenIds.add(Number(evt.id));
+                            mergedEvents.push(evt);
+                        }
+                    });
+                }
+            }
+        } catch (_err) {}
+    }
+
+    if (window.FogOfflineCheckin && typeof window.FogOfflineCheckin.listPacks === 'function') {
+        const packs = await window.FogOfflineCheckin.listPacks().catch(() => []);
+        packs.forEach((pack) => {
+            const evt = pack && pack.event;
+            const id = Number((evt && evt.id) || (pack && pack.eventId));
+            if (id && !seenIds.has(id)) {
+                seenIds.add(id);
+                mergedEvents.push({
+                    id,
+                    name: (evt && evt.name) || `Event #${id}`,
+                    event_date: (evt && evt.event_date) || ''
+                });
+            }
+        });
+    }
+
+    if (mergedEvents.length > 0) {
+        const currentVal = dropdown.value;
+        dropdown.innerHTML = '<option value="">Select an Event...</option>' +
+            mergedEvents.map((e) => `<option value="${escapeHtml(e.id)}">${escapeHtml(e.name || 'Event')} (${escapeHtml(e.event_date || '')})</option>`).join('');
+        if (currentVal && mergedEvents.some((e) => String(e.id) === String(currentVal))) {
+            dropdown.value = currentVal;
+        } else if (!currentVal && mergedEvents.length > 0) {
+            // Prefer an event that already has a downloaded pack while offline
+            let defaultId = mergedEvents[0].id;
+            if (window.FogOfflineCheckin && typeof window.FogOfflineCheckin.listPacks === 'function') {
+                const packs = await window.FogOfflineCheckin.listPacks().catch(() => []);
+                if (packs.length > 0 && packs[0].eventId) {
+                    defaultId = packs[0].eventId;
+                }
+            }
+            dropdown.value = String(defaultId);
+        }
+    }
+};
+
+window.handleCheckinQrDecoded = async function(decodedText) {
+    const code = String(decodedText == null ? '' : decodedText).trim();
+    if (!code) return;
+
+    const nowMs = Date.now();
+    if (code === lastScannedQrCode && nowMs - lastScannedQrAt < 1500) {
+        return;
+    }
+    lastScannedQrCode = code;
+    lastScannedQrAt = nowMs;
+
+    const dropdown = document.getElementById('activeEventDropdown');
+    const eventId = dropdown ? dropdown.value : '';
+    if (!eventId) {
+        window.showCheckinStatusBanner('Please select an active event first.', 'warning');
+        return;
+    }
+
+    const isOffline = window.isCheckinOfflineMode();
+    if (isOffline) {
+        const packMgr = window.FogOfflineCheckin || null;
+        const pack = packMgr && typeof packMgr.getPack === 'function'
+            ? await packMgr.getPack(eventId)
+            : null;
+        if (!pack) {
+            window.showCheckinStatusBanner('No offline pack downloaded for this event — connect to the internet to download or check in.', 'warning');
+            return;
+        }
+        const match = await packMgr.findMemberByQr(eventId, code);
+        if (!match) {
+            window.showCheckinStatusBanner(`QR code "${code}" was not found in this Offline Check-In Pack. Try Search or connect online.`, 'warning');
+            return;
+        }
+        if (match.isCheckedIn || await packMgr.isAlreadyCheckedIn(eventId, match.id)) {
+            window.showCheckinStatusBanner(`Already checked in: ${match.full_name}`, 'warning');
+            return;
+        }
+
+        const payload = {
+            youth_id: match.id,
+            event_id: Number(eventId),
+            is_walkin: 0,
+            actor: currentUser
+        };
+        if (match.qr_code) payload.qr_code = match.qr_code;
+
+        const res = await fetch('/api/checkin', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        });
+        const data = await res.json().catch(() => ({}));
+        if (data && (data.queuedOffline || data.success)) {
+            await packMgr.markLocalCheckedIn(eventId, match.id);
+            window.showCheckinStatusBanner(`✅ Checked in offline (${match.full_name}) — will sync when online`, 'success');
+            await window.updateActiveEventBanner();
+        } else {
+            window.showCheckinStatusBanner((data && data.error) || 'Unable to save offline check-in.', 'warning');
+        }
+        return;
+    }
+
+    try {
+        const res = await fetch('/api/checkin', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ qr_code: code, event_id: eventId, is_walkin: 0, actor: currentUser })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (data && data.queuedOffline) {
+            let memberLabel = code;
+            if (window.FogOfflineCheckin && typeof window.FogOfflineCheckin.findMemberByQr === 'function') {
+                const match = await window.FogOfflineCheckin.findMemberByQr(eventId, code).catch(() => null);
+                if (match && match.id) {
+                    memberLabel = match.full_name || code;
+                    await window.FogOfflineCheckin.markLocalCheckedIn(eventId, match.id);
+                }
+            }
+            window.showCheckinStatusBanner(`✅ Checked in offline (${memberLabel}) — will sync when online`, 'success');
+            await window.updateActiveEventBanner();
+        } else if (data && data.success) {
+            window.showCheckinStatusBanner(`✅ Checked in ${data.member_name || 'member'}`, 'success');
+            alert(`Success! Checked in ${data.member_name}`);
+            window.updateActiveEventBanner();
+        } else {
+            window.showCheckinStatusBanner((data && data.error) || 'Check-in failed', 'warning');
+            alert((data && data.error) || 'Check-in failed');
+        }
+    } catch (_err) {
+        window.showCheckinStatusBanner('Connection interrupted — check your Offline Check-In Pack and try again.', 'warning');
+    }
+};
+
+if (!window.__fogCheckinDelegated) {
+    window.__fogCheckinDelegated = true;
+    document.addEventListener('click', (evt) => {
+        const target = evt.target && typeof evt.target.closest === 'function' ? evt.target : null;
+        if (!target) return;
+
+        const quickBtn = target.closest('[data-offline-checkin-member]');
+        if (quickBtn) {
+            evt.preventDefault();
+            const memberId = Number(quickBtn.getAttribute('data-offline-checkin-member'));
+            const memberName = quickBtn.getAttribute('data-offline-checkin-name') || 'Member';
+            if (memberId > 0 && typeof window.quickCheckin === 'function') {
+                void window.quickCheckin(memberId, memberName);
+            }
+            return;
+        }
+
+        const editBtn = target.closest('[data-checkin-edit-member]');
+        if (editBtn) {
+            evt.preventDefault();
+            const memberId = Number(editBtn.getAttribute('data-checkin-edit-member'));
+            if (memberId > 0 && typeof window.openFastEditProfileModal === 'function') {
+                window.openFastEditProfileModal(memberId);
+            }
+            return;
+        }
+
+        const avatarBtn = target.closest('[data-checkin-avatar-src]');
+        if (avatarBtn) {
+            evt.preventDefault();
+            const src = avatarBtn.getAttribute('data-checkin-avatar-src');
+            if (src && typeof window.openImageViewer === 'function') {
+                window.openImageViewer(src);
+            }
+            return;
+        }
+
+        if (target.closest('[data-offline-qr-submit]')) {
+            evt.preventDefault();
+            const input = document.getElementById('checkinManualQrInput');
+            const val = input ? input.value.trim() : '';
+            if (val) {
+                void window.handleCheckinQrDecoded(val);
+                if (input) input.value = '';
+            }
+        }
+    });
+
+    document.addEventListener('keydown', (evt) => {
+        if (evt.key === 'Enter' && evt.target && evt.target.id === 'checkinManualQrInput') {
+            evt.preventDefault();
+            const val = evt.target.value.trim();
+            if (val) {
+                void window.handleCheckinQrDecoded(val);
+                evt.target.value = '';
+            }
+        }
+    });
+}
+
 window.initScanner = function() {
     if (qrScanner) return;
     if (typeof window.Html5QrcodeScanner !== 'function') {
-        alert('The QR scanner is unavailable. Please check your connection and try again.');
+        const reader = document.getElementById('reader');
+        if (reader) {
+            reader.innerHTML = '<div class="fog-offline-inline-banner" role="status">📷 Camera scanner is unavailable offline — use Manual QR / Pass Code Entry below or switch to the Search tab with your Offline Check-In Pack.</div>';
+        }
         return;
     }
+    const reader = document.getElementById('reader');
+    if (reader) reader.innerHTML = '';
     qrScanner = new Html5QrcodeScanner("reader", { fps: 10, qrbox: { width: 250, height: 250 } });
     qrScanner.render((decodedText) => {
-        const eventId = document.getElementById('activeEventDropdown').value;
-        if (!eventId) return alert('Please select an active event first!');
-        fetch('/api/checkin', {
-            method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ qr_code: decodedText, event_id: eventId, is_walkin: 0, actor: currentUser })
-        }).then(r => r.json()).then(data => {
-            if (data.success) {
-                alert(`Success! Checked in ${data.member_name}`);
-                window.updateActiveEventBanner();
-            } else alert(data.error || 'Check-in failed');
-        });
+        void window.handleCheckinQrDecoded(decodedText);
     }, (err) => {});
 };
 
@@ -3096,11 +3396,83 @@ window.updateActiveEventBanner = async function() {
     window.filterManualCheckin();
 };
 
-window.filterManualCheckin = async function() {
-    const query = document.getElementById('manualSearchInput').value.toLowerCase().trim();
-    const container = document.getElementById('manualCheckinResults');
+window.renderOfflineManualCheckinResults = async function(container, eventId, query) {
+    if (!eventId) {
+        container.innerHTML = '<div class="fog-offline-inline-banner" role="status">Select an active event above to search members.</div>';
+        return;
+    }
+    const packMgr = window.FogOfflineCheckin || null;
+    const pack = packMgr && typeof packMgr.getPack === 'function'
+        ? await packMgr.getPack(eventId)
+        : null;
+    if (!pack) {
+        container.innerHTML = '<div class="fog-offline-inline-banner" role="status">📡 No offline pack downloaded for this event — connect to the internet to download or check in.</div>';
+        return;
+    }
+    if (!query || query.length < 3) {
+        const count = Number(pack.memberCount != null ? pack.memberCount : (pack.members ? pack.members.length : 0));
+        container.innerHTML = `<div class="fog-offline-inline-banner" role="status">🔍 Type at least 3 letters of a name or QR code to search the Offline Check-In Pack (${escapeHtml(count)} members ready).</div>`;
+        return;
+    }
 
-    if (youthData.length === 0) { const res = await fetch('/api/youth'); youthData = await res.json(); }
+    const matches = await packMgr.searchMembers(eventId, query);
+    if (!Array.isArray(matches) || matches.length === 0) {
+        container.innerHTML = '<div class="fog-offline-inline-banner" role="status">No matching members found in this Offline Check-In Pack.</div>';
+        return;
+    }
+
+    container.innerHTML = matches.map((m) => {
+        const safeName = escapeHtml(m.full_name || 'Member');
+        const safeQr = escapeHtml(m.qr_code || '');
+        const initial = escapeHtml((m.full_name || 'M').charAt(0).toUpperCase());
+        const preRegBadge = m.isPreReg
+            ? '<span class="fog-checkin-badge fog-checkin-badge--prereg">Pre-Reg</span>'
+            : '';
+        const checkedBadge = m.isCheckedInOffline
+            ? '<span class="fog-checkin-badge fog-checkin-badge--offline">Checked In (Offline)</span>'
+            : (m.isCheckedIn ? '<span class="fog-checkin-badge fog-checkin-badge--done">Checked In</span>' : '');
+        const btnHtml = m.isCheckedIn
+            ? '<button type="button" class="btn btn-secondary btn-sm" disabled style="background: #94A3B8; color: #FFF; cursor: not-allowed;">Done</button>'
+            : `<button type="button" class="btn btn-primary btn-sm" data-offline-checkin-member="${escapeHtml(m.id)}" data-offline-checkin-name="${safeName}">Check In</button>`;
+
+        return `
+        <div class="search-item">
+            <div style="display: flex; gap: 10px; align-items: center;">
+                <div class="avatar-circle">${initial}</div>
+                <div>
+                    <strong>${safeName}</strong>
+                    <div class="fog-checkin-badge-row">${safeQr ? `<small style="color: var(--text-muted);">${safeQr}</small>` : ''}${preRegBadge}${checkedBadge}</div>
+                </div>
+            </div>
+            <div style="display: flex; gap: 6px;">${btnHtml}</div>
+        </div>`;
+    }).join('');
+};
+
+window.filterManualCheckin = async function() {
+    const searchInput = document.getElementById('manualSearchInput');
+    const container = document.getElementById('manualCheckinResults');
+    if (!container) return;
+    const query = searchInput ? searchInput.value.toLowerCase().trim() : '';
+    const dropdown = document.getElementById('activeEventDropdown');
+    const eventId = dropdown ? dropdown.value : '';
+
+    if (window.isCheckinOfflineMode()) {
+        await window.renderOfflineManualCheckinResults(container, eventId, query);
+        return;
+    }
+
+    if (youthData.length === 0) {
+        try {
+            const res = await fetch('/api/youth');
+            if (!res || !res.ok) throw new Error('Directory unavailable');
+            const loaded = await res.json();
+            youthData = Array.isArray(loaded) ? loaded : [];
+        } catch (_err) {
+            await window.renderOfflineManualCheckinResults(container, eventId, query);
+            return;
+        }
+    }
 
     let matches = youthData;
     if (query) {
@@ -3110,24 +3482,27 @@ window.filterManualCheckin = async function() {
     }
 
     container.innerHTML = matches.map(y => {
-        const safeName = y.name || 'Unknown';
-        const avatarHtml = y.profile_picture
-            ? `<img src="${y.profile_picture}" class="avatar-circle" style="cursor:pointer;" onclick="openImageViewer(this.src)">`
-            : `<div class="avatar-circle">${safeName.charAt(0).toUpperCase()}</div>`;
+        const rawName = y.name || 'Unknown';
+        const safeName = escapeHtml(rawName);
+        const safeId = escapeHtml(y.id);
+        const safePic = y.profile_picture ? escapeHtml(y.profile_picture) : '';
+        const avatarHtml = safePic
+            ? `<img src="${safePic}" alt="${safeName}" class="avatar-circle" style="cursor:pointer;" data-checkin-avatar-src="${safePic}">`
+            : `<div class="avatar-circle">${escapeHtml(rawName.charAt(0).toUpperCase())}</div>`;
 
         const isCheckedIn = checkedInYouthIds.has(y.id);
         const btnHtml = isCheckedIn
-            ? `<button type="button" class="btn btn-secondary btn-sm" disabled style="background: #94A3B8; color: #FFF; cursor: not-allowed;">Done</button>`
-            : `<button type="button" class="btn btn-primary btn-sm" onclick="quickCheckin(${y.id}, '${safeName.replace(/'/g, "\\'")}')">Check In</button>`;
+            ? '<button type="button" class="btn btn-secondary btn-sm" disabled style="background: #94A3B8; color: #FFF; cursor: not-allowed;">Done</button>'
+            : `<button type="button" class="btn btn-primary btn-sm" data-offline-checkin-member="${safeId}" data-offline-checkin-name="${safeName}">Check In</button>`;
 
         return `
         <div class="search-item">
             <div style="display: flex; gap: 10px; align-items: center;">
                 ${avatarHtml}
-                <div><strong>${safeName}</strong><br><small style="color: var(--text-muted);">Age: ${y.age || 'N/A'}</small></div>
+                <div><strong>${safeName}</strong><br><small style="color: var(--text-muted);">Age: ${escapeHtml(y.age || 'N/A')}</small></div>
             </div>
             <div style="display: flex; gap: 6px;">
-                ${window.hasPerm('edit_entries') ? `<button type="button" class="btn btn-outline btn-sm" onclick="openFastEditProfileModal(${y.id})">Edit</button>` : ''}
+                ${window.hasPerm('edit_entries') ? `<button type="button" class="btn btn-outline btn-sm" data-checkin-edit-member="${safeId}">Edit</button>` : ''}
                 ${btnHtml}
             </div>
         </div>`;
@@ -3183,16 +3558,55 @@ window.submitFastEditProfile = async function(doCheckIn) {
 };
 
 window.quickCheckin = async function(youthId, memberName) {
-    const eventId = document.getElementById('activeEventDropdown').value;
-    if (!eventId) return alert('Please select an active event first!');
-    const res = await fetch('/api/checkin', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ youth_id: youthId, event_id: eventId, is_walkin: 0, actor: currentUser }) });
-    const data = await res.json();
-    if (data.success) { alert(`Successfully checked in ${memberName || 'member'}!`); window.updateActiveEventBanner(); }
-    else alert(data.error || 'Check-in failed');
+    const dropdown = document.getElementById('activeEventDropdown');
+    const eventId = dropdown ? dropdown.value : '';
+    if (!eventId) {
+        window.showCheckinStatusBanner('Please select an active event first!', 'warning');
+        return alert('Please select an active event first!');
+    }
+
+    const numericYouthId = Number(youthId);
+    const numericEventId = Number(eventId);
+    const displayName = memberName || 'member';
+    const isOffline = window.isCheckinOfflineMode();
+
+    if (isOffline && window.FogOfflineCheckin && typeof window.FogOfflineCheckin.isAlreadyCheckedIn === 'function') {
+        const already = await window.FogOfflineCheckin.isAlreadyCheckedIn(numericEventId, numericYouthId);
+        if (already) {
+            window.showCheckinStatusBanner(`Already checked in: ${displayName}`, 'warning');
+            return;
+        }
+    }
+
+    const res = await fetch('/api/checkin', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ youth_id: numericYouthId, event_id: numericEventId, is_walkin: 0, actor: currentUser })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (data && data.queuedOffline) {
+        if (window.FogOfflineCheckin && typeof window.FogOfflineCheckin.markLocalCheckedIn === 'function') {
+            await window.FogOfflineCheckin.markLocalCheckedIn(numericEventId, numericYouthId);
+        }
+        window.showCheckinStatusBanner(`✅ Checked in offline (${displayName}) — will sync when online`, 'success');
+        await window.updateActiveEventBanner();
+    } else if (data && data.success) {
+        window.showCheckinStatusBanner(`✅ Checked in ${displayName}`, 'success');
+        alert(`Successfully checked in ${displayName}!`);
+        window.updateActiveEventBanner();
+    } else {
+        window.showCheckinStatusBanner((data && data.error) || 'Check-in failed', 'warning');
+        alert((data && data.error) || 'Check-in failed');
+    }
 };
 
 window.handleWalkin = async function(e) {
     e.preventDefault();
+    if (window.isCheckinOfflineMode()) {
+        window.updateWalkinOfflineState();
+        window.showCheckinStatusBanner('New Guest registration requires an internet connection. Use Scanner or Search with your Offline Check-In Pack for returning members.', 'warning');
+        return;
+    }
     const eventId = document.getElementById('activeEventDropdown').value;
     if (!eventId) return alert('Please select an active event first!');
     const affilResult = (window.FogSites && typeof window.FogSites.readAffiliationScope === 'function')
@@ -9251,7 +9665,13 @@ window.switchTab = function(tabId) {
     
     // 3. Tab-specific logical triggers
     if (tabId !== 'checkinTab' && typeof qrScanner !== 'undefined' && qrScanner) { qrScanner.clear().catch(e => console.log(e)); qrScanner = null; }
-    if (tabId === 'checkinTab') { window.switchCheckinMode('scanner'); window.updateActiveEventBanner(); }
+    if (tabId === 'checkinTab') {
+        if (window.FogOfflineCheckin && typeof window.FogOfflineCheckin.purgeExpired === 'function') {
+            void window.FogOfflineCheckin.purgeExpired();
+        }
+        window.switchCheckinMode('scanner');
+        window.updateActiveEventBanner();
+    }
     if (tabId === 'directoryTab') window.loadDirectory();
     if (tabId === 'eventsTab') {
         if (window.FogSites && typeof window.FogSites.ensureLoaded === 'function') {
@@ -11315,49 +11735,113 @@ window.updateActiveEventBanner = async function() {
     if(!dropdown) return;
     const eventId = dropdown.value;
     if (typeof checkedInYouthIds !== 'undefined') checkedInYouthIds.clear();
+    const visitingFootnoteEl = document.getElementById('checkinVisitingGuestsFootnote');
+
+    if (typeof window.updateWalkinOfflineState === 'function') {
+        window.updateWalkinOfflineState();
+    }
+    if (window.FogOfflineCheckin) {
+        if (typeof window.FogOfflineCheckin.purgeExpired === 'function') {
+            await window.FogOfflineCheckin.purgeExpired().catch(() => 0);
+        }
+        if (typeof window.FogOfflineCheckin.renderPackBar === 'function') {
+            await window.FogOfflineCheckin.renderPackBar(eventId).catch(() => '');
+        }
+    }
+
+    const applyOfflinePackBannerStats = async () => {
+        if (!eventId || !window.FogOfflineCheckin || typeof window.FogOfflineCheckin.getOfflineStats !== 'function') {
+            return false;
+        }
+        const stats = await window.FogOfflineCheckin.getOfflineStats(eventId).catch(() => null);
+        if (!stats) return false;
+        stats.checkedInIds.forEach((id) => checkedInYouthIds.add(id));
+        if (document.getElementById('checkinCounters')) document.getElementById('checkinCounters').style.display = 'grid';
+        if (document.getElementById('liveTotal')) document.getElementById('liveTotal').innerText = stats.arrived;
+        if (document.getElementById('livePreRegTotal')) document.getElementById('livePreRegTotal').innerText = `${stats.preRegArrived}/${stats.preRegTotal}`;
+        if (document.getElementById('liveTurnoutSub')) {
+            document.getElementById('liveTurnoutSub').innerText = stats.turnoutRate !== null
+                ? `Turnout: ${Number(stats.turnoutRate).toFixed(1)}%`
+                : 'Turnout: —';
+        }
+        if (document.getElementById('livePreReg')) document.getElementById('livePreReg').innerText = stats.walkins;
+        if (document.getElementById('liveWalkin')) document.getElementById('liveWalkin').innerText = stats.newWalkins;
+        const liveFirstTimersSub = document.getElementById('liveFirstTimersSub');
+        if (liveFirstTimersSub) {
+            liveFirstTimersSub.innerText = '';
+            liveFirstTimersSub.style.display = 'none';
+        }
+        if (visitingFootnoteEl) {
+            visitingFootnoteEl.textContent = '';
+            visitingFootnoteEl.hidden = true;
+        }
+        return true;
+    };
     
     if(eventId) {
         isFetchingBanner = true;
         document.getElementById('checkinCounters').style.display = 'grid';
         
         try {
-            const res = await fetch(`/api/events/${eventId}/analytics`);
-            const data = await res.json();
-            if(data && Array.isArray(data.roster)) {
-                data.roster.forEach(r => checkedInYouthIds.add(r.youth_id));
-            }
-            const arrived = Number(data?.arrived_count ?? data?.totalTurnout ?? 0);
-            const preRegTotal = Number(data?.prereg_total ?? data?.totalPreRegistered ?? 0);
-            const preRegArrived = Number(data?.prereg_arrived ?? data?.preReg ?? 0);
-            const walkins = Number(data?.walkin_returning_count ?? data?.walkins ?? 0);
-            const newWalkins = Number(data?.new_walkin_count ?? data?.non_prereg_first_timer_count ?? data?.first_timer_count ?? 0);
-            const firstTimers = Number(data?.first_timer_count ?? newWalkins);
-            const preRegFirstTimers = Number(data?.prereg_first_timer_count ?? Math.max(0, firstTimers - newWalkins));
-            const turnoutText = (data && data.turnout_rate !== null && data.turnout_rate !== undefined)
-                ? `Turnout: ${Number(data.turnout_rate).toFixed(1)}%`
-                : 'Turnout: —';
-            if (document.getElementById('liveTotal')) document.getElementById('liveTotal').innerText = arrived;
-            if (document.getElementById('livePreRegTotal')) document.getElementById('livePreRegTotal').innerText = `${preRegArrived}/${preRegTotal}`;
-            if (document.getElementById('liveTurnoutSub')) document.getElementById('liveTurnoutSub').innerText = turnoutText;
-            if (document.getElementById('livePreReg')) document.getElementById('livePreReg').innerText = walkins;
-            if (document.getElementById('liveWalkin')) document.getElementById('liveWalkin').innerText = newWalkins;
-            const liveFirstTimersSub = document.getElementById('liveFirstTimersSub');
-            if (liveFirstTimersSub) {
-                if (preRegFirstTimers > 0) {
-                    liveFirstTimersSub.innerText = `${firstTimers} 1st-timers`;
-                    liveFirstTimersSub.style.display = 'block';
+            if (typeof window.isCheckinOfflineMode === 'function' && window.isCheckinOfflineMode()) {
+                const applied = await applyOfflinePackBannerStats();
+                if (!applied && document.getElementById('checkinCounters')) {
+                    document.getElementById('checkinCounters').style.display = 'none';
+                }
+            } else {
+                const res = await fetch(`/api/events/${eventId}/analytics`);
+                if (!res || !res.ok) {
+                    const applied = await applyOfflinePackBannerStats();
+                    if (!applied) throw new Error('Analytics unavailable');
                 } else {
-                    liveFirstTimersSub.innerText = '';
-                    liveFirstTimersSub.style.display = 'none';
+                    const data = await res.json();
+                    if(data && Array.isArray(data.roster)) {
+                        data.roster.forEach(r => checkedInYouthIds.add(r.youth_id));
+                    }
+                    const arrived = Number(data?.arrived_count ?? data?.totalTurnout ?? 0);
+                    const preRegTotal = Number(data?.prereg_total ?? data?.totalPreRegistered ?? 0);
+                    const preRegArrived = Number(data?.prereg_arrived ?? data?.preReg ?? 0);
+                    const walkins = Number(data?.walkin_returning_count ?? data?.walkins ?? 0);
+                    const newWalkins = Number(data?.new_walkin_count ?? data?.non_prereg_first_timer_count ?? data?.first_timer_count ?? 0);
+                    const firstTimers = Number(data?.first_timer_count ?? newWalkins);
+                    const preRegFirstTimers = Number(data?.prereg_first_timer_count ?? Math.max(0, firstTimers - newWalkins));
+                    const turnoutText = (data && data.turnout_rate !== null && data.turnout_rate !== undefined)
+                        ? `Turnout: ${Number(data.turnout_rate).toFixed(1)}%`
+                        : 'Turnout: —';
+                    if (document.getElementById('liveTotal')) document.getElementById('liveTotal').innerText = arrived;
+                    if (document.getElementById('livePreRegTotal')) document.getElementById('livePreRegTotal').innerText = `${preRegArrived}/${preRegTotal}`;
+                    if (document.getElementById('liveTurnoutSub')) document.getElementById('liveTurnoutSub').innerText = turnoutText;
+                    if (document.getElementById('livePreReg')) document.getElementById('livePreReg').innerText = walkins;
+                    if (document.getElementById('liveWalkin')) document.getElementById('liveWalkin').innerText = newWalkins;
+                    const liveFirstTimersSub = document.getElementById('liveFirstTimersSub');
+                    if (liveFirstTimersSub) {
+                        if (preRegFirstTimers > 0) {
+                            liveFirstTimersSub.innerText = `${firstTimers} 1st-timers`;
+                            liveFirstTimersSub.style.display = 'block';
+                        } else {
+                            liveFirstTimersSub.innerText = '';
+                            liveFirstTimersSub.style.display = 'none';
+                        }
+                    }
+                    if (visitingFootnoteEl && typeof window.formatVisitingGuestsFootnote === 'function') {
+                        const footnoteText = window.formatVisitingGuestsFootnote(data?.visiting_guests_count);
+                        visitingFootnoteEl.textContent = footnoteText;
+                        visitingFootnoteEl.hidden = !footnoteText;
+                    }
                 }
             }
-        } catch(e) { 
-            console.error("Failed to load active banner stats", e); 
+        } catch(e) {
+            const applied = await applyOfflinePackBannerStats();
+            if (!applied) console.error("Failed to load active banner stats", e);
         } finally {
             isFetchingBanner = false;
         }
     } else {
         document.getElementById('checkinCounters').style.display = 'none';
+        if (visitingFootnoteEl) {
+            visitingFootnoteEl.textContent = '';
+            visitingFootnoteEl.hidden = true;
+        }
     }
     if (typeof window.filterManualCheckin === 'function') window.filterManualCheckin();
 };
