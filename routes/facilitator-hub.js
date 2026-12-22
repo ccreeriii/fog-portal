@@ -10,6 +10,11 @@ const {
     addDaysYmd
 } = require('../lib/facilitator-hub-schema');
 
+const {
+    ALPHA_YOUTH_CHAPTERS,
+    getChapterBySession
+} = require('../lib/alpha-youth-campaign');
+
 const PREP_STATUS_SET = new Set(VALID_PREP_STATUSES);
 const CHECKIN_STATUS_SET = new Set(VALID_CHECKIN_STATUSES);
 const COVER_ROLE_SET = new Set(VALID_COVER_ROLES);
@@ -388,6 +393,26 @@ async function resolveHubAccess(db, reqUser, perms = [], isSuperAdmin = false) {
     };
 }
 
+function buildGameBridgeForWeek(weekNumber) {
+    const num = Number(weekNumber);
+    if (!Number.isInteger(num) || num < 1 || num > ALPHA_YOUTH_CHAPTERS.length) return null;
+    const chapter = getChapterBySession(num);
+    if (!chapter) return null;
+    const sparks = Array.isArray(chapter.discussionSparks) ? chapter.discussionSparks : [];
+    return {
+        sessionNumber: chapter.sessionNumber,
+        weekLabel: chapter.weekLabel,
+        sessionTitle: chapter.title,
+        stageSubtitle: chapter.subtitle,
+        relicKey: chapter.relicKey,
+        relicName: chapter.relicName,
+        keyVerseRef: chapter.keyVerseRef,
+        facilitatorBridge: chapter.facilitatorBridge,
+        discussionSpark: sparks[0] || chapter.afterPrompt || chapter.beforePrompt || '',
+        coopSupported: Boolean(chapter.coopSupported)
+    };
+}
+
 function hydratePrepRow(row, checkinsForPrep = [], callerUserId = null) {
     if (!row) return null;
     const readyNames = [];
@@ -402,10 +427,12 @@ function hydratePrepRow(row, checkinsForPrep = [], callerUserId = null) {
         }
     }
 
+    const weekNumber = Number(row.week_number || 1);
+
     return {
         id: row.id,
         series_name: row.series_name,
-        week_number: Number(row.week_number || 1),
+        week_number: weekNumber,
         title: row.title,
         session_date: row.session_date,
         episode_link: row.episode_link || null,
@@ -417,6 +444,7 @@ function hydratePrepRow(row, checkinsForPrep = [], callerUserId = null) {
         created_by: row.created_by || null,
         created_at: row.created_at,
         updated_at: row.updated_at,
+        gameBridge: buildGameBridgeForWeek(weekNumber),
         my_ready_status: myReadyStatus,
         ready_count: readyNames.length,
         need_help_count: needHelpNames.length,
@@ -783,8 +811,42 @@ function registerFacilitatorHubRoutes(app, deps) {
     });
 
     // ----------------------------------------------------------------------
-    // 2. WEEKLY PREP CARD CRUD & READINESS CHECK-IN
+    // 2. WEEKLY PREP CARD CRUD, 3D GAME BRIDGE & READINESS CHECK-IN
     // ----------------------------------------------------------------------
+    app.get('/api/facilitator-hub/prep', authMiddleware, requireHubMember, async (req, res) => {
+        try {
+            const access = req.hubAccess;
+            const callerUserId = getEffectiveUserId(req.auth);
+            const todayYmd = getManilaTodayYmd();
+
+            const prepRows = await dbAll(
+                db,
+                access.isLead
+                    ? `SELECT *
+                       FROM facilitator_prep_sessions
+                       ORDER BY
+                           CASE status WHEN 'published' THEN 0 WHEN 'draft' THEN 1 ELSE 2 END ASC,
+                           session_date ASC,
+                           week_number ASC,
+                           id ASC`
+                    : `SELECT *
+                       FROM facilitator_prep_sessions
+                       WHERE status = 'published'
+                       ORDER BY session_date ASC, week_number ASC, id ASC`
+            );
+            const checkinsMap = await loadCheckinsMap(prepRows.map(r => r.id));
+            const prepSessions = prepRows.map(r => hydratePrepRow(r, checkinsMap.get(r.id) || [], callerUserId));
+
+            return res.json({
+                success: true,
+                today_manila: todayYmd,
+                prep_sessions: prepSessions
+            });
+        } catch (err) {
+            return res.status(500).json({ success: false, error: 'Failed to load Weekly Prep Cards.' });
+        }
+    });
+
     app.post('/api/facilitator-hub/prep', authMiddleware, requireHubMember, requireHubLead, async (req, res) => {
         try {
             const body = req.body || {};

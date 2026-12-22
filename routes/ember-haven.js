@@ -1231,13 +1231,38 @@ function mountEmberHavenRoutes(app, deps = {}) {
                 return res.status(404).json({ ok: false, error: 'Member profile not found.' });
             }
 
+            const body = req.body && typeof req.body === 'object' ? req.body : {};
+            let chapterSession = null;
+            if (body.chapterSession !== undefined && body.chapterSession !== null && body.chapterSession !== '') {
+                const parsedCh = parseStrictIntInRange(body.chapterSession, 1, TOTAL_ALPHA_SESSIONS);
+                if (parsedCh !== 8) {
+                    return res.status(400).json({
+                        ok: false,
+                        code: 'UNSUPPORTED_COOP_CHAPTER',
+                        error: 'Co-Op Chapter mode is supported for Session 8 (Stand Strong).'
+                    });
+                }
+                const nowTs = getNowTs();
+                const settingsRow = await ensureCampaignSettingsRow(db, nowTs);
+                const settings = serializeCampaignSettings(settingsRow);
+                if (!settings.openAll && parsedCh > settings.unlockedUpTo) {
+                    return res.status(403).json({
+                        ok: false,
+                        code: 'CHAPTER_LOCKED',
+                        error: `Session ${parsedCh} is currently locked by your group leader (unlocked up to Session ${settings.unlockedUpTo}).`
+                    });
+                }
+                chapterSession = parsedCh;
+            }
+
             const dateKey = getManilaDateKey();
             const created = coopManager.createRoom({
                 youthId: member.youthId,
                 displayName: member.displayName,
                 firstName: member.firstName,
                 lanternLevel: member.lanternLevel,
-                dateKey
+                dateKey,
+                chapterSession
             });
 
             if (!created.ok) {

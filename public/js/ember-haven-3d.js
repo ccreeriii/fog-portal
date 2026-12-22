@@ -21,7 +21,7 @@ import {
     buildSanctuaryRelicsGroup,
     updateSanctuaryRelics,
     createChapterStage
-} from './ember-haven-chapters.js?v=164';
+} from './ember-haven-chapters.js?v=165';
 
 const TREE_STAGE_THRESHOLDS = [0, 100, 300, 600, 1000, 1600, 2500];
 const TREE_STAGE_NAMES = [
@@ -558,7 +558,9 @@ const EmberHavenEngine = {
         errorMsg: '',
         selectedSession: null,
         selectedPlayMode: 'before',
+        selectedFruitChoice: '',
         lastDebriefPromptText: '',
+        lastCelebrationText: '',
         settings: {
             openAll: true,
             unlockedUpTo: 10,
@@ -2029,6 +2031,9 @@ const EmberHavenEngine = {
             } else if (this.mode === 'rescue' && this.rescueCtx && this.rescueCtx.isCoop) {
                 this.syncCoopRemoteAvatars(room.players || []);
                 this.updateRescueHudLive();
+            } else if (this.mode === 'chapter' && this.chapterCtx && this.chapterCtx.isCoop && this.chapterCtx.stage && typeof this.chapterCtx.stage.syncRemotePlayers === 'function') {
+                this.chapterCtx.stage.syncRemotePlayers(room.players || []);
+                this.updateChapterHudLive();
             }
         });
 
@@ -2036,18 +2041,38 @@ const EmberHavenEngine = {
             const room = parseData(evt);
             if (!room || !room.code) return;
             this.coopState.room = room;
-            this.enterCoopRescue(room);
+            if (Number(room.chapterSession) === 8) {
+                this.enterChapterStage(8, this.campaignState.selectedPlayMode || 'before', { coopRoom: room });
+            } else {
+                this.enterCoopRescue(room);
+            }
         });
 
         es.addEventListener('player_pose', (evt) => {
             const pose = parseData(evt);
-            if (!pose || !this.rescueCtx || !this.rescueCtx.isCoop) return;
+            if (!pose) return;
+            if (this.mode === 'chapter' && this.chapterCtx && this.chapterCtx.isCoop && this.chapterCtx.stage && typeof this.chapterCtx.stage.applyRemotePose === 'function') {
+                this.chapterCtx.stage.applyRemotePose(pose);
+                return;
+            }
+            if (!this.rescueCtx || !this.rescueCtx.isCoop) return;
             this.applyRemotePlayerPose(pose);
         });
 
         es.addEventListener('world_event', (evt) => {
             const ev = parseData(evt);
-            if (!ev || !this.rescueCtx || !this.rescueCtx.isCoop) return;
+            if (!ev) return;
+            if (this.mode === 'chapter' && this.chapterCtx && this.chapterCtx.isCoop && this.chapterCtx.stage) {
+                if (ev.type === 'armor_collected' && typeof this.chapterCtx.stage.applyRemoteArmorCollected === 'function') {
+                    this.chapterCtx.stage.applyRemoteArmorCollected(ev.index, ev.byName);
+                } else if (ev.type === 'shield_pulse' && typeof this.chapterCtx.stage.applyRemoteShieldPulse === 'function') {
+                    if (Number(ev.byYouthId) !== this.getMyYouthId()) {
+                        this.chapterCtx.stage.applyRemoteShieldPulse(ev.x, ev.z, ev.byName);
+                    }
+                }
+                return;
+            }
+            if (!this.rescueCtx || !this.rescueCtx.isCoop) return;
             this.applyCoopWorldEvent(ev);
         });
 
@@ -2058,6 +2083,14 @@ const EmberHavenEngine = {
             }
             if (this.mode === 'rescue' && this.rescueCtx && this.rescueCtx.isCoop && !this.rescueCtx.finished) {
                 void this.finishRescueMission(Boolean(payload && payload.allRescued));
+            } else if (this.mode === 'chapter' && this.chapterCtx && this.chapterCtx.isCoop && !this.chapterCtx.finished) {
+                const hud = this.chapterCtx.stage ? this.chapterCtx.stage.getHudState() : {};
+                void this.finishChapterStage({
+                    objectivesCompleted: Number(hud.totalObjectives) || 6,
+                    totalObjectives: Number(hud.totalObjectives) || 6,
+                    durationSec: 60,
+                    spriteFound: Boolean(hud.spriteFound)
+                });
             }
         });
 
@@ -2068,7 +2101,7 @@ const EmberHavenEngine = {
         });
     },
 
-    async createCoopRoom() {
+    async createCoopRoom({ chapterSession = null } = {}) {
         if (this.coopState.busy) return;
         if (!navigator.onLine || window.koinoniaAuthStatus === 'offline-readonly') {
             this.showToast('Co-Op rooms require an internet connection — solo Daily Rescue & Sanctuary work offline!');
@@ -2078,11 +2111,12 @@ const EmberHavenEngine = {
         this.coopState.errorMsg = '';
         this.renderCoopLobbyModal();
         try {
+            const payload = chapterSession ? { chapterSession: Number(chapterSession) } : {};
             const res = await fetch('/api/ember-haven/coop/rooms', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 credentials: 'same-origin',
-                body: JSON.stringify({})
+                body: JSON.stringify(payload)
             });
             const data = await res.json().catch(() => ({}));
             if (res.ok && data && data.ok && data.room) {
@@ -2091,7 +2125,8 @@ const EmberHavenEngine = {
                 this.coopState.room = data.room;
                 this.connectCoopStream(data.room.code);
                 this.audio.playSoftClick();
-                this.showToast(`🤝 Room ${data.room.code} ready! Share the code with 1–3 friends.`);
+                const stageNote = Number(data.room.chapterSession) === 8 ? ' (Session 8: Stand Strong Co-Op)' : '';
+                this.showToast(`🤝 Room ${data.room.code}${stageNote} ready! Share the code with 1–3 friends.`);
             } else {
                 this.coopState.errorMsg = (data && data.error) || 'Could not create Co-Op room.';
             }
@@ -2160,7 +2195,11 @@ const EmberHavenEngine = {
             const data = await res.json().catch(() => ({}));
             if (res.ok && data && data.ok && data.room) {
                 this.coopState.room = data.room;
-                this.enterCoopRescue(data.room);
+                if (Number(data.room.chapterSession) === 8) {
+                    this.enterChapterStage(8, this.campaignState.selectedPlayMode || 'before', { coopRoom: data.room });
+                } else {
+                    this.enterCoopRescue(data.room);
+                }
             } else {
                 this.coopState.errorMsg = (data && data.error) || 'Could not start Co-Op rescue.';
                 this.renderCoopLobbyModal();
@@ -2209,7 +2248,9 @@ const EmberHavenEngine = {
 
     async postCoopSync({ x, z, rotY, pulseActive = false, action = null }) {
         const code = this.coopState.code;
-        if (!code || !this.rescueCtx || !this.rescueCtx.isCoop || this.rescueCtx.finished) return null;
+        const inRescueCoop = Boolean(this.rescueCtx && this.rescueCtx.isCoop && !this.rescueCtx.finished);
+        const inChapterCoop = Boolean(this.chapterCtx && this.chapterCtx.isCoop && !this.chapterCtx.finished);
+        if (!code || (!inRescueCoop && !inChapterCoop)) return null;
         try {
             const payload = {
                 x: Math.round((Number(x) || 0) * 100) / 100,
@@ -2228,7 +2269,9 @@ const EmberHavenEngine = {
             const data = await res.json().catch(() => null);
             if (res.ok && data && data.ok && data.room) {
                 this.coopState.room = data.room;
-                this.reconcileCoopRoomState(data.room);
+                if (inRescueCoop) {
+                    this.reconcileCoopRoomState(data.room);
+                }
             }
             return data;
         } catch (_err) {
@@ -3549,8 +3592,11 @@ const EmberHavenEngine = {
                 ${errorBanner}
                 <div class="eh-coop-card">
                     <h4 class="eh-coop-card__title">🔥 Host a Fire Circle Room</h4>
-                    <p class="eh-coop-card__desc">Generate a 4-letter room code and invite 1–3 friends to rescue lost travelers together in real time (<strong>+20% Teamwork Bonus</strong>).</p>
-                    <button type="button" class="eh-btn-primary eh-btn-full" data-eh-coop-create="1" ${busy ? 'disabled' : ''}>${busy ? 'Creating Room…' : '🔥 Create Co-Op Room'}</button>
+                    <p class="eh-coop-card__desc">Generate a 4-letter room code and invite 1–3 friends to rescue lost travelers together (<strong>+20% Teamwork Bonus</strong>) or stand together in Session 8’s Co-Op Armor stage!</p>
+                    <div class="eh-summary-actions">
+                        <button type="button" class="eh-btn-primary" data-eh-coop-create="1" ${busy ? 'disabled' : ''}>${busy ? 'Creating…' : '🔥 Lantern Rescue'}</button>
+                        <button type="button" class="eh-btn-secondary" data-eh-coop-create-ch8="1" ${busy ? 'disabled' : ''}>${busy ? 'Creating…' : '🛡️ Session 8 Armor'}</button>
+                    </div>
                 </div>
                 <div class="eh-coop-card">
                     <h4 class="eh-coop-card__title">🤝 Join a Friend’s Room</h4>
@@ -3584,18 +3630,21 @@ const EmberHavenEngine = {
                 `;
             }).join('');
 
+            const isArmorCoop = Number(room.chapterSession) === 8;
+            const startLabel = isArmorCoop ? '🛡️ Start Stand Strong Co-Op' : '🔥 Start Co-Op Rescue';
             const actionHtml = isHost
-                ? `<button type="button" class="eh-btn-primary eh-btn-full" data-eh-coop-start="1" ${busy ? 'disabled' : ''}>${busy ? 'Starting Mission…' : '🔥 Start Co-Op Rescue'}</button>`
-                : `<div class="eh-blessings-note">⏳ Connected live! Waiting for the host to tap <strong>Start Co-Op Rescue</strong>…</div>`;
+                ? `<button type="button" class="eh-btn-primary eh-btn-full" data-eh-coop-start="1" ${busy ? 'disabled' : ''}>${busy ? 'Starting Mission…' : startLabel}</button>`
+                : `<div class="eh-blessings-note">⏳ Connected live! Waiting for the host to tap <strong>${escapeHtml(startLabel)}</strong>…</div>`;
 
             bodyHtml = `
                 ${errorBanner}
+                ${isArmorCoop ? '<div class="eh-blessings-note">🛡️ <strong>Session 8 Co-Op Armor Stage:</strong> Collect all 6 Pieces of Armor &amp; combine Shield Pulses to deflect flaming arrows together!</div>' : ''}
                 <div class="eh-coop-code-box">
                     <span class="eh-coop-code-label">Fire Circle Room Code</span>
                     <div class="eh-coop-code-value">${escapeHtml(room.code)}</div>
                     <button type="button" class="eh-btn-secondary" data-eh-coop-copy="1">📋 Copy Room Code</button>
                 </div>
-                <div class="eh-blessings-note">🤝 <strong>${players.length} / ${Number(room.maxPlayers) || 4} Players Ready</strong> · ${players.length >= 2 ? 'Teamwork Bonus active (+20% Sparks & Water)!' : 'Share the code with friends for +20% Teamwork Bonus, or start now!'}</div>
+                <div class="eh-blessings-note">🤝 <strong>${players.length} / ${Number(room.maxPlayers) || 4} Players Ready</strong> · ${isArmorCoop ? 'Combine Shield Pulses together across the citadel!' : (players.length >= 2 ? 'Teamwork Bonus active (+20% Sparks & Water)!' : 'Share the code with friends for +20% Teamwork Bonus, or start now!')}</div>
                 ${rosterHtml}
                 ${actionHtml}
                 <div class="eh-summary-actions">
@@ -3719,7 +3768,7 @@ const EmberHavenEngine = {
         }
     },
 
-    enterChapterStage(sessionNumber, playMode = 'before') {
+    enterChapterStage(sessionNumber, playMode = 'before', options = {}) {
         if (!this.webglAvailable) {
             this.showToast('3D Chapter stages require WebGL on this device.');
             return;
@@ -3727,7 +3776,7 @@ const EmberHavenEngine = {
         const num = Number(sessionNumber);
         const chapter = this.campaignState.chapters.find((c) => Number(c.sessionNumber) === num);
         if (!chapter || !chapter.playable) {
-            this.showToast('This chapter unlocks in Wave B — stay tuned!');
+            this.showToast('This chapter is not available yet.');
             return;
         }
         if (chapter.lockedByLeader) {
@@ -3735,21 +3784,53 @@ const EmberHavenEngine = {
             return;
         }
         const cleanMode = playMode === 'after' ? 'after' : 'before';
+        const coopRoom = options && options.coopRoom ? options.coopRoom : null;
+        const isCoop = Boolean(coopRoom && Number(coopRoom.chapterSession) === 8 && num === 8);
 
         this.stopPresenceHeartbeat();
-        this.leaveCoopRoom(true);
+        if (!isCoop) {
+            this.leaveCoopRoom(true);
+        } else {
+            this.coopState.active = true;
+            this.coopState.code = coopRoom.code;
+            this.coopState.room = coopRoom;
+        }
         this.closeSheet();
         this.teardownActiveScene();
         this.inputState.keys.clear();
         this.inputState.joyPointerId = null;
         this.inputState.joyX = 0;
         this.inputState.joyY = 0;
+        this.campaignState.selectedFruitChoice = '';
         this.mode = 'chapter';
 
         const stage = createChapterStage(num, {
             chapterMeta: chapter,
             playMode: cleanMode,
             audio: this.audio,
+            coopRoom: isCoop ? coopRoom : null,
+            myYouthId: this.getMyYouthId(),
+            coopHooks: isCoop ? {
+                onArmorCollect: (armorIdx) => {
+                    const pose = this.chapterCtx && this.chapterCtx.stage && typeof this.chapterCtx.stage.getPlayerPose === 'function'
+                        ? this.chapterCtx.stage.getPlayerPose()
+                        : { x: 0, z: 0, rotY: 0 };
+                    void this.postCoopSync({
+                        ...pose,
+                        action: { type: 'collect_armor', index: armorIdx }
+                    });
+                },
+                onShieldPulse: (px, pz, deflectedCount) => {
+                    const pose = this.chapterCtx && this.chapterCtx.stage && typeof this.chapterCtx.stage.getPlayerPose === 'function'
+                        ? this.chapterCtx.stage.getPlayerPose()
+                        : { x: px, z: pz, rotY: 0 };
+                    void this.postCoopSync({
+                        ...pose,
+                        pulseActive: true,
+                        action: { type: 'shield_pulse', deflectedCount }
+                    });
+                }
+            } : null,
             notifyProgress: (progressInfo) => {
                 if (!this.chapterCtx) return;
                 this.chapterCtx.objectivesCompleted = Number(progressInfo.objectivesCompleted) || 0;
@@ -3777,6 +3858,8 @@ const EmberHavenEngine = {
             chapter,
             playMode: cleanMode,
             stage,
+            isCoop,
+            roomCode: isCoop ? coopRoom.code : null,
             finished: false,
             objectivesCompleted: 0,
             totalObjectives: (chapter.stageConfig && chapter.stageConfig.objectiveCount) || 4,
@@ -3785,9 +3868,11 @@ const EmberHavenEngine = {
 
         this.audio.playFlamePulse();
         this.renderHUD();
-        const introHint = chapter.stageConfig && chapter.stageConfig.objectiveVerb
-            ? `${chapter.subtitle} — ${chapter.stageConfig.objectiveVerb}`
-            : chapter.subtitle;
+        const introHint = isCoop
+            ? `🤝 Co-Op Room ${coopRoom.code} · Stand Strong — Collect 6 Armor pieces & combine Shield Pulses!`
+            : (chapter.stageConfig && chapter.stageConfig.objectiveVerb
+                ? `${chapter.subtitle} — ${chapter.stageConfig.objectiveVerb}`
+                : chapter.subtitle);
         this.showChapterPromptBanner(introHint);
     },
 
@@ -3819,6 +3904,19 @@ const EmberHavenEngine = {
             mz = 0;
         }
         ctx.stage.update(dt, t, { x: mx, z: mz });
+        if (ctx.isCoop && !ctx.finished && typeof ctx.stage.getPlayerPose === 'function') {
+            const nowMs = performance.now();
+            if (nowMs - (this.coopState.lastPoseSentAt || 0) >= COOP_POSE_SYNC_INTERVAL_MS) {
+                const pose = ctx.stage.getPlayerPose();
+                const moved = Math.hypot(pose.x - (this.coopState.lastSentX || 0), pose.z - (this.coopState.lastSentZ || 0)) > 0.08;
+                if (moved) {
+                    this.coopState.lastPoseSentAt = nowMs;
+                    this.coopState.lastSentX = pose.x;
+                    this.coopState.lastSentZ = pose.z;
+                    void this.postCoopSync({ x: pose.x, z: pose.z, rotY: pose.rotY, pulseActive: false });
+                }
+            }
+        }
         this.updateChapterHudLive();
     },
 
@@ -3867,6 +3965,9 @@ const EmberHavenEngine = {
         const ctx = this.chapterCtx;
         if (!ctx || ctx.finished) return;
         ctx.finished = true;
+        if (ctx.isCoop) {
+            this.closeCoopStream();
+        }
         this.inputState.keys.clear();
         this.inputState.joyPointerId = null;
         this.inputState.joyX = 0;
@@ -4036,7 +4137,12 @@ const EmberHavenEngine = {
                             <div class="eh-blessings-note">💛 <strong>Keep In Mind:</strong> ${escapeHtml(ch.keepInMindNote)}</div>
                         </div>
                         <div class="eh-sheet__footer">
-                            <button type="button" class="eh-btn-primary eh-btn-full" data-eh-campaign-play="${Number(ch.sessionNumber)}">▶ Play 3D Chapter</button>
+                            ${Number(ch.sessionNumber) === 8
+                                ? `<div class="eh-summary-actions">
+                                    <button type="button" class="eh-btn-primary" data-eh-campaign-play="8">▶ Play Solo</button>
+                                    <button type="button" class="eh-btn-secondary" data-eh-coop-create-ch8="1">🤝 Play Co-Op (2–4P)</button>
+                                   </div>`
+                                : `<button type="button" class="eh-btn-primary eh-btn-full" data-eh-campaign-play="${Number(ch.sessionNumber)}">▶ Play 3D Chapter</button>`}
                         </div>
                     </div>
                 `;
@@ -4118,6 +4224,24 @@ const EmberHavenEngine = {
             `;
         }).join('');
 
+        const allTenCompleteBanner = completedCount >= 10
+            ? (() => {
+                this.campaignState.lastCelebrationText = [
+                    '🎉 Alpha Youth 10/10 Companion Complete — Ember Haven 3D',
+                    `🏆 Sanctuary Relics Unlocked: ${completedCount} / 10`,
+                    `🌟 Hidden Ember Sprites Found: ${spritesFoundCount} / 10`,
+                    'Reflection: Looking back across all 10 sessions, I am grateful for the conversations, honest questions, and friends along the way. Church is people—not a building!'
+                ].join('\n');
+                return `
+                    <div class="eh-celebration-banner" data-eh-celebration-banner="1">
+                        <div class="eh-celebration-banner__title">🎉 Alpha Youth 10/10 Companion Complete!</div>
+                        <p class="eh-celebration-banner__desc">All 10 Sanctuary Relics now illuminate your Living Vine Island with a golden celebration crown!</p>
+                        <button type="button" class="eh-btn-primary" data-eh-campaign-copy-celebration="1">📋 Copy Celebration Reflection</button>
+                    </div>
+                `;
+            })()
+            : '';
+
         this.sheetEl.innerHTML = `
             <div id="ehCampaignModal" class="eh-sheet eh-sheet--wide" role="dialog" aria-label="10-Session Journey">
                 <div class="eh-sheet__head">
@@ -4126,12 +4250,13 @@ const EmberHavenEngine = {
                         <div>
                             <div class="eh-brand-pill__micro">FOG PORTAL · ${escapeHtml(settings.seasonLabel || 'Alpha Youth Series')}</div>
                             <h3>🧭 10-Session Journey</h3>
-                            <p>Playable 3D worlds &amp; pressure-free prompts for Sessions 1–5 (Wave A)</p>
+                            <p>All 10 playable 3D worlds, 10 Sanctuary Relics &amp; pressure-free prompts</p>
                         </div>
                     </div>
                     <button type="button" class="eh-sheet__close" data-ember-haven-action="close-sheet" aria-label="Close">✕</button>
                 </div>
                 <div class="eh-sheet__body">
+                    ${allTenCompleteBanner}
                     <div class="eh-campaign-progress">
                         <div class="eh-campaign-progress__meta">
                             <span>🏆 ${completedCount} / 10 Relics Unlocked</span>
@@ -4185,7 +4310,56 @@ const EmberHavenEngine = {
         const questionHeading = isAfter ? 'After-Session Group Question' : 'Before-Session Warm-Up Question';
         const mainQuestion = isAfter ? chapter.afterPrompt : chapter.beforePrompt;
         const sparksList = Array.isArray(chapter.discussionSparks) ? chapter.discussionSparks : [];
-        this.campaignState.lastDebriefPromptText = `Session ${chapter.sessionNumber} — ${chapter.title}\nQuestion: ${mainQuestion}\nKey Verse (${chapter.keyVerseRef}): "${chapter.keyVerseText}"`;
+        const pickedFruit = Number(chapter.sessionNumber) === 6 ? (this.campaignState.selectedFruitChoice || '') : '';
+        const fruitSuffix = pickedFruit ? `\nFruit the world needs most right now: ${pickedFruit}` : '';
+        this.campaignState.lastDebriefPromptText = `Session ${chapter.sessionNumber} — ${chapter.title}\nQuestion: ${mainQuestion}${fruitSuffix}\nKey Verse (${chapter.keyVerseRef}): "${chapter.keyVerseText}"`;
+
+        const unlockedCount = Math.max(
+            Number(this.campaignState.completedCount) || 0,
+            Array.isArray(r.unlockedRelics) ? r.unlockedRelics.length : 0
+        );
+        const spritesCount = Number(this.campaignState.spritesFoundCount) || 0;
+        const showFinaleCelebration = Number(chapter.sessionNumber) === 10 || unlockedCount >= 10;
+        if (showFinaleCelebration) {
+            this.campaignState.lastCelebrationText = [
+                '🎉 Alpha Youth 10/10 Companion Complete — Ember Haven 3D',
+                `🏆 Sanctuary Relics Unlocked: ${Math.min(10, Math.max(1, unlockedCount))} / 10`,
+                `🌟 Hidden Ember Sprites Found: ${Math.min(10, spritesCount)} / 10`,
+                'Key Verse (Ephesians 2:19 · 1 Corinthians 12:27): "You are fellow citizens with God’s people and members of his household."',
+                'My Celebration Reflection: Church is people—not a building! Grateful for the friendships, honest questions, and light we carry forward.'
+            ].join('\n');
+        }
+
+        const fruitPickerHtml = Number(chapter.sessionNumber) === 6
+            ? (() => {
+                const fruits = (chapter.stageConfig && Array.isArray(chapter.stageConfig.objectiveLabels) && chapter.stageConfig.objectiveLabels.length)
+                    ? chapter.stageConfig.objectiveLabels
+                    : ['Love', 'Joy', 'Peace', 'Patience', 'Kindness', 'Goodness', 'Faithfulness', 'Gentleness', 'Self-Control'];
+                return `
+                    <div class="eh-companion-card" data-eh-fruit-picker="1">
+                        <span class="eh-companion-card__label">🌬️ Tap Which Fruit the World Needs Most Right Now</span>
+                        <div class="eh-fruit-grid">
+                            ${fruits.map((fruit) => `
+                                <button type="button" class="eh-fruit-pill ${pickedFruit === fruit ? 'eh-fruit-pill--active' : ''}" data-eh-fruit-pick="${escapeHtml(fruit)}">
+                                    ${escapeHtml(fruit)}
+                                </button>
+                            `).join('')}
+                        </div>
+                        ${pickedFruit ? `<p class="eh-chapter-card__sub">✨ Selected: <strong>${escapeHtml(pickedFruit)}</strong> — included automatically when you copy your group question!</p>` : ''}
+                    </div>
+                `;
+            })()
+            : '';
+
+        const finaleBannerHtml = showFinaleCelebration
+            ? `
+                <div class="eh-celebration-banner" data-eh-celebration-banner="1">
+                    <div class="eh-celebration-banner__title">🎉 Alpha Youth 10/10 Companion Complete</div>
+                    <p class="eh-celebration-banner__desc">${unlockedCount >= 10 ? 'All 10 glowing Sanctuary Relics now form a radiant celebration ring on your Living Vine Island!' : 'You completed the Finale stage! Unlock any remaining relics anytime to light up all 10 Sanctuary Relics.'}</p>
+                    <button type="button" class="eh-btn-primary" data-eh-campaign-copy-celebration="1">📋 Copy Celebration Reflection</button>
+                </div>
+            `
+            : '';
 
         const lpDisplay = r.queuedOffline
             ? 'Queued (+15)'
@@ -4217,6 +4391,7 @@ const EmberHavenEngine = {
                     <button type="button" class="eh-sheet__close" data-ember-haven-action="return-sanctuary" aria-label="Return to Sanctuary">✕</button>
                 </div>
                 <div class="eh-sheet__body">
+                    ${finaleBannerHtml}
                     <div class="eh-summary-grid">
                         <div class="eh-summary-stat eh-summary-stat--accent"><span>Sanctuary Relic</span><strong>✨ Unlocked</strong></div>
                         <div class="eh-summary-stat eh-summary-stat--accent"><span>Life Points</span><strong>${lpDisplay}</strong></div>
@@ -4225,6 +4400,7 @@ const EmberHavenEngine = {
                     </div>
 
                     ${spriteBanner}
+                    ${fruitPickerHtml}
 
                     <div class="eh-companion-card">
                         <span class="eh-companion-card__label">📖 ${escapeHtml(chapter.keyVerseRef)}</span>
@@ -4251,12 +4427,28 @@ const EmberHavenEngine = {
                 </div>
             </div>
         `;
+        this.campaignState.lastDebriefRenderArgs = { loading: false, chapter, playMode, summary, result };
     },
 
     copyCampaignPromptToClipboard() {
         const text = this.campaignState.lastDebriefPromptText || '';
         if (!text) return;
         const done = () => this.showToast('📋 Question copied for your small group!');
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+            navigator.clipboard.writeText(text).then(done).catch(() => {
+                this.fallbackCopyText(text);
+                done();
+            });
+            return;
+        }
+        this.fallbackCopyText(text);
+        done();
+    },
+
+    copyCelebrationReflectionToClipboard() {
+        const text = this.campaignState.lastCelebrationText || '';
+        if (!text) return;
+        const done = () => this.showToast('🎉 Celebration Reflection copied! Share it with your circle.');
         if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
             navigator.clipboard.writeText(text).then(done).catch(() => {
                 this.fallbackCopyText(text);
@@ -4292,7 +4484,12 @@ const EmberHavenEngine = {
         if (this.mode === 'chapter' && this.chapterCtx) {
             const ch = this.chapterCtx.chapter;
             const actionLabel = (this.chapterCtx.stage && this.chapterCtx.stage.actionLabel) || 'Pulse';
-            const modeBadge = this.chapterCtx.playMode === 'after' ? 'After Session' : 'Before Session';
+            const modeBadge = this.chapterCtx.isCoop
+                ? `Co-Op · ${this.chapterCtx.roomCode || ''}`
+                : (this.chapterCtx.playMode === 'after' ? 'After Session' : 'Before Session');
+            const coopPill = this.chapterCtx.isCoop
+                ? `<span class="eh-rescue-pill eh-rescue-pill--team" data-eh-chapter-coop="1">🤝 Co-Op Armor · ${escapeHtml(this.chapterCtx.roomCode || '')}</span>`
+                : '';
             this.hudEl.innerHTML = `
                 <div class="eh-rescue-topbar">
                     <div class="eh-rescue-left">
@@ -4305,6 +4502,7 @@ const EmberHavenEngine = {
                         </div>
                         <div class="eh-rescue-stats">
                             <span class="eh-rescue-pill" data-eh-chapter-obj="1">✨ 0 / ${Number(this.chapterCtx.totalObjectives) || 4}</span>
+                            ${coopPill}
                             <span class="eh-rescue-pill" data-eh-chapter-sprite="1">✨ Sprite Hidden</span>
                         </div>
                     </div>
@@ -4867,6 +5065,10 @@ const EmberHavenEngine = {
                     void this.createCoopRoom();
                     return;
                 }
+                if (target.closest('[data-eh-coop-create-ch8]')) {
+                    void this.createCoopRoom({ chapterSession: 8 });
+                    return;
+                }
                 if (target.closest('[data-eh-coop-join]')) {
                     const input = this.sheetEl && this.sheetEl.querySelector('#ehCoopCodeInput');
                     void this.joinCoopRoom(input ? input.value : '');
@@ -4923,6 +5125,19 @@ const EmberHavenEngine = {
                 }
                 if (target.closest('[data-eh-campaign-copy-prompt]')) {
                     this.copyCampaignPromptToClipboard();
+                    return;
+                }
+                if (target.closest('[data-eh-campaign-copy-celebration]')) {
+                    this.copyCelebrationReflectionToClipboard();
+                    return;
+                }
+                const fruitBtn = target.closest('[data-eh-fruit-pick]');
+                if (fruitBtn) {
+                    this.audio.playSoftClick();
+                    this.campaignState.selectedFruitChoice = fruitBtn.getAttribute('data-eh-fruit-pick') || '';
+                    if (this.campaignState.lastDebriefRenderArgs) {
+                        this.renderChapterDebriefSheet(this.campaignState.lastDebriefRenderArgs);
+                    }
                     return;
                 }
             }

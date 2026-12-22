@@ -403,19 +403,12 @@ test('v164 Ember Haven 3D: Alpha Youth 10-Session Companion (Wave A)', async (t)
         assert.equal(res.json.spritesFoundCount, 0);
         assert.deepEqual(res.json.unlockedRelics, []);
 
-        // Sessions 1-5 playable in Wave A; Sessions 6-10 marked comingInWaveB
+        // All 10 sessions unlocked & playable (Wave A Sessions 1-5 + Wave B v165 Sessions 6-10)
         for (const ch of res.json.chapters) {
-            if (ch.sessionNumber <= 5) {
-                assert.equal(ch.playable, true, `Session ${ch.sessionNumber} must be playable in Wave A`);
-                assert.equal(ch.comingInWaveB, false);
-                assert.equal(ch.isPlayableNow, true);
-                assert.equal(ch.status, 'available');
-            } else {
-                assert.equal(ch.playable, false, `Session ${ch.sessionNumber} must wait for Wave B`);
-                assert.equal(ch.comingInWaveB, true);
-                assert.equal(ch.isPlayableNow, false);
-                assert.equal(ch.status, 'coming_soon');
-            }
+            assert.equal(ch.playable, true, `Session ${ch.sessionNumber} must be playable`);
+            assert.equal(ch.comingInWaveB, false);
+            assert.equal(ch.isPlayableNow, true);
+            assert.equal(ch.status, 'available');
             assert.ok(ch.relicKey && ch.relicName, `Session ${ch.sessionNumber} must define relicKey & relicName`);
             assert.ok(ch.keyVerseRef && ch.keyVerseText, `Session ${ch.sessionNumber} must define keyVerse`);
             assert.ok(ch.beforePrompt && ch.afterPrompt, `Session ${ch.sessionNumber} must define before/after prompts`);
@@ -483,14 +476,13 @@ test('v164 Ember Haven 3D: Alpha Youth 10-Session Companion (Wave A)', async (t)
         });
         assert.equal(incompleteObj.status, 400, 'Incomplete chapter objectives must be rejected with 400');
 
-        // Unplayable Wave B session -> 403
-        const waveBRes = await sandbox.request('/api/ember-haven/campaign/chapters/6/complete', {
+        // Wave B session 6 now unlocked and validates objective count (9 fruits -> incomplete rejected with 400)
+        const waveBIncompleteRes = await sandbox.request('/api/ember-haven/campaign/chapters/6/complete', {
             method: 'POST',
             cookie: youthMember.cookie,
-            body: { playMode: 'before', objectivesCompleted: 4, totalObjectives: 4, durationSec: 60, spriteFound: false }
+            body: { playMode: 'before', objectivesCompleted: 4, totalObjectives: 9, durationSec: 60, spriteFound: false }
         });
-        assert.equal(waveBRes.status, 403);
-        assert.equal(waveBRes.json.code, 'CHAPTER_COMING_SOON');
+        assert.equal(waveBIncompleteRes.status, 400);
 
         // First completion of Session 1 (Before mode, without sprite) -> +20 Water, +15 Sparks, +15 LP, Relic Unlocked
         const firstCh1 = await sandbox.request('/api/ember-haven/campaign/chapters/1/complete', {
@@ -670,7 +662,7 @@ test('v164 Ember Haven 3D: Alpha Youth 10-Session Companion (Wave A)', async (t)
         assert.equal(okCh4.json.relicKey, 'friendship_hearth');
     });
 
-    await t.test('4. Static Assets (HTTP 200), fog-portal-v164 Precache Parity, Offline Allowlists & 60 FPS WebGL Hygiene', async () => {
+    await t.test('4. Static Assets (HTTP 200), fog-portal-v165 Precache Parity, Offline Allowlists & 60 FPS WebGL Hygiene', async () => {
         for (const assetPath of [
             '/js/ember-haven-chapters.js',
             '/js/ember-haven-3d.js',
@@ -703,16 +695,16 @@ test('v164 Ember Haven 3D: Alpha Youth 10-Session Companion (Wave A)', async (t)
         ]);
 
         // v164 Cache-Busting & 100% index.html -> sw.js Precache Parity
-        assert.ok(swSource.includes("const CACHE_NAME = 'fog-portal-v164';"));
-        assert.ok(swSource.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v164';"));
-        assert.ok(swSource.includes("'/js/ember-haven-chapters.js?v=164'"));
-        assert.ok(swSource.includes("'/js/ember-haven-3d.js?v=164'"));
-        assert.ok(swSource.includes("'/css/ember-haven-3d.css?v=164'"));
+        assert.ok(swSource.includes("const CACHE_NAME = 'fog-portal-v165';"));
+        assert.ok(swSource.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v165';"));
+        assert.ok(swSource.includes("'/js/ember-haven-chapters.js?v=165'"));
+        assert.ok(swSource.includes("'/js/ember-haven-3d.js?v=165'"));
+        assert.ok(swSource.includes("'/css/ember-haven-3d.css?v=165'"));
         assert.ok(swSource.includes("'/js/fog-offline-cache.js?v=164'"));
         assert.ok(swSource.includes("'/js/fog-offline-outbox.js?v=164'"));
-        assert.ok(indexHtml.includes('fog_sw_reloaded_v164'));
-        assert.ok(indexHtml.includes('/css/ember-haven-3d.css?v=164'));
-        assert.ok(indexHtml.includes('<script type="module" src="/js/ember-haven-3d.js?v=164"></script>'));
+        assert.ok(indexHtml.includes('fog_sw_reloaded_v165'));
+        assert.ok(indexHtml.includes('/css/ember-haven-3d.css?v=165'));
+        assert.ok(indexHtml.includes('<script type="module" src="/js/ember-haven-3d.js?v=165"></script>'));
         assert.ok(indexHtml.includes('/js/fog-offline-cache.js?v=164'));
         assert.ok(indexHtml.includes('/js/fog-offline-outbox.js?v=164'));
 
@@ -726,7 +718,7 @@ test('v164 Ember Haven 3D: Alpha Youth 10-Session Companion (Wave A)', async (t)
         assert.equal(offlineOutboxJs.includes('/api/ember-haven/campaign/settings'), false, 'Leader pacing PUT must remain online-only');
 
         // Modular import, Campaign UI, Relics, 60 FPS WebGL Hygiene & Zero Inline Handlers
-        assert.ok(engineJs.includes("from './ember-haven-chapters.js?v=164'"), 'ember-haven-3d.js must import ./ember-haven-chapters.js?v=164');
+        assert.ok(engineJs.includes("from './ember-haven-chapters.js?v=165'"), 'ember-haven-3d.js must import ./ember-haven-chapters.js?v=165');
         assert.ok(engineJs.includes('id="ehCampaignModal"'), 'Must render #ehCampaignModal');
         assert.ok(engineJs.includes('10-Session Journey'), 'Must display 10-Session Journey trigger & header');
         assert.ok(engineJs.includes('Copy Question for Group'), 'Must provide 1-tap Copy Question for Group button');

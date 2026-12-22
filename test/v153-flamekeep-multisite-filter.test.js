@@ -984,7 +984,7 @@ test('v153 (5): Zero-downtime EmberCare -> FlameKeep rebrand across UI, Admin Pe
         'Show Visiting Guests',
         'Exploring',
         'Home Site &amp; Event Site Filters',
-        'v163 / Current Portal Features'
+        'v165 / Current Portal Features'
     ]) {
         assert.ok(faqRes.text.includes(requiredPhrase), `/faq/ must include "${requiredPhrase}"`);
     }
@@ -1033,15 +1033,15 @@ test('v153 (5): Zero-downtime EmberCare -> FlameKeep rebrand across UI, Admin Pe
 // =========================================================================
 // 6. CACHE-BUSTING (v153) & SECURITY CONTRACT
 // =========================================================================
-test('v153 (6): fog-portal-v164 Cache-Busting, escapeHtml() & zero inline dynamic handlers contract', async () => {
+test('v153 (6): fog-portal-v165 Cache-Busting, escapeHtml() & zero inline dynamic handlers contract', async () => {
     const sw = await fsp.readFile(path.join(repositoryRoot, 'public', 'sw.js'), 'utf8');
     const indexHtml = await fsp.readFile(path.join(repositoryRoot, 'public', 'index.html'), 'utf8');
     const ecJs = await fsp.readFile(path.join(repositoryRoot, 'public', 'js', 'embercare.js'), 'utf8');
     const calJs = await fsp.readFile(path.join(repositoryRoot, 'public', 'js', 'fog-calendar.js'), 'utf8');
     const sitesJs = await fsp.readFile(path.join(repositoryRoot, 'public', 'js', 'fog-sites.js'), 'utf8');
 
-    assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v164'"));
-    assert.ok(indexHtml.includes('fog_sw_reloaded_v164'));
+    assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v165'"));
+    assert.ok(indexHtml.includes('fog_sw_reloaded_v165'));
 
     const expectedAssets = [
         '/js/app.js?v=13.42',
@@ -1055,14 +1055,14 @@ test('v153 (6): fog-portal-v164 Cache-Busting, escapeHtml() & zero inline dynami
         '/js/fog-pass.js?v=153',
         '/js/fog-equip.js?v=158',
         '/js/silas-ai.js?v=158',
-        '/js/facilitator-hub.js?v=159'
+        '/js/facilitator-hub.js?v=165'
     ];
     for (const asset of expectedAssets) {
         assert.ok(sw.includes(`'${asset}'`), `public/sw.js must precache ${asset}`);
         assert.ok(indexHtml.includes(asset), `public/index.html must reference ${asset}`);
     }
-    assert.ok(sw.includes("'/css/fog-faq.css?v=163'"));
-    assert.ok(sw.includes("'/js/fog-faq.js?v=163'"));
+    assert.ok(sw.includes("'/css/fog-faq.css?v=165'"));
+    assert.ok(sw.includes("'/js/fog-faq.js?v=165'"));
 
     const inlineHandlerRe = /\bon(?:click|change|input|submit)\s*=/i;
     for (const [label, src] of [

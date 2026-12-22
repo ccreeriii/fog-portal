@@ -1,6 +1,6 @@
 /* ==========================================================================
-   FOG Portal v164 — Ember Haven 3D: Alpha Youth 10-Session Companion (Wave A)
-   Modular 3D Sanctuary Relics & Playable 3D Chapter Stages (Chapters 1–5)
+   FOG Portal v165 — Ember Haven 3D: Alpha Youth 10-Session Companion (Wave B)
+   Modular 3D Sanctuary Relics (10/10) & Playable 3D Chapter Stages (Chapters 1–10)
    public/js/ember-haven-chapters.js
 
    Strict 60 FPS Mobile WebGL & Compliance Contract:
@@ -226,97 +226,218 @@ export const ALPHA_YOUTH_CHAPTERS_FALLBACK = [
     {
         sessionNumber: 6,
         weekLabel: 'Alpha Youth Day · Week 5',
-        playable: false,
-        comingInWaveB: true,
+        playable: true,
+        comingInWaveB: false,
         title: 'Who Is the Holy Spirit?',
         sessionTag: 'Alpha Youth Day · Part 1',
-        subtitle: 'Wind Over the Ridge',
-        relicKey: 'living_wind_banner',
-        relicName: 'Living Wind Banner',
-        keyVerseRef: 'John 14:16–17',
-        keyVerseText: 'I will ask the Father, and he will give you another Friend to help you and to be with you forever—the Spirit of truth.',
-        beforePrompt: 'What comes to mind when you hear the phrase "Holy Spirit"—mystery, energy, peace, or mostly question marks?',
-        afterPrompt: 'How does thinking of the Holy Spirit as a personal Helper and Friend change the way you picture God working in daily life?',
-        discussionSparks: [],
-        facilitatorBridge: 'Use the image of invisible wind filling sails to invite relaxed, open questions about who the Holy Spirit is.',
-        keepInMindNote: 'This 3D chapter unlocks in Wave B. Meanwhile, enjoy the conversation prompts freely with your group.',
-        stageConfig: { mechanicType: 'wind_sails', actionLabel: 'Catch Wind', objectiveCount: 4, objectiveVerb: 'Unfurl Wind Banners', objectiveLabels: [], objectivePrompts: [], spriteCoord: { x: 9.5, y: 1.3, z: -8.0 } }
+        subtitle: 'Winds of the 9 Fruits',
+        relicKey: 'wind_sail_spire',
+        relicName: 'Wind-Sail Spire',
+        keyVerseRef: 'Acts 2:1–4 · Galatians 5:22–23',
+        keyVerseText: 'Suddenly a sound like a rushing wind filled the house... The fruit the Holy Spirit produces is love, joy, peace, patience, kindness, goodness, faithfulness, gentleness, and self-control.',
+        beforePrompt: 'When you hear the phrase "Holy Spirit"—wind, mystery, peace, or mostly question marks—what comes to mind first?',
+        afterPrompt: 'Out of the 9 Fruit of the Spirit (Love, Joy, Peace, Patience, Kindness, Goodness, Faithfulness, Gentleness, Self-Control), which fruit do you think our world needs most right now?',
+        discussionSparks: [
+            'Like a golden wind filling sails, you cannot see the Spirit directly, yet you see the difference—where have you noticed unexpected peace or courage?',
+            'Which of the 9 Fruit of the Spirit orbs stood out most to you while gliding through the valley, and why?',
+            'What honest questions come up for you when people talk about the Holy Spirit as a personal Helper and Friend?'
+        ],
+        facilitatorBridge: 'Ask everyone which of the 9 Fruit of the Spirit orbs they tapped as what our world needs most right now after riding the golden wind currents.',
+        keepInMindNote: 'Exploring who the Holy Spirit is can feel brand new or mysterious—and that is completely okay. Bring your curiosity and honest questions with zero pressure.',
+        stageConfig: {
+            skyTop: '#0F172A',
+            skyMid: '#0284C7',
+            skyBottom: '#FEF3C7',
+            fogColor: '#1E3A5F',
+            fogDensity: 0.0135,
+            mechanicType: 'winds_of_fruits',
+            actionLabel: 'Catch Wind',
+            objectiveCount: 9,
+            objectiveVerb: 'Ride Golden Wind Currents & Gather 9 Fruit Orbs',
+            objectiveLabels: ['Love', 'Joy', 'Peace', 'Patience', 'Kindness', 'Goodness', 'Faithfulness', 'Gentleness', 'Self-Control'],
+            objectivePrompts: [
+                'Love: Choosing the good of others freely—even when it is not easy.',
+                'Joy: A deep gladness that holds steady even when circumstances shift.',
+                'Peace: Calm wholeness in the middle of a noisy, hurried world.',
+                'Patience: Steady grace for others and for yourself while growth takes time.',
+                'Kindness: Small, unexpected acts of warmth that brighten someone’s day.',
+                'Goodness: Integrity and generosity that show up when nobody is watching.',
+                'Faithfulness: Showing up loyally for the people and promises that matter.',
+                'Gentleness: Real strength wrapped in tenderness, humility, and care.',
+                'Self-Control: Choosing what gives life over whatever pulls you off course.'
+            ],
+            spriteCoord: { x: 12.6, y: 1.4, z: -11.4 }
+        }
     },
     {
         sessionNumber: 7,
         weekLabel: 'Alpha Youth Day · Week 5',
-        playable: false,
-        comingInWaveB: true,
+        playable: true,
+        comingInWaveB: false,
         title: 'How Can I Be Filled With the Holy Spirit?',
         sessionTag: 'Alpha Youth Day · Part 2',
-        subtitle: 'The Overflowing Spring',
-        relicKey: 'overflowing_vessel',
-        relicName: 'Overflowing Vessel',
-        keyVerseRef: 'Galatians 5:22–23',
-        keyVerseText: 'The fruit the Holy Spirit produces is love, joy and peace. It is being patient, kind and good, faithful, gentle and having self-control.',
-        beforePrompt: 'What helps you feel genuinely refreshed and renewed when you have been running on empty?',
-        afterPrompt: 'What stood out to you about welcoming God’s Spirit in a calm, respectful, and personal way?',
-        discussionSparks: [],
-        facilitatorBridge: 'Remind everyone that being filled with peace and purpose is a gentle invitation, never a performance.',
-        keepInMindNote: 'There is never any pressure to feel a specific emotion or pray out loud. Everyone’s journey is respected here.',
-        stageConfig: { mechanicType: 'ember_vessel', actionLabel: 'Pour Out', objectiveCount: 4, objectiveVerb: 'Fill Courtyard Springs', objectiveLabels: [], objectivePrompts: [], spriteCoord: { x: -9.2, y: 1.2, z: 9.4 } }
+        subtitle: 'Ask, Search, Knock',
+        relicKey: 'overflowing_spring',
+        relicName: 'Overflowing Spring',
+        keyVerseRef: 'Matthew 7:7–8 · Romans 5:5',
+        keyVerseText: 'Ask, and it will be given to you. Search, and you will find. Knock, and the door will be opened to you. God’s love has been poured out into our hearts through the Holy Spirit.',
+        beforePrompt: 'When you feel like you are running on empty, what barriers—like fear, doubt, or distraction—make it hardest to pause and feel refreshed?',
+        afterPrompt: 'What stood out to you about clearing away fear, doubt, and distraction to welcome God’s Spirit in a calm, respectful, and personal way?',
+        discussionSparks: [
+            'Between Fear, Doubt, and Distraction, which misty barrier feels loudest in everyday life right now?',
+            'Why do you think different people experience God’s presence in quiet, personal, and unique ways?',
+            'What helps prayer feel genuinely safe, unpressured, and honest for you?'
+        ],
+        facilitatorBridge: 'Invite the group to share which of the three misty waterfall barriers—Fear, Doubt, or Distraction—felt most relatable, and remind everyone there is zero pressure to pray out loud.',
+        keepInMindNote: 'Zero pressure, always: you never have to feel a specific emotion or pray out loud. Anyone is welcome to simply pray "Come, Holy Spirit" anytime, anywhere—at your own pace.',
+        stageConfig: {
+            skyTop: '#1E3A8A',
+            skyMid: '#D97706',
+            skyBottom: '#FEF3C7',
+            fogColor: '#2B2440',
+            fogDensity: 0.014,
+            mechanicType: 'ask_search_knock',
+            actionLabel: 'Dissolve',
+            objectiveCount: 3,
+            objectiveVerb: 'Dissolve 3 Misty Barriers Blocking the Golden Waterfall',
+            objectiveLabels: ['Fear', 'Doubt', 'Distraction'],
+            objectivePrompts: [
+                'Ask · Fear Dissolved: You never have to perform or pretend—God meets honest hearts with love.',
+                'Search · Doubt Dissolved: Honest questions never push God away; seeking truth opens the door to peace.',
+                'Knock · Distraction Dissolved: Quiet the noise and watch Living Water overflow the Sanctuary basin.'
+            ],
+            spriteCoord: { x: -11.6, y: 1.25, z: 9.8 }
+        }
     },
     {
         sessionNumber: 8,
         weekLabel: 'Week 6',
-        playable: false,
-        comingInWaveB: true,
+        playable: true,
+        comingInWaveB: false,
+        coopSupported: true,
         title: 'How Does God Help Us Overcome Evil?',
-        sessionTag: 'Light in the Shadows',
-        subtitle: 'Watchtower of Light',
-        relicKey: 'shield_of_light',
-        relicName: 'Shield of Light',
-        keyVerseRef: 'Romans 12:21 · Ephesians 6:10',
-        keyVerseText: 'Do not let evil overcome you. Instead, overcome evil by doing good.',
-        beforePrompt: 'When you see injustice, pressure, or negativity in the world around you, what gives you hope that good can still win?',
-        afterPrompt: 'What practical habit or truth helps you stay grounded when facing temptation, fear, or tough choices?',
-        discussionSparks: [],
-        facilitatorBridge: 'Talk about how overcoming shadows happens best together in community rather than fighting battles alone.',
-        keepInMindNote: 'Struggling with hard days or big questions is completely human. Honest community turns isolation into strength.',
-        stageConfig: { mechanicType: 'light_citadel', actionLabel: 'Shield', objectiveCount: 4, objectiveVerb: 'Kindle Watchtowers', objectiveLabels: [], objectivePrompts: [], spriteCoord: { x: 10.6, y: 1.2, z: 10.2 } }
+        sessionTag: 'Light in the Shadows · Co-Op Ready',
+        subtitle: 'Stand Strong',
+        relicKey: 'shield_of_faith_brazier',
+        relicName: 'Shield of Faith Brazier',
+        keyVerseRef: 'Ephesians 6:13–17',
+        keyVerseText: 'Put on the full armor of God, so that when the day of evil comes, you may be able to stand your ground... Take up the shield of faith, with which you can extinguish all the flaming arrows.',
+        beforePrompt: 'When negativity, temptation, or lies try to pull you down, what helps you stand firm and hold onto what is true?',
+        afterPrompt: 'Out of the six pieces of armor—Truth, Godliness, Peace, Faith, Salvation, and God’s Word—which one feels most helpful for your week?',
+        discussionSparks: [
+            'Why is standing strong together in honest community so much more resilient than trying to deflect life’s arrows alone?',
+            'Which "flaming arrow" of worry, comparison, or discouragement do teens face most often today?',
+            'What is one practical way to answer negativity with truth and goodness this week?'
+        ],
+        facilitatorBridge: 'Ask everyone which piece of armor stood out while using Shield Pulse to deflect flaming arrows of lies in Stand Strong (Solo or 2–4P Co-Op).',
+        keepInMindNote: 'Struggling with hard days, doubts, or pressure is completely human. Honest friendship and shared courage turn isolation into strength.',
+        stageConfig: {
+            skyTop: '#0F172A',
+            skyMid: '#312E81',
+            skyBottom: '#F59E0B',
+            fogColor: '#1E1B3A',
+            fogDensity: 0.0155,
+            mechanicType: 'stand_strong_armor',
+            actionLabel: 'Shield Pulse',
+            coopSupported: true,
+            objectiveCount: 6,
+            objectiveVerb: 'Collect 6 Pieces of Armor & Deflect Flaming Arrows',
+            objectiveLabels: ['Belt of Truth', 'Breastplate of Godliness', 'Gospel of Peace', 'Shield of Faith', 'Helmet of Salvation', 'Sword of the Spirit'],
+            objectivePrompts: [
+                'Belt of Truth: Anchoring your identity in what is real instead of noisy lies.',
+                'Breastplate of Godliness: Guarding your heart with integrity, honesty, and care.',
+                'Gospel of Peace: Stepping into every room grounded in steady, reconciling peace.',
+                'Shield of Faith: Lifting trust together to extinguish flaming arrows of fear and discouragement.',
+                'Helmet of Salvation: Protecting your mind with the unshakable hope that you are loved and rescued.',
+                'Sword of the Spirit: Carrying living truth and encouraging words that bring light in dark moments.'
+            ],
+            spriteCoord: { x: 12.2, y: 1.25, z: 10.6 }
+        }
     },
     {
         sessionNumber: 9,
         weekLabel: 'Week 7',
-        playable: false,
-        comingInWaveB: true,
+        playable: true,
+        comingInWaveB: false,
         title: 'Does God Heal Today?',
         sessionTag: 'Hope & Wholeness',
-        subtitle: 'The Healing Wellspring',
-        relicKey: 'healing_wellspring',
-        relicName: 'Healing Wellspring',
-        keyVerseRef: 'Psalm 147:3 · James 5:16',
-        keyVerseText: 'He heals those whose hearts are broken. He bandages their wounds.',
-        beforePrompt: 'When someone you care about is hurting—physically or emotionally—what is the kindest way to show up for them?',
-        afterPrompt: 'How do you hold onto both genuine hope for healing and honest compassion when answers take time?',
-        discussionSparks: [],
-        facilitatorBridge: 'Hold space gently—this topic can touch real personal stories, so lead with empathy and warmth.',
-        keepInMindNote: 'Healing conversations can feel personal. Share only what feels safe for you.',
-        stageConfig: { mechanicType: 'healing_spring', actionLabel: 'Restore', objectiveCount: 4, objectiveVerb: 'Restore Wellspring Pools', objectiveLabels: [], objectivePrompts: [], spriteCoord: { x: -11.4, y: 1.2, z: -7.6 } }
+        subtitle: 'At Sunset',
+        relicKey: 'sunset_olive_tree',
+        relicName: 'Sunset Olive Tree',
+        keyVerseRef: 'Luke 4:40 · Matthew 9:35',
+        keyVerseText: 'At sunset, the people brought to Jesus all who had various kinds of sickness, and laying his hands on each one, he healed them.',
+        beforePrompt: 'When someone you care about is hurting in body, mind, or heart, what is the kindest way to show up and sit with them?',
+        afterPrompt: 'How do we hold onto genuine hope for healing while staying deeply honest and compassionate when prayers are not answered the way we hoped?',
+        discussionSparks: [
+            'Why does wholeness matter across all three areas—body, mind, and heart—and not just one?',
+            'How can we pray or care for one another warmly while respecting personal comfort and boundaries?',
+            'When answers take time or feel hard to understand, who are the trusted people you can talk openly with?'
+        ],
+        facilitatorBridge: 'Hold space with extra warmth around the twilight village story—ask what it looks like to bring gentle healing light to weary hearts in body, mind, and spirit.',
+        keepInMindNote: 'Honest questions about unanswered prayer are completely welcome and respected here. Healing topics can feel deeply personal—if you are carrying hurt or unanswered prayers, please feel safe reaching out directly to your group leader or a trusted mentor.',
+        stageConfig: {
+            skyTop: '#1E1B4B',
+            skyMid: '#9A3412',
+            skyBottom: '#FDE68A',
+            fogColor: '#2E1F32',
+            fogDensity: 0.014,
+            mechanicType: 'at_sunset_village',
+            actionLabel: 'Shine Light',
+            objectiveCount: 6,
+            objectiveVerb: 'Bring Golden Healing Light to 6 Cracked Stones & Weary Lanterns',
+            objectiveLabels: ['Body · Cracked Courtyard', 'Body · Weary Lantern', 'Mind · Anxious Stone', 'Mind · Peace Lantern', 'Heart · Broken Arch', 'Heart · Hope Lantern'],
+            objectivePrompts: [
+                'Body · Cracked Courtyard: Gentle light meets physical weariness with compassion and care.',
+                'Body · Weary Lantern: Rest and renewed strength begin when no one has to carry pain alone.',
+                'Mind · Anxious Stone: Golden calm threads through racing thoughts and heavy stress.',
+                'Mind · Peace Lantern: You are allowed to breathe, ask for help, and speak honestly about how you feel.',
+                'Heart · Broken Arch: Tender scars can be stitched with gold rather than hidden in the dark.',
+                'Heart · Hope Lantern: Even when tough questions about unanswered prayer remain, love stays close beside you.'
+            ],
+            spriteCoord: { x: -12.4, y: 1.25, z: -8.6 }
+        }
     },
     {
         sessionNumber: 10,
-        weekLabel: 'Week 8',
-        playable: false,
-        comingInWaveB: true,
+        weekLabel: 'Week 8 · Finale',
+        playable: true,
+        comingInWaveB: false,
         title: 'What Happens Next?',
-        sessionTag: 'Community & Celebration',
-        subtitle: 'The Campfire Circle',
-        relicKey: 'community_campfire_ring',
-        relicName: 'Community Campfire Ring',
-        keyVerseRef: 'Acts 2:42 · Hebrews 10:24–25',
-        keyVerseText: 'Let us think about how we can motivate one another to show love and do good deeds. Let us keep meeting together and encouraging one another.',
-        beforePrompt: 'Looking back over the past few weeks, what has been your favorite moment, laugh, or takeaway from this group?',
-        afterPrompt: 'Whether you are still exploring or ready for a next step, what kind of community do you want around you moving forward?',
-        discussionSparks: [],
-        facilitatorBridge: 'Celebrate every voice around the table—from skeptics to explorers to believers.',
-        keepInMindNote: 'The end of this series is simply the beginning of great friendships.',
-        stageConfig: { mechanicType: 'table_circle', actionLabel: 'Gather', objectiveCount: 5, objectiveVerb: 'Light Campfire Circle', objectiveLabels: [], objectivePrompts: [], spriteCoord: { x: 8.8, y: 1.2, z: -11.2 } }
+        sessionTag: 'The Finale · Community & Outreach',
+        subtitle: 'People, Not a Building',
+        relicKey: 'community_lighthouse',
+        relicName: 'Community Lighthouse',
+        keyVerseRef: 'Ephesians 2:19 · 1 Corinthians 12:27',
+        keyVerseText: 'You are no longer strangers and foreigners. You are fellow citizens with God’s people and members of his household. Now you are the body of Christ, and each one of you is a part of it.',
+        beforePrompt: 'Looking back over all ten sessions, what has been your favorite moment, laugh, or takeaway from this circle?',
+        afterPrompt: 'If church is people—not a building—how would you love to stay connected and shine light toward friends, school, and your city next?',
+        discussionSparks: [
+            'What made this circle feel genuinely welcoming—whether you came full of faith, questions, or curiosity?',
+            'Has any question or perspective shifted for you since lighting the first lanterns in Session 1?',
+            'Which outreach island—Friends, School, Family, Neighborhood, or City—do you feel most excited to carry light into next?'
+        ],
+        facilitatorBridge: 'Celebrate every voice around the circle after launching sky-lanterns across the ocean—invite everyone to share one highlight or next step they are carrying forward.',
+        keepInMindNote: 'Completing all 10 sessions is just the beginning of real friendships and shared purpose. Whether you are still exploring or taking a next step, you always have a seat in this community.',
+        stageConfig: {
+            skyTop: '#0F172A',
+            skyMid: '#1E3A5F',
+            skyBottom: '#F59E0B',
+            fogColor: '#162442',
+            fogDensity: 0.0125,
+            mechanicType: 'people_not_building',
+            actionLabel: 'Launch Lantern',
+            objectiveCount: 5,
+            objectiveVerb: 'Gather the Circle & Launch 5 Sky-Lanterns to Outreach Islands',
+            objectiveLabels: ['Friends Island', 'School Island', 'Family Island', 'Neighborhood Island', 'City Outreach Island'],
+            objectivePrompts: [
+                'Friends Island: Church is not empty stone walls—it is friends walking together in love and honesty.',
+                'School Island: One warm sky-lantern of kindness can change the whole atmosphere of a hallway or classroom.',
+                'Family Island: Carrying patience, grace, and encouragement back to the people closest to home.',
+                'Neighborhood Island: Showing up with practical goodness for the community right outside your door.',
+                'City Outreach Island: Together, a circle of lantern-bearers lights up the horizon!'
+            ],
+            spriteCoord: { x: 9.8, y: 1.35, z: -11.4 }
+        }
     }
 ];
 
@@ -630,7 +751,12 @@ const SANCTUARY_RELIC_SLOTS = [
     { sessionNumber: 2, relicKey: 'still_waters_boat', name: 'Still-Waters Boat', x: 3.85, z: -1.45, rotY: -0.55 },
     { sessionNumber: 3, relicKey: 'bridge_of_grace', name: 'Bridge of Grace', x: -3.75, z: 1.65, rotY: 0.9 },
     { sessionNumber: 4, relicKey: 'friendship_hearth', name: 'Friendship Hearth', x: 3.65, z: 1.55, rotY: -0.8 },
-    { sessionNumber: 5, relicKey: 'dawn_chime_arch', name: 'Dawn Chime Arch', x: -0.15, z: 4.55, rotY: 0 }
+    { sessionNumber: 5, relicKey: 'dawn_chime_arch', name: 'Dawn Chime Arch', x: -0.15, z: 4.55, rotY: 0 },
+    { sessionNumber: 6, relicKey: 'wind_sail_spire', name: 'Wind-Sail Spire', x: -4.85, z: 0.05, rotY: 1.55 },
+    { sessionNumber: 7, relicKey: 'overflowing_spring', name: 'Overflowing Spring', x: 4.75, z: 0.05, rotY: -1.55 },
+    { sessionNumber: 8, relicKey: 'shield_of_faith_brazier', name: 'Shield of Faith Brazier', x: -2.45, z: 3.85, rotY: 0.55 },
+    { sessionNumber: 9, relicKey: 'sunset_olive_tree', name: 'Sunset Olive Tree', x: 2.15, z: 4.75, rotY: -0.45 },
+    { sessionNumber: 10, relicKey: 'community_lighthouse', name: 'Community Lighthouse', x: -2.55, z: -4.15, rotY: 0.35 }
 ];
 
 function buildRelicSculptureMesh(relicKey) {
@@ -718,8 +844,7 @@ function buildRelicSculptureMesh(relicKey) {
         }
         g.add(ring, flame);
         g.userData.floatPart = flame;
-    } else {
-        // dawn_chime_arch
+    } else if (relicKey === 'dawn_chime_arch') {
         const pillarL = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 0.96, 6), woodMat);
         pillarL.position.set(-0.38, 0.48, 0);
         const pillarR = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 0.96, 6), woodMat);
@@ -735,6 +860,104 @@ function buildRelicSculptureMesh(relicKey) {
         }
         g.add(pillarL, pillarR, bar, chimeGroup);
         g.userData.floatPart = chimeGroup;
+    } else if (relicKey === 'wind_sail_spire') {
+        const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.14, 1.05, 7), woodMat);
+        mast.position.y = 0.52;
+        const sailMat = new THREE.MeshStandardMaterial({
+            color: 0xfffbeb,
+            emissive: 0xf59e0b,
+            emissiveIntensity: 0.65,
+            roughness: 0.35,
+            flatShading: true
+        });
+        const rotor = new THREE.Group();
+        rotor.position.y = 0.74;
+        for (let i = 0; i < 3; i += 1) {
+            const ang = (i / 3) * Math.PI * 2;
+            const sail = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.56, 3), sailMat);
+            sail.position.set(Math.cos(ang) * 0.24, 0, Math.sin(ang) * 0.24);
+            sail.rotation.y = -ang;
+            sail.rotation.z = 0.38;
+            sail.scale.set(0.42, 1, 1.15);
+            rotor.add(sail);
+        }
+        const apex = new THREE.Mesh(new THREE.OctahedronGeometry(0.15, 0), goldMat);
+        apex.position.y = 0.4;
+        rotor.add(apex);
+        g.add(mast, rotor);
+        g.userData.floatPart = rotor;
+    } else if (relicKey === 'overflowing_spring') {
+        const basin = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.48, 0.38, 0.28, 10),
+            new THREE.MeshStandardMaterial({ color: 0xd6cfc7, roughness: 0.8, flatShading: true })
+        );
+        basin.position.y = 0.16;
+        const pool = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.08, 12), tealMat);
+        pool.position.y = 0.3;
+        const jet = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.16, 0.54, 8), tealMat);
+        jet.position.y = 0.56;
+        const crownDrop = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0), goldMat);
+        crownDrop.position.y = 0.92;
+        crownDrop.scale.set(0.85, 1.35, 0.85);
+        g.add(basin, pool, jet, crownDrop);
+        g.userData.floatPart = crownDrop;
+    } else if (relicKey === 'shield_of_faith_brazier') {
+        const bowl = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.42, 0.22, 0.36, 8),
+            new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.65, metalness: 0.35, flatShading: true })
+        );
+        bowl.position.y = 0.24;
+        const shield = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.32, 0.08, 0.56, 6),
+            new THREE.MeshStandardMaterial({ color: 0xfef3c7, emissive: 0xd97706, emissiveIntensity: 0.8, roughness: 0.25, metalness: 0.4, flatShading: true })
+        );
+        shield.position.set(0, 0.62, 0.16);
+        shield.scale.set(1.0, 1.0, 0.28);
+        const flame = new THREE.Mesh(new THREE.OctahedronGeometry(0.19, 0), goldMat);
+        flame.position.set(0, 0.86, -0.04);
+        flame.scale.set(0.9, 1.45, 0.9);
+        g.add(bowl, shield, flame);
+        g.userData.floatPart = flame;
+    } else if (relicKey === 'sunset_olive_tree') {
+        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.18, 0.62, 6), woodMat);
+        trunk.position.y = 0.32;
+        trunk.rotation.z = 0.08;
+        const oliveMat = new THREE.MeshStandardMaterial({
+            color: 0x4d7c0f,
+            emissive: 0x365314,
+            emissiveIntensity: 0.35,
+            roughness: 0.78,
+            flatShading: true
+        });
+        const canopyA = new THREE.Mesh(new THREE.DodecahedronGeometry(0.36, 0), oliveMat);
+        canopyA.position.set(-0.1, 0.74, 0);
+        const canopyB = new THREE.Mesh(new THREE.DodecahedronGeometry(0.28, 0), oliveMat);
+        canopyB.position.set(0.22, 0.68, 0.12);
+        const blossom = new THREE.Mesh(new THREE.OctahedronGeometry(0.14, 0), goldMat);
+        blossom.position.set(0, 1.08, 0);
+        g.add(trunk, canopyA, canopyB, blossom);
+        g.userData.floatPart = blossom;
+    } else {
+        // community_lighthouse
+        const tower = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.18, 0.3, 0.86, 10),
+            new THREE.MeshStandardMaterial({ color: 0xfaf8f5, roughness: 0.55, flatShading: true })
+        );
+        tower.position.y = 0.44;
+        const stripe = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.22, 0.26, 0.2, 10),
+            new THREE.MeshStandardMaterial({ color: 0xea580c, roughness: 0.6 })
+        );
+        stripe.position.y = 0.54;
+        const roof = new THREE.Mesh(
+            new THREE.ConeGeometry(0.24, 0.24, 8),
+            new THREE.MeshStandardMaterial({ color: 0xc2410c, roughness: 0.65, flatShading: true })
+        );
+        roof.position.y = 1.15;
+        const lamp = new THREE.Mesh(new THREE.OctahedronGeometry(0.17, 0), goldMat);
+        lamp.position.y = 0.96;
+        g.add(tower, stripe, roof, lamp);
+        g.userData.floatPart = lamp;
     }
     return g;
 }
@@ -822,10 +1045,46 @@ export function buildSanctuaryRelicsGroup(unlockedRelicKeys) {
         rootGroup.add(slotGroup);
     });
 
+    // Radiant 10-Relic Celebration Crown when all 10/10 Alpha Youth relics are unlocked!
+    let celebrationCrown = null;
+    if (animatedRelics.length >= SANCTUARY_RELIC_SLOTS.length) {
+        celebrationCrown = new THREE.Group();
+        const ringMat = new THREE.MeshBasicMaterial({
+            color: 0xfde047,
+            transparent: true,
+            opacity: 0.55,
+            side: THREE.DoubleSide,
+            depthWrite: false
+        });
+        const outerRing = new THREE.Mesh(new THREE.RingGeometry(4.65, 4.95, 48), ringMat);
+        outerRing.rotation.x = -Math.PI / 2;
+        outerRing.position.y = 0.56;
+        celebrationCrown.add(outerRing);
+
+        const starInst = new THREE.InstancedMesh(
+            new THREE.OctahedronGeometry(0.14, 0),
+            new THREE.MeshBasicMaterial({ color: 0xfef08a }),
+            10
+        );
+        const starDummy = new THREE.Object3D();
+        for (let s = 0; s < 10; s += 1) {
+            const ang = (s / 10) * Math.PI * 2;
+            starDummy.position.set(Math.cos(ang) * 4.8, 2.35 + (s % 2) * 0.35, Math.sin(ang) * 4.8);
+            starDummy.rotation.set(0, ang, 0);
+            starDummy.updateMatrix();
+            starInst.setMatrixAt(s, starDummy.matrix);
+        }
+        starInst.instanceMatrix.needsUpdate = true;
+        celebrationCrown.add(starInst);
+        rootGroup.add(celebrationCrown);
+    }
+
     return {
         group: rootGroup,
         animatedRelics,
-        unlockedCount: animatedRelics.length
+        celebrationCrown,
+        unlockedCount: animatedRelics.length,
+        allTenUnlocked: animatedRelics.length >= SANCTUARY_RELIC_SLOTS.length
     };
 }
 
@@ -843,10 +1102,13 @@ export function updateSanctuaryRelics(relicsHandle, dt, t) {
             item.halo.material.opacity = 0.52 + Math.sin(t * 2.6 + item.phase) * 0.2;
         }
     }
+    if (relicsHandle.celebrationCrown) {
+        relicsHandle.celebrationCrown.rotation.y += dt * 0.22;
+    }
 }
 
 // ============================================================================
-// PLAYABLE 3D CHAPTER STAGE BUILDERS (Sessions 1–5)
+// PLAYABLE 3D CHAPTER STAGE BUILDERS (Sessions 1–10)
 // ============================================================================
 export function createChapterStage(sessionNumber, options = {}) {
     const num = Number(sessionNumber);
@@ -867,6 +1129,11 @@ export function createChapterStage(sessionNumber, options = {}) {
     if (num === 3) return buildChapter3RoadHome(meta, stageCfg, callbacks, audio);
     if (num === 4) return buildChapter4CalledFriends(meta, stageCfg, callbacks, audio);
     if (num === 5) return buildChapter5ThreeRhythms(meta, stageCfg, callbacks, audio);
+    if (num === 6) return buildChapter6WindsOfFruits(meta, stageCfg, callbacks, audio);
+    if (num === 7) return buildChapter7AskSearchKnock(meta, stageCfg, callbacks, audio);
+    if (num === 8) return buildChapter8StandStrong(meta, stageCfg, callbacks, audio, options);
+    if (num === 9) return buildChapter9AtSunset(meta, stageCfg, callbacks, audio);
+    if (num === 10) return buildChapter10PeopleNotBuilding(meta, stageCfg, callbacks, audio);
     return buildChapter1LanternIsland(ALPHA_YOUTH_CHAPTERS_FALLBACK[0], ALPHA_YOUTH_CHAPTERS_FALLBACK[0].stageConfig, callbacks, audio);
 }
 
@@ -2624,6 +2891,2111 @@ function buildChapter5ThreeRhythms(meta, stageCfg, callbacks, audio) {
                     callbacks.notifyComplete({
                         objectivesCompleted: awakenedCount,
                         totalObjectives: shrines.length,
+                        durationSec: Math.max(1, Math.round(elapsed)),
+                        spriteFound: sprite.found
+                    });
+                }
+            }
+        },
+        dispose() {
+            disposeChapterObjectTree(scene);
+        }
+    };
+}
+
+
+// ----------------------------------------------------------------------------
+// CHAPTER 6 — Winds of the 9 Fruits (Alpha Youth Day Pt. 1 · Golden Wind Currents)
+// ----------------------------------------------------------------------------
+function buildChapter6WindsOfFruits(meta, stageCfg, callbacks, audio) {
+    const scene = new THREE.Scene();
+    scene.fog = new THREE.FogExp2(stageCfg.fogColor || '#1E3A5F', stageCfg.fogDensity || 0.0135);
+    const camera = new THREE.PerspectiveCamera(50, window.innerWidth / Math.max(1, window.innerHeight), 0.2, 260);
+
+    scene.add(createSkyDome(stageCfg.skyTop || '#0F172A', stageCfg.skyMid || '#0284C7', stageCfg.skyBottom || '#FEF3C7'));
+    scene.add(new THREE.HemisphereLight(0xfef3c7, 0x1e3a5f, 1.0));
+
+    const sun = new THREE.DirectionalLight(0xfde68a, 1.85);
+    sun.position.set(16, 26, -14);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(1024, 1024);
+    sun.shadow.camera.left = -24;
+    sun.shadow.camera.right = 24;
+    sun.shadow.camera.top = 24;
+    sun.shadow.camera.bottom = -24;
+    scene.add(sun);
+
+    // Sunlit Breeze Valley plateau surrounded by cloud-blue sky sea
+    const skySea = new THREE.Mesh(
+        new THREE.CircleGeometry(95, 36),
+        new THREE.MeshStandardMaterial({ color: 0x0369a1, emissive: 0x0c4a6e, emissiveIntensity: 0.35, roughness: 0.3 })
+    );
+    skySea.rotation.x = -Math.PI / 2;
+    skySea.position.y = -1.2;
+    scene.add(skySea);
+
+    const plateau = new THREE.Mesh(
+        new THREE.CylinderGeometry(18.6, 20.4, 1.1, 32),
+        new THREE.MeshStandardMaterial({ color: 0x5c9e64, roughness: 0.86, flatShading: true })
+    );
+    plateau.position.y = -0.55;
+    plateau.receiveShadow = true;
+    scene.add(plateau);
+
+    const centralCrest = new THREE.Mesh(
+        new THREE.CylinderGeometry(4.2, 5.1, 0.35, 18),
+        new THREE.MeshStandardMaterial({ color: 0x76b877, roughness: 0.84, flatShading: true })
+    );
+    centralCrest.position.y = 0.08;
+    centralCrest.receiveShadow = true;
+    scene.add(centralCrest);
+
+    // Instanced Cypress Trees & Ridge Stones (60 FPS mobile hygiene)
+    const treeCoords = [
+        [-14.2, -5.2], [-13.6, 5.6], [-8.8, 12.8], [8.6, 12.6], [14.2, 4.4],
+        [13.8, -5.8], [6.4, -14.0], [-6.8, -13.6], [-11.5, -10.8], [11.2, 9.6],
+        [-2.2, -14.8], [2.4, 14.5]
+    ];
+    const trunkInst = new THREE.InstancedMesh(
+        new THREE.CylinderGeometry(0.14, 0.24, 1.8, 6),
+        new THREE.MeshStandardMaterial({ color: 0x784c32, roughness: 0.9, flatShading: true }),
+        treeCoords.length
+    );
+    const crownInst = new THREE.InstancedMesh(
+        new THREE.ConeGeometry(1.05, 3.1, 7),
+        new THREE.MeshStandardMaterial({ color: 0x2d7a53, roughness: 0.8, flatShading: true }),
+        treeCoords.length
+    );
+    trunkInst.castShadow = true;
+    crownInst.castShadow = true;
+    const dummy = new THREE.Object3D();
+    treeCoords.forEach(([tx, tz], idx) => {
+        const sc = 0.85 + (idx % 3) * 0.16;
+        dummy.position.set(tx, 0.85 * sc, tz);
+        dummy.rotation.set(0, idx * 0.9, 0.06);
+        dummy.scale.setScalar(sc);
+        dummy.updateMatrix();
+        trunkInst.setMatrixAt(idx, dummy.matrix);
+        dummy.position.set(tx, 2.75 * sc, tz);
+        dummy.updateMatrix();
+        crownInst.setMatrixAt(idx, dummy.matrix);
+    });
+    trunkInst.instanceMatrix.needsUpdate = true;
+    crownInst.instanceMatrix.needsUpdate = true;
+    scene.add(trunkInst, crownInst);
+
+    // 3 Visible Swirling Golden Wind Current Ribbons + Instanced Drifting Wind Motes
+    const windRings = [
+        { radius: 6.2, y: 1.05, speed: 0.95, color: 0xfde047 },
+        { radius: 10.2, y: 1.35, speed: -0.78, color: 0xfdba74 },
+        { radius: 13.6, y: 1.65, speed: 0.65, color: 0xfef08a }
+    ];
+    const windRibbons = windRings.map((cfg) => {
+        const g = new THREE.Group();
+        for (let seg = 0; seg < 3; seg += 1) {
+            const arc = new THREE.Mesh(
+                new THREE.TorusGeometry(cfg.radius, 0.11, 6, 26, Math.PI * 0.48),
+                new THREE.MeshBasicMaterial({
+                    color: cfg.color,
+                    transparent: true,
+                    opacity: 0.62
+                })
+            );
+            arc.rotation.x = Math.PI / 2;
+            arc.rotation.z = (seg / 3) * Math.PI * 2;
+            arc.position.y = cfg.y;
+            g.add(arc);
+        }
+        scene.add(g);
+        return { group: g, ...cfg };
+    });
+
+    const moteCount = 36;
+    const moteInst = new THREE.InstancedMesh(
+        new THREE.OctahedronGeometry(0.14, 0),
+        new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.85 }),
+        moteCount
+    );
+    const moteMeta = [];
+    for (let i = 0; i < moteCount; i += 1) {
+        const ring = windRings[i % windRings.length];
+        moteMeta.push({
+            radius: ring.radius + ((i % 3) - 1) * 0.45,
+            angle: (i / moteCount) * Math.PI * 2,
+            y: ring.y + (i % 4) * 0.22,
+            speed: ring.speed * (0.9 + (i % 3) * 0.12)
+        });
+    }
+    scene.add(moteInst);
+
+    // 9 Fruit of the Spirit Orbs riding along the golden wind currents
+    const labels = stageCfg.objectiveLabels || [
+        'Love', 'Joy', 'Peace', 'Patience', 'Kindness', 'Goodness', 'Faithfulness', 'Gentleness', 'Self-Control'
+    ];
+    const prompts = stageCfg.objectivePrompts || [];
+    const fruitPalette = [
+        0xf43f5e, 0xf59e0b, 0x38bdf8, 0xa855f7, 0xfb923c,
+        0x22c55e, 0xeab308, 0xf472b6, 0x14b8a6
+    ];
+    const fruitOrbs = labels.slice(0, 9).map((label, idx) => {
+        const ringCfg = windRings[idx % 3];
+        const baseAngle = (idx / 9) * Math.PI * 2;
+        const g = new THREE.Group();
+        const x = Math.cos(baseAngle) * ringCfg.radius;
+        const z = Math.sin(baseAngle) * ringCfg.radius;
+        g.position.set(x, 0, z);
+
+        const colHex = fruitPalette[idx % fruitPalette.length];
+        const orbMat = new THREE.MeshStandardMaterial({
+            color: 0xfffbeb,
+            emissive: colHex,
+            emissiveIntensity: 1.9,
+            roughness: 0.18
+        });
+        const orb = new THREE.Mesh(new THREE.IcosahedronGeometry(0.46, 0), orbMat);
+        orb.position.y = 1.65;
+        g.add(orb);
+
+        const halo = new THREE.Mesh(
+            new THREE.RingGeometry(0.74, 1.0, 20),
+            new THREE.MeshBasicMaterial({ color: colHex, transparent: true, opacity: 0.72, side: THREE.DoubleSide, depthWrite: false })
+        );
+        halo.rotation.x = -Math.PI / 2;
+        halo.position.y = 0.12;
+        g.add(halo);
+
+        const tag = createFloatingLabel(label, '#F59E0B');
+        tag.position.set(0, 2.75, 0);
+        g.add(tag);
+
+        scene.add(g);
+        return {
+            index: idx,
+            label,
+            prompt: prompts[idx] || `${label}: Fruit of the Spirit gathered!`,
+            group: g,
+            orb,
+            ringRadius: ringCfg.radius,
+            orbitSpeed: ringCfg.speed * 0.24,
+            angle: baseAngle,
+            collected: false
+        };
+    });
+
+    // Central Wind-Sail Spire that glows brighter with each Fruit orb gathered
+    const spireMat = new THREE.MeshStandardMaterial({
+        color: 0xfef3c7,
+        emissive: 0xea580c,
+        emissiveIntensity: 0.45,
+        roughness: 0.3,
+        flatShading: true
+    });
+    const spireGroup = new THREE.Group();
+    const spirePillar = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.52, 3.6, 8), new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.85 }));
+    spirePillar.position.y = 1.8;
+    const spireCrown = new THREE.Mesh(new THREE.OctahedronGeometry(0.55, 0), spireMat);
+    spireCrown.position.y = 4.1;
+    const spireLight = new THREE.PointLight(0xfde047, 0.8, 18);
+    spireLight.position.set(0, 4.1, 0);
+    spireGroup.add(spirePillar, spireCrown, spireLight);
+    scene.add(spireGroup);
+
+    const player = createTravelerAvatar(1.8);
+    player.group.position.set(0, 0.12, 14.5);
+    scene.add(player.group);
+
+    const sprite = createHiddenEmberSprite(stageCfg.spriteCoord || { x: 12.6, y: 1.4, z: -11.4 });
+    scene.add(sprite.group);
+
+    const vfxGroup = new THREE.Group();
+    scene.add(vfxGroup);
+    const activeVfx = [];
+
+    let gatheredCount = 0;
+    let windBoostTimer = 0;
+    let actionCooldown = 0;
+    let elapsed = 0;
+    let completed = false;
+    let celebrateTimer = 0;
+
+    function collectFruit(orbItem) {
+        if (orbItem.collected) return;
+        orbItem.collected = true;
+        orbItem.group.visible = false;
+        gatheredCount += 1;
+        spireMat.emissiveIntensity = 0.45 + (gatheredCount / fruitOrbs.length) * 2.2;
+        spireLight.intensity = 0.8 + (gatheredCount / fruitOrbs.length) * 3.0;
+        spawnShockwaveRing(vfxGroup, activeVfx, orbItem.group.position.x, 0.25, orbItem.group.position.z, 0xfde047, 6.4);
+        spawnSparkleBurst(vfxGroup, activeVfx, orbItem.group.position.x, 1.7, orbItem.group.position.z, 0xfdba74, 10);
+        if (audio && typeof audio.playBeaconLight === 'function') audio.playBeaconLight();
+        callbacks.notifyPrompt(orbItem.prompt);
+        callbacks.notifyProgress({
+            objectivesCompleted: gatheredCount,
+            totalObjectives: fruitOrbs.length,
+            spriteFound: sprite.found,
+            hintText: gatheredCount < fruitOrbs.length
+                ? `${gatheredCount} / ${fruitOrbs.length} Fruit orbs gathered — ride the golden wind currents!`
+                : 'All 9 Fruit of the Spirit gathered! Choose which fruit our world needs most right now!'
+        });
+        if (gatheredCount >= fruitOrbs.length) {
+            spawnShockwaveRing(vfxGroup, activeVfx, 0, 0.35, 0, 0xfde047, 14.0);
+            spawnSparkleBurst(vfxGroup, activeVfx, 0, 3.6, 0, 0xfdba74, 18);
+            if (audio && typeof audio.playVictoryFanfare === 'function') audio.playVictoryFanfare();
+            celebrateTimer = 1.2;
+        }
+    }
+
+    function collectSprite() {
+        if (sprite.found) return;
+        sprite.found = true;
+        sprite.group.visible = false;
+        spawnSparkleBurst(vfxGroup, activeVfx, sprite.group.position.x, 1.5, sprite.group.position.z, 0xfde047, 14);
+        if (audio && typeof audio.playTravelerFound === 'function') audio.playTravelerFound();
+        callbacks.notifySpriteFound();
+        callbacks.notifyProgress({
+            objectivesCompleted: gatheredCount,
+            totalObjectives: fruitOrbs.length,
+            spriteFound: true
+        });
+    }
+
+    function triggerAction() {
+        if (completed || actionCooldown > 0) return;
+        actionCooldown = 2.0;
+        windBoostTimer = 2.6;
+        const px = player.group.position.x;
+        const pz = player.group.position.z;
+        spawnShockwaveRing(vfxGroup, activeVfx, px, 0.25, pz, 0xfde047, 7.2);
+        if (audio && typeof audio.playWaterChime === 'function') audio.playWaterChime();
+        fruitOrbs.forEach((f) => {
+            if (!f.collected && Math.hypot(f.group.position.x - px, f.group.position.z - pz) <= 5.4) {
+                collectFruit(f);
+            }
+        });
+        if (!sprite.found && Math.hypot(sprite.group.position.x - px, sprite.group.position.z - pz) <= 4.6) {
+            collectSprite();
+        }
+    }
+
+    return {
+        scene,
+        camera,
+        actionLabel: stageCfg.actionLabel || 'Catch Wind',
+        getHudState: () => ({
+            objectivesCompleted: gatheredCount,
+            totalObjectives: fruitOrbs.length,
+            spriteFound: sprite.found,
+            actionCooldown,
+            actionMaxCooldown: 2.0,
+            badgeIcon: '🌬️'
+        }),
+        triggerAction,
+        update(dt, t, inputVec) {
+            elapsed += dt;
+            if (actionCooldown > 0) actionCooldown = Math.max(0, actionCooldown - dt);
+            if (windBoostTimer > 0) windBoostTimer = Math.max(0, windBoostTimer - dt);
+
+            // Rotate visible golden wind current ribbons
+            for (let r = 0; r < windRibbons.length; r += 1) {
+                windRibbons[r].group.rotation.y += windRibbons[r].speed * dt;
+            }
+            for (let m = 0; m < moteMeta.length; m += 1) {
+                const mm = moteMeta[m];
+                mm.angle += mm.speed * dt;
+                dummy.position.set(Math.cos(mm.angle) * mm.radius, mm.y + Math.sin(t * 3 + m) * 0.22, Math.sin(mm.angle) * mm.radius);
+                dummy.rotation.set(t, mm.angle, 0);
+                dummy.scale.setScalar(1);
+                dummy.updateMatrix();
+                moteInst.setMatrixAt(m, dummy.matrix);
+            }
+            moteInst.instanceMatrix.needsUpdate = true;
+
+            // Check if player is riding a golden wind current ring for extra tailwind glide
+            const curRad = Math.hypot(player.group.position.x, player.group.position.z);
+            let inCurrent = null;
+            for (let r = 0; r < windRings.length; r += 1) {
+                if (Math.abs(curRad - windRings[r].radius) < 1.35) {
+                    inCurrent = windRings[r];
+                    break;
+                }
+            }
+
+            const baseSpeed = windBoostTimer > 0 ? 11.4 : (inCurrent ? 9.8 : 7.6);
+            let vx = inputVec.x * baseSpeed;
+            let vz = inputVec.z * baseSpeed;
+            if (inCurrent && curRad > 0.5) {
+                // Gentle swirling tangential tailwind assist
+                const tx = -player.group.position.z / curRad;
+                const tz = player.group.position.x / curRad;
+                const dir = inCurrent.speed >= 0 ? 1 : -1;
+                vx += tx * dir * 2.1;
+                vz += tz * dir * 2.1;
+            }
+
+            if (Math.hypot(vx, vz) > 0.1) {
+                const nx = player.group.position.x + vx * dt;
+                const nz = player.group.position.z + vz * dt;
+                const nd = Math.hypot(nx, nz);
+                if (nd < 16.4 && nd > 1.8) {
+                    player.group.position.x = nx;
+                    player.group.position.z = nz;
+                } else if (nd <= 1.8) {
+                    const ang = Math.atan2(nz, nx);
+                    player.group.position.x = Math.cos(ang) * 1.9;
+                    player.group.position.z = Math.sin(ang) * 1.9;
+                }
+                player.group.rotation.y = Math.atan2(vx, vz);
+                player.group.position.y = (inCurrent || windBoostTimer > 0 ? 0.42 : 0.12) + Math.abs(Math.sin(t * 9)) * 0.1;
+            } else {
+                player.group.position.y = 0.12;
+            }
+
+            const px = player.group.position.x;
+            const pz = player.group.position.z;
+
+            fruitOrbs.forEach((f, idx) => {
+                if (!f.collected) {
+                    f.angle += f.orbitSpeed * dt;
+                    f.group.position.x = Math.cos(f.angle) * f.ringRadius;
+                    f.group.position.z = Math.sin(f.angle) * f.ringRadius;
+                    f.orb.rotation.y = t * 1.9 + idx;
+                    f.orb.position.y = 1.65 + Math.sin(t * 2.6 + idx) * 0.16;
+                    if (Math.hypot(f.group.position.x - px, f.group.position.z - pz) < 2.35) {
+                        collectFruit(f);
+                    }
+                }
+            });
+
+            if (!sprite.found) {
+                sprite.group.position.y = sprite.baseY + Math.sin(t * 3.4) * 0.24;
+                sprite.core.rotation.y = t * 2.5;
+                if (Math.hypot(sprite.group.position.x - px, sprite.group.position.z - pz) < 2.5) {
+                    collectSprite();
+                }
+            }
+
+            spireCrown.rotation.y = t * 1.6;
+            updateActiveVfx(vfxGroup, activeVfx, dt);
+
+            camera.position.lerp(new THREE.Vector3(px * 0.84, 12.2, pz + 14.2), 1 - Math.exp(-dt * 5.8));
+            camera.lookAt(px * 0.72, 1.5, pz - 1.2);
+
+            if (celebrateTimer > 0) {
+                celebrateTimer -= dt;
+                if (celebrateTimer <= 0 && !completed) {
+                    completed = true;
+                    callbacks.notifyComplete({
+                        objectivesCompleted: gatheredCount,
+                        totalObjectives: fruitOrbs.length,
+                        durationSec: Math.max(1, Math.round(elapsed)),
+                        spriteFound: sprite.found
+                    });
+                }
+            }
+        },
+        dispose() {
+            disposeChapterObjectTree(scene);
+        }
+    };
+}
+
+// ----------------------------------------------------------------------------
+// CHAPTER 7 — Ask, Search, Knock (Alpha Youth Day Pt. 2 · Golden Waterfall Basin)
+// ----------------------------------------------------------------------------
+function buildChapter7AskSearchKnock(meta, stageCfg, callbacks, audio) {
+    const scene = new THREE.Scene();
+    scene.fog = new THREE.FogExp2(stageCfg.fogColor || '#2B2440', stageCfg.fogDensity || 0.014);
+    const camera = new THREE.PerspectiveCamera(50, window.innerWidth / Math.max(1, window.innerHeight), 0.2, 260);
+
+    scene.add(createSkyDome(stageCfg.skyTop || '#1E3A8A', stageCfg.skyMid || '#D97706', stageCfg.skyBottom || '#FEF3C7'));
+    scene.add(new THREE.HemisphereLight(0xfef3c7, 0x2b2440, 0.94));
+
+    const sun = new THREE.DirectionalLight(0xffb86c, 1.75);
+    sun.position.set(14, 24, -18);
+    sun.castShadow = true;
+    scene.add(sun);
+
+    // Canyon Courtyard + Northern Cliff Face holding the Golden Waterfall
+    const ground = new THREE.Mesh(
+        new THREE.CylinderGeometry(18.5, 20.0, 0.9, 32),
+        new THREE.MeshStandardMaterial({ color: 0x7c6858, roughness: 0.9, flatShading: true })
+    );
+    ground.position.y = -0.45;
+    ground.receiveShadow = true;
+    scene.add(ground);
+
+    const cliffWall = new THREE.Mesh(
+        new THREE.BoxGeometry(24, 11.5, 5.2),
+        new THREE.MeshStandardMaterial({ color: 0x6b5142, roughness: 0.92, flatShading: true })
+    );
+    cliffWall.position.set(0, 5.2, -13.6);
+    cliffWall.receiveShadow = true;
+    scene.add(cliffWall);
+
+    // Instanced Canyon Pillars & Shore Stones
+    const pillarCoords = [
+        [-13.5, -8.5, 1.4], [13.5, -8.5, 1.35], [-14.2, 2.2, 1.15], [14.2, 2.6, 1.2],
+        [-11.8, 10.6, 1.0], [11.6, 10.2, 1.05], [-6.8, -10.8, 0.9], [6.8, -10.8, 0.92]
+    ];
+    const pillarInst = new THREE.InstancedMesh(
+        new THREE.CylinderGeometry(0.85, 1.35, 5.2, 7),
+        new THREE.MeshStandardMaterial({ color: 0x785a47, roughness: 0.9, flatShading: true }),
+        pillarCoords.length
+    );
+    const dummy = new THREE.Object3D();
+    pillarCoords.forEach(([cx, cz, sc], idx) => {
+        dummy.position.set(cx, 2.2 * sc, cz);
+        dummy.rotation.set(0, idx * 0.8, 0);
+        dummy.scale.set(sc, sc, sc);
+        dummy.updateMatrix();
+        pillarInst.setMatrixAt(idx, dummy.matrix);
+    });
+    pillarInst.instanceMatrix.needsUpdate = true;
+    scene.add(pillarInst);
+
+    // Towering Golden Waterfall Cascade on the Cliff
+    const waterfallMat = new THREE.MeshStandardMaterial({
+        color: 0x7dd3fc,
+        emissive: 0xf59e0b,
+        emissiveIntensity: 0.55,
+        transparent: true,
+        opacity: 0.72,
+        roughness: 0.15
+    });
+    const waterfallMesh = new THREE.Mesh(new THREE.BoxGeometry(5.8, 10.2, 0.95), waterfallMat);
+    waterfallMesh.position.set(0, 5.2, -10.85);
+    scene.add(waterfallMesh);
+
+    const waterfallLight = new THREE.PointLight(0xfde047, 1.4, 24);
+    waterfallLight.position.set(0, 6.2, -9.2);
+    scene.add(waterfallLight);
+
+    // Central Sanctuary Basin (fills with Living Water & overflows once all 3 barriers dissolve!)
+    const basinRim = new THREE.Mesh(
+        new THREE.TorusGeometry(4.35, 0.42, 8, 28),
+        new THREE.MeshStandardMaterial({ color: 0xd6cfc7, roughness: 0.82, flatShading: true })
+    );
+    basinRim.rotation.x = Math.PI / 2;
+    basinRim.position.set(0, 0.36, 1.8);
+    scene.add(basinRim);
+
+    const basinWaterMat = new THREE.MeshStandardMaterial({
+        color: 0x38bdf8,
+        emissive: 0x0284c7,
+        emissiveIntensity: 0.65,
+        roughness: 0.14,
+        metalness: 0.25,
+        transparent: true,
+        opacity: 0.88
+    });
+    const basinWater = new THREE.Mesh(new THREE.CylinderGeometry(4.15, 4.15, 0.24, 28), basinWaterMat);
+    basinWater.position.set(0, -0.08, 1.8);
+    scene.add(basinWater);
+
+    const overflowRing = new THREE.Mesh(
+        new THREE.RingGeometry(4.45, 7.6, 36),
+        new THREE.MeshBasicMaterial({
+            color: 0x7dd3fc,
+            transparent: true,
+            opacity: 0.0,
+            side: THREE.DoubleSide,
+            depthWrite: false
+        })
+    );
+    overflowRing.rotation.x = -Math.PI / 2;
+    overflowRing.position.set(0, 0.06, 1.8);
+    scene.add(overflowRing);
+
+    // 3 Misty Barriers (Fear, Doubt, Distraction) blocking the 3 waterfall channels
+    const labels = stageCfg.objectiveLabels || ['Fear', 'Doubt', 'Distraction'];
+    const prompts = stageCfg.objectivePrompts || [];
+    const barrierDefs = [
+        { x: -6.8, z: -5.2, streamRot: -0.45, label: labels[0] || 'Fear', verb: 'Ask' },
+        { x: 0.0, z: -6.2, streamRot: 0, label: labels[1] || 'Doubt', verb: 'Search' },
+        { x: 6.8, z: -5.2, streamRot: 0.45, label: labels[2] || 'Distraction', verb: 'Knock' }
+    ];
+
+    const barriers = barrierDefs.map((def, idx) => {
+        const g = new THREE.Group();
+        g.position.set(def.x, 0, def.z);
+
+        const mistMat = new THREE.MeshStandardMaterial({
+            color: 0x4c1d95,
+            emissive: 0x312e81,
+            emissiveIntensity: 0.65,
+            transparent: true,
+            opacity: 0.78,
+            roughness: 0.85,
+            flatShading: true
+        });
+        const wall = new THREE.Mesh(new THREE.BoxGeometry(3.8, 3.1, 1.15), mistMat);
+        wall.position.y = 1.55;
+        g.add(wall);
+
+        const puffs = [];
+        for (let p = -1; p <= 1; p += 1) {
+            const puff = new THREE.Mesh(new THREE.DodecahedronGeometry(0.95, 0), mistMat);
+            puff.position.set(p * 1.25, 2.3 + Math.abs(p) * 0.25, 0);
+            g.add(puff);
+            puffs.push(puff);
+        }
+
+        const ring = new THREE.Mesh(
+            new THREE.RingGeometry(1.75, 2.08, 24),
+            new THREE.MeshBasicMaterial({ color: 0xfdba74, transparent: true, opacity: 0.68, side: THREE.DoubleSide, depthWrite: false })
+        );
+        ring.rotation.x = -Math.PI / 2;
+        ring.position.y = 0.09;
+        g.add(ring);
+
+        const tag = createFloatingLabel(`${def.verb} · ${def.label}`, '#EA580C');
+        tag.position.set(0, 3.85, 0);
+        g.add(tag);
+
+        scene.add(g);
+
+        // Glowing golden-aqua channel stream that lights up once this barrier dissolves
+        const channelMat = new THREE.MeshStandardMaterial({
+            color: 0x38bdf8,
+            emissive: 0xf59e0b,
+            emissiveIntensity: 0.9,
+            transparent: true,
+            opacity: 0.0
+        });
+        const channelMesh = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.14, 7.6), channelMat);
+        channelMesh.position.set(def.x * 0.52, 0.07, -2.4);
+        channelMesh.rotation.y = def.streamRot;
+        scene.add(channelMesh);
+
+        return {
+            index: idx,
+            label: def.label,
+            verb: def.verb,
+            prompt: prompts[idx] || `${def.verb} · ${def.label} barrier dissolved!`,
+            group: g,
+            mistMat,
+            puffs,
+            ring,
+            channelMat,
+            dissolved: false,
+            fade: 1
+        };
+    });
+
+    const player = createTravelerAvatar(1.85);
+    player.group.position.set(0, 0.05, 11.2);
+    scene.add(player.group);
+
+    const sprite = createHiddenEmberSprite(stageCfg.spriteCoord || { x: -11.6, y: 1.25, z: 9.8 });
+    scene.add(sprite.group);
+
+    const vfxGroup = new THREE.Group();
+    scene.add(vfxGroup);
+    const activeVfx = [];
+
+    let dissolvedCount = 0;
+    let actionCooldown = 0;
+    let elapsed = 0;
+    let completed = false;
+    let celebrateTimer = 0;
+
+    function dissolveBarrier(item) {
+        if (item.dissolved) return;
+        item.dissolved = true;
+        dissolvedCount += 1;
+        item.ring.material.color.setHex(0x38bdf8);
+        item.channelMat.opacity = 0.88;
+        waterfallMat.emissiveIntensity = 0.55 + dissolvedCount * 0.55;
+        waterfallLight.intensity = 1.4 + dissolvedCount * 1.1;
+
+        spawnShockwaveRing(vfxGroup, activeVfx, item.group.position.x, 0.25, item.group.position.z, 0xfde047, 8.2);
+        spawnShockwaveRing(vfxGroup, activeVfx, item.group.position.x, 0.3, item.group.position.z, 0x38bdf8, 6.2);
+        spawnSparkleBurst(vfxGroup, activeVfx, item.group.position.x, 2.0, item.group.position.z, 0xfde047, 14);
+        if (audio && typeof audio.playWaterChime === 'function') audio.playWaterChime();
+
+        callbacks.notifyPrompt(
+            dissolvedCount >= barriers.length
+                ? 'Living Water overflows the Sanctuary basin! Zero pressure—anyone is welcome to pray "Come, Holy Spirit" anytime, anywhere.'
+                : item.prompt
+        );
+        callbacks.notifyProgress({
+            objectivesCompleted: dissolvedCount,
+            totalObjectives: barriers.length,
+            spriteFound: sprite.found,
+            hintText: dissolvedCount < barriers.length
+                ? `${dissolvedCount} / ${barriers.length} barriers dissolved — clear the waterfall channels!`
+                : 'Living Water is overflowing the Sanctuary basin!'
+        });
+
+        if (dissolvedCount >= barriers.length) {
+            basinWaterMat.emissive.setHex(0xf59e0b);
+            basinWaterMat.emissiveIntensity = 1.25;
+            spawnShockwaveRing(vfxGroup, activeVfx, 0, 0.45, 1.8, 0x7dd3fc, 14.5);
+            spawnSparkleBurst(vfxGroup, activeVfx, 0, 1.6, 1.8, 0xfde047, 18);
+            if (audio && typeof audio.playVictoryFanfare === 'function') audio.playVictoryFanfare();
+            celebrateTimer = 1.4;
+        }
+    }
+
+    function collectSprite() {
+        if (sprite.found) return;
+        sprite.found = true;
+        sprite.group.visible = false;
+        spawnSparkleBurst(vfxGroup, activeVfx, sprite.group.position.x, 1.5, sprite.group.position.z, 0xfde047, 14);
+        if (audio && typeof audio.playTravelerFound === 'function') audio.playTravelerFound();
+        callbacks.notifySpriteFound();
+        callbacks.notifyProgress({
+            objectivesCompleted: dissolvedCount,
+            totalObjectives: barriers.length,
+            spriteFound: true
+        });
+    }
+
+    function triggerAction() {
+        if (completed || actionCooldown > 0) return;
+        actionCooldown = 1.7;
+        const px = player.group.position.x;
+        const pz = player.group.position.z;
+        spawnShockwaveRing(vfxGroup, activeVfx, px, 0.2, pz, 0xfde047, 6.4);
+        if (audio && typeof audio.playFlamePulse === 'function') audio.playFlamePulse();
+        barriers.forEach((b) => {
+            if (!b.dissolved && Math.hypot(b.group.position.x - px, b.group.position.z - pz) <= 5.4) {
+                dissolveBarrier(b);
+            }
+        });
+        if (!sprite.found && Math.hypot(sprite.group.position.x - px, sprite.group.position.z - pz) <= 4.5) {
+            collectSprite();
+        }
+    }
+
+    return {
+        scene,
+        camera,
+        actionLabel: stageCfg.actionLabel || 'Dissolve',
+        getHudState: () => ({
+            objectivesCompleted: dissolvedCount,
+            totalObjectives: barriers.length,
+            spriteFound: sprite.found,
+            actionCooldown,
+            actionMaxCooldown: 1.7,
+            badgeIcon: '💧'
+        }),
+        triggerAction,
+        update(dt, t, inputVec) {
+            elapsed += dt;
+            if (actionCooldown > 0) actionCooldown = Math.max(0, actionCooldown - dt);
+
+            const speed = 7.5;
+            const mx = inputVec.x;
+            const mz = inputVec.z;
+            if (Math.hypot(mx, mz) > 0.05) {
+                let nx = Math.max(-14.5, Math.min(14.5, player.group.position.x + mx * speed * dt));
+                let nz = Math.max(-9.2, Math.min(14.5, player.group.position.z + mz * speed * dt));
+                const dBasin = Math.hypot(nx, nz - 1.8);
+                if (dBasin < 4.8) {
+                    const ang = Math.atan2(nz - 1.8, nx);
+                    nx = Math.cos(ang) * 4.85;
+                    nz = 1.8 + Math.sin(ang) * 4.85;
+                }
+                player.group.position.x = nx;
+                player.group.position.z = nz;
+                player.group.rotation.y = Math.atan2(mx, mz);
+                player.group.position.y = 0.05 + Math.abs(Math.sin(t * 10)) * 0.09;
+            } else {
+                player.group.position.y = 0.05;
+            }
+
+            const px = player.group.position.x;
+            const pz = player.group.position.z;
+
+            // Animate barriers dissolving & basin filling to overflow
+            barriers.forEach((b, idx) => {
+                if (!b.dissolved) {
+                    b.puffs.forEach((pf, pIdx) => {
+                        pf.position.y = 2.3 + Math.sin(t * 2.2 + idx + pIdx) * 0.22;
+                    });
+                    if (Math.hypot(b.group.position.x - px, b.group.position.z - pz) < 2.95) {
+                        dissolveBarrier(b);
+                    }
+                } else if (b.fade > 0) {
+                    b.fade = Math.max(0, b.fade - dt * 1.4);
+                    b.mistMat.opacity = b.fade * 0.78;
+                    b.group.scale.y = Math.max(0.05, b.fade);
+                    if (b.fade <= 0.02) b.group.visible = false;
+                }
+            });
+
+            const targetWaterY = -0.05 + (dissolvedCount / 3) * 0.56;
+            basinWater.position.y += (targetWaterY - basinWater.position.y) * (1 - Math.exp(-dt * 3.5));
+            waterfallMesh.scale.x = 0.85 + (dissolvedCount / 3) * 0.45 + Math.sin(t * 6) * 0.04;
+            if (dissolvedCount >= 3) {
+                const pulse = 1 + Math.sin(t * 3.2) * 0.08;
+                overflowRing.scale.set(pulse, pulse, 1);
+                overflowRing.material.opacity = 0.55 + Math.sin(t * 3.2) * 0.18;
+            }
+
+            if (!sprite.found) {
+                sprite.group.position.y = sprite.baseY + Math.sin(t * 3.4) * 0.24;
+                sprite.core.rotation.y = t * 2.5;
+                if (Math.hypot(sprite.group.position.x - px, sprite.group.position.z - pz) < 2.45) {
+                    collectSprite();
+                }
+            }
+
+            updateActiveVfx(vfxGroup, activeVfx, dt);
+
+            camera.position.lerp(new THREE.Vector3(px * 0.8, 11.4, pz + 13.8), 1 - Math.exp(-dt * 5.8));
+            camera.lookAt(px * 0.68, 1.8, pz - 2.6);
+
+            if (celebrateTimer > 0) {
+                celebrateTimer -= dt;
+                if (celebrateTimer <= 0 && !completed) {
+                    completed = true;
+                    callbacks.notifyComplete({
+                        objectivesCompleted: dissolvedCount,
+                        totalObjectives: barriers.length,
+                        durationSec: Math.max(1, Math.round(elapsed)),
+                        spriteFound: sprite.found
+                    });
+                }
+            }
+        },
+        dispose() {
+            disposeChapterObjectTree(scene);
+        }
+    };
+}
+
+// ----------------------------------------------------------------------------
+// CHAPTER 8 — Stand Strong (Solo + Optional 2–4P Co-Op Armor Stage · Shield Pulse)
+// ----------------------------------------------------------------------------
+const ARMOR_COOP_PALETTE = [
+    { cloak: 0xd97706, scarf: 0xfde68a, hex: '#D97706' },
+    { cloak: 0xea580c, scarf: 0xfdba74, hex: '#EA580C' },
+    { cloak: 0x0d9488, scarf: 0x99f6e4, hex: '#0D9488' },
+    { cloak: 0x7c3aed, scarf: 0xddd6fe, hex: '#7C3AED' }
+];
+
+function buildChapter8StandStrong(meta, stageCfg, callbacks, audio, options = {}) {
+    const isCoop = Boolean(options && options.coopRoom);
+    const coopHooks = (options && options.coopHooks) || {};
+    const myYouthId = Number(options && options.myYouthId) || 0;
+
+    const scene = new THREE.Scene();
+    scene.fog = new THREE.FogExp2(stageCfg.fogColor || '#1E1B3A', stageCfg.fogDensity || 0.0155);
+    const camera = new THREE.PerspectiveCamera(50, window.innerWidth / Math.max(1, window.innerHeight), 0.2, 260);
+
+    scene.add(createSkyDome(stageCfg.skyTop || '#0F172A', stageCfg.skyMid || '#312E81', stageCfg.skyBottom || '#F59E0B'));
+    scene.add(new THREE.HemisphereLight(0xfde68a, 0x1e1b4b, 0.9));
+
+    const sun = new THREE.DirectionalLight(0xffb454, 1.55);
+    sun.position.set(16, 22, -16);
+    sun.castShadow = true;
+    scene.add(sun);
+
+    // Citadel Courtyard Platform
+    const courtyard = new THREE.Mesh(
+        new THREE.CylinderGeometry(18.5, 20.0, 0.85, 32),
+        new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.88, flatShading: true })
+    );
+    courtyard.position.y = -0.42;
+    courtyard.receiveShadow = true;
+    scene.add(courtyard);
+
+    const innerSeal = new THREE.Mesh(
+        new THREE.RingGeometry(3.2, 4.1, 24),
+        new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false })
+    );
+    innerSeal.rotation.x = -Math.PI / 2;
+    innerSeal.position.y = 0.05;
+    scene.add(innerSeal);
+
+    // Instanced Fortress Battlements & Torch Pillars (60 FPS low draw calls)
+    const wallCount = 16;
+    const wallInst = new THREE.InstancedMesh(
+        new THREE.BoxGeometry(2.2, 3.2, 1.2),
+        new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.9, flatShading: true }),
+        wallCount
+    );
+    const dummy = new THREE.Object3D();
+    for (let i = 0; i < wallCount; i += 1) {
+        const ang = (i / wallCount) * Math.PI * 2;
+        dummy.position.set(Math.cos(ang) * 17.6, 1.45, Math.sin(ang) * 17.6);
+        dummy.rotation.set(0, -ang + Math.PI / 2, 0);
+        dummy.scale.set(1, 0.9 + (i % 2) * 0.35, 1);
+        dummy.updateMatrix();
+        wallInst.setMatrixAt(i, dummy.matrix);
+    }
+    wallInst.instanceMatrix.needsUpdate = true;
+    scene.add(wallInst);
+
+    // 6 Glowing Pieces of Armor of God (Eph 6:13–17)
+    const labels = stageCfg.objectiveLabels || [
+        'Belt of Truth',
+        'Breastplate of Godliness',
+        'Gospel of Peace',
+        'Shield of Faith',
+        'Helmet of Salvation',
+        'Sword of the Spirit'
+    ];
+    const prompts = stageCfg.objectivePrompts || [];
+    const armorPositions = [
+        { x: -10.5, z: 4.2 },
+        { x: 10.5, z: 4.2 },
+        { x: -11.0, z: -5.2 },
+        { x: 11.0, z: -5.2 },
+        { x: -4.2, z: -11.4 },
+        { x: 4.2, z: -11.4 }
+    ];
+
+    const armorPieces = armorPositions.map((pos, idx) => {
+        const g = new THREE.Group();
+        g.position.set(pos.x, 0, pos.z);
+
+        const plinth = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.75, 0.95, 0.55, 8),
+            new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.85, flatShading: true })
+        );
+        plinth.position.y = 0.28;
+        g.add(plinth);
+
+        const armorMat = new THREE.MeshStandardMaterial({
+            color: 0xfef3c7,
+            emissive: 0xf59e0b,
+            emissiveIntensity: 1.85,
+            roughness: 0.22,
+            metalness: 0.4,
+            flatShading: true
+        });
+        let emblem;
+        if (idx === 0) emblem = new THREE.Mesh(new THREE.TorusGeometry(0.45, 0.13, 6, 14), armorMat);
+        else if (idx === 1) emblem = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.88, 0.32), armorMat);
+        else if (idx === 2) emblem = new THREE.Mesh(new THREE.ConeGeometry(0.45, 0.82, 6), armorMat);
+        else if (idx === 3) emblem = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.14, 0.95, 6), armorMat);
+        else if (idx === 4) emblem = new THREE.Mesh(new THREE.SphereGeometry(0.44, 10, 8), armorMat);
+        else emblem = new THREE.Mesh(new THREE.OctahedronGeometry(0.48, 0), armorMat);
+        emblem.position.y = 1.65;
+        if (idx === 5) emblem.scale.set(0.45, 1.85, 0.45);
+        g.add(emblem);
+
+        const ring = new THREE.Mesh(
+            new THREE.RingGeometry(0.98, 1.28, 22),
+            new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.72, side: THREE.DoubleSide, depthWrite: false })
+        );
+        ring.rotation.x = -Math.PI / 2;
+        ring.position.y = 0.08;
+        g.add(ring);
+
+        const tag = createFloatingLabel(labels[idx] || `Armor ${idx + 1}`, '#F59E0B');
+        tag.position.set(0, 2.85, 0);
+        g.add(tag);
+
+        scene.add(g);
+        return {
+            index: idx,
+            label: labels[idx] || `Armor ${idx + 1}`,
+            prompt: prompts[idx] || `${labels[idx]} equipped!`,
+            group: g,
+            emblem,
+            collected: false
+        };
+    });
+
+    // Player Avatar + Golden Shield Dome (activates on Shield Pulse!)
+    const player = createTravelerAvatar(2.0);
+    player.group.position.set(0, 0.04, 10.6);
+    const shieldDome = new THREE.Mesh(
+        new THREE.SphereGeometry(2.55, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.62),
+        new THREE.MeshBasicMaterial({
+            color: 0xfde047,
+            transparent: true,
+            opacity: 0.34,
+            side: THREE.DoubleSide,
+            depthWrite: false
+        })
+    );
+    shieldDome.visible = false;
+    player.group.add(shieldDome);
+
+    const armorAuraRing = new THREE.Mesh(
+        new THREE.RingGeometry(0.85, 1.05, 22),
+        new THREE.MeshBasicMaterial({ color: 0xfdba74, transparent: true, opacity: 0.0, side: THREE.DoubleSide, depthWrite: false })
+    );
+    armorAuraRing.rotation.x = -Math.PI / 2;
+    armorAuraRing.position.y = 0.14;
+    player.group.add(armorAuraRing);
+    scene.add(player.group);
+
+    // Remote Co-Op Teammates & Combined Shield Beams (when launched in 2–4P Co-Op Mode!)
+    const remoteGroup = new THREE.Group();
+    scene.add(remoteGroup);
+    const remotePlayers = new Map();
+
+    // Active Flaming Arrows of Lies
+    const arrowsGroup = new THREE.Group();
+    scene.add(arrowsGroup);
+    const arrows = [];
+    const arrowShaftGeo = new THREE.CylinderGeometry(0.06, 0.06, 1.65, 5);
+    arrowShaftGeo.rotateX(Math.PI / 2);
+    const arrowTipGeo = new THREE.ConeGeometry(0.18, 0.42, 5);
+    arrowTipGeo.rotateX(Math.PI / 2);
+    const arrowMat = new THREE.MeshBasicMaterial({ color: 0xf97316 });
+    const arrowTipMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+
+    const sprite = createHiddenEmberSprite(stageCfg.spriteCoord || { x: 12.2, y: 1.25, z: 10.6 });
+    scene.add(sprite.group);
+
+    const vfxGroup = new THREE.Group();
+    scene.add(vfxGroup);
+    const activeVfx = [];
+
+    let collectedCount = 0;
+    let arrowsDeflected = 0;
+    let shieldTimer = 0;
+    let lastLocalPulseAt = -10;
+    let slowTimer = 0;
+    let arrowSpawnTimer = 1.4;
+    let actionCooldown = 0;
+    let elapsed = 0;
+    let completed = false;
+    let celebrateTimer = 0;
+
+    function spawnFlamingArrow() {
+        if (arrows.length >= 9 || completed) return;
+        const ang = Math.random() * Math.PI * 2;
+        const sx = Math.cos(ang) * 17.0;
+        const sz = Math.sin(ang) * 17.0;
+        const targetX = player.group.position.x + (Math.random() - 0.5) * 4.5;
+        const targetZ = player.group.position.z + (Math.random() - 0.5) * 4.5;
+        const dx = targetX - sx;
+        const dz = targetZ - sz;
+        const len = Math.max(0.1, Math.hypot(dx, dz));
+        const speed = 7.4 + collectedCount * 0.45;
+
+        const g = new THREE.Group();
+        const shaft = new THREE.Mesh(arrowShaftGeo, arrowMat);
+        const tip = new THREE.Mesh(arrowTipGeo, arrowTipMat);
+        tip.position.z = 0.95;
+        g.add(shaft, tip);
+        g.position.set(sx, 1.25, sz);
+        g.rotation.y = Math.atan2(dx, dz);
+        arrowsGroup.add(g);
+
+        arrows.push({
+            group: g,
+            vx: (dx / len) * speed,
+            vz: (dz / len) * speed,
+            age: 0
+        });
+    }
+
+    function spawnCombinedShieldBeam(x1, z1, x2, z2) {
+        const dist = Math.max(0.5, Math.hypot(x2 - x1, z2 - z1));
+        const beam = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.24, 0.24, dist, 8),
+            new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.9 })
+        );
+        beam.position.set((x1 + x2) / 2, 1.35, (z1 + z2) / 2);
+        beam.rotation.z = Math.PI / 2;
+        beam.rotation.y = -Math.atan2(z2 - z1, x2 - x1);
+        vfxGroup.add(beam);
+        activeVfx.push({ kind: 'ring', mesh: beam, age: 0, duration: 0.95, maxScale: 0.6 });
+        spawnShockwaveRing(vfxGroup, activeVfx, (x1 + x2) / 2, 0.3, (z1 + z2) / 2, 0xfef08a, 14.5);
+    }
+
+    function deflectArrowsInRadius(cx, cz, radius) {
+        let deflectedNow = 0;
+        for (let i = arrows.length - 1; i >= 0; i -= 1) {
+            const ar = arrows[i];
+            if (Math.hypot(ar.group.position.x - cx, ar.group.position.z - cz) <= radius) {
+                spawnSparkleBurst(vfxGroup, activeVfx, ar.group.position.x, 1.3, ar.group.position.z, 0xfde047, 7);
+                arrowsGroup.remove(ar.group);
+                arrows.splice(i, 1);
+                deflectedNow += 1;
+                arrowsDeflected += 1;
+            }
+        }
+        return deflectedNow;
+    }
+
+    function markArmorCollected(idx, byName = null, fromRemote = false) {
+        const piece = armorPieces[idx];
+        if (!piece || piece.collected) return;
+        piece.collected = true;
+        piece.group.visible = false;
+        collectedCount = armorPieces.filter((p) => p.collected).length;
+        armorAuraRing.material.opacity = Math.min(0.9, 0.25 + collectedCount * 0.11);
+
+        spawnShockwaveRing(vfxGroup, activeVfx, piece.group.position.x, 0.22, piece.group.position.z, 0xfde047, 6.8);
+        spawnSparkleBurst(vfxGroup, activeVfx, piece.group.position.x, 1.6, piece.group.position.z, 0xfdba74, 12);
+        if (audio && typeof audio.playBeaconLight === 'function') audio.playBeaconLight();
+
+        const prefix = byName ? `🤝 ${byName} equipped ` : '';
+        callbacks.notifyPrompt(prefix ? `${prefix}${piece.label}!` : piece.prompt);
+        callbacks.notifyProgress({
+            objectivesCompleted: collectedCount,
+            totalObjectives: armorPieces.length,
+            spriteFound: sprite.found,
+            hintText: collectedCount < armorPieces.length
+                ? `${collectedCount} / ${armorPieces.length} Armor pieces equipped — tap Shield Pulse to deflect flaming arrows!`
+                : 'Full Armor equipped! You stood strong together!'
+        });
+
+        if (isCoop && !fromRemote && typeof coopHooks.onArmorCollect === 'function') {
+            coopHooks.onArmorCollect(idx);
+        }
+
+        if (collectedCount >= armorPieces.length) {
+            deflectArrowsInRadius(0, 0, 99);
+            spawnShockwaveRing(vfxGroup, activeVfx, player.group.position.x, 0.3, player.group.position.z, 0xfde047, 15.0);
+            if (audio && typeof audio.playVictoryFanfare === 'function') audio.playVictoryFanfare();
+            celebrateTimer = 1.25;
+        }
+    }
+
+    function collectSprite() {
+        if (sprite.found) return;
+        sprite.found = true;
+        sprite.group.visible = false;
+        spawnSparkleBurst(vfxGroup, activeVfx, sprite.group.position.x, 1.5, sprite.group.position.z, 0xfde047, 14);
+        if (audio && typeof audio.playTravelerFound === 'function') audio.playTravelerFound();
+        callbacks.notifySpriteFound();
+        callbacks.notifyProgress({
+            objectivesCompleted: collectedCount,
+            totalObjectives: armorPieces.length,
+            spriteFound: true
+        });
+    }
+
+    function triggerAction() {
+        if (completed || actionCooldown > 0) return;
+        actionCooldown = 1.85;
+        shieldTimer = 2.0;
+        lastLocalPulseAt = elapsed;
+        const px = player.group.position.x;
+        const pz = player.group.position.z;
+        spawnShockwaveRing(vfxGroup, activeVfx, px, 0.25, pz, 0xfde047, 8.8);
+        if (audio && typeof audio.playFlamePulse === 'function') audio.playFlamePulse();
+
+        const deflectedNow = deflectArrowsInRadius(px, pz, 7.2);
+        if (deflectedNow > 0) {
+            callbacks.notifyPrompt(`🛡️ Shield Pulse extinguished ${deflectedNow} flaming arrow${deflectedNow > 1 ? 's' : ''} of lies!`);
+        }
+
+        // Check if any Co-Op teammate also pulsed recently to combine Shield Pulses visually!
+        if (isCoop) {
+            let combined = false;
+            for (const rp of remotePlayers.values()) {
+                if (rp.shieldTimer > 0) {
+                    spawnCombinedShieldBeam(px, pz, rp.group.position.x, rp.group.position.z);
+                    deflectArrowsInRadius(0, 0, 22);
+                    combined = true;
+                }
+            }
+            if (combined) {
+                callbacks.notifyPrompt('🤝 Combined Team Shield Pulse! Teammates’ shields linked to extinguish all arrows!');
+            }
+            if (typeof coopHooks.onShieldPulse === 'function') {
+                coopHooks.onShieldPulse(px, pz, deflectedNow);
+            }
+        }
+
+        armorPieces.forEach((p) => {
+            if (!p.collected && Math.hypot(p.group.position.x - px, p.group.position.z - pz) <= 4.4) {
+                markArmorCollected(p.index, null, false);
+            }
+        });
+        if (!sprite.found && Math.hypot(sprite.group.position.x - px, sprite.group.position.z - pz) <= 4.4) {
+            collectSprite();
+        }
+    }
+
+    function syncRemotePlayers(playersList) {
+        if (!isCoop || !Array.isArray(playersList)) return;
+        const others = playersList.filter((p) => Number(p.youthId) !== myYouthId);
+        const keepIds = new Set(others.map((p) => Number(p.youthId)));
+        for (const [id, entry] of remotePlayers.entries()) {
+            if (!keepIds.has(id)) {
+                remoteGroup.remove(entry.group);
+                disposeChapterObjectTree(entry.group);
+                remotePlayers.delete(id);
+            }
+        }
+        others.forEach((p) => {
+            const id = Number(p.youthId);
+            if (!remotePlayers.has(id)) {
+                const pal = ARMOR_COOP_PALETTE[Math.abs(Number(p.colorIndex) || 0) % ARMOR_COOP_PALETTE.length];
+                const g = new THREE.Group();
+                const cloak = new THREE.Mesh(
+                    new THREE.ConeGeometry(0.46, 1.2, 8),
+                    new THREE.MeshStandardMaterial({ color: pal.cloak, roughness: 0.72, flatShading: true })
+                );
+                cloak.position.y = 0.65;
+                const head = new THREE.Mesh(
+                    new THREE.IcosahedronGeometry(0.26, 1),
+                    new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.65 })
+                );
+                head.position.y = 1.42;
+                const dome = new THREE.Mesh(
+                    new THREE.SphereGeometry(2.3, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.62),
+                    new THREE.MeshBasicMaterial({ color: pal.scarf, transparent: true, opacity: 0.34, side: THREE.DoubleSide, depthWrite: false })
+                );
+                dome.visible = false;
+                const tag = createFloatingLabel(p.firstName || 'Teammate', pal.hex);
+                tag.position.set(0, 2.35, 0);
+                g.add(cloak, head, dome, tag);
+                const sx = Number(p.x) || 2.5;
+                const sz = Number(p.z) || 9.0;
+                g.position.set(sx, 0.04, sz);
+                remoteGroup.add(g);
+                remotePlayers.set(id, {
+                    youthId: id,
+                    firstName: p.firstName || 'Teammate',
+                    group: g,
+                    dome,
+                    targetX: sx,
+                    targetZ: sz,
+                    targetRotY: Number(p.rotY) || 0,
+                    shieldTimer: 0
+                });
+            }
+        });
+    }
+
+    if (isCoop && options.coopRoom && Array.isArray(options.coopRoom.players)) {
+        syncRemotePlayers(options.coopRoom.players);
+    }
+
+    return {
+        scene,
+        camera,
+        isCoop,
+        actionLabel: stageCfg.actionLabel || 'Shield Pulse',
+        getPlayerPose: () => ({
+            x: player.group.position.x,
+            z: player.group.position.z,
+            rotY: player.group.rotation.y
+        }),
+        syncRemotePlayers,
+        applyRemotePose(pose) {
+            if (!isCoop || !pose) return;
+            const id = Number(pose.youthId);
+            if (!id || id === myYouthId) return;
+            const entry = remotePlayers.get(id);
+            if (!entry) return;
+            if (Number.isFinite(Number(pose.x))) entry.targetX = Number(pose.x);
+            if (Number.isFinite(Number(pose.z))) entry.targetZ = Number(pose.z);
+            if (Number.isFinite(Number(pose.rotY))) entry.targetRotY = Number(pose.rotY);
+            if (pose.pulseActive) {
+                entry.shieldTimer = 2.0;
+                spawnShockwaveRing(vfxGroup, activeVfx, entry.group.position.x, 0.25, entry.group.position.z, 0x99f6e4, 8.2);
+            }
+        },
+        applyRemoteArmorCollected(idx, byName) {
+            markArmorCollected(Number(idx), byName || 'Teammate', true);
+        },
+        applyRemoteShieldPulse(rx, rz, byName) {
+            const x = Number.isFinite(Number(rx)) ? Number(rx) : 0;
+            const z = Number.isFinite(Number(rz)) ? Number(rz) : 0;
+            spawnShockwaveRing(vfxGroup, activeVfx, x, 0.28, z, 0xfde047, 9.2);
+            deflectArrowsInRadius(x, z, 7.8);
+            if (shieldTimer > 0 || (elapsed - lastLocalPulseAt) <= 2.4) {
+                spawnCombinedShieldBeam(player.group.position.x, player.group.position.z, x, z);
+                deflectArrowsInRadius(0, 0, 22);
+                callbacks.notifyPrompt(`🤝 Combined Shield Pulse with ${byName || 'Teammate'}! Arrows extinguished across the citadel!`);
+            }
+        },
+        getHudState: () => ({
+            objectivesCompleted: collectedCount,
+            totalObjectives: armorPieces.length,
+            spriteFound: sprite.found,
+            actionCooldown,
+            actionMaxCooldown: 1.85,
+            arrowsDeflected,
+            badgeIcon: '🛡️'
+        }),
+        triggerAction,
+        update(dt, t, inputVec) {
+            elapsed += dt;
+            if (actionCooldown > 0) actionCooldown = Math.max(0, actionCooldown - dt);
+            if (shieldTimer > 0) shieldTimer = Math.max(0, shieldTimer - dt);
+            if (slowTimer > 0) slowTimer = Math.max(0, slowTimer - dt);
+
+            shieldDome.visible = shieldTimer > 0;
+            if (shieldTimer > 0) {
+                shieldDome.rotation.y = t * 2.2;
+                shieldDome.material.opacity = Math.min(0.42, shieldTimer * 0.25);
+            }
+
+            const speed = slowTimer > 0 ? 4.8 : 7.8;
+            const mx = inputVec.x;
+            const mz = inputVec.z;
+            if (Math.hypot(mx, mz) > 0.05) {
+                const nx = player.group.position.x + mx * speed * dt;
+                const nz = player.group.position.z + mz * speed * dt;
+                if (Math.hypot(nx, nz) < 15.6) {
+                    player.group.position.x = nx;
+                    player.group.position.z = nz;
+                }
+                player.group.rotation.y = Math.atan2(mx, mz);
+                player.group.position.y = 0.04 + Math.abs(Math.sin(t * 10)) * 0.09;
+            } else {
+                player.group.position.y = 0.04;
+            }
+
+            const px = player.group.position.x;
+            const pz = player.group.position.z;
+
+            // Interpolate remote teammates & shields
+            for (const rp of remotePlayers.values()) {
+                rp.group.position.x += (rp.targetX - rp.group.position.x) * (1 - Math.exp(-dt * 8));
+                rp.group.position.z += (rp.targetZ - rp.group.position.z) * (1 - Math.exp(-dt * 8));
+                rp.group.rotation.y = rp.targetRotY;
+                if (rp.shieldTimer > 0) {
+                    rp.shieldTimer = Math.max(0, rp.shieldTimer - dt);
+                    rp.dome.visible = true;
+                    rp.dome.rotation.y = t * 2.1;
+                } else {
+                    rp.dome.visible = false;
+                }
+            }
+
+            // Spawn & update incoming flaming arrows of lies
+            arrowSpawnTimer -= dt;
+            if (arrowSpawnTimer <= 0 && !completed) {
+                spawnFlamingArrow();
+                arrowSpawnTimer = Math.max(1.25, 2.4 - collectedCount * 0.14);
+            }
+            for (let i = arrows.length - 1; i >= 0; i -= 1) {
+                const ar = arrows[i];
+                ar.age += dt;
+                ar.group.position.x += ar.vx * dt;
+                ar.group.position.z += ar.vz * dt;
+                const dPlayer = Math.hypot(ar.group.position.x - px, ar.group.position.z - pz);
+                if (shieldTimer > 0 && dPlayer < 3.1) {
+                    spawnSparkleBurst(vfxGroup, activeVfx, ar.group.position.x, 1.3, ar.group.position.z, 0xfde047, 7);
+                    arrowsGroup.remove(ar.group);
+                    arrows.splice(i, 1);
+                    arrowsDeflected += 1;
+                    continue;
+                }
+                if (dPlayer < 1.05) {
+                    slowTimer = 1.4;
+                    if (audio && typeof audio.playShadowSlow === 'function') audio.playShadowSlow();
+                    spawnSparkleBurst(vfxGroup, activeVfx, ar.group.position.x, 1.2, ar.group.position.z, 0xf97316, 6);
+                    arrowsGroup.remove(ar.group);
+                    arrows.splice(i, 1);
+                    continue;
+                }
+                if (ar.age > 5.0 || Math.hypot(ar.group.position.x, ar.group.position.z) > 20.5) {
+                    arrowsGroup.remove(ar.group);
+                    arrows.splice(i, 1);
+                }
+            }
+
+            armorPieces.forEach((p, idx) => {
+                if (!p.collected) {
+                    p.emblem.rotation.y = t * 1.8 + idx;
+                    p.emblem.position.y = 1.65 + Math.sin(t * 2.5 + idx) * 0.14;
+                    if (Math.hypot(p.group.position.x - px, p.group.position.z - pz) < 2.2) {
+                        markArmorCollected(p.index, null, false);
+                    }
+                }
+            });
+
+            if (!sprite.found) {
+                sprite.group.position.y = sprite.baseY + Math.sin(t * 3.4) * 0.24;
+                sprite.core.rotation.y = t * 2.5;
+                if (Math.hypot(sprite.group.position.x - px, sprite.group.position.z - pz) < 2.45) {
+                    collectSprite();
+                }
+            }
+
+            updateActiveVfx(vfxGroup, activeVfx, dt);
+
+            camera.position.lerp(new THREE.Vector3(px * 0.84, 12.2, pz + 14.0), 1 - Math.exp(-dt * 5.8));
+            camera.lookAt(px * 0.72, 1.5, pz - 1.2);
+
+            if (celebrateTimer > 0) {
+                celebrateTimer -= dt;
+                if (celebrateTimer <= 0 && !completed) {
+                    completed = true;
+                    callbacks.notifyComplete({
+                        objectivesCompleted: collectedCount,
+                        totalObjectives: armorPieces.length,
+                        durationSec: Math.max(1, Math.round(elapsed)),
+                        spriteFound: sprite.found,
+                        arrowsDeflected
+                    });
+                }
+            }
+        },
+        dispose() {
+            arrowShaftGeo.dispose();
+            arrowTipGeo.dispose();
+            arrowMat.dispose();
+            arrowTipMat.dispose();
+            disposeChapterObjectTree(scene);
+        }
+    };
+}
+
+// ----------------------------------------------------------------------------
+// CHAPTER 9 — At Sunset (Warm Twilight Village · Golden Veins Across the Plaza)
+// ----------------------------------------------------------------------------
+function buildChapter9AtSunset(meta, stageCfg, callbacks, audio) {
+    const scene = new THREE.Scene();
+    scene.fog = new THREE.FogExp2(stageCfg.fogColor || '#2E1F32', stageCfg.fogDensity || 0.014);
+    const camera = new THREE.PerspectiveCamera(50, window.innerWidth / Math.max(1, window.innerHeight), 0.2, 260);
+
+    scene.add(createSkyDome(stageCfg.skyTop || '#1E1B4B', stageCfg.skyMid || '#9A3412', stageCfg.skyBottom || '#FDE68A'));
+    scene.add(new THREE.HemisphereLight(0xfdba74, 0x2e1f32, 0.92));
+
+    const sunsetOrb = new THREE.Mesh(
+        new THREE.SphereGeometry(4.2, 16, 12),
+        new THREE.MeshBasicMaterial({ color: 0xfde68a, fog: false })
+    );
+    sunsetOrb.position.set(0, 6.2, -58);
+    scene.add(sunsetOrb);
+
+    const sun = new THREE.DirectionalLight(0xffb454, 1.65);
+    sun.position.set(0, 14, -26);
+    sun.castShadow = true;
+    scene.add(sun);
+
+    // Warm Cobblestone Village Plaza
+    const plaza = new THREE.Mesh(
+        new THREE.CylinderGeometry(18.0, 19.6, 0.85, 32),
+        new THREE.MeshStandardMaterial({ color: 0x7c6a5e, roughness: 0.9, flatShading: true })
+    );
+    plaza.position.y = -0.42;
+    plaza.receiveShadow = true;
+    scene.add(plaza);
+
+    const centerTile = new THREE.Mesh(
+        new THREE.CylinderGeometry(4.0, 4.2, 0.14, 20),
+        new THREE.MeshStandardMaterial({ color: 0xa89485, roughness: 0.85, flatShading: true })
+    );
+    centerTile.position.y = 0.04;
+    centerTile.receiveShadow = true;
+    scene.add(centerTile);
+
+    // Central Sunset Olive Tree in the Village Plaza
+    const oliveGroup = new THREE.Group();
+    const oliveTrunk = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.32, 0.55, 2.8, 7),
+        new THREE.MeshStandardMaterial({ color: 0x6b4423, roughness: 0.9, flatShading: true })
+    );
+    oliveTrunk.position.y = 1.4;
+    const oliveLeafMat = new THREE.MeshStandardMaterial({
+        color: 0x4d7c0f,
+        emissive: 0x78350f,
+        emissiveIntensity: 0.22,
+        roughness: 0.8,
+        flatShading: true
+    });
+    const oliveCanopyA = new THREE.Mesh(new THREE.DodecahedronGeometry(1.75, 0), oliveLeafMat);
+    oliveCanopyA.position.set(-0.4, 3.2, 0);
+    const oliveCanopyB = new THREE.Mesh(new THREE.DodecahedronGeometry(1.45, 0), oliveLeafMat);
+    oliveCanopyB.position.set(0.95, 2.95, 0.35);
+    const plazaLight = new THREE.PointLight(0xffb454, 1.1, 20);
+    plazaLight.position.set(0, 3.6, 0);
+    oliveGroup.add(oliveTrunk, oliveCanopyA, oliveCanopyB, plazaLight);
+    scene.add(oliveGroup);
+
+    // Instanced Low-Poly Twilight Cottages & Village Olive Trees
+    const cottageCoords = [
+        [-13.4, -7.2, 0.45], [13.2, -7.4, -0.45], [-14.2, 4.8, 1.15],
+        [14.0, 5.2, -1.15], [-7.6, -13.6, 0.15], [7.8, -13.4, -0.15]
+    ];
+    const houseInst = new THREE.InstancedMesh(
+        new THREE.BoxGeometry(3.1, 2.5, 2.6),
+        new THREE.MeshStandardMaterial({ color: 0xd6c3b3, roughness: 0.88, flatShading: true }),
+        cottageCoords.length
+    );
+    const roofInst = new THREE.InstancedMesh(
+        new THREE.ConeGeometry(2.3, 1.4, 4),
+        new THREE.MeshStandardMaterial({ color: 0x9a3412, roughness: 0.82, flatShading: true }),
+        cottageCoords.length
+    );
+    const dummy = new THREE.Object3D();
+    cottageCoords.forEach(([hx, hz, rot], idx) => {
+        dummy.position.set(hx, 1.25, hz);
+        dummy.rotation.set(0, rot, 0);
+        dummy.scale.setScalar(1);
+        dummy.updateMatrix();
+        houseInst.setMatrixAt(idx, dummy.matrix);
+        dummy.position.set(hx, 3.15, hz);
+        dummy.rotation.set(0, rot + Math.PI / 4, 0);
+        dummy.updateMatrix();
+        roofInst.setMatrixAt(idx, dummy.matrix);
+    });
+    houseInst.instanceMatrix.needsUpdate = true;
+    roofInst.instanceMatrix.needsUpdate = true;
+    scene.add(houseInst, roofInst);
+
+    // 6 Cracked Stones & Weary Lanterns representing Body, Mind & Heart
+    const labels = stageCfg.objectiveLabels || [
+        'Body · Cracked Courtyard', 'Body · Weary Lantern',
+        'Mind · Anxious Stone', 'Mind · Peace Lantern',
+        'Heart · Broken Arch', 'Heart · Hope Lantern'
+    ];
+    const prompts = stageCfg.objectivePrompts || [];
+    const stationCoords = [
+        { x: -9.2, z: 3.6, kind: 'stone' },
+        { x: -8.6, z: -5.8, kind: 'lantern' },
+        { x: 0.0, z: -10.2, kind: 'stone' },
+        { x: 8.8, z: -5.6, kind: 'lantern' },
+        { x: 9.4, z: 3.8, kind: 'stone' },
+        { x: 0.2, z: 8.8, kind: 'lantern' }
+    ];
+
+    const stations = stationCoords.map((cfg, idx) => {
+        const g = new THREE.Group();
+        g.position.set(cfg.x, 0, cfg.z);
+
+        const coreMat = new THREE.MeshStandardMaterial({
+            color: 0x78716c,
+            emissive: 0x44403c,
+            emissiveIntensity: 0.3,
+            roughness: 0.7,
+            flatShading: true
+        });
+        let mainMesh;
+        if (cfg.kind === 'stone') {
+            mainMesh = new THREE.Mesh(new THREE.DodecahedronGeometry(0.95, 0), coreMat);
+            mainMesh.position.y = 0.72;
+            mainMesh.scale.set(1.15, 0.85, 1.0);
+        } else {
+            const post = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.08, 0.11, 2.2, 6),
+                new THREE.MeshStandardMaterial({ color: 0x57534e, roughness: 0.9 })
+            );
+            post.position.y = 1.1;
+            g.add(post);
+            mainMesh = new THREE.Mesh(new THREE.OctahedronGeometry(0.42, 0), coreMat);
+            mainMesh.position.y = 2.35;
+            mainMesh.scale.set(0.95, 1.35, 0.95);
+        }
+        g.add(mainMesh);
+
+        const halo = new THREE.Mesh(
+            new THREE.RingGeometry(1.1, 1.38, 22),
+            new THREE.MeshBasicMaterial({ color: 0xa8a29e, transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false })
+        );
+        halo.rotation.x = -Math.PI / 2;
+        halo.position.y = 0.08;
+        g.add(halo);
+
+        const tag = createFloatingLabel(labels[idx] || `Lantern ${idx + 1}`, '#F59E0B');
+        tag.position.set(0, cfg.kind === 'stone' ? 2.3 : 3.4, 0);
+        g.add(tag);
+
+        const light = new THREE.PointLight(0xfdba74, 0.15, 10);
+        light.position.set(0, 1.8, 0);
+        g.add(light);
+        scene.add(g);
+
+        // Golden kintsugi vein stretching across the cobblestone plaza toward the central olive tree!
+        const veinLen = Math.hypot(cfg.x, cfg.z);
+        const veinMat = new THREE.MeshStandardMaterial({
+            color: 0xfef08a,
+            emissive: 0xf59e0b,
+            emissiveIntensity: 1.8,
+            transparent: true,
+            opacity: 0.0
+        });
+        const vein = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.06, veinLen), veinMat);
+        vein.position.set(cfg.x / 2, 0.06, cfg.z / 2);
+        vein.rotation.y = Math.atan2(cfg.x, cfg.z);
+        scene.add(vein);
+
+        return {
+            index: idx,
+            kind: cfg.kind,
+            label: labels[idx] || `Station ${idx + 1}`,
+            prompt: prompts[idx] || `${labels[idx]} restored in warm golden light.`,
+            group: g,
+            mainMesh,
+            coreMat,
+            halo,
+            light,
+            veinMat,
+            healed: false
+        };
+    });
+
+    const player = createTravelerAvatar(1.9);
+    player.group.position.set(0, 0.05, 13.4);
+    scene.add(player.group);
+
+    const sprite = createHiddenEmberSprite(stageCfg.spriteCoord || { x: -12.4, y: 1.25, z: -8.6 });
+    scene.add(sprite.group);
+
+    const vfxGroup = new THREE.Group();
+    scene.add(vfxGroup);
+    const activeVfx = [];
+
+    let healedCount = 0;
+    let actionCooldown = 0;
+    let elapsed = 0;
+    let completed = false;
+    let celebrateTimer = 0;
+
+    function healStation(item) {
+        if (item.healed) return;
+        item.healed = true;
+        healedCount += 1;
+        item.coreMat.color.setHex(0xfffbeb);
+        item.coreMat.emissive.setHex(0xf59e0b);
+        item.coreMat.emissiveIntensity = 2.1;
+        item.halo.material.color.setHex(0xfde047);
+        item.halo.material.opacity = 0.9;
+        item.light.intensity = 2.4;
+        item.veinMat.opacity = 0.92;
+        plazaLight.intensity = 1.1 + healedCount * 0.45;
+        oliveLeafMat.emissiveIntensity = 0.22 + healedCount * 0.12;
+
+        spawnShockwaveRing(vfxGroup, activeVfx, item.group.position.x, 0.18, item.group.position.z, 0xfde047, 7.2);
+        spawnSparkleBurst(vfxGroup, activeVfx, item.group.position.x, 1.6, item.group.position.z, 0xfdba74, 12);
+        if (audio && typeof audio.playWaterChime === 'function') audio.playWaterChime();
+
+        callbacks.notifyPrompt(
+            healedCount >= stations.length
+                ? 'Golden veins stitch the village plaza! Honest questions about unanswered prayer are always welcome—reach out anytime to a trusted leader or mentor.'
+                : item.prompt
+        );
+        callbacks.notifyProgress({
+            objectivesCompleted: healedCount,
+            totalObjectives: stations.length,
+            spriteFound: sprite.found,
+            hintText: healedCount < stations.length
+                ? `${healedCount} / ${stations.length} healed — bring gentle golden light across the sunset village!`
+                : 'The twilight plaza glows with golden veins of hope!'
+        });
+
+        if (healedCount >= stations.length) {
+            spawnShockwaveRing(vfxGroup, activeVfx, 0, 0.22, 0, 0xfde047, 15.0);
+            if (audio && typeof audio.playVictoryFanfare === 'function') audio.playVictoryFanfare();
+            celebrateTimer = 1.4;
+        }
+    }
+
+    function collectSprite() {
+        if (sprite.found) return;
+        sprite.found = true;
+        sprite.group.visible = false;
+        spawnSparkleBurst(vfxGroup, activeVfx, sprite.group.position.x, 1.5, sprite.group.position.z, 0xfde047, 14);
+        if (audio && typeof audio.playTravelerFound === 'function') audio.playTravelerFound();
+        callbacks.notifySpriteFound();
+        callbacks.notifyProgress({
+            objectivesCompleted: healedCount,
+            totalObjectives: stations.length,
+            spriteFound: true
+        });
+    }
+
+    function triggerAction() {
+        if (completed || actionCooldown > 0) return;
+        actionCooldown = 1.6;
+        const px = player.group.position.x;
+        const pz = player.group.position.z;
+        spawnShockwaveRing(vfxGroup, activeVfx, px, 0.16, pz, 0xfde047, 6.2);
+        if (audio && typeof audio.playFlamePulse === 'function') audio.playFlamePulse();
+        stations.forEach((st) => {
+            if (!st.healed && Math.hypot(st.group.position.x - px, st.group.position.z - pz) <= 4.9) {
+                healStation(st);
+            }
+        });
+        if (!sprite.found && Math.hypot(sprite.group.position.x - px, sprite.group.position.z - pz) <= 4.5) {
+            collectSprite();
+        }
+    }
+
+    return {
+        scene,
+        camera,
+        actionLabel: stageCfg.actionLabel || 'Shine Light',
+        getHudState: () => ({
+            objectivesCompleted: healedCount,
+            totalObjectives: stations.length,
+            spriteFound: sprite.found,
+            actionCooldown,
+            actionMaxCooldown: 1.6,
+            badgeIcon: '🌅'
+        }),
+        triggerAction,
+        update(dt, t, inputVec) {
+            elapsed += dt;
+            if (actionCooldown > 0) actionCooldown = Math.max(0, actionCooldown - dt);
+
+            const speed = 7.4;
+            const mx = inputVec.x;
+            const mz = inputVec.z;
+            if (Math.hypot(mx, mz) > 0.05) {
+                const nx = player.group.position.x + mx * speed * dt;
+                const nz = player.group.position.z + mz * speed * dt;
+                const d = Math.hypot(nx, nz);
+                if (d < 15.6 && d > 2.2) {
+                    player.group.position.x = nx;
+                    player.group.position.z = nz;
+                } else if (d <= 2.2) {
+                    const ang = Math.atan2(nz, nx);
+                    player.group.position.x = Math.cos(ang) * 2.25;
+                    player.group.position.z = Math.sin(ang) * 2.25;
+                }
+                player.group.rotation.y = Math.atan2(mx, mz);
+                player.group.position.y = 0.05 + Math.abs(Math.sin(t * 9.5)) * 0.08;
+            } else {
+                player.group.position.y = 0.05;
+            }
+
+            const px = player.group.position.x;
+            const pz = player.group.position.z;
+
+            stations.forEach((st, idx) => {
+                if (st.kind === 'lantern') {
+                    st.mainMesh.rotation.y = t * (st.healed ? 1.8 : 0.6) + idx;
+                    st.mainMesh.position.y = 2.35 + Math.sin(t * 2.3 + idx) * 0.1;
+                }
+                if (!st.healed && Math.hypot(st.group.position.x - px, st.group.position.z - pz) < 2.45) {
+                    healStation(st);
+                }
+            });
+
+            if (!sprite.found) {
+                sprite.group.position.y = sprite.baseY + Math.sin(t * 3.4) * 0.24;
+                sprite.core.rotation.y = t * 2.5;
+                if (Math.hypot(sprite.group.position.x - px, sprite.group.position.z - pz) < 2.45) {
+                    collectSprite();
+                }
+            }
+
+            updateActiveVfx(vfxGroup, activeVfx, dt);
+
+            camera.position.lerp(new THREE.Vector3(px * 0.82, 11.4, pz + 13.8), 1 - Math.exp(-dt * 5.8));
+            camera.lookAt(px * 0.72, 1.6, pz - 1.5);
+
+            if (celebrateTimer > 0) {
+                celebrateTimer -= dt;
+                if (celebrateTimer <= 0 && !completed) {
+                    completed = true;
+                    callbacks.notifyComplete({
+                        objectivesCompleted: healedCount,
+                        totalObjectives: stations.length,
+                        durationSec: Math.max(1, Math.round(elapsed)),
+                        spriteFound: sprite.found
+                    });
+                }
+            }
+        },
+        dispose() {
+            disposeChapterObjectTree(scene);
+        }
+    };
+}
+
+// ----------------------------------------------------------------------------
+// CHAPTER 10 — People, Not a Building (Finale · Building Fades -> Sky-Lanterns)
+// ----------------------------------------------------------------------------
+function buildChapter10PeopleNotBuilding(meta, stageCfg, callbacks, audio) {
+    const scene = new THREE.Scene();
+    scene.fog = new THREE.FogExp2(stageCfg.fogColor || '#162442', stageCfg.fogDensity || 0.0125);
+    const camera = new THREE.PerspectiveCamera(50, window.innerWidth / Math.max(1, window.innerHeight), 0.2, 280);
+
+    scene.add(createSkyDome(stageCfg.skyTop || '#0F172A', stageCfg.skyMid || '#1E3A5F', stageCfg.skyBottom || '#F59E0B'));
+    scene.add(new THREE.HemisphereLight(0xfde68a, 0x0f172a, 0.9));
+
+    const moonLight = new THREE.DirectionalLight(0xffcf87, 1.5);
+    moonLight.position.set(16, 24, -18);
+    moonLight.castShadow = true;
+    scene.add(moonLight);
+
+    // Wide Starlit Ocean & Central Gathering Headland
+    const ocean = new THREE.Mesh(
+        new THREE.CircleGeometry(115, 44),
+        new THREE.MeshStandardMaterial({ color: 0x0f2b46, emissive: 0x172554, emissiveIntensity: 0.35, roughness: 0.22, metalness: 0.4 })
+    );
+    ocean.rotation.x = -Math.PI / 2;
+    ocean.position.y = -0.7;
+    scene.add(ocean);
+
+    const headland = new THREE.Mesh(
+        new THREE.CylinderGeometry(16.2, 18.0, 0.95, 32),
+        new THREE.MeshStandardMaterial({ color: 0x4b7c59, roughness: 0.86, flatShading: true })
+    );
+    headland.position.y = -0.42;
+    headland.receiveShadow = true;
+    scene.add(headland);
+
+    // Instanced Shoreline Stones (60 FPS)
+    const rockCount = 14;
+    const rockInst = new THREE.InstancedMesh(
+        new THREE.DodecahedronGeometry(0.9, 0),
+        new THREE.MeshStandardMaterial({ color: 0x78716c, roughness: 0.92, flatShading: true }),
+        rockCount
+    );
+    const dummy = new THREE.Object3D();
+    for (let i = 0; i < rockCount; i += 1) {
+        const ang = (i / rockCount) * Math.PI * 2 + 0.2;
+        dummy.position.set(Math.cos(ang) * 14.8, 0.28, Math.sin(ang) * 14.8);
+        dummy.rotation.set(i * 0.3, i * 0.9, 0);
+        dummy.scale.set(1.1, 0.75, 1.0);
+        dummy.updateMatrix();
+        rockInst.setMatrixAt(i, dummy.matrix);
+    }
+    rockInst.instanceMatrix.needsUpdate = true;
+    scene.add(rockInst);
+
+    // Empty Stone Building at Center (fades away into golden light as lanterns launch!)
+    const buildingGroup = new THREE.Group();
+    const stoneWallMat = new THREE.MeshStandardMaterial({
+        color: 0x94a3b8,
+        roughness: 0.9,
+        transparent: true,
+        opacity: 0.95,
+        flatShading: true
+    });
+    const buildingBody = new THREE.Mesh(new THREE.BoxGeometry(5.6, 4.0, 5.6), stoneWallMat);
+    buildingBody.position.y = 2.0;
+    const buildingRoof = new THREE.Mesh(new THREE.ConeGeometry(4.4, 2.4, 4), stoneWallMat);
+    buildingRoof.position.y = 5.2;
+    buildingRoof.rotation.y = Math.PI / 4;
+    buildingGroup.add(buildingBody, buildingRoof);
+    scene.add(buildingGroup);
+
+    // Glowing Circle of 10 Lantern-Bearers Standing Together inside (revealed as building fades!)
+    const circleGroup = new THREE.Group();
+    const bearerGlowMat = new THREE.MeshStandardMaterial({
+        color: 0xfff7ed,
+        emissive: 0xf59e0b,
+        emissiveIntensity: 0.4,
+        transparent: true,
+        opacity: 0.2,
+        roughness: 0.25
+    });
+    const bearerCloakMat = new THREE.MeshStandardMaterial({
+        color: 0xea580c,
+        emissive: 0xc2410c,
+        emissiveIntensity: 0.3,
+        transparent: true,
+        opacity: 0.2,
+        flatShading: true
+    });
+    for (let p = 0; p < 10; p += 1) {
+        const ang = (p / 10) * Math.PI * 2;
+        const bx = Math.cos(ang) * 3.2;
+        const bz = Math.sin(ang) * 3.2;
+        const person = new THREE.Group();
+        person.position.set(bx, 0, bz);
+        person.rotation.y = -ang - Math.PI / 2;
+        const cloak = new THREE.Mesh(new THREE.ConeGeometry(0.36, 1.05, 7), bearerCloakMat);
+        cloak.position.y = 0.55;
+        const head = new THREE.Mesh(new THREE.IcosahedronGeometry(0.22, 1), bearerGlowMat);
+        head.position.y = 1.24;
+        const orb = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0), bearerGlowMat);
+        orb.position.set(0.38, 1.12, 0.14);
+        person.add(cloak, head, orb);
+        circleGroup.add(person);
+    }
+    const circleLight = new THREE.PointLight(0xffb454, 0.6, 22);
+    circleLight.position.set(0, 2.4, 0);
+    circleGroup.add(circleLight);
+    scene.add(circleGroup);
+
+    // 5 Distant Outreach Islands across the Ocean + 5 Shore Launch Piers
+    const labels = stageCfg.objectiveLabels || [
+        'Friends Island', 'School Island', 'Family Island', 'Neighborhood Island', 'City Outreach Island'
+    ];
+    const prompts = stageCfg.objectivePrompts || [];
+    const launchAngles = [-2.35, -1.75, -1.15, -0.55, 0.15];
+
+    const outreachTargets = launchAngles.map((ang, idx) => {
+        // Distant outreach island across the water
+        const distX = Math.cos(ang) * 34.0;
+        const distZ = Math.sin(ang) * 34.0;
+        const islandG = new THREE.Group();
+        islandG.position.set(distX, -0.4, distZ);
+
+        const mound = new THREE.Mesh(
+            new THREE.CylinderGeometry(3.4, 4.2, 1.2, 12),
+            new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.9, flatShading: true })
+        );
+        const tower = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.45, 0.72, 3.8, 8),
+            new THREE.MeshStandardMaterial({ color: 0xfaf8f5, roughness: 0.6 })
+        );
+        tower.position.y = 2.2;
+        const beaconMat = new THREE.MeshStandardMaterial({
+            color: 0x64748b,
+            emissive: 0x334155,
+            emissiveIntensity: 0.3,
+            roughness: 0.2
+        });
+        const beacon = new THREE.Mesh(new THREE.OctahedronGeometry(0.75, 0), beaconMat);
+        beacon.position.y = 4.65;
+        const islandLight = new THREE.PointLight(0xfde047, 0.0, 26);
+        islandLight.position.y = 4.8;
+        islandG.add(mound, tower, beacon, islandLight);
+        scene.add(islandG);
+
+        // Shore launch station on the main headland
+        const sx = Math.cos(ang) * 10.6;
+        const sz = Math.sin(ang) * 10.6;
+        const pierG = new THREE.Group();
+        pierG.position.set(sx, 0, sz);
+
+        const brazier = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.72, 0.9, 0.55, 8),
+            new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.84, flatShading: true })
+        );
+        brazier.position.y = 0.28;
+        const lanternMat = new THREE.MeshStandardMaterial({
+            color: 0xfef3c7,
+            emissive: 0xea580c,
+            emissiveIntensity: 1.5,
+            roughness: 0.25
+        });
+        const readyLantern = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.26, 0.68, 7), lanternMat);
+        readyLantern.position.y = 1.45;
+        const halo = new THREE.Mesh(
+            new THREE.RingGeometry(1.0, 1.3, 22),
+            new THREE.MeshBasicMaterial({ color: 0xfdba74, transparent: true, opacity: 0.72, side: THREE.DoubleSide, depthWrite: false })
+        );
+        halo.rotation.x = -Math.PI / 2;
+        halo.position.y = 0.08;
+        const tag = createFloatingLabel(labels[idx] || `Island ${idx + 1}`, '#F59E0B');
+        tag.position.set(0, 2.65, 0);
+        pierG.add(brazier, readyLantern, halo, tag);
+        scene.add(pierG);
+
+        return {
+            index: idx,
+            label: labels[idx] || `Island ${idx + 1}`,
+            prompt: prompts[idx] || `Sky-lantern launched to ${labels[idx]}!`,
+            pierG,
+            readyLantern,
+            halo,
+            islandPos: { x: distX, z: distZ },
+            beaconMat,
+            islandLight,
+            launched: false
+        };
+    });
+
+    // Flying Sky-Lanterns gliding across the ocean to outreach islands
+    const skyLanterns = [];
+    const skyLanternGroup = new THREE.Group();
+    scene.add(skyLanternGroup);
+
+    const player = createTravelerAvatar(2.0);
+    player.group.position.set(0, 0.05, 11.4);
+    scene.add(player.group);
+
+    const sprite = createHiddenEmberSprite(stageCfg.spriteCoord || { x: 9.8, y: 1.35, z: -11.4 });
+    scene.add(sprite.group);
+
+    const vfxGroup = new THREE.Group();
+    scene.add(vfxGroup);
+    const activeVfx = [];
+
+    let launchedCount = 0;
+    let actionCooldown = 0;
+    let elapsed = 0;
+    let completed = false;
+    let celebrateTimer = 0;
+
+    function launchSkyLantern(target) {
+        if (target.launched) return;
+        target.launched = true;
+        target.readyLantern.visible = false;
+        target.halo.material.color.setHex(0x4ade80);
+        launchedCount += 1;
+
+        // Spawn primary guiding sky-lantern + 4 companion lanterns rising across the sea
+        for (let k = 0; k < 5; k += 1) {
+            const mesh = new THREE.Mesh(
+                new THREE.CylinderGeometry(k === 0 ? 0.42 : 0.22, k === 0 ? 0.3 : 0.16, k === 0 ? 0.78 : 0.42, 7),
+                new THREE.MeshBasicMaterial({ color: k % 2 === 0 ? 0xfde047 : 0xfdba74, transparent: true, opacity: 0.96 })
+            );
+            mesh.position.set(
+                target.pierG.position.x + (k - 2) * 0.45,
+                1.4 + k * 0.25,
+                target.pierG.position.z + (k % 2) * 0.35
+            );
+            skyLanternGroup.add(mesh);
+            skyLanterns.push({
+                mesh,
+                startX: mesh.position.x,
+                startZ: mesh.position.z,
+                endX: target.islandPos.x + (k - 2) * 0.9,
+                endZ: target.islandPos.z + (k % 2) * 0.8,
+                peakY: 7.5 + k * 1.1,
+                progress: 0,
+                duration: 2.3 + k * 0.35,
+                isPrimary: k === 0,
+                target
+            });
+        }
+
+        // Fade stone building away & brighten circle of lantern-bearers
+        const ratio = launchedCount / outreachTargets.length;
+        stoneWallMat.opacity = Math.max(0, 0.95 - ratio * 0.95);
+        if (launchedCount >= outreachTargets.length) {
+            buildingGroup.visible = false;
+        }
+        bearerGlowMat.opacity = Math.min(1, 0.25 + ratio * 0.75);
+        bearerGlowMat.emissiveIntensity = 0.5 + ratio * 2.1;
+        bearerCloakMat.opacity = Math.min(1, 0.25 + ratio * 0.75);
+        circleLight.intensity = 0.8 + ratio * 3.4;
+
+        spawnShockwaveRing(vfxGroup, activeVfx, target.pierG.position.x, 0.22, target.pierG.position.z, 0xfde047, 7.2);
+        spawnSparkleBurst(vfxGroup, activeVfx, target.pierG.position.x, 1.8, target.pierG.position.z, 0xfdba74, 14);
+        if (audio && typeof audio.playBeaconLight === 'function') audio.playBeaconLight();
+
+        callbacks.notifyPrompt(target.prompt);
+        callbacks.notifyProgress({
+            objectivesCompleted: launchedCount,
+            totalObjectives: outreachTargets.length,
+            spriteFound: sprite.found,
+            hintText: launchedCount < outreachTargets.length
+                ? `${launchedCount} / ${outreachTargets.length} sky-lanterns launched — watch the empty building fade into community!`
+                : 'All 5 outreach islands ignited! Church is people standing together in light!'
+        });
+
+        if (launchedCount >= outreachTargets.length) {
+            spawnShockwaveRing(vfxGroup, activeVfx, 0, 0.35, 0, 0xfde047, 16.0);
+            spawnSparkleBurst(vfxGroup, activeVfx, 0, 2.4, 0, 0xfdba74, 20);
+            if (audio && typeof audio.playVictoryFanfare === 'function') audio.playVictoryFanfare();
+            celebrateTimer = 2.0;
+        }
+    }
+
+    function collectSprite() {
+        if (sprite.found) return;
+        sprite.found = true;
+        sprite.group.visible = false;
+        spawnSparkleBurst(vfxGroup, activeVfx, sprite.group.position.x, 1.5, sprite.group.position.z, 0xfde047, 14);
+        if (audio && typeof audio.playTravelerFound === 'function') audio.playTravelerFound();
+        callbacks.notifySpriteFound();
+        callbacks.notifyProgress({
+            objectivesCompleted: launchedCount,
+            totalObjectives: outreachTargets.length,
+            spriteFound: true
+        });
+    }
+
+    function triggerAction() {
+        if (completed || actionCooldown > 0) return;
+        actionCooldown = 1.6;
+        const px = player.group.position.x;
+        const pz = player.group.position.z;
+        spawnShockwaveRing(vfxGroup, activeVfx, px, 0.18, pz, 0xfde047, 6.4);
+        if (audio && typeof audio.playFlamePulse === 'function') audio.playFlamePulse();
+        outreachTargets.forEach((tg) => {
+            if (!tg.launched && Math.hypot(tg.pierG.position.x - px, tg.pierG.position.z - pz) <= 5.0) {
+                launchSkyLantern(tg);
+            }
+        });
+        if (!sprite.found && Math.hypot(sprite.group.position.x - px, sprite.group.position.z - pz) <= 4.5) {
+            collectSprite();
+        }
+    }
+
+    return {
+        scene,
+        camera,
+        actionLabel: stageCfg.actionLabel || 'Launch Lantern',
+        getHudState: () => ({
+            objectivesCompleted: launchedCount,
+            totalObjectives: outreachTargets.length,
+            spriteFound: sprite.found,
+            actionCooldown,
+            actionMaxCooldown: 1.6,
+            badgeIcon: '🏮'
+        }),
+        triggerAction,
+        update(dt, t, inputVec) {
+            elapsed += dt;
+            if (actionCooldown > 0) actionCooldown = Math.max(0, actionCooldown - dt);
+
+            const speed = 7.6;
+            const mx = inputVec.x;
+            const mz = inputVec.z;
+            if (Math.hypot(mx, mz) > 0.05) {
+                const nx = player.group.position.x + mx * speed * dt;
+                const nz = player.group.position.z + mz * speed * dt;
+                const d = Math.hypot(nx, nz);
+                if (d < 14.5 && d > 4.2) {
+                    player.group.position.x = nx;
+                    player.group.position.z = nz;
+                } else if (d <= 4.2) {
+                    const ang = Math.atan2(nz, nx);
+                    player.group.position.x = Math.cos(ang) * 4.25;
+                    player.group.position.z = Math.sin(ang) * 4.25;
+                }
+                player.group.rotation.y = Math.atan2(mx, mz);
+                player.group.position.y = 0.05 + Math.abs(Math.sin(t * 10)) * 0.09;
+            } else {
+                player.group.position.y = 0.05;
+            }
+
+            const px = player.group.position.x;
+            const pz = player.group.position.z;
+
+            outreachTargets.forEach((tg, idx) => {
+                if (!tg.launched) {
+                    tg.readyLantern.position.y = 1.45 + Math.sin(t * 2.5 + idx) * 0.14;
+                    tg.readyLantern.rotation.y = t * 1.4 + idx;
+                    if (Math.hypot(tg.pierG.position.x - px, tg.pierG.position.z - pz) < 2.5) {
+                        launchSkyLantern(tg);
+                    }
+                }
+            });
+
+            // Animate sky-lanterns sailing across the ocean & lighting up distant outreach islands
+            for (let i = 0; i < skyLanterns.length; i += 1) {
+                const sl = skyLanterns[i];
+                if (sl.progress < 1) {
+                    sl.progress = Math.min(1, sl.progress + dt / sl.duration);
+                    const p = sl.progress;
+                    sl.mesh.position.x = sl.startX + (sl.endX - sl.startX) * p;
+                    sl.mesh.position.z = sl.startZ + (sl.endZ - sl.startZ) * p;
+                    sl.mesh.position.y = 1.5 + Math.sin(p * Math.PI) * sl.peakY + p * 3.8;
+                    if (sl.progress >= 1 && sl.isPrimary) {
+                        sl.target.beaconMat.color.setHex(0xfffbeb);
+                        sl.target.beaconMat.emissive.setHex(0xf59e0b);
+                        sl.target.beaconMat.emissiveIntensity = 2.8;
+                        sl.target.islandLight.intensity = 4.2;
+                        spawnShockwaveRing(vfxGroup, activeVfx, sl.target.islandPos.x, 1.2, sl.target.islandPos.z, 0xfde047, 10.5);
+                    }
+                } else {
+                    sl.mesh.position.y += dt * 0.45;
+                }
+            }
+
+            circleGroup.rotation.y = t * 0.14;
+
+            if (!sprite.found) {
+                sprite.group.position.y = sprite.baseY + Math.sin(t * 3.4) * 0.24;
+                sprite.core.rotation.y = t * 2.5;
+                if (Math.hypot(sprite.group.position.x - px, sprite.group.position.z - pz) < 2.5) {
+                    collectSprite();
+                }
+            }
+
+            updateActiveVfx(vfxGroup, activeVfx, dt);
+
+            camera.position.lerp(new THREE.Vector3(px * 0.82, 12.6, pz + 14.8), 1 - Math.exp(-dt * 5.8));
+            camera.lookAt(px * 0.65, 2.2, pz - 3.6);
+
+            if (celebrateTimer > 0) {
+                celebrateTimer -= dt;
+                if (celebrateTimer <= 0 && !completed) {
+                    completed = true;
+                    callbacks.notifyComplete({
+                        objectivesCompleted: launchedCount,
+                        totalObjectives: outreachTargets.length,
                         durationSec: Math.max(1, Math.round(elapsed)),
                         spriteFound: sprite.found
                     });

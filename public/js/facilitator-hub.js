@@ -271,6 +271,10 @@
             lines.push('');
             lines.push(`📝 Host Notes: ${prep.host_notes}`);
         }
+        if (prep.gameBridge && prep.gameBridge.facilitatorBridge) {
+            lines.push('');
+            lines.push(`🎮 3D Game Bridge (Ember Haven · Session ${prep.gameBridge.sessionNumber} — ${prep.gameBridge.sessionTitle}): ${prep.gameBridge.facilitatorBridge}`);
+        }
         return lines.join('\n');
     }
 
@@ -675,6 +679,21 @@
             </section>
         ` : '';
 
+        const gameBridgeHtml = (activePrep.gameBridge && activePrep.gameBridge.facilitatorBridge)
+            ? `
+                <div class="fhub-callout fhub-callout-icebreaker fhub-callout-game-bridge" data-fhub-game-bridge="1" style="background:linear-gradient(135deg,#FFF7ED 0%,#FFFBEB 100%);border:1px solid #FDBA74;color:#78350F;">
+                    <span class="fhub-callout-label" style="color:#C2410C;">🎮 3D Game Bridge (Ember Haven)</span>
+                    <div style="font-weight:800;color:#9A3412;margin-bottom:4px;">
+                        Session ${escapeHtml(activePrep.gameBridge.sessionNumber)}: ${escapeHtml(activePrep.gameBridge.sessionTitle)}${activePrep.gameBridge.stageSubtitle ? ` · ${escapeHtml(activePrep.gameBridge.stageSubtitle)}` : ''}${activePrep.gameBridge.coopSupported ? ' · 🤝 Co-Op Ready' : ''}
+                    </div>
+                    <div style="margin-bottom:${activePrep.gameBridge.discussionSpark ? '5px' : '0'};">
+                        <strong>Host Icebreaker:</strong> ${escapeHtml(activePrep.gameBridge.facilitatorBridge)}
+                    </div>
+                    ${activePrep.gameBridge.discussionSpark ? `<div style="font-size:0.83rem;color:#92400E;"><strong>Quick Discussion Spark:</strong> ${escapeHtml(activePrep.gameBridge.discussionSpark)}</div>` : ''}
+                </div>
+            `
+            : '';
+
         return `
             ${leadToolbar}
             <article class="fhub-card fhub-card--highlight">
@@ -695,6 +714,7 @@
                     </div>
                 ` : ''}
 
+                ${gameBridgeHtml}
                 ${questionsHtml}
                 ${pairingsHtml}
 

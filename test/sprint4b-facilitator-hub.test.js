@@ -997,12 +997,12 @@ test('Sprint 4B (4): XSS safety, zero private_journals queries, frontend asset H
         const sw = await fsp.readFile(path.join(repositoryRoot, 'public', 'sw.js'), 'utf8');
 
         assert.ok(html.includes('/css/facilitator-hub.css?v=4b1'));
-        assert.ok(html.includes('/js/facilitator-hub.js?v=159'));
-        assert.ok(html.includes('fog_sw_reloaded_v164'));
+        assert.ok(html.includes('/js/facilitator-hub.js?v=165'));
+        assert.ok(html.includes('fog_sw_reloaded_v165'));
 
-        assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v164'"));
+        assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v165'"));
         assert.ok(sw.includes('/css/facilitator-hub.css?v=4b1'));
-        assert.ok(sw.includes('/js/facilitator-hub.js?v=159'));
+        assert.ok(sw.includes('/js/facilitator-hub.js?v=165'));
     } finally {
         await isolated.close();
     }
