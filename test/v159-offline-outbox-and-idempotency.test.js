@@ -956,10 +956,10 @@ test('v159 (4): 100% index.html -> sw.js precache parity, warm minimalist Queue 
     ]);
 
     // 1. Version bump & precache parity
-    assert.ok(swSource.includes("const CACHE_NAME = 'fog-portal-v162';"));
-    assert.ok(swSource.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v162';"));
+    assert.ok(swSource.includes("const CACHE_NAME = 'fog-portal-v163';"));
+    assert.ok(swSource.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v163';"));
     assert.ok(swSource.includes("'/js/fog-offline-outbox.js?v=162'"));
-    assert.ok(indexHtml.includes('fog_sw_reloaded_v162'));
+    assert.ok(indexHtml.includes('fog_sw_reloaded_v163'));
     assert.ok(indexHtml.includes('/js/fog-offline-outbox.js?v=162'));
     assert.ok(indexHtml.includes('/js/app.js?v=13.42'));
     assert.ok(indexHtml.includes('/css/fog-theme-unified.css?v=160'));

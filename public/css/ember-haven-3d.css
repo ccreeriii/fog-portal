@@ -1,5 +1,5 @@
 /* ==========================================================================
-   FOG Portal v162 — Ember Haven 3D Sanctuary & Daily Lantern Rescue UI
+   FOG Portal v162–v163 — Ember Haven 3D Sanctuary, Rescue & 2–4P Co-Op UI
    public/css/ember-haven-3d.css
 
    Warm minimalist v143-v144 design tokens:
@@ -261,6 +261,31 @@ body.eh-body-locked {
     -webkit-backdrop-filter: blur(10px);
 }
 
+.eh-brand-pill--compact {
+    padding: 5px 10px;
+    gap: 8px;
+    border-radius: 13px;
+}
+
+.eh-brand-logo {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    object-fit: contain;
+    flex: 0 0 auto;
+    background: #FFF7ED;
+    border: 1px solid #FDBA74;
+    padding: 3px;
+    box-shadow: 0 2px 8px rgba(234, 88, 12, 0.22);
+}
+
+.eh-brand-logo--sm {
+    width: 26px;
+    height: 26px;
+    border-radius: 8px;
+    padding: 2px;
+}
+
 .eh-brand-pill__icon {
     font-size: 1.25rem;
     line-height: 1;
@@ -272,11 +297,24 @@ body.eh-body-locked {
     min-width: 0;
 }
 
+.eh-brand-pill__micro {
+    font-size: 0.6rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #EA580C;
+    line-height: 1.1;
+}
+
 .eh-brand-pill__title {
     font-size: 0.9rem;
     font-weight: 800;
     color: #1C1917;
     line-height: 1.2;
+}
+
+.eh-brand-pill--compact .eh-brand-pill__title {
+    font-size: 0.8rem;
 }
 
 .eh-brand-pill__sub {
@@ -352,6 +390,12 @@ body.eh-body-locked {
     font-weight: 700;
     backdrop-filter: blur(8px);
     -webkit-backdrop-filter: blur(8px);
+}
+
+.eh-stat-chip--online {
+    border-color: rgba(134, 239, 172, 0.48);
+    background: rgba(20, 36, 28, 0.78);
+    color: #ECFDF5;
 }
 
 .eh-topbar__actions {
@@ -441,7 +485,7 @@ body.eh-body-locked {
     align-items: center;
     gap: 8px;
     width: 100%;
-    max-width: 560px;
+    max-width: 660px;
     margin: 0 auto;
 }
 
@@ -459,7 +503,7 @@ body.eh-body-locked {
 
 .eh-dock-grid {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 8px;
     width: 100%;
     padding: 8px;
@@ -520,6 +564,18 @@ body.eh-body-locked {
     color: #9A3412;
 }
 
+.eh-dock-btn--coop {
+    background: linear-gradient(135deg, #FFF7ED 0%, #FFEDD5 100%);
+    border-color: #FDBA74;
+    color: #9A3412;
+    box-shadow: 0 4px 12px -4px rgba(234, 88, 12, 0.28);
+}
+
+.eh-dock-btn--coop:hover {
+    background: linear-gradient(135deg, #FFEDD5 0%, #FED7AA 100%);
+    border-color: #EA580C;
+}
+
 .eh-dock-btn__icon {
     font-size: 1.2rem;
     line-height: 1;
@@ -541,10 +597,18 @@ body.eh-body-locked {
 /* ---------- Rescue Mode HUD & Touch Controls ---------- */
 .eh-rescue-topbar {
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     justify-content: space-between;
     gap: 8px;
     width: 100%;
+}
+
+.eh-rescue-left {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+    max-width: min(74vw, 460px);
 }
 
 .eh-rescue-stats {
@@ -552,6 +616,12 @@ body.eh-body-locked {
     flex-wrap: wrap;
     align-items: center;
     gap: 6px;
+}
+
+.eh-rescue-pill--team {
+    border-color: rgba(153, 246, 228, 0.55);
+    background: rgba(17, 94, 89, 0.85);
+    color: #F0FDFA;
 }
 
 .eh-rescue-pill {
@@ -733,6 +803,10 @@ body.eh-body-locked {
     align-items: center;
 }
 
+.eh-briefing-backdrop {
+    z-index: 30;
+}
+
 .eh-sheet-backdrop[hidden] {
     display: none !important;
 }
@@ -740,7 +814,7 @@ body.eh-body-locked {
 .eh-sheet {
     width: 100%;
     max-width: 480px;
-    max-height: 82vh;
+    max-height: 86dvh;
     display: flex;
     flex-direction: column;
     border-radius: 22px;
@@ -750,6 +824,17 @@ body.eh-body-locked {
     box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
     overflow: hidden;
     animation: ehSheetUp 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.eh-sheet--wide {
+    max-width: 540px;
+}
+
+.eh-sheet__title-wrap {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    min-width: 0;
 }
 
 @keyframes ehSheetUp {
@@ -801,10 +886,214 @@ body.eh-body-locked {
 
 .eh-sheet__body {
     padding: 14px 18px 18px;
+    min-height: 0;
+    flex: 1 1 auto;
     overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
     display: flex;
     flex-direction: column;
     gap: 10px;
+}
+
+.eh-sheet__footer {
+    padding: 12px 18px;
+    padding-bottom: max(14px, env(safe-area-inset-bottom, 14px));
+    background: #FFFFFF;
+    border-top: 1px solid #EAE3DA;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+/* ---------- Pre-Game Mission Briefing Modal (#ehBriefingModal) ---------- */
+.eh-briefing-card {
+    display: flex;
+    align-items: flex-start;
+    gap: 11px;
+    padding: 12px 14px;
+    border-radius: 14px;
+    background: #FFFFFF;
+    border: 1px solid #EAE3DA;
+}
+
+.eh-briefing-card--highlight {
+    background: #FFF7ED;
+    border-color: #FDBA74;
+}
+
+.eh-briefing-card__icon {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    background: #FFF7ED;
+    border: 1px solid #FDBA74;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.1rem;
+    flex: 0 0 auto;
+}
+
+.eh-briefing-card__content {
+    min-width: 0;
+}
+
+.eh-briefing-card__title {
+    margin: 0 0 3px;
+    font-size: 0.88rem;
+    font-weight: 800;
+    color: #1C1917;
+}
+
+.eh-briefing-card__copy {
+    margin: 0;
+    font-size: 0.8rem;
+    line-height: 1.48;
+    color: #57534E;
+}
+
+/* ---------- Live 2–4P Co-Op Lobby Modal (#ehCoopModal) ---------- */
+.eh-coop-card {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 14px;
+    border-radius: 16px;
+    background: #FFFFFF;
+    border: 1px solid #EAE3DA;
+}
+
+.eh-coop-card__title {
+    margin: 0;
+    font-size: 0.92rem;
+    font-weight: 800;
+    color: #1C1917;
+}
+
+.eh-coop-card__desc {
+    margin: 0;
+    font-size: 0.8rem;
+    line-height: 1.45;
+    color: #57534E;
+}
+
+.eh-coop-code-box {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    padding: 14px;
+    border-radius: 16px;
+    background: #FFF7ED;
+    border: 1.5px dashed #FDBA74;
+    text-align: center;
+}
+
+.eh-coop-code-label {
+    font-size: 0.72rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: #9A3412;
+}
+
+.eh-coop-code-value {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 2rem;
+    font-weight: 900;
+    letter-spacing: 0.24em;
+    color: #C2410C;
+    line-height: 1.1;
+    padding-left: 0.24em;
+}
+
+.eh-coop-join-row {
+    display: flex;
+    gap: 8px;
+    align-items: stretch;
+}
+
+.eh-coop-input {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 10px 12px;
+    border-radius: 12px;
+    border: 1.5px solid #EAE3DA;
+    background: #FAF8F5;
+    color: #1C1917;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 1.05rem;
+    font-weight: 800;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    text-align: center;
+}
+
+.eh-coop-input:focus {
+    outline: none;
+    border-color: #EA580C;
+    background: #FFFFFF;
+}
+
+.eh-coop-player-dot {
+    width: 34px;
+    height: 34px;
+    border-radius: 11px;
+    border: 1.5px solid #FDBA74;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.95rem;
+    font-weight: 800;
+    flex: 0 0 auto;
+}
+
+.eh-coop-host-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 9px;
+    border-radius: 999px;
+    background: #FFF7ED;
+    border: 1px solid #FDBA74;
+    color: #C2410C;
+    font-size: 0.72rem;
+    font-weight: 800;
+    flex: 0 0 auto;
+}
+
+.eh-coop-error {
+    padding: 9px 12px;
+    border-radius: 12px;
+    background: #FEF2F2;
+    border: 1px solid #FECACA;
+    color: #991B1B;
+    font-size: 0.8rem;
+    font-weight: 700;
+}
+
+.eh-coop-link-btn {
+    align-self: center;
+    background: transparent;
+    border: none;
+    color: #C2410C;
+    font-size: 0.8rem;
+    font-weight: 800;
+    cursor: pointer;
+    padding: 6px 10px;
+    border-radius: 10px;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+.eh-coop-link-btn:hover {
+    background: #FFF7ED;
+}
+
+.eh-btn-full {
+    width: 100%;
 }
 
 .eh-list-item {
@@ -1009,8 +1298,11 @@ body.eh-body-locked {
     .eh-arcade-hero {
         padding: 16px;
     }
+    .eh-dock-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
     .eh-dock-btn {
-        min-height: 58px;
+        min-height: 56px;
         padding: 6px 4px;
     }
     .eh-dock-btn__label {

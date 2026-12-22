@@ -24535,16 +24535,19 @@ if (fs.existsSync(offlineCheckinPackRoutePath)) {
     });
 }
 
-// Ember Haven 3D — Stylized Living Vine Sanctuary & Daily Lantern Rescue (v162)
+// Ember Haven 3D — Stylized Living Vine Sanctuary, Daily Lantern Rescue & Live 2-4P Co-Op (v162-v163)
 const emberHavenRoutePath = path.join(__dirname, 'routes', 'ember-haven.js');
 if (fs.existsSync(emberHavenRoutePath)) {
+    const { createEmberHavenCoopManager } = require('./lib/ember-haven-coop');
     const { mountEmberHavenRoutes } = require(emberHavenRoutePath);
+    const emberHavenCoopManager = createEmberHavenCoopManager();
     mountEmberHavenRoutes(app, {
         db,
         requireAuth,
         offlineIdempotencyMiddleware,
         getManilaTime,
-        logActivity
+        logActivity,
+        coopManager: emberHavenCoopManager
     });
 }
 

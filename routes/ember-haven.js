@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * FOG Portal v162 — Ember Haven 3D API Routes
+ * FOG Portal v162–v163 — Ember Haven 3D API Routes (Sanctuary, Rescue, Blessings, Presence & 2–4P Co-Op)
  * routes/ember-haven.js
  *
  * Security, Privacy & Integrity Contract:
@@ -9,10 +9,10 @@
  * - Server-derived identity ONLY (req.auth.youthId) — NEVER trusts client-supplied
  *   youth_id, score, sparks, water, or Life Points values.
  * - ZERO PII: exposes strictly public display names (full_name / first_name),
- *   sanctuary level, streak, lantern level, sparks, and rescued counts.
- * - Offline idempotency guard (offlineIdempotencyMiddleware) on all mutating endpoints.
+ *   sanctuary level, streak, lantern level, sparks, rescued counts, and co-op 3D pose.
+ * - Offline idempotency guard (offlineIdempotencyMiddleware) on solo mutating endpoints.
  * - Server-enforced Asia/Manila daily caps on watering LP (+15 once/day), rescue LP
- *   (up to +25 once/day), and teammate blessings (max 3/day, max 1/recipient/day).
+ *   (up to +25 once/day across solo AND co-op), and teammate blessings (max 3/day).
  */
 
 const {
@@ -31,6 +31,11 @@ const {
     computeLanternLevel,
     computeRescueRewards
 } = require('../lib/ember-haven-schema');
+
+const {
+    createEmberHavenCoopManager,
+    serializeRoom
+} = require('../lib/ember-haven-coop');
 
 const MAP_SEED_REGEX = /^[A-Za-z0-9._-]{3,64}$/;
 const ALLOWED_BLESSING_KINDS = Object.freeze(new Set(['spark', 'light', 'prayer']));
@@ -288,11 +293,17 @@ function mountEmberHavenRoutes(app, deps = {}) {
         requireAuth,
         offlineIdempotencyMiddleware,
         getManilaTime,
-        logActivity
+        logActivity,
+        coopManager: injectedCoopManager
     } = deps;
 
     if (!app || !db || typeof requireAuth !== 'function') {
         throw new TypeError('mountEmberHavenRoutes requires app, db, and requireAuth.');
+    }
+
+    const coopManager = injectedCoopManager || createEmberHavenCoopManager();
+    if (app.locals && typeof app.locals === 'object') {
+        app.locals.emberHavenCoop = coopManager;
     }
 
     const withImmediateTransaction = createTransactionRunner(db);
@@ -304,6 +315,23 @@ function mountEmberHavenRoutes(app, deps = {}) {
 
     async function loadMemberRow(youthId) {
         return dbGet(db, `SELECT id, name FROM youth WHERE id = ?`, [youthId]);
+    }
+
+    async function loadMemberWithLantern(youthId) {
+        const memberRow = await loadMemberRow(youthId);
+        if (!memberRow) return null;
+        const profRow = await dbGet(
+            db,
+            `SELECT ember_sparks FROM ember_haven_profiles WHERE youth_id = ?`,
+            [youthId]
+        );
+        const fullName = String(memberRow.name || 'FOG Guardian').trim() || 'FOG Guardian';
+        return {
+            youthId,
+            displayName: fullName,
+            firstName: extractFirstName(fullName),
+            lanternLevel: computeLanternLevel(profRow ? profRow.ember_sparks : 0)
+        };
     }
 
     // -----------------------------------------------------------------------
@@ -997,6 +1025,531 @@ function mountEmberHavenRoutes(app, deps = {}) {
             return res.status(500).json({ ok: false, error: 'Unable to send Spark Blessing right now.' });
         }
     });
+
+    // -----------------------------------------------------------------------
+    // POST /api/ember-haven/presence (v163 — Live Sanctuary Presence, 45s TTL)
+    // -----------------------------------------------------------------------
+    app.post('/api/ember-haven/presence', requireAuth, async (req, res) => {
+        setPrivateNoStoreHeaders(res);
+        try {
+            const youthId = resolveAuthenticatedYouthId(req);
+            if (!youthId) {
+                return res.status(403).json({
+                    ok: false,
+                    error: 'A linked FOG member profile is required for Sanctuary presence.'
+                });
+            }
+
+            const member = await loadMemberWithLantern(youthId);
+            if (!member) {
+                return res.status(404).json({ ok: false, error: 'Member profile not found.' });
+            }
+
+            const body = req.body && typeof req.body === 'object' ? req.body : {};
+            const presence = coopManager.updatePresence({
+                youthId: member.youthId,
+                displayName: member.displayName,
+                firstName: member.firstName,
+                lanternLevel: member.lanternLevel,
+                angle: body.angle
+            });
+
+            return res.status(200).json(presence);
+        } catch (err) {
+            console.error('[EMBER HAVEN] POST /presence failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to update Sanctuary presence.' });
+        }
+    });
+
+    // -----------------------------------------------------------------------
+    // POST /api/ember-haven/coop/rooms (v163 — Create 2–4P Co-Op Room)
+    // -----------------------------------------------------------------------
+    app.post('/api/ember-haven/coop/rooms', requireAuth, async (req, res) => {
+        setPrivateNoStoreHeaders(res);
+        try {
+            const youthId = resolveAuthenticatedYouthId(req);
+            if (!youthId) {
+                return res.status(403).json({
+                    ok: false,
+                    error: 'A linked FOG member profile is required to host a Co-Op room.'
+                });
+            }
+
+            const member = await loadMemberWithLantern(youthId);
+            if (!member) {
+                return res.status(404).json({ ok: false, error: 'Member profile not found.' });
+            }
+
+            const dateKey = getManilaDateKey();
+            const created = coopManager.createRoom({
+                youthId: member.youthId,
+                displayName: member.displayName,
+                firstName: member.firstName,
+                lanternLevel: member.lanternLevel,
+                dateKey
+            });
+
+            if (!created.ok) {
+                return res.status(created.status || 503).json({
+                    ok: false,
+                    code: created.code,
+                    error: created.error
+                });
+            }
+
+            return res.status(created.status || 201).json({
+                ok: true,
+                code: created.code,
+                room: created.room
+            });
+        } catch (err) {
+            console.error('[EMBER HAVEN] POST /coop/rooms failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to create Co-Op room right now.' });
+        }
+    });
+
+    // -----------------------------------------------------------------------
+    // POST /api/ember-haven/coop/rooms/:code/join (v163)
+    // -----------------------------------------------------------------------
+    app.post('/api/ember-haven/coop/rooms/:code/join', requireAuth, async (req, res) => {
+        setPrivateNoStoreHeaders(res);
+        try {
+            const youthId = resolveAuthenticatedYouthId(req);
+            if (!youthId) {
+                return res.status(403).json({
+                    ok: false,
+                    error: 'A linked FOG member profile is required to join a Co-Op room.'
+                });
+            }
+
+            const member = await loadMemberWithLantern(youthId);
+            if (!member) {
+                return res.status(404).json({ ok: false, error: 'Member profile not found.' });
+            }
+
+            const joined = coopManager.joinRoom({
+                code: req.params.code,
+                youthId: member.youthId,
+                displayName: member.displayName,
+                firstName: member.firstName,
+                lanternLevel: member.lanternLevel
+            });
+
+            if (!joined.ok) {
+                return res.status(joined.status || 400).json({
+                    ok: false,
+                    code: joined.code,
+                    error: joined.error
+                });
+            }
+
+            return res.status(200).json({
+                ok: true,
+                alreadyJoined: Boolean(joined.alreadyJoined),
+                room: joined.room
+            });
+        } catch (err) {
+            console.error('[EMBER HAVEN] POST /coop/rooms/:code/join failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to join Co-Op room right now.' });
+        }
+    });
+
+    // -----------------------------------------------------------------------
+    // POST /api/ember-haven/coop/rooms/:code/leave (v163)
+    // -----------------------------------------------------------------------
+    app.post('/api/ember-haven/coop/rooms/:code/leave', requireAuth, async (req, res) => {
+        setPrivateNoStoreHeaders(res);
+        try {
+            const youthId = resolveAuthenticatedYouthId(req);
+            if (!youthId) {
+                return res.status(403).json({
+                    ok: false,
+                    error: 'A linked FOG member profile is required.'
+                });
+            }
+
+            const left = coopManager.leaveRoom({
+                code: req.params.code,
+                youthId
+            });
+
+            if (!left.ok) {
+                return res.status(left.status || 404).json({
+                    ok: false,
+                    code: left.code,
+                    error: left.error
+                });
+            }
+
+            return res.status(200).json({
+                ok: true,
+                left: Boolean(left.left),
+                roomDeleted: Boolean(left.roomDeleted),
+                room: left.room
+            });
+        } catch (err) {
+            console.error('[EMBER HAVEN] POST /coop/rooms/:code/leave failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to leave Co-Op room right now.' });
+        }
+    });
+
+    // -----------------------------------------------------------------------
+    // POST /api/ember-haven/coop/rooms/:code/start (v163 — Host Only)
+    // -----------------------------------------------------------------------
+    app.post('/api/ember-haven/coop/rooms/:code/start', requireAuth, async (req, res) => {
+        setPrivateNoStoreHeaders(res);
+        try {
+            const youthId = resolveAuthenticatedYouthId(req);
+            if (!youthId) {
+                return res.status(403).json({
+                    ok: false,
+                    error: 'A linked FOG member profile is required.'
+                });
+            }
+
+            const started = coopManager.startRoom({
+                code: req.params.code,
+                youthId
+            });
+
+            if (!started.ok) {
+                return res.status(started.status || 400).json({
+                    ok: false,
+                    code: started.code,
+                    error: started.error
+                });
+            }
+
+            return res.status(200).json({
+                ok: true,
+                room: started.room
+            });
+        } catch (err) {
+            console.error('[EMBER HAVEN] POST /coop/rooms/:code/start failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to start Co-Op rescue right now.' });
+        }
+    });
+
+    // -----------------------------------------------------------------------
+    // GET /api/ember-haven/coop/rooms/:code/stream (v163 — Authenticated SSE)
+    // -----------------------------------------------------------------------
+    app.get('/api/ember-haven/coop/rooms/:code/stream', requireAuth, (req, res) => {
+        try {
+            const youthId = resolveAuthenticatedYouthId(req);
+            if (!youthId) {
+                setPrivateNoStoreHeaders(res);
+                return res.status(403).json({
+                    ok: false,
+                    error: 'A linked FOG member profile is required to stream Co-Op updates.'
+                });
+            }
+
+            const attached = coopManager.attachStream({
+                code: req.params.code,
+                youthId,
+                req,
+                res
+            });
+
+            if (!attached.ok) {
+                setPrivateNoStoreHeaders(res);
+                return res.status(attached.status || 403).json({
+                    ok: false,
+                    code: attached.code,
+                    error: attached.error
+                });
+            }
+            return undefined;
+        } catch (err) {
+            console.error('[EMBER HAVEN] GET /coop/rooms/:code/stream failed:', err && err.message ? err.message : err);
+            if (!res.headersSent) {
+                setPrivateNoStoreHeaders(res);
+                return res.status(500).json({ ok: false, error: 'Unable to open live Co-Op stream.' });
+            }
+            return undefined;
+        }
+    });
+
+    // -----------------------------------------------------------------------
+    // POST /api/ember-haven/coop/rooms/:code/sync (v163 — Pose + Authoritative Actions)
+    // -----------------------------------------------------------------------
+    app.post('/api/ember-haven/coop/rooms/:code/sync', requireAuth, (req, res) => {
+        setPrivateNoStoreHeaders(res);
+        try {
+            const youthId = resolveAuthenticatedYouthId(req);
+            if (!youthId) {
+                return res.status(403).json({
+                    ok: false,
+                    error: 'A linked FOG member profile is required.'
+                });
+            }
+
+            const body = req.body && typeof req.body === 'object' ? req.body : {};
+            const synced = coopManager.syncRoom({
+                code: req.params.code,
+                youthId,
+                x: body.x,
+                z: body.z,
+                rotY: body.rotY,
+                pulseActive: body.pulseActive,
+                action: body.action
+            });
+
+            if (!synced.ok) {
+                return res.status(synced.status || 400).json({
+                    ok: false,
+                    code: synced.code,
+                    error: synced.error,
+                    ...(synced.room ? { room: synced.room } : {})
+                });
+            }
+
+            return res.status(200).json({
+                ok: true,
+                applied: Boolean(synced.applied),
+                actionResult: synced.actionResult,
+                room: synced.room
+            });
+        } catch (err) {
+            console.error('[EMBER HAVEN] POST /coop/rooms/:code/sync failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to sync Co-Op state right now.' });
+        }
+    });
+
+    // -----------------------------------------------------------------------
+    // POST /api/ember-haven/coop/rooms/:code/finish (v163 — Idempotent Finish & +20% Team Bonus)
+    // -----------------------------------------------------------------------
+    app.post('/api/ember-haven/coop/rooms/:code/finish', requireAuth, async (req, res) => {
+        setPrivateNoStoreHeaders(res);
+        try {
+            const youthId = resolveAuthenticatedYouthId(req);
+            if (!youthId) {
+                return res.status(403).json({
+                    ok: false,
+                    error: 'A linked FOG member profile is required to finalize a Co-Op run.'
+                });
+            }
+
+            const memberRow = await loadMemberRow(youthId);
+            if (!memberRow) {
+                return res.status(404).json({ ok: false, error: 'Member profile not found.' });
+            }
+
+            const check = coopManager.getRoomForFinish({
+                code: req.params.code,
+                youthId
+            });
+
+            if (!check.ok) {
+                return res.status(check.status || 400).json({
+                    ok: false,
+                    code: check.code,
+                    error: check.error
+                });
+            }
+
+            if (check.alreadyFinalized && check.cachedResponse) {
+                return res.status(200).json({
+                    ...check.cachedResponse,
+                    alreadyFinalized: true
+                });
+            }
+
+            const room = check.room;
+            coopManager.markRoomFinished(room);
+
+            const nowTs = getNowTs();
+            const dateKey = getManilaDateKey();
+            const rescuedCount = room.travelers.filter((t) => t.status === 'rescued').length;
+            const beaconsLit = room.beaconsLit.filter(Boolean).length;
+            const elapsedRaw = room.startedAt
+                ? Math.round(((room.finishedAt || Date.now()) - room.startedAt) / 1000)
+                : 5;
+            const durationSec = Math.max(5, Math.min(300, elapsedRaw));
+            const teamSize = Math.max(room.players.size, Number(room.participantCountAtStart) || 1);
+            const teamworkBonusApplied = teamSize >= 2;
+
+            const baseRewards = computeRescueRewards({ rescuedCount, beaconsLit, durationSec });
+            const score = teamworkBonusApplied ? Math.round(baseRewards.score * 1.2) : baseRewards.score;
+            const sparksEarned = teamworkBonusApplied ? Math.round(baseRewards.sparksEarned * 1.2) : baseRewards.sparksEarned;
+            const waterEarned = teamworkBonusApplied ? Math.round(baseRewards.waterEarned * 1.2) : baseRewards.waterEarned;
+
+            const txResult = await withImmediateTransaction(async () => {
+                if (room.finishedBy.has(youthId)) {
+                    return {
+                        alreadyFinalized: true,
+                        cachedResponse: room.finishedBy.get(youthId)
+                    };
+                }
+
+                const sanctuaryBefore = await ensureSanctuaryRow(db, nowTs);
+                const profileBefore = await ensureProfileRow(db, youthId, nowTs);
+                const previousLanternLevel = computeLanternLevel(profileBefore.ember_sparks);
+
+                // Strict once-per-Asia/Manila-day FOG Life Points cap shared across solo AND co-op runs
+                const existingDailyLpRun = await dbGet(
+                    db,
+                    `SELECT id FROM ember_haven_daily_runs
+                     WHERE youth_id = ? AND run_date = ? AND life_points_awarded > 0
+                     LIMIT 1`,
+                    [youthId, dateKey]
+                );
+                const existingDailyLpTx = await dbGet(
+                    db,
+                    `SELECT id FROM point_transactions
+                     WHERE youth_id = ? AND game_name = ? AND created_at LIKE ?
+                     LIMIT 1`,
+                    [youthId, GAME_NAME_RESCUE, `${dateKey}%`]
+                );
+
+                const dailyLpAlreadyClaimed = Boolean(existingDailyLpRun || existingDailyLpTx);
+                let lifePointsAwarded = 0;
+                if (!dailyLpAlreadyClaimed && baseRewards.eligibleLifePoints > 0) {
+                    lifePointsAwarded = await awardLifePointsAtomic(db, {
+                        youthId,
+                        type: 'arcade',
+                        gameName: GAME_NAME_RESCUE,
+                        amount: baseRewards.eligibleLifePoints,
+                        nowTs
+                    });
+                }
+
+                const nextSparks = (Number(profileBefore.ember_sparks) || 0) + sparksEarned;
+                const nextLivingWater = (Number(profileBefore.living_water) || 0) + waterEarned;
+                const nextTotalRescued = (Number(profileBefore.total_rescued) || 0) + rescuedCount;
+                const nextBestScore = Math.max(Number(profileBefore.best_rescue_score) || 0, score);
+                const nextLanternLevel = computeLanternLevel(nextSparks);
+
+                await dbRun(
+                    db,
+                    `UPDATE ember_haven_profiles
+                     SET ember_sparks = ?,
+                         living_water = ?,
+                         total_rescued = ?,
+                         best_rescue_score = ?,
+                         lantern_level = ?,
+                         updated_at = ?
+                     WHERE youth_id = ?`,
+                    [nextSparks, nextLivingWater, nextTotalRescued, nextBestScore, nextLanternLevel, nowTs, youthId]
+                );
+
+                const sanctuaryRescuedAdd = room.sanctuaryRescuedCredited ? 0 : rescuedCount;
+                const nextCommunityWater = (Number(sanctuaryBefore.community_water_total) || 0) + waterEarned;
+                const nextCommunitySparks = (Number(sanctuaryBefore.community_sparks_total) || 0) + sparksEarned;
+                const nextCommunityRescued = (Number(sanctuaryBefore.total_rescued) || 0) + sanctuaryRescuedAdd;
+                const nextStageInfo = computeTreeStage(nextCommunityWater);
+
+                await dbRun(
+                    db,
+                    `UPDATE ember_haven_sanctuary
+                     SET community_water_total = ?,
+                         community_sparks_total = ?,
+                         tree_stage = ?,
+                         total_rescued = ?,
+                         updated_at = ?
+                     WHERE id = 1`,
+                    [nextCommunityWater, nextCommunitySparks, nextStageInfo.stage, nextCommunityRescued, nowTs]
+                );
+                room.sanctuaryRescuedCredited = true;
+
+                const insertRun = await dbRun(
+                    db,
+                    `INSERT INTO ember_haven_daily_runs (
+                        youth_id, run_date, mode, map_seed, rescued_count, beacons_lit,
+                        duration_sec, score, sparks_earned, water_earned, life_points_awarded, created_at
+                    ) VALUES (?, ?, 'coop_room', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                    [
+                        youthId,
+                        dateKey,
+                        room.mapSeed,
+                        rescuedCount,
+                        beaconsLit,
+                        durationSec,
+                        score,
+                        sparksEarned,
+                        waterEarned,
+                        lifePointsAwarded,
+                        nowTs
+                    ]
+                );
+
+                const profileAfter = await dbGet(db, `SELECT * FROM ember_haven_profiles WHERE youth_id = ?`, [youthId]);
+                const sanctuaryAfter = await dbGet(db, `SELECT * FROM ember_haven_sanctuary WHERE id = 1`);
+
+                return {
+                    alreadyFinalized: false,
+                    runId: insertRun.lastID,
+                    lifePointsAwarded,
+                    dailyLpAlreadyClaimed,
+                    previousLanternLevel,
+                    lanternUpgraded: nextLanternLevel > previousLanternLevel,
+                    profileRow: profileAfter,
+                    sanctuaryRow: sanctuaryAfter
+                };
+            });
+
+            if (txResult.alreadyFinalized && txResult.cachedResponse) {
+                return res.status(200).json({
+                    ...txResult.cachedResponse,
+                    alreadyFinalized: true
+                });
+            }
+
+            if (typeof logActivity === 'function') {
+                const actor = (req.auth && req.auth.username) || `youth:${youthId}`;
+                logActivity(
+                    actor,
+                    'EMBER_HAVEN_COOP_FINISH',
+                    `Co-Op room ${room.code} (${teamSize}P): rescued ${rescuedCount}, beacons ${beaconsLit}, score ${score}, +${txResult.lifePointsAwarded} LP`
+                );
+            }
+
+            const payload = {
+                ok: true,
+                alreadyFinalized: false,
+                dateKey,
+                roomCode: room.code,
+                mode: 'coop_room',
+                teamSize,
+                teamworkBonusApplied,
+                teamworkBonusPct: teamworkBonusApplied ? 20 : 0,
+                run: {
+                    id: txResult.runId,
+                    run_date: dateKey,
+                    mode: 'coop_room',
+                    map_seed: room.mapSeed,
+                    rescued_count: rescuedCount,
+                    beacons_lit: beaconsLit,
+                    duration_sec: durationSec,
+                    score,
+                    sparks_earned: sparksEarned,
+                    water_earned: waterEarned,
+                    life_points_awarded: txResult.lifePointsAwarded
+                },
+                rescuedCount,
+                beaconsLit,
+                durationSec,
+                score,
+                sparksEarned,
+                waterEarned,
+                lifePointsAwarded: txResult.lifePointsAwarded,
+                dailyLpAlreadyClaimed: txResult.dailyLpAlreadyClaimed,
+                previousLanternLevel: txResult.previousLanternLevel,
+                lanternUpgraded: txResult.lanternUpgraded,
+                profile: serializeProfile(txResult.profileRow, memberRow.name),
+                sanctuary: serializeSanctuary(txResult.sanctuaryRow),
+                room: serializeRoom(room)
+            };
+
+            room.finishedBy.set(youthId, payload);
+            return res.status(200).json(payload);
+        } catch (err) {
+            console.error('[EMBER HAVEN] POST /coop/rooms/:code/finish failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to finalize Co-Op rescue right now.' });
+        }
+    });
+
+    return { coopManager };
 }
 
 module.exports = {

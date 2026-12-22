@@ -1,15 +1,16 @@
 /* ==========================================================================
-   FOG Portal v162 — Ember Haven 3D (Part 1)
+   FOG Portal v162–v163 — Ember Haven 3D (Parts 1 & 2)
    Stylized 3D Living Vine Sanctuary Island, Shared Community Tree,
-   Async Teammate Blessings & Daily 3D Lantern Rescue Campaign
+   Live Sanctuary Presence, Pre-Game Mission Briefing, Async Blessings,
+   Daily 3D Lantern Rescue & Live 2–4 Player Co-Op Rooms via SSE
    public/js/ember-haven-3d.js
 
    Strict Architecture & Hygiene Contract:
    - Imports Three.js strictly from local /vendor/three/three.module.min.js.
    - 60 FPS Mobile WebGL Hygiene: antialias, powerPreference high-performance,
      DPR clamped <= 2, THREE.PCFShadowMap, ACESFilmicToneMapping, InstancedMesh,
-     RAF pause on document.hidden / close, and full GPU dispose() on exit.
-   - 100% delegated event listeners (ZERO inline dynamic onclick/onchange).
+     RAF pause on document.hidden / close, EventSource.close() & full GPU dispose() on exit.
+   - 100% delegated event listeners (ZERO inline dynamic click/change handlers).
    - Strict escapeHtml() on every dynamic string.
    - Seamless online + offline solo support via FogOfflineCache & FogOfflineOutbox.
    ========================================================================== */
@@ -34,6 +35,15 @@ const FLAME_PULSE_COOLDOWN_SEC = 6.0;
 const FLAME_PULSE_REVEAL_SEC = 4.6;
 const OVERLAY_ID = 'emberHavenOverlay';
 const MUTE_STORAGE_KEY = 'fog_ember_haven_muted';
+const BRIEFING_SEEN_KEY = 'fog_ember_haven_briefing_seen_v1';
+const PRESENCE_HEARTBEAT_MS = 20000;
+const COOP_POSE_SYNC_INTERVAL_MS = 120;
+const COOP_PLAYER_COLORS = [
+    { name: 'Gold', cloak: 0xd97706, hood: 0x92400e, scarf: 0xfde68a, lantern: 0xfef3c7, hex: '#D97706', bg: '#FEF3C7' },
+    { name: 'Coral', cloak: 0xea580c, hood: 0x9a3412, scarf: 0xfdba74, lantern: 0xffedd5, hex: '#EA580C', bg: '#FFEDD5' },
+    { name: 'Teal', cloak: 0x0d9488, hood: 0x115e59, scarf: 0x99f6e4, lantern: 0xccfbf1, hex: '#0D9488', bg: '#CCFBF1' },
+    { name: 'Violet', cloak: 0x7c3aed, hood: 0x5b21b6, scarf: 0xddd6fe, lantern: 0xede9fe, hex: '#7C3AED', bg: '#EDE9FE' }
+];
 
 // ============================================================================
 // Security & Formatting Helpers
@@ -363,6 +373,149 @@ function createGradientSkyDome(topHex, midHex, bottomHex, radius = 140) {
     return new THREE.Mesh(geom, mat);
 }
 
+function createNameTagSprite(labelText, accentHex = '#FDBA74') {
+    const canvas = document.createElement('canvas');
+    canvas.width = 256;
+    canvas.height = 64;
+    const ctx2d = canvas.getContext('2d');
+    if (ctx2d) {
+        const clean = String(labelText || 'Guardian').trim().slice(0, 18) || 'Guardian';
+        ctx2d.clearRect(0, 0, canvas.width, canvas.height);
+        ctx2d.fillStyle = 'rgba(20, 18, 36, 0.84)';
+        ctx2d.strokeStyle = accentHex || '#FDBA74';
+        ctx2d.lineWidth = 4;
+        const x = 10;
+        const y = 10;
+        const w = canvas.width - 20;
+        const h = canvas.height - 20;
+        const r = 20;
+        ctx2d.beginPath();
+        ctx2d.moveTo(x + r, y);
+        ctx2d.lineTo(x + w - r, y);
+        ctx2d.quadraticCurveTo(x + w, y, x + w, y + r);
+        ctx2d.lineTo(x + w, y + h - r);
+        ctx2d.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+        ctx2d.lineTo(x + r, y + h);
+        ctx2d.quadraticCurveTo(x, y + h, x, y + h - r);
+        ctx2d.lineTo(x, y + r);
+        ctx2d.quadraticCurveTo(x, y, x + r, y);
+        ctx2d.closePath();
+        ctx2d.fill();
+        ctx2d.stroke();
+
+        ctx2d.font = 'bold 24px system-ui, -apple-system, Segoe UI, sans-serif';
+        ctx2d.fillStyle = '#FAF8F5';
+        ctx2d.textAlign = 'center';
+        ctx2d.textBaseline = 'middle';
+        ctx2d.fillText(clean, canvas.width / 2, canvas.height / 2 + 1);
+    }
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    const mat = new THREE.SpriteMaterial({
+        map: texture,
+        transparent: true,
+        depthWrite: false
+    });
+    const sprite = new THREE.Sprite(mat);
+    sprite.scale.set(2.4, 0.6, 1);
+    return sprite;
+}
+
+function createCoopTeammateAvatar(playerInfo) {
+    const color = COOP_PLAYER_COLORS[Math.abs(Number(playerInfo && playerInfo.colorIndex) || 0) % COOP_PLAYER_COLORS.length];
+    const group = new THREE.Group();
+
+    const cloak = new THREE.Mesh(
+        new THREE.ConeGeometry(0.55, 1.38, 7),
+        new THREE.MeshStandardMaterial({ color: color.cloak, roughness: 0.78, flatShading: true })
+    );
+    cloak.position.y = 0.72;
+    cloak.castShadow = true;
+    group.add(cloak);
+
+    const scarf = new THREE.Mesh(
+        new THREE.TorusGeometry(0.32, 0.09, 6, 12),
+        new THREE.MeshStandardMaterial({ color: color.scarf, roughness: 0.65 })
+    );
+    scarf.rotation.x = Math.PI / 2;
+    scarf.position.y = 1.25;
+    group.add(scarf);
+
+    const pHead = new THREE.Mesh(
+        new THREE.SphereGeometry(0.28, 10, 8),
+        new THREE.MeshStandardMaterial({ color: 0xfde6c4, roughness: 0.7 })
+    );
+    pHead.position.y = 1.56;
+    group.add(pHead);
+
+    const hood = new THREE.Mesh(
+        new THREE.ConeGeometry(0.36, 0.45, 7),
+        new THREE.MeshStandardMaterial({ color: color.hood, roughness: 0.8, flatShading: true })
+    );
+    hood.position.set(0, 1.78, -0.05);
+    hood.rotation.x = -0.22;
+    group.add(hood);
+
+    const staffGroup = new THREE.Group();
+    staffGroup.position.set(0.46, 0.95, 0.22);
+    const staffStick = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.04, 0.05, 1.85, 6),
+        new THREE.MeshStandardMaterial({ color: 0x6b4226, roughness: 0.9 })
+    );
+    staffGroup.add(staffStick);
+
+    const lanternBulb = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.22, 0),
+        new THREE.MeshBasicMaterial({ color: color.lantern })
+    );
+    lanternBulb.position.set(0, 0.72, 0.22);
+    staffGroup.add(lanternBulb);
+
+    const halo = new THREE.Mesh(
+        new THREE.RingGeometry(0.7, 0.95, 24),
+        new THREE.MeshBasicMaterial({
+            color: color.cloak,
+            transparent: true,
+            opacity: 0.45,
+            side: THREE.DoubleSide,
+            depthWrite: false
+        })
+    );
+    halo.rotation.x = -Math.PI / 2;
+    halo.position.y = 0.08;
+    group.add(halo);
+    group.add(staffGroup);
+
+    const nameSprite = createNameTagSprite(
+        (playerInfo && (playerInfo.firstName || playerInfo.displayName)) || 'Teammate',
+        color.hex
+    );
+    nameSprite.position.set(0, 2.55, 0);
+    group.add(nameSprite);
+
+    const pulseRing = new THREE.Mesh(
+        new THREE.RingGeometry(0.6, 1.2, 32),
+        new THREE.MeshBasicMaterial({
+            color: color.scarf,
+            transparent: true,
+            opacity: 0,
+            side: THREE.DoubleSide,
+            depthWrite: false
+        })
+    );
+    pulseRing.rotation.x = -Math.PI / 2;
+    pulseRing.position.y = 0.26;
+    group.add(pulseRing);
+
+    return {
+        group,
+        cloak,
+        staffGroup,
+        pulseRing,
+        color
+    };
+}
+
 // ============================================================================
 // Main Controller
 // ============================================================================
@@ -377,7 +530,29 @@ const EmberHavenEngine = {
     canvasHostEl: null,
     hudEl: null,
     sheetEl: null,
+    briefingEl: null,
     toastTimer: null,
+
+    // Live Sanctuary Presence (Scene 1)
+    presenceTimer: null,
+    presenceOnlineCount: 1,
+    presenceVisitors: [],
+
+    // Live 2–4P Co-Op State (Lobby + Scene 2 SSE)
+    coopState: {
+        active: false,
+        code: null,
+        room: null,
+        eventSource: null,
+        busy: false,
+        errorMsg: '',
+        lastPoseSentAt: 0,
+        lastSentX: 0,
+        lastSentZ: 0,
+        pendingBeacons: new Set(),
+        pendingPickups: new Set(),
+        pendingDeliver: false
+    },
 
     renderer: null,
     scene: null,
@@ -444,14 +619,18 @@ const EmberHavenEngine = {
             this.startLoop();
         } else {
             this.renderWebGLFallback();
+            this.startPresenceHeartbeat();
         }
 
+        this.maybeShowFirstLaunchBriefing();
         await this.fetchState();
     },
 
     close() {
         if (!this.isOpenFlag) return;
         this.isOpenFlag = false;
+        this.stopPresenceHeartbeat();
+        this.leaveCoopRoom(true);
         this.stopLoop();
         this.unbindGlobalListeners();
         this.teardownActiveScene();
@@ -469,6 +648,10 @@ const EmberHavenEngine = {
             if (this.sheetEl) {
                 this.sheetEl.hidden = true;
                 this.sheetEl.innerHTML = '';
+            }
+            if (this.briefingEl) {
+                this.briefingEl.hidden = true;
+                this.briefingEl.innerHTML = '';
             }
         }
         document.body.classList.remove('eh-body-locked');
@@ -492,6 +675,7 @@ const EmberHavenEngine = {
                 <div class="eh-canvas-host" data-eh-canvas-host="1"></div>
                 <div class="eh-hud" data-eh-hud="1"></div>
                 <div class="eh-sheet-backdrop" data-eh-sheet="1" hidden></div>
+                <div class="eh-sheet-backdrop eh-briefing-backdrop eh-sheet-backdrop--center" data-eh-briefing="1" hidden></div>
             `;
             document.body.appendChild(overlay);
         }
@@ -499,6 +683,7 @@ const EmberHavenEngine = {
         this.canvasHostEl = overlay.querySelector('[data-eh-canvas-host]');
         this.hudEl = overlay.querySelector('[data-eh-hud]');
         this.sheetEl = overlay.querySelector('[data-eh-sheet]');
+        this.briefingEl = overlay.querySelector('[data-eh-briefing]');
     },
 
     initRenderer() {
@@ -1192,6 +1377,10 @@ const EmberHavenEngine = {
         const vfxGroup = new THREE.Group();
         islandGroup.add(vfxGroup);
 
+        // Live Sanctuary Presence Lantern-Sprites (up to 8 online teammates)
+        const presenceGroup = new THREE.Group();
+        islandGroup.add(presenceGroup);
+
         this.scene = scene;
         this.camera = camera;
         this.sanctuaryCtx = {
@@ -1212,6 +1401,8 @@ const EmberHavenEngine = {
             emberPoints,
             emberMeta,
             vfxGroup,
+            presenceGroup,
+            presenceMeshes: new Map(),
             activeVfx: [],
             treeStage: 1,
             bloomPulse: 0,
@@ -1220,7 +1411,122 @@ const EmberHavenEngine = {
 
         const currentStage = this.state && this.state.sanctuary ? this.state.sanctuary.tree_stage : 1;
         this.rebuildCommunityTree(currentStage, false);
+        this.syncSanctuaryPresenceSprites();
+        this.startPresenceHeartbeat();
         this.updateSanctuaryCamera(0);
+    },
+
+    // ========================================================================
+    // LIVE SANCTUARY PRESENCE HEARTBEAT & 3D LANTERN-SPRITES (v163)
+    // ========================================================================
+    startPresenceHeartbeat() {
+        this.stopPresenceHeartbeat();
+        if (!this.isOpenFlag || this.mode !== 'sanctuary' || this.pausedByVisibility) return;
+        void this.sendPresenceHeartbeat();
+        this.presenceTimer = setInterval(() => {
+            void this.sendPresenceHeartbeat();
+        }, PRESENCE_HEARTBEAT_MS);
+    },
+
+    stopPresenceHeartbeat() {
+        if (this.presenceTimer !== null) {
+            clearInterval(this.presenceTimer);
+            this.presenceTimer = null;
+        }
+    },
+
+    async sendPresenceHeartbeat() {
+        if (!this.isOpenFlag || this.mode !== 'sanctuary' || this.pausedByVisibility) return;
+        if (!navigator.onLine || window.koinoniaAuthStatus === 'offline-readonly') return;
+        try {
+            const res = await fetch('/api/ember-haven/presence', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'same-origin',
+                body: JSON.stringify({ angle: Number(this.orbitState.azimuth) || 0 })
+            });
+            const data = await res.json().catch(() => null);
+            if (!res.ok || !data || !data.ok) return;
+            this.presenceOnlineCount = Math.max(1, Number(data.onlineCount) || 1);
+            this.presenceVisitors = Array.isArray(data.visitors) ? data.visitors.slice(0, 8) : [];
+            const pill = this.hudEl && this.hudEl.querySelector('[data-eh-online-pill]');
+            if (pill) {
+                pill.textContent = `🟢 ${this.presenceOnlineCount} online in Sanctuary`;
+            }
+            this.syncSanctuaryPresenceSprites();
+        } catch (_err) {
+            // Presence is best-effort and never blocks gameplay
+        }
+    },
+
+    syncSanctuaryPresenceSprites() {
+        const ctx = this.sanctuaryCtx;
+        if (!ctx || !ctx.presenceGroup || !ctx.presenceMeshes) return;
+
+        const visitors = Array.isArray(this.presenceVisitors) ? this.presenceVisitors.slice(0, 8) : [];
+        const activeIds = new Set(visitors.map((v) => Number(v.youthId)));
+
+        // Remove & dispose departed visitor sprites cleanly
+        for (const [id, entry] of ctx.presenceMeshes.entries()) {
+            if (!activeIds.has(id)) {
+                ctx.presenceGroup.remove(entry.group);
+                disposeObjectTree(entry.group);
+                ctx.presenceMeshes.delete(id);
+            }
+        }
+
+        visitors.forEach((v, idx) => {
+            const id = Number(v.youthId);
+            if (ctx.presenceMeshes.has(id)) return;
+            const color = COOP_PLAYER_COLORS[Math.abs(Number(v.colorIndex) || idx) % COOP_PLAYER_COLORS.length];
+            const vGroup = new THREE.Group();
+
+            const core = new THREE.Mesh(
+                new THREE.OctahedronGeometry(0.28, 0),
+                new THREE.MeshStandardMaterial({
+                    color: color.lantern,
+                    emissive: color.cloak,
+                    emissiveIntensity: 1.7,
+                    roughness: 0.2
+                })
+            );
+            core.scale.set(0.95, 1.3, 0.95);
+            vGroup.add(core);
+
+            const ring = new THREE.Mesh(
+                new THREE.RingGeometry(0.36, 0.48, 20),
+                new THREE.MeshBasicMaterial({
+                    color: color.scarf,
+                    transparent: true,
+                    opacity: 0.65,
+                    side: THREE.DoubleSide,
+                    depthWrite: false
+                })
+            );
+            ring.rotation.x = -Math.PI / 2;
+            ring.position.y = -0.35;
+            vGroup.add(ring);
+
+            const tag = createNameTagSprite(v.firstName || v.displayName || 'Guardian', color.hex);
+            tag.scale.set(1.85, 0.46, 1);
+            tag.position.set(0, 0.72, 0);
+            vGroup.add(tag);
+
+            const orbitRadius = 4.5 + (idx % 3) * 0.85;
+            const baseAngle = Number.isFinite(Number(v.angle)) ? Number(v.angle) : idx * 1.1;
+            vGroup.position.set(Math.cos(baseAngle) * orbitRadius, 1.55, Math.sin(baseAngle) * orbitRadius);
+
+            ctx.presenceGroup.add(vGroup);
+            ctx.presenceMeshes.set(id, {
+                group: vGroup,
+                core,
+                ring,
+                orbitRadius,
+                angle: baseAngle,
+                speed: 0.14 + (idx % 3) * 0.04,
+                phase: idx * 1.37
+            });
+        });
     },
 
     rebuildCommunityTree(stageValue, withBloomPulse = false) {
@@ -1531,7 +1837,550 @@ const EmberHavenEngine = {
             }
         }
 
+        // Orbiting live online teammate Lantern-Sprites
+        if (ctx.presenceMeshes && ctx.presenceMeshes.size > 0) {
+            for (const entry of ctx.presenceMeshes.values()) {
+                entry.angle += entry.speed * dt;
+                entry.group.position.set(
+                    Math.cos(entry.angle) * entry.orbitRadius,
+                    1.55 + Math.sin(t * 2.3 + entry.phase) * 0.24,
+                    Math.sin(entry.angle) * entry.orbitRadius
+                );
+                entry.core.rotation.y += dt * 1.6;
+                const sc = 1 + Math.sin(t * 3.1 + entry.phase) * 0.08;
+                entry.ring.scale.set(sc, sc, 1);
+            }
+        }
+
         this.updateSanctuaryCamera(dt);
+    },
+
+    // ========================================================================
+    // LIVE 2–4P CO-OP ROOMS & SSE CLIENT ENGINE (v163)
+    // ========================================================================
+    getMyYouthId() {
+        if (this.state && this.state.profile && Number(this.state.profile.youth_id) > 0) {
+            return Number(this.state.profile.youth_id);
+        }
+        const member = (typeof window !== 'undefined' && window.currentMember) || {};
+        return Number(member.id) || 0;
+    },
+
+    closeCoopStream() {
+        if (this.coopState.eventSource) {
+            try {
+                this.coopState.eventSource.close();
+            } catch (_err) {}
+            this.coopState.eventSource = null;
+        }
+    },
+
+    leaveCoopRoom(silent = false) {
+        const code = this.coopState.code;
+        const shouldNotifyServer = Boolean(code && this.coopState.room && this.coopState.room.status !== 'finished');
+        this.closeCoopStream();
+        this.coopState.active = false;
+        this.coopState.code = null;
+        this.coopState.room = null;
+        this.coopState.busy = false;
+        this.coopState.errorMsg = '';
+        this.coopState.pendingBeacons.clear();
+        this.coopState.pendingPickups.clear();
+        this.coopState.pendingDeliver = false;
+
+        if (shouldNotifyServer && navigator.onLine) {
+            fetch(`/api/ember-haven/coop/rooms/${encodeURIComponent(code)}/leave`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'same-origin',
+                body: JSON.stringify({})
+            }).catch(() => {});
+        }
+        if (!silent && this.sheetEl && this.sheetEl.querySelector('#ehCoopModal')) {
+            this.renderCoopLobbyModal();
+        }
+    },
+
+    openCoopLobbyModal() {
+        if (!navigator.onLine || window.koinoniaAuthStatus === 'offline-readonly') {
+            this.showToast('Co-Op rooms require an internet connection — solo Daily Rescue & Sanctuary work offline!');
+            return;
+        }
+        this.coopState.errorMsg = '';
+        this.renderCoopLobbyModal();
+    },
+
+    connectCoopStream(code) {
+        this.closeCoopStream();
+        if (typeof EventSource === 'undefined' || !code) return;
+        const url = `/api/ember-haven/coop/rooms/${encodeURIComponent(code)}/stream`;
+        const es = new EventSource(url, { withCredentials: true });
+        this.coopState.eventSource = es;
+
+        const parseData = (evt) => {
+            try {
+                return JSON.parse(evt.data);
+            } catch (_err) {
+                return null;
+            }
+        };
+
+        es.addEventListener('room_state', (evt) => {
+            const room = parseData(evt);
+            if (!room || !room.code) return;
+            this.coopState.room = room;
+            if (this.mode === 'sanctuary' && this.sheetEl && this.sheetEl.querySelector('#ehCoopModal')) {
+                this.renderCoopLobbyModal();
+            } else if (this.mode === 'rescue' && this.rescueCtx && this.rescueCtx.isCoop) {
+                this.syncCoopRemoteAvatars(room.players || []);
+                this.updateRescueHudLive();
+            }
+        });
+
+        es.addEventListener('mission_start', (evt) => {
+            const room = parseData(evt);
+            if (!room || !room.code) return;
+            this.coopState.room = room;
+            this.enterCoopRescue(room);
+        });
+
+        es.addEventListener('player_pose', (evt) => {
+            const pose = parseData(evt);
+            if (!pose || !this.rescueCtx || !this.rescueCtx.isCoop) return;
+            this.applyRemotePlayerPose(pose);
+        });
+
+        es.addEventListener('world_event', (evt) => {
+            const ev = parseData(evt);
+            if (!ev || !this.rescueCtx || !this.rescueCtx.isCoop) return;
+            this.applyCoopWorldEvent(ev);
+        });
+
+        es.addEventListener('mission_complete', (evt) => {
+            const payload = parseData(evt);
+            if (payload && payload.room) {
+                this.coopState.room = payload.room;
+            }
+            if (this.mode === 'rescue' && this.rescueCtx && this.rescueCtx.isCoop && !this.rescueCtx.finished) {
+                void this.finishRescueMission(Boolean(payload && payload.allRescued));
+            }
+        });
+
+        es.addEventListener('error', () => {
+            if (!this.isOpenFlag) {
+                this.closeCoopStream();
+            }
+        });
+    },
+
+    async createCoopRoom() {
+        if (this.coopState.busy) return;
+        if (!navigator.onLine || window.koinoniaAuthStatus === 'offline-readonly') {
+            this.showToast('Co-Op rooms require an internet connection — solo Daily Rescue & Sanctuary work offline!');
+            return;
+        }
+        this.coopState.busy = true;
+        this.coopState.errorMsg = '';
+        this.renderCoopLobbyModal();
+        try {
+            const res = await fetch('/api/ember-haven/coop/rooms', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'same-origin',
+                body: JSON.stringify({})
+            });
+            const data = await res.json().catch(() => ({}));
+            if (res.ok && data && data.ok && data.room) {
+                this.coopState.active = true;
+                this.coopState.code = data.room.code;
+                this.coopState.room = data.room;
+                this.connectCoopStream(data.room.code);
+                this.audio.playSoftClick();
+                this.showToast(`🤝 Room ${data.room.code} ready! Share the code with 1–3 friends.`);
+            } else {
+                this.coopState.errorMsg = (data && data.error) || 'Could not create Co-Op room.';
+            }
+        } catch (_err) {
+            this.coopState.errorMsg = 'Connection hiccup — please check your internet and try again.';
+        } finally {
+            this.coopState.busy = false;
+            this.renderCoopLobbyModal();
+        }
+    },
+
+    async joinCoopRoom(rawCode) {
+        if (this.coopState.busy) return;
+        if (!navigator.onLine || window.koinoniaAuthStatus === 'offline-readonly') {
+            this.showToast('Co-Op rooms require an internet connection — solo Daily Rescue & Sanctuary work offline!');
+            return;
+        }
+        const code = String(rawCode || '').trim().toUpperCase();
+        if (!/^[A-Z0-9]{4}$/.test(code)) {
+            this.coopState.errorMsg = 'Please enter a valid 4-character Room Code.';
+            this.renderCoopLobbyModal();
+            return;
+        }
+        this.coopState.busy = true;
+        this.coopState.errorMsg = '';
+        this.renderCoopLobbyModal();
+        try {
+            const res = await fetch(`/api/ember-haven/coop/rooms/${encodeURIComponent(code)}/join`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'same-origin',
+                body: JSON.stringify({})
+            });
+            const data = await res.json().catch(() => ({}));
+            if (res.ok && data && data.ok && data.room) {
+                this.coopState.active = true;
+                this.coopState.code = data.room.code;
+                this.coopState.room = data.room;
+                this.connectCoopStream(data.room.code);
+                this.audio.playSoftClick();
+                this.showToast(`🤝 Joined Fire Circle Room ${data.room.code}!`);
+            } else {
+                this.coopState.errorMsg = (data && data.error) || 'Unable to join that room code.';
+            }
+        } catch (_err) {
+            this.coopState.errorMsg = 'Connection hiccup — please try again.';
+        } finally {
+            this.coopState.busy = false;
+            this.renderCoopLobbyModal();
+        }
+    },
+
+    async startCoopRoom() {
+        const code = this.coopState.code;
+        if (!code || this.coopState.busy) return;
+        this.coopState.busy = true;
+        this.coopState.errorMsg = '';
+        this.renderCoopLobbyModal();
+        try {
+            const res = await fetch(`/api/ember-haven/coop/rooms/${encodeURIComponent(code)}/start`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'same-origin',
+                body: JSON.stringify({})
+            });
+            const data = await res.json().catch(() => ({}));
+            if (res.ok && data && data.ok && data.room) {
+                this.coopState.room = data.room;
+                this.enterCoopRescue(data.room);
+            } else {
+                this.coopState.errorMsg = (data && data.error) || 'Could not start Co-Op rescue.';
+                this.renderCoopLobbyModal();
+            }
+        } catch (_err) {
+            this.coopState.errorMsg = 'Connection hiccup — could not start mission.';
+            this.renderCoopLobbyModal();
+        } finally {
+            this.coopState.busy = false;
+        }
+    },
+
+    copyCoopRoomCode() {
+        const code = this.coopState.code;
+        if (!code) return;
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+            navigator.clipboard.writeText(code)
+                .then(() => this.showToast(`📋 Room Code ${code} copied! Share it with your Fire Circle.`))
+                .catch(() => this.showToast(`Room Code: ${code}`));
+        } else {
+            this.showToast(`Room Code: ${code}`);
+        }
+    },
+
+    enterCoopRescue(room) {
+        if (!this.webglAvailable) {
+            this.showToast('3D Co-Op Rescue requires WebGL on this device.');
+            return;
+        }
+        if (this.mode === 'rescue' && this.rescueCtx && this.rescueCtx.isCoop && this.rescueCtx.roomCode === room.code) {
+            return;
+        }
+        this.stopPresenceHeartbeat();
+        this.closeSheet();
+        this.closeBriefingModal(false);
+        this.coopState.active = true;
+        this.coopState.code = room.code;
+        this.coopState.room = room;
+        this.coopState.pendingBeacons.clear();
+        this.coopState.pendingPickups.clear();
+        this.coopState.pendingDeliver = false;
+        this.audio.playFlamePulse();
+        this.buildRescueScene({ coopRoom: room });
+        this.renderHUD();
+    },
+
+    async postCoopSync({ x, z, rotY, pulseActive = false, action = null }) {
+        const code = this.coopState.code;
+        if (!code || !this.rescueCtx || !this.rescueCtx.isCoop || this.rescueCtx.finished) return null;
+        try {
+            const payload = {
+                x: Math.round((Number(x) || 0) * 100) / 100,
+                z: Math.round((Number(z) || 0) * 100) / 100,
+                rotY: Math.round((Number(rotY) || 0) * 100) / 100,
+                pulseActive: Boolean(pulseActive)
+            };
+            if (action) payload.action = action;
+
+            const res = await fetch(`/api/ember-haven/coop/rooms/${encodeURIComponent(code)}/sync`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'same-origin',
+                body: JSON.stringify(payload)
+            });
+            const data = await res.json().catch(() => null);
+            if (res.ok && data && data.ok && data.room) {
+                this.coopState.room = data.room;
+                this.reconcileCoopRoomState(data.room);
+            }
+            return data;
+        } catch (_err) {
+            return null;
+        }
+    },
+
+    syncCoopRemoteAvatars(players) {
+        const ctx = this.rescueCtx;
+        if (!ctx || !ctx.isCoop || !ctx.remotePlayersGroup || !ctx.remotePlayers) return;
+
+        const myId = this.getMyYouthId();
+        const remoteList = (Array.isArray(players) ? players : []).filter((p) => Number(p.youthId) !== myId);
+        const remoteIds = new Set(remoteList.map((p) => Number(p.youthId)));
+
+        for (const [id, entry] of ctx.remotePlayers.entries()) {
+            if (!remoteIds.has(id)) {
+                ctx.remotePlayersGroup.remove(entry.group);
+                disposeObjectTree(entry.group);
+                ctx.remotePlayers.delete(id);
+            }
+        }
+
+        remoteList.forEach((p) => {
+            const id = Number(p.youthId);
+            if (!ctx.remotePlayers.has(id)) {
+                const avatar = createCoopTeammateAvatar(p);
+                const sx = Number(p.x) || 0;
+                const sz = Number(p.z) || 2.6;
+                avatar.group.position.set(sx, 0, sz);
+                avatar.group.rotation.y = Number(p.rotY) || 0;
+                ctx.remotePlayersGroup.add(avatar.group);
+                ctx.remotePlayers.set(id, {
+                    youthId: id,
+                    firstName: p.firstName || p.displayName || 'Teammate',
+                    colorIndex: Number(p.colorIndex) || 0,
+                    group: avatar.group,
+                    cloak: avatar.cloak,
+                    staffGroup: avatar.staffGroup,
+                    pulseRing: avatar.pulseRing,
+                    targetX: sx,
+                    targetZ: sz,
+                    targetRotY: Number(p.rotY) || 0,
+                    walkCycle: 0,
+                    pulseTimer: 0
+                });
+            }
+        });
+    },
+
+    applyRemotePlayerPose(pose) {
+        const ctx = this.rescueCtx;
+        if (!ctx || !ctx.isCoop || !ctx.remotePlayers) return;
+        const id = Number(pose.youthId);
+        if (!id || id === this.getMyYouthId()) return;
+
+        let entry = ctx.remotePlayers.get(id);
+        if (!entry) {
+            this.syncCoopRemoteAvatars([
+                ...Array.from(ctx.remotePlayers.values()).map((r) => ({
+                    youthId: r.youthId,
+                    firstName: r.firstName,
+                    colorIndex: r.colorIndex,
+                    x: r.targetX,
+                    z: r.targetZ,
+                    rotY: r.targetRotY
+                })),
+                pose
+            ]);
+            entry = ctx.remotePlayers.get(id);
+        }
+        if (!entry) return;
+
+        if (Number.isFinite(Number(pose.x))) entry.targetX = Number(pose.x);
+        if (Number.isFinite(Number(pose.z))) entry.targetZ = Number(pose.z);
+        if (Number.isFinite(Number(pose.rotY))) entry.targetRotY = Number(pose.rotY);
+        if (pose.pulseActive) {
+            entry.pulseTimer = 0.95;
+            this.audio.playFlamePulse();
+        }
+    },
+
+    reconcileCoopRoomState(room) {
+        const ctx = this.rescueCtx;
+        if (!ctx || !ctx.isCoop || !room) return;
+        const myId = this.getMyYouthId();
+
+        if (Array.isArray(room.beaconsLit)) {
+            let litCount = 0;
+            for (let b = 0; b < ctx.beacons.length; b += 1) {
+                const isLit = Boolean(room.beaconsLit[b]);
+                if (isLit) litCount += 1;
+                if (isLit && !ctx.beacons[b].lit) {
+                    ctx.beacons[b].lit = true;
+                    ctx.beacons[b].flame.visible = true;
+                    ctx.beacons[b].light.intensity = 3.2;
+                    ctx.beacons[b].hintBeam.visible = false;
+                }
+            }
+            ctx.beaconsLit = litCount;
+        }
+
+        if (Array.isArray(room.travelers)) {
+            const nextFollowing = [];
+            let rescuedCount = 0;
+            for (let i = 0; i < ctx.travelers.length; i += 1) {
+                const serverTr = room.travelers[i];
+                const tr = ctx.travelers[i];
+                if (!serverTr || !tr) continue;
+                if (serverTr.status === 'rescued') {
+                    tr.state = 'rescued';
+                    tr.carrierId = null;
+                    tr.group.visible = false;
+                    rescuedCount += 1;
+                } else if (serverTr.status === 'carried') {
+                    tr.carrierId = Number(serverTr.carrierId) || null;
+                    tr.sosBeam.visible = false;
+                    tr.group.visible = true;
+                    if (tr.carrierId === myId) {
+                        tr.state = 'following';
+                        nextFollowing.push(tr.id);
+                    } else {
+                        tr.state = 'carried_remote';
+                    }
+                } else {
+                    tr.state = 'lost';
+                    tr.carrierId = null;
+                    tr.sosBeam.visible = true;
+                    tr.group.visible = true;
+                }
+            }
+            ctx.followingIds = nextFollowing;
+            ctx.rescuedCount = rescuedCount;
+        }
+
+        this.updateRescueHudLive();
+
+        if (room.status === 'finished' && !ctx.finished) {
+            void this.finishRescueMission(Boolean(room.allRescued || ctx.rescuedCount >= TOTAL_TRAVELERS));
+        }
+    },
+
+    applyCoopWorldEvent(ev) {
+        const ctx = this.rescueCtx;
+        if (!ctx || !ctx.isCoop || !ev) return;
+
+        if (ev.type === 'beacon_lit') {
+            const idx = Number(ev.index);
+            if (Number.isInteger(idx) && ctx.beacons[idx] && !ctx.beacons[idx].lit) {
+                ctx.beacons[idx].lit = true;
+                ctx.beacons[idx].flame.visible = true;
+                ctx.beacons[idx].light.intensity = 3.2;
+                ctx.beacons[idx].hintBeam.visible = false;
+                ctx.beaconsLit = ctx.beacons.filter((b) => b.lit).length;
+                this.audio.playBeaconLight();
+                const byLabel = ev.byName ? `${ev.byName} lit` : 'Team lit';
+                this.showToast(`🔥 ${byLabel} Beacon ${ctx.beaconsLit} / ${TOTAL_BEACONS}! Mist recedes.`, true);
+                this.updateRescueHudLive();
+            }
+        } else if (ev.type === 'traveler_picked' && Array.isArray(ev.travelers)) {
+            this.reconcileCoopRoomState({
+                beaconsLit: ctx.beacons.map((b) => b.lit),
+                travelers: ev.travelers,
+                status: 'running'
+            });
+            this.audio.playTravelerFound();
+            const isMe = Number(ev.carrierId) === this.getMyYouthId();
+            this.showToast(
+                isMe
+                    ? `🐑 Traveler following you! Escort them back to the central Campfire!`
+                    : `🤝 ${ev.carrierName || 'Teammate'} found a lost traveler!`,
+                true
+            );
+        } else if (ev.type === 'traveler_dropped' && Array.isArray(ev.travelers)) {
+            this.reconcileCoopRoomState({
+                beaconsLit: ctx.beacons.map((b) => b.lit),
+                travelers: ev.travelers,
+                status: 'running'
+            });
+        } else if (ev.type === 'travelers_delivered' && Array.isArray(ev.travelers)) {
+            this.reconcileCoopRoomState({
+                beaconsLit: ctx.beacons.map((b) => b.lit),
+                travelers: ev.travelers,
+                status: 'running'
+            });
+            const count = Number(ev.deliveredCount) || 1;
+            this.audio.playEscortDeliver(count);
+            this.showToast(
+                `🏡 ${ev.byName || 'Team'} escorted ${count} traveler${count > 1 ? 's' : ''} home! (${ctx.rescuedCount}/${TOTAL_TRAVELERS})`,
+                true
+            );
+        }
+    },
+
+    async submitCoopFinish(code) {
+        try {
+            const res = await fetch(`/api/ember-haven/coop/rooms/${encodeURIComponent(code)}/finish`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'same-origin',
+                body: JSON.stringify({})
+            });
+            const data = await res.json().catch(() => null);
+            if (res.ok && data && data.ok) {
+                if (data.profile) this.state.profile = data.profile;
+                if (data.sanctuary) this.state.sanctuary = data.sanctuary;
+                this.state.rescuedToday = true;
+                if (typeof window.V6Gamification !== 'undefined' && typeof window.V6Gamification.loadMyPoints === 'function') {
+                    window.V6Gamification.loadMyPoints();
+                }
+                const bonusNote = data.teamworkBonusApplied ? ' (+20% Co-Op Teamwork Bonus!)' : '';
+                return {
+                    ok: true,
+                    isCoop: true,
+                    roomCode: data.roomCode || code,
+                    teamSize: Number(data.teamSize) || 1,
+                    teamworkBonusApplied: Boolean(data.teamworkBonusApplied),
+                    rescuedCount: Number(data.rescuedCount) || 0,
+                    beaconsLit: Number(data.beaconsLit) || 0,
+                    durationSec: Number(data.durationSec) || 5,
+                    score: Number(data.score) || 0,
+                    sparksEarned: Number(data.sparksEarned) || 0,
+                    waterEarned: Number(data.waterEarned) || 0,
+                    lifePointsAwarded: Number(data.lifePointsAwarded) || 0,
+                    dailyLpAlreadyClaimed: Boolean(data.dailyLpAlreadyClaimed),
+                    lanternUpgraded: Boolean(data.lanternUpgraded),
+                    lanternLevel: data.profile ? data.profile.lantern_level : 1,
+                    statusMessage: data.lifePointsAwarded > 0
+                        ? `+${data.lifePointsAwarded} FOG Life Points credited${bonusNote}`
+                        : (data.dailyLpAlreadyClaimed
+                            ? `Daily Rescue Life Points already earned today — Sparks & Living Water added${bonusNote}`
+                            : `Co-Op Rescue logged to your Sanctuary profile${bonusNote}`)
+                };
+            }
+        } catch (_err) {}
+        return {
+            ok: false,
+            isCoop: true,
+            roomCode: code,
+            rescuedCount: (this.rescueCtx && this.rescueCtx.rescuedCount) || 0,
+            beaconsLit: (this.rescueCtx && this.rescueCtx.beaconsLit) || 0,
+            score: 0,
+            sparksEarned: 0,
+            waterEarned: 0,
+            lifePointsAwarded: 0,
+            statusMessage: 'Co-Op room ended — return to Sanctuary to refresh your progress.'
+        };
     },
 
     // ========================================================================
@@ -1542,13 +2391,17 @@ const EmberHavenEngine = {
             this.showToast('3D Rescue requires WebGL on this device.');
             return;
         }
+        this.stopPresenceHeartbeat();
+        this.leaveCoopRoom(true);
         this.closeSheet();
         this.audio.playFlamePulse();
-        this.buildRescueScene();
+        this.buildRescueScene({ coopRoom: null });
         this.renderHUD();
     },
 
     returnToSanctuary() {
+        this.closeCoopStream();
+        this.leaveCoopRoom(true);
         this.closeSheet();
         this.inputState.keys.clear();
         this.inputState.joyPointerId = null;
@@ -1556,18 +2409,31 @@ const EmberHavenEngine = {
         this.inputState.joyY = 0;
         if (this.webglAvailable) {
             this.buildSanctuaryScene();
+        } else {
+            this.mode = 'sanctuary';
+            this.startPresenceHeartbeat();
         }
         this.renderHUD();
         this.fetchState();
     },
 
-    buildRescueScene() {
+    buildRescueScene({ coopRoom = null } = {}) {
         this.teardownActiveScene();
         this.mode = 'rescue';
 
-        const dailySeed = (this.state && this.state.dailySeed) || `fog-${getManilaDateKeyLocal()}`;
+        const isCoop = Boolean(coopRoom && coopRoom.code);
+        const dailySeed = isCoop
+            ? String(coopRoom.mapSeed || `coop-${coopRoom.code}`)
+            : ((this.state && this.state.dailySeed) || `fog-${getManilaDateKeyLocal()}`);
         const rng = mulberry32(hashSeedString(dailySeed));
         const lanternLevel = (this.state && this.state.profile && this.state.profile.lantern_level) || 1;
+        const myId = this.getMyYouthId();
+        const myCoopPlayer = isCoop && Array.isArray(coopRoom.players)
+            ? coopRoom.players.find((p) => Number(p.youthId) === myId)
+            : null;
+        const myColor = myCoopPlayer
+            ? COOP_PLAYER_COLORS[Math.abs(Number(myCoopPlayer.colorIndex) || 0) % COOP_PLAYER_COLORS.length]
+            : COOP_PLAYER_COLORS[1];
 
         const scene = new THREE.Scene();
         const baseFogDensity = 0.044;
@@ -1794,7 +2660,8 @@ const EmberHavenEngine = {
                 group: tGroup,
                 halo,
                 sosBeam,
-                state: 'lost', // 'lost' | 'following' | 'rescued'
+                state: 'lost', // 'lost' | 'following' | 'carried_remote' | 'rescued'
+                carrierId: null,
                 bobPhase: rng() * Math.PI * 2
             });
         }
@@ -1935,11 +2802,13 @@ const EmberHavenEngine = {
 
         // Stylized Low-Poly Pilgrim / Shepherd Avatar + Warm PointLight Lantern
         const playerGroup = new THREE.Group();
-        playerGroup.position.set(0, 0, 3.6);
+        const spawnX = myCoopPlayer ? (Number(myCoopPlayer.x) || 0) : 0;
+        const spawnZ = myCoopPlayer ? (Number(myCoopPlayer.z) || 3.6) : 3.6;
+        playerGroup.position.set(spawnX, 0, spawnZ);
 
         const cloak = new THREE.Mesh(
             new THREE.ConeGeometry(0.55, 1.38, 7),
-            new THREE.MeshStandardMaterial({ color: 0xc2410c, roughness: 0.78, flatShading: true })
+            new THREE.MeshStandardMaterial({ color: myColor.cloak, roughness: 0.78, flatShading: true })
         );
         cloak.position.y = 0.72;
         cloak.castShadow = true;
@@ -1947,7 +2816,7 @@ const EmberHavenEngine = {
 
         const scarf = new THREE.Mesh(
             new THREE.TorusGeometry(0.32, 0.09, 6, 12),
-            new THREE.MeshStandardMaterial({ color: 0xfdba74, roughness: 0.65 })
+            new THREE.MeshStandardMaterial({ color: myColor.scarf, roughness: 0.65 })
         );
         scarf.rotation.x = Math.PI / 2;
         scarf.position.y = 1.25;
@@ -1963,7 +2832,7 @@ const EmberHavenEngine = {
 
         const hood = new THREE.Mesh(
             new THREE.ConeGeometry(0.36, 0.45, 7),
-            new THREE.MeshStandardMaterial({ color: 0x9a3412, roughness: 0.8, flatShading: true })
+            new THREE.MeshStandardMaterial({ color: myColor.hood, roughness: 0.8, flatShading: true })
         );
         hood.position.set(0, 1.78, -0.05);
         hood.rotation.x = -0.22;
@@ -2010,9 +2879,15 @@ const EmberHavenEngine = {
         pulseWave.position.y = 0.25;
         scene.add(pulseWave);
 
+        // Remote Co-Op Teammates Group (2–4P SSE)
+        const remotePlayersGroup = new THREE.Group();
+        scene.add(remotePlayersGroup);
+
         this.scene = scene;
         this.camera = camera;
         this.rescueCtx = {
+            isCoop,
+            roomCode: isCoop ? coopRoom.code : null,
             dailySeed,
             lanternLevel,
             baseFogDensity,
@@ -2030,7 +2905,11 @@ const EmberHavenEngine = {
             travelers,
             treePositions,
             shadows,
-            timeRemaining: MISSION_DURATION_SEC,
+            remotePlayersGroup,
+            remotePlayers: new Map(),
+            timeRemaining: isCoop && Number.isFinite(Number(coopRoom.timeRemainingSec))
+                ? Math.max(5, Number(coopRoom.timeRemainingSec))
+                : MISSION_DURATION_SEC,
             elapsedMissionSec: 0,
             rescuedCount: 0,
             beaconsLit: 0,
@@ -2046,8 +2925,13 @@ const EmberHavenEngine = {
             facingAngle: 0
         };
 
-        camera.position.set(0, 12.5, 14.5);
-        camera.lookAt(0, 1.0, 3.6);
+        if (isCoop) {
+            this.syncCoopRemoteAvatars(coopRoom.players || []);
+            this.reconcileCoopRoomState(coopRoom);
+        }
+
+        camera.position.set(spawnX, 12.5, spawnZ + 11.0);
+        camera.lookAt(spawnX, 1.0, spawnZ);
     },
 
     triggerFlamePulse() {
@@ -2058,6 +2942,15 @@ const EmberHavenEngine = {
         ctx.pulseWaveTimer = 0.95;
         ctx.pulseWave.position.set(ctx.playerGroup.position.x, 0.25, ctx.playerGroup.position.z);
         this.audio.playFlamePulse();
+
+        if (ctx.isCoop) {
+            void this.postCoopSync({
+                x: ctx.playerGroup.position.x,
+                z: ctx.playerGroup.position.z,
+                rotY: ctx.facingAngle,
+                pulseActive: true
+            });
+        }
 
         // Banish nearby storm shadows within 11 units
         let banished = 0;
@@ -2191,6 +3084,47 @@ const EmberHavenEngine = {
         const px = ctx.playerGroup.position.x;
         const pz = ctx.playerGroup.position.z;
 
+        // Throttled Co-Op pose sync (~120ms while moving) + smooth remote teammate interpolation
+        if (ctx.isCoop) {
+            const nowMs = performance.now();
+            const movedSinceSync = Math.hypot(px - this.coopState.lastSentX, pz - this.coopState.lastSentZ);
+            if ((movedSinceSync > 0.12 || mag > 0.05) && nowMs - this.coopState.lastPoseSentAt >= COOP_POSE_SYNC_INTERVAL_MS) {
+                this.coopState.lastPoseSentAt = nowMs;
+                this.coopState.lastSentX = px;
+                this.coopState.lastSentZ = pz;
+                void this.postCoopSync({ x: px, z: pz, rotY: ctx.facingAngle, pulseActive: false });
+            }
+
+            if (ctx.remotePlayers && ctx.remotePlayers.size > 0) {
+                const posLerp = 1 - Math.exp(-dt * 11);
+                for (const rp of ctx.remotePlayers.values()) {
+                    const prevX = rp.group.position.x;
+                    const prevZ = rp.group.position.z;
+                    rp.group.position.x += (rp.targetX - prevX) * posLerp;
+                    rp.group.position.z += (rp.targetZ - prevZ) * posLerp;
+                    rp.group.rotation.y += (rp.targetRotY - rp.group.rotation.y) * posLerp;
+                    const stepDist = Math.hypot(rp.group.position.x - prevX, rp.group.position.z - prevZ);
+                    if (stepDist > 0.01) {
+                        rp.walkCycle += dt * 11;
+                        rp.group.position.y = Math.abs(Math.sin(rp.walkCycle)) * 0.14;
+                        rp.staffGroup.rotation.x = Math.sin(rp.walkCycle) * 0.2;
+                    } else {
+                        rp.group.position.y *= Math.max(0, 1 - dt * 10);
+                        rp.staffGroup.rotation.x *= Math.max(0, 1 - dt * 8);
+                    }
+                    if (rp.pulseTimer > 0) {
+                        rp.pulseTimer = Math.max(0, rp.pulseTimer - dt);
+                        const prog = 1 - rp.pulseTimer / 0.95;
+                        const sc = 1 + prog * 14;
+                        rp.pulseRing.scale.set(sc, sc, 1);
+                        rp.pulseRing.material.opacity = (1 - prog) * 0.85;
+                    } else {
+                        rp.pulseRing.material.opacity = 0;
+                    }
+                }
+            }
+        }
+
         // Smooth camera follow
         const targetCamX = px;
         const targetCamY = 12.2;
@@ -2208,14 +3142,28 @@ const EmberHavenEngine = {
                 const dist = Math.hypot(px - bc.x, pz - bc.z);
                 bc.hintBeam.material.opacity = ctx.pulseRevealTimer > 0 ? 0.45 : (dist < 16 ? 0.24 : 0.12);
                 if (dist < 2.35) {
-                    bc.lit = true;
-                    bc.flame.visible = true;
-                    bc.light.intensity = 3.2;
-                    bc.hintBeam.visible = false;
-                    ctx.beaconsLit += 1;
-                    this.audio.playBeaconLight();
-                    this.showToast(`🔥 Beacon ${ctx.beaconsLit} / ${TOTAL_BEACONS} lit! Mist recedes across the valley.`, true);
-                    this.updateRescueHudLive();
+                    if (ctx.isCoop) {
+                        if (!this.coopState.pendingBeacons.has(b)) {
+                            this.coopState.pendingBeacons.add(b);
+                            void this.postCoopSync({
+                                x: px,
+                                z: pz,
+                                rotY: ctx.facingAngle,
+                                action: { type: 'light_beacon', index: b }
+                            }).finally(() => {
+                                this.coopState.pendingBeacons.delete(b);
+                            });
+                        }
+                    } else {
+                        bc.lit = true;
+                        bc.flame.visible = true;
+                        bc.light.intensity = 3.2;
+                        bc.hintBeam.visible = false;
+                        ctx.beaconsLit += 1;
+                        this.audio.playBeaconLight();
+                        this.showToast(`🔥 Beacon ${ctx.beaconsLit} / ${TOTAL_BEACONS} lit! Mist recedes across the valley.`, true);
+                        this.updateRescueHudLive();
+                    }
                 }
             } else {
                 bc.flame.scale.set(1, 0.92 + Math.sin(t * 9 + b) * 0.15, 1);
@@ -2238,22 +3186,36 @@ const EmberHavenEngine = {
                 tr.halo.scale.setScalar(1 + Math.sin(t * 3.5 + tr.bobPhase) * 0.1);
 
                 if (dist < 1.95) {
-                    tr.state = 'following';
-                    tr.sosBeam.visible = false;
-                    ctx.followingIds.push(tr.id);
-                    this.audio.playTravelerFound();
-                    this.showToast(
-                        ctx.followingIds.length > 1
-                            ? `🐑 ${ctx.followingIds.length} travelers following! Guide them back to the Sanctuary Campfire!`
-                            : '🐑 Found a lost traveler! Lead them back to the central Campfire!',
-                        true
-                    );
-                    this.updateRescueHudLive();
+                    if (ctx.isCoop) {
+                        if (!this.coopState.pendingPickups.has(tr.id)) {
+                            this.coopState.pendingPickups.add(tr.id);
+                            void this.postCoopSync({
+                                x: px,
+                                z: pz,
+                                rotY: ctx.facingAngle,
+                                action: { type: 'pickup_traveler', index: tr.id }
+                            }).finally(() => {
+                                this.coopState.pendingPickups.delete(tr.id);
+                            });
+                        }
+                    } else {
+                        tr.state = 'following';
+                        tr.sosBeam.visible = false;
+                        ctx.followingIds.push(tr.id);
+                        this.audio.playTravelerFound();
+                        this.showToast(
+                            ctx.followingIds.length > 1
+                                ? `🐑 ${ctx.followingIds.length} travelers following! Guide them back to the Sanctuary Campfire!`
+                                : '🐑 Found a lost traveler! Lead them back to the central Campfire!',
+                            true
+                        );
+                        this.updateRescueHudLive();
+                    }
                 }
             } else if (tr.state === 'following') {
                 const idxInLine = ctx.followingIds.indexOf(tr.id);
-                const leaderX = idxInLine === 0 ? px : ctx.travelers[ctx.followingIds[idxInLine - 1]].x;
-                const leaderZ = idxInLine === 0 ? pz : ctx.travelers[ctx.followingIds[idxInLine - 1]].z;
+                const leaderX = idxInLine <= 0 ? px : ctx.travelers[ctx.followingIds[idxInLine - 1]].x;
+                const leaderZ = idxInLine <= 0 ? pz : ctx.travelers[ctx.followingIds[idxInLine - 1]].z;
                 const dx = leaderX - tr.x;
                 const dz = leaderZ - tr.z;
                 const d = Math.hypot(dx, dz);
@@ -2266,27 +3228,57 @@ const EmberHavenEngine = {
                 }
                 tr.group.position.x = tr.x;
                 tr.group.position.z = tr.z;
+            } else if (tr.state === 'carried_remote' && ctx.remotePlayers) {
+                const carrier = ctx.remotePlayers.get(Number(tr.carrierId));
+                if (carrier) {
+                    const dx = carrier.group.position.x - tr.x;
+                    const dz = carrier.group.position.z - tr.z;
+                    const d = Math.hypot(dx, dz);
+                    if (d > 1.55) {
+                        const step = Math.min(d - 1.45, 8.2 * dt);
+                        tr.x += (dx / d) * step;
+                        tr.z += (dz / d) * step;
+                        tr.group.rotation.y = Math.atan2(dx, dz) - Math.PI / 2;
+                        tr.group.position.y = Math.abs(Math.sin(t * 10 + tr.bobPhase)) * 0.16;
+                    }
+                    tr.group.position.x = tr.x;
+                    tr.group.position.z = tr.z;
+                }
             }
         }
 
         // Check Sanctuary Campfire Drop-Off
         if (ctx.followingIds.length > 0 && Math.hypot(px, pz) < 3.4) {
-            const delivered = ctx.followingIds.length;
-            for (let i = 0; i < ctx.followingIds.length; i += 1) {
-                const tr = ctx.travelers[ctx.followingIds[i]];
-                tr.state = 'rescued';
-                tr.group.visible = false;
-            }
-            ctx.followingIds = [];
-            ctx.rescuedCount += delivered;
-            this.audio.playEscortDeliver(delivered);
-            const comboText = delivered >= 2 ? ` (x${delivered} Caravan Combo!)` : '';
-            this.showToast(`🏡 ${delivered} traveler${delivered > 1 ? 's' : ''} safely home!${comboText}`, true);
-            this.updateRescueHudLive();
+            if (ctx.isCoop) {
+                if (!this.coopState.pendingDeliver) {
+                    this.coopState.pendingDeliver = true;
+                    void this.postCoopSync({
+                        x: px,
+                        z: pz,
+                        rotY: ctx.facingAngle,
+                        action: { type: 'deliver_travelers' }
+                    }).finally(() => {
+                        this.coopState.pendingDeliver = false;
+                    });
+                }
+            } else {
+                const delivered = ctx.followingIds.length;
+                for (let i = 0; i < ctx.followingIds.length; i += 1) {
+                    const tr = ctx.travelers[ctx.followingIds[i]];
+                    tr.state = 'rescued';
+                    tr.group.visible = false;
+                }
+                ctx.followingIds = [];
+                ctx.rescuedCount += delivered;
+                this.audio.playEscortDeliver(delivered);
+                const comboText = delivered >= 2 ? ` (x${delivered} Caravan Combo!)` : '';
+                this.showToast(`🏡 ${delivered} traveler${delivered > 1 ? 's' : ''} safely home!${comboText}`, true);
+                this.updateRescueHudLive();
 
-            if (ctx.rescuedCount >= TOTAL_TRAVELERS) {
-                void this.finishRescueMission(true);
-                return;
+                if (ctx.rescuedCount >= TOTAL_TRAVELERS) {
+                    void this.finishRescueMission(true);
+                    return;
+                }
             }
         }
 
@@ -2336,16 +3328,207 @@ const EmberHavenEngine = {
         this.inputState.joyY = 0;
 
         this.audio.playVictoryFanfare();
-        this.renderRescueSummarySheet({ loading: true, allRescued, rescuedCount: ctx.rescuedCount, beaconsLit: ctx.beaconsLit });
-
-        const result = await this.submitRescueCompletion({
+        this.renderRescueSummarySheet({
+            loading: true,
+            allRescued,
             rescuedCount: ctx.rescuedCount,
             beaconsLit: ctx.beaconsLit,
-            durationSec: Math.max(5, Math.round(ctx.elapsedMissionSec)),
-            mapSeed: ctx.dailySeed
+            isCoop: ctx.isCoop,
+            roomCode: ctx.roomCode
         });
+
+        let result;
+        if (ctx.isCoop && ctx.roomCode) {
+            this.closeCoopStream();
+            result = await this.submitCoopFinish(ctx.roomCode);
+        } else {
+            result = await this.submitRescueCompletion({
+                rescuedCount: ctx.rescuedCount,
+                beaconsLit: ctx.beaconsLit,
+                durationSec: Math.max(5, Math.round(ctx.elapsedMissionSec)),
+                mapSeed: ctx.dailySeed
+            });
+        }
         ctx.submitting = false;
-        this.renderRescueSummarySheet({ loading: false, allRescued, result });
+        this.renderRescueSummarySheet({ loading: false, allRescued, result, isCoop: ctx.isCoop, roomCode: ctx.roomCode });
+    },
+
+    // ========================================================================
+    // PRE-GAME MISSION BRIEFING & HOW-TO-PLAY MODAL (#ehBriefingModal, v163)
+    // ========================================================================
+    maybeShowFirstLaunchBriefing() {
+        let seen = false;
+        try {
+            seen = localStorage.getItem(BRIEFING_SEEN_KEY) === '1';
+        } catch (_err) {
+            seen = false;
+        }
+        if (!seen) {
+            this.openBriefingModal();
+        }
+    },
+
+    openBriefingModal() {
+        if (!this.briefingEl) return;
+        this.briefingEl.hidden = false;
+        this.briefingEl.innerHTML = `
+            <div id="ehBriefingModal" class="eh-sheet eh-sheet--wide" role="dialog" aria-modal="true" aria-labelledby="ehBriefingTitle">
+                <div class="eh-sheet__head">
+                    <div class="eh-sheet__title-wrap">
+                        <img src="/img/logo.png" alt="FOG Portal" class="eh-brand-logo">
+                        <div>
+                            <div class="eh-brand-pill__micro">FOG PORTAL · MISSION BRIEFING</div>
+                            <h3 id="ehBriefingTitle">Welcome to Ember Haven 3D</h3>
+                            <p>How to play Sanctuary Island, 3D Lantern Rescue &amp; 2–4P Co-Op</p>
+                        </div>
+                    </div>
+                    <button type="button" class="eh-sheet__close" data-eh-close-briefing="1" aria-label="Close Guide">✕</button>
+                </div>
+                <div class="eh-sheet__body">
+                    <div class="eh-briefing-card eh-briefing-card--highlight">
+                        <span class="eh-briefing-card__icon" aria-hidden="true">🌿</span>
+                        <div class="eh-briefing-card__content">
+                            <h4 class="eh-briefing-card__title">1. Your Mission</h4>
+                            <p class="eh-briefing-card__copy">Grow our shared <strong>FOG Living Vine Sanctuary</strong> together every day and venture through the <strong>Campfire Gate</strong> to rescue lost travelers in the twilight valley.</p>
+                        </div>
+                    </div>
+                    <div class="eh-briefing-card">
+                        <span class="eh-briefing-card__icon" aria-hidden="true">💧</span>
+                        <div class="eh-briefing-card__content">
+                            <h4 class="eh-briefing-card__title">2. Sanctuary Island (Daily Habit)</h4>
+                            <p class="eh-briefing-card__copy">Drag to orbit the 3D island · Tap <strong>💧 Water &amp; Tend</strong> once a day to build your streak (+15 Life Points) &amp; grow the Community Tree · Tap <strong>✨ Bless Teammate</strong> to send a golden Spark.</p>
+                        </div>
+                    </div>
+                    <div class="eh-briefing-card">
+                        <span class="eh-briefing-card__icon" aria-hidden="true">🏮</span>
+                        <div class="eh-briefing-card__content">
+                            <h4 class="eh-briefing-card__title">3. Lantern Rescue Mechanics &amp; Controls</h4>
+                            <p class="eh-briefing-card__copy">Drag the joystick on the left (or use <strong>WASD / Arrow Keys</strong>) to move · Tap <strong>✨ Flame Pulse</strong> (or Space) to flare your lantern, spot lost travelers through the mist, and push back storm shadows · Light the <strong>3 Campfire Beacons</strong> to clear darkness · Walk near <strong>7 Lost Travelers</strong> so they follow you, then escort them back to the <strong>Center Sanctuary Campfire</strong> for combo bonuses!</p>
+                        </div>
+                    </div>
+                    <div class="eh-briefing-card">
+                        <span class="eh-briefing-card__icon" aria-hidden="true">🤝</span>
+                        <div class="eh-briefing-card__content">
+                            <h4 class="eh-briefing-card__title">4. 2–4 Player Co-Op Rooms</h4>
+                            <p class="eh-briefing-card__copy">Tap <strong>🤝 Co-Op (2–4P)</strong> to create a 4-letter Fire Circle room code and share it with friends — your lanterns combine in real time to clear the valley faster (<strong>+20% Teamwork Bonus</strong>)!</p>
+                        </div>
+                    </div>
+                    <div class="eh-briefing-card">
+                        <span class="eh-briefing-card__icon" aria-hidden="true">📡</span>
+                        <div class="eh-briefing-card__content">
+                            <h4 class="eh-briefing-card__title">5. Offline &amp; Fair Rewards</h4>
+                            <p class="eh-briefing-card__copy">Solo watering &amp; Daily Rescue work offline and auto-sync when internet returns; daily FOG Life Points apply once per day across solo &amp; Co-Op so everyone plays fairly.</p>
+                        </div>
+                    </div>
+                </div>
+                <div class="eh-sheet__footer">
+                    <button type="button" class="eh-btn-primary eh-btn-full" data-eh-close-briefing="1">🔥 Enter Ember Haven</button>
+                </div>
+            </div>
+        `;
+    },
+
+    closeBriefingModal(markSeen = true) {
+        if (markSeen) {
+            try {
+                localStorage.setItem(BRIEFING_SEEN_KEY, '1');
+            } catch (_err) {}
+        }
+        if (!this.briefingEl) return;
+        this.briefingEl.hidden = true;
+        this.briefingEl.innerHTML = '';
+    },
+
+    renderCoopLobbyModal() {
+        if (!this.sheetEl) return;
+        const room = this.coopState.room;
+        const myId = this.getMyYouthId();
+        const busy = Boolean(this.coopState.busy);
+        const errorBanner = this.coopState.errorMsg
+            ? `<div class="eh-coop-error" role="alert">${escapeHtml(this.coopState.errorMsg)}</div>`
+            : '';
+
+        let bodyHtml = '';
+        if (!room) {
+            bodyHtml = `
+                ${errorBanner}
+                <div class="eh-coop-card">
+                    <h4 class="eh-coop-card__title">🔥 Host a Fire Circle Room</h4>
+                    <p class="eh-coop-card__desc">Generate a 4-letter room code and invite 1–3 friends to rescue lost travelers together in real time (<strong>+20% Teamwork Bonus</strong>).</p>
+                    <button type="button" class="eh-btn-primary eh-btn-full" data-eh-coop-create="1" ${busy ? 'disabled' : ''}>${busy ? 'Creating Room…' : '🔥 Create Co-Op Room'}</button>
+                </div>
+                <div class="eh-coop-card">
+                    <h4 class="eh-coop-card__title">🤝 Join a Friend’s Room</h4>
+                    <p class="eh-coop-card__desc">Enter the 4-character Room Code shared by your host.</p>
+                    <div class="eh-coop-join-row">
+                        <input type="text" id="ehCoopCodeInput" class="eh-coop-input" maxlength="4" autocomplete="off" spellcheck="false" placeholder="CODE" aria-label="4-character Co-Op Room Code">
+                        <button type="button" class="eh-btn-primary" data-eh-coop-join="1" ${busy ? 'disabled' : ''}>Join</button>
+                    </div>
+                </div>
+                <button type="button" class="eh-coop-link-btn" data-ember-haven-action="open-briefing">❓ View Controls &amp; Mission</button>
+            `;
+        } else {
+            const players = Array.isArray(room.players) ? room.players : [];
+            const isHost = Number(room.hostYouthId) === myId;
+            const rosterHtml = players.map((p) => {
+                const col = COOP_PLAYER_COLORS[Math.abs(Number(p.colorIndex) || 0) % COOP_PLAYER_COLORS.length];
+                const initial = escapeHtml((p.firstName || p.displayName || 'G').charAt(0).toUpperCase());
+                const fullName = escapeHtml(p.displayName || p.firstName || 'FOG Guardian');
+                const isSelf = Number(p.youthId) === myId;
+                return `
+                    <div class="eh-list-item">
+                        <div class="eh-list-item__left">
+                            <span class="eh-coop-player-dot" style="background:${col.bg};border-color:${col.hex};color:${col.hex};" aria-hidden="true">${initial}</span>
+                            <div style="min-width:0;">
+                                <div class="eh-list-item__name">${fullName}${isSelf ? ' (You)' : ''}</div>
+                                <div class="eh-list-item__meta">🏮 Lantern Lv.${Number(p.lanternLevel) || 1} · ${escapeHtml(col.name)} Cloak</div>
+                            </div>
+                        </div>
+                        ${p.isHost ? '<span class="eh-coop-host-badge">👑 Host</span>' : ''}
+                    </div>
+                `;
+            }).join('');
+
+            const actionHtml = isHost
+                ? `<button type="button" class="eh-btn-primary eh-btn-full" data-eh-coop-start="1" ${busy ? 'disabled' : ''}>${busy ? 'Starting Mission…' : '🔥 Start Co-Op Rescue'}</button>`
+                : `<div class="eh-blessings-note">⏳ Connected live! Waiting for the host to tap <strong>Start Co-Op Rescue</strong>…</div>`;
+
+            bodyHtml = `
+                ${errorBanner}
+                <div class="eh-coop-code-box">
+                    <span class="eh-coop-code-label">Fire Circle Room Code</span>
+                    <div class="eh-coop-code-value">${escapeHtml(room.code)}</div>
+                    <button type="button" class="eh-btn-secondary" data-eh-coop-copy="1">📋 Copy Room Code</button>
+                </div>
+                <div class="eh-blessings-note">🤝 <strong>${players.length} / ${Number(room.maxPlayers) || 4} Players Ready</strong> · ${players.length >= 2 ? 'Teamwork Bonus active (+20% Sparks & Water)!' : 'Share the code with friends for +20% Teamwork Bonus, or start now!'}</div>
+                ${rosterHtml}
+                ${actionHtml}
+                <div class="eh-summary-actions">
+                    <button type="button" class="eh-btn-secondary" data-eh-coop-leave="1">Leave Room</button>
+                    <button type="button" class="eh-coop-link-btn" data-ember-haven-action="open-briefing">❓ View Controls &amp; Mission</button>
+                </div>
+            `;
+        }
+
+        this.sheetEl.className = 'eh-sheet-backdrop eh-sheet-backdrop--center';
+        this.sheetEl.hidden = false;
+        this.sheetEl.innerHTML = `
+            <div id="ehCoopModal" class="eh-sheet" role="dialog" aria-modal="true" aria-labelledby="ehCoopTitle">
+                <div class="eh-sheet__head">
+                    <div class="eh-sheet__title-wrap">
+                        <img src="/img/logo.png" alt="FOG Portal" class="eh-brand-logo eh-brand-logo--sm">
+                        <div>
+                            <div class="eh-brand-pill__micro">FOG PORTAL · LIVE 2–4P CO-OP</div>
+                            <h3 id="ehCoopTitle">🤝 Fire Circle Co-Op Room</h3>
+                        </div>
+                    </div>
+                    <button type="button" class="eh-sheet__close" data-ember-haven-action="close-sheet" aria-label="Close Co-Op Lobby">✕</button>
+                </div>
+                <div class="eh-sheet__body">
+                    ${bodyHtml}
+                </div>
+            </div>
+        `;
     },
 
     // ========================================================================
@@ -2356,15 +3539,34 @@ const EmberHavenEngine = {
         const muteIcon = this.audio.muted ? '🔇' : '🔊';
 
         if (this.mode === 'rescue' && this.rescueCtx) {
+            const isCoop = Boolean(this.rescueCtx.isCoop);
+            const teamCount = isCoop && this.coopState.room
+                ? Math.max(1, Number(this.coopState.room.playerCount) || 1)
+                : 1;
+            const teamPillHtml = isCoop
+                ? `<span class="eh-rescue-pill eh-rescue-pill--team" data-eh-team="1">🤝 Team: ${teamCount} · ${escapeHtml(this.rescueCtx.roomCode || '')}</span>`
+                : '';
+
             this.hudEl.innerHTML = `
                 <div class="eh-rescue-topbar">
-                    <div class="eh-rescue-stats">
-                        <span class="eh-rescue-pill" data-eh-timer="1">⏱ 1:30</span>
-                        <span class="eh-rescue-pill" data-eh-rescued="1">🐑 0 / ${TOTAL_TRAVELERS}</span>
-                        <span class="eh-rescue-pill" data-eh-beacons="1">🔥 0 / ${TOTAL_BEACONS}</span>
-                        <span class="eh-rescue-pill eh-rescue-pill--carrying" data-eh-following="1" hidden>✨ 0 following</span>
+                    <div class="eh-rescue-left">
+                        <div class="eh-brand-pill eh-brand-pill--compact">
+                            <img src="/img/logo.png" alt="FOG Portal" class="eh-brand-logo eh-brand-logo--sm">
+                            <div class="eh-brand-pill__text">
+                                <span class="eh-brand-pill__micro">FOG PORTAL</span>
+                                <span class="eh-brand-pill__title">Ember Haven 3D</span>
+                            </div>
+                        </div>
+                        <div class="eh-rescue-stats">
+                            <span class="eh-rescue-pill" data-eh-timer="1">⏱ 1:30</span>
+                            <span class="eh-rescue-pill" data-eh-rescued="1">🐑 0 / ${TOTAL_TRAVELERS}</span>
+                            <span class="eh-rescue-pill" data-eh-beacons="1">🔥 0 / ${TOTAL_BEACONS}</span>
+                            ${teamPillHtml}
+                            <span class="eh-rescue-pill eh-rescue-pill--carrying" data-eh-following="1" hidden>✨ 0 following</span>
+                        </div>
                     </div>
                     <div class="eh-topbar__actions">
+                        <button type="button" class="eh-icon-btn" data-ember-haven-action="open-briefing" aria-label="How to Play Guide">❓ Guide</button>
                         <button type="button" class="eh-icon-btn" data-ember-haven-action="toggle-mute" aria-label="Toggle sound">${muteIcon}</button>
                         <button type="button" class="eh-icon-btn" data-ember-haven-action="return-sanctuary" aria-label="Return to Sanctuary">← Island</button>
                     </div>
@@ -2407,13 +3609,15 @@ const EmberHavenEngine = {
         const lanternLvl = Number(profile.lantern_level) || 1;
         const wateredToday = Boolean(this.state.wateredToday);
         const remainingBlessings = Number(blessings.remainingToday ?? 3);
+        const onlineCount = Math.max(1, Number(this.presenceOnlineCount) || 1);
 
         this.hudEl.innerHTML = `
             <div class="eh-topbar">
                 <div class="eh-topbar__left">
                     <div class="eh-brand-pill">
-                        <span class="eh-brand-pill__icon" aria-hidden="true">🌿</span>
+                        <img src="/img/logo.png" alt="FOG Portal" class="eh-brand-logo">
                         <div class="eh-brand-pill__text">
+                            <span class="eh-brand-pill__micro">FOG PORTAL</span>
                             <span class="eh-brand-pill__title">Ember Haven 3D</span>
                             <span class="eh-brand-pill__sub">${escapeHtml(profile.first_name || 'Guardian')}'s Living Vine Sanctuary</span>
                         </div>
@@ -2431,9 +3635,11 @@ const EmberHavenEngine = {
                         <span class="eh-stat-chip">🔥 ${streak}d Streak</span>
                         <span class="eh-stat-chip">✨ ${sparks} Sparks</span>
                         <span class="eh-stat-chip">🏮 Lantern Lv.${lanternLvl}</span>
+                        <span class="eh-stat-chip eh-stat-chip--online" data-eh-online-pill="1">🟢 ${onlineCount} online in Sanctuary</span>
                     </div>
                 </div>
                 <div class="eh-topbar__actions">
+                    <button type="button" class="eh-icon-btn" data-ember-haven-action="open-briefing" aria-label="How to Play Guide">❓ Guide</button>
                     <button type="button" class="eh-icon-btn" data-ember-haven-action="open-leaderboard" aria-label="Sanctuary Guardians Leaderboard">🏆</button>
                     <button type="button" class="eh-icon-btn" data-ember-haven-action="toggle-mute" aria-label="Toggle sound">${muteIcon}</button>
                     <button type="button" class="eh-icon-btn eh-icon-btn--close" data-ember-haven-action="close" aria-label="Close Ember Haven 3D">✕</button>
@@ -2450,8 +3656,13 @@ const EmberHavenEngine = {
                     </button>
                     <button type="button" class="eh-dock-btn eh-dock-btn--primary" data-ember-haven-action="enter-rescue">
                         <span class="eh-dock-btn__icon" aria-hidden="true">🔥</span>
-                        <span class="eh-dock-btn__label">Enter Daily Rescue</span>
-                        <span class="eh-dock-btn__sub">90s 3D Lantern Run</span>
+                        <span class="eh-dock-btn__label">Daily Rescue</span>
+                        <span class="eh-dock-btn__sub">90s Solo 3D Run</span>
+                    </button>
+                    <button type="button" class="eh-dock-btn eh-dock-btn--coop" data-ember-haven-action="open-coop">
+                        <span class="eh-dock-btn__icon" aria-hidden="true">🤝</span>
+                        <span class="eh-dock-btn__label">Co-Op (2–4P)</span>
+                        <span class="eh-dock-btn__sub">+20% Team Bonus</span>
                     </button>
                     <button type="button" class="eh-dock-btn" data-ember-haven-action="open-blessings">
                         <span class="eh-dock-btn__icon" aria-hidden="true">✨</span>
@@ -2484,6 +3695,12 @@ const EmberHavenEngine = {
         const beaconsEl = this.hudEl.querySelector('[data-eh-beacons]');
         if (beaconsEl) {
             beaconsEl.textContent = `🔥 ${ctx.beaconsLit} / ${TOTAL_BEACONS}`;
+        }
+
+        const teamEl = this.hudEl.querySelector('[data-eh-team]');
+        if (teamEl && ctx.isCoop) {
+            const count = this.coopState.room ? Math.max(1, Number(this.coopState.room.playerCount) || 1) : 1;
+            teamEl.textContent = `🤝 Team: ${count} · ${ctx.roomCode || ''}`;
         }
 
         const followingEl = this.hudEl.querySelector('[data-eh-following]');
@@ -2627,7 +3844,7 @@ const EmberHavenEngine = {
         `;
     },
 
-    renderRescueSummarySheet({ loading, allRescued, rescuedCount, beaconsLit, result }) {
+    renderRescueSummarySheet({ loading, allRescued, rescuedCount, beaconsLit, result, isCoop = false, roomCode = '' }) {
         if (!this.sheetEl) return;
         this.sheetEl.className = 'eh-sheet-backdrop eh-sheet-backdrop--center';
         this.sheetEl.hidden = false;
@@ -2636,9 +3853,13 @@ const EmberHavenEngine = {
             this.sheetEl.innerHTML = `
                 <div class="eh-sheet" role="dialog" aria-label="Mission Complete">
                     <div class="eh-sheet__head">
-                        <div>
-                            <h3>${allRescued ? '🌟 All Travelers Rescued!' : '🔥 Lantern Run Complete'}</h3>
-                            <p>Recording your rescue run with Ember Haven…</p>
+                        <div class="eh-sheet__title-wrap">
+                            <img src="/img/logo.png" alt="FOG Portal" class="eh-brand-logo eh-brand-logo--sm">
+                            <div>
+                                <div class="eh-brand-pill__micro">FOG PORTAL · EMBER HAVEN 3D</div>
+                                <h3>${allRescued ? '🌟 All Travelers Rescued!' : '🔥 Lantern Run Complete'}</h3>
+                                <p>${isCoop ? `Syncing Co-Op Room ${escapeHtml(roomCode)} rewards…` : 'Recording your rescue run with Ember Haven…'}</p>
+                            </div>
                         </div>
                     </div>
                     <div class="eh-sheet__body">
@@ -2656,13 +3877,24 @@ const EmberHavenEngine = {
         const upgradeBanner = r.lanternUpgraded
             ? `<div class="eh-blessings-note">🏮 <strong>Lantern Upgraded to Level ${Number(r.lanternLevel) || 2}!</strong> Your light reaches even farther through the twilight mist.</div>`
             : '';
+        const coopBonusBanner = r.teamworkBonusApplied
+            ? `<div class="eh-blessings-note">🤝 <strong>Co-Op Teamwork Bonus (+20%)!</strong> ${Number(r.teamSize) || 2} Fire Circle guardians cleared Room ${escapeHtml(r.roomCode || roomCode)} together!</div>`
+            : '';
+
+        const primaryCtaHtml = isCoop
+            ? `<button type="button" class="eh-btn-primary" data-ember-haven-action="play-coop-again">🤝 New Co-Op Room</button>`
+            : `<button type="button" class="eh-btn-primary" data-ember-haven-action="play-again">🔥 Play Again</button>`;
 
         this.sheetEl.innerHTML = `
             <div class="eh-sheet" role="dialog" aria-label="Rescue Summary">
                 <div class="eh-sheet__head">
-                    <div>
-                        <h3>${allRescued ? '🌟 Valley Cleared — Victory!' : '🔥 Daily Lantern Rescue Complete'}</h3>
-                        <p>Seed: ${escapeHtml((this.rescueCtx && this.rescueCtx.dailySeed) || '')}</p>
+                    <div class="eh-sheet__title-wrap">
+                        <img src="/img/logo.png" alt="FOG Portal" class="eh-brand-logo">
+                        <div>
+                            <div class="eh-brand-pill__micro">FOG PORTAL · ${isCoop ? 'CO-OP VICTORY' : 'MISSION COMPLETE'}</div>
+                            <h3>${allRescued ? '🌟 Valley Cleared — Victory!' : (isCoop ? '🤝 Co-Op Lantern Rescue Complete' : '🔥 Daily Lantern Rescue Complete')}</h3>
+                            <p>${isCoop ? `Room ${escapeHtml(r.roomCode || roomCode)} · Seed: ${escapeHtml((this.rescueCtx && this.rescueCtx.dailySeed) || '')}` : `Seed: ${escapeHtml((this.rescueCtx && this.rescueCtx.dailySeed) || '')}`}</p>
+                        </div>
                     </div>
                 </div>
                 <div class="eh-sheet__body">
@@ -2674,10 +3906,11 @@ const EmberHavenEngine = {
                         <div class="eh-summary-stat"><span>Ember Sparks</span><strong>✨ +${Number(r.sparksEarned) || 0}</strong></div>
                         <div class="eh-summary-stat"><span>Living Water</span><strong>💧 +${Number(r.waterEarned) || 0}</strong></div>
                     </div>
+                    ${coopBonusBanner}
                     ${upgradeBanner}
                     <div class="eh-blessings-note">${escapeHtml(r.statusMessage || '')}</div>
                     <div class="eh-summary-actions">
-                        <button type="button" class="eh-btn-primary" data-ember-haven-action="play-again">🔥 Play Again</button>
+                        ${primaryCtaHtml}
                         <button type="button" class="eh-btn-secondary" data-ember-haven-action="return-sanctuary">🏝 Return to Sanctuary</button>
                     </div>
                 </div>
@@ -2687,8 +3920,12 @@ const EmberHavenEngine = {
 
     closeSheet() {
         if (!this.sheetEl) return;
+        const wasCoopLobby = Boolean(this.sheetEl.querySelector('#ehCoopModal'));
         this.sheetEl.hidden = true;
         this.sheetEl.innerHTML = '';
+        if (wasCoopLobby && this.mode === 'sanctuary' && this.coopState.room && this.coopState.room.status === 'lobby') {
+            this.leaveCoopRoom(true);
+        }
     },
 
     showToast(message, dark = false) {
@@ -2759,14 +3996,20 @@ const EmberHavenEngine = {
             this.pausedByVisibility = Boolean(document.hidden);
             if (this.pausedByVisibility) {
                 this.stopLoop();
-            } else if (this.isOpenFlag && this.webglAvailable) {
-                this.startLoop();
+                this.stopPresenceHeartbeat();
+            } else if (this.isOpenFlag) {
+                if (this.webglAvailable) this.startLoop();
+                if (this.mode === 'sanctuary') this.startPresenceHeartbeat();
             }
         };
 
         const handleKeyDown = (e) => {
             if (!this.isOpenFlag) return;
             if (e.code === 'Escape') {
+                if (this.briefingEl && !this.briefingEl.hidden) {
+                    this.closeBriefingModal(true);
+                    return;
+                }
                 if (this.sheetEl && !this.sheetEl.hidden) {
                     if (this.mode !== 'rescue' || !this.rescueCtx || !this.rescueCtx.finished) {
                         this.closeSheet();
@@ -2778,7 +4021,12 @@ const EmberHavenEngine = {
                 }
                 return;
             }
-            if (this.mode === 'rescue') {
+            if (e.key === 'Enter' && e.target && e.target.id === 'ehCoopCodeInput') {
+                e.preventDefault();
+                void this.joinCoopRoom(e.target.value);
+                return;
+            }
+            if (this.mode === 'rescue' && (!this.briefingEl || this.briefingEl.hidden)) {
                 if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
                     this.inputState.keys.add(e.code);
                     e.preventDefault();
@@ -2794,8 +4042,37 @@ const EmberHavenEngine = {
         };
 
         const handleOverlayClick = (e) => {
-            const actionEl = e.target && typeof e.target.closest === 'function'
-                ? e.target.closest('[data-ember-haven-action]')
+            const target = e.target;
+            if (target && typeof target.closest === 'function') {
+                if (target.closest('[data-eh-close-briefing]')) {
+                    this.closeBriefingModal(true);
+                    return;
+                }
+                if (target.closest('[data-eh-coop-create]')) {
+                    void this.createCoopRoom();
+                    return;
+                }
+                if (target.closest('[data-eh-coop-join]')) {
+                    const input = this.sheetEl && this.sheetEl.querySelector('#ehCoopCodeInput');
+                    void this.joinCoopRoom(input ? input.value : '');
+                    return;
+                }
+                if (target.closest('[data-eh-coop-copy]')) {
+                    this.copyCoopRoomCode();
+                    return;
+                }
+                if (target.closest('[data-eh-coop-start]')) {
+                    void this.startCoopRoom();
+                    return;
+                }
+                if (target.closest('[data-eh-coop-leave]')) {
+                    this.leaveCoopRoom(false);
+                    return;
+                }
+            }
+
+            const actionEl = target && typeof target.closest === 'function'
+                ? target.closest('[data-ember-haven-action]')
                 : null;
             if (actionEl) {
                 const action = actionEl.getAttribute('data-ember-haven-action');
@@ -2805,6 +4082,13 @@ const EmberHavenEngine = {
                     void this.handleWaterAction();
                 } else if (action === 'enter-rescue' || action === 'play-again') {
                     this.enterDailyRescue();
+                } else if (action === 'open-coop') {
+                    this.openCoopLobbyModal();
+                } else if (action === 'play-coop-again') {
+                    this.returnToSanctuary();
+                    this.openCoopLobbyModal();
+                } else if (action === 'open-briefing') {
+                    this.openBriefingModal();
                 } else if (action === 'return-sanctuary') {
                     this.returnToSanctuary();
                 } else if (action === 'open-blessings') {
@@ -2825,8 +4109,12 @@ const EmberHavenEngine = {
                 }
                 return;
             }
+            if (target === this.briefingEl) {
+                this.closeBriefingModal(true);
+                return;
+            }
             // Clicking backdrop outside sheet closes non-summary sheets
-            if (e.target === this.sheetEl && (!this.rescueCtx || !this.rescueCtx.finished)) {
+            if (target === this.sheetEl && (!this.rescueCtx || !this.rescueCtx.finished)) {
                 this.closeSheet();
             }
         };

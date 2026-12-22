@@ -1,5 +1,5 @@
-const CACHE_NAME = 'fog-portal-v162';
-const MEDIA_CACHE_NAME = 'fog-portal-media-v162';
+const CACHE_NAME = 'fog-portal-v163';
+const MEDIA_CACHE_NAME = 'fog-portal-media-v163';
 const MEDIA_CACHE_MAX_ENTRIES = 40;
 const SHELL_FALLBACK_URL = '/index.html';
 const FAQ_FALLBACK_URL = '/faq/index.html';
@@ -10,8 +10,8 @@ const ESSENTIAL_SHELL_ASSETS = [
     '/manifest.json',
     '/faq/',
     '/faq/index.html',
-    '/css/fog-faq.css?v=160',
-    '/js/fog-faq.js?v=160',
+    '/css/fog-faq.css?v=163',
+    '/js/fog-faq.js?v=163',
     '/faq/faq.js',
     '/css/styles.css?v=157',
     '/css/v2-styles.css?v=12.2',
@@ -50,7 +50,7 @@ const ESSENTIAL_SHELL_ASSETS = [
     '/css/fog-home-spotlight.css?v=148',
     '/css/fog-event-details.css?v=150',
     '/css/fog-sites.css?v=155',
-    '/css/ember-haven-3d.css?v=162',
+    '/css/ember-haven-3d.css?v=163',
     '/js/offline-data.js?v=12.2',
     '/js/fog-offline-cache.js?v=162',
     '/js/fog-offline-outbox.js?v=162',
@@ -102,7 +102,7 @@ const ESSENTIAL_SHELL_ASSETS = [
     '/js/fog-equip.js?v=158',
     '/js/silas-ai.js?v=158',
     '/js/facilitator-hub.js?v=159',
-    '/js/ember-haven-3d.js?v=162',
+    '/js/ember-haven-3d.js?v=163',
     '/vendor/three/three.module.min.js',
     '/vendor/three/three.core.min.js',
     '/js/member-transition-intake.js?v=8',

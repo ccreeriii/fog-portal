@@ -689,10 +689,10 @@ test('v162 — Ember Haven 3D Sanctuary, Rescue Campaign, Blessings & Precache P
         ]);
 
         // Precache parity & v162 bumps
-        assert.ok(swSource.includes("const CACHE_NAME = 'fog-portal-v162';"));
-        assert.ok(swSource.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v162';"));
-        assert.ok(swSource.includes("'/css/ember-haven-3d.css?v=162'"));
-        assert.ok(swSource.includes("'/js/ember-haven-3d.js?v=162'"));
+        assert.ok(swSource.includes("const CACHE_NAME = 'fog-portal-v163';"));
+        assert.ok(swSource.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v163';"));
+        assert.ok(swSource.includes("'/css/ember-haven-3d.css?v=163'"));
+        assert.ok(swSource.includes("'/js/ember-haven-3d.js?v=163'"));
         assert.ok(swSource.includes("'/vendor/three/three.module.min.js'"));
         assert.ok(swSource.includes("'/vendor/three/three.core.min.js'"));
         assert.ok(swSource.includes("'/js/fog-offline-cache.js?v=162'"));
@@ -700,9 +700,9 @@ test('v162 — Ember Haven 3D Sanctuary, Rescue Campaign, Blessings & Precache P
         assert.ok(swSource.includes("'/js/app.js?v=13.42'"));
         assert.ok(swSource.includes("pathname.startsWith('/vendor/')"));
 
-        assert.ok(indexHtml.includes('fog_sw_reloaded_v162'));
-        assert.ok(indexHtml.includes('/css/ember-haven-3d.css?v=162'));
-        assert.ok(indexHtml.includes('<script type="module" src="/js/ember-haven-3d.js?v=162"></script>'));
+        assert.ok(indexHtml.includes('fog_sw_reloaded_v163'));
+        assert.ok(indexHtml.includes('/css/ember-haven-3d.css?v=163'));
+        assert.ok(indexHtml.includes('<script type="module" src="/js/ember-haven-3d.js?v=163"></script>'));
         assert.ok(indexHtml.includes('data-launch-ember-haven="1"'));
         assert.ok(indexHtml.includes('Ember Haven 3D'));
         assert.ok(indexHtml.includes('NEW · 3D'));
