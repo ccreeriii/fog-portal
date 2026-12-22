@@ -593,20 +593,20 @@ test('v139 (3): Minimalist Profile CSS, Collapsible Quick-Login Pass, XSS Contra
         assert.ok(profileFullSlice.includes('id="myFormsRespondedCard"'), 'My Profile must include Forms Responded card');
         assert.ok(html.includes('id="myCheckinQrModal"'), 'index.html must include Event Check-In QR modal');
         assert.ok(html.includes('/css/fog-profile.css?v=157'), 'index.html must link /css/fog-profile.css?v=157');
-        assert.ok(html.includes('/js/fog-profile-forms.js?v=157'), 'index.html must load /js/fog-profile-forms.js?v=157');
-        assert.ok(html.includes('/js/app.js?v=13.37'), 'index.html must load /js/app.js?v=13.37');
+        assert.ok(html.includes('/js/fog-profile-forms.js?v=158'), 'index.html must load /js/fog-profile-forms.js?v=158');
+        assert.ok(html.includes('/js/app.js?v=13.38'), 'index.html must load /js/app.js?v=13.38');
         assert.ok(html.includes('/js/fog-pass.js?v=153'), 'index.html must load /js/fog-pass.js?v=153');
-        assert.ok(html.includes('/js/embercare.js?v=153'), 'index.html must load /js/embercare.js?v=153');
-        assert.ok(html.includes('fog_sw_reloaded_v157'), 'index.html must bump reload guard to fog_sw_reloaded_v157');
+        assert.ok(html.includes('/js/embercare.js?v=158'), 'index.html must load /js/embercare.js?v=158');
+        assert.ok(html.includes('fog_sw_reloaded_v158'), 'index.html must bump reload guard to fog_sw_reloaded_v158');
 
         // 5. Service worker v149 cache-busting
         const sw = await fsp.readFile(path.join(repositoryRoot, 'public', 'sw.js'), 'utf8');
-        assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v157'"), 'sw.js must bump CACHE_NAME to fog-portal-v157');
+        assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v158'"), 'sw.js must bump CACHE_NAME to fog-portal-v158');
         assert.ok(sw.includes('/css/fog-profile.css?v=157'), 'sw.js must precache /css/fog-profile.css?v=157');
-        assert.ok(sw.includes('/js/fog-profile-forms.js?v=157'), 'sw.js must precache /js/fog-profile-forms.js?v=157');
-        assert.ok(sw.includes('/js/app.js?v=13.37'), 'sw.js must precache /js/app.js?v=13.37');
+        assert.ok(sw.includes('/js/fog-profile-forms.js?v=158'), 'sw.js must precache /js/fog-profile-forms.js?v=158');
+        assert.ok(sw.includes('/js/app.js?v=13.38'), 'sw.js must precache /js/app.js?v=13.38');
         assert.ok(sw.includes('/js/fog-pass.js?v=153'), 'sw.js must precache /js/fog-pass.js?v=153');
-        assert.ok(sw.includes('/js/embercare.js?v=153'), 'sw.js must precache /js/embercare.js?v=153');
+        assert.ok(sw.includes('/js/embercare.js?v=158'), 'sw.js must precache /js/embercare.js?v=158');
 
         // 6. app.js Directory Profile Modal & My Profile wiring
         const appJs = await fsp.readFile(path.join(repositoryRoot, 'public', 'js', 'app.js'), 'utf8');

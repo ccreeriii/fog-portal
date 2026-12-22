@@ -391,6 +391,10 @@
 
     async function loadAdminMatrix() {
         if (!state.canManage) return;
+        if ((window.navigator && window.navigator.onLine === false) || window.koinoniaAuthStatus === 'offline-readonly') {
+            showToast('Requires an internet connection — reconnect to use this feature.', true);
+            return;
+        }
         state.matrixLoading = true;
         renderWorkspace();
 
@@ -420,6 +424,10 @@
     }
 
     async function enrollInCourse(courseId, openAfter = true) {
+        if ((window.navigator && window.navigator.onLine === false) || window.koinoniaAuthStatus === 'offline-readonly') {
+            showToast('Requires an internet connection — reconnect to use this feature.', true);
+            return;
+        }
         try {
             const res = await fetch(`/api/equip/courses/${Number(courseId)}/enroll`, {
                 method: 'POST',
@@ -2465,6 +2473,12 @@
                 const file = fileInput && fileInput.files ? fileInput.files[0] : null;
                 if (!file) {
                     showToast('Please select an MP4 or WebM video file first.', true);
+                    return;
+                }
+                if ((window.navigator && window.navigator.onLine === false) || window.koinoniaAuthStatus === 'offline-readonly') {
+                    state.videoUploadStatus = 'Requires an internet connection — reconnect to use this feature.';
+                    showToast('Requires an internet connection — reconnect to use this feature.', true);
+                    renderModulesModal();
                     return;
                 }
                 state.videoUploading = true;

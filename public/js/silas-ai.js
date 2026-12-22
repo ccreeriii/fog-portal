@@ -448,9 +448,37 @@
         return chunks.join('');
     }
 
+    function isOfflineNow() {
+        return Boolean(
+            (window.navigator && window.navigator.onLine === false) ||
+            window.koinoniaAuthStatus === 'offline-readonly'
+        );
+    }
+
     function renderShell() {
         const root = document.getElementById('silasV2Root');
         if (!root) return;
+
+        if (isOfflineNow()) {
+            const guardHtml = (window.FogOfflineCache && typeof window.FogOfflineCache.renderOfflineGuardHtml === 'function')
+                ? window.FogOfflineCache.renderOfflineGuardHtml(
+                    'Silas AI is paused offline',
+                    'Requires an internet connection — reconnect to use this feature.'
+                )
+                : '<div class="fog-offline-guard-card" role="status"><div class="fog-offline-guard-icon" aria-hidden="true">📡</div><h3 class="fog-offline-guard-title">Silas AI is paused offline</h3><p class="fog-offline-guard-copy">Requires an internet connection — reconnect to use this feature.</p></div>';
+            root.innerHTML = [
+                '<div class="silas-card">',
+                '  <div class="silas-header">',
+                '    <div class="silas-title-block">',
+                '      <h2 class="silas-title">🤖 Silas AI v2</h2>',
+                '      <p class="silas-subtitle">Read-only pastoral operations assistant grounded in your role permissions.</p>',
+                '    </div>',
+                '  </div>',
+                `  ${guardHtml}`,
+                '</div>'
+            ].join('\n');
+            return;
+        }
 
         const existingInput = root.querySelector('#aiChatInput');
         const preservedDraft = existingInput ? existingInput.value : '';
@@ -482,6 +510,10 @@
     }
 
     async function loadStatus() {
+        if (isOfflineNow()) {
+            renderShell();
+            return null;
+        }
         try {
             const res = await fetch('/api/ai/status', {
                 method: 'GET',
@@ -520,6 +552,16 @@
         if (!message) return;
 
         if (!state.mounted) mountIntoTab();
+        if (isOfflineNow()) {
+            state.messages.push({
+                sender: 'ai',
+                text: 'Requires an internet connection — reconnect to use this feature.',
+                tools: [],
+                mode: 'offline_fallback'
+            });
+            renderShell();
+            return;
+        }
 
         const historyToSend = state.history.slice(-MAX_HISTORY_MESSAGES);
         const selectedModel = resolveSelectedModel();
@@ -597,6 +639,12 @@
     // ----------------------------------------------------------------------
     function openBudgetModal() {
         if (!isSuperAdminClient()) return;
+        if (isOfflineNow()) {
+            if (typeof window.showOfflineNotice === 'function') {
+                window.showOfflineNotice('Requires an internet connection — reconnect to use this feature.');
+            }
+            return;
+        }
         state.budgetModalOpen = true;
         state.settingsNotice = '';
         state.settingsError = '';

@@ -249,6 +249,9 @@ window.clearAuthenticatedClientState = function(options = {}) {
         if (window.KoinoniaOfflineData) {
             window.KoinoniaOfflineData.clearAllPersonalCache();
         }
+        if (window.FogOfflineCache && typeof window.FogOfflineCache.clearAll === 'function') {
+            void window.FogOfflineCache.clearAll();
+        }
     }
     if (document.body) document.body.classList.remove('koinonia-offline-readonly');
     if (window.FogHomeSpotlight && typeof window.FogHomeSpotlight.clear === 'function') {
@@ -276,10 +279,29 @@ window.applyCanonicalAuthenticatedIdentity = function(identity) {
     const sanitizedIdentity = window.persistAuthenticatedIdentity({ ...identity, username: String(canonicalUsername) });
     persistVerifiedOfflineSnapshot(sanitizedIdentity);
     if (window.KoinoniaOfflineData && sanitizedIdentity && sanitizedIdentity.member && sanitizedIdentity.member.id) {
-        window.KoinoniaOfflineData.saveDashboardSnapshot('member:' + sanitizedIdentity.member.id, {
+        const offlineMemberKey = 'member:' + sanitizedIdentity.member.id;
+        const memberQrCode = sanitizedIdentity.member.qr_code ? String(sanitizedIdentity.member.qr_code).trim() : '';
+        window.KoinoniaOfflineData.saveDashboardSnapshot(offlineMemberKey, {
             displayName: sanitizedIdentity.member.name,
-            displayTier: sanitizedIdentity.member.account_tier
+            displayTier: sanitizedIdentity.member.account_tier,
+            checkInCode: memberQrCode
         });
+        if (memberQrCode && window.QRCode && typeof window.QRCode.toDataURL === 'function') {
+            try {
+                window.QRCode.toDataURL(memberQrCode, {
+                    width: 210,
+                    margin: 2,
+                    color: { dark: '#0F172A', light: '#FFFFFF' }
+                }, (qrErr, dataUrl) => {
+                    if (!qrErr && dataUrl && window.KoinoniaOfflineData) {
+                        window.KoinoniaOfflineData.saveDashboardSnapshot(offlineMemberKey, {
+                            checkInCode: memberQrCode,
+                            checkInQrDataUrl: dataUrl
+                        });
+                    }
+                });
+            } catch (_qrErr) {}
+        }
     }
     if (window.FogSites && typeof window.FogSites.loadSites === 'function') {
         void window.FogSites.loadSites({ includeInactive: false, force: true });
@@ -438,11 +460,176 @@ function showTabWithoutOnlineHooks(tabId) {
     }
 }
 
+const OFFLINE_NAVIGABLE_TABS = new Set([
+    'pulseDashboardTab',
+    'eventsTab',
+    'discipleshipTab',
+    'arcadeTab',
+    'worshipTab',
+    'fogEquipTab',
+    'facilitatorHubTab',
+    'profileTab',
+    'ministriesTab'
+]);
+
+const OFFLINE_ONLINE_ONLY_TABS = Object.freeze({
+    aiAssistantTab: 'Silas AI',
+    embercareTab: 'FlameKeep',
+    directoryTab: 'Member Directory',
+    checkinTab: 'Live Check-In Station',
+    attendanceTab: 'Attendance Logs',
+    activityLogsTab: 'Audit Logs',
+    permissionsTab: 'Permissions',
+    communicationsAdminTab: 'Broadcasts',
+    fogFormsTab: 'FOG Forms Manager',
+    membershipAdminTab: 'Membership Admin',
+    inboxTab: 'Inbox',
+    watchtowerTab: 'Watchtower Monitor'
+});
+
+function renderOfflineOnlineOnlyTabGuard(tabId) {
+    const featureLabel = OFFLINE_ONLINE_ONLY_TABS[tabId] || 'This tool';
+    const tabEl = document.getElementById(tabId);
+    if (!tabEl) {
+        if (window.showOfflineNotice) {
+            window.showOfflineNotice(`${featureLabel}: Requires an internet connection — reconnect to use this feature.`);
+        }
+        return;
+    }
+    showTabWithoutOnlineHooks(tabId);
+    const guardHtml = (window.FogOfflineCache && typeof window.FogOfflineCache.renderOfflineGuardHtml === 'function')
+        ? window.FogOfflineCache.renderOfflineGuardHtml(
+            `${featureLabel} is online-only`,
+            'Requires an internet connection — reconnect to use this feature.'
+        )
+        : '<div class="fog-offline-guard-card" role="status"><div class="fog-offline-guard-icon" aria-hidden="true">📡</div><h3 class="fog-offline-guard-title">Internet Connection Required</h3><p class="fog-offline-guard-copy">Requires an internet connection — reconnect to use this feature.</p></div>';
+    if (tabId === 'directoryTab') {
+        const list = document.getElementById('directoryList');
+        if (list) { list.innerHTML = guardHtml; return; }
+    } else if (tabId === 'aiAssistantTab') {
+        const root = document.getElementById('silasV2Root');
+        if (root) { root.innerHTML = guardHtml; return; }
+    } else if (tabId === 'embercareTab') {
+        tabEl.innerHTML = guardHtml;
+        return;
+    }
+    let host = tabEl.querySelector('.fog-offline-tab-guard-host');
+    if (!host) {
+        host = document.createElement('div');
+        host.className = 'fog-offline-tab-guard-host';
+        tabEl.prepend(host);
+    }
+    host.innerHTML = guardHtml;
+}
+
+function hydrateOfflineTabContent(tabId) {
+    if (tabId === 'pulseDashboardTab') {
+        if (typeof window.renderHomeJourney === 'function') {
+            void Promise.resolve(window.renderHomeJourney()).catch(() => null);
+        }
+        if (window.FogHome && typeof window.FogHome.refreshAll === 'function') {
+            window.FogHome.refreshAll();
+        }
+        if (window.FogHomeSpotlight && typeof window.FogHomeSpotlight.refresh === 'function') {
+            void window.FogHomeSpotlight.refresh({ force: false });
+        }
+        return;
+    }
+    if (tabId === 'eventsTab') {
+        if (window.FogSites && typeof window.FogSites.ensureLoaded === 'function') {
+            void window.FogSites.ensureLoaded({ includeInactive: false, force: false });
+        }
+        if (typeof window.loadEvents === 'function') {
+            void Promise.resolve(window.loadEvents()).catch(() => null);
+        }
+        return;
+    }
+    if (tabId === 'discipleshipTab') {
+        if (typeof window.renderHomeJourney === 'function') {
+            void Promise.resolve(window.renderHomeJourney()).catch(() => null);
+        }
+        return;
+    }
+    if (tabId === 'worshipTab') {
+        if (window.V3Worship && typeof window.V3Worship.loadSongs === 'function') {
+            void Promise.resolve(window.V3Worship.loadSongs()).catch(() => null);
+        }
+        if (window.V3Worship && typeof window.V3Worship.loadSetlists === 'function') {
+            void Promise.resolve(window.V3Worship.loadSetlists()).catch(() => null);
+        }
+        return;
+    }
+    if (tabId === 'fogEquipTab') {
+        if (window.FogEquip && typeof window.FogEquip.openWorkspace === 'function') {
+            void Promise.resolve(window.FogEquip.openWorkspace()).catch(() => null);
+        }
+        return;
+    }
+    if (tabId === 'facilitatorHubTab') {
+        if (window.FacilitatorHub && typeof window.FacilitatorHub.openWorkspace === 'function') {
+            void Promise.resolve(window.FacilitatorHub.openWorkspace()).catch(() => null);
+        }
+        return;
+    }
+    if (tabId === 'ministriesTab') {
+        if (typeof window.loadMinistries === 'function') {
+            void Promise.resolve(window.loadMinistries()).catch(() => null);
+        }
+        return;
+    }
+    if (tabId === 'profileTab') {
+        if (window.FogProfileForms && currentMember && currentMember.id && typeof window.FogProfileForms.onProfilePopulated === 'function') {
+            window.FogProfileForms.onProfilePopulated(currentMember);
+        }
+        if (currentMember && currentMember.id) {
+            fetch(`/api/youth/${encodeURIComponent(currentMember.id)}/history`, { credentials: 'same-origin' })
+                .then(res => (res && res.ok ? res.json() : null))
+                .then(history => {
+                    if (history && typeof window.renderMyAttendanceHistory === 'function') {
+                        window.renderMyAttendanceHistory(history);
+                    }
+                })
+                .catch(() => null);
+        }
+    }
+}
+
 window.showOfflineReadonlyView = function(tabId) {
     if (window.koinoniaAuthStatus !== 'offline-readonly') return;
-    if (!['pulseDashboardTab', 'profileTab'].includes(tabId)) return;
+    if (typeof window.closeSidebar === 'function') window.closeSidebar();
+    if (OFFLINE_ONLINE_ONLY_TABS[tabId]) {
+        renderOfflineOnlineOnlyTabGuard(tabId);
+        return;
+    }
+    if (!OFFLINE_NAVIGABLE_TABS.has(tabId)) return;
     showTabWithoutOnlineHooks(tabId);
+    hydrateOfflineTabContent(tabId);
 };
+
+if (!window.__fogOfflineNavDelegated) {
+    window.__fogOfflineNavDelegated = true;
+    document.addEventListener('click', (evt) => {
+        const target = evt.target && typeof evt.target.closest === 'function' ? evt.target : null;
+        if (!target) return;
+        const tabBtn = target.closest('[data-offline-tab]');
+        if (tabBtn) {
+            evt.preventDefault();
+            const nextTab = tabBtn.getAttribute('data-offline-tab');
+            if (nextTab) window.showOfflineReadonlyView(nextTab);
+            return;
+        }
+        const actBtn = target.closest('[data-offline-action]');
+        if (actBtn) {
+            evt.preventDefault();
+            const action = actBtn.getAttribute('data-offline-action');
+            if (action === 'logout' && typeof window.logout === 'function') {
+                void window.logout();
+            } else if (action === 'menu' && typeof window.toggleSidebar === 'function') {
+                window.toggleSidebar();
+            }
+        }
+    });
+}
 
 window.renderOfflineReadonlyExperience = function() {
     if (window.koinoniaAuthStatus !== 'offline-readonly' || !currentMember) return false;
@@ -460,32 +647,50 @@ window.renderOfflineReadonlyExperience = function() {
     if (mainContainer) mainContainer.style.display = 'block';
     if (hamburger) hamburger.style.display = 'block';
 
-    const offlineNavigation = `
-        <button class="nav-btn active" data-target="pulseDashboardTab" onclick="showOfflineReadonlyView('pulseDashboardTab')">🏠 Offline Home</button>
-        <button class="nav-btn" data-target="profileTab" onclick="showOfflineReadonlyView('profileTab')">👤 Offline Profile</button>
-        <button class="nav-btn text-danger" onclick="logout()">🚪 Logout</button>
-    `;
+    const offlineNavigation = [
+        '<button type="button" class="nav-btn active" data-target="pulseDashboardTab" data-offline-tab="pulseDashboardTab">🏠 Home</button>',
+        '<button type="button" class="nav-btn" data-target="eventsTab" data-offline-tab="eventsTab">📅 Events &amp; Calendar</button>',
+        '<button type="button" class="nav-btn" data-target="discipleshipTab" data-offline-tab="discipleshipTab">🌱 Growth &amp; Groups</button>',
+        '<button type="button" class="nav-btn" data-target="arcadeTab" data-offline-tab="arcadeTab">🎮 FOG Arcade</button>',
+        '<button type="button" class="nav-btn" data-target="worshipTab" data-offline-tab="worshipTab">🎵 Worship Hub</button>',
+        '<button type="button" class="nav-btn" data-target="fogEquipTab" data-offline-tab="fogEquipTab">🎓 FOG Equip</button>',
+        '<button type="button" class="nav-btn" data-target="facilitatorHubTab" data-offline-tab="facilitatorHubTab">🤝 Weekly Prep</button>',
+        '<button type="button" class="nav-btn" data-target="profileTab" data-offline-tab="profileTab">👤 My Profile</button>',
+        '<button type="button" class="nav-btn text-danger" data-offline-action="logout">🚪 Sign Out</button>'
+    ].join('');
     if (sidebar) {
         sidebar.setAttribute('data-koinonia-offline-control', 'true');
-        sidebar.innerHTML = `<div class="sidebar-header"><img src="/img/logo.png" alt="Logo" class="fog-header-logo"><h2>FOG V3</h2></div>${offlineNavigation}`;
+        sidebar.innerHTML = `<div class="sidebar-header"><img src="/img/logo.png" alt="Logo" class="fog-header-logo"><h2>FOG Portal</h2></div>${offlineNavigation}`;
     }
     if (bottomNav) {
         bottomNav.setAttribute('data-koinonia-offline-control', 'true');
+        bottomNav.classList.add('bottom-nav--canonical');
         bottomNav.style.display = 'flex';
-        bottomNav.innerHTML = `
-            <button class="bottom-nav-btn active" data-target="pulseDashboardTab" onclick="showOfflineReadonlyView('pulseDashboardTab')"><span>🏠</span>Home</button>
-            <button class="bottom-nav-btn" data-target="profileTab" onclick="showOfflineReadonlyView('profileTab')"><span>👤</span>Profile</button>
-            <button class="bottom-nav-btn text-danger" onclick="logout()"><span>🚪</span>Logout</button>
-        `;
+        bottomNav.innerHTML = [
+            '<button type="button" class="bottom-nav-btn active" data-target="pulseDashboardTab" data-offline-tab="pulseDashboardTab"><span aria-hidden="true">🏠</span><span class="bottom-nav-label">Home</span></button>',
+            '<button type="button" class="bottom-nav-btn" data-target="discipleshipTab" data-offline-tab="discipleshipTab"><span aria-hidden="true">🌱</span><span class="bottom-nav-label">Growth</span></button>',
+            '<button type="button" class="bottom-nav-btn" data-target="eventsTab" data-offline-tab="eventsTab"><span aria-hidden="true">📅</span><span class="bottom-nav-label">Events</span></button>',
+            '<button type="button" class="bottom-nav-btn" data-target="arcadeTab" data-offline-tab="arcadeTab"><span aria-hidden="true">🎮</span><span class="bottom-nav-label">Arcade</span></button>',
+            '<button type="button" class="bottom-nav-btn" data-offline-action="menu"><span aria-hidden="true">☰</span><span class="bottom-nav-label">Menu</span></button>'
+        ].join('');
     }
 
     const displayName = currentMember.name || 'Community Member';
     const welcome = document.getElementById('dashWelcomeName');
     if (welcome) welcome.textContent = `Welcome, ${displayName.split(' ')[0]}!`;
 
-    // Populate offline dashboard from IndexedDB snapshot asynchronously
+    // Populate offline dashboard & hydrate saved Check-In QR from IndexedDB snapshot
     if (window.KoinoniaOfflineData && currentMember && currentMember.id) {
         window.KoinoniaOfflineData.getDashboardSnapshot('member:' + currentMember.id).then(snapshot => {
+            if (snapshot && snapshot.checkInCode && currentMember) {
+                currentMember.qr_code = snapshot.checkInCode;
+                if (snapshot.checkInQrDataUrl) {
+                    currentMember._offlineQrDataUrl = snapshot.checkInQrDataUrl;
+                }
+                syncAuthenticatedGlobals();
+                const qrBtn = document.getElementById('myCheckinQrBtn');
+                if (qrBtn) qrBtn.hidden = false;
+            }
             window.populateOfflineDashboard(snapshot);
         }).catch(() => {
             window.populateOfflineDashboard(null);
@@ -493,10 +698,6 @@ window.renderOfflineReadonlyExperience = function() {
     } else {
         window.populateOfflineDashboard(null);
     }
-
-    // Keep form controls safely disabled
-    document.querySelectorAll('#pulseDashboardTab form, #pulseDashboardTab input, #pulseDashboardTab textarea, #pulseDashboardTab select')
-        .forEach(rememberOfflineHidden);
 
     const profileName = document.getElementById('myProfileName');
     const profileAvatar = document.getElementById('myProfileAvatar');
@@ -506,17 +707,11 @@ window.renderOfflineReadonlyExperience = function() {
     if (profileAvatar) profileAvatar.textContent = displayName.charAt(0).toUpperCase() || '👤';
     if (bio) {
         bio.textContent = currentMember.account_tier
-            ? `Previously verified member — ${currentMember.account_tier}. Private details require an online session.`
-            : 'Previously verified member. Private details require an online session.';
+            ? `${currentMember.account_tier} · Offline Mode (showing saved data; editing pauses until back online).`
+            : 'Offline Mode — showing saved data. Editing pauses until back online.';
     }
 
     rememberOfflineHidden(profileCode);
-    rememberOfflineHidden(document.querySelector('#profileTab .profile-header-right'));
-    rememberOfflineHidden(document.getElementById('myGamificationBadges'));
-    rememberOfflineHidden(document.querySelector('#profileTab > .sub-nav'));
-    rememberOfflineHidden(document.getElementById('myProfileTabRoles'));
-    rememberOfflineHidden(document.getElementById('myProfileTabSchedule'));
-    rememberOfflineHidden(document.getElementById('myProfileTabAttendance'));
     rememberOfflineHidden(document.getElementById('adminSettingsCard'));
 
     const profileForm = document.querySelector('form[onsubmit*="handleSelfProfileUpdate"]');
@@ -531,18 +726,15 @@ window.renderOfflineReadonlyExperience = function() {
     }
 
     showTabWithoutOnlineHooks('pulseDashboardTab');
+    hydrateOfflineTabContent('pulseDashboardTab');
     return true;
 };
 
 window.populateOfflineDashboard = function(snapshot) {
     const banner = document.getElementById('offlineBanner');
     if (banner) {
-        if (snapshot && snapshot.capturedAt) {
-            const timeStr = new Date(snapshot.capturedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-            banner.innerHTML = `⚠️ <strong>OFFLINE MODE</strong> — Displaying saved data &bull; Last synced: ${timeStr}`;
-        } else {
-            banner.innerHTML = `⚠️ <strong>OFFLINE MODE</strong> — Displaying saved data &bull; Changes disabled`;
-        }
+        banner.classList.remove('is-reconnected');
+        banner.textContent = '📡 Offline Mode — Showing saved data (some live tools paused)';
         banner.style.display = 'block';
     }
 
@@ -698,10 +890,11 @@ window.renderUnauthenticatedShell = function() {
     }
 };
 
-window.resumeAuthenticatedOnlineExperience = function() {
+window.resumeAuthenticatedOnlineExperience = function(preferredTabId) {
     if (window.koinoniaAuthStatus !== 'authenticated') return;
     restoreOfflineHiddenElements();
     document.body.classList.remove('koinonia-offline-readonly');
+    document.querySelectorAll('.fog-offline-tab-guard-host').forEach(el => el.remove());
     const sidebar = document.getElementById('sidebarNav');
     const bottomNav = document.getElementById('bottomNav');
     if (sidebar) sidebar.removeAttribute('data-koinonia-offline-control');
@@ -710,7 +903,10 @@ window.resumeAuthenticatedOnlineExperience = function() {
     if (window.applyGranularPermissions) window.applyGranularPermissions();
     if (window.loadDailyManna) window.loadDailyManna();
     if (window.loadSecretPrayerPal) window.loadSecretPrayerPal();
-    if (window.switchTab) window.switchTab('pulseDashboardTab');
+    const targetTab = (preferredTabId && preferredTabId !== 'loginTab' && document.getElementById(preferredTabId))
+        ? preferredTabId
+        : 'pulseDashboardTab';
+    if (window.switchTab) window.switchTab(targetTab);
     if (window.renderHomeJourney) window.renderHomeJourney();
     if (window.FogHomeSpotlight && typeof window.FogHomeSpotlight.refresh === 'function') {
         window.FogHomeSpotlight.refresh({ force: true });
@@ -733,6 +929,9 @@ window.performSecureLogout = async function() {
     removeLocalStorageItem(OFFLINE_VERIFIED_IDENTITY_KEY);
     if (typeof currentMember !== 'undefined' && currentMember && currentMember.id && window.KoinoniaOfflineData) {
         window.KoinoniaOfflineData.clearUserCache('member:' + currentMember.id);
+    }
+    if (window.FogOfflineCache && typeof window.FogOfflineCache.clearAll === 'function') {
+        await window.FogOfflineCache.clearAll().catch(() => null);
     }
     if (!serverLogoutComplete && !logoutPendingStored) markLogoutPending();
     window.clearAuthenticatedClientState();
@@ -763,38 +962,70 @@ window.showOfflineNotice = function(msg) {
     }, 2500);
 };
 
+function isSafeOfflineReadInteraction(interactiveTarget) {
+    if (!interactiveTarget) return false;
+    if (interactiveTarget.closest('[data-koinonia-offline-control]')) return true;
+    if (interactiveTarget.closest('#existingUserLegalGate')) return true;
+    if (interactiveTarget.closest('#hamburgerBtn, #sidebarOverlay, .sidebar-overlay')) return true;
+    if (interactiveTarget.closest('[data-offline-tab], [data-offline-action]')) return true;
+    if (interactiveTarget.closest('[data-home-door], [data-home-action], [data-home-nav], [data-home-sheet]')) return true;
+    if (interactiveTarget.closest('[data-spotlight-action="prev"], [data-spotlight-action="next"], [data-spotlight-dot], [data-spotlight-slide-index]')) return true;
+    if (interactiveTarget.closest('[data-profile-action="open-checkin-qr"], [data-profile-action="close-checkin-qr"], [data-profile-accordion-toggle], [data-profile-detail-tab="view"]')) return true;
+    if (interactiveTarget.closest('#myCheckinQrModal, #fqDynamicReadingsModal, #fogEventLightbox, #imageViewerModal')) return true;
+    if (interactiveTarget.closest('.close-modal, .modal-close, .fh-sheet-close, .fog-ed-close')) return true;
+    if (interactiveTarget.closest('#arcadeTab, #growthActiveGameArea, #arcadeActiveGameArea')) return true;
+    if (interactiveTarget.closest('#eventsTab .fog-events-toolbar, #eventsTab .fog-event-list-card, #eventsTab .fog-past-events-toggle, #eventsTab .event-view-toggle, #fogCalendarContainer, #eventAnalyticsModal')) {
+        if (interactiveTarget.closest('[data-event-action="edit"], [data-event-action="delete"], [data-event-action="duplicate"], #btnSubEventCreate, #btnManageSites, [data-cal-action="request-booking"]')) {
+            return false;
+        }
+        return true;
+    }
+    if (interactiveTarget.closest('#discipleshipTab, #worshipTab, #fogEquipTab, #facilitatorHubTab, #ministriesTab, #profileTab')) {
+        if (interactiveTarget.closest('form, button[type="submit"], [data-ec-action], [data-fhub-action="open-prep-modal"], [data-fhub-action="open-cover-modal"], [data-fhub-claim], [data-fhub-cancel-cover], [data-fhub-reopen-cover]')) {
+            return false;
+        }
+        return true;
+    }
+    return false;
+}
+
 function blockOfflineReadonlyInteraction(event) {
     if (!window.koinoniaReadOnlyLock) return;
     if (!event.target || typeof event.target.closest !== 'function') return;
-    const interactiveTarget = event.target.closest('button, a[href], input, select, textarea, form, [onclick]');
-    if (!interactiveTarget || interactiveTarget.closest('[data-koinonia-offline-control]')) return;
+    const interactiveTarget = event.target.closest('button, a[href], input, select, textarea, form, [onclick], [data-offline-tab], [data-home-door], [data-home-action], [data-home-nav], [data-profile-action]');
+    if (!interactiveTarget) return;
 
-    // A legal-required session is intentionally read-only, but it is not
-    // the same thing as an offline-readonly session. The mandatory legal
-    // gate must remain interactive so the user can review, accept, get
-    // help, or log out while the rest of the Portal remains locked.
+    // A legal-required session is intentionally read-only, but the mandatory
+    // legal gate must remain interactive.
     if (interactiveTarget.closest('#existingUserLegalGate')) return;
+    if (window.koinoniaAuthStatus === 'legal-required') {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        return;
+    }
 
     if (event.type === 'submit') {
         event.preventDefault();
         event.stopImmediatePropagation();
-        alert('Saving changes requires an active internet connection.');
+        if (window.showOfflineNotice) {
+            window.showOfflineNotice('Requires an internet connection — reconnect to save changes.');
+        }
+        return;
+    }
+
+    if (isSafeOfflineReadInteraction(interactiveTarget)) {
         return;
     }
 
     const onclickAttr = interactiveTarget.getAttribute('onclick') || '';
-    if (onclickAttr.includes('showOfflineReadonlyView') || onclickAttr.includes('logout()')) {
-        return;
-    }
-
-    if (interactiveTarget.classList.contains('close-modal') || onclickAttr.includes('journeyExplanationModal')) {
+    if (onclickAttr.includes('showOfflineReadonlyView') || onclickAttr.includes('logout()') || onclickAttr.includes('journeyExplanationModal')) {
         return;
     }
 
     event.preventDefault();
     event.stopImmediatePropagation();
     if (event.type === 'click') {
-        window.showOfflineNotice('This action requires an active internet connection.');
+        window.showOfflineNotice('Requires an internet connection — reconnect to use this feature.');
     }
 }
 
@@ -1022,12 +1253,33 @@ function writeSafeOfflineQueue(queue) {
     }
 }
 
-function createOfflineUnavailableResponse() {
+function getSameOriginRequestUrlParts(resource) {
+    const rawUrl = typeof resource === 'string'
+        ? resource
+        : resource && typeof resource.url === 'string'
+            ? resource.url
+            : null;
+    if (!rawUrl) return null;
+    try {
+        const parsed = new URL(rawUrl, window.location.origin);
+        if (parsed.origin !== window.location.origin) return null;
+        return {
+            pathname: parsed.pathname,
+            search: parsed.search || '',
+            pathWithSearch: parsed.pathname + (parsed.search || '')
+        };
+    } catch (e) {
+        return null;
+    }
+}
+
+function createOfflineUnavailableResponse(customMessage) {
+    const msg = customMessage || 'Requires an internet connection — reconnect to use this feature.';
     return new Response(JSON.stringify({
         success: false,
         offline: true,
-        error: 'An internet connection is required to save this change.',
-        message: 'An internet connection is required for this action.'
+        error: msg,
+        message: msg
     }), {
         status: 503,
         statusText: 'Internet Connection Required',
@@ -1054,6 +1306,8 @@ function quarantineOfflineEntry(entry, reason) {
 const OfflineManager = {
     syncPromise: null,
     reconnectPromise: null,
+    reconnectToastTimer: null,
+    showingReconnectToast: false,
 
     init: function() {
         readAndSanitizeOfflineQueue();
@@ -1067,41 +1321,64 @@ const OfflineManager = {
         setTimeout(() => { if (navigator.onLine) this.syncQueue(); }, 2000);
     },
 
+    showReconnectToast: function() {
+        const banner = document.getElementById('offlineBanner');
+        if (!banner) return;
+        clearTimeout(this.reconnectToastTimer);
+        this.showingReconnectToast = true;
+        banner.classList.add('is-reconnected');
+        banner.textContent = '✅ Back online — Refreshing data...';
+        banner.style.display = 'block';
+        if (document.body) document.body.classList.add('is-offline');
+        this.reconnectToastTimer = setTimeout(() => {
+            this.showingReconnectToast = false;
+            banner.classList.remove('is-reconnected');
+            if (navigator.onLine && window.koinoniaAuthStatus !== 'offline-readonly') {
+                banner.style.display = 'none';
+                if (document.body) document.body.classList.remove('is-offline');
+            } else {
+                this.updateUI();
+            }
+        }, 2500);
+    },
+
     updateUI: function() {
         const banner = document.getElementById('offlineBanner');
         if (!banner) return;
-        if (window.koinoniaAuthStatus === 'offline-readonly') {
-            if (!banner.innerHTML.includes('Displaying saved data')) {
-                banner.innerHTML = '⚠️ <strong>OFFLINE MODE</strong> — Displaying saved data &bull; Changes disabled';
-            }
+        if (this.showingReconnectToast && navigator.onLine) {
+            return;
+        }
+        banner.classList.remove('is-reconnected');
+        if (window.koinoniaAuthStatus === 'offline-readonly' || !navigator.onLine) {
+            banner.textContent = '📡 Offline Mode — Showing saved data (some live tools paused)';
             banner.style.display = 'block';
-            document.body.classList.add('is-offline');
-        } else if (window.koinoniaAuthStatus === 'checking' && window.koinoniaReadOnlyLock) {
-            banner.textContent = '🔄 Reconnecting — verifying your server session before enabling changes.';
+            if (document.body) document.body.classList.add('is-offline');
+        } else if (window.koinoniaAuthStatus === 'checking' && window.koinoniaReadOnlyLock && !navigator.onLine) {
+            banner.textContent = '📡 Offline Mode — Showing saved data (some live tools paused)';
             banner.style.display = 'block';
-            document.body.classList.add('is-offline');
-        } else if (navigator.onLine) {
-            banner.style.display = 'none';
-            document.body.classList.remove('is-offline');
+            if (document.body) document.body.classList.add('is-offline');
         } else {
-            banner.textContent = '⚠️ You are offline. An internet connection is required to save changes.';
-            banner.style.display = 'block';
-            document.body.classList.add('is-offline');
+            banner.style.display = 'none';
+            if (document.body) document.body.classList.remove('is-offline');
         }
     },
 
     handleOnline: function() {
         if (this.reconnectPromise) return this.reconnectPromise;
+        const activeTabEl = document.querySelector('.tab-content.active');
+        const activeTabId = activeTabEl ? activeTabEl.id : 'pulseDashboardTab';
         window.koinoniaReadOnlyLock = true;
         window.koinoniaAuthStatus = 'checking';
-        this.updateUI();
+        this.showReconnectToast();
         this.reconnectPromise = window.refreshAuthenticatedIdentity()
             .then(result => {
-                this.updateUI();
                 if (result.authenticated) {
-                    window.resumeAuthenticatedOnlineExperience();
+                    window.resumeAuthenticatedOnlineExperience(activeTabId);
                     return this.syncQueue();
                 }
+                this.showingReconnectToast = false;
+                clearTimeout(this.reconnectToastTimer);
+                this.updateUI();
                 if (window.koinoniaAuthStatus === 'offline-readonly') {
                     window.renderOfflineReadonlyExperience();
                 } else {
@@ -1115,12 +1392,19 @@ const OfflineManager = {
     },
 
     handleOffline: function() {
+        clearTimeout(this.reconnectToastTimer);
+        this.showingReconnectToast = false;
         if (window.koinoniaAuthStatus === 'authenticated') {
             window.enterOfflineReadonlyIdentity();
         }
         this.updateUI();
         if (window.koinoniaAuthStatus === 'offline-readonly') {
+            const activeTabEl = document.querySelector('.tab-content.active');
+            const currentTabId = activeTabEl ? activeTabEl.id : 'pulseDashboardTab';
             window.renderOfflineReadonlyExperience();
+            if (currentTabId && currentTabId !== 'pulseDashboardTab' && currentTabId !== 'loginTab') {
+                window.showOfflineReadonlyView(currentTabId);
+            }
         }
     },
 
@@ -1171,7 +1455,10 @@ const OfflineManager = {
     overrideFetch: function() {
         window.fetch = async function(resource, options) {
             const method = getOfflineRequestMethod(resource, options);
-            const requestPath = getSameOriginRequestPath(resource);
+            const urlParts = getSameOriginRequestUrlParts(resource);
+            const requestPath = urlParts ? urlParts.pathname : getSameOriginRequestPath(resource);
+            const fullPathWithSearch = urlParts ? urlParts.pathWithSearch : requestPath;
+            const activeMemberId = (currentMember && Number(currentMember.id) > 0) ? Number(currentMember.id) : null;
             const publicReadDuringAuthLock = new Set([
                 '/api/readings/snippet',
                 '/api/liturgical/today',
@@ -1185,6 +1472,38 @@ const OfflineManager = {
             const isAllowedPublicRead = requestPath && publicReadDuringAuthLock.has(requestPath) &&
                 (method === 'GET' || requestPath === '/api/legal/accept' ||
                     requestPath === '/api/logout' || requestPath === '/api/help/contact-support');
+
+            const readCache = window.FogOfflineCache || null;
+            const cacheClassification = (
+                readCache &&
+                method === 'GET' &&
+                fullPathWithSearch &&
+                requestPath &&
+                requestPath.startsWith('/api/') &&
+                typeof readCache.classifyRequest === 'function'
+            )
+                ? readCache.classifyRequest(fullPathWithSearch, method, activeMemberId)
+                : null;
+            const isAllowlistedGet = Boolean(cacheClassification && cacheClassification.allowed);
+
+            // Offline or offline-readonly GET: serve non-PII allowlisted snapshot from IndexedDB
+            // (never blocked behind koinoniaReadOnlyLock 503!) and return clean offline JSON for online-only routes.
+            if (
+                requestPath &&
+                requestPath.startsWith('/api/') &&
+                method === 'GET' &&
+                (!navigator.onLine || window.koinoniaAuthStatus === 'offline-readonly')
+            ) {
+                if (isAllowlistedGet) {
+                    try {
+                        const cached = await readCache.get(fullPathWithSearch, { memberId: activeMemberId });
+                        if (cached) {
+                            return readCache.buildCachedResponse(cached);
+                        }
+                    } catch (_cacheReadErr) {}
+                }
+                return createOfflineUnavailableResponse('Requires an internet connection — reconnect to use this feature.');
+            }
 
             if (
                 window.koinoniaReadOnlyLock &&
@@ -1202,14 +1521,57 @@ const OfflineManager = {
                 return OfflineManager.handleOfflineMutation(resource, options, method);
             }
 
-            const response = await _originalFetch.apply(this, arguments);
+            let response;
+            try {
+                response = await _originalFetch.apply(this, arguments);
+            } catch (networkErr) {
+                if (isAllowlistedGet && readCache) {
+                    try {
+                        const cached = await readCache.get(fullPathWithSearch, { memberId: activeMemberId });
+                        if (cached) {
+                            return readCache.buildCachedResponse(cached);
+                        }
+                    } catch (_fallbackErr) {}
+                }
+                if (requestPath && requestPath.startsWith('/api/') && !navigator.onLine) {
+                    return createOfflineUnavailableResponse('Requires an internet connection — reconnect to use this feature.');
+                }
+                throw networkErr;
+            }
+
             if (response.status === 401) {
                 const requestUrl = typeof resource === 'string' ? resource : resource.url;
-                let requestPath = requestUrl;
-                try { requestPath = new URL(requestUrl, window.location.origin).pathname; } catch (e) {}
+                let parsedPath = requestUrl;
+                try { parsedPath = new URL(requestUrl, window.location.origin).pathname; } catch (e) {}
                 const authPaths = ['/api/login', '/api/auth/google', '/api/auth/me', '/api/logout'];
-                if (!authPaths.includes(requestPath)) window.handleAuthenticatedApi401();
+                if (!authPaths.includes(parsedPath)) window.handleAuthenticatedApi401();
+                return response;
             }
+
+            // Online 200 OK allowlisted GET: transparently save JSON snapshot into member-scoped IndexedDB
+            if (
+                response.status === 200 &&
+                isAllowlistedGet &&
+                readCache &&
+                typeof response.clone === 'function'
+            ) {
+                const contentType = response.headers && typeof response.headers.get === 'function'
+                    ? String(response.headers.get('content-type') || '')
+                    : '';
+                if (!contentType || contentType.toLowerCase().includes('application/json')) {
+                    const memberScopeAtCapture = activeMemberId;
+                    response.clone().json()
+                        .then((payload) => {
+                            if (window.koinoniaAuthStatus === 'unauthenticated') return;
+                            return readCache.put(fullPathWithSearch, payload, {
+                                memberId: memberScopeAtCapture,
+                                status: response.status
+                            });
+                        })
+                        .catch(() => null);
+                }
+            }
+
             return response;
         };
     },
@@ -1860,6 +2222,11 @@ window.resetPermUserList = function() {
 };
 
 window.switchTab = function(tabId) {
+    if (window.koinoniaAuthStatus === 'offline-readonly' && tabId !== 'loginTab') {
+        window.showOfflineReadonlyView(tabId);
+        return;
+    }
+
     document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
 
     document.querySelectorAll('.sidebar .nav-btn').forEach(el => el.classList.remove('active'));
@@ -2031,41 +2398,75 @@ window.renderModalAttendance = function() {
 };
 
 window.loadBackups = async function() {
-    const res = await fetch('/api/backups');
-    const backups = await res.json();
     const container = document.getElementById('backupListContainer');
-    if(backups.length === 0) {
-        container.innerHTML = `<p style="color: var(--text-muted); font-size: 0.85rem;">No automated backups found yet.</p>`;
+    if (!navigator.onLine || window.koinoniaAuthStatus === 'offline-readonly') {
+        if (container) {
+            container.innerHTML = (window.FogOfflineCache && typeof window.FogOfflineCache.renderOfflineGuardHtml === 'function')
+                ? window.FogOfflineCache.renderOfflineGuardHtml('System Backups are online-only', 'Requires an internet connection — reconnect to use this feature.')
+                : '<p style="color: var(--text-muted); font-size: 0.85rem;">Requires an internet connection — reconnect to use this feature.</p>';
+        }
         return;
     }
+    try {
+        const res = await fetch('/api/backups');
+        if (!res.ok) throw new Error('Unable to load backups.');
+        const backups = await res.json();
+        if (!container) return;
+        if (!Array.isArray(backups) || backups.length === 0) {
+            container.innerHTML = `<p style="color: var(--text-muted); font-size: 0.85rem;">No automated backups found yet.</p>`;
+            return;
+        }
 
-    let html = `<table class="responsive-table">
-        <thead>
-            <tr><th>Backup File</th><th class="hide-mobile">Date / Time</th><th>Size</th><th>Action</th></tr>
-        </thead>
-        <tbody>`;
-    html += backups.map(b => `
-        <tr>
-            <td>
-                <div style="display: flex; gap: 12px; align-items: center;">
-                    <div style="background: var(--bg-light); width: 40px; height: 40px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 1.2rem;">💾</div>
-                    <div>
-                        <strong style="color:var(--text-main); font-size:1.05rem;">${b.name}</strong>
-                        <div class="mobile-meta">${b.time}</div>
+        let html = `<table class="responsive-table">
+            <thead>
+                <tr><th>Backup File</th><th class="hide-mobile">Date / Time</th><th>Size</th><th>Action</th></tr>
+            </thead>
+            <tbody>`;
+        html += backups.map(b => `
+            <tr>
+                <td>
+                    <div style="display: flex; gap: 12px; align-items: center;">
+                        <div style="background: var(--bg-light); width: 40px; height: 40px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 1.2rem;">💾</div>
+                        <div>
+                            <strong style="color:var(--text-main); font-size:1.05rem;">${escapeHtml(b.name)}</strong>
+                            <div class="mobile-meta">${escapeHtml(b.time)}</div>
+                        </div>
                     </div>
-                </div>
-            </td>
-            <td class="hide-mobile" style="color: var(--text-muted);">${b.time}</td>
-            <td><span class="badge badge-blue">${b.size}</span></td>
-            <td class="actions-cell">
-                <button type="button" class="btn btn-danger btn-sm" onclick="triggerRestore('${b.name}')">Restore</button>
-            </td>
-        </tr>`).join('');
-    html += `</tbody></table>`;
-    container.innerHTML = html;
+                </td>
+                <td class="hide-mobile" style="color: var(--text-muted);">${escapeHtml(b.time)}</td>
+                <td><span class="badge badge-blue">${escapeHtml(b.size)}</span></td>
+                <td class="actions-cell">
+                    <button type="button" class="btn btn-danger btn-sm" data-backup-restore="${escapeHtml(b.name)}">Restore</button>
+                </td>
+            </tr>`).join('');
+        html += `</tbody></table>`;
+        container.innerHTML = html;
+    } catch (_err) {
+        if (container) {
+            container.innerHTML = '<p style="color: var(--text-muted); font-size: 0.85rem;">Requires an internet connection — reconnect to view system backups.</p>';
+        }
+    }
 };
 
+if (!window.__fogBackupRestoreDelegated) {
+    window.__fogBackupRestoreDelegated = true;
+    document.addEventListener('click', (evt) => {
+        const target = evt.target && typeof evt.target.closest === 'function' ? evt.target : null;
+        const restoreBtn = target ? target.closest('[data-backup-restore]') : null;
+        if (!restoreBtn) return;
+        evt.preventDefault();
+        const filename = restoreBtn.getAttribute('data-backup-restore');
+        if (filename && typeof window.triggerRestore === 'function') {
+            window.triggerRestore(filename);
+        }
+    });
+}
+
 window.triggerRestore = function(filename) {
+    if (!navigator.onLine || window.koinoniaAuthStatus === 'offline-readonly') {
+        if (window.showOfflineNotice) window.showOfflineNotice('Requires an internet connection — reconnect to use this feature.');
+        return;
+    }
     window.triggerActionConfirmation(`Are you sure you want to revert the system to '${filename}'? The CURRENT state will be auto-backed up first so you don't lose anything.`, async () => {
         const res = await fetch('/api/backups/restore', {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -2666,6 +3067,15 @@ window.handleWalkin = async function(e) {
 };
 
 window.loadDirectory = async function(forceRefresh = false) {
+    if (!navigator.onLine || window.koinoniaAuthStatus === 'offline-readonly') {
+        const listEl = document.getElementById('directoryList');
+        if (listEl) {
+            listEl.innerHTML = (window.FogOfflineCache && typeof window.FogOfflineCache.renderOfflineGuardHtml === 'function')
+                ? window.FogOfflineCache.renderOfflineGuardHtml('Member Directory is online-only', 'Requires an internet connection — reconnect to use this feature.')
+                : '<div class="fog-offline-guard-card"><h3 class="fog-offline-guard-title">Member Directory is online-only</h3><p class="fog-offline-guard-copy">Requires an internet connection — reconnect to use this feature.</p></div>';
+        }
+        return;
+    }
     if (window.FogSites && typeof window.FogSites.fetchSites === 'function') {
         void window.FogSites.fetchSites({ includeInactive: false, force: false });
     }
@@ -2674,8 +3084,16 @@ window.loadDirectory = async function(forceRefresh = false) {
         : '/api/youth';
     const hasFilterQuery = queryUrl.includes('?');
     if (forceRefresh || hasFilterQuery || youthData.length === 0) {
-        const res = await fetch(queryUrl, { credentials: 'same-origin', cache: 'no-store' });
-        if (res.ok) youthData = await res.json();
+        try {
+            const res = await fetch(queryUrl, { credentials: 'same-origin', cache: 'no-store' });
+            if (res.ok) youthData = await res.json();
+        } catch (_err) {
+            const listEl = document.getElementById('directoryList');
+            if (listEl) {
+                listEl.innerHTML = '<div class="fog-offline-guard-card"><h3 class="fog-offline-guard-title">Member Directory is online-only</h3><p class="fog-offline-guard-copy">Requires an internet connection — reconnect to use this feature.</p></div>';
+            }
+            return;
+        }
     }
     window.filterDirectory();
 };
@@ -6087,6 +6505,8 @@ window.checkLoginState = async function() {
             if (window.FogHomeSpotlight && typeof window.FogHomeSpotlight.refresh === 'function') {
                 window.FogHomeSpotlight.refresh({ force: true });
             }
+    } else if (window.koinoniaAuthStatus === 'offline-readonly') {
+        window.renderOfflineReadonlyExperience();
     } else if (window.koinoniaAuthStatus === 'legal-required') {
         if (window.showExistingUserLegalGate) window.showExistingUserLegalGate();
         const loader = document.getElementById('globalPreloader');

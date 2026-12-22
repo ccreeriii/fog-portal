@@ -99,6 +99,30 @@
     }
 
     function renderFallbackQrImg(containerEl, text, downloadBtnEl, filename) {
+        const member = window.currentMember || null;
+        const offlineDataUrl = member && typeof member._offlineQrDataUrl === 'string' && member._offlineQrDataUrl.startsWith('data:image/')
+            ? member._offlineQrDataUrl
+            : '';
+        if (offlineDataUrl) {
+            containerEl.innerHTML = `<img src="${escapeHtml(offlineDataUrl)}" alt="Event Check-In QR">`;
+            if (downloadBtnEl) {
+                downloadBtnEl.href = offlineDataUrl;
+                downloadBtnEl.download = filename || 'My-FOG-CheckIn-QR.png';
+                downloadBtnEl.style.display = 'inline-flex';
+            }
+            return;
+        }
+        if ((window.navigator && window.navigator.onLine === false) || window.koinoniaAuthStatus === 'offline-readonly') {
+            containerEl.innerHTML = [
+                '<div class="fog-offline-guard-card" style="margin:0;padding:16px 14px;">',
+                '  <div style="font-size:0.78rem;font-weight:700;color:#9A3412;margin-bottom:4px;">OFFLINE CHECK-IN PASS ID</div>',
+                `  <div style="font-size:1.1rem;font-weight:800;color:#1C1917;letter-spacing:0.04em;">${escapeHtml(text)}</div>`,
+                '  <p class="fog-offline-guard-copy" style="margin-top:6px;font-size:0.78rem;">Show this Pass ID at the welcome desk while offline.</p>',
+                '</div>'
+            ].join('');
+            if (downloadBtnEl) downloadBtnEl.style.display = 'none';
+            return;
+        }
         const qrUrl = 'https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=' + encodeURIComponent(text);
         containerEl.innerHTML = `<img src="${escapeHtml(qrUrl)}" alt="Event Check-In QR">`;
         if (downloadBtnEl) {

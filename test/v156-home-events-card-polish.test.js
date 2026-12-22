@@ -241,17 +241,17 @@ test('v156 (3): renderEventListCardHtml renders Title -> plain Venue -> 12h Date
 // =========================================================================
 // 3. CACHE-BUSTING (v156) ACROSS SW.JS & INDEX.HTML
 // =========================================================================
-test('v156 (4): fog-portal-v157 cache-busting is aligned across public/sw.js and public/index.html', async () => {
+test('v156 (4): fog-portal-v158 cache-busting is aligned across public/sw.js and public/index.html', async () => {
     const sw = await fsp.readFile(path.join(repositoryRoot, 'public', 'sw.js'), 'utf8');
     const html = await fsp.readFile(path.join(repositoryRoot, 'public', 'index.html'), 'utf8');
 
-    assert.ok(sw.includes("const CACHE_NAME = 'fog-portal-v157';"), 'public/sw.js must bump CACHE_NAME to fog-portal-v157');
-    assert.ok(html.includes('fog_sw_reloaded_v157'), 'public/index.html must bump reload guard to fog_sw_reloaded_v157');
+    assert.ok(sw.includes("const CACHE_NAME = 'fog-portal-v158';"), 'public/sw.js must bump CACHE_NAME to fog-portal-v158');
+    assert.ok(html.includes('fog_sw_reloaded_v158'), 'public/index.html must bump reload guard to fog_sw_reloaded_v158');
 
     const bumpedAssets = [
-        '/js/app.js?v=13.37',
+        '/js/app.js?v=13.38',
         '/css/fog-home.css?v=156',
-        '/css/fog-theme-unified.css?v=157'
+        '/css/fog-theme-unified.css?v=158'
     ];
     for (const asset of bumpedAssets) {
         assert.ok(sw.includes(`'${asset}'`), `public/sw.js must precache ${asset}`);

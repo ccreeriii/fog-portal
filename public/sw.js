@@ -1,7 +1,18 @@
-const CACHE_NAME = 'fog-portal-v157';
+const CACHE_NAME = 'fog-portal-v158';
+const MEDIA_CACHE_NAME = 'fog-portal-media-v158';
+const MEDIA_CACHE_MAX_ENTRIES = 40;
 const SHELL_FALLBACK_URL = '/index.html';
+const FAQ_FALLBACK_URL = '/faq/index.html';
+
 const ESSENTIAL_SHELL_ASSETS = [
+    '/',
     '/index.html',
+    '/manifest.json',
+    '/faq/',
+    '/faq/index.html',
+    '/css/fog-faq.css?v=157',
+    '/js/fog-faq.js?v=157',
+    '/faq/faq.js',
     '/css/styles.css?v=157',
     '/css/v2-styles.css?v=12.2',
     '/css/v3-styles.css?v=12.2',
@@ -16,10 +27,16 @@ const ESSENTIAL_SHELL_ASSETS = [
     '/css/community-features.css?v=3',
     '/css/fog-premium.css?v=17',
     '/css/games-phase2.css?v=20260929c1',
+    '/css/campfire-challenge.css?v=5',
+    '/css/campfire-challenge-live.css?v=9',
     '/css/campfire-carry-flame.css?v=6',
     '/css/campfire-carry-landscape.css?v=4',
+    '/css/campfire-challenge-immersive.css?v=4',
+    '/css/game-immersive.css?v=2',
     '/css/portal-portrait-polish.css?v=15',
+    '/css/games-featured-top3.css?v=3',
     '/css/journal-premium.css?v=1',
+    '/css/birthday-blessings.css?v=1',
     '/css/journal-guardian-guest.css',
     '/css/fog-calendar.css?v=154',
     '/css/fog-forms.css?v=1b4',
@@ -27,30 +44,23 @@ const ESSENTIAL_SHELL_ASSETS = [
     '/css/fog-equip.css?v=3a1',
     '/css/silas-ai.css?v=4a2',
     '/css/facilitator-hub.css?v=4b1',
-    '/css/fog-faq.css?v=157',
-    '/css/fog-theme-unified.css?v=157',
+    '/css/fog-theme-unified.css?v=158',
     '/css/fog-profile.css?v=157',
     '/css/fog-home.css?v=156',
     '/css/fog-home-spotlight.css?v=148',
     '/css/fog-event-details.css?v=150',
     '/css/fog-sites.css?v=155',
     '/js/offline-data.js?v=12.2',
-    '/js/app.js?v=13.37',
-    '/js/fog-event-media.js?v=155',
+    '/js/fog-offline-cache.js?v=158',
+    '/js/legal-acceptance.js?v=1',
+    '/js/app.js?v=13.38',
+    '/js/fog-event-media.js?v=158',
     '/js/fog-sites.js?v=155',
     '/js/fog-calendar.js?v=155',
-    '/js/fog-bookings-workspace.js?v=2c6',
+    '/js/fog-bookings-workspace.js?v=158',
     '/js/fog-pass.js?v=153',
     '/js/fog-forms.js?v=1b4',
-    '/js/fog-profile-forms.js?v=157',
-    '/js/fog-home.js?v=155',
-    '/js/fog-home-spotlight.js?v=149',
-    '/js/embercare.js?v=153',
-    '/js/event-roles-pro.js?v=2a1',
-    '/js/fog-equip.js?v=153',
-    '/js/silas-ai.js?v=153',
-    '/js/facilitator-hub.js?v=153',
-    '/js/fog-faq.js?v=157',
+    '/js/fog-profile-forms.js?v=158',
     '/js/growth-event-mapping-ui.js?v=3',
     '/js/growth-journey-leadership.js?v=3',
     '/js/watchtower.js?v=2',
@@ -62,24 +72,39 @@ const ESSENTIAL_SHELL_ASSETS = [
     '/js/community-spotlight-member.js?v=3',
     '/js/v6-gamification.js?v=12.3',
     '/js/v7-ai-assistant.js?v=12.2',
-    '/js/v8-slingshot.js?v=13.0',
-    '/js/v8-noahs-ark.js?v=13.0',
+    '/js/v8-slingshot.js?v=13.3',
+    '/js/v8-noahs-ark.js?v=13.1',
     '/js/v8-red-sea.js?v=13.0',
-    '/js/v8-peters-leap.js?v=13.0',
+    '/js/v8-peters-leap.js?v=13.1',
     '/js/v8-jonahs-dive.js?v=13.0',
+    '/js/v11-jericho.js?v=3',
+    '/js/v12-fishers.js?v=1',
+    '/js/v13-zacchaeus.js?v=1',
+    '/js/v14-lost-sheep.js?v=2',
+    '/js/v15-declaration-quest.js?v=1',
     '/js/v9-growth-games.js?v=13.0',
-    '/js/v10-expansion.js?v=20260930c1',
+    '/js/v10-expansion.js?v=158',
+    '/js/campfire-challenge.js?v=8',
     '/js/campfire-carry-flame.js?v=15',
     '/js/campfire-carry-portrait.js?v=16',
-    '/js/member-broadcast.js?v=20260923b5',
-    '/js/inbox-conversations.js?v=2',
-    '/js/communications-conversations.js?v=1',
+    '/js/campfire-challenge-live.js?v=15',
+    '/js/campfire-challenge-immersive.js?v=7',
+    '/js/member-broadcast.js?v=20260924b7',
+    '/js/inbox-conversations.js?v=4',
+    '/js/communications-conversations.js?v=3',
+    '/js/communications-inbox-ux.js?v=5',
+    '/js/game-immersive.js?v=2',
+    '/js/embercare.js?v=158',
+    '/js/event-roles-pro.js?v=2a1',
+    '/js/fog-equip.js?v=158',
+    '/js/silas-ai.js?v=158',
+    '/js/facilitator-hub.js?v=158',
     '/js/member-transition-intake.js?v=8',
     '/js/member-transition-journey.js?v=2',
     '/js/member-transition-leadership.js?v=2',
     '/js/ministry-discernment-leadership.js?v=2',
-    '/js/journey-dashboard.js?v=155',
-    '/js/postlaunch-hotfix.js?v=157',
+    '/js/journey-dashboard.js?v=158',
+    '/js/postlaunch-hotfix.js?v=158',
     '/js/community-feature-polish.js?v=7',
     '/js/journal-crypto.js?v=1',
     '/js/journal-guardian-ui.js?v=1',
@@ -87,17 +112,48 @@ const ESSENTIAL_SHELL_ASSETS = [
     '/js/journal-premium-ui.js?v=1',
     '/js/journal-policy-admin.js?v=20260922c4',
     '/js/birthday-blessings-ui.js?v=157',
+    '/js/groups-campfire-refinement.js?v=20260924g2',
+    '/js/fog-home.js?v=158',
+    '/js/fog-home-spotlight.js?v=158',
     '/js/journal-guardian-guest.js',
     '/journal-guardian.html',
-    '/manifest.json',
     '/img/logo.png'
 ];
+
+// Environment-specific / decorative icons cached resiliently via Promise.allSettled
+// so a missing staging/prod icon never aborts Service Worker installation.
+const OPTIONAL_SHELL_ASSETS = [
+    '/apple-touch-icon.png',
+    '/img/icon-prod.png',
+    '/img/icon-staging.png',
+    '/img/faith-quest-thumb.png',
+    '/img/faith-reg-banner.png'
+];
+
 const ESSENTIAL_SHELL_ASSET_KEYS = new Set(ESSENTIAL_SHELL_ASSETS);
+
+async function precacheResilient(cache, urls) {
+    await Promise.allSettled(
+        urls.map(async (assetUrl) => {
+            try {
+                const response = await fetch(assetUrl, { credentials: 'same-origin' });
+                if (response && response.ok) {
+                    await cache.put(assetUrl, response.clone());
+                }
+            } catch (_err) {
+                // Spotty network or missing optional asset must not abort SW install.
+            }
+        })
+    );
+}
 
 self.addEventListener('install', (event) => {
     event.waitUntil(
         caches.open(CACHE_NAME)
-            .then(cache => cache.addAll(ESSENTIAL_SHELL_ASSETS))
+            .then(async (cache) => {
+                await precacheResilient(cache, ESSENTIAL_SHELL_ASSETS);
+                await precacheResilient(cache, OPTIONAL_SHELL_ASSETS);
+            })
             .then(() => self.skipWaiting())
     );
 });
@@ -105,34 +161,78 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
     event.waitUntil(
         caches.keys()
-            .then(keys => Promise.all(
+            .then((keys) => Promise.all(
                 keys
-                    .filter(key => key.startsWith('fog-portal-') && key !== CACHE_NAME)
-                    .map(key => caches.delete(key))
+                    .filter((key) => key.startsWith('fog-portal-') && key !== CACHE_NAME && key !== MEDIA_CACHE_NAME)
+                    .map((key) => caches.delete(key))
             ))
             .then(() => self.clients.claim())
     );
 });
 
 function isKnownLocalStaticAsset(url) {
-    return ESSENTIAL_SHELL_ASSET_KEYS.has(url.pathname + url.search);
+    return ESSENTIAL_SHELL_ASSET_KEYS.has(url.pathname + url.search) ||
+        ESSENTIAL_SHELL_ASSET_KEYS.has(url.pathname);
 }
 
-async function networkFirstNavigation(request) {
+function isStaticAssetPrefix(pathname) {
+    return (
+        pathname.startsWith('/css/') ||
+        pathname.startsWith('/js/') ||
+        pathname.startsWith('/img/') ||
+        pathname.startsWith('/fonts/') ||
+        pathname === '/manifest.json' ||
+        pathname === '/apple-touch-icon.png' ||
+        pathname === '/faq/faq.js'
+    );
+}
+
+function isFaqPath(pathname) {
+    return pathname === '/faq' || pathname === '/faq/' || pathname === '/faq/index.html';
+}
+
+async function trimCacheToLimit(cacheName, maxEntries) {
+    try {
+        const cache = await caches.open(cacheName);
+        const keys = await cache.keys();
+        if (keys.length <= maxEntries) return;
+        const excess = keys.length - maxEntries;
+        for (let i = 0; i < excess; i += 1) {
+            await cache.delete(keys[i]);
+        }
+    } catch (_err) {
+        // Ignore storage trim errors
+    }
+}
+
+async function networkFirstNavigation(request, fallbackUrl, alternateKey) {
     try {
         const freshResponse = await fetch(request, { cache: 'no-store' });
         if (freshResponse && freshResponse.ok) {
             try {
                 const cache = await caches.open(CACHE_NAME);
-                await cache.put(SHELL_FALLBACK_URL, freshResponse.clone());
-            } catch (cacheErr) {
+                await cache.put(fallbackUrl, freshResponse.clone());
+                if (alternateKey) {
+                    await cache.put(alternateKey, freshResponse.clone());
+                }
+            } catch (_cacheErr) {
                 // Cache refresh failure must not block a fresh online response.
             }
         }
         return freshResponse;
-    } catch (error) {
-        const cachedShell = await caches.match(SHELL_FALLBACK_URL);
-        if (cachedShell) return cachedShell;
+    } catch (_error) {
+        try {
+            const cachedPrimary = await caches.match(fallbackUrl);
+            if (cachedPrimary) return cachedPrimary;
+            if (alternateKey) {
+                const cachedAlt = await caches.match(alternateKey);
+                if (cachedAlt) return cachedAlt;
+            }
+            const cachedReq = await caches.match(request);
+            if (cachedReq) return cachedReq;
+        } catch (_matchErr) {
+            // Fall through to clean 503 offline response
+        }
         return new Response('Koinonia is unavailable offline until it has been opened online once.', {
             status: 503,
             headers: { 'Content-Type': 'text/plain; charset=utf-8' }
@@ -141,19 +241,66 @@ async function networkFirstNavigation(request) {
 }
 
 async function cacheFirstStatic(request) {
-    const cachedResponse = await caches.match(request);
-    if (cachedResponse) return cachedResponse;
-
-    const networkResponse = await fetch(request);
-    if (networkResponse && networkResponse.ok) {
-        try {
-            const cache = await caches.open(CACHE_NAME);
-            await cache.put(request, networkResponse.clone());
-        } catch (error) {
-            // A cache-write failure must not break an otherwise valid online response.
-        }
+    try {
+        const cachedResponse = await caches.match(request);
+        if (cachedResponse) return cachedResponse;
+    } catch (_err) {
+        // Continue to network
     }
-    return networkResponse;
+
+    try {
+        const networkResponse = await fetch(request);
+        if (networkResponse && networkResponse.ok) {
+            try {
+                const cache = await caches.open(CACHE_NAME);
+                await cache.put(request, networkResponse.clone());
+            } catch (_cacheErr) {
+                // A cache-write failure must not break an otherwise valid online response.
+            }
+        }
+        return networkResponse;
+    } catch (_netErr) {
+        try {
+            const fallback = await caches.match(request, { ignoreSearch: true });
+            if (fallback) return fallback;
+        } catch (_e) {}
+        return new Response('', { status: 503, statusText: 'Offline' });
+    }
+}
+
+async function staleWhileRevalidateUploads(request) {
+    let cachedResponse = null;
+    try {
+        const mediaCache = await caches.open(MEDIA_CACHE_NAME);
+        cachedResponse = await mediaCache.match(request);
+    } catch (_err) {
+        cachedResponse = null;
+    }
+
+    const networkUpdate = fetch(request)
+        .then(async (networkResponse) => {
+            if (networkResponse && networkResponse.ok) {
+                try {
+                    const mediaCache = await caches.open(MEDIA_CACHE_NAME);
+                    await mediaCache.put(request, networkResponse.clone());
+                    await trimCacheToLimit(MEDIA_CACHE_NAME, MEDIA_CACHE_MAX_ENTRIES);
+                } catch (_cacheErr) {
+                    // Ignore quota errors
+                }
+            }
+            return networkResponse;
+        })
+        .catch(() => null);
+
+    if (cachedResponse) {
+        // Revalidate in background without rejecting
+        networkUpdate.catch(() => null);
+        return cachedResponse;
+    }
+
+    const fresh = await networkUpdate;
+    if (fresh) return fresh;
+    return new Response('', { status: 503, statusText: 'Media Unavailable Offline' });
 }
 
 self.addEventListener('fetch', (event) => {
@@ -161,21 +308,33 @@ self.addEventListener('fetch', (event) => {
     if (request.method !== 'GET') return;
 
     const url = new URL(request.url);
-    if (url.origin !== self.location.origin || url.pathname.startsWith('/api/')) return;
+    // Strictly keep cross-origin, /api/*, and /socket.io/* out of SW CacheStorage.
+    if (url.origin !== self.location.origin) return;
+    if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/socket.io/')) return;
+    if (url.pathname === '/pass' || url.pathname.startsWith('/pass/')) return;
     if (url.pathname === '/reset-password' || url.pathname.startsWith('/reset-password/')) return;
     if (url.pathname === '/verify-email' || url.pathname.startsWith('/verify-email/')) return;
     if (url.pathname === '/claim' || url.pathname.startsWith('/claim/')) return;
     if (url.pathname === '/recover-account' || url.pathname.startsWith('/recover-account/')) return;
     if (url.pathname === '/js/claim.js' || url.pathname === '/css/claim.css') return;
     if (url.pathname === '/js/account-recovery.js') return;
-    if (url.pathname === '/faq' || url.pathname.startsWith('/faq/')) return;
 
-    if (request.mode === 'navigate' || url.pathname === '/' || url.pathname === '/index.html') {
-        event.respondWith(networkFirstNavigation(request));
+    if (isFaqPath(url.pathname)) {
+        event.respondWith(networkFirstNavigation(request, FAQ_FALLBACK_URL, '/faq/'));
         return;
     }
 
-    if (isKnownLocalStaticAsset(url)) {
+    if (request.mode === 'navigate' || url.pathname === '/' || url.pathname === '/index.html') {
+        event.respondWith(networkFirstNavigation(request, SHELL_FALLBACK_URL, '/'));
+        return;
+    }
+
+    if (url.pathname.startsWith('/uploads/')) {
+        event.respondWith(staleWhileRevalidateUploads(request));
+        return;
+    }
+
+    if (isKnownLocalStaticAsset(url) || isStaticAssetPrefix(url.pathname)) {
         event.respondWith(cacheFirstStatic(request));
     }
 });
@@ -186,13 +345,13 @@ self.addEventListener('fetch', (event) => {
 
 self.addEventListener('push', (e) => {
     const data = e.data ? e.data.json() : { title: 'FOG Ministries', body: 'You have a new message!' };
-    
+
     const options = {
         body: data.body,
         icon: '/img/logo.png',
         badge: '/img/logo.png',
-        vibrate: [200, 100, 200, 100, 200], // Vibrates the phone physically
-        data: data.url || '/' // Stores the URL to open when clicked
+        vibrate: [200, 100, 200, 100, 200],
+        data: data.url || '/'
     };
 
     e.waitUntil(
@@ -201,17 +360,41 @@ self.addEventListener('push', (e) => {
 });
 
 self.addEventListener('notificationclick', (e) => {
-    e.notification.close(); // Close the notification popup
-    
+    e.notification.close();
+
+    const rawUrl = (e.notification && typeof e.notification.data === 'string' && e.notification.data.trim())
+        ? e.notification.data.trim()
+        : '/';
+    let targetUrl;
+    try {
+        targetUrl = new URL(rawUrl, self.location.origin);
+    } catch (_err) {
+        targetUrl = new URL('/', self.location.origin);
+    }
+    const safeHref = targetUrl.origin === self.location.origin
+        ? targetUrl.href
+        : `${self.location.origin}/`;
+
     e.waitUntil(
-        clients.matchAll({ type: 'window' }).then(windowClients => {
-            // Check if the app is already open, if so, focus it
-            for (let i = 0; i < windowClients.length; i++) {
-                let client = windowClients[i];
-                if (client.url === '/' && 'focus' in client) return client.focus();
+        clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windowClients) => {
+            for (let i = 0; i < windowClients.length; i += 1) {
+                const client = windowClients[i];
+                try {
+                    const clientUrl = new URL(client.url);
+                    if (clientUrl.origin === self.location.origin && 'focus' in client) {
+                        if (clientUrl.pathname !== targetUrl.pathname && 'navigate' in client) {
+                            return client.navigate(safeHref)
+                                .then(() => client.focus())
+                                .catch(() => client.focus());
+                        }
+                        return client.focus();
+                    }
+                } catch (_err) {
+                    // Ignore malformed client URL
+                }
             }
-            // If app is closed, open a new window
-            if (clients.openWindow) return clients.openWindow(e.notification.data);
+            if (clients.openWindow) return clients.openWindow(safeHref);
+            return undefined;
         })
     );
 });

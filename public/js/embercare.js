@@ -386,7 +386,31 @@
         `;
     }
 
+    function isOfflineNow() {
+        return Boolean(
+            (window.navigator && window.navigator.onLine === false) ||
+            window.koinoniaAuthStatus === 'offline-readonly'
+        );
+    }
+
+    function renderOfflineGuardView() {
+        const container = document.getElementById('embercareTab');
+        if (!container) return;
+        const guardHtml = (window.FogOfflineCache && typeof window.FogOfflineCache.renderOfflineGuardHtml === 'function')
+            ? window.FogOfflineCache.renderOfflineGuardHtml(
+                'FlameKeep is online-only',
+                'Requires an internet connection — reconnect to use this feature.'
+            )
+            : '<div class="fog-offline-guard-card" role="status"><div class="fog-offline-guard-icon" aria-hidden="true">📡</div><h3 class="fog-offline-guard-title">FlameKeep is online-only</h3><p class="fog-offline-guard-copy">Requires an internet connection — reconnect to use this feature.</p></div>';
+        container.innerHTML = `<div class="ec-shell">${guardHtml}</div>`;
+    }
+
     async function openWorkspace() {
+        if (isOfflineNow()) {
+            showEmberCareTabDirect();
+            renderOfflineGuardView();
+            return false;
+        }
         if (!canAccessEmberCare()) {
             await probeDynamicAccess();
         }
@@ -443,6 +467,10 @@
 
     async function loadDashboard() {
         ensureContainers();
+        if (isOfflineNow()) {
+            renderOfflineGuardView();
+            return;
+        }
         state.pinUnlocked = true;
         state.loading = true;
         renderWorkspace();
@@ -486,6 +514,10 @@
     }
 
     async function openMemberDrawer(youthId, options = {}) {
+        if (isOfflineNow()) {
+            showToast('Requires an internet connection — reconnect to use this feature.', true);
+            return;
+        }
         ensureContainers();
         const overlay = document.getElementById('emberCareMemberModal');
         if (!overlay) return;
@@ -531,6 +563,10 @@
     }
 
     async function openCampfireModal() {
+        if (isOfflineNow()) {
+            showToast('Requires an internet connection — reconnect to use this feature.', true);
+            return;
+        }
         ensureContainers();
         const overlay = document.getElementById('emberCareCampfireModal');
         if (!overlay) return;

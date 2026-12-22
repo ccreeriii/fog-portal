@@ -389,6 +389,9 @@
         if (!file) {
             return { ok: true, skipped: true };
         }
+        if ((window.navigator && window.navigator.onLine === false) || window.koinoniaAuthStatus === 'offline-readonly') {
+            return { ok: false, error: 'Requires an internet connection — reconnect to use this feature.' };
+        }
         try {
             const compressed = await compressImageToDataUrl(file, {
                 maxEdge: DEFAULT_MAX_EDGE,
@@ -426,6 +429,9 @@
         const numId = Number(eventId);
         if (!Number.isSafeInteger(numId) || numId <= 0) {
             return { ok: false, error: 'Invalid event ID.' };
+        }
+        if ((window.navigator && window.navigator.onLine === false) || window.koinoniaAuthStatus === 'offline-readonly') {
+            return { ok: false, error: 'Requires an internet connection — reconnect to use this feature.' };
         }
         try {
             const res = await fetch(`/api/events/${numId}/media/spotlight`, {
@@ -887,6 +893,12 @@
 
     async function handleGalleryFileSelection(fileList) {
         if (!fileList || fileList.length === 0 || !state.activeEventId || state.photosUploading) return;
+        if ((window.navigator && window.navigator.onLine === false) || window.koinoniaAuthStatus === 'offline-readonly') {
+            state.statusMessage = 'Requires an internet connection — reconnect to use this feature.';
+            state.statusTone = 'error';
+            renderEventHighlightsSection();
+            return;
+        }
         const eventId = state.activeEventId;
         const remaining = Math.max(0, MAX_PHOTOS - state.photos.length);
         if (remaining <= 0) {

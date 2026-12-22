@@ -337,9 +337,19 @@
         if (
             !Number.isSafeInteger(memberId) ||
             memberId <= 0 ||
-            !isAuthenticated() ||
-            window.koinoniaAuthStatus === 'offline-readonly'
+            !isAuthenticated()
         ) {
+            return;
+        }
+        if (window.koinoniaAuthStatus === 'offline-readonly' || (window.navigator && window.navigator.onLine === false)) {
+            if (window.FogOfflineCache && typeof window.FogOfflineCache.get === 'function') {
+                const cachedPts = await window.FogOfflineCache
+                    .get(`/api/gamification/points/${encodeURIComponent(memberId)}`, { memberId })
+                    .catch(() => null);
+                if (cachedPts && cachedPts.data && cachedPts.data.points != null) {
+                    updatePointsDisplay(cachedPts.data.points);
+                }
+            }
             return;
         }
         if (!force && state.pointsSyncedForId === memberId) return;
@@ -412,6 +422,30 @@
             }
 
             if (window.koinoniaAuthStatus === 'offline-readonly' || (window.navigator && window.navigator.onLine === false)) {
+                if (window.FogOfflineCache && typeof window.FogOfflineCache.get === 'function') {
+                    const [cachedSnipEntry, cachedLitEntry] = await Promise.all([
+                        window.FogOfflineCache.get('/api/readings/snippet').catch(() => null),
+                        window.FogOfflineCache.get('/api/liturgical/today').catch(() => null)
+                    ]);
+                    const snipData = cachedSnipEntry ? cachedSnipEntry.data : null;
+                    const litData = cachedLitEntry ? cachedLitEntry.data : null;
+                    if (snipData || litData) {
+                        const feastTitle = litData && Array.isArray(litData.celebrations) && litData.celebrations[0]
+                            ? litData.celebrations[0].title
+                            : '';
+                        const season = (snipData && (snipData.season || snipData.liturgical_season)) ||
+                            (litData && litData.season ? `${String(litData.season).trim()} Time` : 'Daily Readings');
+                        const snippet = (snipData && snipData.snippet && !/Click Full Readings|Tap Full Readings/i.test(snipData.snippet))
+                            ? snipData.snippet
+                            : ((litData && (litData.daily_gospel || litData.gospel)) ||
+                                (snipData && snipData.snippet) ||
+                                DEFAULT_FALLBACK_VERSE);
+                        const meta = feastTitle
+                            ? `${feastTitle} · Saved offline for quiet reflection.`
+                            : 'Saved offline — take two quiet minutes with God’s Word.';
+                        renderDailyManna(season, snippet, meta);
+                    }
+                }
                 state.mannaLoaded = true;
                 state.mannaLoadedForDate = todayKey;
                 return;

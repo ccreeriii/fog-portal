@@ -104,15 +104,28 @@
         return true;
     }
 
+    function isOfflineReadonlyMember(env) {
+        const ctx = env || window;
+        if (!ctx) return false;
+        return Boolean(
+            ctx.koinoniaAuthStatus === 'offline-readonly' &&
+            ctx.currentMember &&
+            Number.isSafeInteger(Number(ctx.currentMember.id)) &&
+            Number(ctx.currentMember.id) > 0
+        );
+    }
+
     function isAuthenticated(env) {
         const ctx = env || window;
         if (!ctx) return false;
         if (
-            ctx.koinoniaAuthStatus === 'offline-readonly' ||
             ctx.koinoniaAuthStatus === 'guest' ||
             ctx.isGuestMode === true
         ) {
             return false;
+        }
+        if (ctx.koinoniaAuthStatus === 'offline-readonly') {
+            return isOfflineReadonlyMember(ctx);
         }
         if (ctx.koinoniaAuthStatus === 'authenticated') return true;
         return Boolean(
@@ -810,7 +823,21 @@
             return Promise.resolve(null);
         }
 
-        if (window.koinoniaAuthStatus === 'offline-readonly' || (window.navigator && window.navigator.onLine === false)) {
+        const isOfflineRead = window.koinoniaAuthStatus === 'offline-readonly' || (window.navigator && window.navigator.onLine === false);
+        if (isOfflineRead) {
+            if (window.FogOfflineCache && typeof window.FogOfflineCache.get === 'function') {
+                const memberId = window.currentMember && Number(window.currentMember.id);
+                return window.FogOfflineCache.get('/api/home/spotlight', { memberId })
+                    .then((entry) => {
+                        if (entry && entry.data && Array.isArray(entry.data.slides)) {
+                            state.loadedOnce = true;
+                            renderSpotlightCarousel(entry.data.slides, false);
+                            return entry.data;
+                        }
+                        return null;
+                    })
+                    .catch(() => null);
+            }
             return Promise.resolve(null);
         }
 
@@ -1063,6 +1090,12 @@
 
     function openManagerModal() {
         if (!document) return;
+        if ((window.navigator && window.navigator.onLine === false) || window.koinoniaAuthStatus === 'offline-readonly') {
+            if (typeof window.showOfflineNotice === 'function') {
+                window.showOfflineNotice('Requires an internet connection — reconnect to use this feature.');
+            }
+            return;
+        }
         const modal = document.getElementById('spotlightManagerModal');
         if (!modal) return;
         state.managerOpen = true;
@@ -1201,6 +1234,10 @@
     async function handleManagerFormSubmit(evt) {
         if (evt && typeof evt.preventDefault === 'function') evt.preventDefault();
         if (state.saving || !document) return;
+        if ((window.navigator && window.navigator.onLine === false) || window.koinoniaAuthStatus === 'offline-readonly') {
+            setManagerStatus('Requires an internet connection — reconnect to use this feature.', 'error');
+            return;
+        }
 
         const getVal = (id) => {
             const el = document.getElementById(id);

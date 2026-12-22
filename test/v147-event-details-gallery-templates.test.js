@@ -978,17 +978,17 @@ test('v147 (3): Frontend Compressor (1400px), Zoomable Lightbox, Executive Event
     assert.ok(fakeEls.eventDuplicateBanner.innerHTML.includes('Harvest Night &lt;script&gt;'));
 });
 
-test('v147 (4): fog-portal-v157 Cache-Busting Contract across public/sw.js and public/index.html', async () => {
+test('v147 (4): fog-portal-v158 Cache-Busting Contract across public/sw.js and public/index.html', async () => {
     const sw = await fsp.readFile(path.join(repositoryRoot, 'public', 'sw.js'), 'utf8');
     const html = await fsp.readFile(path.join(repositoryRoot, 'public', 'index.html'), 'utf8');
 
-    assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v157'"), 'public/sw.js must bump CACHE_NAME to fog-portal-v157');
+    assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v158'"), 'public/sw.js must bump CACHE_NAME to fog-portal-v158');
     assert.ok(sw.includes('/css/fog-event-details.css?v=150'), 'public/sw.js must precache /css/fog-event-details.css?v=150');
-    assert.ok(sw.includes('/js/fog-event-media.js?v=155'), 'public/sw.js must precache /js/fog-event-media.js?v=155');
-    assert.ok(sw.includes('/js/app.js?v=13.37'), 'public/sw.js must precache /js/app.js?v=13.37');
+    assert.ok(sw.includes('/js/fog-event-media.js?v=158'), 'public/sw.js must precache /js/fog-event-media.js?v=158');
+    assert.ok(sw.includes('/js/app.js?v=13.38'), 'public/sw.js must precache /js/app.js?v=13.38');
 
-    assert.ok(html.includes('fog_sw_reloaded_v157'), 'public/index.html must bump reload guard to fog_sw_reloaded_v157');
+    assert.ok(html.includes('fog_sw_reloaded_v158'), 'public/index.html must bump reload guard to fog_sw_reloaded_v158');
     assert.ok(html.includes('/css/fog-event-details.css?v=150'), 'public/index.html must link /css/fog-event-details.css?v=150');
-    assert.ok(html.includes('/js/fog-event-media.js?v=155'), 'public/index.html must load /js/fog-event-media.js?v=155');
-    assert.ok(html.includes('/js/app.js?v=13.37'), 'public/index.html must load /js/app.js?v=13.37');
+    assert.ok(html.includes('/js/fog-event-media.js?v=158'), 'public/index.html must load /js/fog-event-media.js?v=158');
+    assert.ok(html.includes('/js/app.js?v=13.38'), 'public/index.html must load /js/app.js?v=13.38');
 });

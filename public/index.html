@@ -52,7 +52,7 @@
     <link rel="stylesheet" href="/css/fog-equip.css?v=3a1">
     <link rel="stylesheet" href="/css/silas-ai.css?v=4a2">
     <link rel="stylesheet" href="/css/facilitator-hub.css?v=4b1">
-    <link rel="stylesheet" href="/css/fog-theme-unified.css?v=157">
+    <link rel="stylesheet" href="/css/fog-theme-unified.css?v=158">
     <link rel="stylesheet" href="/css/fog-profile.css?v=157">
     <link rel="stylesheet" href="/css/fog-home.css?v=156">
     <link rel="stylesheet" href="/css/fog-home-spotlight.css?v=148">
@@ -916,7 +916,7 @@
 
 
 
-<div id="offlineBanner">⚠️ You are currently offline. Changes are saved locally and will sync when reconnected.</div>
+<div id="offlineBanner" role="status" aria-live="polite">📡 Offline Mode — Showing saved data (some live tools paused)</div>
 
 <header id="mainHeader" style="display: none;">
     <div class="fog-header-inner">
@@ -4883,8 +4883,8 @@
         navigator.serviceWorker.addEventListener('controllerchange', () => {
             if (!hadSwController || swReloadTriggered) return;
             try {
-                if (sessionStorage.getItem('fog_sw_reloaded_v157') === '1') return;
-                sessionStorage.setItem('fog_sw_reloaded_v157', '1');
+                if (sessionStorage.getItem('fog_sw_reloaded_v158') === '1') return;
+                sessionStorage.setItem('fog_sw_reloaded_v158', '1');
             } catch (e) {}
             swReloadTriggered = true;
             window.location.reload();
@@ -4902,15 +4902,16 @@
 </script>
 
 <script src="/js/offline-data.js?v=12.2"></script>
+<script src="/js/fog-offline-cache.js?v=158"></script>
 <script src="/js/legal-acceptance.js?v=1"></script>
-<script src="/js/app.js?v=13.37"></script>
-<script src="/js/fog-event-media.js?v=155"></script>
+<script src="/js/app.js?v=13.38"></script>
+<script src="/js/fog-event-media.js?v=158"></script>
 <script src="/js/fog-sites.js?v=155"></script>
 <script src="/js/fog-calendar.js?v=155"></script>
-<script src="/js/fog-bookings-workspace.js?v=2c6"></script>
+<script src="/js/fog-bookings-workspace.js?v=158"></script>
 <script src="/js/fog-pass.js?v=153"></script>
 <script src="/js/fog-forms.js?v=1b4"></script>
-<script src="/js/fog-profile-forms.js?v=157"></script>
+<script src="/js/fog-profile-forms.js?v=158"></script>
 <script src="/js/growth-event-mapping-ui.js?v=3"></script>
 <script src="/js/growth-journey-leadership.js?v=3"></script>
 <script src="/js/watchtower.js?v=2"></script>
@@ -4933,7 +4934,7 @@
 <script src="/js/v14-lost-sheep.js?v=2"></script>
 <script src="/js/v15-declaration-quest.js?v=1"></script>
 <script src="/js/v9-growth-games.js?v=13.0"></script>
-<script src="/js/v10-expansion.js?v=20260930c1"></script>
+<script src="/js/v10-expansion.js?v=158"></script>
 <script src="/js/campfire-challenge.js?v=8"></script>
 <script src="/socket.io/socket.io.js"></script>
 <script src="/js/campfire-carry-flame.js?v=15"></script>
@@ -4945,11 +4946,11 @@
 <script src="/js/communications-conversations.js?v=3"></script>
 <script src="/js/communications-inbox-ux.js?v=5"></script>
 <script src="/js/game-immersive.js?v=2"></script>
-<script src="/js/embercare.js?v=153"></script>
+<script src="/js/embercare.js?v=158"></script>
 <script src="/js/event-roles-pro.js?v=2a1"></script>
-<script src="/js/fog-equip.js?v=153"></script>
-<script src="/js/silas-ai.js?v=153"></script>
-<script src="/js/facilitator-hub.js?v=153"></script>
+<script src="/js/fog-equip.js?v=158"></script>
+<script src="/js/silas-ai.js?v=158"></script>
+<script src="/js/facilitator-hub.js?v=158"></script>
 
 
 
@@ -6736,8 +6737,8 @@
     <script src="/js/member-transition-journey.js?v=2"></script>
     <script src="/js/member-transition-leadership.js?v=2"></script>
     <script src="/js/ministry-discernment-leadership.js?v=2"></script>
-<script src="/js/journey-dashboard.js?v=155"></script>
-<script src="/js/postlaunch-hotfix.js?v=157"></script>
+<script src="/js/journey-dashboard.js?v=158"></script>
+<script src="/js/postlaunch-hotfix.js?v=158"></script>
     <script src="/js/community-feature-polish.js?v=7"></script>
     <script src="/js/journal-crypto.js?v=1"></script>
     <script src="/js/journal-guardian-ui.js?v=1"></script>
@@ -6746,7 +6747,7 @@
     <script src="/js/journal-policy-admin.js?v=20260922c4"></script>
     <script src="/js/birthday-blessings-ui.js?v=157"></script>
     <script src="/js/groups-campfire-refinement.js?v=20260924g2"></script>
-    <script src="/js/fog-home.js?v=155"></script>
-    <script src="/js/fog-home-spotlight.js?v=149"></script>
+    <script src="/js/fog-home.js?v=158"></script>
+    <script src="/js/fog-home-spotlight.js?v=158"></script>
 </body>
 </html>

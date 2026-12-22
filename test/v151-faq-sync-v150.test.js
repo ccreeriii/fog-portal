@@ -274,7 +274,7 @@ test('v151 (2): Audience filter taxonomy, live search, warm minimalist styling, 
     assert.ok(faqCss.includes('touch-action: pan-y;'), 'fog-faq.css must preserve touch-action: pan-y');
 });
 
-test('v151 (3): fog-portal-v157 Cache-Busting Contract across public/sw.js, public/index.html, and /faq/ assets', async () => {
+test('v151 (3): fog-portal-v158 Cache-Busting Contract across public/sw.js, public/index.html, and /faq/ assets', async () => {
     assert.equal(FAQ_ASSET_VERSION, '157', 'FAQ_ASSET_VERSION in lib/help-faq.js must be bumped to 157');
 
     const sw = await fsp.readFile(path.join(repositoryRoot, 'public', 'sw.js'), 'utf8');
@@ -283,13 +283,13 @@ test('v151 (3): fog-portal-v157 Cache-Busting Contract across public/sw.js, publ
     const legacyFaqShim = await fsp.readFile(path.join(repositoryRoot, 'public', 'faq', 'faq.js'), 'utf8');
     const renderedFaqHtml = renderFaqPageHtml({ authenticated: false });
 
-    assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v157'"), 'public/sw.js must bump CACHE_NAME to fog-portal-v157');
+    assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v158'"), 'public/sw.js must bump CACHE_NAME to fog-portal-v158');
     assert.ok(sw.includes("'/css/fog-faq.css?v=157'"), 'public/sw.js must precache /css/fog-faq.css?v=157');
     assert.ok(sw.includes("'/js/fog-faq.js?v=157'"), 'public/sw.js must precache /js/fog-faq.js?v=157');
     assert.ok(!sw.includes('/css/fog-faq.css?v=4c1'), 'public/sw.js must not leave stale /css/fog-faq.css?v=4c1');
     assert.ok(!sw.includes('/js/fog-faq.js?v=4c1'), 'public/sw.js must not leave stale /js/fog-faq.js?v=4c1');
 
-    assert.ok(indexHtml.includes('fog_sw_reloaded_v157'), 'public/index.html must bump reload guard to fog_sw_reloaded_v157');
+    assert.ok(indexHtml.includes('fog_sw_reloaded_v158'), 'public/index.html must bump reload guard to fog_sw_reloaded_v158');
 
     assert.ok(renderedFaqHtml.includes('/css/fog-faq.css?v=157'), 'Rendered /faq/ HTML must load /css/fog-faq.css?v=157');
     assert.ok(renderedFaqHtml.includes('/js/fog-faq.js?v=157'), 'Rendered /faq/ HTML must load /js/fog-faq.js?v=157');

@@ -373,6 +373,26 @@
     }
 
     root.renderBottomNav = function renderCanonicalBottomNav(context) {
+        if (root.koinoniaAuthStatus === 'offline-readonly') {
+            const nav = byId('bottomNav');
+            if (nav && nav.getAttribute('data-koinonia-offline-control') === 'true') {
+                const selected = activeDestination(context);
+                const targetByDest = {
+                    home: 'pulseDashboardTab',
+                    growth: 'discipleshipTab',
+                    events: 'eventsTab',
+                    arcade: 'arcadeTab'
+                };
+                const activeTarget = targetByDest[selected] || '';
+                nav.querySelectorAll('.bottom-nav-btn').forEach(btn => {
+                    const isMatch = Boolean(activeTarget && btn.getAttribute('data-target') === activeTarget);
+                    btn.classList.toggle('active', isMatch);
+                    if (isMatch) btn.setAttribute('aria-current', 'page');
+                    else btn.removeAttribute('aria-current');
+                });
+                return;
+            }
+        }
         if (root.isGuestMode || context === 'guest') {
             if (typeof previousRenderBottomNav === 'function') previousRenderBottomNav(context);
             return;

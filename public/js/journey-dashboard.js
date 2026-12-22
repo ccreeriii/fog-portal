@@ -849,12 +849,24 @@
         }
 
         async function readOfflinePayload(member) {
-            if (!window.KoinoniaOfflineData || !member) return null;
-            const snapshot = await window.KoinoniaOfflineData
-                .getDashboardSnapshot(`member:${Number(member.id)}`);
-            return snapshot && snapshot.journeyFirstDashboard
-                ? snapshot.journeyFirstDashboard
-                : null;
+            if (!member) return null;
+            if (window.KoinoniaOfflineData) {
+                const snapshot = await window.KoinoniaOfflineData
+                    .getDashboardSnapshot(`member:${Number(member.id)}`)
+                    .catch(() => null);
+                if (snapshot && snapshot.journeyFirstDashboard) {
+                    return snapshot.journeyFirstDashboard;
+                }
+            }
+            if (window.FogOfflineCache && typeof window.FogOfflineCache.get === 'function') {
+                const cached = await window.FogOfflineCache
+                    .get('/api/growth-journey/me', { memberId: Number(member.id) })
+                    .catch(() => null);
+                if (cached && cached.data && cached.data.success === true) {
+                    return cached.data;
+                }
+            }
+            return null;
         }
 
         const HOME_PORTRAIT_FALLBACK =
@@ -998,7 +1010,14 @@
                         state.lastLoadedAt = Date.now();
                         return null;
                     }
-                    renderPrayer(document, window, cached, null, null);
+                    let cachedPartner = null;
+                    if (window.FogOfflineCache && typeof window.FogOfflineCache.get === 'function') {
+                        const palEntry = await window.FogOfflineCache
+                            .get('/api/prayer-covenant/daily-pal', { memberId })
+                            .catch(() => null);
+                        if (palEntry && palEntry.data) cachedPartner = palEntry.data;
+                    }
+                    renderPrayer(document, window, cached, cachedPartner, null);
                     renderGrowth(document, window, cached);
                     renderEvents(document, window, cached);
                     state.lastMemberId = memberId;

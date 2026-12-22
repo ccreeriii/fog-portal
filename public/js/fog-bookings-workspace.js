@@ -183,6 +183,12 @@
     async function handleQuickReview(bookingId, decision, explicitNotes) {
         const idNum = Number(bookingId);
         if (!idNum) return;
+        if ((window.navigator && window.navigator.onLine === false) || window.koinoniaAuthStatus === 'offline-readonly') {
+            const msg = 'Requires an internet connection — reconnect to use this feature.';
+            setWorkspaceBanner(msg, 'error');
+            if (typeof window.showOfflineNotice === 'function') window.showOfflineNotice(msg);
+            return;
+        }
         const verb = decision === 'approved' ? 'approve' : 'decline';
 
         let reviewNotes = typeof explicitNotes === 'string' ? explicitNotes.trim() : undefined;
@@ -239,6 +245,12 @@
     async function handleQuickCancel(bookingId) {
         const idNum = Number(bookingId);
         if (!idNum) return;
+        if ((window.navigator && window.navigator.onLine === false) || window.koinoniaAuthStatus === 'offline-readonly') {
+            const msg = 'Requires an internet connection — reconnect to use this feature.';
+            setWorkspaceBanner(msg, 'error');
+            if (typeof window.showOfflineNotice === 'function') window.showOfflineNotice(msg);
+            return;
+        }
         if (!window.confirm(`Cancel FOG Center booking #${idNum}? This frees up the time slot.`)) return;
 
         try {
@@ -757,6 +769,9 @@
                 return showFormError('Please select an existing Portal Event to link.');
             }
             if (!payload.house_rules_accepted) return showFormError('You must accept the center house rules before submitting.');
+            if ((window.navigator && window.navigator.onLine === false) || window.koinoniaAuthStatus === 'offline-readonly') {
+                return showFormError('Requires an internet connection — reconnect to use this feature.');
+            }
 
             const submitBtn = backdrop.querySelector('#fogWsBookingSubmitBtn');
             if (submitBtn) {

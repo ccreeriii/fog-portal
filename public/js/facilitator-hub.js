@@ -425,9 +425,51 @@
     // ----------------------------------------------------------------------
     // 2. DATA LOADING
     // ----------------------------------------------------------------------
+    function isOfflineNow() {
+        return Boolean(
+            (window.navigator && window.navigator.onLine === false) ||
+            window.koinoniaAuthStatus === 'offline-readonly'
+        );
+    }
+
+    function renderOnlineOnlySubtabNotice(featureTitle) {
+        if (window.FogOfflineCache && typeof window.FogOfflineCache.renderOfflineGuardHtml === 'function') {
+            return window.FogOfflineCache.renderOfflineGuardHtml(
+                `${featureTitle} is online-only`,
+                'Requires an internet connection — reconnect to use this feature.'
+            );
+        }
+        return `<div class="fog-offline-guard-card" role="status"><div class="fog-offline-guard-icon" aria-hidden="true">📡</div><h3 class="fog-offline-guard-title">${escapeHtml(featureTitle)} is online-only</h3><p class="fog-offline-guard-copy">Requires an internet connection — reconnect to use this feature.</p></div>`;
+    }
+
     async function loadOverview() {
         state.loading = true;
         renderWorkspace();
+        if (isOfflineNow()) {
+            try {
+                const memberId = window.currentMember && Number(window.currentMember.id);
+                const cachedPrep = (window.FogOfflineCache && typeof window.FogOfflineCache.get === 'function')
+                    ? await window.FogOfflineCache.get('/api/facilitator-hub/prep', { memberId })
+                    : null;
+                if (cachedPrep && cachedPrep.data) {
+                    const prepData = cachedPrep.data;
+                    state.overview = {
+                        success: true,
+                        offline_cached: true,
+                        today_manila: prepData.today_manila || '',
+                        prep_sessions: Array.isArray(prepData.prep_sessions) ? prepData.prep_sessions : [],
+                        debriefs: [],
+                        cover_requests: [],
+                        access: { isLead: false, hasCareScope: false, isTraineeOnly: false, offlineReadOnly: true }
+                    };
+                    applyOverviewDefaults(state.overview);
+                }
+            } catch (_err) {} finally {
+                state.loading = false;
+                renderWorkspace();
+            }
+            return;
+        }
         try {
             const res = await fetch('/api/facilitator-hub/overview', {
                 credentials: 'same-origin',
@@ -440,6 +482,19 @@
             state.dynamicAccess = true;
             state.overview = data;
             applyOverviewDefaults(data);
+            // Persist non-PII Weekly Prep cards ONLY for offline Saturday study
+            if (window.FogOfflineCache && typeof window.FogOfflineCache.put === 'function') {
+                const memberId = window.currentMember && Number(window.currentMember.id);
+                const safePrepSnapshot = {
+                    success: true,
+                    today_manila: data.today_manila || '',
+                    prep_sessions: Array.isArray(data.prep_sessions) ? data.prep_sessions : []
+                };
+                void window.FogOfflineCache.put('/api/facilitator-hub/prep', safePrepSnapshot, {
+                    memberId,
+                    status: 200
+                }).catch(() => null);
+            }
         } catch (err) {
             showToast(err.message || 'Failed to load Facilitator Hub.', true);
         } finally {
@@ -487,9 +542,9 @@
 
         let bodyHtml = '';
         if (state.activeSubTab === 'debrief') {
-            bodyHtml = renderDebriefTab(data);
+            bodyHtml = isOfflineNow() ? renderOnlineOnlySubtabNotice('30-Second Debrief') : renderDebriefTab(data);
         } else if (state.activeSubTab === 'covers') {
-            bodyHtml = renderCoversTab(data);
+            bodyHtml = isOfflineNow() ? renderOnlineOnlySubtabNotice('Cover Board') : renderCoversTab(data);
         } else {
             bodyHtml = renderPrepTab(data);
         }
@@ -1489,6 +1544,10 @@
             return;
         }
 
+        if (isOfflineNow()) {
+            showToast('Requires an internet connection — reconnect to use this feature.', true);
+            return;
+        }
         state.coverSaving = true;
         renderCoverModal();
         try {
@@ -1521,6 +1580,10 @@
     }
 
     async function handleClaimCover(coverId, confirmOverride = false) {
+        if (isOfflineNow()) {
+            showToast('Requires an internet connection — reconnect to use this feature.', true);
+            return;
+        }
         const covers = (state.overview && state.overview.cover_requests) || [];
         const item = covers.find(c => Number(c.id) === Number(coverId));
 
@@ -1558,6 +1621,10 @@
     }
 
     async function handleCancelCover(coverId) {
+        if (isOfflineNow()) {
+            showToast('Requires an internet connection — reconnect to use this feature.', true);
+            return;
+        }
         try {
             const res = await fetch(`/api/facilitator-hub/covers/${encodeURIComponent(coverId)}/cancel`, {
                 method: 'POST',

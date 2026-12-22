@@ -984,25 +984,25 @@ test('v155 (4): Custom Event slideshow thumbnail upload, RBAC/magic-byte validat
 // =========================================================================
 // 5. CACHE-BUSTING (v155) & SECURITY / DELEGATION CONTRACT
 // =========================================================================
-test('v155 (5): fog-portal-v157 Cache-Busting, Create/Edit Form Fields, escapeHtml & Zero Inline Dynamic Handlers', async () => {
+test('v155 (5): fog-portal-v158 Cache-Busting, Create/Edit Form Fields, escapeHtml & Zero Inline Dynamic Handlers', async () => {
     const sw = await fsp.readFile(path.join(repositoryRoot, 'public', 'sw.js'), 'utf8');
     const html = await fsp.readFile(path.join(repositoryRoot, 'public', 'index.html'), 'utf8');
     const mediaJs = await fsp.readFile(path.join(repositoryRoot, 'public', 'js', 'fog-event-media.js'), 'utf8');
 
     // Service Worker & index.html cache-busting alignment
-    assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v157'"), 'sw.js must bump CACHE_NAME to fog-portal-v157');
-    assert.ok(html.includes('fog_sw_reloaded_v157'), 'index.html must bump reload guard to fog_sw_reloaded_v157');
+    assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v158'"), 'sw.js must bump CACHE_NAME to fog-portal-v158');
+    assert.ok(html.includes('fog_sw_reloaded_v158'), 'index.html must bump reload guard to fog_sw_reloaded_v158');
 
     const expectedAssets = [
-        '/js/app.js?v=13.37',
-        '/js/journey-dashboard.js?v=155',
-        '/js/fog-home.js?v=155',
+        '/js/app.js?v=13.38',
+        '/js/journey-dashboard.js?v=158',
+        '/js/fog-home.js?v=158',
         '/js/fog-sites.js?v=155',
-        '/js/fog-event-media.js?v=155',
+        '/js/fog-event-media.js?v=158',
         '/js/fog-calendar.js?v=155',
         '/css/fog-home.css?v=156',
         '/css/fog-sites.css?v=155',
-        '/css/fog-theme-unified.css?v=157'
+        '/css/fog-theme-unified.css?v=158'
     ];
     for (const asset of expectedAssets) {
         assert.ok(sw.includes(asset), `sw.js must precache ${asset}`);
