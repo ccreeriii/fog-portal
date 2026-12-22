@@ -1193,7 +1193,14 @@
         );
 
         const summary = await getSummary();
-        const descriptor = computeBannerDescriptor(summary, offlineFlag);
+        const isSignedOutOffline = Boolean(offlineFlag && window.koinoniaAuthStatus === 'unauthenticated');
+        const descriptor = isSignedOutOffline
+            ? {
+                visible: true,
+                stateClass: '',
+                html: '<span class="fog-offline-banner-text">📡 Offline Mode — Reconnect to sign in</span>'
+            }
+            : computeBannerDescriptor(summary, offlineFlag);
 
         banner.classList.remove('is-reconnected', 'is-syncing', 'is-attention', 'is-queued');
         if (descriptor.visible) {

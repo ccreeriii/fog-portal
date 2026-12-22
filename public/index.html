@@ -557,7 +557,6 @@
         #headerProfileAvatar .header-profile-avatar-face img { width:100%; height:100%; object-fit:cover; }
     </style>
     <style>
-        body.koinonia-offline-readonly .tab-content:not(#pulseDashboardTab):not(#profileTab),
         body.koinonia-offline-readonly #profileTab form,
         body.koinonia-offline-readonly #profileTab .sub-nav,
         body.koinonia-offline-readonly #profileTab .profile-header-right,
@@ -4912,7 +4911,7 @@
         navigator.serviceWorker.addEventListener('controllerchange', () => {
             if (!hadSwController || swReloadTriggered) return;
             try {
-                if (sessionStorage.getItem('fog_sw_reloaded_v160') === '1') return;
+                if (sessionStorage.getItem('fog_sw_reloaded_v161') === '1') return;
                 sessionStorage.setItem('fog_sw_reloaded_v160', '1');
             } catch (e) {}
             swReloadTriggered = true;
@@ -4932,10 +4931,10 @@
 
 <script src="/js/offline-data.js?v=12.2"></script>
 <script src="/js/fog-offline-cache.js?v=158"></script>
-<script src="/js/fog-offline-outbox.js?v=159"></script>
+<script src="/js/fog-offline-outbox.js?v=161"></script>
 <script src="/js/fog-offline-checkin.js?v=160"></script>
 <script src="/js/legal-acceptance.js?v=1"></script>
-<script src="/js/app.js?v=13.40"></script>
+<script src="/js/app.js?v=13.41"></script>
 <script src="/js/fog-event-media.js?v=158"></script>
 <script src="/js/fog-sites.js?v=155"></script>
 <script src="/js/fog-calendar.js?v=155"></script>
@@ -6769,7 +6768,7 @@
     <script src="/js/member-transition-leadership.js?v=2"></script>
     <script src="/js/ministry-discernment-leadership.js?v=2"></script>
 <script src="/js/journey-dashboard.js?v=158"></script>
-<script src="/js/postlaunch-hotfix.js?v=158"></script>
+<script src="/js/postlaunch-hotfix.js?v=161"></script>
     <script src="/js/community-feature-polish.js?v=7"></script>
     <script src="/js/journal-crypto.js?v=1"></script>
     <script src="/js/journal-guardian-ui.js?v=1"></script>

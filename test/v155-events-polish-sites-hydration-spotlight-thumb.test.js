@@ -984,17 +984,17 @@ test('v155 (4): Custom Event slideshow thumbnail upload, RBAC/magic-byte validat
 // =========================================================================
 // 5. CACHE-BUSTING (v155) & SECURITY / DELEGATION CONTRACT
 // =========================================================================
-test('v155 (5): fog-portal-v160 Cache-Busting, Create/Edit Form Fields, escapeHtml & Zero Inline Dynamic Handlers', async () => {
+test('v155 (5): fog-portal-v161 Cache-Busting, Create/Edit Form Fields, escapeHtml & Zero Inline Dynamic Handlers', async () => {
     const sw = await fsp.readFile(path.join(repositoryRoot, 'public', 'sw.js'), 'utf8');
     const html = await fsp.readFile(path.join(repositoryRoot, 'public', 'index.html'), 'utf8');
     const mediaJs = await fsp.readFile(path.join(repositoryRoot, 'public', 'js', 'fog-event-media.js'), 'utf8');
 
     // Service Worker & index.html cache-busting alignment
-    assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v160'"), 'sw.js must bump CACHE_NAME to fog-portal-v160');
-    assert.ok(html.includes('fog_sw_reloaded_v160'), 'index.html must bump reload guard to fog_sw_reloaded_v160');
+    assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v161'"), 'sw.js must bump CACHE_NAME to fog-portal-v161');
+    assert.ok(html.includes('fog_sw_reloaded_v161'), 'index.html must bump reload guard to fog_sw_reloaded_v161');
 
     const expectedAssets = [
-        '/js/app.js?v=13.40',
+        '/js/app.js?v=13.41',
         '/js/journey-dashboard.js?v=158',
         '/js/fog-home.js?v=158',
         '/js/fog-sites.js?v=155',

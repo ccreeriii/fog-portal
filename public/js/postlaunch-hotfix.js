@@ -378,14 +378,18 @@
             if (nav && nav.getAttribute('data-koinonia-offline-control') === 'true') {
                 const selected = activeDestination(context);
                 const targetByDest = {
-                    home: 'pulseDashboardTab',
-                    growth: 'discipleshipTab',
-                    events: 'eventsTab',
-                    arcade: 'arcadeTab'
+                    home: { tab: 'pulseDashboardTab', sub: '' },
+                    growth: { tab: 'discipleshipTab', sub: 'Home' },
+                    prayer: { tab: 'discipleshipTab', sub: 'Prayer' },
+                    groups: { tab: 'discipleshipTab', sub: 'Groups' },
+                    events: { tab: 'eventsTab', sub: '' },
+                    arcade: { tab: 'arcadeTab', sub: '' }
                 };
-                const activeTarget = targetByDest[selected] || '';
+                const activeSpec = targetByDest[selected] || null;
                 nav.querySelectorAll('.bottom-nav-btn').forEach(btn => {
-                    const isMatch = Boolean(activeTarget && btn.getAttribute('data-target') === activeTarget);
+                    const btnTab = btn.getAttribute('data-target') || '';
+                    const btnSub = btn.getAttribute('data-offline-subtab') || '';
+                    const isMatch = Boolean(activeSpec && btnTab === activeSpec.tab && (!activeSpec.sub || btnSub === activeSpec.sub));
                     btn.classList.toggle('active', isMatch);
                     if (isMatch) btn.setAttribute('aria-current', 'page');
                     else btn.removeAttribute('aria-current');

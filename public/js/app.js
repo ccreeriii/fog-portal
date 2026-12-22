@@ -259,6 +259,7 @@ window.clearAuthenticatedClientState = function(options = {}) {
             void window.FogOfflineCheckin.clearAll();
         }
         removeLocalStorageItem(OFFLINE_QUEUE_STORAGE_KEY);
+        removeLocalStorageItem('fog_offline_checkin_capable_v1');
     }
     if (document.body) document.body.classList.remove('koinonia-offline-readonly');
     if (window.FogHomeSpotlight && typeof window.FogHomeSpotlight.clear === 'function') {
@@ -285,6 +286,15 @@ window.applyCanonicalAuthenticatedIdentity = function(identity) {
     if (document.body) document.body.classList.remove('koinonia-offline-readonly');
     const sanitizedIdentity = window.persistAuthenticatedIdentity({ ...identity, username: String(canonicalUsername) });
     persistVerifiedOfflineSnapshot(sanitizedIdentity);
+    try {
+        const perms = Array.isArray(sanitizedIdentity && sanitizedIdentity.permissions) ? sanitizedIdentity.permissions : [];
+        const canOfflineCheckin = perms.some(p => p === 'access_checkin' || p === 'access_attendance' || p === 'access_events' || p === 'edit_entries');
+        if (sanitizedIdentity && sanitizedIdentity.member && sanitizedIdentity.member.id && canOfflineCheckin) {
+            localStorage.setItem('fog_offline_checkin_capable_v1', JSON.stringify({ memberId: sanitizedIdentity.member.id, allowed: true }));
+        } else {
+            removeLocalStorageItem('fog_offline_checkin_capable_v1');
+        }
+    } catch (_capErr) {}
     if (window.KoinoniaOfflineData && sanitizedIdentity && sanitizedIdentity.member && sanitizedIdentity.member.id) {
         const offlineMemberKey = 'member:' + sanitizedIdentity.member.id;
         const memberQrCode = sanitizedIdentity.member.qr_code ? String(sanitizedIdentity.member.qr_code).trim() : '';
@@ -571,6 +581,15 @@ function hydrateOfflineTabContent(tabId) {
         if (typeof window.renderHomeJourney === 'function') {
             void Promise.resolve(window.renderHomeJourney()).catch(() => null);
         }
+        if (typeof window.loadPrayerWall === 'function') {
+            void Promise.resolve(window.loadPrayerWall()).catch(() => null);
+        }
+        if (typeof window.loadSecretPrayerPal === 'function') {
+            void Promise.resolve(window.loadSecretPrayerPal()).catch(() => null);
+        }
+        if (typeof window.loadMinistries === 'function') {
+            void Promise.resolve(window.loadMinistries()).catch(() => null);
+        }
         return;
     }
     if (tabId === 'worshipTab') {
@@ -617,7 +636,7 @@ function hydrateOfflineTabContent(tabId) {
     }
 }
 
-window.showOfflineReadonlyView = function(tabId) {
+window.showOfflineReadonlyView = function(tabId, subTab) {
     if (window.koinoniaAuthStatus !== 'offline-readonly') return;
     if (typeof window.closeSidebar === 'function') window.closeSidebar();
     if (OFFLINE_ONLINE_ONLY_TABS[tabId]) {
@@ -626,6 +645,17 @@ window.showOfflineReadonlyView = function(tabId) {
     }
     if (!OFFLINE_NAVIGABLE_TABS.has(tabId)) return;
     showTabWithoutOnlineHooks(tabId);
+    if (tabId === 'discipleshipTab') {
+        const targetSub = subTab || 'Home';
+        if (typeof window.switchGrowthSubTab === 'function') {
+            try { window.switchGrowthSubTab(targetSub); } catch (_subErr) {}
+        }
+        document.querySelectorAll('[data-koinonia-offline-control] .bottom-nav-btn').forEach(btn => {
+            const btnTab = btn.getAttribute('data-offline-tab');
+            const btnSub = btn.getAttribute('data-offline-subtab');
+            btn.classList.toggle('active', btnTab === 'discipleshipTab' && btnSub === targetSub);
+        });
+    }
     hydrateOfflineTabContent(tabId);
 };
 
@@ -638,7 +668,8 @@ if (!window.__fogOfflineNavDelegated) {
         if (tabBtn) {
             evt.preventDefault();
             const nextTab = tabBtn.getAttribute('data-offline-tab');
-            if (nextTab) window.showOfflineReadonlyView(nextTab);
+            const nextSub = tabBtn.getAttribute('data-offline-subtab') || '';
+            if (nextTab) window.showOfflineReadonlyView(nextTab, nextSub);
             return;
         }
         const actBtn = target.closest('[data-offline-action]');
@@ -647,8 +678,9 @@ if (!window.__fogOfflineNavDelegated) {
             const action = actBtn.getAttribute('data-offline-action');
             if (action === 'logout' && typeof window.logout === 'function') {
                 void window.logout();
-            } else if (action === 'menu' && typeof window.toggleSidebar === 'function') {
-                window.toggleSidebar();
+            } else if (action === 'menu') {
+                if (typeof window.toggleSidebar === 'function') window.toggleSidebar();
+                else if (typeof window.openSidebar === 'function') window.openSidebar();
             }
         }
     });
@@ -670,25 +702,41 @@ window.renderOfflineReadonlyExperience = function() {
     if (mainContainer) mainContainer.style.display = 'block';
     if (hamburger) hamburger.style.display = 'block';
 
+    let cachedOfflineCheckinCapable = false;
+    try {
+        const capRaw = JSON.parse(localStorage.getItem('fog_offline_checkin_capable_v1') || 'null');
+        if (capRaw && capRaw.allowed === true && currentMember && Number(capRaw.memberId) === Number(currentMember.id)) {
+            cachedOfflineCheckinCapable = true;
+        }
+    } catch (_capReadErr) {}
     const canUseOfflineCheckin = Boolean(
-        typeof window.hasPerm === 'function' &&
-        (window.hasPerm('access_checkin') || window.hasPerm('access_attendance') || window.hasPerm('access_events'))
+        cachedOfflineCheckinCapable ||
+        (typeof window.hasPerm === 'function' &&
+            (window.hasPerm('access_checkin') || window.hasPerm('access_attendance') || window.hasPerm('access_events')))
     );
-    const offlineNavigation = [
+    const buildOfflineSidebarHtml = (showCheckin) => [
         '<button type="button" class="nav-btn active" data-target="pulseDashboardTab" data-offline-tab="pulseDashboardTab">🏠 Home</button>',
         '<button type="button" class="nav-btn" data-target="eventsTab" data-offline-tab="eventsTab">📅 Events &amp; Calendar</button>',
-        canUseOfflineCheckin ? '<button type="button" class="nav-btn" data-target="checkinTab" data-offline-tab="checkinTab">📷 Check-In Station</button>' : '',
-        '<button type="button" class="nav-btn" data-target="discipleshipTab" data-offline-tab="discipleshipTab">🌱 Growth &amp; Groups</button>',
+        showCheckin ? '<button type="button" class="nav-btn" data-target="checkinTab" data-offline-tab="checkinTab">📷 Check-In Station</button>' : '',
+        '<button type="button" class="nav-btn" data-target="discipleshipTab" data-offline-tab="discipleshipTab" data-offline-subtab="Home">🌱 Growth &amp; Groups</button>',
         '<button type="button" class="nav-btn" data-target="arcadeTab" data-offline-tab="arcadeTab">🎮 FOG Arcade</button>',
         '<button type="button" class="nav-btn" data-target="worshipTab" data-offline-tab="worshipTab">🎵 Worship Hub</button>',
         '<button type="button" class="nav-btn" data-target="fogEquipTab" data-offline-tab="fogEquipTab">🎓 FOG Equip</button>',
         '<button type="button" class="nav-btn" data-target="facilitatorHubTab" data-offline-tab="facilitatorHubTab">🤝 Weekly Prep</button>',
         '<button type="button" class="nav-btn" data-target="profileTab" data-offline-tab="profileTab">👤 My Profile</button>',
+        '<a class="nav-btn" href="/faq/">❓ Help &amp; FAQ</a>',
         '<button type="button" class="nav-btn text-danger" data-offline-action="logout">🚪 Sign Out</button>'
     ].filter(Boolean).join('');
     if (sidebar) {
         sidebar.setAttribute('data-koinonia-offline-control', 'true');
-        sidebar.innerHTML = `<div class="sidebar-header"><img src="/img/logo.png" alt="Logo" class="fog-header-logo"><h2>FOG Portal</h2></div>${offlineNavigation}`;
+        sidebar.innerHTML = `<div class="sidebar-header"><img src="/img/logo.png" alt="Logo" class="fog-header-logo"><h2>FOG Portal</h2></div>${buildOfflineSidebarHtml(canUseOfflineCheckin)}`;
+        if (!canUseOfflineCheckin && window.FogOfflineCheckin && typeof window.FogOfflineCheckin.listPacks === 'function') {
+            void window.FogOfflineCheckin.listPacks().then(packs => {
+                if (Array.isArray(packs) && packs.length > 0 && window.koinoniaAuthStatus === 'offline-readonly') {
+                    sidebar.innerHTML = `<div class="sidebar-header"><img src="/img/logo.png" alt="Logo" class="fog-header-logo"><h2>FOG Portal</h2></div>${buildOfflineSidebarHtml(true)}`;
+                }
+            }).catch(() => null);
+        }
     }
     if (bottomNav) {
         bottomNav.setAttribute('data-koinonia-offline-control', 'true');
@@ -696,9 +744,11 @@ window.renderOfflineReadonlyExperience = function() {
         bottomNav.style.display = 'flex';
         bottomNav.innerHTML = [
             '<button type="button" class="bottom-nav-btn active" data-target="pulseDashboardTab" data-offline-tab="pulseDashboardTab"><span aria-hidden="true">🏠</span><span class="bottom-nav-label">Home</span></button>',
-            '<button type="button" class="bottom-nav-btn" data-target="discipleshipTab" data-offline-tab="discipleshipTab"><span aria-hidden="true">🌱</span><span class="bottom-nav-label">Growth</span></button>',
+            '<button type="button" class="bottom-nav-btn" data-target="discipleshipTab" data-offline-tab="discipleshipTab" data-offline-subtab="Home"><span aria-hidden="true">🌱</span><span class="bottom-nav-label">Growth</span></button>',
+            '<button type="button" class="bottom-nav-btn" data-target="discipleshipTab" data-offline-tab="discipleshipTab" data-offline-subtab="Prayer"><span aria-hidden="true">🙏</span><span class="bottom-nav-label">Prayer</span></button>',
+            '<button type="button" class="bottom-nav-btn" data-target="discipleshipTab" data-offline-tab="discipleshipTab" data-offline-subtab="Groups"><span aria-hidden="true">👥</span><span class="bottom-nav-label">Groups</span></button>',
             '<button type="button" class="bottom-nav-btn" data-target="eventsTab" data-offline-tab="eventsTab"><span aria-hidden="true">📅</span><span class="bottom-nav-label">Events</span></button>',
-            '<button type="button" class="bottom-nav-btn" data-target="arcadeTab" data-offline-tab="arcadeTab"><span aria-hidden="true">🎮</span><span class="bottom-nav-label">Arcade</span></button>',
+            '<button type="button" class="bottom-nav-btn" data-target="arcadeTab" data-offline-tab="arcadeTab"><span aria-hidden="true">🎮</span><span class="bottom-nav-label">Games</span></button>',
             '<button type="button" class="bottom-nav-btn" data-offline-action="menu"><span aria-hidden="true">☰</span><span class="bottom-nav-label">Menu</span></button>'
         ].join('');
     }
@@ -1026,7 +1076,7 @@ function isSafeOfflineReadInteraction(interactiveTarget) {
     if (interactiveTarget.closest('[data-koinonia-offline-control]')) return true;
     if (interactiveTarget.closest('#existingUserLegalGate')) return true;
     if (interactiveTarget.closest('#hamburgerBtn, #sidebarOverlay, .sidebar-overlay')) return true;
-    if (interactiveTarget.closest('[data-offline-tab], [data-offline-action]')) return true;
+    if (interactiveTarget.closest('[data-offline-tab], [data-offline-action], a[href="/faq/"], a[href="/faq"]')) return true;
     if (interactiveTarget.closest('[data-home-door], [data-home-action], [data-home-nav], [data-home-sheet]')) return true;
     if (interactiveTarget.closest('[data-spotlight-action="prev"], [data-spotlight-action="next"], [data-spotlight-dot], [data-spotlight-slide-index]')) return true;
     if (interactiveTarget.closest('[data-profile-action="open-checkin-qr"], [data-profile-action="close-checkin-qr"], [data-profile-accordion-toggle], [data-profile-detail-tab="view"]')) return true;
@@ -1459,7 +1509,11 @@ const OfflineManager = {
             return;
         }
         banner.classList.remove('is-reconnected');
-        if (window.koinoniaAuthStatus === 'offline-readonly' || !navigator.onLine) {
+        if (window.koinoniaAuthStatus === 'unauthenticated' && !navigator.onLine) {
+            banner.textContent = '📡 Offline Mode — Reconnect to sign in';
+            banner.style.display = 'flex';
+            if (document.body) document.body.classList.add('is-offline');
+        } else if (window.koinoniaAuthStatus === 'offline-readonly' || !navigator.onLine) {
             banner.textContent = '📡 Offline Mode — Showing saved data (some live tools paused)';
             banner.style.display = 'block';
             if (document.body) document.body.classList.add('is-offline');
@@ -2032,8 +2086,18 @@ window.openSidebar = function() {
     document.getElementById('sidebarOverlay').classList.add('active');
 };
 window.closeSidebar = function() {
-    document.getElementById('sidebarNav').classList.remove('active');
-    document.getElementById('sidebarOverlay').classList.remove('active');
+    const nav = document.getElementById('sidebarNav');
+    const ov = document.getElementById('sidebarOverlay');
+    if (nav) nav.classList.remove('active');
+    if (ov) ov.classList.remove('active');
+};
+window.toggleSidebar = function() {
+    const nav = document.getElementById('sidebarNav');
+    if (nav && nav.classList.contains('active')) {
+        window.closeSidebar();
+    } else if (typeof window.openSidebar === 'function') {
+        window.openSidebar();
+    }
 };
 
 // ==========================================
