@@ -1,8 +1,9 @@
 'use strict';
 
 /**
- * FOG Portal v170 — Koinonia API Routes
+ * FOG Portal v171 — Koinonia API Routes
  * Real-Life Community Mirror Engine, Dynamic Open-Map Archipelago Places Registry,
+ * Sports Fest Grounds District, Portal Event Sync & 3D Free-Throw Hoops (Solo + Safe Friend Challenges),
  * 12-Seat Live Presence & 40+ Smart Crowd Scaling, Matthew 6 Privacy Preferences,
  * Youth-Safe Preset Fellowship Encouragements,
  * Dynamic Screen-Time Guardrails & Starry Rest Mode, Dynamic 12+ Activity Category Registry & External Activity Log
@@ -41,10 +42,40 @@ const {
     FELLOWSHIP_CHEER_DAILY_LIMIT,
     FELLOWSHIP_CHEER_RECIPIENT_WATER,
     FELLOWSHIP_CHEER_COMMUNITY_WATER,
+    SPORTS_ALLOWED_GAMES,
+    SPORTS_SHOTS_PER_ROUND,
+    SPORTS_DAILY_REWARD_CAP,
+    SPORTS_SPARKS_PER_REWARDED_ROUND,
+    SPORTS_CHALLENGE_PHRASES,
+    SPORTS_CHALLENGE_PHRASE_SET,
+    SPORTS_EVENT_KEYWORD_PATTERN,
+    computeMaxPlausibleHoopsScore,
+    computeMinPlausibleHoopsScore,
     PLACE_DISTRICT_TYPES,
     PLACE_PORTAL_TARGETS,
     computeScreenTimeState
 } = require('../lib/koinonia-schema');
+
+const ALLOWED_SPORTS_CHALLENGE_KEYS = Object.freeze(new Set([
+    'opponentId',
+    'opponent_id',
+    'gameSlug',
+    'game_slug',
+    'presetPhrase',
+    'preset_phrase',
+    'challengerScore',
+    'challenger_score',
+    'score',
+    'shotsMade',
+    'shots_made',
+    'shotsTotal',
+    'shots_total',
+    'maxStreak',
+    'max_streak'
+]));
+
+const SPORTS_PASTORAL_NOTE = 'Sports points celebrate fun, fellowship & participation — separate from Faith Quest & Growth Journey, and never a holiness score.';
+const SPORTS_REAL_LIFE_BONUS_NOTE = 'Attending a real-life FOG Sports Fest earns a richer Real-Life Activity Bonus via Portal Check-In or the External Activity Log!';
 
 const ALLOWED_CHEER_BODY_KEYS = Object.freeze(new Set([
     'to_youth_id',
@@ -461,9 +492,13 @@ function resolvePlaceCtaLabel(portalTarget, upcomingEvent) {
 
 function pickUpcomingEventForPlace(place, upcomingEvents) {
     if (!Array.isArray(upcomingEvents) || upcomingEvents.length === 0) return null;
+    const slug = String(place.slug || '').trim().toLowerCase();
     const dtype = String(place.districtType || place.district_type || 'custom').toLowerCase();
     const pTarget = String(place.portalTarget || place.portal_target || 'events').toLowerCase();
 
+    if (slug === 'sports-fest-grounds' || dtype === 'sports_fest') {
+        return upcomingEvents.find((ev) => SPORTS_EVENT_KEYWORD_PATTERN.test(`${ev.title} ${ev.venue || ''}`)) || null;
+    }
     if (dtype === 'gig_plaza') {
         return upcomingEvents.find((ev) => GIG_KEYWORD_PATTERN.test(ev.title)) || upcomingEvents[0];
     }
@@ -521,8 +556,34 @@ function enrichPlaceForMember(row, snapshot) {
     const unlockedVisuals = [];
     let nextUnlockTip = base.unlockHint;
     let pastoralNote = '';
+    let sportsEventSynced = false;
+    let realLifeBonusNote = '';
+    const sportsSummary = snapshot.sportsSummary || { bestScore: 0, roundsPlayed: 0, pendingChallengesCount: 0 };
 
-    if (dtype === 'home') {
+    if (base.slug === 'sports-fest-grounds' || dtype === 'sports_fest') {
+        sportsEventSynced = Boolean(upcomingEvent);
+        realLifeBonusNote = SPORTS_REAL_LIFE_BONUS_NOTE;
+        const bestScore = Math.max(0, Number(sportsSummary.bestScore) || 0);
+        const roundsPlayed = Math.max(0, Number(sportsSummary.roundsPlayed) || 0);
+        status = sportsEventSynced ? 'thriving' : (roundsPlayed > 0 ? 'active' : 'invited');
+        progressLabel = sportsEventSynced
+            ? `Synced Sports Fest · ${upcomingEvent.date}${bestScore > 0 ? ` · Best ${bestScore} pts` : ''}`
+            : (bestScore > 0 ? `Free-Throw Best: ${bestScore} pts (${roundsPlayed} round${roundsPlayed === 1 ? '' : 's'})` : 'Outdoor Hoops Court Open');
+        unlockedVisuals.push('Outdoor Basketball Court & Hoops');
+        if (sportsEventSynced) {
+            unlockedVisuals.push('Lit Sports Fest Pavilion Banners');
+        }
+        if (upcomingEvent && upcomingEvent.isPreRegistered) {
+            unlockedVisuals.push('Sports Fest Pre-Registered');
+        }
+        if (bestScore > 0) {
+            unlockedVisuals.push(`Free-Throw Hoops Personal Best: ${bestScore} pts`);
+        }
+        nextUnlockTip = sportsEventSynced
+            ? `A real-life Sports Fest ("${upcomingEvent.title}") is coming up on ${upcomingEvent.date}! Pre-register & attend in person for a richer Real-Life Activity Bonus, or warm up with Free-Throw Hoops.`
+            : 'Shoot a 10-shot round of Free-Throw Hoops, send a safe friendly match challenge, and attend real-life FOG Sports Fest gatherings for a richer Real-Life Activity Bonus.';
+        pastoralNote = SPORTS_PASTORAL_NOTE;
+    } else if (dtype === 'home') {
         const phaseNum = Math.max(1, Number(gj.phaseNumber) || 1);
         const streak = Number(profileMeta.streakDays) || 0;
         const relics = Number(alpha.unlockedRelicsCount) || 0;
@@ -682,6 +743,8 @@ function enrichPlaceForMember(row, snapshot) {
         unlockedVisuals,
         nextUnlockTip,
         upcomingEvent,
+        sportsEventSynced,
+        realLifeBonusNote,
         ctaLabel: resolvePlaceCtaLabel(base.portalTarget, upcomingEvent),
         pastoralNote
     };
@@ -1790,8 +1853,34 @@ function mountKoinoniaRoutes(app, deps = {}) {
             });
         }
 
-        // 10. Screen-Time State
+        // 10. Screen-Time State & Sports Fest Summary
         const { screenTime } = await loadScreenTimeForMember(youthId, auth, nowTs);
+        const sportsSummary = { bestScore: 0, bestShotsMade: 0, bestStreak: 0, roundsPlayed: 0, pendingChallengesCount: 0 };
+        if (tableSet.has('koinonia_sports_scores')) {
+            const bestRow = await dbGet(
+                db,
+                `SELECT MAX(score) AS best_score, MAX(shots_made) AS best_made, MAX(max_streak) AS best_streak, COUNT(*) AS rounds_played
+                 FROM koinonia_sports_scores
+                 WHERE youth_id = ? AND game_slug = 'free-throw-hoops'`,
+                [youthId]
+            ).catch(() => null);
+            if (bestRow) {
+                sportsSummary.bestScore = Number(bestRow.best_score) || 0;
+                sportsSummary.bestShotsMade = Number(bestRow.best_made) || 0;
+                sportsSummary.bestStreak = Number(bestRow.best_streak) || 0;
+                sportsSummary.roundsPlayed = Number(bestRow.rounds_played) || 0;
+            }
+        }
+        if (tableSet.has('koinonia_sports_challenges')) {
+            const pendingRow = await dbGet(
+                db,
+                `SELECT COUNT(*) AS cnt
+                 FROM koinonia_sports_challenges
+                 WHERE opponent_id = ? AND status IN ('pending', 'accepted')`,
+                [youthId]
+            ).catch(() => null);
+            sportsSummary.pendingChallengesCount = Number(pendingRow && pendingRow.cnt) || 0;
+        }
 
         return {
             dateKey,
@@ -1807,6 +1896,7 @@ function mountKoinoniaRoutes(app, deps = {}) {
             hangoutCount,
             hasUpcomingPreReg,
             upcomingEvents,
+            sportsSummary,
             growthJourney,
             attendance,
             fireCircle,
@@ -3571,6 +3661,879 @@ function mountKoinoniaRoutes(app, deps = {}) {
 
     app.post('/api/koinonia/fellowship/cheer', requireAuth, idempotencyGuard, handlePostFellowshipCheer);
     app.post('/api/koinonia/fellowship/cheers', requireAuth, idempotencyGuard, handlePostFellowshipCheer);
+
+    // =======================================================================
+    // v171 — Sports Fest Grounds & Playable 3D Free-Throw Hoops APIs
+    // (Fun & Fellowship Only · ZERO PII · ZERO Free Text · Matthew 6 Incognito)
+    // =======================================================================
+    function validateHoopsRoundPayload(body, { requireAllFields = true } = {}) {
+        const rawGame = body.gameSlug !== undefined ? body.gameSlug : body.game_slug;
+        const gameSlug = rawGame === undefined || rawGame === null || rawGame === ''
+            ? 'free-throw-hoops'
+            : String(rawGame).trim().toLowerCase();
+        if (!SPORTS_ALLOWED_GAMES.has(gameSlug)) {
+            return {
+                ok: false,
+                code: 'INVALID_GAME_SLUG',
+                error: 'Unsupported sports mini-game. Only free-throw-hoops is available.'
+            };
+        }
+
+        const rawShotsTotal = body.shotsTotal !== undefined ? body.shotsTotal : body.shots_total;
+        const shotsTotal = (rawShotsTotal === undefined && !requireAllFields)
+            ? SPORTS_SHOTS_PER_ROUND
+            : parseStrictIntInRange(rawShotsTotal, SPORTS_SHOTS_PER_ROUND, SPORTS_SHOTS_PER_ROUND);
+        if (shotsTotal !== SPORTS_SHOTS_PER_ROUND) {
+            return {
+                ok: false,
+                code: 'INVALID_SHOTS_TOTAL',
+                error: `shotsTotal must be exactly ${SPORTS_SHOTS_PER_ROUND}.`
+            };
+        }
+
+        const rawShotsMade = body.shotsMade !== undefined ? body.shotsMade : body.shots_made;
+        const shotsMade = parseStrictIntInRange(rawShotsMade, 0, SPORTS_SHOTS_PER_ROUND);
+        if (shotsMade === null) {
+            return {
+                ok: false,
+                code: 'INVALID_SHOTS_MADE',
+                error: `shotsMade must be an integer between 0 and ${SPORTS_SHOTS_PER_ROUND}.`
+            };
+        }
+
+        const rawMaxStreak = body.maxStreak !== undefined ? body.maxStreak : body.max_streak;
+        const maxStreak = (rawMaxStreak === undefined && !requireAllFields)
+            ? Math.min(shotsMade, shotsMade > 0 ? 1 : 0)
+            : parseStrictIntInRange(rawMaxStreak, 0, SPORTS_SHOTS_PER_ROUND);
+        if (maxStreak === null || maxStreak > shotsMade) {
+            return {
+                ok: false,
+                code: 'INVALID_MAX_STREAK',
+                error: 'maxStreak must be an integer between 0 and shotsMade.'
+            };
+        }
+
+        const minPlausible = computeMinPlausibleHoopsScore(shotsMade);
+        const maxPlausible = computeMaxPlausibleHoopsScore(shotsMade, maxStreak);
+        const rawScore = body.score !== undefined
+            ? body.score
+            : (body.challengerScore !== undefined ? body.challengerScore : body.challenger_score);
+        const score = parseStrictIntInRange(rawScore, 0, 100000);
+        if (score === null || score < minPlausible || score > maxPlausible) {
+            return {
+                ok: false,
+                code: 'INVALID_SCORE',
+                error: `Score (${rawScore}) is outside the valid range (${minPlausible}–${maxPlausible}) for ${shotsMade} made shots.`
+            };
+        }
+
+        return {
+            ok: true,
+            gameSlug,
+            shotsTotal,
+            shotsMade,
+            maxStreak,
+            score
+        };
+    }
+
+    function serializeSportsChallengeRow(row, viewerYouthId) {
+        const challengerId = Number(row.challenger_id);
+        const opponentId = Number(row.opponent_id);
+        const winnerId = row.winner_id !== null && row.winner_id !== undefined ? Number(row.winner_id) : null;
+        const challengerIncognito = Number(row.challenger_incognito) === 1;
+        const opponentIncognito = Number(row.opponent_incognito) === 1;
+        const challengerName = challengerIncognito && challengerId !== viewerYouthId
+            ? 'Friend'
+            : formatSafePresenceFirstName(row.challenger_name || 'Friend');
+        const opponentName = opponentIncognito && opponentId !== viewerYouthId
+            ? 'Friend'
+            : formatSafePresenceFirstName(row.opponent_name || 'Friend');
+        const status = String(row.status || 'pending');
+        let outcome = null;
+        if (status === 'completed') {
+            if (winnerId === null) outcome = 'tie';
+            else if (winnerId === viewerYouthId) outcome = 'win';
+            else outcome = 'played';
+        }
+        return {
+            id: Number(row.id),
+            gameSlug: String(row.game_slug || 'free-throw-hoops'),
+            challengerId,
+            challengerName,
+            opponentId,
+            opponentName,
+            challengerScore: Number(row.challenger_score) || 0,
+            challengerShotsMade: Number(row.challenger_shots_made) || 0,
+            opponentScore: row.opponent_score !== null && row.opponent_score !== undefined ? Number(row.opponent_score) : null,
+            opponentShotsMade: row.opponent_shots_made !== null && row.opponent_shots_made !== undefined ? Number(row.opponent_shots_made) : null,
+            presetPhrase: String(row.preset_phrase || SPORTS_CHALLENGE_PHRASES[0]),
+            status,
+            winnerId,
+            outcome,
+            isIncoming: opponentId === viewerYouthId,
+            createdAt: row.created_at ? String(row.created_at) : null,
+            completedAt: row.completed_at ? String(row.completed_at) : null
+        };
+    }
+
+    async function loadSyncedSportsEvents(youthId, dateKey) {
+        const tableSet = await getExistingTableSet(db);
+        if (!tableSet.has('events')) return [];
+        const evCols = await getTableColumnSet(db, 'events');
+        const dateCol = evCols.has('event_date') ? 'event_date' : (evCols.has('date') ? 'date' : null);
+        if (!dateCol) return [];
+        const hasVenue = evCols.has('venue');
+        const hasTimeStart = evCols.has('time_start');
+
+        const preRegIds = new Set();
+        if (tableSet.has('pre_registrations')) {
+            const prRows = await dbAll(
+                db,
+                `SELECT DISTINCT event_id FROM pre_registrations WHERE youth_id = ?`,
+                [youthId]
+            ).catch(() => []);
+            for (let i = 0; i < prRows.length; i += 1) {
+                const eid = Number(prRows[i].event_id);
+                if (eid > 0) preRegIds.add(eid);
+            }
+        }
+
+        const rows = await dbAll(
+            db,
+            `SELECT id, name, ${dateCol} AS ev_date${hasVenue ? ', venue' : ''}${hasTimeStart ? ', time_start' : ''}
+             FROM events
+             WHERE ${dateCol} >= ?
+             ORDER BY ${dateCol} ASC, id ASC
+             LIMIT 30`,
+            [dateKey]
+        ).catch(() => []);
+
+        const synced = [];
+        for (let i = 0; i < rows.length; i += 1) {
+            const r = rows[i];
+            const title = String(r.name || '').trim();
+            const venue = hasVenue && r.venue ? String(r.venue).trim() : '';
+            if (!SPORTS_EVENT_KEYWORD_PATTERN.test(`${title} ${venue}`)) continue;
+            const id = Number(r.id);
+            const isPreRegistered = preRegIds.has(id);
+            synced.push({
+                id,
+                title,
+                date: String(r.ev_date || '').slice(0, 10),
+                timeStart: hasTimeStart && r.time_start ? String(r.time_start).trim() : '',
+                venue,
+                isPreRegistered,
+                preRegCtaLabel: isPreRegistered ? '✓ Pre-Registered · View Event' : '📅 Pre-Register in Events',
+                preRegTarget: 'events'
+            });
+            if (synced.length >= 5) break;
+        }
+        return synced;
+    }
+
+    async function loadSportsPersonalBest(youthId, gameSlug = 'free-throw-hoops') {
+        const row = await dbGet(
+            db,
+            `SELECT
+                COALESCE(MAX(score), 0) AS best_score,
+                COALESCE(MAX(shots_made), 0) AS best_shots_made,
+                COALESCE(MAX(max_streak), 0) AS best_streak,
+                COUNT(*) AS rounds_played,
+                COALESCE(SUM(shots_made), 0) AS total_made
+             FROM koinonia_sports_scores
+             WHERE youth_id = ? AND game_slug = ?`,
+            [youthId, gameSlug]
+        );
+        return {
+            bestScore: Number(row && row.best_score) || 0,
+            bestShotsMade: Number(row && row.best_shots_made) || 0,
+            bestStreak: Number(row && row.best_streak) || 0,
+            roundsPlayed: Number(row && row.rounds_played) || 0,
+            totalMade: Number(row && row.total_made) || 0
+        };
+    }
+
+    // -----------------------------------------------------------------------
+    // GET /api/koinonia/sports/overview — Sports Fest Sync, Personal Best, Challenges & Zero-PII Top-15 Leaderboard
+    // -----------------------------------------------------------------------
+    async function handleGetSportsOverview(req, res) {
+        setPrivateNoStoreHeaders(res);
+        try {
+            const youthId = resolveAuthenticatedYouthId(req);
+            if (!youthId) {
+                return res.status(403).json({
+                    ok: false,
+                    error: 'A linked FOG member profile is required to view Sports Fest Grounds.'
+                });
+            }
+
+            const memberRow = await dbGet(db, `SELECT id, name FROM youth WHERE id = ?`, [youthId]);
+            if (!memberRow) {
+                return res.status(404).json({ ok: false, error: 'Member profile not found.' });
+            }
+
+            const dateKey = getManilaDateKey();
+            const [syncedEvents, personalBest, prefRow, rewardedRow] = await Promise.all([
+                loadSyncedSportsEvents(youthId, dateKey),
+                loadSportsPersonalBest(youthId, 'free-throw-hoops'),
+                dbGet(db, `SELECT incognito_mode FROM koinonia_preferences WHERE youth_id = ?`, [youthId]).catch(() => null),
+                dbGet(
+                    db,
+                    `SELECT COUNT(*) AS cnt
+                     FROM koinonia_sports_scores
+                     WHERE youth_id = ? AND play_date = ? AND sparks_awarded > 0`,
+                    [youthId, dateKey]
+                ).catch(() => null)
+            ]);
+
+            const incognitoMode = Boolean(prefRow && Number(prefRow.incognito_mode) === 1);
+            const rewardedToday = Number(rewardedRow && rewardedRow.cnt) || 0;
+            const remainingRewardedRounds = Math.max(0, SPORTS_DAILY_REWARD_CAP - rewardedToday);
+
+            // Top-15 zero-PII leaderboard strictly excluding incognito members (Matthew 6 privacy)
+            const lbRows = await dbAll(
+                db,
+                `SELECT s.youth_id, y.name,
+                        MAX(s.score) AS best_score,
+                        MAX(s.shots_made) AS best_shots_made,
+                        MAX(s.max_streak) AS best_streak,
+                        COUNT(*) AS rounds_played
+                 FROM koinonia_sports_scores s
+                 JOIN youth y ON y.id = s.youth_id
+                 LEFT JOIN koinonia_preferences kp ON kp.youth_id = s.youth_id
+                 WHERE s.game_slug = 'free-throw-hoops'
+                   AND COALESCE(kp.incognito_mode, 0) = 0
+                 GROUP BY s.youth_id
+                 ORDER BY best_score DESC, best_shots_made DESC, best_streak DESC, s.youth_id ASC
+                 LIMIT 15`
+            );
+
+            const leaderboard = lbRows.map((row, idx) => ({
+                rank: idx + 1,
+                youthId: Number(row.youth_id),
+                firstName: formatSafePresenceFirstName(row.name),
+                bestScore: Number(row.best_score) || 0,
+                bestShotsMade: Number(row.best_shots_made) || 0,
+                bestStreak: Number(row.best_streak) || 0,
+                roundsPlayed: Number(row.rounds_played) || 0,
+                isMe: Number(row.youth_id) === youthId
+            }));
+
+            // Eligible non-incognito opponents for friendly match picker (zero PII, first name <= 8 chars)
+            const opponentRows = await dbAll(
+                db,
+                `SELECT y.id, y.name,
+                        COALESCE((
+                            SELECT MAX(s.score) FROM koinonia_sports_scores s
+                            WHERE s.youth_id = y.id AND s.game_slug = 'free-throw-hoops'
+                        ), 0) AS best_score
+                 FROM youth y
+                 LEFT JOIN koinonia_preferences kp ON kp.youth_id = y.id
+                 LEFT JOIN ember_haven_profiles p ON p.youth_id = y.id
+                 WHERE y.id != ? AND COALESCE(kp.incognito_mode, 0) = 0
+                 ORDER BY best_score DESC, CASE WHEN p.updated_at IS NOT NULL THEN 0 ELSE 1 END ASC, y.id DESC
+                 LIMIT 25`,
+                [youthId]
+            );
+            const opponents = opponentRows.map((row) => ({
+                youthId: Number(row.id),
+                firstName: formatSafePresenceFirstName(row.name),
+                bestScore: Number(row.best_score) || 0
+            }));
+
+            // Incoming, outgoing & recent completed challenges for this member
+            const challengeRows = await dbAll(
+                db,
+                `SELECT c.*,
+                        yc.name AS challenger_name, COALESCE(kpc.incognito_mode, 0) AS challenger_incognito,
+                        yo.name AS opponent_name, COALESCE(kpo.incognito_mode, 0) AS opponent_incognito
+                 FROM koinonia_sports_challenges c
+                 JOIN youth yc ON yc.id = c.challenger_id
+                 JOIN youth yo ON yo.id = c.opponent_id
+                 LEFT JOIN koinonia_preferences kpc ON kpc.youth_id = c.challenger_id
+                 LEFT JOIN koinonia_preferences kpo ON kpo.youth_id = c.opponent_id
+                 WHERE c.challenger_id = ? OR c.opponent_id = ?
+                 ORDER BY c.id DESC
+                 LIMIT 30`,
+                [youthId, youthId]
+            );
+
+            const incoming = [];
+            const outgoing = [];
+            const recentCompleted = [];
+            for (let i = 0; i < challengeRows.length; i += 1) {
+                const serialized = serializeSportsChallengeRow(challengeRows[i], youthId);
+                if (serialized.status === 'pending' || serialized.status === 'accepted') {
+                    if (serialized.isIncoming) incoming.push(serialized);
+                    else outgoing.push(serialized);
+                } else if (serialized.status === 'completed' && recentCompleted.length < 10) {
+                    recentCompleted.push(serialized);
+                }
+            }
+
+            return res.status(200).json({
+                ok: true,
+                dateKey,
+                gameSlug: 'free-throw-hoops',
+                incognitoMode,
+                syncedEvents,
+                hasSyncedSportsEvent: syncedEvents.length > 0,
+                realLifeBonusNote: SPORTS_REAL_LIFE_BONUS_NOTE,
+                pastoralDisclaimer: SPORTS_PASTORAL_NOTE,
+                personalBest,
+                dailyRewards: {
+                    rewardedToday,
+                    dailyCap: SPORTS_DAILY_REWARD_CAP,
+                    remainingToday: remainingRewardedRounds,
+                    sparksPerRound: SPORTS_SPARKS_PER_REWARDED_ROUND
+                },
+                presetPhrases: SPORTS_CHALLENGE_PHRASES,
+                challenges: {
+                    pendingCount: incoming.length,
+                    activeCount: incoming.length + outgoing.length,
+                    incoming,
+                    outgoing,
+                    recentCompleted
+                },
+                leaderboard,
+                opponents
+            });
+        } catch (err) {
+            console.error('[KOINONIA] GET /sports/overview failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to load Sports Fest overview right now.' });
+        }
+    }
+
+    // -----------------------------------------------------------------------
+    // POST /api/koinonia/sports/scores — Submit Server-Validated 10-Shot Free-Throw Hoops Round
+    // -----------------------------------------------------------------------
+    async function handlePostSportsScore(req, res) {
+        setPrivateNoStoreHeaders(res);
+        try {
+            const youthId = resolveAuthenticatedYouthId(req);
+            if (!youthId) {
+                return res.status(403).json({
+                    ok: false,
+                    error: 'A linked FOG member profile is required to save Free-Throw Hoops scores.'
+                });
+            }
+
+            const memberRow = await dbGet(db, `SELECT id, name FROM youth WHERE id = ?`, [youthId]);
+            if (!memberRow) {
+                return res.status(404).json({ ok: false, error: 'Member profile not found.' });
+            }
+
+            const body = (req.body && typeof req.body === 'object' && !Array.isArray(req.body)) ? req.body : {};
+            const validated = validateHoopsRoundPayload(body, { requireAllFields: true });
+            if (!validated.ok) {
+                return res.status(400).json({
+                    ok: false,
+                    code: validated.code,
+                    error: validated.error
+                });
+            }
+
+            const rawMode = String(body.mode || 'solo').trim().toLowerCase();
+            if (rawMode !== 'solo' && rawMode !== 'challenge') {
+                return res.status(400).json({
+                    ok: false,
+                    code: 'INVALID_MODE',
+                    error: 'mode must be solo or challenge.'
+                });
+            }
+
+            const nowTs = getNowTs();
+            const dateKey = getManilaDateKey();
+
+            const txResult = await withImmediateTransaction(async () => {
+                const countRow = await dbGet(
+                    db,
+                    `SELECT COUNT(*) AS cnt
+                     FROM koinonia_sports_scores
+                     WHERE youth_id = ? AND play_date = ? AND sparks_awarded > 0`,
+                    [youthId, dateKey]
+                );
+                const rewardedBefore = Number(countRow && countRow.cnt) || 0;
+                const sparksAwarded = rewardedBefore < SPORTS_DAILY_REWARD_CAP
+                    ? SPORTS_SPARKS_PER_REWARDED_ROUND
+                    : 0;
+
+                const ins = await dbRun(
+                    db,
+                    `INSERT INTO koinonia_sports_scores (
+                        youth_id, game_slug, mode, score, shots_made, shots_total,
+                        max_streak, challenge_id, play_date, sparks_awarded, created_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?)`,
+                    [
+                        youthId,
+                        validated.gameSlug,
+                        rawMode,
+                        validated.score,
+                        validated.shotsMade,
+                        validated.shotsTotal,
+                        validated.maxStreak,
+                        dateKey,
+                        sparksAwarded,
+                        nowTs
+                    ]
+                );
+
+                let nextSparks = null;
+                if (sparksAwarded > 0) {
+                    const prof = await ensureEmberHavenProfileRow(db, youthId, nowTs);
+                    nextSparks = (Number(prof && prof.ember_sparks) || 0) + sparksAwarded;
+                    const nextLantern = computeLanternLevel(nextSparks);
+                    await dbRun(
+                        db,
+                        `UPDATE ember_haven_profiles
+                         SET ember_sparks = ?, lantern_level = ?, updated_at = ?
+                         WHERE youth_id = ?`,
+                        [nextSparks, nextLantern, nowTs, youthId]
+                    );
+                }
+
+                const personalBest = await loadSportsPersonalBest(youthId, validated.gameSlug);
+                const rewardedToday = rewardedBefore + (sparksAwarded > 0 ? 1 : 0);
+
+                return {
+                    scoreId: ins.lastID,
+                    sparksAwarded,
+                    nextSparks,
+                    rewardedToday,
+                    personalBest
+                };
+            });
+
+            return res.status(201).json({
+                ok: true,
+                dateKey,
+                scoreEntry: {
+                    id: txResult.scoreId,
+                    gameSlug: validated.gameSlug,
+                    mode: rawMode,
+                    score: validated.score,
+                    shotsMade: validated.shotsMade,
+                    shotsTotal: validated.shotsTotal,
+                    maxStreak: validated.maxStreak,
+                    sparksAwarded: txResult.sparksAwarded,
+                    createdAt: nowTs
+                },
+                personalBest: txResult.personalBest,
+                rewards: {
+                    sparksAwarded: txResult.sparksAwarded,
+                    lifePoints: 0,
+                    rewardedToday: txResult.rewardedToday,
+                    dailyCap: SPORTS_DAILY_REWARD_CAP,
+                    remainingToday: Math.max(0, SPORTS_DAILY_REWARD_CAP - txResult.rewardedToday)
+                },
+                pastoralDisclaimer: SPORTS_PASTORAL_NOTE
+            });
+        } catch (err) {
+            console.error('[KOINONIA] POST /sports/scores failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to record Free-Throw Hoops score right now.' });
+        }
+    }
+
+    // -----------------------------------------------------------------------
+    // POST /api/koinonia/sports/challenges — Create Youth-Safe Async Friend Challenge (ZERO Free Text)
+    // -----------------------------------------------------------------------
+    async function handleCreateSportsChallenge(req, res) {
+        setPrivateNoStoreHeaders(res);
+        try {
+            const youthId = resolveAuthenticatedYouthId(req);
+            if (!youthId) {
+                return res.status(403).json({
+                    ok: false,
+                    error: 'A linked FOG member profile is required to send a friendly sports challenge.'
+                });
+            }
+
+            if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) {
+                return res.status(400).json({ ok: false, error: 'Invalid challenge payload.' });
+            }
+
+            const body = req.body;
+            const keys = Object.keys(body);
+            for (let i = 0; i < keys.length; i += 1) {
+                const key = keys[i];
+                const lower = key.toLowerCase();
+                if (FORBIDDEN_FREE_TEXT_KEYS.has(lower) || !ALLOWED_SPORTS_CHALLENGE_KEYS.has(key)) {
+                    return res.status(400).json({
+                        ok: false,
+                        code: 'FREE_TEXT_FORBIDDEN',
+                        error: 'Custom free text is disabled for youth safety. Please choose one of the approved friendly challenge phrases.'
+                    });
+                }
+            }
+
+            const rawPhrase = body.presetPhrase !== undefined ? body.presetPhrase : body.preset_phrase;
+            if (typeof rawPhrase !== 'string' || !SPORTS_CHALLENGE_PHRASE_SET.has(rawPhrase.trim())) {
+                return res.status(400).json({
+                    ok: false,
+                    code: 'FREE_TEXT_FORBIDDEN',
+                    error: 'presetPhrase must match one of the approved friendly phrases.'
+                });
+            }
+            const presetPhrase = rawPhrase.trim();
+
+            const rawOpponent = body.opponentId !== undefined ? body.opponentId : body.opponent_id;
+            const opponentId = parsePositiveInt(rawOpponent);
+            if (!opponentId) {
+                return res.status(400).json({ ok: false, error: 'opponentId must be a valid positive member ID.' });
+            }
+            if (opponentId === youthId) {
+                return res.status(400).json({
+                    ok: false,
+                    code: 'SELF_CHALLENGE_FORBIDDEN',
+                    error: 'You cannot challenge yourself — pick a teammate for a friendly match!'
+                });
+            }
+
+            const rawGame = body.gameSlug !== undefined ? body.gameSlug : body.game_slug;
+            const gameSlug = rawGame === undefined || rawGame === null || rawGame === ''
+                ? 'free-throw-hoops'
+                : String(rawGame).trim().toLowerCase();
+            if (!SPORTS_ALLOWED_GAMES.has(gameSlug)) {
+                return res.status(400).json({ ok: false, code: 'INVALID_GAME_SLUG', error: 'Unsupported sports mini-game.' });
+            }
+
+            // Validate challenger score strictly (either full round fields or bounded challengerScore)
+            let challengerScore = 0;
+            let challengerShotsMade = 0;
+            const hasShotsMade = body.shotsMade !== undefined || body.shots_made !== undefined;
+            if (hasShotsMade) {
+                const validated = validateHoopsRoundPayload(body, { requireAllFields: false });
+                if (!validated.ok) {
+                    return res.status(400).json({ ok: false, code: validated.code, error: validated.error });
+                }
+                challengerScore = validated.score;
+                challengerShotsMade = validated.shotsMade;
+            } else {
+                const rawScore = body.challengerScore !== undefined
+                    ? body.challengerScore
+                    : (body.challenger_score !== undefined ? body.challenger_score : body.score);
+                const maxPossible = computeMaxPlausibleHoopsScore(SPORTS_SHOTS_PER_ROUND, SPORTS_SHOTS_PER_ROUND);
+                const parsedScore = parseStrictIntInRange(rawScore, 0, maxPossible);
+                if (parsedScore === null) {
+                    return res.status(400).json({
+                        ok: false,
+                        code: 'INVALID_SCORE',
+                        error: `challengerScore must be an integer between 0 and ${maxPossible}.`
+                    });
+                }
+                challengerScore = parsedScore;
+                challengerShotsMade = Math.min(SPORTS_SHOTS_PER_ROUND, Math.floor(parsedScore / 10));
+            }
+
+            const [challengerRow, opponentRow, opponentPref] = await Promise.all([
+                dbGet(db, `SELECT id, name FROM youth WHERE id = ?`, [youthId]),
+                dbGet(db, `SELECT id, name FROM youth WHERE id = ?`, [opponentId]),
+                dbGet(db, `SELECT incognito_mode FROM koinonia_preferences WHERE youth_id = ?`, [opponentId])
+            ]);
+            if (!challengerRow) {
+                return res.status(404).json({ ok: false, error: 'Challenger member profile not found.' });
+            }
+            if (!opponentRow) {
+                return res.status(404).json({ ok: false, error: 'Opponent teammate not found.' });
+            }
+            if (opponentPref && Number(opponentPref.incognito_mode) === 1) {
+                return res.status(400).json({
+                    ok: false,
+                    code: 'OPPONENT_INCOGNITO',
+                    error: 'This teammate has Matthew 6 Incognito Mode enabled and is not accepting public challenges right now.'
+                });
+            }
+
+            const nowTs = getNowTs();
+            const ins = await dbRun(
+                db,
+                `INSERT INTO koinonia_sports_challenges (
+                    game_slug, challenger_id, opponent_id,
+                    challenger_score, challenger_shots_made,
+                    opponent_score, opponent_shots_made,
+                    preset_phrase, status, winner_id, created_at, completed_at
+                ) VALUES (?, ?, ?, ?, ?, NULL, NULL, ?, 'pending', NULL, ?, NULL)`,
+                [gameSlug, youthId, opponentId, challengerScore, challengerShotsMade, presetPhrase, nowTs]
+            );
+
+            const createdRow = await dbGet(
+                db,
+                `SELECT c.*,
+                        yc.name AS challenger_name, COALESCE(kpc.incognito_mode, 0) AS challenger_incognito,
+                        yo.name AS opponent_name, COALESCE(kpo.incognito_mode, 0) AS opponent_incognito
+                 FROM koinonia_sports_challenges c
+                 JOIN youth yc ON yc.id = c.challenger_id
+                 JOIN youth yo ON yo.id = c.opponent_id
+                 LEFT JOIN koinonia_preferences kpc ON kpc.youth_id = c.challenger_id
+                 LEFT JOIN koinonia_preferences kpo ON kpo.youth_id = c.opponent_id
+                 WHERE c.id = ?`,
+                [ins.lastID]
+            );
+
+            return res.status(201).json({
+                ok: true,
+                challenge: serializeSportsChallengeRow(createdRow, youthId)
+            });
+        } catch (err) {
+            console.error('[KOINONIA] POST /sports/challenges failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to create friendly challenge right now.' });
+        }
+    }
+
+    // -----------------------------------------------------------------------
+    // POST /api/koinonia/sports/challenges/:id/submit — Opponent Submits Verified 10-Shot Round
+    // -----------------------------------------------------------------------
+    async function handleSubmitSportsChallenge(req, res) {
+        setPrivateNoStoreHeaders(res);
+        try {
+            const youthId = resolveAuthenticatedYouthId(req);
+            if (!youthId) {
+                return res.status(403).json({
+                    ok: false,
+                    error: 'A linked FOG member profile is required to complete a sports challenge.'
+                });
+            }
+
+            const challengeId = parsePositiveInt(req.params && req.params.id);
+            if (!challengeId) {
+                return res.status(400).json({ ok: false, error: 'Invalid challenge ID.' });
+            }
+
+            const body = (req.body && typeof req.body === 'object' && !Array.isArray(req.body)) ? req.body : {};
+            const validated = validateHoopsRoundPayload(body, { requireAllFields: true });
+            if (!validated.ok) {
+                return res.status(400).json({ ok: false, code: validated.code, error: validated.error });
+            }
+
+            const nowTs = getNowTs();
+            const dateKey = getManilaDateKey();
+
+            const txResult = await withImmediateTransaction(async () => {
+                const existing = await dbGet(
+                    db,
+                    `SELECT * FROM koinonia_sports_challenges WHERE id = ?`,
+                    [challengeId]
+                );
+                if (!existing) return { notFound: true };
+                if (Number(existing.opponent_id) !== youthId) return { forbidden: true };
+                if (existing.status !== 'pending' && existing.status !== 'accepted') {
+                    return { alreadyClosed: true, status: existing.status };
+                }
+
+                const challengerScore = Number(existing.challenger_score) || 0;
+                let winnerId = null;
+                let matchOutcome = 'tie';
+                let friendlyResult = 'Friendly tie! Awesome shooting by both players!';
+                if (validated.score > challengerScore) {
+                    winnerId = youthId;
+                    matchOutcome = 'opponent_win';
+                    friendlyResult = 'Nice shooting! You won the friendly match!';
+                } else if (validated.score < challengerScore) {
+                    winnerId = Number(existing.challenger_id);
+                    matchOutcome = 'challenger_win';
+                    friendlyResult = 'Great effort! Friendly rematch anytime!';
+                }
+
+                await dbRun(
+                    db,
+                    `UPDATE koinonia_sports_challenges
+                     SET opponent_score = ?,
+                         opponent_shots_made = ?,
+                         status = 'completed',
+                         winner_id = ?,
+                         completed_at = ?
+                     WHERE id = ?`,
+                    [validated.score, validated.shotsMade, winnerId, nowTs, challengeId]
+                );
+
+                // Also record opponent's verified 10-shot round with daily-capped fun sparks
+                const countRow = await dbGet(
+                    db,
+                    `SELECT COUNT(*) AS cnt
+                     FROM koinonia_sports_scores
+                     WHERE youth_id = ? AND play_date = ? AND sparks_awarded > 0`,
+                    [youthId, dateKey]
+                );
+                const rewardedBefore = Number(countRow && countRow.cnt) || 0;
+                const sparksAwarded = rewardedBefore < SPORTS_DAILY_REWARD_CAP
+                    ? SPORTS_SPARKS_PER_REWARDED_ROUND
+                    : 0;
+
+                await dbRun(
+                    db,
+                    `INSERT INTO koinonia_sports_scores (
+                        youth_id, game_slug, mode, score, shots_made, shots_total,
+                        max_streak, challenge_id, play_date, sparks_awarded, created_at
+                    ) VALUES (?, ?, 'challenge', ?, ?, ?, ?, ?, ?, ?, ?)`,
+                    [
+                        youthId,
+                        validated.gameSlug,
+                        validated.score,
+                        validated.shotsMade,
+                        validated.shotsTotal,
+                        validated.maxStreak,
+                        challengeId,
+                        dateKey,
+                        sparksAwarded,
+                        nowTs
+                    ]
+                );
+
+                if (sparksAwarded > 0) {
+                    const prof = await ensureEmberHavenProfileRow(db, youthId, nowTs);
+                    const nextSparks = (Number(prof && prof.ember_sparks) || 0) + sparksAwarded;
+                    const nextLantern = computeLanternLevel(nextSparks);
+                    await dbRun(
+                        db,
+                        `UPDATE ember_haven_profiles
+                         SET ember_sparks = ?, lantern_level = ?, updated_at = ?
+                         WHERE youth_id = ?`,
+                        [nextSparks, nextLantern, nowTs, youthId]
+                    );
+                }
+
+                const updatedRow = await dbGet(
+                    db,
+                    `SELECT c.*,
+                            yc.name AS challenger_name, COALESCE(kpc.incognito_mode, 0) AS challenger_incognito,
+                            yo.name AS opponent_name, COALESCE(kpo.incognito_mode, 0) AS opponent_incognito
+                     FROM koinonia_sports_challenges c
+                     JOIN youth yc ON yc.id = c.challenger_id
+                     JOIN youth yo ON yo.id = c.opponent_id
+                     LEFT JOIN koinonia_preferences kpc ON kpc.youth_id = c.challenger_id
+                     LEFT JOIN koinonia_preferences kpo ON kpo.youth_id = c.opponent_id
+                     WHERE c.id = ?`,
+                    [challengeId]
+                );
+
+                const rewardedToday = rewardedBefore + (sparksAwarded > 0 ? 1 : 0);
+                return {
+                    updatedRow,
+                    matchOutcome,
+                    friendlyResult,
+                    sparksAwarded,
+                    rewardedToday
+                };
+            });
+
+            if (txResult.notFound) {
+                return res.status(404).json({ ok: false, error: 'Friendly challenge not found.' });
+            }
+            if (txResult.forbidden) {
+                return res.status(403).json({ ok: false, error: 'Only the invited opponent can submit a score for this challenge.' });
+            }
+            if (txResult.alreadyClosed) {
+                return res.status(409).json({
+                    ok: false,
+                    code: 'CHALLENGE_ALREADY_CLOSED',
+                    error: `This challenge is already ${txResult.status}.`
+                });
+            }
+
+            return res.status(200).json({
+                ok: true,
+                challenge: serializeSportsChallengeRow(txResult.updatedRow, youthId),
+                matchOutcome: txResult.matchOutcome,
+                friendlyResult: txResult.friendlyResult,
+                rewards: {
+                    sparksAwarded: txResult.sparksAwarded,
+                    lifePoints: 0,
+                    rewardedToday: txResult.rewardedToday,
+                    dailyCap: SPORTS_DAILY_REWARD_CAP,
+                    remainingToday: Math.max(0, SPORTS_DAILY_REWARD_CAP - txResult.rewardedToday)
+                },
+                pastoralDisclaimer: SPORTS_PASTORAL_NOTE
+            });
+        } catch (err) {
+            console.error('[KOINONIA] POST /sports/challenges/:id/submit failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to submit challenge score right now.' });
+        }
+    }
+
+    // -----------------------------------------------------------------------
+    // POST /api/koinonia/sports/challenges/:id/decline — Opponent Politely Declines Challenge
+    // -----------------------------------------------------------------------
+    async function handleDeclineSportsChallenge(req, res) {
+        setPrivateNoStoreHeaders(res);
+        try {
+            const youthId = resolveAuthenticatedYouthId(req);
+            if (!youthId) {
+                return res.status(403).json({
+                    ok: false,
+                    error: 'A linked FOG member profile is required to respond to a challenge.'
+                });
+            }
+
+            const challengeId = parsePositiveInt(req.params && req.params.id);
+            if (!challengeId) {
+                return res.status(400).json({ ok: false, error: 'Invalid challenge ID.' });
+            }
+
+            const existing = await dbGet(
+                db,
+                `SELECT * FROM koinonia_sports_challenges WHERE id = ?`,
+                [challengeId]
+            );
+            if (!existing) {
+                return res.status(404).json({ ok: false, error: 'Friendly challenge not found.' });
+            }
+            if (Number(existing.opponent_id) !== youthId) {
+                return res.status(403).json({ ok: false, error: 'Only the invited opponent can decline this challenge.' });
+            }
+            if (existing.status !== 'pending' && existing.status !== 'accepted') {
+                return res.status(409).json({
+                    ok: false,
+                    code: 'CHALLENGE_ALREADY_CLOSED',
+                    error: `This challenge is already ${existing.status}.`
+                });
+            }
+
+            const nowTs = getNowTs();
+            await dbRun(
+                db,
+                `UPDATE koinonia_sports_challenges
+                 SET status = 'declined', completed_at = ?
+                 WHERE id = ?`,
+                [nowTs, challengeId]
+            );
+
+            const updatedRow = await dbGet(
+                db,
+                `SELECT c.*,
+                        yc.name AS challenger_name, COALESCE(kpc.incognito_mode, 0) AS challenger_incognito,
+                        yo.name AS opponent_name, COALESCE(kpo.incognito_mode, 0) AS opponent_incognito
+                 FROM koinonia_sports_challenges c
+                 JOIN youth yc ON yc.id = c.challenger_id
+                 JOIN youth yo ON yo.id = c.opponent_id
+                 LEFT JOIN koinonia_preferences kpc ON kpc.youth_id = c.challenger_id
+                 LEFT JOIN koinonia_preferences kpo ON kpo.youth_id = c.opponent_id
+                 WHERE c.id = ?`,
+                [challengeId]
+            );
+
+            return res.status(200).json({
+                ok: true,
+                challenge: serializeSportsChallengeRow(updatedRow, youthId)
+            });
+        } catch (err) {
+            console.error('[KOINONIA] POST /sports/challenges/:id/decline failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to decline challenge right now.' });
+        }
+    }
+
+    app.get('/api/koinonia/sports/overview', requireAuth, handleGetSportsOverview);
+    app.post('/api/koinonia/sports/scores', requireAuth, idempotencyGuard, handlePostSportsScore);
+    app.post('/api/koinonia/sports/challenges', requireAuth, idempotencyGuard, handleCreateSportsChallenge);
+    app.post('/api/koinonia/sports/challenges/:id/submit', requireAuth, idempotencyGuard, handleSubmitSportsChallenge);
+    app.post('/api/koinonia/sports/challenges/:id/decline', requireAuth, idempotencyGuard, handleDeclineSportsChallenge);
+
+    // Backward-compatible /api/ember-haven/sports/* aliases
+    app.get('/api/ember-haven/sports/overview', requireAuth, handleGetSportsOverview);
+    app.post('/api/ember-haven/sports/scores', requireAuth, idempotencyGuard, handlePostSportsScore);
+    app.post('/api/ember-haven/sports/challenges', requireAuth, idempotencyGuard, handleCreateSportsChallenge);
+    app.post('/api/ember-haven/sports/challenges/:id/submit', requireAuth, idempotencyGuard, handleSubmitSportsChallenge);
+    app.post('/api/ember-haven/sports/challenges/:id/decline', requireAuth, idempotencyGuard, handleDeclineSportsChallenge);
 }
 
 module.exports = {

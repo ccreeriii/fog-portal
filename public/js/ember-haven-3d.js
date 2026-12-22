@@ -32,7 +32,7 @@ import {
     buildSanctuaryRelicsGroup,
     updateSanctuaryRelics,
     createChapterStage
-} from './ember-haven-chapters.js?v=170';
+} from './ember-haven-chapters.js?v=171';
 import {
     DEFAULT_ARCHIPELAGO_PLACES,
     getDistrictChipLabel,
@@ -58,10 +58,13 @@ import {
     stepFreeRoamWalker,
     createOuterCrowdManager,
     updatePlayerWalk
-} from './koinonia-world-map.js?v=170';
+} from './koinonia-world-map.js?v=171';
 import {
     composeKoinoniaPostcard
-} from './koinonia-postcard.js?v=170';
+} from './koinonia-postcard.js?v=171';
+import {
+    KoinoniaSports
+} from './koinonia-sports.js?v=171';
 
 const TREE_STAGE_THRESHOLDS = [0, 100, 300, 600, 1000, 1600, 2500];
 const TREE_STAGE_NAMES = [
@@ -720,6 +723,16 @@ const EmberHavenEngine = {
         leaderPlaces: []
     },
 
+    // v171 — Sports Fest Grounds & Free-Throw Hoops State
+    sportsState: {
+        loaded: false,
+        loading: false,
+        activeTab: 'overview', // 'overview' | 'challenges' | 'leaderboard'
+        decliningId: null,
+        errorMsg: '',
+        overview: null
+    },
+
     // Matthew 6 Privacy & Humility Preferences State (v168)
     preferencesState: {
         loaded: false,
@@ -1057,6 +1070,9 @@ const EmberHavenEngine = {
     close() {
         if (!this.isOpenFlag) return;
         this.isOpenFlag = false;
+        if (KoinoniaSports && typeof KoinoniaSports.isOpen === 'function' && KoinoniaSports.isOpen()) {
+            KoinoniaSports.close();
+        }
         this.stopPresenceHeartbeat();
         this.stopPlaytimeHeartbeat();
         this.leaveCoopRoom(true);
@@ -6280,10 +6296,244 @@ const EmberHavenEngine = {
         this.renderPlaceModal(place);
     },
 
-    renderPlaceModal(place) {
+    async fetchSportsOverview({ rerenderIfOpen = true } = {}) {
+        if (this.sportsState.loading) return this.sportsState.overview;
+        this.sportsState.loading = true;
+        this.sportsState.errorMsg = '';
+        try {
+            const res = await fetch('/api/koinonia/sports/overview', { credentials: 'same-origin' });
+            const data = await res.json().catch(() => null);
+            if (res.ok && data && data.ok) {
+                this.sportsState.overview = data;
+                this.sportsState.loaded = true;
+            } else if (data && data.error) {
+                this.sportsState.errorMsg = String(data.error);
+            }
+        } catch (_err) {
+            this.sportsState.errorMsg = 'Offline — Free-Throw Hoops solo mode is still ready to play!';
+        } finally {
+            this.sportsState.loading = false;
+            if (rerenderIfOpen && this.sheetEl && !this.sheetEl.hidden) {
+                const modal = this.sheetEl.querySelector('#ehPlaceModal[data-eh-place-slug="sports-fest-grounds"]');
+                if (modal) {
+                    const place = this.findPlaceBySlug('sports-fest-grounds');
+                    if (place) this.renderPlaceModal(place, { skipAutoFetch: true });
+                }
+            }
+        }
+        return this.sportsState.overview;
+    },
+
+    launchFreeThrowHoops(challenge = null) {
+        this.audio.playSoftClick();
+        this.closeSheet();
+        this.stopLoop();
+        const mirrorData = this.mirrorState && this.mirrorState.data;
+        const isRestMode = Boolean(mirrorData && mirrorData.screenTime && mirrorData.screenTime.isRestMode);
+        const overview = this.sportsState && this.sportsState.overview;
+        const personalBest = Number(overview && overview.personalBest && overview.personalBest.bestScore) || 0;
+
+        KoinoniaSports.open({
+            graphicsMode: (this.uiPrefs && this.uiPrefs.graphicsMode) || 'standard',
+            isRestMode,
+            muted: Boolean(this.audio && this.audio.muted),
+            personalBest,
+            challenge: challenge || null,
+            overviewData: overview || null,
+            onAudioToggle: (muted) => {
+                if (this.audio && Boolean(this.audio.muted) !== Boolean(muted)) {
+                    this.audio.toggleMute();
+                    this.renderHUD();
+                }
+            },
+            onClose: () => {
+                if (!this.isOpenFlag) return;
+                this.startLoop();
+                void this.fetchSportsOverview({ rerenderIfOpen: false });
+                void this.fetchPlacesData();
+            }
+        });
+    },
+
+    async declineSportsChallenge(challengeId) {
+        const id = Number(challengeId);
+        if (!Number.isInteger(id) || id <= 0 || this.sportsState.decliningId !== null) return;
+        this.sportsState.decliningId = id;
+        const place = this.findPlaceBySlug('sports-fest-grounds');
+        if (place) this.renderPlaceModal(place, { skipAutoFetch: true });
+        try {
+            const res = await fetch(`/api/koinonia/sports/challenges/${id}/decline`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-Idempotency-Key': `fog-hoops-decline-${id}-${Date.now()}`
+                },
+                credentials: 'same-origin',
+                body: JSON.stringify({})
+            });
+            const data = await res.json().catch(() => ({}));
+            if (res.ok && data && data.ok) {
+                this.showToast('🤝 Challenge politely declined.');
+                await this.fetchSportsOverview({ rerenderIfOpen: true });
+            } else {
+                this.sportsState.errorMsg = (data && data.error) || 'Could not decline challenge right now.';
+            }
+        } catch (_err) {
+            this.sportsState.errorMsg = 'Responding to challenges requires an internet connection.';
+        } finally {
+            this.sportsState.decliningId = null;
+            const currentPlace = this.findPlaceBySlug('sports-fest-grounds');
+            if (currentPlace && this.sheetEl && !this.sheetEl.hidden && this.sheetEl.querySelector('#ehPlaceModal[data-eh-place-slug="sports-fest-grounds"]')) {
+                this.renderPlaceModal(currentPlace, { skipAutoFetch: true });
+            }
+        }
+    },
+
+    renderSportsFestModalBody(place) {
+        const ov = this.sportsState.overview;
+        const tab = this.sportsState.activeTab || 'overview';
+        const syncedEv = (ov && Array.isArray(ov.syncedEvents) && ov.syncedEvents[0]) || place.upcomingEvent || null;
+        const pb = (ov && ov.personalBest) || { bestScore: 0, bestShotsMade: 0, bestStreak: 0, roundsPlayed: 0 };
+        const rewards = (ov && ov.dailyRewards) || { rewardedToday: 0, dailyCap: 5, remainingToday: 5, sparksPerRound: 5 };
+        const ch = (ov && ov.challenges) || { pendingCount: 0, incoming: [], outgoing: [], recentCompleted: [] };
+        const lb = (ov && Array.isArray(ov.leaderboard)) ? ov.leaderboard : [];
+        const isIncognito = Boolean(ov && ov.incognitoMode);
+
+        const syncedEventHtml = syncedEv
+            ? `<div class="eh-place-event-card ks-synced-event-card">
+                    <div class="eh-place-event-card__head">
+                        <span>🏅 Live Synced Sports Fest Event</span>
+                        ${syncedEv.isPreRegistered ? '<span class="eh-mirror-pill eh-mirror-pill--verified">✓ Pre-Registered</span>' : '<span class="eh-mirror-pill eh-mirror-pill--gold">Open for Pre-Reg</span>'}
+                    </div>
+                    <strong>${escapeHtml(syncedEv.title || 'FOG Sports Fest')}</strong>
+                    <div class="eh-place-event-card__meta">${escapeHtml(syncedEv.date || '')}${syncedEv.venue ? ` · ${escapeHtml(syncedEv.venue)}` : ''}</div>
+                    <div class="ks-synced-event-card__actions">
+                        <button type="button" class="eh-btn-secondary ks-mini-btn" data-eh-portal-jump="events">${syncedEv.isPreRegistered ? '📅 View Event in Portal' : '📅 Pre-Register for Sports Fest'}</button>
+                    </div>
+               </div>`
+            : '';
+
+        const realLifeBonusHtml = `
+            <div class="eh-mirror-card eh-mirror-card--soft ks-bonus-callout">
+                <div class="eh-mirror-card__head">
+                    <h4>🌟 Real-Life Sports Fest Bonus</h4>
+                    <span class="eh-mirror-pill eh-mirror-pill--accent">In-Person First</span>
+                </div>
+                <p class="eh-place-tip">${escapeHtml(place.realLifeBonusNote || 'Attending a real-life FOG Sports Fest earns a richer Real-Life Activity Bonus via Portal Check-In or the External Activity Log!')}</p>
+            </div>
+        `;
+
+        const tabsHtml = `
+            <div class="ks-modal-tabs" role="tablist" aria-label="Sports Fest sections">
+                <button type="button" class="ks-modal-tab ${tab === 'overview' ? 'ks-modal-tab--active' : ''}" data-eh-sports-tab="overview" role="tab" aria-selected="${tab === 'overview' ? 'true' : 'false'}">🏀 Overview</button>
+                <button type="button" class="ks-modal-tab ${tab === 'challenges' ? 'ks-modal-tab--active' : ''}" data-eh-sports-tab="challenges" role="tab" aria-selected="${tab === 'challenges' ? 'true' : 'false'}">🤝 Challenges${ch.pendingCount > 0 ? ` (${ch.pendingCount})` : ''}</button>
+                <button type="button" class="ks-modal-tab ${tab === 'leaderboard' ? 'ks-modal-tab--active' : ''}" data-eh-sports-tab="leaderboard" role="tab" aria-selected="${tab === 'leaderboard' ? 'true' : 'false'}">🏆 Top 15</button>
+            </div>
+        `;
+
+        let tabContentHtml = '';
+        if (tab === 'challenges') {
+            const incomingHtml = ch.incoming.length > 0
+                ? ch.incoming.map((item) => `
+                    <div class="ks-challenge-row">
+                        <div class="ks-challenge-row__info">
+                            <strong>${escapeHtml(item.challengerName)}</strong> · “${escapeHtml(item.presetPhrase)}”
+                            <div class="eh-mirror-muted">Score to beat: ${Number(item.challengerScore) || 0} pts (${Number(item.challengerShotsMade) || 0}/10)</div>
+                        </div>
+                        <div class="ks-challenge-row__btns">
+                            <button type="button" class="eh-btn-primary ks-mini-btn" data-eh-accept-hoops-challenge="${Number(item.id)}">🏀 Play</button>
+                            <button type="button" class="eh-btn-secondary ks-mini-btn" data-eh-decline-hoops-challenge="${Number(item.id)}"${this.sportsState.decliningId === item.id ? ' disabled' : ''}>Decline</button>
+                        </div>
+                    </div>
+                `).join('')
+                : '<p class="eh-mirror-muted">No pending incoming challenges yet — play a 10-shot round to invite a friend!</p>';
+
+            const outgoingHtml = ch.outgoing.length > 0
+                ? `<div class="ks-sub-block"><h5>Sent Challenges (${ch.outgoing.length})</h5>${ch.outgoing.map((item) => `
+                    <div class="ks-challenge-row ks-challenge-row--compact">
+                        <span>To <strong>${escapeHtml(item.opponentName)}</strong> · “${escapeHtml(item.presetPhrase)}”</span>
+                        <span class="eh-mirror-pill">Your Score: ${Number(item.challengerScore) || 0}</span>
+                    </div>
+                `).join('')}</div>`
+                : '';
+
+            const completedHtml = ch.recentCompleted.length > 0
+                ? `<div class="ks-sub-block"><h5>Recent Completed Matches</h5>${ch.recentCompleted.slice(0, 5).map((item) => `
+                    <div class="ks-challenge-row ks-challenge-row--compact">
+                        <span><strong>${escapeHtml(item.challengerName)}</strong> (${Number(item.challengerScore) || 0}) vs <strong>${escapeHtml(item.opponentName)}</strong> (${Number(item.opponentScore) || 0})</span>
+                        <span class="eh-mirror-pill ${item.outcome === 'win' ? 'eh-mirror-pill--verified' : ''}">${item.outcome === 'tie' ? 'Tie' : (item.outcome === 'win' ? 'Won' : 'Good Game')}</span>
+                    </div>
+                `).join('')}</div>`
+                : '';
+
+            tabContentHtml = `
+                <div class="eh-mirror-card">
+                    <div class="eh-mirror-card__head">
+                        <h4>🤝 Friendly Hoops Challenges</h4>
+                        <span class="eh-mirror-pill">Preset Phrases Only</span>
+                    </div>
+                    ${incomingHtml}
+                    ${outgoingHtml}
+                    ${completedHtml}
+                </div>
+            `;
+        } else if (tab === 'leaderboard') {
+            const lbRowsHtml = lb.length > 0
+                ? `<div class="ks-lb-list">${lb.map((row) => `
+                    <div class="ks-lb-row ${row.isMe ? 'ks-lb-row--me' : ''}">
+                        <span class="ks-lb-rank">#${Number(row.rank)}</span>
+                        <span class="ks-lb-name">${escapeHtml(row.firstName)}${row.isMe ? ' (You)' : ''}</span>
+                        <span class="ks-lb-stat">${Number(row.bestShotsMade)}/10 · <strong>${Number(row.bestScore)} pts</strong></span>
+                    </div>
+                `).join('')}</div>`
+                : '<p class="eh-mirror-muted">Be the first to sink a 10-shot round on the Sports Fest leaderboard!</p>';
+
+            tabContentHtml = `
+                <div class="eh-mirror-card">
+                    <div class="eh-mirror-card__head">
+                        <h4>🏆 Free-Throw Hoops Top 15</h4>
+                        <span class="eh-mirror-pill">Fun &amp; Fellowship</span>
+                    </div>
+                    ${isIncognito ? '<div class="eh-blessings-note">🔒 Incognito Mode is ON — you stay hidden from the public leaderboard while tracking your private Personal Best (' + Number(pb.bestScore) + ' pts).</div>' : ''}
+                    ${lbRowsHtml}
+                </div>
+            `;
+        } else {
+            tabContentHtml = `
+                <div class="eh-mirror-card eh-mirror-card--highlight">
+                    <div class="eh-mirror-card__head">
+                        <h4>🏀 Free-Throw Hoops (10-Shot Round)</h4>
+                        <span class="eh-mirror-pill eh-mirror-pill--accent">${rewards.remainingToday}/${rewards.dailyCap} Bonus Left Today</span>
+                    </div>
+                    <p class="eh-place-desc">${escapeHtml(place.description || '')}</p>
+                    <div class="ks-summary-grid">
+                        <div class="ks-stat-box"><span>Personal Best</span><strong>${Number(pb.bestScore) || 0} pts</strong></div>
+                        <div class="ks-stat-box"><span>Best Made</span><strong>${Number(pb.bestShotsMade) || 0} / 10</strong></div>
+                        <div class="ks-stat-box"><span>Best Streak</span><strong>${Number(pb.bestStreak) || 0}</strong></div>
+                        <div class="ks-stat-box"><span>Pending Matches</span><strong>${Number(ch.pendingCount) || 0}</strong></div>
+                    </div>
+                </div>
+                ${syncedEventHtml}
+                ${realLifeBonusHtml}
+            `;
+        }
+
+        const errHtml = this.sportsState.errorMsg
+            ? `<div class="eh-blessings-note">ℹ️ ${escapeHtml(this.sportsState.errorMsg)}</div>`
+            : '';
+
+        return `${tabsHtml}${tabContentHtml}${errHtml}<div class="eh-blessings-note">💛 ${escapeHtml(place.pastoralNote || 'Sports points celebrate fun, fellowship & participation — separate from Faith Quest & Growth Journey, and never a holiness score.')}</div>`;
+    },
+
+    renderPlaceModal(place, { skipAutoFetch = false } = {}) {
         if (!this.sheetEl || !place) return;
         this.sheetEl.className = 'eh-sheet-backdrop eh-sheet-backdrop--center';
         this.sheetEl.hidden = false;
+
+        const isSportsFest = String(place.slug || '').trim().toLowerCase() === 'sports-fest-grounds';
+        if (isSportsFest && !skipAutoFetch) {
+            void this.fetchSportsOverview({ rerenderIfOpen: true });
+        }
 
         const status = String(place.status || 'invited');
         const statusLabel = String(place.statusLabel || (status === 'thriving' ? 'Thriving' : (status === 'active' ? 'Active' : 'Open Invitation')));
@@ -6316,20 +6566,9 @@ const EmberHavenEngine = {
         const ctaLabel = String(place.ctaLabel || '📅 View Events & Pre-Register');
         const portalTarget = String(place.portalTarget || place.portal_target || 'events');
 
-        this.sheetEl.innerHTML = `
-            <div id="ehPlaceModal" class="eh-sheet eh-sheet--wide" role="dialog" aria-modal="true" aria-label="${escapeHtml(place.name)}">
-                <div class="eh-sheet__head">
-                    <div class="eh-sheet__title-wrap">
-                        <img src="/img/logo.png" alt="FOG Portal" class="eh-brand-logo eh-brand-logo--sm">
-                        <div>
-                            <div class="eh-brand-pill__micro">KOINONIA ARCHIPELAGO · LANDMARK INSPECTOR</div>
-                            <h3>${escapeHtml(place.icon || '🏝️')} ${escapeHtml(place.name)}</h3>
-                            <p>${escapeHtml(place.progressLabel || statusLabel)}</p>
-                        </div>
-                    </div>
-                    <button type="button" class="eh-sheet__close" data-ember-haven-action="close-sheet" aria-label="Close">✕</button>
-                </div>
-                <div class="eh-sheet__body">
+        const bodyHtml = isSportsFest
+            ? this.renderSportsFestModalBody(place)
+            : `
                     <div class="eh-mirror-card eh-mirror-card--highlight">
                         <div class="eh-mirror-card__head">
                             <h4>🗺️ District Reflection</h4>
@@ -6356,11 +6595,38 @@ const EmberHavenEngine = {
                     </div>
 
                     ${pastoralHtml}
+            `;
+
+        const footerActionsHtml = isSportsFest
+            ? `
+                <button type="button" class="eh-btn-primary" data-eh-launch-hoops="1">🏀 Play Free-Throw Hoops</button>
+                <button type="button" class="eh-btn-secondary" data-eh-portal-jump="events">${escapeHtml(ctaLabel)}</button>
+                <button type="button" class="eh-btn-secondary" data-ember-haven-action="close-sheet">Continue Exploring</button>
+            `
+            : `
+                <button type="button" class="eh-btn-primary" data-eh-portal-jump="${escapeHtml(portalTarget)}">${escapeHtml(ctaLabel)}</button>
+                <button type="button" class="eh-btn-secondary" data-ember-haven-action="close-sheet">Continue Exploring</button>
+            `;
+
+        this.sheetEl.innerHTML = `
+            <div id="ehPlaceModal" data-eh-place-slug="${escapeHtml(place.slug || '')}" class="eh-sheet eh-sheet--wide" role="dialog" aria-modal="true" aria-label="${escapeHtml(place.name)}">
+                <div class="eh-sheet__head">
+                    <div class="eh-sheet__title-wrap">
+                        <img src="/img/logo.png" alt="FOG Portal" class="eh-brand-logo eh-brand-logo--sm">
+                        <div>
+                            <div class="eh-brand-pill__micro">KOINONIA ARCHIPELAGO · LANDMARK INSPECTOR</div>
+                            <h3>${escapeHtml(place.icon || '🏝️')} ${escapeHtml(place.name)}</h3>
+                            <p>${escapeHtml(place.progressLabel || statusLabel)}</p>
+                        </div>
+                    </div>
+                    <button type="button" class="eh-sheet__close" data-ember-haven-action="close-sheet" aria-label="Close">✕</button>
+                </div>
+                <div class="eh-sheet__body">
+                    ${bodyHtml}
                 </div>
                 <div class="eh-sheet__footer">
                     <div class="eh-summary-actions">
-                        <button type="button" class="eh-btn-primary" data-eh-portal-jump="${escapeHtml(portalTarget)}">${escapeHtml(ctaLabel)}</button>
-                        <button type="button" class="eh-btn-secondary" data-ember-haven-action="close-sheet">Continue Exploring</button>
+                        ${footerActionsHtml}
                     </div>
                 </div>
             </div>
@@ -7922,6 +8188,36 @@ const EmberHavenEngine = {
                 if (jumpBtn) {
                     this.audio.playSoftClick();
                     this.jumpToPortalTarget(jumpBtn.getAttribute('data-eh-portal-jump'));
+                    return;
+                }
+                if (target.closest('[data-eh-launch-hoops]')) {
+                    this.launchFreeThrowHoops(null);
+                    return;
+                }
+                const sportsTabBtn = target.closest('[data-eh-sports-tab]');
+                if (sportsTabBtn) {
+                    this.audio.playSoftClick();
+                    const nextTab = sportsTabBtn.getAttribute('data-eh-sports-tab') || 'overview';
+                    this.sportsState.activeTab = nextTab;
+                    const sfPlace = this.findPlaceBySlug('sports-fest-grounds');
+                    if (sfPlace) this.renderPlaceModal(sfPlace, { skipAutoFetch: true });
+                    return;
+                }
+                const acceptChBtn = target.closest('[data-eh-accept-hoops-challenge]');
+                if (acceptChBtn) {
+                    const chId = Number(acceptChBtn.getAttribute('data-eh-accept-hoops-challenge'));
+                    const ov = this.sportsState.overview;
+                    const incoming = ov && ov.challenges && Array.isArray(ov.challenges.incoming) ? ov.challenges.incoming : [];
+                    const matched = incoming.find((c) => Number(c.id) === chId) || null;
+                    if (matched) {
+                        this.launchFreeThrowHoops(matched);
+                    }
+                    return;
+                }
+                const declineChBtn = target.closest('[data-eh-decline-hoops-challenge]');
+                if (declineChBtn) {
+                    const chId = Number(declineChBtn.getAttribute('data-eh-decline-hoops-challenge'));
+                    void this.declineSportsChallenge(chId);
                     return;
                 }
                 if (target.closest('[data-eh-campaign-copy-prompt]')) {

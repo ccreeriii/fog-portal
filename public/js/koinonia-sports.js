@@ -1,0 +1,1697 @@
+/* ==========================================================================
+   FOG Portal v171 — Koinonia Sports Fest Grounds: 3D Free-Throw Hoops Mini-Game
+   public/js/koinonia-sports.js
+
+   Self-contained, mobile-first low-poly 3D outdoor half-court Free-Throw Hoops:
+   - Vendored Three.js (/vendor/three/three.module.min.js) — zero external CDNs.
+   - Matches island atmosphere: Golden Hour sky or Starry Rest Mode.
+   - Respects Koinonia Eco Graphics Mode (DPR <= 1.25, shadows off) and Audio ON/OFF.
+   - Mobile-first controls: Touch swipe/drag upward OR hold-and-release power meter
+     + left/right aim slider (plus keyboard Space & Arrow/A/D keys).
+   - 10-shot rounds (~30–45s), ballistic arc physics, clean swish (+15) vs.
+     backboard/soft rim bucket (+10) + consecutive streak bonus (+3 per streak),
+     subtle particle bursts, floating shot counter, Personal Best, and always-visible
+     top-right ✕ Close button.
+   - Youth-safe friend challenges with strictly whitelisted preset phrases only.
+   - Complete GPU dispose() of geometries/materials/textures, listener cleanup,
+     and rAF cancellation on close(). Uses default WebGL backbuffer for 60 FPS.
+   ========================================================================== */
+
+import * as THREE from '/vendor/three/three.module.min.js';
+
+const SPORTS_OVERLAY_ID = 'koinoniaSportsOverlay';
+const MUTE_STORAGE_KEY = 'fog_ember_haven_muted';
+const SHOTS_PER_ROUND = 10;
+const BASE_POINTS_PER_MAKE = 10;
+const SWISH_BONUS_POINTS = 5;
+const STREAK_BONUS_STEP = 3;
+const GRAVITY = -15.8;
+
+const PRESET_CHALLENGE_PHRASES = Object.freeze([
+    'Beat my score!',
+    'Friendly match!',
+    "Let's shoot hoops!",
+    'Good game!'
+]);
+
+const HOOP_POS = Object.freeze({ x: 0, y: 3.18, z: -0.62 });
+const BACKBOARD_Z = -1.1;
+const BALL_START = Object.freeze({ x: 0, y: 1.82, z: 5.15 });
+const BALL_RADIUS = 0.24;
+
+function escapeHtml(value) {
+    return String(value == null ? '' : value)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+function generateIdempotencyKey(prefix = 'sports') {
+    const rand = Math.random().toString(36).slice(2, 10);
+    return `fog-${prefix}-${Date.now()}-${rand}`;
+}
+
+function disposeMaterial(mat) {
+    if (!mat) return;
+    if (Array.isArray(mat)) {
+        for (let i = 0; i < mat.length; i += 1) disposeMaterial(mat[i]);
+        return;
+    }
+    const texProps = ['map', 'alphaMap', 'emissiveMap', 'roughnessMap', 'metalnessMap', 'normalMap', 'bumpMap'];
+    for (let i = 0; i < texProps.length; i += 1) {
+        const tex = mat[texProps[i]];
+        if (tex && typeof tex.dispose === 'function') tex.dispose();
+    }
+    if (typeof mat.dispose === 'function') mat.dispose();
+}
+
+function disposeObjectTree(root) {
+    if (!root) return;
+    root.traverse((obj) => {
+        if (obj.geometry && typeof obj.geometry.dispose === 'function') {
+            obj.geometry.dispose();
+        }
+        if (obj.material) {
+            disposeMaterial(obj.material);
+        }
+    });
+}
+
+function createSkyDome(isRestMode) {
+    const radius = 92;
+    const geom = new THREE.SphereGeometry(radius, 20, 14);
+    const pos = geom.attributes.position;
+    const colors = new Float32Array(pos.count * 3);
+    const topC = new THREE.Color(isRestMode ? 0x0b1026 : 0x3b82f6);
+    const midC = new THREE.Color(isRestMode ? 0x1e1b4b : 0xfb923c);
+    const botC = new THREE.Color(isRestMode ? 0x312e81 : 0xfef3c7);
+    const tmp = new THREE.Color();
+
+    for (let i = 0; i < pos.count; i += 1) {
+        const y = pos.getY(i) / radius;
+        if (y >= 0) {
+            tmp.copy(midC).lerp(topC, Math.pow(y, 0.72));
+        } else {
+            tmp.copy(midC).lerp(botC, Math.min(1, Math.abs(y) * 1.4));
+        }
+        colors[i * 3] = tmp.r;
+        colors[i * 3 + 1] = tmp.g;
+        colors[i * 3 + 2] = tmp.b;
+    }
+    geom.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    const mat = new THREE.MeshBasicMaterial({
+        vertexColors: true,
+        side: THREE.BackSide,
+        fog: false,
+        depthWrite: false
+    });
+    return new THREE.Mesh(geom, mat);
+}
+
+class SportsAudio {
+    constructor() {
+        this.ctx = null;
+        this.muted = false;
+        this.syncFromStorage();
+    }
+
+    syncFromStorage() {
+        try {
+            this.muted = localStorage.getItem(MUTE_STORAGE_KEY) === '1';
+        } catch (_err) {
+            this.muted = false;
+        }
+    }
+
+    setMuted(flag) {
+        this.muted = Boolean(flag);
+        try {
+            localStorage.setItem(MUTE_STORAGE_KEY, this.muted ? '1' : '0');
+        } catch (_err) {}
+    }
+
+    ensureContext() {
+        if (this.muted) return null;
+        if (this.ctx) {
+            if (this.ctx.state === 'suspended') {
+                this.ctx.resume().catch(() => {});
+            }
+            return this.ctx;
+        }
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return null;
+        try {
+            this.ctx = new AudioCtx();
+            return this.ctx;
+        } catch (_err) {
+            return null;
+        }
+    }
+
+    playTone(freq, { type = 'sine', startOffset = 0, duration = 0.22, gain = 0.1, endFreq = null } = {}) {
+        const ctx = this.ensureContext();
+        if (!ctx) return;
+        const now = ctx.currentTime + startOffset;
+        const osc = ctx.createOscillator();
+        const env = ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+        if (endFreq && endFreq > 0) {
+            osc.frequency.exponentialRampToValueAtTime(endFreq, now + duration);
+        }
+        env.gain.setValueAtTime(0.0001, now);
+        env.gain.linearRampToValueAtTime(gain, now + Math.min(0.025, duration * 0.2));
+        env.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+        osc.connect(env);
+        env.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + duration + 0.02);
+    }
+
+    playRelease() {
+        this.playTone(260, { type: 'triangle', duration: 0.12, gain: 0.08, endFreq: 420 });
+    }
+
+    playSwish(streak = 1) {
+        const pitchBoost = Math.min(1.45, 1 + Math.max(0, streak - 1) * 0.06);
+        this.playTone(587.33 * pitchBoost, { type: 'sine', startOffset: 0, duration: 0.18, gain: 0.1 });
+        this.playTone(880 * pitchBoost, { type: 'triangle', startOffset: 0.06, duration: 0.26, gain: 0.1 });
+        this.playTone(1174.66 * pitchBoost, { type: 'sine', startOffset: 0.12, duration: 0.3, gain: 0.08 });
+    }
+
+    playBucket(streak = 1) {
+        const pitchBoost = Math.min(1.35, 1 + Math.max(0, streak - 1) * 0.05);
+        this.playTone(440 * pitchBoost, { type: 'triangle', startOffset: 0, duration: 0.16, gain: 0.09 });
+        this.playTone(659.25 * pitchBoost, { type: 'sine', startOffset: 0.07, duration: 0.24, gain: 0.1 });
+    }
+
+    playBackboard() {
+        this.playTone(170, { type: 'square', duration: 0.07, gain: 0.05, endFreq: 110 });
+    }
+
+    playRimClank() {
+        this.playTone(320, { type: 'sawtooth', startOffset: 0, duration: 0.11, gain: 0.06, endFreq: 195 });
+        this.playTone(510, { type: 'triangle', startOffset: 0.02, duration: 0.09, gain: 0.04, endFreq: 280 });
+    }
+
+    playBounce() {
+        this.playTone(145, { type: 'sine', duration: 0.09, gain: 0.07, endFreq: 75 });
+    }
+
+    playRoundEnd() {
+        const notes = [523.25, 659.25, 783.99, 1046.5];
+        for (let i = 0; i < notes.length; i += 1) {
+            this.playTone(notes[i], { type: 'triangle', startOffset: i * 0.085, duration: 0.36, gain: 0.1 });
+        }
+    }
+
+    dispose() {
+        if (this.ctx && typeof this.ctx.close === 'function') {
+            this.ctx.close().catch(() => {});
+        }
+        this.ctx = null;
+    }
+}
+
+export function createHoopsBallisticVelocity(aimNormalized, powerNormalized) {
+    const aim = Math.max(-1, Math.min(1, Number(aimNormalized) || 0));
+    const power = Math.max(0.18, Math.min(1, Number(powerNormalized) || 0.76));
+
+    // Sweet spot power is around 0.76 -> lands dead center at hoop z = -0.62
+    const targetX = aim * 1.18;
+    const powerDelta = (power - 0.76) * 4.9;
+    const targetZ = HOOP_POS.z - powerDelta;
+    const flightTime = Math.max(0.82, Math.min(1.18, 0.96 + (power - 0.76) * 0.22));
+
+    const vx = (targetX - BALL_START.x) / flightTime;
+    const vz = (targetZ - BALL_START.z) / flightTime;
+    const vy = (HOOP_POS.y - BALL_START.y - 0.5 * GRAVITY * flightTime * flightTime) / flightTime;
+    return { vx, vy, vz, flightTime };
+}
+
+const KoinoniaSportsEngine = {
+    isOpenFlag: false,
+    options: {},
+    overlayEl: null,
+    canvasHostEl: null,
+    hudEl: null,
+    summaryEl: null,
+
+    renderer: null,
+    scene: null,
+    camera: null,
+    rafId: null,
+    lastFrameMs: 0,
+    elapsedSec: 0,
+    pausedByVisibility: false,
+
+    audio: new SportsAudio(),
+    boundHandlers: null,
+
+    // Scene references
+    courtCtx: null,
+
+    // Gameplay state
+    gameState: {
+        shotsTaken: 0,
+        shotsMade: 0,
+        swishes: 0,
+        score: 0,
+        streak: 0,
+        maxStreak: 0,
+        personalBest: 0,
+        aim: 0,              // -1..1
+        power: 0.76,         // 0..1
+        charging: false,
+        chargeDir: 1,
+        phase: 'ready',      // 'ready' | 'flying' | 'resolving' | 'finished'
+        shotResultBanner: '',
+        shotResultTone: 'warm',
+        bannerTimer: 0,
+        resolveTimer: 0,
+        // Ball physics
+        ballPos: { x: BALL_START.x, y: BALL_START.y, z: BALL_START.z },
+        ballVel: { x: 0, y: 0, z: 0 },
+        ballCheckedHoop: false,
+        ballHitBackboard: false,
+        ballMadeThisShot: false,
+        ballSwishThisShot: false,
+        ballBounceCount: 0,
+        netFlare: 0,
+        // Swipe tracking
+        swipePointerId: null,
+        swipeStartX: 0,
+        swipeStartY: 0,
+        swipeCurX: 0,
+        swipeCurY: 0,
+        // Server sync + friend challenge context
+        submitting: false,
+        submitResult: null,
+        submitError: '',
+        challengeContext: null,
+        overviewData: null,
+        selectedOpponentId: null,
+        selectedPhrase: PRESET_CHALLENGE_PHRASES[0],
+        sendingChallenge: false,
+        challengeSentMsg: '',
+        challengeError: ''
+    },
+
+    isOpen() {
+        return Boolean(this.isOpenFlag);
+    },
+
+    open(opts = {}) {
+        if (this.isOpenFlag) {
+            this.close();
+        }
+        this.isOpenFlag = true;
+        this.options = opts && typeof opts === 'object' ? { ...opts } : {};
+
+        this.audio.syncFromStorage();
+        if (typeof this.options.muted === 'boolean') {
+            this.audio.setMuted(this.options.muted);
+        }
+
+        const overview = this.options.overviewData || null;
+        const initBest = Number(
+            this.options.personalBest
+            || (overview && overview.personalBest && overview.personalBest.bestScore)
+            || 0
+        ) || 0;
+
+        this.resetRoundState({
+            personalBest: initBest,
+            challengeContext: this.options.challenge || null,
+            overviewData: overview
+        });
+
+        this.ensureOverlayDOM();
+        this.overlayEl.hidden = false;
+        this.overlayEl.setAttribute('aria-hidden', 'false');
+        this.summaryEl.hidden = true;
+        this.summaryEl.innerHTML = '';
+
+        this.initRenderer();
+        this.buildCourtScene();
+        this.renderHUD();
+        this.bindListeners();
+        this.startLoop();
+
+        if (!overview) {
+            void this.refreshOverviewSilent();
+        }
+    },
+
+    close() {
+        if (!this.isOpenFlag && !this.overlayEl) return;
+        const onCloseCb = this.options && typeof this.options.onClose === 'function' ? this.options.onClose : null;
+        const summarySnapshot = this.gameState.submitResult || null;
+        this.isOpenFlag = false;
+        this.dispose();
+        if (onCloseCb) {
+            try {
+                onCloseCb(summarySnapshot);
+            } catch (_err) {}
+        }
+    },
+
+    dispose() {
+        this.stopLoop();
+        this.unbindListeners();
+        this.teardownScene();
+        this.disposeRenderer();
+        this.audio.dispose();
+
+        if (this.overlayEl) {
+            if (this.canvasHostEl) this.canvasHostEl.innerHTML = '';
+            if (this.hudEl) this.hudEl.innerHTML = '';
+            if (this.summaryEl) {
+                this.summaryEl.hidden = true;
+                this.summaryEl.innerHTML = '';
+            }
+            if (this.overlayEl.parentNode) {
+                this.overlayEl.parentNode.removeChild(this.overlayEl);
+            }
+            this.overlayEl = null;
+            this.canvasHostEl = null;
+            this.hudEl = null;
+            this.summaryEl = null;
+        }
+        this.options = {};
+    },
+
+    resetRoundState({ personalBest, challengeContext, overviewData } = {}) {
+        const gs = this.gameState;
+        gs.shotsTaken = 0;
+        gs.shotsMade = 0;
+        gs.swishes = 0;
+        gs.score = 0;
+        gs.streak = 0;
+        gs.maxStreak = 0;
+        if (personalBest !== undefined) gs.personalBest = Math.max(0, Number(personalBest) || 0);
+        if (challengeContext !== undefined) gs.challengeContext = challengeContext;
+        if (overviewData !== undefined) gs.overviewData = overviewData;
+        gs.aim = 0;
+        gs.power = 0.76;
+        gs.charging = false;
+        gs.chargeDir = 1;
+        gs.phase = 'ready';
+        gs.shotResultBanner = '';
+        gs.bannerTimer = 0;
+        gs.resolveTimer = 0;
+        gs.submitting = false;
+        gs.submitResult = null;
+        gs.submitError = '';
+        gs.sendingChallenge = false;
+        gs.challengeSentMsg = '';
+        gs.challengeError = '';
+        gs.swipePointerId = null;
+        this.resetBallToLine();
+    },
+
+    resetBallToLine() {
+        const gs = this.gameState;
+        gs.ballPos = { x: BALL_START.x + gs.aim * 0.25, y: BALL_START.y, z: BALL_START.z };
+        gs.ballVel = { x: 0, y: 0, z: 0 };
+        gs.ballCheckedHoop = false;
+        gs.ballHitBackboard = false;
+        gs.ballMadeThisShot = false;
+        gs.ballSwishThisShot = false;
+        gs.ballBounceCount = 0;
+        gs.phase = gs.shotsTaken >= SHOTS_PER_ROUND ? 'finished' : 'ready';
+    },
+
+    ensureOverlayDOM() {
+        let el = document.getElementById(SPORTS_OVERLAY_ID);
+        if (!el) {
+            el = document.createElement('div');
+            el.id = SPORTS_OVERLAY_ID;
+            el.className = 'ks-overlay';
+            el.setAttribute('role', 'dialog');
+            el.setAttribute('aria-modal', 'true');
+            el.setAttribute('aria-label', 'Free-Throw Hoops 3D Mini-Game');
+            el.innerHTML = `
+                <div class="ks-canvas-host" data-ks-canvas-host="1"></div>
+                <div class="ks-hud" data-ks-hud="1"></div>
+                <div class="ks-summary-backdrop" data-ks-summary="1" hidden></div>
+            `;
+            document.body.appendChild(el);
+        }
+        this.overlayEl = el;
+        this.canvasHostEl = el.querySelector('[data-ks-canvas-host]');
+        this.hudEl = el.querySelector('[data-ks-hud]');
+        this.summaryEl = el.querySelector('[data-ks-summary]');
+    },
+
+    initRenderer() {
+        this.disposeRenderer();
+        const isEco = String(this.options.graphicsMode || 'standard') === 'eco';
+        try {
+            // Strictly omit preserveDrawingBuffer for 60 FPS mobile GPU hygiene
+            const renderer = new THREE.WebGLRenderer({
+                antialias: !isEco,
+                powerPreference: 'high-performance'
+            });
+            const maxDpr = isEco ? 1.25 : 2;
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.shadowMap.enabled = !isEco;
+            if (!isEco) {
+                renderer.shadowMap.type = THREE.PCFShadowMap;
+            }
+            renderer.toneMapping = THREE.ACESFilmicToneMapping;
+            renderer.toneMappingExposure = 1.08;
+            renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+            this.canvasHostEl.innerHTML = '';
+            this.canvasHostEl.appendChild(renderer.domElement);
+            this.renderer = renderer;
+        } catch (_err) {
+            this.renderer = null;
+            if (this.canvasHostEl) {
+                this.canvasHostEl.innerHTML = `
+                    <div class="ks-webgl-fallback">
+                        <div class="ks-webgl-fallback__card">
+                            <div style="font-size:2rem;">🏀</div>
+                            <h3>3D Hoops View Unavailable</h3>
+                            <p>WebGL could not initialize on this device. Return to Sports Fest Grounds to view upcoming real-life Sports Fest events!</p>
+                            <button type="button" class="eh-btn-primary" data-ks-action="close">Back to Island</button>
+                        </div>
+                    </div>
+                `;
+            }
+        }
+    },
+
+    disposeRenderer() {
+        if (this.renderer) {
+            try {
+                this.renderer.dispose();
+                if (typeof this.renderer.forceContextLoss === 'function') {
+                    this.renderer.forceContextLoss();
+                }
+            } catch (_err) {}
+            if (this.renderer.domElement && this.renderer.domElement.parentNode) {
+                this.renderer.domElement.parentNode.removeChild(this.renderer.domElement);
+            }
+            this.renderer = null;
+        }
+    },
+
+    buildCourtScene() {
+        this.teardownScene();
+        if (!this.renderer) return;
+
+        const isEco = String(this.options.graphicsMode || 'standard') === 'eco';
+        const isRestMode = Boolean(this.options.isRestMode);
+
+        const scene = new THREE.Scene();
+        scene.fog = new THREE.FogExp2(isRestMode ? 0x131630 : 0xfde6c4, 0.014);
+
+        const aspect = Math.max(0.4, window.innerWidth / Math.max(1, window.innerHeight));
+        const camera = new THREE.PerspectiveCamera(aspect < 0.72 ? 58 : 48, aspect, 0.1, 180);
+        camera.position.set(0, 2.72, 8.65);
+        camera.lookAt(0, 2.65, -0.4);
+
+        // Sky dome
+        scene.add(createSkyDome(isRestMode));
+
+        // Optional stars in Starry Rest Mode
+        if (isRestMode) {
+            const starCount = isEco ? 45 : 110;
+            const starPos = new Float32Array(starCount * 3);
+            for (let i = 0; i < starCount; i += 1) {
+                const theta = (i * 2.39996) % (Math.PI * 2);
+                const phi = 0.15 + ((i * 0.37) % 1.05);
+                const r = 68;
+                starPos[i * 3] = Math.cos(theta) * Math.sin(phi) * r;
+                starPos[i * 3 + 1] = Math.cos(phi) * r + 8;
+                starPos[i * 3 + 2] = Math.sin(theta) * Math.sin(phi) * r;
+            }
+            const starGeo = new THREE.BufferGeometry();
+            starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+            const starMat = new THREE.PointsMaterial({ color: 0xfef3c7, size: 0.42, transparent: true, opacity: 0.82 });
+            scene.add(new THREE.Points(starGeo, starMat));
+        }
+
+        // Lighting
+        const hemiLight = new THREE.HemisphereLight(
+            isRestMode ? 0x93c5fd : 0xfff7ed,
+            isRestMode ? 0x1e293b : 0x4c8d56,
+            isRestMode ? 0.75 : 1.05
+        );
+        scene.add(hemiLight);
+
+        const sunLight = new THREE.DirectionalLight(isRestMode ? 0xfdba74 : 0xfff1d6, isRestMode ? 1.15 : 1.55);
+        sunLight.position.set(8, 15, 10);
+        if (!isEco) {
+            sunLight.castShadow = true;
+            sunLight.shadow.mapSize.width = 1024;
+            sunLight.shadow.mapSize.height = 1024;
+            sunLight.shadow.camera.near = 2;
+            sunLight.shadow.camera.far = 36;
+            const d = 11;
+            sunLight.shadow.camera.left = -d;
+            sunLight.shadow.camera.right = d;
+            sunLight.shadow.camera.top = d;
+            sunLight.shadow.camera.bottom = -d;
+        }
+        scene.add(sunLight);
+
+        if (isRestMode) {
+            const flood = new THREE.PointLight(0xffb454, 2.2, 22);
+            flood.position.set(0, 6.2, 1.5);
+            scene.add(flood);
+        }
+
+        // Meadow Surround
+        const meadow = new THREE.Mesh(
+            new THREE.CircleGeometry(46, 32),
+            new THREE.MeshStandardMaterial({ color: isRestMode ? 0x264b36 : 0x4c8d56, roughness: 0.92, flatShading: true })
+        );
+        meadow.rotation.x = -Math.PI / 2;
+        meadow.position.y = -0.05;
+        meadow.receiveShadow = true;
+        scene.add(meadow);
+
+        // Low-poly Pine Tree Ring around the Outdoor Court (InstancedMesh for 60 FPS)
+        const pinePositions = [
+            [-9.5, -6.5, 1.1], [-6.8, -8.8, 1.25], [-2.5, -10.2, 1.0],
+            [2.8, -10.0, 1.15], [7.2, -8.5, 1.2], [9.8, -5.5, 1.05],
+            [-10.2, 0.5, 1.0], [10.4, 1.0, 1.1], [-9.2, 5.2, 0.95], [9.4, 5.6, 0.95]
+        ];
+        const trunkInst = new THREE.InstancedMesh(
+            new THREE.CylinderGeometry(0.18, 0.28, 1.6, 6),
+            new THREE.MeshStandardMaterial({ color: 0x6d4c3d, roughness: 0.9, flatShading: true }),
+            pinePositions.length
+        );
+        const crownInst = new THREE.InstancedMesh(
+            new THREE.ConeGeometry(1.25, 3.2, 7),
+            new THREE.MeshStandardMaterial({ color: isRestMode ? 0x1e4d3a : 0x2f6f4e, roughness: 0.84, flatShading: true }),
+            pinePositions.length
+        );
+        const dummy = new THREE.Object3D();
+        for (let i = 0; i < pinePositions.length; i += 1) {
+            const [px, pz, sc] = pinePositions[i];
+            dummy.position.set(px, 0.8 * sc, pz);
+            dummy.rotation.set(0, i * 0.7, 0);
+            dummy.scale.setScalar(sc);
+            dummy.updateMatrix();
+            trunkInst.setMatrixAt(i, dummy.matrix);
+
+            dummy.position.set(px, 2.55 * sc, pz);
+            dummy.updateMatrix();
+            crownInst.setMatrixAt(i, dummy.matrix);
+        }
+        trunkInst.instanceMatrix.needsUpdate = true;
+        crownInst.instanceMatrix.needsUpdate = true;
+        scene.add(trunkInst, crownInst);
+
+        // Painted Outdoor Half-Court Slab
+        const slabBorder = new THREE.Mesh(
+            new THREE.BoxGeometry(11.6, 0.14, 11.4),
+            new THREE.MeshStandardMaterial({ color: 0xe7ddd1, roughness: 0.86 })
+        );
+        slabBorder.position.set(0, 0.02, 2.2);
+        slabBorder.receiveShadow = true;
+        scene.add(slabBorder);
+
+        const courtFloor = new THREE.Mesh(
+            new THREE.BoxGeometry(10.4, 0.04, 10.2),
+            new THREE.MeshStandardMaterial({ color: 0xc86432, roughness: 0.76 })
+        );
+        courtFloor.position.set(0, 0.1, 2.2);
+        courtFloor.receiveShadow = true;
+        scene.add(courtFloor);
+
+        // Painted Key Lane
+        const keyLane = new THREE.Mesh(
+            new THREE.BoxGeometry(3.4, 0.02, 4.9),
+            new THREE.MeshStandardMaterial({ color: 0x0f766e, roughness: 0.72 })
+        );
+        keyLane.position.set(0, 0.13, 0.95);
+        keyLane.receiveShadow = true;
+        scene.add(keyLane);
+
+        // Court Lines
+        const lineMat = new THREE.MeshBasicMaterial({ color: 0xfff7ed });
+        const ftLine = new THREE.Mesh(new THREE.BoxGeometry(3.5, 0.015, 0.09), lineMat);
+        ftLine.position.set(0, 0.145, 3.4);
+        const baseline = new THREE.Mesh(new THREE.BoxGeometry(10.0, 0.015, 0.09), lineMat);
+        baseline.position.set(0, 0.145, -1.55);
+        const sideL = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.015, 9.8), lineMat);
+        sideL.position.set(-5.0, 0.145, 2.2);
+        const sideR = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.015, 9.8), lineMat);
+        sideR.position.set(5.0, 0.145, 2.2);
+        const keyCircle = new THREE.Mesh(
+            new THREE.RingGeometry(1.62, 1.72, 28),
+            new THREE.MeshBasicMaterial({ color: 0xfff7ed, side: THREE.DoubleSide })
+        );
+        keyCircle.rotation.x = -Math.PI / 2;
+        keyCircle.position.set(0, 0.146, 3.4);
+        scene.add(ftLine, baseline, sideL, sideR, keyCircle);
+
+        // Hoop Stanchion + Backboard + Shooter Square + Orange Rim + Animated Net
+        const poleMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.45, metalness: 0.42 });
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 3.85, 8), poleMat);
+        pole.position.set(0, 1.95, -2.15);
+        pole.castShadow = !isEco;
+        scene.add(pole);
+
+        const pad = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.24, 0.26, 1.7, 8),
+            new THREE.MeshStandardMaterial({ color: 0xea580c, roughness: 0.72 })
+        );
+        pad.position.set(0, 0.9, -2.15);
+        scene.add(pad);
+
+        const arm = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.22, 1.15), poleMat);
+        arm.position.set(0, 3.55, -1.62);
+        scene.add(arm);
+
+        const backboard = new THREE.Mesh(
+            new THREE.BoxGeometry(2.15, 1.38, 0.09),
+            new THREE.MeshStandardMaterial({
+                color: 0xfafaf9,
+                roughness: 0.24,
+                metalness: 0.08
+            })
+        );
+        backboard.position.set(0, 3.62, BACKBOARD_Z);
+        backboard.castShadow = !isEco;
+        scene.add(backboard);
+
+        const boardFrame = new THREE.Mesh(
+            new THREE.BoxGeometry(2.24, 1.46, 0.05),
+            new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5 })
+        );
+        boardFrame.position.set(0, 3.62, BACKBOARD_Z - 0.04);
+        scene.add(boardFrame);
+
+        const shooterSq = new THREE.Mesh(
+            new THREE.BoxGeometry(0.76, 0.52, 0.105),
+            new THREE.MeshBasicMaterial({ color: 0xea580c })
+        );
+        shooterSq.position.set(0, 3.44, BACKBOARD_Z + 0.005);
+        scene.add(shooterSq);
+
+        const shooterInner = new THREE.Mesh(
+            new THREE.BoxGeometry(0.62, 0.4, 0.11),
+            new THREE.MeshBasicMaterial({ color: 0xfafaf9 })
+        );
+        shooterInner.position.set(0, 3.44, BACKBOARD_Z + 0.008);
+        scene.add(shooterInner);
+
+        const rimMesh = new THREE.Mesh(
+            new THREE.TorusGeometry(0.41, 0.048, 8, 22),
+            new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0xc2410c, emissiveIntensity: 0.28, roughness: 0.3 })
+        );
+        rimMesh.rotation.x = Math.PI / 2;
+        rimMesh.position.set(HOOP_POS.x, HOOP_POS.y, HOOP_POS.z);
+        scene.add(rimMesh);
+
+        const netMesh = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.39, 0.23, 0.62, 12, 1, true),
+            new THREE.MeshStandardMaterial({
+                color: 0xffffff,
+                roughness: 0.8,
+                wireframe: true
+            })
+        );
+        netMesh.position.set(HOOP_POS.x, HOOP_POS.y - 0.33, HOOP_POS.z);
+        scene.add(netMesh);
+
+        // Festive Sports Fest Pennant String overhead (InstancedMesh)
+        const pennantCount = 10;
+        const penGeo = new THREE.ConeGeometry(0.22, 0.48, 3);
+        penGeo.rotateZ(Math.PI);
+        const penMat = new THREE.MeshStandardMaterial({
+            color: 0xffffff,
+            emissive: 0xf97316,
+            emissiveIntensity: isRestMode ? 0.8 : 0.22,
+            roughness: 0.45,
+            flatShading: true
+        });
+        const penInst = new THREE.InstancedMesh(penGeo, penMat, pennantCount);
+        const penCol = new THREE.Color();
+        const penPalette = [0xf97316, 0xfacc15, 0x38bdf8, 0xfb7185, 0x34d399];
+        for (let i = 0; i < pennantCount; i += 1) {
+            const f = (i + 0.5) / pennantCount;
+            const px = -5.2 + f * 10.4;
+            const sag = Math.sin(f * Math.PI) * 0.48;
+            dummy.position.set(px, 5.15 - sag, -2.2);
+            dummy.rotation.set(0, 0, 0);
+            dummy.scale.set(1, 1, 0.3);
+            dummy.updateMatrix();
+            penInst.setMatrixAt(i, dummy.matrix);
+            penCol.setHex(penPalette[i % penPalette.length]);
+            penInst.setColorAt(i, penCol);
+        }
+        penInst.instanceMatrix.needsUpdate = true;
+        if (penInst.instanceColor) penInst.instanceColor.needsUpdate = true;
+        scene.add(penInst);
+
+        // Basketball Mesh (low-poly sphere + dark seam rings)
+        const ballGroup = new THREE.Group();
+        const ballSphere = new THREE.Mesh(
+            new THREE.SphereGeometry(BALL_RADIUS, 16, 12),
+            new THREE.MeshStandardMaterial({ color: 0xea580c, roughness: 0.55 })
+        );
+        ballSphere.castShadow = !isEco;
+        const seamMat = new THREE.MeshBasicMaterial({ color: 0x292524 });
+        const seam1 = new THREE.Mesh(new THREE.TorusGeometry(BALL_RADIUS + 0.004, 0.011, 5, 20), seamMat);
+        const seam2 = new THREE.Mesh(new THREE.TorusGeometry(BALL_RADIUS + 0.004, 0.011, 5, 20), seamMat);
+        seam2.rotation.y = Math.PI / 2;
+        ballGroup.add(ballSphere, seam1, seam2);
+        ballGroup.position.set(BALL_START.x, BALL_START.y, BALL_START.z);
+        scene.add(ballGroup);
+
+        // Subtle Dotted Aiming Arc Preview (InstancedMesh, 10 dots)
+        const arcDotCount = 10;
+        const arcDots = new THREE.InstancedMesh(
+            new THREE.SphereGeometry(0.055, 7, 6),
+            new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.8 }),
+            arcDotCount
+        );
+        scene.add(arcDots);
+
+        // Subtle Particle Burst Group for Made Baskets
+        const burstGroup = new THREE.Group();
+        scene.add(burstGroup);
+
+        this.scene = scene;
+        this.camera = camera;
+        this.courtCtx = {
+            ballGroup,
+            rimMesh,
+            netMesh,
+            arcDots,
+            arcDotCount,
+            burstGroup,
+            burstParticles: [],
+            isEco
+        };
+        this.updateAimArcPreview();
+    },
+
+    teardownScene() {
+        if (this.courtCtx && this.courtCtx.burstGroup) {
+            while (this.courtCtx.burstGroup.children.length > 0) {
+                const c = this.courtCtx.burstGroup.children[0];
+                this.courtCtx.burstGroup.remove(c);
+                disposeObjectTree(c);
+            }
+            this.courtCtx.burstParticles = [];
+        }
+        if (this.scene) {
+            disposeObjectTree(this.scene);
+            this.scene = null;
+        }
+        this.camera = null;
+        this.courtCtx = null;
+    },
+
+    updateAimArcPreview() {
+        const ctx = this.courtCtx;
+        const gs = this.gameState;
+        if (!ctx || !ctx.arcDots) return;
+        const showArc = gs.phase === 'ready';
+        ctx.arcDots.visible = showArc;
+        if (!showArc) return;
+
+        const vel = createHoopsBallisticVelocity(gs.aim, gs.power);
+        const dummy = new THREE.Object3D();
+        const startX = BALL_START.x + gs.aim * 0.25;
+        for (let i = 0; i < ctx.arcDotCount; i += 1) {
+            const frac = (i + 1) / (ctx.arcDotCount + 1);
+            const t = frac * vel.flightTime * 0.72;
+            const px = startX + vel.vx * t;
+            const py = BALL_START.y + vel.vy * t + 0.5 * GRAVITY * t * t;
+            const pz = BALL_START.z + vel.vz * t;
+            dummy.position.set(px, Math.max(0.25, py), pz);
+            const sc = Math.max(0.45, 1.15 - frac * 0.6);
+            dummy.scale.setScalar(sc);
+            dummy.updateMatrix();
+            ctx.arcDots.setMatrixAt(i, dummy.matrix);
+        }
+        ctx.arcDots.instanceMatrix.needsUpdate = true;
+    },
+
+    spawnMakeParticles(isSwish) {
+        const ctx = this.courtCtx;
+        if (!ctx || !ctx.burstGroup) return;
+        const count = ctx.isEco ? (isSwish ? 10 : 6) : (isSwish ? 22 : 12);
+        for (let i = 0; i < count; i += 1) {
+            const ang = (i / count) * Math.PI * 2 + Math.random() * 0.35;
+            const speed = 1.6 + Math.random() * 2.1;
+            const color = isSwish
+                ? (i % 2 === 0 ? 0xfef08a : 0xf97316)
+                : (i % 2 === 0 ? 0xfdba74 : 0x38bdf8);
+            const mesh = new THREE.Mesh(
+                new THREE.OctahedronGeometry(isSwish ? 0.11 : 0.085, 0),
+                new THREE.MeshBasicMaterial({
+                    color,
+                    transparent: true,
+                    opacity: 0.95,
+                    depthWrite: false
+                })
+            );
+            mesh.position.set(HOOP_POS.x, HOOP_POS.y, HOOP_POS.z);
+            ctx.burstGroup.add(mesh);
+            ctx.burstParticles.push({
+                mesh,
+                vx: Math.cos(ang) * speed,
+                vy: 2.1 + Math.random() * 2.4,
+                vz: Math.sin(ang) * speed,
+                age: 0,
+                duration: 0.75 + Math.random() * 0.25
+            });
+        }
+    },
+
+    launchShot(aimOverride = null, powerOverride = null) {
+        const gs = this.gameState;
+        if (gs.phase !== 'ready' || gs.shotsTaken >= SHOTS_PER_ROUND) return;
+
+        if (aimOverride !== null && Number.isFinite(Number(aimOverride))) {
+            gs.aim = Math.max(-1, Math.min(1, Number(aimOverride)));
+        }
+        if (powerOverride !== null && Number.isFinite(Number(powerOverride))) {
+            gs.power = Math.max(0.22, Math.min(1, Number(powerOverride)));
+        }
+        gs.charging = false;
+
+        const vel = createHoopsBallisticVelocity(gs.aim, gs.power);
+        gs.ballPos = { x: BALL_START.x + gs.aim * 0.25, y: BALL_START.y, z: BALL_START.z };
+        gs.ballVel = { x: vel.vx, y: vel.vy, z: vel.vz };
+        gs.ballCheckedHoop = false;
+        gs.ballHitBackboard = false;
+        gs.ballMadeThisShot = false;
+        gs.ballSwishThisShot = false;
+        gs.ballBounceCount = 0;
+        gs.shotsTaken += 1;
+        gs.phase = 'flying';
+        this.audio.playRelease();
+        this.updateAimArcPreview();
+        this.updateHudCountersLive();
+    },
+
+    setShotBanner(text, tone = 'warm') {
+        this.gameState.shotResultBanner = text;
+        this.gameState.shotResultTone = tone;
+        this.gameState.bannerTimer = 1.25;
+        const bannerEl = this.hudEl && this.hudEl.querySelector('[data-ks-banner]');
+        if (bannerEl) {
+            bannerEl.textContent = text;
+            bannerEl.className = `ks-shot-banner ks-shot-banner--${tone}`;
+            bannerEl.hidden = !text;
+        }
+    },
+
+    stepPhysics(dt) {
+        const gs = this.gameState;
+        const ctx = this.courtCtx;
+        if (!ctx) return;
+
+        // Update burst particles
+        for (let i = ctx.burstParticles.length - 1; i >= 0; i -= 1) {
+            const p = ctx.burstParticles[i];
+            p.age += dt;
+            const u = p.age / p.duration;
+            if (u >= 1) {
+                ctx.burstGroup.remove(p.mesh);
+                disposeObjectTree(p.mesh);
+                ctx.burstParticles.splice(i, 1);
+                continue;
+            }
+            p.mesh.position.x += p.vx * dt;
+            p.mesh.position.y += p.vy * dt;
+            p.mesh.position.z += p.vz * dt;
+            p.vy -= 7.2 * dt;
+            p.mesh.rotation.y += dt * 7;
+            p.mesh.material.opacity = Math.max(0, 1 - u);
+            p.mesh.scale.setScalar(Math.max(0.15, 1 - u * 0.7));
+        }
+
+        // Net flare animation
+        if (gs.netFlare > 0) {
+            gs.netFlare = Math.max(0, gs.netFlare - dt * 2.4);
+            const flare = 1 + Math.sin(gs.netFlare * Math.PI) * 0.28;
+            ctx.netMesh.scale.set(flare, 1 - Math.sin(gs.netFlare * Math.PI) * 0.14, flare);
+        } else {
+            ctx.netMesh.scale.set(1, 1, 1);
+        }
+
+        // Fade banner
+        if (gs.bannerTimer > 0) {
+            gs.bannerTimer = Math.max(0, gs.bannerTimer - dt);
+            if (gs.bannerTimer === 0) {
+                const bannerEl = this.hudEl && this.hudEl.querySelector('[data-ks-banner]');
+                if (bannerEl) bannerEl.hidden = true;
+            }
+        }
+
+        // Power bar oscillation while holding Shoot / Space
+        if (gs.phase === 'ready' && gs.charging) {
+            gs.power += gs.chargeDir * dt * 1.15;
+            if (gs.power >= 1) {
+                gs.power = 1;
+                gs.chargeDir = -1;
+            } else if (gs.power <= 0.22) {
+                gs.power = 0.22;
+                gs.chargeDir = 1;
+            }
+            this.updatePowerMeterLive();
+            this.updateAimArcPreview();
+        }
+
+        if (gs.phase === 'ready') {
+            ctx.ballGroup.position.set(
+                BALL_START.x + gs.aim * 0.25,
+                BALL_START.y + Math.sin(this.elapsedSec * 3.4) * 0.05,
+                BALL_START.z
+            );
+            ctx.ballGroup.rotation.set(0, this.elapsedSec * 0.6, 0);
+            return;
+        }
+
+        if (gs.phase === 'flying') {
+            const prevY = gs.ballPos.y;
+            gs.ballVel.y += GRAVITY * dt;
+            gs.ballPos.x += gs.ballVel.x * dt;
+            gs.ballPos.y += gs.ballVel.y * dt;
+            gs.ballPos.z += gs.ballVel.z * dt;
+
+            ctx.ballGroup.position.set(gs.ballPos.x, gs.ballPos.y, gs.ballPos.z);
+            ctx.ballGroup.rotation.x -= dt * 9.5;
+            ctx.ballGroup.rotation.z -= gs.ballVel.x * dt * 0.9;
+
+            // Backboard collision check
+            if (!gs.ballHitBackboard && gs.ballPos.z <= BACKBOARD_Z + BALL_RADIUS
+                && gs.ballPos.y >= 2.9 && gs.ballPos.y <= 4.35
+                && Math.abs(gs.ballPos.x) <= 1.12) {
+                gs.ballHitBackboard = true;
+                gs.ballPos.z = BACKBOARD_Z + BALL_RADIUS + 0.01;
+                gs.ballVel.z = Math.abs(gs.ballVel.z) * 0.42;
+                gs.ballVel.x *= 0.68;
+                gs.ballVel.y *= 0.78;
+                this.audio.playBackboard();
+            }
+
+            // Hoop plane crossing check (descending through rim plane y = HOOP_POS.y)
+            if (!gs.ballCheckedHoop && prevY >= HOOP_POS.y && gs.ballPos.y <= HOOP_POS.y && gs.ballVel.y < 0) {
+                gs.ballCheckedHoop = true;
+                const lateralDist = Math.hypot(gs.ballPos.x - HOOP_POS.x, gs.ballPos.z - HOOP_POS.z);
+
+                if (lateralDist <= 0.24 && !gs.ballHitBackboard) {
+                    // Clean Swish!
+                    gs.ballMadeThisShot = true;
+                    gs.ballSwishThisShot = true;
+                    gs.ballPos.x = HOOP_POS.x;
+                    gs.ballPos.z = HOOP_POS.z;
+                    gs.ballVel.x *= 0.12;
+                    gs.ballVel.z *= 0.12;
+                    gs.ballVel.y = Math.min(-3.0, gs.ballVel.y * 0.65);
+                    this.recordShotOutcome({ made: true, swish: true, bank: false });
+                } else if (lateralDist <= 0.46) {
+                    // Soft Rim-In / Backboard Bank Bucket!
+                    gs.ballMadeThisShot = true;
+                    gs.ballSwishThisShot = false;
+                    gs.ballPos.x = HOOP_POS.x + (gs.ballPos.x - HOOP_POS.x) * 0.3;
+                    gs.ballPos.z = HOOP_POS.z + (gs.ballPos.z - HOOP_POS.z) * 0.3;
+                    gs.ballVel.x *= 0.18;
+                    gs.ballVel.z *= 0.18;
+                    gs.ballVel.y = -2.8;
+                    this.recordShotOutcome({ made: true, swish: false, bank: gs.ballHitBackboard });
+                } else if (lateralDist <= 0.8) {
+                    // Rim Clank bounce!
+                    const nx = (gs.ballPos.x - HOOP_POS.x) / Math.max(0.05, lateralDist);
+                    const nz = (gs.ballPos.z - HOOP_POS.z) / Math.max(0.05, lateralDist);
+                    gs.ballVel.x = nx * 2.8;
+                    gs.ballVel.z = nz * 2.8 + 0.9;
+                    gs.ballVel.y = 3.2;
+                    this.audio.playRimClank();
+                    this.recordShotOutcome({ made: false, swish: false, clank: true });
+                } else {
+                    this.recordShotOutcome({ made: false, swish: false, clank: false });
+                }
+            }
+
+            // Floor bounce
+            if (gs.ballPos.y <= 0.12 + BALL_RADIUS) {
+                gs.ballPos.y = 0.12 + BALL_RADIUS;
+                gs.ballVel.y = Math.abs(gs.ballVel.y) * 0.52;
+                gs.ballVel.x *= 0.78;
+                gs.ballVel.z *= 0.78;
+                gs.ballBounceCount += 1;
+                if (gs.ballBounceCount === 1) {
+                    this.audio.playBounce();
+                }
+                if (!gs.ballCheckedHoop) {
+                    gs.ballCheckedHoop = true;
+                    this.recordShotOutcome({ made: false, swish: false, clank: false });
+                }
+                if (gs.ballBounceCount >= 2 || Math.abs(gs.ballVel.y) < 1.1) {
+                    gs.phase = 'resolving';
+                    gs.resolveTimer = 0.42;
+                }
+            }
+
+            // Out-of-bounds safety cap
+            if (gs.ballPos.z < -7.5 || gs.ballPos.z > 10 || Math.abs(gs.ballPos.x) > 9) {
+                if (!gs.ballCheckedHoop) {
+                    gs.ballCheckedHoop = true;
+                    this.recordShotOutcome({ made: false, swish: false, clank: false });
+                }
+                gs.phase = 'resolving';
+                gs.resolveTimer = 0.35;
+            }
+            return;
+        }
+
+        if (gs.phase === 'resolving') {
+            gs.resolveTimer -= dt;
+            if (gs.resolveTimer <= 0) {
+                if (gs.shotsTaken >= SHOTS_PER_ROUND) {
+                    this.finishRound();
+                } else {
+                    this.resetBallToLine();
+                    this.updateAimArcPreview();
+                    this.updateHudCountersLive();
+                }
+            }
+        }
+    },
+
+    recordShotOutcome({ made, swish, bank = false, clank = false }) {
+        const gs = this.gameState;
+        if (made) {
+            gs.shotsMade += 1;
+            gs.streak += 1;
+            if (gs.streak > gs.maxStreak) gs.maxStreak = gs.streak;
+            const streakBonus = gs.streak >= 2 ? STREAK_BONUS_STEP : 0;
+            const swishBonus = swish ? SWISH_BONUS_POINTS : 0;
+            if (swish) gs.swishes += 1;
+            const pts = BASE_POINTS_PER_MAKE + swishBonus + streakBonus;
+            gs.score += pts;
+            if (gs.score > gs.personalBest) gs.personalBest = gs.score;
+            gs.netFlare = 1.0;
+            this.spawnMakeParticles(swish);
+            if (swish) {
+                this.audio.playSwish(gs.streak);
+                this.setShotBanner(
+                    gs.streak >= 2 ? `🔥 CLEAN SWISH! +${pts} (×${gs.streak} Streak!)` : `✨ CLEAN SWISH! +${pts}`,
+                    'swish'
+                );
+            } else {
+                this.audio.playBucket(gs.streak);
+                const label = bank ? '🏀 BANK SHOT!' : '🏀 BUCKET!';
+                this.setShotBanner(
+                    gs.streak >= 2 ? `${label} +${pts} (×${gs.streak} Streak!)` : `${label} +${pts}`,
+                    'make'
+                );
+            }
+        } else {
+            gs.streak = 0;
+            this.setShotBanner(clank ? '💥 Rim Clank — Next Shot!' : '💨 Off Target — Adjust Aim!', 'miss');
+        }
+        this.updateHudCountersLive();
+    },
+
+    finishRound() {
+        const gs = this.gameState;
+        gs.phase = 'finished';
+        gs.charging = false;
+        this.audio.playRoundEnd();
+        this.renderSummarySheet();
+        void this.submitCompletedRound();
+    },
+
+    async refreshOverviewSilent() {
+        try {
+            const res = await fetch('/api/koinonia/sports/overview', { credentials: 'same-origin' });
+            const data = await res.json().catch(() => null);
+            if (res.ok && data && data.ok) {
+                this.gameState.overviewData = data;
+                if (data.personalBest && data.personalBest.bestScore > this.gameState.personalBest) {
+                    this.gameState.personalBest = data.personalBest.bestScore;
+                }
+                if (Array.isArray(data.opponents) && data.opponents.length > 0 && !this.gameState.selectedOpponentId) {
+                    this.gameState.selectedOpponentId = data.opponents[0].youthId;
+                }
+                this.updateHudCountersLive();
+                if (this.gameState.phase === 'finished') {
+                    this.renderSummarySheet();
+                }
+            }
+        } catch (_err) {}
+    },
+
+    async submitCompletedRound() {
+        const gs = this.gameState;
+        if (gs.submitting) return;
+        gs.submitting = true;
+        gs.submitError = '';
+        this.renderSummarySheet();
+
+        const isChallenge = Boolean(gs.challengeContext && gs.challengeContext.id);
+        const url = isChallenge
+            ? `/api/koinonia/sports/challenges/${Number(gs.challengeContext.id)}/submit`
+            : '/api/koinonia/sports/scores';
+
+        const payload = {
+            gameSlug: 'free-throw-hoops',
+            mode: isChallenge ? 'challenge' : 'solo',
+            score: gs.score,
+            shotsMade: gs.shotsMade,
+            shotsTotal: SHOTS_PER_ROUND,
+            maxStreak: gs.maxStreak
+        };
+
+        try {
+            const res = await fetch(url, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-Idempotency-Key': generateIdempotencyKey(isChallenge ? 'hoops-ch' : 'hoops-score')
+                },
+                credentials: 'same-origin',
+                body: JSON.stringify(payload)
+            });
+            const data = await res.json().catch(() => ({}));
+            if (res.ok && data && data.ok) {
+                gs.submitResult = data;
+                if (data.personalBest && Number(data.personalBest.bestScore) > gs.personalBest) {
+                    gs.personalBest = Number(data.personalBest.bestScore);
+                }
+                await this.refreshOverviewSilent();
+            } else {
+                gs.submitError = (data && data.error) || 'Could not sync round score right now.';
+            }
+        } catch (_err) {
+            gs.submitError = 'Offline — your round finished locally, connect to sync scores & challenges.';
+        } finally {
+            gs.submitting = false;
+            if (this.isOpenFlag && gs.phase === 'finished') {
+                this.renderSummarySheet();
+            }
+        }
+    },
+
+    async sendFriendChallenge() {
+        const gs = this.gameState;
+        if (gs.sendingChallenge) return;
+        const oppId = Number(gs.selectedOpponentId);
+        if (!Number.isInteger(oppId) || oppId <= 0) {
+            gs.challengeError = 'Please choose a friend first.';
+            this.renderSummarySheet();
+            return;
+        }
+        gs.sendingChallenge = true;
+        gs.challengeError = '';
+        gs.challengeSentMsg = '';
+        this.renderSummarySheet();
+
+        try {
+            const res = await fetch('/api/koinonia/sports/challenges', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-Idempotency-Key': generateIdempotencyKey('hoops-invite')
+                },
+                credentials: 'same-origin',
+                body: JSON.stringify({
+                    gameSlug: 'free-throw-hoops',
+                    opponentId: oppId,
+                    presetPhrase: gs.selectedPhrase || PRESET_CHALLENGE_PHRASES[0],
+                    score: gs.score,
+                    shotsMade: gs.shotsMade,
+                    shotsTotal: SHOTS_PER_ROUND,
+                    maxStreak: gs.maxStreak
+                })
+            });
+            const data = await res.json().catch(() => ({}));
+            if (res.ok && data && data.ok) {
+                const oppName = (data.challenge && data.challenge.opponentName) || 'your friend';
+                gs.challengeSentMsg = `🤝 Sent "${gs.selectedPhrase}" to ${oppName}!`;
+                await this.refreshOverviewSilent();
+            } else {
+                gs.challengeError = (data && data.error) || 'Unable to send friendly challenge right now.';
+            }
+        } catch (_err) {
+            gs.challengeError = 'Sending friend challenges requires an internet connection.';
+        } finally {
+            gs.sendingChallenge = false;
+            if (this.isOpenFlag && gs.phase === 'finished') {
+                this.renderSummarySheet();
+            }
+        }
+    },
+
+    renderHUD() {
+        if (!this.hudEl) return;
+        const gs = this.gameState;
+        const ch = gs.challengeContext;
+        const challengeBannerHtml = ch
+            ? `<div class="ks-challenge-pill">🤝 Friendly Match vs. <strong>${escapeHtml(ch.challengerName || 'Friend')}</strong> · Target: <strong>${Number(ch.challengerScore) || 0} pts</strong> · “${escapeHtml(ch.presetPhrase || 'Friendly match!')}”</div>`
+            : '';
+
+        this.hudEl.innerHTML = `
+            <div class="ks-topbar">
+                <div class="ks-stats-row">
+                    <span class="ks-pill ks-pill--shots" data-ks-shots="1">🏀 ${gs.shotsMade} / ${SHOTS_PER_ROUND} Made</span>
+                    <span class="ks-pill" data-ks-score="1">Score: ${gs.score}</span>
+                    <span class="ks-pill ks-pill--best" data-ks-best="1">Best: ${gs.personalBest}</span>
+                </div>
+                <div class="ks-topbar-actions">
+                    <button type="button" class="eh-icon-btn eh-icon-btn--square eh-icon-btn--audio ${this.audio.muted ? 'eh-icon-btn--muted' : ''}" data-ks-action="toggle-audio" aria-label="${this.audio.muted ? 'Unmute audio' : 'Mute audio'}" title="${this.audio.muted ? 'Sound OFF' : 'Sound ON'}">
+                        <span class="eh-audio-icon" aria-hidden="true">${this.audio.muted ? '🔇' : '🔊'}</span>
+                    </button>
+                    <button type="button" class="eh-icon-btn eh-icon-btn--square eh-icon-btn--close" data-ks-action="close" aria-label="Close Free-Throw Hoops" title="Back to Koinonia Island">✕</button>
+                </div>
+            </div>
+
+            <div class="ks-mid-banners">
+                ${challengeBannerHtml}
+                <div class="ks-shot-banner" data-ks-banner="1" hidden></div>
+            </div>
+
+            <div class="ks-controls-dock">
+                <div class="ks-controls-hint" data-ks-hint="1">Swipe up on court OR hold Shoot &amp; release in the green sweet spot · ←/→ + Space</div>
+                <div class="ks-controls-card">
+                    <div class="ks-aim-row">
+                        <label for="ksAimSlider" class="ks-aim-label">Aim</label>
+                        <input id="ksAimSlider" type="range" min="-100" max="100" value="${Math.round(gs.aim * 100)}" class="ks-aim-slider" data-ks-aim-slider="1" aria-label="Left and right aim slider">
+                    </div>
+                    <div class="ks-power-row">
+                        <div class="ks-power-track" aria-label="Shot power meter">
+                            <div class="ks-power-sweetspot" aria-hidden="true"></div>
+                            <div class="ks-power-fill" data-ks-power-fill="1" style="width:${Math.round(gs.power * 100)}%"></div>
+                        </div>
+                        <button type="button" class="ks-shoot-btn" data-ks-shoot-hold="1">
+                            🏀 Hold to Shoot
+                        </button>
+                    </div>
+                </div>
+            </div>
+        `;
+    },
+
+    updateHudCountersLive() {
+        if (!this.hudEl) return;
+        const gs = this.gameState;
+        const shotsEl = this.hudEl.querySelector('[data-ks-shots]');
+        if (shotsEl) {
+            const shotLabel = gs.shotsTaken < SHOTS_PER_ROUND
+                ? `🏀 ${gs.shotsMade}/${SHOTS_PER_ROUND} · Shot ${Math.min(SHOTS_PER_ROUND, gs.shotsTaken + (gs.phase === 'ready' ? 1 : 0))}`
+                : `🏀 ${gs.shotsMade}/${SHOTS_PER_ROUND} Made`;
+            shotsEl.textContent = shotLabel;
+        }
+        const scoreEl = this.hudEl.querySelector('[data-ks-score]');
+        if (scoreEl) {
+            scoreEl.textContent = gs.streak >= 2
+                ? `Score: ${gs.score} · 🔥×${gs.streak}`
+                : `Score: ${gs.score}`;
+        }
+        const bestEl = this.hudEl.querySelector('[data-ks-best]');
+        if (bestEl) {
+            bestEl.textContent = `Best: ${gs.personalBest}`;
+        }
+    },
+
+    updatePowerMeterLive() {
+        const fill = this.hudEl && this.hudEl.querySelector('[data-ks-power-fill]');
+        if (fill) {
+            fill.style.width = `${Math.round(this.gameState.power * 100)}%`;
+        }
+    },
+
+    renderSummarySheet() {
+        if (!this.summaryEl) return;
+        const gs = this.gameState;
+        this.summaryEl.hidden = false;
+
+        const isChallenge = Boolean(gs.challengeContext && gs.challengeContext.id);
+        const res = gs.submitResult;
+        const rewards = res && res.rewards ? res.rewards : null;
+        const overview = gs.overviewData || null;
+        const opponents = overview && Array.isArray(overview.opponents) ? overview.opponents : [];
+        const isIncognito = Boolean(overview && overview.incognitoMode);
+
+        let challengeOutcomeHtml = '';
+        if (isChallenge && res && res.friendlyResult) {
+            challengeOutcomeHtml = `
+                <div class="eh-mirror-card eh-mirror-card--highlight">
+                    <div class="eh-mirror-card__head">
+                        <h4>🤝 Friendly Match Result</h4>
+                        <span class="eh-mirror-pill eh-mirror-pill--verified">Completed</span>
+                    </div>
+                    <p class="eh-place-desc"><strong>${escapeHtml(res.friendlyResult)}</strong></p>
+                    <p class="eh-mirror-muted">You: ${gs.score} pts (${gs.shotsMade}/10) vs. ${escapeHtml(gs.challengeContext.challengerName || 'Friend')}: ${Number(gs.challengeContext.challengerScore) || 0} pts</p>
+                </div>
+            `;
+        }
+
+        let rewardsHtml = '';
+        if (gs.submitting) {
+            rewardsHtml = `<div class="eh-blessings-note">⏳ Recording your verified 10-shot round…</div>`;
+        } else if (gs.submitError) {
+            rewardsHtml = `<div class="eh-blessings-note">ℹ️ ${escapeHtml(gs.submitError)}</div>`;
+        } else if (rewards) {
+            rewardsHtml = rewards.sparksAwarded > 0
+                ? `<div class="eh-blessings-note">✨ +${rewards.sparksAwarded} Fun Sparks earned! (${rewards.remainingToday}/${rewards.dailyCap} rewarded rounds left today · fun &amp; fellowship only)</div>`
+                : `<div class="eh-blessings-note">🏀 Awesome round! Daily fun spark bonus cap (${rewards.dailyCap}/${rewards.dailyCap}) reached — keep shooting for fun &amp; personal bests!</div>`;
+        }
+
+        let inviteFriendHtml = '';
+        if (!isChallenge) {
+            if (isIncognito) {
+                inviteFriendHtml = `<div class="eh-mirror-card eh-mirror-card--soft"><p class="eh-mirror-muted">🔒 Incognito Mode is active — your Personal Best (${gs.personalBest} pts) is saved privately while keeping you hidden from public leaderboards.</p></div>`;
+            } else if (opponents.length > 0) {
+                const oppOptions = opponents.map((o) => `
+                    <option value="${Number(o.youthId)}"${Number(gs.selectedOpponentId) === Number(o.youthId) ? ' selected' : ''}>
+                        ${escapeHtml(o.firstName)}${o.bestScore > 0 ? ` (Best: ${o.bestScore})` : ''}
+                    </option>
+                `).join('');
+                const phraseChips = PRESET_CHALLENGE_PHRASES.map((phrase) => `
+                    <button type="button" class="ks-phrase-chip ${gs.selectedPhrase === phrase ? 'ks-phrase-chip--active' : ''}" data-ks-phrase="${escapeHtml(phrase)}">${escapeHtml(phrase)}</button>
+                `).join('');
+                inviteFriendHtml = `
+                    <div class="eh-mirror-card">
+                        <div class="eh-mirror-card__head">
+                            <h4>🤝 Challenge a Friend</h4>
+                            <span class="eh-mirror-pill">Safe Preset Phrases</span>
+                        </div>
+                        <div class="ks-challenge-form">
+                            <label class="ks-field-label" for="ksOpponentSelect">Choose Teammate</label>
+                            <select id="ksOpponentSelect" class="ks-select" data-ks-opponent-select="1">${oppOptions}</select>
+                            <div class="ks-phrase-row">${phraseChips}</div>
+                            ${gs.challengeSentMsg ? `<div class="ks-msg ks-msg--ok">${escapeHtml(gs.challengeSentMsg)}</div>` : ''}
+                            ${gs.challengeError ? `<div class="ks-msg ks-msg--err">${escapeHtml(gs.challengeError)}</div>` : ''}
+                            <button type="button" class="eh-btn-secondary" data-ks-action="send-challenge"${gs.sendingChallenge ? ' disabled' : ''}>
+                                ${gs.sendingChallenge ? 'Sending…' : '🏀 Send Friendly Challenge'}
+                            </button>
+                        </div>
+                    </div>
+                `;
+            }
+        }
+
+        this.summaryEl.innerHTML = `
+            <div class="eh-sheet eh-sheet--wide ks-summary-sheet" role="dialog" aria-modal="true" aria-label="Free-Throw Hoops Summary">
+                <div class="eh-sheet__head">
+                    <div class="eh-sheet__title-wrap">
+                        <div>
+                            <div class="eh-brand-pill__micro">SPORTS FEST GROUNDS · FREE-THROW HOOPS</div>
+                            <h3>🏀 Round Complete!</h3>
+                            <p>${gs.shotsMade} / ${SHOTS_PER_ROUND} Made · ${gs.score} Points</p>
+                        </div>
+                    </div>
+                    <button type="button" class="eh-sheet__close" data-ks-action="close" aria-label="Close">✕</button>
+                </div>
+                <div class="eh-sheet__body">
+                    <div class="ks-summary-grid">
+                        <div class="ks-stat-box"><span>Shots Made</span><strong>${gs.shotsMade} / ${SHOTS_PER_ROUND}</strong></div>
+                        <div class="ks-stat-box"><span>Score</span><strong>${gs.score}</strong></div>
+                        <div class="ks-stat-box"><span>Best Streak</span><strong>${gs.maxStreak}</strong></div>
+                        <div class="ks-stat-box"><span>Personal Best</span><strong>${gs.personalBest}</strong></div>
+                    </div>
+                    ${challengeOutcomeHtml}
+                    ${rewardsHtml}
+                    ${inviteFriendHtml}
+                    <div class="eh-blessings-note">💛 Sports points celebrate fun, fellowship &amp; participation — separate from Faith Quest &amp; Growth Journey. Attend a real-life FOG Sports Fest for a richer Real-Life Activity Bonus!</div>
+                </div>
+                <div class="eh-sheet__footer">
+                    <div class="eh-summary-actions">
+                        <button type="button" class="eh-btn-primary" data-ks-action="play-again">🏀 Play Another 10 Shots</button>
+                        <button type="button" class="eh-btn-secondary" data-ks-action="close">🏝️ Back to Island</button>
+                    </div>
+                </div>
+            </div>
+        `;
+    },
+
+    startLoop() {
+        this.stopLoop();
+        this.lastFrameMs = performance.now();
+        const tick = (nowMs) => {
+            if (!this.isOpenFlag) return;
+            this.rafId = requestAnimationFrame(tick);
+            if (this.pausedByVisibility) return;
+            const dt = Math.min(0.05, Math.max(0.001, (nowMs - this.lastFrameMs) / 1000));
+            this.lastFrameMs = nowMs;
+            this.elapsedSec += dt;
+
+            this.stepPhysics(dt);
+            if (this.renderer && this.scene && this.camera) {
+                this.renderer.render(this.scene, this.camera);
+            }
+        };
+        this.rafId = requestAnimationFrame(tick);
+    },
+
+    stopLoop() {
+        if (this.rafId !== null) {
+            cancelAnimationFrame(this.rafId);
+            this.rafId = null;
+        }
+    },
+
+    bindListeners() {
+        this.unbindListeners();
+
+        const handleResize = () => {
+            if (!this.renderer || !this.camera) return;
+            const aspect = Math.max(0.4, window.innerWidth / Math.max(1, window.innerHeight));
+            this.camera.fov = aspect < 0.72 ? 58 : 48;
+            this.camera.aspect = aspect;
+            this.camera.updateProjectionMatrix();
+            this.renderer.setSize(window.innerWidth, window.innerHeight);
+        };
+
+        const handleVisibility = () => {
+            this.pausedByVisibility = Boolean(document.hidden);
+            if (!this.pausedByVisibility) {
+                this.lastFrameMs = performance.now();
+            }
+        };
+
+        const handleKeyDown = (e) => {
+            if (!this.isOpenFlag) return;
+            if (e.key === 'Escape') {
+                e.preventDefault();
+                this.close();
+                return;
+            }
+            const gs = this.gameState;
+            if (gs.phase !== 'ready') return;
+            if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
+                e.preventDefault();
+                gs.aim = Math.max(-1, gs.aim - 0.08);
+                const sl = this.hudEl && this.hudEl.querySelector('[data-ks-aim-slider]');
+                if (sl) sl.value = String(Math.round(gs.aim * 100));
+                this.updateAimArcPreview();
+            } else if (e.code === 'ArrowRight' || e.code === 'KeyD') {
+                e.preventDefault();
+                gs.aim = Math.min(1, gs.aim + 0.08);
+                const sl = this.hudEl && this.hudEl.querySelector('[data-ks-aim-slider]');
+                if (sl) sl.value = String(Math.round(gs.aim * 100));
+                this.updateAimArcPreview();
+            } else if (e.code === 'Space' && !e.repeat) {
+                e.preventDefault();
+                gs.charging = true;
+                gs.power = 0.28;
+                gs.chargeDir = 1;
+            }
+        };
+
+        const handleKeyUp = (e) => {
+            if (!this.isOpenFlag) return;
+            if (e.code === 'Space' && this.gameState.charging) {
+                e.preventDefault();
+                this.launchShot(this.gameState.aim, this.gameState.power);
+            }
+        };
+
+        const handleOverlayClick = (e) => {
+            const target = e.target;
+            if (!target || typeof target.closest !== 'function') return;
+
+            const actionEl = target.closest('[data-ks-action]');
+            if (actionEl) {
+                const act = actionEl.getAttribute('data-ks-action');
+                if (act === 'close') {
+                    this.close();
+                } else if (act === 'toggle-audio') {
+                    this.audio.setMuted(!this.audio.muted);
+                    if (typeof this.options.onAudioToggle === 'function') {
+                        this.options.onAudioToggle(this.audio.muted);
+                    }
+                    this.renderHUD();
+                    this.updateHudCountersLive();
+                } else if (act === 'play-again') {
+                    this.resetRoundState({ challengeContext: null });
+                    if (this.summaryEl) {
+                        this.summaryEl.hidden = true;
+                        this.summaryEl.innerHTML = '';
+                    }
+                    this.renderHUD();
+                    this.updateAimArcPreview();
+                } else if (act === 'send-challenge') {
+                    void this.sendFriendChallenge();
+                }
+                return;
+            }
+
+            const phraseBtn = target.closest('[data-ks-phrase]');
+            if (phraseBtn) {
+                const phrase = phraseBtn.getAttribute('data-ks-phrase');
+                if (phrase && PRESET_CHALLENGE_PHRASES.includes(phrase)) {
+                    this.gameState.selectedPhrase = phrase;
+                    this.renderSummarySheet();
+                }
+            }
+        };
+
+        const handleOverlayInput = (e) => {
+            const target = e.target;
+            if (!target || typeof target.getAttribute !== 'function') return;
+            if (target.hasAttribute('data-ks-aim-slider')) {
+                const val = Number(target.value);
+                if (Number.isFinite(val)) {
+                    this.gameState.aim = Math.max(-1, Math.min(1, val / 100));
+                    this.updateAimArcPreview();
+                }
+            }
+        };
+
+        const handleOverlayChange = (e) => {
+            const target = e.target;
+            if (!target || typeof target.getAttribute !== 'function') return;
+            if (target.hasAttribute('data-ks-opponent-select')) {
+                this.gameState.selectedOpponentId = Number(target.value) || null;
+            }
+        };
+
+        const handleHoldShootDown = (e) => {
+            const target = e.target;
+            if (!target || typeof target.closest !== 'function') return;
+            if (!target.closest('[data-ks-shoot-hold]')) return;
+            if (this.gameState.phase !== 'ready') return;
+            e.preventDefault();
+            this.gameState.charging = true;
+            this.gameState.power = 0.28;
+            this.gameState.chargeDir = 1;
+        };
+
+        const handleCanvasPointerDown = (e) => {
+            if (this.gameState.phase !== 'ready') return;
+            this.gameState.swipePointerId = e.pointerId;
+            this.gameState.swipeStartX = e.clientX;
+            this.gameState.swipeStartY = e.clientY;
+            this.gameState.swipeCurX = e.clientX;
+            this.gameState.swipeCurY = e.clientY;
+        };
+
+        const handlePointerMove = (e) => {
+            const gs = this.gameState;
+            if (gs.swipePointerId === e.pointerId && gs.phase === 'ready') {
+                gs.swipeCurX = e.clientX;
+                gs.swipeCurY = e.clientY;
+                const dx = gs.swipeCurX - gs.swipeStartX;
+                const dy = gs.swipeStartY - gs.swipeCurY;
+                if (dy > 14) {
+                    const nextAim = Math.max(-1, Math.min(1, dx / 135));
+                    const nextPow = Math.max(0.32, Math.min(1, 0.35 + (dy / 260) * 0.65));
+                    gs.aim = nextAim;
+                    gs.power = nextPow;
+                    const sl = this.hudEl && this.hudEl.querySelector('[data-ks-aim-slider]');
+                    if (sl) sl.value = String(Math.round(gs.aim * 100));
+                    this.updatePowerMeterLive();
+                    this.updateAimArcPreview();
+                }
+            }
+        };
+
+        const handlePointerUp = (e) => {
+            const gs = this.gameState;
+            if (gs.charging) {
+                this.launchShot(gs.aim, gs.power);
+            }
+            if (gs.swipePointerId === e.pointerId) {
+                const dy = gs.swipeStartY - e.clientY;
+                const dx = e.clientX - gs.swipeStartX;
+                gs.swipePointerId = null;
+                if (dy >= 34 && gs.phase === 'ready') {
+                    const swipeAim = Math.max(-1, Math.min(1, dx / 135));
+                    const swipePow = Math.max(0.35, Math.min(1, 0.35 + (dy / 260) * 0.65));
+                    this.launchShot(swipeAim, swipePow);
+                }
+            }
+        };
+
+        window.addEventListener('resize', handleResize);
+        document.addEventListener('visibilitychange', handleVisibility);
+        window.addEventListener('keydown', handleKeyDown);
+        window.addEventListener('keyup', handleKeyUp);
+        this.overlayEl.addEventListener('click', handleOverlayClick);
+        this.overlayEl.addEventListener('input', handleOverlayInput);
+        this.overlayEl.addEventListener('change', handleOverlayChange);
+        this.hudEl.addEventListener('pointerdown', handleHoldShootDown);
+        this.canvasHostEl.addEventListener('pointerdown', handleCanvasPointerDown);
+        window.addEventListener('pointermove', handlePointerMove);
+        window.addEventListener('pointerup', handlePointerUp);
+        window.addEventListener('pointercancel', handlePointerUp);
+
+        this.boundHandlers = {
+            handleResize,
+            handleVisibility,
+            handleKeyDown,
+            handleKeyUp,
+            handleOverlayClick,
+            handleOverlayInput,
+            handleOverlayChange,
+            handleHoldShootDown,
+            handleCanvasPointerDown,
+            handlePointerMove,
+            handlePointerUp
+        };
+    },
+
+    unbindListeners() {
+        if (!this.boundHandlers) return;
+        const h = this.boundHandlers;
+        window.removeEventListener('resize', h.handleResize);
+        document.removeEventListener('visibilitychange', h.handleVisibility);
+        window.removeEventListener('keydown', h.handleKeyDown);
+        window.removeEventListener('keyup', h.handleKeyUp);
+        if (this.overlayEl) {
+            this.overlayEl.removeEventListener('click', h.handleOverlayClick);
+            this.overlayEl.removeEventListener('input', h.handleOverlayInput);
+            this.overlayEl.removeEventListener('change', h.handleOverlayChange);
+        }
+        if (this.hudEl) this.hudEl.removeEventListener('pointerdown', h.handleHoldShootDown);
+        if (this.canvasHostEl) this.canvasHostEl.removeEventListener('pointerdown', h.handleCanvasPointerDown);
+        window.removeEventListener('pointermove', h.handlePointerMove);
+        window.removeEventListener('pointerup', h.handlePointerUp);
+        window.removeEventListener('pointercancel', h.handlePointerUp);
+        this.boundHandlers = null;
+    }
+};
+
+export const KoinoniaSports = {
+    open: (opts) => KoinoniaSportsEngine.open(opts),
+    close: () => KoinoniaSportsEngine.close(),
+    dispose: () => KoinoniaSportsEngine.dispose(),
+    isOpen: () => KoinoniaSportsEngine.isOpen(),
+    PRESET_CHALLENGE_PHRASES
+};
+
+if (typeof window !== 'undefined') {
+    window.KoinoniaSports = KoinoniaSports;
+}
+
+export default KoinoniaSports;

@@ -1,5 +1,5 @@
 /* ==========================================================================
-   FOG Portal v170 — Koinonia Open-Map Archipelago World Engine
+   FOG Portal v171 — Koinonia Open-Map Archipelago World Engine
    public/js/koinonia-world-map.js
 
    Expanded Open-Map 3D Archipelago (~2.4x wider island, bridges & islets),
@@ -7,7 +7,7 @@
    12-Seat Apostles Campfire Circle (0–11, 30° apart) & Seat Picking,
    Free-Roam Character Movement & Bridge-Aware Walk-to-Landmark Navigation,
    Outer Meadow InstancedMesh Crowd Ring (Members 13–48) for 40+ Online Scaling,
-   8 Core Interactive Districts + Procedural Custom Landmark Pavilion Renderer,
+   9 Core Interactive Districts (incl. Sports Fest Grounds Outdoor Hoops Court) + Custom Landmarks,
    Real-Life Props & 3D Role/Committee Visual Accessories,
    THREE.Raycaster Landmark/Seat/Avatar Picking & Smooth Camera Fly-To Controller.
 
@@ -191,6 +191,29 @@ export const DEFAULT_ARCHIPELAGO_PLACES = Object.freeze([
         upcomingEvent: null,
         ctaLabel: '🌍 Log External Event',
         pastoralNote: ''
+    },
+    {
+        id: 9,
+        slug: 'sports-fest-grounds',
+        name: 'Sports Fest Grounds',
+        districtType: 'custom',
+        icon: '🏀',
+        description: 'An outdoor community basketball court and Sports Fest pavilion celebrating fun, fellowship, friendly 10-shot Free-Throw Hoops matches, and real-life FOG Sports Fest gatherings.',
+        unlockHint: 'Play a 10-shot round of Free-Throw Hoops, invite a friend to a safe friendly match, or attend a real-life FOG Sports Fest to earn a richer Real-Life Activity Bonus.',
+        portalTarget: 'events',
+        mapX: -2.0,
+        mapZ: 13.2,
+        accentColor: '#F97316',
+        status: 'invited',
+        statusLabel: 'Open Invitation',
+        progressLabel: 'Outdoor Hoops Court Open',
+        unlockedVisuals: ['Outdoor Basketball Court & Hoops'],
+        nextUnlockTip: 'Shoot a 10-shot round of Free-Throw Hoops, send a safe friendly match challenge, and attend real-life FOG Sports Fest gatherings for a richer Real-Life Activity Bonus.',
+        upcomingEvent: null,
+        sportsEventSynced: false,
+        realLifeBonusNote: 'Attending a real-life FOG Sports Fest earns a richer Real-Life Activity Bonus via Portal Check-In or the External Activity Log!',
+        ctaLabel: '📅 View Events & Pre-Register',
+        pastoralNote: 'Sports points celebrate fun, fellowship & participation — separate from Faith Quest & Growth Journey, and never a holiness score.'
     }
 ]);
 
@@ -202,7 +225,8 @@ const SHORT_CHIP_LABELS = Object.freeze({
     fire_circle_ridge: 'Fire Circle',
     youth_hangout_cove: 'Hangouts',
     ministry_harbor: 'Service',
-    outreach_lighthouse: 'Outreach'
+    outreach_lighthouse: 'Outreach',
+    'sports-fest-grounds': 'Sports Fest'
 });
 
 const SHORT_SIGN_LABELS = Object.freeze({
@@ -213,7 +237,8 @@ const SHORT_SIGN_LABELS = Object.freeze({
     fire_circle_ridge: 'Fire Circle',
     youth_hangout_cove: 'Youth Cove',
     ministry_harbor: 'Service Harbor',
-    outreach_lighthouse: 'Lighthouse'
+    outreach_lighthouse: 'Lighthouse',
+    'sports-fest-grounds': 'Sports Fest'
 });
 
 export function getDistrictChipLabel(place) {
@@ -664,7 +689,8 @@ export function createArchipelagoWorld({ scene, islandGroup, rng }) {
         [11.5, 10.5, 4.5],     // Fire Circle Ridge
         [-12.5, 12.5, 4.4],    // Youth Hangout Cove
         [-14.5, 0.5, 4.6],     // Ministry & Service Harbor
-        [18.5, -15.5, 3.2]     // Outreach Lighthouse
+        [18.5, -15.5, 3.2],    // Outreach Lighthouse
+        [-2.0, 13.2, 4.4]      // Sports Fest Grounds Outdoor Hoops Court
     ];
     const isNearZone = (x, z) => {
         for (let i = 0; i < landmarkAvoidZones.length; i += 1) {
@@ -746,7 +772,8 @@ export function createArchipelagoWorld({ scene, islandGroup, rng }) {
         [9.0, 8.2],      // SE -> Fire Circle Ridge
         [-9.2, 8.8],     // SW -> Hangout Cove
         [-11.2, 0.4],    // West -> Ministry Harbor
-        [-10.2, -8.0]    // NW -> Alpha Youth Pier
+        [-10.2, -8.0],   // NW -> Alpha Youth Pier
+        [-1.8, 10.6]     // South -> Sports Fest Grounds
     ];
     const stoneEntries = [];
     for (let s = 0; s < spokeTargets.length; s += 1) {
@@ -1854,6 +1881,205 @@ function buildCustomPavilionLandmark(place, animBag) {
 }
 
 // ============================================================================
+// v171 — Sports Fest Grounds (Low-Poly Outdoor Basketball Court & Pavilion)
+// ============================================================================
+export function buildSportsFestGroundsLandmark(place, _mirrorData, animBag) {
+    const group = new THREE.Group();
+    const hasSyncedEvent = Boolean(place && (place.sportsEventSynced || place.upcomingEvent));
+
+    // 1. Raised Outdoor Painted Half-Court Slab (crisp terracotta + sandstone border)
+    const borderSlab = new THREE.Mesh(
+        new THREE.BoxGeometry(4.45, 0.2, 3.55),
+        new THREE.MeshStandardMaterial({ color: 0xe7ddd1, roughness: 0.88, flatShading: true })
+    );
+    borderSlab.position.y = 0.1;
+    borderSlab.receiveShadow = true;
+    group.add(borderSlab);
+
+    const courtFloor = new THREE.Mesh(
+        new THREE.BoxGeometry(3.96, 0.05, 3.08),
+        new THREE.MeshStandardMaterial({ color: 0xc2592c, roughness: 0.78, flatShading: true })
+    );
+    courtFloor.position.y = 0.21;
+    courtFloor.receiveShadow = true;
+    group.add(courtFloor);
+
+    // Painted Key / Free-Throw Lane
+    const keyPaint = new THREE.Mesh(
+        new THREE.BoxGeometry(1.32, 0.02, 1.48),
+        new THREE.MeshStandardMaterial({
+            color: hasSyncedEvent ? 0xea580c : 0x0f766e,
+            emissive: hasSyncedEvent ? 0x9a3412 : 0x000000,
+            emissiveIntensity: hasSyncedEvent ? 0.22 : 0,
+            roughness: 0.72
+        })
+    );
+    keyPaint.position.set(0, 0.245, 0.68);
+    group.add(keyPaint);
+
+    // Crisp White Court Boundary Lines & Free-Throw Arc
+    const lineMat = new THREE.MeshBasicMaterial({ color: 0xfff7ed });
+    const topLine = new THREE.Mesh(new THREE.BoxGeometry(3.72, 0.015, 0.06), lineMat);
+    topLine.position.set(0, 0.252, -1.36);
+    const botLine = new THREE.Mesh(new THREE.BoxGeometry(3.72, 0.015, 0.06), lineMat);
+    botLine.position.set(0, 0.252, 1.36);
+    const leftLine = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.015, 2.78), lineMat);
+    leftLine.position.set(-1.83, 0.252, 0);
+    const rightLine = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.015, 2.78), lineMat);
+    rightLine.position.set(1.83, 0.252, 0);
+    const ftLine = new THREE.Mesh(new THREE.BoxGeometry(1.32, 0.015, 0.055), lineMat);
+    ftLine.position.set(0, 0.256, -0.04);
+    const arcRing = new THREE.Mesh(
+        new THREE.RingGeometry(1.18, 1.24, 24, 1, 0, Math.PI),
+        new THREE.MeshBasicMaterial({ color: 0xfff7ed, side: THREE.DoubleSide })
+    );
+    arcRing.rotation.x = -Math.PI / 2;
+    arcRing.position.set(0, 0.255, 0.92);
+    group.add(topLine, botLine, leftLine, rightLine, ftLine, arcRing);
+
+    // 2. Basketball Hoop Stanchion, Backboard, Rim & Net (positioned at far south baseline facing plaza)
+    const stanchionMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.58, metalness: 0.35, flatShading: true });
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.12, 2.7, 7), stanchionMat);
+    post.position.set(0, 1.48, 1.56);
+    post.castShadow = true;
+    group.add(post);
+
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 0.56), stanchionMat);
+    arm.position.set(0, 2.58, 1.32);
+    group.add(arm);
+
+    const backboard = new THREE.Mesh(
+        new THREE.BoxGeometry(1.26, 0.84, 0.07),
+        new THREE.MeshStandardMaterial({ color: 0xfafaf9, roughness: 0.35 })
+    );
+    backboard.position.set(0, 2.66, 1.04);
+    backboard.castShadow = true;
+    group.add(backboard);
+
+    const shooterSquare = new THREE.Mesh(
+        new THREE.BoxGeometry(0.46, 0.32, 0.085),
+        new THREE.MeshBasicMaterial({ color: 0xea580c })
+    );
+    shooterSquare.position.set(0, 2.54, 1.03);
+    group.add(shooterSquare);
+
+    const rim = new THREE.Mesh(
+        new THREE.TorusGeometry(0.24, 0.032, 7, 16),
+        new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0xc2410c, emissiveIntensity: 0.3, roughness: 0.35 })
+    );
+    rim.rotation.x = Math.PI / 2;
+    rim.position.set(0, 2.38, 0.78);
+    group.add(rim);
+
+    const net = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.22, 0.14, 0.36, 10, 1, true),
+        new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.85, side: THREE.DoubleSide })
+    );
+    net.position.set(0, 2.19, 0.78);
+    group.add(net);
+
+    // Low-poly basketball resting cleanly on the free-throw line
+    const ball = new THREE.Mesh(
+        new THREE.IcosahedronGeometry(0.17, 1),
+        new THREE.MeshStandardMaterial({ color: 0xea580c, roughness: 0.62, flatShading: true })
+    );
+    ball.position.set(0.55, 0.4, -0.35);
+    ball.castShadow = true;
+    group.add(ball);
+
+    // 3. Pavilion Corner Posts & Pennant Strings (InstancedMesh — warmly lit when Portal Sports Fest synced!)
+    const cornerPostMat = new THREE.MeshStandardMaterial({ color: 0x785038, roughness: 0.86, flatShading: true });
+    const lanternMat = new THREE.MeshStandardMaterial({
+        color: hasSyncedEvent ? 0xfef3c7 : 0xe7e5e4,
+        emissive: hasSyncedEvent ? 0xf97316 : 0x78716c,
+        emissiveIntensity: hasSyncedEvent ? 1.55 : 0.18,
+        roughness: 0.25
+    });
+    const postCorners = [
+        [-2.05, -1.58],
+        [2.05, -1.58],
+        [-2.05, 1.58],
+        [2.05, 1.58]
+    ];
+    for (let i = 0; i < postCorners.length; i += 1) {
+        const [cx, cz] = postCorners[i];
+        const cp = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.08, 2.65, 6), cornerPostMat);
+        cp.position.set(cx, 1.42, cz);
+        cp.castShadow = true;
+        group.add(cp);
+
+        const cap = new THREE.Mesh(new THREE.OctahedronGeometry(0.15, 0), lanternMat);
+        cap.position.set(cx, 2.84, cz);
+        group.add(cap);
+    }
+
+    // Subtle overhead pennant banner string (InstancedMesh)
+    const pennantCount = 12;
+    const pennantGeo = new THREE.ConeGeometry(0.15, 0.34, 3);
+    pennantGeo.rotateZ(Math.PI);
+    const pennantMat = new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        emissive: hasSyncedEvent ? 0xf97316 : 0x44403c,
+        emissiveIntensity: hasSyncedEvent ? 0.92 : 0.08,
+        roughness: 0.5,
+        flatShading: true
+    });
+    const pennantInst = new THREE.InstancedMesh(pennantGeo, pennantMat, pennantCount);
+    const pDummy = new THREE.Object3D();
+    const pColor = new THREE.Color();
+    const pennantColors = hasSyncedEvent
+        ? [0xf97316, 0xfacc15, 0x38bdf8, 0xfb7185]
+        : [0xd97706, 0x0d9488, 0xea580c, 0x64748b];
+    for (let i = 0; i < pennantCount; i += 1) {
+        const isFrontString = i < 6;
+        const idx = isFrontString ? i : i - 6;
+        const frac = (idx + 0.5) / 6;
+        const px = -1.9 + frac * 3.8;
+        const sag = Math.sin(frac * Math.PI) * 0.24;
+        const pz = isFrontString ? -1.58 : 1.58;
+        pDummy.position.set(px, 2.62 - sag, pz);
+        pDummy.rotation.set(0, isFrontString ? 0 : Math.PI, 0);
+        pDummy.scale.set(1, 1, 0.35);
+        pDummy.updateMatrix();
+        pennantInst.setMatrixAt(i, pDummy.matrix);
+        pColor.setHex(pennantColors[i % pennantColors.length]);
+        pennantInst.setColorAt(i, pColor);
+    }
+    pennantInst.instanceMatrix.needsUpdate = true;
+    if (pennantInst.instanceColor) pennantInst.instanceColor.needsUpdate = true;
+    group.add(pennantInst);
+
+    // Side pennant flag that sways softly in animBag.banners
+    const bannerFlag = new THREE.Mesh(
+        new THREE.BoxGeometry(0.62, 0.38, 0.04),
+        new THREE.MeshStandardMaterial({
+            color: hasSyncedEvent ? 0xf97316 : 0x0d9488,
+            emissive: hasSyncedEvent ? 0xf59e0b : 0x000000,
+            emissiveIntensity: hasSyncedEvent ? 0.85 : 0.1,
+            roughness: 0.45
+        })
+    );
+    bannerFlag.position.set(2.38, 2.38, -1.58);
+    group.add(bannerFlag);
+    if (animBag && Array.isArray(animBag.banners)) {
+        animBag.banners.push({ mesh: bannerFlag, phase: 2.1 });
+    }
+
+    // Warm golden glow light when a real-life Portal Sports Fest event is synced
+    if (hasSyncedEvent) {
+        const festGlow = new THREE.PointLight(0xffa94d, 1.6, 8.5);
+        festGlow.position.set(0, 3.1, 0);
+        group.add(festGlow);
+    }
+
+    addInvisibleHitCollider(group, 2.95, 4.4);
+    const sign = createLandmarkSignSprite(place.icon || '🏀', getLandmarkSignLabel(place), place.accentColor || '#F97316', place.status);
+    sign.position.set(0, 4.35, 0);
+    group.add(sign);
+    return group;
+}
+
+// ============================================================================
 // Sync Dynamic Landmarks & Meadow Lushness to World
 // ============================================================================
 export function syncArchipelagoLandmarks(worldCtx, {
@@ -1954,7 +2180,10 @@ export function syncArchipelagoLandmarks(worldCtx, {
             : 0;
 
         let landmarkGroup;
-        if (dtype === 'home') {
+        const placeSlug = String(place.slug || '').trim().toLowerCase();
+        if (placeSlug === 'sports-fest-grounds' || dtype === 'sports_fest') {
+            landmarkGroup = buildSportsFestGroundsLandmark(place, mirrorData, worldCtx.anim);
+        } else if (dtype === 'home') {
             landmarkGroup = buildHomeMilestoneLandmark(place, mirrorData, treeStage, worldCtx.anim);
         } else if (dtype === 'alpha_pier') {
             landmarkGroup = buildAlphaPierLandmark(place, relicList.length);
@@ -3061,7 +3290,8 @@ const MAIN_LANDMARK_ARRIVALS = Object.freeze({
     alpha_youth_day: Object.freeze({ arrival: [0, 0.72, -12.6], lookAt: [0, -15.5] }),
     saturday_gig_plaza: Object.freeze({ arrival: [10.4, 0.56, -3.4], lookAt: [13.5, -4.5] }),
     fire_circle_ridge: Object.freeze({ arrival: [9.0, 0.70, 8.2], lookAt: [11.5, 10.5] }),
-    ministry_harbor: Object.freeze({ arrival: [-11.3, 0.56, 0.4], lookAt: [-14.5, 0.5] })
+    ministry_harbor: Object.freeze({ arrival: [-11.3, 0.56, 0.4], lookAt: [-14.5, 0.5] }),
+    'sports-fest-grounds': Object.freeze({ arrival: [-1.6, 0.56, 10.2], lookAt: [-2.0, 13.2] })
 });
 
 function segmentMinDistToOrigin2D(ax, az, bx, bz) {

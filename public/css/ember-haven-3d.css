@@ -3372,3 +3372,515 @@ body.eh-body-locked {
         padding: 9px 11px;
     }
 }
+
+/* ==========================================================================
+   v171 — Sports Fest Grounds Modal & 3D Free-Throw Hoops Mini-Game Overlay
+   ========================================================================== */
+.ks-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 13200;
+    display: flex;
+    flex-direction: column;
+    background: #141224;
+    color: #FAF8F5;
+    overflow: hidden;
+    user-select: none;
+    -webkit-user-select: none;
+    overscroll-behavior: none;
+}
+
+.ks-overlay[hidden] {
+    display: none !important;
+}
+
+.ks-canvas-host {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    touch-action: none;
+}
+
+.ks-canvas-host canvas {
+    display: block;
+    width: 100% !important;
+    height: 100% !important;
+    touch-action: none;
+}
+
+.ks-hud {
+    position: relative;
+    z-index: 5;
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    pointer-events: none;
+    padding:
+        max(10px, env(safe-area-inset-top, 10px))
+        max(10px, env(safe-area-inset-right, 10px))
+        max(12px, env(safe-area-inset-bottom, 12px))
+        max(10px, env(safe-area-inset-left, 10px));
+}
+
+.ks-hud button,
+.ks-hud input,
+.ks-hud select {
+    pointer-events: auto;
+}
+
+.ks-topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.ks-stats-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+
+.ks-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 6px 11px;
+    border-radius: 999px;
+    background: rgba(250, 248, 245, 0.94);
+    border: 1px solid #EAE3DA;
+    color: #1C1917;
+    font-size: 0.78rem;
+    font-weight: 800;
+    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.22);
+}
+
+.ks-pill--shots {
+    background: #FFF7ED;
+    border-color: #FDBA74;
+    color: #9A3412;
+}
+
+.ks-pill--best {
+    background: rgba(28, 25, 23, 0.8);
+    border-color: rgba(253, 186, 116, 0.45);
+    color: #FEF3C7;
+}
+
+.ks-topbar-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+}
+
+.ks-mid-banners {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    margin: auto 0;
+    pointer-events: none;
+}
+
+.ks-challenge-pill {
+    padding: 7px 14px;
+    border-radius: 999px;
+    background: rgba(255, 247, 237, 0.95);
+    border: 1px solid #FDBA74;
+    color: #9A3412;
+    font-size: 0.78rem;
+    font-weight: 700;
+    box-shadow: 0 6px 18px rgba(15, 23, 42, 0.25);
+    text-align: center;
+    max-width: min(92vw, 440px);
+}
+
+.ks-shot-banner {
+    padding: 8px 16px;
+    border-radius: 999px;
+    background: rgba(28, 25, 23, 0.88);
+    border: 1.5px solid #FDBA74;
+    color: #FFF7ED;
+    font-size: 0.92rem;
+    font-weight: 800;
+    box-shadow: 0 10px 24px rgba(15, 23, 42, 0.36);
+    animation: ehToastPop 0.2s ease;
+}
+
+.ks-shot-banner--swish {
+    background: linear-gradient(135deg, #EA580C 0%, #D97706 100%);
+    border-color: #FEF08A;
+    color: #FFFFFF;
+}
+
+.ks-shot-banner--make {
+    background: rgba(15, 118, 110, 0.94);
+    border-color: #5EEAD4;
+    color: #FFFFFF;
+}
+
+.ks-controls-dock {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    max-width: 480px;
+    margin: 0 auto;
+}
+
+.ks-controls-hint {
+    padding: 4px 11px;
+    border-radius: 999px;
+    background: rgba(20, 18, 36, 0.7);
+    color: rgba(250, 248, 245, 0.92);
+    font-size: 0.7rem;
+    font-weight: 600;
+    text-align: center;
+}
+
+.ks-controls-card {
+    width: 100%;
+    padding: 10px 12px;
+    border-radius: 18px;
+    background: rgba(250, 248, 245, 0.95);
+    border: 1px solid #EAE3DA;
+    color: #1C1917;
+    box-shadow: 0 12px 28px rgba(15, 23, 42, 0.34);
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    pointer-events: auto;
+}
+
+.ks-aim-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.ks-aim-label {
+    font-size: 0.74rem;
+    font-weight: 800;
+    color: #57534E;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    min-width: 32px;
+}
+
+.ks-aim-slider {
+    flex: 1 1 auto;
+    accent-color: #EA580C;
+    height: 24px;
+    cursor: pointer;
+}
+
+.ks-power-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.ks-power-track {
+    position: relative;
+    flex: 1 1 auto;
+    height: 16px;
+    border-radius: 999px;
+    background: #EAE3DA;
+    overflow: hidden;
+    border: 1px solid #D6C7B5;
+}
+
+.ks-power-sweetspot {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 68%;
+    width: 16%;
+    background: rgba(22, 163, 74, 0.34);
+    border-left: 2px solid #16A34A;
+    border-right: 2px solid #16A34A;
+    z-index: 2;
+}
+
+.ks-power-fill {
+    position: relative;
+    z-index: 1;
+    height: 100%;
+    background: linear-gradient(90deg, #FDBA74 0%, #EA580C 75%, #C2410C 100%);
+    transition: width 0.04s linear;
+}
+
+.ks-shoot-btn {
+    flex: 0 0 auto;
+    padding: 10px 16px;
+    border-radius: 12px;
+    border: none;
+    background: linear-gradient(135deg, #EA580C 0%, #C2410C 100%);
+    color: #FFFFFF;
+    font-size: 0.86rem;
+    font-weight: 800;
+    cursor: pointer;
+    box-shadow: 0 6px 16px -4px rgba(234, 88, 12, 0.55);
+    touch-action: none;
+}
+
+.ks-shoot-btn:active {
+    transform: scale(0.96);
+}
+
+.ks-summary-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 12;
+    background: rgba(20, 18, 36, 0.68);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 14px;
+    overflow-y: auto;
+}
+
+.ks-summary-backdrop[hidden] {
+    display: none !important;
+}
+
+.ks-summary-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    margin-top: 8px;
+}
+
+.ks-stat-box {
+    padding: 9px 11px;
+    border-radius: 12px;
+    background: #FFFFFF;
+    border: 1px solid #EAE3DA;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.ks-stat-box span {
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: #78716C;
+}
+
+.ks-stat-box strong {
+    font-size: 1.05rem;
+    font-weight: 800;
+    color: #1C1917;
+}
+
+.ks-modal-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+    margin-bottom: 10px;
+}
+
+.ks-modal-tab {
+    padding: 8px 6px;
+    border-radius: 12px;
+    border: 1px solid #EAE3DA;
+    background: #FAF8F5;
+    color: #44403C;
+    font-size: 0.78rem;
+    font-weight: 800;
+    cursor: pointer;
+}
+
+.ks-modal-tab--active {
+    background: #FFF7ED;
+    border-color: #EA580C;
+    color: #C2410C;
+}
+
+.ks-synced-event-card__actions {
+    margin-top: 8px;
+}
+
+.ks-mini-btn {
+    padding: 6px 11px !important;
+    font-size: 0.76rem !important;
+}
+
+.ks-challenge-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 9px 10px;
+    border-radius: 12px;
+    background: #FAF8F5;
+    border: 1px solid #EAE3DA;
+    margin-top: 7px;
+}
+
+.ks-challenge-row--compact {
+    font-size: 0.78rem;
+}
+
+.ks-challenge-row__btns {
+    display: flex;
+    gap: 6px;
+    flex-shrink: 0;
+}
+
+.ks-sub-block {
+    margin-top: 10px;
+}
+
+.ks-sub-block h5 {
+    margin: 0 0 6px 0;
+    font-size: 0.76rem;
+    color: #78716C;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+
+.ks-lb-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-top: 8px;
+}
+
+.ks-lb-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 7px 10px;
+    border-radius: 10px;
+    background: #FAF8F5;
+    border: 1px solid #EAE3DA;
+    font-size: 0.82rem;
+}
+
+.ks-lb-row--me {
+    background: #FFF7ED;
+    border-color: #FDBA74;
+}
+
+.ks-lb-rank {
+    font-weight: 800;
+    color: #C2410C;
+    min-width: 28px;
+}
+
+.ks-lb-name {
+    flex: 1 1 auto;
+    font-weight: 700;
+    color: #1C1917;
+}
+
+.ks-lb-stat {
+    color: #44403C;
+    font-size: 0.78rem;
+}
+
+.ks-challenge-form {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 8px;
+}
+
+.ks-field-label {
+    font-size: 0.74rem;
+    font-weight: 700;
+    color: #57534E;
+}
+
+.ks-select {
+    width: 100%;
+    padding: 8px 10px;
+    border-radius: 10px;
+    border: 1px solid #D6C7B5;
+    background: #FFFFFF;
+    color: #1C1917;
+    font-size: 0.84rem;
+    font-weight: 600;
+}
+
+.ks-phrase-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.ks-phrase-chip {
+    padding: 6px 10px;
+    border-radius: 999px;
+    border: 1px solid #EAE3DA;
+    background: #FAF8F5;
+    color: #44403C;
+    font-size: 0.75rem;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.ks-phrase-chip--active {
+    background: #EA580C;
+    border-color: #EA580C;
+    color: #FFFFFF;
+}
+
+.ks-msg {
+    font-size: 0.78rem;
+    font-weight: 700;
+    padding: 6px 9px;
+    border-radius: 9px;
+}
+
+.ks-msg--ok {
+    background: #ECFDF5;
+    color: #166534;
+}
+
+.ks-msg--err {
+    background: #FEF2F2;
+    color: #B91C1C;
+}
+
+.ks-webgl-fallback {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    background: #141224;
+}
+
+.ks-webgl-fallback__card {
+    max-width: 380px;
+    padding: 22px;
+    border-radius: 18px;
+    background: #FAF8F5;
+    color: #1C1917;
+    text-align: center;
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+    .ks-controls-hint {
+        display: none;
+    }
+    .ks-controls-card {
+        padding: 7px 10px;
+        gap: 6px;
+    }
+    .ks-shoot-btn {
+        padding: 7px 13px;
+        font-size: 0.8rem;
+    }
+}
