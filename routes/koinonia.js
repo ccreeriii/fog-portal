@@ -1,9 +1,10 @@
 'use strict';
 
 /**
- * FOG Portal v169 — Koinonia API Routes
+ * FOG Portal v170 — Koinonia API Routes
  * Real-Life Community Mirror Engine, Dynamic Open-Map Archipelago Places Registry,
- * Matthew 6 Privacy Preferences, Youth-Safe Preset Fellowship Encouragements,
+ * 12-Seat Live Presence & 40+ Smart Crowd Scaling, Matthew 6 Privacy Preferences,
+ * Youth-Safe Preset Fellowship Encouragements,
  * Dynamic Screen-Time Guardrails & Starry Rest Mode, Dynamic 12+ Activity Category Registry & External Activity Log
  * routes/koinonia.js
  *
@@ -141,6 +142,65 @@ const CUSTOM_PLACE_FALLBACK_COORDS = Object.freeze([
 const HEARTBEAT_MAX_DELTA_SEC = 65;
 const HEARTBEAT_RATE_WINDOW_MS = 60 * 1000;
 const HEARTBEAT_RATE_MAX_REQUESTS = 35;
+
+// v170 — Lightweight In-Memory Live Presence & 40+ Smart Crowd Constants (Zero SQLite writes per footstep)
+const INNER_CAMPFIRE_SEAT_COUNT = 12;
+const MAX_VISIBLE_PRESENCE = 60;
+const MAX_OUTER_CROWD_DISPLAY = 36; // Members 13–48 rendered in outer meadow crowd ring
+const MAX_LIVE_PRESENCE_ENTRIES = 500;
+const LIVE_PRESENCE_TTL_MS = 55 * 1000;
+const AFFINITY_CACHE_TTL_MS = 60 * 1000;
+const FELLOWSHIP_SPARK_COOLDOWN_MS = 30 * 1000;
+const ALLOWED_PRESENCE_STATES = Object.freeze(new Set(['seated', 'walking', 'standing']));
+const PRESENCE_WORLD_BOUND = 24;
+
+function formatSafePresenceFirstName(rawName) {
+    const cleaned = String(rawName == null ? '' : rawName)
+        .replace(/[<>]/g, '')
+        .replace(/\S+@\S+\.\S+/g, '')
+        .replace(/https?:\/\/\S+/gi, '')
+        .replace(/\b\d{4,}\b/g, '')
+        .replace(/[\u0000-\u001F\u007F]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+    if (!cleaned) return 'Friend';
+    const rawFirst = cleaned.split(/\s+/)[0] || 'Friend';
+    const firstWord = rawFirst
+        .replace(/^[^A-Za-z0-9\u00C0-\u024F]+|[^A-Za-z0-9\u00C0-\u024F'\-]+$/g, '')
+        || 'Friend';
+    if (firstWord.length <= 8) return firstWord;
+    return `${firstWord.slice(0, 7)}…`;
+}
+
+function normalizePresenceFacing(rawValue, fallback = 0) {
+    if (rawValue === undefined || rawValue === null || rawValue === '') return fallback;
+    if (typeof rawValue === 'boolean') return null;
+    const num = Number(rawValue);
+    if (!Number.isFinite(num)) return null;
+    const twoPi = Math.PI * 2;
+    const mod = ((num % twoPi) + twoPi) % twoPi;
+    return Math.round(mod * 1000) / 1000;
+}
+
+function parsePresenceCoord(rawValue, fallback = 0) {
+    if (rawValue === undefined || rawValue === null || rawValue === '') return fallback;
+    if (typeof rawValue === 'boolean') return null;
+    const num = Number(rawValue);
+    if (!Number.isFinite(num)) return null;
+    const clamped = Math.max(-PRESENCE_WORLD_BOUND, Math.min(PRESENCE_WORLD_BOUND, num));
+    return Math.round(clamped * 1000) / 1000;
+}
+
+function computeDefaultSeatCoords(seatIndex) {
+    const idx = Math.max(0, Math.min(INNER_CAMPFIRE_SEAT_COUNT - 1, Number(seatIndex) || 0));
+    const baseAngle = Math.PI / 2 - Math.PI / INNER_CAMPFIRE_SEAT_COUNT;
+    const angle = baseAngle + (idx / INNER_CAMPFIRE_SEAT_COUNT) * Math.PI * 2;
+    const r = 4.45;
+    const x = Math.round(Math.cos(angle) * r * 1000) / 1000;
+    const z = Math.round(Math.sin(angle) * r * 1000) / 1000;
+    const facingY = Math.round(Math.atan2(-x, -z) * 1000) / 1000;
+    return { x, z, facingY };
+}
 
 function dbRun(db, sql, params = []) {
     return new Promise((resolve, reject) => {
@@ -804,6 +864,268 @@ function mountKoinoniaRoutes(app, deps = {}) {
 
     const getNowTs = () => (typeof getManilaTime === 'function' ? getManilaTime() : getManilaTimestamp());
     const heartbeatRateBuckets = new Map();
+
+    // v170 — Lightweight In-Memory Live Presence Map & Anti-Spam Cooldowns (ZERO SQLite writes per footstep)
+    const livePresenceMap = new Map();
+    const affinityCache = new Map(); // youthId -> { groupKeys: Set<string>, cachedAt: number }
+    const fellowshipSparkCooldowns = new Map(); // `${fromId}:${toId}` -> lastAwardMs
+
+    function pruneLivePresence(nowMs = Date.now()) {
+        for (const [id, entry] of livePresenceMap.entries()) {
+            if (!entry || nowMs - entry.updatedAt > LIVE_PRESENCE_TTL_MS) {
+                livePresenceMap.delete(id);
+            }
+        }
+        if (livePresenceMap.size > MAX_LIVE_PRESENCE_ENTRIES) {
+            const oldest = Array.from(livePresenceMap.values()).sort((a, b) => a.updatedAt - b.updatedAt);
+            const excess = livePresenceMap.size - MAX_LIVE_PRESENCE_ENTRIES;
+            for (let i = 0; i < excess; i += 1) {
+                livePresenceMap.delete(oldest[i].youthId);
+            }
+        }
+        if (affinityCache.size > 1000) {
+            for (const [id, item] of affinityCache.entries()) {
+                if (nowMs - item.cachedAt > AFFINITY_CACHE_TTL_MS * 2) {
+                    affinityCache.delete(id);
+                }
+            }
+        }
+        if (fellowshipSparkCooldowns.size > 2000) {
+            for (const [key, ts] of fellowshipSparkCooldowns.entries()) {
+                if (nowMs - ts > FELLOWSHIP_SPARK_COOLDOWN_MS * 2) {
+                    fellowshipSparkCooldowns.delete(key);
+                }
+            }
+        }
+    }
+
+    async function loadIncognitoYouthIdSet() {
+        const rows = await dbAll(
+            db,
+            `SELECT youth_id FROM koinonia_preferences WHERE incognito_mode = 1`
+        ).catch(() => []);
+        const set = new Set();
+        for (let i = 0; i < rows.length; i += 1) {
+            const id = Number(rows[i] && rows[i].youth_id);
+            if (Number.isInteger(id) && id > 0) set.add(id);
+        }
+        return set;
+    }
+
+    async function loadMemberAffinityKeys(youthId) {
+        const nowMs = Date.now();
+        const cached = affinityCache.get(youthId);
+        if (cached && nowMs - cached.cachedAt < AFFINITY_CACHE_TTL_MS) {
+            return cached.groupKeys;
+        }
+        const keys = new Set();
+        const tableSet = await getExistingTableSet(db);
+        const gmTable = tableSet.has('small_group_members')
+            ? 'small_group_members'
+            : (tableSet.has('group_members') ? 'group_members' : null);
+        if (gmTable) {
+            const rows = await dbAll(
+                db,
+                `SELECT group_id FROM ${gmTable} WHERE youth_id = ?`,
+                [youthId]
+            ).catch(() => []);
+            for (let i = 0; i < rows.length; i += 1) {
+                const gid = Number(rows[i] && rows[i].group_id);
+                if (gid > 0) keys.add(`sg:${gid}`);
+            }
+        }
+        if (tableSet.has('small_groups')) {
+            const sgCols = await getTableColumnSet(db, 'small_groups');
+            const hasCoLeader = sgCols.has('co_leader_id');
+            const ledRows = await dbAll(
+                db,
+                hasCoLeader
+                    ? `SELECT id FROM small_groups WHERE leader_id = ? OR co_leader_id = ?`
+                    : `SELECT id FROM small_groups WHERE leader_id = ?`,
+                hasCoLeader ? [youthId, youthId] : [youthId]
+            ).catch(() => []);
+            for (let i = 0; i < ledRows.length; i += 1) {
+                const gid = Number(ledRows[i] && ledRows[i].id);
+                if (gid > 0) keys.add(`sg:${gid}`);
+            }
+        }
+        if (tableSet.has('embercare_campfire_members')) {
+            const cfRows = await dbAll(
+                db,
+                `SELECT session_id FROM embercare_campfire_members WHERE youth_id = ? ORDER BY session_id DESC LIMIT 10`,
+                [youthId]
+            ).catch(() => []);
+            for (let i = 0; i < cfRows.length; i += 1) {
+                const sid = Number(cfRows[i] && cfRows[i].session_id);
+                if (sid > 0) keys.add(`cf:${sid}`);
+            }
+        }
+        affinityCache.set(youthId, { groupKeys: keys, cachedAt: nowMs });
+        return keys;
+    }
+
+    function hasSharedAffinity(setA, setB) {
+        if (!setA || !setB || setA.size === 0 || setB.size === 0) return false;
+        for (const k of setA) {
+            if (setB.has(k)) return true;
+        }
+        return false;
+    }
+
+    function buildLivePresenceSnapshot(viewerYouthId, viewerIncognito, viewerAffinitySet, incognitoSet) {
+        const nowMs = Date.now();
+        pruneLivePresence(nowMs);
+
+        // Strictly omit ALL incognito members from visible presence & totalOnline count
+        const visibleRaw = [];
+        for (const [id, entry] of livePresenceMap.entries()) {
+            if (incognitoSet && incognitoSet.has(id)) {
+                livePresenceMap.delete(id);
+                continue;
+            }
+            const affinity = id !== viewerYouthId && hasSharedAffinity(viewerAffinitySet, entry.affinityKeys);
+            visibleRaw.push({
+                entry,
+                isSelf: id === viewerYouthId,
+                hasAffinity: affinity
+            });
+        }
+
+        const totalOnline = visibleRaw.length;
+
+        // Sort priority: viewer first (if visible), then Fire Circle / Campfire affinity, then explicit seat choice, then most recent activity
+        visibleRaw.sort((a, b) => {
+            if (a.isSelf !== b.isSelf) return a.isSelf ? -1 : 1;
+            if (a.hasAffinity !== b.hasAffinity) return a.hasAffinity ? -1 : 1;
+            const aSeated = a.entry.seatIndex !== null ? 1 : 0;
+            const bSeated = b.entry.seatIndex !== null ? 1 : 0;
+            if (aSeated !== bSeated) return bSeated - aSeated;
+            return b.entry.updatedAt - a.entry.updatedAt;
+        });
+
+        const cappedVisible = visibleRaw.slice(0, MAX_VISIBLE_PRESENCE);
+
+        // Allocate up to 12 inner circle slots (0..11), respecting chosen seats first
+        const occupiedSeats = new Set();
+        const innerAssigned = new Map(); // youthId -> assignedSeatIndex (0..11)
+        const innerMembers = [];
+        const remainingForInner = [];
+
+        // Pass 1: honor explicit seat choices (0..11) for up to 12 members
+        for (let i = 0; i < cappedVisible.length && innerMembers.length < INNER_CAMPFIRE_SEAT_COUNT; i += 1) {
+            const item = cappedVisible[i];
+            const reqSeat = item.entry.seatIndex;
+            if (Number.isInteger(reqSeat) && reqSeat >= 0 && reqSeat < INNER_CAMPFIRE_SEAT_COUNT && !occupiedSeats.has(reqSeat)) {
+                occupiedSeats.add(reqSeat);
+                innerAssigned.set(item.entry.youthId, reqSeat);
+                innerMembers.push(item);
+            } else {
+                remainingForInner.push(item);
+            }
+        }
+
+        // Pass 2: fill remaining inner 12 seats by affinity / recency
+        const claimNextFreeSeat = () => {
+            for (let s = 0; s < INNER_CAMPFIRE_SEAT_COUNT; s += 1) {
+                if (!occupiedSeats.has(s)) {
+                    occupiedSeats.add(s);
+                    return s;
+                }
+            }
+            return null;
+        };
+
+        const overflowItems = [];
+        for (let i = 0; i < remainingForInner.length; i += 1) {
+            const item = remainingForInner[i];
+            if (innerMembers.length < INNER_CAMPFIRE_SEAT_COUNT) {
+                const freeSeat = claimNextFreeSeat();
+                innerAssigned.set(item.entry.youthId, freeSeat);
+                innerMembers.push(item);
+            } else {
+                overflowItems.push(item);
+            }
+        }
+
+        const serializeMember = (item, ring) => {
+            const e = item.entry;
+            const assignedSeat = ring === 'inner'
+                ? (innerAssigned.has(e.youthId) ? innerAssigned.get(e.youthId) : null)
+                : null;
+            return {
+                youthId: e.youthId,
+                firstName: e.firstName,
+                x: e.x,
+                z: e.z,
+                facingY: e.facingY,
+                seatIndex: e.seatIndex,
+                assignedSeatIndex: assignedSeat,
+                state: e.state,
+                colorIndex: e.colorIndex,
+                lanternLevel: e.lanternLevel,
+                hasAffinity: item.hasAffinity,
+                isSelf: item.isSelf,
+                ring
+            };
+        };
+
+        const innerCircle = innerMembers.map((item) => serializeMember(item, 'inner'));
+        const outerAll = overflowItems.map((item) => serializeMember(item, 'outer'));
+        const outerCrowd = outerAll.slice(0, MAX_OUTER_CROWD_DISPLAY);
+        const members = [...innerCircle, ...outerAll].slice(0, MAX_VISIBLE_PRESENCE);
+        const visitors = members.filter((m) => !m.isSelf);
+
+        return {
+            ok: true,
+            incognito: Boolean(viewerIncognito),
+            seatCount: INNER_CAMPFIRE_SEAT_COUNT,
+            totalOnline,
+            onlineCount: totalOnline,
+            visibleCount: members.length,
+            innerCircle,
+            outerCrowd,
+            members,
+            visitors
+        };
+    }
+
+    if (app.locals && typeof app.locals === 'object') {
+        app.locals.koinoniaPresence = {
+            map: livePresenceMap,
+            remove(youthId) {
+                const id = Number(youthId);
+                if (Number.isFinite(id)) livePresenceMap.delete(id);
+            },
+            clear() {
+                livePresenceMap.clear();
+                affinityCache.clear();
+                fellowshipSparkCooldowns.clear();
+            },
+            prune: pruneLivePresence,
+            mirrorFromLegacy({ youthId, firstName, lanternLevel, angle }) {
+                const id = Number(youthId);
+                if (!Number.isInteger(id) || id <= 0) return;
+                const existing = livePresenceMap.get(id);
+                const safeSeat = existing ? existing.seatIndex : (id % INNER_CAMPFIRE_SEAT_COUNT);
+                const coords = existing
+                    ? { x: existing.x, z: existing.z, facingY: existing.facingY }
+                    : computeDefaultSeatCoords(safeSeat !== null ? safeSeat : 0);
+                livePresenceMap.set(id, {
+                    youthId: id,
+                    firstName: formatSafePresenceFirstName(firstName),
+                    x: coords.x,
+                    z: coords.z,
+                    facingY: existing ? existing.facingY : normalizePresenceFacing(angle, coords.facingY),
+                    seatIndex: safeSeat,
+                    state: existing ? existing.state : 'seated',
+                    colorIndex: Math.abs(id) % INNER_CAMPFIRE_SEAT_COUNT,
+                    lanternLevel: Math.max(1, Math.min(5, Math.floor(Number(lanternLevel) || 1))),
+                    affinityKeys: existing ? existing.affinityKeys : new Set(),
+                    updatedAt: Date.now()
+                });
+            }
+        };
+    }
 
     function checkHeartbeatRateLimit(youthId) {
         const nowMs = Date.now();
@@ -2729,9 +3051,12 @@ function mountKoinoniaRoutes(app, deps = {}) {
                 [youthId, nextIncognito, nextFirstNameOnly, nowTs]
             );
 
-            // Immediately withdraw from live Sanctuary presence if incognito mode is enabled
-            if (nextIncognito === 1 && app.locals && app.locals.emberHavenCoop && typeof app.locals.emberHavenCoop.removePresence === 'function') {
-                app.locals.emberHavenCoop.removePresence(youthId);
+            // Immediately withdraw from live Sanctuary & Koinonia presence if incognito mode is enabled
+            if (nextIncognito === 1) {
+                livePresenceMap.delete(youthId);
+                if (app.locals && app.locals.emberHavenCoop && typeof app.locals.emberHavenCoop.removePresence === 'function') {
+                    app.locals.emberHavenCoop.removePresence(youthId);
+                }
             }
 
             const updatedRow = await dbGet(
@@ -2749,6 +3074,166 @@ function mountKoinoniaRoutes(app, deps = {}) {
         } catch (err) {
             console.error('[KOINONIA] PUT /preferences failed:', err && err.message ? err.message : err);
             return res.status(500).json({ ok: false, error: 'Unable to save Koinonia preferences.' });
+        }
+    });
+
+    // -----------------------------------------------------------------------
+    // GET /api/koinonia/presence — Live 12-Seat + 40+ Crowd Presence Snapshot (In-Memory, no-store, ZERO PII)
+    // -----------------------------------------------------------------------
+    app.get('/api/koinonia/presence', requireAuth, async (req, res) => {
+        setPrivateNoStoreHeaders(res);
+        try {
+            const youthId = resolveAuthenticatedYouthId(req);
+            if (!youthId) {
+                return res.status(403).json({
+                    ok: false,
+                    error: 'A linked FOG member profile is required to view live Koinonia presence.'
+                });
+            }
+
+            const memberRow = await dbGet(db, `SELECT id FROM youth WHERE id = ?`, [youthId]);
+            if (!memberRow) {
+                return res.status(404).json({ ok: false, error: 'Member profile not found.' });
+            }
+
+            const [incognitoSet, viewerAffinitySet] = await Promise.all([
+                loadIncognitoYouthIdSet(),
+                loadMemberAffinityKeys(youthId)
+            ]);
+            const viewerIncognito = incognitoSet.has(youthId);
+            if (viewerIncognito) {
+                livePresenceMap.delete(youthId);
+            }
+
+            const snapshot = buildLivePresenceSnapshot(youthId, viewerIncognito, viewerAffinitySet, incognitoSet);
+            return res.status(200).json(snapshot);
+        } catch (err) {
+            console.error('[KOINONIA] GET /presence failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to load live Koinonia presence.' });
+        }
+    });
+
+    // -----------------------------------------------------------------------
+    // POST /api/koinonia/presence — Throttled Position/Seat Update (In-Memory ONLY, ZERO SQLite writes)
+    // -----------------------------------------------------------------------
+    app.post('/api/koinonia/presence', requireAuth, async (req, res) => {
+        setPrivateNoStoreHeaders(res);
+        try {
+            const youthId = resolveAuthenticatedYouthId(req);
+            if (!youthId) {
+                return res.status(403).json({
+                    ok: false,
+                    error: 'A linked FOG member profile is required to sync Koinonia presence.'
+                });
+            }
+
+            const memberRow = await dbGet(db, `SELECT id, name FROM youth WHERE id = ?`, [youthId]);
+            if (!memberRow) {
+                return res.status(404).json({ ok: false, error: 'Member profile not found.' });
+            }
+
+            const body = (req.body && typeof req.body === 'object' && !Array.isArray(req.body)) ? req.body : {};
+
+            // Strictly validate seatIndex (0..11 integer or null when roaming/standing)
+            const rawSeat = body.seatIndex !== undefined ? body.seatIndex : body.seat_index;
+            let seatIndex = null;
+            if (rawSeat !== undefined && rawSeat !== null && rawSeat !== '') {
+                const parsedSeat = parseStrictIntInRange(rawSeat, 0, INNER_CAMPFIRE_SEAT_COUNT - 1);
+                if (parsedSeat === null) {
+                    return res.status(400).json({
+                        ok: false,
+                        code: 'INVALID_SEAT_INDEX',
+                        error: `seatIndex must be an integer between 0 and ${INNER_CAMPFIRE_SEAT_COUNT - 1}, or null.`
+                    });
+                }
+                seatIndex = parsedSeat;
+            }
+
+            const defaultCoords = computeDefaultSeatCoords(seatIndex !== null ? seatIndex : 0);
+            const x = parsePresenceCoord(body.x, defaultCoords.x);
+            const z = parsePresenceCoord(body.z, defaultCoords.z);
+            if (x === null || z === null) {
+                return res.status(400).json({
+                    ok: false,
+                    code: 'INVALID_POSITION',
+                    error: 'x and z must be valid finite coordinates.'
+                });
+            }
+
+            const rawFacing = body.facingY !== undefined
+                ? body.facingY
+                : (body.facing_y !== undefined ? body.facing_y : body.angle);
+            const facingY = normalizePresenceFacing(rawFacing, defaultCoords.facingY);
+            if (facingY === null) {
+                return res.status(400).json({
+                    ok: false,
+                    code: 'INVALID_FACING',
+                    error: 'facingY must be a valid finite angle.'
+                });
+            }
+
+            let state = seatIndex !== null ? 'seated' : 'standing';
+            if (body.state !== undefined && body.state !== null && body.state !== '') {
+                const cleanState = String(body.state).trim().toLowerCase();
+                if (!ALLOWED_PRESENCE_STATES.has(cleanState)) {
+                    return res.status(400).json({
+                        ok: false,
+                        code: 'INVALID_STATE',
+                        error: 'state must be seated, walking, or standing.'
+                    });
+                }
+                state = cleanState;
+            }
+            if (state === 'walking') {
+                seatIndex = null;
+            }
+
+            const [incognitoSet, viewerAffinitySet, profRow] = await Promise.all([
+                loadIncognitoYouthIdSet(),
+                loadMemberAffinityKeys(youthId),
+                dbGet(db, `SELECT ember_sparks FROM ember_haven_profiles WHERE youth_id = ?`, [youthId]).catch(() => null)
+            ]);
+            const viewerIncognito = incognitoSet.has(youthId);
+
+            if (viewerIncognito) {
+                // Matthew 6 Privacy: NEVER store or broadcast incognito user's coordinates, seat, or presence
+                livePresenceMap.delete(youthId);
+                if (app.locals && app.locals.emberHavenCoop && typeof app.locals.emberHavenCoop.removePresence === 'function') {
+                    app.locals.emberHavenCoop.removePresence(youthId);
+                }
+            } else {
+                const safeFirst = formatSafePresenceFirstName(memberRow.name);
+                const lanternLevel = computeLanternLevel(profRow ? profRow.ember_sparks : 0);
+                livePresenceMap.set(youthId, {
+                    youthId,
+                    firstName: safeFirst,
+                    x: seatIndex !== null ? defaultCoords.x : x,
+                    z: seatIndex !== null ? defaultCoords.z : z,
+                    facingY: seatIndex !== null ? defaultCoords.facingY : facingY,
+                    seatIndex,
+                    state,
+                    colorIndex: Math.abs(youthId) % INNER_CAMPFIRE_SEAT_COUNT,
+                    lanternLevel,
+                    affinityKeys: viewerAffinitySet,
+                    updatedAt: Date.now()
+                });
+                if (app.locals && app.locals.emberHavenCoop && typeof app.locals.emberHavenCoop.updatePresence === 'function') {
+                    app.locals.emberHavenCoop.updatePresence({
+                        youthId,
+                        displayName: safeFirst,
+                        firstName: safeFirst,
+                        lanternLevel,
+                        angle: facingY,
+                        incognito: false
+                    });
+                }
+            }
+
+            const snapshot = buildLivePresenceSnapshot(youthId, viewerIncognito, viewerAffinitySet, incognitoSet);
+            return res.status(200).json(snapshot);
+        } catch (err) {
+            console.error('[KOINONIA] POST /presence failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to update Koinonia presence.' });
         }
     });
 
@@ -2844,9 +3329,9 @@ function mountKoinoniaRoutes(app, deps = {}) {
     });
 
     // -----------------------------------------------------------------------
-    // POST /api/koinonia/fellowship/cheer — Youth-Safe Whitelisted Preset Encouragement (ZERO Free Text)
+    // POST /api/koinonia/fellowship/cheer (and /cheers alias) — Youth-Safe Whitelisted Preset Encouragement (ZERO Free Text)
     // -----------------------------------------------------------------------
-    app.post('/api/koinonia/fellowship/cheer', requireAuth, idempotencyGuard, async (req, res) => {
+    async function handlePostFellowshipCheer(req, res) {
         setPrivateNoStoreHeaders(res);
         try {
             const youthId = resolveAuthenticatedYouthId(req);
@@ -2941,6 +3426,10 @@ function mountKoinoniaRoutes(app, deps = {}) {
 
             const nowTs = getNowTs();
             const dateKey = getManilaDateKey();
+            const nowMs = Date.now();
+            const cooldownKey = `${youthId}:${toYouthId}`;
+            const lastSparkMs = fellowshipSparkCooldowns.get(cooldownKey) || 0;
+            const sparkEligible = (nowMs - lastSparkMs) >= FELLOWSHIP_SPARK_COOLDOWN_MS;
 
             const result = await withImmediateTransaction(async () => {
                 const countRow = await dbGet(
@@ -2974,6 +3463,22 @@ function mountKoinoniaRoutes(app, deps = {}) {
                     [nextRecipientWater, nowTs, toYouthId]
                 );
 
+                // Anti-spam per-recipient cooldown: award +1 Fellowship spark (participation only, zero LP)
+                let fellowshipSparksAwarded = 0;
+                if (sparkEligible) {
+                    const senderProfile = await ensureEmberHavenProfileRow(db, youthId, nowTs);
+                    const nextSenderSparks = (Number(senderProfile && senderProfile.ember_sparks) || 0) + 1;
+                    const nextSenderLantern = computeLanternLevel(nextSenderSparks);
+                    await dbRun(
+                        db,
+                        `UPDATE ember_haven_profiles
+                         SET ember_sparks = ?, lantern_level = ?, updated_at = ?
+                         WHERE youth_id = ?`,
+                        [nextSenderSparks, nextSenderLantern, nowTs, youthId]
+                    );
+                    fellowshipSparksAwarded = 1;
+                }
+
                 const sanctuaryBefore = await ensureEmberHavenSanctuaryRow(db, nowTs);
                 const nextCommunityWater = (Number(sanctuaryBefore && sanctuaryBefore.community_water_total) || 0) + FELLOWSHIP_CHEER_COMMUNITY_WATER;
                 const nextStageInfo = computeTreeStage(nextCommunityWater);
@@ -3001,7 +3506,8 @@ function mountKoinoniaRoutes(app, deps = {}) {
                     recipientLivingWater: nextRecipientWater,
                     communityWaterTotal: nextCommunityWater,
                     treeStage: nextStageInfo.stage,
-                    stageName: nextStageInfo.stageName
+                    stageName: nextStageInfo.stageName,
+                    fellowshipSparksAwarded
                 };
             });
 
@@ -3011,6 +3517,10 @@ function mountKoinoniaRoutes(app, deps = {}) {
                     code: 'DAILY_CHEER_CAP_REACHED',
                     error: `Daily encouragement limit reached (${FELLOWSHIP_CHEER_DAILY_LIMIT} per day). Come back tomorrow!`
                 });
+            }
+
+            if (result.fellowshipSparksAwarded > 0) {
+                fellowshipSparkCooldowns.set(cooldownKey, nowMs);
             }
 
             const cheer = serializePresetCheerRow({
@@ -3042,6 +3552,7 @@ function mountKoinoniaRoutes(app, deps = {}) {
                 rewards: {
                     recipientWater: FELLOWSHIP_CHEER_RECIPIENT_WATER,
                     communityWater: FELLOWSHIP_CHEER_COMMUNITY_WATER,
+                    fellowshipSparks: result.fellowshipSparksAwarded,
                     lifePoints: 0
                 },
                 recipientLivingWater: result.recipientLivingWater,
@@ -3056,7 +3567,10 @@ function mountKoinoniaRoutes(app, deps = {}) {
             console.error('[KOINONIA] POST /fellowship/cheer failed:', err && err.message ? err.message : err);
             return res.status(500).json({ ok: false, error: 'Unable to send encouragement right now.' });
         }
-    });
+    }
+
+    app.post('/api/koinonia/fellowship/cheer', requireAuth, idempotencyGuard, handlePostFellowshipCheer);
+    app.post('/api/koinonia/fellowship/cheers', requireAuth, idempotencyGuard, handlePostFellowshipCheer);
 }
 
 module.exports = {

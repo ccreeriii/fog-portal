@@ -1,14 +1,15 @@
 /* ==========================================================================
-   FOG Portal v169 — Koinonia Open-Map Archipelago World Engine
+   FOG Portal v170 — Koinonia Open-Map Archipelago World Engine
    public/js/koinonia-world-map.js
 
    Expanded Open-Map 3D Archipelago (~2.4x wider island, bridges & islets),
    Stylized 3D Burning Bush Centerpiece (Exodus 3 / Fire of God Emblem),
-   8-Seat Campfire Circle & Seated Online Teammate Pilgrim Avatars (<= 8 chars),
-   Bridge-Aware Animated Walk-to-Landmark Navigation,
+   12-Seat Apostles Campfire Circle (0–11, 30° apart) & Seat Picking,
+   Free-Roam Character Movement & Bridge-Aware Walk-to-Landmark Navigation,
+   Outer Meadow InstancedMesh Crowd Ring (Members 13–48) for 40+ Online Scaling,
    8 Core Interactive Districts + Procedural Custom Landmark Pavilion Renderer,
    Real-Life Props & 3D Role/Committee Visual Accessories,
-   THREE.Raycaster Landmark Picking & Smooth Camera Fly-To Controller.
+   THREE.Raycaster Landmark/Seat/Avatar Picking & Smooth Camera Fly-To Controller.
 
    Strict Architecture & Performance Contract:
    - Imports Three.js strictly from local /vendor/three/three.module.min.js.
@@ -204,6 +205,17 @@ const SHORT_CHIP_LABELS = Object.freeze({
     outreach_lighthouse: 'Outreach'
 });
 
+const SHORT_SIGN_LABELS = Object.freeze({
+    home_sanctuary: 'Burning Bush',
+    alpha_youth_pier: 'Alpha Pier',
+    alpha_youth_day: 'Amphitheater',
+    saturday_gig_plaza: 'GiG Plaza',
+    fire_circle_ridge: 'Fire Circle',
+    youth_hangout_cove: 'Youth Cove',
+    ministry_harbor: 'Service Harbor',
+    outreach_lighthouse: 'Lighthouse'
+});
+
 export function getDistrictChipLabel(place) {
     if (!place) return 'District';
     const slug = String(place.slug || '').trim();
@@ -211,6 +223,18 @@ export function getDistrictChipLabel(place) {
     const rawName = String(place.name || 'Landmark').trim();
     if (rawName.length <= 14) return rawName;
     return `${rawName.slice(0, 13).trim()}…`;
+}
+
+export function getLandmarkSignLabel(place) {
+    if (!place) return 'Landmark';
+    const slug = String(place.slug || '').trim();
+    if (SHORT_SIGN_LABELS[slug]) return SHORT_SIGN_LABELS[slug];
+    const rawName = String(place.name || 'Landmark').trim();
+    if (rawName.length <= 15) return rawName;
+    const slice = rawName.slice(0, 14).trim();
+    const lastSpace = slice.lastIndexOf(' ');
+    const clean = lastSpace >= 5 ? slice.slice(0, lastSpace).trim() : slice;
+    return `${clean}…`;
 }
 
 // ============================================================================
@@ -266,31 +290,53 @@ function parseHexToInt(hexStr, fallback = 0xea580c) {
 }
 
 // ============================================================================
-// Landmark Floating Signpost CanvasTexture Sprite (Zero PII)
+// Landmark Floating Signpost CanvasTexture Sprite (Zero PII, High Contrast)
 // ============================================================================
-function createLandmarkSignSprite(icon, labelText, accentHex = '#EA580C', status = 'invited') {
+function createSoftEmberTexture(T = THREE) {
+    if (typeof document === 'undefined' || !T || typeof T.CanvasTexture !== 'function') {
+        return null;
+    }
+    const canvas = document.createElement('canvas');
+    if (!canvas || typeof canvas.getContext !== 'function') return null;
+    canvas.width = 32;
+    canvas.height = 32;
+    const ctx2d = canvas.getContext('2d');
+    if (!ctx2d || typeof ctx2d.createRadialGradient !== 'function') return null;
+    const grad = ctx2d.createRadialGradient(16, 16, 1, 16, 16, 15);
+    grad.addColorStop(0, 'rgba(255, 252, 235, 1)');
+    grad.addColorStop(0.42, 'rgba(253, 186, 116, 0.85)');
+    grad.addColorStop(1, 'rgba(253, 186, 116, 0)');
+    ctx2d.fillStyle = grad;
+    ctx2d.fillRect(0, 0, 32, 32);
+    const tex = new T.CanvasTexture(canvas);
+    if (T.SRGBColorSpace) {
+        tex.colorSpace = T.SRGBColorSpace;
+    }
+    return tex;
+}
+
+function createLandmarkSignSprite(icon, labelText, _accentHex = '#EA580C', status = 'invited') {
     const canvas = document.createElement('canvas');
     canvas.width = 384;
-    canvas.height = 92;
+    canvas.height = 96;
     const ctx2d = canvas.getContext('2d');
     if (ctx2d) {
         const cleanIcon = String(icon || '🏝️').trim().slice(0, 4);
-        const cleanTitle = String(labelText || 'District').trim().slice(0, 26);
+        const cleanTitle = String(labelText || 'Landmark').trim().slice(0, 18);
+        const displayText = `${cleanIcon} ${cleanTitle}`;
         const isThriving = status === 'thriving';
-        const isActive = status === 'active';
 
         ctx2d.clearRect(0, 0, canvas.width, canvas.height);
-        ctx2d.fillStyle = isThriving
-            ? 'rgba(255, 247, 237, 0.96)'
-            : (isActive ? 'rgba(250, 248, 245, 0.94)' : 'rgba(28, 25, 23, 0.86)');
-        ctx2d.strokeStyle = accentHex || '#EA580C';
-        ctx2d.lineWidth = isThriving ? 5 : 4;
+        ctx2d.font = '700 26px system-ui, -apple-system, Segoe UI, sans-serif';
+        const measuredW = typeof ctx2d.measureText === 'function'
+            ? ctx2d.measureText(displayText).width
+            : displayText.length * 15;
+        const w = Math.max(180, Math.min(canvas.width - 20, Math.ceil(measuredW) + 54));
+        const h = 66;
+        const x = Math.round((canvas.width - w) / 2);
+        const y = Math.round((canvas.height - h) / 2);
+        const r = Math.floor(h / 2);
 
-        const x = 12;
-        const y = 12;
-        const w = canvas.width - 24;
-        const h = canvas.height - 24;
-        const r = 24;
         ctx2d.beginPath();
         ctx2d.moveTo(x + r, y);
         ctx2d.lineTo(x + w - r, y);
@@ -302,14 +348,29 @@ function createLandmarkSignSprite(icon, labelText, accentHex = '#EA580C', status
         ctx2d.lineTo(x, y + r);
         ctx2d.quadraticCurveTo(x, y, x + r, y);
         ctx2d.closePath();
+
+        if (typeof ctx2d.save === 'function') ctx2d.save();
+        ctx2d.shadowColor = 'rgba(44, 24, 16, 0.24)';
+        ctx2d.shadowBlur = 10;
+        ctx2d.shadowOffsetY = 2;
+        ctx2d.fillStyle = 'rgba(255, 250, 244, 0.94)';
         ctx2d.fill();
+        if (typeof ctx2d.restore === 'function') {
+            ctx2d.restore();
+        } else {
+            ctx2d.shadowColor = 'transparent';
+            ctx2d.shadowBlur = 0;
+            ctx2d.shadowOffsetY = 0;
+        }
+
+        ctx2d.strokeStyle = '#D6C7B5';
+        ctx2d.lineWidth = isThriving ? 4 : 3.5;
         ctx2d.stroke();
 
-        ctx2d.font = 'bold 26px system-ui, -apple-system, Segoe UI, sans-serif';
-        ctx2d.fillStyle = (isThriving || isActive) ? '#1C1917' : '#FAF8F5';
+        ctx2d.fillStyle = '#2C1810';
         ctx2d.textAlign = 'center';
         ctx2d.textBaseline = 'middle';
-        ctx2d.fillText(`${cleanIcon} ${cleanTitle}`, canvas.width / 2, canvas.height / 2 + 1);
+        ctx2d.fillText(displayText, canvas.width / 2, canvas.height / 2 + 1, w - 26);
     }
 
     const texture = new THREE.CanvasTexture(canvas);
@@ -317,10 +378,13 @@ function createLandmarkSignSprite(icon, labelText, accentHex = '#EA580C', status
     const mat = new THREE.SpriteMaterial({
         map: texture,
         transparent: true,
-        depthWrite: false
+        depthWrite: false,
+        depthTest: false,
+        fog: false
     });
     const sprite = new THREE.Sprite(mat);
-    sprite.scale.set(4.1, 0.98, 1);
+    sprite.renderOrder = 25;
+    sprite.scale.set(3.12, 0.78, 1);
     return sprite;
 }
 
@@ -480,8 +544,8 @@ export function createArchipelagoWorld({ scene, islandGroup, rng }) {
     islandCap.receiveShadow = true;
     islandGroup.add(islandCap);
 
-    // Inner raised warm sanctuary terrace around the Burning Bush & 8-seat Campfire Circle at (0, 0)
-    const moundGeo = new THREE.CylinderGeometry(4.55, 5.45, 0.56, 24);
+    // Inner raised warm sanctuary terrace around the Burning Bush & 12-seat Apostles Campfire Circle at (0, 0)
+    const moundGeo = new THREE.CylinderGeometry(5.35, 6.25, 0.56, 32);
     const moundMat = new THREE.MeshStandardMaterial({
         color: 0x5ea363,
         roughness: 0.85,
@@ -492,9 +556,9 @@ export function createArchipelagoWorld({ scene, islandGroup, rng }) {
     mound.receiveShadow = true;
     islandGroup.add(mound);
 
-    // Subtle warm sandstone plaza paving disc inside the campfire seating circle
+    // Subtle warm sandstone plaza paving disc inside the 12-seat campfire circle
     const plazaDisc = new THREE.Mesh(
-        new THREE.CylinderGeometry(4.28, 4.42, 0.06, 24),
+        new THREE.CylinderGeometry(5.12, 5.26, 0.06, 32),
         new THREE.MeshStandardMaterial({
             color: 0xe7ddd1,
             roughness: 0.88,
@@ -559,10 +623,10 @@ export function createArchipelagoWorld({ scene, islandGroup, rng }) {
 
     // 4. Glowing Living Water Stream winding from Sanctuary Perimeter toward South-East shore + waterfall
     const streamPoints = [
-        new THREE.Vector3(2.8, 0.54, 4.3),
-        new THREE.Vector3(4.1, 0.53, 5.4),
-        new THREE.Vector3(5.2, 0.52, 7.6),
-        new THREE.Vector3(5.9, 0.51, 11.0),
+        new THREE.Vector3(3.6, 0.54, 5.2),
+        new THREE.Vector3(4.5, 0.53, 6.4),
+        new THREE.Vector3(5.3, 0.52, 8.2),
+        new THREE.Vector3(6.0, 0.51, 11.2),
         new THREE.Vector3(6.8, 0.5, 14.8)
     ];
     const streamCurve = new THREE.CatmullRomCurve3(streamPoints);
@@ -590,9 +654,9 @@ export function createArchipelagoWorld({ scene, islandGroup, rng }) {
     waterfall.position.set(7.1, -1.9, 15.1);
     islandGroup.add(waterfall);
 
-    // 5. Instanced Stylized Low-Poly Pines (framed outside every landmark footprint!)
+    // 5. Instanced Stylized Low-Poly Pines (framed outside every landmark, 12-seat plaza & outer crowd ring!)
     const landmarkAvoidZones = [
-        [0, 0, 6.4],           // Burning Bush & 8-Seat Campfire Circle + Relics Ring
+        [0, 0, 9.2],           // Burning Bush, 12-Seat Campfire Circle, Relics Ring & Outer Crowd Ring
         [0, -7.2, 2.8],        // Campfire Gate
         [0, -15.5, 4.4],       // Alpha Youth Day Amphitheater
         [-14.5, -11.5, 4.5],   // Alpha Youth Pier
@@ -756,14 +820,14 @@ export function createArchipelagoWorld({ scene, islandGroup, rng }) {
     lanternInst.instanceMatrix.needsUpdate = true;
     islandGroup.add(lanternInst);
 
-    // 9. Expanded Orbiting Fireflies / Embers Particle System
-    const emberCount = 110;
+    // 9. Warm Hearth-Clustered Embers Particle System (keeps camera foreground clean)
+    const emberCount = 46;
     const emberPositions = new Float32Array(emberCount * 3);
     const emberMeta = [];
     for (let i = 0; i < emberCount; i += 1) {
         const ang = rand() * Math.PI * 2;
-        const rad = 2.0 + rand() * 19.5;
-        const y = 0.9 + rand() * 7.5;
+        const rad = 0.8 + rand() * 4.4;
+        const y = 0.72 + rand() * 3.2;
         emberPositions[i * 3] = Math.cos(ang) * rad;
         emberPositions[i * 3 + 1] = y;
         emberPositions[i * 3 + 2] = Math.sin(ang) * rad;
@@ -771,20 +835,23 @@ export function createArchipelagoWorld({ scene, islandGroup, rng }) {
             angle: ang,
             radius: rad,
             baseY: y,
-            speed: 0.08 + rand() * 0.18,
+            speed: 0.08 + rand() * 0.16,
             bobPhase: rand() * Math.PI * 2
         });
     }
     const emberGeo = new THREE.BufferGeometry();
     emberGeo.setAttribute('position', new THREE.BufferAttribute(emberPositions, 3));
-    const emberMat = new THREE.PointsMaterial({
+    const emberTex = createSoftEmberTexture(THREE);
+    const emberMatOptions = {
         color: 0xfdba74,
-        size: 0.26,
+        size: emberTex ? 0.18 : 0.13,
         transparent: true,
-        opacity: 0.9,
+        opacity: 0.78,
         blending: THREE.AdditiveBlending,
         depthWrite: false
-    });
+    };
+    if (emberTex) emberMatOptions.map = emberTex;
+    const emberMat = new THREE.PointsMaterial(emberMatOptions);
     const emberPoints = new THREE.Points(emberGeo, emberMat);
     islandGroup.add(emberPoints);
 
@@ -1122,12 +1189,12 @@ function buildHomeMilestoneLandmark(place, mirrorData, treeStage, animBag) {
     group.add(crownGroup);
     animBag.homeCrown = crownGroup;
 
-    // Subtle tappable sanctuary ring around mound edge
-    const tapRing = addInvisibleHitCollider(group, 3.6, 4.4);
+    // Subtle tappable Burning Bush hearth collider (kept inside the 12-seat ring so benches pick cleanly!)
+    const tapRing = addInvisibleHitCollider(group, 2.25, 4.4);
     tapRing.position.y = 2.4;
 
-    const sign = createLandmarkSignSprite(place.icon, place.name, place.accentColor, place.status);
-    sign.position.set(0, crownY + 1.35, 0);
+    const sign = createLandmarkSignSprite(place.icon, getLandmarkSignLabel(place), place.accentColor, place.status);
+    sign.position.set(0, crownY + 2.25, 0);
     group.add(sign);
 
     return group;
@@ -1210,7 +1277,7 @@ function buildAlphaPierLandmark(place, unlockedRelicsCount) {
     group.add(hull, mast, sail);
 
     addInvisibleHitCollider(group, 3.1, 3.8);
-    const sign = createLandmarkSignSprite(place.icon, place.name, place.accentColor, place.status);
+    const sign = createLandmarkSignSprite(place.icon, getLandmarkSignLabel(place), place.accentColor, place.status);
     sign.position.set(0, 4.35, 0);
     group.add(sign);
     return group;
@@ -1251,12 +1318,12 @@ function buildAlphaDayAmphitheaterLandmark(place, isUnlocked, animBag) {
     crest.position.y = 1.45;
     group.add(dais, goldRim, crest);
 
-    // Radiant Rising Golden Skybeams (dramatic when Sessions 6 or 7 unlocked, gentle dawn shimmer before)
+    // Soft Golden Skybeams framing the Amphitheater without washing out the sky or label
     const skybeamGroup = new THREE.Group();
-    const beamOpacity = isUnlocked ? 0.32 : 0.1;
-    const beamHeight = isUnlocked ? 11.5 : 4.2;
+    const beamOpacity = isUnlocked ? 0.13 : 0.05;
+    const beamHeight = isUnlocked ? 7.6 : 3.6;
     const mainBeam = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.45, 1.35, beamHeight, 14, 1, true),
+        new THREE.CylinderGeometry(0.36, 1.12, beamHeight, 14, 1, true),
         new THREE.MeshBasicMaterial({
             color: 0xfde68a,
             transparent: true,
@@ -1267,25 +1334,27 @@ function buildAlphaDayAmphitheaterLandmark(place, isUnlocked, animBag) {
         })
     );
     mainBeam.position.y = beamHeight * 0.5 + 0.35;
+    mainBeam.renderOrder = 1;
     skybeamGroup.add(mainBeam);
 
     if (isUnlocked) {
         const outerBeam = new THREE.Mesh(
-            new THREE.CylinderGeometry(0.95, 2.05, 9.5, 14, 1, true),
+            new THREE.CylinderGeometry(0.75, 1.65, 6.2, 14, 1, true),
             new THREE.MeshBasicMaterial({
                 color: 0xf59e0b,
                 transparent: true,
-                opacity: 0.18,
+                opacity: 0.065,
                 side: THREE.DoubleSide,
                 blending: THREE.AdditiveBlending,
                 depthWrite: false
             })
         );
-        outerBeam.position.y = 5.1;
+        outerBeam.position.y = 3.45;
+        outerBeam.renderOrder = 1;
         skybeamGroup.add(outerBeam);
 
-        const skyLight = new THREE.PointLight(0xfde68a, 2.2, 11);
-        skyLight.position.y = 3.2;
+        const skyLight = new THREE.PointLight(0xfde68a, 1.15, 9);
+        skyLight.position.y = 3.0;
         skybeamGroup.add(skyLight);
     }
 
@@ -1294,7 +1363,8 @@ function buildAlphaDayAmphitheaterLandmark(place, isUnlocked, animBag) {
         new THREE.MeshBasicMaterial({
             color: 0xfef08a,
             transparent: true,
-            opacity: isUnlocked ? 0.82 : 0.38
+            opacity: isUnlocked ? 0.56 : 0.26,
+            depthWrite: false
         })
     );
     halo.rotation.x = Math.PI / 2;
@@ -1306,7 +1376,7 @@ function buildAlphaDayAmphitheaterLandmark(place, isUnlocked, animBag) {
     animBag.alphaDayHalo = halo;
 
     addInvisibleHitCollider(group, 3.3, 4.8);
-    const sign = createLandmarkSignSprite(place.icon, place.name, place.accentColor, place.status);
+    const sign = createLandmarkSignSprite(place.icon, getLandmarkSignLabel(place), place.accentColor, place.status);
     sign.position.set(0, 4.65, 0);
     group.add(sign);
     return group;
@@ -1409,7 +1479,7 @@ function buildSaturdayGigPlazaLandmark(place, mirrorData, animBag) {
     }
 
     addInvisibleHitCollider(group, 3.3, 4.4);
-    const sign = createLandmarkSignSprite(place.icon, place.name, place.accentColor, place.status);
+    const sign = createLandmarkSignSprite(place.icon, getLandmarkSignLabel(place), place.accentColor, place.status);
     sign.position.set(0, 4.65, 0);
     group.add(sign);
     return group;
@@ -1513,7 +1583,7 @@ function buildFireCircleRidgeLandmark(place, mirrorData, animBag) {
     }
 
     addInvisibleHitCollider(group, 3.2, 3.6);
-    const sign = createLandmarkSignSprite(place.icon, place.name, place.accentColor, place.status);
+    const sign = createLandmarkSignSprite(place.icon, getLandmarkSignLabel(place), place.accentColor, place.status);
     sign.position.set(0, 3.65, 0);
     group.add(sign);
     return group;
@@ -1590,7 +1660,7 @@ function buildHangoutCoveLandmark(place, animBag) {
     animBag.coveBoat = boat;
 
     addInvisibleHitCollider(group, 3.0, 3.6);
-    const sign = createLandmarkSignSprite(place.icon, place.name, place.accentColor, place.status);
+    const sign = createLandmarkSignSprite(place.icon, getLandmarkSignLabel(place), place.accentColor, place.status);
     sign.position.set(0, 3.75, 0);
     group.add(sign);
     return group;
@@ -1640,7 +1710,7 @@ function buildMinistryHarborLandmark(place, mirrorData, animBag) {
     }
 
     addInvisibleHitCollider(group, 3.4, 4.2);
-    const sign = createLandmarkSignSprite(place.icon, place.name, place.accentColor, place.status);
+    const sign = createLandmarkSignSprite(place.icon, getLandmarkSignLabel(place), place.accentColor, place.status);
     sign.position.set(0, 4.45, 0);
     group.add(sign);
     return group;
@@ -1710,7 +1780,7 @@ function buildOutreachLighthouseLandmark(place, mirrorData, animBag) {
     animBag.lighthouseBeamPivot = beamPivot;
 
     addInvisibleHitCollider(group, 2.8, 6.2);
-    const sign = createLandmarkSignSprite(place.icon, place.name, place.accentColor, place.status);
+    const sign = createLandmarkSignSprite(place.icon, getLandmarkSignLabel(place), place.accentColor, place.status);
     sign.position.set(0, 6.75, 0);
     group.add(sign);
     return group;
@@ -1777,7 +1847,7 @@ function buildCustomPavilionLandmark(place, animBag) {
     group.add(brazier);
 
     addInvisibleHitCollider(group, 2.75, 4.4);
-    const sign = createLandmarkSignSprite(place.icon, place.name, place.accentColor, place.status);
+    const sign = createLandmarkSignSprite(place.icon, getLandmarkSignLabel(place), place.accentColor, place.status);
     sign.position.set(0, 5.05, 0);
     group.add(sign);
     return group;
@@ -1909,7 +1979,7 @@ export function syncArchipelagoLandmarks(worldCtx, {
         landmarkGroup.userData.placeSlug = String(place.slug || `place_${i}`);
         landmarkGroup.userData.placeData = place;
 
-        const haloRadius = dtype === 'home' ? 4.85 : 3.25;
+        const haloRadius = dtype === 'home' ? 5.55 : 3.25;
         const selRing = addSelectionHaloRing(landmarkGroup, haloRadius, place.accentColor, place.status);
         worldCtx.selectionRingsBySlug.set(landmarkGroup.userData.placeSlug, selRing);
 
@@ -1932,16 +2002,16 @@ export function updateArchipelagoWorld(worldCtx, dt, t, activePlaceSlug = null) 
         item.mesh.scale.set(wave, wave, 1);
     }
 
-    // Orbiting fireflies / embers
+    // Warm hearth-clustered embers
     const posAttr = worldCtx.emberPoints.geometry.attributes.position;
     for (let i = 0; i < worldCtx.emberMeta.length; i += 1) {
         const m = worldCtx.emberMeta[i];
         m.angle += m.speed * dt;
-        const y = ((m.baseY + t * 0.42) % 7.8) + 0.7;
+        const y = ((m.baseY + t * 0.32) % 3.6) + 0.65;
         posAttr.setXYZ(
             i,
             Math.cos(m.angle) * m.radius,
-            y + Math.sin(t * 2 + m.bobPhase) * 0.18,
+            y + Math.sin(t * 2 + m.bobPhase) * 0.11,
             Math.sin(m.angle) * m.radius
         );
     }
@@ -2407,14 +2477,14 @@ export function buildBurningBushCenterpiece(threeOrStage, maybeStage) {
         group.add(haloGroup);
     }
 
-    // 6. Rising Golden Ember Particles
-    const emberCount = 24 + stage * 5;
+    // 6. Rising Golden Ember Particles (clustered warmly around Bush & Stone Hearth)
+    const emberCount = 18 + stage * 3;
     const emberPositions = new Float32Array(emberCount * 3);
     const emberMeta = [];
     for (let e = 0; e < emberCount; e += 1) {
         const ang = rand() * Math.PI * 2;
-        const rad = 0.2 + rand() * 1.25 * growth;
-        const y = 0.45 + rand() * 3.4 * growth;
+        const rad = 0.18 + rand() * 0.92 * growth;
+        const y = 0.45 + rand() * 2.55 * growth;
         emberPositions[e * 3] = Math.cos(ang) * rad;
         emberPositions[e * 3 + 1] = y;
         emberPositions[e * 3 + 2] = Math.sin(ang) * rad;
@@ -2422,21 +2492,24 @@ export function buildBurningBushCenterpiece(threeOrStage, maybeStage) {
             angle: ang,
             radius: rad,
             y,
-            riseSpeed: 0.55 + rand() * 0.9,
-            swirlSpeed: (rand() > 0.5 ? 1 : -1) * (0.4 + rand() * 0.7),
-            maxH: (3.4 + rand() * 1.4) * growth
+            riseSpeed: 0.45 + rand() * 0.72,
+            swirlSpeed: (rand() > 0.5 ? 1 : -1) * (0.35 + rand() * 0.6),
+            maxH: (2.6 + rand() * 1.0) * growth
         });
     }
     const emberGeo = new T.BufferGeometry();
     emberGeo.setAttribute('position', new T.BufferAttribute(emberPositions, 3));
-    const emberMat = new T.PointsMaterial({
+    const emberTex = createSoftEmberTexture(T);
+    const emberMatOpts = {
         color: 0xfde047,
-        size: 0.22,
+        size: emberTex ? 0.16 : 0.12,
         transparent: true,
-        opacity: 0.92,
+        opacity: 0.8,
         blending: T.AdditiveBlending,
         depthWrite: false
-    });
+    };
+    if (emberTex) emberMatOpts.map = emberTex;
+    const emberMat = new T.PointsMaterial(emberMatOpts);
     const emberPoints = new T.Points(emberGeo, emberMat);
     group.add(emberPoints);
 
@@ -2500,11 +2573,13 @@ export function buildBurningBushCenterpiece(threeOrStage, maybeStage) {
 }
 
 // ============================================================================
-// v169 — 8-Seat Campfire Circle & Seated / Walking Pilgrim Avatars
+// v170 — 12-Seat Apostles Campfire Circle (0–11, 30° apart) & Pilgrim Avatars
 // ============================================================================
-export const CAMPFIRE_SEAT_COUNT = 8;
-export const CAMPFIRE_SEAT_RADIUS = 3.9;
+export const CAMPFIRE_SEAT_COUNT = 12;
+export const CAMPFIRE_SEAT_RADIUS = 4.45;
 export const CAMPFIRE_SEAT_SURFACE_Y = 0.85;
+export const OUTER_CROWD_MAX = 36;
+export const ISLAND_WALK_RADIUS = 15.6;
 
 export const AVATAR_CLOAK_PALETTE = Object.freeze([
     { name: 'Flame Gold', cloak: 0xea580c, hood: 0x9a3412, scarf: 0xfde68a, lantern: 0xfef3c7, hex: '#EA580C' },
@@ -2514,7 +2589,11 @@ export const AVATAR_CLOAK_PALETTE = Object.freeze([
     { name: 'Sky Cobalt', cloak: 0x0284c7, hood: 0x075985, scarf: 0xbae6fd, lantern: 0xe0f2fe, hex: '#0284C7' },
     { name: 'Royal Plum', cloak: 0x7c3aed, hood: 0x5b21b6, scarf: 0xddd6fe, lantern: 0xf5f3ff, hex: '#7C3AED' },
     { name: 'Olive Sage', cloak: 0x16a34a, hood: 0x166534, scarf: 0xbbf7d0, lantern: 0xf0fdf4, hex: '#16A34A' },
-    { name: 'Warm Terracotta', cloak: 0xc2410c, hood: 0x7c2d12, scarf: 0xfdba74, lantern: 0xffedd5, hex: '#C2410C' }
+    { name: 'Warm Terracotta', cloak: 0xc2410c, hood: 0x7c2d12, scarf: 0xfdba74, lantern: 0xffedd5, hex: '#C2410C' },
+    { name: 'Indigo Dusk', cloak: 0x4f46e5, hood: 0x3730a3, scarf: 0xc7d2fe, lantern: 0xeef2ff, hex: '#4F46E5' },
+    { name: 'Honey Ochre', cloak: 0xca8a04, hood: 0x854d0e, scarf: 0xfef08a, lantern: 0xfefce8, hex: '#CA8A04' },
+    { name: 'Pine Emerald', cloak: 0x059669, hood: 0x065f46, scarf: 0xa7f3d0, lantern: 0xecfdf5, hex: '#059669' },
+    { name: 'Coral Ember', cloak: 0xf97316, hood: 0x9a3412, scarf: 0xffedd5, lantern: 0xfff7ed, hex: '#F97316' }
 ]);
 
 export function buildCampfireSeatingCircle(threeRef = THREE) {
@@ -2523,21 +2602,32 @@ export function buildCampfireSeatingCircle(threeRef = THREE) {
     group.userData.isCampfireSeatingCircle = true;
 
     const seats = [];
-    const baseAngle = Math.PI / 2 - Math.PI / 8; // Seat 0 warmly faces camera; cardinal paths pass cleanly between benches
+    const seatHitMeshes = [];
+    const baseAngle = Math.PI / 2 - Math.PI / CAMPFIRE_SEAT_COUNT; // Seat 0 warmly faces camera; cardinal paths pass cleanly between benches
 
-    const logGeo = new T.CylinderGeometry(0.24, 0.26, 1.48, 7);
+    // 12 benches at radius 4.45 (chord ~2.30, length 1.22 -> ~1.08 walking gap between benches, zero clipping)
+    const logGeo = new T.CylinderGeometry(0.21, 0.23, 1.22, 7);
     const logMat = new T.MeshStandardMaterial({ color: 0x7c4a2d, roughness: 0.88, flatShading: true });
     const logInst = new T.InstancedMesh(logGeo, logMat, CAMPFIRE_SEAT_COUNT);
     logInst.castShadow = true;
     logInst.receiveShadow = true;
 
-    const legGeo = new T.CylinderGeometry(0.11, 0.14, 0.3, 6);
+    const legGeo = new T.CylinderGeometry(0.095, 0.125, 0.28, 6);
     const legMat = new T.MeshStandardMaterial({ color: 0x5c361f, roughness: 0.92, flatShading: true });
     const legInst = new T.InstancedMesh(legGeo, legMat, CAMPFIRE_SEAT_COUNT * 2);
 
-    const cushionGeo = new T.BoxGeometry(0.86, 0.08, 0.36);
+    const cushionGeo = new T.BoxGeometry(0.74, 0.08, 0.34);
     const cushionMat = new T.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.78, flatShading: true });
     const cushionInst = new T.InstancedMesh(cushionGeo, cushionMat, CAMPFIRE_SEAT_COUNT);
+
+    // Invisible tappable seat hitbox meshes (indices 0–11)
+    const hitGeo = new T.BoxGeometry(1.26, 0.95, 0.86);
+    const hitMat = new T.MeshBasicMaterial({
+        color: 0xffffff,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false
+    });
 
     const dummy = new T.Object3D();
     for (let i = 0; i < CAMPFIRE_SEAT_COUNT; i += 1) {
@@ -2547,7 +2637,7 @@ export function buildCampfireSeatingCircle(threeRef = THREE) {
         const facingY = Math.atan2(-sx, -sz); // faces inward toward Burning Bush (0, 0)
 
         // Carved horizontal log bench tangent to circle
-        dummy.position.set(sx, CAMPFIRE_SEAT_SURFACE_Y + 0.25, sz);
+        dummy.position.set(sx, CAMPFIRE_SEAT_SURFACE_Y + 0.24, sz);
         dummy.rotation.set(0, facingY, Math.PI / 2);
         dummy.scale.set(1, 1, 1);
         dummy.updateMatrix();
@@ -2556,20 +2646,29 @@ export function buildCampfireSeatingCircle(threeRef = THREE) {
         // Two notched support stumps under each bench
         const tangentX = Math.cos(facingY);
         const tangentZ = -Math.sin(facingY);
-        dummy.position.set(sx + tangentX * 0.48, CAMPFIRE_SEAT_SURFACE_Y + 0.14, sz + tangentZ * 0.48);
+        dummy.position.set(sx + tangentX * 0.4, CAMPFIRE_SEAT_SURFACE_Y + 0.13, sz + tangentZ * 0.4);
         dummy.rotation.set(0, facingY, 0);
         dummy.updateMatrix();
         legInst.setMatrixAt(i * 2, dummy.matrix);
 
-        dummy.position.set(sx - tangentX * 0.48, CAMPFIRE_SEAT_SURFACE_Y + 0.14, sz - tangentZ * 0.48);
+        dummy.position.set(sx - tangentX * 0.4, CAMPFIRE_SEAT_SURFACE_Y + 0.13, sz - tangentZ * 0.4);
         dummy.updateMatrix();
         legInst.setMatrixAt(i * 2 + 1, dummy.matrix);
 
         // Cozy warm woven seat mat centered on the bench
-        dummy.position.set(sx, CAMPFIRE_SEAT_SURFACE_Y + 0.48, sz);
+        dummy.position.set(sx, CAMPFIRE_SEAT_SURFACE_Y + 0.46, sz);
         dummy.rotation.set(0, facingY, 0);
         dummy.updateMatrix();
         cushionInst.setMatrixAt(i, dummy.matrix);
+
+        // Seat picking hitbox
+        const hitMesh = new T.Mesh(hitGeo, hitMat);
+        hitMesh.position.set(sx, CAMPFIRE_SEAT_SURFACE_Y + 0.48, sz);
+        hitMesh.rotation.set(0, facingY, 0);
+        hitMesh.userData.isCampfireSeat = true;
+        hitMesh.userData.seatIndex = i;
+        group.add(hitMesh);
+        seatHitMeshes.push(hitMesh);
 
         seats.push({
             index: i,
@@ -2586,32 +2685,74 @@ export function buildCampfireSeatingCircle(threeRef = THREE) {
     cushionInst.instanceMatrix.needsUpdate = true;
     group.add(logInst, legInst, cushionInst);
 
+    // Subtle warm ring highlight for the player's currently selected bench
+    const selectedRing = new T.Mesh(
+        new T.RingGeometry(0.58, 0.72, 20),
+        new T.MeshBasicMaterial({
+            color: 0xfdba74,
+            transparent: true,
+            opacity: 0.52,
+            side: T.DoubleSide,
+            depthWrite: false
+        })
+    );
+    selectedRing.rotation.x = -Math.PI / 2;
+    selectedRing.position.set(seats[0].x, CAMPFIRE_SEAT_SURFACE_Y + 0.04, seats[0].z);
+    group.add(selectedRing);
+
     return {
         group,
         seats,
+        seatHitMeshes,
+        selectedRing,
+        setHighlightedSeat(seatIndex) {
+            if (!selectedRing) return;
+            if (Number.isInteger(seatIndex) && seatIndex >= 0 && seatIndex < seats.length) {
+                const s = seats[seatIndex];
+                selectedRing.position.set(s.x, CAMPFIRE_SEAT_SURFACE_Y + 0.04, s.z);
+                selectedRing.visible = true;
+            } else {
+                selectedRing.visible = false;
+            }
+        },
         dispose() {
             disposeObjectTree(group);
         }
     };
 }
 
+export function pickCampfireSeat(raycaster, ndc, camera, seatingCircle) {
+    if (!raycaster || !camera || !seatingCircle || !Array.isArray(seatingCircle.seatHitMeshes) || seatingCircle.seatHitMeshes.length === 0) {
+        return null;
+    }
+    raycaster.setFromCamera(ndc, camera);
+    const hits = raycaster.intersectObjects(seatingCircle.seatHitMeshes, false);
+    if (!hits || hits.length === 0) return null;
+    const hitObj = hits[0].object;
+    const seatIdx = hitObj && hitObj.userData ? Number(hitObj.userData.seatIndex) : -1;
+    if (!Number.isInteger(seatIdx) || seatIdx < 0 || seatIdx >= seatingCircle.seats.length) {
+        return null;
+    }
+    return seatingCircle.seats[seatIdx];
+}
+
 export function createAvatarNameSprite(rawName, accentHex = '#EA580C', isSelf = false) {
     const labelText = formatAvatarFirstName(rawName);
     const canvas = document.createElement('canvas');
-    canvas.width = 224;
-    canvas.height = 60;
+    canvas.width = 208;
+    canvas.height = 52;
     const ctx2d = canvas.getContext('2d');
     if (ctx2d) {
         ctx2d.clearRect(0, 0, canvas.width, canvas.height);
-        ctx2d.fillStyle = isSelf ? 'rgba(255, 247, 237, 0.96)' : 'rgba(28, 25, 23, 0.86)';
+        ctx2d.fillStyle = isSelf ? 'rgba(255, 247, 237, 0.95)' : 'rgba(28, 25, 23, 0.84)';
         ctx2d.strokeStyle = accentHex || '#EA580C';
-        ctx2d.lineWidth = isSelf ? 4.5 : 3.5;
+        ctx2d.lineWidth = isSelf ? 4 : 3;
 
         const x = 10;
-        const y = 8;
+        const y = 6;
         const w = canvas.width - 20;
-        const h = canvas.height - 16;
-        const r = 20;
+        const h = canvas.height - 12;
+        const r = 18;
         ctx2d.beginPath();
         ctx2d.moveTo(x + r, y);
         ctx2d.lineTo(x + w - r, y);
@@ -2626,7 +2767,7 @@ export function createAvatarNameSprite(rawName, accentHex = '#EA580C', isSelf = 
         ctx2d.fill();
         ctx2d.stroke();
 
-        ctx2d.font = '800 26px system-ui, -apple-system, Segoe UI, sans-serif';
+        ctx2d.font = '800 23px system-ui, -apple-system, Segoe UI, sans-serif';
         ctx2d.fillStyle = isSelf ? '#9A3412' : '#FAF8F5';
         ctx2d.textAlign = 'center';
         ctx2d.textBaseline = 'middle';
@@ -2641,8 +2782,42 @@ export function createAvatarNameSprite(rawName, accentHex = '#EA580C', isSelf = 
         depthWrite: false
     });
     const sprite = new THREE.Sprite(mat);
-    sprite.scale.set(1.75, 0.47, 1);
+    // Compact pill scale so all 12 inner seats stay legible on portrait phones without overlapping Burning Bush halo
+    sprite.scale.set(1.42, 0.36, 1);
     sprite.userData.formattedName = labelText;
+    return sprite;
+}
+
+export function createReactionFloatSprite(emoji = '🙏') {
+    const canvas = document.createElement('canvas');
+    canvas.width = 96;
+    canvas.height = 96;
+    const ctx2d = canvas.getContext('2d');
+    if (ctx2d) {
+        ctx2d.clearRect(0, 0, 96, 96);
+        ctx2d.beginPath();
+        ctx2d.arc(48, 48, 38, 0, Math.PI * 2);
+        ctx2d.fillStyle = 'rgba(255, 250, 244, 0.94)';
+        ctx2d.fill();
+        ctx2d.strokeStyle = '#EA580C';
+        ctx2d.lineWidth = 4;
+        ctx2d.stroke();
+        ctx2d.font = '44px system-ui, Apple Color Emoji, Segoe UI Emoji, sans-serif';
+        ctx2d.textAlign = 'center';
+        ctx2d.textBaseline = 'middle';
+        ctx2d.fillText(String(emoji || '🙏').slice(0, 4), 48, 51);
+    }
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const mat = new THREE.SpriteMaterial({
+        map: tex,
+        transparent: true,
+        depthWrite: false,
+        depthTest: false
+    });
+    const sprite = new THREE.Sprite(mat);
+    sprite.renderOrder = 30;
+    sprite.scale.set(0.95, 0.95, 1);
     return sprite;
 }
 
@@ -2650,12 +2825,17 @@ export function createPilgrimAvatar({
     name = 'Friend',
     colorIndex = 0,
     isSelf = false,
-    seated = true
+    seated = true,
+    youthId = null,
+    showNameTag = true
 } = {}) {
     const palette = AVATAR_CLOAK_PALETTE[Math.abs(Number(colorIndex) || 0) % AVATAR_CLOAK_PALETTE.length];
     const group = new THREE.Group();
     group.userData.isPilgrimAvatar = true;
     group.userData.isSelf = Boolean(isSelf);
+    if (youthId !== null && youthId !== undefined) {
+        group.userData.avatarYouthId = Number(youthId);
+    }
 
     const bodyPivot = new THREE.Group();
     group.add(bodyPivot);
@@ -2757,8 +2937,29 @@ export function createPilgrimAvatar({
 
     let formattedName = formatAvatarFirstName(name);
     let nameSprite = createAvatarNameSprite(formattedName, palette.hex, isSelf);
-    nameSprite.position.set(0, 2.38, 0);
+    nameSprite.position.set(0, 2.24, 0);
+    nameSprite.visible = Boolean(showNameTag);
     group.add(nameSprite);
+
+    // Invisible tap collider for reliable tap-to-greet picking on portrait screens
+    let tapCollider = null;
+    if (!isSelf) {
+        tapCollider = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.55, 0.55, 2.05, 8),
+            new THREE.MeshBasicMaterial({
+                color: 0xffffff,
+                transparent: true,
+                opacity: 0,
+                depthWrite: false
+            })
+        );
+        tapCollider.position.y = 1.05;
+        tapCollider.userData.isAvatarHitbox = true;
+        if (youthId !== null && youthId !== undefined) {
+            tapCollider.userData.avatarYouthId = Number(youthId);
+        }
+        group.add(tapCollider);
+    }
 
     const avatarHandle = {
         group,
@@ -2769,6 +2970,7 @@ export function createPilgrimAvatar({
         staffGroup,
         lanternBulb,
         selfHalo,
+        tapCollider,
         palette,
         formattedName,
         setPose(poseMode, t = 0, phase = 0) {
@@ -2779,7 +2981,7 @@ export function createPilgrimAvatar({
                 rightLeg.rotation.x = -Math.PI * 0.42;
                 staffGroup.rotation.x = -0.18;
                 head.rotation.x = Math.sin(t * 1.7 + phase) * 0.04;
-                nameSprite.position.y = 2.36 + Math.sin(t * 2.1 + phase) * 0.025;
+                nameSprite.position.y = 2.22 + Math.sin(t * 2.1 + phase) * 0.025;
             } else if (poseMode === 'walking') {
                 const stride = Math.sin(t * 14.5 + phase);
                 const bob = Math.abs(stride) * 0.14;
@@ -2789,7 +2991,7 @@ export function createPilgrimAvatar({
                 rightLeg.rotation.x = -stride * 0.62;
                 staffGroup.rotation.x = -stride * 0.36;
                 head.rotation.x = 0.04;
-                nameSprite.position.y = 2.44 + bob;
+                nameSprite.position.y = 2.3 + bob;
             } else {
                 // standing idle
                 bodyPivot.position.y = Math.sin(t * 2.4 + phase) * 0.03;
@@ -2798,19 +3000,24 @@ export function createPilgrimAvatar({
                 rightLeg.rotation.x = 0;
                 staffGroup.rotation.x = Math.sin(t * 1.8 + phase) * 0.05;
                 head.rotation.x = 0;
-                nameSprite.position.y = 2.42 + Math.sin(t * 2.4 + phase) * 0.03;
+                nameSprite.position.y = 2.28 + Math.sin(t * 2.4 + phase) * 0.03;
             }
+        },
+        setNameVisible(visible) {
+            if (nameSprite) nameSprite.visible = Boolean(visible);
         },
         setName(nextRawName) {
             const nextFormatted = formatAvatarFirstName(nextRawName);
             if (nextFormatted === avatarHandle.formattedName) return false;
             avatarHandle.formattedName = nextFormatted;
+            const prevVisible = nameSprite ? Boolean(nameSprite.visible) : true;
             if (nameSprite) {
                 group.remove(nameSprite);
                 disposeObjectTree(nameSprite);
             }
             nameSprite = createAvatarNameSprite(nextFormatted, palette.hex, isSelf);
-            nameSprite.position.set(0, 2.38, 0);
+            nameSprite.position.set(0, 2.24, 0);
+            nameSprite.visible = prevVisible;
             group.add(nameSprite);
             return true;
         },
@@ -2922,14 +3129,14 @@ export function buildIslandWalkPath(fromPos, fromSlug, targetPlace, seat0) {
     const lastPt = waypoints[waypoints.length - 1];
     const minDistOrigin = segmentMinDistToOrigin2D(lastPt[0], lastPt[2], mainDest[0], mainDest[2]);
     const transitDist = Math.hypot(mainDest[0] - lastPt[0], mainDest[2] - lastPt[2]);
-    if (transitDist > 1.8 && minDistOrigin < 4.45) {
+    if (transitDist > 1.8 && minDistOrigin < 4.95) {
         const a1 = Math.atan2(lastPt[2], lastPt[0]);
         const a2 = Math.atan2(mainDest[2], mainDest[0]);
         let delta = a2 - a1;
         while (delta > Math.PI) delta -= Math.PI * 2;
         while (delta < -Math.PI) delta += Math.PI * 2;
         const midAng = a1 + delta * 0.5;
-        const clearRadius = 5.15;
+        const clearRadius = 5.65;
         waypoints.push([Math.cos(midAng) * clearRadius, 0.56, Math.sin(midAng) * clearRadius]);
     }
 
@@ -2966,6 +3173,7 @@ export function createPlayerWalkerController({ avatar, seat0, parentGroup }) {
         sparkleGroup,
         sparkles: [],
         state: 'seated', // 'seated' | 'walking' | 'standing'
+        currentSeatIndex: seat0 ? Number(seat0.index) || 0 : 0,
         currentSlug: 'home_sanctuary',
         activeWalk: null,
         footstepCooldown: 0,
@@ -2990,11 +3198,11 @@ function spawnWalkerSparkle(walkerCtx, x, y, z, { isArrival = false } = {}) {
     for (let i = 0; i < count; i += 1) {
         const ang = (i / count) * Math.PI * 2 + Math.random() * 0.4;
         const mesh = new THREE.Mesh(
-            new THREE.OctahedronGeometry(isArrival ? 0.13 : 0.085, 0),
+            new THREE.OctahedronGeometry(isArrival ? 0.095 : 0.062, 0),
             new THREE.MeshBasicMaterial({
                 color: i % 2 === 0 ? 0xfef08a : 0xfdba74,
                 transparent: true,
-                opacity: 0.95,
+                opacity: 0.85,
                 blending: THREE.AdditiveBlending,
                 depthWrite: false
             })
@@ -3016,12 +3224,16 @@ export function completeActiveWalk(walkerCtx) {
     if (!walkerCtx || !walkerCtx.activeWalk) return null;
     const walk = walkerCtx.activeWalk;
     const finalPt = walk.waypoints[walk.waypoints.length - 1];
+    const shouldSit = Boolean(walk.isReturnHome || walk.targetSeatIndex !== null && walk.targetSeatIndex !== undefined);
     if (walkerCtx.avatar && finalPt) {
         walkerCtx.avatar.group.position.set(finalPt[0], finalPt[1], finalPt[2]);
         walkerCtx.avatar.group.rotation.y = walk.arrivalFacingY;
-        walkerCtx.avatar.setPose(walk.isReturnHome ? 'seated' : 'standing', 0, 0);
+        walkerCtx.avatar.setPose(shouldSit ? 'seated' : 'standing', 0, 0);
     }
-    walkerCtx.state = walk.isReturnHome ? 'seated' : 'standing';
+    walkerCtx.state = shouldSit ? 'seated' : 'standing';
+    walkerCtx.currentSeatIndex = shouldSit
+        ? (Number.isInteger(walk.targetSeatIndex) ? walk.targetSeatIndex : (walkerCtx.seat0 ? Number(walkerCtx.seat0.index) || 0 : 0))
+        : null;
     walkerCtx.currentSlug = walk.targetSlug || 'home_sanctuary';
     walkerCtx.activeWalk = null;
     if (finalPt) {
@@ -3065,9 +3277,12 @@ export function startWalkToPlace(walkerCtx, place, { onArrive = null, snapIfSame
         totalLength += len;
     }
 
+    const targetSeatIdx = path.isReturnHome ? (walkerCtx.seat0 ? Number(walkerCtx.seat0.index) || 0 : 0) : null;
+
     // Already standing/seated right at destination
     if (totalLength < 0.35) {
         walkerCtx.state = path.isReturnHome ? 'seated' : 'standing';
+        walkerCtx.currentSeatIndex = targetSeatIdx;
         walkerCtx.currentSlug = targetSlug;
         walkerCtx.activeWalk = null;
         walkerCtx.avatar.group.rotation.y = path.arrivalFacingY;
@@ -3081,9 +3296,11 @@ export function startWalkToPlace(walkerCtx, place, { onArrive = null, snapIfSame
     const duration = Math.max(0.85, Math.min(1.35, 0.76 + totalLength * 0.025));
 
     walkerCtx.state = 'walking';
+    walkerCtx.currentSeatIndex = null;
     walkerCtx.footstepCooldown = 0;
     walkerCtx.activeWalk = {
         targetSlug,
+        targetSeatIndex: targetSeatIdx,
         place,
         waypoints: path.waypoints,
         segLengths,
@@ -3101,6 +3318,444 @@ export function startWalkToPlace(walkerCtx, place, { onArrive = null, snapIfSame
         waypoints: path.waypoints,
         usesBridge: path.usesBridge
     };
+}
+
+// ============================================================================
+// v170 — Walkable Island & Bridge Bounds, Free-Roam, Seat Picking & Outer Crowd
+// ============================================================================
+const WALKABLE_BRIDGES = Object.freeze([
+    Object.freeze({ slug: 'alpha_youth_pier', ax: -10.0, az: -8.0, bx: -13.4, bz: -10.6, halfW: 1.15, deckX: -14.5, deckZ: -11.5, deckR: 2.35 }),
+    Object.freeze({ slug: 'youth_hangout_cove', ax: -8.9, az: 8.9, bx: -11.7, bz: 11.7, halfW: 1.15, deckX: -12.5, deckZ: 12.5, deckR: 2.25 }),
+    Object.freeze({ slug: 'outreach_lighthouse', ax: 11.5, az: -10.6, bx: 15.6, bz: -13.5, halfW: 1.05, deckX: 18.5, deckZ: -15.5, deckR: 3.55 })
+]);
+
+function distanceToSegment2D(px, pz, ax, az, bx, bz) {
+    const dx = bx - ax;
+    const dz = bz - az;
+    const lenSq = dx * dx + dz * dz;
+    const t = lenSq > 1e-6 ? Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / lenSq)) : 0;
+    const cx = ax + dx * t;
+    const cz = az + dz * t;
+    return { dist: Math.hypot(px - cx, pz - cz), frac: t };
+}
+
+export function isWalkableIslandPoint(x, z) {
+    const r = Math.hypot(x, z);
+    if (r >= 2.1 && r <= ISLAND_WALK_RADIUS) return true;
+    for (let i = 0; i < WALKABLE_BRIDGES.length; i += 1) {
+        const b = WALKABLE_BRIDGES[i];
+        const seg = distanceToSegment2D(x, z, b.ax, b.az, b.bx, b.bz);
+        if (seg.dist <= b.halfW) return true;
+        const deckDist = Math.hypot(x - b.deckX, z - b.deckZ);
+        if (deckDist <= b.deckR) {
+            // Keep clear of Lighthouse tower base
+            if (b.slug === 'outreach_lighthouse' && deckDist < 1.35) return false;
+            return true;
+        }
+    }
+    return false;
+}
+
+export function getIslandGroundY(x, z) {
+    const r = Math.hypot(x, z);
+    if (r <= 5.25) return CAMPFIRE_SEAT_SURFACE_Y;
+    if (r <= 6.25) {
+        const u = (r - 5.25) / 1.0;
+        return CAMPFIRE_SEAT_SURFACE_Y * (1 - u) + 0.52 * u;
+    }
+    for (let i = 0; i < WALKABLE_BRIDGES.length; i += 1) {
+        const b = WALKABLE_BRIDGES[i];
+        const seg = distanceToSegment2D(x, z, b.ax, b.az, b.bx, b.bz);
+        if (seg.dist <= b.halfW + 0.15) {
+            return 0.56 + Math.sin(seg.frac * Math.PI) * 0.34;
+        }
+        if (Math.hypot(x - b.deckX, z - b.deckZ) <= b.deckR + 0.2) {
+            return 0.56;
+        }
+    }
+    if (Math.hypot(x, z + 15.5) < 3.6 || Math.hypot(x - 11.5, z - 10.5) < 3.5) {
+        return 0.7;
+    }
+    return 0.52;
+}
+
+export function clampWalkableIslandPosition(x, z, prevX = 0, prevZ = 4.5) {
+    let nx = Number.isFinite(Number(x)) ? Number(x) : prevX;
+    let nz = Number.isFinite(Number(z)) ? Number(z) : prevZ;
+
+    // Prevent stepping inside the Burning Bush stone hearth
+    const rCenter = Math.hypot(nx, nz);
+    if (rCenter < 2.12) {
+        const ang = rCenter > 0.001 ? Math.atan2(nz, nx) : Math.atan2(prevZ, prevX);
+        nx = Math.cos(ang) * 2.12;
+        nz = Math.sin(ang) * 2.12;
+    }
+
+    if (isWalkableIslandPoint(nx, nz)) {
+        return { x: nx, y: getIslandGroundY(nx, nz), z: nz };
+    }
+
+    // Try sliding along X or Z independently for smooth shoreline/bridge collision
+    if (isWalkableIslandPoint(nx, prevZ)) {
+        return { x: nx, y: getIslandGroundY(nx, prevZ), z: prevZ };
+    }
+    if (isWalkableIslandPoint(prevX, nz)) {
+        return { x: prevX, y: getIslandGroundY(prevX, nz), z: nz };
+    }
+
+    // Fallback clamp onto main island rim if previously on main island
+    const prevR = Math.hypot(prevX, prevZ);
+    if (prevR <= ISLAND_WALK_RADIUS + 0.3) {
+        const ang = Math.atan2(nz, nx);
+        const cx = Math.cos(ang) * ISLAND_WALK_RADIUS;
+        const cz = Math.sin(ang) * ISLAND_WALK_RADIUS;
+        return { x: cx, y: getIslandGroundY(cx, cz), z: cz };
+    }
+
+    return { x: prevX, y: getIslandGroundY(prevX, prevZ), z: prevZ };
+}
+
+export function startWalkToSeat(walkerCtx, seat, { onArrive = null } = {}) {
+    if (!walkerCtx || !walkerCtx.avatar || !seat) return null;
+    const curPos = walkerCtx.avatar.group.position;
+    const startPt = [curPos.x, curPos.y, curPos.z];
+    const destPt = [seat.x, seat.y, seat.z];
+    const waypoints = [startPt];
+
+    // If on an islet, cross back across its bridge onto main island first
+    const originBridge = walkerCtx.currentSlug ? ISLET_BRIDGE_ROUTES[walkerCtx.currentSlug] : null;
+    if (originBridge && Math.hypot(curPos.x, curPos.z) > ISLAND_WALK_RADIUS - 0.5) {
+        waypoints.push([...originBridge.exit], [...originBridge.mid], [...originBridge.entry]);
+    }
+
+    const lastPt = waypoints[waypoints.length - 1];
+    const minDist = segmentMinDistToOrigin2D(lastPt[0], lastPt[2], destPt[0], destPt[2]);
+    const dist = Math.hypot(destPt[0] - lastPt[0], destPt[2] - lastPt[2]);
+    if (dist > 1.2 && minDist < 2.35) {
+        const a1 = Math.atan2(lastPt[2], lastPt[0]);
+        const a2 = Math.atan2(destPt[2], destPt[0]);
+        let delta = a2 - a1;
+        while (delta > Math.PI) delta -= Math.PI * 2;
+        while (delta < -Math.PI) delta += Math.PI * 2;
+        const midAng = a1 + delta * 0.5;
+        waypoints.push([Math.cos(midAng) * 3.4, CAMPFIRE_SEAT_SURFACE_Y, Math.sin(midAng) * 3.4]);
+    }
+    waypoints.push(destPt);
+
+    const segLengths = [];
+    let totalLength = 0;
+    for (let i = 1; i < waypoints.length; i += 1) {
+        const a = waypoints[i - 1];
+        const b = waypoints[i];
+        const len = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+        segLengths.push(len);
+        totalLength += len;
+    }
+
+    if (totalLength < 0.35) {
+        walkerCtx.avatar.group.position.set(seat.x, seat.y, seat.z);
+        walkerCtx.avatar.group.rotation.y = seat.facingY;
+        walkerCtx.state = 'seated';
+        walkerCtx.currentSeatIndex = seat.index;
+        walkerCtx.currentSlug = 'home_sanctuary';
+        walkerCtx.activeWalk = null;
+        walkerCtx.avatar.setPose('seated', 0, 0);
+        spawnWalkerSparkle(walkerCtx, seat.x, seat.y, seat.z, { isArrival: true });
+        if (typeof onArrive === 'function') onArrive(seat);
+        return { mode: 'arrived', seatIndex: seat.index, duration: 0 };
+    }
+
+    const duration = Math.max(0.45, Math.min(1.25, 0.35 + totalLength * 0.08));
+    walkerCtx.state = 'walking';
+    walkerCtx.currentSeatIndex = null;
+    walkerCtx.footstepCooldown = 0;
+    walkerCtx.activeWalk = {
+        targetSlug: 'home_sanctuary',
+        targetSeatIndex: seat.index,
+        place: seat,
+        waypoints,
+        segLengths,
+        totalLength,
+        elapsed: 0,
+        duration,
+        arrivalFacingY: seat.facingY,
+        isReturnHome: true,
+        usesBridge: Boolean(originBridge),
+        onArrive
+    };
+    return { mode: 'walking', seatIndex: seat.index, duration };
+}
+
+export function startWalkToPoint(walkerCtx, targetX, targetZ, { onArrive = null } = {}) {
+    if (!walkerCtx || !walkerCtx.avatar) return null;
+    const curPos = walkerCtx.avatar.group.position;
+    const clamped = clampWalkableIslandPosition(targetX, targetZ, curPos.x, curPos.z);
+    const startPt = [curPos.x, curPos.y, curPos.z];
+    const destPt = [clamped.x, clamped.y, clamped.z];
+    const waypoints = [startPt];
+
+    const minDist = segmentMinDistToOrigin2D(startPt[0], startPt[2], destPt[0], destPt[2]);
+    const dist = Math.hypot(destPt[0] - startPt[0], destPt[2] - startPt[2]);
+    if (dist > 1.2 && minDist < 2.25) {
+        const a1 = Math.atan2(startPt[2], startPt[0]);
+        const a2 = Math.atan2(destPt[2], destPt[0]);
+        let delta = a2 - a1;
+        while (delta > Math.PI) delta -= Math.PI * 2;
+        while (delta < -Math.PI) delta += Math.PI * 2;
+        const midAng = a1 + delta * 0.5;
+        waypoints.push([Math.cos(midAng) * 3.1, CAMPFIRE_SEAT_SURFACE_Y, Math.sin(midAng) * 3.1]);
+    }
+    waypoints.push(destPt);
+
+    const segLengths = [];
+    let totalLength = 0;
+    for (let i = 1; i < waypoints.length; i += 1) {
+        const a = waypoints[i - 1];
+        const b = waypoints[i];
+        const len = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+        segLengths.push(len);
+        totalLength += len;
+    }
+
+    if (totalLength < 0.25) {
+        walkerCtx.state = 'standing';
+        walkerCtx.currentSeatIndex = null;
+        walkerCtx.activeWalk = null;
+        if (typeof onArrive === 'function') onArrive(clamped);
+        return { mode: 'arrived', target: clamped, duration: 0 };
+    }
+
+    const duration = Math.max(0.35, Math.min(1.6, totalLength / 5.4));
+    const arrivalFacingY = Math.atan2(destPt[0] - startPt[0], destPt[2] - startPt[2]);
+    walkerCtx.state = 'walking';
+    walkerCtx.currentSeatIndex = null;
+    walkerCtx.currentSlug = null;
+    walkerCtx.footstepCooldown = 0;
+    walkerCtx.activeWalk = {
+        targetSlug: null,
+        targetSeatIndex: null,
+        place: clamped,
+        waypoints,
+        segLengths,
+        totalLength,
+        elapsed: 0,
+        duration,
+        arrivalFacingY,
+        isReturnHome: false,
+        usesBridge: false,
+        onArrive
+    };
+    return { mode: 'walking', target: clamped, duration };
+}
+
+export function stepFreeRoamWalker(walkerCtx, moveX, moveZ, dt, t, speed = 5.4) {
+    if (!walkerCtx || !walkerCtx.avatar) return false;
+    const mag = Math.hypot(moveX, moveZ);
+    if (mag < 0.04) return false;
+
+    const stepDt = Math.max(0, Math.min(0.1, Number(dt) || 0));
+    const nx = moveX / Math.max(1, mag);
+    const nz = moveZ / Math.max(1, mag);
+    const pos = walkerCtx.avatar.group.position;
+    const next = clampWalkableIslandPosition(
+        pos.x + nx * speed * stepDt,
+        pos.z + nz * speed * stepDt,
+        pos.x,
+        pos.z
+    );
+
+    walkerCtx.activeWalk = null;
+    walkerCtx.state = 'walking';
+    walkerCtx.currentSeatIndex = null;
+    walkerCtx.currentSlug = null;
+    pos.set(next.x, next.y, next.z);
+
+    const desiredY = Math.atan2(nx, nz);
+    let deltaY = desiredY - walkerCtx.avatar.group.rotation.y;
+    while (deltaY > Math.PI) deltaY -= Math.PI * 2;
+    while (deltaY < -Math.PI) deltaY += Math.PI * 2;
+    walkerCtx.avatar.group.rotation.y += deltaY * Math.min(1, stepDt * 14);
+    walkerCtx.avatar.setPose('walking', t, 0);
+
+    walkerCtx.footstepCooldown -= stepDt;
+    if (walkerCtx.footstepCooldown <= 0) {
+        walkerCtx.footstepCooldown = 0.22;
+        spawnWalkerSparkle(walkerCtx, next.x, next.y, next.z, { isArrival: false });
+    }
+    return true;
+}
+
+// ============================================================================
+// v170 — Outer Meadow Crowd Ring (Members 13–48 via THREE.InstancedMesh)
+// ============================================================================
+export function computeOuterCrowdSlots(count = OUTER_CROWD_MAX) {
+    const slots = [];
+    const rings = [
+        { radius: 7.25, target: Math.min(18, count), offset: 0.14 },
+        { radius: 8.55, target: Math.max(0, count - 18), offset: 0.31 }
+    ];
+    for (let rIdx = 0; rIdx < rings.length; rIdx += 1) {
+        const ring = rings[rIdx];
+        const attempts = ring.target + 6;
+        let placed = 0;
+        for (let i = 0; i < attempts && placed < ring.target; i += 1) {
+            const ang = ring.offset + (i / attempts) * Math.PI * 2;
+            const sx = Math.cos(ang) * ring.radius;
+            const sz = Math.sin(ang) * ring.radius;
+            // Keep North Campfire Gate entrance clear
+            if (sz < -5.2 && Math.abs(sx) < 2.35) continue;
+            // Keep SE Living Water Stream corridor clear
+            if (sx > 2.4 && sz > 3.6 && Math.abs(sx - sz * 0.56) < 1.35) continue;
+            const facingY = Math.atan2(-sx, -sz);
+            slots.push({
+                index: slots.length,
+                x: Number(sx.toFixed(3)),
+                y: 0.52,
+                z: Number(sz.toFixed(3)),
+                facingY,
+                phase: slots.length * 0.71
+            });
+            placed += 1;
+        }
+    }
+    return slots;
+}
+
+export function createOuterCrowdManager(parentGroup, threeRef = THREE) {
+    const T = (threeRef && typeof threeRef.Group === 'function') ? threeRef : THREE;
+    const group = new T.Group();
+    group.userData.isOuterCrowdRing = true;
+    if (parentGroup) parentGroup.add(group);
+
+    const slots = computeOuterCrowdSlots(OUTER_CROWD_MAX);
+    const dummy = new T.Object3D();
+    const colorTmp = new T.Color();
+
+    const cloakGeo = new T.ConeGeometry(0.39, 0.94, 7);
+    const cloakMat = new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.78, flatShading: true });
+    const cloakInst = new T.InstancedMesh(cloakGeo, cloakMat, OUTER_CROWD_MAX);
+    cloakInst.count = 0;
+    cloakInst.userData.isOuterCrowdInstanced = true;
+
+    const headGeo = new T.SphereGeometry(0.22, 8, 6);
+    const headMat = new T.MeshStandardMaterial({ color: 0xfde6c4, roughness: 0.7 });
+    const headInst = new T.InstancedMesh(headGeo, headMat, OUTER_CROWD_MAX);
+    headInst.count = 0;
+
+    const hoodGeo = new T.ConeGeometry(0.28, 0.34, 7);
+    const hoodMat = new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.82, flatShading: true });
+    const hoodInst = new T.InstancedMesh(hoodGeo, hoodMat, OUTER_CROWD_MAX);
+    hoodInst.count = 0;
+
+    group.add(cloakInst, headInst, hoodInst);
+
+    // Single reusable floating name pill shown ONLY when an outer crowd avatar is tapped or nearby
+    let focusNameSprite = null;
+    let focusYouthId = null;
+
+    const manager = {
+        group,
+        slots,
+        cloakInst,
+        headInst,
+        hoodInst,
+        activeMembers: [],
+        sync(outerMembers = []) {
+            const list = Array.isArray(outerMembers) ? outerMembers.slice(0, slots.length) : [];
+            manager.activeMembers = [];
+            const n = list.length;
+            cloakInst.count = n;
+            headInst.count = n;
+            hoodInst.count = n;
+
+            for (let i = 0; i < n; i += 1) {
+                const m = list[i];
+                const slot = slots[i];
+                const pal = AVATAR_CLOAK_PALETTE[Math.abs(Number(m.colorIndex) || i) % AVATAR_CLOAK_PALETTE.length];
+                const safeName = formatAvatarFirstName(m.firstName || m.displayName || 'Friend');
+
+                dummy.position.set(slot.x, slot.y + 0.72, slot.z);
+                dummy.rotation.set(0, slot.facingY, 0);
+                dummy.scale.set(1, 1, 1);
+                dummy.updateMatrix();
+                cloakInst.setMatrixAt(i, dummy.matrix);
+                colorTmp.setHex(pal.cloak);
+                cloakInst.setColorAt(i, colorTmp);
+
+                dummy.position.set(slot.x, slot.y + 1.36, slot.z);
+                dummy.rotation.set(0, slot.facingY, 0);
+                dummy.updateMatrix();
+                headInst.setMatrixAt(i, dummy.matrix);
+
+                dummy.position.set(slot.x, slot.y + 1.54, slot.z);
+                dummy.rotation.set(-0.18, slot.facingY, 0);
+                dummy.updateMatrix();
+                hoodInst.setMatrixAt(i, dummy.matrix);
+                colorTmp.setHex(pal.hood);
+                hoodInst.setColorAt(i, colorTmp);
+
+                manager.activeMembers.push({
+                    youthId: Number(m.youthId),
+                    firstName: safeName,
+                    x: slot.x,
+                    y: slot.y,
+                    z: slot.z,
+                    facingY: slot.facingY,
+                    colorIndex: Number(m.colorIndex) || i,
+                    hex: pal.hex,
+                    ring: 'outer',
+                    instanceId: i
+                });
+            }
+
+            cloakInst.instanceMatrix.needsUpdate = true;
+            if (cloakInst.instanceColor) cloakInst.instanceColor.needsUpdate = true;
+            headInst.instanceMatrix.needsUpdate = true;
+            hoodInst.instanceMatrix.needsUpdate = true;
+            if (hoodInst.instanceColor) hoodInst.instanceColor.needsUpdate = true;
+
+            if (focusYouthId !== null && !manager.activeMembers.some((item) => item.youthId === focusYouthId)) {
+                manager.setFocusMember(null);
+            }
+        },
+        setFocusMember(memberObj) {
+            if (!memberObj) {
+                focusYouthId = null;
+                if (focusNameSprite) focusNameSprite.visible = false;
+                return;
+            }
+            if (focusYouthId === memberObj.youthId && focusNameSprite) {
+                focusNameSprite.position.set(memberObj.x, memberObj.y + 2.18, memberObj.z);
+                focusNameSprite.visible = true;
+                return;
+            }
+            focusYouthId = memberObj.youthId;
+            if (focusNameSprite) {
+                group.remove(focusNameSprite);
+                disposeObjectTree(focusNameSprite);
+                focusNameSprite = null;
+            }
+            focusNameSprite = createAvatarNameSprite(memberObj.firstName, memberObj.hex || '#EA580C', false);
+            focusNameSprite.position.set(memberObj.x, memberObj.y + 2.18, memberObj.z);
+            group.add(focusNameSprite);
+        },
+        update(t) {
+            // Subtle breathing bob for outer crowd (zero per-frame allocations)
+            if (cloakInst.count > 0) {
+                group.position.y = Math.sin(t * 1.8) * 0.025;
+            }
+        },
+        dispose() {
+            if (focusNameSprite) {
+                group.remove(focusNameSprite);
+                disposeObjectTree(focusNameSprite);
+                focusNameSprite = null;
+            }
+            disposeObjectTree(group);
+            manager.activeMembers = [];
+        }
+    };
+    return manager;
 }
 
 export function updatePlayerWalk(walkerCtx, dt, t) {

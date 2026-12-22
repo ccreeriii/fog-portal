@@ -600,7 +600,7 @@ function mountEmberHavenRoutes(app, deps = {}) {
 
             const blessedTodaySet = new Set(sentTodayRows.map((row) => Number(row.to_youth_id)));
 
-            // Select up to 8 active non-incognito teammates (excluding self), strictly non-PII columns ONLY.
+            // Select up to 12 active non-incognito teammates (excluding self), strictly non-PII columns ONLY.
             const teammateRows = await dbAll(
                 db,
                 hasPrefsTable
@@ -621,7 +621,7 @@ function mountEmberHavenRoutes(app, deps = {}) {
                             CASE WHEN p.updated_at IS NOT NULL THEN 0 ELSE 1 END ASC,
                             p.updated_at DESC,
                             y.id DESC
-                       LIMIT 8`
+                       LIMIT 12`
                     : `SELECT
                             y.id,
                             y.name,
@@ -638,7 +638,7 @@ function mountEmberHavenRoutes(app, deps = {}) {
                             CASE WHEN p.updated_at IS NOT NULL THEN 0 ELSE 1 END ASC,
                             p.updated_at DESC,
                             y.id DESC
-                       LIMIT 8`,
+                       LIMIT 12`,
                 [youthId, youthId, dateKey]
             );
 
@@ -1260,6 +1260,19 @@ function mountEmberHavenRoutes(app, deps = {}) {
                 angle: body.angle,
                 incognito
             });
+
+            if (app.locals && app.locals.koinoniaPresence) {
+                if (incognito && typeof app.locals.koinoniaPresence.remove === 'function') {
+                    app.locals.koinoniaPresence.remove(member.youthId);
+                } else if (!incognito && typeof app.locals.koinoniaPresence.mirrorFromLegacy === 'function') {
+                    app.locals.koinoniaPresence.mirrorFromLegacy({
+                        youthId: member.youthId,
+                        firstName: member.firstName,
+                        lanternLevel: member.lanternLevel,
+                        angle: body.angle
+                    });
+                }
+            }
 
             return res.status(200).json(presence);
         } catch (err) {

@@ -1,14 +1,16 @@
 /* ==========================================================================
-   FOG Portal v169 — Koinonia (Living Community Island & Alpha Youth Companion)
+   FOG Portal v170 — Koinonia (Living Community Island & Alpha Youth Companion)
    Expanded Open-Map 3D Archipelago (8 Core Districts + Dynamic Custom Landmarks),
-   Stylized Burning Bush Centerpiece & 8-Seat Online Campfire Circle,
+   Stylized Burning Bush Centerpiece & 12-Seat Apostles Campfire Circle (0–11),
+   Dedicated Settings Gear Hub (Matthew 6 Incognito, Controls, Audio, Eco Graphics),
+   Free-Roam Character Movement (Thumbstick, WASD/Arrows, Tap-to-Walk & Seat Picking),
+   Proximity & Tap-to-Greet Youth-Safe Preset Fellowship,
+   Throttled Live Presence & 40+ Smart Crowd Scaling (12 Inner + InstancedMesh Outer Ring),
    Animated Bridge-Aware Character Walk-to-Landmark Exploration,
-   Minimalist Collapsible Top/Bottom HUD (Minimal/Full View Toggle),
    Real-Life Community Mirror Engine, Role/Committee 3D Visual Accessories,
    1-Tap Shareable Island Postcards (Story 9:16 & Square 1:1),
-   Matthew 6 Incognito & Privacy Controls, Youth-Safe Preset Fellowship,
    Alpha Youth 10-Session Companion & Dedicated Alpha Youth Day Amphitheater,
-   Live Sanctuary Presence, Healthy Screen-Time Guardrails & Starry Rest Mode,
+   Healthy Screen-Time Guardrails & Starry Rest Mode,
    Dynamic Activity Log, Async Blessings, Daily 3D Lantern Rescue & Live 2–4P Co-Op
    public/js/ember-haven-3d.js
 
@@ -30,7 +32,7 @@ import {
     buildSanctuaryRelicsGroup,
     updateSanctuaryRelics,
     createChapterStage
-} from './ember-haven-chapters.js?v=169';
+} from './ember-haven-chapters.js?v=170';
 import {
     DEFAULT_ARCHIPELAGO_PLACES,
     getDistrictChipLabel,
@@ -45,14 +47,21 @@ import {
     formatAvatarFirstName,
     buildBurningBushCenterpiece,
     buildCampfireSeatingCircle,
+    CAMPFIRE_SEAT_COUNT,
+    pickCampfireSeat,
     createPilgrimAvatar,
+    createReactionFloatSprite,
     createPlayerWalkerController,
     startWalkToPlace,
+    startWalkToSeat,
+    startWalkToPoint,
+    stepFreeRoamWalker,
+    createOuterCrowdManager,
     updatePlayerWalk
-} from './koinonia-world-map.js?v=169';
+} from './koinonia-world-map.js?v=170';
 import {
     composeKoinoniaPostcard
-} from './koinonia-postcard.js?v=169';
+} from './koinonia-postcard.js?v=170';
 
 const TREE_STAGE_THRESHOLDS = [0, 100, 300, 600, 1000, 1600, 2500];
 const TREE_STAGE_NAMES = [
@@ -74,8 +83,19 @@ const OVERLAY_ID = 'emberHavenOverlay';
 const MUTE_STORAGE_KEY = 'fog_ember_haven_muted';
 const BRIEFING_SEEN_KEY = 'fog_ember_haven_briefing_seen_v1';
 const HUD_MODE_STORAGE_KEY = 'fog_koinonia_hud_mode_v1';
-const PRESENCE_HEARTBEAT_MS = 20000;
+const UI_PREFS_STORAGE_KEY = 'fog_koinonia_ui_prefs_v1';
+const PRESENCE_POLL_MS = 9000;
+const PRESENCE_PUSH_THROTTLE_MS = 2500;
+const GREET_PROXIMITY_RADIUS = 2.65;
 const PLAYTIME_HEARTBEAT_MS = 30000;
+const GREET_PHRASE_OPTIONS = Object.freeze([
+    { key: 'hi', label: 'Hi!' },
+    { key: 'god_bless', label: 'God bless!' },
+    { key: 'great_job', label: 'Great job!' },
+    { key: 'lets_go', label: "Let's go!" },
+    { key: 'praying', label: 'Praying for you.' },
+    { key: 'see_you_gig', label: 'See you at GiG!' }
+]);
 const COOP_POSE_SYNC_INTERVAL_MS = 120;
 const COOP_PLAYER_COLORS = [
     { name: 'Gold', cloak: 0xd97706, hood: 0x92400e, scarf: 0xfde68a, lantern: 0xfef3c7, hex: '#D97706', bg: '#FEF3C7' },
@@ -639,10 +659,37 @@ const EmberHavenEngine = {
     // Scene 3 (Alpha Youth Playable 3D Chapter) references
     chapterCtx: null,
 
-    // Live Sanctuary Presence (Scene 1)
+    // Live Sanctuary Presence & 40+ Smart Crowd State (v170 — Throttled push + 9s visible poll)
     presenceTimer: null,
     presenceOnlineCount: 1,
     presenceVisitors: [],
+    presenceInnerCircle: [],
+    presenceOuterCrowd: [],
+    presenceMembers: [],
+    presenceLastPushAt: 0,
+    presenceDirty: false,
+    presenceLastMoving: false,
+    selectedSeatIndex: 0,
+
+    // Local-Only UI Preferences (v170 — persisted in localStorage under fog_koinonia_ui_prefs_v1)
+    uiPrefs: {
+        joystick: true,
+        tapToWalk: true,
+        graphicsMode: 'standard' // 'standard' | 'eco'
+    },
+
+    // Proximity & Tap-to-Greet Safe Fellowship Popover State (v170)
+    greetState: {
+        open: false,
+        sending: false,
+        targetYouthId: null,
+        targetName: '',
+        targetRing: 'inner',
+        selectedReaction: 'clap',
+        nearbyYouthId: null,
+        nearbyName: '',
+        nearbyRing: 'inner'
+    },
 
     // Real-Life Community Mirror, Dynamic Screen-Time & External Activities State (v166–v167)
     playtimeTimer: null,
@@ -811,6 +858,80 @@ const EmberHavenEngine = {
         this.hudState.statusPopoverOpen = false;
         this.hudState.actionsPopoverOpen = false;
         this.hudState.hintDismissed = false;
+        this.loadUiPrefs();
+    },
+
+    isTouchOrPortraitViewport() {
+        try {
+            const coarse = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+                && window.matchMedia('(pointer: coarse)').matches;
+            const narrow = typeof window !== 'undefined' && (window.innerWidth <= 900 || window.innerHeight > window.innerWidth);
+            return Boolean(coarse || narrow);
+        } catch (_err) {
+            return true;
+        }
+    },
+
+    loadUiPrefs() {
+        const defaultJoy = this.isTouchOrPortraitViewport();
+        const prefs = {
+            joystick: defaultJoy,
+            tapToWalk: true,
+            graphicsMode: 'standard'
+        };
+        try {
+            const raw = localStorage.getItem(UI_PREFS_STORAGE_KEY);
+            if (raw) {
+                const parsed = JSON.parse(raw);
+                if (parsed && typeof parsed === 'object') {
+                    if (typeof parsed.joystick === 'boolean') prefs.joystick = parsed.joystick;
+                    if (typeof parsed.tapToWalk === 'boolean') prefs.tapToWalk = parsed.tapToWalk;
+                    if (parsed.graphicsMode === 'eco' || parsed.graphicsMode === 'standard') {
+                        prefs.graphicsMode = parsed.graphicsMode;
+                    }
+                }
+            }
+        } catch (_err) {}
+        this.uiPrefs = prefs;
+    },
+
+    saveUiPrefs() {
+        try {
+            localStorage.setItem(UI_PREFS_STORAGE_KEY, JSON.stringify({
+                joystick: Boolean(this.uiPrefs.joystick),
+                tapToWalk: Boolean(this.uiPrefs.tapToWalk),
+                graphicsMode: this.uiPrefs.graphicsMode === 'eco' ? 'eco' : 'standard'
+            }));
+        } catch (_err) {}
+    },
+
+    applyGraphicsMode() {
+        const isEco = this.uiPrefs && this.uiPrefs.graphicsMode === 'eco';
+        if (this.renderer) {
+            const maxDpr = isEco ? 1.25 : 2;
+            this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
+            this.renderer.shadowMap.enabled = !isEco;
+        }
+        const ctx = this.sanctuaryCtx;
+        if (ctx) {
+            if (ctx.sunLight) ctx.sunLight.castShadow = !isEco;
+            if (ctx.worldCtx && ctx.worldCtx.emberPoints && ctx.worldCtx.emberPoints.material) {
+                ctx.worldCtx.emberPoints.material.opacity = isEco ? 0.32 : 0.78;
+            }
+            if (ctx.burningBushHandle && ctx.burningBushHandle.emberPoints && ctx.burningBushHandle.emberPoints.material) {
+                ctx.burningBushHandle.emberPoints.material.opacity = isEco ? 0.34 : 0.8;
+            }
+        }
+    },
+
+    canManageAnyLeaderControl() {
+        const mirrorData = this.mirrorState && this.mirrorState.data;
+        const stInfo = (mirrorData && mirrorData.screenTime) || null;
+        return Boolean(
+            (this.campaignState && this.campaignState.canManagePacing)
+            || (stInfo && stInfo.canManageSettings)
+            || (this.placesState && this.placesState.canManagePlaces)
+        );
     },
 
     toggleHudViewMode() {
@@ -833,9 +954,10 @@ const EmberHavenEngine = {
     },
 
     closeHudPopovers(shouldRender = false) {
-        const hadOpen = this.hudState.statusPopoverOpen || this.hudState.actionsPopoverOpen;
+        const hadOpen = this.hudState.statusPopoverOpen || this.hudState.actionsPopoverOpen || this.greetState.open;
         this.hudState.statusPopoverOpen = false;
         this.hudState.actionsPopoverOpen = false;
+        this.greetState.open = false;
         if (hadOpen && shouldRender) {
             this.renderHUD();
         }
@@ -1086,6 +1208,19 @@ const EmberHavenEngine = {
                     }
                 }
                 this.sanctuaryCtx.presenceMeshes.clear();
+            }
+            if (this.sanctuaryCtx.outerCrowdManager && typeof this.sanctuaryCtx.outerCrowdManager.dispose === 'function') {
+                this.sanctuaryCtx.outerCrowdManager.dispose();
+            }
+            if (this.sanctuaryCtx.reactionFloats && this.sanctuaryCtx.reactionFloats.length > 0) {
+                for (let i = 0; i < this.sanctuaryCtx.reactionFloats.length; i += 1) {
+                    const rf = this.sanctuaryCtx.reactionFloats[i];
+                    if (rf && rf.sprite) {
+                        if (rf.sprite.parent) rf.sprite.parent.remove(rf.sprite);
+                        disposeObjectTree(rf.sprite);
+                    }
+                }
+                this.sanctuaryCtx.reactionFloats = [];
             }
             if (this.sanctuaryCtx.worldCtx && typeof this.sanctuaryCtx.worldCtx.dispose === 'function') {
                 this.sanctuaryCtx.worldCtx.dispose();
@@ -1539,12 +1674,13 @@ const EmberHavenEngine = {
         treeGroup.position.set(0, 0.85, 0);
         islandGroup.add(treeGroup);
 
-        // 8-Seat Campfire Circle surrounding the Burning Bush (v169)
+        // 12-Seat Apostles Campfire Circle surrounding the Burning Bush (v170, indices 0–11, 30° apart)
         const seatingCircle = buildCampfireSeatingCircle(THREE);
         islandGroup.add(seatingCircle.group);
 
-        // Signed-in Player's 3D Pilgrim Avatar (Seat 0 + Bridge-Aware Walk-to-Landmark Controller)
+        // Signed-in Player's 3D Pilgrim Avatar (Seat 0 default + Free-Roam & Seat-Picking Controller)
         const seat0 = seatingCircle.seats[0];
+        this.selectedSeatIndex = 0;
         const initialPlayerName = (this.state && this.state.profile && (this.state.profile.first_name || this.state.profile.display_name))
             || ((typeof window !== 'undefined' && window.currentMember && window.currentMember.name) || 'You');
         const playerAvatar = createPilgrimAvatar({
@@ -1560,17 +1696,36 @@ const EmberHavenEngine = {
             parentGroup: islandGroup
         });
 
-        // Transient VFX group (water arcs, bloom shockwave, blessing comets)
+        // Transient VFX group (water arcs, bloom shockwave, blessing comets, tap-to-walk ripple)
         const vfxGroup = new THREE.Group();
         islandGroup.add(vfxGroup);
 
-        // Live Online Teammates seated in Seats 1–7 around the Burning Bush
+        // Live Online Teammates around the 12-seat Burning Bush circle (up to 11 other inner avatars)
         const presenceGroup = new THREE.Group();
         islandGroup.add(presenceGroup);
 
-        // 3D Alpha Youth Sanctuary Relics Ring (scaled cleanly outside the 8-seat campfire circle)
+        // Outer Meadow Crowd Ring (Members 13–48 rendered via shared InstancedMesh)
+        const outerCrowdManager = createOuterCrowdManager(islandGroup, THREE);
+
+        // Reusable warm proximity greeting ring highlight (zero per-frame allocations)
+        const proximityRing = new THREE.Mesh(
+            new THREE.RingGeometry(0.54, 0.72, 24),
+            new THREE.MeshBasicMaterial({
+                color: 0xf59e0b,
+                transparent: true,
+                opacity: 0.78,
+                side: THREE.DoubleSide,
+                depthWrite: false
+            })
+        );
+        proximityRing.rotation.x = -Math.PI / 2;
+        proximityRing.position.set(0, 0.6, 0);
+        proximityRing.visible = false;
+        islandGroup.add(proximityRing);
+
+        // 3D Alpha Youth Sanctuary Relics Ring (scaled cleanly outside the 12-seat campfire circle)
         const relicsMountGroup = new THREE.Group();
-        relicsMountGroup.scale.set(1.26, 1.0, 1.26);
+        relicsMountGroup.scale.set(1.4, 1.0, 1.4);
         islandGroup.add(relicsMountGroup);
 
         this.scene = scene;
@@ -1591,6 +1746,9 @@ const EmberHavenEngine = {
             vfxGroup,
             presenceGroup,
             presenceMeshes: new Map(),
+            outerCrowdManager,
+            proximityRing,
+            reactionFloats: [],
             relicsMountGroup,
             relicsHandle: null,
             goldenSkyDome,
@@ -1603,7 +1761,10 @@ const EmberHavenEngine = {
             activeVfx: [],
             treeStage: 1,
             bloomPulse: 0,
-            raycaster: new THREE.Raycaster()
+            raycaster: new THREE.Raycaster(),
+            _tapNdc: new THREE.Vector2(),
+            _groundPlane: new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.58),
+            _groundHit: new THREE.Vector3()
         };
 
         const currentStage = this.state && this.state.sanctuary ? this.state.sanctuary.tree_stage : 1;
@@ -1611,6 +1772,7 @@ const EmberHavenEngine = {
         this.syncSanctuaryRelics();
         this.syncSanctuaryMirrorVisuals();
         this.applySanctuaryRestModeVisuals(this.isRestModeActive());
+        this.applyGraphicsMode();
         this.syncSanctuaryPresenceSprites();
         this.startPresenceHeartbeat();
         this.updateSanctuaryCamera(0);
@@ -1672,15 +1834,16 @@ const EmberHavenEngine = {
     },
 
     // ========================================================================
-    // LIVE SANCTUARY PRESENCE HEARTBEAT & 3D LANTERN-SPRITES (v163)
+    // LIVE SANCTUARY PRESENCE SYNC & 40+ SMART CROWD (v170 — Throttled Push + 9s Poll)
     // ========================================================================
     startPresenceHeartbeat() {
         this.stopPresenceHeartbeat();
         if (!this.isOpenFlag || this.mode !== 'sanctuary' || this.pausedByVisibility) return;
-        void this.sendPresenceHeartbeat();
+        void this.sendPresenceHeartbeat({ forcePush: true });
         this.presenceTimer = setInterval(() => {
-            void this.sendPresenceHeartbeat();
-        }, PRESENCE_HEARTBEAT_MS);
+            if (document.hidden || !this.isOpenFlag || this.mode !== 'sanctuary') return;
+            void this.pollPresenceSnapshot();
+        }, PRESENCE_POLL_MS);
     },
 
     stopPresenceHeartbeat() {
@@ -1690,33 +1853,95 @@ const EmberHavenEngine = {
         }
     },
 
-    async sendPresenceHeartbeat() {
+    getLocalPresencePayload() {
+        const ctx = this.sanctuaryCtx;
+        const walker = ctx && ctx.playerWalker;
+        const pos = walker && walker.avatar ? walker.avatar.group.position : null;
+        const rotY = walker && walker.avatar ? walker.avatar.group.rotation.y : 0;
+        const seatIdx = walker && walker.state === 'seated' && Number.isInteger(walker.currentSeatIndex)
+            ? walker.currentSeatIndex
+            : null;
+        const state = walker ? (walker.state || 'seated') : 'seated';
+        return {
+            x: pos ? Number(pos.x.toFixed(2)) : 0,
+            z: pos ? Number(pos.z.toFixed(2)) : 4.45,
+            facingY: Number((Number(rotY) || 0).toFixed(3)),
+            seatIndex: seatIdx,
+            state
+        };
+    },
+
+    applyPresenceSnapshot(data) {
+        if (!data || !data.ok) return;
+        const isIncog = typeof data.incognito === 'boolean'
+            ? data.incognito
+            : (Number(this.preferencesState.incognito_mode) === 1);
+        if (typeof data.incognito === 'boolean') {
+            this.preferencesState.incognito_mode = data.incognito ? 1 : 0;
+        }
+        const rawTotal = data.totalOnline !== undefined ? data.totalOnline : data.onlineCount;
+        this.presenceOnlineCount = isIncog
+            ? Math.max(0, Number(rawTotal) || 0)
+            : Math.max(1, Number(rawTotal) || 1);
+        this.presenceInnerCircle = Array.isArray(data.innerCircle) ? data.innerCircle.slice(0, CAMPFIRE_SEAT_COUNT) : [];
+        this.presenceOuterCrowd = Array.isArray(data.outerCrowd) ? data.outerCrowd.slice(0, 36) : [];
+        this.presenceMembers = Array.isArray(data.members) ? data.members.slice(0, 60) : [];
+        this.presenceVisitors = Array.isArray(data.visitors)
+            ? data.visitors.slice(0, 60)
+            : this.presenceMembers.filter((m) => m && !m.isSelf);
+
+        const onlinePills = this.hudEl ? this.hudEl.querySelectorAll('[data-eh-online-pill]') : [];
+        const pillText = this.preferencesState.incognito_mode === 1
+            ? `🔒 Hidden (Incognito) · ${this.presenceOnlineCount} online`
+            : `🟢 ${this.presenceOnlineCount} online`;
+        onlinePills.forEach((pill) => {
+            pill.textContent = pillText;
+        });
+        if (this.hudState && this.hudState.statusPopoverOpen) {
+            this.renderHUD();
+        }
+        this.syncSanctuaryPresenceSprites();
+    },
+
+    async pollPresenceSnapshot() {
         if (!this.isOpenFlag || this.mode !== 'sanctuary' || this.pausedByVisibility) return;
         if (!navigator.onLine || window.koinoniaAuthStatus === 'offline-readonly') return;
         try {
-            const res = await fetch('/api/ember-haven/presence', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+            const res = await fetch('/api/koinonia/presence', {
+                method: 'GET',
+                headers: { Accept: 'application/json' },
                 credentials: 'same-origin',
-                body: JSON.stringify({ angle: Number(this.orbitState.azimuth) || 0 })
+                cache: 'no-store'
             });
             const data = await res.json().catch(() => null);
             if (!res.ok || !data || !data.ok) return;
-            this.presenceOnlineCount = data.incognito
-                ? Math.max(0, Number(data.onlineCount) || 0)
-                : Math.max(1, Number(data.onlineCount) || 1);
-            this.presenceVisitors = Array.isArray(data.visitors) ? data.visitors.slice(0, 8) : [];
-            if (typeof data.incognito === 'boolean') {
-                this.preferencesState.incognito_mode = data.incognito ? 1 : 0;
-            }
-            const onlinePills = this.hudEl ? this.hudEl.querySelectorAll('[data-eh-online-pill]') : [];
-            const pillText = this.preferencesState.incognito_mode === 1
-                ? '🔒 Incognito · Hidden'
-                : `🟢 ${this.presenceOnlineCount} online around Bush`;
-            onlinePills.forEach((pill) => {
-                pill.textContent = pillText;
+            this.applyPresenceSnapshot(data);
+        } catch (_err) {
+            // Presence is best-effort and never blocks exploration
+        }
+    },
+
+    async sendPresenceHeartbeat({ forcePush = false } = {}) {
+        if (!this.isOpenFlag || this.mode !== 'sanctuary' || this.pausedByVisibility) return;
+        if (!navigator.onLine || window.koinoniaAuthStatus === 'offline-readonly') return;
+        const nowMs = Date.now();
+        if (!forcePush && (nowMs - this.presenceLastPushAt) < PRESENCE_PUSH_THROTTLE_MS) {
+            return;
+        }
+        this.presenceLastPushAt = nowMs;
+        this.presenceDirty = false;
+        try {
+            const payload = this.getLocalPresencePayload();
+            const res = await fetch('/api/koinonia/presence', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'same-origin',
+                cache: 'no-store',
+                body: JSON.stringify(payload)
             });
-            this.syncSanctuaryPresenceSprites();
+            const data = await res.json().catch(() => null);
+            if (!res.ok || !data || !data.ok) return;
+            this.applyPresenceSnapshot(data);
         } catch (_err) {
             // Presence is best-effort and never blocks gameplay
         }
@@ -1726,7 +1951,7 @@ const EmberHavenEngine = {
         const ctx = this.sanctuaryCtx;
         if (!ctx || !ctx.presenceGroup || !ctx.presenceMeshes) return;
 
-        // Refresh Seat 0 (signed-in player) formatted first name (<= 8 chars) once profile loads
+        // Refresh signed-in player's formatted first name (<= 8 chars) once profile loads
         if (ctx.playerWalker && ctx.playerWalker.avatar) {
             const p = (this.state && this.state.profile) || {};
             const rawSelfName = p.first_name || p.display_name || 'You';
@@ -1734,15 +1959,23 @@ const EmberHavenEngine = {
         }
 
         const myYouthId = this.getMyYouthId();
-        // Seats 1–7 hold up to 7 live online teammates (strictly omitting incognito_mode = 1 & self)
-        const visitors = (Array.isArray(this.presenceVisitors) ? this.presenceVisitors : [])
-            .filter((v) => v && Number(v.youthId) > 0 && Number(v.youthId) !== myYouthId && !v.incognito && Number(v.incognito_mode) !== 1)
-            .slice(0, 7);
-        const activeIds = new Set(visitors.map((v) => Number(v.youthId)));
+        const seats = (ctx.seatingCircle && Array.isArray(ctx.seatingCircle.seats)) ? ctx.seatingCircle.seats : [];
+        const mySeatIdx = (ctx.playerWalker && ctx.playerWalker.state === 'seated' && Number.isInteger(ctx.playerWalker.currentSeatIndex))
+            ? ctx.playerWalker.currentSeatIndex
+            : null;
 
-        // Remove & dispose departed seated teammate avatars cleanly
+        // Inner 12-seat circle: self + up to 11 visible non-incognito teammates
+        const rawInner = (Array.isArray(this.presenceInnerCircle) && this.presenceInnerCircle.length > 0)
+            ? this.presenceInnerCircle
+            : (Array.isArray(this.presenceVisitors) ? this.presenceVisitors : []);
+        const innerOthers = rawInner
+            .filter((v) => v && Number(v.youthId) > 0 && Number(v.youthId) !== myYouthId && !v.isSelf && !v.incognito && Number(v.incognito_mode) !== 1)
+            .slice(0, CAMPFIRE_SEAT_COUNT - 1);
+        const activeInnerIds = new Set(innerOthers.map((v) => Number(v.youthId)));
+
+        // Remove & dispose departed inner avatars cleanly
         for (const [id, entry] of ctx.presenceMeshes.entries()) {
-            if (!activeIds.has(id)) {
+            if (!activeInnerIds.has(id)) {
                 ctx.presenceGroup.remove(entry.group);
                 if (entry.avatar && typeof entry.avatar.dispose === 'function') {
                     entry.avatar.dispose();
@@ -1753,17 +1986,16 @@ const EmberHavenEngine = {
             }
         }
 
-        const seats = (ctx.seatingCircle && Array.isArray(ctx.seatingCircle.seats)) ? ctx.seatingCircle.seats : [];
         const occupiedSeatIndices = new Set();
-        for (const entry of ctx.presenceMeshes.values()) {
-            if (Number.isInteger(entry.seatIndex) && entry.seatIndex >= 1 && entry.seatIndex <= 7) {
-                occupiedSeatIndices.add(entry.seatIndex);
-            }
-        }
+        if (mySeatIdx !== null) occupiedSeatIndices.add(mySeatIdx);
 
-        const claimNextFreeSeat = () => {
-            for (let s = 1; s <= 7; s += 1) {
-                if (!occupiedSeatIndices.has(s) && seats[s]) {
+        const claimSeat = (preferredSeat) => {
+            if (Number.isInteger(preferredSeat) && preferredSeat >= 0 && preferredSeat < seats.length && !occupiedSeatIndices.has(preferredSeat)) {
+                occupiedSeatIndices.add(preferredSeat);
+                return preferredSeat;
+            }
+            for (let s = 0; s < seats.length; s += 1) {
+                if (!occupiedSeatIndices.has(s)) {
                     occupiedSeatIndices.add(s);
                     return s;
                 }
@@ -1771,38 +2003,124 @@ const EmberHavenEngine = {
             return null;
         };
 
-        visitors.forEach((v, idx) => {
+        innerOthers.forEach((v, idx) => {
             const id = Number(v.youthId);
             const safeName = formatAvatarFirstName(v.firstName || v.displayName || 'Friend');
+            const isRoaming = v.seatIndex === null && (v.state === 'walking' || v.state === 'standing');
+            const chosenSeat = !isRoaming
+                ? claimSeat(Number.isInteger(v.seatIndex) ? v.seatIndex : (Number.isInteger(v.assignedSeatIndex) ? v.assignedSeatIndex : null))
+                : null;
+            const seat = chosenSeat !== null ? seats[chosenSeat] : null;
+            const targetX = seat ? seat.x : (Number.isFinite(Number(v.x)) ? Number(v.x) : 0);
+            const targetY = seat ? seat.y : 0.56;
+            const targetZ = seat ? seat.z : (Number.isFinite(Number(v.z)) ? Number(v.z) : 5.4);
+            const targetFacing = seat ? seat.facingY : (Number.isFinite(Number(v.facingY)) ? Number(v.facingY) : 0);
+            const poseState = seat ? 'seated' : (v.state === 'walking' ? 'walking' : 'standing');
+
             const existing = ctx.presenceMeshes.get(id);
             if (existing) {
+                existing.firstName = safeName;
+                existing.seatIndex = chosenSeat;
+                existing.targetX = targetX;
+                existing.targetY = targetY;
+                existing.targetZ = targetZ;
+                existing.targetFacing = targetFacing;
+                existing.poseState = poseState;
                 if (existing.avatar && typeof existing.avatar.setName === 'function') {
                     existing.avatar.setName(safeName);
                 }
                 return;
             }
 
-            const seatIndex = claimNextFreeSeat();
-            if (seatIndex === null || !seats[seatIndex]) return;
-            const seat = seats[seatIndex];
-            const colorIdx = 1 + ((Math.abs(Number(v.colorIndex) || idx) + seatIndex) % 7);
+            const colorIdx = 1 + ((Math.abs(Number(v.colorIndex) || idx) + (chosenSeat || idx)) % 11);
             const avatar = createPilgrimAvatar({
                 name: safeName,
                 colorIndex: colorIdx,
                 isSelf: false,
-                seated: true
+                seated: poseState === 'seated',
+                youthId: id,
+                showNameTag: true
             });
-            avatar.group.position.set(seat.x, seat.y, seat.z);
-            avatar.group.rotation.y = seat.facingY;
-            avatar.setPose('seated', 0, seatIndex * 1.15);
+            avatar.group.position.set(targetX, targetY, targetZ);
+            avatar.group.rotation.y = targetFacing;
+            avatar.setPose(poseState, 0, (chosenSeat || idx) * 1.15);
 
             ctx.presenceGroup.add(avatar.group);
             ctx.presenceMeshes.set(id, {
+                youthId: id,
+                firstName: safeName,
                 group: avatar.group,
                 avatar,
-                seatIndex,
-                phase: seatIndex * 1.15 + idx * 0.4
+                seatIndex: chosenSeat,
+                targetX,
+                targetY,
+                targetZ,
+                targetFacing,
+                poseState,
+                phase: (chosenSeat || idx) * 1.15 + idx * 0.4
             });
+        });
+
+        // Outer Meadow Crowd Ring (Members 13–48 rendered via THREE.InstancedMesh, zero floating pills unless tapped/nearby)
+        if (ctx.outerCrowdManager && typeof ctx.outerCrowdManager.sync === 'function') {
+            const outerOthers = (Array.isArray(this.presenceOuterCrowd) ? this.presenceOuterCrowd : [])
+                .filter((v) => v && Number(v.youthId) > 0 && Number(v.youthId) !== myYouthId && !v.isSelf && !v.incognito && Number(v.incognito_mode) !== 1);
+            ctx.outerCrowdManager.sync(outerOthers);
+        }
+    },
+
+    spawnReactionFloatOverAvatar(targetYouthId, emoji = '🙏') {
+        const ctx = this.sanctuaryCtx;
+        if (!ctx || !ctx.islandGroup || !Array.isArray(ctx.reactionFloats)) return;
+        const id = Number(targetYouthId);
+        let wx = 0;
+        let wy = 2.6;
+        let wz = 0;
+        const innerEntry = ctx.presenceMeshes && ctx.presenceMeshes.get(id);
+        if (innerEntry && innerEntry.group) {
+            wx = innerEntry.group.position.x;
+            wy = innerEntry.group.position.y + 2.45;
+            wz = innerEntry.group.position.z;
+        } else if (ctx.outerCrowdManager && Array.isArray(ctx.outerCrowdManager.activeMembers)) {
+            const outerEntry = ctx.outerCrowdManager.activeMembers.find((m) => Number(m.youthId) === id);
+            if (outerEntry) {
+                wx = outerEntry.x;
+                wy = outerEntry.y + 2.25;
+                wz = outerEntry.z;
+            }
+        }
+        const sprite = createReactionFloatSprite(emoji);
+        sprite.position.set(wx, wy, wz);
+        ctx.islandGroup.add(sprite);
+        ctx.reactionFloats.push({
+            sprite,
+            startY: wy,
+            age: 0,
+            duration: 1.55
+        });
+    },
+
+    spawnTapGroundRipple(x, y, z) {
+        const ctx = this.sanctuaryCtx;
+        if (!ctx || !ctx.vfxGroup) return;
+        const ring = new THREE.Mesh(
+            new THREE.RingGeometry(0.18, 0.34, 20),
+            new THREE.MeshBasicMaterial({
+                color: 0xfdba74,
+                transparent: true,
+                opacity: 0.85,
+                side: THREE.DoubleSide,
+                depthWrite: false
+            })
+        );
+        ring.rotation.x = -Math.PI / 2;
+        ring.position.set(x, y + 0.06, z);
+        ctx.vfxGroup.add(ring);
+        ctx.activeVfx.push({
+            kind: 'tap_ripple',
+            mesh: ring,
+            age: 0,
+            duration: 0.55
         });
     },
 
@@ -1935,9 +2253,57 @@ const EmberHavenEngine = {
             ctx.treeGroup.scale.set(1, 1, 1);
         }
 
-        // Animate Seat 0 Player Pilgrim Avatar (seated breathing OR brisk bridge-aware walk-to-landmark)
+        // Animate Player Pilgrim Avatar: Free-Roam (Thumbstick / WASD / Arrows) OR Auto-Walk / Seated
         if (ctx.playerWalker) {
-            updatePlayerWalk(ctx.playerWalker, dt, t);
+            const modalOpen = Boolean((this.sheetEl && !this.sheetEl.hidden) || (this.briefingEl && !this.briefingEl.hidden));
+            let inX = 0;
+            let inZ = 0;
+            if (!modalOpen) {
+                if (this.inputState.keys.has('KeyA') || this.inputState.keys.has('ArrowLeft')) inX -= 1;
+                if (this.inputState.keys.has('KeyD') || this.inputState.keys.has('ArrowRight')) inX += 1;
+                if (this.inputState.keys.has('KeyW') || this.inputState.keys.has('ArrowUp')) inZ -= 1;
+                if (this.inputState.keys.has('KeyS') || this.inputState.keys.has('ArrowDown')) inZ += 1;
+                if (Math.hypot(this.inputState.joyX, this.inputState.joyY) > 0.06) {
+                    inX += this.inputState.joyX;
+                    inZ += this.inputState.joyY;
+                }
+            }
+            const mag = Math.hypot(inX, inZ);
+            if (mag > 0.06) {
+                // Camera-relative free-roam direction (zero per-frame allocations)
+                const az = Number(this.orbitState.azimuth) || 0;
+                const sinAz = Math.sin(az);
+                const cosAz = Math.cos(az);
+                const worldDx = inX * cosAz + inZ * sinAz;
+                const worldDz = -inX * sinAz + inZ * cosAz;
+                const moved = stepFreeRoamWalker(ctx.playerWalker, worldDx, worldDz, dt, t);
+                if (moved) {
+                    this.presenceDirty = true;
+                    this.presenceLastMoving = true;
+                    this.selectedSeatIndex = null;
+                    if (ctx.seatingCircle && typeof ctx.seatingCircle.setHighlightedSeat === 'function') {
+                        ctx.seatingCircle.setHighlightedSeat(null);
+                    }
+                    const pPos = ctx.playerWalker.avatar.group.position;
+                    this.orbitState.targetLookX = pPos.x * 0.72;
+                    this.orbitState.targetLookZ = pPos.z * 0.72;
+                    this.orbitState.focusSlug = '__roam__';
+                    if ((Date.now() - this.presenceLastPushAt) >= PRESENCE_PUSH_THROTTLE_MS) {
+                        void this.sendPresenceHeartbeat({ forcePush: false });
+                    }
+                }
+            } else {
+                if (this.presenceLastMoving) {
+                    this.presenceLastMoving = false;
+                    if (!ctx.playerWalker.activeWalk && ctx.playerWalker.state === 'walking') {
+                        ctx.playerWalker.state = 'standing';
+                    }
+                    if (this.presenceDirty) {
+                        void this.sendPresenceHeartbeat({ forcePush: true });
+                    }
+                }
+                updatePlayerWalk(ctx.playerWalker, dt, t);
+            }
         }
 
         // Campfire Gate pulsing portal & flicker
@@ -1968,6 +2334,10 @@ const EmberHavenEngine = {
                 const sc = 1 + p * 8.5;
                 fx.mesh.scale.set(sc, sc, 1);
                 fx.mesh.material.opacity = (1 - p) * 0.85;
+            } else if (fx.kind === 'tap_ripple') {
+                const sc = 1 + p * 2.8;
+                fx.mesh.scale.set(sc, sc, 1);
+                fx.mesh.material.opacity = (1 - p) * 0.85;
             } else if (fx.kind === 'comet') {
                 const ang = p * Math.PI * 3.2 + fx.spinOffset;
                 const rad = 0.4 + p * 4.5;
@@ -1976,12 +2346,108 @@ const EmberHavenEngine = {
             }
         }
 
-        // Seated live online teammates around the Burning Bush campfire circle (Seats 1–7)
+        // Live online teammates around the 12-seat Burning Bush circle (inner 11 others + roaming lerp)
+        const playerPos = ctx.playerWalker && ctx.playerWalker.avatar ? ctx.playerWalker.avatar.group.position : null;
+        let nearestDist = GREET_PROXIMITY_RADIUS;
+        let nearestMember = null;
+        const posLerp = dt > 0 ? 1 - Math.exp(-dt * 6.0) : 1;
+
         if (ctx.presenceMeshes && ctx.presenceMeshes.size > 0) {
             for (const entry of ctx.presenceMeshes.values()) {
-                if (entry && entry.avatar && typeof entry.avatar.setPose === 'function') {
-                    entry.avatar.setPose('seated', t, entry.phase || 0);
+                if (entry && entry.group) {
+                    entry.group.position.x += (entry.targetX - entry.group.position.x) * posLerp;
+                    entry.group.position.y += (entry.targetY - entry.group.position.y) * posLerp;
+                    entry.group.position.z += (entry.targetZ - entry.group.position.z) * posLerp;
+                    let dYaw = entry.targetFacing - entry.group.rotation.y;
+                    while (dYaw > Math.PI) dYaw -= Math.PI * 2;
+                    while (dYaw < -Math.PI) dYaw += Math.PI * 2;
+                    entry.group.rotation.y += dYaw * posLerp;
+                    if (entry.avatar && typeof entry.avatar.setPose === 'function') {
+                        entry.avatar.setPose(entry.poseState || 'seated', t, entry.phase || 0);
+                    }
+                    if (playerPos) {
+                        const d = Math.hypot(entry.group.position.x - playerPos.x, entry.group.position.z - playerPos.z);
+                        if (d < nearestDist) {
+                            nearestDist = d;
+                            nearestMember = {
+                                youthId: entry.youthId,
+                                firstName: entry.firstName,
+                                x: entry.group.position.x,
+                                y: entry.group.position.y,
+                                z: entry.group.position.z,
+                                ring: 'inner'
+                            };
+                        }
+                    }
                 }
+            }
+        }
+
+        // Outer Meadow Crowd Ring (InstancedMesh update + proximity check)
+        if (ctx.outerCrowdManager) {
+            ctx.outerCrowdManager.update(t);
+            if (playerPos && Array.isArray(ctx.outerCrowdManager.activeMembers)) {
+                const outerList = ctx.outerCrowdManager.activeMembers;
+                for (let i = 0; i < outerList.length; i += 1) {
+                    const om = outerList[i];
+                    const d = Math.hypot(om.x - playerPos.x, om.z - playerPos.z);
+                    if (d < nearestDist) {
+                        nearestDist = d;
+                        nearestMember = om;
+                    }
+                }
+            }
+            if (nearestMember && nearestMember.ring === 'outer') {
+                ctx.outerCrowdManager.setFocusMember(nearestMember);
+            } else if (!this.greetState.open || this.greetState.targetRing !== 'outer') {
+                ctx.outerCrowdManager.setFocusMember(null);
+            }
+        }
+
+        // Update proximity highlight ring & floating "Greet" cue pill (zero per-frame allocations)
+        if (ctx.proximityRing) {
+            if (nearestMember) {
+                ctx.proximityRing.visible = true;
+                ctx.proximityRing.position.set(nearestMember.x, nearestMember.y + 0.06, nearestMember.z);
+                const ringPulse = 1 + Math.sin(t * 4.5) * 0.08;
+                ctx.proximityRing.scale.set(ringPulse, ringPulse, 1);
+            } else {
+                ctx.proximityRing.visible = false;
+            }
+        }
+        const nextNearId = nearestMember ? Number(nearestMember.youthId) : null;
+        if (nextNearId !== this.greetState.nearbyYouthId) {
+            this.greetState.nearbyYouthId = nextNearId;
+            this.greetState.nearbyName = nearestMember ? nearestMember.firstName : '';
+            this.greetState.nearbyRing = nearestMember ? nearestMember.ring : 'inner';
+            const cueBtn = this.hudEl && this.hudEl.querySelector('[data-eh-proximity-greet]');
+            if (cueBtn) {
+                if (nextNearId) {
+                    cueBtn.hidden = false;
+                    cueBtn.setAttribute('data-eh-greet-youth-id', String(nextNearId));
+                    cueBtn.setAttribute('data-eh-greet-name', this.greetState.nearbyName);
+                    cueBtn.setAttribute('data-eh-greet-ring', this.greetState.nearbyRing);
+                    cueBtn.textContent = `👋 Greet ${this.greetState.nearbyName}`;
+                } else {
+                    cueBtn.hidden = true;
+                }
+            }
+        }
+
+        // Floating 3D greeting reaction sprites
+        if (Array.isArray(ctx.reactionFloats) && ctx.reactionFloats.length > 0) {
+            for (let i = ctx.reactionFloats.length - 1; i >= 0; i -= 1) {
+                const rf = ctx.reactionFloats[i];
+                rf.age += dt;
+                const p = rf.age / rf.duration;
+                if (p >= 1) {
+                    if (rf.sprite && rf.sprite.parent) rf.sprite.parent.remove(rf.sprite);
+                    disposeObjectTree(rf.sprite);
+                    ctx.reactionFloats.splice(i, 1);
+                    continue;
+                }
+                rf.sprite.position.y = rf.startY + p * 1.45;
+                rf.sprite.material.opacity = p < 0.7 ? 1 : Math.max(0, (1 - p) / 0.3);
             }
         }
 
@@ -3584,8 +4050,8 @@ const EmberHavenEngine = {
                     <div class="eh-briefing-card eh-briefing-card--highlight">
                         <span class="eh-briefing-card__icon" aria-hidden="true">🔥</span>
                         <div class="eh-briefing-card__content">
-                            <h4 class="eh-briefing-card__title">1. Burning Bush Centerpiece, Online Campfire Circle &amp; Walk-to-Explore</h4>
-                            <p class="eh-briefing-card__copy">Gather around the sacred <strong>Burning Bush</strong> with online teammates seated around the campfire circle. Tap any <strong>3D Landmark</strong> or <strong>🗺️ Map</strong> district chip to watch your Pilgrim Avatar walk across the island and bridges to inspect it — tap <strong>👁️</strong> anytime to toggle Minimal or Full HUD view.</p>
+                            <h4 class="eh-briefing-card__title">1. Burning Bush 12-Seat Circle, Free-Roam &amp; Safe Greetings</h4>
+                            <p class="eh-briefing-card__copy">Gather around the sacred <strong>Burning Bush</strong> with 12 Apostles camp seats and an outer meadow circle for 40+ online teammates. Walk freely with the thumbstick, <strong>WASD / Arrow keys</strong>, or tap-to-walk, tap any open bench to sit, tap any teammate to send safe preset greetings, and tap <strong>⚙️</strong> anytime for Incognito Privacy, controls &amp; Eco graphics.</p>
                         </div>
                     </div>
                     <div class="eh-briefing-card">
@@ -3633,6 +4099,9 @@ const EmberHavenEngine = {
         if (!this.briefingEl) return;
         this.briefingEl.hidden = true;
         this.briefingEl.innerHTML = '';
+        if (this.isOpenFlag && this.mode === 'sanctuary') {
+            this.renderHUD();
+        }
     },
 
     renderCoopLobbyModal() {
@@ -4779,7 +5248,7 @@ const EmberHavenEngine = {
                     </div>
                     <div class="eh-topbar__actions">
                         <button type="button" class="eh-icon-btn" data-ember-haven-action="open-campaign" aria-label="10-Session Journey Map">🧭 Map</button>
-                        <button type="button" class="eh-icon-btn" data-ember-haven-action="toggle-mute" aria-label="Toggle sound">${muteIcon}</button>
+                        <button type="button" class="eh-icon-btn eh-icon-btn--audio ${this.audio.muted ? 'eh-icon-btn--muted' : ''}" data-ember-haven-action="toggle-mute" aria-label="Toggle sound"><span class="eh-audio-icon" aria-hidden="true">${muteIcon}</span></button>
                         <button type="button" class="eh-icon-btn" data-ember-haven-action="return-sanctuary" aria-label="Return to Sanctuary">← Island</button>
                     </div>
                 </div>
@@ -4836,7 +5305,7 @@ const EmberHavenEngine = {
                     </div>
                     <div class="eh-topbar__actions">
                         <button type="button" class="eh-icon-btn" data-ember-haven-action="open-briefing" aria-label="How to Play Guide">❓ Guide</button>
-                        <button type="button" class="eh-icon-btn" data-ember-haven-action="toggle-mute" aria-label="Toggle sound">${muteIcon}</button>
+                        <button type="button" class="eh-icon-btn eh-icon-btn--audio ${this.audio.muted ? 'eh-icon-btn--muted' : ''}" data-ember-haven-action="toggle-mute" aria-label="Toggle sound"><span class="eh-audio-icon" aria-hidden="true">${muteIcon}</span></button>
                         <button type="button" class="eh-icon-btn" data-ember-haven-action="return-sanctuary" aria-label="Return to Sanctuary">← Island</button>
                     </div>
                 </div>
@@ -4936,14 +5405,46 @@ const EmberHavenEngine = {
         ].join('');
 
         const onlineText = isIncognito
-            ? '🔒 Incognito · Hidden'
-            : `🟢 ${onlineCount} online around Bush`;
+            ? `🔒 Hidden (Incognito) · ${onlineCount} online`
+            : `🟢 ${onlineCount} online`;
+
+        const myYouthId = this.getMyYouthId();
+        const rosterMembers = Array.isArray(this.presenceMembers) ? this.presenceMembers.slice(0, 60) : [];
+        const rosterHtml = rosterMembers.length > 0
+            ? `<div class="eh-online-roster-wrap">
+                    <div class="eh-online-roster__head">
+                        <span>Online Around Burning Bush (${onlineCount})</span>
+                        <span>${rosterMembers.length} shown</span>
+                    </div>
+                    <div class="eh-online-roster" role="list" aria-label="Online community members">
+                        ${rosterMembers.map((m) => {
+                            const id = Number(m.youthId);
+                            const isMe = Boolean(m.isSelf) || (myYouthId > 0 && id === myYouthId);
+                            const safeName = escapeHtml(formatAvatarFirstName(m.firstName || 'Friend'));
+                            const seatTag = m.ring === 'inner'
+                                ? (Number.isInteger(m.assignedSeatIndex) ? `Seat ${m.assignedSeatIndex + 1}` : 'Plaza')
+                                : 'Meadow';
+                            const greetBtn = isMe
+                                ? '<span class="eh-online-roster__you">You</span>'
+                                : `<button type="button" class="eh-online-roster__greet" data-eh-greet-member="${id}" data-eh-greet-name="${safeName}" data-eh-greet-ring="${escapeHtml(m.ring || 'inner')}">👋 Greet</button>`;
+                            return `
+                                <div class="eh-online-roster__row" role="listitem">
+                                    <span class="eh-online-roster__dot" aria-hidden="true"></span>
+                                    <span class="eh-online-roster__name">${safeName}</span>
+                                    <span class="eh-online-roster__seat">${escapeHtml(seatTag)}</span>
+                                    ${greetBtn}
+                                </div>
+                            `;
+                        }).join('')}
+                    </div>
+               </div>`
+            : '';
 
         const statusPopoverHtml = `
             <div id="ehStatusPopover" class="eh-status-popover" role="region" aria-label="Koinonia Status" ${statusOpen ? '' : 'hidden'}>
                 <div class="eh-status-popover__head">
-                    <span class="eh-brand-pill__micro">BURNING BUSH SANCTUARY</span>
-                    <span class="eh-status-popover__sub">${escapeHtml(formatAvatarFirstName(profile.first_name || profile.display_name || 'Friend'))}</span>
+                    <span class="eh-brand-pill__micro">BURNING BUSH · 12-SEAT CIRCLE</span>
+                    ${isIncognito ? '<span class="eh-status-popover__incognito-tag">🔒 Hidden (Incognito)</span>' : `<span class="eh-status-popover__sub">${escapeHtml(formatAvatarFirstName(profile.first_name || profile.display_name || 'Friend'))}</span>`}
                 </div>
                 <div class="eh-progress-card">
                     <div class="eh-progress-card__row">
@@ -4961,6 +5462,7 @@ const EmberHavenEngine = {
                     <span class="eh-status-popover__chip ${isIncognito ? 'eh-status-popover__chip--incognito' : 'eh-status-popover__chip--online'}" data-eh-online-pill="1">${escapeHtml(onlineText)}</span>
                     ${screenTimePopoverChipHtml}
                 </div>
+                ${rosterHtml}
                 <div class="eh-status-popover__footer">
                     <span class="eh-status-popover__sub">${escapeHtml(phaseLabel)}</span>
                     <button type="button" class="eh-guardians-btn" data-ember-haven-action="open-leaderboard" aria-label="Sanctuary Guardians Leaderboard">🏆 Guardians</button>
@@ -5065,22 +5567,62 @@ const EmberHavenEngine = {
                     </button>
                </div>`;
 
+        const isModalBlockingRoam = Boolean((this.sheetEl && !this.sheetEl.hidden) || (this.briefingEl && !this.briefingEl.hidden));
+        const showRoamJoystick = Boolean(this.uiPrefs && this.uiPrefs.joystick && !dockExpanded && !isModalBlockingRoam && !this.greetState.open);
+        const roamJoystickHtml = showRoamJoystick
+            ? `<div class="eh-roam-joystick" data-eh-joystick="1" data-eh-sanctuary-joystick="1" role="application" aria-label="Free-roam virtual thumbstick">
+                    <div class="eh-roam-joystick__knob" data-eh-joystick-knob="1"></div>
+               </div>`
+            : '';
+
+        const hasNearbyGreet = Boolean(this.greetState.nearbyYouthId && !this.greetState.open && !isModalBlockingRoam);
+        const proximityCueHtml = `<button type="button" class="eh-proximity-cue" data-eh-proximity-greet="1" data-eh-greet-youth-id="${Number(this.greetState.nearbyYouthId) || ''}" data-eh-greet-name="${escapeHtml(this.greetState.nearbyName || '')}" data-eh-greet-ring="${escapeHtml(this.greetState.nearbyRing || 'inner')}" ${hasNearbyGreet ? '' : 'hidden'}>👋 Greet ${escapeHtml(this.greetState.nearbyName || '')}</button>`;
+
+        const greetReactions = this.fellowshipState && this.fellowshipState.reactions
+            ? Object.entries(this.fellowshipState.reactions)
+            : [['clap', '👏'], ['pray', '🙏'], ['fire', '🔥'], ['growth', '🌱'], ['heart', '❤️']];
+        const greetPopoverHtml = this.greetState.open && this.greetState.targetYouthId
+            ? `<div id="ehGreetPopover" class="eh-greet-popover" role="dialog" aria-label="Greet ${escapeHtml(this.greetState.targetName)}">
+                    <div class="eh-greet-popover__head">
+                        <div class="eh-greet-popover__title">
+                            <span class="eh-greet-popover__badge" aria-hidden="true">👋</span>
+                            <div>
+                                <strong>Greet ${escapeHtml(formatAvatarFirstName(this.greetState.targetName || 'Friend'))}</strong>
+                                <small>${cheersRemaining} of ${Number(this.fellowshipState.dailyLimit) || 10} safe greetings left today</small>
+                            </div>
+                        </div>
+                        <button type="button" class="eh-greet-popover__close" data-eh-close-greet="1" aria-label="Close Greet Popover">✕</button>
+                    </div>
+                    <div class="eh-greet-popover__emotes" role="group" aria-label="Preset emotes">
+                        ${greetReactions.map(([code, emoji]) => {
+                            const sel = this.greetState.selectedReaction === code;
+                            return `<button type="button" class="eh-greet-emote-btn ${sel ? 'eh-greet-emote-btn--active' : ''}" data-eh-greet-emote="${escapeHtml(code)}" aria-pressed="${sel ? 'true' : 'false'}" title="${escapeHtml(code)}">${escapeHtml(emoji)}</button>`;
+                        }).join('')}
+                    </div>
+                    <div class="eh-greet-popover__phrases" role="group" aria-label="Safe preset phrases">
+                        ${GREET_PHRASE_OPTIONS.map((opt) => (
+                            `<button type="button" class="eh-greet-phrase-btn" data-eh-greet-phrase="${escapeHtml(opt.key)}" ${this.greetState.sending || cheersRemaining <= 0 ? 'disabled' : ''}>${escapeHtml(opt.label)}</button>`
+                        )).join('')}
+                    </div>
+               </div>`
+            : '';
+
         this.hudEl.innerHTML = `
             <div class="eh-topbar-wrap">
                 <div class="eh-topbar">
                     <div class="eh-topbar__left">
-                        <button type="button" class="eh-brand-pill eh-brand-pill--trigger" data-eh-toggle-status="1" aria-expanded="${statusOpen ? 'true' : 'false'}" aria-controls="ehStatusPopover" title="Toggle Koinonia Status &amp; Progress">
+                        <button type="button" class="eh-brand-pill eh-brand-pill--trigger" data-eh-toggle-status="1" aria-expanded="${statusOpen ? 'true' : 'false'}" aria-controls="ehStatusPopover" title="Toggle Koinonia Status &amp; Online Roster">
                             <img src="/img/logo.png" alt="FOG" class="eh-brand-logo eh-brand-logo--24">
                             <span class="eh-brand-pill__title">Koinonia</span>
-                            <span class="eh-brand-pill__stage-dot" aria-hidden="true"></span>
+                            <span class="eh-brand-pill__stage-dot ${isIncognito ? 'eh-brand-pill__stage-dot--incognito' : ''}" aria-hidden="true"></span>
                             <span class="eh-brand-pill__chevron" aria-hidden="true">${statusOpen ? '▴' : '▾'}</span>
                         </button>
                     </div>
                     <div class="eh-topbar__actions">
                         <button type="button" class="eh-icon-btn eh-icon-btn--square eh-icon-btn--share" data-eh-open-share="1" aria-label="Share Postcard" title="Share Postcard">📸</button>
+                        <button type="button" class="eh-icon-btn eh-icon-btn--square eh-icon-btn--settings ${isIncognito ? 'eh-icon-btn--incognito-on' : ''}" data-eh-open-settings="1" aria-label="${isIncognito ? 'Settings (Incognito Active)' : 'Settings'}" title="${isIncognito ? 'Settings · Incognito Active' : 'Settings'}"><span aria-hidden="true">⚙️</span>${isIncognito ? '<span class="eh-settings-badge" data-eh-incognito-badge="1" aria-hidden="true"></span>' : ''}</button>
                         <button type="button" class="eh-icon-btn eh-icon-btn--square" data-eh-open-briefing="1" aria-label="Guide" title="Guide">❓</button>
-                        <button type="button" class="eh-icon-btn eh-icon-btn--square ${isFullView ? 'eh-icon-btn--active' : ''}" data-eh-toggle-view-mode="1" aria-label="Toggle Minimal or Full View" aria-pressed="${isFullView ? 'true' : 'false'}" title="${isFullView ? 'Full View (Tap for Minimal)' : 'Minimal View (Tap for Full)'}">👁️</button>
-                        <button type="button" class="eh-icon-btn eh-icon-btn--square" data-eh-toggle-audio="1" aria-label="Toggle Audio" title="${this.audio.muted ? 'Unmute Audio' : 'Mute Audio'}">${muteIcon}</button>
+                        <button type="button" class="eh-icon-btn eh-icon-btn--square eh-icon-btn--audio ${this.audio.muted ? 'eh-icon-btn--muted' : ''}" data-eh-toggle-audio="1" aria-label="Toggle Audio" title="${this.audio.muted ? 'Unmute Audio' : 'Mute Audio'}"><span class="eh-audio-icon" aria-hidden="true">${muteIcon}</span></button>
                         <button type="button" class="eh-icon-btn eh-icon-btn--square eh-icon-btn--close" data-eh-close="1" aria-label="Close Koinonia" title="Close Koinonia">✕</button>
                     </div>
                 </div>
@@ -5089,8 +5631,11 @@ const EmberHavenEngine = {
             </div>
             ${restBannerHtml}
             <div class="eh-toast-region" data-eh-toast-region="1" aria-live="polite"></div>
+            ${roamJoystickHtml}
+            ${greetPopoverHtml}
             <div class="eh-sanctuary-dock">
-                <span class="eh-hint-pill ${showHint ? '' : 'eh-hint-pill--hidden'}" data-eh-hint-pill="1" ${showHint ? '' : 'hidden'}>${isRestMode ? 'Starry Rest Mode · Drag to orbit or tap any landmark to explore' : 'Drag to orbit · Tap any 3D Landmark to walk &amp; explore'}</span>
+                ${proximityCueHtml}
+                <span class="eh-hint-pill ${showHint ? '' : 'eh-hint-pill--hidden'}" data-eh-hint-pill="1" ${showHint ? '' : 'hidden'}>${isRestMode ? 'Starry Rest Mode · Drag to orbit or tap any landmark to explore' : 'Drag to orbit · Tap any seat, ground, or landmark to walk &amp; explore'}</span>
                 ${mapStripVisible ? `<div class="eh-district-bar" data-eh-district-bar="1" role="navigation" aria-label="Island Districts Quick Jump">${districtChipsHtml}</div>` : ''}
                 ${actionsPopoverHtml}
                 <div class="eh-dock-shell">
@@ -5393,8 +5938,6 @@ const EmberHavenEngine = {
                             <button type="button" class="eh-btn-secondary eh-mirror-step-btn" data-ember-haven-action="open-fellowship">✨ Encourage a Teammate</button>
                         </div>
                     </div>
-
-                    ${this.buildPrivacyControlsCardHtml()}
 
                     ${stSummaryHtml}
 
@@ -6031,8 +6574,238 @@ const EmberHavenEngine = {
     },
 
     // ========================================================================
-    // MATTHEW 6 PRIVACY PREFERENCES, 3D POSTCARDS & YOUTH-SAFE FELLOWSHIP (v168)
+    // MATTHEW 6 PRIVACY, SETTINGS GEAR HUB (#ehSettingsModal) & SAFE GREETING (v170)
     // ========================================================================
+    buildPostcardNamePrivacyCardHtml() {
+        const firstNameOnlyOn = Number(this.preferencesState.share_first_name_only) !== 0;
+        const savingAttr = this.preferencesState.saving ? 'disabled' : '';
+        return `
+            <div class="eh-mirror-card eh-privacy-card" data-eh-privacy-card="1">
+                <div class="eh-mirror-card__head">
+                    <h4>🏷️ Postcard Privacy</h4>
+                    <button type="button" class="eh-coop-link-btn" data-eh-open-settings="1">⚙️ Privacy &amp; Settings</button>
+                </div>
+                <label class="eh-privacy-toggle-row">
+                    <span class="eh-privacy-toggle-row__text">
+                        <strong>🏷️ First Name Only on Postcards</strong>
+                        <small>Show only your first name on shared 3D Island postcards (zero contact info ever shown).</small>
+                    </span>
+                    <input type="checkbox" class="eh-privacy-switch" data-eh-pref-toggle="share_first_name_only" ${firstNameOnlyOn ? 'checked' : ''} ${savingAttr}>
+                </label>
+            </div>
+        `;
+    },
+
+    openSettingsModal() {
+        this.audio.playSoftClick();
+        this.closeHudPopovers(false);
+        this.renderSettingsModal();
+        this.renderHUD();
+        void this.fetchPreferences().then(() => {
+            if (this.sheetEl && !this.sheetEl.hidden && this.sheetEl.querySelector('#ehSettingsModal')) {
+                this.renderSettingsModal();
+            }
+        });
+    },
+
+    renderSettingsModal() {
+        if (!this.sheetEl) return;
+        const incognitoOn = Number(this.preferencesState.incognito_mode) === 1;
+        const firstNameOnlyOn = Number(this.preferencesState.share_first_name_only) !== 0;
+        const savingAttr = this.preferencesState.saving ? 'disabled' : '';
+        const soundOn = !this.audio.muted;
+        const joyOn = Boolean(this.uiPrefs && this.uiPrefs.joystick);
+        const tapWalkOn = Boolean(this.uiPrefs && this.uiPrefs.tapToWalk);
+        const isEco = Boolean(this.uiPrefs && this.uiPrefs.graphicsMode === 'eco');
+        const isFullView = this.hudState.mode === 'full';
+        const isLeader = this.canManageAnyLeaderControl();
+        const prefErr = this.preferencesState.errorMsg
+            ? `<div class="eh-coop-error" role="alert">${escapeHtml(this.preferencesState.errorMsg)}</div>`
+            : '';
+
+        this.sheetEl.className = 'eh-sheet-backdrop eh-sheet-backdrop--center';
+        this.sheetEl.hidden = false;
+        this.sheetEl.innerHTML = `
+            <div id="ehSettingsModal" class="eh-sheet eh-sheet--wide" role="dialog" aria-modal="true" aria-label="Koinonia Settings">
+                <div class="eh-sheet__head">
+                    <div class="eh-sheet__title-wrap">
+                        <img src="/img/logo.png" alt="FOG Portal" class="eh-brand-logo eh-brand-logo--sm">
+                        <div>
+                            <div class="eh-brand-pill__micro">KOINONIA · SETTINGS HUB</div>
+                            <h3>⚙️ Settings &amp; Privacy</h3>
+                            <p>Manage Matthew 6 Incognito privacy, movement controls, audio, and graphics</p>
+                        </div>
+                    </div>
+                    <button type="button" class="eh-sheet__close" data-ember-haven-action="close-sheet" aria-label="Close Settings">✕</button>
+                </div>
+                <div class="eh-sheet__body">
+                    ${prefErr}
+                    <div class="eh-mirror-card eh-privacy-card" data-eh-settings-privacy="1">
+                        <div class="eh-mirror-card__head">
+                            <h4>🔒 Privacy (Matthew 6)</h4>
+                            <span class="eh-mirror-pill ${incognitoOn ? 'eh-mirror-pill--accent' : ''}">${incognitoOn ? 'Hidden (Incognito)' : 'Community Visible'}</span>
+                        </div>
+                        <label class="eh-privacy-toggle-row">
+                            <span class="eh-privacy-toggle-row__text">
+                                <strong>🔒 Incognito Mode</strong>
+                                <small>Hide my avatar &amp; name from teammates and leaderboards</small>
+                            </span>
+                            <input type="checkbox" class="eh-privacy-switch" data-eh-pref-toggle="incognito_mode" ${incognitoOn ? 'checked' : ''} ${savingAttr}>
+                        </label>
+                        <label class="eh-privacy-toggle-row">
+                            <span class="eh-privacy-toggle-row__text">
+                                <strong>🏷️ First Name Only on Postcards</strong>
+                                <small>Show only your first name on shared 3D Island postcards (zero contact info ever shown).</small>
+                            </span>
+                            <input type="checkbox" class="eh-privacy-switch" data-eh-pref-toggle="share_first_name_only" ${firstNameOnlyOn ? 'checked' : ''} ${savingAttr}>
+                        </label>
+                    </div>
+
+                    <div class="eh-mirror-card" data-eh-settings-controls="1">
+                        <div class="eh-mirror-card__head">
+                            <h4>🕹️ Controls</h4>
+                            <span class="eh-mirror-pill">Device Prefs</span>
+                        </div>
+                        <label class="eh-privacy-toggle-row">
+                            <span class="eh-privacy-toggle-row__text">
+                                <strong>🕹️ Virtual Joystick</strong>
+                                <small>Show the bottom-left thumbstick for free-roam walking around the island.</small>
+                            </span>
+                            <input type="checkbox" class="eh-privacy-switch" data-eh-local-pref="joystick" ${joyOn ? 'checked' : ''}>
+                        </label>
+                        <label class="eh-privacy-toggle-row">
+                            <span class="eh-privacy-toggle-row__text">
+                                <strong>👆 Tap-to-Walk</strong>
+                                <small>Tap open island ground to walk there, or tap any of the 12 camp benches to sit.</small>
+                            </span>
+                            <input type="checkbox" class="eh-privacy-switch" data-eh-local-pref="tapToWalk" ${tapWalkOn ? 'checked' : ''}>
+                        </label>
+                        <div class="eh-privacy-toggle-row">
+                            <span class="eh-privacy-toggle-row__text">
+                                <strong>👁️ HUD View Layout</strong>
+                                <small>Switch between clean Minimal View and expanded Full View stats bar.</small>
+                            </span>
+                            <button type="button" class="eh-btn-secondary eh-mirror-step-btn" data-eh-toggle-view-mode="1" aria-pressed="${isFullView ? 'true' : 'false'}">${isFullView ? 'Full View' : 'Minimal View'}</button>
+                        </div>
+                    </div>
+
+                    <div class="eh-mirror-card" data-eh-settings-audio="1">
+                        <div class="eh-mirror-card__head">
+                            <h4>🔊 Audio</h4>
+                        </div>
+                        <label class="eh-privacy-toggle-row">
+                            <span class="eh-privacy-toggle-row__text">
+                                <strong>${soundOn ? '🔊 Sound Effects On' : '🔇 Sound Effects Muted'}</strong>
+                                <small>Synced with the top-bar speaker icon for clicks, chimes, and celebration tones.</small>
+                            </span>
+                            <input type="checkbox" class="eh-privacy-switch" data-eh-local-pref="sound" ${soundOn ? 'checked' : ''}>
+                        </label>
+                    </div>
+
+                    <div class="eh-mirror-card" data-eh-settings-graphics="1">
+                        <div class="eh-mirror-card__head">
+                            <h4>✨ Graphics</h4>
+                            <span class="eh-mirror-pill">${isEco ? 'Eco Mode' : 'Standard'}</span>
+                        </div>
+                        <div class="eh-mode-grid" role="group" aria-label="Graphics performance mode">
+                            <button type="button" class="eh-mode-btn ${!isEco ? 'eh-mode-btn--active' : ''}" data-eh-graphics-mode="standard" aria-pressed="${!isEco ? 'true' : 'false'}">
+                                <strong>✨ Standard</strong>
+                                <span>Full warm embers &amp; crisp shadows</span>
+                            </button>
+                            <button type="button" class="eh-mode-btn ${isEco ? 'eh-mode-btn--active' : ''}" data-eh-graphics-mode="eco" aria-pressed="${isEco ? 'true' : 'false'}">
+                                <strong>🍃 Eco Mode</strong>
+                                <span>Lighter embers &amp; shadows for older phones</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    ${isLeader ? `
+                        <div class="eh-mirror-card eh-mirror-card--highlight" data-eh-settings-leader="1">
+                            <div class="eh-mirror-card__head">
+                                <h4>🛡️ Leader Controls</h4>
+                                <span class="eh-mirror-pill eh-mirror-pill--accent">Authorized</span>
+                            </div>
+                            <p class="eh-mirror-muted">Manage Alpha Youth pacing, screen-time limits, activity categories, and custom 3D island places.</p>
+                            <button type="button" class="eh-btn-primary eh-mirror-step-btn" data-eh-open-leader-settings="1">🛡️ Open Leader Controls</button>
+                        </div>
+                    ` : ''}
+                </div>
+            </div>
+        `;
+    },
+
+    openGreetPopover(youthId, rawName, ring = 'inner') {
+        const id = Number(youthId);
+        if (!Number.isInteger(id) || id <= 0 || id === this.getMyYouthId()) return;
+        this.audio.playSoftClick();
+        this.hudState.statusPopoverOpen = false;
+        this.hudState.actionsPopoverOpen = false;
+        this.greetState.open = true;
+        this.greetState.targetYouthId = id;
+        this.greetState.targetName = formatAvatarFirstName(rawName || 'Friend');
+        this.greetState.targetRing = ring === 'outer' ? 'outer' : 'inner';
+        this.renderHUD();
+    },
+
+    closeGreetPopover() {
+        if (!this.greetState.open) return;
+        this.greetState.open = false;
+        if (this.sanctuaryCtx && this.sanctuaryCtx.outerCrowdManager) {
+            this.sanctuaryCtx.outerCrowdManager.setFocusMember(null);
+        }
+        this.renderHUD();
+    },
+
+    async sendQuickGreet(presetKey) {
+        if (this.greetState.sending || !this.greetState.targetYouthId) return;
+        const targetId = Number(this.greetState.targetYouthId);
+        const targetName = formatAvatarFirstName(this.greetState.targetName || 'Friend');
+        const reactionCode = String(this.greetState.selectedReaction || 'clap');
+        const cleanPreset = String(presetKey || 'god_bless');
+        const emoji = (this.fellowshipState.reactions && this.fellowshipState.reactions[reactionCode]) || '🙏';
+
+        this.greetState.sending = true;
+        this.renderHUD();
+
+        this.audio.playBlessingComet();
+        this.spawnReactionFloatOverAvatar(targetId, emoji);
+
+        try {
+            const res = await fetch('/api/koinonia/fellowship/cheers', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'same-origin',
+                body: JSON.stringify({
+                    to_youth_id: targetId,
+                    reaction_code: reactionCode,
+                    preset_key: cleanPreset
+                })
+            });
+            const data = await res.json().catch(() => ({}));
+            if (res.ok && data && data.ok) {
+                this.fellowshipState.sentTodayCount = Number(data.sentTodayCount) || (this.fellowshipState.sentTodayCount + 1);
+                this.fellowshipState.remainingToday = Number(data.remainingToday ?? Math.max(0, (Number(this.fellowshipState.dailyLimit) || 10) - this.fellowshipState.sentTodayCount));
+                const sparkAwarded = Number(data.rewards && data.rewards.fellowshipSparks) || 0;
+                if (sparkAwarded > 0 && this.state && this.state.profile) {
+                    this.state.profile.ember_sparks = (Number(this.state.profile.ember_sparks) || 0) + sparkAwarded;
+                }
+                const phraseText = (data.cheer && data.cheer.preset_label) || 'God bless!';
+                const suffix = sparkAwarded > 0
+                    ? `+${sparkAwarded} Fellowship spark`
+                    : `${this.fellowshipState.remainingToday} left today`;
+                this.showToast(`${emoji} Greeted ${targetName}: "${phraseText}" (${suffix})`);
+                this.greetState.open = false;
+            } else {
+                this.showToast((data && data.error) || 'Could not send greeting right now.');
+            }
+        } catch (_err) {
+            this.showToast('Unable to send greeting while offline.');
+        } finally {
+            this.greetState.sending = false;
+            this.renderHUD();
+        }
+    },
+
     buildPrivacyControlsCardHtml() {
         const incognitoOn = Number(this.preferencesState.incognito_mode) === 1;
         const firstNameOnlyOn = Number(this.preferencesState.share_first_name_only) !== 0;
@@ -6045,14 +6818,14 @@ const EmberHavenEngine = {
             <div class="eh-mirror-card eh-privacy-card" data-eh-privacy-card="1">
                 <div class="eh-mirror-card__head">
                     <h4>🔒 Privacy &amp; Humility Controls (Matthew 6)</h4>
-                    <span class="eh-mirror-pill ${incognitoOn ? 'eh-mirror-pill--accent' : ''}">${incognitoOn ? 'Incognito Active' : 'Community Visible'}</span>
+                    <span class="eh-mirror-pill ${incognitoOn ? 'eh-mirror-pill--accent' : ''}">${incognitoOn ? 'Hidden (Incognito)' : 'Community Visible'}</span>
                 </div>
                 ${prefErr}
                 <p class="eh-mirror-muted">Grow quietly or alongside friends — your choice anytime, with zero pressure.</p>
                 <label class="eh-privacy-toggle-row">
                     <span class="eh-privacy-toggle-row__text">
                         <strong>🔒 Incognito Mode</strong>
-                        <small>Hide my name from live Sanctuary presence &amp; community leaderboards.</small>
+                        <small>Hide my avatar &amp; name from teammates and leaderboards</small>
                     </span>
                     <input type="checkbox" class="eh-privacy-switch" data-eh-pref-toggle="incognito_mode" ${incognitoOn ? 'checked' : ''} ${savingAttr}>
                 </label>
@@ -6100,8 +6873,10 @@ const EmberHavenEngine = {
 
         const shareOpen = Boolean(this.sheetEl && !this.sheetEl.hidden && this.sheetEl.querySelector('#ehShareModal'));
         const mirrorOpen = Boolean(this.sheetEl && !this.sheetEl.hidden && this.sheetEl.querySelector('#ehMirrorModal'));
+        const settingsOpen = Boolean(this.sheetEl && !this.sheetEl.hidden && this.sheetEl.querySelector('#ehSettingsModal'));
         if (shareOpen) this.renderShareModal();
         if (mirrorOpen) this.renderMirrorModal();
+        if (settingsOpen) this.renderSettingsModal();
 
         try {
             const payload = {
@@ -6129,7 +6904,7 @@ const EmberHavenEngine = {
                             ? '🔒 Incognito Mode enabled — hidden from live presence & leaderboards.'
                             : '🌿 Community Visibility enabled — welcome back to Sanctuary presence!'
                     );
-                    void this.sendPresenceHeartbeat();
+                    void this.sendPresenceHeartbeat({ forcePush: true });
                     void this.fetchState();
                 } else {
                     this.showToast(nextVal === 1 ? '🏷️ Postcards set to First Name Only.' : '🏷️ Postcards set to safe Display Name.');
@@ -6152,6 +6927,8 @@ const EmberHavenEngine = {
                 }
             } else if (this.sheetEl && !this.sheetEl.hidden && this.sheetEl.querySelector('#ehMirrorModal')) {
                 this.renderMirrorModal();
+            } else if (this.sheetEl && !this.sheetEl.hidden && this.sheetEl.querySelector('#ehSettingsModal')) {
+                this.renderSettingsModal();
             }
         }
     },
@@ -6301,7 +7078,7 @@ const EmberHavenEngine = {
 
                     <p class="eh-mirror-pastoral">💛 Strictly opt-in &amp; private: postcards are never auto-posted anywhere and never include your email, phone, birthday, or private journal.</p>
 
-                    ${this.buildPrivacyControlsCardHtml()}
+                    ${this.buildPostcardNamePrivacyCardHtml()}
                 </div>
             </div>
         `;
@@ -6774,6 +7551,9 @@ const EmberHavenEngine = {
         if (wasCoopLobby && this.mode === 'sanctuary' && this.coopState.room && this.coopState.room.status === 'lobby') {
             this.leaveCoopRoom(true);
         }
+        if (this.isOpenFlag && this.mode === 'sanctuary') {
+            this.renderHUD();
+        }
     },
 
     showToast(message, dark = false) {
@@ -6848,6 +7628,7 @@ const EmberHavenEngine = {
                 this.stopLoop();
                 this.stopPresenceHeartbeat();
                 this.stopPlaytimeHeartbeat();
+                this.inputState.keys.clear();
             } else if (this.isOpenFlag) {
                 if (this.webglAvailable) this.startLoop();
                 if (this.mode === 'sanctuary') this.startPresenceHeartbeat();
@@ -6855,9 +7636,18 @@ const EmberHavenEngine = {
             }
         };
 
+        const handleWindowFocus = () => {
+            if (!this.isOpenFlag || document.hidden || this.mode !== 'sanctuary') return;
+            void this.pollPresenceSnapshot();
+        };
+
         const handleKeyDown = (e) => {
             if (!this.isOpenFlag) return;
             if (e.code === 'Escape') {
+                if (this.greetState && this.greetState.open) {
+                    this.closeGreetPopover();
+                    return;
+                }
                 if (this.briefingEl && !this.briefingEl.hidden) {
                     this.closeBriefingModal(true);
                     return;
@@ -6880,7 +7670,22 @@ const EmberHavenEngine = {
                 void this.joinCoopRoom(e.target.value);
                 return;
             }
-            if ((this.mode === 'rescue' || this.mode === 'chapter') && (!this.briefingEl || this.briefingEl.hidden)) {
+            const activeEl = document.activeElement;
+            const tagName = activeEl && activeEl.tagName ? activeEl.tagName.toUpperCase() : '';
+            const isTypingTarget = tagName === 'INPUT' || tagName === 'TEXTAREA' || tagName === 'SELECT'
+                || Boolean(activeEl && activeEl.isContentEditable);
+            const anyModalOpen = Boolean((this.sheetEl && !this.sheetEl.hidden) || (this.briefingEl && !this.briefingEl.hidden));
+
+            if (this.mode === 'sanctuary' && !anyModalOpen && !isTypingTarget) {
+                if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
+                    this.dismissSanctuaryHint();
+                    this.closeHudPopovers(true);
+                    this.inputState.keys.add(e.code);
+                    e.preventDefault();
+                }
+                return;
+            }
+            if ((this.mode === 'rescue' || this.mode === 'chapter') && (!this.briefingEl || this.briefingEl.hidden) && !isTypingTarget) {
                 if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
                     this.inputState.keys.add(e.code);
                     e.preventDefault();
@@ -6995,6 +7800,62 @@ const EmberHavenEngine = {
                     void this.openShareModal();
                     return;
                 }
+                if (target.closest('[data-eh-open-settings]')) {
+                    this.openSettingsModal();
+                    return;
+                }
+                const gfxBtn = target.closest('[data-eh-graphics-mode]');
+                if (gfxBtn) {
+                    const nextGfx = gfxBtn.getAttribute('data-eh-graphics-mode') === 'eco' ? 'eco' : 'standard';
+                    this.audio.playSoftClick();
+                    this.uiPrefs.graphicsMode = nextGfx;
+                    this.saveUiPrefs();
+                    this.applyGraphicsMode();
+                    if (this.sheetEl && !this.sheetEl.hidden && this.sheetEl.querySelector('#ehSettingsModal')) {
+                        this.renderSettingsModal();
+                    }
+                    this.showToast(nextGfx === 'eco' ? '🍃 Eco Graphics Mode enabled (lighter embers & shadows).' : '✨ Standard Graphics Mode enabled.');
+                    return;
+                }
+                if (target.closest('[data-eh-open-leader-settings]')) {
+                    this.audio.playSoftClick();
+                    this.leaderTab = 'screentime';
+                    void this.openCampaignModal(null);
+                    return;
+                }
+                const proxBtn = target.closest('[data-eh-proximity-greet]');
+                if (proxBtn) {
+                    const yId = Number(proxBtn.getAttribute('data-eh-greet-youth-id'));
+                    const yName = proxBtn.getAttribute('data-eh-greet-name') || 'Friend';
+                    const yRing = proxBtn.getAttribute('data-eh-greet-ring') || 'inner';
+                    if (yId > 0) this.openGreetPopover(yId, yName, yRing);
+                    return;
+                }
+                const rosterGreetBtn = target.closest('[data-eh-greet-member]');
+                if (rosterGreetBtn) {
+                    const yId = Number(rosterGreetBtn.getAttribute('data-eh-greet-member'));
+                    const yName = rosterGreetBtn.getAttribute('data-eh-greet-name') || 'Friend';
+                    const yRing = rosterGreetBtn.getAttribute('data-eh-greet-ring') || 'inner';
+                    if (yId > 0) this.openGreetPopover(yId, yName, yRing);
+                    return;
+                }
+                const greetEmoteBtn = target.closest('[data-eh-greet-emote]');
+                if (greetEmoteBtn) {
+                    this.audio.playSoftClick();
+                    this.greetState.selectedReaction = greetEmoteBtn.getAttribute('data-eh-greet-emote') || 'clap';
+                    this.renderHUD();
+                    return;
+                }
+                const greetPhraseBtn = target.closest('[data-eh-greet-phrase]');
+                if (greetPhraseBtn) {
+                    const phraseKey = greetPhraseBtn.getAttribute('data-eh-greet-phrase') || 'god_bless';
+                    void this.sendQuickGreet(phraseKey);
+                    return;
+                }
+                if (target.closest('[data-eh-close-greet]')) {
+                    this.closeGreetPopover();
+                    return;
+                }
                 if (target.closest('[data-eh-open-briefing]')) {
                     this.closeHudPopovers(false);
                     this.openBriefingModal();
@@ -7002,11 +7863,17 @@ const EmberHavenEngine = {
                 }
                 if (target.closest('[data-eh-toggle-view-mode]')) {
                     this.toggleHudViewMode();
+                    if (this.sheetEl && !this.sheetEl.hidden && this.sheetEl.querySelector('#ehSettingsModal')) {
+                        this.renderSettingsModal();
+                    }
                     return;
                 }
                 if (target.closest('[data-eh-toggle-audio]')) {
                     this.audio.toggleMute();
                     this.renderHUD();
+                    if (this.sheetEl && !this.sheetEl.hidden && this.sheetEl.querySelector('#ehSettingsModal')) {
+                        this.renderSettingsModal();
+                    }
                     return;
                 }
                 if (target.closest('[data-eh-close]')) {
@@ -7201,6 +8068,29 @@ const EmberHavenEngine = {
                 const prefKey = target.getAttribute('data-eh-pref-toggle');
                 if (prefKey === 'incognito_mode' || prefKey === 'share_first_name_only') {
                     void this.updatePreferenceFlag(prefKey, Boolean(target.checked));
+                    return;
+                }
+                const localPrefKey = target.getAttribute('data-eh-local-pref');
+                if (localPrefKey === 'joystick' || localPrefKey === 'tapToWalk') {
+                    this.uiPrefs[localPrefKey] = Boolean(target.checked);
+                    this.saveUiPrefs();
+                    this.audio.playSoftClick();
+                    this.renderHUD();
+                    if (this.sheetEl && !this.sheetEl.hidden && this.sheetEl.querySelector('#ehSettingsModal')) {
+                        this.renderSettingsModal();
+                    }
+                    return;
+                }
+                if (localPrefKey === 'sound') {
+                    const wantSound = Boolean(target.checked);
+                    if (wantSound === Boolean(this.audio.muted)) {
+                        this.audio.toggleMute();
+                    }
+                    this.renderHUD();
+                    if (this.sheetEl && !this.sheetEl.hidden && this.sheetEl.querySelector('#ehSettingsModal')) {
+                        this.renderSettingsModal();
+                    }
+                    return;
                 }
             }
         };
@@ -7285,10 +8175,10 @@ const EmberHavenEngine = {
                 this.orbitState.targetElevation = Math.max(0.18, Math.min(1.14, this.orbitState.targetElevation + dy * 0.005));
                 return;
             }
-            if ((this.mode === 'rescue' || this.mode === 'chapter') && this.inputState.joyPointerId === e.pointerId) {
+            if ((this.mode === 'rescue' || this.mode === 'chapter' || this.mode === 'sanctuary') && this.inputState.joyPointerId === e.pointerId) {
                 const dx = e.clientX - this.inputState.joyOriginX;
                 const dy = e.clientY - this.inputState.joyOriginY;
-                const maxR = 42;
+                const maxR = this.mode === 'sanctuary' ? 32 : 42;
                 const dist = Math.hypot(dx, dy);
                 const clamped = Math.min(dist, maxR);
                 const nx = dist > 0.001 ? (dx / dist) * (clamped / maxR) : 0;
@@ -7309,31 +8199,131 @@ const EmberHavenEngine = {
             if (this.mode === 'sanctuary' && this.orbitState.dragging && e.pointerId === this.orbitState.pointerId) {
                 this.orbitState.dragging = false;
                 this.orbitState.pointerId = null;
-                // Clean short tap (not drag or pinch): raycast Campfire Gate -> 3D Landmarks -> Relics!
+                // Clean short tap (not drag or pinch): Online Avatars -> Camp Seats (0–11) -> Gate -> Landmarks -> Relics -> Ground Tap-to-Walk
                 if (!this.orbitState.wasPinch && this.orbitState.movedDist < 10 && this.sanctuaryCtx && this.camera && this.renderer) {
+                    const ctx = this.sanctuaryCtx;
                     const rect = this.renderer.domElement.getBoundingClientRect();
-                    const ndc = new THREE.Vector2(
+                    const ndc = ctx._tapNdc;
+                    ndc.set(
                         ((e.clientX - rect.left) / rect.width) * 2 - 1,
                         -((e.clientY - rect.top) / rect.height) * 2 + 1
                     );
-                    this.sanctuaryCtx.raycaster.setFromCamera(ndc, this.camera);
-                    const gateHits = this.sanctuaryCtx.raycaster.intersectObject(this.sanctuaryCtx.gateGroup, true);
-                    if (gateHits.length > 0) {
-                        this.enterDailyRescue();
-                    } else {
+                    ctx.raycaster.setFromCamera(ndc, this.camera);
+
+                    // 1. Tap inner online teammate avatar -> Greet / Bless popover
+                    let handledTap = false;
+                    if (ctx.presenceGroup && ctx.presenceMeshes && ctx.presenceMeshes.size > 0) {
+                        const avatarHits = ctx.raycaster.intersectObject(ctx.presenceGroup, true);
+                        for (let h = 0; h < avatarHits.length; h += 1) {
+                            let cur = avatarHits[h].object;
+                            while (cur) {
+                                if (cur.userData && Number(cur.userData.avatarYouthId) > 0) {
+                                    const yId = Number(cur.userData.avatarYouthId);
+                                    const entry = ctx.presenceMeshes.get(yId);
+                                    this.openGreetPopover(yId, (entry && entry.firstName) || 'Friend', 'inner');
+                                    handledTap = true;
+                                    break;
+                                }
+                                cur = cur.parent;
+                            }
+                            if (handledTap) break;
+                        }
+                    }
+
+                    // 2. Tap outer meadow crowd avatar (InstancedMesh instanceId) -> Greet / Bless popover
+                    if (!handledTap && ctx.outerCrowdManager && ctx.outerCrowdManager.cloakInst && ctx.outerCrowdManager.cloakInst.count > 0) {
+                        const crowdHits = ctx.raycaster.intersectObject(ctx.outerCrowdManager.cloakInst, false);
+                        if (crowdHits.length > 0 && Number.isInteger(crowdHits[0].instanceId)) {
+                            const memberObj = ctx.outerCrowdManager.activeMembers[crowdHits[0].instanceId];
+                            if (memberObj && memberObj.youthId > 0) {
+                                ctx.outerCrowdManager.setFocusMember(memberObj);
+                                this.openGreetPopover(memberObj.youthId, memberObj.firstName, 'outer');
+                                handledTap = true;
+                            }
+                        }
+                    }
+
+                    // 3. Tap wooden camp seat (0–11) -> walk & sit on that bench (or greet occupant)
+                    if (!handledTap && ctx.seatingCircle) {
+                        const pickedSeat = pickCampfireSeat(ctx.raycaster, ndc, this.camera, ctx.seatingCircle);
+                        if (pickedSeat) {
+                            let occupant = null;
+                            if (ctx.presenceMeshes) {
+                                for (const entry of ctx.presenceMeshes.values()) {
+                                    if (entry && entry.seatIndex === pickedSeat.index) {
+                                        occupant = entry;
+                                        break;
+                                    }
+                                }
+                            }
+                            if (occupant) {
+                                this.openGreetPopover(occupant.youthId, occupant.firstName, 'inner');
+                            } else if (ctx.playerWalker) {
+                                this.audio.playSoftClick();
+                                this.selectedSeatIndex = pickedSeat.index;
+                                ctx.seatingCircle.setHighlightedSeat(pickedSeat.index);
+                                startWalkToSeat(ctx.playerWalker, pickedSeat, {
+                                    onArrive: () => {
+                                        this.audio.playArrivalChime();
+                                        void this.sendPresenceHeartbeat({ forcePush: true });
+                                    }
+                                });
+                                void this.sendPresenceHeartbeat({ forcePush: true });
+                            }
+                            handledTap = true;
+                        }
+                    }
+
+                    // 4. Campfire Gate -> Daily Rescue
+                    if (!handledTap) {
+                        const gateHits = ctx.raycaster.intersectObject(ctx.gateGroup, true);
+                        if (gateHits.length > 0) {
+                            this.enterDailyRescue();
+                            handledTap = true;
+                        }
+                    }
+
+                    // 5. 3D Landmarks -> Animated walk-to-landmark + #ehPlaceModal
+                    if (!handledTap) {
                         const landmarkHit = pickArchipelagoLandmark(
-                            this.sanctuaryCtx.raycaster,
+                            ctx.raycaster,
                             ndc,
                             this.camera,
-                            this.sanctuaryCtx.worldCtx
+                            ctx.worldCtx
                         );
                         if (landmarkHit && landmarkHit.slug) {
                             this.walkToDistrictAndInspect(landmarkHit.slug);
-                        } else if (this.sanctuaryCtx.relicsMountGroup) {
-                            const relicHits = this.sanctuaryCtx.raycaster.intersectObject(this.sanctuaryCtx.relicsMountGroup, true);
-                            if (relicHits.length > 0) {
-                                void this.openCampaignModal(null);
+                            handledTap = true;
+                        }
+                    }
+
+                    // 6. Sanctuary Relics -> 10-Session Journey
+                    if (!handledTap && ctx.relicsMountGroup) {
+                        const relicHits = ctx.raycaster.intersectObject(ctx.relicsMountGroup, true);
+                        if (relicHits.length > 0) {
+                            void this.openCampaignModal(null);
+                            handledTap = true;
+                        }
+                    }
+
+                    // 7. Open Ground Tap-to-Walk (when enabled in Settings)
+                    if (!handledTap && this.uiPrefs && this.uiPrefs.tapToWalk && ctx.playerWalker && ctx._groundPlane && ctx._groundHit) {
+                        const hitPt = ctx.raycaster.ray.intersectPlane(ctx._groundPlane, ctx._groundHit);
+                        if (hitPt && Math.hypot(hitPt.x, hitPt.z) <= 22.5) {
+                            this.audio.playSoftClick();
+                            this.selectedSeatIndex = null;
+                            if (ctx.seatingCircle && typeof ctx.seatingCircle.setHighlightedSeat === 'function') {
+                                ctx.seatingCircle.setHighlightedSeat(null);
                             }
+                            const walkInfo = startWalkToPoint(ctx.playerWalker, hitPt.x, hitPt.z, {
+                                onArrive: () => {
+                                    void this.sendPresenceHeartbeat({ forcePush: true });
+                                }
+                            });
+                            if (walkInfo && walkInfo.target) {
+                                this.spawnTapGroundRipple(walkInfo.target.x, walkInfo.target.y, walkInfo.target.z);
+                            }
+                            void this.sendPresenceHeartbeat({ forcePush: false });
                         }
                     }
                 }
@@ -7353,12 +8343,16 @@ const EmberHavenEngine = {
         };
 
         const handleHudPointerDown = (e) => {
-            if (!this.isOpenFlag || (this.mode !== 'rescue' && this.mode !== 'chapter')) return;
+            if (!this.isOpenFlag || (this.mode !== 'rescue' && this.mode !== 'chapter' && this.mode !== 'sanctuary')) return;
             const joyZone = e.target && typeof e.target.closest === 'function'
                 ? e.target.closest('[data-eh-joystick]')
                 : null;
             if (!joyZone) return;
             e.preventDefault();
+            if (this.mode === 'sanctuary') {
+                this.dismissSanctuaryHint();
+                this.closeHudPopovers(false);
+            }
             const rect = joyZone.getBoundingClientRect();
             this.inputState.joyPointerId = e.pointerId;
             this.inputState.joyOriginX = rect.left + rect.width / 2;
@@ -7368,6 +8362,7 @@ const EmberHavenEngine = {
 
         window.addEventListener('resize', handleResize);
         document.addEventListener('visibilitychange', handleVisibilityChange);
+        window.addEventListener('focus', handleWindowFocus);
         window.addEventListener('keydown', handleKeyDown);
         window.addEventListener('keyup', handleKeyUp);
         this.overlayEl.addEventListener('click', handleOverlayClick);
@@ -7383,6 +8378,7 @@ const EmberHavenEngine = {
         this.boundHandlers = {
             handleResize,
             handleVisibilityChange,
+            handleWindowFocus,
             handleKeyDown,
             handleKeyUp,
             handleOverlayClick,
@@ -7401,6 +8397,7 @@ const EmberHavenEngine = {
         const h = this.boundHandlers;
         window.removeEventListener('resize', h.handleResize);
         document.removeEventListener('visibilitychange', h.handleVisibilityChange);
+        window.removeEventListener('focus', h.handleWindowFocus);
         window.removeEventListener('keydown', h.handleKeyDown);
         window.removeEventListener('keyup', h.handleKeyUp);
         if (this.overlayEl) {
