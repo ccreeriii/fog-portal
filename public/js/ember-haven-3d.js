@@ -1,0 +1,2973 @@
+/* ==========================================================================
+   FOG Portal v162 — Ember Haven 3D (Part 1)
+   Stylized 3D Living Vine Sanctuary Island, Shared Community Tree,
+   Async Teammate Blessings & Daily 3D Lantern Rescue Campaign
+   public/js/ember-haven-3d.js
+
+   Strict Architecture & Hygiene Contract:
+   - Imports Three.js strictly from local /vendor/three/three.module.min.js.
+   - 60 FPS Mobile WebGL Hygiene: antialias, powerPreference high-performance,
+     DPR clamped <= 2, THREE.PCFShadowMap, ACESFilmicToneMapping, InstancedMesh,
+     RAF pause on document.hidden / close, and full GPU dispose() on exit.
+   - 100% delegated event listeners (ZERO inline dynamic onclick/onchange).
+   - Strict escapeHtml() on every dynamic string.
+   - Seamless online + offline solo support via FogOfflineCache & FogOfflineOutbox.
+   ========================================================================== */
+
+import * as THREE from '/vendor/three/three.module.min.js';
+
+const TREE_STAGE_THRESHOLDS = [0, 100, 300, 600, 1000, 1600, 2500];
+const TREE_STAGE_NAMES = [
+    'Tender Sprout',
+    'Morning Sapling',
+    'Living Vine',
+    'Lantern Bough',
+    'Golden Canopy',
+    'Radiant Grove',
+    'Eternal Sanctuary'
+];
+const LANTERN_LEVEL_THRESHOLDS = [0, 40, 120, 260, 500];
+const MISSION_DURATION_SEC = 90;
+const TOTAL_TRAVELERS = 7;
+const TOTAL_BEACONS = 3;
+const FLAME_PULSE_COOLDOWN_SEC = 6.0;
+const FLAME_PULSE_REVEAL_SEC = 4.6;
+const OVERLAY_ID = 'emberHavenOverlay';
+const MUTE_STORAGE_KEY = 'fog_ember_haven_muted';
+
+// ============================================================================
+// Security & Formatting Helpers
+// ============================================================================
+function escapeHtml(value) {
+    return String(value == null ? '' : value)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+function getManilaDateKeyLocal(nowDate = new Date()) {
+    try {
+        const parts = new Intl.DateTimeFormat('en-US', {
+            timeZone: 'Asia/Manila',
+            year: 'numeric',
+            month: '2-digit',
+            day: '2-digit'
+        }).formatToParts(nowDate);
+        const map = {};
+        for (let i = 0; i < parts.length; i += 1) {
+            if (parts[i].type !== 'literal') map[parts[i].type] = parts[i].value;
+        }
+        return `${map.year}-${map.month}-${map.day}`;
+    } catch (_err) {
+        return nowDate.toISOString().slice(0, 10);
+    }
+}
+
+function computeStageInfoLocal(communityWater) {
+    const water = Math.max(0, Math.floor(Number(communityWater) || 0));
+    let idx = 0;
+    for (let i = 0; i < TREE_STAGE_THRESHOLDS.length; i += 1) {
+        if (water >= TREE_STAGE_THRESHOLDS[i]) idx = i;
+    }
+    const floor = TREE_STAGE_THRESHOLDS[idx];
+    const next = idx + 1 < TREE_STAGE_THRESHOLDS.length ? TREE_STAGE_THRESHOLDS[idx + 1] : null;
+    const pct = next ? Math.max(0, Math.min(100, Math.round(((water - floor) / (next - floor)) * 100))) : 100;
+    return {
+        stage: idx + 1,
+        stageName: TREE_STAGE_NAMES[idx] || TREE_STAGE_NAMES[0],
+        currentStageFloor: floor,
+        nextStageWater: next,
+        stageProgressPct: pct
+    };
+}
+
+function computeLanternLevelLocal(sparks) {
+    const s = Math.max(0, Math.floor(Number(sparks) || 0));
+    let lvl = 1;
+    for (let i = 0; i < LANTERN_LEVEL_THRESHOLDS.length; i += 1) {
+        if (s >= LANTERN_LEVEL_THRESHOLDS[i]) lvl = i + 1;
+    }
+    return Math.min(5, Math.max(1, lvl));
+}
+
+function createOfflineDefaultState() {
+    const dateKey = getManilaDateKeyLocal();
+    const member = (typeof window !== 'undefined' && window.currentMember) || {};
+    const name = String(member.name || member.full_name || 'FOG Guardian').trim() || 'FOG Guardian';
+    const stage = computeStageInfoLocal(0);
+    return {
+        ok: true,
+        offlineFallback: true,
+        dateKey,
+        dailySeed: `fog-${dateKey}`,
+        wateredToday: false,
+        rescuedToday: false,
+        rescueLpClaimedToday: false,
+        todayBestRescueScore: 0,
+        lifePoints: 0,
+        profile: {
+            youth_id: Number(member.id) || 0,
+            display_name: name,
+            full_name: name,
+            first_name: name.split(/\s+/)[0] || 'Guardian',
+            living_water: 0,
+            ember_sparks: 0,
+            streak_days: 0,
+            best_streak: 0,
+            last_watered_date: null,
+            lantern_level: 1,
+            total_rescued: 0,
+            best_rescue_score: 0,
+            sanctuary_theme: 'golden_hour'
+        },
+        sanctuary: {
+            id: 1,
+            community_water_total: 0,
+            community_sparks_total: 0,
+            tree_stage: stage.stage,
+            treeStage: stage.stage,
+            stage_name: stage.stageName,
+            stageName: stage.stageName,
+            stage_floor_water: stage.currentStageFloor,
+            next_stage_water: stage.nextStageWater,
+            nextStageWater: stage.nextStageWater,
+            stage_progress_pct: stage.stageProgressPct,
+            total_rescued: 0
+        },
+        leaderboard: [],
+        teammates: [],
+        blessings: {
+            receivedToday: [],
+            sentToday: [],
+            sentCountToday: 0,
+            dailyCap: 3,
+            remainingToday: 3
+        }
+    };
+}
+
+// ============================================================================
+// Deterministic Seeded PRNG (Shared Daily Valley Layout)
+// ============================================================================
+function hashSeedString(seedStr) {
+    let h = 2166136261 >>> 0;
+    const str = String(seedStr || 'fog-default');
+    for (let i = 0; i < str.length; i += 1) {
+        h ^= str.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+}
+
+function mulberry32(seedInt) {
+    let a = seedInt >>> 0;
+    return function nextRandom() {
+        a |= 0;
+        a = (a + 0x6d2b79f5) | 0;
+        let t = Math.imul(a ^ (a >>> 15), 1 | a);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+}
+
+// ============================================================================
+// Zero-Asset Procedural Web Audio Soundscape
+// ============================================================================
+class EmberAudio {
+    constructor() {
+        this.ctx = null;
+        this.muted = false;
+        try {
+            this.muted = localStorage.getItem(MUTE_STORAGE_KEY) === '1';
+        } catch (_err) {
+            this.muted = false;
+        }
+    }
+
+    ensureContext() {
+        if (this.muted) return null;
+        if (this.ctx) {
+            if (this.ctx.state === 'suspended') {
+                this.ctx.resume().catch(() => {});
+            }
+            return this.ctx;
+        }
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return null;
+        try {
+            this.ctx = new AudioCtx();
+            return this.ctx;
+        } catch (_err) {
+            return null;
+        }
+    }
+
+    toggleMute() {
+        this.muted = !this.muted;
+        try {
+            localStorage.setItem(MUTE_STORAGE_KEY, this.muted ? '1' : '0');
+        } catch (_err) {}
+        if (!this.muted) {
+            this.playSoftClick();
+        }
+        return this.muted;
+    }
+
+    playTone(freq, { type = 'sine', startOffset = 0, duration = 0.25, gain = 0.12, endFreq = null } = {}) {
+        const ctx = this.ensureContext();
+        if (!ctx) return;
+        const now = ctx.currentTime + startOffset;
+        const osc = ctx.createOscillator();
+        const env = ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+        if (endFreq && endFreq > 0) {
+            osc.frequency.exponentialRampToValueAtTime(endFreq, now + duration);
+        }
+        env.gain.setValueAtTime(0.0001, now);
+        env.gain.linearRampToValueAtTime(gain, now + Math.min(0.03, duration * 0.2));
+        env.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+        osc.connect(env);
+        env.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + duration + 0.02);
+    }
+
+    playSoftClick() {
+        this.playTone(540, { type: 'triangle', duration: 0.08, gain: 0.07, endFreq: 720 });
+    }
+
+    playWaterChime() {
+        const notes = [523.25, 659.25, 783.99, 987.77, 1174.66];
+        notes.forEach((n, idx) => {
+            this.playTone(n, { type: 'sine', startOffset: idx * 0.075, duration: 0.36, gain: 0.1 });
+        });
+    }
+
+    playBlessingComet() {
+        this.playTone(392.0, { type: 'triangle', startOffset: 0, duration: 0.35, gain: 0.1, endFreq: 783.99 });
+        this.playTone(587.33, { type: 'sine', startOffset: 0.12, duration: 0.42, gain: 0.09, endFreq: 1174.66 });
+        this.playTone(1046.5, { type: 'sine', startOffset: 0.28, duration: 0.5, gain: 0.08 });
+    }
+
+    playFlamePulse() {
+        this.playTone(165, { type: 'sawtooth', startOffset: 0, duration: 0.32, gain: 0.06, endFreq: 95 });
+        this.playTone(440, { type: 'triangle', startOffset: 0.03, duration: 0.42, gain: 0.11, endFreq: 880 });
+        this.playTone(659.25, { type: 'sine', startOffset: 0.1, duration: 0.48, gain: 0.08 });
+    }
+
+    playBeaconLight() {
+        const chord = [349.23, 440.0, 523.25, 698.46];
+        chord.forEach((n, idx) => {
+            this.playTone(n, { type: 'triangle', startOffset: idx * 0.06, duration: 0.55, gain: 0.1 });
+        });
+    }
+
+    playTravelerFound() {
+        this.playTone(783.99, { type: 'sine', startOffset: 0, duration: 0.16, gain: 0.1 });
+        this.playTone(1046.5, { type: 'sine', startOffset: 0.1, duration: 0.26, gain: 0.11 });
+    }
+
+    playEscortDeliver(comboCount = 1) {
+        const base = [523.25, 659.25, 783.99, 1046.5, 1318.5];
+        const steps = Math.min(base.length, Math.max(2, comboCount + 1));
+        for (let i = 0; i < steps; i += 1) {
+            this.playTone(base[i], { type: 'triangle', startOffset: i * 0.07, duration: 0.38, gain: 0.11 });
+        }
+    }
+
+    playShadowSlow() {
+        this.playTone(180, { type: 'sawtooth', startOffset: 0, duration: 0.22, gain: 0.06, endFreq: 110 });
+    }
+
+    playVictoryFanfare() {
+        const fanfare = [523.25, 659.25, 783.99, 1046.5, 1174.66, 1318.5];
+        fanfare.forEach((n, idx) => {
+            this.playTone(n, { type: 'triangle', startOffset: idx * 0.09, duration: 0.52, gain: 0.11 });
+        });
+    }
+
+    dispose() {
+        if (this.ctx && typeof this.ctx.close === 'function') {
+            this.ctx.close().catch(() => {});
+        }
+        this.ctx = null;
+    }
+}
+
+// ============================================================================
+// GPU Resource Disposal Helper
+// ============================================================================
+function disposeMaterial(mat) {
+    if (!mat) return;
+    if (Array.isArray(mat)) {
+        mat.forEach(disposeMaterial);
+        return;
+    }
+    const texProps = ['map', 'alphaMap', 'emissiveMap', 'roughnessMap', 'metalnessMap', 'normalMap', 'bumpMap'];
+    for (let i = 0; i < texProps.length; i += 1) {
+        const tex = mat[texProps[i]];
+        if (tex && typeof tex.dispose === 'function') {
+            tex.dispose();
+        }
+    }
+    if (typeof mat.dispose === 'function') {
+        mat.dispose();
+    }
+}
+
+function disposeObjectTree(root) {
+    if (!root) return;
+    root.traverse((obj) => {
+        if (obj.geometry && typeof obj.geometry.dispose === 'function') {
+            obj.geometry.dispose();
+        }
+        if (obj.material) {
+            disposeMaterial(obj.material);
+        }
+    });
+}
+
+// ============================================================================
+// Stylized Sky Gradient Dome Helper
+// ============================================================================
+function createGradientSkyDome(topHex, midHex, bottomHex, radius = 140) {
+    const geom = new THREE.SphereGeometry(radius, 24, 16);
+    const pos = geom.attributes.position;
+    const colors = new Float32Array(pos.count * 3);
+    const topC = new THREE.Color(topHex);
+    const midC = new THREE.Color(midHex);
+    const botC = new THREE.Color(bottomHex);
+    const tmp = new THREE.Color();
+
+    for (let i = 0; i < pos.count; i += 1) {
+        const y = pos.getY(i) / radius; // -1..1
+        if (y >= 0) {
+            tmp.copy(midC).lerp(topC, Math.pow(y, 0.72));
+        } else {
+            tmp.copy(midC).lerp(botC, Math.min(1, Math.abs(y) * 1.4));
+        }
+        colors[i * 3] = tmp.r;
+        colors[i * 3 + 1] = tmp.g;
+        colors[i * 3 + 2] = tmp.b;
+    }
+    geom.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    const mat = new THREE.MeshBasicMaterial({
+        vertexColors: true,
+        side: THREE.BackSide,
+        fog: false,
+        depthWrite: false
+    });
+    return new THREE.Mesh(geom, mat);
+}
+
+// ============================================================================
+// Main Controller
+// ============================================================================
+const EmberHavenEngine = {
+    isOpenFlag: false,
+    mode: 'sanctuary', // 'sanctuary' | 'rescue'
+    state: null,
+    webglAvailable: true,
+    audio: new EmberAudio(),
+
+    overlayEl: null,
+    canvasHostEl: null,
+    hudEl: null,
+    sheetEl: null,
+    toastTimer: null,
+
+    renderer: null,
+    scene: null,
+    camera: null,
+    rafId: null,
+    lastFrameMs: 0,
+    elapsedSec: 0,
+    pausedByVisibility: false,
+
+    // Scene 1 (Sanctuary) references
+    sanctuaryCtx: null,
+    // Scene 2 (Rescue) references
+    rescueCtx: null,
+
+    // Orbit pointer tracking (Scene 1)
+    orbitState: {
+        dragging: false,
+        pointerId: null,
+        startX: 0,
+        startY: 0,
+        lastX: 0,
+        lastY: 0,
+        movedDist: 0,
+        azimuth: 0.42,
+        targetAzimuth: 0.42,
+        elevation: 0.44,
+        targetElevation: 0.44,
+        radius: 17.5
+    },
+
+    // Rescue input state (Scene 2)
+    inputState: {
+        keys: new Set(),
+        joyPointerId: null,
+        joyX: 0,
+        joyY: 0,
+        joyOriginX: 0,
+        joyOriginY: 0
+    },
+
+    boundHandlers: null,
+
+    isOpen() {
+        return Boolean(this.isOpenFlag);
+    },
+
+    async open() {
+        if (this.isOpenFlag) return;
+        this.isOpenFlag = true;
+        this.mode = 'sanctuary';
+        this.state = createOfflineDefaultState();
+
+        this.ensureOverlayDOM();
+        this.overlayEl.hidden = false;
+        this.overlayEl.setAttribute('aria-hidden', 'false');
+        document.body.classList.add('eh-body-locked');
+
+        this.bindGlobalListeners();
+        this.initRenderer();
+        this.renderHUD();
+
+        if (this.webglAvailable) {
+            this.buildSanctuaryScene();
+            this.startLoop();
+        } else {
+            this.renderWebGLFallback();
+        }
+
+        await this.fetchState();
+    },
+
+    close() {
+        if (!this.isOpenFlag) return;
+        this.isOpenFlag = false;
+        this.stopLoop();
+        this.unbindGlobalListeners();
+        this.teardownActiveScene();
+        this.disposeRenderer();
+        this.audio.dispose();
+
+        if (this.toastTimer) {
+            clearTimeout(this.toastTimer);
+            this.toastTimer = null;
+        }
+        if (this.overlayEl) {
+            this.overlayEl.hidden = true;
+            this.overlayEl.setAttribute('aria-hidden', 'true');
+            if (this.canvasHostEl) this.canvasHostEl.innerHTML = '';
+            if (this.sheetEl) {
+                this.sheetEl.hidden = true;
+                this.sheetEl.innerHTML = '';
+            }
+        }
+        document.body.classList.remove('eh-body-locked');
+        this.inputState.keys.clear();
+        this.inputState.joyPointerId = null;
+        this.inputState.joyX = 0;
+        this.inputState.joyY = 0;
+    },
+
+    ensureOverlayDOM() {
+        let overlay = document.getElementById(OVERLAY_ID);
+        if (!overlay) {
+            overlay = document.createElement('div');
+            overlay.id = OVERLAY_ID;
+            overlay.className = 'eh-overlay';
+            overlay.setAttribute('role', 'dialog');
+            overlay.setAttribute('aria-modal', 'true');
+            overlay.setAttribute('aria-label', 'Ember Haven 3D Sanctuary');
+            overlay.hidden = true;
+            overlay.innerHTML = `
+                <div class="eh-canvas-host" data-eh-canvas-host="1"></div>
+                <div class="eh-hud" data-eh-hud="1"></div>
+                <div class="eh-sheet-backdrop" data-eh-sheet="1" hidden></div>
+            `;
+            document.body.appendChild(overlay);
+        }
+        this.overlayEl = overlay;
+        this.canvasHostEl = overlay.querySelector('[data-eh-canvas-host]');
+        this.hudEl = overlay.querySelector('[data-eh-hud]');
+        this.sheetEl = overlay.querySelector('[data-eh-sheet]');
+    },
+
+    initRenderer() {
+        this.disposeRenderer();
+        this.webglAvailable = true;
+        try {
+            const renderer = new THREE.WebGLRenderer({
+                antialias: true,
+                powerPreference: 'high-performance'
+            });
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFShadowMap;
+            renderer.toneMapping = THREE.ACESFilmicToneMapping;
+            renderer.toneMappingExposure = 1.12;
+            renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+            this.canvasHostEl.innerHTML = '';
+            this.canvasHostEl.appendChild(renderer.domElement);
+            this.renderer = renderer;
+        } catch (_err) {
+            this.webglAvailable = false;
+            this.renderer = null;
+        }
+    },
+
+    disposeRenderer() {
+        if (this.renderer) {
+            try {
+                this.renderer.dispose();
+                if (typeof this.renderer.forceContextLoss === 'function') {
+                    this.renderer.forceContextLoss();
+                }
+            } catch (_err) {}
+            if (this.renderer.domElement && this.renderer.domElement.parentNode) {
+                this.renderer.domElement.parentNode.removeChild(this.renderer.domElement);
+            }
+            this.renderer = null;
+        }
+    },
+
+    teardownActiveScene() {
+        if (this.scene) {
+            disposeObjectTree(this.scene);
+            this.scene = null;
+        }
+        this.camera = null;
+        this.sanctuaryCtx = null;
+        this.rescueCtx = null;
+    },
+
+    renderWebGLFallback() {
+        if (!this.canvasHostEl) return;
+        this.canvasHostEl.innerHTML = `
+            <div class="eh-fallback-stage">
+                <div class="eh-fallback-card">
+                    <div class="eh-fallback-card__icon" aria-hidden="true">🌿</div>
+                    <h3>3D View Unavailable on This Device</h3>
+                    <p>Your browser could not start WebGL for the 3D island, but you can still water the Community Tree, keep your daily streak alive, and send Spark Blessings to teammates below.</p>
+                    <button type="button" class="eh-btn-secondary" data-ember-haven-action="close">Return to FOG Arcade</button>
+                </div>
+            </div>
+        `;
+    },
+
+    // ========================================================================
+    // API & Offline Sync Layer
+    // ========================================================================
+    async fetchState() {
+        try {
+            const res = await fetch('/api/ember-haven/state', {
+                method: 'GET',
+                headers: { Accept: 'application/json' },
+                credentials: 'same-origin'
+            });
+            const data = await res.json().catch(() => null);
+            if (res.ok && data && data.ok) {
+                this.state = data;
+                if (this.mode === 'sanctuary' && this.sanctuaryCtx) {
+                    this.rebuildCommunityTree(data.sanctuary ? data.sanctuary.tree_stage : 1);
+                }
+                this.renderHUD();
+                return data;
+            }
+        } catch (_err) {
+            // Keep graceful offline default state
+        }
+        this.renderHUD();
+        return this.state;
+    },
+
+    async handleWaterAction() {
+        if (!this.state) return;
+        if (this.state.wateredToday) {
+            this.showToast('You already tended the Living Vine today — come back tomorrow!');
+            return;
+        }
+
+        // Immediate tactile visual & audio feedback
+        this.audio.playWaterChime();
+        this.spawnWaterDropletArc();
+
+        const isOfflineNow = !navigator.onLine || window.koinoniaAuthStatus === 'offline-readonly';
+        try {
+            const res = await fetch('/api/ember-haven/water', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'same-origin',
+                body: JSON.stringify({ action: 'daily_water' })
+            });
+            const data = await res.json().catch(() => ({}));
+
+            if (data && (data.queuedOffline || data.offlineQueued || res.status === 202)) {
+                this.applyOptimisticWater();
+                this.showToast('💧 Saved offline — Living Water & +15 LP will sync automatically when online!');
+                return;
+            }
+
+            if (res.ok && data && data.ok) {
+                if (data.alreadyWateredToday) {
+                    this.state.wateredToday = true;
+                    this.renderHUD();
+                    this.showToast('Sanctuary already tended today!');
+                    return;
+                }
+                if (data.profile) this.state.profile = data.profile;
+                if (data.sanctuary) this.state.sanctuary = data.sanctuary;
+                this.state.wateredToday = true;
+                this.rebuildCommunityTree(this.state.sanctuary.tree_stage, true);
+                this.renderHUD();
+                const lpMsg = data.lifePointsAwarded > 0 ? ` · +${data.lifePointsAwarded} Life Points` : '';
+                const stageMsg = data.stageUp ? ` 🌟 Tree grew to Stage ${this.state.sanctuary.tree_stage}!` : '';
+                this.showToast(`💧 +${data.waterAwarded} Living Water · 🔥 ${data.streakDays}-day streak${lpMsg}${stageMsg}`);
+                if (typeof window.V6Gamification !== 'undefined' && typeof window.V6Gamification.loadMyPoints === 'function') {
+                    window.V6Gamification.loadMyPoints();
+                }
+                return;
+            }
+
+            if (isOfflineNow) {
+                this.applyOptimisticWater();
+                this.showToast('💧 Saved offline — will sync automatically when online!');
+            } else {
+                this.showToast(data && data.error ? data.error : 'Could not tend the sanctuary right now.');
+            }
+        } catch (_err) {
+            if (isOfflineNow) {
+                this.applyOptimisticWater();
+                this.showToast('💧 Saved offline — will sync automatically when online!');
+            } else {
+                this.showToast('Connection hiccup — please try again in a moment.');
+            }
+        }
+    },
+
+    applyOptimisticWater() {
+        if (!this.state) return;
+        this.state.wateredToday = true;
+        this.state.profile.living_water = (this.state.profile.living_water || 0) + 25;
+        this.state.profile.streak_days = (this.state.profile.streak_days || 0) + 1;
+        this.state.profile.best_streak = Math.max(this.state.profile.best_streak || 0, this.state.profile.streak_days);
+        const nextCommunityWater = (this.state.sanctuary.community_water_total || 0) + 25;
+        const stageInfo = computeStageInfoLocal(nextCommunityWater);
+        this.state.sanctuary.community_water_total = nextCommunityWater;
+        this.state.sanctuary.tree_stage = stageInfo.stage;
+        this.state.sanctuary.treeStage = stageInfo.stage;
+        this.state.sanctuary.stage_name = stageInfo.stageName;
+        this.state.sanctuary.stageName = stageInfo.stageName;
+        this.state.sanctuary.next_stage_water = stageInfo.nextStageWater;
+        this.state.sanctuary.nextStageWater = stageInfo.nextStageWater;
+        this.state.sanctuary.stage_progress_pct = stageInfo.stageProgressPct;
+        this.rebuildCommunityTree(stageInfo.stage, true);
+        this.renderHUD();
+    },
+
+    async handleBlessTeammate(toYouthId, displayName) {
+        const targetId = Number(toYouthId);
+        if (!Number.isSafeInteger(targetId) || targetId <= 0) return;
+
+        this.audio.playBlessingComet();
+        this.spawnBlessingComet();
+
+        try {
+            const res = await fetch('/api/ember-haven/bless', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'same-origin',
+                body: JSON.stringify({ to_youth_id: targetId, kind: 'spark' })
+            });
+            const data = await res.json().catch(() => ({}));
+
+            if (data && (data.queuedOffline || data.offlineQueued || res.status === 202)) {
+                this.applyOptimisticBlessing(targetId);
+                this.renderBlessingsSheet();
+                this.showToast(`✨ Spark Blessing for ${displayName} saved offline — syncs when online!`);
+                return;
+            }
+
+            if (res.ok && data && data.ok) {
+                if (data.profile) this.state.profile = data.profile;
+                if (data.sanctuary) this.state.sanctuary = data.sanctuary;
+                if (this.state.blessings) {
+                    this.state.blessings.sentCountToday = data.sentCountToday;
+                    this.state.blessings.remainingToday = data.remainingToday;
+                    if (data.blessing) {
+                        this.state.blessings.sentToday = [data.blessing, ...(this.state.blessings.sentToday || [])];
+                    }
+                }
+                if (Array.isArray(this.state.teammates)) {
+                    this.state.teammates = this.state.teammates.map((t) => (
+                        Number(t.youth_id) === targetId ? { ...t, blessed_today: true } : t
+                    ));
+                }
+                this.rebuildCommunityTree(this.state.sanctuary.tree_stage, true);
+                this.renderHUD();
+                this.renderBlessingsSheet();
+                this.showToast(`✨ Spark sent to ${displayName}! +5 Sparks & +10 Community Water`);
+                return;
+            }
+
+            this.showToast(data && data.error ? data.error : 'Could not send blessing right now.');
+        } catch (_err) {
+            this.showToast('Unable to send blessing right now — please try again.');
+        }
+    },
+
+    applyOptimisticBlessing(targetId) {
+        if (!this.state) return;
+        this.state.profile.ember_sparks = (this.state.profile.ember_sparks || 0) + 5;
+        this.state.profile.lantern_level = computeLanternLevelLocal(this.state.profile.ember_sparks);
+        const nextCW = (this.state.sanctuary.community_water_total || 0) + 10;
+        const stageInfo = computeStageInfoLocal(nextCW);
+        this.state.sanctuary.community_water_total = nextCW;
+        this.state.sanctuary.tree_stage = stageInfo.stage;
+        this.state.sanctuary.stage_name = stageInfo.stageName;
+        this.state.sanctuary.next_stage_water = stageInfo.nextStageWater;
+        this.state.sanctuary.stage_progress_pct = stageInfo.stageProgressPct;
+        if (this.state.blessings) {
+            this.state.blessings.sentCountToday = Math.min(3, (this.state.blessings.sentCountToday || 0) + 1);
+            this.state.blessings.remainingToday = Math.max(0, 3 - this.state.blessings.sentCountToday);
+        }
+        if (Array.isArray(this.state.teammates)) {
+            this.state.teammates = this.state.teammates.map((t) => (
+                Number(t.youth_id) === targetId ? { ...t, blessed_today: true } : t
+            ));
+        }
+        this.rebuildCommunityTree(stageInfo.stage, true);
+        this.renderHUD();
+    },
+
+    async submitRescueCompletion({ rescuedCount, beaconsLit, durationSec, mapSeed }) {
+        const payload = {
+            rescued_count: Math.max(0, Math.min(12, Math.floor(rescuedCount))),
+            beacons_lit: Math.max(0, Math.min(6, Math.floor(beaconsLit))),
+            duration_sec: Math.max(5, Math.min(300, Math.round(durationSec))),
+            map_seed: mapSeed,
+            mode: 'solo_daily'
+        };
+
+        const previewScore = payload.rescued_count * 150 + payload.beacons_lit * 120
+            + (payload.rescued_count > 0 ? Math.max(0, Math.round((120 - Math.min(payload.duration_sec, 120)) * 2)) : 0)
+            + (payload.rescued_count >= 7 ? 300 : 0)
+            + (payload.beacons_lit >= 3 ? 150 : 0);
+        const previewSparks = payload.rescued_count * 6 + payload.beacons_lit * 8 + (payload.rescued_count >= 7 ? 12 : 0);
+        const previewWater = (payload.rescued_count === 0 && payload.beacons_lit === 0)
+            ? 5
+            : (10 + payload.rescued_count * 3 + payload.beacons_lit * 5);
+
+        try {
+            const res = await fetch('/api/ember-haven/rescue/complete', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'same-origin',
+                body: JSON.stringify(payload)
+            });
+            const data = await res.json().catch(() => ({}));
+
+            if (data && (data.queuedOffline || data.offlineQueued || res.status === 202)) {
+                return {
+                    ok: true,
+                    queuedOffline: true,
+                    rescuedCount: payload.rescued_count,
+                    beaconsLit: payload.beacons_lit,
+                    durationSec: payload.duration_sec,
+                    score: previewScore,
+                    sparksEarned: previewSparks,
+                    waterEarned: previewWater,
+                    lifePointsAwarded: 0,
+                    statusMessage: 'Saved offline — XP will sync automatically when online'
+                };
+            }
+
+            if (res.ok && data && data.ok) {
+                if (data.profile) this.state.profile = data.profile;
+                if (data.sanctuary) this.state.sanctuary = data.sanctuary;
+                this.state.rescuedToday = true;
+                if (typeof window.V6Gamification !== 'undefined' && typeof window.V6Gamification.loadMyPoints === 'function') {
+                    window.V6Gamification.loadMyPoints();
+                }
+                return {
+                    ok: true,
+                    queuedOffline: false,
+                    rescuedCount: payload.rescued_count,
+                    beaconsLit: payload.beacons_lit,
+                    durationSec: payload.duration_sec,
+                    score: data.score,
+                    sparksEarned: data.sparksEarned,
+                    waterEarned: data.waterEarned,
+                    lifePointsAwarded: data.lifePointsAwarded,
+                    dailyLpAlreadyClaimed: data.dailyLpAlreadyClaimed,
+                    lanternUpgraded: data.lanternUpgraded,
+                    lanternLevel: data.profile ? data.profile.lantern_level : 1,
+                    statusMessage: data.lifePointsAwarded > 0
+                        ? `+${data.lifePointsAwarded} FOG Life Points credited to your account!`
+                        : (data.dailyLpAlreadyClaimed
+                            ? 'Daily Rescue Life Points already earned today — Sparks & Living Water added!'
+                            : 'Rescue logged to your Sanctuary profile!')
+                };
+            }
+        } catch (_err) {
+            // Fall back to offline notice if fetch failed
+        }
+
+        return {
+            ok: true,
+            queuedOffline: true,
+            rescuedCount: payload.rescued_count,
+            beaconsLit: payload.beacons_lit,
+            durationSec: payload.duration_sec,
+            score: previewScore,
+            sparksEarned: previewSparks,
+            waterEarned: previewWater,
+            lifePointsAwarded: 0,
+            statusMessage: 'Saved offline — XP will sync automatically when online'
+        };
+    },
+
+    // ========================================================================
+    // SCENE 1: THE LIVING VINE SANCTUARY ISLAND (3D HUB)
+    // ========================================================================
+    buildSanctuaryScene() {
+        this.teardownActiveScene();
+        this.mode = 'sanctuary';
+
+        const scene = new THREE.Scene();
+        scene.fog = new THREE.FogExp2(0x2a1f36, 0.0145);
+
+        const camera = new THREE.PerspectiveCamera(46, window.innerWidth / Math.max(1, window.innerHeight), 0.2, 260);
+        this.orbitState.azimuth = 0.42;
+        this.orbitState.targetAzimuth = 0.42;
+        this.orbitState.elevation = 0.42;
+        this.orbitState.targetElevation = 0.42;
+        this.orbitState.radius = window.innerWidth < 600 ? 19.8 : 16.8;
+
+        // Golden-hour gradient sky dome
+        scene.add(createGradientSkyDome(0x1b1938, 0xc8643a, 0x3b223d, 130));
+
+        // Golden-hour lights
+        const hemi = new THREE.HemisphereLight(0xffd7a8, 0x2c3448, 0.92);
+        scene.add(hemi);
+
+        const sun = new THREE.DirectionalLight(0xffc98b, 1.85);
+        sun.position.set(16, 22, 12);
+        sun.castShadow = true;
+        sun.shadow.mapSize.width = 1024;
+        sun.shadow.mapSize.height = 1024;
+        sun.shadow.camera.near = 2;
+        sun.shadow.camera.far = 65;
+        sun.shadow.camera.left = -16;
+        sun.shadow.camera.right = 16;
+        sun.shadow.camera.top = 16;
+        sun.shadow.camera.bottom = -16;
+        sun.shadow.bias = -0.0005;
+        scene.add(sun);
+
+        const fillLight = new THREE.DirectionalLight(0x88b4ff, 0.42);
+        fillLight.position.set(-14, 10, -12);
+        scene.add(fillLight);
+
+        // Shimmering water expanse & animated concentric rings below the floating island
+        const waterGeo = new THREE.CircleGeometry(68, 48);
+        const waterMat = new THREE.MeshStandardMaterial({
+            color: 0x1e3552,
+            emissive: 0x16243d,
+            emissiveIntensity: 0.4,
+            roughness: 0.24,
+            metalness: 0.35
+        });
+        const waterPlane = new THREE.Mesh(waterGeo, waterMat);
+        waterPlane.rotation.x = -Math.PI / 2;
+        waterPlane.position.y = -4.2;
+        scene.add(waterPlane);
+
+        const waterRings = [];
+        for (let r = 0; r < 4; r += 1) {
+            const ringGeo = new THREE.RingGeometry(8.5 + r * 3.1, 8.78 + r * 3.1, 48);
+            const ringMat = new THREE.MeshBasicMaterial({
+                color: r % 2 === 0 ? 0xfdba74 : 0x7dd3fc,
+                transparent: true,
+                opacity: 0.24 - r * 0.04,
+                side: THREE.DoubleSide
+            });
+            const ringMesh = new THREE.Mesh(ringGeo, ringMat);
+            ringMesh.rotation.x = -Math.PI / 2;
+            ringMesh.position.y = -4.12 + r * 0.01;
+            scene.add(ringMesh);
+            waterRings.push({ mesh: ringMesh, baseScale: 1, phase: r * 1.55 });
+        }
+
+        // Floating Island Root (gently bobs in the air)
+        const islandGroup = new THREE.Group();
+        scene.add(islandGroup);
+
+        // Faceted rock underside
+        const rockGeo = new THREE.ConeGeometry(7.8, 5.4, 11, 2);
+        const rockPos = rockGeo.attributes.position;
+        for (let i = 0; i < rockPos.count; i += 1) {
+            const vx = rockPos.getX(i);
+            const vy = rockPos.getY(i);
+            const vz = rockPos.getZ(i);
+            const jitter = 1 + Math.sin(vx * 1.4 + vz * 1.7) * 0.09;
+            if (vy < 2.2) {
+                rockPos.setX(i, vx * jitter);
+                rockPos.setZ(i, vz * jitter);
+            }
+        }
+        rockGeo.computeVertexNormals();
+        const rockMat = new THREE.MeshStandardMaterial({
+            color: 0x6b5748,
+            roughness: 0.92,
+            flatShading: true
+        });
+        const rockBase = new THREE.Mesh(rockGeo, rockMat);
+        rockBase.rotation.x = Math.PI;
+        rockBase.position.y = -2.75;
+        rockBase.receiveShadow = true;
+        islandGroup.add(rockBase);
+
+        // Warm emerald-meadow island cap
+        const capGeo = new THREE.CylinderGeometry(8.05, 7.6, 0.95, 24);
+        const capMat = new THREE.MeshStandardMaterial({
+            color: 0x4d8b55,
+            roughness: 0.85,
+            flatShading: true
+        });
+        const islandCap = new THREE.Mesh(capGeo, capMat);
+        islandCap.position.y = 0;
+        islandCap.receiveShadow = true;
+        islandGroup.add(islandCap);
+
+        // Inner raised moss terrace around the Community Tree
+        const moundGeo = new THREE.CylinderGeometry(3.2, 4.1, 0.52, 16);
+        const moundMat = new THREE.MeshStandardMaterial({
+            color: 0x5da062,
+            roughness: 0.86,
+            flatShading: true
+        });
+        const mound = new THREE.Mesh(moundGeo, moundMat);
+        mound.position.y = 0.52;
+        mound.receiveShadow = true;
+        islandGroup.add(mound);
+
+        // Glowing Living Water Stream winding around the mound toward south-east edge
+        const streamPoints = [
+            new THREE.Vector3(-0.9, 0.54, 1.9),
+            new THREE.Vector3(1.8, 0.51, 2.5),
+            new THREE.Vector3(3.6, 0.5, 4.1),
+            new THREE.Vector3(5.2, 0.49, 5.7)
+        ];
+        const streamCurve = new THREE.CatmullRomCurve3(streamPoints);
+        const streamGeo = new THREE.TubeGeometry(streamCurve, 22, 0.44, 6, false);
+        streamGeo.scale(1, 0.2, 1);
+        const streamMat = new THREE.MeshStandardMaterial({
+            color: 0x38bdf8,
+            emissive: 0x0ea5e9,
+            emissiveIntensity: 0.55,
+            roughness: 0.15,
+            metalness: 0.2
+        });
+        const streamMesh = new THREE.Mesh(streamGeo, streamMat);
+        streamMesh.position.y = 0.42;
+        islandGroup.add(streamMesh);
+
+        // Waterfall cascade ribbon off the rim
+        const fallGeo = new THREE.CylinderGeometry(0.32, 0.55, 4.7, 7, 1, true);
+        const fallMat = new THREE.MeshBasicMaterial({
+            color: 0x7dd3fc,
+            transparent: true,
+            opacity: 0.62,
+            side: THREE.DoubleSide
+        });
+        const waterfall = new THREE.Mesh(fallGeo, fallMat);
+        waterfall.position.set(5.35, -1.9, 5.85);
+        islandGroup.add(waterfall);
+
+        // Instanced Stylized Low-Poly Pines (InstancedMesh for low draw calls!)
+        const pineCoords = [
+            [-5.6, -2.1, 1.12], [-6.1, 0.8, 0.95], [-4.8, 3.6, 1.05],
+            [-2.7, 5.6, 0.92], [4.9, -2.9, 1.08], [6.0, -0.4, 0.96],
+            [5.5, 2.3, 0.88], [-4.3, -4.4, 0.94], [3.6, -4.9, 1.02],
+            [-1.2, 6.2, 0.85]
+        ];
+        const pineTrunkGeo = new THREE.CylinderGeometry(0.14, 0.22, 1.2, 6);
+        const pineTrunkMat = new THREE.MeshStandardMaterial({ color: 0x6d4c3d, roughness: 0.9, flatShading: true });
+        const pineTrunks = new THREE.InstancedMesh(pineTrunkGeo, pineTrunkMat, pineCoords.length);
+        pineTrunks.castShadow = true;
+
+        const pineCrownGeo = new THREE.ConeGeometry(0.95, 2.35, 7);
+        const pineCrownMat = new THREE.MeshStandardMaterial({ color: 0x2f6f4e, roughness: 0.82, flatShading: true });
+        const pineCrowns = new THREE.InstancedMesh(pineCrownGeo, pineCrownMat, pineCoords.length);
+        pineCrowns.castShadow = true;
+
+        const dummy = new THREE.Object3D();
+        pineCoords.forEach(([px, pz, sc], idx) => {
+            dummy.position.set(px, 0.45 + 0.55 * sc, pz);
+            dummy.rotation.set(0, idx * 0.8, 0);
+            dummy.scale.set(sc, sc, sc);
+            dummy.updateMatrix();
+            pineTrunks.setMatrixAt(idx, dummy.matrix);
+
+            dummy.position.set(px, 0.45 + 1.85 * sc, pz);
+            dummy.updateMatrix();
+            pineCrowns.setMatrixAt(idx, dummy.matrix);
+        });
+        pineTrunks.instanceMatrix.needsUpdate = true;
+        pineCrowns.instanceMatrix.needsUpdate = true;
+        islandGroup.add(pineTrunks, pineCrowns);
+
+        // Instanced Grass Tufts
+        const grassCount = 46;
+        const grassGeo = new THREE.ConeGeometry(0.14, 0.42, 4);
+        const grassMat = new THREE.MeshStandardMaterial({ color: 0x6fb35b, roughness: 0.88, flatShading: true });
+        const grassInst = new THREE.InstancedMesh(grassGeo, grassMat, grassCount);
+        const rng = mulberry32(42162);
+        for (let i = 0; i < grassCount; i += 1) {
+            const ang = rng() * Math.PI * 2;
+            const dist = 3.2 + rng() * 4.1;
+            const gx = Math.cos(ang) * dist;
+            const gz = Math.sin(ang) * dist;
+            dummy.position.set(gx, 0.62, gz);
+            dummy.rotation.set((rng() - 0.5) * 0.25, rng() * Math.PI, (rng() - 0.5) * 0.25);
+            const gs = 0.75 + rng() * 0.65;
+            dummy.scale.set(gs, gs, gs);
+            dummy.updateMatrix();
+            grassInst.setMatrixAt(i, dummy.matrix);
+        }
+        grassInst.instanceMatrix.needsUpdate = true;
+        islandGroup.add(grassInst);
+
+        // Instanced Stone Stepping Path (from Tree north to Campfire Gate) + decorative rocks
+        const stoneCoords = [
+            [0.0, -3.1, 0.55], [-0.25, -4.0, 0.5], [0.15, -4.85, 0.52], [-0.1, -5.6, 0.56],
+            [-3.3, 1.9, 0.7], [3.5, 1.4, 0.68], [2.4, -3.5, 0.62], [-2.8, -3.1, 0.58]
+        ];
+        const stoneGeo = new THREE.DodecahedronGeometry(0.55, 0);
+        const stoneMat = new THREE.MeshStandardMaterial({ color: 0xbfb5a8, roughness: 0.9, flatShading: true });
+        const stoneInst = new THREE.InstancedMesh(stoneGeo, stoneMat, stoneCoords.length);
+        stoneCoords.forEach(([sx, sz, sc], idx) => {
+            dummy.position.set(sx, idx < 4 ? 0.49 : 0.62, sz);
+            dummy.rotation.set(0.1 * idx, idx * 1.1, 0);
+            dummy.scale.set(sc, idx < 4 ? sc * 0.26 : sc * 0.62, sc);
+            dummy.updateMatrix();
+            stoneInst.setMatrixAt(idx, dummy.matrix);
+        });
+        stoneInst.instanceMatrix.needsUpdate = true;
+        islandGroup.add(stoneInst);
+
+        // Instanced Path & Hanging Lanterns
+        const lanternSlots = [
+            [-1.35, 1.35, -3.7], [1.35, 1.35, -3.7],
+            [-1.55, 1.5, -5.5], [1.55, 1.5, -5.5],
+            [-2.9, 1.55, 1.1], [2.9, 1.55, 1.2],
+            [0.0, 1.7, 3.3], [-2.5, 1.4, -2.0]
+        ];
+        const lanternGeo = new THREE.OctahedronGeometry(0.24, 0);
+        const lanternMat = new THREE.MeshStandardMaterial({
+            color: 0xffedd5,
+            emissive: 0xf97316,
+            emissiveIntensity: 1.6,
+            roughness: 0.25
+        });
+        const lanternInst = new THREE.InstancedMesh(lanternGeo, lanternMat, lanternSlots.length);
+        lanternSlots.forEach(([lx, ly, lz], idx) => {
+            dummy.position.set(lx, ly, lz);
+            dummy.rotation.set(0, idx * 0.6, 0);
+            dummy.scale.set(1, 1.35, 1);
+            dummy.updateMatrix();
+            lanternInst.setMatrixAt(idx, dummy.matrix);
+        });
+        lanternInst.instanceMatrix.needsUpdate = true;
+        islandGroup.add(lanternInst);
+
+        // Glowing Campfire Gate Archway on North Ridge (tappable portal to Scene 2!)
+        const gateGroup = new THREE.Group();
+        gateGroup.position.set(0, 0.48, -6.15);
+        islandGroup.add(gateGroup);
+
+        const gateStoneMat = new THREE.MeshStandardMaterial({ color: 0x8c7b6e, roughness: 0.88, flatShading: true });
+        const leftPillar = new THREE.Mesh(new THREE.BoxGeometry(0.68, 2.7, 0.68), gateStoneMat);
+        leftPillar.position.set(-1.35, 1.35, 0);
+        leftPillar.castShadow = true;
+        const rightPillar = new THREE.Mesh(new THREE.BoxGeometry(0.68, 2.7, 0.68), gateStoneMat);
+        rightPillar.position.set(1.35, 1.35, 0);
+        rightPillar.castShadow = true;
+        const archTop = new THREE.Mesh(new THREE.BoxGeometry(3.65, 0.62, 0.82), gateStoneMat);
+        archTop.position.set(0, 2.82, 0);
+        archTop.castShadow = true;
+        const keystone = new THREE.Mesh(
+            new THREE.OctahedronGeometry(0.36, 0),
+            new THREE.MeshStandardMaterial({
+                color: 0xfdba74,
+                emissive: 0xea580c,
+                emissiveIntensity: 1.8,
+                roughness: 0.2
+            })
+        );
+        keystone.position.set(0, 3.25, 0.22);
+
+        const portalRing = new THREE.Mesh(
+            new THREE.TorusGeometry(0.98, 0.08, 10, 28),
+            new THREE.MeshBasicMaterial({ color: 0xfdba74, transparent: true, opacity: 0.85 })
+        );
+        portalRing.position.set(0, 1.45, 0);
+
+        const portalGlow = new THREE.Mesh(
+            new THREE.CircleGeometry(0.92, 24),
+            new THREE.MeshBasicMaterial({
+                color: 0xea580c,
+                transparent: true,
+                opacity: 0.32,
+                side: THREE.DoubleSide
+            })
+        );
+        portalGlow.position.set(0, 1.45, 0);
+
+        const gateFlame = new THREE.Mesh(
+            new THREE.ConeGeometry(0.32, 0.85, 6),
+            new THREE.MeshBasicMaterial({ color: 0xffedd5 })
+        );
+        gateFlame.position.set(0, 0.45, 0.35);
+
+        const gateLight = new THREE.PointLight(0xff8c38, 2.4, 9.5);
+        gateLight.position.set(0, 1.6, 0.6);
+
+        gateGroup.add(leftPillar, rightPillar, archTop, keystone, portalRing, portalGlow, gateFlame, gateLight);
+        gateGroup.userData.isCampfireGate = true;
+
+        // Dynamic Community Tree Group (center of island)
+        const treeGroup = new THREE.Group();
+        treeGroup.position.set(0, 0.72, 0);
+        islandGroup.add(treeGroup);
+
+        const treeLight = new THREE.PointLight(0xffb86c, 2.2, 14);
+        treeLight.position.set(0, 3.8, 0.6);
+        islandGroup.add(treeLight);
+
+        // Orbiting Fireflies / Embers Particle System
+        const emberCount = 70;
+        const emberPositions = new Float32Array(emberCount * 3);
+        const emberMeta = [];
+        for (let i = 0; i < emberCount; i += 1) {
+            const ang = rng() * Math.PI * 2;
+            const rad = 1.6 + rng() * 7.2;
+            const y = 0.8 + rng() * 6.5;
+            emberPositions[i * 3] = Math.cos(ang) * rad;
+            emberPositions[i * 3 + 1] = y;
+            emberPositions[i * 3 + 2] = Math.sin(ang) * rad;
+            emberMeta.push({
+                angle: ang,
+                radius: rad,
+                baseY: y,
+                speed: 0.14 + rng() * 0.25,
+                bobPhase: rng() * Math.PI * 2
+            });
+        }
+        const emberGeo = new THREE.BufferGeometry();
+        emberGeo.setAttribute('position', new THREE.BufferAttribute(emberPositions, 3));
+        const emberMat = new THREE.PointsMaterial({
+            color: 0xfdba74,
+            size: 0.24,
+            transparent: true,
+            opacity: 0.9,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false
+        });
+        const emberPoints = new THREE.Points(emberGeo, emberMat);
+        islandGroup.add(emberPoints);
+
+        // Transient VFX group (water arcs, bloom shockwave, blessing comets)
+        const vfxGroup = new THREE.Group();
+        islandGroup.add(vfxGroup);
+
+        this.scene = scene;
+        this.camera = camera;
+        this.sanctuaryCtx = {
+            islandGroup,
+            treeGroup,
+            treeLight,
+            gateGroup,
+            portalRing,
+            portalGlow,
+            gateFlame,
+            gateLight,
+            waterRings,
+            waterfall,
+            pineCrowns,
+            pineCoords,
+            lanternInst,
+            lanternSlots,
+            emberPoints,
+            emberMeta,
+            vfxGroup,
+            activeVfx: [],
+            treeStage: 1,
+            bloomPulse: 0,
+            raycaster: new THREE.Raycaster()
+        };
+
+        const currentStage = this.state && this.state.sanctuary ? this.state.sanctuary.tree_stage : 1;
+        this.rebuildCommunityTree(currentStage, false);
+        this.updateSanctuaryCamera(0);
+    },
+
+    rebuildCommunityTree(stageValue, withBloomPulse = false) {
+        const ctx = this.sanctuaryCtx;
+        if (!ctx || !ctx.treeGroup) return;
+        const stage = Math.max(1, Math.min(7, Number(stageValue) || 1));
+        ctx.treeStage = stage;
+
+        // Dispose previous tree meshes cleanly
+        while (ctx.treeGroup.children.length > 0) {
+            const child = ctx.treeGroup.children[0];
+            ctx.treeGroup.remove(child);
+            disposeObjectTree(child);
+        }
+
+        const growth = 0.56 + (stage - 1) * 0.15; // 0.56 at Stage 1 -> 1.46 at Stage 7
+        const trunkHeight = 2.6 * growth;
+        const trunkTopRad = 0.24 * growth;
+        const trunkBotRad = 0.56 * growth;
+
+        const barkMat = new THREE.MeshStandardMaterial({
+            color: 0x6b4226,
+            roughness: 0.9,
+            flatShading: true
+        });
+        const trunk = new THREE.Mesh(
+            new THREE.CylinderGeometry(trunkTopRad, trunkBotRad, trunkHeight, 8),
+            barkMat
+        );
+        trunk.position.y = trunkHeight * 0.5;
+        trunk.castShadow = true;
+        trunk.receiveShadow = true;
+        ctx.treeGroup.add(trunk);
+
+        // Spreading roots for Stages 2+
+        const rootCount = Math.min(6, stage + 1);
+        for (let r = 0; r < rootCount; r += 1) {
+            const ang = (r / rootCount) * Math.PI * 2;
+            const rootMesh = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.08 * growth, 0.22 * growth, 1.35 * growth, 5),
+                barkMat
+            );
+            rootMesh.position.set(Math.cos(ang) * 0.52 * growth, 0.26 * growth, Math.sin(ang) * 0.52 * growth);
+            rootMesh.rotation.z = -Math.cos(ang) * 0.95;
+            rootMesh.rotation.x = Math.sin(ang) * 0.95;
+            ctx.treeGroup.add(rootMesh);
+        }
+
+        // Stylized Emerald-Gold Canopy Clusters (more lush & luminous at higher stages)
+        const foliageColors = [0x2e8b57, 0x3da35d, 0x52b788, 0x74c69d, 0xf59e0b];
+        const clusterCount = 2 + stage; // 3 at Stage 1 -> 9 at Stage 7
+        const canopyBaseY = trunkHeight * 0.88;
+        const treeRng = mulberry32(9900 + stage * 31);
+
+        for (let c = 0; c < clusterCount; c += 1) {
+            const isCrown = c === 0;
+            const isGoldenTip = stage >= 4 && c >= clusterCount - Math.floor(stage / 2);
+            const colHex = isGoldenTip
+                ? 0xf59e0b
+                : foliageColors[c % (foliageColors.length - 1)];
+            const rad = isCrown
+                ? 1.25 * growth
+                : (0.72 + treeRng() * 0.42) * growth;
+            const ang = ((c - 1) / Math.max(1, clusterCount - 1)) * Math.PI * 2 + stage * 0.35;
+            const dist = isCrown ? 0 : (0.72 + treeRng() * 0.72) * growth;
+            const yOff = isCrown ? 0.65 * growth : (treeRng() * 0.95 - 0.1) * growth;
+
+            const leafMat = new THREE.MeshStandardMaterial({
+                color: colHex,
+                emissive: isGoldenTip ? 0xea580c : 0x14532d,
+                emissiveIntensity: isGoldenTip ? 0.48 : 0.14,
+                roughness: 0.74,
+                flatShading: true
+            });
+            const cluster = new THREE.Mesh(new THREE.IcosahedronGeometry(rad, 1), leafMat);
+            cluster.position.set(Math.cos(ang) * dist, canopyBaseY + yOff, Math.sin(ang) * dist);
+            cluster.scale.set(1.08, 0.86, 1.08);
+            cluster.castShadow = true;
+            ctx.treeGroup.add(cluster);
+        }
+
+        // Blooming Sanctuary Flowers (Stage 3+)
+        if (stage >= 3) {
+            const flowerCount = (stage - 2) * 5;
+            const flowerGeo = new THREE.OctahedronGeometry(0.15 * Math.min(1.25, growth), 0);
+            const flowerMat = new THREE.MeshStandardMaterial({
+                color: 0xfff7ed,
+                emissive: 0xfdba74,
+                emissiveIntensity: 1.2,
+                roughness: 0.3
+            });
+            const flowerInst = new THREE.InstancedMesh(flowerGeo, flowerMat, flowerCount);
+            const dummy = new THREE.Object3D();
+            for (let f = 0; f < flowerCount; f += 1) {
+                const ang = treeRng() * Math.PI * 2;
+                const dist = (0.75 + treeRng() * 1.15) * growth;
+                const fy = canopyBaseY + (treeRng() * 1.2 - 0.25) * growth;
+                dummy.position.set(Math.cos(ang) * dist, fy, Math.sin(ang) * dist);
+                dummy.rotation.set(treeRng(), treeRng(), treeRng());
+                dummy.scale.setScalar(0.8 + treeRng() * 0.6);
+                dummy.updateMatrix();
+                flowerInst.setMatrixAt(f, dummy.matrix);
+            }
+            flowerInst.instanceMatrix.needsUpdate = true;
+            ctx.treeGroup.add(flowerInst);
+        }
+
+        // Hanging Canopy Lanterns (Stage 2+)
+        if (stage >= 2) {
+            const hangCount = Math.min(10, stage + 1);
+            const hangGeo = new THREE.OctahedronGeometry(0.18, 0);
+            const hangMat = new THREE.MeshStandardMaterial({
+                color: 0xffedd5,
+                emissive: 0xea580c,
+                emissiveIntensity: 1.85,
+                roughness: 0.2
+            });
+            const hangInst = new THREE.InstancedMesh(hangGeo, hangMat, hangCount);
+            const dummy = new THREE.Object3D();
+            for (let h = 0; h < hangCount; h += 1) {
+                const ang = (h / hangCount) * Math.PI * 2 + 0.4;
+                const dist = (1.15 + (h % 2) * 0.42) * growth;
+                dummy.position.set(Math.cos(ang) * dist, canopyBaseY - 0.32 * growth, Math.sin(ang) * dist);
+                dummy.scale.set(0.95, 1.35, 0.95);
+                dummy.updateMatrix();
+                hangInst.setMatrixAt(h, dummy.matrix);
+            }
+            hangInst.instanceMatrix.needsUpdate = true;
+            ctx.treeGroup.add(hangInst);
+        }
+
+        ctx.treeLight.position.y = canopyBaseY + 0.7;
+        ctx.treeLight.intensity = 1.6 + stage * 0.32;
+
+        if (withBloomPulse) {
+            ctx.bloomPulse = 1.0;
+            this.spawnTreeBloomRing();
+        }
+    },
+
+    spawnWaterDropletArc() {
+        const ctx = this.sanctuaryCtx;
+        if (!ctx || !ctx.vfxGroup) return;
+        for (let i = 0; i < 16; i += 1) {
+            const droplet = new THREE.Mesh(
+                new THREE.OctahedronGeometry(0.16 + (i % 3) * 0.04, 0),
+                new THREE.MeshBasicMaterial({
+                    color: i % 2 === 0 ? 0x38bdf8 : 0xfdba74,
+                    transparent: true,
+                    opacity: 0.95
+                })
+            );
+            const angle = (i / 16) * Math.PI * 2;
+            const startPos = new THREE.Vector3(Math.cos(angle) * 4.4, 0.8, Math.sin(angle) * 4.4);
+            const endPos = new THREE.Vector3(0, 2.6 + (i % 4) * 0.45, 0);
+            droplet.position.copy(startPos);
+            ctx.vfxGroup.add(droplet);
+            ctx.activeVfx.push({
+                kind: 'arc',
+                mesh: droplet,
+                startPos,
+                endPos,
+                peakY: 4.8 + (i % 3) * 0.7,
+                age: -i * 0.03,
+                duration: 0.95
+            });
+        }
+    },
+
+    spawnTreeBloomRing() {
+        const ctx = this.sanctuaryCtx;
+        if (!ctx || !ctx.vfxGroup) return;
+        const ring = new THREE.Mesh(
+            new THREE.RingGeometry(0.5, 0.85, 32),
+            new THREE.MeshBasicMaterial({
+                color: 0xfdba74,
+                transparent: true,
+                opacity: 0.9,
+                side: THREE.DoubleSide
+            })
+        );
+        ring.rotation.x = -Math.PI / 2;
+        ring.position.set(0, 1.05, 0);
+        ctx.vfxGroup.add(ring);
+        ctx.activeVfx.push({
+            kind: 'shockwave',
+            mesh: ring,
+            age: 0,
+            duration: 1.05
+        });
+    },
+
+    spawnBlessingComet() {
+        const ctx = this.sanctuaryCtx;
+        if (!ctx || !ctx.vfxGroup) return;
+        for (let i = 0; i < 10; i += 1) {
+            const comet = new THREE.Mesh(
+                new THREE.SphereGeometry(i === 0 ? 0.28 : 0.14 - i * 0.008, 8, 8),
+                new THREE.MeshBasicMaterial({
+                    color: i === 0 ? 0xfff7ed : 0xf97316,
+                    transparent: true,
+                    opacity: Math.max(0.25, 1 - i * 0.08)
+                })
+            );
+            comet.position.set(0, 2.2, 0);
+            ctx.vfxGroup.add(comet);
+            ctx.activeVfx.push({
+                kind: 'comet',
+                mesh: comet,
+                age: -i * 0.035,
+                duration: 1.5,
+                spinOffset: i * 0.18
+            });
+        }
+    },
+
+    updateSanctuaryCamera(dt) {
+        if (!this.camera) return;
+        if (!this.orbitState.dragging) {
+            this.orbitState.targetAzimuth += dt * 0.09; // subtle idle orbit sway
+        }
+        const lerp = 1 - Math.exp(-dt * 8);
+        this.orbitState.azimuth += (this.orbitState.targetAzimuth - this.orbitState.azimuth) * lerp;
+        this.orbitState.elevation += (this.orbitState.targetElevation - this.orbitState.elevation) * lerp;
+
+        const r = this.orbitState.radius;
+        const el = this.orbitState.elevation;
+        const az = this.orbitState.azimuth;
+        this.camera.position.set(
+            Math.sin(az) * Math.cos(el) * r,
+            Math.sin(el) * r + 1.8,
+            Math.cos(az) * Math.cos(el) * r
+        );
+        this.camera.lookAt(0, 1.7, -0.4);
+    },
+
+    updateSanctuaryScene(dt, t) {
+        const ctx = this.sanctuaryCtx;
+        if (!ctx) return;
+
+        // Gentle island hover
+        ctx.islandGroup.position.y = Math.sin(t * 0.9) * 0.24;
+
+        // Bloom spring pulse on tree
+        if (ctx.bloomPulse > 0) {
+            ctx.bloomPulse = Math.max(0, ctx.bloomPulse - dt * 1.4);
+            const spring = 1 + Math.sin(ctx.bloomPulse * Math.PI) * 0.12;
+            ctx.treeGroup.scale.set(spring, spring, spring);
+        } else {
+            ctx.treeGroup.scale.set(1, 1, 1);
+        }
+
+        // Animated water ripple rings
+        for (let i = 0; i < ctx.waterRings.length; i += 1) {
+            const item = ctx.waterRings[i];
+            const wave = 1 + Math.sin(t * 1.2 + item.phase) * 0.04;
+            item.mesh.scale.set(wave, wave, 1);
+        }
+
+        // Campfire Gate pulsing portal & flicker
+        ctx.portalRing.rotation.z = t * 0.85;
+        const flicker = 0.9 + Math.sin(t * 9.5) * 0.14 + Math.cos(t * 14.2) * 0.08;
+        ctx.gateFlame.scale.set(1, flicker * 1.15, 1);
+        ctx.gateLight.intensity = 2.1 + Math.sin(t * 7.2) * 0.45;
+        ctx.portalGlow.material.opacity = 0.24 + Math.sin(t * 2.6) * 0.1;
+
+        // Orbiting embers/fireflies
+        const posAttr = ctx.emberPoints.geometry.attributes.position;
+        for (let i = 0; i < ctx.emberMeta.length; i += 1) {
+            const m = ctx.emberMeta[i];
+            m.angle += m.speed * dt;
+            const y = ((m.baseY + t * 0.45) % 6.8) + 0.6;
+            posAttr.setXYZ(
+                i,
+                Math.cos(m.angle) * m.radius,
+                y + Math.sin(t * 2 + m.bobPhase) * 0.18,
+                Math.sin(m.angle) * m.radius
+            );
+        }
+        posAttr.needsUpdate = true;
+
+        // Transient VFX (water arcs, bloom shockwave, blessing comets)
+        for (let i = ctx.activeVfx.length - 1; i >= 0; i -= 1) {
+            const fx = ctx.activeVfx[i];
+            fx.age += dt;
+            if (fx.age < 0) continue;
+            const p = fx.age / fx.duration;
+            if (p >= 1) {
+                ctx.vfxGroup.remove(fx.mesh);
+                disposeObjectTree(fx.mesh);
+                ctx.activeVfx.splice(i, 1);
+                continue;
+            }
+            if (fx.kind === 'arc') {
+                fx.mesh.position.lerpVectors(fx.startPos, fx.endPos, p);
+                fx.mesh.position.y += Math.sin(p * Math.PI) * fx.peakY;
+                fx.mesh.rotation.y += dt * 6;
+                fx.mesh.material.opacity = 1 - p * 0.6;
+            } else if (fx.kind === 'shockwave') {
+                const sc = 1 + p * 8.5;
+                fx.mesh.scale.set(sc, sc, 1);
+                fx.mesh.material.opacity = (1 - p) * 0.85;
+            } else if (fx.kind === 'comet') {
+                const ang = p * Math.PI * 3.2 + fx.spinOffset;
+                const rad = 0.4 + p * 4.5;
+                fx.mesh.position.set(Math.cos(ang) * rad, 2.2 + p * 16.5, Math.sin(ang) * rad);
+                fx.mesh.material.opacity = (1 - p) * 0.95;
+            }
+        }
+
+        this.updateSanctuaryCamera(dt);
+    },
+
+    // ========================================================================
+    // SCENE 2: 3D LANTERN RESCUE CAMPAIGN (DAILY PROCEDURAL VALLEY)
+    // ========================================================================
+    enterDailyRescue() {
+        if (!this.webglAvailable) {
+            this.showToast('3D Rescue requires WebGL on this device.');
+            return;
+        }
+        this.closeSheet();
+        this.audio.playFlamePulse();
+        this.buildRescueScene();
+        this.renderHUD();
+    },
+
+    returnToSanctuary() {
+        this.closeSheet();
+        this.inputState.keys.clear();
+        this.inputState.joyPointerId = null;
+        this.inputState.joyX = 0;
+        this.inputState.joyY = 0;
+        if (this.webglAvailable) {
+            this.buildSanctuaryScene();
+        }
+        this.renderHUD();
+        this.fetchState();
+    },
+
+    buildRescueScene() {
+        this.teardownActiveScene();
+        this.mode = 'rescue';
+
+        const dailySeed = (this.state && this.state.dailySeed) || `fog-${getManilaDateKeyLocal()}`;
+        const rng = mulberry32(hashSeedString(dailySeed));
+        const lanternLevel = (this.state && this.state.profile && this.state.profile.lantern_level) || 1;
+
+        const scene = new THREE.Scene();
+        const baseFogDensity = 0.044;
+        scene.fog = new THREE.FogExp2(0x13162b, baseFogDensity);
+
+        const camera = new THREE.PerspectiveCamera(52, window.innerWidth / Math.max(1, window.innerHeight), 0.2, 160);
+
+        // Deep indigo twilight sky dome
+        scene.add(createGradientSkyDome(0x090b1a, 0x1d234a, 0x2e2340, 110));
+
+        // Subtle moonlight hemisphere + directional rim light
+        scene.add(new THREE.HemisphereLight(0x6376b8, 0x171b2d, 0.52));
+        const moon = new THREE.DirectionalLight(0x9bb4ff, 0.55);
+        moon.position.set(-18, 28, -14);
+        moon.castShadow = true;
+        moon.shadow.mapSize.width = 1024;
+        moon.shadow.mapSize.height = 1024;
+        moon.shadow.camera.near = 2;
+        moon.shadow.camera.far = 80;
+        moon.shadow.camera.left = -36;
+        moon.shadow.camera.right = 36;
+        moon.shadow.camera.top = 36;
+        moon.shadow.camera.bottom = -36;
+        scene.add(moon);
+
+        // Valley Ground
+        const groundGeo = new THREE.CircleGeometry(46, 40);
+        const groundMat = new THREE.MeshStandardMaterial({
+            color: 0x263937,
+            roughness: 0.92,
+            flatShading: true
+        });
+        const ground = new THREE.Mesh(groundGeo, groundMat);
+        ground.rotation.x = -Math.PI / 2;
+        ground.receiveShadow = true;
+        scene.add(ground);
+
+        // Winding twilight creek + Wooden Bridge Crossing (east sector around x = 9..13)
+        const creekGeo = new THREE.PlaneGeometry(3.2, 82);
+        const creekMat = new THREE.MeshStandardMaterial({
+            color: 0x1e3a5f,
+            emissive: 0x0f2544,
+            emissiveIntensity: 0.55,
+            roughness: 0.2
+        });
+        const creek = new THREE.Mesh(creekGeo, creekMat);
+        creek.rotation.x = -Math.PI / 2;
+        creek.position.set(11.5, 0.04, 0);
+        scene.add(creek);
+
+        // Wooden Bridge Crossing over the creek at z = -1.5 (safe walkway)
+        const bridgeGroup = new THREE.Group();
+        bridgeGroup.position.set(11.5, 0.16, -1.5);
+        const woodMat = new THREE.MeshStandardMaterial({ color: 0x7c4f2b, roughness: 0.88, flatShading: true });
+        for (let p = 0; p < 7; p += 1) {
+            const plank = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.14, 3.3), woodMat);
+            plank.position.set(-2.1 + p * 0.7, 0.08, 0);
+            plank.receiveShadow = true;
+            bridgeGroup.add(plank);
+        }
+        for (const side of [-1.55, 1.55]) {
+            const rail = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.14, 0.14), woodMat);
+            rail.position.set(0, 0.82, side);
+            bridgeGroup.add(rail);
+            for (const postX of [-2.1, 0, 2.1]) {
+                const post = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.9, 0.18), woodMat);
+                post.position.set(postX, 0.42, side);
+                bridgeGroup.add(post);
+            }
+        }
+        const bridgeLamp = new THREE.PointLight(0xfdba74, 1.5, 9);
+        bridgeLamp.position.set(0, 1.4, 0);
+        bridgeGroup.add(bridgeLamp);
+        scene.add(bridgeGroup);
+
+        // Central Sanctuary Campfire (Home Escort Drop-off!)
+        const sanctuaryCamp = new THREE.Group();
+        const campRing = new THREE.Mesh(
+            new THREE.RingGeometry(2.6, 3.05, 32),
+            new THREE.MeshBasicMaterial({ color: 0xfdba74, transparent: true, opacity: 0.65, side: THREE.DoubleSide })
+        );
+        campRing.rotation.x = -Math.PI / 2;
+        campRing.position.y = 0.06;
+        sanctuaryCamp.add(campRing);
+
+        const campLogMat = new THREE.MeshStandardMaterial({ color: 0x5c3a21, roughness: 0.9 });
+        for (let l = 0; l < 4; l += 1) {
+            const log = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 1.7, 6), campLogMat);
+            log.rotation.z = Math.PI / 2;
+            log.rotation.y = (l / 4) * Math.PI;
+            log.position.y = 0.16;
+            sanctuaryCamp.add(log);
+        }
+        const campFlameOuter = new THREE.Mesh(
+            new THREE.ConeGeometry(0.62, 1.55, 7),
+            new THREE.MeshBasicMaterial({ color: 0xea580c })
+        );
+        campFlameOuter.position.y = 0.85;
+        const campFlameInner = new THREE.Mesh(
+            new THREE.ConeGeometry(0.32, 1.0, 6),
+            new THREE.MeshBasicMaterial({ color: 0xfff7ed })
+        );
+        campFlameInner.position.y = 0.65;
+        const campLight = new THREE.PointLight(0xff8c38, 3.2, 16);
+        campLight.position.set(0, 2.0, 0);
+        sanctuaryCamp.add(campFlameOuter, campFlameInner, campLight);
+        scene.add(sanctuaryCamp);
+
+        // Generate 3 Deterministic Unlit Campfire Beacons (in 3 sectors)
+        const beaconAngles = [
+            -Math.PI * 0.55 + (rng() - 0.5) * 0.35, // North-West ridge
+            0.05 + (rng() - 0.5) * 0.3,              // East beyond wooden bridge
+            Math.PI * 0.72 + (rng() - 0.5) * 0.35    // South-West pine grove
+        ];
+        const beacons = [];
+        for (let b = 0; b < TOTAL_BEACONS; b += 1) {
+            const dist = b === 1 ? (19.5 + rng() * 4.5) : (16.5 + rng() * 6.5);
+            const bx = Math.cos(beaconAngles[b]) * dist;
+            const bz = Math.sin(beaconAngles[b]) * dist;
+            const bGroup = new THREE.Group();
+            bGroup.position.set(bx, 0, bz);
+
+            const brazier = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.75, 0.98, 0.62, 8),
+                new THREE.MeshStandardMaterial({ color: 0x6b7280, roughness: 0.9, flatShading: true })
+            );
+            brazier.position.y = 0.31;
+            bGroup.add(brazier);
+
+            const flame = new THREE.Mesh(
+                new THREE.ConeGeometry(0.54, 1.45, 6),
+                new THREE.MeshBasicMaterial({ color: 0xf97316 })
+            );
+            flame.position.y = 1.15;
+            flame.visible = false;
+            bGroup.add(flame);
+
+            const beaconLight = new THREE.PointLight(0xff9b42, 0, 17);
+            beaconLight.position.set(0, 2.2, 0);
+            bGroup.add(beaconLight);
+
+            const hintBeam = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.18, 0.55, 11, 8, 1, true),
+                new THREE.MeshBasicMaterial({
+                    color: 0x93c5fd,
+                    transparent: true,
+                    opacity: 0.16,
+                    side: THREE.DoubleSide,
+                    depthWrite: false
+                })
+            );
+            hintBeam.position.y = 5.5;
+            bGroup.add(hintBeam);
+
+            scene.add(bGroup);
+            beacons.push({
+                x: bx,
+                z: bz,
+                group: bGroup,
+                flame,
+                light: beaconLight,
+                hintBeam,
+                lit: false
+            });
+        }
+
+        // Generate 7 Deterministic Lost Travelers / Sheep
+        const travelers = [];
+        const woolMat = new THREE.MeshStandardMaterial({ color: 0xfaf8f5, roughness: 0.85, flatShading: true });
+        const headMat = new THREE.MeshStandardMaterial({ color: 0x3b2f2f, roughness: 0.9 });
+        const haloMatShared = new THREE.MeshBasicMaterial({
+            color: 0xfdba74,
+            transparent: true,
+            opacity: 0.72,
+            side: THREE.DoubleSide
+        });
+
+        for (let i = 0; i < TOTAL_TRAVELERS; i += 1) {
+            const sectorAng = (i / TOTAL_TRAVELERS) * Math.PI * 2 + (rng() - 0.5) * 0.42;
+            const dist = 10.5 + rng() * 17.5;
+            let tx = Math.cos(sectorAng) * dist;
+            let tz = Math.sin(sectorAng) * dist;
+            // Keep out of creek channel
+            if (Math.abs(tx - 11.5) < 2.6) {
+                tx = tx < 11.5 ? 8.2 : 15.2;
+            }
+
+            const tGroup = new THREE.Group();
+            tGroup.position.set(tx, 0, tz);
+
+            const body = new THREE.Mesh(new THREE.IcosahedronGeometry(0.52, 1), woolMat);
+            body.position.y = 0.62;
+            body.scale.set(1.15, 0.9, 0.95);
+            body.castShadow = true;
+            tGroup.add(body);
+
+            const head = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.3, 0.34), headMat);
+            head.position.set(0.45, 0.78, 0);
+            tGroup.add(head);
+
+            const halo = new THREE.Mesh(new THREE.RingGeometry(0.68, 0.88, 20), haloMatShared);
+            halo.rotation.x = -Math.PI / 2;
+            halo.position.y = 0.08;
+            tGroup.add(halo);
+
+            const sosBeam = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.14, 0.42, 10, 8, 1, true),
+                new THREE.MeshBasicMaterial({
+                    color: 0xfdba74,
+                    transparent: true,
+                    opacity: 0.0,
+                    side: THREE.DoubleSide,
+                    depthWrite: false
+                })
+            );
+            sosBeam.position.y = 5.0;
+            tGroup.add(sosBeam);
+
+            scene.add(tGroup);
+            travelers.push({
+                id: i,
+                x: tx,
+                z: tz,
+                group: tGroup,
+                halo,
+                sosBeam,
+                state: 'lost', // 'lost' | 'following' | 'rescued'
+                bobPhase: rng() * Math.PI * 2
+            });
+        }
+
+        // Instanced Stepping Stones radiating from Campfire toward Bridge & Beacons
+        const pathStones = [];
+        for (let b = 0; b < beacons.length; b += 1) {
+            const target = beacons[b];
+            const steps = 6;
+            for (let s = 1; s < steps; s += 1) {
+                const frac = s / steps;
+                const sx = target.x * frac + (rng() - 0.5) * 0.8;
+                const sz = target.z * frac + (rng() - 0.5) * 0.8;
+                if (Math.abs(sx - 11.5) < 2.2) continue;
+                pathStones.push([sx, sz]);
+            }
+        }
+        const pathStoneGeo = new THREE.CylinderGeometry(0.55, 0.62, 0.14, 7);
+        const pathStoneMat = new THREE.MeshStandardMaterial({
+            color: 0x9ca3af,
+            emissive: 0x3b2f2f,
+            emissiveIntensity: 0.25,
+            roughness: 0.9,
+            flatShading: true
+        });
+        const pathStoneInst = new THREE.InstancedMesh(pathStoneGeo, pathStoneMat, Math.max(1, pathStones.length));
+        const dummy = new THREE.Object3D();
+        pathStones.forEach(([sx, sz], idx) => {
+            dummy.position.set(sx, 0.05, sz);
+            dummy.rotation.set(0, idx * 0.7, 0);
+            dummy.scale.set(1, 1, 1);
+            dummy.updateMatrix();
+            pathStoneInst.setMatrixAt(idx, dummy.matrix);
+        });
+        pathStoneInst.instanceMatrix.needsUpdate = true;
+        scene.add(pathStoneInst);
+
+        // Instanced Stylized Twilight Pine Groves (keeping clear of center, bridge, beacons & travelers)
+        const treePositions = [];
+        const targetTrees = 72;
+        let attempts = 0;
+        while (treePositions.length < targetTrees && attempts < 450) {
+            attempts += 1;
+            const ang = rng() * Math.PI * 2;
+            const dist = 6.5 + rng() * 31;
+            const px = Math.cos(ang) * dist;
+            const pz = Math.sin(ang) * dist;
+            if (Math.abs(px - 11.5) < 3.0) continue; // clear creek & bridge
+            if (Math.hypot(px - 11.5, pz + 1.5) < 4.5) continue; // clear bridge approaches
+            let blocked = false;
+            for (let b = 0; b < beacons.length; b += 1) {
+                if (Math.hypot(px - beacons[b].x, pz - beacons[b].z) < 3.4) {
+                    blocked = true;
+                    break;
+                }
+            }
+            if (blocked) continue;
+            for (let tIdx = 0; tIdx < travelers.length; tIdx += 1) {
+                if (Math.hypot(px - travelers[tIdx].x, pz - travelers[tIdx].z) < 2.6) {
+                    blocked = true;
+                    break;
+                }
+            }
+            if (blocked) continue;
+            treePositions.push({ x: px, z: pz, scale: 0.85 + rng() * 0.75, radius: 0.72 });
+        }
+
+        const valleyTrunkGeo = new THREE.CylinderGeometry(0.18, 0.28, 1.5, 6);
+        const valleyTrunkMat = new THREE.MeshStandardMaterial({ color: 0x4b362b, roughness: 0.92, flatShading: true });
+        const valleyTrunks = new THREE.InstancedMesh(valleyTrunkGeo, valleyTrunkMat, Math.max(1, treePositions.length));
+        valleyTrunks.castShadow = true;
+
+        const valleyCrownGeo = new THREE.ConeGeometry(1.25, 3.2, 7);
+        const valleyCrownMat = new THREE.MeshStandardMaterial({ color: 0x1d473d, roughness: 0.86, flatShading: true });
+        const valleyCrowns = new THREE.InstancedMesh(valleyCrownGeo, valleyCrownMat, Math.max(1, treePositions.length));
+        valleyCrowns.castShadow = true;
+
+        treePositions.forEach((tp, idx) => {
+            dummy.position.set(tp.x, 0.75 * tp.scale, tp.z);
+            dummy.rotation.set(0, idx * 0.9, 0);
+            dummy.scale.set(tp.scale, tp.scale, tp.scale);
+            dummy.updateMatrix();
+            valleyTrunks.setMatrixAt(idx, dummy.matrix);
+
+            dummy.position.set(tp.x, 2.45 * tp.scale, tp.z);
+            dummy.updateMatrix();
+            valleyCrowns.setMatrixAt(idx, dummy.matrix);
+        });
+        valleyTrunks.instanceMatrix.needsUpdate = true;
+        valleyCrowns.instanceMatrix.needsUpdate = true;
+        scene.add(valleyTrunks, valleyCrowns);
+
+        // Instanced Twilight Grass Tufts
+        const tuftCount = 90;
+        const tuftGeo = new THREE.ConeGeometry(0.16, 0.44, 4);
+        const tuftMat = new THREE.MeshStandardMaterial({ color: 0x2f5a4a, roughness: 0.9, flatShading: true });
+        const tuftInst = new THREE.InstancedMesh(tuftGeo, tuftMat, tuftCount);
+        for (let g = 0; g < tuftCount; g += 1) {
+            const ang = rng() * Math.PI * 2;
+            const dist = 4 + rng() * 34;
+            const gx = Math.cos(ang) * dist;
+            const gz = Math.sin(ang) * dist;
+            dummy.position.set(gx, 0.2, gz);
+            dummy.rotation.set(0, rng() * Math.PI, 0);
+            dummy.scale.setScalar(0.8 + rng() * 0.7);
+            dummy.updateMatrix();
+            tuftInst.setMatrixAt(g, dummy.matrix);
+        }
+        tuftInst.instanceMatrix.needsUpdate = true;
+        scene.add(tuftInst);
+
+        // 3 Patrolling Storm Shadow Wisps (cleared temporarily by Flame Pulse!)
+        const shadows = [];
+        for (let s = 0; s < 3; s += 1) {
+            const orbitR = 13.5 + s * 4.5;
+            const startAng = s * 2.1 + rng() * 0.8;
+            const sMesh = new THREE.Mesh(
+                new THREE.DodecahedronGeometry(0.85, 0),
+                new THREE.MeshStandardMaterial({
+                    color: 0x312e81,
+                    emissive: 0x4c1d95,
+                    emissiveIntensity: 0.9,
+                    transparent: true,
+                    opacity: 0.72,
+                    flatShading: true
+                })
+            );
+            sMesh.position.set(Math.cos(startAng) * orbitR, 1.1, Math.sin(startAng) * orbitR);
+            scene.add(sMesh);
+            shadows.push({
+                mesh: sMesh,
+                angle: startAng,
+                orbitR,
+                speed: (s % 2 === 0 ? 1 : -1) * (0.28 + s * 0.05),
+                banishedTimer: 0
+            });
+        }
+
+        // Stylized Low-Poly Pilgrim / Shepherd Avatar + Warm PointLight Lantern
+        const playerGroup = new THREE.Group();
+        playerGroup.position.set(0, 0, 3.6);
+
+        const cloak = new THREE.Mesh(
+            new THREE.ConeGeometry(0.55, 1.38, 7),
+            new THREE.MeshStandardMaterial({ color: 0xc2410c, roughness: 0.78, flatShading: true })
+        );
+        cloak.position.y = 0.72;
+        cloak.castShadow = true;
+        playerGroup.add(cloak);
+
+        const scarf = new THREE.Mesh(
+            new THREE.TorusGeometry(0.32, 0.09, 6, 12),
+            new THREE.MeshStandardMaterial({ color: 0xfdba74, roughness: 0.65 })
+        );
+        scarf.rotation.x = Math.PI / 2;
+        scarf.position.y = 1.25;
+        playerGroup.add(scarf);
+
+        const pHead = new THREE.Mesh(
+            new THREE.SphereGeometry(0.28, 10, 8),
+            new THREE.MeshStandardMaterial({ color: 0xfde6c4, roughness: 0.7 })
+        );
+        pHead.position.y = 1.56;
+        pHead.castShadow = true;
+        playerGroup.add(pHead);
+
+        const hood = new THREE.Mesh(
+            new THREE.ConeGeometry(0.36, 0.45, 7),
+            new THREE.MeshStandardMaterial({ color: 0x9a3412, roughness: 0.8, flatShading: true })
+        );
+        hood.position.set(0, 1.78, -0.05);
+        hood.rotation.x = -0.22;
+        playerGroup.add(hood);
+
+        // Staff + Swinging Lantern
+        const staffGroup = new THREE.Group();
+        staffGroup.position.set(0.46, 0.95, 0.22);
+        const staffStick = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.04, 0.05, 1.85, 6),
+            new THREE.MeshStandardMaterial({ color: 0x6b4226, roughness: 0.9 })
+        );
+        staffGroup.add(staffStick);
+
+        const lanternBulb = new THREE.Mesh(
+            new THREE.OctahedronGeometry(0.2, 0),
+            new THREE.MeshBasicMaterial({ color: 0xfff7ed })
+        );
+        lanternBulb.position.set(0, 0.72, 0.22);
+        staffGroup.add(lanternBulb);
+
+        // Lantern radius scales cleanly with lantern_level (1..5)
+        const baseLanternDist = 11.5 + (lanternLevel - 1) * 2.4;
+        const baseLanternIntensity = 2.6 + (lanternLevel - 1) * 0.35;
+        const lanternLight = new THREE.PointLight(0xffb35c, baseLanternIntensity, baseLanternDist);
+        lanternLight.position.set(0, 0.78, 0.25);
+        staffGroup.add(lanternLight);
+
+        playerGroup.add(staffGroup);
+        scene.add(playerGroup);
+
+        // Flame Pulse expanding golden shockwave ring
+        const pulseWave = new THREE.Mesh(
+            new THREE.RingGeometry(0.6, 1.25, 36),
+            new THREE.MeshBasicMaterial({
+                color: 0xfdba74,
+                transparent: true,
+                opacity: 0,
+                side: THREE.DoubleSide,
+                depthWrite: false
+            })
+        );
+        pulseWave.rotation.x = -Math.PI / 2;
+        pulseWave.position.y = 0.25;
+        scene.add(pulseWave);
+
+        this.scene = scene;
+        this.camera = camera;
+        this.rescueCtx = {
+            dailySeed,
+            lanternLevel,
+            baseFogDensity,
+            baseLanternDist,
+            baseLanternIntensity,
+            playerGroup,
+            cloak,
+            staffGroup,
+            lanternLight,
+            pulseWave,
+            campFlameOuter,
+            campFlameInner,
+            campLight,
+            beacons,
+            travelers,
+            treePositions,
+            shadows,
+            timeRemaining: MISSION_DURATION_SEC,
+            elapsedMissionSec: 0,
+            rescuedCount: 0,
+            beaconsLit: 0,
+            followingIds: [],
+            pulseCooldown: 0,
+            pulseRevealTimer: 0,
+            pulseWaveTimer: 0,
+            slowTimer: 0,
+            finished: false,
+            submitting: false,
+            hudSyncAccum: 0,
+            walkCycle: 0,
+            facingAngle: 0
+        };
+
+        camera.position.set(0, 12.5, 14.5);
+        camera.lookAt(0, 1.0, 3.6);
+    },
+
+    triggerFlamePulse() {
+        const ctx = this.rescueCtx;
+        if (!ctx || ctx.finished || ctx.pulseCooldown > 0) return;
+        ctx.pulseCooldown = FLAME_PULSE_COOLDOWN_SEC;
+        ctx.pulseRevealTimer = FLAME_PULSE_REVEAL_SEC;
+        ctx.pulseWaveTimer = 0.95;
+        ctx.pulseWave.position.set(ctx.playerGroup.position.x, 0.25, ctx.playerGroup.position.z);
+        this.audio.playFlamePulse();
+
+        // Banish nearby storm shadows within 11 units
+        let banished = 0;
+        for (let i = 0; i < ctx.shadows.length; i += 1) {
+            const sh = ctx.shadows[i];
+            const d = Math.hypot(
+                sh.mesh.position.x - ctx.playerGroup.position.x,
+                sh.mesh.position.z - ctx.playerGroup.position.z
+            );
+            if (d < 11.5) {
+                sh.banishedTimer = 8.0;
+                sh.mesh.visible = false;
+                banished += 1;
+            }
+        }
+        this.showToast(
+            banished > 0
+                ? '✨ Flame Pulse flared! Mist shadows dispersed & travelers revealed!'
+                : '✨ Flame Pulse flared! Follow the golden SOS light shafts!',
+            true
+        );
+        this.updateRescueHudLive();
+    },
+
+    updateRescueScene(dt, t) {
+        const ctx = this.rescueCtx;
+        if (!ctx) return;
+
+        // Campfire flicker always runs
+        const flick = 0.92 + Math.sin(t * 10) * 0.14;
+        ctx.campFlameOuter.scale.set(1, flick, 1);
+        ctx.campFlameInner.scale.set(1, 0.9 + Math.cos(t * 13) * 0.15, 1);
+        ctx.campLight.intensity = 2.9 + Math.sin(t * 8) * 0.4;
+
+        if (ctx.finished) {
+            // Gentle celebratory camera orbit after finish
+            const px = ctx.playerGroup.position.x;
+            const pz = ctx.playerGroup.position.z;
+            this.camera.position.set(px + Math.sin(t * 0.5) * 11, 10.5, pz + Math.cos(t * 0.5) * 11);
+            this.camera.lookAt(px, 1.0, pz);
+            return;
+        }
+
+        // Timers
+        ctx.elapsedMissionSec += dt;
+        ctx.timeRemaining = Math.max(0, MISSION_DURATION_SEC - ctx.elapsedMissionSec);
+        if (ctx.pulseCooldown > 0) ctx.pulseCooldown = Math.max(0, ctx.pulseCooldown - dt);
+        if (ctx.pulseRevealTimer > 0) ctx.pulseRevealTimer = Math.max(0, ctx.pulseRevealTimer - dt);
+        if (ctx.slowTimer > 0) ctx.slowTimer = Math.max(0, ctx.slowTimer - dt);
+
+        // Fog density eases with lit beacons & Flame Pulse flare
+        const beaconFogRelief = ctx.beaconsLit * 0.0055;
+        const pulseFogRelief = ctx.pulseRevealTimer > 0 ? 0.014 : 0;
+        const targetFog = Math.max(0.015, ctx.baseFogDensity - beaconFogRelief - pulseFogRelief);
+        this.scene.fog.density += (targetFog - this.scene.fog.density) * Math.min(1, dt * 4);
+
+        // Lantern glow flare during Flame Pulse
+        const targetIntensity = ctx.pulseRevealTimer > 0
+            ? ctx.baseLanternIntensity * 1.9
+            : ctx.baseLanternIntensity + Math.sin(t * 6) * 0.15;
+        const targetDist = ctx.pulseRevealTimer > 0 ? ctx.baseLanternDist * 1.65 : ctx.baseLanternDist;
+        ctx.lanternLight.intensity += (targetIntensity - ctx.lanternLight.intensity) * Math.min(1, dt * 6);
+        ctx.lanternLight.distance += (targetDist - ctx.lanternLight.distance) * Math.min(1, dt * 6);
+
+        // Expanding Flame Pulse wave mesh
+        if (ctx.pulseWaveTimer > 0) {
+            ctx.pulseWaveTimer = Math.max(0, ctx.pulseWaveTimer - dt);
+            const prog = 1 - ctx.pulseWaveTimer / 0.95;
+            const sc = 1 + prog * 15;
+            ctx.pulseWave.scale.set(sc, sc, 1);
+            ctx.pulseWave.material.opacity = (1 - prog) * 0.85;
+        } else {
+            ctx.pulseWave.material.opacity = 0;
+        }
+
+        // Gather Movement Vector (Keyboard WASD/Arrows + Virtual Joystick)
+        let moveX = this.inputState.joyX;
+        let moveZ = this.inputState.joyY;
+        if (this.inputState.keys.has('KeyW') || this.inputState.keys.has('ArrowUp')) moveZ -= 1;
+        if (this.inputState.keys.has('KeyS') || this.inputState.keys.has('ArrowDown')) moveZ += 1;
+        if (this.inputState.keys.has('KeyA') || this.inputState.keys.has('ArrowLeft')) moveX -= 1;
+        if (this.inputState.keys.has('KeyD') || this.inputState.keys.has('ArrowRight')) moveX += 1;
+
+        const mag = Math.hypot(moveX, moveZ);
+        const speed = (ctx.slowTimer > 0 ? 4.2 : 8.4) * (mag > 1 ? 1 / mag : 1);
+        if (mag > 0.05) {
+            const dx = moveX * speed * dt;
+            const dz = moveZ * speed * dt;
+            let nx = ctx.playerGroup.position.x + dx;
+            let nz = ctx.playerGroup.position.z + dz;
+
+            // Keep inside valley boundary
+            const rad = Math.hypot(nx, nz);
+            if (rad > 37.5) {
+                nx = (nx / rad) * 37.5;
+                nz = (nz / rad) * 37.5;
+            }
+
+            // Creek collision except across the wooden bridge (z in [-3.1, 0.1])
+            const onBridgeZ = nz >= -3.15 && nz <= 0.15;
+            if (!onBridgeZ && Math.abs(nx - 11.5) < 1.85) {
+                nx = ctx.playerGroup.position.x < 11.5 ? 9.65 : 13.35;
+            }
+
+            // Simple soft pushout against tree trunks
+            for (let i = 0; i < ctx.treePositions.length; i += 1) {
+                const tp = ctx.treePositions[i];
+                const d = Math.hypot(nx - tp.x, nz - tp.z);
+                if (d < 1.05 && d > 0.001) {
+                    const push = (1.05 - d) / d;
+                    nx += (nx - tp.x) * push;
+                    nz += (nz - tp.z) * push;
+                }
+            }
+
+            ctx.playerGroup.position.x = nx;
+            ctx.playerGroup.position.z = nz;
+            ctx.facingAngle = Math.atan2(moveX, moveZ);
+            ctx.playerGroup.rotation.y = ctx.facingAngle;
+
+            ctx.walkCycle += dt * 11;
+            ctx.playerGroup.position.y = Math.abs(Math.sin(ctx.walkCycle)) * 0.16;
+            ctx.staffGroup.rotation.x = Math.sin(ctx.walkCycle) * 0.2;
+            ctx.cloak.rotation.z = Math.sin(ctx.walkCycle) * 0.06;
+        } else {
+            ctx.playerGroup.position.y *= Math.max(0, 1 - dt * 10);
+            ctx.staffGroup.rotation.x *= Math.max(0, 1 - dt * 8);
+            ctx.cloak.rotation.z *= Math.max(0, 1 - dt * 8);
+        }
+
+        const px = ctx.playerGroup.position.x;
+        const pz = ctx.playerGroup.position.z;
+
+        // Smooth camera follow
+        const targetCamX = px;
+        const targetCamY = 12.2;
+        const targetCamZ = pz + 11.2;
+        const camLerp = 1 - Math.exp(-dt * 6.5);
+        this.camera.position.x += (targetCamX - this.camera.position.x) * camLerp;
+        this.camera.position.y += (targetCamY - this.camera.position.y) * camLerp;
+        this.camera.position.z += (targetCamZ - this.camera.position.z) * camLerp;
+        this.camera.lookAt(px, 0.9, pz);
+
+        // Update Campfire Beacons
+        for (let b = 0; b < ctx.beacons.length; b += 1) {
+            const bc = ctx.beacons[b];
+            if (!bc.lit) {
+                const dist = Math.hypot(px - bc.x, pz - bc.z);
+                bc.hintBeam.material.opacity = ctx.pulseRevealTimer > 0 ? 0.45 : (dist < 16 ? 0.24 : 0.12);
+                if (dist < 2.35) {
+                    bc.lit = true;
+                    bc.flame.visible = true;
+                    bc.light.intensity = 3.2;
+                    bc.hintBeam.visible = false;
+                    ctx.beaconsLit += 1;
+                    this.audio.playBeaconLight();
+                    this.showToast(`🔥 Beacon ${ctx.beaconsLit} / ${TOTAL_BEACONS} lit! Mist recedes across the valley.`, true);
+                    this.updateRescueHudLive();
+                }
+            } else {
+                bc.flame.scale.set(1, 0.92 + Math.sin(t * 9 + b) * 0.15, 1);
+                bc.light.intensity = 3.0 + Math.sin(t * 6 + b) * 0.35;
+            }
+        }
+
+        // Update Lost Travelers & Caravan Escort Trail
+        for (let i = 0; i < ctx.travelers.length; i += 1) {
+            const tr = ctx.travelers[i];
+            if (tr.state === 'rescued') continue;
+
+            if (tr.state === 'lost') {
+                const dist = Math.hypot(px - tr.x, pz - tr.z);
+                const showSos = ctx.pulseRevealTimer > 0 || dist < 13.5;
+                tr.sosBeam.material.opacity = ctx.pulseRevealTimer > 0
+                    ? 0.46
+                    : (showSos ? Math.max(0.08, (1 - dist / 13.5) * 0.34) : 0.0);
+                tr.group.position.y = Math.sin(t * 2.8 + tr.bobPhase) * 0.08;
+                tr.halo.scale.setScalar(1 + Math.sin(t * 3.5 + tr.bobPhase) * 0.1);
+
+                if (dist < 1.95) {
+                    tr.state = 'following';
+                    tr.sosBeam.visible = false;
+                    ctx.followingIds.push(tr.id);
+                    this.audio.playTravelerFound();
+                    this.showToast(
+                        ctx.followingIds.length > 1
+                            ? `🐑 ${ctx.followingIds.length} travelers following! Guide them back to the Sanctuary Campfire!`
+                            : '🐑 Found a lost traveler! Lead them back to the central Campfire!',
+                        true
+                    );
+                    this.updateRescueHudLive();
+                }
+            } else if (tr.state === 'following') {
+                const idxInLine = ctx.followingIds.indexOf(tr.id);
+                const leaderX = idxInLine === 0 ? px : ctx.travelers[ctx.followingIds[idxInLine - 1]].x;
+                const leaderZ = idxInLine === 0 ? pz : ctx.travelers[ctx.followingIds[idxInLine - 1]].z;
+                const dx = leaderX - tr.x;
+                const dz = leaderZ - tr.z;
+                const d = Math.hypot(dx, dz);
+                if (d > 1.55) {
+                    const step = Math.min(d - 1.45, 7.6 * dt);
+                    tr.x += (dx / d) * step;
+                    tr.z += (dz / d) * step;
+                    tr.group.rotation.y = Math.atan2(dx, dz) - Math.PI / 2;
+                    tr.group.position.y = Math.abs(Math.sin(t * 10 + tr.bobPhase)) * 0.18;
+                }
+                tr.group.position.x = tr.x;
+                tr.group.position.z = tr.z;
+            }
+        }
+
+        // Check Sanctuary Campfire Drop-Off
+        if (ctx.followingIds.length > 0 && Math.hypot(px, pz) < 3.4) {
+            const delivered = ctx.followingIds.length;
+            for (let i = 0; i < ctx.followingIds.length; i += 1) {
+                const tr = ctx.travelers[ctx.followingIds[i]];
+                tr.state = 'rescued';
+                tr.group.visible = false;
+            }
+            ctx.followingIds = [];
+            ctx.rescuedCount += delivered;
+            this.audio.playEscortDeliver(delivered);
+            const comboText = delivered >= 2 ? ` (x${delivered} Caravan Combo!)` : '';
+            this.showToast(`🏡 ${delivered} traveler${delivered > 1 ? 's' : ''} safely home!${comboText}`, true);
+            this.updateRescueHudLive();
+
+            if (ctx.rescuedCount >= TOTAL_TRAVELERS) {
+                void this.finishRescueMission(true);
+                return;
+            }
+        }
+
+        // Update Patrolling Storm Shadows
+        for (let s = 0; s < ctx.shadows.length; s += 1) {
+            const sh = ctx.shadows[s];
+            if (sh.banishedTimer > 0) {
+                sh.banishedTimer = Math.max(0, sh.banishedTimer - dt);
+                if (sh.banishedTimer === 0) sh.mesh.visible = true;
+                continue;
+            }
+            sh.angle += sh.speed * dt;
+            sh.mesh.position.set(
+                Math.cos(sh.angle) * sh.orbitR,
+                1.05 + Math.sin(t * 3 + s) * 0.25,
+                Math.sin(sh.angle) * sh.orbitR
+            );
+            sh.mesh.rotation.y += dt * 1.8;
+
+            if (ctx.slowTimer <= 0 && Math.hypot(px - sh.mesh.position.x, pz - sh.mesh.position.z) < 1.45) {
+                ctx.slowTimer = 1.25;
+                this.audio.playShadowSlow();
+                this.showToast('🌫️ Mist shadow slowed you — use Flame Pulse to banish it!', true);
+            }
+        }
+
+        // Periodic HUD refresh (timer & pulse ring)
+        ctx.hudSyncAccum += dt;
+        if (ctx.hudSyncAccum >= 0.12) {
+            ctx.hudSyncAccum = 0;
+            this.updateRescueHudLive();
+        }
+
+        if (ctx.timeRemaining <= 0) {
+            void this.finishRescueMission(false);
+        }
+    },
+
+    async finishRescueMission(allRescued) {
+        const ctx = this.rescueCtx;
+        if (!ctx || ctx.finished) return;
+        ctx.finished = true;
+        ctx.submitting = true;
+        this.inputState.keys.clear();
+        this.inputState.joyPointerId = null;
+        this.inputState.joyX = 0;
+        this.inputState.joyY = 0;
+
+        this.audio.playVictoryFanfare();
+        this.renderRescueSummarySheet({ loading: true, allRescued, rescuedCount: ctx.rescuedCount, beaconsLit: ctx.beaconsLit });
+
+        const result = await this.submitRescueCompletion({
+            rescuedCount: ctx.rescuedCount,
+            beaconsLit: ctx.beaconsLit,
+            durationSec: Math.max(5, Math.round(ctx.elapsedMissionSec)),
+            mapSeed: ctx.dailySeed
+        });
+        ctx.submitting = false;
+        this.renderRescueSummarySheet({ loading: false, allRescued, result });
+    },
+
+    // ========================================================================
+    // HUD & Warm Minimalist Sheets Rendering (100% escapeHtml, ZERO inline handlers)
+    // ========================================================================
+    renderHUD() {
+        if (!this.hudEl || !this.state) return;
+        const muteIcon = this.audio.muted ? '🔇' : '🔊';
+
+        if (this.mode === 'rescue' && this.rescueCtx) {
+            this.hudEl.innerHTML = `
+                <div class="eh-rescue-topbar">
+                    <div class="eh-rescue-stats">
+                        <span class="eh-rescue-pill" data-eh-timer="1">⏱ 1:30</span>
+                        <span class="eh-rescue-pill" data-eh-rescued="1">🐑 0 / ${TOTAL_TRAVELERS}</span>
+                        <span class="eh-rescue-pill" data-eh-beacons="1">🔥 0 / ${TOTAL_BEACONS}</span>
+                        <span class="eh-rescue-pill eh-rescue-pill--carrying" data-eh-following="1" hidden>✨ 0 following</span>
+                    </div>
+                    <div class="eh-topbar__actions">
+                        <button type="button" class="eh-icon-btn" data-ember-haven-action="toggle-mute" aria-label="Toggle sound">${muteIcon}</button>
+                        <button type="button" class="eh-icon-btn" data-ember-haven-action="return-sanctuary" aria-label="Return to Sanctuary">← Island</button>
+                    </div>
+                </div>
+                <div class="eh-toast-region" data-eh-toast-region="1" aria-live="polite"></div>
+                <div class="eh-rescue-controls">
+                    <div class="eh-joystick-zone" data-eh-joystick="1" aria-label="Movement joystick">
+                        <div class="eh-joystick-knob" data-eh-joystick-knob="1"></div>
+                        <span class="eh-joystick-label">Move (or WASD)</span>
+                    </div>
+                    <div class="eh-pulse-wrap">
+                        <span class="eh-compass-pill" data-eh-compass="1" hidden>🏡 Campfire ↑</span>
+                        <button type="button" class="eh-pulse-btn" data-ember-haven-action="flame-pulse" data-eh-pulse-btn="1" aria-label="Trigger Flame Pulse">
+                            <svg class="eh-pulse-ring" viewBox="0 0 100 100" aria-hidden="true">
+                                <circle class="eh-pulse-ring__bg" cx="50" cy="50" r="46"></circle>
+                                <circle class="eh-pulse-ring__fg" data-eh-pulse-arc="1" cx="50" cy="50" r="46" stroke-dasharray="289" stroke-dashoffset="0"></circle>
+                            </svg>
+                            <span class="eh-pulse-btn__icon" aria-hidden="true">✨</span>
+                            <span class="eh-pulse-btn__text" data-eh-pulse-label="1">Pulse</span>
+                        </button>
+                    </div>
+                </div>
+            `;
+            this.updateRescueHudLive();
+            return;
+        }
+
+        // Sanctuary Mode HUD
+        const profile = this.state.profile || {};
+        const sanctuary = this.state.sanctuary || {};
+        const blessings = this.state.blessings || { remainingToday: 3, receivedToday: [] };
+        const stageNum = Number(sanctuary.tree_stage) || 1;
+        const stageName = escapeHtml(sanctuary.stage_name || TREE_STAGE_NAMES[stageNum - 1] || 'Tender Sprout');
+        const cw = Number(sanctuary.community_water_total) || 0;
+        const nextW = sanctuary.next_stage_water;
+        const pct = Number(sanctuary.stage_progress_pct) || 0;
+        const waterGoalText = nextW ? `${cw} / ${nextW} Water` : `${cw} Water · Max Stage!`;
+        const streak = Number(profile.streak_days) || 0;
+        const sparks = Number(profile.ember_sparks) || 0;
+        const lanternLvl = Number(profile.lantern_level) || 1;
+        const wateredToday = Boolean(this.state.wateredToday);
+        const remainingBlessings = Number(blessings.remainingToday ?? 3);
+
+        this.hudEl.innerHTML = `
+            <div class="eh-topbar">
+                <div class="eh-topbar__left">
+                    <div class="eh-brand-pill">
+                        <span class="eh-brand-pill__icon" aria-hidden="true">🌿</span>
+                        <div class="eh-brand-pill__text">
+                            <span class="eh-brand-pill__title">Ember Haven 3D</span>
+                            <span class="eh-brand-pill__sub">${escapeHtml(profile.first_name || 'Guardian')}'s Living Vine Sanctuary</span>
+                        </div>
+                    </div>
+                    <div class="eh-progress-card">
+                        <div class="eh-progress-card__row">
+                            <span class="eh-progress-card__stage">Stage ${stageNum} · ${stageName}</span>
+                            <span>${escapeHtml(waterGoalText)}</span>
+                        </div>
+                        <div class="eh-progress-track">
+                            <div class="eh-progress-fill" style="width:${Math.max(4, Math.min(100, pct))}%"></div>
+                        </div>
+                    </div>
+                    <div class="eh-stat-strip">
+                        <span class="eh-stat-chip">🔥 ${streak}d Streak</span>
+                        <span class="eh-stat-chip">✨ ${sparks} Sparks</span>
+                        <span class="eh-stat-chip">🏮 Lantern Lv.${lanternLvl}</span>
+                    </div>
+                </div>
+                <div class="eh-topbar__actions">
+                    <button type="button" class="eh-icon-btn" data-ember-haven-action="open-leaderboard" aria-label="Sanctuary Guardians Leaderboard">🏆</button>
+                    <button type="button" class="eh-icon-btn" data-ember-haven-action="toggle-mute" aria-label="Toggle sound">${muteIcon}</button>
+                    <button type="button" class="eh-icon-btn eh-icon-btn--close" data-ember-haven-action="close" aria-label="Close Ember Haven 3D">✕</button>
+                </div>
+            </div>
+            <div class="eh-toast-region" data-eh-toast-region="1" aria-live="polite"></div>
+            <div class="eh-sanctuary-dock">
+                <span class="eh-hint-pill">Drag to orbit island · Tap the glowing Campfire Gate to rescue</span>
+                <div class="eh-dock-grid">
+                    <button type="button" class="eh-dock-btn ${wateredToday ? 'eh-dock-btn--done' : ''}" data-ember-haven-action="water">
+                        <span class="eh-dock-btn__icon" aria-hidden="true">${wateredToday ? '✅' : '💧'}</span>
+                        <span class="eh-dock-btn__label">${wateredToday ? 'Tended Today' : 'Water & Tend'}</span>
+                        <span class="eh-dock-btn__sub">${wateredToday ? '+Streak active' : '+25 Water · +15 LP'}</span>
+                    </button>
+                    <button type="button" class="eh-dock-btn eh-dock-btn--primary" data-ember-haven-action="enter-rescue">
+                        <span class="eh-dock-btn__icon" aria-hidden="true">🔥</span>
+                        <span class="eh-dock-btn__label">Enter Daily Rescue</span>
+                        <span class="eh-dock-btn__sub">90s 3D Lantern Run</span>
+                    </button>
+                    <button type="button" class="eh-dock-btn" data-ember-haven-action="open-blessings">
+                        <span class="eh-dock-btn__icon" aria-hidden="true">✨</span>
+                        <span class="eh-dock-btn__label">Bless Teammate</span>
+                        <span class="eh-dock-btn__sub">${remainingBlessings} of 3 left today</span>
+                    </button>
+                </div>
+            </div>
+        `;
+    },
+
+    updateRescueHudLive() {
+        const ctx = this.rescueCtx;
+        if (!ctx || !this.hudEl) return;
+
+        const timerEl = this.hudEl.querySelector('[data-eh-timer]');
+        if (timerEl) {
+            const totalSec = Math.ceil(ctx.timeRemaining);
+            const mins = Math.floor(totalSec / 60);
+            const secs = String(totalSec % 60).padStart(2, '0');
+            timerEl.textContent = `⏱ ${mins}:${secs}`;
+            timerEl.classList.toggle('eh-rescue-pill--urgent', totalSec <= 15);
+        }
+
+        const rescuedEl = this.hudEl.querySelector('[data-eh-rescued]');
+        if (rescuedEl) {
+            rescuedEl.textContent = `🐑 ${ctx.rescuedCount} / ${TOTAL_TRAVELERS}`;
+        }
+
+        const beaconsEl = this.hudEl.querySelector('[data-eh-beacons]');
+        if (beaconsEl) {
+            beaconsEl.textContent = `🔥 ${ctx.beaconsLit} / ${TOTAL_BEACONS}`;
+        }
+
+        const followingEl = this.hudEl.querySelector('[data-eh-following]');
+        if (followingEl) {
+            const count = ctx.followingIds.length;
+            followingEl.hidden = count === 0;
+            if (count > 0) {
+                followingEl.textContent = `✨ ${count} following → Campfire`;
+            }
+        }
+
+        const compassEl = this.hudEl.querySelector('[data-eh-compass]');
+        if (compassEl) {
+            if (ctx.followingIds.length > 0) {
+                const px = ctx.playerGroup.position.x;
+                const pz = ctx.playerGroup.position.z;
+                const dx = -px;
+                const dz = -pz;
+                const dist = Math.round(Math.hypot(dx, dz));
+                const arrow = this.getCompassArrow(dx, dz);
+                compassEl.hidden = false;
+                compassEl.textContent = `🏡 Campfire ${arrow} (${dist}m)`;
+            } else {
+                compassEl.hidden = true;
+            }
+        }
+
+        const pulseBtn = this.hudEl.querySelector('[data-eh-pulse-btn]');
+        const pulseArc = this.hudEl.querySelector('[data-eh-pulse-arc]');
+        const pulseLabel = this.hudEl.querySelector('[data-eh-pulse-label]');
+        if (pulseBtn && pulseArc && pulseLabel) {
+            const onCd = ctx.pulseCooldown > 0;
+            pulseBtn.classList.toggle('eh-pulse-btn--cooldown', onCd);
+            const frac = onCd ? (ctx.pulseCooldown / FLAME_PULSE_COOLDOWN_SEC) : 0;
+            pulseArc.setAttribute('stroke-dashoffset', String(Math.round(289 * frac)));
+            pulseLabel.textContent = onCd ? `${Math.ceil(ctx.pulseCooldown)}s` : 'Pulse';
+        }
+    },
+
+    getCompassArrow(dx, dz) {
+        const ang = Math.atan2(dz, dx); // screen-space: +x right, +z down
+        const deg = ((ang * 180) / Math.PI + 360) % 360;
+        if (deg >= 337.5 || deg < 22.5) return '→';
+        if (deg < 67.5) return '↘';
+        if (deg < 112.5) return '↓';
+        if (deg < 157.5) return '↙';
+        if (deg < 202.5) return '←';
+        if (deg < 247.5) return '↖';
+        if (deg < 292.5) return '↑';
+        return '↗';
+    },
+
+    renderBlessingsSheet() {
+        if (!this.sheetEl || !this.state) return;
+        const teammates = Array.isArray(this.state.teammates) ? this.state.teammates : [];
+        const blessings = this.state.blessings || { receivedToday: [], sentCountToday: 0, remainingToday: 3, dailyCap: 3 };
+        const received = Array.isArray(blessings.receivedToday) ? blessings.receivedToday : [];
+        const remaining = Number(blessings.remainingToday ?? 0);
+
+        const receivedHtml = received.length > 0
+            ? `<div class="eh-blessings-note">💛 Received today: ${received.map((b) => `<strong>${escapeHtml(b.from_first_name || b.from_display_name)}</strong>`).join(', ')} sent you Living Water!</div>`
+            : `<div class="eh-blessings-note">✨ Sending a Spark Blessing gives your teammate <strong>+10 Living Water</strong>, gives you <strong>+5 Ember Sparks</strong>, and grows the shared Community Tree by <strong>+10</strong>!</div>`;
+
+        const listHtml = teammates.length > 0
+            ? teammates.map((tm) => {
+                const name = escapeHtml(tm.display_name || tm.full_name || 'Teammate');
+                const initial = escapeHtml((tm.first_name || tm.display_name || 'T').charAt(0).toUpperCase());
+                const disabled = tm.blessed_today || remaining <= 0;
+                const btnText = tm.blessed_today ? '✓ Blessed' : (remaining <= 0 ? 'Cap Reached' : '✨ Send Spark');
+                return `
+                    <div class="eh-list-item">
+                        <div class="eh-list-item__left">
+                            <span class="eh-avatar-badge" aria-hidden="true">${initial}</span>
+                            <div style="min-width:0;">
+                                <div class="eh-list-item__name">${name}</div>
+                                <div class="eh-list-item__meta">🏮 Lantern Lv.${Number(tm.lantern_level) || 1} · 🔥 ${Number(tm.streak_days) || 0}d streak</div>
+                            </div>
+                        </div>
+                        <button type="button" class="eh-btn-spark" data-ember-haven-action="send-blessing" data-to-youth-id="${Number(tm.youth_id)}" data-to-name="${name}" ${disabled ? 'disabled' : ''}>${btnText}</button>
+                    </div>
+                `;
+            }).join('')
+            : `<div class="eh-list-item"><div class="eh-list-item__meta">No teammates loaded yet — connect online once to refresh your community list.</div></div>`;
+
+        this.sheetEl.className = 'eh-sheet-backdrop';
+        this.sheetEl.hidden = false;
+        this.sheetEl.innerHTML = `
+            <div class="eh-sheet" role="dialog" aria-label="Bless a Teammate">
+                <div class="eh-sheet__head">
+                    <div>
+                        <h3>✨ Bless a Teammate</h3>
+                        <p>${remaining} of ${Number(blessings.dailyCap) || 3} Spark Blessings remaining today</p>
+                    </div>
+                    <button type="button" class="eh-sheet__close" data-ember-haven-action="close-sheet" aria-label="Close">✕</button>
+                </div>
+                <div class="eh-sheet__body">
+                    ${receivedHtml}
+                    ${listHtml}
+                </div>
+            </div>
+        `;
+    },
+
+    renderLeaderboardSheet() {
+        if (!this.sheetEl || !this.state) return;
+        const rows = Array.isArray(this.state.leaderboard) ? this.state.leaderboard : [];
+        const sanctuary = this.state.sanctuary || {};
+        const listHtml = rows.length > 0
+            ? rows.map((row) => {
+                const name = escapeHtml(row.display_name || row.full_name || 'FOG Guardian');
+                return `
+                    <div class="eh-list-item">
+                        <div class="eh-list-item__left">
+                            <span class="eh-avatar-badge">#${Number(row.rank) || 1}</span>
+                            <div style="min-width:0;">
+                                <div class="eh-list-item__name">${name}</div>
+                                <div class="eh-list-item__meta">🐑 ${Number(row.total_rescued) || 0} rescued · 🔥 ${Number(row.streak_days) || 0}d streak · 🏮 Lv.${Number(row.lantern_level) || 1}</div>
+                            </div>
+                        </div>
+                        <span class="eh-arcade-hero__pill">✨ ${Number(row.ember_sparks) || 0}</span>
+                    </div>
+                `;
+            }).join('')
+            : `<div class="eh-list-item"><div class="eh-list-item__meta">Be the first Sanctuary Guardian on the board today!</div></div>`;
+
+        this.sheetEl.className = 'eh-sheet-backdrop';
+        this.sheetEl.hidden = false;
+        this.sheetEl.innerHTML = `
+            <div class="eh-sheet" role="dialog" aria-label="Sanctuary Guardians Leaderboard">
+                <div class="eh-sheet__head">
+                    <div>
+                        <h3>🏆 Sanctuary Guardians</h3>
+                        <p>Community Rescued: ${Number(sanctuary.total_rescued) || 0} · Shared Water: ${Number(sanctuary.community_water_total) || 0}</p>
+                    </div>
+                    <button type="button" class="eh-sheet__close" data-ember-haven-action="close-sheet" aria-label="Close">✕</button>
+                </div>
+                <div class="eh-sheet__body">
+                    ${listHtml}
+                </div>
+            </div>
+        `;
+    },
+
+    renderRescueSummarySheet({ loading, allRescued, rescuedCount, beaconsLit, result }) {
+        if (!this.sheetEl) return;
+        this.sheetEl.className = 'eh-sheet-backdrop eh-sheet-backdrop--center';
+        this.sheetEl.hidden = false;
+
+        if (loading) {
+            this.sheetEl.innerHTML = `
+                <div class="eh-sheet" role="dialog" aria-label="Mission Complete">
+                    <div class="eh-sheet__head">
+                        <div>
+                            <h3>${allRescued ? '🌟 All Travelers Rescued!' : '🔥 Lantern Run Complete'}</h3>
+                            <p>Recording your rescue run with Ember Haven…</p>
+                        </div>
+                    </div>
+                    <div class="eh-sheet__body">
+                        <div class="eh-summary-grid">
+                            <div class="eh-summary-stat"><span>Rescued</span><strong>🐑 ${Number(rescuedCount) || 0} / ${TOTAL_TRAVELERS}</strong></div>
+                            <div class="eh-summary-stat"><span>Beacons Lit</span><strong>🔥 ${Number(beaconsLit) || 0} / ${TOTAL_BEACONS}</strong></div>
+                        </div>
+                    </div>
+                </div>
+            `;
+            return;
+        }
+
+        const r = result || {};
+        const upgradeBanner = r.lanternUpgraded
+            ? `<div class="eh-blessings-note">🏮 <strong>Lantern Upgraded to Level ${Number(r.lanternLevel) || 2}!</strong> Your light reaches even farther through the twilight mist.</div>`
+            : '';
+
+        this.sheetEl.innerHTML = `
+            <div class="eh-sheet" role="dialog" aria-label="Rescue Summary">
+                <div class="eh-sheet__head">
+                    <div>
+                        <h3>${allRescued ? '🌟 Valley Cleared — Victory!' : '🔥 Daily Lantern Rescue Complete'}</h3>
+                        <p>Seed: ${escapeHtml((this.rescueCtx && this.rescueCtx.dailySeed) || '')}</p>
+                    </div>
+                </div>
+                <div class="eh-sheet__body">
+                    <div class="eh-summary-grid">
+                        <div class="eh-summary-stat"><span>Rescued</span><strong>🐑 ${Number(r.rescuedCount) || 0} / ${TOTAL_TRAVELERS}</strong></div>
+                        <div class="eh-summary-stat"><span>Beacons Lit</span><strong>🔥 ${Number(r.beaconsLit) || 0} / ${TOTAL_BEACONS}</strong></div>
+                        <div class="eh-summary-stat eh-summary-stat--accent"><span>Mission Score</span><strong>${Number(r.score) || 0}</strong></div>
+                        <div class="eh-summary-stat eh-summary-stat--accent"><span>Life Points</span><strong>${r.queuedOffline ? 'Queued' : `+${Number(r.lifePointsAwarded) || 0} LP`}</strong></div>
+                        <div class="eh-summary-stat"><span>Ember Sparks</span><strong>✨ +${Number(r.sparksEarned) || 0}</strong></div>
+                        <div class="eh-summary-stat"><span>Living Water</span><strong>💧 +${Number(r.waterEarned) || 0}</strong></div>
+                    </div>
+                    ${upgradeBanner}
+                    <div class="eh-blessings-note">${escapeHtml(r.statusMessage || '')}</div>
+                    <div class="eh-summary-actions">
+                        <button type="button" class="eh-btn-primary" data-ember-haven-action="play-again">🔥 Play Again</button>
+                        <button type="button" class="eh-btn-secondary" data-ember-haven-action="return-sanctuary">🏝 Return to Sanctuary</button>
+                    </div>
+                </div>
+            </div>
+        `;
+    },
+
+    closeSheet() {
+        if (!this.sheetEl) return;
+        this.sheetEl.hidden = true;
+        this.sheetEl.innerHTML = '';
+    },
+
+    showToast(message, dark = false) {
+        if (!this.hudEl) return;
+        const region = this.hudEl.querySelector('[data-eh-toast-region]');
+        if (!region) return;
+        region.innerHTML = `<div class="eh-toast ${dark ? 'eh-toast--dark' : ''}">${escapeHtml(message)}</div>`;
+        if (this.toastTimer) clearTimeout(this.toastTimer);
+        this.toastTimer = setTimeout(() => {
+            if (region) region.innerHTML = '';
+            this.toastTimer = null;
+        }, 3600);
+    },
+
+    // ========================================================================
+    // Animation Loop (Pauses automatically on document.hidden)
+    // ========================================================================
+    startLoop() {
+        this.stopLoop();
+        this.lastFrameMs = performance.now();
+        const tick = (nowMs) => {
+            if (!this.isOpenFlag || this.pausedByVisibility) {
+                this.rafId = null;
+                return;
+            }
+            const dt = Math.min(0.05, Math.max(0.001, (nowMs - this.lastFrameMs) / 1000));
+            this.lastFrameMs = nowMs;
+            this.elapsedSec += dt;
+
+            if (this.mode === 'sanctuary') {
+                this.updateSanctuaryScene(dt, this.elapsedSec);
+            } else if (this.mode === 'rescue') {
+                this.updateRescueScene(dt, this.elapsedSec);
+            }
+
+            if (this.renderer && this.scene && this.camera) {
+                this.renderer.render(this.scene, this.camera);
+            }
+            this.rafId = window.requestAnimationFrame(tick);
+        };
+        this.rafId = window.requestAnimationFrame(tick);
+    },
+
+    stopLoop() {
+        if (this.rafId !== null) {
+            window.cancelAnimationFrame(this.rafId);
+            this.rafId = null;
+        }
+    },
+
+    // ========================================================================
+    // 100% Delegated Input & Lifecycle Listeners
+    // ========================================================================
+    bindGlobalListeners() {
+        this.unbindGlobalListeners();
+
+        const handleResize = () => {
+            if (!this.renderer || !this.camera) return;
+            const w = window.innerWidth;
+            const h = Math.max(1, window.innerHeight);
+            this.camera.aspect = w / h;
+            this.camera.updateProjectionMatrix();
+            this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+            this.renderer.setSize(w, h);
+        };
+
+        const handleVisibilityChange = () => {
+            this.pausedByVisibility = Boolean(document.hidden);
+            if (this.pausedByVisibility) {
+                this.stopLoop();
+            } else if (this.isOpenFlag && this.webglAvailable) {
+                this.startLoop();
+            }
+        };
+
+        const handleKeyDown = (e) => {
+            if (!this.isOpenFlag) return;
+            if (e.code === 'Escape') {
+                if (this.sheetEl && !this.sheetEl.hidden) {
+                    if (this.mode !== 'rescue' || !this.rescueCtx || !this.rescueCtx.finished) {
+                        this.closeSheet();
+                    }
+                } else if (this.mode === 'rescue') {
+                    this.returnToSanctuary();
+                } else {
+                    this.close();
+                }
+                return;
+            }
+            if (this.mode === 'rescue') {
+                if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
+                    this.inputState.keys.add(e.code);
+                    e.preventDefault();
+                } else if (e.code === 'Space') {
+                    e.preventDefault();
+                    this.triggerFlamePulse();
+                }
+            }
+        };
+
+        const handleKeyUp = (e) => {
+            this.inputState.keys.delete(e.code);
+        };
+
+        const handleOverlayClick = (e) => {
+            const actionEl = e.target && typeof e.target.closest === 'function'
+                ? e.target.closest('[data-ember-haven-action]')
+                : null;
+            if (actionEl) {
+                const action = actionEl.getAttribute('data-ember-haven-action');
+                if (action === 'close') {
+                    this.close();
+                } else if (action === 'water') {
+                    void this.handleWaterAction();
+                } else if (action === 'enter-rescue' || action === 'play-again') {
+                    this.enterDailyRescue();
+                } else if (action === 'return-sanctuary') {
+                    this.returnToSanctuary();
+                } else if (action === 'open-blessings') {
+                    this.renderBlessingsSheet();
+                } else if (action === 'open-leaderboard') {
+                    this.renderLeaderboardSheet();
+                } else if (action === 'close-sheet') {
+                    this.closeSheet();
+                } else if (action === 'send-blessing') {
+                    const toId = actionEl.getAttribute('data-to-youth-id');
+                    const toName = actionEl.getAttribute('data-to-name') || 'Teammate';
+                    void this.handleBlessTeammate(toId, toName);
+                } else if (action === 'toggle-mute') {
+                    this.audio.toggleMute();
+                    this.renderHUD();
+                } else if (action === 'flame-pulse') {
+                    this.triggerFlamePulse();
+                }
+                return;
+            }
+            // Clicking backdrop outside sheet closes non-summary sheets
+            if (e.target === this.sheetEl && (!this.rescueCtx || !this.rescueCtx.finished)) {
+                this.closeSheet();
+            }
+        };
+
+        const handleCanvasPointerDown = (e) => {
+            if (!this.isOpenFlag || this.mode !== 'sanctuary') return;
+            this.orbitState.dragging = true;
+            this.orbitState.pointerId = e.pointerId;
+            this.orbitState.startX = e.clientX;
+            this.orbitState.startY = e.clientY;
+            this.orbitState.lastX = e.clientX;
+            this.orbitState.lastY = e.clientY;
+            this.orbitState.movedDist = 0;
+        };
+
+        const handlePointerMove = (e) => {
+            if (!this.isOpenFlag) return;
+            if (this.mode === 'sanctuary' && this.orbitState.dragging && e.pointerId === this.orbitState.pointerId) {
+                const dx = e.clientX - this.orbitState.lastX;
+                const dy = e.clientY - this.orbitState.lastY;
+                this.orbitState.lastX = e.clientX;
+                this.orbitState.lastY = e.clientY;
+                this.orbitState.movedDist += Math.hypot(dx, dy);
+                this.orbitState.targetAzimuth -= dx * 0.0085;
+                this.orbitState.targetElevation = Math.max(0.18, Math.min(1.05, this.orbitState.targetElevation + dy * 0.005));
+                return;
+            }
+            if (this.mode === 'rescue' && this.inputState.joyPointerId === e.pointerId) {
+                const dx = e.clientX - this.inputState.joyOriginX;
+                const dy = e.clientY - this.inputState.joyOriginY;
+                const maxR = 42;
+                const dist = Math.hypot(dx, dy);
+                const clamped = Math.min(dist, maxR);
+                const nx = dist > 0.001 ? (dx / dist) * (clamped / maxR) : 0;
+                const ny = dist > 0.001 ? (dy / dist) * (clamped / maxR) : 0;
+                this.inputState.joyX = nx;
+                this.inputState.joyY = ny;
+                const knob = this.hudEl && this.hudEl.querySelector('[data-eh-joystick-knob]');
+                if (knob) {
+                    knob.style.transform = `translate3d(${(nx * maxR).toFixed(1)}px, ${(ny * maxR).toFixed(1)}px, 0)`;
+                }
+            }
+        };
+
+        const handlePointerUp = (e) => {
+            if (this.mode === 'sanctuary' && this.orbitState.dragging && e.pointerId === this.orbitState.pointerId) {
+                this.orbitState.dragging = false;
+                this.orbitState.pointerId = null;
+                // Short tap: raycast for Campfire Gate portal!
+                if (this.orbitState.movedDist < 10 && this.sanctuaryCtx && this.camera && this.renderer) {
+                    const rect = this.renderer.domElement.getBoundingClientRect();
+                    const ndc = new THREE.Vector2(
+                        ((e.clientX - rect.left) / rect.width) * 2 - 1,
+                        -((e.clientY - rect.top) / rect.height) * 2 + 1
+                    );
+                    this.sanctuaryCtx.raycaster.setFromCamera(ndc, this.camera);
+                    const hits = this.sanctuaryCtx.raycaster.intersectObject(this.sanctuaryCtx.gateGroup, true);
+                    if (hits.length > 0) {
+                        this.enterDailyRescue();
+                    }
+                }
+            }
+            if (this.inputState.joyPointerId === e.pointerId) {
+                this.inputState.joyPointerId = null;
+                this.inputState.joyX = 0;
+                this.inputState.joyY = 0;
+                const knob = this.hudEl && this.hudEl.querySelector('[data-eh-joystick-knob]');
+                if (knob) {
+                    knob.style.transform = 'translate3d(0, 0, 0)';
+                }
+            }
+        };
+
+        const handleHudPointerDown = (e) => {
+            if (!this.isOpenFlag || this.mode !== 'rescue') return;
+            const joyZone = e.target && typeof e.target.closest === 'function'
+                ? e.target.closest('[data-eh-joystick]')
+                : null;
+            if (!joyZone) return;
+            e.preventDefault();
+            const rect = joyZone.getBoundingClientRect();
+            this.inputState.joyPointerId = e.pointerId;
+            this.inputState.joyOriginX = rect.left + rect.width / 2;
+            this.inputState.joyOriginY = rect.top + rect.height / 2;
+            handlePointerMove(e);
+        };
+
+        window.addEventListener('resize', handleResize);
+        document.addEventListener('visibilitychange', handleVisibilityChange);
+        window.addEventListener('keydown', handleKeyDown);
+        window.addEventListener('keyup', handleKeyUp);
+        this.overlayEl.addEventListener('click', handleOverlayClick);
+        this.canvasHostEl.addEventListener('pointerdown', handleCanvasPointerDown);
+        this.hudEl.addEventListener('pointerdown', handleHudPointerDown);
+        window.addEventListener('pointermove', handlePointerMove);
+        window.addEventListener('pointerup', handlePointerUp);
+        window.addEventListener('pointercancel', handlePointerUp);
+
+        this.boundHandlers = {
+            handleResize,
+            handleVisibilityChange,
+            handleKeyDown,
+            handleKeyUp,
+            handleOverlayClick,
+            handleCanvasPointerDown,
+            handleHudPointerDown,
+            handlePointerMove,
+            handlePointerUp
+        };
+    },
+
+    unbindGlobalListeners() {
+        if (!this.boundHandlers) return;
+        const h = this.boundHandlers;
+        window.removeEventListener('resize', h.handleResize);
+        document.removeEventListener('visibilitychange', h.handleVisibilityChange);
+        window.removeEventListener('keydown', h.handleKeyDown);
+        window.removeEventListener('keyup', h.handleKeyUp);
+        if (this.overlayEl) this.overlayEl.removeEventListener('click', h.handleOverlayClick);
+        if (this.canvasHostEl) this.canvasHostEl.removeEventListener('pointerdown', h.handleCanvasPointerDown);
+        if (this.hudEl) this.hudEl.removeEventListener('pointerdown', h.handleHudPointerDown);
+        window.removeEventListener('pointermove', h.handlePointerMove);
+        window.removeEventListener('pointerup', h.handlePointerUp);
+        window.removeEventListener('pointercancel', h.handlePointerUp);
+        this.boundHandlers = null;
+    }
+};
+
+// Public API on window
+window.EmberHaven3D = {
+    open: () => EmberHavenEngine.open(),
+    close: () => EmberHavenEngine.close(),
+    isOpen: () => EmberHavenEngine.isOpen()
+};
+
+// 100% Delegated Launch Trigger (works online & offline)
+document.addEventListener('click', (event) => {
+    const trigger = event.target && typeof event.target.closest === 'function'
+        ? event.target.closest('[data-launch-ember-haven]')
+        : null;
+    if (!trigger) return;
+    event.preventDefault();
+    void EmberHavenEngine.open();
+});

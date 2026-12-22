@@ -152,6 +152,24 @@
             method: 'POST',
             pattern: /^\/api\/growth-games\/poll\/vote$/i,
             getLabel: () => 'Faith Quest Poll'
+        },
+        {
+            id: 'ember-haven-water',
+            method: 'POST',
+            pattern: /^\/api\/ember-haven\/water$/i,
+            getLabel: () => 'Ember Haven Watering'
+        },
+        {
+            id: 'ember-haven-rescue-complete',
+            method: 'POST',
+            pattern: /^\/api\/ember-haven\/rescue\/complete$/i,
+            getLabel: () => 'Ember Haven 3D Rescue'
+        },
+        {
+            id: 'ember-haven-bless',
+            method: 'POST',
+            pattern: /^\/api\/ember-haven\/bless$/i,
+            getLabel: () => 'Ember Haven Blessing'
         }
     ]);
 

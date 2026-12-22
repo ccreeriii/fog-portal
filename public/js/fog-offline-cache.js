@@ -85,7 +85,8 @@
         '/api/worship/setlists',
         '/api/equip/courses',
         '/api/equip/my-progress',
-        '/api/facilitator-hub/prep'
+        '/api/facilitator-hub/prep',
+        '/api/ember-haven/state'
     ]);
 
     // Parameterized non-PII member-scoped content patterns (non-PII read guides / song setlists)

@@ -1067,12 +1067,16 @@ function isSafeOfflineQueueableTarget(interactiveTarget) {
     if (interactiveTarget.closest('#checkinTab, #walkinCheckinForm, #fogOfflineCheckinPackBar, [data-offline-pack-download], [data-offline-pack-refresh], [data-offline-pack-purge], [data-offline-checkin-member], [data-offline-qr-submit]')) {
         return true;
     }
+    if (interactiveTarget.closest('#emberHavenOverlay, [data-launch-ember-haven], [data-ember-haven-action]')) {
+        return true;
+    }
     return false;
 }
 
 function isSafeOfflineReadInteraction(interactiveTarget) {
     if (!interactiveTarget) return false;
     if (isSafeOfflineQueueableTarget(interactiveTarget)) return true;
+    if (interactiveTarget.closest('#emberHavenOverlay, [data-launch-ember-haven], [data-ember-haven-action]')) return true;
     if (interactiveTarget.closest('[data-koinonia-offline-control]')) return true;
     if (interactiveTarget.closest('#existingUserLegalGate')) return true;
     if (interactiveTarget.closest('#hamburgerBtn, #sidebarOverlay, .sidebar-overlay')) return true;
@@ -1104,7 +1108,7 @@ function isSafeOfflineReadInteraction(interactiveTarget) {
 function blockOfflineReadonlyInteraction(event) {
     if (!window.koinoniaReadOnlyLock) return;
     if (!event.target || typeof event.target.closest !== 'function') return;
-    const interactiveTarget = event.target.closest('button, a[href], input, select, textarea, form, [onclick], [data-offline-tab], [data-home-door], [data-home-action], [data-home-nav], [data-profile-action], [data-outbox-open], [data-outbox-close], [data-outbox-retry], [data-outbox-discard], [data-outbox-sync-all], [data-offline-pack-download], [data-offline-pack-refresh], [data-offline-pack-purge], [data-offline-checkin-member], [data-offline-qr-submit]');
+    const interactiveTarget = event.target.closest('button, a[href], input, select, textarea, form, [onclick], [data-offline-tab], [data-home-door], [data-home-action], [data-home-nav], [data-profile-action], [data-outbox-open], [data-outbox-close], [data-outbox-retry], [data-outbox-discard], [data-outbox-sync-all], [data-offline-pack-download], [data-offline-pack-refresh], [data-offline-pack-purge], [data-offline-checkin-member], [data-offline-qr-submit], [data-launch-ember-haven], [data-ember-haven-action]');
     if (!interactiveTarget) return;
 
     // A legal-required session is intentionally read-only, but the mandatory

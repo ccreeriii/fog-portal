@@ -594,17 +594,17 @@ test('v139 (3): Minimalist Profile CSS, Collapsible Quick-Login Pass, XSS Contra
         assert.ok(html.includes('id="myCheckinQrModal"'), 'index.html must include Event Check-In QR modal');
         assert.ok(html.includes('/css/fog-profile.css?v=157'), 'index.html must link /css/fog-profile.css?v=157');
         assert.ok(html.includes('/js/fog-profile-forms.js?v=158'), 'index.html must load /js/fog-profile-forms.js?v=158');
-        assert.ok(html.includes('/js/app.js?v=13.41'), 'index.html must load /js/app.js?v=13.41');
+        assert.ok(html.includes('/js/app.js?v=13.42'), 'index.html must load /js/app.js?v=13.42');
         assert.ok(html.includes('/js/fog-pass.js?v=153'), 'index.html must load /js/fog-pass.js?v=153');
         assert.ok(html.includes('/js/embercare.js?v=158'), 'index.html must load /js/embercare.js?v=158');
-        assert.ok(html.includes('fog_sw_reloaded_v161'), 'index.html must bump reload guard to fog_sw_reloaded_v161');
+        assert.ok(html.includes('fog_sw_reloaded_v162'), 'index.html must bump reload guard to fog_sw_reloaded_v162');
 
         // 5. Service worker v149 cache-busting
         const sw = await fsp.readFile(path.join(repositoryRoot, 'public', 'sw.js'), 'utf8');
-        assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v161'"), 'sw.js must bump CACHE_NAME to fog-portal-v161');
+        assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v162'"), 'sw.js must bump CACHE_NAME to fog-portal-v162');
         assert.ok(sw.includes('/css/fog-profile.css?v=157'), 'sw.js must precache /css/fog-profile.css?v=157');
         assert.ok(sw.includes('/js/fog-profile-forms.js?v=158'), 'sw.js must precache /js/fog-profile-forms.js?v=158');
-        assert.ok(sw.includes('/js/app.js?v=13.41'), 'sw.js must precache /js/app.js?v=13.41');
+        assert.ok(sw.includes('/js/app.js?v=13.42'), 'sw.js must precache /js/app.js?v=13.42');
         assert.ok(sw.includes('/js/fog-pass.js?v=153'), 'sw.js must precache /js/fog-pass.js?v=153');
         assert.ok(sw.includes('/js/embercare.js?v=158'), 'sw.js must precache /js/embercare.js?v=158');
 

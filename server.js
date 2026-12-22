@@ -162,6 +162,9 @@ const {
     initOfflineIdempotencySchema,
     createIdempotencyMiddleware
 } = require('./lib/offline-idempotency');
+const {
+    initEmberHavenSchema
+} = require('./lib/ember-haven-schema');
 let passFormsMasterSecret = '';
 const app = express();
 const offlineIdempotencyMiddleware = createIdempotencyMiddleware(() => db, { ttlDays: 7 });
@@ -3836,6 +3839,7 @@ async function applyDeterministicRuntimeMigration() {
     }
     await runMigrationStatement('PRAGMA foreign_keys = ON;');
     await initOfflineIdempotencySchema(db);
+    await initEmberHavenSchema(db, { getManilaTime });
     await initHygieneArchiveSchema(db);
     const passFormsInit = await initializePassAndFormsSchema(db);
     passFormsMasterSecret = passFormsInit.masterSecret;
@@ -24526,6 +24530,19 @@ if (fs.existsSync(offlineCheckinPackRoutePath)) {
         authorizationHasPermission,
         isStrongAdmin,
         getCanonicalAuditActor,
+        getManilaTime,
+        logActivity
+    });
+}
+
+// Ember Haven 3D — Stylized Living Vine Sanctuary & Daily Lantern Rescue (v162)
+const emberHavenRoutePath = path.join(__dirname, 'routes', 'ember-haven.js');
+if (fs.existsSync(emberHavenRoutePath)) {
+    const { mountEmberHavenRoutes } = require(emberHavenRoutePath);
+    mountEmberHavenRoutes(app, {
+        db,
+        requireAuth,
+        offlineIdempotencyMiddleware,
         getManilaTime,
         logActivity
     });

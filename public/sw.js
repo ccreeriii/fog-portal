@@ -1,5 +1,5 @@
-const CACHE_NAME = 'fog-portal-v161';
-const MEDIA_CACHE_NAME = 'fog-portal-media-v161';
+const CACHE_NAME = 'fog-portal-v162';
+const MEDIA_CACHE_NAME = 'fog-portal-media-v162';
 const MEDIA_CACHE_MAX_ENTRIES = 40;
 const SHELL_FALLBACK_URL = '/index.html';
 const FAQ_FALLBACK_URL = '/faq/index.html';
@@ -50,12 +50,13 @@ const ESSENTIAL_SHELL_ASSETS = [
     '/css/fog-home-spotlight.css?v=148',
     '/css/fog-event-details.css?v=150',
     '/css/fog-sites.css?v=155',
+    '/css/ember-haven-3d.css?v=162',
     '/js/offline-data.js?v=12.2',
-    '/js/fog-offline-cache.js?v=158',
-    '/js/fog-offline-outbox.js?v=161',
+    '/js/fog-offline-cache.js?v=162',
+    '/js/fog-offline-outbox.js?v=162',
     '/js/fog-offline-checkin.js?v=160',
     '/js/legal-acceptance.js?v=1',
-    '/js/app.js?v=13.41',
+    '/js/app.js?v=13.42',
     '/js/fog-event-media.js?v=158',
     '/js/fog-sites.js?v=155',
     '/js/fog-calendar.js?v=155',
@@ -101,6 +102,9 @@ const ESSENTIAL_SHELL_ASSETS = [
     '/js/fog-equip.js?v=158',
     '/js/silas-ai.js?v=158',
     '/js/facilitator-hub.js?v=159',
+    '/js/ember-haven-3d.js?v=162',
+    '/vendor/three/three.module.min.js',
+    '/vendor/three/three.core.min.js',
     '/js/member-transition-intake.js?v=8',
     '/js/member-transition-journey.js?v=2',
     '/js/member-transition-leadership.js?v=2',
@@ -183,6 +187,7 @@ function isStaticAssetPrefix(pathname) {
         pathname.startsWith('/js/') ||
         pathname.startsWith('/img/') ||
         pathname.startsWith('/fonts/') ||
+        pathname.startsWith('/vendor/') ||
         pathname === '/manifest.json' ||
         pathname === '/apple-touch-icon.png' ||
         pathname === '/faq/faq.js'

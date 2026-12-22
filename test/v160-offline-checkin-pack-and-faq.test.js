@@ -982,22 +982,22 @@ test('v160 (4): 100% index.html -> sw.js precache parity, v160 cache-busting, wa
     ]);
 
     // 1. Version bumps & precache parity
-    assert.ok(swSource.includes("const CACHE_NAME = 'fog-portal-v161';"));
-    assert.ok(swSource.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v161';"));
+    assert.ok(swSource.includes("const CACHE_NAME = 'fog-portal-v162';"));
+    assert.ok(swSource.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v162';"));
     assert.ok(swSource.includes("'/js/fog-offline-checkin.js?v=160'"));
-    assert.ok(swSource.includes("'/js/app.js?v=13.41'"));
+    assert.ok(swSource.includes("'/js/app.js?v=13.42'"));
     assert.ok(swSource.includes("'/css/fog-theme-unified.css?v=160'"));
     assert.ok(swSource.includes("'/css/fog-faq.css?v=160'"));
     assert.ok(swSource.includes("'/js/fog-faq.js?v=160'"));
 
-    assert.ok(indexHtml.includes('fog_sw_reloaded_v161'));
+    assert.ok(indexHtml.includes('fog_sw_reloaded_v162'));
     assert.ok(indexHtml.includes('/js/fog-offline-checkin.js?v=160'));
-    assert.ok(indexHtml.includes('/js/app.js?v=13.41'));
+    assert.ok(indexHtml.includes('/js/app.js?v=13.42'));
     assert.ok(indexHtml.includes('/css/fog-theme-unified.css?v=160'));
     assert.ok(faqShim.includes('/js/fog-faq.js?v=160'));
 
     assert.ok(
-        indexHtml.indexOf('/js/fog-offline-checkin.js?v=160') < indexHtml.indexOf('/js/app.js?v=13.41'),
+        indexHtml.indexOf('/js/fog-offline-checkin.js?v=160') < indexHtml.indexOf('/js/app.js?v=13.42'),
         'fog-offline-checkin.js must load BEFORE app.js'
     );
 

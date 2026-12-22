@@ -491,7 +491,7 @@ test('v157 (4): In-App /faq/ syncs v154–v157 features while preserving FlameKe
     }
 });
 
-test('v157 (5): fog-portal-v161 cache-busting, escapeHtml(), and zero inline dynamic handlers contract', async () => {
+test('v157 (5): fog-portal-v162 cache-busting, escapeHtml(), and zero inline dynamic handlers contract', async () => {
     const [sw, indexHtml, faqShim, profileFormsJs, hotfixJs] = await Promise.all([
         fsp.readFile(path.join(repositoryRoot, 'public', 'sw.js'), 'utf8'),
         fsp.readFile(path.join(repositoryRoot, 'public', 'index.html'), 'utf8'),
@@ -500,14 +500,14 @@ test('v157 (5): fog-portal-v161 cache-busting, escapeHtml(), and zero inline dyn
         fsp.readFile(path.join(repositoryRoot, 'public', 'js', 'postlaunch-hotfix.js'), 'utf8')
     ]);
 
-    assert.ok(sw.includes("const CACHE_NAME = 'fog-portal-v161';"), 'public/sw.js must bump CACHE_NAME to fog-portal-v161');
-    assert.ok(indexHtml.includes('fog_sw_reloaded_v161'), 'public/index.html must bump reload guard to fog_sw_reloaded_v161');
+    assert.ok(sw.includes("const CACHE_NAME = 'fog-portal-v162';"), 'public/sw.js must bump CACHE_NAME to fog-portal-v162');
+    assert.ok(indexHtml.includes('fog_sw_reloaded_v162'), 'public/index.html must bump reload guard to fog_sw_reloaded_v162');
 
     const expectedShellAssets = [
         '/css/styles.css?v=157',
         '/css/fog-theme-unified.css?v=160',
         '/css/fog-profile.css?v=157',
-        '/js/app.js?v=13.41',
+        '/js/app.js?v=13.42',
         '/js/fog-profile-forms.js?v=158',
         '/js/postlaunch-hotfix.js?v=161',
         '/js/birthday-blessings-ui.js?v=157'
