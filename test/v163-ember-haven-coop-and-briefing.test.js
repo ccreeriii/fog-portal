@@ -929,15 +929,15 @@ test('v163 — Ember Haven 3D Part 2: Live 2–4P Co-Op Rooms, Presence, Brandin
         assert.ok(engineCss.includes('overscroll-behavior: contain'), 'Modals must contain scroll bounce');
 
         // v163 Cache-Busting & 100% index.html -> sw.js Precache Parity
-        assert.ok(swSource.includes("const CACHE_NAME = 'fog-portal-v166';"));
-        assert.ok(swSource.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v166';"));
-        assert.ok(swSource.includes("'/css/ember-haven-3d.css?v=166'"));
-        assert.ok(swSource.includes("'/js/ember-haven-3d.js?v=166'"));
+        assert.ok(swSource.includes("const CACHE_NAME = 'fog-portal-v167';"));
+        assert.ok(swSource.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v167';"));
+        assert.ok(swSource.includes("'/css/ember-haven-3d.css?v=167'"));
+        assert.ok(swSource.includes("'/js/ember-haven-3d.js?v=167'"));
         assert.ok(swSource.includes("'/css/fog-faq.css?v=166'"));
         assert.ok(swSource.includes("'/js/fog-faq.js?v=166'"));
-        assert.ok(indexHtml.includes('fog_sw_reloaded_v166'));
-        assert.ok(indexHtml.includes('/css/ember-haven-3d.css?v=166'));
-        assert.ok(indexHtml.includes('<script type="module" src="/js/ember-haven-3d.js?v=166"></script>'));
+        assert.ok(indexHtml.includes('fog_sw_reloaded_v167'));
+        assert.ok(indexHtml.includes('/css/ember-haven-3d.css?v=167'));
+        assert.ok(indexHtml.includes('<script type="module" src="/js/ember-haven-3d.js?v=167"></script>'));
         assert.ok(staticFaqHtml.includes('/css/fog-faq.css?v=166'));
         assert.ok(staticFaqHtml.includes('/js/fog-faq.js?v=166'));
         assert.ok(staticFaqHtml.includes('v166 / Current Portal Features'));

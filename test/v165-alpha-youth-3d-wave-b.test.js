@@ -724,7 +724,7 @@ test('v165 Ember Haven 3D: Alpha Youth 10-Session Companion (Wave B — 10/10 Ch
         assert.equal(/\bon(?:click|change|input|submit|keydown|pointerdown|error)\s*=/i.test(fhubClientSrc), false, 'Zero inline handlers in facilitator-hub.js');
     });
 
-    await t.test('4. /faq/ v165 Sync, Contact Support Security, fog-portal-v166 Precache Parity, WebGL Dispose & Zero Inline Handlers', async () => {
+    await t.test('4. /faq/ v165 Sync, Contact Support Security, fog-portal-v167 Precache Parity, WebGL Dispose & Zero Inline Handlers', async () => {
         assert.equal(FAQ_ASSET_VERSION, '166', 'FAQ_ASSET_VERSION must be 165');
         assert.equal(FAQ_SECTIONS.length, 10, 'All 10 canonical FAQ sections must remain intact');
 
@@ -790,21 +790,21 @@ test('v165 Ember Haven 3D: Alpha Youth 10-Session Companion (Wave B — 10/10 Ch
         );
         assert.ok(faqShim.includes('/js/fog-faq.js?v=166'));
 
-        // fog-portal-v166 cache-busting & 100% index.html -> sw.js precache parity
-        assert.ok(swSource.includes("const CACHE_NAME = 'fog-portal-v166';"));
-        assert.ok(swSource.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v166';"));
-        assert.ok(swSource.includes("'/js/ember-haven-chapters.js?v=166'"));
-        assert.ok(swSource.includes("'/js/ember-haven-3d.js?v=166'"));
-        assert.ok(swSource.includes("'/css/ember-haven-3d.css?v=166'"));
+        // fog-portal-v167 cache-busting & 100% index.html -> sw.js precache parity
+        assert.ok(swSource.includes("const CACHE_NAME = 'fog-portal-v167';"));
+        assert.ok(swSource.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v167';"));
+        assert.ok(swSource.includes("'/js/ember-haven-chapters.js?v=167'"));
+        assert.ok(swSource.includes("'/js/ember-haven-3d.js?v=167'"));
+        assert.ok(swSource.includes("'/css/ember-haven-3d.css?v=167'"));
         assert.ok(swSource.includes("'/js/facilitator-hub.js?v=165'"));
         assert.ok(swSource.includes("'/css/fog-faq.css?v=166'"));
         assert.ok(swSource.includes("'/js/fog-faq.js?v=166'"));
 
-        assert.ok(indexHtml.includes('fog_sw_reloaded_v166'));
-        assert.ok(indexHtml.includes('/css/ember-haven-3d.css?v=166'));
+        assert.ok(indexHtml.includes('fog_sw_reloaded_v167'));
+        assert.ok(indexHtml.includes('/css/ember-haven-3d.css?v=167'));
         assert.ok(indexHtml.includes('/js/facilitator-hub.js?v=165'));
-        assert.ok(indexHtml.includes('<script type="module" src="/js/ember-haven-3d.js?v=166"></script>'));
-        assert.ok(engineJs.includes("from './ember-haven-chapters.js?v=166'"));
+        assert.ok(indexHtml.includes('<script type="module" src="/js/ember-haven-3d.js?v=167"></script>'));
+        assert.ok(engineJs.includes("from './ember-haven-chapters.js?v=167'"));
 
         const indexAssets = extractIndexLocalAssets(indexHtml);
         const missingFromSw = indexAssets.filter((url) => !swSource.includes(`'${url}'`));

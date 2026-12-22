@@ -882,12 +882,12 @@ test('v166 — Koinonia 3D Phase 1: Real-Life Community Mirror, Dynamic Screen-T
         assert.ok(engineJs.includes('window.Koinonia3D ='));
         assert.ok(engineJs.includes('id="ehMirrorModal"'));
         assert.ok(engineJs.includes('Starry Rest Mode'));
-        assert.ok(engineJs.includes("from './ember-haven-chapters.js?v=166'"));
+        assert.ok(engineJs.includes("from './ember-haven-chapters.js?v=167'"));
 
         // 100% index.html -> sw.js precache parity + v166 cache bumps
-        assert.ok(swSource.includes("const CACHE_NAME = 'fog-portal-v166';"));
-        assert.ok(swSource.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v166';"));
-        assert.ok(indexHtml.includes('fog_sw_reloaded_v166'));
+        assert.ok(swSource.includes("const CACHE_NAME = 'fog-portal-v167';"));
+        assert.ok(swSource.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v167';"));
+        assert.ok(indexHtml.includes('fog_sw_reloaded_v167'));
         const indexAssets = extractIndexLocalAssets(indexHtml);
         const missingFromSw = indexAssets.filter((url) => !swSource.includes(`'${url}'`));
         assert.deepEqual(missingFromSw, [], `100% index.html -> sw.js precache parity (missing: ${missingFromSw.join(', ')})`);

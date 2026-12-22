@@ -89,6 +89,7 @@
         '/api/ember-haven/state',
         '/api/ember-haven/campaign',
         '/api/koinonia/mirror',
+        '/api/koinonia/places',
         '/api/koinonia/activities/categories',
         '/api/koinonia/activities/external'
     ]);

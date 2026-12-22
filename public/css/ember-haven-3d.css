@@ -2053,6 +2053,168 @@ body.eh-body-locked {
     padding-bottom: 8px;
 }
 
+/* ==========================================================================
+   v167 — Open-Map District Quick-Jump Bar, Landmark Inspector (#ehPlaceModal)
+   & Leader Island Places Controls (Warm Minimalist Tokens)
+   ========================================================================== */
+.eh-district-bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    max-width: min(760px, calc(100vw - 24px));
+    padding: 5px 8px;
+    border-radius: 999px;
+    background: rgba(250, 248, 245, 0.92);
+    border: 1px solid #EAE3DA;
+    box-shadow: 0 8px 22px rgba(28, 25, 23, 0.14);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    overflow-x: auto;
+    scrollbar-width: none;
+    pointer-events: auto;
+}
+
+.eh-district-bar::-webkit-scrollbar {
+    display: none;
+}
+
+.eh-district-chip {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 6px 11px;
+    border-radius: 999px;
+    border: 1px solid #EAE3DA;
+    background: #FFFFFF;
+    color: #292524;
+    font-size: 0.76rem;
+    font-weight: 700;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease, transform 0.14s ease;
+}
+
+.eh-district-chip:hover {
+    background: #FFF7ED;
+    border-color: #FDBA74;
+}
+
+.eh-district-chip--active {
+    background: #EA580C;
+    border-color: #EA580C;
+    color: #FFFFFF;
+    box-shadow: 0 4px 12px rgba(234, 88, 12, 0.28);
+}
+
+.eh-district-chip--active:hover {
+    background: #C2410C;
+    border-color: #C2410C;
+}
+
+.eh-district-chip__dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    flex: 0 0 auto;
+}
+
+.eh-district-chip__dot--thriving {
+    background: #10B981;
+}
+
+.eh-district-chip__dot--active {
+    background: #F59E0B;
+}
+
+.eh-district-chip--active .eh-district-chip__dot {
+    background: #FFF7ED;
+}
+
+.eh-place-desc,
+.eh-place-tip {
+    margin: 0;
+    font-size: 0.85rem;
+    line-height: 1.5;
+    color: #44403C;
+}
+
+.eh-place-event-card {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 12px 14px;
+    border-radius: 14px;
+    background: #FFF7ED;
+    border: 1px solid #FDBA74;
+    color: #1C1917;
+}
+
+.eh-place-event-card__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 0.74rem;
+    font-weight: 800;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    color: #9A3412;
+}
+
+.eh-place-event-card strong {
+    font-size: 0.94rem;
+    color: #1C1917;
+}
+
+.eh-place-event-card__meta {
+    font-size: 0.78rem;
+    color: #78716C;
+}
+
+.eh-place-admin-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-height: 190px;
+    overflow-y: auto;
+    margin-bottom: 10px;
+}
+
+.eh-place-admin-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 8px 10px;
+    border-radius: 11px;
+    background: #FFFFFF;
+    border: 1px solid #EAE3DA;
+}
+
+.eh-place-admin-row__info {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.eh-place-admin-row__info strong {
+    font-size: 0.8rem;
+    color: #1C1917;
+}
+
+.eh-place-admin-row__info span {
+    font-size: 0.71rem;
+    color: #78716C;
+}
+
+.eh-place-admin-toggle {
+    flex: 0 0 auto;
+    padding: 5px 10px;
+    font-size: 0.73rem;
+}
+
 @media (max-width: 760px) {
     .eh-dock-grid--six {
         grid-template-columns: repeat(3, minmax(0, 1fr));

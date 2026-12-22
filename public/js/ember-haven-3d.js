@@ -1,9 +1,10 @@
 /* ==========================================================================
-   FOG Portal v166 — Koinonia 3D (formerly Ember Haven 3D)
-   Living Community Island, Real-Life Community Mirror Engine,
-   Alpha Youth 10-Session 3D Companion, Live Sanctuary Presence,
-   Healthy Screen-Time Guardrails & Starry Rest Mode, Dynamic Activity Log,
-   Async Blessings, Daily 3D Lantern Rescue & Live 2–4 Player Co-Op via SSE
+   FOG Portal v167 — Koinonia 3D (formerly Ember Haven 3D)
+   Expanded Open-Map 3D Archipelago (8 Core Districts + Dynamic Custom Landmarks),
+   Real-Life Community Mirror Engine, Role/Committee 3D Visual Accessories,
+   Alpha Youth 10-Session 3D Companion & Dedicated Alpha Youth Day Amphitheater,
+   Live Sanctuary Presence, Healthy Screen-Time Guardrails & Starry Rest Mode,
+   Dynamic Activity Log, Async Blessings, Daily 3D Lantern Rescue & Live 2–4P Co-Op
    public/js/ember-haven-3d.js
 
    Strict Architecture & Hygiene Contract:
@@ -23,7 +24,19 @@ import {
     buildSanctuaryRelicsGroup,
     updateSanctuaryRelics,
     createChapterStage
-} from './ember-haven-chapters.js?v=166';
+} from './ember-haven-chapters.js?v=167';
+import {
+    DEFAULT_ARCHIPELAGO_PLACES,
+    getDistrictChipLabel,
+    createArchipelagoWorld,
+    syncArchipelagoLandmarks,
+    updateArchipelagoWorld,
+    pickArchipelagoLandmark,
+    flyCameraToPlace,
+    updateArchipelagoCamera,
+    CAMERA_MIN_RADIUS,
+    CAMERA_MAX_RADIUS
+} from './koinonia-world-map.js?v=167';
 
 const TREE_STAGE_THRESHOLDS = [0, 100, 300, 600, 1000, 1600, 2500];
 const TREE_STAGE_NAMES = [
@@ -597,9 +610,9 @@ const EmberHavenEngine = {
     presenceOnlineCount: 1,
     presenceVisitors: [],
 
-    // Real-Life Community Mirror, Dynamic Screen-Time & External Activities State (v166)
+    // Real-Life Community Mirror, Dynamic Screen-Time & External Activities State (v166–v167)
     playtimeTimer: null,
-    leaderTab: 'pacing', // 'pacing' | 'screentime' | 'categories'
+    leaderTab: 'pacing', // 'pacing' | 'screentime' | 'categories' | 'places'
     mirrorState: {
         loaded: false,
         loading: false,
@@ -611,6 +624,19 @@ const EmberHavenEngine = {
         settingsError: '',
         categoryError: '',
         data: null
+    },
+
+    // Expanded Open-Map 3D Archipelago Places Registry State (v167)
+    placesState: {
+        loaded: false,
+        loading: false,
+        savingPlace: false,
+        togglingPlaceId: null,
+        errorMsg: '',
+        canManagePlaces: false,
+        activePlaceSlug: null,
+        places: DEFAULT_ARCHIPELAGO_PLACES.map((p) => ({ ...p })),
+        leaderPlaces: []
     },
 
     // Live 2–4P Co-Op State (Lobby + Scene 2 SSE)
@@ -642,10 +668,14 @@ const EmberHavenEngine = {
     // Scene 2 (Rescue) references
     rescueCtx: null,
 
-    // Orbit pointer tracking (Scene 1)
+    // Open-Map Orbit, Pinch-Zoom & Fly-To Camera State (Scene 1)
     orbitState: {
         dragging: false,
         pointerId: null,
+        activePointers: new Map(),
+        pinchStartDist: 0,
+        pinchStartRadius: 32.5,
+        wasPinch: false,
         startX: 0,
         startY: 0,
         lastX: 0,
@@ -653,9 +683,17 @@ const EmberHavenEngine = {
         movedDist: 0,
         azimuth: 0.42,
         targetAzimuth: 0.42,
-        elevation: 0.44,
-        targetElevation: 0.44,
-        radius: 17.5
+        elevation: 0.48,
+        targetElevation: 0.48,
+        radius: 32.5,
+        targetRadius: 32.5,
+        lookX: 0,
+        lookY: 1.6,
+        lookZ: 0,
+        targetLookX: 0,
+        targetLookY: 1.6,
+        targetLookZ: 0,
+        focusSlug: null
     },
 
     // Rescue input state (Scene 2)
@@ -739,6 +777,11 @@ const EmberHavenEngine = {
             }
         }
         document.body.classList.remove('eh-body-locked');
+        this.orbitState.dragging = false;
+        this.orbitState.pointerId = null;
+        if (this.orbitState.activePointers && typeof this.orbitState.activePointers.clear === 'function') {
+            this.orbitState.activePointers.clear();
+        }
         this.inputState.keys.clear();
         this.inputState.joyPointerId = null;
         this.inputState.joyX = 0;
@@ -811,6 +854,9 @@ const EmberHavenEngine = {
     },
 
     teardownActiveScene() {
+        if (this.sanctuaryCtx && this.sanctuaryCtx.worldCtx && typeof this.sanctuaryCtx.worldCtx.dispose === 'function') {
+            this.sanctuaryCtx.worldCtx.dispose();
+        }
         if (this.chapterCtx && this.chapterCtx.stage && typeof this.chapterCtx.stage.dispose === 'function') {
             this.chapterCtx.stage.dispose();
             this.scene = null;
@@ -858,6 +904,7 @@ const EmberHavenEngine = {
                 if (this.mode === 'sanctuary' && this.sanctuaryCtx) {
                     this.rebuildCommunityTree(data.sanctuary ? data.sanctuary.tree_stage : 1);
                     this.syncSanctuaryRelics();
+                    this.syncSanctuaryMirrorVisuals();
                 }
                 this.renderHUD();
                 return data;
@@ -1123,39 +1170,43 @@ const EmberHavenEngine = {
         this.mode = 'sanctuary';
 
         const scene = new THREE.Scene();
-        scene.fog = new THREE.FogExp2(0x2a1f36, 0.0145);
+        scene.fog = new THREE.FogExp2(0x2a1f36, 0.0072);
 
-        const camera = new THREE.PerspectiveCamera(46, window.innerWidth / Math.max(1, window.innerHeight), 0.2, 260);
+        const camera = new THREE.PerspectiveCamera(46, window.innerWidth / Math.max(1, window.innerHeight), 0.25, 320);
+        this.placesState.activePlaceSlug = null;
         this.orbitState.azimuth = 0.42;
         this.orbitState.targetAzimuth = 0.42;
-        this.orbitState.elevation = 0.42;
-        this.orbitState.targetElevation = 0.42;
-        this.orbitState.radius = window.innerWidth < 600 ? 19.8 : 16.8;
+        flyCameraToPlace(this.orbitState, null, { isOverview: true, viewportWidth: window.innerWidth });
+        this.orbitState.elevation = this.orbitState.targetElevation;
+        this.orbitState.radius = this.orbitState.targetRadius;
+        this.orbitState.lookX = this.orbitState.targetLookX;
+        this.orbitState.lookY = this.orbitState.targetLookY;
+        this.orbitState.lookZ = this.orbitState.targetLookZ;
 
-        // Golden-hour gradient sky dome + Starry Rest Mode sky dome & stars (v166)
-        const goldenSkyDome = createGradientSkyDome(0x1b1938, 0xc8643a, 0x3b223d, 130);
+        // Golden-hour gradient sky dome + Starry Rest Mode sky dome & stars (v166–v167)
+        const goldenSkyDome = createGradientSkyDome(0x1b1938, 0xc8643a, 0x3b223d, 168);
         scene.add(goldenSkyDome);
 
-        const starrySkyDome = createGradientSkyDome(0x070b1e, 0x16224a, 0x1e1b4b, 129);
+        const starrySkyDome = createGradientSkyDome(0x070b1e, 0x16224a, 0x1e1b4b, 166);
         starrySkyDome.visible = false;
         scene.add(starrySkyDome);
 
-        const starCount = 160;
+        const starCount = 200;
         const starPositions = new Float32Array(starCount * 3);
         const starRng = mulberry32(16601);
         for (let i = 0; i < starCount; i += 1) {
             const theta = starRng() * Math.PI * 2;
             const phi = starRng() * Math.PI * 0.44;
-            const rad = 88 + starRng() * 24;
+            const rad = 110 + starRng() * 32;
             starPositions[i * 3] = Math.sin(phi) * Math.cos(theta) * rad;
-            starPositions[i * 3 + 1] = Math.cos(phi) * rad + 6;
+            starPositions[i * 3 + 1] = Math.cos(phi) * rad + 8;
             starPositions[i * 3 + 2] = Math.sin(phi) * Math.sin(theta) * rad;
         }
         const starGeo = new THREE.BufferGeometry();
         starGeo.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
         const starMat = new THREE.PointsMaterial({
             color: 0xfef3c7,
-            size: 0.75,
+            size: 0.85,
             transparent: true,
             opacity: 0.92,
             depthWrite: false
@@ -1164,244 +1215,38 @@ const EmberHavenEngine = {
         starField.visible = false;
         scene.add(starField);
 
-        // Golden-hour lights
-        const hemi = new THREE.HemisphereLight(0xffd7a8, 0x2c3448, 0.92);
+        // Golden-hour lights (expanded shadow frustum across the open-map archipelago)
+        const hemi = new THREE.HemisphereLight(0xffd7a8, 0x2c3448, 0.94);
         scene.add(hemi);
 
         const sun = new THREE.DirectionalLight(0xffc98b, 1.85);
-        sun.position.set(16, 22, 12);
+        sun.position.set(24, 30, 18);
         sun.castShadow = true;
         sun.shadow.mapSize.width = 1024;
         sun.shadow.mapSize.height = 1024;
         sun.shadow.camera.near = 2;
-        sun.shadow.camera.far = 65;
-        sun.shadow.camera.left = -16;
-        sun.shadow.camera.right = 16;
-        sun.shadow.camera.top = 16;
-        sun.shadow.camera.bottom = -16;
+        sun.shadow.camera.far = 96;
+        sun.shadow.camera.left = -26;
+        sun.shadow.camera.right = 26;
+        sun.shadow.camera.top = 26;
+        sun.shadow.camera.bottom = -26;
         sun.shadow.bias = -0.0005;
         scene.add(sun);
 
-        const fillLight = new THREE.DirectionalLight(0x88b4ff, 0.42);
-        fillLight.position.set(-14, 10, -12);
+        const fillLight = new THREE.DirectionalLight(0x88b4ff, 0.44);
+        fillLight.position.set(-22, 14, -18);
         scene.add(fillLight);
 
-        // Shimmering water expanse & animated concentric rings below the floating island
-        const waterGeo = new THREE.CircleGeometry(68, 48);
-        const waterMat = new THREE.MeshStandardMaterial({
-            color: 0x1e3552,
-            emissive: 0x16243d,
-            emissiveIntensity: 0.4,
-            roughness: 0.24,
-            metalness: 0.35
-        });
-        const waterPlane = new THREE.Mesh(waterGeo, waterMat);
-        waterPlane.rotation.x = -Math.PI / 2;
-        waterPlane.position.y = -4.2;
-        scene.add(waterPlane);
-
-        const waterRings = [];
-        for (let r = 0; r < 4; r += 1) {
-            const ringGeo = new THREE.RingGeometry(8.5 + r * 3.1, 8.78 + r * 3.1, 48);
-            const ringMat = new THREE.MeshBasicMaterial({
-                color: r % 2 === 0 ? 0xfdba74 : 0x7dd3fc,
-                transparent: true,
-                opacity: 0.24 - r * 0.04,
-                side: THREE.DoubleSide
-            });
-            const ringMesh = new THREE.Mesh(ringGeo, ringMat);
-            ringMesh.rotation.x = -Math.PI / 2;
-            ringMesh.position.y = -4.12 + r * 0.01;
-            scene.add(ringMesh);
-            waterRings.push({ mesh: ringMesh, baseScale: 1, phase: r * 1.55 });
-        }
-
-        // Floating Island Root (gently bobs in the air)
+        // Floating Archipelago Root (gently bobs above the ocean)
         const islandGroup = new THREE.Group();
         scene.add(islandGroup);
 
-        // Faceted rock underside
-        const rockGeo = new THREE.ConeGeometry(7.8, 5.4, 11, 2);
-        const rockPos = rockGeo.attributes.position;
-        for (let i = 0; i < rockPos.count; i += 1) {
-            const vx = rockPos.getX(i);
-            const vy = rockPos.getY(i);
-            const vz = rockPos.getZ(i);
-            const jitter = 1 + Math.sin(vx * 1.4 + vz * 1.7) * 0.09;
-            if (vy < 2.2) {
-                rockPos.setX(i, vx * jitter);
-                rockPos.setZ(i, vz * jitter);
-            }
-        }
-        rockGeo.computeVertexNormals();
-        const rockMat = new THREE.MeshStandardMaterial({
-            color: 0x6b5748,
-            roughness: 0.92,
-            flatShading: true
-        });
-        const rockBase = new THREE.Mesh(rockGeo, rockMat);
-        rockBase.rotation.x = Math.PI;
-        rockBase.position.y = -2.75;
-        rockBase.receiveShadow = true;
-        islandGroup.add(rockBase);
+        const rng = mulberry32(42167);
+        const worldCtx = createArchipelagoWorld({ scene, islandGroup, rng });
 
-        // Warm emerald-meadow island cap
-        const capGeo = new THREE.CylinderGeometry(8.05, 7.6, 0.95, 24);
-        const capMat = new THREE.MeshStandardMaterial({
-            color: 0x4d8b55,
-            roughness: 0.85,
-            flatShading: true
-        });
-        const islandCap = new THREE.Mesh(capGeo, capMat);
-        islandCap.position.y = 0;
-        islandCap.receiveShadow = true;
-        islandGroup.add(islandCap);
-
-        // Inner raised moss terrace around the Community Tree
-        const moundGeo = new THREE.CylinderGeometry(3.2, 4.1, 0.52, 16);
-        const moundMat = new THREE.MeshStandardMaterial({
-            color: 0x5da062,
-            roughness: 0.86,
-            flatShading: true
-        });
-        const mound = new THREE.Mesh(moundGeo, moundMat);
-        mound.position.y = 0.52;
-        mound.receiveShadow = true;
-        islandGroup.add(mound);
-
-        // Glowing Living Water Stream winding around the mound toward south-east edge
-        const streamPoints = [
-            new THREE.Vector3(-0.9, 0.54, 1.9),
-            new THREE.Vector3(1.8, 0.51, 2.5),
-            new THREE.Vector3(3.6, 0.5, 4.1),
-            new THREE.Vector3(5.2, 0.49, 5.7)
-        ];
-        const streamCurve = new THREE.CatmullRomCurve3(streamPoints);
-        const streamGeo = new THREE.TubeGeometry(streamCurve, 22, 0.44, 6, false);
-        streamGeo.scale(1, 0.2, 1);
-        const streamMat = new THREE.MeshStandardMaterial({
-            color: 0x38bdf8,
-            emissive: 0x0ea5e9,
-            emissiveIntensity: 0.55,
-            roughness: 0.15,
-            metalness: 0.2
-        });
-        const streamMesh = new THREE.Mesh(streamGeo, streamMat);
-        streamMesh.position.y = 0.42;
-        islandGroup.add(streamMesh);
-
-        // Waterfall cascade ribbon off the rim
-        const fallGeo = new THREE.CylinderGeometry(0.32, 0.55, 4.7, 7, 1, true);
-        const fallMat = new THREE.MeshBasicMaterial({
-            color: 0x7dd3fc,
-            transparent: true,
-            opacity: 0.62,
-            side: THREE.DoubleSide
-        });
-        const waterfall = new THREE.Mesh(fallGeo, fallMat);
-        waterfall.position.set(5.35, -1.9, 5.85);
-        islandGroup.add(waterfall);
-
-        // Instanced Stylized Low-Poly Pines (InstancedMesh for low draw calls!)
-        const pineCoords = [
-            [-5.6, -2.1, 1.12], [-6.1, 0.8, 0.95], [-4.8, 3.6, 1.05],
-            [-2.7, 5.6, 0.92], [4.9, -2.9, 1.08], [6.0, -0.4, 0.96],
-            [5.5, 2.3, 0.88], [-4.3, -4.4, 0.94], [3.6, -4.9, 1.02],
-            [-1.2, 6.2, 0.85]
-        ];
-        const pineTrunkGeo = new THREE.CylinderGeometry(0.14, 0.22, 1.2, 6);
-        const pineTrunkMat = new THREE.MeshStandardMaterial({ color: 0x6d4c3d, roughness: 0.9, flatShading: true });
-        const pineTrunks = new THREE.InstancedMesh(pineTrunkGeo, pineTrunkMat, pineCoords.length);
-        pineTrunks.castShadow = true;
-
-        const pineCrownGeo = new THREE.ConeGeometry(0.95, 2.35, 7);
-        const pineCrownMat = new THREE.MeshStandardMaterial({ color: 0x2f6f4e, roughness: 0.82, flatShading: true });
-        const pineCrowns = new THREE.InstancedMesh(pineCrownGeo, pineCrownMat, pineCoords.length);
-        pineCrowns.castShadow = true;
-
-        const dummy = new THREE.Object3D();
-        pineCoords.forEach(([px, pz, sc], idx) => {
-            dummy.position.set(px, 0.45 + 0.55 * sc, pz);
-            dummy.rotation.set(0, idx * 0.8, 0);
-            dummy.scale.set(sc, sc, sc);
-            dummy.updateMatrix();
-            pineTrunks.setMatrixAt(idx, dummy.matrix);
-
-            dummy.position.set(px, 0.45 + 1.85 * sc, pz);
-            dummy.updateMatrix();
-            pineCrowns.setMatrixAt(idx, dummy.matrix);
-        });
-        pineTrunks.instanceMatrix.needsUpdate = true;
-        pineCrowns.instanceMatrix.needsUpdate = true;
-        islandGroup.add(pineTrunks, pineCrowns);
-
-        // Instanced Grass Tufts
-        const grassCount = 46;
-        const grassGeo = new THREE.ConeGeometry(0.14, 0.42, 4);
-        const grassMat = new THREE.MeshStandardMaterial({ color: 0x6fb35b, roughness: 0.88, flatShading: true });
-        const grassInst = new THREE.InstancedMesh(grassGeo, grassMat, grassCount);
-        const rng = mulberry32(42162);
-        for (let i = 0; i < grassCount; i += 1) {
-            const ang = rng() * Math.PI * 2;
-            const dist = 3.2 + rng() * 4.1;
-            const gx = Math.cos(ang) * dist;
-            const gz = Math.sin(ang) * dist;
-            dummy.position.set(gx, 0.62, gz);
-            dummy.rotation.set((rng() - 0.5) * 0.25, rng() * Math.PI, (rng() - 0.5) * 0.25);
-            const gs = 0.75 + rng() * 0.65;
-            dummy.scale.set(gs, gs, gs);
-            dummy.updateMatrix();
-            grassInst.setMatrixAt(i, dummy.matrix);
-        }
-        grassInst.instanceMatrix.needsUpdate = true;
-        islandGroup.add(grassInst);
-
-        // Instanced Stone Stepping Path (from Tree north to Campfire Gate) + decorative rocks
-        const stoneCoords = [
-            [0.0, -3.1, 0.55], [-0.25, -4.0, 0.5], [0.15, -4.85, 0.52], [-0.1, -5.6, 0.56],
-            [-3.3, 1.9, 0.7], [3.5, 1.4, 0.68], [2.4, -3.5, 0.62], [-2.8, -3.1, 0.58]
-        ];
-        const stoneGeo = new THREE.DodecahedronGeometry(0.55, 0);
-        const stoneMat = new THREE.MeshStandardMaterial({ color: 0xbfb5a8, roughness: 0.9, flatShading: true });
-        const stoneInst = new THREE.InstancedMesh(stoneGeo, stoneMat, stoneCoords.length);
-        stoneCoords.forEach(([sx, sz, sc], idx) => {
-            dummy.position.set(sx, idx < 4 ? 0.49 : 0.62, sz);
-            dummy.rotation.set(0.1 * idx, idx * 1.1, 0);
-            dummy.scale.set(sc, idx < 4 ? sc * 0.26 : sc * 0.62, sc);
-            dummy.updateMatrix();
-            stoneInst.setMatrixAt(idx, dummy.matrix);
-        });
-        stoneInst.instanceMatrix.needsUpdate = true;
-        islandGroup.add(stoneInst);
-
-        // Instanced Path & Hanging Lanterns
-        const lanternSlots = [
-            [-1.35, 1.35, -3.7], [1.35, 1.35, -3.7],
-            [-1.55, 1.5, -5.5], [1.55, 1.5, -5.5],
-            [-2.9, 1.55, 1.1], [2.9, 1.55, 1.2],
-            [0.0, 1.7, 3.3], [-2.5, 1.4, -2.0]
-        ];
-        const lanternGeo = new THREE.OctahedronGeometry(0.24, 0);
-        const lanternMat = new THREE.MeshStandardMaterial({
-            color: 0xffedd5,
-            emissive: 0xf97316,
-            emissiveIntensity: 1.6,
-            roughness: 0.25
-        });
-        const lanternInst = new THREE.InstancedMesh(lanternGeo, lanternMat, lanternSlots.length);
-        lanternSlots.forEach(([lx, ly, lz], idx) => {
-            dummy.position.set(lx, ly, lz);
-            dummy.rotation.set(0, idx * 0.6, 0);
-            dummy.scale.set(1, 1.35, 1);
-            dummy.updateMatrix();
-            lanternInst.setMatrixAt(idx, dummy.matrix);
-        });
-        lanternInst.instanceMatrix.needsUpdate = true;
-        islandGroup.add(lanternInst);
-
-        // Glowing Campfire Gate Archway on North Ridge (tappable portal to Scene 2!)
+        // Glowing Campfire Gate Archway on Inner North Path (tappable portal to Scene 2 Daily Rescue!)
         const gateGroup = new THREE.Group();
-        gateGroup.position.set(0, 0.48, -6.15);
+        gateGroup.position.set(0, 0.48, -7.2);
         islandGroup.add(gateGroup);
 
         const gateStoneMat = new THREE.MeshStandardMaterial({ color: 0x8c7b6e, roughness: 0.88, flatShading: true });
@@ -1454,46 +1299,14 @@ const EmberHavenEngine = {
         gateGroup.add(leftPillar, rightPillar, archTop, keystone, portalRing, portalGlow, gateFlame, gateLight);
         gateGroup.userData.isCampfireGate = true;
 
-        // Dynamic Community Tree Group (center of island)
+        // Dynamic Community Tree Group (center of Home Sanctuary)
         const treeGroup = new THREE.Group();
-        treeGroup.position.set(0, 0.72, 0);
+        treeGroup.position.set(0, 0.78, 0);
         islandGroup.add(treeGroup);
 
-        const treeLight = new THREE.PointLight(0xffb86c, 2.2, 14);
+        const treeLight = new THREE.PointLight(0xffb86c, 2.2, 16);
         treeLight.position.set(0, 3.8, 0.6);
         islandGroup.add(treeLight);
-
-        // Orbiting Fireflies / Embers Particle System
-        const emberCount = 70;
-        const emberPositions = new Float32Array(emberCount * 3);
-        const emberMeta = [];
-        for (let i = 0; i < emberCount; i += 1) {
-            const ang = rng() * Math.PI * 2;
-            const rad = 1.6 + rng() * 7.2;
-            const y = 0.8 + rng() * 6.5;
-            emberPositions[i * 3] = Math.cos(ang) * rad;
-            emberPositions[i * 3 + 1] = y;
-            emberPositions[i * 3 + 2] = Math.sin(ang) * rad;
-            emberMeta.push({
-                angle: ang,
-                radius: rad,
-                baseY: y,
-                speed: 0.14 + rng() * 0.25,
-                bobPhase: rng() * Math.PI * 2
-            });
-        }
-        const emberGeo = new THREE.BufferGeometry();
-        emberGeo.setAttribute('position', new THREE.BufferAttribute(emberPositions, 3));
-        const emberMat = new THREE.PointsMaterial({
-            color: 0xfdba74,
-            size: 0.24,
-            transparent: true,
-            opacity: 0.9,
-            blending: THREE.AdditiveBlending,
-            depthWrite: false
-        });
-        const emberPoints = new THREE.Points(emberGeo, emberMat);
-        islandGroup.add(emberPoints);
 
         // Transient VFX group (water arcs, bloom shockwave, blessing comets)
         const vfxGroup = new THREE.Group();
@@ -1507,15 +1320,11 @@ const EmberHavenEngine = {
         const relicsMountGroup = new THREE.Group();
         islandGroup.add(relicsMountGroup);
 
-        // 3D Real-Life Community Mirror Group (v166: Lushness Flowers, Early Bird Pennant,
-        // Fire Circle Hearth, Campfire Memory Ember Stones, Ministry Banners & Outreach Beacon)
-        const mirrorMountGroup = new THREE.Group();
-        islandGroup.add(mirrorMountGroup);
-
         this.scene = scene;
         this.camera = camera;
         this.sanctuaryCtx = {
             islandGroup,
+            worldCtx,
             treeGroup,
             treeLight,
             gateGroup,
@@ -1523,29 +1332,11 @@ const EmberHavenEngine = {
             portalGlow,
             gateFlame,
             gateLight,
-            waterRings,
-            waterfall,
-            pineCrowns,
-            pineCoords,
-            lanternInst,
-            lanternMat,
-            lanternSlots,
-            emberPoints,
-            emberMeta,
             vfxGroup,
             presenceGroup,
             presenceMeshes: new Map(),
             relicsMountGroup,
             relicsHandle: null,
-            mirrorMountGroup,
-            mirrorAnim: {
-                pennantFlag: null,
-                hearthFlame: null,
-                hearthLight: null,
-                outreachCrystal: null,
-                outreachLight: null,
-                banners: []
-            },
             goldenSkyDome,
             starrySkyDome,
             starField,
@@ -1596,228 +1387,16 @@ const EmberHavenEngine = {
 
     syncSanctuaryMirrorVisuals() {
         const ctx = this.sanctuaryCtx;
-        if (!ctx || !ctx.mirrorMountGroup) return;
-        while (ctx.mirrorMountGroup.children.length > 0) {
-            const child = ctx.mirrorMountGroup.children[0];
-            ctx.mirrorMountGroup.remove(child);
-            disposeObjectTree(child);
-        }
-        ctx.mirrorAnim = {
-            pennantFlag: null,
-            hearthFlame: null,
-            hearthLight: null,
-            outreachCrystal: null,
-            outreachLight: null,
-            banners: []
-        };
-
-        const data = this.mirrorState && this.mirrorState.data;
-        const att = (data && data.attendance) || {};
-        const fc = (data && data.fireCircle) || {};
-        const cf = (data && data.campfires) || {};
-        const mins = (data && data.ministries) || {};
-        const svc = (data && data.serviceRoles) || {};
-        const ext = (data && data.externalActivities) || {};
-
-        const lushTier = Math.max(1, Math.min(5, Number(att.lushnessTier) || 1));
-
-        // 1. Attendance Lushness Wildflowers (InstancedMesh for 60 FPS)
-        const flowerCounts = [8, 18, 30, 44, 60];
-        const flowerCount = flowerCounts[lushTier - 1] || 8;
-        const flowerGeo = new THREE.DodecahedronGeometry(0.15, 0);
-        const flowerMat = new THREE.MeshStandardMaterial({
-            color: 0xffffff,
-            emissive: 0xfdba74,
-            emissiveIntensity: 0.25 + lushTier * 0.08,
-            roughness: 0.5,
-            flatShading: true
+        if (!ctx || !ctx.worldCtx) return;
+        const relicsList = Array.isArray(this.state && this.state.unlockedRelics)
+            ? this.state.unlockedRelics
+            : (Array.isArray(this.campaignState.unlockedRelics) ? this.campaignState.unlockedRelics : []);
+        syncArchipelagoLandmarks(ctx.worldCtx, {
+            places: this.placesState.places,
+            mirrorData: this.mirrorState && this.mirrorState.data,
+            unlockedRelics: relicsList,
+            treeStage: ctx.treeStage || 1
         });
-        const flowerInst = new THREE.InstancedMesh(flowerGeo, flowerMat, flowerCount);
-        const fPalette = [0xfef08a, 0xfdba74, 0xf9a8d4, 0x93c5fd, 0xfed7aa];
-        const fDummy = new THREE.Object3D();
-        const fColor = new THREE.Color();
-        const fRng = mulberry32(16622);
-        for (let i = 0; i < flowerCount; i += 1) {
-            const ang = fRng() * Math.PI * 2;
-            const dist = 2.6 + fRng() * 4.5;
-            fDummy.position.set(Math.cos(ang) * dist, 0.58 + (dist < 3.6 ? 0.24 : 0), Math.sin(ang) * dist);
-            const sc = 0.72 + fRng() * 0.65;
-            fDummy.scale.set(sc, sc * 0.85, sc);
-            fDummy.rotation.set(fRng(), fRng() * Math.PI, fRng());
-            fDummy.updateMatrix();
-            flowerInst.setMatrixAt(i, fDummy.matrix);
-            fColor.setHex(fPalette[i % fPalette.length]);
-            flowerInst.setColorAt(i, fColor);
-        }
-        flowerInst.instanceMatrix.needsUpdate = true;
-        if (flowerInst.instanceColor) flowerInst.instanceColor.needsUpdate = true;
-        ctx.mirrorMountGroup.add(flowerInst);
-
-        if (ctx.lanternMat) {
-            ctx.lanternMat.emissiveIntensity = 1.35 + lushTier * 0.22;
-        }
-
-        // 2. Early Bird / Ready Seal Golden Pennant beside Campfire Gate
-        if (att.earlyBirdSeal) {
-            const pennantGroup = new THREE.Group();
-            pennantGroup.position.set(2.35, 0.48, -5.75);
-            const pole = new THREE.Mesh(
-                new THREE.CylinderGeometry(0.055, 0.075, 2.85, 6),
-                new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.75 })
-            );
-            pole.position.y = 1.42;
-            const finial = new THREE.Mesh(
-                new THREE.OctahedronGeometry(0.16, 0),
-                new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xf59e0b, emissiveIntensity: 1.3 })
-            );
-            finial.position.y = 2.92;
-            const flagGeo = new THREE.ConeGeometry(0.42, 1.18, 4);
-            flagGeo.rotateZ(-Math.PI / 2);
-            const flagMesh = new THREE.Mesh(
-                flagGeo,
-                new THREE.MeshStandardMaterial({
-                    color: 0xf59e0b,
-                    emissive: 0xea580c,
-                    emissiveIntensity: 0.65,
-                    roughness: 0.4,
-                    flatShading: true
-                })
-            );
-            flagMesh.position.set(0.55, 2.45, 0);
-            pennantGroup.add(pole, finial, flagMesh);
-            ctx.mirrorMountGroup.add(pennantGroup);
-            ctx.mirrorAnim.pennantFlag = flagMesh;
-        }
-
-        // 3. Dedicated Fire Circle Hearth Ring (ignites warmly when member belongs to a Fire Circle)
-        if (fc.hasFireCircle) {
-            const hearthGroup = new THREE.Group();
-            hearthGroup.position.set(-4.1, 0.5, -0.75);
-            const ringStones = new THREE.InstancedMesh(
-                new THREE.DodecahedronGeometry(0.24, 0),
-                new THREE.MeshStandardMaterial({ color: 0xa8a29e, roughness: 0.9, flatShading: true }),
-                9
-            );
-            for (let s = 0; s < 9; s += 1) {
-                const a = (s / 9) * Math.PI * 2;
-                fDummy.position.set(Math.cos(a) * 0.92, 0.14, Math.sin(a) * 0.92);
-                fDummy.scale.set(1.05, 0.75, 1.05);
-                fDummy.rotation.set(0.2, a, 0);
-                fDummy.updateMatrix();
-                ringStones.setMatrixAt(s, fDummy.matrix);
-            }
-            ringStones.instanceMatrix.needsUpdate = true;
-            const emberBed = new THREE.Mesh(
-                new THREE.CylinderGeometry(0.68, 0.74, 0.12, 12),
-                new THREE.MeshStandardMaterial({ color: 0x9a3412, emissive: 0xea580c, emissiveIntensity: 1.1 })
-            );
-            emberBed.position.y = 0.08;
-            const hearthFlame = new THREE.Mesh(
-                new THREE.ConeGeometry(0.32, 0.92, 6),
-                new THREE.MeshBasicMaterial({ color: 0xfde68a })
-            );
-            hearthFlame.position.y = 0.54;
-            const hearthLight = new THREE.PointLight(0xfb923c, 2.1, 7.5);
-            hearthLight.position.y = 1.15;
-            hearthGroup.add(ringStones, emberBed, hearthFlame, hearthLight);
-            ctx.mirrorMountGroup.add(hearthGroup);
-            ctx.mirrorAnim.hearthFlame = hearthFlame;
-            ctx.mirrorAnim.hearthLight = hearthLight;
-        }
-
-        // 4. Past Campfire Commemorative Memory Ember Stones along southwest shoreline (capped at 16)
-        const pastMemories = Array.isArray(cf.pastCampfireMemories) ? cf.pastCampfireMemories : [];
-        const stoneCount = Math.min(16, pastMemories.length);
-        if (stoneCount > 0) {
-            const memGeo = new THREE.DodecahedronGeometry(0.22, 0);
-            const memMat = new THREE.MeshStandardMaterial({
-                color: 0xfdba74,
-                emissive: 0xea580c,
-                emissiveIntensity: 0.95,
-                roughness: 0.35,
-                flatShading: true
-            });
-            const memInst = new THREE.InstancedMesh(memGeo, memMat, stoneCount);
-            for (let i = 0; i < stoneCount; i += 1) {
-                const frac = stoneCount === 1 ? 0.5 : i / (stoneCount - 1);
-                const ang = Math.PI * 0.62 + frac * Math.PI * 0.42;
-                const rad = 6.35 + (i % 2) * 0.42;
-                fDummy.position.set(Math.cos(ang) * rad, 0.58, Math.sin(ang) * rad);
-                fDummy.scale.set(1.0, 0.78, 1.0);
-                fDummy.rotation.set(0.2 * i, i * 0.9, 0.1);
-                fDummy.updateMatrix();
-                memInst.setMatrixAt(i, fDummy.matrix);
-            }
-            memInst.instanceMatrix.needsUpdate = true;
-            ctx.mirrorMountGroup.add(memInst);
-        }
-
-        // 5. Optional Ministry & Event Service Banner Ornaments (east ridge, capped at 7)
-        const minCount = Array.isArray(mins.activeMinistries) ? mins.activeMinistries.length : 0;
-        const badgeCount = Array.isArray(svc.badges) ? svc.badges.length : 0;
-        const totalBanners = Math.min(7, minCount + badgeCount);
-        if (totalBanners > 0) {
-            const bannerPalette = [0xea580c, 0x0d9488, 0xd97706, 0x7c3aed, 0x0284c7, 0xdc2626, 0x16a34a];
-            for (let i = 0; i < totalBanners; i += 1) {
-                const ang = -0.58 + (i / Math.max(1, totalBanners - 1 || 1)) * 1.16;
-                const bx = Math.cos(ang) * 6.5;
-                const bz = Math.sin(ang) * 6.5;
-                const bGroup = new THREE.Group();
-                bGroup.position.set(bx, 0.48, bz);
-                const staff = new THREE.Mesh(
-                    new THREE.CylinderGeometry(0.035, 0.045, 1.85, 5),
-                    new THREE.MeshStandardMaterial({ color: 0x78716c, roughness: 0.85 })
-                );
-                staff.position.y = 0.92;
-                const cloth = new THREE.Mesh(
-                    new THREE.BoxGeometry(0.06, 0.68, 0.36),
-                    new THREE.MeshStandardMaterial({
-                        color: bannerPalette[i % bannerPalette.length],
-                        emissive: bannerPalette[i % bannerPalette.length],
-                        emissiveIntensity: 0.32,
-                        roughness: 0.5
-                    })
-                );
-                cloth.position.set(0, 1.38, 0.18);
-                bGroup.add(staff, cloth);
-                bGroup.rotation.y = -ang;
-                ctx.mirrorMountGroup.add(bGroup);
-                ctx.mirrorAnim.banners.push({ mesh: cloth, phase: i * 1.1 });
-            }
-        }
-
-        // 6. Outreach Beacon Lighthouse Lantern (when outreach or external activities > 0)
-        const hasOutreach = (Number(att.outreachCount) || 0) > 0 || (Number(ext.totalCount) || 0) > 0;
-        if (hasOutreach) {
-            const beaconGroup = new THREE.Group();
-            beaconGroup.position.set(4.65, 0.48, 3.25);
-            const tower = new THREE.Mesh(
-                new THREE.CylinderGeometry(0.32, 0.52, 2.35, 8),
-                new THREE.MeshStandardMaterial({ color: 0xfaf8f5, roughness: 0.72, flatShading: true })
-            );
-            tower.position.y = 1.18;
-            const cap = new THREE.Mesh(
-                new THREE.ConeGeometry(0.46, 0.58, 8),
-                new THREE.MeshStandardMaterial({ color: 0xea580c, roughness: 0.55, flatShading: true })
-            );
-            cap.position.y = 2.95;
-            const crystal = new THREE.Mesh(
-                new THREE.OctahedronGeometry(0.32, 0),
-                new THREE.MeshStandardMaterial({
-                    color: 0xfef3c7,
-                    emissive: 0x38bdf8,
-                    emissiveIntensity: 1.85,
-                    roughness: 0.15
-                })
-            );
-            crystal.position.y = 2.52;
-            const bLight = new THREE.PointLight(0x7dd3fc, 2.0, 9.5);
-            bLight.position.y = 2.6;
-            beaconGroup.add(tower, cap, crystal, bLight);
-            ctx.mirrorMountGroup.add(beaconGroup);
-            ctx.mirrorAnim.outreachCrystal = crystal;
-            ctx.mirrorAnim.outreachLight = bLight;
-        }
     },
 
     syncSanctuaryRelics() {
@@ -2164,23 +1743,7 @@ const EmberHavenEngine = {
     },
 
     updateSanctuaryCamera(dt) {
-        if (!this.camera) return;
-        if (!this.orbitState.dragging) {
-            this.orbitState.targetAzimuth += dt * 0.09; // subtle idle orbit sway
-        }
-        const lerp = 1 - Math.exp(-dt * 8);
-        this.orbitState.azimuth += (this.orbitState.targetAzimuth - this.orbitState.azimuth) * lerp;
-        this.orbitState.elevation += (this.orbitState.targetElevation - this.orbitState.elevation) * lerp;
-
-        const r = this.orbitState.radius;
-        const el = this.orbitState.elevation;
-        const az = this.orbitState.azimuth;
-        this.camera.position.set(
-            Math.sin(az) * Math.cos(el) * r,
-            Math.sin(el) * r + 1.8,
-            Math.cos(az) * Math.cos(el) * r
-        );
-        this.camera.lookAt(0, 1.7, -0.4);
+        updateArchipelagoCamera(this.camera, this.orbitState, dt);
     },
 
     updateSanctuaryScene(dt, t) {
@@ -2188,7 +1751,7 @@ const EmberHavenEngine = {
         if (!ctx) return;
 
         // Gentle island hover
-        ctx.islandGroup.position.y = Math.sin(t * 0.9) * 0.24;
+        ctx.islandGroup.position.y = Math.sin(t * 0.9) * 0.22;
 
         // Bloom spring pulse on tree
         if (ctx.bloomPulse > 0) {
@@ -2199,34 +1762,12 @@ const EmberHavenEngine = {
             ctx.treeGroup.scale.set(1, 1, 1);
         }
 
-        // Animated water ripple rings
-        for (let i = 0; i < ctx.waterRings.length; i += 1) {
-            const item = ctx.waterRings[i];
-            const wave = 1 + Math.sin(t * 1.2 + item.phase) * 0.04;
-            item.mesh.scale.set(wave, wave, 1);
-        }
-
         // Campfire Gate pulsing portal & flicker
         ctx.portalRing.rotation.z = t * 0.85;
         const flicker = 0.9 + Math.sin(t * 9.5) * 0.14 + Math.cos(t * 14.2) * 0.08;
         ctx.gateFlame.scale.set(1, flicker * 1.15, 1);
         ctx.gateLight.intensity = 2.1 + Math.sin(t * 7.2) * 0.45;
         ctx.portalGlow.material.opacity = 0.24 + Math.sin(t * 2.6) * 0.1;
-
-        // Orbiting embers/fireflies
-        const posAttr = ctx.emberPoints.geometry.attributes.position;
-        for (let i = 0; i < ctx.emberMeta.length; i += 1) {
-            const m = ctx.emberMeta[i];
-            m.angle += m.speed * dt;
-            const y = ((m.baseY + t * 0.45) % 6.8) + 0.6;
-            posAttr.setXYZ(
-                i,
-                Math.cos(m.angle) * m.radius,
-                y + Math.sin(t * 2 + m.bobPhase) * 0.18,
-                Math.sin(m.angle) * m.radius
-            );
-        }
-        posAttr.needsUpdate = true;
 
         // Transient VFX (water arcs, bloom shockwave, blessing comets)
         for (let i = ctx.activeVfx.length - 1; i >= 0; i -= 1) {
@@ -2277,27 +1818,9 @@ const EmberHavenEngine = {
             updateSanctuaryRelics(ctx.relicsHandle, dt, t);
         }
 
-        // Gently animate Real-Life Mirror elements & Starry Rest Mode stars (v166)
-        if (ctx.mirrorAnim) {
-            if (ctx.mirrorAnim.pennantFlag) {
-                ctx.mirrorAnim.pennantFlag.rotation.y = Math.sin(t * 2.8) * 0.22;
-            }
-            if (ctx.mirrorAnim.hearthFlame) {
-                const hf = 0.92 + Math.sin(t * 8.4) * 0.14;
-                ctx.mirrorAnim.hearthFlame.scale.set(1, hf, 1);
-            }
-            if (ctx.mirrorAnim.hearthLight) {
-                ctx.mirrorAnim.hearthLight.intensity = 1.9 + Math.sin(t * 6.5) * 0.35;
-            }
-            if (ctx.mirrorAnim.outreachCrystal) {
-                ctx.mirrorAnim.outreachCrystal.rotation.y += dt * 1.4;
-            }
-            if (ctx.mirrorAnim.banners && ctx.mirrorAnim.banners.length > 0) {
-                for (let i = 0; i < ctx.mirrorAnim.banners.length; i += 1) {
-                    const b = ctx.mirrorAnim.banners[i];
-                    b.mesh.rotation.y = Math.sin(t * 2.2 + b.phase) * 0.16;
-                }
-            }
+        // Animate Expanded 3D Archipelago World & District Landmarks (v167)
+        if (ctx.worldCtx) {
+            updateArchipelagoWorld(ctx.worldCtx, dt, t, this.placesState.activePlaceSlug);
         }
         if (ctx.starField && ctx.starField.visible) {
             ctx.starField.rotation.y += dt * 0.015;
@@ -4524,8 +4047,10 @@ const EmberHavenEngine = {
 
         const mirrorData = this.mirrorState && this.mirrorState.data;
         const stInfo = (mirrorData && mirrorData.screenTime) || null;
-        const canManageAnyLeaderControl = Boolean(cs.canManagePacing || (stInfo && stInfo.canManageSettings));
-        const activeLeaderTab = ['pacing', 'screentime', 'categories'].includes(this.leaderTab)
+        const canManageAnyLeaderControl = Boolean(
+            cs.canManagePacing || (stInfo && stInfo.canManageSettings) || this.placesState.canManagePlaces
+        );
+        const activeLeaderTab = ['pacing', 'screentime', 'categories', 'places'].includes(this.leaderTab)
             ? this.leaderTab
             : 'pacing';
 
@@ -4544,6 +4069,9 @@ const EmberHavenEngine = {
             const stBoostLabel = stInfo ? String(stInfo.specialBoostLabel || '') : '';
             const stMode = stInfo ? String(stInfo.scheduleMode || 'daily') : 'daily';
             const activeCats = Array.isArray(mirrorData && mirrorData.categories) ? mirrorData.categories : [];
+            const managedPlaces = Array.isArray(this.placesState.leaderPlaces) && this.placesState.leaderPlaces.length > 0
+                ? this.placesState.leaderPlaces
+                : this.placesState.places;
 
             let leaderBodyHtml = '';
             if (activeLeaderTab === 'screentime') {
@@ -4635,6 +4163,87 @@ const EmberHavenEngine = {
                         </button>
                     </form>
                 `;
+            } else if (activeLeaderTab === 'places') {
+                const placeErr = this.placesState.errorMsg
+                    ? `<div class="eh-coop-error">${escapeHtml(this.placesState.errorMsg)}</div>`
+                    : '';
+                const placesRowsHtml = managedPlaces.map((pl) => {
+                    const isAct = pl.isActive !== false && pl.is_active !== 0;
+                    const busy = Number(this.placesState.togglingPlaceId) === Number(pl.id);
+                    return `
+                        <div class="eh-place-admin-row">
+                            <div class="eh-place-admin-row__info">
+                                <strong>${escapeHtml(pl.icon || '🏝️')} ${escapeHtml(pl.name)}</strong>
+                                <span>${escapeHtml(pl.districtType || pl.district_type || 'custom')} · (${Number(pl.mapX ?? pl.map_x ?? 0)}, ${Number(pl.mapZ ?? pl.map_z ?? 0)}) · → ${escapeHtml(pl.portalTarget || pl.portal_target || 'events')}</span>
+                            </div>
+                            <button type="button" class="eh-btn-secondary eh-place-admin-toggle" data-eh-toggle-place-active="${Number(pl.id)}" data-eh-place-next-active="${isAct ? '0' : '1'}" ${busy ? 'disabled' : ''}>
+                                ${isAct ? '✓ Visible' : 'Hidden'}
+                            </button>
+                        </div>
+                    `;
+                }).join('');
+
+                leaderBodyHtml = `
+                    ${placeErr}
+                    <div class="eh-place-admin-list">${placesRowsHtml}</div>
+                    <form id="ehPlaceCreateForm" class="eh-leader-form" data-eh-place-form="1">
+                        <div class="eh-leader-form__grid">
+                            <label class="eh-leader-field">
+                                <span>New 3D Landmark Name</span>
+                                <input type="text" name="name" maxlength="80" placeholder="e.g. Sports Fest Arena" required>
+                            </label>
+                            <label class="eh-leader-field">
+                                <span>Icon (Emoji)</span>
+                                <input type="text" name="icon" maxlength="8" value="🏅">
+                            </label>
+                            <label class="eh-leader-field">
+                                <span>Landmark Style</span>
+                                <select name="district_type">
+                                    <option value="custom">Custom Pavilion</option>
+                                    <option value="gig_plaza">Gathering Plaza</option>
+                                    <option value="hangout_cove">Coastal Cove Pier</option>
+                                    <option value="ministry_harbor">Service Harbor</option>
+                                    <option value="outreach_lighthouse">Outreach Lighthouse</option>
+                                    <option value="alpha_day">Amphitheater</option>
+                                </select>
+                            </label>
+                            <label class="eh-leader-field">
+                                <span>1-Tap Portal Target</span>
+                                <select name="portal_target">
+                                    <option value="events">Upcoming Events &amp; Pre-Register</option>
+                                    <option value="groups">Groups &amp; Fire Circles</option>
+                                    <option value="ministries">Ministries (Optional)</option>
+                                    <option value="alpha_journey">10-Session Alpha Journey</option>
+                                    <option value="alpha_day">Alpha Youth Day (Ch. 6 &amp; 7)</option>
+                                    <option value="fog_equip">FOG Equip Training</option>
+                                    <option value="external_log">Log External Event</option>
+                                    <option value="sanctuary">My Community Journey</option>
+                                </select>
+                            </label>
+                            <label class="eh-leader-field">
+                                <span>Map Position X (-26 to 26)</span>
+                                <input type="number" name="map_x" min="-26" max="26" step="0.5" placeholder="Auto">
+                            </label>
+                            <label class="eh-leader-field">
+                                <span>Map Position Z (-26 to 26)</span>
+                                <input type="number" name="map_z" min="-26" max="26" step="0.5" placeholder="Auto">
+                            </label>
+                        </div>
+                        <div class="eh-leader-form__grid">
+                            <label class="eh-leader-field">
+                                <span>Unlock &amp; Grow Hint</span>
+                                <input type="text" name="unlock_hint" maxlength="240" placeholder="How can youth join &amp; celebrate here?">
+                            </label>
+                            <label class="eh-leader-field">
+                                <span>Accent Color</span>
+                                <input type="color" name="accent_color" value="#EA580C">
+                            </label>
+                        </div>
+                        <button type="submit" class="eh-btn-primary" ${this.placesState.savingPlace ? 'disabled' : ''}>
+                            ${this.placesState.savingPlace ? 'Adding Landmark…' : '🗺️ Add 3D Island Landmark'}
+                        </button>
+                    </form>
+                `;
             } else {
                 leaderBodyHtml = `
                     <div class="eh-campaign-leader-bar__controls">
@@ -4654,12 +4263,15 @@ const EmberHavenEngine = {
                         <span>🛡️ Koinonia Leader Controls</span>
                         <span>${activeLeaderTab === 'pacing'
                             ? (settings.openAll ? 'Open All Active' : `Up to Session ${Number(settings.unlockedUpTo) || 1}`)
-                            : (activeLeaderTab === 'screentime' ? `${stWeekday}m / ${stWeekend}m` : `${activeCats.length} Active`)}</span>
+                            : (activeLeaderTab === 'screentime'
+                                ? `${stWeekday}m / ${stWeekend}m`
+                                : (activeLeaderTab === 'places' ? `${managedPlaces.length} Landmarks` : `${activeCats.length} Active`))}</span>
                     </div>
                     <div class="eh-leader-tabs" role="tablist" aria-label="Leader Controls">
                         <button type="button" class="eh-leader-tab ${activeLeaderTab === 'pacing' ? 'eh-leader-tab--active' : ''}" data-eh-leader-tab="pacing">🧭 Alpha Pacing</button>
                         <button type="button" class="eh-leader-tab ${activeLeaderTab === 'screentime' ? 'eh-leader-tab--active' : ''}" data-eh-leader-tab="screentime">⏱️ Screen-Time Policy</button>
                         <button type="button" class="eh-leader-tab ${activeLeaderTab === 'categories' ? 'eh-leader-tab--active' : ''}" data-eh-leader-tab="categories">🏷️ Activity Categories</button>
+                        <button type="button" class="eh-leader-tab ${activeLeaderTab === 'places' ? 'eh-leader-tab--active' : ''}" data-eh-leader-tab="places">🗺️ Island Places</button>
                     </div>
                     ${leaderBodyHtml}
                 </div>
@@ -5118,6 +4730,21 @@ const EmberHavenEngine = {
                </div>`
             : '';
 
+        const activePlaces = Array.isArray(this.placesState.places) && this.placesState.places.length > 0
+            ? this.placesState.places.filter((p) => p && p.isActive !== false && p.is_active !== 0)
+            : DEFAULT_ARCHIPELAGO_PLACES;
+        const activeSlug = this.placesState.activePlaceSlug;
+        const districtChipsHtml = [
+            `<button type="button" class="eh-district-chip ${!activeSlug ? 'eh-district-chip--active' : ''}" data-eh-district-overview="1">🗺️ Overview</button>`,
+            ...activePlaces.map((pl) => {
+                const isAct = activeSlug === pl.slug;
+                const dotClass = pl.status === 'thriving'
+                    ? 'eh-district-chip__dot--thriving'
+                    : (pl.status === 'active' ? 'eh-district-chip__dot--active' : '');
+                return `<button type="button" class="eh-district-chip ${isAct ? 'eh-district-chip--active' : ''}" data-eh-district-chip="${escapeHtml(pl.slug)}" title="${escapeHtml(pl.name)}"><span>${escapeHtml(pl.icon || '🏝️')}</span><span>${escapeHtml(getDistrictChipLabel(pl))}</span>${dotClass ? `<span class="eh-district-chip__dot ${dotClass}" aria-hidden="true"></span>` : ''}</button>`;
+            })
+        ].join('');
+
         this.hudEl.innerHTML = `
             <div class="eh-topbar">
                 <div class="eh-topbar__left">
@@ -5126,7 +4753,7 @@ const EmberHavenEngine = {
                         <div class="eh-brand-pill__text">
                             <span class="eh-brand-pill__micro">FOG PORTAL</span>
                             <span class="eh-brand-pill__title">Koinonia 3D</span>
-                            <span class="eh-brand-pill__sub">${escapeHtml(profile.first_name || 'Guardian')}’s Living Community Island</span>
+                            <span class="eh-brand-pill__sub">${escapeHtml(profile.first_name || 'Guardian')}’s Open-Map Community Archipelago</span>
                         </div>
                     </div>
                     <div class="eh-progress-card">
@@ -5156,7 +4783,10 @@ const EmberHavenEngine = {
             ${restBannerHtml}
             <div class="eh-toast-region" data-eh-toast-region="1" aria-live="polite"></div>
             <div class="eh-sanctuary-dock">
-                <span class="eh-hint-pill">${isRestMode ? 'Starry Rest Mode · Orbit your island or open My Journey & External Log' : 'Drag to orbit island · Tap Relics or Campfire Gate to explore'}</span>
+                <span class="eh-hint-pill">${isRestMode ? 'Starry Rest Mode · Orbit archipelago or tap any landmark to view upcoming events & journey' : 'Drag to orbit · Pinch/scroll to zoom · Tap any 3D Landmark or active district chip to inspect'}</span>
+                <div class="eh-district-bar" data-eh-district-bar="1" role="navigation" aria-label="Island Districts Quick Jump">
+                    ${districtChipsHtml}
+                </div>
                 <div class="eh-dock-grid eh-dock-grid--six">
                     <button type="button" class="eh-dock-btn eh-dock-btn--mirror" data-ember-haven-action="open-mirror">
                         <span class="eh-dock-btn__icon" aria-hidden="true">🌿</span>
@@ -5209,6 +4839,13 @@ const EmberHavenEngine = {
                 this.mirrorState.data = data;
                 this.mirrorState.loaded = true;
                 this.mirrorState.errorMsg = '';
+                if (Array.isArray(data.places) && data.places.length > 0) {
+                    this.placesState.places = data.places;
+                    this.placesState.loaded = true;
+                }
+                if (typeof data.canManagePlaces === 'boolean') {
+                    this.placesState.canManagePlaces = data.canManagePlaces;
+                }
                 if (this.mode === 'sanctuary' && this.sanctuaryCtx) {
                     this.syncSanctuaryMirrorVisuals();
                     this.applySanctuaryRestModeVisuals(this.isRestModeActive());
@@ -5683,10 +5320,268 @@ const EmberHavenEngine = {
         }
     },
 
+    // ========================================================================
+    // OPEN-MAP ARCHIPELAGO PLACES REGISTRY, FLY-TO & LANDMARK INSPECTOR (v167)
+    // ========================================================================
+    async fetchPlacesData({ includeInactive = false } = {}) {
+        this.placesState.loading = true;
+        try {
+            const url = includeInactive ? '/api/koinonia/places?include_inactive=1' : '/api/koinonia/places';
+            const res = await fetch(url, {
+                method: 'GET',
+                headers: { Accept: 'application/json' },
+                credentials: 'same-origin'
+            });
+            const data = await res.json().catch(() => null);
+            if (res.ok && data && data.ok && Array.isArray(data.places)) {
+                if (includeInactive) {
+                    this.placesState.leaderPlaces = data.places;
+                    this.placesState.places = data.places.filter((p) => p && p.isActive !== false && p.is_active !== 0);
+                } else {
+                    this.placesState.places = data.places;
+                }
+                this.placesState.canManagePlaces = Boolean(data.canManagePlaces);
+                this.placesState.loaded = true;
+                this.placesState.errorMsg = '';
+                if (this.mode === 'sanctuary' && this.sanctuaryCtx) {
+                    this.syncSanctuaryMirrorVisuals();
+                    this.renderHUD();
+                }
+                if (this.sheetEl && !this.sheetEl.hidden && this.sheetEl.querySelector('#ehCampaignModal')) {
+                    this.renderCampaignModal();
+                }
+                return data.places;
+            }
+        } catch (_err) {
+            // Keep graceful offline fallback
+        } finally {
+            this.placesState.loading = false;
+        }
+        return this.placesState.places;
+    },
+
+    findPlaceBySlug(slug) {
+        const key = String(slug || '').trim();
+        if (!key) return null;
+        const list = Array.isArray(this.placesState.places) && this.placesState.places.length > 0
+            ? this.placesState.places
+            : DEFAULT_ARCHIPELAGO_PLACES;
+        return list.find((p) => p && p.slug === key)
+            || DEFAULT_ARCHIPELAGO_PLACES.find((p) => p.slug === key)
+            || null;
+    },
+
+    focusDistrict(slug = null, { showHint = false } = {}) {
+        const place = slug ? this.findPlaceBySlug(slug) : null;
+        if (!place) {
+            this.placesState.activePlaceSlug = null;
+            flyCameraToPlace(this.orbitState, null, { isOverview: true, viewportWidth: window.innerWidth });
+            this.renderHUD();
+            return;
+        }
+        this.placesState.activePlaceSlug = place.slug;
+        flyCameraToPlace(this.orbitState, place, { isOverview: false, viewportWidth: window.innerWidth });
+        this.renderHUD();
+        if (showHint) {
+            this.showToast(`${place.icon || '🏝️'} ${place.name} — tap chip again or tap the 3D landmark to inspect`);
+        }
+    },
+
+    openPlaceModal(slug) {
+        const place = this.findPlaceBySlug(slug);
+        if (!place) return;
+        this.audio.playSoftClick();
+        this.placesState.activePlaceSlug = place.slug;
+        flyCameraToPlace(this.orbitState, place, { isOverview: false, viewportWidth: window.innerWidth });
+        this.renderHUD();
+        this.renderPlaceModal(place);
+    },
+
+    renderPlaceModal(place) {
+        if (!this.sheetEl || !place) return;
+        this.sheetEl.className = 'eh-sheet-backdrop eh-sheet-backdrop--center';
+        this.sheetEl.hidden = false;
+
+        const status = String(place.status || 'invited');
+        const statusLabel = String(place.statusLabel || (status === 'thriving' ? 'Thriving' : (status === 'active' ? 'Active' : 'Open Invitation')));
+        const statusPillClass = status === 'thriving'
+            ? 'eh-mirror-pill--verified'
+            : (status === 'active' ? 'eh-mirror-pill--accent' : '');
+        const visuals = Array.isArray(place.unlockedVisuals) ? place.unlockedVisuals : [];
+        const visualsHtml = visuals.length > 0
+            ? `<div class="eh-mirror-badges-wrap">
+                    ${visuals.map((v) => `<span class="eh-mirror-badge eh-mirror-badge--hearth">✨ ${escapeHtml(v)}</span>`).join('')}
+               </div>`
+            : '<p class="eh-mirror-muted">Every landmark is a welcoming invitation — your first step here immediately lights up new props on your island.</p>';
+
+        const upEv = place.upcomingEvent && typeof place.upcomingEvent === 'object' ? place.upcomingEvent : null;
+        const upcomingEventHtml = upEv
+            ? `<div class="eh-place-event-card">
+                    <div class="eh-place-event-card__head">
+                        <span>📅 Upcoming Gathering</span>
+                        ${upEv.isPreRegistered ? '<span class="eh-mirror-pill eh-mirror-pill--verified">✓ Pre-Registered</span>' : '<span class="eh-mirror-pill eh-mirror-pill--gold">Open for Pre-Reg</span>'}
+                    </div>
+                    <strong>${escapeHtml(upEv.title || 'Community Gathering')}</strong>
+                    <div class="eh-place-event-card__meta">${escapeHtml(upEv.date || '')}${upEv.venue ? ` · ${escapeHtml(upEv.venue)}` : ''}</div>
+               </div>`
+            : '';
+
+        const pastoralHtml = place.pastoralNote
+            ? `<div class="eh-blessings-note">💛 ${escapeHtml(place.pastoralNote)}</div>`
+            : '';
+
+        const ctaLabel = String(place.ctaLabel || '📅 View Events & Pre-Register');
+        const portalTarget = String(place.portalTarget || place.portal_target || 'events');
+
+        this.sheetEl.innerHTML = `
+            <div id="ehPlaceModal" class="eh-sheet eh-sheet--wide" role="dialog" aria-modal="true" aria-label="${escapeHtml(place.name)}">
+                <div class="eh-sheet__head">
+                    <div class="eh-sheet__title-wrap">
+                        <img src="/img/logo.png" alt="FOG Portal" class="eh-brand-logo eh-brand-logo--sm">
+                        <div>
+                            <div class="eh-brand-pill__micro">KOINONIA ARCHIPELAGO · LANDMARK INSPECTOR</div>
+                            <h3>${escapeHtml(place.icon || '🏝️')} ${escapeHtml(place.name)}</h3>
+                            <p>${escapeHtml(place.progressLabel || statusLabel)}</p>
+                        </div>
+                    </div>
+                    <button type="button" class="eh-sheet__close" data-ember-haven-action="close-sheet" aria-label="Close">✕</button>
+                </div>
+                <div class="eh-sheet__body">
+                    <div class="eh-mirror-card eh-mirror-card--highlight">
+                        <div class="eh-mirror-card__head">
+                            <h4>🗺️ District Reflection</h4>
+                            <span class="eh-mirror-pill ${statusPillClass}">${escapeHtml(statusLabel)}</span>
+                        </div>
+                        <p class="eh-place-desc">${escapeHtml(place.description || '')}</p>
+                    </div>
+
+                    ${upcomingEventHtml}
+
+                    <div class="eh-mirror-card">
+                        <div class="eh-mirror-card__head">
+                            <h4>✨ What You’ve Unlocked Here</h4>
+                            <span class="eh-mirror-pill">${visuals.length} Active</span>
+                        </div>
+                        ${visualsHtml}
+                    </div>
+
+                    <div class="eh-mirror-card eh-mirror-card--soft">
+                        <div class="eh-mirror-card__head">
+                            <h4>🌱 How to Grow &amp; Unlock More</h4>
+                        </div>
+                        <p class="eh-place-tip">${escapeHtml(place.nextUnlockTip || place.unlockHint || '')}</p>
+                    </div>
+
+                    ${pastoralHtml}
+                </div>
+                <div class="eh-sheet__footer">
+                    <div class="eh-summary-actions">
+                        <button type="button" class="eh-btn-primary" data-eh-portal-jump="${escapeHtml(portalTarget)}">${escapeHtml(ctaLabel)}</button>
+                        <button type="button" class="eh-btn-secondary" data-ember-haven-action="close-sheet">Continue Exploring</button>
+                    </div>
+                </div>
+            </div>
+        `;
+    },
+
+    async submitNewPlaceForm(formEl) {
+        if (!formEl || this.placesState.savingPlace) return;
+        const fd = new FormData(formEl);
+        const rawX = String(fd.get('map_x') || '').trim();
+        const rawZ = String(fd.get('map_z') || '').trim();
+        const payload = {
+            name: String(fd.get('name') || '').trim(),
+            icon: String(fd.get('icon') || '🏅').trim() || '🏅',
+            district_type: String(fd.get('district_type') || 'custom').trim(),
+            portal_target: String(fd.get('portal_target') || 'events').trim(),
+            unlock_hint: String(fd.get('unlock_hint') || '').trim(),
+            accent_color: String(fd.get('accent_color') || '#EA580C').trim()
+        };
+        if (rawX !== '') payload.map_x = Number(rawX);
+        if (rawZ !== '') payload.map_z = Number(rawZ);
+
+        if (payload.name.length < 2) {
+            this.placesState.errorMsg = 'Please enter a landmark name (at least 2 characters).';
+            this.renderCampaignModal();
+            return;
+        }
+        this.placesState.savingPlace = true;
+        this.placesState.errorMsg = '';
+        this.renderCampaignModal();
+        try {
+            const res = await fetch('/api/koinonia/places', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'same-origin',
+                body: JSON.stringify(payload)
+            });
+            const data = await res.json().catch(() => ({}));
+            if (res.ok && data && data.ok) {
+                await this.fetchPlacesData({ includeInactive: true });
+                this.showToast(`🗺️ Added 3D Landmark "${payload.name}" to the Archipelago!`);
+            } else {
+                this.placesState.errorMsg = (data && data.error) || 'Could not add island landmark right now.';
+            }
+        } catch (_err) {
+            this.placesState.errorMsg = 'Adding island landmarks requires an internet connection.';
+        } finally {
+            this.placesState.savingPlace = false;
+            if (this.sheetEl && !this.sheetEl.hidden && this.sheetEl.querySelector('#ehCampaignModal')) {
+                this.renderCampaignModal();
+            }
+        }
+    },
+
+    async togglePlaceActive(placeId, nextActive) {
+        const id = Number(placeId);
+        if (!Number.isInteger(id) || id <= 0 || this.placesState.togglingPlaceId !== null) return;
+        this.placesState.togglingPlaceId = id;
+        this.placesState.errorMsg = '';
+        this.renderCampaignModal();
+        try {
+            const res = await fetch(`/api/koinonia/places/${id}`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'same-origin',
+                body: JSON.stringify({ is_active: Boolean(nextActive) })
+            });
+            const data = await res.json().catch(() => ({}));
+            if (res.ok && data && data.ok) {
+                await this.fetchPlacesData({ includeInactive: true });
+                this.showToast(nextActive ? '🗺️ Landmark is now visible on the 3D Archipelago.' : '🗺️ Landmark hidden from the 3D Archipelago.');
+            } else {
+                this.placesState.errorMsg = (data && data.error) || 'Unable to update landmark visibility.';
+            }
+        } catch (_err) {
+            this.placesState.errorMsg = 'Updating island landmarks requires an internet connection.';
+        } finally {
+            this.placesState.togglingPlaceId = null;
+            if (this.sheetEl && !this.sheetEl.hidden && this.sheetEl.querySelector('#ehCampaignModal')) {
+                this.renderCampaignModal();
+            }
+        }
+    },
+
     jumpToPortalTarget(targetKey) {
         const key = String(targetKey || '').trim().toLowerCase();
         if (key === 'alpha_journey') {
             void this.openCampaignModal(null);
+            return;
+        }
+        if (key === 'alpha_day') {
+            const chapters = Array.isArray(this.campaignState.chapters) ? this.campaignState.chapters : [];
+            const s6 = chapters.find((c) => Number(c.sessionNumber) === 6);
+            const s6Done = Boolean(s6 && s6.progress && s6.progress.relicUnlocked);
+            void this.openCampaignModal(s6Done ? 7 : 6);
+            return;
+        }
+        if (key === 'sanctuary') {
+            void this.openMirrorModal();
+            return;
+        }
+        if (key === 'rescue') {
+            this.closeSheet();
+            this.enterDailyRescue();
             return;
         }
         if (key === 'external_log') {
@@ -5704,6 +5599,8 @@ const EmberHavenEngine = {
                 window.switchTab('eventsTab');
             } else if (key === 'fog_equip') {
                 window.switchTab('fogEquipTab');
+            } else if (key === 'ministries') {
+                window.switchTab('ministriesTab');
             } else if (key === 'groups') {
                 window.switchTab('discipleshipTab');
                 const grpBtn = document.querySelector('[data-offline-subtab="Groups"], [data-subtab="Groups"]');
@@ -6165,6 +6062,33 @@ const EmberHavenEngine = {
                     this.audio.playSoftClick();
                     this.leaderTab = leaderTabBtn.getAttribute('data-eh-leader-tab') || 'pacing';
                     this.renderCampaignModal();
+                    if (this.leaderTab === 'places') {
+                        void this.fetchPlacesData({ includeInactive: true });
+                    }
+                    return;
+                }
+                const togglePlaceBtn = target.closest('[data-eh-toggle-place-active]');
+                if (togglePlaceBtn) {
+                    this.audio.playSoftClick();
+                    const pId = Number(togglePlaceBtn.getAttribute('data-eh-toggle-place-active'));
+                    const nextAct = togglePlaceBtn.getAttribute('data-eh-place-next-active') === '1';
+                    void this.togglePlaceActive(pId, nextAct);
+                    return;
+                }
+                if (target.closest('[data-eh-district-overview]')) {
+                    this.audio.playSoftClick();
+                    this.focusDistrict(null);
+                    return;
+                }
+                const districtChip = target.closest('[data-eh-district-chip]');
+                if (districtChip) {
+                    const slug = districtChip.getAttribute('data-eh-district-chip');
+                    if (slug && this.placesState.activePlaceSlug === slug) {
+                        this.openPlaceModal(slug);
+                    } else if (slug) {
+                        this.audio.playSoftClick();
+                        this.focusDistrict(slug, { showHint: true });
+                    }
                     return;
                 }
                 if (target.closest('[data-eh-open-leader-screentime]')) {
@@ -6283,22 +6207,62 @@ const EmberHavenEngine = {
             } else if (form.matches('[data-eh-category-form]')) {
                 e.preventDefault();
                 void this.submitNewCategoryForm(form);
+            } else if (form.matches('[data-eh-place-form]')) {
+                e.preventDefault();
+                void this.submitNewPlaceForm(form);
             }
         };
 
         const handleCanvasPointerDown = (e) => {
             if (!this.isOpenFlag || this.mode !== 'sanctuary') return;
-            this.orbitState.dragging = true;
-            this.orbitState.pointerId = e.pointerId;
-            this.orbitState.startX = e.clientX;
-            this.orbitState.startY = e.clientY;
-            this.orbitState.lastX = e.clientX;
-            this.orbitState.lastY = e.clientY;
-            this.orbitState.movedDist = 0;
+            this.orbitState.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+            if (this.orbitState.activePointers.size === 2) {
+                const pts = Array.from(this.orbitState.activePointers.values());
+                this.orbitState.pinchStartDist = Math.max(10, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
+                this.orbitState.pinchStartRadius = this.orbitState.targetRadius;
+                this.orbitState.wasPinch = true;
+                this.orbitState.dragging = false;
+                this.orbitState.pointerId = null;
+                return;
+            }
+            if (this.orbitState.activePointers.size === 1) {
+                this.orbitState.dragging = true;
+                this.orbitState.wasPinch = false;
+                this.orbitState.pointerId = e.pointerId;
+                this.orbitState.startX = e.clientX;
+                this.orbitState.startY = e.clientY;
+                this.orbitState.lastX = e.clientX;
+                this.orbitState.lastY = e.clientY;
+                this.orbitState.movedDist = 0;
+            }
+        };
+
+        const handleCanvasWheel = (e) => {
+            if (!this.isOpenFlag || this.mode !== 'sanctuary') return;
+            if (this.sheetEl && !this.sheetEl.hidden) return;
+            e.preventDefault();
+            const delta = Math.sign(e.deltaY || 0) * Math.min(3.5, Math.abs(e.deltaY || 0) * 0.02 + 1.2);
+            this.orbitState.targetRadius = Math.max(
+                CAMERA_MIN_RADIUS,
+                Math.min(CAMERA_MAX_RADIUS, this.orbitState.targetRadius + delta)
+            );
         };
 
         const handlePointerMove = (e) => {
             if (!this.isOpenFlag) return;
+            if (this.mode === 'sanctuary' && this.orbitState.activePointers.has(e.pointerId)) {
+                this.orbitState.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+                if (this.orbitState.activePointers.size >= 2) {
+                    const pts = Array.from(this.orbitState.activePointers.values());
+                    const dist = Math.max(10, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
+                    const scale = this.orbitState.pinchStartDist / dist;
+                    this.orbitState.targetRadius = Math.max(
+                        CAMERA_MIN_RADIUS,
+                        Math.min(CAMERA_MAX_RADIUS, this.orbitState.pinchStartRadius * scale)
+                    );
+                    return;
+                }
+            }
             if (this.mode === 'sanctuary' && this.orbitState.dragging && e.pointerId === this.orbitState.pointerId) {
                 const dx = e.clientX - this.orbitState.lastX;
                 const dy = e.clientY - this.orbitState.lastY;
@@ -6306,7 +6270,7 @@ const EmberHavenEngine = {
                 this.orbitState.lastY = e.clientY;
                 this.orbitState.movedDist += Math.hypot(dx, dy);
                 this.orbitState.targetAzimuth -= dx * 0.0085;
-                this.orbitState.targetElevation = Math.max(0.18, Math.min(1.05, this.orbitState.targetElevation + dy * 0.005));
+                this.orbitState.targetElevation = Math.max(0.18, Math.min(1.14, this.orbitState.targetElevation + dy * 0.005));
                 return;
             }
             if ((this.mode === 'rescue' || this.mode === 'chapter') && this.inputState.joyPointerId === e.pointerId) {
@@ -6327,27 +6291,43 @@ const EmberHavenEngine = {
         };
 
         const handlePointerUp = (e) => {
+            if (this.orbitState.activePointers.has(e.pointerId)) {
+                this.orbitState.activePointers.delete(e.pointerId);
+            }
             if (this.mode === 'sanctuary' && this.orbitState.dragging && e.pointerId === this.orbitState.pointerId) {
                 this.orbitState.dragging = false;
                 this.orbitState.pointerId = null;
-                // Short tap: raycast for Campfire Gate portal!
-                if (this.orbitState.movedDist < 10 && this.sanctuaryCtx && this.camera && this.renderer) {
+                // Clean short tap (not drag or pinch): raycast Campfire Gate -> 3D Landmarks -> Relics!
+                if (!this.orbitState.wasPinch && this.orbitState.movedDist < 10 && this.sanctuaryCtx && this.camera && this.renderer) {
                     const rect = this.renderer.domElement.getBoundingClientRect();
                     const ndc = new THREE.Vector2(
                         ((e.clientX - rect.left) / rect.width) * 2 - 1,
                         -((e.clientY - rect.top) / rect.height) * 2 + 1
                     );
                     this.sanctuaryCtx.raycaster.setFromCamera(ndc, this.camera);
-                    const hits = this.sanctuaryCtx.raycaster.intersectObject(this.sanctuaryCtx.gateGroup, true);
-                    if (hits.length > 0) {
+                    const gateHits = this.sanctuaryCtx.raycaster.intersectObject(this.sanctuaryCtx.gateGroup, true);
+                    if (gateHits.length > 0) {
                         this.enterDailyRescue();
-                    } else if (this.sanctuaryCtx.relicsMountGroup) {
-                        const relicHits = this.sanctuaryCtx.raycaster.intersectObject(this.sanctuaryCtx.relicsMountGroup, true);
-                        if (relicHits.length > 0) {
-                            void this.openCampaignModal(null);
+                    } else {
+                        const landmarkHit = pickArchipelagoLandmark(
+                            this.sanctuaryCtx.raycaster,
+                            ndc,
+                            this.camera,
+                            this.sanctuaryCtx.worldCtx
+                        );
+                        if (landmarkHit && landmarkHit.slug) {
+                            this.openPlaceModal(landmarkHit.slug);
+                        } else if (this.sanctuaryCtx.relicsMountGroup) {
+                            const relicHits = this.sanctuaryCtx.raycaster.intersectObject(this.sanctuaryCtx.relicsMountGroup, true);
+                            if (relicHits.length > 0) {
+                                void this.openCampaignModal(null);
+                            }
                         }
                     }
                 }
+            }
+            if (this.orbitState.activePointers.size === 0) {
+                this.orbitState.wasPinch = false;
             }
             if (this.inputState.joyPointerId === e.pointerId) {
                 this.inputState.joyPointerId = null;
@@ -6382,6 +6362,7 @@ const EmberHavenEngine = {
         this.overlayEl.addEventListener('change', handleOverlayChange);
         this.overlayEl.addEventListener('submit', handleOverlaySubmit);
         this.canvasHostEl.addEventListener('pointerdown', handleCanvasPointerDown);
+        this.canvasHostEl.addEventListener('wheel', handleCanvasWheel, { passive: false });
         this.hudEl.addEventListener('pointerdown', handleHudPointerDown);
         window.addEventListener('pointermove', handlePointerMove);
         window.addEventListener('pointerup', handlePointerUp);
@@ -6396,6 +6377,7 @@ const EmberHavenEngine = {
             handleOverlayChange,
             handleOverlaySubmit,
             handleCanvasPointerDown,
+            handleCanvasWheel,
             handleHudPointerDown,
             handlePointerMove,
             handlePointerUp
@@ -6414,7 +6396,10 @@ const EmberHavenEngine = {
             this.overlayEl.removeEventListener('change', h.handleOverlayChange);
             this.overlayEl.removeEventListener('submit', h.handleOverlaySubmit);
         }
-        if (this.canvasHostEl) this.canvasHostEl.removeEventListener('pointerdown', h.handleCanvasPointerDown);
+        if (this.canvasHostEl) {
+            this.canvasHostEl.removeEventListener('pointerdown', h.handleCanvasPointerDown);
+            this.canvasHostEl.removeEventListener('wheel', h.handleCanvasWheel);
+        }
         if (this.hudEl) this.hudEl.removeEventListener('pointerdown', h.handleHudPointerDown);
         window.removeEventListener('pointermove', h.handlePointerMove);
         window.removeEventListener('pointerup', h.handlePointerUp);

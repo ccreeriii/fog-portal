@@ -1,9 +1,9 @@
 'use strict';
 
 /**
- * FOG Portal v166 — Koinonia 3D API Routes
- * Real-Life Community Mirror Engine, Dynamic Screen-Time Guardrails & Starry Rest Mode,
- * Dynamic 12+ Activity Category Registry & External Activity Log
+ * FOG Portal v167 — Koinonia 3D API Routes
+ * Real-Life Community Mirror Engine, Dynamic Open-Map Archipelago Places Registry,
+ * Dynamic Screen-Time Guardrails & Starry Rest Mode, Dynamic 12+ Activity Category Registry & External Activity Log
  * routes/koinonia.js
  *
  * Security, Pastoral & Privacy Contract:
@@ -33,6 +33,8 @@ const {
     EXTERNAL_ACTIVITY_DAILY_CAP,
     EXTERNAL_ACTIVITY_WATER_REWARD,
     EXTERNAL_ACTIVITY_SPARKS_REWARD,
+    PLACE_DISTRICT_TYPES,
+    PLACE_PORTAL_TARGETS,
     computeScreenTimeState
 } = require('../lib/koinonia-schema');
 
@@ -69,8 +71,35 @@ const SERVICE_ROLE_CATEGORIES = Object.freeze([
 ]);
 
 const OUTREACH_KEYWORD_PATTERN = /(?:outreach|mission|school|parish|mercy|charity|community\s*service|congress|diocesan|inter[\s-]*community)/i;
+const HANGOUT_KEYWORD_PATTERN = /(?:hangout|jam|acoustic|sports|fellowship|game|campfire|chill|social|movie|bonfire)/i;
+const GIG_KEYWORD_PATTERN = /(?:gig|saturday|gathering|worship|youth\s*night|rally)/i;
+const ALPHA_DAY_KEYWORD_PATTERN = /(?:alpha\s*youth\s*day|alpha\s*day|holy\s*spirit)/i;
+const ALPHA_KEYWORD_PATTERN = /\balpha\b/i;
+const FIRE_CIRCLE_KEYWORD_PATTERN = /(?:fire\s*circle|campfire|small\s*group)/i;
+const HEX_COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/;
 const DATE_KEY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const SLUG_PATTERN = /^[a-z0-9][a-z0-9_-]{1,48}$/;
+
+const COMMITTEE_VISUAL_PROPS = Object.freeze({
+    hospitality: 'Hospitality Welcome Arch',
+    food: 'Fellowship Banquet Table',
+    worship: 'Acoustic Worship Stage',
+    tech: 'Tech Spotlight Rig',
+    facilitator: 'Facilitator Brazier',
+    host: 'Host Lantern',
+    crew: 'Event Crew Pavilion'
+});
+
+const CUSTOM_PLACE_FALLBACK_COORDS = Object.freeze([
+    [16.5, 4.5],
+    [-8.5, -15.5],
+    [8.5, 16.0],
+    [-17.5, -6.5],
+    [15.5, -11.5],
+    [-4.5, 16.5],
+    [17.5, 9.5],
+    [-16.5, 7.5]
+]);
 
 const HEARTBEAT_MAX_DELTA_SEC = 65;
 const HEARTBEAT_RATE_WINDOW_MS = 60 * 1000;
@@ -254,6 +283,304 @@ function serializeCategoryRow(row) {
     };
 }
 
+function serializePlaceRow(row) {
+    const mapX = Number(row.map_x);
+    const mapZ = Number(row.map_z);
+    const safeX = Number.isFinite(mapX) ? Number(mapX.toFixed(2)) : 0;
+    const safeZ = Number.isFinite(mapZ) ? Number(mapZ.toFixed(2)) : 0;
+    const accent = HEX_COLOR_PATTERN.test(String(row.accent_color || '').trim())
+        ? String(row.accent_color).trim()
+        : '#EA580C';
+    return {
+        id: Number(row.id),
+        slug: String(row.slug),
+        name: String(row.name),
+        districtType: String(row.district_type || 'custom'),
+        district_type: String(row.district_type || 'custom'),
+        icon: String(row.icon || '🏝️'),
+        description: String(row.description || ''),
+        unlockHint: String(row.unlock_hint || ''),
+        unlock_hint: String(row.unlock_hint || ''),
+        portalTarget: String(row.portal_target || 'events'),
+        portal_target: String(row.portal_target || 'events'),
+        mapX: safeX,
+        map_x: safeX,
+        mapZ: safeZ,
+        map_z: safeZ,
+        accentColor: accent,
+        accent_color: accent,
+        isActive: Boolean(Number(row.is_active)),
+        is_active: Number(row.is_active) ? 1 : 0,
+        sortOrder: Number(row.sort_order) || 0,
+        sort_order: Number(row.sort_order) || 0
+    };
+}
+
+function parseFiniteCoord(value, min = -28, max = 28) {
+    if (value === null || value === undefined || value === '' || typeof value === 'boolean') {
+        return null;
+    }
+    const num = Number(value);
+    if (!Number.isFinite(num)) return null;
+    if (num < min || num > max) return null;
+    return Number(num.toFixed(2));
+}
+
+function resolvePlaceCtaLabel(portalTarget, upcomingEvent) {
+    switch (String(portalTarget || '').toLowerCase()) {
+        case 'events':
+            if (upcomingEvent && upcomingEvent.isPreRegistered) {
+                return '📅 View Upcoming Events (Pre-Registered)';
+            }
+            return '📅 View Events & Pre-Register';
+        case 'alpha_journey':
+            return '🧭 Open 10-Session Alpha Journey';
+        case 'alpha_day':
+            return '🕊️ Open Alpha Youth Day (Ch. 6 & 7)';
+        case 'groups':
+            return '⭕ Open Groups & Fire Circles';
+        case 'ministries':
+            return '⚓ Explore Ministries (Optional)';
+        case 'external_log':
+            return '🌍 Log External Event';
+        case 'fog_equip':
+            return '🎓 Open FOG Equip';
+        case 'rescue':
+            return '🔥 Enter Daily Rescue';
+        case 'sanctuary':
+        default:
+            return '🌿 Open My Community Journey';
+    }
+}
+
+function pickUpcomingEventForPlace(place, upcomingEvents) {
+    if (!Array.isArray(upcomingEvents) || upcomingEvents.length === 0) return null;
+    const dtype = String(place.districtType || place.district_type || 'custom').toLowerCase();
+    const pTarget = String(place.portalTarget || place.portal_target || 'events').toLowerCase();
+
+    if (dtype === 'gig_plaza') {
+        return upcomingEvents.find((ev) => GIG_KEYWORD_PATTERN.test(ev.title)) || upcomingEvents[0];
+    }
+    if (dtype === 'hangout_cove') {
+        return upcomingEvents.find((ev) => HANGOUT_KEYWORD_PATTERN.test(ev.title)) || upcomingEvents[0];
+    }
+    if (dtype === 'alpha_day') {
+        return upcomingEvents.find((ev) => ALPHA_DAY_KEYWORD_PATTERN.test(ev.title))
+            || upcomingEvents.find((ev) => ALPHA_KEYWORD_PATTERN.test(ev.title))
+            || null;
+    }
+    if (dtype === 'alpha_pier') {
+        return upcomingEvents.find((ev) => ALPHA_KEYWORD_PATTERN.test(ev.title)) || null;
+    }
+    if (dtype === 'fire_circle') {
+        return upcomingEvents.find((ev) => FIRE_CIRCLE_KEYWORD_PATTERN.test(ev.title)) || null;
+    }
+    if (dtype === 'outreach_lighthouse') {
+        return upcomingEvents.find((ev) => OUTREACH_KEYWORD_PATTERN.test(`${ev.title} ${ev.venue || ''}`)) || null;
+    }
+    if (dtype === 'custom' || pTarget === 'events') {
+        const words = String(place.name || '')
+            .toLowerCase()
+            .split(/[^a-z0-9]+/)
+            .filter((w) => w.length >= 4);
+        if (words.length > 0) {
+            const matched = upcomingEvents.find((ev) => {
+                const hay = `${ev.title} ${ev.venue || ''}`.toLowerCase();
+                return words.some((w) => hay.includes(w));
+            });
+            if (matched) return matched;
+        }
+        return pTarget === 'events' ? upcomingEvents[0] : null;
+    }
+    return null;
+}
+
+function enrichPlaceForMember(row, snapshot) {
+    const base = serializePlaceRow(row);
+    const dtype = base.districtType;
+    const gj = snapshot.growthJourney || { phaseNumber: 1, phaseName: 'Encounter' };
+    const att = snapshot.attendance || {};
+    const fc = snapshot.fireCircle || {};
+    const cf = snapshot.campfires || {};
+    const mins = snapshot.ministries || {};
+    const svc = snapshot.serviceRoles || {};
+    const ext = snapshot.externalActivities || {};
+    const alpha = snapshot.alphaProgress || { unlockedRelicsCount: 0, session6Done: false, session7Done: false };
+    const profileMeta = snapshot.profileMeta || { streakDays: 0, livingWater: 0, lanternLevel: 1 };
+    const upcomingEvents = Array.isArray(snapshot.upcomingEvents) ? snapshot.upcomingEvents : [];
+
+    const upcomingEvent = pickUpcomingEventForPlace(base, upcomingEvents);
+    let status = 'invited';
+    let progressLabel = 'Open Invitation';
+    const unlockedVisuals = [];
+    let nextUnlockTip = base.unlockHint;
+    let pastoralNote = '';
+
+    if (dtype === 'home') {
+        const phaseNum = Math.max(1, Number(gj.phaseNumber) || 1);
+        const streak = Number(profileMeta.streakDays) || 0;
+        const relics = Number(alpha.unlockedRelicsCount) || 0;
+        status = phaseNum >= 4 || streak >= 3 || relics >= 3 ? 'thriving' : (phaseNum >= 2 || streak >= 1 || relics >= 1 ? 'active' : 'invited');
+        progressLabel = `Phase ${phaseNum} · ${gj.phaseName || 'Encounter'}${streak > 0 ? ` · ${streak}d Streak` : ''}`;
+        unlockedVisuals.push(`Phase ${phaseNum} · ${gj.phaseName || 'Encounter'} Crown`);
+        if (streak > 0) unlockedVisuals.push(`${streak}-Day Watering Streak`);
+        if (relics > 0) unlockedVisuals.push(`${relics} / 10 Alpha Sanctuary Relics`);
+        if (Number(att.lushnessTier) > 1) unlockedVisuals.push(`Meadow Lushness Tier ${att.lushnessTier}/5`);
+        nextUnlockTip = streak === 0
+            ? 'Water your Community Tree today and walk alongside your community to watch your Home Grove bloom.'
+            : 'Keep tending your Living Tree daily and unlock more Alpha Youth Sanctuary Relics around your grove.';
+        pastoralNote = PASTORAL_DISCLAIMER;
+    } else if (dtype === 'alpha_pier') {
+        const relics = Number(alpha.unlockedRelicsCount) || 0;
+        status = relics >= 5 ? 'thriving' : (relics >= 1 ? 'active' : 'invited');
+        progressLabel = `${relics} / 10 Sessions Unlocked`;
+        if (relics > 0) {
+            unlockedVisuals.push(`${relics} / 10 Pier Relic Lanterns Lit`);
+        }
+        if (relics >= 10) {
+            unlockedVisuals.push('Alpha 10/10 Celebration Crown');
+        }
+        nextUnlockTip = relics >= 10
+            ? 'All 10 Alpha Youth Pier lanterns shine bright! Revisit any chapter before or after a session to share prompts with friends.'
+            : 'Play any Before-Session or After-Session 3D chapter to illuminate more lanterns along Alpha Youth Pier.';
+    } else if (dtype === 'alpha_day') {
+        const doneCount = (alpha.session6Done ? 1 : 0) + (alpha.session7Done ? 1 : 0);
+        status = doneCount === 2 ? 'thriving' : (doneCount === 1 ? 'active' : 'invited');
+        progressLabel = doneCount === 2
+            ? 'Alpha Youth Day Radiant (Sessions 6 & 7)'
+            : (doneCount === 1 ? '1 of 2 Alpha Youth Day Chapters Lit' : 'Sessions 6 & 7 Awaiting You');
+        if (doneCount > 0) {
+            unlockedVisuals.push('Amphitheater Golden Skybeams');
+        }
+        if (alpha.session6Done) unlockedVisuals.push('Session 6 · Winds of Fruits');
+        if (alpha.session7Done) unlockedVisuals.push('Session 7 · Ask, Search, Knock');
+        nextUnlockTip = doneCount === 2
+            ? 'Your Alpha Youth Day Amphitheater shines with full golden skybeams! Revisit Sessions 6 & 7 anytime.'
+            : 'Explore Sessions 6 & 7 (Alpha Youth Day) to ignite soaring golden skybeams over the Amphitheater.';
+    } else if (dtype === 'gig_plaza') {
+        const attended = Number(att.totalEventsAttended) || 0;
+        const lush = Math.max(1, Number(att.lushnessTier) || 1);
+        const earlyBird = Boolean(att.earlyBirdSeal);
+        const upcomingPreReg = Boolean(upcomingEvent && upcomingEvent.isPreRegistered) || Boolean(snapshot.hasUpcomingPreReg);
+        status = (earlyBird && attended >= 3) || lush >= 4 ? 'thriving' : (attended >= 1 || earlyBird || upcomingPreReg ? 'active' : 'invited');
+        progressLabel = earlyBird
+            ? `Early Bird Seal · Lushness Tier ${lush}/5`
+            : `${attended} Gathering${attended === 1 ? '' : 's'} Attended · Tier ${lush}/5`;
+        if (earlyBird) unlockedVisuals.push('Early Bird Seal');
+        if (upcomingPreReg) unlockedVisuals.push('Golden Pre-Registered Plaza Glow');
+        if (lush >= 2) unlockedVisuals.push(`Plaza Garlands & Lanterns (Tier ${lush}/5)`);
+        nextUnlockTip = upcomingPreReg
+            ? 'You are pre-registered and ready! See you in person at the next gathering to brighten the plaza even more.'
+            : 'Pre-register ahead of time for the next Saturday GiG gathering to glow gold and earn your Early Bird Seal pennant.';
+    } else if (dtype === 'fire_circle') {
+        const hasFc = Boolean(fc.hasFireCircle);
+        const groups = Array.isArray(fc.groups) ? fc.groups : [];
+        const pastMemories = Array.isArray(cf.pastCampfireMemories) ? cf.pastCampfireMemories : [];
+        const activeCfs = Array.isArray(cf.activeCampfires) ? cf.activeCampfires : [];
+        status = hasFc ? 'thriving' : (activeCfs.length > 0 || pastMemories.length > 0 ? 'active' : 'invited');
+        progressLabel = hasFc
+            ? `Fire Circle Hearth Lit${pastMemories.length > 0 ? ` · ${pastMemories.length} Memory Stone${pastMemories.length === 1 ? '' : 's'}` : ''}`
+            : (pastMemories.length > 0 ? `${pastMemories.length} Campfire Memory Stone${pastMemories.length === 1 ? '' : 's'}` : 'Warm Belonging Invitation');
+        for (let i = 0; i < Math.min(3, groups.length); i += 1) {
+            unlockedVisuals.push(`Fire Circle Hearth · ${groups[i].name}`);
+        }
+        if (activeCfs.length > 0) {
+            unlockedVisuals.push(`${activeCfs.length} Active Campfire Circle${activeCfs.length === 1 ? '' : 's'}`);
+        }
+        if (pastMemories.length > 0) {
+            unlockedVisuals.push(`${pastMemories.length} Campfire Memory Stone${pastMemories.length === 1 ? '' : 's'}`);
+        }
+        nextUnlockTip = hasFc
+            ? 'Your permanent Fire Circle Hearth glows warmly on the ridge. Completed Campfires gently rest as Memory Stones along the shore.'
+            : 'A Fire Circle is our shared home for lasting friendship. Whenever your season and schedule allow—zero pressure—join a group to light your ridge hearth.';
+        pastoralNote = CAMPFIRE_MEMORY_NOTE;
+    } else if (dtype === 'hangout_cove') {
+        const hangouts = Number(snapshot.hangoutCount) || 0;
+        const activeCfs = Array.isArray(cf.activeCampfires) ? cf.activeCampfires.length : 0;
+        const totalFellowship = hangouts + activeCfs;
+        status = totalFellowship >= 3 ? 'thriving' : (totalFellowship >= 1 || Number(att.totalEventsAttended) >= 2 ? 'active' : 'invited');
+        progressLabel = totalFellowship > 0
+            ? `${totalFellowship} Fellowship Hangout${totalFellowship === 1 ? '' : 's'}`
+            : 'Coastal Pier Open';
+        if (totalFellowship >= 1 || Number(att.totalEventsAttended) >= 1) {
+            unlockedVisuals.push('Cove String Lights');
+        }
+        if (totalFellowship >= 2) {
+            unlockedVisuals.push('Acoustic Pier Lounge');
+        }
+        nextUnlockTip = 'Join youth hangouts, jam-outs, sports fests, or fellowship evenings to light up the cove string lights and acoustic pier.';
+    } else if (dtype === 'ministry_harbor') {
+        const activeMinistries = Array.isArray(mins.activeMinistries) ? mins.activeMinistries : [];
+        const badges = Array.isArray(svc.badges) ? svc.badges : [];
+        const shifts = Number(svc.totalShiftsServed) || 0;
+        status = (activeMinistries.length > 0 && shifts >= 2) || shifts >= 3
+            ? 'thriving'
+            : (activeMinistries.length > 0 || shifts >= 1 ? 'active' : 'invited');
+        progressLabel = activeMinistries.length > 0 || shifts > 0
+            ? `${activeMinistries.length} Ministr${activeMinistries.length === 1 ? 'y' : 'ies'} (Optional) · ${shifts} Event Shift${shifts === 1 ? '' : 's'}`
+            : 'Optional Calling Harbor';
+        for (let i = 0; i < Math.min(4, activeMinistries.length); i += 1) {
+            unlockedVisuals.push(`${activeMinistries[i].name} Harbor Booth`);
+        }
+        for (let i = 0; i < badges.length; i += 1) {
+            const propName = COMMITTEE_VISUAL_PROPS[badges[i].key] || `${badges[i].label} Prop`;
+            if (!unlockedVisuals.includes(propName)) {
+                unlockedVisuals.push(propName);
+            }
+        }
+        nextUnlockTip = activeMinistries.length > 0 || shifts > 0
+            ? 'Thank you for serving with joy! Serving in any ministry or event committee remains an optional calling alongside Fire Circle belonging.'
+            : 'Serving in a ministry or event crew (Host, Facilitator, Hospitality, Food, Worship, Tech) is always an optional calling — explore anytime with zero pressure.';
+        pastoralNote = MINISTRY_OPTIONAL_NOTE;
+    } else if (dtype === 'outreach_lighthouse') {
+        const outreachTotal = Number(att.outreachCount) || 0;
+        const extCount = Number(ext.totalCount) || 0;
+        const sitesCount = Number(att.uniqueSitesAttended) || 0;
+        status = outreachTotal >= 2 || extCount >= 2 || sitesCount >= 2
+            ? 'thriving'
+            : (outreachTotal >= 1 || extCount >= 1 ? 'active' : 'invited');
+        progressLabel = outreachTotal > 0
+            ? `${outreachTotal} Outreach & External Log${outreachTotal === 1 ? '' : 's'}`
+            : 'Lighthouse Ready to Shine';
+        if (outreachTotal > 0) {
+            unlockedVisuals.push('Sweeping Ocean Light Beams');
+        }
+        if (extCount > 0) {
+            unlockedVisuals.push(`${extCount} Logged External Gathering${extCount === 1 ? '' : 's'}`);
+        }
+        if (sitesCount >= 2) {
+            unlockedVisuals.push(`${sitesCount} Multi-Site Gatherings`);
+        }
+        nextUnlockTip = 'Join a parish/school outreach or log an external event (like National Youth Congress or partner community service) to sweep warm ocean beams from the Lighthouse.';
+    } else {
+        // Custom dynamic landmark added by Leaders
+        status = upcomingEvent ? 'active' : 'invited';
+        progressLabel = upcomingEvent ? `Upcoming · ${upcomingEvent.date}` : 'Community District';
+        unlockedVisuals.push('Custom Archipelago Pavilion');
+        if (upcomingEvent && upcomingEvent.isPreRegistered) {
+            unlockedVisuals.push('Pre-Registered Ready Badge');
+            status = 'thriving';
+        }
+        nextUnlockTip = base.unlockHint || 'Join this community gathering or activity to celebrate new milestones on your island.';
+    }
+
+    const statusLabel = status === 'thriving'
+        ? 'Thriving'
+        : (status === 'active' ? 'Active' : 'Open Invitation');
+
+    return {
+        ...base,
+        status,
+        statusLabel,
+        progressLabel,
+        unlockedVisuals,
+        nextUnlockTip,
+        upcomingEvent,
+        ctaLabel: resolvePlaceCtaLabel(base.portalTarget, upcomingEvent),
+        pastoralNote
+    };
+}
+
 function serializeExternalActivityRow(row) {
     return {
         id: Number(row.id),
@@ -387,6 +714,676 @@ function mountKoinoniaRoutes(app, deps = {}) {
         return { settingsRow, screenTime };
     }
 
+    async function buildMemberMirrorSnapshot(youthId, auth) {
+        const nowTs = getNowTs();
+        const dateKey = getManilaDateKey();
+        const tableSet = await getExistingTableSet(db);
+
+        // 1. Identity (strictly non-PII columns ONLY)
+        const youthCols = await getTableColumnSet(db, 'youth');
+        const hasAccountTier = youthCols.has('account_tier');
+        const memberRow = await dbGet(
+            db,
+            hasAccountTier
+                ? `SELECT id, name, account_tier FROM youth WHERE id = ?`
+                : `SELECT id, name FROM youth WHERE id = ?`,
+            [youthId]
+        );
+        if (!memberRow) {
+            return null;
+        }
+
+        const displayName = String(memberRow.name || 'FOG Guardian').trim() || 'FOG Guardian';
+        const firstName = extractFirstName(displayName);
+        const accountTier = hasAccountTier && memberRow.account_tier
+            ? String(memberRow.account_tier)
+            : 'Member';
+
+        let lifePoints = 0;
+        if (tableSet.has('gamification_points')) {
+            const lpRow = await dbGet(
+                db,
+                `SELECT COALESCE(points, 0) AS points FROM gamification_points WHERE youth_id = ?`,
+                [youthId]
+            ).catch(() => null);
+            lifePoints = Number(lpRow && lpRow.points) || 0;
+        }
+
+        // 1b. Sanctuary Profile Streak & Alpha Youth Chapter Progress (non-PII)
+        const profileMeta = { streakDays: 0, livingWater: 0, lanternLevel: 1 };
+        if (tableSet.has('ember_haven_profiles')) {
+            const profRow = await dbGet(
+                db,
+                `SELECT streak_days, living_water, lantern_level FROM ember_haven_profiles WHERE youth_id = ?`,
+                [youthId]
+            ).catch(() => null);
+            if (profRow) {
+                profileMeta.streakDays = Number(profRow.streak_days) || 0;
+                profileMeta.livingWater = Number(profRow.living_water) || 0;
+                profileMeta.lanternLevel = Number(profRow.lantern_level) || 1;
+            }
+        }
+
+        const alphaProgress = { unlockedRelicsCount: 0, session6Done: false, session7Done: false };
+        if (tableSet.has('ember_haven_chapter_progress')) {
+            const chRows = await dbAll(
+                db,
+                `SELECT session_number, relic_unlocked, completed_before, completed_after
+                 FROM ember_haven_chapter_progress
+                 WHERE youth_id = ?`,
+                [youthId]
+            ).catch(() => []);
+            for (let i = 0; i < chRows.length; i += 1) {
+                const r = chRows[i];
+                const sessNum = Number(r.session_number);
+                const unlocked = Boolean(Number(r.relic_unlocked));
+                const done = unlocked || Boolean(Number(r.completed_before)) || Boolean(Number(r.completed_after));
+                if (unlocked) alphaProgress.unlockedRelicsCount += 1;
+                if (sessNum === 6 && done) alphaProgress.session6Done = true;
+                if (sessNum === 7 && done) alphaProgress.session7Done = true;
+            }
+        }
+
+        // 2. Attendance, Pre-Registrations, Early Bird Seal, Sites, Hangouts, Outreach & Upcoming Events
+        let totalEventsAttended = 0;
+        let preRegCount = 0;
+        let preRegAttendedCount = 0;
+        let uniqueSitesAttended = 0;
+        let eventOutreachCount = 0;
+        let hangoutCount = 0;
+        const preRegEventIds = new Set();
+        const upcomingEvents = [];
+
+        if (tableSet.has('attendance')) {
+            const attCountRow = await dbGet(
+                db,
+                `SELECT COUNT(DISTINCT event_id) AS cnt FROM attendance WHERE youth_id = ?`,
+                [youthId]
+            ).catch(() => null);
+            totalEventsAttended = Number(attCountRow && attCountRow.cnt) || 0;
+
+            if (tableSet.has('events')) {
+                const eventCols = await getTableColumnSet(db, 'events');
+                const hasSiteId = eventCols.has('site_id');
+                const attendedEvents = await dbAll(
+                    db,
+                    hasSiteId
+                        ? `SELECT DISTINCT e.id, e.name, e.venue, e.site_id
+                           FROM attendance a
+                           JOIN events e ON e.id = a.event_id
+                           WHERE a.youth_id = ?`
+                        : `SELECT DISTINCT e.id, e.name, e.venue
+                           FROM attendance a
+                           JOIN events e ON e.id = a.event_id
+                           WHERE a.youth_id = ?`,
+                    [youthId]
+                ).catch(() => []);
+
+                const siteIds = new Set();
+                for (let i = 0; i < attendedEvents.length; i += 1) {
+                    const ev = attendedEvents[i];
+                    if (hasSiteId && ev.site_id != null && Number(ev.site_id) > 0) {
+                        siteIds.add(Number(ev.site_id));
+                    }
+                    const combined = `${ev.name || ''} ${ev.venue || ''}`;
+                    if (OUTREACH_KEYWORD_PATTERN.test(combined)) {
+                        eventOutreachCount += 1;
+                    }
+                    if (HANGOUT_KEYWORD_PATTERN.test(combined)) {
+                        hangoutCount += 1;
+                    }
+                }
+                uniqueSitesAttended = siteIds.size;
+            }
+        }
+
+        if (tableSet.has('pre_registrations')) {
+            const prRows = await dbAll(
+                db,
+                `SELECT DISTINCT event_id FROM pre_registrations WHERE youth_id = ?`,
+                [youthId]
+            ).catch(() => []);
+            for (let i = 0; i < prRows.length; i += 1) {
+                const eid = Number(prRows[i].event_id);
+                if (eid > 0) preRegEventIds.add(eid);
+            }
+            preRegCount = preRegEventIds.size;
+
+            if (tableSet.has('attendance')) {
+                const prAttRow = await dbGet(
+                    db,
+                    `SELECT COUNT(DISTINCT pr.event_id) AS cnt
+                     FROM pre_registrations pr
+                     JOIN attendance a ON a.event_id = pr.event_id AND a.youth_id = pr.youth_id
+                     WHERE pr.youth_id = ?`,
+                    [youthId]
+                ).catch(() => null);
+                preRegAttendedCount = Number(prAttRow && prAttRow.cnt) || 0;
+            }
+        }
+
+        if (tableSet.has('events')) {
+            const evCols = await getTableColumnSet(db, 'events');
+            const dateCol = evCols.has('event_date') ? 'event_date' : (evCols.has('date') ? 'date' : null);
+            if (dateCol) {
+                const hasVenue = evCols.has('venue');
+                const upRows = await dbAll(
+                    db,
+                    `SELECT id, name, ${dateCol} AS ev_date${hasVenue ? ', venue' : ''}
+                     FROM events
+                     WHERE ${dateCol} >= ?
+                     ORDER BY ${dateCol} ASC, id ASC
+                     LIMIT 20`,
+                    [dateKey]
+                ).catch(() => []);
+                for (let i = 0; i < upRows.length; i += 1) {
+                    const r = upRows[i];
+                    const id = Number(r.id);
+                    upcomingEvents.push({
+                        id,
+                        title: String(r.name || 'Upcoming Gathering').trim(),
+                        date: String(r.ev_date || '').slice(0, 10),
+                        venue: hasVenue && r.venue ? String(r.venue).trim() : '',
+                        isPreRegistered: preRegEventIds.has(id)
+                    });
+                }
+            }
+        }
+
+        const hasUpcomingPreReg = upcomingEvents.some((ev) => ev.isPreRegistered);
+        const preRegRate = totalEventsAttended > 0
+            ? Math.min(100, Math.round((preRegAttendedCount / totalEventsAttended) * 100))
+            : 0;
+        const earlyBirdSeal = Boolean(preRegCount >= 2 || preRegRate >= 50);
+        const lushnessTier = computeLushnessTier(totalEventsAttended);
+
+        // 3. Fire Circle Belonging vs. Active/Retired Campfires
+        const fireCircleMap = new Map();
+        const activeCampfires = [];
+        const pastCampfireMemories = [];
+
+        const groupMemberTable = tableSet.has('small_group_members')
+            ? 'small_group_members'
+            : (tableSet.has('group_members') ? 'group_members' : null);
+
+        if (tableSet.has('small_groups')) {
+            const sgCols = await getTableColumnSet(db, 'small_groups');
+            const hasGroupType = sgCols.has('group_type');
+            const hasCoLeader = sgCols.has('co_leader_id');
+            const hasCreatedAt = sgCols.has('created_at');
+
+            const typeSelect = hasGroupType ? 'g.group_type' : `'fire_circle' AS group_type`;
+            const coLeaderWhere = hasCoLeader ? ' OR g.co_leader_id = ?' : '';
+            const coLeaderParams = hasCoLeader ? [youthId] : [];
+            const createdSelect = hasCreatedAt ? 'g.created_at' : 'NULL AS created_at';
+
+            const ledGroups = await dbAll(
+                db,
+                `SELECT g.id, g.name, ${typeSelect}, g.leader_id,
+                        ${hasCoLeader ? 'g.co_leader_id' : 'NULL AS co_leader_id'},
+                        ${createdSelect}
+                 FROM small_groups g
+                 WHERE g.leader_id = ?${coLeaderWhere}`,
+                [youthId, ...coLeaderParams]
+            ).catch(() => []);
+
+            let memberGroups = [];
+            if (groupMemberTable) {
+                const gmCols = await getTableColumnSet(db, groupMemberTable);
+                const hasStatus = gmCols.has('status');
+                const hasRole = gmCols.has('role');
+                const statusFilter = hasStatus
+                    ? `AND (m.status IS NULL OR LOWER(m.status) IN ('approved', 'active'))`
+                    : '';
+                const roleSelect = hasRole ? `COALESCE(m.role, 'Member') AS member_role` : `'Member' AS member_role`;
+                memberGroups = await dbAll(
+                    db,
+                    `SELECT g.id, g.name, ${typeSelect}, g.leader_id,
+                            ${hasCoLeader ? 'g.co_leader_id' : 'NULL AS co_leader_id'},
+                            ${createdSelect}, ${roleSelect}
+                     FROM ${groupMemberTable} m
+                     JOIN small_groups g ON g.id = m.group_id
+                     WHERE m.youth_id = ? ${statusFilter}`,
+                    [youthId]
+                ).catch(() => []);
+            }
+
+            const combinedGroups = new Map();
+            for (let i = 0; i < memberGroups.length; i += 1) {
+                const g = memberGroups[i];
+                combinedGroups.set(Number(g.id), {
+                    id: Number(g.id),
+                    name: String(g.name || 'Small Group').trim(),
+                    groupType: String(g.group_type || '').trim().toLowerCase(),
+                    role: String(g.member_role || 'Member').trim() || 'Member',
+                    createdAt: g.created_at || null
+                });
+            }
+            for (let i = 0; i < ledGroups.length; i += 1) {
+                const g = ledGroups[i];
+                const role = Number(g.leader_id) === youthId ? 'Leader' : 'Co-Leader';
+                combinedGroups.set(Number(g.id), {
+                    id: Number(g.id),
+                    name: String(g.name || 'Small Group').trim(),
+                    groupType: String(g.group_type || '').trim().toLowerCase(),
+                    role,
+                    createdAt: g.created_at || null
+                });
+            }
+
+            for (const grp of combinedGroups.values()) {
+                const isFireCircle = grp.groupType === 'fire_circle'
+                    || grp.groupType === 'fire circle'
+                    || grp.groupType === 'core'
+                    || grp.groupType === 'discipleship'
+                    || (!grp.groupType && /fire\s*circle/i.test(grp.name));
+                if (isFireCircle) {
+                    fireCircleMap.set(grp.id, {
+                        id: grp.id,
+                        name: grp.name,
+                        role: grp.role
+                    });
+                } else if (grp.groupType === 'campfire' || /campfire/i.test(grp.name)) {
+                    const createdKey = extractDateKeyFromTimestamp(grp.createdAt);
+                    const ageDays = createdKey ? computeDaysBetweenDateKeys(createdKey, dateKey) : 0;
+                    const entry = {
+                        id: `sg-${grp.id}`,
+                        title: grp.name,
+                        date: createdKey || dateKey,
+                        role: grp.role,
+                        source: 'small_group'
+                    };
+                    if (ageDays !== null && ageDays > 21) {
+                        pastCampfireMemories.push({
+                            ...entry,
+                            memoryStoneLabel: `Memory Ember · ${grp.name}`
+                        });
+                    } else {
+                        activeCampfires.push(entry);
+                    }
+                }
+            }
+        }
+
+        // EmberCare Campfire Sessions (recent <= 21 days vs retired > 21 days Memory Ember Stones)
+        if (tableSet.has('embercare_campfire_sessions')) {
+            const cfSessionCols = await getTableColumnSet(db, 'embercare_campfire_sessions');
+            const hasCoFac = cfSessionCols.has('co_facilitator_youth_id');
+            const hasMembersTable = tableSet.has('embercare_campfire_members');
+
+            let cfRows = [];
+            if (hasMembersTable) {
+                cfRows = await dbAll(
+                    db,
+                    `SELECT DISTINCT s.id, s.title, s.session_date, s.facilitator_youth_id,
+                            ${hasCoFac ? 's.co_facilitator_youth_id' : 'NULL AS co_facilitator_youth_id'}
+                     FROM embercare_campfire_sessions s
+                     LEFT JOIN embercare_campfire_members cm ON cm.session_id = s.id AND cm.youth_id = ?
+                     WHERE cm.youth_id = ?
+                        OR s.facilitator_youth_id = ?
+                        ${hasCoFac ? 'OR s.co_facilitator_youth_id = ?' : ''}
+                     ORDER BY s.session_date DESC, s.id DESC
+                     LIMIT 50`,
+                    hasCoFac ? [youthId, youthId, youthId, youthId] : [youthId, youthId, youthId]
+                ).catch(() => []);
+            } else {
+                cfRows = await dbAll(
+                    db,
+                    `SELECT id, title, session_date, facilitator_youth_id,
+                            ${hasCoFac ? 'co_facilitator_youth_id' : 'NULL AS co_facilitator_youth_id'}
+                     FROM embercare_campfire_sessions
+                     WHERE facilitator_youth_id = ?
+                        ${hasCoFac ? 'OR co_facilitator_youth_id = ?' : ''}
+                     ORDER BY session_date DESC, id DESC
+                     LIMIT 50`,
+                    hasCoFac ? [youthId, youthId] : [youthId]
+                ).catch(() => []);
+            }
+
+            for (let i = 0; i < cfRows.length; i += 1) {
+                const row = cfRows[i];
+                const sessionDateKey = extractDateKeyFromTimestamp(row.session_date);
+                const ageDays = sessionDateKey ? computeDaysBetweenDateKeys(sessionDateKey, dateKey) : 0;
+                const role = Number(row.facilitator_youth_id) === youthId
+                    ? 'Facilitator'
+                    : (Number(row.co_facilitator_youth_id) === youthId ? 'Co-Facilitator' : 'Participant');
+                const title = String(row.title || 'Campfire Circle').trim();
+                const item = {
+                    id: `cf-${row.id}`,
+                    title,
+                    date: sessionDateKey || String(row.session_date || ''),
+                    role,
+                    source: 'campfire_session'
+                };
+                if (ageDays !== null && ageDays > 21) {
+                    pastCampfireMemories.push({
+                        ...item,
+                        memoryStoneLabel: `Memory Ember · ${title}`
+                    });
+                } else {
+                    activeCampfires.push(item);
+                }
+            }
+        }
+
+        const fireCircleGroups = Array.from(fireCircleMap.values());
+        const hasFireCircle = fireCircleGroups.length > 0;
+        const fireCircle = {
+            hasFireCircle,
+            groups: fireCircleGroups,
+            isGoalMet: hasFireCircle,
+            guidanceCopy: hasFireCircle
+                ? 'You are rooted in a Fire Circle — your community hearth glows warmly on your island.'
+                : 'A Fire Circle is our shared home for lasting friendship and accompaniment. Whenever you are ready—honoring your season and schedule—we would love to welcome you into one.'
+        };
+
+        const campfires = {
+            activeCampfires,
+            pastCampfireMemories,
+            memoryNote: CAMPFIRE_MEMORY_NOTE
+        };
+
+        // 4. Ministries (Explicitly Optional Calling — ZERO restricted_notes or private intent)
+        const activeMinistries = [];
+        if (tableSet.has('ministry_members') && tableSet.has('ministries')) {
+            const mmCols = await getTableColumnSet(db, 'ministry_members');
+            const hasStatusCol = mmCols.has('status');
+            const hasSubRoleCol = mmCols.has('sub_role');
+            const minRows = await dbAll(
+                db,
+                `SELECT m.name AS ministry_name,
+                        mm.role,
+                        ${hasSubRoleCol ? 'mm.sub_role' : 'NULL AS sub_role'},
+                        ${hasStatusCol ? 'mm.status' : 'NULL AS status'}
+                 FROM ministry_members mm
+                 JOIN ministries m ON m.id = mm.ministry_id
+                 WHERE mm.youth_id = ?
+                 ORDER BY m.name ASC`,
+                [youthId]
+            ).catch(() => []);
+
+            for (let i = 0; i < minRows.length; i += 1) {
+                const row = minRows[i];
+                const roleStr = String(row.role || 'Member').trim();
+                const subRoleStr = String(row.sub_role || '').trim();
+                const explicitStatus = String(row.status || '').trim();
+                const isProb = /probation|trial|discern/i.test(`${explicitStatus} ${roleStr} ${subRoleStr}`);
+                const statusLabel = explicitStatus || (isProb ? 'Probation' : 'Active');
+                activeMinistries.push({
+                    name: String(row.ministry_name || 'Ministry').trim(),
+                    role: roleStr || 'Member',
+                    status: statusLabel
+                });
+            }
+        }
+
+        const isProbation = activeMinistries.some((m) => /probation|trial|discern/i.test(`${m.status} ${m.role}`));
+        const isActiveServant = activeMinistries.some((m) => !/probation|trial|discern|pending|inactive/i.test(`${m.status} ${m.role}`));
+        const ministries = {
+            isOptionalNote: MINISTRY_OPTIONAL_NOTE,
+            activeMinistries,
+            isProbation,
+            isActiveServant
+        };
+
+        // 5. Event Service Roles (aggregated visual badges)
+        let totalShiftsServed = 0;
+        const badgeCounts = new Map();
+        if (tableSet.has('event_roles')) {
+            const roleRows = await dbAll(
+                db,
+                `SELECT role_name FROM event_roles WHERE youth_id = ?`,
+                [youthId]
+            ).catch(() => []);
+            totalShiftsServed = roleRows.length;
+            for (let i = 0; i < roleRows.length; i += 1) {
+                const cat = classifyServiceRole(roleRows[i].role_name);
+                const prev = badgeCounts.get(cat.key) || { key: cat.key, label: cat.label, icon: cat.icon, count: 0 };
+                prev.count += 1;
+                badgeCounts.set(cat.key, prev);
+            }
+        }
+        const serviceRoles = {
+            totalShiftsServed,
+            badges: Array.from(badgeCounts.values()).sort((a, b) => b.count - a.count || a.label.localeCompare(b.label))
+        };
+
+        // 6. FOG Equip Training
+        let completedModules = 0;
+        let isCertifiedFacilitator = false;
+
+        const equipProgressTable = tableSet.has('equip_module_progress')
+            ? 'equip_module_progress'
+            : (tableSet.has('fog_equip_progress') ? 'fog_equip_progress' : null);
+        if (equipProgressTable) {
+            const epCols = await getTableColumnSet(db, equipProgressTable);
+            const completeFilter = epCols.has('completed_at')
+                ? `completed_at IS NOT NULL`
+                : (epCols.has('completed') ? `completed = 1` : '1 = 1');
+            const epRow = await dbGet(
+                db,
+                `SELECT COUNT(*) AS cnt FROM ${equipProgressTable} WHERE youth_id = ? AND ${completeFilter}`,
+                [youthId]
+            ).catch(() => null);
+            completedModules = Number(epRow && epRow.cnt) || 0;
+        }
+
+        const equipEnrollTable = tableSet.has('equip_enrollments')
+            ? 'equip_enrollments'
+            : (tableSet.has('fog_equip_enrollments') ? 'fog_equip_enrollments' : null);
+        if (equipEnrollTable) {
+            const eeCols = await getTableColumnSet(db, equipEnrollTable);
+            const certParts = [];
+            if (eeCols.has('certified_at')) certParts.push(`certified_at IS NOT NULL`);
+            if (eeCols.has('status')) certParts.push(`LOWER(status) = 'certified'`);
+            if (certParts.length > 0) {
+                const certRow = await dbGet(
+                    db,
+                    `SELECT COUNT(*) AS cnt FROM ${equipEnrollTable} WHERE youth_id = ? AND (${certParts.join(' OR ')})`,
+                    [youthId]
+                ).catch(() => null);
+                isCertifiedFacilitator = Number(certRow && certRow.cnt) > 0;
+            }
+        }
+
+        const equipTraining = {
+            completedModules,
+            isCertifiedFacilitator
+        };
+
+        // 7. External Activities (self-scoped) & Dynamic Categories
+        const categoryRows = await dbAll(
+            db,
+            `SELECT id, slug, name, group_key, icon, is_external, is_active, sort_order
+             FROM koinonia_activity_categories
+             WHERE is_active = 1
+             ORDER BY sort_order ASC, id ASC`
+        );
+        const categories = categoryRows.map(serializeCategoryRow);
+
+        const externalRows = await dbAll(
+            db,
+            `SELECT ea.id, ea.category_slug, ea.title, ea.organization, ea.activity_date,
+                    ea.participation_role, ea.note, ea.verified_at, ea.created_at,
+                    c.name AS category_name, c.icon AS category_icon
+             FROM koinonia_external_activities ea
+             LEFT JOIN koinonia_activity_categories c ON c.slug = ea.category_slug
+             WHERE ea.youth_id = ?
+             ORDER BY ea.activity_date DESC, ea.id DESC
+             LIMIT 50`,
+            [youthId]
+        );
+        const externalItems = externalRows.map(serializeExternalActivityRow);
+        const externalServedCount = externalItems.filter((item) => item.participationRole === 'served').length;
+        const externalVerifiedCount = externalItems.filter((item) => item.isVerified).length;
+        for (let i = 0; i < externalItems.length; i += 1) {
+            if (HANGOUT_KEYWORD_PATTERN.test(`${externalItems[i].title} ${externalItems[i].categorySlug}`)) {
+                hangoutCount += 1;
+            }
+        }
+
+        const outreachCount = eventOutreachCount + externalItems.length;
+
+        const attendance = {
+            totalEventsAttended,
+            preRegCount,
+            preRegAttendedCount,
+            preRegRate,
+            earlyBirdSeal,
+            lushnessTier,
+            uniqueSitesAttended,
+            outreachCount
+        };
+
+        const externalActivities = {
+            totalCount: externalItems.length,
+            servedCount: externalServedCount,
+            attendedCount: externalItems.length - externalServedCount,
+            verifiedCount: externalVerifiedCount,
+            items: externalItems
+        };
+
+        // 8. Derived 7-Phase Growth Milestone (Encouragement only — NEVER a holiness score)
+        let derivedPhase = 1;
+        if (hasFireCircle || totalEventsAttended >= 2 || activeCampfires.length + pastCampfireMemories.length >= 1) {
+            derivedPhase = Math.max(derivedPhase, 2);
+        }
+        if (earlyBirdSeal || totalEventsAttended >= 4 || /committed/i.test(accountTier)) {
+            derivedPhase = Math.max(derivedPhase, 3);
+        }
+        if (totalShiftsServed >= 1 || activeMinistries.length >= 1) {
+            derivedPhase = Math.max(derivedPhase, 4);
+        }
+        if (completedModules >= 1 || isCertifiedFacilitator) {
+            derivedPhase = Math.max(derivedPhase, 5);
+        }
+        if (isActiveServant || totalShiftsServed >= 3) {
+            derivedPhase = Math.max(derivedPhase, 6);
+        }
+        if (outreachCount >= 1 || externalServedCount >= 1 || (isCertifiedFacilitator && hasFireCircle)) {
+            derivedPhase = Math.max(derivedPhase, 7);
+        }
+
+        if (tableSet.has('growth_phase_progress') && tableSet.has('growth_journey_phases')) {
+            const gpRow = await dbGet(
+                db,
+                `SELECT COUNT(*) AS completed_cnt
+                 FROM growth_phase_progress
+                 WHERE youth_id = ? AND LOWER(COALESCE(status, '')) = 'completed'`,
+                [youthId]
+            ).catch(() => null);
+            const completedPhases = Number(gpRow && gpRow.completed_cnt) || 0;
+            if (completedPhases > 0) {
+                derivedPhase = Math.max(derivedPhase, Math.min(7, completedPhases + 1));
+            }
+        }
+
+        const phaseInfo = GROWTH_PHASES[Math.max(0, Math.min(6, derivedPhase - 1))];
+        const growthJourney = {
+            phaseNumber: phaseInfo.phaseNumber,
+            phaseName: phaseInfo.name,
+            phases: GROWTH_PHASES,
+            pastoralDisclaimer: PASTORAL_DISCLAIMER
+        };
+
+        // 9. Actionable "How to Grow & Unlock" Next Steps (2–4 items)
+        const nextSteps = [];
+        if (!hasFireCircle) {
+            nextSteps.push({
+                id: 'join_fire_circle',
+                title: 'Join or Connect with a Fire Circle',
+                description: 'Find a warm small group for lasting friendship and light up your island Fire Circle Hearth.',
+                icon: '⭕',
+                targetTab: 'groups',
+                actionLabel: 'Explore Groups'
+            });
+        }
+        if (!earlyBirdSeal) {
+            nextSteps.push({
+                id: 'prereg_gathering',
+                title: 'Pre-Register for Next Gathering (Early Bird Seal)',
+                description: 'Pre-register ahead of time to help hospitality teams prepare and raise your golden Early Bird Pennant.',
+                icon: '📅',
+                targetTab: 'events',
+                actionLabel: 'Browse Events'
+            });
+        }
+        nextSteps.push({
+            id: 'alpha_journey',
+            title: 'Explore Alpha Youth 10-Session Companion',
+            description: 'Play pressure-free 3D story chapters before or after sessions to illuminate your Sanctuary Relic ring.',
+            icon: '🧭',
+            targetTab: 'alpha_journey',
+            actionLabel: 'Open 10-Session Journey'
+        });
+        if (completedModules === 0 && nextSteps.length < 4) {
+            nextSteps.push({
+                id: 'fog_equip',
+                title: 'Start a FOG Equip Formation Module',
+                description: 'Build confidence through self-paced leadership and facilitator training at your own rhythm.',
+                icon: '🎓',
+                targetTab: 'fog_equip',
+                actionLabel: 'Open FOG Equip'
+            });
+        }
+        if (nextSteps.length < 4) {
+            nextSteps.push({
+                id: 'external_log',
+                title: 'Log an External Youth Event or Service',
+                description: 'Joined National Youth Congress or served with a partner community? Log it to light your Outreach Beacon.',
+                icon: '🌍',
+                targetTab: 'external_log',
+                actionLabel: 'Log Activity'
+            });
+        }
+
+        // 10. Screen-Time State
+        const { screenTime } = await loadScreenTimeForMember(youthId, auth, nowTs);
+
+        return {
+            dateKey,
+            tableSet,
+            identity: {
+                firstName,
+                displayName,
+                accountTier,
+                lifePoints
+            },
+            profileMeta,
+            alphaProgress,
+            hangoutCount,
+            hasUpcomingPreReg,
+            upcomingEvents,
+            growthJourney,
+            attendance,
+            fireCircle,
+            campfires,
+            ministries,
+            serviceRoles,
+            equipTraining,
+            externalActivities,
+            nextSteps: nextSteps.slice(0, 4),
+            screenTime,
+            categories
+        };
+    }
+
+    async function loadEnrichedPlacesForMember(snapshot, { includeInactive = false } = {}) {
+        if (!snapshot || !snapshot.tableSet || !snapshot.tableSet.has('koinonia_places')) {
+            return [];
+        }
+        const whereClause = includeInactive ? '' : 'WHERE is_active = 1';
+        const rows = await dbAll(
+            db,
+            `SELECT id, slug, name, district_type, icon, description, unlock_hint,
+                    portal_target, map_x, map_z, accent_color, is_active, sort_order
+             FROM koinonia_places
+             ${whereClause}
+             ORDER BY sort_order ASC, id ASC`
+        );
+        return rows.map((row) => enrichPlaceForMember(row, snapshot));
+    }
+
     // -----------------------------------------------------------------------
     // GET /api/koinonia/mirror — Real-Life Community Mirror Engine (Self-Scoped, ZERO PII)
     // -----------------------------------------------------------------------
@@ -401,579 +1398,402 @@ function mountKoinoniaRoutes(app, deps = {}) {
                 });
             }
 
-            const nowTs = getNowTs();
-            const dateKey = getManilaDateKey();
-            const tableSet = await getExistingTableSet(db);
-
-            // 1. Identity (strictly non-PII columns ONLY)
-            const youthCols = await getTableColumnSet(db, 'youth');
-            const hasAccountTier = youthCols.has('account_tier');
-            const memberRow = await dbGet(
-                db,
-                hasAccountTier
-                    ? `SELECT id, name, account_tier FROM youth WHERE id = ?`
-                    : `SELECT id, name FROM youth WHERE id = ?`,
-                [youthId]
-            );
-            if (!memberRow) {
+            const snapshot = await buildMemberMirrorSnapshot(youthId, req.auth);
+            if (!snapshot) {
                 return res.status(404).json({ ok: false, error: 'Member profile not found.' });
             }
 
-            const displayName = String(memberRow.name || 'FOG Guardian').trim() || 'FOG Guardian';
-            const firstName = extractFirstName(displayName);
-            const accountTier = hasAccountTier && memberRow.account_tier
-                ? String(memberRow.account_tier)
-                : 'Member';
-
-            let lifePoints = 0;
-            if (tableSet.has('gamification_points')) {
-                const lpRow = await dbGet(
-                    db,
-                    `SELECT COALESCE(points, 0) AS points FROM gamification_points WHERE youth_id = ?`,
-                    [youthId]
-                ).catch(() => null);
-                lifePoints = Number(lpRow && lpRow.points) || 0;
-            }
-
-            // 2. Attendance, Pre-Registrations, Early Bird Seal, Sites & Outreach
-            let totalEventsAttended = 0;
-            let preRegCount = 0;
-            let preRegAttendedCount = 0;
-            let uniqueSitesAttended = 0;
-            let eventOutreachCount = 0;
-
-            if (tableSet.has('attendance')) {
-                const attCountRow = await dbGet(
-                    db,
-                    `SELECT COUNT(DISTINCT event_id) AS cnt FROM attendance WHERE youth_id = ?`,
-                    [youthId]
-                ).catch(() => null);
-                totalEventsAttended = Number(attCountRow && attCountRow.cnt) || 0;
-
-                if (tableSet.has('events')) {
-                    const eventCols = await getTableColumnSet(db, 'events');
-                    const hasSiteId = eventCols.has('site_id');
-                    const attendedEvents = await dbAll(
-                        db,
-                        hasSiteId
-                            ? `SELECT DISTINCT e.id, e.name, e.venue, e.site_id
-                               FROM attendance a
-                               JOIN events e ON e.id = a.event_id
-                               WHERE a.youth_id = ?`
-                            : `SELECT DISTINCT e.id, e.name, e.venue
-                               FROM attendance a
-                               JOIN events e ON e.id = a.event_id
-                               WHERE a.youth_id = ?`,
-                        [youthId]
-                    ).catch(() => []);
-
-                    const siteIds = new Set();
-                    for (let i = 0; i < attendedEvents.length; i += 1) {
-                        const ev = attendedEvents[i];
-                        if (hasSiteId && ev.site_id != null && Number(ev.site_id) > 0) {
-                            siteIds.add(Number(ev.site_id));
-                        }
-                        const combined = `${ev.name || ''} ${ev.venue || ''}`;
-                        if (OUTREACH_KEYWORD_PATTERN.test(combined)) {
-                            eventOutreachCount += 1;
-                        }
-                    }
-                    uniqueSitesAttended = siteIds.size;
-                }
-            }
-
-            if (tableSet.has('pre_registrations')) {
-                const prRow = await dbGet(
-                    db,
-                    `SELECT COUNT(DISTINCT event_id) AS cnt FROM pre_registrations WHERE youth_id = ?`,
-                    [youthId]
-                ).catch(() => null);
-                preRegCount = Number(prRow && prRow.cnt) || 0;
-
-                if (tableSet.has('attendance')) {
-                    const prAttRow = await dbGet(
-                        db,
-                        `SELECT COUNT(DISTINCT pr.event_id) AS cnt
-                         FROM pre_registrations pr
-                         JOIN attendance a ON a.event_id = pr.event_id AND a.youth_id = pr.youth_id
-                         WHERE pr.youth_id = ?`,
-                        [youthId]
-                    ).catch(() => null);
-                    preRegAttendedCount = Number(prAttRow && prAttRow.cnt) || 0;
-                }
-            }
-
-            const preRegRate = totalEventsAttended > 0
-                ? Math.min(100, Math.round((preRegAttendedCount / totalEventsAttended) * 100))
-                : 0;
-            const earlyBirdSeal = Boolean(preRegCount >= 2 || preRegRate >= 50);
-            const lushnessTier = computeLushnessTier(totalEventsAttended);
-
-            // 3. Fire Circle Belonging vs. Active/Retired Campfires
-            const fireCircleMap = new Map();
-            const activeCampfires = [];
-            const pastCampfireMemories = [];
-
-            const groupMemberTable = tableSet.has('small_group_members')
-                ? 'small_group_members'
-                : (tableSet.has('group_members') ? 'group_members' : null);
-
-            if (tableSet.has('small_groups')) {
-                const sgCols = await getTableColumnSet(db, 'small_groups');
-                const hasGroupType = sgCols.has('group_type');
-                const hasCoLeader = sgCols.has('co_leader_id');
-                const hasCreatedAt = sgCols.has('created_at');
-
-                const typeSelect = hasGroupType ? 'g.group_type' : `'fire_circle' AS group_type`;
-                const coLeaderWhere = hasCoLeader ? ' OR g.co_leader_id = ?' : '';
-                const coLeaderParams = hasCoLeader ? [youthId] : [];
-                const createdSelect = hasCreatedAt ? 'g.created_at' : 'NULL AS created_at';
-
-                // Direct leadership rows
-                const ledGroups = await dbAll(
-                    db,
-                    `SELECT g.id, g.name, ${typeSelect}, g.leader_id,
-                            ${hasCoLeader ? 'g.co_leader_id' : 'NULL AS co_leader_id'},
-                            ${createdSelect}
-                     FROM small_groups g
-                     WHERE g.leader_id = ?${coLeaderWhere}`,
-                    [youthId, ...coLeaderParams]
-                ).catch(() => []);
-
-                // Member rows
-                let memberGroups = [];
-                if (groupMemberTable) {
-                    const gmCols = await getTableColumnSet(db, groupMemberTable);
-                    const hasStatus = gmCols.has('status');
-                    const hasRole = gmCols.has('role');
-                    const statusFilter = hasStatus
-                        ? `AND (m.status IS NULL OR LOWER(m.status) IN ('approved', 'active'))`
-                        : '';
-                    const roleSelect = hasRole ? `COALESCE(m.role, 'Member') AS member_role` : `'Member' AS member_role`;
-                    memberGroups = await dbAll(
-                        db,
-                        `SELECT g.id, g.name, ${typeSelect}, g.leader_id,
-                                ${hasCoLeader ? 'g.co_leader_id' : 'NULL AS co_leader_id'},
-                                ${createdSelect}, ${roleSelect}
-                         FROM ${groupMemberTable} m
-                         JOIN small_groups g ON g.id = m.group_id
-                         WHERE m.youth_id = ? ${statusFilter}`,
-                        [youthId]
-                    ).catch(() => []);
-                }
-
-                const combinedGroups = new Map();
-                for (let i = 0; i < memberGroups.length; i += 1) {
-                    const g = memberGroups[i];
-                    combinedGroups.set(Number(g.id), {
-                        id: Number(g.id),
-                        name: String(g.name || 'Small Group').trim(),
-                        groupType: String(g.group_type || '').trim().toLowerCase(),
-                        role: String(g.member_role || 'Member').trim() || 'Member',
-                        createdAt: g.created_at || null
-                    });
-                }
-                for (let i = 0; i < ledGroups.length; i += 1) {
-                    const g = ledGroups[i];
-                    const role = Number(g.leader_id) === youthId ? 'Leader' : 'Co-Leader';
-                    combinedGroups.set(Number(g.id), {
-                        id: Number(g.id),
-                        name: String(g.name || 'Small Group').trim(),
-                        groupType: String(g.group_type || '').trim().toLowerCase(),
-                        role,
-                        createdAt: g.created_at || null
-                    });
-                }
-
-                for (const grp of combinedGroups.values()) {
-                    const isFireCircle = grp.groupType === 'fire_circle'
-                        || grp.groupType === 'fire circle'
-                        || grp.groupType === 'core'
-                        || grp.groupType === 'discipleship'
-                        || (!grp.groupType && /fire\s*circle/i.test(grp.name));
-                    if (isFireCircle) {
-                        fireCircleMap.set(grp.id, {
-                            id: grp.id,
-                            name: grp.name,
-                            role: grp.role
-                        });
-                    } else if (grp.groupType === 'campfire' || /campfire/i.test(grp.name)) {
-                        const createdKey = extractDateKeyFromTimestamp(grp.createdAt);
-                        const ageDays = createdKey ? computeDaysBetweenDateKeys(createdKey, dateKey) : 0;
-                        const entry = {
-                            id: `sg-${grp.id}`,
-                            title: grp.name,
-                            date: createdKey || dateKey,
-                            role: grp.role,
-                            source: 'small_group'
-                        };
-                        if (ageDays !== null && ageDays > 21) {
-                            pastCampfireMemories.push({
-                                ...entry,
-                                memoryStoneLabel: `Memory Ember · ${grp.name}`
-                            });
-                        } else {
-                            activeCampfires.push(entry);
-                        }
-                    }
-                }
-            }
-
-            // EmberCare Campfire Sessions (recent <= 21 days vs retired > 21 days Memory Ember Stones)
-            if (tableSet.has('embercare_campfire_sessions')) {
-                const cfSessionCols = await getTableColumnSet(db, 'embercare_campfire_sessions');
-                const hasCoFac = cfSessionCols.has('co_facilitator_youth_id');
-                const hasMembersTable = tableSet.has('embercare_campfire_members');
-
-                let cfRows = [];
-                if (hasMembersTable) {
-                    cfRows = await dbAll(
-                        db,
-                        `SELECT DISTINCT s.id, s.title, s.session_date, s.facilitator_youth_id,
-                                ${hasCoFac ? 's.co_facilitator_youth_id' : 'NULL AS co_facilitator_youth_id'}
-                         FROM embercare_campfire_sessions s
-                         LEFT JOIN embercare_campfire_members cm ON cm.session_id = s.id AND cm.youth_id = ?
-                         WHERE cm.youth_id = ?
-                            OR s.facilitator_youth_id = ?
-                            ${hasCoFac ? 'OR s.co_facilitator_youth_id = ?' : ''}
-                         ORDER BY s.session_date DESC, s.id DESC
-                         LIMIT 50`,
-                        hasCoFac ? [youthId, youthId, youthId, youthId] : [youthId, youthId, youthId]
-                    ).catch(() => []);
-                } else {
-                    cfRows = await dbAll(
-                        db,
-                        `SELECT id, title, session_date, facilitator_youth_id,
-                                ${hasCoFac ? 'co_facilitator_youth_id' : 'NULL AS co_facilitator_youth_id'}
-                         FROM embercare_campfire_sessions
-                         WHERE facilitator_youth_id = ?
-                            ${hasCoFac ? 'OR co_facilitator_youth_id = ?' : ''}
-                         ORDER BY session_date DESC, id DESC
-                         LIMIT 50`,
-                        hasCoFac ? [youthId, youthId] : [youthId]
-                    ).catch(() => []);
-                }
-
-                for (let i = 0; i < cfRows.length; i += 1) {
-                    const row = cfRows[i];
-                    const sessionDateKey = extractDateKeyFromTimestamp(row.session_date);
-                    const ageDays = sessionDateKey ? computeDaysBetweenDateKeys(sessionDateKey, dateKey) : 0;
-                    const role = Number(row.facilitator_youth_id) === youthId
-                        ? 'Facilitator'
-                        : (Number(row.co_facilitator_youth_id) === youthId ? 'Co-Facilitator' : 'Participant');
-                    const title = String(row.title || 'Campfire Circle').trim();
-                    const item = {
-                        id: `cf-${row.id}`,
-                        title,
-                        date: sessionDateKey || String(row.session_date || ''),
-                        role,
-                        source: 'campfire_session'
-                    };
-                    if (ageDays !== null && ageDays > 21) {
-                        pastCampfireMemories.push({
-                            ...item,
-                            memoryStoneLabel: `Memory Ember · ${title}`
-                        });
-                    } else {
-                        activeCampfires.push(item);
-                    }
-                }
-            }
-
-            const fireCircleGroups = Array.from(fireCircleMap.values());
-            const hasFireCircle = fireCircleGroups.length > 0;
-            const fireCircle = {
-                hasFireCircle,
-                groups: fireCircleGroups,
-                isGoalMet: hasFireCircle,
-                guidanceCopy: hasFireCircle
-                    ? 'You are rooted in a Fire Circle — your community hearth glows warmly on your island.'
-                    : 'A Fire Circle is our shared home for lasting friendship and accompaniment. Whenever you are ready—honoring your season and schedule—we would love to welcome you into one.'
-            };
-
-            const campfires = {
-                activeCampfires,
-                pastCampfireMemories,
-                memoryNote: CAMPFIRE_MEMORY_NOTE
-            };
-
-            // 4. Ministries (Explicitly Optional Calling — ZERO restricted_notes or private intent)
-            const activeMinistries = [];
-            if (tableSet.has('ministry_members') && tableSet.has('ministries')) {
-                const mmCols = await getTableColumnSet(db, 'ministry_members');
-                const hasStatusCol = mmCols.has('status');
-                const hasSubRoleCol = mmCols.has('sub_role');
-                const minRows = await dbAll(
-                    db,
-                    `SELECT m.name AS ministry_name,
-                            mm.role,
-                            ${hasSubRoleCol ? 'mm.sub_role' : 'NULL AS sub_role'},
-                            ${hasStatusCol ? 'mm.status' : 'NULL AS status'}
-                     FROM ministry_members mm
-                     JOIN ministries m ON m.id = mm.ministry_id
-                     WHERE mm.youth_id = ?
-                     ORDER BY m.name ASC`,
-                    [youthId]
-                ).catch(() => []);
-
-                for (let i = 0; i < minRows.length; i += 1) {
-                    const row = minRows[i];
-                    const roleStr = String(row.role || 'Member').trim();
-                    const subRoleStr = String(row.sub_role || '').trim();
-                    const explicitStatus = String(row.status || '').trim();
-                    const isProb = /probation|trial|discern/i.test(`${explicitStatus} ${roleStr} ${subRoleStr}`);
-                    const statusLabel = explicitStatus || (isProb ? 'Probation' : 'Active');
-                    activeMinistries.push({
-                        name: String(row.ministry_name || 'Ministry').trim(),
-                        role: roleStr || 'Member',
-                        status: statusLabel
-                    });
-                }
-            }
-
-            const isProbation = activeMinistries.some((m) => /probation|trial|discern/i.test(`${m.status} ${m.role}`));
-            const isActiveServant = activeMinistries.some((m) => !/probation|trial|discern|pending|inactive/i.test(`${m.status} ${m.role}`));
-            const ministries = {
-                isOptionalNote: MINISTRY_OPTIONAL_NOTE,
-                activeMinistries,
-                isProbation,
-                isActiveServant
-            };
-
-            // 5. Event Service Roles (aggregated visual badges)
-            let totalShiftsServed = 0;
-            const badgeCounts = new Map();
-            if (tableSet.has('event_roles')) {
-                const roleRows = await dbAll(
-                    db,
-                    `SELECT role_name FROM event_roles WHERE youth_id = ?`,
-                    [youthId]
-                ).catch(() => []);
-                totalShiftsServed = roleRows.length;
-                for (let i = 0; i < roleRows.length; i += 1) {
-                    const cat = classifyServiceRole(roleRows[i].role_name);
-                    const prev = badgeCounts.get(cat.key) || { key: cat.key, label: cat.label, icon: cat.icon, count: 0 };
-                    prev.count += 1;
-                    badgeCounts.set(cat.key, prev);
-                }
-            }
-            const serviceRoles = {
-                totalShiftsServed,
-                badges: Array.from(badgeCounts.values()).sort((a, b) => b.count - a.count || a.label.localeCompare(b.label))
-            };
-
-            // 6. FOG Equip Training
-            let completedModules = 0;
-            let isCertifiedFacilitator = false;
-
-            const equipProgressTable = tableSet.has('equip_module_progress')
-                ? 'equip_module_progress'
-                : (tableSet.has('fog_equip_progress') ? 'fog_equip_progress' : null);
-            if (equipProgressTable) {
-                const epCols = await getTableColumnSet(db, equipProgressTable);
-                const completeFilter = epCols.has('completed_at')
-                    ? `completed_at IS NOT NULL`
-                    : (epCols.has('completed') ? `completed = 1` : '1 = 1');
-                const epRow = await dbGet(
-                    db,
-                    `SELECT COUNT(*) AS cnt FROM ${equipProgressTable} WHERE youth_id = ? AND ${completeFilter}`,
-                    [youthId]
-                ).catch(() => null);
-                completedModules = Number(epRow && epRow.cnt) || 0;
-            }
-
-            const equipEnrollTable = tableSet.has('equip_enrollments')
-                ? 'equip_enrollments'
-                : (tableSet.has('fog_equip_enrollments') ? 'fog_equip_enrollments' : null);
-            if (equipEnrollTable) {
-                const eeCols = await getTableColumnSet(db, equipEnrollTable);
-                const certParts = [];
-                if (eeCols.has('certified_at')) certParts.push(`certified_at IS NOT NULL`);
-                if (eeCols.has('status')) certParts.push(`LOWER(status) = 'certified'`);
-                if (certParts.length > 0) {
-                    const certRow = await dbGet(
-                        db,
-                        `SELECT COUNT(*) AS cnt FROM ${equipEnrollTable} WHERE youth_id = ? AND (${certParts.join(' OR ')})`,
-                        [youthId]
-                    ).catch(() => null);
-                    isCertifiedFacilitator = Number(certRow && certRow.cnt) > 0;
-                }
-            }
-
-            const equipTraining = {
-                completedModules,
-                isCertifiedFacilitator
-            };
-
-            // 7. External Activities (self-scoped) & Dynamic Categories
-            const categoryRows = await dbAll(
-                db,
-                `SELECT id, slug, name, group_key, icon, is_external, is_active, sort_order
-                 FROM koinonia_activity_categories
-                 WHERE is_active = 1
-                 ORDER BY sort_order ASC, id ASC`
-            );
-            const categories = categoryRows.map(serializeCategoryRow);
-
-            const externalRows = await dbAll(
-                db,
-                `SELECT ea.id, ea.category_slug, ea.title, ea.organization, ea.activity_date,
-                        ea.participation_role, ea.note, ea.verified_at, ea.created_at,
-                        c.name AS category_name, c.icon AS category_icon
-                 FROM koinonia_external_activities ea
-                 LEFT JOIN koinonia_activity_categories c ON c.slug = ea.category_slug
-                 WHERE ea.youth_id = ?
-                 ORDER BY ea.activity_date DESC, ea.id DESC
-                 LIMIT 50`,
-                [youthId]
-            );
-            const externalItems = externalRows.map(serializeExternalActivityRow);
-            const externalServedCount = externalItems.filter((item) => item.participationRole === 'served').length;
-            const externalVerifiedCount = externalItems.filter((item) => item.isVerified).length;
-
-            const outreachCount = eventOutreachCount + externalItems.length;
-
-            const attendance = {
-                totalEventsAttended,
-                preRegCount,
-                preRegAttendedCount,
-                preRegRate,
-                earlyBirdSeal,
-                lushnessTier,
-                uniqueSitesAttended,
-                outreachCount
-            };
-
-            const externalActivities = {
-                totalCount: externalItems.length,
-                servedCount: externalServedCount,
-                attendedCount: externalItems.length - externalServedCount,
-                verifiedCount: externalVerifiedCount,
-                items: externalItems
-            };
-
-            // 8. Derived 7-Phase Growth Milestone (Encouragement only — NEVER a holiness score)
-            let derivedPhase = 1;
-            if (hasFireCircle || totalEventsAttended >= 2 || activeCampfires.length + pastCampfireMemories.length >= 1) {
-                derivedPhase = Math.max(derivedPhase, 2);
-            }
-            if (earlyBirdSeal || totalEventsAttended >= 4 || /committed/i.test(accountTier)) {
-                derivedPhase = Math.max(derivedPhase, 3);
-            }
-            if (totalShiftsServed >= 1 || activeMinistries.length >= 1) {
-                derivedPhase = Math.max(derivedPhase, 4);
-            }
-            if (completedModules >= 1 || isCertifiedFacilitator) {
-                derivedPhase = Math.max(derivedPhase, 5);
-            }
-            if (isActiveServant || totalShiftsServed >= 3) {
-                derivedPhase = Math.max(derivedPhase, 6);
-            }
-            if (outreachCount >= 1 || externalServedCount >= 1 || (isCertifiedFacilitator && hasFireCircle)) {
-                derivedPhase = Math.max(derivedPhase, 7);
-            }
-
-            // Also respect completed phases in growth_phase_progress if table exists
-            if (tableSet.has('growth_phase_progress') && tableSet.has('growth_journey_phases')) {
-                const gpRow = await dbGet(
-                    db,
-                    `SELECT COUNT(*) AS completed_cnt
-                     FROM growth_phase_progress
-                     WHERE youth_id = ? AND LOWER(COALESCE(status, '')) = 'completed'`,
-                    [youthId]
-                ).catch(() => null);
-                const completedPhases = Number(gpRow && gpRow.completed_cnt) || 0;
-                if (completedPhases > 0) {
-                    derivedPhase = Math.max(derivedPhase, Math.min(7, completedPhases + 1));
-                }
-            }
-
-            const phaseInfo = GROWTH_PHASES[Math.max(0, Math.min(6, derivedPhase - 1))];
-            const growthJourney = {
-                phaseNumber: phaseInfo.phaseNumber,
-                phaseName: phaseInfo.name,
-                phases: GROWTH_PHASES,
-                pastoralDisclaimer: PASTORAL_DISCLAIMER
-            };
-
-            // 9. Actionable "How to Grow & Unlock" Next Steps (2–4 items)
-            const nextSteps = [];
-            if (!hasFireCircle) {
-                nextSteps.push({
-                    id: 'join_fire_circle',
-                    title: 'Join or Connect with a Fire Circle',
-                    description: 'Find a warm small group for lasting friendship and light up your island Fire Circle Hearth.',
-                    icon: '⭕',
-                    targetTab: 'groups',
-                    actionLabel: 'Explore Groups'
-                });
-            }
-            if (!earlyBirdSeal) {
-                nextSteps.push({
-                    id: 'prereg_gathering',
-                    title: 'Pre-Register for Next Gathering (Early Bird Seal)',
-                    description: 'Pre-register ahead of time to help hospitality teams prepare and raise your golden Early Bird Pennant.',
-                    icon: '📅',
-                    targetTab: 'events',
-                    actionLabel: 'Browse Events'
-                });
-            }
-            nextSteps.push({
-                id: 'alpha_journey',
-                title: 'Explore Alpha Youth 10-Session Companion',
-                description: 'Play pressure-free 3D story chapters before or after sessions to illuminate your Sanctuary Relic ring.',
-                icon: '🧭',
-                targetTab: 'alpha_journey',
-                actionLabel: 'Open 10-Session Journey'
-            });
-            if (completedModules === 0 && nextSteps.length < 4) {
-                nextSteps.push({
-                    id: 'fog_equip',
-                    title: 'Start a FOG Equip Formation Module',
-                    description: 'Build confidence through self-paced leadership and facilitator training at your own rhythm.',
-                    icon: '🎓',
-                    targetTab: 'fog_equip',
-                    actionLabel: 'Open FOG Equip'
-                });
-            }
-            if (nextSteps.length < 4) {
-                nextSteps.push({
-                    id: 'external_log',
-                    title: 'Log an External Youth Event or Service',
-                    description: 'Joined National Youth Congress or served with a partner community? Log it to light your Outreach Beacon.',
-                    icon: '🌍',
-                    targetTab: 'external_log',
-                    actionLabel: 'Log Activity'
-                });
-            }
-
-            // 10. Screen-Time State
-            const { screenTime } = await loadScreenTimeForMember(youthId, req.auth, nowTs);
+            const places = await loadEnrichedPlacesForMember(snapshot, { includeInactive: false });
 
             return res.status(200).json({
                 ok: true,
-                dateKey,
-                identity: {
-                    firstName,
-                    displayName,
-                    accountTier,
-                    lifePoints
-                },
-                growthJourney,
-                attendance,
-                fireCircle,
-                campfires,
-                ministries,
-                serviceRoles,
-                equipTraining,
-                externalActivities,
-                nextSteps: nextSteps.slice(0, 4),
-                screenTime,
-                categories
+                dateKey: snapshot.dateKey,
+                identity: snapshot.identity,
+                growthJourney: snapshot.growthJourney,
+                attendance: snapshot.attendance,
+                fireCircle: snapshot.fireCircle,
+                campfires: snapshot.campfires,
+                ministries: snapshot.ministries,
+                serviceRoles: snapshot.serviceRoles,
+                equipTraining: snapshot.equipTraining,
+                externalActivities: snapshot.externalActivities,
+                nextSteps: snapshot.nextSteps,
+                screenTime: snapshot.screenTime,
+                categories: snapshot.categories,
+                places,
+                canManagePlaces: canManageKoinoniaSettings(req.auth)
             });
         } catch (err) {
             console.error('[KOINONIA] GET /mirror failed:', err && err.message ? err.message : err);
             return res.status(500).json({ ok: false, error: 'Unable to load Koinonia community mirror.' });
+        }
+    });
+
+    // -----------------------------------------------------------------------
+    // GET /api/koinonia/places — Enriched Dynamic Archipelago Landmarks (Self-Scoped, ZERO PII)
+    // -----------------------------------------------------------------------
+    app.get('/api/koinonia/places', requireAuth, async (req, res) => {
+        setPrivateNoStoreHeaders(res);
+        try {
+            const youthId = resolveAuthenticatedYouthId(req);
+            if (!youthId) {
+                return res.status(403).json({
+                    ok: false,
+                    error: 'A linked FOG member profile is required to view Koinonia Archipelago places.'
+                });
+            }
+
+            const snapshot = await buildMemberMirrorSnapshot(youthId, req.auth);
+            if (!snapshot) {
+                return res.status(404).json({ ok: false, error: 'Member profile not found.' });
+            }
+
+            const canManage = canManageKoinoniaSettings(req.auth);
+            const wantsInactive = req.query && (req.query.include_inactive === '1' || req.query.include_inactive === 'true');
+            const places = await loadEnrichedPlacesForMember(snapshot, {
+                includeInactive: Boolean(canManage && wantsInactive)
+            });
+
+            return res.status(200).json({
+                ok: true,
+                dateKey: snapshot.dateKey,
+                places,
+                canManagePlaces: canManage,
+                pastoralDisclaimer: PASTORAL_DISCLAIMER
+            });
+        } catch (err) {
+            console.error('[KOINONIA] GET /places failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to load Koinonia Archipelago places.' });
+        }
+    });
+
+    // -----------------------------------------------------------------------
+    // POST /api/koinonia/places — Add Dynamic 3D Landmark (Leader / Admin RBAC)
+    // -----------------------------------------------------------------------
+    app.post('/api/koinonia/places', requireAuth, idempotencyGuard, async (req, res) => {
+        setPrivateNoStoreHeaders(res);
+        try {
+            if (!canManageKoinoniaSettings(req.auth)) {
+                return res.status(403).json({
+                    ok: false,
+                    error: 'Only authorized leaders and admins can add Koinonia Archipelago places.'
+                });
+            }
+
+            const body = (req.body && typeof req.body === 'object') ? req.body : {};
+            const name = sanitizeText(body.name, 80);
+            if (name.length < 2) {
+                return res.status(400).json({ ok: false, error: 'Place name must be between 2 and 80 characters.' });
+            }
+
+            const rawSlug = body.slug !== undefined && String(body.slug).trim() !== ''
+                ? String(body.slug).trim().toLowerCase()
+                : slugifyName(name);
+            if (!SLUG_PATTERN.test(rawSlug)) {
+                return res.status(400).json({
+                    ok: false,
+                    error: 'Place slug must be 2-49 lowercase alphanumeric, underscore, or hyphen characters.'
+                });
+            }
+
+            const districtType = String(
+                body.districtType !== undefined ? body.districtType : (body.district_type || 'custom')
+            ).trim().toLowerCase();
+            if (!PLACE_DISTRICT_TYPES.has(districtType)) {
+                return res.status(400).json({
+                    ok: false,
+                    error: 'Invalid district_type for Koinonia Archipelago place.'
+                });
+            }
+
+            const portalTarget = String(
+                body.portalTarget !== undefined ? body.portalTarget : (body.portal_target || 'events')
+            ).trim().toLowerCase();
+            if (!PLACE_PORTAL_TARGETS.has(portalTarget)) {
+                return res.status(400).json({
+                    ok: false,
+                    error: 'Invalid portal_target for Koinonia Archipelago place.'
+                });
+            }
+
+            const icon = sanitizeText(body.icon || '🏝️', 12) || '🏝️';
+            const rawDesc = sanitizeText(body.description, 280);
+            const description = rawDesc.length >= 2
+                ? rawDesc
+                : `A welcoming FOG community landmark celebrating ${name} on your Koinonia Archipelago.`;
+            const rawHint = sanitizeText(
+                body.unlockHint !== undefined ? body.unlockHint : body.unlock_hint,
+                240
+            );
+            const unlockHint = rawHint.length >= 2
+                ? rawHint
+                : 'Join upcoming FOG gatherings and community activities to celebrate new milestones here.';
+
+            const rawColor = String(
+                body.accentColor !== undefined ? body.accentColor : (body.accent_color || '#EA580C')
+            ).trim();
+            const accentColor = HEX_COLOR_PATTERN.test(rawColor) ? rawColor : '#EA580C';
+
+            const existing = await dbGet(
+                db,
+                `SELECT id FROM koinonia_places WHERE slug = ?`,
+                [rawSlug]
+            );
+            if (existing) {
+                return res.status(409).json({ ok: false, error: 'A Koinonia place with this slug already exists.' });
+            }
+
+            const countRow = await dbGet(
+                db,
+                `SELECT COUNT(*) AS cnt, COALESCE(MAX(sort_order), 0) AS max_sort FROM koinonia_places`
+            );
+            const slotIdx = Math.max(0, (Number(countRow && countRow.cnt) || 0) - 8) % CUSTOM_PLACE_FALLBACK_COORDS.length;
+            const [fallbackX, fallbackZ] = CUSTOM_PLACE_FALLBACK_COORDS[slotIdx];
+
+            const rawX = body.mapX !== undefined ? body.mapX : body.map_x;
+            const rawZ = body.mapZ !== undefined ? body.mapZ : body.map_z;
+            let mapX = fallbackX;
+            let mapZ = fallbackZ;
+            if (rawX !== undefined && rawX !== null && String(rawX).trim() !== '') {
+                const parsedX = parseFiniteCoord(rawX, -28, 28);
+                if (parsedX === null) {
+                    return res.status(400).json({ ok: false, error: 'map_x must be a number between -28 and 28.' });
+                }
+                mapX = parsedX;
+            }
+            if (rawZ !== undefined && rawZ !== null && String(rawZ).trim() !== '') {
+                const parsedZ = parseFiniteCoord(rawZ, -28, 28);
+                if (parsedZ === null) {
+                    return res.status(400).json({ ok: false, error: 'map_z must be a number between -28 and 28.' });
+                }
+                mapZ = parsedZ;
+            }
+
+            const sortOrder = (Number(countRow && countRow.max_sort) || 0) + 1;
+            const createdBy = parsePositiveInt(req.auth && (req.auth.userId || req.auth.youthId));
+            const nowTs = getNowTs();
+
+            const insertRes = await dbRun(
+                db,
+                `INSERT INTO koinonia_places (
+                    slug, name, district_type, icon, description, unlock_hint,
+                    portal_target, map_x, map_z, accent_color, is_active, sort_order,
+                    created_by, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)`,
+                [
+                    rawSlug, name, districtType, icon, description, unlockHint,
+                    portalTarget, mapX, mapZ, accentColor, sortOrder, createdBy, nowTs
+                ]
+            );
+
+            const createdRow = await dbGet(
+                db,
+                `SELECT id, slug, name, district_type, icon, description, unlock_hint,
+                        portal_target, map_x, map_z, accent_color, is_active, sort_order
+                 FROM koinonia_places
+                 WHERE id = ?`,
+                [insertRes.lastID]
+            );
+
+            if (typeof logActivity === 'function') {
+                const actor = (req.auth && req.auth.username) || `user:${createdBy || 0}`;
+                logActivity(actor, 'KOINONIA_PLACE_CREATE', `Added Koinonia 3D landmark "${name}" (${rawSlug})`);
+            }
+
+            return res.status(201).json({
+                ok: true,
+                place: serializePlaceRow(createdRow)
+            });
+        } catch (err) {
+            console.error('[KOINONIA] POST /places failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to create Koinonia Archipelago place.' });
+        }
+    });
+
+    // -----------------------------------------------------------------------
+    // PUT /api/koinonia/places/:id — Update / Reposition / Toggle Landmark (Leader / Admin RBAC)
+    // -----------------------------------------------------------------------
+    app.put('/api/koinonia/places/:id', requireAuth, idempotencyGuard, async (req, res) => {
+        setPrivateNoStoreHeaders(res);
+        try {
+            if (!canManageKoinoniaSettings(req.auth)) {
+                return res.status(403).json({
+                    ok: false,
+                    error: 'Only authorized leaders and admins can update Koinonia Archipelago places.'
+                });
+            }
+
+            const placeId = parsePositiveInt(req.params && req.params.id);
+            if (!placeId) {
+                return res.status(400).json({ ok: false, error: 'Invalid Koinonia place ID.' });
+            }
+
+            const existing = await dbGet(
+                db,
+                `SELECT id, slug, name, district_type, icon, description, unlock_hint,
+                        portal_target, map_x, map_z, accent_color, is_active, sort_order
+                 FROM koinonia_places
+                 WHERE id = ?`,
+                [placeId]
+            );
+            if (!existing) {
+                return res.status(404).json({ ok: false, error: 'Koinonia place not found.' });
+            }
+
+            const body = (req.body && typeof req.body === 'object') ? req.body : {};
+
+            let nextName = String(existing.name);
+            if (body.name !== undefined) {
+                const cleaned = sanitizeText(body.name, 80);
+                if (cleaned.length < 2) {
+                    return res.status(400).json({ ok: false, error: 'Place name must be between 2 and 80 characters.' });
+                }
+                nextName = cleaned;
+            }
+
+            let nextDistrictType = String(existing.district_type);
+            const rawDistrict = body.districtType !== undefined ? body.districtType : body.district_type;
+            if (rawDistrict !== undefined) {
+                const cleaned = String(rawDistrict || '').trim().toLowerCase();
+                if (!PLACE_DISTRICT_TYPES.has(cleaned)) {
+                    return res.status(400).json({ ok: false, error: 'Invalid district_type.' });
+                }
+                nextDistrictType = cleaned;
+            }
+
+            let nextIcon = String(existing.icon);
+            if (body.icon !== undefined) {
+                const cleaned = sanitizeText(body.icon, 12);
+                if (!cleaned) {
+                    return res.status(400).json({ ok: false, error: 'Icon cannot be empty.' });
+                }
+                nextIcon = cleaned;
+            }
+
+            let nextDesc = String(existing.description);
+            if (body.description !== undefined) {
+                const cleaned = sanitizeText(body.description, 280);
+                if (cleaned.length < 2) {
+                    return res.status(400).json({ ok: false, error: 'Description must be between 2 and 280 characters.' });
+                }
+                nextDesc = cleaned;
+            }
+
+            let nextHint = String(existing.unlock_hint);
+            const rawHint = body.unlockHint !== undefined ? body.unlockHint : body.unlock_hint;
+            if (rawHint !== undefined) {
+                const cleaned = sanitizeText(rawHint, 240);
+                if (cleaned.length < 2) {
+                    return res.status(400).json({ ok: false, error: 'Unlock hint must be between 2 and 240 characters.' });
+                }
+                nextHint = cleaned;
+            }
+
+            let nextPortal = String(existing.portal_target);
+            const rawPortal = body.portalTarget !== undefined ? body.portalTarget : body.portal_target;
+            if (rawPortal !== undefined) {
+                const cleaned = String(rawPortal || '').trim().toLowerCase();
+                if (!PLACE_PORTAL_TARGETS.has(cleaned)) {
+                    return res.status(400).json({ ok: false, error: 'Invalid portal_target.' });
+                }
+                nextPortal = cleaned;
+            }
+
+            let nextX = Number(existing.map_x);
+            const rawX = body.mapX !== undefined ? body.mapX : body.map_x;
+            if (rawX !== undefined) {
+                const parsedX = parseFiniteCoord(rawX, -28, 28);
+                if (parsedX === null) {
+                    return res.status(400).json({ ok: false, error: 'map_x must be a number between -28 and 28.' });
+                }
+                nextX = parsedX;
+            }
+
+            let nextZ = Number(existing.map_z);
+            const rawZ = body.mapZ !== undefined ? body.mapZ : body.map_z;
+            if (rawZ !== undefined) {
+                const parsedZ = parseFiniteCoord(rawZ, -28, 28);
+                if (parsedZ === null) {
+                    return res.status(400).json({ ok: false, error: 'map_z must be a number between -28 and 28.' });
+                }
+                nextZ = parsedZ;
+            }
+
+            let nextColor = String(existing.accent_color || '#EA580C');
+            const rawColor = body.accentColor !== undefined ? body.accentColor : body.accent_color;
+            if (rawColor !== undefined) {
+                const cleaned = String(rawColor || '').trim();
+                if (!HEX_COLOR_PATTERN.test(cleaned)) {
+                    return res.status(400).json({ ok: false, error: 'accent_color must be a valid #RRGGBB hex color.' });
+                }
+                nextColor = cleaned;
+            }
+
+            let nextActive = Number(existing.is_active) ? 1 : 0;
+            const rawActive = body.isActive !== undefined ? body.isActive : body.is_active;
+            if (rawActive !== undefined) {
+                if (typeof rawActive === 'boolean') {
+                    nextActive = rawActive ? 1 : 0;
+                } else if (rawActive === 0 || rawActive === 1 || rawActive === '0' || rawActive === '1') {
+                    nextActive = Number(rawActive) === 1 ? 1 : 0;
+                } else {
+                    return res.status(400).json({ ok: false, error: 'is_active must be boolean or 0/1.' });
+                }
+            }
+
+            let nextSort = Number(existing.sort_order) || 0;
+            const rawSort = body.sortOrder !== undefined ? body.sortOrder : body.sort_order;
+            if (rawSort !== undefined) {
+                const parsedSort = parseStrictIntInRange(rawSort, 0, 999);
+                if (parsedSort === null) {
+                    return res.status(400).json({ ok: false, error: 'sort_order must be an integer between 0 and 999.' });
+                }
+                nextSort = parsedSort;
+            }
+
+            await dbRun(
+                db,
+                `UPDATE koinonia_places
+                 SET name = ?,
+                     district_type = ?,
+                     icon = ?,
+                     description = ?,
+                     unlock_hint = ?,
+                     portal_target = ?,
+                     map_x = ?,
+                     map_z = ?,
+                     accent_color = ?,
+                     is_active = ?,
+                     sort_order = ?
+                 WHERE id = ?`,
+                [
+                    nextName, nextDistrictType, nextIcon, nextDesc, nextHint,
+                    nextPortal, nextX, nextZ, nextColor, nextActive, nextSort, placeId
+                ]
+            );
+
+            const updatedRow = await dbGet(
+                db,
+                `SELECT id, slug, name, district_type, icon, description, unlock_hint,
+                        portal_target, map_x, map_z, accent_color, is_active, sort_order
+                 FROM koinonia_places
+                 WHERE id = ?`,
+                [placeId]
+            );
+
+            if (typeof logActivity === 'function') {
+                const updatedBy = parsePositiveInt(req.auth && (req.auth.userId || req.auth.youthId));
+                const actor = (req.auth && req.auth.username) || `user:${updatedBy || 0}`;
+                logActivity(actor, 'KOINONIA_PLACE_UPDATE', `Updated Koinonia 3D landmark #${placeId} "${nextName}" (active=${nextActive})`);
+            }
+
+            return res.status(200).json({
+                ok: true,
+                place: serializePlaceRow(updatedRow)
+            });
+        } catch (err) {
+            console.error('[KOINONIA] PUT /places/:id failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to update Koinonia Archipelago place.' });
         }
     });
 
