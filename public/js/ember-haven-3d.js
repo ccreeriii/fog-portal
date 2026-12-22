@@ -1,10 +1,13 @@
 /* ==========================================================================
-   FOG Portal v168 — Koinonia 3D (formerly Ember Haven 3D)
+   FOG Portal v169 — Koinonia (Living Community Island & Alpha Youth Companion)
    Expanded Open-Map 3D Archipelago (8 Core Districts + Dynamic Custom Landmarks),
+   Stylized Burning Bush Centerpiece & 8-Seat Online Campfire Circle,
+   Animated Bridge-Aware Character Walk-to-Landmark Exploration,
+   Minimalist Collapsible Top/Bottom HUD (Minimal/Full View Toggle),
    Real-Life Community Mirror Engine, Role/Committee 3D Visual Accessories,
-   1-Tap Shareable 3D Island Postcards (Story 9:16 & Square 1:1),
+   1-Tap Shareable Island Postcards (Story 9:16 & Square 1:1),
    Matthew 6 Incognito & Privacy Controls, Youth-Safe Preset Fellowship,
-   Alpha Youth 10-Session 3D Companion & Dedicated Alpha Youth Day Amphitheater,
+   Alpha Youth 10-Session Companion & Dedicated Alpha Youth Day Amphitheater,
    Live Sanctuary Presence, Healthy Screen-Time Guardrails & Starry Rest Mode,
    Dynamic Activity Log, Async Blessings, Daily 3D Lantern Rescue & Live 2–4P Co-Op
    public/js/ember-haven-3d.js
@@ -18,7 +21,7 @@
    - 100% delegated event listeners (ZERO inline dynamic click/change/submit handlers).
    - Strict escapeHtml() on every dynamic string.
    - Seamless online + offline solo support via FogOfflineCache & FogOfflineOutbox.
-   - Zero-downtime dual window alias: window.Koinonia3D === window.EmberHaven3D.
+   - Zero-downtime window aliases: window.Koinonia === window.Koinonia3D === window.EmberHaven3D.
    ========================================================================== */
 
 import * as THREE from '/vendor/three/three.module.min.js';
@@ -27,7 +30,7 @@ import {
     buildSanctuaryRelicsGroup,
     updateSanctuaryRelics,
     createChapterStage
-} from './ember-haven-chapters.js?v=168';
+} from './ember-haven-chapters.js?v=169';
 import {
     DEFAULT_ARCHIPELAGO_PLACES,
     getDistrictChipLabel,
@@ -38,21 +41,28 @@ import {
     flyCameraToPlace,
     updateArchipelagoCamera,
     CAMERA_MIN_RADIUS,
-    CAMERA_MAX_RADIUS
-} from './koinonia-world-map.js?v=168';
+    CAMERA_MAX_RADIUS,
+    formatAvatarFirstName,
+    buildBurningBushCenterpiece,
+    buildCampfireSeatingCircle,
+    createPilgrimAvatar,
+    createPlayerWalkerController,
+    startWalkToPlace,
+    updatePlayerWalk
+} from './koinonia-world-map.js?v=169';
 import {
     composeKoinoniaPostcard
-} from './koinonia-postcard.js?v=168';
+} from './koinonia-postcard.js?v=169';
 
 const TREE_STAGE_THRESHOLDS = [0, 100, 300, 600, 1000, 1600, 2500];
 const TREE_STAGE_NAMES = [
-    'Tender Sprout',
-    'Morning Sapling',
-    'Living Vine',
-    'Lantern Bough',
-    'Golden Canopy',
-    'Radiant Grove',
-    'Eternal Sanctuary'
+    'Kindled Bush',
+    'Glowing Ember Bush',
+    'Burning Bush',
+    'Sacred Flame',
+    'Golden Flame Crown',
+    'Radiant Sanctuary Fire',
+    'Eternal Burning Bush'
 ];
 const LANTERN_LEVEL_THRESHOLDS = [0, 40, 120, 260, 500];
 const MISSION_DURATION_SEC = 90;
@@ -63,6 +73,7 @@ const FLAME_PULSE_REVEAL_SEC = 4.6;
 const OVERLAY_ID = 'emberHavenOverlay';
 const MUTE_STORAGE_KEY = 'fog_ember_haven_muted';
 const BRIEFING_SEEN_KEY = 'fog_ember_haven_briefing_seen_v1';
+const HUD_MODE_STORAGE_KEY = 'fog_koinonia_hud_mode_v1';
 const PRESENCE_HEARTBEAT_MS = 20000;
 const PLAYTIME_HEARTBEAT_MS = 30000;
 const COOP_POSE_SYNC_INTERVAL_MS = 120;
@@ -284,6 +295,12 @@ class EmberAudio {
 
     playSoftClick() {
         this.playTone(540, { type: 'triangle', duration: 0.08, gain: 0.07, endFreq: 720 });
+    }
+
+    playArrivalChime() {
+        this.playTone(659.25, { type: 'sine', startOffset: 0, duration: 0.2, gain: 0.085 });
+        this.playTone(880.0, { type: 'sine', startOffset: 0.07, duration: 0.28, gain: 0.095 });
+        this.playTone(1174.66, { type: 'triangle', startOffset: 0.14, duration: 0.34, gain: 0.075 });
     }
 
     playWaterChime() {
@@ -570,6 +587,17 @@ const EmberHavenEngine = {
     briefingEl: null,
     toastTimer: null,
     promptTimer: null,
+    hintTimer: null,
+
+    // Minimalist Collapsible HUD State (v169 — persisted via fog_koinonia_hud_mode_v1)
+    hudState: {
+        mode: 'minimal', // 'minimal' | 'full'
+        statusPopoverOpen: false,
+        dockExpanded: false,
+        mapStripOpen: false,
+        actionsPopoverOpen: false,
+        hintDismissed: false
+    },
 
     // Alpha Youth 10-Session Companion Campaign State (v164)
     campaignState: {
@@ -654,13 +682,13 @@ const EmberHavenEngine = {
         errorMsg: ''
     },
 
-    // 1-Tap Shareable 3D Island Postcard State (v168)
+    // 1-Tap Shareable Island Postcard State (v168–v169)
     postcardState: {
         format: 'story', // 'story' | 'square'
         snapshotDataUrl: '',
         composedDataUrl: '',
         composedBlob: null,
-        composedFilename: 'koinonia-3d-postcard.png',
+        composedFilename: 'koinonia-postcard.png',
         composing: false,
         errorMsg: ''
     },
@@ -770,11 +798,113 @@ const EmberHavenEngine = {
         return Boolean(this.isOpenFlag);
     },
 
+    loadHudModePreference() {
+        let saved = 'minimal';
+        try {
+            saved = localStorage.getItem(HUD_MODE_STORAGE_KEY) === 'full' ? 'full' : 'minimal';
+        } catch (_err) {
+            saved = 'minimal';
+        }
+        this.hudState.mode = saved;
+        this.hudState.dockExpanded = saved === 'full';
+        this.hudState.mapStripOpen = saved === 'full';
+        this.hudState.statusPopoverOpen = false;
+        this.hudState.actionsPopoverOpen = false;
+        this.hudState.hintDismissed = false;
+    },
+
+    toggleHudViewMode() {
+        this.audio.playSoftClick();
+        const nextMode = this.hudState.mode === 'full' ? 'minimal' : 'full';
+        this.hudState.mode = nextMode;
+        this.hudState.dockExpanded = nextMode === 'full';
+        this.hudState.mapStripOpen = nextMode === 'full';
+        this.hudState.statusPopoverOpen = false;
+        this.hudState.actionsPopoverOpen = false;
+        try {
+            localStorage.setItem(HUD_MODE_STORAGE_KEY, nextMode);
+        } catch (_err) {}
+        this.renderHUD();
+        this.showToast(
+            nextMode === 'full'
+                ? '👁️ Full View — live stats & quick actions shown'
+                : '👁️ Minimal View — maximum 3D island visibility'
+        );
+    },
+
+    closeHudPopovers(shouldRender = false) {
+        const hadOpen = this.hudState.statusPopoverOpen || this.hudState.actionsPopoverOpen;
+        this.hudState.statusPopoverOpen = false;
+        this.hudState.actionsPopoverOpen = false;
+        if (hadOpen && shouldRender) {
+            this.renderHUD();
+        }
+    },
+
+    toggleStatusPopover() {
+        this.audio.playSoftClick();
+        this.hudState.statusPopoverOpen = !this.hudState.statusPopoverOpen;
+        this.hudState.actionsPopoverOpen = false;
+        this.renderHUD();
+    },
+
+    toggleDockExpanded() {
+        this.audio.playSoftClick();
+        this.hudState.dockExpanded = !this.hudState.dockExpanded;
+        this.hudState.actionsPopoverOpen = false;
+        this.hudState.statusPopoverOpen = false;
+        if (this.hudState.dockExpanded) {
+            this.hudState.mapStripOpen = true;
+        }
+        this.renderHUD();
+    },
+
+    toggleMapStrip() {
+        this.audio.playSoftClick();
+        this.hudState.mapStripOpen = !this.hudState.mapStripOpen;
+        this.hudState.actionsPopoverOpen = false;
+        this.renderHUD();
+    },
+
+    toggleActionsPopover() {
+        this.audio.playSoftClick();
+        this.hudState.actionsPopoverOpen = !this.hudState.actionsPopoverOpen;
+        this.hudState.statusPopoverOpen = false;
+        this.renderHUD();
+    },
+
+    scheduleHintAutoFade() {
+        if (this.hintTimer) {
+            clearTimeout(this.hintTimer);
+            this.hintTimer = null;
+        }
+        this.hudState.hintDismissed = false;
+        this.hintTimer = setTimeout(() => {
+            this.hintTimer = null;
+            this.dismissSanctuaryHint();
+        }, 3500);
+    },
+
+    dismissSanctuaryHint() {
+        if (this.hintTimer) {
+            clearTimeout(this.hintTimer);
+            this.hintTimer = null;
+        }
+        if (this.hudState.hintDismissed) return;
+        this.hudState.hintDismissed = true;
+        const pill = this.hudEl && this.hudEl.querySelector('[data-eh-hint-pill]');
+        if (pill) {
+            pill.classList.add('eh-hint-pill--hidden');
+            pill.hidden = true;
+        }
+    },
+
     async open() {
         if (this.isOpenFlag) return;
         this.isOpenFlag = true;
         this.mode = 'sanctuary';
         this.state = createOfflineDefaultState();
+        this.loadHudModePreference();
 
         this.ensureOverlayDOM();
         this.overlayEl.hidden = false;
@@ -784,6 +914,7 @@ const EmberHavenEngine = {
         this.bindGlobalListeners();
         this.initRenderer();
         this.renderHUD();
+        this.scheduleHintAutoFade();
 
         if (this.webglAvailable) {
             this.buildSanctuaryScene();
@@ -821,6 +952,10 @@ const EmberHavenEngine = {
             clearTimeout(this.promptTimer);
             this.promptTimer = null;
         }
+        if (this.hintTimer) {
+            clearTimeout(this.hintTimer);
+            this.hintTimer = null;
+        }
         if (this.overlayEl) {
             this.overlayEl.hidden = true;
             this.overlayEl.setAttribute('aria-hidden', 'true');
@@ -854,7 +989,7 @@ const EmberHavenEngine = {
             overlay.className = 'eh-overlay';
             overlay.setAttribute('role', 'dialog');
             overlay.setAttribute('aria-modal', 'true');
-            overlay.setAttribute('aria-label', 'Koinonia 3D Living Community Island');
+            overlay.setAttribute('aria-label', 'Koinonia Living Community Island');
             overlay.hidden = true;
             overlay.innerHTML = `
                 <div class="eh-canvas-host" data-eh-canvas-host="1"></div>
@@ -896,22 +1031,6 @@ const EmberHavenEngine = {
         }
     },
 
-    captureSnapshot() {
-        if (!this.webglAvailable || !this.renderer || !this.scene || !this.camera) {
-            return '';
-        }
-        try {
-            // Single synchronous render immediately before readback avoids extra GPU buffer overhead
-            this.renderer.render(this.scene, this.camera);
-            if (this.renderer.domElement && typeof this.renderer.domElement.toDataURL === 'function') {
-                return this.renderer.domElement.toDataURL('image/png');
-            }
-        } catch (_err) {
-            return '';
-        }
-        return '';
-    },
-
     disposeRenderer() {
         if (this.renderer) {
             try {
@@ -944,8 +1063,33 @@ const EmberHavenEngine = {
     },
 
     teardownActiveScene() {
-        if (this.sanctuaryCtx && this.sanctuaryCtx.worldCtx && typeof this.sanctuaryCtx.worldCtx.dispose === 'function') {
-            this.sanctuaryCtx.worldCtx.dispose();
+        if (this.hintTimer) {
+            clearTimeout(this.hintTimer);
+            this.hintTimer = null;
+        }
+        if (this.sanctuaryCtx) {
+            if (this.sanctuaryCtx.burningBushHandle && typeof this.sanctuaryCtx.burningBushHandle.dispose === 'function') {
+                this.sanctuaryCtx.burningBushHandle.dispose();
+            }
+            if (this.sanctuaryCtx.seatingCircle && typeof this.sanctuaryCtx.seatingCircle.dispose === 'function') {
+                this.sanctuaryCtx.seatingCircle.dispose();
+            }
+            if (this.sanctuaryCtx.playerWalker && typeof this.sanctuaryCtx.playerWalker.dispose === 'function') {
+                this.sanctuaryCtx.playerWalker.dispose();
+            }
+            if (this.sanctuaryCtx.presenceMeshes && typeof this.sanctuaryCtx.presenceMeshes.values === 'function') {
+                for (const entry of this.sanctuaryCtx.presenceMeshes.values()) {
+                    if (entry && entry.avatar && typeof entry.avatar.dispose === 'function') {
+                        entry.avatar.dispose();
+                    } else if (entry && entry.group) {
+                        disposeObjectTree(entry.group);
+                    }
+                }
+                this.sanctuaryCtx.presenceMeshes.clear();
+            }
+            if (this.sanctuaryCtx.worldCtx && typeof this.sanctuaryCtx.worldCtx.dispose === 'function') {
+                this.sanctuaryCtx.worldCtx.dispose();
+            }
         }
         if (this.chapterCtx && this.chapterCtx.stage && typeof this.chapterCtx.stage.dispose === 'function') {
             this.chapterCtx.stage.dispose();
@@ -995,6 +1139,7 @@ const EmberHavenEngine = {
                     this.rebuildCommunityTree(data.sanctuary ? data.sanctuary.tree_stage : 1);
                     this.syncSanctuaryRelics();
                     this.syncSanctuaryMirrorVisuals();
+                    this.syncSanctuaryPresenceSprites();
                 }
                 this.renderHUD();
                 return data;
@@ -1389,25 +1534,43 @@ const EmberHavenEngine = {
         gateGroup.add(leftPillar, rightPillar, archTop, keystone, portalRing, portalGlow, gateFlame, gateLight);
         gateGroup.userData.isCampfireGate = true;
 
-        // Dynamic Community Tree Group (center of Home Sanctuary)
+        // Dynamic Burning Bush Centerpiece Group (center of Home Sanctuary plaza)
         const treeGroup = new THREE.Group();
-        treeGroup.position.set(0, 0.78, 0);
+        treeGroup.position.set(0, 0.85, 0);
         islandGroup.add(treeGroup);
 
-        const treeLight = new THREE.PointLight(0xffb86c, 2.2, 16);
-        treeLight.position.set(0, 3.8, 0.6);
-        islandGroup.add(treeLight);
+        // 8-Seat Campfire Circle surrounding the Burning Bush (v169)
+        const seatingCircle = buildCampfireSeatingCircle(THREE);
+        islandGroup.add(seatingCircle.group);
+
+        // Signed-in Player's 3D Pilgrim Avatar (Seat 0 + Bridge-Aware Walk-to-Landmark Controller)
+        const seat0 = seatingCircle.seats[0];
+        const initialPlayerName = (this.state && this.state.profile && (this.state.profile.first_name || this.state.profile.display_name))
+            || ((typeof window !== 'undefined' && window.currentMember && window.currentMember.name) || 'You');
+        const playerAvatar = createPilgrimAvatar({
+            name: initialPlayerName,
+            colorIndex: 0,
+            isSelf: true,
+            seated: true
+        });
+        islandGroup.add(playerAvatar.group);
+        const playerWalker = createPlayerWalkerController({
+            avatar: playerAvatar,
+            seat0,
+            parentGroup: islandGroup
+        });
 
         // Transient VFX group (water arcs, bloom shockwave, blessing comets)
         const vfxGroup = new THREE.Group();
         islandGroup.add(vfxGroup);
 
-        // Live Sanctuary Presence Lantern-Sprites (up to 8 online teammates)
+        // Live Online Teammates seated in Seats 1–7 around the Burning Bush
         const presenceGroup = new THREE.Group();
         islandGroup.add(presenceGroup);
 
-        // 3D Alpha Youth Sanctuary Relics Ring (v164)
+        // 3D Alpha Youth Sanctuary Relics Ring (scaled cleanly outside the 8-seat campfire circle)
         const relicsMountGroup = new THREE.Group();
+        relicsMountGroup.scale.set(1.26, 1.0, 1.26);
         islandGroup.add(relicsMountGroup);
 
         this.scene = scene;
@@ -1416,7 +1579,10 @@ const EmberHavenEngine = {
             islandGroup,
             worldCtx,
             treeGroup,
-            treeLight,
+            burningBushHandle: null,
+            treeLight: null,
+            seatingCircle,
+            playerWalker,
             gateGroup,
             portalRing,
             portalGlow,
@@ -1543,12 +1709,13 @@ const EmberHavenEngine = {
             if (typeof data.incognito === 'boolean') {
                 this.preferencesState.incognito_mode = data.incognito ? 1 : 0;
             }
-            const pill = this.hudEl && this.hudEl.querySelector('[data-eh-online-pill]');
-            if (pill) {
-                pill.textContent = this.preferencesState.incognito_mode === 1
-                    ? '🔒 Incognito · Hidden'
-                    : `🟢 ${this.presenceOnlineCount} online in Sanctuary`;
-            }
+            const onlinePills = this.hudEl ? this.hudEl.querySelectorAll('[data-eh-online-pill]') : [];
+            const pillText = this.preferencesState.incognito_mode === 1
+                ? '🔒 Incognito · Hidden'
+                : `🟢 ${this.presenceOnlineCount} online around Bush`;
+            onlinePills.forEach((pill) => {
+                pill.textContent = pillText;
+            });
             this.syncSanctuaryPresenceSprites();
         } catch (_err) {
             // Presence is best-effort and never blocks gameplay
@@ -1559,68 +1726,82 @@ const EmberHavenEngine = {
         const ctx = this.sanctuaryCtx;
         if (!ctx || !ctx.presenceGroup || !ctx.presenceMeshes) return;
 
-        const visitors = Array.isArray(this.presenceVisitors) ? this.presenceVisitors.slice(0, 8) : [];
+        // Refresh Seat 0 (signed-in player) formatted first name (<= 8 chars) once profile loads
+        if (ctx.playerWalker && ctx.playerWalker.avatar) {
+            const p = (this.state && this.state.profile) || {};
+            const rawSelfName = p.first_name || p.display_name || 'You';
+            ctx.playerWalker.avatar.setName(formatAvatarFirstName(rawSelfName));
+        }
+
+        const myYouthId = this.getMyYouthId();
+        // Seats 1–7 hold up to 7 live online teammates (strictly omitting incognito_mode = 1 & self)
+        const visitors = (Array.isArray(this.presenceVisitors) ? this.presenceVisitors : [])
+            .filter((v) => v && Number(v.youthId) > 0 && Number(v.youthId) !== myYouthId && !v.incognito && Number(v.incognito_mode) !== 1)
+            .slice(0, 7);
         const activeIds = new Set(visitors.map((v) => Number(v.youthId)));
 
-        // Remove & dispose departed visitor sprites cleanly
+        // Remove & dispose departed seated teammate avatars cleanly
         for (const [id, entry] of ctx.presenceMeshes.entries()) {
             if (!activeIds.has(id)) {
                 ctx.presenceGroup.remove(entry.group);
-                disposeObjectTree(entry.group);
+                if (entry.avatar && typeof entry.avatar.dispose === 'function') {
+                    entry.avatar.dispose();
+                } else {
+                    disposeObjectTree(entry.group);
+                }
                 ctx.presenceMeshes.delete(id);
             }
         }
 
+        const seats = (ctx.seatingCircle && Array.isArray(ctx.seatingCircle.seats)) ? ctx.seatingCircle.seats : [];
+        const occupiedSeatIndices = new Set();
+        for (const entry of ctx.presenceMeshes.values()) {
+            if (Number.isInteger(entry.seatIndex) && entry.seatIndex >= 1 && entry.seatIndex <= 7) {
+                occupiedSeatIndices.add(entry.seatIndex);
+            }
+        }
+
+        const claimNextFreeSeat = () => {
+            for (let s = 1; s <= 7; s += 1) {
+                if (!occupiedSeatIndices.has(s) && seats[s]) {
+                    occupiedSeatIndices.add(s);
+                    return s;
+                }
+            }
+            return null;
+        };
+
         visitors.forEach((v, idx) => {
             const id = Number(v.youthId);
-            if (ctx.presenceMeshes.has(id)) return;
-            const color = COOP_PLAYER_COLORS[Math.abs(Number(v.colorIndex) || idx) % COOP_PLAYER_COLORS.length];
-            const vGroup = new THREE.Group();
+            const safeName = formatAvatarFirstName(v.firstName || v.displayName || 'Friend');
+            const existing = ctx.presenceMeshes.get(id);
+            if (existing) {
+                if (existing.avatar && typeof existing.avatar.setName === 'function') {
+                    existing.avatar.setName(safeName);
+                }
+                return;
+            }
 
-            const core = new THREE.Mesh(
-                new THREE.OctahedronGeometry(0.28, 0),
-                new THREE.MeshStandardMaterial({
-                    color: color.lantern,
-                    emissive: color.cloak,
-                    emissiveIntensity: 1.7,
-                    roughness: 0.2
-                })
-            );
-            core.scale.set(0.95, 1.3, 0.95);
-            vGroup.add(core);
+            const seatIndex = claimNextFreeSeat();
+            if (seatIndex === null || !seats[seatIndex]) return;
+            const seat = seats[seatIndex];
+            const colorIdx = 1 + ((Math.abs(Number(v.colorIndex) || idx) + seatIndex) % 7);
+            const avatar = createPilgrimAvatar({
+                name: safeName,
+                colorIndex: colorIdx,
+                isSelf: false,
+                seated: true
+            });
+            avatar.group.position.set(seat.x, seat.y, seat.z);
+            avatar.group.rotation.y = seat.facingY;
+            avatar.setPose('seated', 0, seatIndex * 1.15);
 
-            const ring = new THREE.Mesh(
-                new THREE.RingGeometry(0.36, 0.48, 20),
-                new THREE.MeshBasicMaterial({
-                    color: color.scarf,
-                    transparent: true,
-                    opacity: 0.65,
-                    side: THREE.DoubleSide,
-                    depthWrite: false
-                })
-            );
-            ring.rotation.x = -Math.PI / 2;
-            ring.position.y = -0.35;
-            vGroup.add(ring);
-
-            const tag = createNameTagSprite(v.firstName || v.displayName || 'Guardian', color.hex);
-            tag.scale.set(1.85, 0.46, 1);
-            tag.position.set(0, 0.72, 0);
-            vGroup.add(tag);
-
-            const orbitRadius = 4.5 + (idx % 3) * 0.85;
-            const baseAngle = Number.isFinite(Number(v.angle)) ? Number(v.angle) : idx * 1.1;
-            vGroup.position.set(Math.cos(baseAngle) * orbitRadius, 1.55, Math.sin(baseAngle) * orbitRadius);
-
-            ctx.presenceGroup.add(vGroup);
+            ctx.presenceGroup.add(avatar.group);
             ctx.presenceMeshes.set(id, {
-                group: vGroup,
-                core,
-                ring,
-                orbitRadius,
-                angle: baseAngle,
-                speed: 0.14 + (idx % 3) * 0.04,
-                phase: idx * 1.37
+                group: avatar.group,
+                avatar,
+                seatIndex,
+                phase: seatIndex * 1.15 + idx * 0.4
             });
         });
     },
@@ -1631,131 +1812,21 @@ const EmberHavenEngine = {
         const stage = Math.max(1, Math.min(7, Number(stageValue) || 1));
         ctx.treeStage = stage;
 
-        // Dispose previous tree meshes cleanly
+        // Cleanly dispose previous Burning Bush meshes & particles
+        if (ctx.burningBushHandle && typeof ctx.burningBushHandle.dispose === 'function') {
+            ctx.burningBushHandle.dispose();
+            ctx.burningBushHandle = null;
+        }
         while (ctx.treeGroup.children.length > 0) {
             const child = ctx.treeGroup.children[0];
             ctx.treeGroup.remove(child);
             disposeObjectTree(child);
         }
 
-        const growth = 0.56 + (stage - 1) * 0.15; // 0.56 at Stage 1 -> 1.46 at Stage 7
-        const trunkHeight = 2.6 * growth;
-        const trunkTopRad = 0.24 * growth;
-        const trunkBotRad = 0.56 * growth;
-
-        const barkMat = new THREE.MeshStandardMaterial({
-            color: 0x6b4226,
-            roughness: 0.9,
-            flatShading: true
-        });
-        const trunk = new THREE.Mesh(
-            new THREE.CylinderGeometry(trunkTopRad, trunkBotRad, trunkHeight, 8),
-            barkMat
-        );
-        trunk.position.y = trunkHeight * 0.5;
-        trunk.castShadow = true;
-        trunk.receiveShadow = true;
-        ctx.treeGroup.add(trunk);
-
-        // Spreading roots for Stages 2+
-        const rootCount = Math.min(6, stage + 1);
-        for (let r = 0; r < rootCount; r += 1) {
-            const ang = (r / rootCount) * Math.PI * 2;
-            const rootMesh = new THREE.Mesh(
-                new THREE.CylinderGeometry(0.08 * growth, 0.22 * growth, 1.35 * growth, 5),
-                barkMat
-            );
-            rootMesh.position.set(Math.cos(ang) * 0.52 * growth, 0.26 * growth, Math.sin(ang) * 0.52 * growth);
-            rootMesh.rotation.z = -Math.cos(ang) * 0.95;
-            rootMesh.rotation.x = Math.sin(ang) * 0.95;
-            ctx.treeGroup.add(rootMesh);
-        }
-
-        // Stylized Emerald-Gold Canopy Clusters (more lush & luminous at higher stages)
-        const foliageColors = [0x2e8b57, 0x3da35d, 0x52b788, 0x74c69d, 0xf59e0b];
-        const clusterCount = 2 + stage; // 3 at Stage 1 -> 9 at Stage 7
-        const canopyBaseY = trunkHeight * 0.88;
-        const treeRng = mulberry32(9900 + stage * 31);
-
-        for (let c = 0; c < clusterCount; c += 1) {
-            const isCrown = c === 0;
-            const isGoldenTip = stage >= 4 && c >= clusterCount - Math.floor(stage / 2);
-            const colHex = isGoldenTip
-                ? 0xf59e0b
-                : foliageColors[c % (foliageColors.length - 1)];
-            const rad = isCrown
-                ? 1.25 * growth
-                : (0.72 + treeRng() * 0.42) * growth;
-            const ang = ((c - 1) / Math.max(1, clusterCount - 1)) * Math.PI * 2 + stage * 0.35;
-            const dist = isCrown ? 0 : (0.72 + treeRng() * 0.72) * growth;
-            const yOff = isCrown ? 0.65 * growth : (treeRng() * 0.95 - 0.1) * growth;
-
-            const leafMat = new THREE.MeshStandardMaterial({
-                color: colHex,
-                emissive: isGoldenTip ? 0xea580c : 0x14532d,
-                emissiveIntensity: isGoldenTip ? 0.48 : 0.14,
-                roughness: 0.74,
-                flatShading: true
-            });
-            const cluster = new THREE.Mesh(new THREE.IcosahedronGeometry(rad, 1), leafMat);
-            cluster.position.set(Math.cos(ang) * dist, canopyBaseY + yOff, Math.sin(ang) * dist);
-            cluster.scale.set(1.08, 0.86, 1.08);
-            cluster.castShadow = true;
-            ctx.treeGroup.add(cluster);
-        }
-
-        // Blooming Sanctuary Flowers (Stage 3+)
-        if (stage >= 3) {
-            const flowerCount = (stage - 2) * 5;
-            const flowerGeo = new THREE.OctahedronGeometry(0.15 * Math.min(1.25, growth), 0);
-            const flowerMat = new THREE.MeshStandardMaterial({
-                color: 0xfff7ed,
-                emissive: 0xfdba74,
-                emissiveIntensity: 1.2,
-                roughness: 0.3
-            });
-            const flowerInst = new THREE.InstancedMesh(flowerGeo, flowerMat, flowerCount);
-            const dummy = new THREE.Object3D();
-            for (let f = 0; f < flowerCount; f += 1) {
-                const ang = treeRng() * Math.PI * 2;
-                const dist = (0.75 + treeRng() * 1.15) * growth;
-                const fy = canopyBaseY + (treeRng() * 1.2 - 0.25) * growth;
-                dummy.position.set(Math.cos(ang) * dist, fy, Math.sin(ang) * dist);
-                dummy.rotation.set(treeRng(), treeRng(), treeRng());
-                dummy.scale.setScalar(0.8 + treeRng() * 0.6);
-                dummy.updateMatrix();
-                flowerInst.setMatrixAt(f, dummy.matrix);
-            }
-            flowerInst.instanceMatrix.needsUpdate = true;
-            ctx.treeGroup.add(flowerInst);
-        }
-
-        // Hanging Canopy Lanterns (Stage 2+)
-        if (stage >= 2) {
-            const hangCount = Math.min(10, stage + 1);
-            const hangGeo = new THREE.OctahedronGeometry(0.18, 0);
-            const hangMat = new THREE.MeshStandardMaterial({
-                color: 0xffedd5,
-                emissive: 0xea580c,
-                emissiveIntensity: 1.85,
-                roughness: 0.2
-            });
-            const hangInst = new THREE.InstancedMesh(hangGeo, hangMat, hangCount);
-            const dummy = new THREE.Object3D();
-            for (let h = 0; h < hangCount; h += 1) {
-                const ang = (h / hangCount) * Math.PI * 2 + 0.4;
-                const dist = (1.15 + (h % 2) * 0.42) * growth;
-                dummy.position.set(Math.cos(ang) * dist, canopyBaseY - 0.32 * growth, Math.sin(ang) * dist);
-                dummy.scale.set(0.95, 1.35, 0.95);
-                dummy.updateMatrix();
-                hangInst.setMatrixAt(h, dummy.matrix);
-            }
-            hangInst.instanceMatrix.needsUpdate = true;
-            ctx.treeGroup.add(hangInst);
-        }
-
-        ctx.treeLight.position.y = canopyBaseY + 0.7;
-        ctx.treeLight.intensity = 1.6 + stage * 0.32;
+        const bush = buildBurningBushCenterpiece(THREE, stage);
+        ctx.treeGroup.add(bush.group);
+        ctx.burningBushHandle = bush;
+        ctx.treeLight = bush.glowLight;
 
         if (withBloomPulse) {
             ctx.bloomPulse = 1.0;
@@ -1850,13 +1921,23 @@ const EmberHavenEngine = {
         // Gentle island hover
         ctx.islandGroup.position.y = Math.sin(t * 0.9) * 0.22;
 
-        // Bloom spring pulse on tree
+        // Animate Burning Bush centerpiece flames, rising embers & dynamic firelight (v169)
+        if (ctx.burningBushHandle && typeof ctx.burningBushHandle.update === 'function') {
+            ctx.burningBushHandle.update(dt, t);
+        }
+
+        // Bloom spring pulse on Burning Bush
         if (ctx.bloomPulse > 0) {
             ctx.bloomPulse = Math.max(0, ctx.bloomPulse - dt * 1.4);
             const spring = 1 + Math.sin(ctx.bloomPulse * Math.PI) * 0.12;
             ctx.treeGroup.scale.set(spring, spring, spring);
         } else {
             ctx.treeGroup.scale.set(1, 1, 1);
+        }
+
+        // Animate Seat 0 Player Pilgrim Avatar (seated breathing OR brisk bridge-aware walk-to-landmark)
+        if (ctx.playerWalker) {
+            updatePlayerWalk(ctx.playerWalker, dt, t);
         }
 
         // Campfire Gate pulsing portal & flicker
@@ -1895,18 +1976,12 @@ const EmberHavenEngine = {
             }
         }
 
-        // Orbiting live online teammate Lantern-Sprites
+        // Seated live online teammates around the Burning Bush campfire circle (Seats 1–7)
         if (ctx.presenceMeshes && ctx.presenceMeshes.size > 0) {
             for (const entry of ctx.presenceMeshes.values()) {
-                entry.angle += entry.speed * dt;
-                entry.group.position.set(
-                    Math.cos(entry.angle) * entry.orbitRadius,
-                    1.55 + Math.sin(t * 2.3 + entry.phase) * 0.24,
-                    Math.sin(entry.angle) * entry.orbitRadius
-                );
-                entry.core.rotation.y += dt * 1.6;
-                const sc = 1 + Math.sin(t * 3.1 + entry.phase) * 0.08;
-                entry.ring.scale.set(sc, sc, 1);
+                if (entry && entry.avatar && typeof entry.avatar.setPose === 'function') {
+                    entry.avatar.setPose('seated', t, entry.phase || 0);
+                }
             }
         }
 
@@ -3499,7 +3574,7 @@ const EmberHavenEngine = {
                         <img src="/img/logo.png" alt="FOG Portal" class="eh-brand-logo">
                         <div>
                             <div class="eh-brand-pill__micro">FOG PORTAL · MISSION BRIEFING</div>
-                            <h3 id="ehBriefingTitle">Welcome to Koinonia 3D</h3>
+                            <h3 id="ehBriefingTitle">Welcome to Koinonia</h3>
                             <p>A living 3D island that grows when you grow in real life</p>
                         </div>
                     </div>
@@ -3507,43 +3582,43 @@ const EmberHavenEngine = {
                 </div>
                 <div class="eh-sheet__body">
                     <div class="eh-briefing-card eh-briefing-card--highlight">
-                        <span class="eh-briefing-card__icon" aria-hidden="true">🌿</span>
+                        <span class="eh-briefing-card__icon" aria-hidden="true">🔥</span>
                         <div class="eh-briefing-card__content">
-                            <h4 class="eh-briefing-card__title">1. Real-Life Community Mirror (Never a Holiness Score)</h4>
-                            <p class="eh-briefing-card__copy">Your <strong>Living Vine Island</strong> blooms as you show up in real life — QR event check-ins add meadow lushness, consistent pre-registration raises the golden <strong>Early Bird Pennant</strong>, and everything is strictly encouragement &amp; community accompaniment.</p>
+                            <h4 class="eh-briefing-card__title">1. Burning Bush Centerpiece, Online Campfire Circle &amp; Walk-to-Explore</h4>
+                            <p class="eh-briefing-card__copy">Gather around the sacred <strong>Burning Bush</strong> with online teammates seated around the campfire circle. Tap any <strong>3D Landmark</strong> or <strong>🗺️ Map</strong> district chip to watch your Pilgrim Avatar walk across the island and bridges to inspect it — tap <strong>👁️</strong> anytime to toggle Minimal or Full HUD view.</p>
                         </div>
                     </div>
                     <div class="eh-briefing-card">
-                        <span class="eh-briefing-card__icon" aria-hidden="true">🔥</span>
+                        <span class="eh-briefing-card__icon" aria-hidden="true">🌿</span>
                         <div class="eh-briefing-card__content">
-                            <h4 class="eh-briefing-card__title">2. Fire Circle Hearth, Campfire Memory Stones &amp; Optional Ministries</h4>
-                            <p class="eh-briefing-card__copy">Belonging to a <strong>Fire Circle</strong> lights your island hearth (honoring every season with zero pressure). Completed <strong>Campfires</strong> retire gently into glowing shoreline <strong>Memory Ember Stones</strong>. Serving in a <strong>Ministry</strong> is always an optional calling, and you can log external gatherings (like National Youth Congress) in <strong>🌿 My Journey</strong>.</p>
+                            <h4 class="eh-briefing-card__title">2. Real-Life Community Mirror (Never a Holiness Score)</h4>
+                            <p class="eh-briefing-card__copy">Your <strong>Living Community Island</strong> blooms as you show up in real life — QR event check-ins add meadow lushness, consistent pre-registration raises the golden <strong>Early Bird Pennant</strong>, Fire Circles light your ridge hearth, completed Campfires rest as shoreline <strong>Memory Ember Stones</strong>, and Ministries remain an optional calling.</p>
                         </div>
                     </div>
                     <div class="eh-briefing-card">
                         <span class="eh-briefing-card__icon" aria-hidden="true">🧭</span>
                         <div class="eh-briefing-card__content">
                             <h4 class="eh-briefing-card__title">3. Alpha Youth 10-Session Companion, Lantern Rescue &amp; 2–4P Co-Op</h4>
-                            <p class="eh-briefing-card__copy">Tap <strong>💧 Water &amp; Tend</strong> daily (+15 Life Points), explore all 10 playable <strong>Alpha Youth 3D</strong> worlds, or step through the <strong>Campfire Gate</strong> for 3D Lantern Rescue (joystick / <strong>WASD</strong>, <strong>✨ Flame Pulse</strong>, 3 Beacons, 7 Lost Travelers, and 2–4P <strong>Co-Op</strong> rooms with +20% Teamwork Bonus).</p>
+                            <p class="eh-briefing-card__copy">Tap <strong>💧 Water &amp; Tend</strong> daily (+15 Life Points), explore all 10 playable <strong>Alpha Youth</strong> worlds, or step through the <strong>Campfire Gate</strong> for 3D Lantern Rescue (joystick / <strong>WASD</strong>, <strong>✨ Flame Pulse</strong>, 3 Beacons, 7 Lost Travelers, and 2–4P <strong>Co-Op</strong> rooms with +20% Teamwork Bonus).</p>
                         </div>
                     </div>
                     <div class="eh-briefing-card">
                         <span class="eh-briefing-card__icon" aria-hidden="true">🌙</span>
                         <div class="eh-briefing-card__content">
                             <h4 class="eh-briefing-card__title">4. Healthy Daily Screen-Time &amp; Starry Rest Mode</h4>
-                            <p class="eh-briefing-card__copy">Koinonia 3D honors real-life community first with gentle leader-configurable daily play limits. When your daily play budget finishes, the island enters peaceful <strong>Starry Rest Mode</strong> — mini-games rest until tomorrow while <strong>My Journey</strong>, <strong>External Activity Log</strong>, and your Island remain open.</p>
+                            <p class="eh-briefing-card__copy">Koinonia honors real-life community first with gentle leader-configurable daily play limits. When your daily play budget finishes, the island enters peaceful <strong>Starry Rest Mode</strong> — mini-games rest until tomorrow while <strong>My Journey</strong>, <strong>External Activity Log</strong>, and your Island remain open.</p>
                         </div>
                     </div>
                     <div class="eh-briefing-card">
                         <span class="eh-briefing-card__icon" aria-hidden="true">📡</span>
                         <div class="eh-briefing-card__content">
                             <h4 class="eh-briefing-card__title">5. Offline Solo Support &amp; Fair Rewards</h4>
-                            <p class="eh-briefing-card__copy">Solo watering, Spark Blessings, Daily Rescue, Alpha Youth chapters, and External Activity logs work offline and auto-sync when internet returns. Daily FOG Life Points apply once per day so everyone participates fairly.</p>
+                            <p class="eh-briefing-card__copy">Solo tending, Spark Blessings, Daily Rescue, Alpha Youth chapters, and External Activity logs work offline and auto-sync when internet returns. Daily FOG Life Points apply once per day so everyone participates fairly.</p>
                         </div>
                     </div>
                 </div>
                 <div class="eh-sheet__footer">
-                    <button type="button" class="eh-btn-primary eh-btn-full" data-eh-close-briefing="1">🔥 Enter Koinonia 3D</button>
+                    <button type="button" class="eh-btn-primary eh-btn-full" data-eh-close-briefing="1">🔥 Enter Koinonia</button>
                 </div>
             </div>
         `;
@@ -4677,6 +4752,7 @@ const EmberHavenEngine = {
         const muteIcon = this.audio.muted ? '🔇' : '🔊';
 
         if (this.mode === 'chapter' && this.chapterCtx) {
+            this.hudEl.classList.remove('eh-hud--sanctuary');
             const ch = this.chapterCtx.chapter;
             const actionLabel = (this.chapterCtx.stage && this.chapterCtx.stage.actionLabel) || 'Pulse';
             const modeBadge = this.chapterCtx.isCoop
@@ -4731,6 +4807,7 @@ const EmberHavenEngine = {
         }
 
         if (this.mode === 'rescue' && this.rescueCtx) {
+            this.hudEl.classList.remove('eh-hud--sanctuary');
             const isCoop = Boolean(this.rescueCtx.isCoop);
             const teamCount = isCoop && this.coopState.room
                 ? Math.max(1, Number(this.coopState.room.playerCount) || 1)
@@ -4746,7 +4823,7 @@ const EmberHavenEngine = {
                             <img src="/img/logo.png" alt="FOG Portal" class="eh-brand-logo eh-brand-logo--sm">
                             <div class="eh-brand-pill__text">
                                 <span class="eh-brand-pill__micro">FOG PORTAL</span>
-                                <span class="eh-brand-pill__title">Koinonia 3D</span>
+                                <span class="eh-brand-pill__title">Koinonia</span>
                             </div>
                         </div>
                         <div class="eh-rescue-stats">
@@ -4786,12 +4863,13 @@ const EmberHavenEngine = {
             return;
         }
 
-        // Sanctuary Mode HUD
+        // Sanctuary Mode HUD (v169 — Compact Minimalist Collapsible Top/Bottom HUD)
+        this.hudEl.classList.add('eh-hud--sanctuary');
         const profile = this.state.profile || {};
         const sanctuary = this.state.sanctuary || {};
         const blessings = this.state.blessings || { remainingToday: 3, receivedToday: [] };
-        const stageNum = Number(sanctuary.tree_stage) || 1;
-        const stageName = escapeHtml(sanctuary.stage_name || TREE_STAGE_NAMES[stageNum - 1] || 'Tender Sprout');
+        const stageNum = Math.max(1, Math.min(7, Number(sanctuary.tree_stage) || 1));
+        const stageName = escapeHtml(TREE_STAGE_NAMES[stageNum - 1] || 'Burning Bush');
         const cw = Number(sanctuary.community_water_total) || 0;
         const nextW = sanctuary.next_stage_water;
         const pct = Number(sanctuary.stage_progress_pct) || 0;
@@ -4815,14 +4893,25 @@ const EmberHavenEngine = {
         const phaseLabel = mirrorData && mirrorData.growthJourney
             ? `Phase ${Number(mirrorData.growthJourney.phaseNumber) || 1} · ${mirrorData.growthJourney.phaseName || 'Encounter'}`
             : 'Real-Life Mirror';
+
+        const isFullView = this.hudState.mode === 'full';
+        const statusOpen = Boolean(this.hudState.statusPopoverOpen);
+        const dockExpanded = Boolean(this.hudState.dockExpanded);
+        const mapStripVisible = Boolean(this.hudState.mapStripOpen || dockExpanded || isFullView);
+        const actionsOpen = Boolean(!dockExpanded && this.hudState.actionsPopoverOpen);
+        const showHint = !this.hudState.hintDismissed;
+
         let screenTimeChipHtml = '';
+        let screenTimePopoverChipHtml = '';
         if (st && st.enabled) {
             if (st.isRestMode) {
-                screenTimeChipHtml = '<span class="eh-stat-chip eh-stat-chip--rest" data-eh-screentime-pill="1">🌙 Starry Rest Mode</span>';
+                screenTimeChipHtml = '<span class="eh-stat-chip eh-stat-chip--rest" data-eh-screentime-pill="1">🌙 Rest Mode</span>';
+                screenTimePopoverChipHtml = '<span class="eh-status-popover__chip" data-eh-screentime-pill="1">🌙 Starry Rest Mode</span>';
             } else {
                 const minsLeft = Math.max(1, Math.ceil((Number(st.remainingSeconds) || 0) / 60));
                 const warnClass = (Number(st.remainingSeconds) || 0) < 15 * 60 ? 'eh-stat-chip--warn' : 'eh-stat-chip--time';
-                screenTimeChipHtml = `<span class="eh-stat-chip ${warnClass}" data-eh-screentime-pill="1">⏱️ ${minsLeft}m left today</span>`;
+                screenTimeChipHtml = `<span class="eh-stat-chip ${warnClass}" data-eh-screentime-pill="1">⏱️ ${minsLeft}m left</span>`;
+                screenTimePopoverChipHtml = `<span class="eh-status-popover__chip" data-eh-screentime-pill="1">⏱️ ${minsLeft}m left today</span>`;
             }
         }
         const restBannerHtml = isRestMode
@@ -4846,50 +4935,90 @@ const EmberHavenEngine = {
             })
         ].join('');
 
-        this.hudEl.innerHTML = `
-            <div class="eh-topbar">
-                <div class="eh-topbar__left">
-                    <div class="eh-brand-pill">
-                        <img src="/img/logo.png" alt="FOG Portal" class="eh-brand-logo">
-                        <div class="eh-brand-pill__text">
-                            <span class="eh-brand-pill__micro">FOG PORTAL</span>
-                            <span class="eh-brand-pill__title">Koinonia 3D</span>
-                            <span class="eh-brand-pill__sub">${escapeHtml(profile.first_name || 'Guardian')}’s Open-Map Community Archipelago</span>
-                        </div>
+        const onlineText = isIncognito
+            ? '🔒 Incognito · Hidden'
+            : `🟢 ${onlineCount} online around Bush`;
+
+        const statusPopoverHtml = `
+            <div id="ehStatusPopover" class="eh-status-popover" role="region" aria-label="Koinonia Status" ${statusOpen ? '' : 'hidden'}>
+                <div class="eh-status-popover__head">
+                    <span class="eh-brand-pill__micro">BURNING BUSH SANCTUARY</span>
+                    <span class="eh-status-popover__sub">${escapeHtml(formatAvatarFirstName(profile.first_name || profile.display_name || 'Friend'))}</span>
+                </div>
+                <div class="eh-progress-card">
+                    <div class="eh-progress-card__row">
+                        <span class="eh-progress-card__stage">Stage ${stageNum} · ${stageName}</span>
+                        <span>${escapeHtml(waterGoalText)}</span>
                     </div>
-                    <div class="eh-progress-card">
-                        <div class="eh-progress-card__row">
-                            <span class="eh-progress-card__stage">Stage ${stageNum} · ${stageName}</span>
-                            <span>${escapeHtml(waterGoalText)}</span>
-                        </div>
-                        <div class="eh-progress-track">
-                            <div class="eh-progress-fill" style="width:${Math.max(4, Math.min(100, pct))}%"></div>
-                        </div>
-                    </div>
-                    <div class="eh-stat-strip">
-                        <span class="eh-stat-chip">🔥 ${streak}d Streak</span>
-                        <span class="eh-stat-chip">✨ ${sparks} Sparks</span>
-                        <span class="eh-stat-chip">🏮 Lantern Lv.${lanternLvl}</span>
-                        <span class="eh-stat-chip ${isIncognito ? 'eh-stat-chip--incognito' : 'eh-stat-chip--online'}" data-eh-online-pill="1">${isIncognito ? '🔒 Incognito · Hidden' : `🟢 ${onlineCount} online in Sanctuary`}</span>
-                        ${screenTimeChipHtml}
+                    <div class="eh-progress-track">
+                        <div class="eh-progress-fill" style="width:${Math.max(4, Math.min(100, pct))}%"></div>
                     </div>
                 </div>
-                <div class="eh-topbar__actions">
-                    <button type="button" class="eh-icon-btn eh-icon-btn--share" data-ember-haven-action="open-share" aria-label="Share 3D Island Postcard">📸 Share</button>
-                    <button type="button" class="eh-icon-btn" data-ember-haven-action="open-briefing" aria-label="How to Play Guide">❓ Guide</button>
-                    <button type="button" class="eh-icon-btn" data-ember-haven-action="open-leaderboard" aria-label="Sanctuary Guardians Leaderboard">🏆</button>
-                    <button type="button" class="eh-icon-btn" data-ember-haven-action="toggle-mute" aria-label="Toggle sound">${muteIcon}</button>
-                    <button type="button" class="eh-icon-btn eh-icon-btn--close" data-ember-haven-action="close" aria-label="Close Koinonia 3D">✕</button>
+                <div class="eh-status-popover__stats">
+                    <span class="eh-status-popover__chip">🔥 ${streak}d Streak</span>
+                    <span class="eh-status-popover__chip">✨ ${sparks} Sparks</span>
+                    <span class="eh-status-popover__chip">🏮 Lantern Lv.${lanternLvl}</span>
+                    <span class="eh-status-popover__chip ${isIncognito ? 'eh-status-popover__chip--incognito' : 'eh-status-popover__chip--online'}" data-eh-online-pill="1">${escapeHtml(onlineText)}</span>
+                    ${screenTimePopoverChipHtml}
+                </div>
+                <div class="eh-status-popover__footer">
+                    <span class="eh-status-popover__sub">${escapeHtml(phaseLabel)}</span>
+                    <button type="button" class="eh-guardians-btn" data-ember-haven-action="open-leaderboard" aria-label="Sanctuary Guardians Leaderboard">🏆 Guardians</button>
                 </div>
             </div>
-            ${restBannerHtml}
-            <div class="eh-toast-region" data-eh-toast-region="1" aria-live="polite"></div>
-            <div class="eh-sanctuary-dock">
-                <span class="eh-hint-pill">${isRestMode ? 'Starry Rest Mode · Orbit archipelago or tap any landmark to view upcoming events & journey' : 'Drag to orbit · Pinch/scroll to zoom · Tap any 3D Landmark or active district chip to inspect'}</span>
-                <div class="eh-district-bar" data-eh-district-bar="1" role="navigation" aria-label="Island Districts Quick Jump">
-                    ${districtChipsHtml}
-                </div>
-                <div class="eh-dock-grid eh-dock-grid--six">
+        `;
+
+        const fullInfoBarHtml = isFullView
+            ? `<div class="eh-full-info-bar" data-eh-full-info-bar="1">
+                    <div class="eh-stage-mini-pill">
+                        <span class="eh-stage-mini-pill__stage">🔥 Stage ${stageNum} · ${stageName}</span>
+                        <span class="eh-stage-mini-pill__bar"><span class="eh-progress-fill" style="display:block;width:${Math.max(4, Math.min(100, pct))}%"></span></span>
+                        <span class="eh-stage-mini-pill__meta">${escapeHtml(waterGoalText)}</span>
+                    </div>
+                    <span class="eh-stat-chip">🔥 ${streak}d</span>
+                    <span class="eh-stat-chip">✨ ${sparks}</span>
+                    <span class="eh-stat-chip">🏮 Lv.${lanternLvl}</span>
+                    <span class="eh-stat-chip ${isIncognito ? 'eh-stat-chip--incognito' : 'eh-stat-chip--online'}" data-eh-online-pill="1">${escapeHtml(onlineText)}</span>
+                    ${screenTimeChipHtml}
+                    <button type="button" class="eh-guardians-btn" data-ember-haven-action="open-leaderboard" aria-label="Sanctuary Guardians Leaderboard">🏆 Guardians</button>
+               </div>`
+            : '';
+
+        const actionsPopoverHtml = actionsOpen
+            ? `<div id="ehActionsPopover" class="eh-actions-popover" role="menu" aria-label="Quick Actions">
+                    <button type="button" class="eh-dock-btn ${wateredToday ? 'eh-dock-btn--done' : ''}" data-ember-haven-action="water">
+                        <span class="eh-dock-btn__icon" aria-hidden="true">${wateredToday ? '✅' : '💧'}</span>
+                        <span class="eh-actions-popover__copy">
+                            <span class="eh-dock-btn__label">${wateredToday ? 'Tended Today' : 'Tend & Water'}</span>
+                            <span class="eh-dock-btn__sub">${wateredToday ? '+Streak active' : '+25 Water · +15 LP'}</span>
+                        </span>
+                    </button>
+                    <button type="button" class="eh-dock-btn eh-dock-btn--primary ${isRestMode ? 'eh-dock-btn--resting' : ''}" data-ember-haven-action="enter-rescue">
+                        <span class="eh-dock-btn__icon" aria-hidden="true">${isRestMode ? '🌙' : '🔥'}</span>
+                        <span class="eh-actions-popover__copy">
+                            <span class="eh-dock-btn__label">Daily Rescue</span>
+                            <span class="eh-dock-btn__sub">${isRestMode ? 'Resting' : '90s Solo Run'}</span>
+                        </span>
+                    </button>
+                    <button type="button" class="eh-dock-btn eh-dock-btn--coop ${isRestMode ? 'eh-dock-btn--resting' : ''}" data-ember-haven-action="open-coop">
+                        <span class="eh-dock-btn__icon" aria-hidden="true">${isRestMode ? '🌙' : '🤝'}</span>
+                        <span class="eh-actions-popover__copy">
+                            <span class="eh-dock-btn__label">Co-Op 2–4P</span>
+                            <span class="eh-dock-btn__sub">${isRestMode ? 'Resting' : '+20% Team Bonus'}</span>
+                        </span>
+                    </button>
+                    <button type="button" class="eh-dock-btn" data-ember-haven-action="open-fellowship">
+                        <span class="eh-dock-btn__icon" aria-hidden="true">✨</span>
+                        <span class="eh-actions-popover__copy">
+                            <span class="eh-dock-btn__label">Encourage</span>
+                            <span class="eh-dock-btn__sub">${cheersRemaining} cheers · ${remainingBlessings} sparks</span>
+                        </span>
+                    </button>
+               </div>`
+            : '';
+
+        const dockBodyHtml = dockExpanded
+            ? `<div class="eh-dock-grid eh-dock-grid--six" data-eh-dock-expanded="1">
                     <button type="button" class="eh-dock-btn eh-dock-btn--mirror" data-ember-haven-action="open-mirror">
                         <span class="eh-dock-btn__icon" aria-hidden="true">🌿</span>
                         <span class="eh-dock-btn__label">My Journey</span>
@@ -4902,7 +5031,7 @@ const EmberHavenEngine = {
                     </button>
                     <button type="button" class="eh-dock-btn ${wateredToday ? 'eh-dock-btn--done' : ''}" data-ember-haven-action="water">
                         <span class="eh-dock-btn__icon" aria-hidden="true">${wateredToday ? '✅' : '💧'}</span>
-                        <span class="eh-dock-btn__label">${wateredToday ? 'Tended Today' : 'Water & Tend'}</span>
+                        <span class="eh-dock-btn__label">${wateredToday ? 'Tended Today' : 'Tend & Water'}</span>
                         <span class="eh-dock-btn__sub">${wateredToday ? '+Streak active' : '+25 Water · +15 LP'}</span>
                     </button>
                     <button type="button" class="eh-dock-btn eh-dock-btn--primary ${isRestMode ? 'eh-dock-btn--resting' : ''}" data-ember-haven-action="enter-rescue">
@@ -4920,6 +5049,55 @@ const EmberHavenEngine = {
                         <span class="eh-dock-btn__label">Encourage</span>
                         <span class="eh-dock-btn__sub">${cheersRemaining} cheers · ${remainingBlessings} sparks</span>
                     </button>
+               </div>`
+            : `<div class="eh-dock-slim" data-eh-dock-slim="1" role="toolbar" aria-label="Koinonia Quick Controls">
+                    <button type="button" class="eh-dock-slim-btn" data-ember-haven-action="open-mirror" title="My Journey">
+                        <span aria-hidden="true">🌿</span><span>Journey</span>
+                    </button>
+                    <button type="button" class="eh-dock-slim-btn" data-ember-haven-action="open-campaign" title="Alpha Youth 10-Session Journey">
+                        <span aria-hidden="true">🧭</span><span>Alpha</span>
+                    </button>
+                    <button type="button" class="eh-dock-slim-btn ${actionsOpen ? 'eh-dock-slim-btn--active' : ''}" data-eh-toggle-actions="1" aria-expanded="${actionsOpen ? 'true' : 'false'}" title="Quick Actions">
+                        <span aria-hidden="true">🔥</span><span>Actions</span>
+                    </button>
+                    <button type="button" class="eh-dock-slim-btn ${mapStripVisible ? 'eh-dock-slim-btn--active' : ''}" data-eh-toggle-map="1" aria-pressed="${mapStripVisible ? 'true' : 'false'}" title="Island Places Map">
+                        <span aria-hidden="true">🗺️</span><span>Map</span>
+                    </button>
+               </div>`;
+
+        this.hudEl.innerHTML = `
+            <div class="eh-topbar-wrap">
+                <div class="eh-topbar">
+                    <div class="eh-topbar__left">
+                        <button type="button" class="eh-brand-pill eh-brand-pill--trigger" data-eh-toggle-status="1" aria-expanded="${statusOpen ? 'true' : 'false'}" aria-controls="ehStatusPopover" title="Toggle Koinonia Status &amp; Progress">
+                            <img src="/img/logo.png" alt="FOG" class="eh-brand-logo eh-brand-logo--24">
+                            <span class="eh-brand-pill__title">Koinonia</span>
+                            <span class="eh-brand-pill__stage-dot" aria-hidden="true"></span>
+                            <span class="eh-brand-pill__chevron" aria-hidden="true">${statusOpen ? '▴' : '▾'}</span>
+                        </button>
+                    </div>
+                    <div class="eh-topbar__actions">
+                        <button type="button" class="eh-icon-btn eh-icon-btn--square eh-icon-btn--share" data-eh-open-share="1" aria-label="Share Postcard" title="Share Postcard">📸</button>
+                        <button type="button" class="eh-icon-btn eh-icon-btn--square" data-eh-open-briefing="1" aria-label="Guide" title="Guide">❓</button>
+                        <button type="button" class="eh-icon-btn eh-icon-btn--square ${isFullView ? 'eh-icon-btn--active' : ''}" data-eh-toggle-view-mode="1" aria-label="Toggle Minimal or Full View" aria-pressed="${isFullView ? 'true' : 'false'}" title="${isFullView ? 'Full View (Tap for Minimal)' : 'Minimal View (Tap for Full)'}">👁️</button>
+                        <button type="button" class="eh-icon-btn eh-icon-btn--square" data-eh-toggle-audio="1" aria-label="Toggle Audio" title="${this.audio.muted ? 'Unmute Audio' : 'Mute Audio'}">${muteIcon}</button>
+                        <button type="button" class="eh-icon-btn eh-icon-btn--square eh-icon-btn--close" data-eh-close="1" aria-label="Close Koinonia" title="Close Koinonia">✕</button>
+                    </div>
+                </div>
+                ${statusPopoverHtml}
+                ${fullInfoBarHtml}
+            </div>
+            ${restBannerHtml}
+            <div class="eh-toast-region" data-eh-toast-region="1" aria-live="polite"></div>
+            <div class="eh-sanctuary-dock">
+                <span class="eh-hint-pill ${showHint ? '' : 'eh-hint-pill--hidden'}" data-eh-hint-pill="1" ${showHint ? '' : 'hidden'}>${isRestMode ? 'Starry Rest Mode · Drag to orbit or tap any landmark to explore' : 'Drag to orbit · Tap any 3D Landmark to walk &amp; explore'}</span>
+                ${mapStripVisible ? `<div class="eh-district-bar" data-eh-district-bar="1" role="navigation" aria-label="Island Districts Quick Jump">${districtChipsHtml}</div>` : ''}
+                ${actionsPopoverHtml}
+                <div class="eh-dock-shell">
+                    <button type="button" class="eh-dock-handle" data-eh-toggle-dock="1" aria-expanded="${dockExpanded ? 'true' : 'false'}" aria-label="${dockExpanded ? 'Collapse dock' : 'Expand dock'}" title="${dockExpanded ? 'Collapse dock' : 'Expand dock'}">
+                        <span aria-hidden="true">${dockExpanded ? '▾' : '▴'}</span>
+                    </button>
+                    ${dockBodyHtml}
                 </div>
             </div>
         `;
@@ -5192,7 +5370,7 @@ const EmberHavenEngine = {
                     <div class="eh-sheet__title-wrap">
                         <img src="/img/logo.png" alt="FOG Portal" class="eh-brand-logo">
                         <div>
-                            <div class="eh-brand-pill__micro">KOINONIA 3D · REAL-LIFE MIRROR</div>
+                            <div class="eh-brand-pill__micro">KOINONIA · REAL-LIFE MIRROR</div>
                             <h3>🌿 ${escapeHtml(identity.firstName)}’s Community Journey</h3>
                             <p>Your island blooms as you walk with our community in real life</p>
                         </div>
@@ -5394,7 +5572,7 @@ const EmberHavenEngine = {
             const data = await res.json().catch(() => ({}));
             if (res.ok && data && data.ok) {
                 await this.fetchMirrorData();
-                this.showToast('⏱️ Screen-time guardrails updated for Koinonia 3D!');
+                this.showToast('⏱️ Screen-time guardrails updated for Koinonia!');
             } else {
                 this.mirrorState.settingsError = (data && data.error) || 'Could not save screen-time policy.';
             }
@@ -5502,9 +5680,17 @@ const EmberHavenEngine = {
 
     focusDistrict(slug = null, { showHint = false } = {}) {
         const place = slug ? this.findPlaceBySlug(slug) : null;
+        this.closeHudPopovers(false);
+        this.dismissSanctuaryHint();
         if (!place) {
             this.placesState.activePlaceSlug = null;
             flyCameraToPlace(this.orbitState, null, { isOverview: true, viewportWidth: window.innerWidth });
+            if (this.sanctuaryCtx && this.sanctuaryCtx.playerWalker) {
+                startWalkToPlace(this.sanctuaryCtx.playerWalker, null, {
+                    snapIfSameTarget: false,
+                    onArrive: null
+                });
+            }
             this.renderHUD();
             return;
         }
@@ -5512,8 +5698,33 @@ const EmberHavenEngine = {
         flyCameraToPlace(this.orbitState, place, { isOverview: false, viewportWidth: window.innerWidth });
         this.renderHUD();
         if (showHint) {
-            this.showToast(`${place.icon || '🏝️'} ${place.name} — tap chip again or tap the 3D landmark to inspect`);
+            this.showToast(`${place.icon || '🏝️'} Walking to ${place.name}…`);
         }
+    },
+
+    walkToDistrictAndInspect(slug) {
+        const place = this.findPlaceBySlug(slug);
+        if (!place) return;
+        this.closeHudPopovers(false);
+        this.dismissSanctuaryHint();
+        this.audio.playSoftClick();
+        this.placesState.activePlaceSlug = place.slug;
+        flyCameraToPlace(this.orbitState, place, { isOverview: false, viewportWidth: window.innerWidth });
+        this.renderHUD();
+
+        if (!this.webglAvailable || !this.sanctuaryCtx || !this.sanctuaryCtx.playerWalker) {
+            this.renderPlaceModal(place);
+            return;
+        }
+
+        startWalkToPlace(this.sanctuaryCtx.playerWalker, place, {
+            snapIfSameTarget: true,
+            onArrive: (arrivedPlace) => {
+                if (!this.isOpenFlag || this.mode !== 'sanctuary') return;
+                this.audio.playArrivalChime();
+                this.renderPlaceModal(arrivedPlace || place);
+            }
+        });
     },
 
     openPlaceModal(slug) {
@@ -5968,7 +6179,8 @@ const EmberHavenEngine = {
         if (attended > 0) {
             statsLines.push(`📅 ${attended} Gathering${attended === 1 ? '' : 's'} Attended`);
         } else {
-            statsLines.push(`🌳 Stage ${Number(sanctuary.tree_stage) || 1} · ${sanctuary.stage_name || 'Living Vine'}`);
+            const stNum = Math.max(1, Math.min(7, Number(sanctuary.tree_stage) || 1));
+            statsLines.push(`🔥 Stage ${stNum} · ${TREE_STAGE_NAMES[stNum - 1] || 'Burning Bush'}`);
         }
         if (fc.hasFireCircle) {
             statsLines.push('🔥 Fire Circle Hearth Lit');
@@ -6049,16 +6261,16 @@ const EmberHavenEngine = {
             : '';
 
         const previewHtml = previewUrl
-            ? `<img id="ehPostcardPreviewImg" class="eh-postcard-img eh-postcard-img--${fmt}" src="${escapeHtml(previewUrl)}" alt="Koinonia 3D Island Postcard Preview">`
+            ? `<img id="ehPostcardPreviewImg" class="eh-postcard-img eh-postcard-img--${fmt}" src="${escapeHtml(previewUrl)}" alt="Koinonia Island Postcard Preview">`
             : `<div class="eh-postcard-placeholder">${isComposing ? 'Composing your 3D Island Postcard…' : 'Preview ready shortly…'}</div>`;
 
         this.sheetEl.innerHTML = `
-            <div id="ehShareModal" class="eh-sheet eh-sheet--wide" role="dialog" aria-modal="true" aria-label="Share 3D Island Postcard">
+            <div id="ehShareModal" class="eh-sheet eh-sheet--wide" role="dialog" aria-modal="true" aria-label="Share Island Postcard">
                 <div class="eh-sheet__head">
                     <div class="eh-sheet__title-wrap">
                         <img src="/img/logo.png" alt="FOG Portal" class="eh-brand-logo">
                         <div>
-                            <div class="eh-brand-pill__micro">KOINONIA 3D · OPT-IN POSTCARD</div>
+                            <div class="eh-brand-pill__micro">KOINONIA · OPT-IN POSTCARD</div>
                             <h3>📸 Share Your 3D Island</h3>
                             <p>Save or share a clean keepsake postcard — strictly opt-in, generated on your device</p>
                         </div>
@@ -6104,7 +6316,7 @@ const EmberHavenEngine = {
         try {
             const link = document.createElement('a');
             link.href = dataUrl;
-            link.download = this.postcardState.composedFilename || 'koinonia-3d-postcard.png';
+            link.download = this.postcardState.composedFilename || 'koinonia-postcard.png';
             document.body.appendChild(link);
             link.click();
             document.body.removeChild(link);
@@ -6117,14 +6329,14 @@ const EmberHavenEngine = {
 
     async shareComposedPostcard() {
         const blob = this.postcardState.composedBlob;
-        const filename = this.postcardState.composedFilename || 'koinonia-3d-postcard.png';
+        const filename = this.postcardState.composedFilename || 'koinonia-postcard.png';
         if (blob && typeof navigator !== 'undefined' && typeof navigator.share === 'function' && typeof File === 'function') {
             try {
                 const file = new File([blob], filename, { type: 'image/png' });
                 if (typeof navigator.canShare !== 'function' || navigator.canShare({ files: [file] })) {
                     await navigator.share({
                         files: [file],
-                        title: 'Koinonia 3D · Fire of God Ministries',
+                        title: 'Koinonia · Fire of God Ministries',
                         text: 'A living 3D world that grows when you grow in real life — join us at fogmin.site!'
                     });
                     this.showToast('📤 Postcard shared!');
@@ -6418,7 +6630,7 @@ const EmberHavenEngine = {
             <div id="ehFellowshipModal" class="eh-sheet eh-sheet--wide" role="dialog" aria-modal="true" aria-label="Encourage a Teammate">
                 <div class="eh-sheet__head">
                     <div>
-                        <div class="eh-brand-pill__micro">KOINONIA 3D · SAFE FELLOWSHIP</div>
+                        <div class="eh-brand-pill__micro">KOINONIA · SAFE FELLOWSHIP</div>
                         <h3>✨ Encourage a Teammate</h3>
                         <p>${fs.remainingToday} of ${fs.dailyLimit} Preset Cheers · ${remainingBlessings} of ${Number(blessings.dailyCap) || 3} Spark Blessings left today</p>
                     </div>
@@ -6774,6 +6986,45 @@ const EmberHavenEngine = {
                     void this.togglePlaceActive(pId, nextAct);
                     return;
                 }
+                if (target.closest('[data-eh-toggle-status]')) {
+                    this.toggleStatusPopover();
+                    return;
+                }
+                if (target.closest('[data-eh-open-share]')) {
+                    this.closeHudPopovers(false);
+                    void this.openShareModal();
+                    return;
+                }
+                if (target.closest('[data-eh-open-briefing]')) {
+                    this.closeHudPopovers(false);
+                    this.openBriefingModal();
+                    return;
+                }
+                if (target.closest('[data-eh-toggle-view-mode]')) {
+                    this.toggleHudViewMode();
+                    return;
+                }
+                if (target.closest('[data-eh-toggle-audio]')) {
+                    this.audio.toggleMute();
+                    this.renderHUD();
+                    return;
+                }
+                if (target.closest('[data-eh-close]')) {
+                    this.close();
+                    return;
+                }
+                if (target.closest('[data-eh-toggle-dock]')) {
+                    this.toggleDockExpanded();
+                    return;
+                }
+                if (target.closest('[data-eh-toggle-map]')) {
+                    this.toggleMapStrip();
+                    return;
+                }
+                if (target.closest('[data-eh-toggle-actions]')) {
+                    this.toggleActionsPopover();
+                    return;
+                }
                 if (target.closest('[data-eh-district-overview]')) {
                     this.audio.playSoftClick();
                     this.focusDistrict(null);
@@ -6782,11 +7033,8 @@ const EmberHavenEngine = {
                 const districtChip = target.closest('[data-eh-district-chip]');
                 if (districtChip) {
                     const slug = districtChip.getAttribute('data-eh-district-chip');
-                    if (slug && this.placesState.activePlaceSlug === slug) {
-                        this.openPlaceModal(slug);
-                    } else if (slug) {
-                        this.audio.playSoftClick();
-                        this.focusDistrict(slug, { showHint: true });
+                    if (slug) {
+                        this.walkToDistrictAndInspect(slug);
                     }
                     return;
                 }
@@ -6884,6 +7132,7 @@ const EmberHavenEngine = {
                 : null;
             if (actionEl) {
                 const action = actionEl.getAttribute('data-ember-haven-action');
+                this.closeHudPopovers(false);
                 if (action === 'close') {
                     this.close();
                 } else if (action === 'water') {
@@ -6976,6 +7225,8 @@ const EmberHavenEngine = {
 
         const handleCanvasPointerDown = (e) => {
             if (!this.isOpenFlag || this.mode !== 'sanctuary') return;
+            this.dismissSanctuaryHint();
+            this.closeHudPopovers(true);
             this.orbitState.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
             if (this.orbitState.activePointers.size === 2) {
                 const pts = Array.from(this.orbitState.activePointers.values());
@@ -7077,7 +7328,7 @@ const EmberHavenEngine = {
                             this.sanctuaryCtx.worldCtx
                         );
                         if (landmarkHit && landmarkHit.slug) {
-                            this.openPlaceModal(landmarkHit.slug);
+                            this.walkToDistrictAndInspect(landmarkHit.slug);
                         } else if (this.sanctuaryCtx.relicsMountGroup) {
                             const relicHits = this.sanctuaryCtx.raycaster.intersectObject(this.sanctuaryCtx.relicsMountGroup, true);
                             if (relicHits.length > 0) {
@@ -7169,19 +7420,20 @@ const EmberHavenEngine = {
     }
 };
 
-// Public API on window (Dual alias for zero-downtime backward compatibility)
+// Public API on window (Triple alias for zero-downtime backward compatibility)
 const KoinoniaPublicApi = {
     open: () => EmberHavenEngine.open(),
     close: () => EmberHavenEngine.close(),
     isOpen: () => EmberHavenEngine.isOpen()
 };
-window.EmberHaven3D = KoinoniaPublicApi;
+window.Koinonia = KoinoniaPublicApi;
 window.Koinonia3D = KoinoniaPublicApi;
+window.EmberHaven3D = KoinoniaPublicApi;
 
 // 100% Delegated Launch Trigger (works online & offline)
 document.addEventListener('click', (event) => {
     const trigger = event.target && typeof event.target.closest === 'function'
-        ? event.target.closest('[data-launch-ember-haven], [data-launch-koinonia-3d]')
+        ? event.target.closest('[data-launch-ember-haven], [data-launch-koinonia-3d], [data-launch-koinonia]')
         : null;
     if (!trigger) return;
     event.preventDefault();

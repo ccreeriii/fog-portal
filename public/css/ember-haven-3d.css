@@ -1,5 +1,5 @@
 /* ==========================================================================
-   FOG Portal v166 — Koinonia 3D (formerly Ember Haven 3D) Sanctuary,
+   FOG Portal v169 — Koinonia Sanctuary, Minimalist Collapsible HUD,
    Real-Life Community Mirror, Starry Rest Mode, Rescue & 2–4P Co-Op UI
    public/css/ember-haven-3d.css
 
@@ -226,6 +226,14 @@ body.eh-body-locked {
         max(12px, env(safe-area-inset-left, 12px));
 }
 
+.eh-hud--sanctuary {
+    padding:
+        0
+        0
+        max(10px, env(safe-area-inset-bottom, 10px))
+        0;
+}
+
 .eh-hud button,
 .eh-hud a,
 .eh-hud input,
@@ -233,19 +241,37 @@ body.eh-body-locked {
     pointer-events: auto;
 }
 
-/* ---------- Top Bar ---------- */
-.eh-topbar {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 10px;
-}
-
-.eh-topbar__left {
+/* ---------- Top Bar (v169 — Strictly One Compact Row, Zero Overflow on 360px Portrait & Landscape) ---------- */
+.eh-topbar-wrap {
+    position: relative;
+    width: 100%;
     display: flex;
     flex-direction: column;
     gap: 6px;
-    max-width: min(74vw, 390px);
+}
+
+.eh-topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding:
+        max(8px, env(safe-area-inset-top, 8px))
+        max(10px, env(safe-area-inset-right, 10px))
+        6px
+        max(10px, env(safe-area-inset-left, 10px));
+    box-sizing: border-box;
+    width: 100%;
+    position: relative;
+}
+
+.eh-topbar__left {
+    flex: 0 1 auto;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    position: relative;
 }
 
 .eh-brand-pill {
@@ -262,10 +288,218 @@ body.eh-body-locked {
     -webkit-backdrop-filter: blur(10px);
 }
 
+.eh-brand-pill--trigger {
+    gap: 7px;
+    padding: 6px 11px 6px 8px;
+    border-radius: 999px;
+    height: 38px;
+    min-width: 0;
+    max-width: 100%;
+    cursor: pointer;
+    transition: background-color 0.16s ease, border-color 0.16s ease, transform 0.14s ease;
+}
+
+.eh-brand-pill--trigger:hover {
+    background: #FFF7ED;
+    border-color: #FDBA74;
+}
+
+.eh-brand-pill--trigger:active {
+    transform: scale(0.97);
+}
+
+.eh-brand-pill--trigger[aria-expanded="true"] {
+    background: #FFF7ED;
+    border-color: #EA580C;
+}
+
+.eh-brand-logo--24 {
+    width: 24px;
+    height: 24px;
+    border-radius: 7px;
+    padding: 2px;
+    box-shadow: 0 1px 4px rgba(234, 88, 12, 0.22);
+}
+
+.eh-brand-pill__stage-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #EA580C;
+    box-shadow: 0 0 0 2px rgba(253, 186, 116, 0.55);
+    flex: 0 0 auto;
+}
+
+.eh-brand-pill__chevron {
+    font-size: 0.72rem;
+    font-weight: 800;
+    color: #78716C;
+    line-height: 1;
+    flex: 0 0 auto;
+}
+
 .eh-brand-pill--compact {
     padding: 5px 10px;
     gap: 8px;
     border-radius: 13px;
+}
+
+/* Floating Status Popover (#ehStatusPopover) anchored below Brand Pill */
+.eh-status-popover {
+    position: absolute;
+    top: calc(100% + 4px);
+    left: max(10px, env(safe-area-inset-left, 10px));
+    z-index: 15;
+    width: min(320px, calc(100vw - 20px));
+    padding: 12px 13px;
+    border-radius: 18px;
+    background: rgba(250, 248, 245, 0.97);
+    border: 1px solid #EAE3DA;
+    color: #1C1917;
+    box-shadow: 0 18px 42px rgba(15, 23, 42, 0.34);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    pointer-events: auto;
+    animation: ehToastPop 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.eh-status-popover[hidden] {
+    display: none !important;
+}
+
+.eh-status-popover__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.eh-status-popover__sub {
+    font-size: 0.74rem;
+    font-weight: 700;
+    color: #78716C;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.eh-status-popover__stats {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.eh-status-popover__chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 9px;
+    border-radius: 999px;
+    background: #FFFFFF;
+    border: 1px solid #EAE3DA;
+    color: #292524;
+    font-size: 0.73rem;
+    font-weight: 700;
+}
+
+.eh-status-popover__chip--online {
+    background: #ECFDF5;
+    border-color: #86EFAC;
+    color: #166534;
+}
+
+.eh-status-popover__chip--incognito {
+    background: #FFF7ED;
+    border-color: #FDBA74;
+    color: #9A3412;
+}
+
+.eh-status-popover__footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-top: 2px;
+}
+
+.eh-guardians-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    padding: 6px 12px;
+    border-radius: 10px;
+    border: 1px solid #FDBA74;
+    background: #FFF7ED;
+    color: #9A3412;
+    font-size: 0.76rem;
+    font-weight: 800;
+    cursor: pointer;
+    transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.eh-guardians-btn:hover {
+    background: #FFEDD5;
+    border-color: #EA580C;
+}
+
+/* Full View Compact Info Strip beneath Top Bar */
+.eh-full-info-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    padding:
+        0
+        max(10px, env(safe-area-inset-right, 10px))
+        0
+        max(10px, env(safe-area-inset-left, 10px));
+    box-sizing: border-box;
+    width: 100%;
+    pointer-events: none;
+}
+
+.eh-full-info-bar[hidden] {
+    display: none !important;
+}
+
+.eh-stage-mini-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 10px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.94);
+    border: 1px solid #EAE3DA;
+    color: #1C1917;
+    font-size: 0.72rem;
+    font-weight: 800;
+    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.18);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    pointer-events: auto;
+}
+
+.eh-stage-mini-pill__stage {
+    color: #C2410C;
+}
+
+.eh-stage-mini-pill__bar {
+    width: 48px;
+    height: 6px;
+    border-radius: 999px;
+    background: #FFF7ED;
+    border: 1px solid #FDBA74;
+    overflow: hidden;
+    flex: 0 0 auto;
+}
+
+.eh-stage-mini-pill__meta {
+    color: #57534E;
+    font-weight: 700;
 }
 
 .eh-brand-logo {
@@ -400,6 +634,7 @@ body.eh-body-locked {
 }
 
 .eh-topbar__actions {
+    flex: 0 0 auto;
     display: flex;
     align-items: center;
     gap: 6px;
@@ -419,8 +654,26 @@ body.eh-body-locked {
     font-size: 0.88rem;
     font-weight: 800;
     cursor: pointer;
+    flex-shrink: 0;
     box-shadow: 0 4px 14px rgba(15, 23, 42, 0.22);
     transition: transform 0.14s ease, background 0.14s ease, border-color 0.14s ease;
+}
+
+.eh-icon-btn--square {
+    width: 38px;
+    min-width: 38px;
+    height: 38px;
+    padding: 0;
+    border-radius: 12px;
+    font-size: 1.02rem;
+    line-height: 1;
+}
+
+.eh-icon-btn--active {
+    background: #FFF7ED;
+    border-color: #EA580C;
+    color: #C2410C;
+    box-shadow: 0 0 0 2px rgba(234, 88, 12, 0.22), 0 4px 14px rgba(15, 23, 42, 0.2);
 }
 
 .eh-icon-btn:hover {
@@ -433,9 +686,10 @@ body.eh-body-locked {
 }
 
 .eh-icon-btn--close {
-    background: rgba(28, 25, 23, 0.85);
-    border-color: rgba(255, 255, 255, 0.2);
+    background: linear-gradient(135deg, #292524 0%, #9A3412 100%);
+    border-color: rgba(253, 186, 116, 0.55);
     color: #FFFFFF;
+    flex-shrink: 0;
 }
 
 .eh-icon-btn--close:hover {
@@ -479,27 +733,169 @@ body.eh-body-locked {
     to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
-/* ---------- Sanctuary Bottom Action Dock ---------- */
+/* ---------- Sanctuary Bottom Action Dock (v169 Collapsible Slim + Expanded Grid) ---------- */
 .eh-sanctuary-dock {
+    position: relative;
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
     width: 100%;
     max-width: 780px;
     margin: 0 auto;
+    padding: 0 max(10px, env(safe-area-inset-right, 10px)) 0 max(10px, env(safe-area-inset-left, 10px));
+    box-sizing: border-box;
 }
 
 .eh-hint-pill {
     padding: 5px 12px;
     border-radius: 999px;
-    background: rgba(20, 18, 36, 0.65);
+    background: rgba(20, 18, 36, 0.68);
     border: 1px solid rgba(255, 255, 255, 0.16);
     color: rgba(250, 248, 245, 0.92);
-    font-size: 0.74rem;
+    font-size: 0.72rem;
     font-weight: 600;
+    text-align: center;
     backdrop-filter: blur(6px);
     -webkit-backdrop-filter: blur(6px);
+    transition: opacity 0.45s ease, transform 0.45s ease;
+}
+
+.eh-hint-pill--hidden {
+    opacity: 0;
+    transform: translateY(4px);
+    pointer-events: none;
+    display: none;
+}
+
+.eh-dock-shell {
+    position: relative;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+
+.eh-dock-handle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 48px;
+    height: 20px;
+    margin-bottom: -1px;
+    border-radius: 12px 12px 0 0;
+    border: 1px solid #EAE3DA;
+    border-bottom: none;
+    background: rgba(250, 248, 245, 0.96);
+    color: #9A3412;
+    font-size: 0.78rem;
+    font-weight: 900;
+    line-height: 1;
+    cursor: pointer;
+    box-shadow: 0 -4px 12px rgba(15, 23, 42, 0.16);
+    transition: background-color 0.15s ease, color 0.15s ease, transform 0.14s ease;
+    z-index: 2;
+}
+
+.eh-dock-handle:hover {
+    background: #FFF7ED;
+    color: #EA580C;
+}
+
+.eh-dock-slim {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 5px;
+    width: 100%;
+    max-width: 440px;
+    padding: 6px;
+    border-radius: 999px;
+    background: rgba(250, 248, 245, 0.96);
+    border: 1px solid #EAE3DA;
+    box-shadow: 0 12px 30px rgba(15, 23, 42, 0.34);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    box-sizing: border-box;
+}
+
+.eh-dock-slim-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    min-height: 40px;
+    padding: 6px 8px;
+    border-radius: 999px;
+    border: 1px solid transparent;
+    background: #FFFFFF;
+    color: #1C1917;
+    font-size: 0.76rem;
+    font-weight: 800;
+    white-space: nowrap;
+    cursor: pointer;
+    box-shadow: 0 1px 3px rgba(28, 25, 23, 0.06);
+    transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease, transform 0.12s ease;
+}
+
+.eh-dock-slim-btn:hover {
+    background: #FFF7ED;
+    border-color: #FDBA74;
+    color: #9A3412;
+}
+
+.eh-dock-slim-btn:active {
+    transform: scale(0.96);
+}
+
+.eh-dock-slim-btn--active {
+    background: #EA580C;
+    border-color: #EA580C;
+    color: #FFFFFF;
+}
+
+.eh-dock-slim-btn--active:hover {
+    background: #C2410C;
+    border-color: #C2410C;
+    color: #FFFFFF;
+}
+
+/* Quick Actions Mini-Popover above Collapsed Slim Bar */
+.eh-actions-popover {
+    width: 100%;
+    max-width: 420px;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+    padding: 8px;
+    margin-bottom: 6px;
+    border-radius: 18px;
+    background: rgba(250, 248, 245, 0.97);
+    border: 1px solid #EAE3DA;
+    box-shadow: 0 16px 36px rgba(15, 23, 42, 0.36);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    box-sizing: border-box;
+    pointer-events: auto;
+    animation: ehToastPop 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.eh-actions-popover[hidden] {
+    display: none !important;
+}
+
+.eh-actions-popover .eh-dock-btn {
+    min-height: 46px;
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: 8px;
+    padding: 7px 10px;
+    text-align: left;
+}
+
+.eh-actions-popover__copy {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
 }
 
 .eh-dock-grid {
@@ -1311,7 +1707,7 @@ body.eh-body-locked {
     .eh-dock-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
-    .eh-dock-btn--journey {
+    .eh-dock-grid:not(.eh-dock-grid--six) .eh-dock-btn--journey {
         grid-column: 1 / -1;
         flex-direction: row;
         justify-content: center;
@@ -2497,8 +2893,8 @@ body.eh-body-locked {
         flex-wrap: wrap;
     }
     .eh-dock-btn {
-        min-height: 56px;
-        padding: 6px 4px;
+        min-height: 50px;
+        padding: 6px 6px;
     }
     .eh-dock-btn__label {
         font-size: 0.72rem;
@@ -2515,5 +2911,105 @@ body.eh-body-locked {
     .eh-postcard-format-row,
     .eh-preset-grid {
         grid-template-columns: 1fr;
+    }
+}
+
+/* Portrait Ultra-Compact Guard (320px–390px phones — Guaranteed Zero Topbar Overflow) */
+@media (max-width: 390px) {
+    .eh-topbar {
+        gap: 4px;
+        padding-left: max(8px, env(safe-area-inset-left, 8px));
+        padding-right: max(8px, env(safe-area-inset-right, 8px));
+    }
+    .eh-topbar__actions {
+        gap: 4px;
+    }
+    .eh-icon-btn--square {
+        width: 35px;
+        min-width: 35px;
+        height: 35px;
+        font-size: 0.95rem;
+    }
+    .eh-brand-pill--trigger {
+        height: 35px;
+        padding: 4px 8px 4px 6px;
+        gap: 5px;
+    }
+    .eh-brand-pill--trigger .eh-brand-pill__title {
+        font-size: 0.82rem;
+    }
+    .eh-dock-slim-btn {
+        font-size: 0.71rem;
+        padding: 5px 4px;
+        gap: 3px;
+    }
+}
+
+/* Mobile Landscape Compact Guard (Always preserves >= 55% 3D Island Canvas even when Dock Expanded) */
+@media (orientation: landscape) and (max-height: 500px) {
+    .eh-hud--sanctuary {
+        padding-bottom: max(6px, env(safe-area-inset-bottom, 6px));
+    }
+    .eh-topbar {
+        padding-top: max(6px, env(safe-area-inset-top, 6px));
+        padding-bottom: 4px;
+    }
+    .eh-full-info-bar {
+        gap: 4px;
+    }
+    .eh-stage-mini-pill,
+    .eh-stat-chip {
+        padding: 3px 8px;
+        font-size: 0.68rem;
+    }
+    .eh-sanctuary-dock {
+        gap: 4px;
+        max-height: 42vh;
+    }
+    .eh-district-bar {
+        padding: 3px 6px;
+        gap: 4px;
+    }
+    .eh-district-chip {
+        padding: 4px 9px;
+        font-size: 0.71rem;
+    }
+    .eh-dock-grid,
+    .eh-dock-grid--six {
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+        padding: 5px;
+        gap: 5px;
+        border-radius: 16px;
+    }
+    .eh-dock-btn {
+        min-height: 40px;
+        padding: 4px 5px;
+        gap: 2px;
+        border-radius: 11px;
+    }
+    .eh-dock-btn__icon {
+        font-size: 1rem;
+    }
+    .eh-dock-btn__label {
+        font-size: 0.69rem;
+    }
+    .eh-dock-btn__sub {
+        display: none;
+    }
+    .eh-dock-slim {
+        padding: 4px;
+    }
+    .eh-dock-slim-btn {
+        min-height: 34px;
+        font-size: 0.72rem;
+    }
+    .eh-actions-popover {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        max-width: 640px;
+        padding: 5px;
+    }
+    .eh-actions-popover .eh-dock-btn {
+        min-height: 36px;
+        padding: 5px 7px;
     }
 }

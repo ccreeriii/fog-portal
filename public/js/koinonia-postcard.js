@@ -1,5 +1,5 @@
 /* ==========================================================================
-   FOG Portal v168 — Koinonia 3D Shareable Island Postcard Composer
+   FOG Portal v169 — Koinonia Shareable Island Postcard Composer
    public/js/koinonia-postcard.js
 
    Strict Privacy, Youth-Safety & Performance Contract:
@@ -172,17 +172,22 @@ function drawFallbackIslandArtwork(ctx, x, y, w, h) {
     ctx.ellipse(x + w * 0.5, y + h * 0.69, w * 0.30, h * 0.065, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Living Vine Community Tree silhouette
+    // Burning Bush Centerpiece silhouette (emerald foliage + glowing flames)
     ctx.fillStyle = '#78350F';
-    fillRoundedRect(ctx, x + w * 0.48, y + h * 0.48, w * 0.04, h * 0.21, 10, '#78350F');
+    fillRoundedRect(ctx, x + w * 0.48, y + h * 0.50, w * 0.04, h * 0.19, 10, '#78350F');
+    ctx.fillStyle = '#166534';
+    ctx.beginPath();
+    ctx.arc(x + w * 0.5, y + h * 0.46, w * 0.11, 0, Math.PI * 2);
+    ctx.arc(x + w * 0.44, y + h * 0.49, w * 0.068, 0, Math.PI * 2);
+    ctx.arc(x + w * 0.56, y + h * 0.49, w * 0.064, 0, Math.PI * 2);
+    ctx.fill();
     ctx.fillStyle = '#EA580C';
     ctx.beginPath();
-    ctx.arc(x + w * 0.5, y + h * 0.44, w * 0.11, 0, Math.PI * 2);
+    ctx.arc(x + w * 0.5, y + h * 0.44, w * 0.075, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = '#F59E0B';
+    ctx.fillStyle = '#FDE047';
     ctx.beginPath();
-    ctx.arc(x + w * 0.45, y + h * 0.47, w * 0.065, 0, Math.PI * 2);
-    ctx.arc(x + w * 0.56, y + h * 0.47, w * 0.06, 0, Math.PI * 2);
+    ctx.arc(x + w * 0.5, y + h * 0.42, w * 0.042, 0, Math.PI * 2);
     ctx.fill();
 }
 
@@ -341,7 +346,7 @@ export async function composeKoinoniaPostcard({
         .filter(Boolean);
     const chips = rawHighlights.slice(0, 3);
     if (chips.length === 0) {
-        chips.push('🌳 Living Community Island', '🔥 Walking Together in Real Life', '🧭 Koinonia 3D');
+        chips.push('🔥 Burning Bush Sanctuary', '🌿 Walking Together in Real Life', '🧭 Koinonia');
     }
 
     const [logoImg, snapImg, qrSource] = await Promise.all([
@@ -406,7 +411,7 @@ export async function composeKoinoniaPostcard({
 
     ctx.fillStyle = TOKENS.inkPrimary;
     ctx.font = `800 ${isStory ? 34 : 28}px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
-    ctx.fillText('Koinonia 3D', brandTextX, cursorY + (isStory ? 63 : 51));
+    ctx.fillText('Koinonia', brandTextX, cursorY + (isStory ? 63 : 51));
 
     // Milestone pill aligned top-right
     ctx.font = `700 ${isStory ? 21 : 17}px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
@@ -538,7 +543,7 @@ export async function composeKoinoniaPostcard({
     const dataUrl = canvas.toDataURL('image/png');
     const blob = await canvasToPngBlob(canvas, dataUrl);
     const slugName = safeName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'guardian';
-    const filename = `koinonia-3d-${slugName}-${fmtSpec.id}.png`;
+    const filename = `koinonia-${slugName}-${fmtSpec.id}.png`;
 
     return {
         blob,

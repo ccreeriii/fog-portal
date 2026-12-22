@@ -1,8 +1,11 @@
 /* ==========================================================================
-   FOG Portal v167 — Koinonia 3D Open-Map Archipelago World Engine
+   FOG Portal v169 — Koinonia Open-Map Archipelago World Engine
    public/js/koinonia-world-map.js
 
    Expanded Open-Map 3D Archipelago (~2.4x wider island, bridges & islets),
+   Stylized 3D Burning Bush Centerpiece (Exodus 3 / Fire of God Emblem),
+   8-Seat Campfire Circle & Seated Online Teammate Pilgrim Avatars (<= 8 chars),
+   Bridge-Aware Animated Walk-to-Landmark Navigation,
    8 Core Interactive Districts + Procedural Custom Landmark Pavilion Renderer,
    Real-Life Props & 3D Role/Committee Visual Accessories,
    THREE.Raycaster Landmark Picking & Smooth Camera Fly-To Controller.
@@ -10,9 +13,11 @@
    Strict Architecture & Performance Contract:
    - Imports Three.js strictly from local /vendor/three/three.module.min.js.
    - 60 FPS Mobile WebGL Hygiene: THREE.InstancedMesh batching for pines,
-     meadow grass, wildflowers, stepping stones, pier planks, lanterns &
-     Memory Ember Stones; complete recursive GPU dispose() on scene exit.
-   - ZERO PII in 3D labels; warm pastoral encouragement only (never a holiness score).
+     meadow grass, wildflowers, stepping stones, pier planks, lanterns,
+     hearthstones, campfire benches & Memory Ember Stones; complete recursive
+     GPU dispose() on scene exit.
+   - ZERO PII in 3D labels (first name max 8 chars); warm pastoral encouragement
+     only (never a holiness score).
    ========================================================================== */
 
 import * as THREE from '/vendor/three/three.module.min.js';
@@ -21,11 +26,11 @@ export const DEFAULT_ARCHIPELAGO_PLACES = Object.freeze([
     {
         id: 1,
         slug: 'home_sanctuary',
-        name: 'My Home & Living Tree',
+        name: 'Burning Bush · Home',
         districtType: 'home',
-        icon: '🌳',
-        description: 'The heart of your Living Community Island — reflecting your 7-Phase Growth Milestone, daily watering streak, and 10 Alpha Youth Relics ring.',
-        unlockHint: 'Water the Community Tree daily, explore Alpha Youth sessions, and walk with your community to watch your home grove bloom.',
+        icon: '🔥',
+        description: 'The sacred heart of your Living Community Island — centered on the Burning Bush and circular online campfire seating, reflecting your 7-Phase Growth Milestone, daily tending streak, and 10 Alpha Youth Relics ring.',
+        unlockHint: 'Tend the Burning Bush daily, gather around the online campfire circle, explore Alpha Youth sessions, and walk with your community to watch your home sanctuary shine.',
         portalTarget: 'sanctuary',
         mapX: 0,
         mapZ: 0,
@@ -34,7 +39,7 @@ export const DEFAULT_ARCHIPELAGO_PLACES = Object.freeze([
         statusLabel: 'Active',
         progressLabel: 'Phase 1 · Encounter',
         unlockedVisuals: ['Phase 1 · Encounter Crown'],
-        nextUnlockTip: 'Water your Community Tree daily to nurture your Living Tree and grove.',
+        nextUnlockTip: 'Tend your Burning Bush daily and gather with online teammates around the campfire circle.',
         upcomingEvent: null,
         ctaLabel: '🌿 Open My Community Journey',
         pastoralNote: 'Participation & growth companion — never a holiness score.'
@@ -475,8 +480,8 @@ export function createArchipelagoWorld({ scene, islandGroup, rng }) {
     islandCap.receiveShadow = true;
     islandGroup.add(islandCap);
 
-    // Inner raised moss terrace around the Living Tree at (0, 0)
-    const moundGeo = new THREE.CylinderGeometry(3.55, 4.65, 0.56, 20);
+    // Inner raised warm sanctuary terrace around the Burning Bush & 8-seat Campfire Circle at (0, 0)
+    const moundGeo = new THREE.CylinderGeometry(4.55, 5.45, 0.56, 24);
     const moundMat = new THREE.MeshStandardMaterial({
         color: 0x5ea363,
         roughness: 0.85,
@@ -486,6 +491,19 @@ export function createArchipelagoWorld({ scene, islandGroup, rng }) {
     mound.position.y = 0.54;
     mound.receiveShadow = true;
     islandGroup.add(mound);
+
+    // Subtle warm sandstone plaza paving disc inside the campfire seating circle
+    const plazaDisc = new THREE.Mesh(
+        new THREE.CylinderGeometry(4.28, 4.42, 0.06, 24),
+        new THREE.MeshStandardMaterial({
+            color: 0xe7ddd1,
+            roughness: 0.88,
+            flatShading: true
+        })
+    );
+    plazaDisc.position.y = 0.82;
+    plazaDisc.receiveShadow = true;
+    islandGroup.add(plazaDisc);
 
     // Gently sculpted ridge terraces for Alpha Youth Day (North) & Fire Circle Ridge (SE)
     const ridgeMat = new THREE.MeshStandardMaterial({
@@ -539,12 +557,12 @@ export function createArchipelagoWorld({ scene, islandGroup, rng }) {
     );
     islandGroup.add(coveBridge);
 
-    // 4. Glowing Living Water Stream winding from Home Mound toward South-East shore + waterfall
+    // 4. Glowing Living Water Stream winding from Sanctuary Perimeter toward South-East shore + waterfall
     const streamPoints = [
-        new THREE.Vector3(-0.8, 0.56, 2.3),
-        new THREE.Vector3(2.2, 0.53, 3.5),
-        new THREE.Vector3(4.9, 0.52, 6.2),
-        new THREE.Vector3(5.8, 0.51, 10.6),
+        new THREE.Vector3(2.8, 0.54, 4.3),
+        new THREE.Vector3(4.1, 0.53, 5.4),
+        new THREE.Vector3(5.2, 0.52, 7.6),
+        new THREE.Vector3(5.9, 0.51, 11.0),
         new THREE.Vector3(6.8, 0.5, 14.8)
     ];
     const streamCurve = new THREE.CatmullRomCurve3(streamPoints);
@@ -574,7 +592,7 @@ export function createArchipelagoWorld({ scene, islandGroup, rng }) {
 
     // 5. Instanced Stylized Low-Poly Pines (framed outside every landmark footprint!)
     const landmarkAvoidZones = [
-        [0, 0, 5.2],           // Home & Living Tree
+        [0, 0, 6.4],           // Burning Bush & 8-Seat Campfire Circle + Relics Ring
         [0, -7.2, 2.8],        // Campfire Gate
         [0, -15.5, 4.4],       // Alpha Youth Day Amphitheater
         [-14.5, -11.5, 4.5],   // Alpha Youth Pier
@@ -1067,9 +1085,9 @@ function buildHomeMilestoneLandmark(place, mirrorData, treeStage, animBag) {
     const gj = (mirrorData && mirrorData.growthJourney) || {};
     const phaseNum = Math.max(1, Math.min(7, Number(gj.phaseNumber) || 1));
 
-    // Floating 7-Phase Growth Milestone Crown orbiting high around the Living Tree canopy
+    // Floating 7-Phase Growth Milestone Crown orbiting high above the Burning Bush canopy
     const crownGroup = new THREE.Group();
-    const crownY = 3.9 + Math.min(7, Number(treeStage) || 1) * 0.38;
+    const crownY = 4.65 + Math.min(7, Number(treeStage) || 1) * 0.34;
     crownGroup.position.set(0, crownY, 0);
 
     const haloRing = new THREE.Mesh(
@@ -1891,7 +1909,7 @@ export function syncArchipelagoLandmarks(worldCtx, {
         landmarkGroup.userData.placeSlug = String(place.slug || `place_${i}`);
         landmarkGroup.userData.placeData = place;
 
-        const haloRadius = dtype === 'home' ? 4.35 : 3.25;
+        const haloRadius = dtype === 'home' ? 4.85 : 3.25;
         const selRing = addSelectionHaloRing(landmarkGroup, haloRadius, place.accentColor, place.status);
         worldCtx.selectionRingsBySlug.set(landmarkGroup.userData.placeSlug, selRing);
 
@@ -2086,4 +2104,1080 @@ export function updateArchipelagoCamera(camera, orbitState, dt) {
         orbitState.lookZ + Math.cos(az) * Math.cos(el) * r
     );
     camera.lookAt(orbitState.lookX, orbitState.lookY, orbitState.lookZ);
+}
+
+// ============================================================================
+// v169 — Safe Avatar First-Name Formatter (Zero PII, Max 8 Chars)
+// ============================================================================
+export function formatAvatarFirstName(rawName) {
+    const cleaned = String(rawName == null ? '' : rawName)
+        .replace(/[<>]/g, '')
+        .replace(/\S+@\S+\.\S+/g, '')
+        .replace(/https?:\/\/\S+/gi, '')
+        .replace(/\b\d{4,}\b/g, '')
+        .replace(/[\u0000-\u001F\u007F]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+    if (!cleaned) return 'Friend';
+    const rawFirst = cleaned.split(/\s+/)[0] || 'Friend';
+    const firstWord = rawFirst
+        .replace(/^[^A-Za-z0-9\u00C0-\u024F]+|[^A-Za-z0-9\u00C0-\u024F'\-]+$/g, '')
+        || 'Friend';
+    if (firstWord.length <= 8) return firstWord;
+    return `${firstWord.slice(0, 7)}…`;
+}
+
+// ============================================================================
+// v169 — Stylized 3D Burning Bush Centerpiece (Exodus 3 / Fire of God Emblem)
+// ============================================================================
+export function buildBurningBushCenterpiece(threeOrStage, maybeStage) {
+    const T = (threeOrStage && typeof threeOrStage.Group === 'function') ? threeOrStage : THREE;
+    const rawStage = (threeOrStage && typeof threeOrStage.Group === 'function') ? maybeStage : threeOrStage;
+    const stage = Math.max(1, Math.min(7, Number(rawStage) || 1));
+    const growth = 0.74 + (stage - 1) * 0.095; // graceful scale from Stage 1 -> Stage 7
+    const rand = seededRng(16900 + stage * 47);
+
+    const group = new T.Group();
+    group.userData.isBurningBush = true;
+    group.userData.stage = stage;
+
+    // 1. Raised Warm Stone Hearth & Sacred Ring at Island Center
+    const hearthBase = new T.Mesh(
+        new T.CylinderGeometry(1.48, 1.72, 0.34, 16),
+        new T.MeshStandardMaterial({ color: 0xb9aa9b, roughness: 0.88, flatShading: true })
+    );
+    hearthBase.position.y = 0.17;
+    hearthBase.receiveShadow = true;
+    hearthBase.castShadow = true;
+    group.add(hearthBase);
+
+    const hearthStoneCount = 12;
+    const hearthStoneGeo = new T.DodecahedronGeometry(0.26, 0);
+    const hearthStoneMat = new T.MeshStandardMaterial({ color: 0x9c8b7b, roughness: 0.9, flatShading: true });
+    const hearthStoneInst = new T.InstancedMesh(hearthStoneGeo, hearthStoneMat, hearthStoneCount);
+    const dummy = new T.Object3D();
+    for (let i = 0; i < hearthStoneCount; i += 1) {
+        const ang = (i / hearthStoneCount) * Math.PI * 2;
+        dummy.position.set(Math.cos(ang) * 1.44, 0.36, Math.sin(ang) * 1.44);
+        dummy.rotation.set(0.2 * i, ang, 0.15);
+        dummy.scale.set(1.15, 0.72, 0.95);
+        dummy.updateMatrix();
+        hearthStoneInst.setMatrixAt(i, dummy.matrix);
+    }
+    hearthStoneInst.instanceMatrix.needsUpdate = true;
+    group.add(hearthStoneInst);
+
+    const emberBed = new T.Mesh(
+        new T.CylinderGeometry(1.16, 1.24, 0.14, 16),
+        new T.MeshStandardMaterial({
+            color: 0x9a3412,
+            emissive: 0xea580c,
+            emissiveIntensity: 1.05 + stage * 0.14,
+            roughness: 0.52
+        })
+    );
+    emberBed.position.y = 0.36;
+    group.add(emberBed);
+
+    const sacredRing = new T.Mesh(
+        new T.TorusGeometry(1.92, 0.055, 8, 36),
+        new T.MeshStandardMaterial({
+            color: 0xfef3c7,
+            emissive: 0xf59e0b,
+            emissiveIntensity: 0.75 + stage * 0.12,
+            roughness: 0.28
+        })
+    );
+    sacredRing.rotation.x = Math.PI / 2;
+    sacredRing.position.y = 0.08;
+    group.add(sacredRing);
+
+    // 2. Sculpted Gnarled Wooden Trunk & Radiating Acacia/Olive Branches
+    const barkMat = new T.MeshStandardMaterial({
+        color: 0x5c3a21,
+        emissive: 0x3b1806,
+        emissiveIntensity: 0.22,
+        roughness: 0.9,
+        flatShading: true
+    });
+    const trunkH = 1.65 * growth;
+    const trunk = new T.Mesh(
+        new T.CylinderGeometry(0.18 * growth, 0.42 * growth, trunkH, 7),
+        barkMat
+    );
+    trunk.position.y = 0.38 + trunkH * 0.48;
+    trunk.rotation.z = 0.06;
+    trunk.castShadow = true;
+    group.add(trunk);
+
+    // Spreading roots gripping the hearth
+    for (let r = 0; r < 5; r += 1) {
+        const ang = (r / 5) * Math.PI * 2 + 0.3;
+        const root = new T.Mesh(
+            new T.CylinderGeometry(0.06 * growth, 0.15 * growth, 0.95 * growth, 5),
+            barkMat
+        );
+        root.position.set(Math.cos(ang) * 0.44 * growth, 0.48, Math.sin(ang) * 0.44 * growth);
+        root.rotation.z = -Math.cos(ang) * 0.92;
+        root.rotation.x = Math.sin(ang) * 0.92;
+        group.add(root);
+    }
+
+    // Radiating stylized acacia/olive branches
+    const branchCount = 4 + Math.min(3, Math.floor(stage / 2));
+    const branchTips = [];
+    for (let b = 0; b < branchCount; b += 1) {
+        const ang = (b / branchCount) * Math.PI * 2 + stage * 0.25;
+        const len = (1.15 + (b % 2) * 0.28) * growth;
+        const tilt = 0.56 + (b % 3) * 0.1;
+        const branch = new T.Mesh(
+            new T.CylinderGeometry(0.065 * growth, 0.14 * growth, len, 6),
+            barkMat
+        );
+        const startY = 0.38 + trunkH * 0.68;
+        const bx = Math.cos(ang) * len * 0.38;
+        const bz = Math.sin(ang) * len * 0.38;
+        const by = startY + len * 0.36;
+        branch.position.set(bx, by, bz);
+        branch.rotation.z = -Math.cos(ang) * tilt;
+        branch.rotation.x = Math.sin(ang) * tilt;
+        branch.castShadow = true;
+        group.add(branch);
+        branchTips.push({
+            x: Math.cos(ang) * len * 0.78,
+            y: startY + len * 0.72,
+            z: Math.sin(ang) * len * 0.78,
+            ang
+        });
+    }
+
+    // 3. Lush Deep-Emerald & Warm-Gold Foliage Clusters (Never Consumed!)
+    const emeraldPalette = [0x14532d, 0x166534, 0x15803d, 0x2e8b57];
+    const canopyCenterY = 0.38 + trunkH * 0.95;
+
+    // Central crown foliage
+    const centerCrown = new T.Mesh(
+        new T.IcosahedronGeometry(0.92 * growth, 1),
+        new T.MeshStandardMaterial({
+            color: 0x166534,
+            emissive: 0x9a3412,
+            emissiveIntensity: 0.28,
+            roughness: 0.74,
+            flatShading: true
+        })
+    );
+    centerCrown.position.set(0, canopyCenterY + 0.35 * growth, 0);
+    centerCrown.scale.set(1.16, 0.88, 1.16);
+    centerCrown.castShadow = true;
+    group.add(centerCrown);
+
+    for (let i = 0; i < branchTips.length; i += 1) {
+        const tip = branchTips[i];
+        const isWarmGoldAccent = (i % 3 === 2) || (stage >= 5 && i % 2 === 1);
+        const leafMat = new T.MeshStandardMaterial({
+            color: isWarmGoldAccent ? 0xd97706 : emeraldPalette[i % emeraldPalette.length],
+            emissive: isWarmGoldAccent ? 0xea580c : 0x7c2d12,
+            emissiveIntensity: isWarmGoldAccent ? 0.45 : 0.22,
+            roughness: 0.72,
+            flatShading: true
+        });
+        const clusterRad = (0.58 + (i % 2) * 0.16) * growth;
+        const cluster = new T.Mesh(new T.IcosahedronGeometry(clusterRad, 1), leafMat);
+        cluster.position.set(tip.x, tip.y, tip.z);
+        cluster.scale.set(1.14, 0.82, 1.14);
+        cluster.castShadow = true;
+        group.add(cluster);
+    }
+
+    // 4. Multi-Layered Animated 3D Flame Tongues (Gold Core, Orange Mid, Crimson-Amber Tips)
+    const flameTongues = [];
+    const flameLayers = [
+        { count: 4 + Math.floor(stage / 2), color: 0xfef08a, opacity: 0.92, rad: 0.24, h: 1.18, yOff: 0.55, spread: 0.42, speed: 9.2 },
+        { count: 5 + Math.floor(stage / 2), color: 0xf97316, opacity: 0.82, rad: 0.32, h: 1.42, yOff: 0.42, spread: 0.82, speed: 7.4 },
+        { count: 4 + stage, color: 0xdc2626, opacity: 0.66, rad: 0.22, h: 1.05, yOff: 0.68, spread: 1.05, speed: 6.1 }
+    ];
+
+    for (let l = 0; l < flameLayers.length; l += 1) {
+        const layer = flameLayers[l];
+        const flameMat = new T.MeshBasicMaterial({
+            color: layer.color,
+            transparent: true,
+            opacity: layer.opacity,
+            blending: T.AdditiveBlending,
+            depthWrite: false
+        });
+        for (let f = 0; f < layer.count; f += 1) {
+            const isCoreCenter = l === 0 && f === 0;
+            const ang = (f / Math.max(1, layer.count)) * Math.PI * 2 + l * 0.75;
+            const dist = isCoreCenter ? 0 : (0.35 + rand() * 0.65) * layer.spread * growth;
+            const fRad = (isCoreCenter ? layer.rad * 1.45 : layer.rad * (0.78 + rand() * 0.42)) * growth;
+            const fHeight = (isCoreCenter ? layer.h * 1.38 : layer.h * (0.76 + rand() * 0.48)) * growth;
+            const geo = (f % 2 === 0)
+                ? new T.ConeGeometry(fRad, fHeight, 5)
+                : new T.OctahedronGeometry(fRad * 1.1, 0);
+            const mesh = new T.Mesh(geo, flameMat);
+            const baseX = Math.cos(ang) * dist;
+            const baseZ = Math.sin(ang) * dist;
+            const baseY = canopyCenterY + (layer.yOff + (rand() - 0.3) * 0.48) * growth;
+            mesh.position.set(baseX, baseY, baseZ);
+            if (f % 2 === 1) {
+                mesh.scale.set(0.85, 1.85, 0.85);
+            }
+            group.add(mesh);
+            flameTongues.push({
+                mesh,
+                baseX,
+                baseY,
+                baseZ,
+                baseScaleY: f % 2 === 1 ? 1.85 : 1.0,
+                speed: layer.speed + rand() * 3.0,
+                phase: rand() * Math.PI * 2,
+                swayAmt: 0.08 + rand() * 0.1
+            });
+        }
+    }
+
+    // 5. Stage Progression Details (Lantern Ring Stage 2+, Blossoms Stage 3+, Flame Halo Stage 4+)
+    if (stage >= 2) {
+        const hangCount = Math.min(8, stage + 1);
+        const hangInst = new T.InstancedMesh(
+            new T.OctahedronGeometry(0.14, 0),
+            new T.MeshStandardMaterial({
+                color: 0xffedd5,
+                emissive: 0xea580c,
+                emissiveIntensity: 1.7,
+                roughness: 0.2
+            }),
+            hangCount
+        );
+        for (let h = 0; h < hangCount; h += 1) {
+            const ang = (h / hangCount) * Math.PI * 2 + 0.3;
+            const rad = 1.62 * Math.min(1.15, growth);
+            dummy.position.set(Math.cos(ang) * rad, 1.15 + (h % 2) * 0.25, Math.sin(ang) * rad);
+            dummy.rotation.set(0, ang, 0);
+            dummy.scale.set(0.95, 1.35, 0.95);
+            dummy.updateMatrix();
+            hangInst.setMatrixAt(h, dummy.matrix);
+        }
+        hangInst.instanceMatrix.needsUpdate = true;
+        group.add(hangInst);
+    }
+
+    if (stage >= 3) {
+        const blossomCount = (stage - 2) * 4;
+        const blossomInst = new T.InstancedMesh(
+            new T.OctahedronGeometry(0.13, 0),
+            new T.MeshStandardMaterial({
+                color: 0xfff7ed,
+                emissive: 0xfdba74,
+                emissiveIntensity: 1.35,
+                roughness: 0.25
+            }),
+            blossomCount
+        );
+        for (let bl = 0; bl < blossomCount; bl += 1) {
+            const ang = rand() * Math.PI * 2;
+            const dist = (0.65 + rand() * 0.9) * growth;
+            dummy.position.set(Math.cos(ang) * dist, canopyCenterY + (rand() * 0.8 - 0.15) * growth, Math.sin(ang) * dist);
+            dummy.rotation.set(rand(), rand(), rand());
+            dummy.scale.setScalar(0.8 + rand() * 0.5);
+            dummy.updateMatrix();
+            blossomInst.setMatrixAt(bl, dummy.matrix);
+        }
+        blossomInst.instanceMatrix.needsUpdate = true;
+        group.add(blossomInst);
+    }
+
+    let haloGroup = null;
+    if (stage >= 4) {
+        haloGroup = new T.Group();
+        haloGroup.position.y = canopyCenterY + 1.45 * growth;
+        const haloRing = new T.Mesh(
+            new T.TorusGeometry(1.15 * growth, 0.045, 8, 28),
+            new T.MeshBasicMaterial({
+                color: 0xfef08a,
+                transparent: true,
+                opacity: 0.65,
+                blending: T.AdditiveBlending,
+                depthWrite: false
+            })
+        );
+        haloRing.rotation.x = Math.PI / 2;
+        haloGroup.add(haloRing);
+        group.add(haloGroup);
+    }
+
+    // 6. Rising Golden Ember Particles
+    const emberCount = 24 + stage * 5;
+    const emberPositions = new Float32Array(emberCount * 3);
+    const emberMeta = [];
+    for (let e = 0; e < emberCount; e += 1) {
+        const ang = rand() * Math.PI * 2;
+        const rad = 0.2 + rand() * 1.25 * growth;
+        const y = 0.45 + rand() * 3.4 * growth;
+        emberPositions[e * 3] = Math.cos(ang) * rad;
+        emberPositions[e * 3 + 1] = y;
+        emberPositions[e * 3 + 2] = Math.sin(ang) * rad;
+        emberMeta.push({
+            angle: ang,
+            radius: rad,
+            y,
+            riseSpeed: 0.55 + rand() * 0.9,
+            swirlSpeed: (rand() > 0.5 ? 1 : -1) * (0.4 + rand() * 0.7),
+            maxH: (3.4 + rand() * 1.4) * growth
+        });
+    }
+    const emberGeo = new T.BufferGeometry();
+    emberGeo.setAttribute('position', new T.BufferAttribute(emberPositions, 3));
+    const emberMat = new T.PointsMaterial({
+        color: 0xfde047,
+        size: 0.22,
+        transparent: true,
+        opacity: 0.92,
+        blending: T.AdditiveBlending,
+        depthWrite: false
+    });
+    const emberPoints = new T.Points(emberGeo, emberMat);
+    group.add(emberPoints);
+
+    // 7. Dynamic Warm PointLight Illuminating the Plaza & Campfire Circle
+    const baseLightIntensity = 2.1 + stage * 0.32;
+    const glowLight = new T.PointLight(0xff9c38, baseLightIntensity, 18);
+    glowLight.position.set(0, canopyCenterY + 0.65 * growth, 0);
+    group.add(glowLight);
+
+    return {
+        group,
+        stage,
+        flameTongues,
+        emberPoints,
+        emberMeta,
+        glowLight,
+        sacredRing,
+        haloGroup,
+        update(dt, elapsed) {
+            const t = Number(elapsed) || 0;
+            const stepDt = Math.max(0, Math.min(0.1, Number(dt) || 0));
+
+            for (let i = 0; i < flameTongues.length; i += 1) {
+                const ft = flameTongues[i];
+                const pulse = 0.84 + Math.sin(t * ft.speed + ft.phase) * 0.22 + Math.cos(t * (ft.speed * 1.37) + ft.phase) * 0.1;
+                const widthPulse = 0.92 + Math.cos(t * (ft.speed * 0.9) + ft.phase) * 0.12;
+                ft.mesh.scale.set(widthPulse, ft.baseScaleY * pulse, widthPulse);
+                ft.mesh.rotation.z = Math.sin(t * (ft.speed * 0.6) + ft.phase) * ft.swayAmt;
+                ft.mesh.rotation.x = Math.cos(t * (ft.speed * 0.55) + ft.phase) * (ft.swayAmt * 0.8);
+                ft.mesh.position.y = ft.baseY + (pulse - 0.9) * 0.14;
+            }
+
+            const posAttr = emberPoints.geometry.attributes.position;
+            for (let i = 0; i < emberMeta.length; i += 1) {
+                const m = emberMeta[i];
+                m.y += m.riseSpeed * stepDt;
+                m.angle += m.swirlSpeed * stepDt;
+                if (m.y > m.maxH) {
+                    m.y = 0.45;
+                }
+                const taper = 1 - Math.min(0.6, (m.y / m.maxH) * 0.45);
+                posAttr.setXYZ(
+                    i,
+                    Math.cos(m.angle) * m.radius * taper,
+                    m.y,
+                    Math.sin(m.angle) * m.radius * taper
+                );
+            }
+            posAttr.needsUpdate = true;
+
+            glowLight.intensity = baseLightIntensity + Math.sin(t * 7.8) * 0.35 + Math.cos(t * 13.1) * 0.16;
+            if (haloGroup) {
+                haloGroup.rotation.y += stepDt * 0.45;
+                haloGroup.position.y = canopyCenterY + 1.45 * growth + Math.sin(t * 2.1) * 0.1;
+            }
+        },
+        dispose() {
+            disposeObjectTree(group);
+        }
+    };
+}
+
+// ============================================================================
+// v169 — 8-Seat Campfire Circle & Seated / Walking Pilgrim Avatars
+// ============================================================================
+export const CAMPFIRE_SEAT_COUNT = 8;
+export const CAMPFIRE_SEAT_RADIUS = 3.9;
+export const CAMPFIRE_SEAT_SURFACE_Y = 0.85;
+
+export const AVATAR_CLOAK_PALETTE = Object.freeze([
+    { name: 'Flame Gold', cloak: 0xea580c, hood: 0x9a3412, scarf: 0xfde68a, lantern: 0xfef3c7, hex: '#EA580C' },
+    { name: 'Amber Sun', cloak: 0xd97706, hood: 0x92400e, scarf: 0xfef08a, lantern: 0xfffbeb, hex: '#D97706' },
+    { name: 'Coastal Teal', cloak: 0x0d9488, hood: 0x115e59, scarf: 0x99f6e4, lantern: 0xccfbf1, hex: '#0D9488' },
+    { name: 'Sunset Rose', cloak: 0xe11d48, hood: 0x9f1239, scarf: 0xfecdd3, lantern: 0xfff1f2, hex: '#E11D48' },
+    { name: 'Sky Cobalt', cloak: 0x0284c7, hood: 0x075985, scarf: 0xbae6fd, lantern: 0xe0f2fe, hex: '#0284C7' },
+    { name: 'Royal Plum', cloak: 0x7c3aed, hood: 0x5b21b6, scarf: 0xddd6fe, lantern: 0xf5f3ff, hex: '#7C3AED' },
+    { name: 'Olive Sage', cloak: 0x16a34a, hood: 0x166534, scarf: 0xbbf7d0, lantern: 0xf0fdf4, hex: '#16A34A' },
+    { name: 'Warm Terracotta', cloak: 0xc2410c, hood: 0x7c2d12, scarf: 0xfdba74, lantern: 0xffedd5, hex: '#C2410C' }
+]);
+
+export function buildCampfireSeatingCircle(threeRef = THREE) {
+    const T = (threeRef && typeof threeRef.Group === 'function') ? threeRef : THREE;
+    const group = new T.Group();
+    group.userData.isCampfireSeatingCircle = true;
+
+    const seats = [];
+    const baseAngle = Math.PI / 2 - Math.PI / 8; // Seat 0 warmly faces camera; cardinal paths pass cleanly between benches
+
+    const logGeo = new T.CylinderGeometry(0.24, 0.26, 1.48, 7);
+    const logMat = new T.MeshStandardMaterial({ color: 0x7c4a2d, roughness: 0.88, flatShading: true });
+    const logInst = new T.InstancedMesh(logGeo, logMat, CAMPFIRE_SEAT_COUNT);
+    logInst.castShadow = true;
+    logInst.receiveShadow = true;
+
+    const legGeo = new T.CylinderGeometry(0.11, 0.14, 0.3, 6);
+    const legMat = new T.MeshStandardMaterial({ color: 0x5c361f, roughness: 0.92, flatShading: true });
+    const legInst = new T.InstancedMesh(legGeo, legMat, CAMPFIRE_SEAT_COUNT * 2);
+
+    const cushionGeo = new T.BoxGeometry(0.86, 0.08, 0.36);
+    const cushionMat = new T.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.78, flatShading: true });
+    const cushionInst = new T.InstancedMesh(cushionGeo, cushionMat, CAMPFIRE_SEAT_COUNT);
+
+    const dummy = new T.Object3D();
+    for (let i = 0; i < CAMPFIRE_SEAT_COUNT; i += 1) {
+        const angle = baseAngle + (i / CAMPFIRE_SEAT_COUNT) * Math.PI * 2;
+        const sx = Math.cos(angle) * CAMPFIRE_SEAT_RADIUS;
+        const sz = Math.sin(angle) * CAMPFIRE_SEAT_RADIUS;
+        const facingY = Math.atan2(-sx, -sz); // faces inward toward Burning Bush (0, 0)
+
+        // Carved horizontal log bench tangent to circle
+        dummy.position.set(sx, CAMPFIRE_SEAT_SURFACE_Y + 0.25, sz);
+        dummy.rotation.set(0, facingY, Math.PI / 2);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        logInst.setMatrixAt(i, dummy.matrix);
+
+        // Two notched support stumps under each bench
+        const tangentX = Math.cos(facingY);
+        const tangentZ = -Math.sin(facingY);
+        dummy.position.set(sx + tangentX * 0.48, CAMPFIRE_SEAT_SURFACE_Y + 0.14, sz + tangentZ * 0.48);
+        dummy.rotation.set(0, facingY, 0);
+        dummy.updateMatrix();
+        legInst.setMatrixAt(i * 2, dummy.matrix);
+
+        dummy.position.set(sx - tangentX * 0.48, CAMPFIRE_SEAT_SURFACE_Y + 0.14, sz - tangentZ * 0.48);
+        dummy.updateMatrix();
+        legInst.setMatrixAt(i * 2 + 1, dummy.matrix);
+
+        // Cozy warm woven seat mat centered on the bench
+        dummy.position.set(sx, CAMPFIRE_SEAT_SURFACE_Y + 0.48, sz);
+        dummy.rotation.set(0, facingY, 0);
+        dummy.updateMatrix();
+        cushionInst.setMatrixAt(i, dummy.matrix);
+
+        seats.push({
+            index: i,
+            x: Number(sx.toFixed(3)),
+            y: CAMPFIRE_SEAT_SURFACE_Y,
+            z: Number(sz.toFixed(3)),
+            angle,
+            facingY
+        });
+    }
+
+    logInst.instanceMatrix.needsUpdate = true;
+    legInst.instanceMatrix.needsUpdate = true;
+    cushionInst.instanceMatrix.needsUpdate = true;
+    group.add(logInst, legInst, cushionInst);
+
+    return {
+        group,
+        seats,
+        dispose() {
+            disposeObjectTree(group);
+        }
+    };
+}
+
+export function createAvatarNameSprite(rawName, accentHex = '#EA580C', isSelf = false) {
+    const labelText = formatAvatarFirstName(rawName);
+    const canvas = document.createElement('canvas');
+    canvas.width = 224;
+    canvas.height = 60;
+    const ctx2d = canvas.getContext('2d');
+    if (ctx2d) {
+        ctx2d.clearRect(0, 0, canvas.width, canvas.height);
+        ctx2d.fillStyle = isSelf ? 'rgba(255, 247, 237, 0.96)' : 'rgba(28, 25, 23, 0.86)';
+        ctx2d.strokeStyle = accentHex || '#EA580C';
+        ctx2d.lineWidth = isSelf ? 4.5 : 3.5;
+
+        const x = 10;
+        const y = 8;
+        const w = canvas.width - 20;
+        const h = canvas.height - 16;
+        const r = 20;
+        ctx2d.beginPath();
+        ctx2d.moveTo(x + r, y);
+        ctx2d.lineTo(x + w - r, y);
+        ctx2d.quadraticCurveTo(x + w, y, x + w, y + r);
+        ctx2d.lineTo(x + w, y + h - r);
+        ctx2d.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+        ctx2d.lineTo(x + r, y + h);
+        ctx2d.quadraticCurveTo(x, y + h, x, y + h - r);
+        ctx2d.lineTo(x, y + r);
+        ctx2d.quadraticCurveTo(x, y, x + r, y);
+        ctx2d.closePath();
+        ctx2d.fill();
+        ctx2d.stroke();
+
+        ctx2d.font = '800 26px system-ui, -apple-system, Segoe UI, sans-serif';
+        ctx2d.fillStyle = isSelf ? '#9A3412' : '#FAF8F5';
+        ctx2d.textAlign = 'center';
+        ctx2d.textBaseline = 'middle';
+        ctx2d.fillText(labelText, canvas.width / 2, canvas.height / 2 + 1);
+    }
+
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    const mat = new THREE.SpriteMaterial({
+        map: texture,
+        transparent: true,
+        depthWrite: false
+    });
+    const sprite = new THREE.Sprite(mat);
+    sprite.scale.set(1.75, 0.47, 1);
+    sprite.userData.formattedName = labelText;
+    return sprite;
+}
+
+export function createPilgrimAvatar({
+    name = 'Friend',
+    colorIndex = 0,
+    isSelf = false,
+    seated = true
+} = {}) {
+    const palette = AVATAR_CLOAK_PALETTE[Math.abs(Number(colorIndex) || 0) % AVATAR_CLOAK_PALETTE.length];
+    const group = new THREE.Group();
+    group.userData.isPilgrimAvatar = true;
+    group.userData.isSelf = Boolean(isSelf);
+
+    const bodyPivot = new THREE.Group();
+    group.add(bodyPivot);
+
+    // Legs / Boots (articulated for seated vs walking animation)
+    const bootMat = new THREE.MeshStandardMaterial({ color: 0x44403c, roughness: 0.88, flatShading: true });
+    const leftLeg = new THREE.Group();
+    leftLeg.position.set(-0.15, 0.44, 0);
+    const leftBoot = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.095, 0.44, 6), bootMat);
+    leftBoot.position.y = -0.22;
+    leftLeg.add(leftBoot);
+
+    const rightLeg = new THREE.Group();
+    rightLeg.position.set(0.15, 0.44, 0);
+    const rightBoot = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.095, 0.44, 6), bootMat);
+    rightBoot.position.y = -0.22;
+    rightLeg.add(rightBoot);
+
+    bodyPivot.add(leftLeg, rightLeg);
+
+    // Stylized Cloak Body
+    const cloak = new THREE.Mesh(
+        new THREE.ConeGeometry(0.42, 0.98, 7),
+        new THREE.MeshStandardMaterial({
+            color: palette.cloak,
+            emissive: isSelf ? palette.cloak : 0x000000,
+            emissiveIntensity: isSelf ? 0.16 : 0,
+            roughness: 0.76,
+            flatShading: true
+        })
+    );
+    cloak.position.y = 0.82;
+    cloak.castShadow = true;
+    bodyPivot.add(cloak);
+
+    // Warm Scarf Collar
+    const scarf = new THREE.Mesh(
+        new THREE.TorusGeometry(0.24, 0.072, 6, 12),
+        new THREE.MeshStandardMaterial({ color: palette.scarf, roughness: 0.62 })
+    );
+    scarf.rotation.x = Math.PI / 2;
+    scarf.position.y = 1.24;
+    bodyPivot.add(scarf);
+
+    // Head + Hood
+    const head = new THREE.Mesh(
+        new THREE.SphereGeometry(0.24, 10, 8),
+        new THREE.MeshStandardMaterial({ color: 0xfde6c4, roughness: 0.68 })
+    );
+    head.position.y = 1.5;
+    head.castShadow = true;
+    bodyPivot.add(head);
+
+    const hood = new THREE.Mesh(
+        new THREE.ConeGeometry(0.31, 0.38, 7),
+        new THREE.MeshStandardMaterial({ color: palette.hood, roughness: 0.8, flatShading: true })
+    );
+    hood.position.set(0, 1.69, -0.04);
+    hood.rotation.x = -0.22;
+    bodyPivot.add(hood);
+
+    // Pilgrim Lantern Staff
+    const staffGroup = new THREE.Group();
+    staffGroup.position.set(0.36, 0.88, 0.14);
+    const stick = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.032, 0.04, 1.48, 5),
+        new THREE.MeshStandardMaterial({ color: 0x6b4226, roughness: 0.9 })
+    );
+    const lanternBulb = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.14, 0),
+        new THREE.MeshStandardMaterial({
+            color: palette.lantern,
+            emissive: palette.cloak,
+            emissiveIntensity: isSelf ? 1.55 : 1.05,
+            roughness: 0.2
+        })
+    );
+    lanternBulb.position.set(0, 0.62, 0.12);
+    staffGroup.add(stick, lanternBulb);
+    bodyPivot.add(staffGroup);
+
+    // Subtle ground highlight ring for signed-in player
+    let selfHalo = null;
+    if (isSelf) {
+        selfHalo = new THREE.Mesh(
+            new THREE.RingGeometry(0.46, 0.62, 22),
+            new THREE.MeshBasicMaterial({
+                color: 0xfdba74,
+                transparent: true,
+                opacity: 0.62,
+                side: THREE.DoubleSide,
+                depthWrite: false
+            })
+        );
+        selfHalo.rotation.x = -Math.PI / 2;
+        selfHalo.position.y = 0.05;
+        group.add(selfHalo);
+    }
+
+    let formattedName = formatAvatarFirstName(name);
+    let nameSprite = createAvatarNameSprite(formattedName, palette.hex, isSelf);
+    nameSprite.position.set(0, 2.38, 0);
+    group.add(nameSprite);
+
+    const avatarHandle = {
+        group,
+        bodyPivot,
+        leftLeg,
+        rightLeg,
+        head,
+        staffGroup,
+        lanternBulb,
+        selfHalo,
+        palette,
+        formattedName,
+        setPose(poseMode, t = 0, phase = 0) {
+            if (poseMode === 'seated') {
+                bodyPivot.position.y = 0.18 + Math.sin(t * 2.1 + phase) * 0.025;
+                bodyPivot.rotation.z = Math.sin(t * 1.4 + phase) * 0.035;
+                leftLeg.rotation.x = -Math.PI * 0.42;
+                rightLeg.rotation.x = -Math.PI * 0.42;
+                staffGroup.rotation.x = -0.18;
+                head.rotation.x = Math.sin(t * 1.7 + phase) * 0.04;
+                nameSprite.position.y = 2.36 + Math.sin(t * 2.1 + phase) * 0.025;
+            } else if (poseMode === 'walking') {
+                const stride = Math.sin(t * 14.5 + phase);
+                const bob = Math.abs(stride) * 0.14;
+                bodyPivot.position.y = bob;
+                bodyPivot.rotation.z = stride * 0.06;
+                leftLeg.rotation.x = stride * 0.62;
+                rightLeg.rotation.x = -stride * 0.62;
+                staffGroup.rotation.x = -stride * 0.36;
+                head.rotation.x = 0.04;
+                nameSprite.position.y = 2.44 + bob;
+            } else {
+                // standing idle
+                bodyPivot.position.y = Math.sin(t * 2.4 + phase) * 0.03;
+                bodyPivot.rotation.z = 0;
+                leftLeg.rotation.x = 0;
+                rightLeg.rotation.x = 0;
+                staffGroup.rotation.x = Math.sin(t * 1.8 + phase) * 0.05;
+                head.rotation.x = 0;
+                nameSprite.position.y = 2.42 + Math.sin(t * 2.4 + phase) * 0.03;
+            }
+        },
+        setName(nextRawName) {
+            const nextFormatted = formatAvatarFirstName(nextRawName);
+            if (nextFormatted === avatarHandle.formattedName) return false;
+            avatarHandle.formattedName = nextFormatted;
+            if (nameSprite) {
+                group.remove(nameSprite);
+                disposeObjectTree(nameSprite);
+            }
+            nameSprite = createAvatarNameSprite(nextFormatted, palette.hex, isSelf);
+            nameSprite.position.set(0, 2.38, 0);
+            group.add(nameSprite);
+            return true;
+        },
+        dispose() {
+            disposeObjectTree(group);
+        }
+    };
+
+    avatarHandle.setPose(seated ? 'seated' : 'standing', 0, 0);
+    return avatarHandle;
+}
+
+// ============================================================================
+// v169 — Bridge-Aware Animated Character Walk-to-Landmark Controller
+// ============================================================================
+const ISLET_BRIDGE_ROUTES = Object.freeze({
+    alpha_youth_pier: Object.freeze({
+        entry: Object.freeze([-10.0, 0.56, -8.0]),
+        mid: Object.freeze([-11.9, 0.84, -9.45]),
+        exit: Object.freeze([-13.4, 0.62, -10.6]),
+        arrival: Object.freeze([-13.7, 0.62, -10.85]),
+        lookAt: Object.freeze([-14.5, -11.5])
+    }),
+    youth_hangout_cove: Object.freeze({
+        entry: Object.freeze([-8.9, 0.56, 8.9]),
+        mid: Object.freeze([-10.45, 0.84, 10.45]),
+        exit: Object.freeze([-11.7, 0.62, 11.7]),
+        arrival: Object.freeze([-12.0, 0.62, 12.0]),
+        lookAt: Object.freeze([-12.5, 12.5])
+    }),
+    outreach_lighthouse: Object.freeze({
+        entry: Object.freeze([11.5, 0.56, -10.6]),
+        mid: Object.freeze([13.7, 0.86, -12.15]),
+        exit: Object.freeze([15.6, 0.62, -13.5]),
+        arrival: Object.freeze([16.6, 0.56, -14.2]),
+        lookAt: Object.freeze([18.5, -15.5])
+    })
+});
+
+const MAIN_LANDMARK_ARRIVALS = Object.freeze({
+    alpha_youth_day: Object.freeze({ arrival: [0, 0.72, -12.6], lookAt: [0, -15.5] }),
+    saturday_gig_plaza: Object.freeze({ arrival: [10.4, 0.56, -3.4], lookAt: [13.5, -4.5] }),
+    fire_circle_ridge: Object.freeze({ arrival: [9.0, 0.70, 8.2], lookAt: [11.5, 10.5] }),
+    ministry_harbor: Object.freeze({ arrival: [-11.3, 0.56, 0.4], lookAt: [-14.5, 0.5] })
+});
+
+function segmentMinDistToOrigin2D(ax, az, bx, bz) {
+    const dx = bx - ax;
+    const dz = bz - az;
+    const lenSq = dx * dx + dz * dz;
+    if (lenSq < 1e-6) return Math.hypot(ax, az);
+    const t = Math.max(0, Math.min(1, -(ax * dx + az * dz) / lenSq));
+    const px = ax + dx * t;
+    const pz = az + dz * t;
+    return Math.hypot(px, pz);
+}
+
+export function buildIslandWalkPath(fromPos, fromSlug, targetPlace, seat0) {
+    const homeSeat = seat0 || { x: 1.49, y: CAMPFIRE_SEAT_SURFACE_Y, z: 3.6, facingY: Math.atan2(-1.49, -3.6) };
+    const startPt = [
+        Number(fromPos && fromPos.x) || homeSeat.x,
+        Number(fromPos && fromPos.y) || homeSeat.y,
+        Number(fromPos && fromPos.z) || homeSeat.z
+    ];
+    const slug = targetPlace ? String(targetPlace.slug || '') : 'home_sanctuary';
+    const isReturnHome = !targetPlace || slug === 'home_sanctuary' || targetPlace.districtType === 'home';
+
+    const waypoints = [startPt];
+
+    // Step A: If currently on an islet, walk back across its bridge onto the main island first
+    const originBridge = fromSlug && fromSlug !== slug ? ISLET_BRIDGE_ROUTES[fromSlug] : null;
+    if (originBridge) {
+        waypoints.push([...originBridge.exit], [...originBridge.mid], [...originBridge.entry]);
+    }
+
+    // Determine main-island entry point & final destination
+    let mainDest = [homeSeat.x, homeSeat.y, homeSeat.z];
+    let arrivalFacingY = homeSeat.facingY;
+    const targetBridge = !isReturnHome ? ISLET_BRIDGE_ROUTES[slug] : null;
+
+    if (!isReturnHome) {
+        if (targetBridge) {
+            mainDest = [...targetBridge.entry];
+            arrivalFacingY = Math.atan2(
+                targetBridge.lookAt[0] - targetBridge.arrival[0],
+                targetBridge.lookAt[1] - targetBridge.arrival[2]
+            );
+        } else if (MAIN_LANDMARK_ARRIVALS[slug]) {
+            const spec = MAIN_LANDMARK_ARRIVALS[slug];
+            mainDest = [...spec.arrival];
+            arrivalFacingY = Math.atan2(spec.lookAt[0] - spec.arrival[0], spec.lookAt[1] - spec.arrival[2]);
+        } else {
+            const px = Number.isFinite(Number(targetPlace.mapX !== undefined ? targetPlace.mapX : targetPlace.map_x))
+                ? Number(targetPlace.mapX !== undefined ? targetPlace.mapX : targetPlace.map_x)
+                : 0;
+            const pz = Number.isFinite(Number(targetPlace.mapZ !== undefined ? targetPlace.mapZ : targetPlace.map_z))
+                ? Number(targetPlace.mapZ !== undefined ? targetPlace.mapZ : targetPlace.map_z)
+                : 0;
+            const dist = Math.hypot(px, pz);
+            const standDist = Math.max(0, dist - 2.45);
+            const ax = dist > 0.1 ? (px / dist) * standDist : 0;
+            const az = dist > 0.1 ? (pz / dist) * standDist : 4.8;
+            mainDest = [ax, 0.56, az];
+            arrivalFacingY = Math.atan2(px - ax, pz - az);
+        }
+    }
+
+    // Step B: Keep main-island transit clear of the Burning Bush hearth & campfire circle
+    const lastPt = waypoints[waypoints.length - 1];
+    const minDistOrigin = segmentMinDistToOrigin2D(lastPt[0], lastPt[2], mainDest[0], mainDest[2]);
+    const transitDist = Math.hypot(mainDest[0] - lastPt[0], mainDest[2] - lastPt[2]);
+    if (transitDist > 1.8 && minDistOrigin < 4.45) {
+        const a1 = Math.atan2(lastPt[2], lastPt[0]);
+        const a2 = Math.atan2(mainDest[2], mainDest[0]);
+        let delta = a2 - a1;
+        while (delta > Math.PI) delta -= Math.PI * 2;
+        while (delta < -Math.PI) delta += Math.PI * 2;
+        const midAng = a1 + delta * 0.5;
+        const clearRadius = 5.15;
+        waypoints.push([Math.cos(midAng) * clearRadius, 0.56, Math.sin(midAng) * clearRadius]);
+    }
+
+    waypoints.push(mainDest);
+
+    // Step C: If destination is on an islet, cross its wooden footbridge (never walk through water!)
+    if (targetBridge) {
+        waypoints.push([...targetBridge.mid], [...targetBridge.exit], [...targetBridge.arrival]);
+    }
+
+    return {
+        waypoints,
+        arrivalFacingY,
+        isReturnHome,
+        usesBridge: Boolean(originBridge || targetBridge)
+    };
+}
+
+export function createPlayerWalkerController({ avatar, seat0, parentGroup }) {
+    const sparkleGroup = new THREE.Group();
+    if (parentGroup) {
+        parentGroup.add(sparkleGroup);
+    }
+
+    if (avatar && seat0) {
+        avatar.group.position.set(seat0.x, seat0.y, seat0.z);
+        avatar.group.rotation.y = seat0.facingY;
+        avatar.setPose('seated', 0, 0);
+    }
+
+    return {
+        avatar,
+        seat0,
+        sparkleGroup,
+        sparkles: [],
+        state: 'seated', // 'seated' | 'walking' | 'standing'
+        currentSlug: 'home_sanctuary',
+        activeWalk: null,
+        footstepCooldown: 0,
+        dispose() {
+            while (sparkleGroup.children.length > 0) {
+                const c = sparkleGroup.children[0];
+                sparkleGroup.remove(c);
+                disposeObjectTree(c);
+            }
+            this.sparkles = [];
+            this.activeWalk = null;
+            if (avatar && typeof avatar.dispose === 'function') {
+                avatar.dispose();
+            }
+        }
+    };
+}
+
+function spawnWalkerSparkle(walkerCtx, x, y, z, { isArrival = false } = {}) {
+    if (!walkerCtx || !walkerCtx.sparkleGroup) return;
+    const count = isArrival ? 8 : 1;
+    for (let i = 0; i < count; i += 1) {
+        const ang = (i / count) * Math.PI * 2 + Math.random() * 0.4;
+        const mesh = new THREE.Mesh(
+            new THREE.OctahedronGeometry(isArrival ? 0.13 : 0.085, 0),
+            new THREE.MeshBasicMaterial({
+                color: i % 2 === 0 ? 0xfef08a : 0xfdba74,
+                transparent: true,
+                opacity: 0.95,
+                blending: THREE.AdditiveBlending,
+                depthWrite: false
+            })
+        );
+        mesh.position.set(x, y + 0.16, z);
+        walkerCtx.sparkleGroup.add(mesh);
+        walkerCtx.sparkles.push({
+            mesh,
+            vx: isArrival ? Math.cos(ang) * 1.45 : (Math.random() - 0.5) * 0.35,
+            vy: isArrival ? 1.55 + (i % 3) * 0.25 : 0.65,
+            vz: isArrival ? Math.sin(ang) * 1.45 : (Math.random() - 0.5) * 0.35,
+            age: 0,
+            duration: isArrival ? 0.68 : 0.45
+        });
+    }
+}
+
+export function completeActiveWalk(walkerCtx) {
+    if (!walkerCtx || !walkerCtx.activeWalk) return null;
+    const walk = walkerCtx.activeWalk;
+    const finalPt = walk.waypoints[walk.waypoints.length - 1];
+    if (walkerCtx.avatar && finalPt) {
+        walkerCtx.avatar.group.position.set(finalPt[0], finalPt[1], finalPt[2]);
+        walkerCtx.avatar.group.rotation.y = walk.arrivalFacingY;
+        walkerCtx.avatar.setPose(walk.isReturnHome ? 'seated' : 'standing', 0, 0);
+    }
+    walkerCtx.state = walk.isReturnHome ? 'seated' : 'standing';
+    walkerCtx.currentSlug = walk.targetSlug || 'home_sanctuary';
+    walkerCtx.activeWalk = null;
+    if (finalPt) {
+        spawnWalkerSparkle(walkerCtx, finalPt[0], finalPt[1], finalPt[2], { isArrival: true });
+    }
+    const cb = walk.onArrive;
+    const place = walk.place;
+    if (typeof cb === 'function') {
+        cb(place);
+    }
+    return place;
+}
+
+export function startWalkToPlace(walkerCtx, place, { onArrive = null, snapIfSameTarget = true } = {}) {
+    if (!walkerCtx || !walkerCtx.avatar) {
+        if (typeof onArrive === 'function') onArrive(place);
+        return { mode: 'immediate', duration: 0, waypoints: [] };
+    }
+
+    const targetSlug = place ? String(place.slug || 'home_sanctuary') : 'home_sanctuary';
+
+    // Repeat tap on the same destination mid-walk immediately snaps to arrival!
+    if (snapIfSameTarget && walkerCtx.activeWalk && walkerCtx.activeWalk.targetSlug === targetSlug) {
+        if (typeof onArrive === 'function') {
+            walkerCtx.activeWalk.onArrive = onArrive;
+        }
+        completeActiveWalk(walkerCtx);
+        return { mode: 'snapped', duration: 0, waypoints: [] };
+    }
+
+    const curPos = walkerCtx.avatar.group.position;
+    const path = buildIslandWalkPath(curPos, walkerCtx.currentSlug, place, walkerCtx.seat0);
+
+    const segLengths = [];
+    let totalLength = 0;
+    for (let i = 1; i < path.waypoints.length; i += 1) {
+        const a = path.waypoints[i - 1];
+        const b = path.waypoints[i];
+        const len = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+        segLengths.push(len);
+        totalLength += len;
+    }
+
+    // Already standing/seated right at destination
+    if (totalLength < 0.35) {
+        walkerCtx.state = path.isReturnHome ? 'seated' : 'standing';
+        walkerCtx.currentSlug = targetSlug;
+        walkerCtx.activeWalk = null;
+        walkerCtx.avatar.group.rotation.y = path.arrivalFacingY;
+        walkerCtx.avatar.setPose(walkerCtx.state, 0, 0);
+        spawnWalkerSparkle(walkerCtx, curPos.x, curPos.y, curPos.z, { isArrival: true });
+        if (typeof onArrive === 'function') onArrive(place);
+        return { mode: 'arrived', duration: 0, waypoints: path.waypoints, usesBridge: path.usesBridge };
+    }
+
+    // Tuned snappy 0.85s–1.35s walk duration scaled by distance
+    const duration = Math.max(0.85, Math.min(1.35, 0.76 + totalLength * 0.025));
+
+    walkerCtx.state = 'walking';
+    walkerCtx.footstepCooldown = 0;
+    walkerCtx.activeWalk = {
+        targetSlug,
+        place,
+        waypoints: path.waypoints,
+        segLengths,
+        totalLength,
+        elapsed: 0,
+        duration,
+        arrivalFacingY: path.arrivalFacingY,
+        isReturnHome: path.isReturnHome,
+        usesBridge: path.usesBridge,
+        onArrive
+    };
+    return {
+        mode: 'walking',
+        duration,
+        waypoints: path.waypoints,
+        usesBridge: path.usesBridge
+    };
+}
+
+export function updatePlayerWalk(walkerCtx, dt, t) {
+    if (!walkerCtx || !walkerCtx.avatar) return;
+    const stepDt = Math.max(0, Math.min(0.1, Number(dt) || 0));
+
+    // Update & dispose footstep / arrival sparkles
+    for (let i = walkerCtx.sparkles.length - 1; i >= 0; i -= 1) {
+        const sp = walkerCtx.sparkles[i];
+        sp.age += stepDt;
+        const p = sp.age / sp.duration;
+        if (p >= 1) {
+            walkerCtx.sparkleGroup.remove(sp.mesh);
+            disposeObjectTree(sp.mesh);
+            walkerCtx.sparkles.splice(i, 1);
+            continue;
+        }
+        sp.mesh.position.x += sp.vx * stepDt;
+        sp.mesh.position.y += sp.vy * stepDt;
+        sp.mesh.position.z += sp.vz * stepDt;
+        sp.vy -= 1.8 * stepDt;
+        sp.mesh.rotation.y += stepDt * 6;
+        sp.mesh.material.opacity = (1 - p) * 0.95;
+        const sc = Math.max(0.1, 1 - p * 0.7);
+        sp.mesh.scale.setScalar(sc);
+    }
+
+    if (walkerCtx.state === 'walking' && walkerCtx.activeWalk) {
+        const walk = walkerCtx.activeWalk;
+        walk.elapsed += stepDt;
+        const u = Math.min(1, walk.elapsed / Math.max(0.05, walk.duration));
+        // Smooth ease-in-out cubic
+        const eased = u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
+        const targetDist = eased * walk.totalLength;
+
+        let accum = 0;
+        let segIdx = 0;
+        for (let i = 0; i < walk.segLengths.length; i += 1) {
+            if (accum + walk.segLengths[i] >= targetDist || i === walk.segLengths.length - 1) {
+                segIdx = i;
+                break;
+            }
+            accum += walk.segLengths[i];
+        }
+        const segLen = Math.max(0.0001, walk.segLengths[segIdx] || 0.0001);
+        const localT = Math.max(0, Math.min(1, (targetDist - accum) / segLen));
+        const a = walk.waypoints[segIdx];
+        const b = walk.waypoints[segIdx + 1] || a;
+
+        const nx = a[0] + (b[0] - a[0]) * localT;
+        const ny = a[1] + (b[1] - a[1]) * localT;
+        const nz = a[2] + (b[2] - a[2]) * localT;
+        walkerCtx.avatar.group.position.set(nx, ny, nz);
+
+        const dirX = b[0] - a[0];
+        const dirZ = b[2] - a[2];
+        if (Math.hypot(dirX, dirZ) > 0.02) {
+            const desiredY = Math.atan2(dirX, dirZ);
+            let deltaY = desiredY - walkerCtx.avatar.group.rotation.y;
+            while (deltaY > Math.PI) deltaY -= Math.PI * 2;
+            while (deltaY < -Math.PI) deltaY += Math.PI * 2;
+            walkerCtx.avatar.group.rotation.y += deltaY * Math.min(1, stepDt * 14);
+        }
+
+        walkerCtx.avatar.setPose('walking', t, 0);
+
+        walkerCtx.footstepCooldown -= stepDt;
+        if (walkerCtx.footstepCooldown <= 0) {
+            walkerCtx.footstepCooldown = 0.14;
+            spawnWalkerSparkle(walkerCtx, nx, ny, nz, { isArrival: false });
+        }
+
+        if (u >= 1) {
+            completeActiveWalk(walkerCtx);
+        }
+        return;
+    }
+
+    walkerCtx.avatar.setPose(walkerCtx.state === 'seated' ? 'seated' : 'standing', t, 0);
 }

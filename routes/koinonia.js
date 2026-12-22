@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * FOG Portal v168 — Koinonia 3D API Routes
+ * FOG Portal v169 — Koinonia API Routes
  * Real-Life Community Mirror Engine, Dynamic Open-Map Archipelago Places Registry,
  * Matthew 6 Privacy Preferences, Youth-Safe Preset Fellowship Encouragements,
  * Dynamic Screen-Time Guardrails & Starry Rest Mode, Dynamic 12+ Activity Category Registry & External Activity Log
@@ -321,6 +321,7 @@ function serializeCategoryRow(row) {
 }
 
 function serializePlaceRow(row) {
+    const slug = String(row.slug || '');
     const mapX = Number(row.map_x);
     const mapZ = Number(row.map_z);
     const safeX = Number.isFinite(mapX) ? Number(mapX.toFixed(2)) : 0;
@@ -328,13 +329,21 @@ function serializePlaceRow(row) {
     const accent = HEX_COLOR_PATTERN.test(String(row.accent_color || '').trim())
         ? String(row.accent_color).trim()
         : '#EA580C';
+    const rawName = String(row.name || '').trim();
+    const displayName = (slug === 'home_sanctuary' && (!rawName || rawName === 'My Home & Living Tree'))
+        ? 'Burning Bush · Home'
+        : (rawName || 'Landmark');
+    const rawIcon = String(row.icon || '').trim();
+    const displayIcon = (slug === 'home_sanctuary' && (!rawIcon || rawIcon === '🌳'))
+        ? '🔥'
+        : (rawIcon || '🏝️');
     return {
         id: Number(row.id),
-        slug: String(row.slug),
-        name: String(row.name),
+        slug,
+        name: displayName,
         districtType: String(row.district_type || 'custom'),
         district_type: String(row.district_type || 'custom'),
-        icon: String(row.icon || '🏝️'),
+        icon: displayIcon,
         description: String(row.description || ''),
         unlockHint: String(row.unlock_hint || ''),
         unlock_hint: String(row.unlock_hint || ''),
@@ -464,8 +473,8 @@ function enrichPlaceForMember(row, snapshot) {
         if (relics > 0) unlockedVisuals.push(`${relics} / 10 Alpha Sanctuary Relics`);
         if (Number(att.lushnessTier) > 1) unlockedVisuals.push(`Meadow Lushness Tier ${att.lushnessTier}/5`);
         nextUnlockTip = streak === 0
-            ? 'Water your Community Tree today and walk alongside your community to watch your Home Grove bloom.'
-            : 'Keep tending your Living Tree daily and unlock more Alpha Youth Sanctuary Relics around your grove.';
+            ? 'Tend the Burning Bush today and walk alongside your community to watch your Home Sanctuary shine.'
+            : 'Keep tending your Burning Bush daily and unlock more Alpha Youth Sanctuary Relics around the campfire circle.';
         pastoralNote = PASTORAL_DISCLAIMER;
     } else if (dtype === 'alpha_pier') {
         const relics = Number(alpha.unlockedRelicsCount) || 0;
