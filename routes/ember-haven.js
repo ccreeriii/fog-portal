@@ -450,6 +450,24 @@ function mountEmberHavenRoutes(app, deps = {}) {
         return dbGet(db, `SELECT id, name FROM youth WHERE id = ?`, [youthId]);
     }
 
+    async function hasKoinoniaPreferencesTable() {
+        const row = await dbGet(
+            db,
+            `SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'koinonia_preferences'`
+        ).catch(() => null);
+        return Boolean(row && row.name);
+    }
+
+    async function isMemberIncognito(youthId) {
+        if (!(await hasKoinoniaPreferencesTable())) return false;
+        const row = await dbGet(
+            db,
+            `SELECT incognito_mode FROM koinonia_preferences WHERE youth_id = ?`,
+            [youthId]
+        ).catch(() => null);
+        return Boolean(row && Number(row.incognito_mode) === 1);
+    }
+
     async function loadMemberWithLantern(youthId) {
         const memberRow = await loadMemberRow(youthId);
         if (!memberRow) return null;
@@ -507,20 +525,37 @@ function mountEmberHavenRoutes(app, deps = {}) {
                 [youthId, dateKey]
             );
 
+            const hasPrefsTable = await hasKoinoniaPreferencesTable();
+
             const leaderboardRows = await dbAll(
                 db,
-                `SELECT
-                    p.youth_id,
-                    y.name,
-                    p.streak_days,
-                    p.total_rescued,
-                    p.ember_sparks,
-                    p.living_water,
-                    p.best_rescue_score
-                 FROM ember_haven_profiles p
-                 JOIN youth y ON y.id = p.youth_id
-                 ORDER BY p.total_rescued DESC, p.streak_days DESC, p.ember_sparks DESC, p.living_water DESC, p.youth_id ASC
-                 LIMIT 10`
+                hasPrefsTable
+                    ? `SELECT
+                            p.youth_id,
+                            y.name,
+                            p.streak_days,
+                            p.total_rescued,
+                            p.ember_sparks,
+                            p.living_water,
+                            p.best_rescue_score
+                       FROM ember_haven_profiles p
+                       JOIN youth y ON y.id = p.youth_id
+                       LEFT JOIN koinonia_preferences kp ON kp.youth_id = p.youth_id
+                       WHERE COALESCE(kp.incognito_mode, 0) = 0
+                       ORDER BY p.total_rescued DESC, p.streak_days DESC, p.ember_sparks DESC, p.living_water DESC, p.youth_id ASC
+                       LIMIT 10`
+                    : `SELECT
+                            p.youth_id,
+                            y.name,
+                            p.streak_days,
+                            p.total_rescued,
+                            p.ember_sparks,
+                            p.living_water,
+                            p.best_rescue_score
+                       FROM ember_haven_profiles p
+                       JOIN youth y ON y.id = p.youth_id
+                       ORDER BY p.total_rescued DESC, p.streak_days DESC, p.ember_sparks DESC, p.living_water DESC, p.youth_id ASC
+                       LIMIT 10`
             );
 
             const sentTodayRows = await dbAll(
@@ -565,26 +600,45 @@ function mountEmberHavenRoutes(app, deps = {}) {
 
             const blessedTodaySet = new Set(sentTodayRows.map((row) => Number(row.to_youth_id)));
 
-            // Select up to 8 active teammates (excluding self), strictly non-PII columns ONLY.
+            // Select up to 8 active non-incognito teammates (excluding self), strictly non-PII columns ONLY.
             const teammateRows = await dbAll(
                 db,
-                `SELECT
-                    y.id,
-                    y.name,
-                    COALESCE(p.ember_sparks, 0) AS ember_sparks,
-                    COALESCE(p.streak_days, 0) AS streak_days
-                 FROM youth y
-                 LEFT JOIN ember_haven_profiles p ON p.youth_id = y.id
-                 WHERE y.id != ?
-                 ORDER BY
-                    CASE WHEN EXISTS (
-                        SELECT 1 FROM ember_haven_blessings b
-                        WHERE b.from_youth_id = ? AND b.to_youth_id = y.id AND b.blessing_date = ?
-                    ) THEN 1 ELSE 0 END ASC,
-                    CASE WHEN p.updated_at IS NOT NULL THEN 0 ELSE 1 END ASC,
-                    p.updated_at DESC,
-                    y.id DESC
-                 LIMIT 8`,
+                hasPrefsTable
+                    ? `SELECT
+                            y.id,
+                            y.name,
+                            COALESCE(p.ember_sparks, 0) AS ember_sparks,
+                            COALESCE(p.streak_days, 0) AS streak_days
+                       FROM youth y
+                       LEFT JOIN ember_haven_profiles p ON p.youth_id = y.id
+                       LEFT JOIN koinonia_preferences kp ON kp.youth_id = y.id
+                       WHERE y.id != ? AND COALESCE(kp.incognito_mode, 0) = 0
+                       ORDER BY
+                            CASE WHEN EXISTS (
+                                SELECT 1 FROM ember_haven_blessings b
+                                WHERE b.from_youth_id = ? AND b.to_youth_id = y.id AND b.blessing_date = ?
+                            ) THEN 1 ELSE 0 END ASC,
+                            CASE WHEN p.updated_at IS NOT NULL THEN 0 ELSE 1 END ASC,
+                            p.updated_at DESC,
+                            y.id DESC
+                       LIMIT 8`
+                    : `SELECT
+                            y.id,
+                            y.name,
+                            COALESCE(p.ember_sparks, 0) AS ember_sparks,
+                            COALESCE(p.streak_days, 0) AS streak_days
+                       FROM youth y
+                       LEFT JOIN ember_haven_profiles p ON p.youth_id = y.id
+                       WHERE y.id != ?
+                       ORDER BY
+                            CASE WHEN EXISTS (
+                                SELECT 1 FROM ember_haven_blessings b
+                                WHERE b.from_youth_id = ? AND b.to_youth_id = y.id AND b.blessing_date = ?
+                            ) THEN 1 ELSE 0 END ASC,
+                            CASE WHEN p.updated_at IS NOT NULL THEN 0 ELSE 1 END ASC,
+                            p.updated_at DESC,
+                            y.id DESC
+                       LIMIT 8`,
                 [youthId, youthId, dateKey]
             );
 
@@ -1197,12 +1251,14 @@ function mountEmberHavenRoutes(app, deps = {}) {
             }
 
             const body = req.body && typeof req.body === 'object' ? req.body : {};
+            const incognito = await isMemberIncognito(youthId);
             const presence = coopManager.updatePresence({
                 youthId: member.youthId,
                 displayName: member.displayName,
                 firstName: member.firstName,
                 lanternLevel: member.lanternLevel,
-                angle: body.angle
+                angle: body.angle,
+                incognito
             });
 
             return res.status(200).json(presence);

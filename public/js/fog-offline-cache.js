@@ -90,6 +90,8 @@
         '/api/ember-haven/campaign',
         '/api/koinonia/mirror',
         '/api/koinonia/places',
+        '/api/koinonia/preferences',
+        '/api/koinonia/fellowship/cheers',
         '/api/koinonia/activities/categories',
         '/api/koinonia/activities/external'
     ]);

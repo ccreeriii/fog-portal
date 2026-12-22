@@ -182,6 +182,18 @@
             method: 'POST',
             pattern: /^\/api\/koinonia\/activities\/external$/i,
             getLabel: () => 'Koinonia External Activity'
+        },
+        {
+            id: 'koinonia-preferences',
+            method: 'PUT',
+            pattern: /^\/api\/koinonia\/preferences$/i,
+            getLabel: () => 'Koinonia Privacy Preferences'
+        },
+        {
+            id: 'koinonia-fellowship-cheer',
+            method: 'POST',
+            pattern: /^\/api\/koinonia\/fellowship\/cheer$/i,
+            getLabel: () => 'Koinonia Encouragement'
         }
     ]);
 

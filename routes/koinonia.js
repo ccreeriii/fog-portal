@@ -1,8 +1,9 @@
 'use strict';
 
 /**
- * FOG Portal v167 — Koinonia 3D API Routes
+ * FOG Portal v168 — Koinonia 3D API Routes
  * Real-Life Community Mirror Engine, Dynamic Open-Map Archipelago Places Registry,
+ * Matthew 6 Privacy Preferences, Youth-Safe Preset Fellowship Encouragements,
  * Dynamic Screen-Time Guardrails & Starry Rest Mode, Dynamic 12+ Activity Category Registry & External Activity Log
  * routes/koinonia.js
  *
@@ -20,7 +21,8 @@
 const {
     getManilaDateKey,
     getManilaTimestamp,
-    computeLanternLevel
+    computeLanternLevel,
+    computeTreeStage
 } = require('../lib/ember-haven-schema');
 
 const {
@@ -33,10 +35,45 @@ const {
     EXTERNAL_ACTIVITY_DAILY_CAP,
     EXTERNAL_ACTIVITY_WATER_REWARD,
     EXTERNAL_ACTIVITY_SPARKS_REWARD,
+    FELLOWSHIP_REACTIONS,
+    FELLOWSHIP_PRESETS,
+    FELLOWSHIP_CHEER_DAILY_LIMIT,
+    FELLOWSHIP_CHEER_RECIPIENT_WATER,
+    FELLOWSHIP_CHEER_COMMUNITY_WATER,
     PLACE_DISTRICT_TYPES,
     PLACE_PORTAL_TARGETS,
     computeScreenTimeState
 } = require('../lib/koinonia-schema');
+
+const ALLOWED_CHEER_BODY_KEYS = Object.freeze(new Set([
+    'to_youth_id',
+    'toYouthId',
+    'reaction_code',
+    'reactionCode',
+    'preset_key',
+    'presetKey'
+]));
+
+const FORBIDDEN_FREE_TEXT_KEYS = Object.freeze(new Set([
+    'message',
+    'text',
+    'body',
+    'note',
+    'notes',
+    'comment',
+    'comments',
+    'custom_text',
+    'customtext',
+    'custom_message',
+    'custommessage',
+    'content',
+    'chat',
+    'reply',
+    'free_text',
+    'freetext',
+    'phrase',
+    'emoji'
+]));
 
 const LEADER_MANAGEMENT_PERMISSIONS = Object.freeze([
     'access_shepherd_lead',
@@ -651,6 +688,91 @@ async function ensureEmberHavenProfileRow(db, youthId, nowTs) {
         [youthId, nowTs]
     );
     return dbGet(db, `SELECT * FROM ember_haven_profiles WHERE youth_id = ?`, [youthId]);
+}
+
+async function ensureEmberHavenSanctuaryRow(db, nowTs) {
+    await dbRun(
+        db,
+        `INSERT OR IGNORE INTO ember_haven_sanctuary (
+            id, community_water_total, community_sparks_total, tree_stage, total_rescued, updated_at
+        ) VALUES (1, 0, 0, 1, 0, ?)`,
+        [nowTs]
+    );
+    return dbGet(db, `SELECT * FROM ember_haven_sanctuary WHERE id = 1`);
+}
+
+async function ensureKoinoniaPreferencesRow(db, youthId, nowTs) {
+    await dbRun(
+        db,
+        `INSERT OR IGNORE INTO koinonia_preferences (
+            youth_id, incognito_mode, share_first_name_only, updated_at
+        ) VALUES (?, 0, 1, ?)`,
+        [youthId, nowTs]
+    );
+    return dbGet(
+        db,
+        `SELECT youth_id, incognito_mode, share_first_name_only, updated_at
+         FROM koinonia_preferences
+         WHERE youth_id = ?`,
+        [youthId]
+    );
+}
+
+function serializePreferencesRow(row, youthId) {
+    const incognito = Boolean(row && Number(row.incognito_mode) === 1);
+    const firstNameOnly = row && row.share_first_name_only !== undefined
+        ? Boolean(Number(row.share_first_name_only) === 1)
+        : true;
+    return {
+        youth_id: Number(row && row.youth_id) || Number(youthId) || 0,
+        incognito_mode: incognito ? 1 : 0,
+        incognitoMode: incognito,
+        share_first_name_only: firstNameOnly ? 1 : 0,
+        shareFirstNameOnly: firstNameOnly,
+        updated_at: row && row.updated_at ? String(row.updated_at) : null
+    };
+}
+
+function parseBinaryPreferenceFlag(raw) {
+    if (typeof raw === 'boolean') return raw ? 1 : 0;
+    if (raw === 0 || raw === 1 || raw === '0' || raw === '1') {
+        return Number(raw) === 1 ? 1 : 0;
+    }
+    return null;
+}
+
+function serializePresetCheerRow(row) {
+    const reactionCode = Object.prototype.hasOwnProperty.call(FELLOWSHIP_REACTIONS, String(row.reaction_code || ''))
+        ? String(row.reaction_code)
+        : 'clap';
+    const presetKey = Object.prototype.hasOwnProperty.call(FELLOWSHIP_PRESETS, String(row.preset_key || ''))
+        ? String(row.preset_key)
+        : 'god_bless';
+    const senderIncognito = Number(row.from_incognito) === 1;
+    const fromFull = senderIncognito
+        ? 'A FOG Friend'
+        : (String(row.from_name || 'FOG Guardian').trim() || 'FOG Guardian');
+    const fromFirst = senderIncognito ? 'A FOG Friend' : extractFirstName(fromFull);
+    const toFull = String(row.to_name || 'FOG Guardian').trim() || 'FOG Guardian';
+    return {
+        id: Number(row.id),
+        from_youth_id: senderIncognito ? null : Number(row.from_youth_id),
+        from_display_name: fromFull,
+        from_first_name: fromFirst,
+        to_youth_id: Number(row.to_youth_id),
+        to_display_name: toFull,
+        to_first_name: extractFirstName(toFull),
+        cheer_date: String(row.cheer_date || ''),
+        reaction_code: reactionCode,
+        reactionCode,
+        reaction_emoji: FELLOWSHIP_REACTIONS[reactionCode],
+        reactionEmoji: FELLOWSHIP_REACTIONS[reactionCode],
+        preset_key: presetKey,
+        presetKey,
+        preset_label: FELLOWSHIP_PRESETS[presetKey],
+        presetLabel: FELLOWSHIP_PRESETS[presetKey],
+        created_at: row.created_at ? String(row.created_at) : null
+    };
 }
 
 function mountKoinoniaRoutes(app, deps = {}) {
@@ -1404,6 +1526,74 @@ function mountKoinoniaRoutes(app, deps = {}) {
             }
 
             const places = await loadEnrichedPlacesForMember(snapshot, { includeInactive: false });
+            const nowTs = getNowTs();
+            const dateKey = snapshot.dateKey;
+
+            let preferences = serializePreferencesRow(null, youthId);
+            if (snapshot.tableSet && snapshot.tableSet.has('koinonia_preferences')) {
+                const prefRow = await ensureKoinoniaPreferencesRow(db, youthId, nowTs);
+                preferences = serializePreferencesRow(prefRow, youthId);
+            }
+
+            let recentCheers = {
+                receivedToday: [],
+                receivedTodayCount: 0,
+                sentTodayCount: 0,
+                dailyLimit: FELLOWSHIP_CHEER_DAILY_LIMIT,
+                remainingToday: FELLOWSHIP_CHEER_DAILY_LIMIT
+            };
+            if (snapshot.tableSet && snapshot.tableSet.has('koinonia_preset_cheers')) {
+                const hasPrefs = snapshot.tableSet.has('koinonia_preferences');
+                const receivedRows = await dbAll(
+                    db,
+                    hasPrefs
+                        ? `SELECT c.id, c.from_youth_id, yf.name AS from_name,
+                                  COALESCE(kp.incognito_mode, 0) AS from_incognito,
+                                  c.to_youth_id, yt.name AS to_name,
+                                  c.cheer_date, c.reaction_code, c.preset_key, c.created_at
+                           FROM koinonia_preset_cheers c
+                           JOIN youth yf ON yf.id = c.from_youth_id
+                           JOIN youth yt ON yt.id = c.to_youth_id
+                           LEFT JOIN koinonia_preferences kp ON kp.youth_id = c.from_youth_id
+                           WHERE c.to_youth_id = ? AND c.cheer_date = ?
+                           ORDER BY c.id DESC
+                           LIMIT 10`
+                        : `SELECT c.id, c.from_youth_id, yf.name AS from_name,
+                                  0 AS from_incognito,
+                                  c.to_youth_id, yt.name AS to_name,
+                                  c.cheer_date, c.reaction_code, c.preset_key, c.created_at
+                           FROM koinonia_preset_cheers c
+                           JOIN youth yf ON yf.id = c.from_youth_id
+                           JOIN youth yt ON yt.id = c.to_youth_id
+                           WHERE c.to_youth_id = ? AND c.cheer_date = ?
+                           ORDER BY c.id DESC
+                           LIMIT 10`,
+                    [youthId, dateKey]
+                );
+                const sentRow = await dbGet(
+                    db,
+                    `SELECT COUNT(*) AS cnt FROM koinonia_preset_cheers WHERE from_youth_id = ? AND cheer_date = ?`,
+                    [youthId, dateKey]
+                );
+                const sentTodayCount = Number(sentRow && sentRow.cnt) || 0;
+                const serializedReceived = receivedRows.map(serializePresetCheerRow);
+                recentCheers = {
+                    receivedToday: serializedReceived,
+                    receivedTodayCount: serializedReceived.length,
+                    sentTodayCount,
+                    dailyLimit: FELLOWSHIP_CHEER_DAILY_LIMIT,
+                    remainingToday: Math.max(0, FELLOWSHIP_CHEER_DAILY_LIMIT - sentTodayCount)
+                };
+            }
+
+            const nextInviteEvent = Array.isArray(snapshot.upcomingEvents) && snapshot.upcomingEvents.length > 0
+                ? {
+                    id: snapshot.upcomingEvents[0].id,
+                    title: snapshot.upcomingEvents[0].title,
+                    date: snapshot.upcomingEvents[0].date,
+                    venue: snapshot.upcomingEvents[0].venue
+                }
+                : null;
 
             return res.status(200).json({
                 ok: true,
@@ -1421,6 +1611,9 @@ function mountKoinoniaRoutes(app, deps = {}) {
                 screenTime: snapshot.screenTime,
                 categories: snapshot.categories,
                 places,
+                preferences,
+                recentCheers,
+                nextInviteEvent,
                 canManagePlaces: canManageKoinoniaSettings(req.auth)
             });
         } catch (err) {
@@ -2429,6 +2622,430 @@ function mountKoinoniaRoutes(app, deps = {}) {
         } catch (err) {
             console.error('[KOINONIA] PUT /activities/external/:id/verify failed:', err && err.message ? err.message : err);
             return res.status(500).json({ ok: false, error: 'Unable to verify external activity.' });
+        }
+    });
+
+    // -----------------------------------------------------------------------
+    // GET /api/koinonia/preferences — Matthew 6 Privacy & Humility Controls (Self-Scoped)
+    // -----------------------------------------------------------------------
+    app.get('/api/koinonia/preferences', requireAuth, async (req, res) => {
+        setPrivateNoStoreHeaders(res);
+        try {
+            const youthId = resolveAuthenticatedYouthId(req);
+            if (!youthId) {
+                return res.status(403).json({
+                    ok: false,
+                    error: 'A linked FOG member profile is required to read Koinonia preferences.'
+                });
+            }
+
+            const memberRow = await dbGet(db, `SELECT id FROM youth WHERE id = ?`, [youthId]);
+            if (!memberRow) {
+                return res.status(404).json({ ok: false, error: 'Member profile not found.' });
+            }
+
+            const nowTs = getNowTs();
+            const row = await ensureKoinoniaPreferencesRow(db, youthId, nowTs);
+            return res.status(200).json({
+                ok: true,
+                preferences: serializePreferencesRow(row, youthId)
+            });
+        } catch (err) {
+            console.error('[KOINONIA] GET /preferences failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to load Koinonia preferences.' });
+        }
+    });
+
+    // -----------------------------------------------------------------------
+    // PUT /api/koinonia/preferences — Update Matthew 6 Privacy Preferences (Self-Scoped, Idempotent)
+    // -----------------------------------------------------------------------
+    app.put('/api/koinonia/preferences', requireAuth, idempotencyGuard, async (req, res) => {
+        setPrivateNoStoreHeaders(res);
+        try {
+            const youthId = resolveAuthenticatedYouthId(req);
+            if (!youthId) {
+                return res.status(403).json({
+                    ok: false,
+                    error: 'A linked FOG member profile is required to update Koinonia preferences.'
+                });
+            }
+
+            const memberRow = await dbGet(db, `SELECT id FROM youth WHERE id = ?`, [youthId]);
+            if (!memberRow) {
+                return res.status(404).json({ ok: false, error: 'Member profile not found.' });
+            }
+
+            const body = (req.body && typeof req.body === 'object') ? req.body : {};
+            const nowTs = getNowTs();
+            const existingRow = await ensureKoinoniaPreferencesRow(db, youthId, nowTs);
+
+            let nextIncognito = Number(existingRow && existingRow.incognito_mode) === 1 ? 1 : 0;
+            const rawIncognito = body.incognito_mode !== undefined ? body.incognito_mode : body.incognitoMode;
+            if (rawIncognito !== undefined) {
+                const parsed = parseBinaryPreferenceFlag(rawIncognito);
+                if (parsed === null) {
+                    return res.status(400).json({
+                        ok: false,
+                        error: 'incognito_mode must be 0, 1, or boolean.'
+                    });
+                }
+                nextIncognito = parsed;
+            }
+
+            let nextFirstNameOnly = existingRow && existingRow.share_first_name_only !== undefined
+                ? (Number(existingRow.share_first_name_only) === 1 ? 1 : 0)
+                : 1;
+            const rawFirstOnly = body.share_first_name_only !== undefined
+                ? body.share_first_name_only
+                : body.shareFirstNameOnly;
+            if (rawFirstOnly !== undefined) {
+                const parsed = parseBinaryPreferenceFlag(rawFirstOnly);
+                if (parsed === null) {
+                    return res.status(400).json({
+                        ok: false,
+                        error: 'share_first_name_only must be 0, 1, or boolean.'
+                    });
+                }
+                nextFirstNameOnly = parsed;
+            }
+
+            await dbRun(
+                db,
+                `INSERT INTO koinonia_preferences (youth_id, incognito_mode, share_first_name_only, updated_at)
+                 VALUES (?, ?, ?, ?)
+                 ON CONFLICT(youth_id) DO UPDATE SET
+                    incognito_mode = excluded.incognito_mode,
+                    share_first_name_only = excluded.share_first_name_only,
+                    updated_at = excluded.updated_at`,
+                [youthId, nextIncognito, nextFirstNameOnly, nowTs]
+            );
+
+            // Immediately withdraw from live Sanctuary presence if incognito mode is enabled
+            if (nextIncognito === 1 && app.locals && app.locals.emberHavenCoop && typeof app.locals.emberHavenCoop.removePresence === 'function') {
+                app.locals.emberHavenCoop.removePresence(youthId);
+            }
+
+            const updatedRow = await dbGet(
+                db,
+                `SELECT youth_id, incognito_mode, share_first_name_only, updated_at
+                 FROM koinonia_preferences
+                 WHERE youth_id = ?`,
+                [youthId]
+            );
+
+            return res.status(200).json({
+                ok: true,
+                preferences: serializePreferencesRow(updatedRow, youthId)
+            });
+        } catch (err) {
+            console.error('[KOINONIA] PUT /preferences failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to save Koinonia preferences.' });
+        }
+    });
+
+    // -----------------------------------------------------------------------
+    // GET /api/koinonia/fellowship/cheers — Youth-Safe Preset Fellowship Feed (ZERO PII)
+    // -----------------------------------------------------------------------
+    app.get('/api/koinonia/fellowship/cheers', requireAuth, async (req, res) => {
+        setPrivateNoStoreHeaders(res);
+        try {
+            const youthId = resolveAuthenticatedYouthId(req);
+            if (!youthId) {
+                return res.status(403).json({
+                    ok: false,
+                    error: 'A linked FOG member profile is required to view fellowship encouragements.'
+                });
+            }
+
+            const memberRow = await dbGet(db, `SELECT id FROM youth WHERE id = ?`, [youthId]);
+            if (!memberRow) {
+                return res.status(404).json({ ok: false, error: 'Member profile not found.' });
+            }
+
+            const dateKey = getManilaDateKey();
+            const receivedRows = await dbAll(
+                db,
+                `SELECT c.id, c.from_youth_id, yf.name AS from_name,
+                        COALESCE(kp.incognito_mode, 0) AS from_incognito,
+                        c.to_youth_id, yt.name AS to_name,
+                        c.cheer_date, c.reaction_code, c.preset_key, c.created_at
+                 FROM koinonia_preset_cheers c
+                 JOIN youth yf ON yf.id = c.from_youth_id
+                 JOIN youth yt ON yt.id = c.to_youth_id
+                 LEFT JOIN koinonia_preferences kp ON kp.youth_id = c.from_youth_id
+                 WHERE c.to_youth_id = ? AND c.cheer_date = ?
+                 ORDER BY c.id DESC
+                 LIMIT 25`,
+                [youthId, dateKey]
+            );
+
+            const sentRow = await dbGet(
+                db,
+                `SELECT COUNT(*) AS cnt
+                 FROM koinonia_preset_cheers
+                 WHERE from_youth_id = ? AND cheer_date = ?`,
+                [youthId, dateKey]
+            );
+            const sentTodayCount = Number(sentRow && sentRow.cnt) || 0;
+
+            // Eligible non-incognito teammates excluding self — strictly non-PII columns ONLY
+            const teammateRows = await dbAll(
+                db,
+                `SELECT y.id, y.name,
+                        COALESCE(p.ember_sparks, 0) AS ember_sparks,
+                        COALESCE(p.streak_days, 0) AS streak_days
+                 FROM youth y
+                 LEFT JOIN ember_haven_profiles p ON p.youth_id = y.id
+                 LEFT JOIN koinonia_preferences kp ON kp.youth_id = y.id
+                 WHERE y.id != ? AND COALESCE(kp.incognito_mode, 0) = 0
+                 ORDER BY
+                    CASE WHEN p.updated_at IS NOT NULL THEN 0 ELSE 1 END ASC,
+                    p.updated_at DESC,
+                    y.id DESC
+                 LIMIT 20`,
+                [youthId]
+            );
+
+            const teammates = teammateRows.map((row) => {
+                const fullName = String(row && row.name ? row.name : 'Teammate').trim() || 'Teammate';
+                return {
+                    youth_id: Number(row.id),
+                    display_name: fullName,
+                    first_name: extractFirstName(fullName),
+                    lantern_level: computeLanternLevel(row.ember_sparks),
+                    streak_days: Math.max(0, Number(row.streak_days) || 0)
+                };
+            });
+
+            return res.status(200).json({
+                ok: true,
+                dateKey,
+                reactions: FELLOWSHIP_REACTIONS,
+                presets: FELLOWSHIP_PRESETS,
+                receivedToday: receivedRows.map(serializePresetCheerRow),
+                sentTodayCount,
+                dailyLimit: FELLOWSHIP_CHEER_DAILY_LIMIT,
+                remainingToday: Math.max(0, FELLOWSHIP_CHEER_DAILY_LIMIT - sentTodayCount),
+                teammates
+            });
+        } catch (err) {
+            console.error('[KOINONIA] GET /fellowship/cheers failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to load fellowship encouragements.' });
+        }
+    });
+
+    // -----------------------------------------------------------------------
+    // POST /api/koinonia/fellowship/cheer — Youth-Safe Whitelisted Preset Encouragement (ZERO Free Text)
+    // -----------------------------------------------------------------------
+    app.post('/api/koinonia/fellowship/cheer', requireAuth, idempotencyGuard, async (req, res) => {
+        setPrivateNoStoreHeaders(res);
+        try {
+            const youthId = resolveAuthenticatedYouthId(req);
+            if (!youthId) {
+                return res.status(403).json({
+                    ok: false,
+                    error: 'A linked FOG member profile is required to send an encouragement.'
+                });
+            }
+
+            if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) {
+                return res.status(400).json({
+                    ok: false,
+                    error: 'Invalid encouragement payload.'
+                });
+            }
+
+            const body = req.body;
+            const keys = Object.keys(body);
+            for (let i = 0; i < keys.length; i += 1) {
+                const key = keys[i];
+                const lower = key.toLowerCase();
+                if (FORBIDDEN_FREE_TEXT_KEYS.has(lower) || !ALLOWED_CHEER_BODY_KEYS.has(key)) {
+                    return res.status(400).json({
+                        ok: false,
+                        code: 'FREE_TEXT_FORBIDDEN',
+                        error: 'Custom free-text fields are disabled for youth safety. Please select an approved reaction and preset phrase.'
+                    });
+                }
+            }
+
+            const rawTargetId = body.to_youth_id !== undefined ? body.to_youth_id : body.toYouthId;
+            const toYouthId = parsePositiveInt(rawTargetId);
+            if (!toYouthId) {
+                return res.status(400).json({
+                    ok: false,
+                    error: 'to_youth_id must be a valid positive member ID.'
+                });
+            }
+
+            if (toYouthId === youthId) {
+                return res.status(400).json({
+                    ok: false,
+                    code: 'SELF_CHEER_FORBIDDEN',
+                    error: 'You cannot encourage yourself — pick a teammate!'
+                });
+            }
+
+            const rawReaction = body.reaction_code !== undefined ? body.reaction_code : body.reactionCode;
+            if (typeof rawReaction !== 'string') {
+                return res.status(400).json({
+                    ok: false,
+                    code: 'INVALID_REACTION_CODE',
+                    error: 'reaction_code must be one of the approved preset reactions.'
+                });
+            }
+            const reactionCode = rawReaction.trim().toLowerCase();
+            if (!Object.prototype.hasOwnProperty.call(FELLOWSHIP_REACTIONS, reactionCode)) {
+                return res.status(400).json({
+                    ok: false,
+                    code: 'INVALID_REACTION_CODE',
+                    error: 'Unsupported reaction_code — only whitelisted fellowship reactions are allowed.'
+                });
+            }
+
+            const rawPreset = body.preset_key !== undefined ? body.preset_key : body.presetKey;
+            if (typeof rawPreset !== 'string') {
+                return res.status(400).json({
+                    ok: false,
+                    code: 'INVALID_PRESET_KEY',
+                    error: 'preset_key must be one of the approved preset phrases.'
+                });
+            }
+            const presetKey = rawPreset.trim().toLowerCase();
+            if (!Object.prototype.hasOwnProperty.call(FELLOWSHIP_PRESETS, presetKey)) {
+                return res.status(400).json({
+                    ok: false,
+                    code: 'INVALID_PRESET_KEY',
+                    error: 'Unsupported preset_key — only whitelisted fellowship phrases are allowed.'
+                });
+            }
+
+            const senderRow = await dbGet(db, `SELECT id, name FROM youth WHERE id = ?`, [youthId]);
+            if (!senderRow) {
+                return res.status(404).json({ ok: false, error: 'Sender member profile not found.' });
+            }
+
+            const recipientRow = await dbGet(db, `SELECT id, name FROM youth WHERE id = ?`, [toYouthId]);
+            if (!recipientRow) {
+                return res.status(404).json({ ok: false, error: 'Teammate not found.' });
+            }
+
+            const nowTs = getNowTs();
+            const dateKey = getManilaDateKey();
+
+            const result = await withImmediateTransaction(async () => {
+                const countRow = await dbGet(
+                    db,
+                    `SELECT COUNT(*) AS cnt
+                     FROM koinonia_preset_cheers
+                     WHERE from_youth_id = ? AND cheer_date = ?`,
+                    [youthId, dateKey]
+                );
+                const sentBefore = Number(countRow && countRow.cnt) || 0;
+                if (sentBefore >= FELLOWSHIP_CHEER_DAILY_LIMIT) {
+                    return { capped: true, sentBefore };
+                }
+
+                const ins = await dbRun(
+                    db,
+                    `INSERT INTO koinonia_preset_cheers (
+                        from_youth_id, to_youth_id, cheer_date, reaction_code, preset_key, created_at
+                    ) VALUES (?, ?, ?, ?, ?, ?)`,
+                    [youthId, toYouthId, dateKey, reactionCode, presetKey, nowTs]
+                );
+
+                // Credit +5 Living Water to recipient & +5 Community Tree water (ZERO Life Points inflation)
+                const recipientProfile = await ensureEmberHavenProfileRow(db, toYouthId, nowTs);
+                const nextRecipientWater = (Number(recipientProfile && recipientProfile.living_water) || 0) + FELLOWSHIP_CHEER_RECIPIENT_WATER;
+                await dbRun(
+                    db,
+                    `UPDATE ember_haven_profiles
+                     SET living_water = ?, updated_at = ?
+                     WHERE youth_id = ?`,
+                    [nextRecipientWater, nowTs, toYouthId]
+                );
+
+                const sanctuaryBefore = await ensureEmberHavenSanctuaryRow(db, nowTs);
+                const nextCommunityWater = (Number(sanctuaryBefore && sanctuaryBefore.community_water_total) || 0) + FELLOWSHIP_CHEER_COMMUNITY_WATER;
+                const nextStageInfo = computeTreeStage(nextCommunityWater);
+                await dbRun(
+                    db,
+                    `UPDATE ember_haven_sanctuary
+                     SET community_water_total = ?,
+                         tree_stage = ?,
+                         updated_at = ?
+                     WHERE id = 1`,
+                    [nextCommunityWater, nextStageInfo.stage, nowTs]
+                );
+
+                const senderPref = await dbGet(
+                    db,
+                    `SELECT incognito_mode FROM koinonia_preferences WHERE youth_id = ?`,
+                    [youthId]
+                );
+
+                return {
+                    capped: false,
+                    cheerId: ins.lastID,
+                    sentTodayCount: sentBefore + 1,
+                    senderIncognito: Number(senderPref && senderPref.incognito_mode) === 1 ? 1 : 0,
+                    recipientLivingWater: nextRecipientWater,
+                    communityWaterTotal: nextCommunityWater,
+                    treeStage: nextStageInfo.stage,
+                    stageName: nextStageInfo.stageName
+                };
+            });
+
+            if (result.capped) {
+                return res.status(429).json({
+                    ok: false,
+                    code: 'DAILY_CHEER_CAP_REACHED',
+                    error: `Daily encouragement limit reached (${FELLOWSHIP_CHEER_DAILY_LIMIT} per day). Come back tomorrow!`
+                });
+            }
+
+            const cheer = serializePresetCheerRow({
+                id: result.cheerId,
+                from_youth_id: youthId,
+                from_name: senderRow.name,
+                from_incognito: result.senderIncognito,
+                to_youth_id: toYouthId,
+                to_name: recipientRow.name,
+                cheer_date: dateKey,
+                reaction_code: reactionCode,
+                preset_key: presetKey,
+                created_at: nowTs
+            });
+
+            if (typeof logActivity === 'function') {
+                const actor = (req.auth && req.auth.username) || `youth:${youthId}`;
+                logActivity(
+                    actor,
+                    'KOINONIA_FELLOWSHIP_CHEER',
+                    `Sent preset encouragement (${reactionCode}/${presetKey}) to Youth ID ${toYouthId}`
+                );
+            }
+
+            return res.status(201).json({
+                ok: true,
+                dateKey,
+                cheer,
+                rewards: {
+                    recipientWater: FELLOWSHIP_CHEER_RECIPIENT_WATER,
+                    communityWater: FELLOWSHIP_CHEER_COMMUNITY_WATER,
+                    lifePoints: 0
+                },
+                recipientLivingWater: result.recipientLivingWater,
+                communityWaterTotal: result.communityWaterTotal,
+                treeStage: result.treeStage,
+                stageName: result.stageName,
+                sentTodayCount: result.sentTodayCount,
+                dailyLimit: FELLOWSHIP_CHEER_DAILY_LIMIT,
+                remainingToday: Math.max(0, FELLOWSHIP_CHEER_DAILY_LIMIT - result.sentTodayCount)
+            });
+        } catch (err) {
+            console.error('[KOINONIA] POST /fellowship/cheer failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to send encouragement right now.' });
         }
     });
 }

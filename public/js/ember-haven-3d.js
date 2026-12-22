@@ -1,7 +1,9 @@
 /* ==========================================================================
-   FOG Portal v167 — Koinonia 3D (formerly Ember Haven 3D)
+   FOG Portal v168 — Koinonia 3D (formerly Ember Haven 3D)
    Expanded Open-Map 3D Archipelago (8 Core Districts + Dynamic Custom Landmarks),
    Real-Life Community Mirror Engine, Role/Committee 3D Visual Accessories,
+   1-Tap Shareable 3D Island Postcards (Story 9:16 & Square 1:1),
+   Matthew 6 Incognito & Privacy Controls, Youth-Safe Preset Fellowship,
    Alpha Youth 10-Session 3D Companion & Dedicated Alpha Youth Day Amphitheater,
    Live Sanctuary Presence, Healthy Screen-Time Guardrails & Starry Rest Mode,
    Dynamic Activity Log, Async Blessings, Daily 3D Lantern Rescue & Live 2–4P Co-Op
@@ -11,6 +13,7 @@
    - Imports Three.js strictly from local /vendor/three/three.module.min.js.
    - 60 FPS Mobile WebGL Hygiene: antialias, powerPreference high-performance,
      DPR clamped <= 2, THREE.PCFShadowMap, ACESFilmicToneMapping, InstancedMesh,
+     on-demand synchronous frame readback,
      RAF pause on document.hidden / close, EventSource.close() & full GPU dispose() on exit.
    - 100% delegated event listeners (ZERO inline dynamic click/change/submit handlers).
    - Strict escapeHtml() on every dynamic string.
@@ -24,7 +27,7 @@ import {
     buildSanctuaryRelicsGroup,
     updateSanctuaryRelics,
     createChapterStage
-} from './ember-haven-chapters.js?v=167';
+} from './ember-haven-chapters.js?v=168';
 import {
     DEFAULT_ARCHIPELAGO_PLACES,
     getDistrictChipLabel,
@@ -36,7 +39,10 @@ import {
     updateArchipelagoCamera,
     CAMERA_MIN_RADIUS,
     CAMERA_MAX_RADIUS
-} from './koinonia-world-map.js?v=167';
+} from './koinonia-world-map.js?v=168';
+import {
+    composeKoinoniaPostcard
+} from './koinonia-postcard.js?v=168';
 
 const TREE_STAGE_THRESHOLDS = [0, 100, 300, 600, 1000, 1600, 2500];
 const TREE_STAGE_NAMES = [
@@ -639,6 +645,58 @@ const EmberHavenEngine = {
         leaderPlaces: []
     },
 
+    // Matthew 6 Privacy & Humility Preferences State (v168)
+    preferencesState: {
+        loaded: false,
+        saving: false,
+        incognito_mode: 0,
+        share_first_name_only: 1,
+        errorMsg: ''
+    },
+
+    // 1-Tap Shareable 3D Island Postcard State (v168)
+    postcardState: {
+        format: 'story', // 'story' | 'square'
+        snapshotDataUrl: '',
+        composedDataUrl: '',
+        composedBlob: null,
+        composedFilename: 'koinonia-3d-postcard.png',
+        composing: false,
+        errorMsg: ''
+    },
+
+    // Youth-Safe Structured Preset Fellowship State (v168 — ZERO free text)
+    fellowshipState: {
+        loaded: false,
+        loading: false,
+        sending: false,
+        tab: 'cheers', // 'cheers' | 'blessings'
+        selectedTeammateId: null,
+        selectedReaction: 'clap',
+        selectedPreset: 'god_bless',
+        reactions: {
+            clap: '👏',
+            pray: '🙏',
+            fire: '🔥',
+            growth: '🌱',
+            heart: '❤️'
+        },
+        presets: {
+            hi: 'Hi!',
+            god_bless: 'God bless!',
+            great_job: 'Great job serving!',
+            see_you_gig: 'See you at GiG!',
+            praying: 'Praying for you!',
+            lets_go: "Let's go!"
+        },
+        receivedToday: [],
+        sentTodayCount: 0,
+        dailyLimit: 10,
+        remainingToday: 10,
+        teammates: [],
+        errorMsg: ''
+    },
+
     // Live 2–4P Co-Op State (Lobby + Scene 2 SSE)
     coopState: {
         active: false,
@@ -838,6 +896,22 @@ const EmberHavenEngine = {
         }
     },
 
+    captureSnapshot() {
+        if (!this.webglAvailable || !this.renderer || !this.scene || !this.camera) {
+            return '';
+        }
+        try {
+            // Single synchronous render immediately before readback avoids extra GPU buffer overhead
+            this.renderer.render(this.scene, this.camera);
+            if (this.renderer.domElement && typeof this.renderer.domElement.toDataURL === 'function') {
+                return this.renderer.domElement.toDataURL('image/png');
+            }
+        } catch (_err) {
+            return '';
+        }
+        return '';
+    },
+
     disposeRenderer() {
         if (this.renderer) {
             try {
@@ -851,6 +925,22 @@ const EmberHavenEngine = {
             }
             this.renderer = null;
         }
+    },
+
+    captureSnapshot() {
+        if (!this.webglAvailable || !this.renderer || !this.scene || !this.camera) {
+            return '';
+        }
+        try {
+            // Single synchronous render immediately before readback avoids extra GPU buffer overhead
+            this.renderer.render(this.scene, this.camera);
+            if (this.renderer.domElement && typeof this.renderer.domElement.toDataURL === 'function') {
+                return this.renderer.domElement.toDataURL('image/png');
+            }
+        } catch (_err) {
+            return '';
+        }
+        return '';
     },
 
     teardownActiveScene() {
@@ -1446,11 +1536,18 @@ const EmberHavenEngine = {
             });
             const data = await res.json().catch(() => null);
             if (!res.ok || !data || !data.ok) return;
-            this.presenceOnlineCount = Math.max(1, Number(data.onlineCount) || 1);
+            this.presenceOnlineCount = data.incognito
+                ? Math.max(0, Number(data.onlineCount) || 0)
+                : Math.max(1, Number(data.onlineCount) || 1);
             this.presenceVisitors = Array.isArray(data.visitors) ? data.visitors.slice(0, 8) : [];
+            if (typeof data.incognito === 'boolean') {
+                this.preferencesState.incognito_mode = data.incognito ? 1 : 0;
+            }
             const pill = this.hudEl && this.hudEl.querySelector('[data-eh-online-pill]');
             if (pill) {
-                pill.textContent = `🟢 ${this.presenceOnlineCount} online in Sanctuary`;
+                pill.textContent = this.preferencesState.incognito_mode === 1
+                    ? '🔒 Incognito · Hidden'
+                    : `🟢 ${this.presenceOnlineCount} online in Sanctuary`;
             }
             this.syncSanctuaryPresenceSprites();
         } catch (_err) {
@@ -4705,6 +4802,10 @@ const EmberHavenEngine = {
         const wateredToday = Boolean(this.state.wateredToday);
         const remainingBlessings = Number(blessings.remainingToday ?? 3);
         const onlineCount = Math.max(1, Number(this.presenceOnlineCount) || 1);
+        const isIncognito = Number(this.preferencesState && this.preferencesState.incognito_mode) === 1;
+        const cheersRemaining = Number(this.fellowshipState && this.fellowshipState.remainingToday != null
+            ? this.fellowshipState.remainingToday
+            : 10);
         const unlockedRelicsCount = Array.isArray(this.state.unlockedRelics)
             ? this.state.unlockedRelics.length
             : (Number(this.campaignState.completedCount) || 0);
@@ -4769,11 +4870,12 @@ const EmberHavenEngine = {
                         <span class="eh-stat-chip">🔥 ${streak}d Streak</span>
                         <span class="eh-stat-chip">✨ ${sparks} Sparks</span>
                         <span class="eh-stat-chip">🏮 Lantern Lv.${lanternLvl}</span>
-                        <span class="eh-stat-chip eh-stat-chip--online" data-eh-online-pill="1">🟢 ${onlineCount} online in Sanctuary</span>
+                        <span class="eh-stat-chip ${isIncognito ? 'eh-stat-chip--incognito' : 'eh-stat-chip--online'}" data-eh-online-pill="1">${isIncognito ? '🔒 Incognito · Hidden' : `🟢 ${onlineCount} online in Sanctuary`}</span>
                         ${screenTimeChipHtml}
                     </div>
                 </div>
                 <div class="eh-topbar__actions">
+                    <button type="button" class="eh-icon-btn eh-icon-btn--share" data-ember-haven-action="open-share" aria-label="Share 3D Island Postcard">📸 Share</button>
                     <button type="button" class="eh-icon-btn" data-ember-haven-action="open-briefing" aria-label="How to Play Guide">❓ Guide</button>
                     <button type="button" class="eh-icon-btn" data-ember-haven-action="open-leaderboard" aria-label="Sanctuary Guardians Leaderboard">🏆</button>
                     <button type="button" class="eh-icon-btn" data-ember-haven-action="toggle-mute" aria-label="Toggle sound">${muteIcon}</button>
@@ -4813,10 +4915,10 @@ const EmberHavenEngine = {
                         <span class="eh-dock-btn__label">Co-Op (2–4P)</span>
                         <span class="eh-dock-btn__sub">${isRestMode ? 'Resting until tomorrow' : '+20% Team Bonus'}</span>
                     </button>
-                    <button type="button" class="eh-dock-btn" data-ember-haven-action="open-blessings">
+                    <button type="button" class="eh-dock-btn" data-ember-haven-action="open-fellowship">
                         <span class="eh-dock-btn__icon" aria-hidden="true">✨</span>
-                        <span class="eh-dock-btn__label">Bless Teammate</span>
-                        <span class="eh-dock-btn__sub">${remainingBlessings} of 3 left today</span>
+                        <span class="eh-dock-btn__label">Encourage</span>
+                        <span class="eh-dock-btn__sub">${cheersRemaining} cheers · ${remainingBlessings} sparks</span>
                     </button>
                 </div>
             </div>
@@ -4845,6 +4947,27 @@ const EmberHavenEngine = {
                 }
                 if (typeof data.canManagePlaces === 'boolean') {
                     this.placesState.canManagePlaces = data.canManagePlaces;
+                }
+                if (data.preferences && typeof data.preferences === 'object') {
+                    this.preferencesState.loaded = true;
+                    this.preferencesState.incognito_mode = Number(data.preferences.incognito_mode) === 1 ? 1 : 0;
+                    this.preferencesState.share_first_name_only = data.preferences.share_first_name_only !== undefined
+                        ? (Number(data.preferences.share_first_name_only) === 1 ? 1 : 0)
+                        : 1;
+                }
+                if (data.recentCheers && typeof data.recentCheers === 'object') {
+                    if (Array.isArray(data.recentCheers.receivedToday)) {
+                        this.fellowshipState.receivedToday = data.recentCheers.receivedToday;
+                    }
+                    if (Number.isFinite(Number(data.recentCheers.sentTodayCount))) {
+                        this.fellowshipState.sentTodayCount = Number(data.recentCheers.sentTodayCount);
+                    }
+                    if (Number.isFinite(Number(data.recentCheers.dailyLimit))) {
+                        this.fellowshipState.dailyLimit = Number(data.recentCheers.dailyLimit);
+                    }
+                    if (Number.isFinite(Number(data.recentCheers.remainingToday))) {
+                        this.fellowshipState.remainingToday = Number(data.recentCheers.remainingToday);
+                    }
                 }
                 if (this.mode === 'sanctuary' && this.sanctuaryCtx) {
                     this.syncSanctuaryMirrorVisuals();
@@ -5087,7 +5210,13 @@ const EmberHavenEngine = {
                             <div class="eh-progress-fill" style="width:${phasePct}%"></div>
                         </div>
                         <p class="eh-mirror-pastoral">💛 ${escapeHtml(gj.pastoralDisclaimer || 'Participation & growth companion — never a holiness score.')}</p>
+                        <div class="eh-mirror-quick-actions">
+                            <button type="button" class="eh-btn-primary eh-mirror-step-btn" data-ember-haven-action="open-share">📸 Share 3D Island Postcard</button>
+                            <button type="button" class="eh-btn-secondary eh-mirror-step-btn" data-ember-haven-action="open-fellowship">✨ Encourage a Teammate</button>
+                        </div>
                     </div>
+
+                    ${this.buildPrivacyControlsCardHtml()}
 
                     ${stSummaryHtml}
 
@@ -5690,55 +5819,625 @@ const EmberHavenEngine = {
         return '↗';
     },
 
-    renderBlessingsSheet() {
-        if (!this.sheetEl || !this.state) return;
-        const teammates = Array.isArray(this.state.teammates) ? this.state.teammates : [];
-        const blessings = this.state.blessings || { receivedToday: [], sentCountToday: 0, remainingToday: 3, dailyCap: 3 };
-        const received = Array.isArray(blessings.receivedToday) ? blessings.receivedToday : [];
-        const remaining = Number(blessings.remainingToday ?? 0);
+    // ========================================================================
+    // MATTHEW 6 PRIVACY PREFERENCES, 3D POSTCARDS & YOUTH-SAFE FELLOWSHIP (v168)
+    // ========================================================================
+    buildPrivacyControlsCardHtml() {
+        const incognitoOn = Number(this.preferencesState.incognito_mode) === 1;
+        const firstNameOnlyOn = Number(this.preferencesState.share_first_name_only) !== 0;
+        const savingAttr = this.preferencesState.saving ? 'disabled' : '';
+        const prefErr = this.preferencesState.errorMsg
+            ? `<div class="eh-coop-error" role="alert">${escapeHtml(this.preferencesState.errorMsg)}</div>`
+            : '';
 
-        const receivedHtml = received.length > 0
-            ? `<div class="eh-blessings-note">💛 Received today: ${received.map((b) => `<strong>${escapeHtml(b.from_first_name || b.from_display_name)}</strong>`).join(', ')} sent you Living Water!</div>`
-            : `<div class="eh-blessings-note">✨ Sending a Spark Blessing gives your teammate <strong>+10 Living Water</strong>, gives you <strong>+5 Ember Sparks</strong>, and grows the shared Community Tree by <strong>+10</strong>!</div>`;
+        return `
+            <div class="eh-mirror-card eh-privacy-card" data-eh-privacy-card="1">
+                <div class="eh-mirror-card__head">
+                    <h4>🔒 Privacy &amp; Humility Controls (Matthew 6)</h4>
+                    <span class="eh-mirror-pill ${incognitoOn ? 'eh-mirror-pill--accent' : ''}">${incognitoOn ? 'Incognito Active' : 'Community Visible'}</span>
+                </div>
+                ${prefErr}
+                <p class="eh-mirror-muted">Grow quietly or alongside friends — your choice anytime, with zero pressure.</p>
+                <label class="eh-privacy-toggle-row">
+                    <span class="eh-privacy-toggle-row__text">
+                        <strong>🔒 Incognito Mode</strong>
+                        <small>Hide my name from live Sanctuary presence &amp; community leaderboards.</small>
+                    </span>
+                    <input type="checkbox" class="eh-privacy-switch" data-eh-pref-toggle="incognito_mode" ${incognitoOn ? 'checked' : ''} ${savingAttr}>
+                </label>
+                <label class="eh-privacy-toggle-row">
+                    <span class="eh-privacy-toggle-row__text">
+                        <strong>🏷️ First Name Only on Postcards</strong>
+                        <small>Show only your first name on shared 3D Island postcards (zero contact info ever shown).</small>
+                    </span>
+                    <input type="checkbox" class="eh-privacy-switch" data-eh-pref-toggle="share_first_name_only" ${firstNameOnlyOn ? 'checked' : ''} ${savingAttr}>
+                </label>
+            </div>
+        `;
+    },
 
-        const listHtml = teammates.length > 0
-            ? teammates.map((tm) => {
-                const name = escapeHtml(tm.display_name || tm.full_name || 'Teammate');
-                const initial = escapeHtml((tm.first_name || tm.display_name || 'T').charAt(0).toUpperCase());
-                const disabled = tm.blessed_today || remaining <= 0;
-                const btnText = tm.blessed_today ? '✓ Blessed' : (remaining <= 0 ? 'Cap Reached' : '✨ Send Spark');
-                return `
-                    <div class="eh-list-item">
-                        <div class="eh-list-item__left">
-                            <span class="eh-avatar-badge" aria-hidden="true">${initial}</span>
-                            <div style="min-width:0;">
-                                <div class="eh-list-item__name">${name}</div>
-                                <div class="eh-list-item__meta">🏮 Lantern Lv.${Number(tm.lantern_level) || 1} · 🔥 ${Number(tm.streak_days) || 0}d streak</div>
-                            </div>
-                        </div>
-                        <button type="button" class="eh-btn-spark" data-ember-haven-action="send-blessing" data-to-youth-id="${Number(tm.youth_id)}" data-to-name="${name}" ${disabled ? 'disabled' : ''}>${btnText}</button>
-                    </div>
-                `;
-            }).join('')
-            : `<div class="eh-list-item"><div class="eh-list-item__meta">No teammates loaded yet — connect online once to refresh your community list.</div></div>`;
+    async fetchPreferences() {
+        try {
+            const res = await fetch('/api/koinonia/preferences', {
+                method: 'GET',
+                headers: { Accept: 'application/json' },
+                credentials: 'same-origin'
+            });
+            const data = await res.json().catch(() => null);
+            if (res.ok && data && data.ok && data.preferences) {
+                this.preferencesState.loaded = true;
+                this.preferencesState.incognito_mode = Number(data.preferences.incognito_mode) === 1 ? 1 : 0;
+                this.preferencesState.share_first_name_only = Number(data.preferences.share_first_name_only) === 0 ? 0 : 1;
+                this.preferencesState.errorMsg = '';
+            }
+        } catch (_err) {
+            // Keep existing local defaults offline
+        }
+        return this.preferencesState;
+    },
 
-        this.sheetEl.className = 'eh-sheet-backdrop';
+    async updatePreferenceFlag(prefKey, checked) {
+        if (this.preferencesState.saving) return;
+        const normalizedKey = prefKey === 'incognito_mode' ? 'incognito_mode' : 'share_first_name_only';
+        const nextVal = checked ? 1 : 0;
+        const prevVal = this.preferencesState[normalizedKey];
+
+        this.preferencesState[normalizedKey] = nextVal;
+        this.preferencesState.saving = true;
+        this.preferencesState.errorMsg = '';
+        this.renderHUD();
+
+        const shareOpen = Boolean(this.sheetEl && !this.sheetEl.hidden && this.sheetEl.querySelector('#ehShareModal'));
+        const mirrorOpen = Boolean(this.sheetEl && !this.sheetEl.hidden && this.sheetEl.querySelector('#ehMirrorModal'));
+        if (shareOpen) this.renderShareModal();
+        if (mirrorOpen) this.renderMirrorModal();
+
+        try {
+            const payload = {
+                incognito_mode: this.preferencesState.incognito_mode,
+                share_first_name_only: this.preferencesState.share_first_name_only
+            };
+            const res = await fetch('/api/koinonia/preferences', {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'same-origin',
+                body: JSON.stringify(payload)
+            });
+            const data = await res.json().catch(() => ({}));
+            if (res.status === 202 || data.queuedOffline || data.offlineQueued) {
+                this.showToast('🔒 Privacy preference saved offline — will sync automatically when back online.');
+            } else if (res.ok && data && data.ok && data.preferences) {
+                this.preferencesState.incognito_mode = Number(data.preferences.incognito_mode) === 1 ? 1 : 0;
+                this.preferencesState.share_first_name_only = Number(data.preferences.share_first_name_only) === 0 ? 0 : 1;
+                if (this.mirrorState.data) {
+                    this.mirrorState.data.preferences = data.preferences;
+                }
+                if (normalizedKey === 'incognito_mode') {
+                    this.showToast(
+                        nextVal === 1
+                            ? '🔒 Incognito Mode enabled — hidden from live presence & leaderboards.'
+                            : '🌿 Community Visibility enabled — welcome back to Sanctuary presence!'
+                    );
+                    void this.sendPresenceHeartbeat();
+                    void this.fetchState();
+                } else {
+                    this.showToast(nextVal === 1 ? '🏷️ Postcards set to First Name Only.' : '🏷️ Postcards set to safe Display Name.');
+                }
+            } else {
+                this.preferencesState[normalizedKey] = prevVal;
+                this.preferencesState.errorMsg = (data && data.error) || 'Could not update privacy preferences.';
+            }
+        } catch (_err) {
+            this.preferencesState[normalizedKey] = prevVal;
+            this.preferencesState.errorMsg = 'Unable to save privacy preferences right now.';
+        } finally {
+            this.preferencesState.saving = false;
+            this.renderHUD();
+            if (this.sheetEl && !this.sheetEl.hidden && this.sheetEl.querySelector('#ehShareModal')) {
+                if (normalizedKey === 'share_first_name_only') {
+                    void this.regeneratePostcardPreview();
+                } else {
+                    this.renderShareModal();
+                }
+            } else if (this.sheetEl && !this.sheetEl.hidden && this.sheetEl.querySelector('#ehMirrorModal')) {
+                this.renderMirrorModal();
+            }
+        }
+    },
+
+    buildPostcardHighlightsPayload() {
+        const mirror = this.mirrorState.data || {};
+        const profile = (this.state && this.state.profile) || {};
+        const sanctuary = (this.state && this.state.sanctuary) || {};
+        const gj = mirror.growthJourney || { phaseNumber: 1, phaseName: 'Encounter' };
+        const att = mirror.attendance || {};
+        const fc = mirror.fireCircle || {};
+        const svc = mirror.serviceRoles || {};
+        const unlockedRelicsCount = Array.isArray(this.state && this.state.unlockedRelics)
+            ? this.state.unlockedRelics.length
+            : (Number(this.campaignState.completedCount) || 0);
+
+        const shareFirstOnly = Number(this.preferencesState.share_first_name_only) !== 0;
+        const rawName = shareFirstOnly
+            ? ((mirror.identity && mirror.identity.firstName) || profile.first_name || profile.display_name || 'Guardian')
+            : ((mirror.identity && mirror.identity.displayName) || profile.display_name || profile.first_name || 'Guardian');
+
+        const milestoneLabel = `Phase ${Number(gj.phaseNumber) || 1} · ${gj.phaseName || 'Encounter'}`;
+        const statsLines = [];
+        const attended = Number(att.totalEventsAttended) || 0;
+        if (attended > 0) {
+            statsLines.push(`📅 ${attended} Gathering${attended === 1 ? '' : 's'} Attended`);
+        } else {
+            statsLines.push(`🌳 Stage ${Number(sanctuary.tree_stage) || 1} · ${sanctuary.stage_name || 'Living Vine'}`);
+        }
+        if (fc.hasFireCircle) {
+            statsLines.push('🔥 Fire Circle Hearth Lit');
+        } else if (unlockedRelicsCount > 0) {
+            statsLines.push(`🧭 ${unlockedRelicsCount}/10 Alpha Relics`);
+        } else {
+            statsLines.push(`🔥 ${Number(profile.streak_days) || 0}-Day Streak`);
+        }
+        if ((Number(svc.totalShiftsServed) || 0) > 0) {
+            statsLines.push(`⚓ ${Number(svc.totalShiftsServed)} Event Shift${Number(svc.totalShiftsServed) === 1 ? '' : 's'} Served`);
+        } else if (att.earlyBirdSeal) {
+            statsLines.push('🏅 Early Bird Seal');
+        } else {
+            statsLines.push(`🧭 ${unlockedRelicsCount}/10 Alpha Sessions`);
+        }
+
+        const nextEvent = mirror.nextInviteEvent || null;
+        return {
+            firstName: rawName,
+            shareFirstNameOnly: shareFirstOnly,
+            milestoneLabel,
+            statsLines: statsLines.slice(0, 3),
+            unlockedHighlights: [],
+            inviteUrl: 'https://fogmin.site',
+            inviteEventTitle: nextEvent && nextEvent.title ? String(nextEvent.title) : ''
+        };
+    },
+
+    async openShareModal() {
+        this.audio.playSoftClick();
+        // Capture current live 3D Sanctuary frame on demand via synchronous render readback
+        this.postcardState.snapshotDataUrl = this.captureSnapshot();
+        this.postcardState.errorMsg = '';
+        this.postcardState.composing = true;
+        this.renderShareModal();
+
+        if (!this.preferencesState.loaded) {
+            await this.fetchPreferences();
+        }
+        await this.regeneratePostcardPreview();
+    },
+
+    async regeneratePostcardPreview() {
+        this.postcardState.composing = true;
+        this.postcardState.errorMsg = '';
+        this.renderShareModal();
+        try {
+            const payload = this.buildPostcardHighlightsPayload();
+            const composed = await composeKoinoniaPostcard({
+                snapshotDataUrl: this.postcardState.snapshotDataUrl,
+                format: this.postcardState.format,
+                logoSrc: '/img/logo.png',
+                ...payload
+            });
+            this.postcardState.composedDataUrl = composed.dataUrl;
+            this.postcardState.composedBlob = composed.blob;
+            this.postcardState.composedFilename = composed.filename;
+        } catch (_err) {
+            this.postcardState.errorMsg = 'Unable to render postcard preview right now. Please try again.';
+        } finally {
+            this.postcardState.composing = false;
+            if (this.sheetEl && !this.sheetEl.hidden && this.sheetEl.querySelector('#ehShareModal')) {
+                this.renderShareModal();
+            }
+        }
+    },
+
+    renderShareModal() {
+        if (!this.sheetEl) return;
+        this.sheetEl.className = 'eh-sheet-backdrop eh-sheet-backdrop--center';
         this.sheetEl.hidden = false;
+
+        const fmt = this.postcardState.format === 'square' ? 'square' : 'story';
+        const isComposing = Boolean(this.postcardState.composing);
+        const previewUrl = this.postcardState.composedDataUrl || '';
+        const errHtml = this.postcardState.errorMsg
+            ? `<div class="eh-coop-error" role="alert">${escapeHtml(this.postcardState.errorMsg)}</div>`
+            : '';
+
+        const previewHtml = previewUrl
+            ? `<img id="ehPostcardPreviewImg" class="eh-postcard-img eh-postcard-img--${fmt}" src="${escapeHtml(previewUrl)}" alt="Koinonia 3D Island Postcard Preview">`
+            : `<div class="eh-postcard-placeholder">${isComposing ? 'Composing your 3D Island Postcard…' : 'Preview ready shortly…'}</div>`;
+
         this.sheetEl.innerHTML = `
-            <div class="eh-sheet" role="dialog" aria-label="Bless a Teammate">
+            <div id="ehShareModal" class="eh-sheet eh-sheet--wide" role="dialog" aria-modal="true" aria-label="Share 3D Island Postcard">
                 <div class="eh-sheet__head">
-                    <div>
-                        <h3>✨ Bless a Teammate</h3>
-                        <p>${remaining} of ${Number(blessings.dailyCap) || 3} Spark Blessings remaining today</p>
+                    <div class="eh-sheet__title-wrap">
+                        <img src="/img/logo.png" alt="FOG Portal" class="eh-brand-logo">
+                        <div>
+                            <div class="eh-brand-pill__micro">KOINONIA 3D · OPT-IN POSTCARD</div>
+                            <h3>📸 Share Your 3D Island</h3>
+                            <p>Save or share a clean keepsake postcard — strictly opt-in, generated on your device</p>
+                        </div>
                     </div>
                     <button type="button" class="eh-sheet__close" data-ember-haven-action="close-sheet" aria-label="Close">✕</button>
                 </div>
                 <div class="eh-sheet__body">
-                    ${receivedHtml}
-                    ${listHtml}
+                    ${errHtml}
+                    <div class="eh-postcard-format-row" role="group" aria-label="Postcard aspect format">
+                        <button type="button" class="eh-mode-btn ${fmt === 'story' ? 'eh-mode-btn--active' : ''}" data-eh-postcard-format="story">
+                            <strong>📱 Story 9:16</strong>
+                            <span>1080 × 1920 · IG / FB Stories</span>
+                        </button>
+                        <button type="button" class="eh-mode-btn ${fmt === 'square' ? 'eh-mode-btn--active' : ''}" data-eh-postcard-format="square">
+                            <strong>🟦 Square 1:1</strong>
+                            <span>1080 × 1080 · Feed &amp; Chat</span>
+                        </button>
+                    </div>
+
+                    <div class="eh-postcard-stage eh-postcard-stage--${fmt}">
+                        ${previewHtml}
+                    </div>
+
+                    <div class="eh-summary-actions">
+                        <button type="button" class="eh-btn-primary" data-eh-postcard-download="1" ${isComposing || !previewUrl ? 'disabled' : ''}>⬇️ Save Postcard PNG</button>
+                        <button type="button" class="eh-btn-secondary" data-eh-postcard-share="1" ${isComposing || !previewUrl ? 'disabled' : ''}>📤 Share</button>
+                    </div>
+
+                    <p class="eh-mirror-pastoral">💛 Strictly opt-in &amp; private: postcards are never auto-posted anywhere and never include your email, phone, birthday, or private journal.</p>
+
+                    ${this.buildPrivacyControlsCardHtml()}
                 </div>
             </div>
         `;
+    },
+
+    downloadComposedPostcard() {
+        const dataUrl = this.postcardState.composedDataUrl;
+        if (!dataUrl) {
+            this.showToast('Postcard is still rendering — please wait a moment.');
+            return;
+        }
+        try {
+            const link = document.createElement('a');
+            link.href = dataUrl;
+            link.download = this.postcardState.composedFilename || 'koinonia-3d-postcard.png';
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            this.audio.playSoftClick();
+            this.showToast('📸 Postcard PNG saved to your device!');
+        } catch (_err) {
+            this.showToast('Could not download postcard right now.');
+        }
+    },
+
+    async shareComposedPostcard() {
+        const blob = this.postcardState.composedBlob;
+        const filename = this.postcardState.composedFilename || 'koinonia-3d-postcard.png';
+        if (blob && typeof navigator !== 'undefined' && typeof navigator.share === 'function' && typeof File === 'function') {
+            try {
+                const file = new File([blob], filename, { type: 'image/png' });
+                if (typeof navigator.canShare !== 'function' || navigator.canShare({ files: [file] })) {
+                    await navigator.share({
+                        files: [file],
+                        title: 'Koinonia 3D · Fire of God Ministries',
+                        text: 'A living 3D world that grows when you grow in real life — join us at fogmin.site!'
+                    });
+                    this.showToast('📤 Postcard shared!');
+                    return;
+                }
+            } catch (err) {
+                if (err && err.name === 'AbortError') return;
+                // Fall back gracefully to PNG download below
+            }
+        }
+        this.downloadComposedPostcard();
+    },
+
+    async fetchFellowshipCheers() {
+        this.fellowshipState.loading = true;
+        try {
+            const res = await fetch('/api/koinonia/fellowship/cheers', {
+                method: 'GET',
+                headers: { Accept: 'application/json' },
+                credentials: 'same-origin'
+            });
+            const data = await res.json().catch(() => null);
+            if (res.ok && data && data.ok) {
+                this.fellowshipState.loaded = true;
+                if (data.reactions && typeof data.reactions === 'object') {
+                    this.fellowshipState.reactions = data.reactions;
+                }
+                if (data.presets && typeof data.presets === 'object') {
+                    this.fellowshipState.presets = data.presets;
+                }
+                this.fellowshipState.receivedToday = Array.isArray(data.receivedToday) ? data.receivedToday : [];
+                this.fellowshipState.sentTodayCount = Number(data.sentTodayCount) || 0;
+                this.fellowshipState.dailyLimit = Number(data.dailyLimit) || 10;
+                this.fellowshipState.remainingToday = Math.max(
+                    0,
+                    this.fellowshipState.dailyLimit - this.fellowshipState.sentTodayCount
+                );
+                this.fellowshipState.teammates = Array.isArray(data.teammates) ? data.teammates : [];
+                if (!this.fellowshipState.selectedTeammateId && this.fellowshipState.teammates.length > 0) {
+                    this.fellowshipState.selectedTeammateId = Number(this.fellowshipState.teammates[0].youth_id);
+                }
+                this.fellowshipState.errorMsg = '';
+            }
+        } catch (_err) {
+            // Keep graceful offline fallback from cached state
+        } finally {
+            this.fellowshipState.loading = false;
+            this.renderHUD();
+            if (this.sheetEl && !this.sheetEl.hidden && this.sheetEl.querySelector('#ehFellowshipModal')) {
+                this.renderFellowshipModal();
+            }
+        }
+    },
+
+    async openFellowshipModal(initialTab = 'cheers') {
+        this.audio.playSoftClick();
+        this.fellowshipState.tab = initialTab === 'blessings' ? 'blessings' : 'cheers';
+        this.fellowshipState.errorMsg = '';
+        this.renderFellowshipModal();
+        await this.fetchFellowshipCheers();
+    },
+
+    async sendFellowshipCheer() {
+        if (this.fellowshipState.sending) return;
+        const targetId = Number(this.fellowshipState.selectedTeammateId);
+        const reactionCode = String(this.fellowshipState.selectedReaction || 'clap');
+        const presetKey = String(this.fellowshipState.selectedPreset || 'god_bless');
+        if (!Number.isSafeInteger(targetId) || targetId <= 0) {
+            this.fellowshipState.errorMsg = 'Please choose a teammate to encourage first.';
+            this.renderFellowshipModal();
+            return;
+        }
+        if (this.fellowshipState.remainingToday <= 0) {
+            this.fellowshipState.errorMsg = `Daily limit reached (${this.fellowshipState.dailyLimit} encouragements/day).`;
+            this.renderFellowshipModal();
+            return;
+        }
+
+        const teammates = this.fellowshipState.teammates.length > 0
+            ? this.fellowshipState.teammates
+            : ((this.state && this.state.teammates) || []);
+        const targetObj = teammates.find((t) => Number(t.youth_id) === targetId);
+        const targetLabel = (targetObj && (targetObj.first_name || targetObj.display_name)) || 'your teammate';
+
+        this.fellowshipState.sending = true;
+        this.fellowshipState.errorMsg = '';
+        this.renderFellowshipModal();
+
+        // Celebratory golden ember burst on the 3D Island
+        this.audio.playBlessingComet();
+        this.spawnBlessingComet();
+        this.spawnTreeBloomRing();
+
+        try {
+            const res = await fetch('/api/koinonia/fellowship/cheer', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'same-origin',
+                body: JSON.stringify({
+                    to_youth_id: targetId,
+                    reaction_code: reactionCode,
+                    preset_key: presetKey
+                })
+            });
+            const data = await res.json().catch(() => ({}));
+            const emoji = this.fellowshipState.reactions[reactionCode] || '✨';
+            const phrase = this.fellowshipState.presets[presetKey] || 'God bless!';
+
+            if (res.status === 202 || data.queuedOffline || data.offlineQueued) {
+                this.fellowshipState.sentTodayCount += 1;
+                this.fellowshipState.remainingToday = Math.max(0, this.fellowshipState.dailyLimit - this.fellowshipState.sentTodayCount);
+                this.showToast(`${emoji} "${phrase}" for ${targetLabel} saved offline — syncs automatically!`);
+            } else if (res.ok && data && data.ok) {
+                this.fellowshipState.sentTodayCount = Number(data.sentTodayCount) || (this.fellowshipState.sentTodayCount + 1);
+                this.fellowshipState.remainingToday = Number(data.remainingToday ?? Math.max(0, this.fellowshipState.dailyLimit - this.fellowshipState.sentTodayCount));
+                if (this.state && this.state.sanctuary && Number.isFinite(Number(data.communityWaterTotal))) {
+                    this.state.sanctuary.community_water_total = Number(data.communityWaterTotal);
+                    if (Number.isFinite(Number(data.treeStage))) {
+                        this.state.sanctuary.tree_stage = Number(data.treeStage);
+                        this.rebuildCommunityTree(Number(data.treeStage), true);
+                    }
+                }
+                this.showToast(`${emoji} Sent "${phrase}" to ${targetLabel}! +5 Living Water & +5 Tree Water`);
+            } else {
+                this.fellowshipState.errorMsg = (data && data.error) || 'Could not send encouragement right now.';
+            }
+        } catch (_err) {
+            this.fellowshipState.errorMsg = 'Unable to send encouragement right now — please try again.';
+        } finally {
+            this.fellowshipState.sending = false;
+            this.renderHUD();
+            if (this.sheetEl && !this.sheetEl.hidden && this.sheetEl.querySelector('#ehFellowshipModal')) {
+                this.renderFellowshipModal();
+            }
+        }
+    },
+
+    renderFellowshipModal() {
+        if (!this.sheetEl || !this.state) return;
+        const fs = this.fellowshipState;
+        const activeTab = fs.tab === 'blessings' ? 'blessings' : 'cheers';
+        const blessings = this.state.blessings || { receivedToday: [], sentCountToday: 0, remainingToday: 3, dailyCap: 3 };
+        const remainingBlessings = Number(blessings.remainingToday ?? 0);
+
+        const cheerTeammates = fs.teammates.length > 0
+            ? fs.teammates
+            : (Array.isArray(this.state.teammates) ? this.state.teammates : []);
+
+        if (!fs.selectedTeammateId && cheerTeammates.length > 0) {
+            fs.selectedTeammateId = Number(cheerTeammates[0].youth_id);
+        }
+
+        const reactionsEntries = Object.entries(fs.reactions || {});
+        const presetsEntries = Object.entries(fs.presets || {});
+
+        let tabBodyHtml = '';
+        if (activeTab === 'cheers') {
+            const errHtml = fs.errorMsg
+                ? `<div class="eh-coop-error" role="alert">${escapeHtml(fs.errorMsg)}</div>`
+                : '';
+
+            const teammatePillsHtml = cheerTeammates.length > 0
+                ? `<div class="eh-fellowship-teammates">
+                        ${cheerTeammates.map((tm) => {
+                            const id = Number(tm.youth_id);
+                            const isSel = Number(fs.selectedTeammateId) === id;
+                            const label = escapeHtml(tm.first_name || tm.display_name || 'Teammate');
+                            return `<button type="button" class="eh-teammate-pill ${isSel ? 'eh-teammate-pill--active' : ''}" data-eh-cheer-teammate="${id}"><span>${label}</span><small>Lv.${Number(tm.lantern_level) || 1}</small></button>`;
+                        }).join('')}
+                   </div>`
+                : `<div class="eh-mirror-muted">Connect online once to load community teammates you can encourage.</div>`;
+
+            const reactionsHtml = reactionsEntries.map(([code, emoji]) => {
+                const isSel = fs.selectedReaction === code;
+                return `<button type="button" class="eh-reaction-btn ${isSel ? 'eh-reaction-btn--active' : ''}" data-eh-cheer-reaction="${escapeHtml(code)}" aria-pressed="${isSel ? 'true' : 'false'}" title="${escapeHtml(code)}">${escapeHtml(emoji)}</button>`;
+            }).join('');
+
+            const presetsHtml = presetsEntries.map(([key, phrase]) => {
+                const isSel = fs.selectedPreset === key;
+                return `<button type="button" class="eh-preset-btn ${isSel ? 'eh-preset-btn--active' : ''}" data-eh-cheer-preset="${escapeHtml(key)}" aria-pressed="${isSel ? 'true' : 'false'}">${escapeHtml(phrase)}</button>`;
+            }).join('');
+
+            const receivedList = Array.isArray(fs.receivedToday) ? fs.receivedToday : [];
+            const receivedCheersHtml = receivedList.length > 0
+                ? `<div class="eh-cheers-feed">
+                        ${receivedList.map((item) => {
+                            const safeCode = Object.prototype.hasOwnProperty.call(fs.reactions, item.reaction_code)
+                                ? item.reaction_code
+                                : 'clap';
+                            const safeKey = Object.prototype.hasOwnProperty.call(fs.presets, item.preset_key)
+                                ? item.preset_key
+                                : 'god_bless';
+                            const emoji = fs.reactions[safeCode] || '✨';
+                            const phrase = fs.presets[safeKey] || 'God bless!';
+                            const senderName = escapeHtml(item.from_first_name || item.from_display_name || 'A FOG Friend');
+                            return `
+                                <div class="eh-cheer-feed-row">
+                                    <span class="eh-cheer-feed-row__emoji" aria-hidden="true">${escapeHtml(emoji)}</span>
+                                    <div class="eh-cheer-feed-row__body">
+                                        <strong>${senderName}</strong>
+                                        <span>${escapeHtml(phrase)}</span>
+                                    </div>
+                                    <span class="eh-mirror-pill">+5 💧</span>
+                                </div>
+                            `;
+                        }).join('')}
+                   </div>`
+                : `<p class="eh-mirror-muted">No encouragements received yet today — send one to brighten someone’s island!</p>`;
+
+            const sendDisabled = fs.sending || fs.remainingToday <= 0 || !fs.selectedTeammateId || cheerTeammates.length === 0;
+            const previewEmoji = fs.reactions[fs.selectedReaction] || '👏';
+            const previewPhrase = fs.presets[fs.selectedPreset] || 'God bless!';
+
+            tabBodyHtml = `
+                ${errHtml}
+                <div class="eh-blessings-note">
+                    🛡️ <strong>Youth-Safe Preset Fellowship:</strong> Pick a teammate, a reaction, and an approved encouragement phrase — sends <strong>+5 Living Water</strong> to them &amp; <strong>+5 Community Tree Water</strong> (zero free-text messaging).
+                </div>
+
+                <div class="eh-mirror-card">
+                    <div class="eh-mirror-card__head">
+                        <h4>1. Choose a Teammate</h4>
+                        <span class="eh-mirror-pill">${fs.remainingToday} / ${fs.dailyLimit} left today</span>
+                    </div>
+                    ${teammatePillsHtml}
+                </div>
+
+                <div class="eh-mirror-card">
+                    <div class="eh-mirror-card__head">
+                        <h4>2. Pick a Reaction</h4>
+                    </div>
+                    <div class="eh-reaction-grid" role="group" aria-label="Preset reactions">
+                        ${reactionsHtml}
+                    </div>
+                </div>
+
+                <div class="eh-mirror-card">
+                    <div class="eh-mirror-card__head">
+                        <h4>3. Pick an Encouragement Phrase</h4>
+                    </div>
+                    <div class="eh-preset-grid" role="group" aria-label="Approved preset phrases">
+                        ${presetsHtml}
+                    </div>
+                </div>
+
+                <button type="button" class="eh-btn-primary eh-fellowship-send-btn" data-eh-send-cheer="1" ${sendDisabled ? 'disabled' : ''}>
+                    ${fs.sending ? 'Sending Encouragement…' : `${escapeHtml(previewEmoji)} Send Encouragement — "${escapeHtml(previewPhrase)}"`}
+                </button>
+
+                <div class="eh-mirror-card">
+                    <div class="eh-mirror-card__head">
+                        <h4>💛 Received Today (${receivedList.length})</h4>
+                    </div>
+                    ${receivedCheersHtml}
+                </div>
+            `;
+        } else {
+            const teammates = Array.isArray(this.state.teammates) ? this.state.teammates : [];
+            const received = Array.isArray(blessings.receivedToday) ? blessings.receivedToday : [];
+            const receivedHtml = received.length > 0
+                ? `<div class="eh-blessings-note">💛 Received today: ${received.map((b) => `<strong>${escapeHtml(b.from_first_name || b.from_display_name)}</strong>`).join(', ')} sent you Living Water!</div>`
+                : `<div class="eh-blessings-note">✨ Sending a Spark Blessing gives your teammate <strong>+10 Living Water</strong>, gives you <strong>+5 Ember Sparks</strong>, and grows the shared Community Tree by <strong>+10</strong>!</div>`;
+
+            const listHtml = teammates.length > 0
+                ? teammates.map((tm) => {
+                    const name = escapeHtml(tm.display_name || tm.full_name || 'Teammate');
+                    const initial = escapeHtml((tm.first_name || tm.display_name || 'T').charAt(0).toUpperCase());
+                    const disabled = tm.blessed_today || remainingBlessings <= 0;
+                    const btnText = tm.blessed_today ? '✓ Blessed' : (remainingBlessings <= 0 ? 'Cap Reached' : '✨ Send Spark');
+                    return `
+                        <div class="eh-list-item">
+                            <div class="eh-list-item__left">
+                                <span class="eh-avatar-badge" aria-hidden="true">${initial}</span>
+                                <div style="min-width:0;">
+                                    <div class="eh-list-item__name">${name}</div>
+                                    <div class="eh-list-item__meta">🏮 Lantern Lv.${Number(tm.lantern_level) || 1} · 🔥 ${Number(tm.streak_days) || 0}d streak</div>
+                                </div>
+                            </div>
+                            <button type="button" class="eh-btn-spark" data-ember-haven-action="send-blessing" data-to-youth-id="${Number(tm.youth_id)}" data-to-name="${name}" ${disabled ? 'disabled' : ''}>${btnText}</button>
+                        </div>
+                    `;
+                }).join('')
+                : `<div class="eh-list-item"><div class="eh-list-item__meta">No teammates loaded yet — connect online once to refresh your community list.</div></div>`;
+
+            tabBodyHtml = `${receivedHtml}${listHtml}`;
+        }
+
+        this.sheetEl.className = 'eh-sheet-backdrop eh-sheet-backdrop--center';
+        this.sheetEl.hidden = false;
+        this.sheetEl.innerHTML = `
+            <div id="ehFellowshipModal" class="eh-sheet eh-sheet--wide" role="dialog" aria-modal="true" aria-label="Encourage a Teammate">
+                <div class="eh-sheet__head">
+                    <div>
+                        <div class="eh-brand-pill__micro">KOINONIA 3D · SAFE FELLOWSHIP</div>
+                        <h3>✨ Encourage a Teammate</h3>
+                        <p>${fs.remainingToday} of ${fs.dailyLimit} Preset Cheers · ${remainingBlessings} of ${Number(blessings.dailyCap) || 3} Spark Blessings left today</p>
+                    </div>
+                    <button type="button" class="eh-sheet__close" data-ember-haven-action="close-sheet" aria-label="Close">✕</button>
+                </div>
+                <div class="eh-sheet__body">
+                    <div class="eh-leader-tabs" role="tablist" aria-label="Encouragement mode">
+                        <button type="button" class="eh-leader-tab ${activeTab === 'cheers' ? 'eh-leader-tab--active' : ''}" data-eh-fellowship-tab="cheers" role="tab" aria-selected="${activeTab === 'cheers' ? 'true' : 'false'}">🙌 Preset Cheers (${fs.remainingToday}/${fs.dailyLimit})</button>
+                        <button type="button" class="eh-leader-tab ${activeTab === 'blessings' ? 'eh-leader-tab--active' : ''}" data-eh-fellowship-tab="blessings" role="tab" aria-selected="${activeTab === 'blessings' ? 'true' : 'false'}">✨ Spark Blessings (${remainingBlessings}/${Number(blessings.dailyCap) || 3})</button>
+                    </div>
+                    ${tabBodyHtml}
+                </div>
+            </div>
+        `;
+    },
+
+    renderBlessingsSheet() {
+        this.fellowshipState.tab = 'blessings';
+        this.renderFellowshipModal();
     },
 
     renderLeaderboardSheet() {
@@ -6127,6 +6826,57 @@ const EmberHavenEngine = {
                     }
                     return;
                 }
+                const postcardFmtBtn = target.closest('[data-eh-postcard-format]');
+                if (postcardFmtBtn) {
+                    const nextFmt = postcardFmtBtn.getAttribute('data-eh-postcard-format') === 'square' ? 'square' : 'story';
+                    if (this.postcardState.format !== nextFmt) {
+                        this.audio.playSoftClick();
+                        this.postcardState.format = nextFmt;
+                        void this.regeneratePostcardPreview();
+                    }
+                    return;
+                }
+                if (target.closest('[data-eh-postcard-download]')) {
+                    this.downloadComposedPostcard();
+                    return;
+                }
+                if (target.closest('[data-eh-postcard-share]')) {
+                    void this.shareComposedPostcard();
+                    return;
+                }
+                const fellowshipTabBtn = target.closest('[data-eh-fellowship-tab]');
+                if (fellowshipTabBtn) {
+                    this.audio.playSoftClick();
+                    this.fellowshipState.tab = fellowshipTabBtn.getAttribute('data-eh-fellowship-tab') === 'blessings' ? 'blessings' : 'cheers';
+                    this.renderFellowshipModal();
+                    return;
+                }
+                const cheerTeammateBtn = target.closest('[data-eh-cheer-teammate]');
+                if (cheerTeammateBtn) {
+                    this.audio.playSoftClick();
+                    this.fellowshipState.selectedTeammateId = Number(cheerTeammateBtn.getAttribute('data-eh-cheer-teammate'));
+                    this.fellowshipState.errorMsg = '';
+                    this.renderFellowshipModal();
+                    return;
+                }
+                const cheerReactionBtn = target.closest('[data-eh-cheer-reaction]');
+                if (cheerReactionBtn) {
+                    this.audio.playSoftClick();
+                    this.fellowshipState.selectedReaction = cheerReactionBtn.getAttribute('data-eh-cheer-reaction') || 'clap';
+                    this.renderFellowshipModal();
+                    return;
+                }
+                const cheerPresetBtn = target.closest('[data-eh-cheer-preset]');
+                if (cheerPresetBtn) {
+                    this.audio.playSoftClick();
+                    this.fellowshipState.selectedPreset = cheerPresetBtn.getAttribute('data-eh-cheer-preset') || 'god_bless';
+                    this.renderFellowshipModal();
+                    return;
+                }
+                if (target.closest('[data-eh-send-cheer]')) {
+                    void this.sendFellowshipCheer();
+                    return;
+                }
             }
 
             const actionEl = target && typeof target.closest === 'function'
@@ -6146,6 +6896,10 @@ const EmberHavenEngine = {
                     void this.openCampaignModal(null);
                 } else if (action === 'open-mirror') {
                     void this.openMirrorModal();
+                } else if (action === 'open-share') {
+                    void this.openShareModal();
+                } else if (action === 'open-fellowship') {
+                    void this.openFellowshipModal('cheers');
                 } else if (action === 'play-coop-again') {
                     this.returnToSanctuary();
                     this.openCoopLobbyModal();
@@ -6154,7 +6908,7 @@ const EmberHavenEngine = {
                 } else if (action === 'return-sanctuary') {
                     this.returnToSanctuary();
                 } else if (action === 'open-blessings') {
-                    this.renderBlessingsSheet();
+                    void this.openFellowshipModal('cheers');
                 } else if (action === 'open-leaderboard') {
                     this.renderLeaderboardSheet();
                 } else if (action === 'close-sheet') {
@@ -6191,6 +6945,13 @@ const EmberHavenEngine = {
                 const selectedVal = Number(target.value);
                 if (Number.isInteger(selectedVal) && selectedVal >= 1 && selectedVal <= 10) {
                     void this.updateCampaignPacing({ openAll: false, unlockedUpTo: selectedVal });
+                }
+                return;
+            }
+            if (target && typeof target.getAttribute === 'function') {
+                const prefKey = target.getAttribute('data-eh-pref-toggle');
+                if (prefKey === 'incognito_mode' || prefKey === 'share_first_name_only') {
+                    void this.updatePreferenceFlag(prefKey, Boolean(target.checked));
                 }
             }
         };
