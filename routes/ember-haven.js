@@ -23,6 +23,10 @@ const {
     BLESSING_RECIPIENT_WATER,
     BLESSING_SENDER_SPARKS,
     BLESSING_COMMUNITY_WATER,
+    CHAPTER_COMPLETION_WATER,
+    CHAPTER_COMPLETION_SPARKS,
+    CHAPTER_SPRITE_BONUS_SPARKS,
+    CHAPTER_COMPLETION_LIFE_POINTS,
     getManilaDateKey,
     getManilaTimestamp,
     getYesterdayDateKey,
@@ -33,6 +37,12 @@ const {
 } = require('../lib/ember-haven-schema');
 
 const {
+    TOTAL_ALPHA_SESSIONS,
+    ALPHA_YOUTH_CHAPTERS,
+    getChapterBySession
+} = require('../lib/alpha-youth-campaign');
+
+const {
     createEmberHavenCoopManager,
     serializeRoom
 } = require('../lib/ember-haven-coop');
@@ -40,9 +50,19 @@ const {
 const MAP_SEED_REGEX = /^[A-Za-z0-9._-]{3,64}$/;
 const ALLOWED_BLESSING_KINDS = Object.freeze(new Set(['spark', 'light', 'prayer']));
 const ALLOWED_RUN_MODES = Object.freeze(new Set(['solo_daily']));
+const ALLOWED_CHAPTER_PLAY_MODES = Object.freeze(new Set(['before', 'after']));
 
 const GAME_NAME_WATERING = 'Ember Haven Sanctuary Watering';
 const GAME_NAME_RESCUE = 'Ember Haven 3D Rescue';
+const GAME_NAME_CHAPTER_PREFIX = 'Ember Haven Alpha Chapter';
+
+const CAMPAIGN_PACING_PERMISSIONS = Object.freeze([
+    'access_shepherd_lead',
+    'access_events',
+    'edit_entries',
+    'access_embercare',
+    'access_permissions'
+]);
 
 function dbRun(db, sql, params = []) {
     return new Promise((resolve, reject) => {
@@ -128,6 +148,119 @@ function resolveAuthenticatedYouthId(req) {
     const auth = req && req.auth ? req.auth : null;
     if (!auth) return null;
     return parsePositiveInt(auth.youthId);
+}
+
+function canManageCampaignPacing(auth) {
+    if (!auth || !Array.isArray(auth.permissions)) return false;
+    for (let i = 0; i < CAMPAIGN_PACING_PERMISSIONS.length; i += 1) {
+        if (auth.permissions.includes(CAMPAIGN_PACING_PERMISSIONS[i])) {
+            return true;
+        }
+    }
+    return false;
+}
+
+function sanitizeCampaignSeasonLabel(raw) {
+    const cleaned = String(raw == null ? '' : raw)
+        .replace(/[<>]/g, '')
+        .replace(/[\u0000-\u001F\u007F]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 80);
+    return cleaned || 'Alpha Youth Series';
+}
+
+function sanitizeReflectionNote(raw) {
+    if (raw === null || raw === undefined) return null;
+    const cleaned = String(raw)
+        .replace(/[<>]/g, '')
+        .replace(/[\u0000-\u001F\u007F]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 280);
+    return cleaned || null;
+}
+
+function serializeCampaignSettings(row) {
+    const unlockedRaw = Number(row && row.unlocked_up_to);
+    const unlockedUpTo = Number.isInteger(unlockedRaw)
+        ? Math.max(1, Math.min(TOTAL_ALPHA_SESSIONS, unlockedRaw))
+        : TOTAL_ALPHA_SESSIONS;
+    const openAll = row && row.open_all !== undefined ? Boolean(Number(row.open_all)) : true;
+    const seasonLabel = sanitizeCampaignSeasonLabel(row && row.season_label);
+    return {
+        unlockedUpTo,
+        unlocked_up_to: unlockedUpTo,
+        openAll,
+        open_all: openAll ? 1 : 0,
+        seasonLabel,
+        season_label: seasonLabel,
+        updatedAt: row && row.updated_at ? String(row.updated_at) : null
+    };
+}
+
+function serializeChapterProgressRow(row) {
+    if (!row) {
+        return {
+            modePlayed: null,
+            completedBefore: false,
+            completedAfter: false,
+            relicUnlocked: false,
+            spriteFound: false,
+            bestScore: 0,
+            lifePointsAwarded: 0,
+            completedAt: null,
+            updatedAt: null
+        };
+    }
+    return {
+        modePlayed: row.mode_played ? String(row.mode_played) : 'before',
+        completedBefore: Boolean(Number(row.completed_before)),
+        completedAfter: Boolean(Number(row.completed_after)),
+        relicUnlocked: Boolean(Number(row.relic_unlocked)),
+        spriteFound: Boolean(Number(row.sprite_found)),
+        bestScore: Math.max(0, Number(row.best_score) || 0),
+        lifePointsAwarded: Math.max(0, Number(row.life_points_awarded) || 0),
+        completedAt: row.completed_at ? String(row.completed_at) : null,
+        updatedAt: row.updated_at ? String(row.updated_at) : null
+    };
+}
+
+async function ensureCampaignSettingsRow(db, nowTs) {
+    await dbRun(
+        db,
+        `INSERT OR IGNORE INTO ember_haven_campaign_settings (
+            id, unlocked_up_to, open_all, season_label, updated_by, updated_at
+        ) VALUES (1, 10, 1, 'Alpha Youth Series', NULL, ?)`,
+        [nowTs]
+    );
+    return dbGet(db, `SELECT id, unlocked_up_to, open_all, season_label, updated_at FROM ember_haven_campaign_settings WHERE id = 1`);
+}
+
+async function loadUnlockedRelicsForYouth(db, youthId) {
+    const rows = await dbAll(
+        db,
+        `SELECT session_number, relic_unlocked, sprite_found, completed_at
+         FROM ember_haven_chapter_progress
+         WHERE youth_id = ? AND relic_unlocked = 1
+         ORDER BY session_number ASC`,
+        [youthId]
+    );
+    const relics = [];
+    for (let i = 0; i < rows.length; i += 1) {
+        const ch = getChapterBySession(rows[i].session_number);
+        if (!ch) continue;
+        relics.push({
+            sessionNumber: ch.sessionNumber,
+            relicKey: ch.relicKey,
+            relicName: ch.relicName,
+            title: ch.title,
+            subtitle: ch.subtitle,
+            spriteFound: Boolean(Number(rows[i].sprite_found)),
+            completedAt: rows[i].completed_at ? String(rows[i].completed_at) : null
+        });
+    }
+    return relics;
 }
 
 function serializeSanctuary(row) {
@@ -461,6 +594,15 @@ function mountEmberHavenRoutes(app, deps = {}) {
                 [youthId]
             );
 
+            const campaignSettingsRow = await ensureCampaignSettingsRow(db, nowTs);
+            const campaignSettings = serializeCampaignSettings(campaignSettingsRow);
+            const unlockedRelics = await loadUnlockedRelicsForYouth(db, youthId);
+            const spriteCountRow = await dbGet(
+                db,
+                `SELECT COUNT(*) AS cnt FROM ember_haven_chapter_progress WHERE youth_id = ? AND sprite_found = 1`,
+                [youthId]
+            );
+
             const sentCountToday = sentTodayRows.length;
 
             return res.status(200).json({
@@ -474,6 +616,15 @@ function mountEmberHavenRoutes(app, deps = {}) {
                 lifePoints: Number(pointsRow && pointsRow.points) || 0,
                 profile: serializeProfile(profileRow, memberRow.name),
                 sanctuary: serializeSanctuary(sanctuaryRow),
+                unlockedRelics,
+                campaignSummary: {
+                    completedCount: unlockedRelics.length,
+                    spritesFoundCount: Number(spriteCountRow && spriteCountRow.cnt) || 0,
+                    totalSessions: TOTAL_ALPHA_SESSIONS,
+                    openAll: campaignSettings.openAll,
+                    unlockedUpTo: campaignSettings.unlockedUpTo,
+                    seasonLabel: campaignSettings.seasonLabel
+                },
                 leaderboard: leaderboardRows.map(serializeGuardianLeaderboardRow),
                 teammates: teammateRows.map((row) => serializeTeammateRow(row, blessedTodaySet)),
                 blessings: {
@@ -1549,11 +1700,477 @@ function mountEmberHavenRoutes(app, deps = {}) {
         }
     });
 
+    // -----------------------------------------------------------------------
+    // v164: ALPHA YOUTH 10-SESSION COMPANION ROUTES (Wave A)
+    // -----------------------------------------------------------------------
+
+    // GET /api/ember-haven/campaign
+    app.get('/api/ember-haven/campaign', requireAuth, async (req, res) => {
+        setPrivateNoStoreHeaders(res);
+        try {
+            const youthId = resolveAuthenticatedYouthId(req);
+            if (!youthId) {
+                return res.status(403).json({
+                    ok: false,
+                    error: 'A linked FOG member profile is required to view the 10-Session Journey.'
+                });
+            }
+
+            const memberRow = await loadMemberRow(youthId);
+            if (!memberRow) {
+                return res.status(404).json({ ok: false, error: 'Member profile not found.' });
+            }
+
+            const nowTs = getNowTs();
+            const settingsRow = await ensureCampaignSettingsRow(db, nowTs);
+            const settings = serializeCampaignSettings(settingsRow);
+            const canManagePacing = canManageCampaignPacing(req.auth);
+
+            const progressRows = await dbAll(
+                db,
+                `SELECT session_number, mode_played, completed_before, completed_after,
+                        relic_unlocked, sprite_found, best_score, life_points_awarded,
+                        completed_at, updated_at
+                 FROM ember_haven_chapter_progress
+                 WHERE youth_id = ?
+                 ORDER BY session_number ASC`,
+                [youthId]
+            );
+            const progressBySession = new Map(
+                progressRows.map((row) => [Number(row.session_number), row])
+            );
+
+            const unlockedRelics = [];
+            let completedCount = 0;
+            let spritesFoundCount = 0;
+
+            const chapters = ALPHA_YOUTH_CHAPTERS.map((ch) => {
+                const rawRow = progressBySession.get(ch.sessionNumber) || null;
+                const progress = serializeChapterProgressRow(rawRow);
+                const lockedByLeader = !settings.openAll && ch.sessionNumber > settings.unlockedUpTo;
+                const unlockedByLeader = !lockedByLeader;
+                const isPlayableNow = Boolean(ch.playable) && unlockedByLeader;
+
+                let status = 'available';
+                if (!ch.playable) {
+                    status = 'coming_soon';
+                } else if (lockedByLeader) {
+                    status = 'locked';
+                } else if (progress.relicUnlocked) {
+                    status = 'completed';
+                }
+
+                if (progress.relicUnlocked) {
+                    completedCount += 1;
+                    unlockedRelics.push({
+                        sessionNumber: ch.sessionNumber,
+                        relicKey: ch.relicKey,
+                        relicName: ch.relicName,
+                        title: ch.title,
+                        subtitle: ch.subtitle,
+                        spriteFound: progress.spriteFound,
+                        completedAt: progress.completedAt
+                    });
+                }
+                if (progress.spriteFound) {
+                    spritesFoundCount += 1;
+                }
+
+                return {
+                    ...ch,
+                    lockedByLeader,
+                    unlockedByLeader,
+                    isPlayableNow,
+                    status,
+                    progress
+                };
+            });
+
+            return res.status(200).json({
+                ok: true,
+                settings,
+                canManagePacing,
+                chapters,
+                unlockedRelics,
+                completedCount,
+                spritesFoundCount,
+                totalSessions: TOTAL_ALPHA_SESSIONS
+            });
+        } catch (err) {
+            console.error('[EMBER HAVEN] GET /campaign failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to load the 10-Session Journey.' });
+        }
+    });
+
+    // POST /api/ember-haven/campaign/chapters/:session/complete
+    app.post('/api/ember-haven/campaign/chapters/:session/complete', requireAuth, idempotencyGuard, async (req, res) => {
+        setPrivateNoStoreHeaders(res);
+        try {
+            const youthId = resolveAuthenticatedYouthId(req);
+            if (!youthId) {
+                return res.status(403).json({
+                    ok: false,
+                    error: 'A linked FOG member profile is required to record chapter progress.'
+                });
+            }
+
+            const sessionNum = parseStrictIntInRange(req.params && req.params.session, 1, TOTAL_ALPHA_SESSIONS);
+            if (sessionNum === null) {
+                return res.status(400).json({ ok: false, error: 'Invalid session number (must be 1 to 10).' });
+            }
+
+            const chapter = getChapterBySession(sessionNum);
+            if (!chapter) {
+                return res.status(400).json({ ok: false, error: 'Unknown campaign session.' });
+            }
+
+            const body = (req.body && typeof req.body === 'object') ? req.body : {};
+            const playModeRaw = body.playMode === undefined ? 'before' : String(body.playMode || '').trim().toLowerCase();
+            if (!ALLOWED_CHAPTER_PLAY_MODES.has(playModeRaw)) {
+                return res.status(400).json({ ok: false, error: 'playMode must be "before" or "after".' });
+            }
+
+            const expectedObjectives = chapter.stageConfig.objectiveCount;
+            const totalObjectives = body.totalObjectives === undefined
+                ? expectedObjectives
+                : parseStrictIntInRange(body.totalObjectives, 1, 12);
+            const objectivesCompleted = parseStrictIntInRange(body.objectivesCompleted, 1, 12);
+
+            if (totalObjectives === null || objectivesCompleted === null || objectivesCompleted > totalObjectives) {
+                return res.status(400).json({ ok: false, error: 'Invalid chapter objective bounds.' });
+            }
+            if (objectivesCompleted < expectedObjectives) {
+                return res.status(400).json({
+                    ok: false,
+                    error: `Complete all ${expectedObjectives} objectives in this chapter to unlock the relic.`
+                });
+            }
+
+            const durationSec = body.durationSec === undefined
+                ? 60
+                : parseStrictIntInRange(body.durationSec, 1, 3600);
+            if (durationSec === null) {
+                return res.status(400).json({ ok: false, error: 'Invalid durationSec value (must be 1–3600).' });
+            }
+
+            if (body.spriteFound !== undefined && typeof body.spriteFound !== 'boolean') {
+                return res.status(400).json({ ok: false, error: 'spriteFound must be a boolean.' });
+            }
+            const spriteFound = Boolean(body.spriteFound);
+            const reflectionNote = sanitizeReflectionNote(body.reflectionNote);
+
+            const memberRow = await loadMemberRow(youthId);
+            if (!memberRow) {
+                return res.status(404).json({ ok: false, error: 'Member profile not found.' });
+            }
+
+            if (!chapter.playable) {
+                return res.status(403).json({
+                    ok: false,
+                    code: 'CHAPTER_COMING_SOON',
+                    error: `Session ${sessionNum} (${chapter.subtitle}) unlocks in Wave B.`
+                });
+            }
+
+            const nowTs = getNowTs();
+            const settingsRow = await ensureCampaignSettingsRow(db, nowTs);
+            const settings = serializeCampaignSettings(settingsRow);
+            if (!settings.openAll && sessionNum > settings.unlockedUpTo) {
+                return res.status(403).json({
+                    ok: false,
+                    code: 'CHAPTER_LOCKED',
+                    error: `Session ${sessionNum} is currently locked by your group leader (unlocked up to Session ${settings.unlockedUpTo}).`
+                });
+            }
+
+            const chapterGameName = `${GAME_NAME_CHAPTER_PREFIX} ${sessionNum}`;
+            const computedScore = objectivesCompleted * 150
+                + (spriteFound ? 250 : 0)
+                + Math.max(0, Math.round((180 - Math.min(durationSec, 180)) * 2));
+
+            const txResult = await withImmediateTransaction(async () => {
+                const sanctuaryBefore = await ensureSanctuaryRow(db, nowTs);
+                const profileBefore = await ensureProfileRow(db, youthId, nowTs);
+                const previousLanternLevel = computeLanternLevel(profileBefore.ember_sparks);
+
+                const existing = await dbGet(
+                    db,
+                    `SELECT * FROM ember_haven_chapter_progress WHERE youth_id = ? AND session_number = ?`,
+                    [youthId, sessionNum]
+                );
+
+                const isFirstCompletion = !existing || Number(existing.relic_unlocked) !== 1;
+                const isFirstForThisMode = playModeRaw === 'before'
+                    ? (!existing || Number(existing.completed_before) !== 1)
+                    : (!existing || Number(existing.completed_after) !== 1);
+                const isNewSprite = spriteFound && (!existing || Number(existing.sprite_found) !== 1);
+
+                const nextCompletedBefore = (existing && Number(existing.completed_before) ? 1 : 0) || (playModeRaw === 'before' ? 1 : 0);
+                const nextCompletedAfter = (existing && Number(existing.completed_after) ? 1 : 0) || (playModeRaw === 'after' ? 1 : 0);
+                const nextSpriteFound = (existing && Number(existing.sprite_found) ? 1 : 0) || (spriteFound ? 1 : 0);
+                const nextBestScore = Math.max(Number(existing && existing.best_score) || 0, computedScore);
+                const nextReflection = reflectionNote !== null
+                    ? reflectionNote
+                    : (existing && existing.reflection_note ? String(existing.reflection_note) : null);
+                const completedAt = (existing && existing.completed_at) ? String(existing.completed_at) : nowTs;
+
+                // Strictly ONCE per chapter Life Points anti-farming check
+                const existingLpTx = await dbGet(
+                    db,
+                    `SELECT id FROM point_transactions
+                     WHERE youth_id = ? AND game_name = ?
+                     LIMIT 1`,
+                    [youthId, chapterGameName]
+                );
+                const alreadyAwardedLp = Boolean(
+                    (existing && Number(existing.life_points_awarded) > 0) || existingLpTx
+                );
+
+                let lifePointsAwarded = 0;
+                if (!alreadyAwardedLp) {
+                    lifePointsAwarded = await awardLifePointsAtomic(db, {
+                        youthId,
+                        type: 'growth',
+                        gameName: chapterGameName,
+                        amount: CHAPTER_COMPLETION_LIFE_POINTS,
+                        nowTs
+                    });
+                }
+
+                const totalLpForRow = Math.max(
+                    Number(existing && existing.life_points_awarded) || 0,
+                    lifePointsAwarded
+                );
+
+                const waterAwarded = isFirstForThisMode ? CHAPTER_COMPLETION_WATER : 0;
+                const baseSparksAwarded = isFirstForThisMode ? CHAPTER_COMPLETION_SPARKS : 0;
+                const spriteBonusSparks = isNewSprite ? CHAPTER_SPRITE_BONUS_SPARKS : 0;
+                const sparksAwarded = baseSparksAwarded + spriteBonusSparks;
+
+                await dbRun(
+                    db,
+                    `INSERT INTO ember_haven_chapter_progress (
+                        youth_id, session_number, mode_played, completed_before, completed_after,
+                        relic_unlocked, sprite_found, best_score, life_points_awarded,
+                        reflection_note, completed_at, updated_at
+                    ) VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT(youth_id, session_number) DO UPDATE SET
+                        mode_played = excluded.mode_played,
+                        completed_before = excluded.completed_before,
+                        completed_after = excluded.completed_after,
+                        relic_unlocked = 1,
+                        sprite_found = excluded.sprite_found,
+                        best_score = excluded.best_score,
+                        life_points_awarded = excluded.life_points_awarded,
+                        reflection_note = excluded.reflection_note,
+                        completed_at = COALESCE(ember_haven_chapter_progress.completed_at, excluded.completed_at),
+                        updated_at = excluded.updated_at`,
+                    [
+                        youthId,
+                        sessionNum,
+                        playModeRaw,
+                        nextCompletedBefore,
+                        nextCompletedAfter,
+                        nextSpriteFound,
+                        nextBestScore,
+                        totalLpForRow,
+                        nextReflection,
+                        completedAt,
+                        nowTs
+                    ]
+                );
+
+                let profileAfter = profileBefore;
+                let sanctuaryAfter = sanctuaryBefore;
+                let nextLanternLevel = previousLanternLevel;
+
+                if (waterAwarded > 0 || sparksAwarded > 0) {
+                    const nextLivingWater = (Number(profileBefore.living_water) || 0) + waterAwarded;
+                    const nextSparks = (Number(profileBefore.ember_sparks) || 0) + sparksAwarded;
+                    nextLanternLevel = computeLanternLevel(nextSparks);
+
+                    await dbRun(
+                        db,
+                        `UPDATE ember_haven_profiles
+                         SET living_water = ?,
+                             ember_sparks = ?,
+                             lantern_level = ?,
+                             updated_at = ?
+                         WHERE youth_id = ?`,
+                        [nextLivingWater, nextSparks, nextLanternLevel, nowTs, youthId]
+                    );
+
+                    const nextCommunityWater = (Number(sanctuaryBefore.community_water_total) || 0) + waterAwarded;
+                    const nextCommunitySparks = (Number(sanctuaryBefore.community_sparks_total) || 0) + sparksAwarded;
+                    const nextStageInfo = computeTreeStage(nextCommunityWater);
+
+                    await dbRun(
+                        db,
+                        `UPDATE ember_haven_sanctuary
+                         SET community_water_total = ?,
+                             community_sparks_total = ?,
+                             tree_stage = ?,
+                             updated_at = ?
+                         WHERE id = 1`,
+                        [nextCommunityWater, nextCommunitySparks, nextStageInfo.stage, nowTs]
+                    );
+
+                    profileAfter = await dbGet(db, `SELECT * FROM ember_haven_profiles WHERE youth_id = ?`, [youthId]);
+                    sanctuaryAfter = await dbGet(db, `SELECT * FROM ember_haven_sanctuary WHERE id = 1`);
+                }
+
+                const progressAfter = await dbGet(
+                    db,
+                    `SELECT * FROM ember_haven_chapter_progress WHERE youth_id = ? AND session_number = ?`,
+                    [youthId, sessionNum]
+                );
+
+                return {
+                    firstCompletion: isFirstCompletion,
+                    spriteNewlyFound: isNewSprite,
+                    alreadyAwardedLifePoints: alreadyAwardedLp,
+                    waterAwarded,
+                    baseSparksAwarded,
+                    spriteBonusSparks,
+                    sparksAwarded,
+                    lifePointsAwarded,
+                    previousLanternLevel,
+                    lanternUpgraded: nextLanternLevel > previousLanternLevel,
+                    progressRow: progressAfter,
+                    profileRow: profileAfter,
+                    sanctuaryRow: sanctuaryAfter
+                };
+            });
+
+            const unlockedRelics = await loadUnlockedRelicsForYouth(db, youthId);
+
+            if (typeof logActivity === 'function') {
+                const actor = (req.auth && req.auth.username) || `youth:${youthId}`;
+                logActivity(
+                    actor,
+                    'EMBER_HAVEN_CHAPTER_COMPLETE',
+                    `Alpha Youth Session ${sessionNum} (${playModeRaw}): relic ${chapter.relicName}, sprite=${spriteFound ? 1 : 0}, +${txResult.lifePointsAwarded} LP`
+                );
+            }
+
+            return res.status(200).json({
+                ok: true,
+                sessionNumber: sessionNum,
+                playMode: playModeRaw,
+                firstCompletion: txResult.firstCompletion,
+                relicUnlocked: true,
+                relicKey: chapter.relicKey,
+                relicName: chapter.relicName,
+                spriteFound: Boolean(txResult.progressRow && Number(txResult.progressRow.sprite_found)),
+                spriteNewlyFound: txResult.spriteNewlyFound,
+                score: computedScore,
+                bestScore: Number(txResult.progressRow && txResult.progressRow.best_score) || computedScore,
+                waterAwarded: txResult.waterAwarded,
+                sparksAwarded: txResult.sparksAwarded,
+                spriteBonusSparks: txResult.spriteBonusSparks,
+                lifePointsAwarded: txResult.lifePointsAwarded,
+                alreadyAwardedLifePoints: txResult.alreadyAwardedLifePoints,
+                lanternUpgraded: txResult.lanternUpgraded,
+                progress: serializeChapterProgressRow(txResult.progressRow),
+                profile: serializeProfile(txResult.profileRow, memberRow.name),
+                sanctuary: serializeSanctuary(txResult.sanctuaryRow),
+                unlockedRelics,
+                chapter
+            });
+        } catch (err) {
+            console.error('[EMBER HAVEN] POST /campaign/chapters/:session/complete failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to save chapter progress right now.' });
+        }
+    });
+
+    // PUT /api/ember-haven/campaign/settings (Leader / Admin RBAC)
+    app.put('/api/ember-haven/campaign/settings', requireAuth, idempotencyGuard, async (req, res) => {
+        setPrivateNoStoreHeaders(res);
+        try {
+            if (!canManageCampaignPacing(req.auth)) {
+                return res.status(403).json({
+                    ok: false,
+                    error: 'Only Shepherd Leads and Portal Admins can update campaign pacing.'
+                });
+            }
+
+            const body = (req.body && typeof req.body === 'object') ? req.body : {};
+            const nowTs = getNowTs();
+            const currentRow = await ensureCampaignSettingsRow(db, nowTs);
+            const current = serializeCampaignSettings(currentRow);
+
+            let nextOpenAll = current.openAll;
+            const rawOpen = body.openAll !== undefined ? body.openAll : body.open_all;
+            if (rawOpen !== undefined) {
+                if (typeof rawOpen === 'boolean') {
+                    nextOpenAll = rawOpen;
+                } else if (rawOpen === 0 || rawOpen === 1 || rawOpen === '0' || rawOpen === '1') {
+                    nextOpenAll = Number(rawOpen) === 1;
+                } else {
+                    return res.status(400).json({ ok: false, error: 'openAll must be a boolean or 0/1.' });
+                }
+            }
+
+            let nextUnlockedUpTo = current.unlockedUpTo;
+            const rawUnlocked = body.unlockedUpTo !== undefined ? body.unlockedUpTo : body.unlocked_up_to;
+            if (rawUnlocked !== undefined) {
+                const parsed = parseStrictIntInRange(rawUnlocked, 1, TOTAL_ALPHA_SESSIONS);
+                if (parsed === null) {
+                    return res.status(400).json({ ok: false, error: 'unlockedUpTo must be an integer between 1 and 10.' });
+                }
+                nextUnlockedUpTo = parsed;
+            }
+
+            const rawLabel = body.seasonLabel !== undefined ? body.seasonLabel : body.season_label;
+            const nextSeasonLabel = rawLabel !== undefined
+                ? sanitizeCampaignSeasonLabel(rawLabel)
+                : current.seasonLabel;
+
+            const updatedBy = parsePositiveInt(req.auth && (req.auth.userId || req.auth.youthId));
+
+            await dbRun(
+                db,
+                `UPDATE ember_haven_campaign_settings
+                 SET unlocked_up_to = ?,
+                     open_all = ?,
+                     season_label = ?,
+                     updated_by = ?,
+                     updated_at = ?
+                 WHERE id = 1`,
+                [nextUnlockedUpTo, nextOpenAll ? 1 : 0, nextSeasonLabel, updatedBy, nowTs]
+            );
+
+            const updatedRow = await dbGet(
+                db,
+                `SELECT id, unlocked_up_to, open_all, season_label, updated_at FROM ember_haven_campaign_settings WHERE id = 1`
+            );
+            const settings = serializeCampaignSettings(updatedRow);
+
+            if (typeof logActivity === 'function') {
+                const actor = (req.auth && req.auth.username) || `user:${updatedBy || 0}`;
+                logActivity(
+                    actor,
+                    'EMBER_HAVEN_CAMPAIGN_PACING',
+                    `Updated Alpha Youth pacing: openAll=${settings.openAll}, unlockedUpTo=${settings.unlockedUpTo}, label="${settings.seasonLabel}"`
+                );
+            }
+
+            return res.status(200).json({
+                ok: true,
+                settings
+            });
+        } catch (err) {
+            console.error('[EMBER HAVEN] PUT /campaign/settings failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to update campaign pacing settings.' });
+        }
+    });
+
     return { coopManager };
 }
 
 module.exports = {
     mountEmberHavenRoutes,
     GAME_NAME_WATERING,
-    GAME_NAME_RESCUE
+    GAME_NAME_RESCUE,
+    GAME_NAME_CHAPTER_PREFIX
 };

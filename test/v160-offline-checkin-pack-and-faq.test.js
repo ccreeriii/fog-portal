@@ -982,15 +982,15 @@ test('v160 (4): 100% index.html -> sw.js precache parity, v160 cache-busting, wa
     ]);
 
     // 1. Version bumps & precache parity
-    assert.ok(swSource.includes("const CACHE_NAME = 'fog-portal-v163';"));
-    assert.ok(swSource.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v163';"));
+    assert.ok(swSource.includes("const CACHE_NAME = 'fog-portal-v164';"));
+    assert.ok(swSource.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v164';"));
     assert.ok(swSource.includes("'/js/fog-offline-checkin.js?v=160'"));
     assert.ok(swSource.includes("'/js/app.js?v=13.42'"));
     assert.ok(swSource.includes("'/css/fog-theme-unified.css?v=160'"));
     assert.ok(swSource.includes("'/css/fog-faq.css?v=163'"));
     assert.ok(swSource.includes("'/js/fog-faq.js?v=163'"));
 
-    assert.ok(indexHtml.includes('fog_sw_reloaded_v163'));
+    assert.ok(indexHtml.includes('fog_sw_reloaded_v164'));
     assert.ok(indexHtml.includes('/js/fog-offline-checkin.js?v=160'));
     assert.ok(indexHtml.includes('/js/app.js?v=13.42'));
     assert.ok(indexHtml.includes('/css/fog-theme-unified.css?v=160'));

@@ -491,7 +491,7 @@ test('v157 (4): In-App /faq/ syncs v154–v157 features while preserving FlameKe
     }
 });
 
-test('v157 (5): fog-portal-v163 cache-busting, escapeHtml(), and zero inline dynamic handlers contract', async () => {
+test('v157 (5): fog-portal-v164 cache-busting, escapeHtml(), and zero inline dynamic handlers contract', async () => {
     const [sw, indexHtml, faqShim, profileFormsJs, hotfixJs] = await Promise.all([
         fsp.readFile(path.join(repositoryRoot, 'public', 'sw.js'), 'utf8'),
         fsp.readFile(path.join(repositoryRoot, 'public', 'index.html'), 'utf8'),
@@ -500,8 +500,8 @@ test('v157 (5): fog-portal-v163 cache-busting, escapeHtml(), and zero inline dyn
         fsp.readFile(path.join(repositoryRoot, 'public', 'js', 'postlaunch-hotfix.js'), 'utf8')
     ]);
 
-    assert.ok(sw.includes("const CACHE_NAME = 'fog-portal-v163';"), 'public/sw.js must bump CACHE_NAME to fog-portal-v163');
-    assert.ok(indexHtml.includes('fog_sw_reloaded_v163'), 'public/index.html must bump reload guard to fog_sw_reloaded_v163');
+    assert.ok(sw.includes("const CACHE_NAME = 'fog-portal-v164';"), 'public/sw.js must bump CACHE_NAME to fog-portal-v164');
+    assert.ok(indexHtml.includes('fog_sw_reloaded_v164'), 'public/index.html must bump reload guard to fog_sw_reloaded_v164');
 
     const expectedShellAssets = [
         '/css/styles.css?v=157',

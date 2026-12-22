@@ -170,6 +170,12 @@
             method: 'POST',
             pattern: /^\/api\/ember-haven\/bless$/i,
             getLabel: () => 'Ember Haven Blessing'
+        },
+        {
+            id: 'ember-haven-chapter-complete',
+            method: 'POST',
+            pattern: /^\/api\/ember-haven\/campaign\/chapters\/(?:[1-9]|10)\/complete$/i,
+            getLabel: () => 'Alpha Youth 3D Chapter'
         }
     ]);
 

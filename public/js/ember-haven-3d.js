@@ -16,6 +16,12 @@
    ========================================================================== */
 
 import * as THREE from '/vendor/three/three.module.min.js';
+import {
+    ALPHA_YOUTH_CHAPTERS_FALLBACK,
+    buildSanctuaryRelicsGroup,
+    updateSanctuaryRelics,
+    createChapterStage
+} from './ember-haven-chapters.js?v=164';
 
 const TREE_STAGE_THRESHOLDS = [0, 100, 300, 600, 1000, 1600, 2500];
 const TREE_STAGE_NAMES = [
@@ -148,6 +154,15 @@ function createOfflineDefaultState() {
         },
         leaderboard: [],
         teammates: [],
+        unlockedRelics: [],
+        campaignSummary: {
+            completedCount: 0,
+            spritesFoundCount: 0,
+            totalSessions: 10,
+            openAll: true,
+            unlockedUpTo: 10,
+            seasonLabel: 'Alpha Youth Series'
+        },
         blessings: {
             receivedToday: [],
             sentToday: [],
@@ -521,7 +536,7 @@ function createCoopTeammateAvatar(playerInfo) {
 // ============================================================================
 const EmberHavenEngine = {
     isOpenFlag: false,
-    mode: 'sanctuary', // 'sanctuary' | 'rescue'
+    mode: 'sanctuary', // 'sanctuary' | 'rescue' | 'chapter'
     state: null,
     webglAvailable: true,
     audio: new EmberAudio(),
@@ -532,6 +547,45 @@ const EmberHavenEngine = {
     sheetEl: null,
     briefingEl: null,
     toastTimer: null,
+    promptTimer: null,
+
+    // Alpha Youth 10-Session Companion Campaign State (v164)
+    campaignState: {
+        loaded: false,
+        loading: false,
+        canManagePacing: false,
+        savingPacing: false,
+        errorMsg: '',
+        selectedSession: null,
+        selectedPlayMode: 'before',
+        lastDebriefPromptText: '',
+        settings: {
+            openAll: true,
+            unlockedUpTo: 10,
+            seasonLabel: 'Alpha Youth Series'
+        },
+        chapters: ALPHA_YOUTH_CHAPTERS_FALLBACK.map((ch) => ({
+            ...ch,
+            lockedByLeader: false,
+            unlockedByLeader: true,
+            isPlayableNow: Boolean(ch.playable),
+            status: ch.playable ? 'available' : 'coming_soon',
+            progress: {
+                completedBefore: false,
+                completedAfter: false,
+                relicUnlocked: false,
+                spriteFound: false,
+                bestScore: 0,
+                lifePointsAwarded: 0
+            }
+        })),
+        unlockedRelics: [],
+        completedCount: 0,
+        spritesFoundCount: 0
+    },
+
+    // Scene 3 (Alpha Youth Playable 3D Chapter) references
+    chapterCtx: null,
 
     // Live Sanctuary Presence (Scene 1)
     presenceTimer: null,
@@ -641,6 +695,10 @@ const EmberHavenEngine = {
             clearTimeout(this.toastTimer);
             this.toastTimer = null;
         }
+        if (this.promptTimer) {
+            clearTimeout(this.promptTimer);
+            this.promptTimer = null;
+        }
         if (this.overlayEl) {
             this.overlayEl.hidden = true;
             this.overlayEl.setAttribute('aria-hidden', 'true');
@@ -727,13 +785,17 @@ const EmberHavenEngine = {
     },
 
     teardownActiveScene() {
-        if (this.scene) {
+        if (this.chapterCtx && this.chapterCtx.stage && typeof this.chapterCtx.stage.dispose === 'function') {
+            this.chapterCtx.stage.dispose();
+            this.scene = null;
+        } else if (this.scene) {
             disposeObjectTree(this.scene);
             this.scene = null;
         }
         this.camera = null;
         this.sanctuaryCtx = null;
         this.rescueCtx = null;
+        this.chapterCtx = null;
     },
 
     renderWebGLFallback() {
@@ -763,8 +825,13 @@ const EmberHavenEngine = {
             const data = await res.json().catch(() => null);
             if (res.ok && data && data.ok) {
                 this.state = data;
+                if (Array.isArray(data.unlockedRelics)) {
+                    this.campaignState.unlockedRelics = data.unlockedRelics;
+                    this.campaignState.completedCount = data.unlockedRelics.length;
+                }
                 if (this.mode === 'sanctuary' && this.sanctuaryCtx) {
                     this.rebuildCommunityTree(data.sanctuary ? data.sanctuary.tree_stage : 1);
+                    this.syncSanctuaryRelics();
                 }
                 this.renderHUD();
                 return data;
@@ -1381,6 +1448,10 @@ const EmberHavenEngine = {
         const presenceGroup = new THREE.Group();
         islandGroup.add(presenceGroup);
 
+        // 3D Alpha Youth Sanctuary Relics Ring (v164)
+        const relicsMountGroup = new THREE.Group();
+        islandGroup.add(relicsMountGroup);
+
         this.scene = scene;
         this.camera = camera;
         this.sanctuaryCtx = {
@@ -1403,6 +1474,8 @@ const EmberHavenEngine = {
             vfxGroup,
             presenceGroup,
             presenceMeshes: new Map(),
+            relicsMountGroup,
+            relicsHandle: null,
             activeVfx: [],
             treeStage: 1,
             bloomPulse: 0,
@@ -1411,9 +1484,26 @@ const EmberHavenEngine = {
 
         const currentStage = this.state && this.state.sanctuary ? this.state.sanctuary.tree_stage : 1;
         this.rebuildCommunityTree(currentStage, false);
+        this.syncSanctuaryRelics();
         this.syncSanctuaryPresenceSprites();
         this.startPresenceHeartbeat();
         this.updateSanctuaryCamera(0);
+    },
+
+    syncSanctuaryRelics() {
+        const ctx = this.sanctuaryCtx;
+        if (!ctx || !ctx.relicsMountGroup) return;
+        while (ctx.relicsMountGroup.children.length > 0) {
+            const child = ctx.relicsMountGroup.children[0];
+            ctx.relicsMountGroup.remove(child);
+            disposeObjectTree(child);
+        }
+        const relicsList = Array.isArray(this.state && this.state.unlockedRelics)
+            ? this.state.unlockedRelics
+            : (Array.isArray(this.campaignState.unlockedRelics) ? this.campaignState.unlockedRelics : []);
+        const unlockedKeys = relicsList.map((r) => (typeof r === 'string' ? r : r.relicKey)).filter(Boolean);
+        ctx.relicsHandle = buildSanctuaryRelicsGroup(unlockedKeys);
+        ctx.relicsMountGroup.add(ctx.relicsHandle.group);
     },
 
     // ========================================================================
@@ -1850,6 +1940,11 @@ const EmberHavenEngine = {
                 const sc = 1 + Math.sin(t * 3.1 + entry.phase) * 0.08;
                 entry.ring.scale.set(sc, sc, 1);
             }
+        }
+
+        // Gently animate unlocked 3D Sanctuary Relics
+        if (ctx.relicsHandle) {
+            updateSanctuaryRelics(ctx.relicsHandle, dt, t);
         }
 
         this.updateSanctuaryCamera(dt);
@@ -3532,11 +3627,715 @@ const EmberHavenEngine = {
     },
 
     // ========================================================================
+    // ALPHA YOUTH 10-SESSION COMPANION ENGINE (v164 — Journey Map + 3D Stages)
+    // ========================================================================
+    async fetchCampaignData() {
+        this.campaignState.loading = true;
+        this.campaignState.errorMsg = '';
+        try {
+            const res = await fetch('/api/ember-haven/campaign', {
+                method: 'GET',
+                headers: { Accept: 'application/json' },
+                credentials: 'same-origin'
+            });
+            const data = await res.json().catch(() => null);
+            if (res.ok && data && data.ok && Array.isArray(data.chapters)) {
+                this.campaignState.loaded = true;
+                this.campaignState.canManagePacing = Boolean(data.canManagePacing);
+                this.campaignState.settings = data.settings || this.campaignState.settings;
+                this.campaignState.chapters = data.chapters;
+                this.campaignState.unlockedRelics = Array.isArray(data.unlockedRelics) ? data.unlockedRelics : [];
+                this.campaignState.completedCount = Number(data.completedCount) || 0;
+                this.campaignState.spritesFoundCount = Number(data.spritesFoundCount) || 0;
+                if (this.state) {
+                    this.state.unlockedRelics = this.campaignState.unlockedRelics;
+                    this.state.campaignSummary = {
+                        completedCount: this.campaignState.completedCount,
+                        spritesFoundCount: this.campaignState.spritesFoundCount,
+                        totalSessions: Number(data.totalSessions) || 10,
+                        openAll: Boolean(this.campaignState.settings.openAll),
+                        unlockedUpTo: Number(this.campaignState.settings.unlockedUpTo) || 10,
+                        seasonLabel: this.campaignState.settings.seasonLabel || 'Alpha Youth Series'
+                    };
+                }
+                if (this.mode === 'sanctuary' && this.sanctuaryCtx) {
+                    this.syncSanctuaryRelics();
+                    this.renderHUD();
+                }
+            }
+        } catch (_err) {
+            // Keep graceful offline fallback catalog
+        } finally {
+            this.campaignState.loading = false;
+        }
+        return this.campaignState;
+    },
+
+    async openCampaignModal(preselectSession = null) {
+        this.audio.playSoftClick();
+        this.campaignState.selectedSession = preselectSession ? Number(preselectSession) : null;
+        this.campaignState.errorMsg = '';
+        this.renderCampaignModal();
+        await this.fetchCampaignData();
+        if (this.sheetEl && !this.sheetEl.hidden && this.sheetEl.querySelector('#ehCampaignModal')) {
+            this.renderCampaignModal();
+        }
+    },
+
+    async updateCampaignPacing({ openAll, unlockedUpTo }) {
+        if (!this.campaignState.canManagePacing || this.campaignState.savingPacing) return;
+        this.campaignState.savingPacing = true;
+        this.campaignState.errorMsg = '';
+        this.renderCampaignModal();
+        try {
+            const payload = {};
+            if (openAll !== undefined) payload.openAll = Boolean(openAll);
+            if (unlockedUpTo !== undefined) payload.unlockedUpTo = Number(unlockedUpTo);
+            const res = await fetch('/api/ember-haven/campaign/settings', {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'same-origin',
+                body: JSON.stringify(payload)
+            });
+            const data = await res.json().catch(() => null);
+            if (res.ok && data && data.ok) {
+                this.campaignState.settings = data.settings || this.campaignState.settings;
+                await this.fetchCampaignData();
+                this.showToast(
+                    this.campaignState.settings.openAll
+                        ? '🧭 Pacing updated: All playable sessions open!'
+                        : `🧭 Pacing updated: Unlocked up to Session ${this.campaignState.settings.unlockedUpTo}`
+                );
+            } else {
+                this.campaignState.errorMsg = (data && data.error) || 'Could not update pacing right now.';
+            }
+        } catch (_err) {
+            this.campaignState.errorMsg = 'Leader pacing controls require an internet connection.';
+        } finally {
+            this.campaignState.savingPacing = false;
+            if (this.sheetEl && !this.sheetEl.hidden && this.sheetEl.querySelector('#ehCampaignModal')) {
+                this.renderCampaignModal();
+            }
+        }
+    },
+
+    enterChapterStage(sessionNumber, playMode = 'before') {
+        if (!this.webglAvailable) {
+            this.showToast('3D Chapter stages require WebGL on this device.');
+            return;
+        }
+        const num = Number(sessionNumber);
+        const chapter = this.campaignState.chapters.find((c) => Number(c.sessionNumber) === num);
+        if (!chapter || !chapter.playable) {
+            this.showToast('This chapter unlocks in Wave B — stay tuned!');
+            return;
+        }
+        if (chapter.lockedByLeader) {
+            this.showToast(`Session ${num} is currently locked by your group leader.`);
+            return;
+        }
+        const cleanMode = playMode === 'after' ? 'after' : 'before';
+
+        this.stopPresenceHeartbeat();
+        this.leaveCoopRoom(true);
+        this.closeSheet();
+        this.teardownActiveScene();
+        this.inputState.keys.clear();
+        this.inputState.joyPointerId = null;
+        this.inputState.joyX = 0;
+        this.inputState.joyY = 0;
+        this.mode = 'chapter';
+
+        const stage = createChapterStage(num, {
+            chapterMeta: chapter,
+            playMode: cleanMode,
+            audio: this.audio,
+            notifyProgress: (progressInfo) => {
+                if (!this.chapterCtx) return;
+                this.chapterCtx.objectivesCompleted = Number(progressInfo.objectivesCompleted) || 0;
+                this.chapterCtx.totalObjectives = Number(progressInfo.totalObjectives) || this.chapterCtx.totalObjectives;
+                this.chapterCtx.spriteFound = Boolean(progressInfo.spriteFound);
+                this.updateChapterHudLive();
+            },
+            notifyPrompt: (promptMessage) => {
+                this.showChapterPromptBanner(promptMessage);
+            },
+            notifySpriteFound: () => {
+                if (this.chapterCtx) this.chapterCtx.spriteFound = true;
+                this.updateChapterHudLive();
+                this.showToast('🌟 Ember Sprite Found! (+10 Bonus Sparks)', true);
+            },
+            notifyComplete: (summary) => {
+                void this.finishChapterStage(summary);
+            }
+        });
+
+        this.scene = stage.scene;
+        this.camera = stage.camera;
+        this.chapterCtx = {
+            sessionNumber: num,
+            chapter,
+            playMode: cleanMode,
+            stage,
+            finished: false,
+            objectivesCompleted: 0,
+            totalObjectives: (chapter.stageConfig && chapter.stageConfig.objectiveCount) || 4,
+            spriteFound: false
+        };
+
+        this.audio.playFlamePulse();
+        this.renderHUD();
+        const introHint = chapter.stageConfig && chapter.stageConfig.objectiveVerb
+            ? `${chapter.subtitle} — ${chapter.stageConfig.objectiveVerb}`
+            : chapter.subtitle;
+        this.showChapterPromptBanner(introHint);
+    },
+
+    triggerChapterAction() {
+        if (this.mode !== 'chapter' || !this.chapterCtx || this.chapterCtx.finished) return;
+        if (this.chapterCtx.stage && typeof this.chapterCtx.stage.triggerAction === 'function') {
+            this.chapterCtx.stage.triggerAction();
+            this.updateChapterHudLive();
+        }
+    },
+
+    updateChapterScene(dt, t) {
+        const ctx = this.chapterCtx;
+        if (!ctx || !ctx.stage) return;
+
+        let mx = Number(this.inputState.joyX) || 0;
+        let mz = Number(this.inputState.joyY) || 0;
+        if (this.inputState.keys.has('KeyW') || this.inputState.keys.has('ArrowUp')) mz -= 1;
+        if (this.inputState.keys.has('KeyS') || this.inputState.keys.has('ArrowDown')) mz += 1;
+        if (this.inputState.keys.has('KeyA') || this.inputState.keys.has('ArrowLeft')) mx -= 1;
+        if (this.inputState.keys.has('KeyD') || this.inputState.keys.has('ArrowRight')) mx += 1;
+        const mag = Math.hypot(mx, mz);
+        if (mag > 1) {
+            mx /= mag;
+            mz /= mag;
+        }
+        if (ctx.finished) {
+            mx = 0;
+            mz = 0;
+        }
+        ctx.stage.update(dt, t, { x: mx, z: mz });
+        this.updateChapterHudLive();
+    },
+
+    showChapterPromptBanner(message) {
+        if (!this.hudEl) return;
+        const banner = this.hudEl.querySelector('[data-eh-chapter-prompt]');
+        if (!banner) return;
+        banner.textContent = String(message || '');
+        banner.hidden = !message;
+        if (this.promptTimer) clearTimeout(this.promptTimer);
+        this.promptTimer = setTimeout(() => {
+            if (banner) banner.hidden = true;
+            this.promptTimer = null;
+        }, 5200);
+    },
+
+    updateChapterHudLive() {
+        const ctx = this.chapterCtx;
+        if (!ctx || !ctx.stage || !this.hudEl) return;
+        const hud = ctx.stage.getHudState();
+
+        const objEl = this.hudEl.querySelector('[data-eh-chapter-obj]');
+        if (objEl) {
+            objEl.textContent = `${hud.badgeIcon || '✨'} ${hud.objectivesCompleted} / ${hud.totalObjectives}`;
+        }
+
+        const spriteEl = this.hudEl.querySelector('[data-eh-chapter-sprite]');
+        if (spriteEl) {
+            spriteEl.textContent = hud.spriteFound ? '🌟 Ember Sprite Found!' : '✨ Sprite Hidden';
+            spriteEl.classList.toggle('eh-rescue-pill--sprite', Boolean(hud.spriteFound));
+        }
+
+        const pulseBtn = this.hudEl.querySelector('[data-eh-pulse-btn]');
+        const pulseArc = this.hudEl.querySelector('[data-eh-pulse-arc]');
+        const pulseLabel = this.hudEl.querySelector('[data-eh-pulse-label]');
+        if (pulseBtn && pulseArc && pulseLabel) {
+            const onCd = hud.actionCooldown > 0;
+            pulseBtn.classList.toggle('eh-pulse-btn--cooldown', onCd);
+            const frac = onCd ? (hud.actionCooldown / Math.max(0.1, hud.actionMaxCooldown || 1.6)) : 0;
+            pulseArc.setAttribute('stroke-dashoffset', String(Math.round(289 * frac)));
+            pulseLabel.textContent = onCd ? `${Math.ceil(hud.actionCooldown)}s` : (ctx.stage.actionLabel || 'Action');
+        }
+    },
+
+    async finishChapterStage(summary) {
+        const ctx = this.chapterCtx;
+        if (!ctx || ctx.finished) return;
+        ctx.finished = true;
+        this.inputState.keys.clear();
+        this.inputState.joyPointerId = null;
+        this.inputState.joyX = 0;
+        this.inputState.joyY = 0;
+
+        this.renderChapterDebriefSheet({
+            loading: true,
+            chapter: ctx.chapter,
+            playMode: ctx.playMode,
+            summary,
+            result: null
+        });
+
+        const payload = {
+            playMode: ctx.playMode,
+            objectivesCompleted: Number(summary.objectivesCompleted) || ctx.totalObjectives,
+            totalObjectives: Number(summary.totalObjectives) || ctx.totalObjectives,
+            durationSec: Math.max(1, Number(summary.durationSec) || 45),
+            spriteFound: Boolean(summary.spriteFound)
+        };
+
+        const isOfflineNow = !navigator.onLine || window.koinoniaAuthStatus === 'offline-readonly';
+        let result = null;
+        try {
+            const res = await fetch(`/api/ember-haven/campaign/chapters/${ctx.sessionNumber}/complete`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'same-origin',
+                body: JSON.stringify(payload)
+            });
+            const data = await res.json().catch(() => null);
+            if (data && (data.queuedOffline || data.offlineQueued || res.status === 202)) {
+                result = {
+                    queuedOffline: true,
+                    waterAwarded: 20,
+                    sparksAwarded: 15 + (payload.spriteFound ? 10 : 0),
+                    lifePointsAwarded: 15,
+                    spriteFound: payload.spriteFound,
+                    statusMessage: 'Saved offline — your Relic and +15 Life Points will sync automatically when you reconnect.'
+                };
+            } else if (res.ok && data && data.ok) {
+                result = data;
+                if (this.state) {
+                    if (data.profile) this.state.profile = data.profile;
+                    if (data.sanctuary) this.state.sanctuary = data.sanctuary;
+                    if (Array.isArray(data.unlockedRelics)) {
+                        this.state.unlockedRelics = data.unlockedRelics;
+                        this.campaignState.unlockedRelics = data.unlockedRelics;
+                        this.campaignState.completedCount = data.unlockedRelics.length;
+                    }
+                }
+                await this.fetchCampaignData();
+                if (typeof window.V6Gamification !== 'undefined' && typeof window.V6Gamification.loadMyPoints === 'function') {
+                    window.V6Gamification.loadMyPoints();
+                }
+            } else {
+                result = {
+                    waterAwarded: 0,
+                    sparksAwarded: 0,
+                    lifePointsAwarded: 0,
+                    spriteFound: payload.spriteFound,
+                    statusMessage: (data && data.error) || 'Chapter completed!'
+                };
+            }
+        } catch (_err) {
+            result = {
+                queuedOffline: isOfflineNow,
+                waterAwarded: isOfflineNow ? 20 : 0,
+                sparksAwarded: isOfflineNow ? (15 + (payload.spriteFound ? 10 : 0)) : 0,
+                lifePointsAwarded: isOfflineNow ? 15 : 0,
+                spriteFound: payload.spriteFound,
+                statusMessage: isOfflineNow
+                    ? 'Saved offline — progress will sync automatically when online.'
+                    : 'Chapter completed! Return to Sanctuary to refresh your progress.'
+            };
+        }
+
+        // Optimistically show newly unlocked relic locally if offline
+        if (result && result.queuedOffline && ctx.chapter) {
+            const exists = this.campaignState.unlockedRelics.some((r) => r.relicKey === ctx.chapter.relicKey);
+            if (!exists) {
+                const entry = {
+                    sessionNumber: ctx.chapter.sessionNumber,
+                    relicKey: ctx.chapter.relicKey,
+                    relicName: ctx.chapter.relicName,
+                    spriteFound: payload.spriteFound
+                };
+                this.campaignState.unlockedRelics = [...this.campaignState.unlockedRelics, entry];
+                if (this.state) this.state.unlockedRelics = this.campaignState.unlockedRelics;
+            }
+        }
+
+        this.renderChapterDebriefSheet({
+            loading: false,
+            chapter: ctx.chapter,
+            playMode: ctx.playMode,
+            summary,
+            result
+        });
+    },
+
+    renderCampaignModal() {
+        if (!this.sheetEl) return;
+        const cs = this.campaignState;
+        const settings = cs.settings || { openAll: true, unlockedUpTo: 10, seasonLabel: 'Alpha Youth Series' };
+        const chapters = Array.isArray(cs.chapters) ? cs.chapters : ALPHA_YOUTH_CHAPTERS_FALLBACK;
+
+        this.sheetEl.className = 'eh-sheet-backdrop eh-sheet-backdrop--center';
+        this.sheetEl.hidden = false;
+
+        // Pre-Stage Companion Card View
+        if (cs.selectedSession !== null) {
+            const ch = chapters.find((item) => Number(item.sessionNumber) === Number(cs.selectedSession));
+            if (ch) {
+                const activeMode = cs.selectedPlayMode === 'after' ? 'after' : 'before';
+                const activePrompt = activeMode === 'after' ? ch.afterPrompt : ch.beforePrompt;
+                const prog = ch.progress || {};
+                const objectiveVerb = (ch.stageConfig && ch.stageConfig.objectiveVerb) || 'Complete the 3D Journey';
+                const objCount = (ch.stageConfig && ch.stageConfig.objectiveCount) || 4;
+
+                this.sheetEl.innerHTML = `
+                    <div id="ehCampaignModal" class="eh-sheet eh-sheet--wide" role="dialog" aria-label="Session ${Number(ch.sessionNumber)} Companion">
+                        <div class="eh-sheet__head">
+                            <div class="eh-sheet__title-wrap">
+                                <img src="/img/logo.png" alt="FOG Portal" class="eh-brand-logo eh-brand-logo--sm">
+                                <div>
+                                    <div class="eh-brand-pill__micro">FOG PORTAL · SESSION ${Number(ch.sessionNumber)} · ${escapeHtml(ch.weekLabel)}</div>
+                                    <h3>${escapeHtml(ch.title)}</h3>
+                                    <p>3D Stage: ${escapeHtml(ch.subtitle)} · Relic: ${escapeHtml(ch.relicName)}</p>
+                                </div>
+                            </div>
+                            <button type="button" class="eh-sheet__close" data-ember-haven-action="close-sheet" aria-label="Close">✕</button>
+                        </div>
+                        <div class="eh-sheet__body">
+                            <button type="button" class="eh-coop-link-btn" style="align-self:flex-start;padding-left:0;" data-eh-campaign-back="1">← Back to All 10 Sessions</button>
+
+                            <div class="eh-companion-card">
+                                <span class="eh-companion-card__label">Choose When You Are Playing</span>
+                                <div class="eh-mode-grid">
+                                    <button type="button" class="eh-mode-btn ${activeMode === 'before' ? 'eh-mode-btn--active' : ''}" data-eh-campaign-mode="before">
+                                        <strong>🌅 Before Session (Warm-Up)</strong>
+                                        <span>Spoiler-free curiosity question${prog.completedBefore ? ' · ✓ Done' : ''}</span>
+                                    </button>
+                                    <button type="button" class="eh-mode-btn ${activeMode === 'after' ? 'eh-mode-btn--active' : ''}" data-eh-campaign-mode="after">
+                                        <strong>✨ After Session (Echo &amp; Relic)</strong>
+                                        <span>Reflect &amp; carry the conversation${prog.completedAfter ? ' · ✓ Done' : ''}</span>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div class="eh-companion-card">
+                                <span class="eh-companion-card__label">${activeMode === 'after' ? 'After-Session Echo Question' : 'Before-Session Curiosity Question'}</span>
+                                <p class="eh-companion-card__quote">${escapeHtml(activePrompt)}</p>
+                                <p class="eh-companion-card__verse">${escapeHtml(ch.keyVerseRef)} — “${escapeHtml(ch.keyVerseText)}”</p>
+                            </div>
+
+                            <div class="eh-companion-card">
+                                <span class="eh-companion-card__label">3D Stage Mission &amp; Rewards</span>
+                                <div class="eh-chapter-card__sub">🎯 ${escapeHtml(objectiveVerb)} (${objCount} objectives) + Search for the Hidden Ember Sprite!</div>
+                                <div class="eh-chapter-card__badges">
+                                    <span class="eh-relic-chip ${prog.relicUnlocked ? 'eh-relic-chip--earned' : ''}">🏆 Relic: ${escapeHtml(ch.relicName)}</span>
+                                    <span class="eh-relic-chip">💧 +20 Water · ✨ +15 Sparks · +15 LP (once)</span>
+                                    ${prog.spriteFound ? '<span class="eh-relic-chip eh-relic-chip--sprite">🌟 Ember Sprite Found!</span>' : '<span class="eh-relic-chip">✨ Hidden Sprite (+10 bonus sparks)</span>'}
+                                </div>
+                            </div>
+
+                            <div class="eh-blessings-note">💛 <strong>Keep In Mind:</strong> ${escapeHtml(ch.keepInMindNote)}</div>
+                        </div>
+                        <div class="eh-sheet__footer">
+                            <button type="button" class="eh-btn-primary eh-btn-full" data-eh-campaign-play="${Number(ch.sessionNumber)}">▶ Play 3D Chapter</button>
+                        </div>
+                    </div>
+                `;
+                return;
+            }
+        }
+
+        // 10-Session Journey Map Overview
+        const completedCount = Number(cs.completedCount) || 0;
+        const spritesFoundCount = Number(cs.spritesFoundCount) || 0;
+        const pct = Math.round((completedCount / 10) * 100);
+
+        let leaderBarHtml = '';
+        if (cs.canManagePacing) {
+            const optionsHtml = Array.from({ length: 10 }, (_, idx) => {
+                const n = idx + 1;
+                const selected = Number(settings.unlockedUpTo) === n ? 'selected' : '';
+                return `<option value="${n}" ${selected}>Unlock up to Session ${n}</option>`;
+            }).join('');
+            leaderBarHtml = `
+                <div class="eh-campaign-leader-bar" data-eh-leader-pacing="1">
+                    <div class="eh-campaign-leader-bar__head">
+                        <span>🛡️ Leader Pacing Controls</span>
+                        <span>${settings.openAll ? 'Open All Active' : `Up to Session ${Number(settings.unlockedUpTo) || 1}`}</span>
+                    </div>
+                    <div class="eh-campaign-leader-bar__controls">
+                        <button type="button" class="eh-campaign-toggle ${settings.openAll ? 'eh-campaign-toggle--active' : ''}" data-eh-campaign-toggle-open="1" ${cs.savingPacing ? 'disabled' : ''}>
+                            ${settings.openAll ? '✓ Open All Sessions' : 'Enable Open All'}
+                        </button>
+                        <select id="ehCampaignUnlockSelect" class="eh-campaign-select" data-eh-campaign-unlock-select="1" aria-label="Unlock up to Session" ${cs.savingPacing ? 'disabled' : ''}>
+                            ${optionsHtml}
+                        </select>
+                    </div>
+                </div>
+            `;
+        }
+
+        const errorHtml = cs.errorMsg
+            ? `<div class="eh-coop-error">${escapeHtml(cs.errorMsg)}</div>`
+            : '';
+
+        const cardsHtml = chapters.map((ch) => {
+            const prog = ch.progress || {};
+            const isWaveB = !ch.playable;
+            const isLocked = Boolean(ch.lockedByLeader);
+            const isDone = Boolean(prog.relicUnlocked);
+            const disabled = isWaveB || isLocked;
+
+            let pillClass = 'eh-chapter-pill--play';
+            let pillText = '▶ Playable';
+            if (isWaveB) {
+                pillClass = 'eh-chapter-pill--locked';
+                pillText = 'Coming in Wave B';
+            } else if (isLocked) {
+                pillClass = 'eh-chapter-pill--locked';
+                pillText = '🔒 Locked by Leader';
+            } else if (isDone) {
+                pillClass = 'eh-chapter-pill--done';
+                pillText = '✓ Relic Unlocked';
+            }
+
+            const spriteBadge = prog.spriteFound
+                ? `<span class="eh-relic-chip eh-relic-chip--sprite">🌟 Ember Sprite Found</span>`
+                : '';
+
+            return `
+                <button type="button" class="eh-chapter-card ${isDone ? 'eh-chapter-card--done' : ''}" data-eh-campaign-select="${Number(ch.sessionNumber)}" ${disabled ? 'disabled' : ''}>
+                    <div class="eh-chapter-card__top">
+                        <span class="eh-chapter-card__week">Session ${Number(ch.sessionNumber)} · ${escapeHtml(ch.weekLabel)}</span>
+                        <span class="eh-chapter-pill ${pillClass}">${pillText}</span>
+                    </div>
+                    <div class="eh-chapter-card__title">${escapeHtml(ch.title)}</div>
+                    <div class="eh-chapter-card__sub">3D Stage: ${escapeHtml(ch.subtitle)}</div>
+                    <div class="eh-chapter-card__badges">
+                        <span class="eh-relic-chip ${isDone ? 'eh-relic-chip--earned' : ''}">${isDone ? '✨' : '🏛️'} ${escapeHtml(ch.relicName)}</span>
+                        ${spriteBadge}
+                    </div>
+                </button>
+            `;
+        }).join('');
+
+        this.sheetEl.innerHTML = `
+            <div id="ehCampaignModal" class="eh-sheet eh-sheet--wide" role="dialog" aria-label="10-Session Journey">
+                <div class="eh-sheet__head">
+                    <div class="eh-sheet__title-wrap">
+                        <img src="/img/logo.png" alt="FOG Portal" class="eh-brand-logo">
+                        <div>
+                            <div class="eh-brand-pill__micro">FOG PORTAL · ${escapeHtml(settings.seasonLabel || 'Alpha Youth Series')}</div>
+                            <h3>🧭 10-Session Journey</h3>
+                            <p>Playable 3D worlds &amp; pressure-free prompts for Sessions 1–5 (Wave A)</p>
+                        </div>
+                    </div>
+                    <button type="button" class="eh-sheet__close" data-ember-haven-action="close-sheet" aria-label="Close">✕</button>
+                </div>
+                <div class="eh-sheet__body">
+                    <div class="eh-campaign-progress">
+                        <div class="eh-campaign-progress__meta">
+                            <span>🏆 ${completedCount} / 10 Relics Unlocked</span>
+                            <span>🌟 ${spritesFoundCount} / 10 Sprites Found</span>
+                        </div>
+                        <div class="eh-progress-track">
+                            <div class="eh-progress-fill" style="width:${Math.max(4, pct)}%"></div>
+                        </div>
+                    </div>
+                    ${leaderBarHtml}
+                    ${errorHtml}
+                    <div class="eh-campaign-list">
+                        ${cardsHtml}
+                    </div>
+                </div>
+            </div>
+        `;
+    },
+
+    renderChapterDebriefSheet({ loading, chapter, playMode, summary, result }) {
+        if (!this.sheetEl || !chapter) return;
+        this.sheetEl.className = 'eh-sheet-backdrop eh-sheet-backdrop--center';
+        this.sheetEl.hidden = false;
+
+        if (loading) {
+            this.sheetEl.innerHTML = `
+                <div id="ehCampaignDebriefModal" class="eh-sheet eh-sheet--wide" role="dialog" aria-label="Chapter Complete">
+                    <div class="eh-sheet__head">
+                        <div class="eh-sheet__title-wrap">
+                            <img src="/img/logo.png" alt="FOG Portal" class="eh-brand-logo eh-brand-logo--sm">
+                            <div>
+                                <div class="eh-brand-pill__micro">FOG PORTAL · SESSION ${Number(chapter.sessionNumber)}</div>
+                                <h3>✨ ${escapeHtml(chapter.subtitle)} Complete!</h3>
+                                <p>Unlocking your ${escapeHtml(chapter.relicName)} relic…</p>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="eh-sheet__body">
+                        <div class="eh-summary-grid">
+                            <div class="eh-summary-stat"><span>Objectives</span><strong>${Number(summary.objectivesCompleted) || 0} / ${Number(summary.totalObjectives) || 0}</strong></div>
+                            <div class="eh-summary-stat"><span>Ember Sprite</span><strong>${summary.spriteFound ? '🌟 Found!' : 'Hidden'}</strong></div>
+                        </div>
+                    </div>
+                </div>
+            `;
+            return;
+        }
+
+        const r = result || {};
+        const isAfter = playMode === 'after';
+        const questionHeading = isAfter ? 'After-Session Group Question' : 'Before-Session Warm-Up Question';
+        const mainQuestion = isAfter ? chapter.afterPrompt : chapter.beforePrompt;
+        const sparksList = Array.isArray(chapter.discussionSparks) ? chapter.discussionSparks : [];
+        this.campaignState.lastDebriefPromptText = `Session ${chapter.sessionNumber} — ${chapter.title}\nQuestion: ${mainQuestion}\nKey Verse (${chapter.keyVerseRef}): "${chapter.keyVerseText}"`;
+
+        const lpDisplay = r.queuedOffline
+            ? 'Queued (+15)'
+            : (Number(r.lifePointsAwarded) > 0 ? `+${Number(r.lifePointsAwarded)} LP` : 'Claimed ✓');
+
+        const nextSessionNum = Number(chapter.sessionNumber) + 1;
+        const nextChapter = this.campaignState.chapters.find((c) => Number(c.sessionNumber) === nextSessionNum);
+        const canPlayNext = Boolean(nextChapter && nextChapter.playable && !nextChapter.lockedByLeader);
+
+        const sparksHtml = sparksList.length > 0
+            ? `<ul class="eh-sparks-list">${sparksList.map((q) => `<li>${escapeHtml(q)}</li>`).join('')}</ul>`
+            : '';
+
+        const spriteBanner = (r.spriteFound || summary.spriteFound)
+            ? `<div class="eh-blessings-note">🌟 <strong>Ember Sprite Found!</strong> ${Number(r.spriteBonusSparks) > 0 ? `+${Number(r.spriteBonusSparks)} bonus Ember Sparks added!` : 'Badge recorded in your 10-Session Journey.'}</div>`
+            : '';
+
+        this.sheetEl.innerHTML = `
+            <div id="ehCampaignDebriefModal" class="eh-sheet eh-sheet--wide" role="dialog" aria-label="Chapter Companion Debrief">
+                <div class="eh-sheet__head">
+                    <div class="eh-sheet__title-wrap">
+                        <img src="/img/logo.png" alt="FOG Portal" class="eh-brand-logo">
+                        <div>
+                            <div class="eh-brand-pill__micro">FOG PORTAL · RELIC UNLOCKED</div>
+                            <h3>🏆 ${escapeHtml(chapter.relicName)}</h3>
+                            <p>Session ${Number(chapter.sessionNumber)} · ${escapeHtml(chapter.title)}</p>
+                        </div>
+                    </div>
+                    <button type="button" class="eh-sheet__close" data-ember-haven-action="return-sanctuary" aria-label="Return to Sanctuary">✕</button>
+                </div>
+                <div class="eh-sheet__body">
+                    <div class="eh-summary-grid">
+                        <div class="eh-summary-stat eh-summary-stat--accent"><span>Sanctuary Relic</span><strong>✨ Unlocked</strong></div>
+                        <div class="eh-summary-stat eh-summary-stat--accent"><span>Life Points</span><strong>${lpDisplay}</strong></div>
+                        <div class="eh-summary-stat"><span>Living Water</span><strong>💧 +${Number(r.waterAwarded) || 0}</strong></div>
+                        <div class="eh-summary-stat"><span>Ember Sparks</span><strong>✨ +${Number(r.sparksAwarded) || 0}</strong></div>
+                    </div>
+
+                    ${spriteBanner}
+
+                    <div class="eh-companion-card">
+                        <span class="eh-companion-card__label">📖 ${escapeHtml(chapter.keyVerseRef)}</span>
+                        <p class="eh-companion-card__verse">“${escapeHtml(chapter.keyVerseText)}”</p>
+                    </div>
+
+                    <div class="eh-companion-card">
+                        <span class="eh-companion-card__label">💬 ${escapeHtml(questionHeading)}</span>
+                        <p class="eh-companion-card__quote">${escapeHtml(mainQuestion)}</p>
+                        ${sparksHtml}
+                        <button type="button" class="eh-btn-secondary" style="margin-top:6px;" data-eh-campaign-copy-prompt="1">📋 Copy Question for Group</button>
+                    </div>
+
+                    <div class="eh-blessings-note">💛 <strong>Keep In Mind:</strong> ${escapeHtml(chapter.keepInMindNote)}</div>
+                    ${r.statusMessage ? `<div class="eh-chapter-card__sub" style="text-align:center;">${escapeHtml(r.statusMessage)}</div>` : ''}
+                </div>
+                <div class="eh-sheet__footer">
+                    <div class="eh-summary-actions">
+                        <button type="button" class="eh-btn-secondary" data-ember-haven-action="return-sanctuary">🏝 Return to Sanctuary</button>
+                        ${canPlayNext
+                            ? `<button type="button" class="eh-btn-primary" data-eh-campaign-next="${nextSessionNum}">Next Chapter →</button>`
+                            : `<button type="button" class="eh-btn-primary" data-ember-haven-action="open-campaign">🧭 10-Session Map</button>`}
+                    </div>
+                </div>
+            </div>
+        `;
+    },
+
+    copyCampaignPromptToClipboard() {
+        const text = this.campaignState.lastDebriefPromptText || '';
+        if (!text) return;
+        const done = () => this.showToast('📋 Question copied for your small group!');
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+            navigator.clipboard.writeText(text).then(done).catch(() => {
+                this.fallbackCopyText(text);
+                done();
+            });
+            return;
+        }
+        this.fallbackCopyText(text);
+        done();
+    },
+
+    fallbackCopyText(text) {
+        try {
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            ta.setAttribute('readonly', 'true');
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            document.body.removeChild(ta);
+        } catch (_err) {}
+    },
+
+    // ========================================================================
     // HUD & Warm Minimalist Sheets Rendering (100% escapeHtml, ZERO inline handlers)
     // ========================================================================
     renderHUD() {
         if (!this.hudEl || !this.state) return;
         const muteIcon = this.audio.muted ? '🔇' : '🔊';
+
+        if (this.mode === 'chapter' && this.chapterCtx) {
+            const ch = this.chapterCtx.chapter;
+            const actionLabel = (this.chapterCtx.stage && this.chapterCtx.stage.actionLabel) || 'Pulse';
+            const modeBadge = this.chapterCtx.playMode === 'after' ? 'After Session' : 'Before Session';
+            this.hudEl.innerHTML = `
+                <div class="eh-rescue-topbar">
+                    <div class="eh-rescue-left">
+                        <div class="eh-brand-pill eh-brand-pill--compact">
+                            <img src="/img/logo.png" alt="FOG Portal" class="eh-brand-logo eh-brand-logo--sm">
+                            <div class="eh-brand-pill__text">
+                                <span class="eh-brand-pill__micro">SESSION ${Number(ch.sessionNumber)} · ${escapeHtml(modeBadge)}</span>
+                                <span class="eh-brand-pill__title">${escapeHtml(ch.subtitle)}</span>
+                            </div>
+                        </div>
+                        <div class="eh-rescue-stats">
+                            <span class="eh-rescue-pill" data-eh-chapter-obj="1">✨ 0 / ${Number(this.chapterCtx.totalObjectives) || 4}</span>
+                            <span class="eh-rescue-pill" data-eh-chapter-sprite="1">✨ Sprite Hidden</span>
+                        </div>
+                    </div>
+                    <div class="eh-topbar__actions">
+                        <button type="button" class="eh-icon-btn" data-ember-haven-action="open-campaign" aria-label="10-Session Journey Map">🧭 Map</button>
+                        <button type="button" class="eh-icon-btn" data-ember-haven-action="toggle-mute" aria-label="Toggle sound">${muteIcon}</button>
+                        <button type="button" class="eh-icon-btn" data-ember-haven-action="return-sanctuary" aria-label="Return to Sanctuary">← Island</button>
+                    </div>
+                </div>
+                <div class="eh-toast-region" data-eh-toast-region="1" aria-live="polite"></div>
+                <div class="eh-chapter-prompt-banner" data-eh-chapter-prompt="1" aria-live="polite" hidden></div>
+                <div class="eh-rescue-controls">
+                    <div class="eh-joystick-zone" data-eh-joystick="1" aria-label="Movement joystick">
+                        <div class="eh-joystick-knob" data-eh-joystick-knob="1"></div>
+                        <span class="eh-joystick-label">Move (or WASD)</span>
+                    </div>
+                    <div class="eh-pulse-wrap">
+                        <button type="button" class="eh-pulse-btn" data-ember-haven-action="chapter-action" data-eh-pulse-btn="1" aria-label="Trigger chapter action">
+                            <svg class="eh-pulse-ring" viewBox="0 0 100 100" aria-hidden="true">
+                                <circle class="eh-pulse-ring__bg" cx="50" cy="50" r="46"></circle>
+                                <circle class="eh-pulse-ring__fg" data-eh-pulse-arc="1" cx="50" cy="50" r="46" stroke-dasharray="289" stroke-dashoffset="0"></circle>
+                            </svg>
+                            <span class="eh-pulse-btn__icon" aria-hidden="true">✨</span>
+                            <span class="eh-pulse-btn__text" data-eh-pulse-label="1">${escapeHtml(actionLabel)}</span>
+                        </button>
+                    </div>
+                </div>
+            `;
+            this.updateChapterHudLive();
+            return;
+        }
 
         if (this.mode === 'rescue' && this.rescueCtx) {
             const isCoop = Boolean(this.rescueCtx.isCoop);
@@ -3610,6 +4409,9 @@ const EmberHavenEngine = {
         const wateredToday = Boolean(this.state.wateredToday);
         const remainingBlessings = Number(blessings.remainingToday ?? 3);
         const onlineCount = Math.max(1, Number(this.presenceOnlineCount) || 1);
+        const unlockedRelicsCount = Array.isArray(this.state.unlockedRelics)
+            ? this.state.unlockedRelics.length
+            : (Number(this.campaignState.completedCount) || 0);
 
         this.hudEl.innerHTML = `
             <div class="eh-topbar">
@@ -3647,8 +4449,13 @@ const EmberHavenEngine = {
             </div>
             <div class="eh-toast-region" data-eh-toast-region="1" aria-live="polite"></div>
             <div class="eh-sanctuary-dock">
-                <span class="eh-hint-pill">Drag to orbit island · Tap the glowing Campfire Gate to rescue</span>
+                <span class="eh-hint-pill">Drag to orbit island · Tap Relics or Campfire Gate to explore</span>
                 <div class="eh-dock-grid">
+                    <button type="button" class="eh-dock-btn eh-dock-btn--journey" data-ember-haven-action="open-campaign">
+                        <span class="eh-dock-btn__icon" aria-hidden="true">🧭</span>
+                        <span class="eh-dock-btn__label">10-Session Journey</span>
+                        <span class="eh-dock-btn__sub">${unlockedRelicsCount} / 10 Relics</span>
+                    </button>
                     <button type="button" class="eh-dock-btn ${wateredToday ? 'eh-dock-btn--done' : ''}" data-ember-haven-action="water">
                         <span class="eh-dock-btn__icon" aria-hidden="true">${wateredToday ? '✅' : '💧'}</span>
                         <span class="eh-dock-btn__label">${wateredToday ? 'Tended Today' : 'Water & Tend'}</span>
@@ -3959,6 +4766,8 @@ const EmberHavenEngine = {
                 this.updateSanctuaryScene(dt, this.elapsedSec);
             } else if (this.mode === 'rescue') {
                 this.updateRescueScene(dt, this.elapsedSec);
+            } else if (this.mode === 'chapter') {
+                this.updateChapterScene(dt, this.elapsedSec);
             }
 
             if (this.renderer && this.scene && this.camera) {
@@ -4011,10 +4820,12 @@ const EmberHavenEngine = {
                     return;
                 }
                 if (this.sheetEl && !this.sheetEl.hidden) {
-                    if (this.mode !== 'rescue' || !this.rescueCtx || !this.rescueCtx.finished) {
+                    const isBlockingSummary = (this.mode === 'rescue' && this.rescueCtx && this.rescueCtx.finished)
+                        || (this.mode === 'chapter' && this.chapterCtx && this.chapterCtx.finished);
+                    if (!isBlockingSummary) {
                         this.closeSheet();
                     }
-                } else if (this.mode === 'rescue') {
+                } else if (this.mode === 'rescue' || this.mode === 'chapter') {
                     this.returnToSanctuary();
                 } else {
                     this.close();
@@ -4026,13 +4837,17 @@ const EmberHavenEngine = {
                 void this.joinCoopRoom(e.target.value);
                 return;
             }
-            if (this.mode === 'rescue' && (!this.briefingEl || this.briefingEl.hidden)) {
+            if ((this.mode === 'rescue' || this.mode === 'chapter') && (!this.briefingEl || this.briefingEl.hidden)) {
                 if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
                     this.inputState.keys.add(e.code);
                     e.preventDefault();
                 } else if (e.code === 'Space') {
                     e.preventDefault();
-                    this.triggerFlamePulse();
+                    if (this.mode === 'chapter') {
+                        this.triggerChapterAction();
+                    } else {
+                        this.triggerFlamePulse();
+                    }
                 }
             }
         };
@@ -4069,6 +4884,47 @@ const EmberHavenEngine = {
                     this.leaveCoopRoom(false);
                     return;
                 }
+                const selectCard = target.closest('[data-eh-campaign-select]');
+                if (selectCard && !selectCard.disabled) {
+                    this.audio.playSoftClick();
+                    this.campaignState.selectedSession = Number(selectCard.getAttribute('data-eh-campaign-select'));
+                    this.renderCampaignModal();
+                    return;
+                }
+                if (target.closest('[data-eh-campaign-back]')) {
+                    this.audio.playSoftClick();
+                    this.campaignState.selectedSession = null;
+                    this.renderCampaignModal();
+                    return;
+                }
+                const modeBtn = target.closest('[data-eh-campaign-mode]');
+                if (modeBtn) {
+                    this.audio.playSoftClick();
+                    this.campaignState.selectedPlayMode = modeBtn.getAttribute('data-eh-campaign-mode') === 'after' ? 'after' : 'before';
+                    this.renderCampaignModal();
+                    return;
+                }
+                const playBtn = target.closest('[data-eh-campaign-play]');
+                if (playBtn) {
+                    const sessionNum = Number(playBtn.getAttribute('data-eh-campaign-play'));
+                    this.enterChapterStage(sessionNum, this.campaignState.selectedPlayMode);
+                    return;
+                }
+                const nextBtn = target.closest('[data-eh-campaign-next]');
+                if (nextBtn) {
+                    const nextNum = Number(nextBtn.getAttribute('data-eh-campaign-next'));
+                    void this.openCampaignModal(nextNum);
+                    return;
+                }
+                if (target.closest('[data-eh-campaign-toggle-open]')) {
+                    const nextOpen = !Boolean(this.campaignState.settings && this.campaignState.settings.openAll);
+                    void this.updateCampaignPacing({ openAll: nextOpen });
+                    return;
+                }
+                if (target.closest('[data-eh-campaign-copy-prompt]')) {
+                    this.copyCampaignPromptToClipboard();
+                    return;
+                }
             }
 
             const actionEl = target && typeof target.closest === 'function'
@@ -4084,6 +4940,8 @@ const EmberHavenEngine = {
                     this.enterDailyRescue();
                 } else if (action === 'open-coop') {
                     this.openCoopLobbyModal();
+                } else if (action === 'open-campaign') {
+                    void this.openCampaignModal(null);
                 } else if (action === 'play-coop-again') {
                     this.returnToSanctuary();
                     this.openCoopLobbyModal();
@@ -4106,6 +4964,8 @@ const EmberHavenEngine = {
                     this.renderHUD();
                 } else if (action === 'flame-pulse') {
                     this.triggerFlamePulse();
+                } else if (action === 'chapter-action') {
+                    this.triggerChapterAction();
                 }
                 return;
             }
@@ -4114,8 +4974,20 @@ const EmberHavenEngine = {
                 return;
             }
             // Clicking backdrop outside sheet closes non-summary sheets
-            if (target === this.sheetEl && (!this.rescueCtx || !this.rescueCtx.finished)) {
+            const isBlockingSummary = (this.rescueCtx && this.rescueCtx.finished)
+                || (this.chapterCtx && this.chapterCtx.finished);
+            if (target === this.sheetEl && !isBlockingSummary) {
                 this.closeSheet();
+            }
+        };
+
+        const handleOverlayChange = (e) => {
+            const target = e.target;
+            if (target && target.id === 'ehCampaignUnlockSelect') {
+                const selectedVal = Number(target.value);
+                if (Number.isInteger(selectedVal) && selectedVal >= 1 && selectedVal <= 10) {
+                    void this.updateCampaignPacing({ openAll: false, unlockedUpTo: selectedVal });
+                }
             }
         };
 
@@ -4142,7 +5014,7 @@ const EmberHavenEngine = {
                 this.orbitState.targetElevation = Math.max(0.18, Math.min(1.05, this.orbitState.targetElevation + dy * 0.005));
                 return;
             }
-            if (this.mode === 'rescue' && this.inputState.joyPointerId === e.pointerId) {
+            if ((this.mode === 'rescue' || this.mode === 'chapter') && this.inputState.joyPointerId === e.pointerId) {
                 const dx = e.clientX - this.inputState.joyOriginX;
                 const dy = e.clientY - this.inputState.joyOriginY;
                 const maxR = 42;
@@ -4174,6 +5046,11 @@ const EmberHavenEngine = {
                     const hits = this.sanctuaryCtx.raycaster.intersectObject(this.sanctuaryCtx.gateGroup, true);
                     if (hits.length > 0) {
                         this.enterDailyRescue();
+                    } else if (this.sanctuaryCtx.relicsMountGroup) {
+                        const relicHits = this.sanctuaryCtx.raycaster.intersectObject(this.sanctuaryCtx.relicsMountGroup, true);
+                        if (relicHits.length > 0) {
+                            void this.openCampaignModal(null);
+                        }
                     }
                 }
             }
@@ -4189,7 +5066,7 @@ const EmberHavenEngine = {
         };
 
         const handleHudPointerDown = (e) => {
-            if (!this.isOpenFlag || this.mode !== 'rescue') return;
+            if (!this.isOpenFlag || (this.mode !== 'rescue' && this.mode !== 'chapter')) return;
             const joyZone = e.target && typeof e.target.closest === 'function'
                 ? e.target.closest('[data-eh-joystick]')
                 : null;
@@ -4207,6 +5084,7 @@ const EmberHavenEngine = {
         window.addEventListener('keydown', handleKeyDown);
         window.addEventListener('keyup', handleKeyUp);
         this.overlayEl.addEventListener('click', handleOverlayClick);
+        this.overlayEl.addEventListener('change', handleOverlayChange);
         this.canvasHostEl.addEventListener('pointerdown', handleCanvasPointerDown);
         this.hudEl.addEventListener('pointerdown', handleHudPointerDown);
         window.addEventListener('pointermove', handlePointerMove);
@@ -4219,6 +5097,7 @@ const EmberHavenEngine = {
             handleKeyDown,
             handleKeyUp,
             handleOverlayClick,
+            handleOverlayChange,
             handleCanvasPointerDown,
             handleHudPointerDown,
             handlePointerMove,
@@ -4233,7 +5112,10 @@ const EmberHavenEngine = {
         document.removeEventListener('visibilitychange', h.handleVisibilityChange);
         window.removeEventListener('keydown', h.handleKeyDown);
         window.removeEventListener('keyup', h.handleKeyUp);
-        if (this.overlayEl) this.overlayEl.removeEventListener('click', h.handleOverlayClick);
+        if (this.overlayEl) {
+            this.overlayEl.removeEventListener('click', h.handleOverlayClick);
+            this.overlayEl.removeEventListener('change', h.handleOverlayChange);
+        }
         if (this.canvasHostEl) this.canvasHostEl.removeEventListener('pointerdown', h.handleCanvasPointerDown);
         if (this.hudEl) this.hudEl.removeEventListener('pointerdown', h.handleHudPointerDown);
         window.removeEventListener('pointermove', h.handlePointerMove);
