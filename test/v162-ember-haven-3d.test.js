@@ -689,23 +689,23 @@ test('v162 — Ember Haven 3D Sanctuary, Rescue Campaign, Blessings & Precache P
         ]);
 
         // Precache parity & v162 bumps
-        assert.ok(swSource.includes("const CACHE_NAME = 'fog-portal-v165';"));
-        assert.ok(swSource.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v165';"));
-        assert.ok(swSource.includes("'/css/ember-haven-3d.css?v=165'"));
-        assert.ok(swSource.includes("'/js/ember-haven-3d.js?v=165'"));
+        assert.ok(swSource.includes("const CACHE_NAME = 'fog-portal-v166';"));
+        assert.ok(swSource.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v166';"));
+        assert.ok(swSource.includes("'/css/ember-haven-3d.css?v=166'"));
+        assert.ok(swSource.includes("'/js/ember-haven-3d.js?v=166'"));
         assert.ok(swSource.includes("'/vendor/three/three.module.min.js'"));
         assert.ok(swSource.includes("'/vendor/three/three.core.min.js'"));
-        assert.ok(swSource.includes("'/js/fog-offline-cache.js?v=164'"));
-        assert.ok(swSource.includes("'/js/fog-offline-outbox.js?v=164'"));
+        assert.ok(swSource.includes("'/js/fog-offline-cache.js?v=166'"));
+        assert.ok(swSource.includes("'/js/fog-offline-outbox.js?v=166'"));
         assert.ok(swSource.includes("'/js/app.js?v=13.42'"));
         assert.ok(swSource.includes("pathname.startsWith('/vendor/')"));
 
-        assert.ok(indexHtml.includes('fog_sw_reloaded_v165'));
-        assert.ok(indexHtml.includes('/css/ember-haven-3d.css?v=165'));
-        assert.ok(indexHtml.includes('<script type="module" src="/js/ember-haven-3d.js?v=165"></script>'));
+        assert.ok(indexHtml.includes('fog_sw_reloaded_v166'));
+        assert.ok(indexHtml.includes('/css/ember-haven-3d.css?v=166'));
+        assert.ok(indexHtml.includes('<script type="module" src="/js/ember-haven-3d.js?v=166"></script>'));
         assert.ok(indexHtml.includes('data-launch-ember-haven="1"'));
-        assert.ok(indexHtml.includes('Ember Haven 3D'));
-        assert.ok(indexHtml.includes('NEW · 3D'));
+        assert.ok(indexHtml.includes('Koinonia 3D'));
+        assert.ok(indexHtml.includes('KOINONIA · 3D'));
 
         const indexAssets = extractIndexLocalAssets(indexHtml);
         const missingFromSw = indexAssets.filter((url) => !swSource.includes(`'${url}'`));

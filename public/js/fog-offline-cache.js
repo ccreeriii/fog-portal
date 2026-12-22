@@ -87,7 +87,10 @@
         '/api/equip/my-progress',
         '/api/facilitator-hub/prep',
         '/api/ember-haven/state',
-        '/api/ember-haven/campaign'
+        '/api/ember-haven/campaign',
+        '/api/koinonia/mirror',
+        '/api/koinonia/activities/categories',
+        '/api/koinonia/activities/external'
     ]);
 
     // Parameterized non-PII member-scoped content patterns (non-PII read guides / song setlists)

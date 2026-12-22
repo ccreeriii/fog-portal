@@ -1,5 +1,6 @@
 /* ==========================================================================
-   FOG Portal v162–v163 — Ember Haven 3D Sanctuary, Rescue & 2–4P Co-Op UI
+   FOG Portal v166 — Koinonia 3D (formerly Ember Haven 3D) Sanctuary,
+   Real-Life Community Mirror, Starry Rest Mode, Rescue & 2–4P Co-Op UI
    public/css/ember-haven-3d.css
 
    Warm minimalist v143-v144 design tokens:
@@ -1692,12 +1693,385 @@ body.eh-body-locked {
     color: #78350F;
 }
 
+/* ---------- Koinonia 3D Real-Life Mirror Drawer, Starry Rest Mode & Leader Controls (v166) ---------- */
+.eh-dock-grid--six {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+
+.eh-dock-btn--mirror {
+    background: linear-gradient(135deg, #ECFDF5 0%, #FFFFFF 100%);
+    border-color: #6EE7B7;
+    color: #065F46;
+}
+
+.eh-dock-btn--mirror:hover {
+    border-color: #10B981;
+    background: #ECFDF5;
+}
+
+.eh-dock-btn--resting {
+    opacity: 0.72;
+    filter: saturate(0.55);
+}
+
+.eh-stat-chip--time {
+    background: rgba(255, 247, 237, 0.92);
+    border-color: #FDBA74;
+    color: #9A3412;
+}
+
+.eh-stat-chip--warn {
+    background: rgba(254, 243, 199, 0.96);
+    border-color: #F59E0B;
+    color: #92400E;
+}
+
+.eh-stat-chip--rest {
+    background: rgba(30, 27, 75, 0.88);
+    border-color: rgba(147, 197, 253, 0.65);
+    color: #E0F2FE;
+}
+
+.eh-rest-banner {
+    pointer-events: auto;
+    margin: 8px auto 0;
+    max-width: 680px;
+    padding: 10px 14px;
+    border-radius: 14px;
+    background: rgba(15, 23, 42, 0.86);
+    border: 1px solid rgba(147, 197, 253, 0.45);
+    color: #F8FAFC;
+    font-size: 0.82rem;
+    line-height: 1.42;
+    text-align: center;
+    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.32);
+    backdrop-filter: blur(8px);
+}
+
+.eh-mirror-card {
+    padding: 14px 16px;
+    border-radius: 16px;
+    border: 1px solid #EAE3DA;
+    background: #FFFFFF;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.eh-mirror-card--highlight {
+    background: linear-gradient(135deg, #FFF7ED 0%, #FAF8F5 100%);
+    border-color: #FDBA74;
+}
+
+.eh-mirror-card--soft {
+    background: #FAF8F5;
+}
+
+.eh-mirror-card__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.eh-mirror-card__head h4 {
+    margin: 0;
+    font-size: 0.94rem;
+    font-weight: 800;
+    color: #1C1917;
+}
+
+.eh-mirror-pastoral {
+    margin: 0;
+    font-size: 0.8rem;
+    line-height: 1.45;
+    color: #78350F;
+    background: #FFF7ED;
+    border: 1px solid #FED7AA;
+    padding: 8px 10px;
+    border-radius: 10px;
+}
+
+.eh-mirror-muted {
+    margin: 0;
+    font-size: 0.82rem;
+    line-height: 1.45;
+    color: #57534E;
+}
+
+.eh-mirror-subhead {
+    font-size: 0.76rem;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: #78716C;
+    margin-top: 2px;
+}
+
+.eh-mirror-kv-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    font-size: 0.83rem;
+    color: #44403C;
+}
+
+.eh-mirror-badges-wrap {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.eh-mirror-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 5px 10px;
+    border-radius: 999px;
+    background: #FAF8F5;
+    border: 1px solid #EAE3DA;
+    color: #44403C;
+    font-size: 0.77rem;
+    font-weight: 700;
+}
+
+.eh-mirror-badge--hearth {
+    background: #FFF7ED;
+    border-color: #FDBA74;
+    color: #9A3412;
+}
+
+.eh-mirror-badge--memory {
+    background: #FEF3C7;
+    border-color: #FCD34D;
+    color: #92400E;
+}
+
+.eh-mirror-badge--service {
+    background: #F0FDFA;
+    border-color: #99F6E4;
+    color: #115E59;
+}
+
+.eh-mirror-badge--gold {
+    background: #FEF9C3;
+    border-color: #FACC15;
+    color: #854D0E;
+}
+
+.eh-mirror-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: #FAF8F5;
+    border: 1px solid #EAE3DA;
+    color: #57534E;
+    font-size: 0.72rem;
+    font-weight: 700;
+}
+
+.eh-mirror-pill--accent {
+    background: #FFF7ED;
+    border-color: #FDBA74;
+    color: #C2410C;
+}
+
+.eh-mirror-pill--verified {
+    background: #ECFDF5;
+    border-color: #6EE7B7;
+    color: #065F46;
+}
+
+.eh-mirror-pill--gold {
+    background: #FEF3C7;
+    border-color: #F59E0B;
+    color: #92400E;
+}
+
+.eh-mirror-empty-cta {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+}
+
+.eh-mirror-empty-cta p {
+    margin: 0;
+    font-size: 0.82rem;
+    line-height: 1.45;
+    color: #57534E;
+}
+
+.eh-mirror-ext-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.eh-mirror-ext-row {
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: #FAF8F5;
+    border: 1px solid #EAE3DA;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.eh-mirror-ext-row__top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 0.84rem;
+    color: #1C1917;
+}
+
+.eh-mirror-ext-row__meta {
+    font-size: 0.76rem;
+    color: #78716C;
+}
+
+.eh-mirror-steps {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.eh-mirror-step-card {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    border: 1px solid #EAE3DA;
+    background: #FAF8F5;
+}
+
+.eh-mirror-step-card__icon {
+    font-size: 1.25rem;
+    flex: 0 0 auto;
+}
+
+.eh-mirror-step-card__body {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.eh-mirror-step-card__body strong {
+    display: block;
+    font-size: 0.84rem;
+    color: #1C1917;
+}
+
+.eh-mirror-step-card__body p {
+    margin: 2px 0 0;
+    font-size: 0.76rem;
+    line-height: 1.4;
+    color: #57534E;
+}
+
+.eh-mirror-step-btn {
+    flex: 0 0 auto;
+    padding: 7px 11px;
+    font-size: 0.76rem;
+}
+
+.eh-leader-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 6px 0 10px;
+}
+
+.eh-leader-tab {
+    padding: 6px 10px;
+    border-radius: 999px;
+    border: 1px solid #EAE3DA;
+    background: #FFFFFF;
+    color: #44403C;
+    font-size: 0.75rem;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.eh-leader-tab--active {
+    background: #EA580C;
+    border-color: #EA580C;
+    color: #FFFFFF;
+}
+
+.eh-leader-form {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: #FAF8F5;
+    border: 1px solid #EAE3DA;
+}
+
+.eh-leader-form__grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+}
+
+.eh-leader-field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 0.76rem;
+    font-weight: 700;
+    color: #44403C;
+}
+
+.eh-leader-field input,
+.eh-leader-field select {
+    padding: 8px 10px;
+    border-radius: 10px;
+    border: 1px solid #D6CEC4;
+    background: #FFFFFF;
+    color: #1C1917;
+    font-size: 0.82rem;
+}
+
+.eh-leader-check {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: #1C1917;
+    cursor: pointer;
+}
+
+.eh-leader-check--aligned {
+    align-self: end;
+    padding-bottom: 8px;
+}
+
+@media (max-width: 760px) {
+    .eh-dock-grid--six {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
 @media (max-width: 520px) {
     .eh-arcade-hero {
         padding: 16px;
     }
-    .eh-dock-grid {
+    .eh-dock-grid,
+    .eh-dock-grid--six {
         grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .eh-leader-form__grid {
+        grid-template-columns: 1fr;
+    }
+    .eh-mirror-step-card {
+        flex-wrap: wrap;
     }
     .eh-dock-btn {
         min-height: 56px;

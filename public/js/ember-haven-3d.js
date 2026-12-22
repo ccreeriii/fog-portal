@@ -1,8 +1,9 @@
 /* ==========================================================================
-   FOG Portal v162–v163 — Ember Haven 3D (Parts 1 & 2)
-   Stylized 3D Living Vine Sanctuary Island, Shared Community Tree,
-   Live Sanctuary Presence, Pre-Game Mission Briefing, Async Blessings,
-   Daily 3D Lantern Rescue & Live 2–4 Player Co-Op Rooms via SSE
+   FOG Portal v166 — Koinonia 3D (formerly Ember Haven 3D)
+   Living Community Island, Real-Life Community Mirror Engine,
+   Alpha Youth 10-Session 3D Companion, Live Sanctuary Presence,
+   Healthy Screen-Time Guardrails & Starry Rest Mode, Dynamic Activity Log,
+   Async Blessings, Daily 3D Lantern Rescue & Live 2–4 Player Co-Op via SSE
    public/js/ember-haven-3d.js
 
    Strict Architecture & Hygiene Contract:
@@ -10,9 +11,10 @@
    - 60 FPS Mobile WebGL Hygiene: antialias, powerPreference high-performance,
      DPR clamped <= 2, THREE.PCFShadowMap, ACESFilmicToneMapping, InstancedMesh,
      RAF pause on document.hidden / close, EventSource.close() & full GPU dispose() on exit.
-   - 100% delegated event listeners (ZERO inline dynamic click/change handlers).
+   - 100% delegated event listeners (ZERO inline dynamic click/change/submit handlers).
    - Strict escapeHtml() on every dynamic string.
    - Seamless online + offline solo support via FogOfflineCache & FogOfflineOutbox.
+   - Zero-downtime dual window alias: window.Koinonia3D === window.EmberHaven3D.
    ========================================================================== */
 
 import * as THREE from '/vendor/three/three.module.min.js';
@@ -21,7 +23,7 @@ import {
     buildSanctuaryRelicsGroup,
     updateSanctuaryRelics,
     createChapterStage
-} from './ember-haven-chapters.js?v=165';
+} from './ember-haven-chapters.js?v=166';
 
 const TREE_STAGE_THRESHOLDS = [0, 100, 300, 600, 1000, 1600, 2500];
 const TREE_STAGE_NAMES = [
@@ -43,6 +45,7 @@ const OVERLAY_ID = 'emberHavenOverlay';
 const MUTE_STORAGE_KEY = 'fog_ember_haven_muted';
 const BRIEFING_SEEN_KEY = 'fog_ember_haven_briefing_seen_v1';
 const PRESENCE_HEARTBEAT_MS = 20000;
+const PLAYTIME_HEARTBEAT_MS = 30000;
 const COOP_POSE_SYNC_INTERVAL_MS = 120;
 const COOP_PLAYER_COLORS = [
     { name: 'Gold', cloak: 0xd97706, hood: 0x92400e, scarf: 0xfde68a, lantern: 0xfef3c7, hex: '#D97706', bg: '#FEF3C7' },
@@ -594,6 +597,22 @@ const EmberHavenEngine = {
     presenceOnlineCount: 1,
     presenceVisitors: [],
 
+    // Real-Life Community Mirror, Dynamic Screen-Time & External Activities State (v166)
+    playtimeTimer: null,
+    leaderTab: 'pacing', // 'pacing' | 'screentime' | 'categories'
+    mirrorState: {
+        loaded: false,
+        loading: false,
+        savingExternal: false,
+        savingSettings: false,
+        savingCategory: false,
+        externalFormOpen: false,
+        errorMsg: '',
+        settingsError: '',
+        categoryError: '',
+        data: null
+    },
+
     // Live 2–4P Co-Op State (Lobby + Scene 2 SSE)
     coopState: {
         active: false,
@@ -679,13 +698,18 @@ const EmberHavenEngine = {
         }
 
         this.maybeShowFirstLaunchBriefing();
-        await this.fetchState();
+        await Promise.all([
+            this.fetchState(),
+            this.fetchMirrorData()
+        ]);
+        this.startPlaytimeHeartbeat();
     },
 
     close() {
         if (!this.isOpenFlag) return;
         this.isOpenFlag = false;
         this.stopPresenceHeartbeat();
+        this.stopPlaytimeHeartbeat();
         this.leaveCoopRoom(true);
         this.stopLoop();
         this.unbindGlobalListeners();
@@ -729,7 +753,7 @@ const EmberHavenEngine = {
             overlay.className = 'eh-overlay';
             overlay.setAttribute('role', 'dialog');
             overlay.setAttribute('aria-modal', 'true');
-            overlay.setAttribute('aria-label', 'Ember Haven 3D Sanctuary');
+            overlay.setAttribute('aria-label', 'Koinonia 3D Living Community Island');
             overlay.hidden = true;
             overlay.innerHTML = `
                 <div class="eh-canvas-host" data-eh-canvas-host="1"></div>
@@ -1108,8 +1132,37 @@ const EmberHavenEngine = {
         this.orbitState.targetElevation = 0.42;
         this.orbitState.radius = window.innerWidth < 600 ? 19.8 : 16.8;
 
-        // Golden-hour gradient sky dome
-        scene.add(createGradientSkyDome(0x1b1938, 0xc8643a, 0x3b223d, 130));
+        // Golden-hour gradient sky dome + Starry Rest Mode sky dome & stars (v166)
+        const goldenSkyDome = createGradientSkyDome(0x1b1938, 0xc8643a, 0x3b223d, 130);
+        scene.add(goldenSkyDome);
+
+        const starrySkyDome = createGradientSkyDome(0x070b1e, 0x16224a, 0x1e1b4b, 129);
+        starrySkyDome.visible = false;
+        scene.add(starrySkyDome);
+
+        const starCount = 160;
+        const starPositions = new Float32Array(starCount * 3);
+        const starRng = mulberry32(16601);
+        for (let i = 0; i < starCount; i += 1) {
+            const theta = starRng() * Math.PI * 2;
+            const phi = starRng() * Math.PI * 0.44;
+            const rad = 88 + starRng() * 24;
+            starPositions[i * 3] = Math.sin(phi) * Math.cos(theta) * rad;
+            starPositions[i * 3 + 1] = Math.cos(phi) * rad + 6;
+            starPositions[i * 3 + 2] = Math.sin(phi) * Math.sin(theta) * rad;
+        }
+        const starGeo = new THREE.BufferGeometry();
+        starGeo.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
+        const starMat = new THREE.PointsMaterial({
+            color: 0xfef3c7,
+            size: 0.75,
+            transparent: true,
+            opacity: 0.92,
+            depthWrite: false
+        });
+        const starField = new THREE.Points(starGeo, starMat);
+        starField.visible = false;
+        scene.add(starField);
 
         // Golden-hour lights
         const hemi = new THREE.HemisphereLight(0xffd7a8, 0x2c3448, 0.92);
@@ -1454,6 +1507,11 @@ const EmberHavenEngine = {
         const relicsMountGroup = new THREE.Group();
         islandGroup.add(relicsMountGroup);
 
+        // 3D Real-Life Community Mirror Group (v166: Lushness Flowers, Early Bird Pennant,
+        // Fire Circle Hearth, Campfire Memory Ember Stones, Ministry Banners & Outreach Beacon)
+        const mirrorMountGroup = new THREE.Group();
+        islandGroup.add(mirrorMountGroup);
+
         this.scene = scene;
         this.camera = camera;
         this.sanctuaryCtx = {
@@ -1470,6 +1528,7 @@ const EmberHavenEngine = {
             pineCrowns,
             pineCoords,
             lanternInst,
+            lanternMat,
             lanternSlots,
             emberPoints,
             emberMeta,
@@ -1478,6 +1537,22 @@ const EmberHavenEngine = {
             presenceMeshes: new Map(),
             relicsMountGroup,
             relicsHandle: null,
+            mirrorMountGroup,
+            mirrorAnim: {
+                pennantFlag: null,
+                hearthFlame: null,
+                hearthLight: null,
+                outreachCrystal: null,
+                outreachLight: null,
+                banners: []
+            },
+            goldenSkyDome,
+            starrySkyDome,
+            starField,
+            hemiLight: hemi,
+            sunLight: sun,
+            fillLight,
+            restModeActive: false,
             activeVfx: [],
             treeStage: 1,
             bloomPulse: 0,
@@ -1487,9 +1562,262 @@ const EmberHavenEngine = {
         const currentStage = this.state && this.state.sanctuary ? this.state.sanctuary.tree_stage : 1;
         this.rebuildCommunityTree(currentStage, false);
         this.syncSanctuaryRelics();
+        this.syncSanctuaryMirrorVisuals();
+        this.applySanctuaryRestModeVisuals(this.isRestModeActive());
         this.syncSanctuaryPresenceSprites();
         this.startPresenceHeartbeat();
         this.updateSanctuaryCamera(0);
+    },
+
+    isRestModeActive() {
+        const st = this.mirrorState && this.mirrorState.data && this.mirrorState.data.screenTime;
+        return Boolean(st && st.enabled && st.isRestMode);
+    },
+
+    applySanctuaryRestModeVisuals(isRest) {
+        const ctx = this.sanctuaryCtx;
+        if (!ctx || !this.scene) return;
+        ctx.restModeActive = Boolean(isRest);
+        if (ctx.goldenSkyDome) ctx.goldenSkyDome.visible = !ctx.restModeActive;
+        if (ctx.starrySkyDome) ctx.starrySkyDome.visible = ctx.restModeActive;
+        if (ctx.starField) ctx.starField.visible = ctx.restModeActive;
+        if (ctx.hemiLight) {
+            ctx.hemiLight.intensity = ctx.restModeActive ? 0.56 : 0.92;
+            ctx.hemiLight.color.setHex(ctx.restModeActive ? 0x93c5fd : 0xffd7a8);
+        }
+        if (ctx.sunLight) {
+            ctx.sunLight.intensity = ctx.restModeActive ? 0.65 : 1.85;
+            ctx.sunLight.color.setHex(ctx.restModeActive ? 0xbfdbfe : 0xffc98b);
+        }
+        if (this.scene.fog) {
+            this.scene.fog.color.setHex(ctx.restModeActive ? 0x111833 : 0x2a1f36);
+        }
+    },
+
+    syncSanctuaryMirrorVisuals() {
+        const ctx = this.sanctuaryCtx;
+        if (!ctx || !ctx.mirrorMountGroup) return;
+        while (ctx.mirrorMountGroup.children.length > 0) {
+            const child = ctx.mirrorMountGroup.children[0];
+            ctx.mirrorMountGroup.remove(child);
+            disposeObjectTree(child);
+        }
+        ctx.mirrorAnim = {
+            pennantFlag: null,
+            hearthFlame: null,
+            hearthLight: null,
+            outreachCrystal: null,
+            outreachLight: null,
+            banners: []
+        };
+
+        const data = this.mirrorState && this.mirrorState.data;
+        const att = (data && data.attendance) || {};
+        const fc = (data && data.fireCircle) || {};
+        const cf = (data && data.campfires) || {};
+        const mins = (data && data.ministries) || {};
+        const svc = (data && data.serviceRoles) || {};
+        const ext = (data && data.externalActivities) || {};
+
+        const lushTier = Math.max(1, Math.min(5, Number(att.lushnessTier) || 1));
+
+        // 1. Attendance Lushness Wildflowers (InstancedMesh for 60 FPS)
+        const flowerCounts = [8, 18, 30, 44, 60];
+        const flowerCount = flowerCounts[lushTier - 1] || 8;
+        const flowerGeo = new THREE.DodecahedronGeometry(0.15, 0);
+        const flowerMat = new THREE.MeshStandardMaterial({
+            color: 0xffffff,
+            emissive: 0xfdba74,
+            emissiveIntensity: 0.25 + lushTier * 0.08,
+            roughness: 0.5,
+            flatShading: true
+        });
+        const flowerInst = new THREE.InstancedMesh(flowerGeo, flowerMat, flowerCount);
+        const fPalette = [0xfef08a, 0xfdba74, 0xf9a8d4, 0x93c5fd, 0xfed7aa];
+        const fDummy = new THREE.Object3D();
+        const fColor = new THREE.Color();
+        const fRng = mulberry32(16622);
+        for (let i = 0; i < flowerCount; i += 1) {
+            const ang = fRng() * Math.PI * 2;
+            const dist = 2.6 + fRng() * 4.5;
+            fDummy.position.set(Math.cos(ang) * dist, 0.58 + (dist < 3.6 ? 0.24 : 0), Math.sin(ang) * dist);
+            const sc = 0.72 + fRng() * 0.65;
+            fDummy.scale.set(sc, sc * 0.85, sc);
+            fDummy.rotation.set(fRng(), fRng() * Math.PI, fRng());
+            fDummy.updateMatrix();
+            flowerInst.setMatrixAt(i, fDummy.matrix);
+            fColor.setHex(fPalette[i % fPalette.length]);
+            flowerInst.setColorAt(i, fColor);
+        }
+        flowerInst.instanceMatrix.needsUpdate = true;
+        if (flowerInst.instanceColor) flowerInst.instanceColor.needsUpdate = true;
+        ctx.mirrorMountGroup.add(flowerInst);
+
+        if (ctx.lanternMat) {
+            ctx.lanternMat.emissiveIntensity = 1.35 + lushTier * 0.22;
+        }
+
+        // 2. Early Bird / Ready Seal Golden Pennant beside Campfire Gate
+        if (att.earlyBirdSeal) {
+            const pennantGroup = new THREE.Group();
+            pennantGroup.position.set(2.35, 0.48, -5.75);
+            const pole = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.055, 0.075, 2.85, 6),
+                new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.75 })
+            );
+            pole.position.y = 1.42;
+            const finial = new THREE.Mesh(
+                new THREE.OctahedronGeometry(0.16, 0),
+                new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xf59e0b, emissiveIntensity: 1.3 })
+            );
+            finial.position.y = 2.92;
+            const flagGeo = new THREE.ConeGeometry(0.42, 1.18, 4);
+            flagGeo.rotateZ(-Math.PI / 2);
+            const flagMesh = new THREE.Mesh(
+                flagGeo,
+                new THREE.MeshStandardMaterial({
+                    color: 0xf59e0b,
+                    emissive: 0xea580c,
+                    emissiveIntensity: 0.65,
+                    roughness: 0.4,
+                    flatShading: true
+                })
+            );
+            flagMesh.position.set(0.55, 2.45, 0);
+            pennantGroup.add(pole, finial, flagMesh);
+            ctx.mirrorMountGroup.add(pennantGroup);
+            ctx.mirrorAnim.pennantFlag = flagMesh;
+        }
+
+        // 3. Dedicated Fire Circle Hearth Ring (ignites warmly when member belongs to a Fire Circle)
+        if (fc.hasFireCircle) {
+            const hearthGroup = new THREE.Group();
+            hearthGroup.position.set(-4.1, 0.5, -0.75);
+            const ringStones = new THREE.InstancedMesh(
+                new THREE.DodecahedronGeometry(0.24, 0),
+                new THREE.MeshStandardMaterial({ color: 0xa8a29e, roughness: 0.9, flatShading: true }),
+                9
+            );
+            for (let s = 0; s < 9; s += 1) {
+                const a = (s / 9) * Math.PI * 2;
+                fDummy.position.set(Math.cos(a) * 0.92, 0.14, Math.sin(a) * 0.92);
+                fDummy.scale.set(1.05, 0.75, 1.05);
+                fDummy.rotation.set(0.2, a, 0);
+                fDummy.updateMatrix();
+                ringStones.setMatrixAt(s, fDummy.matrix);
+            }
+            ringStones.instanceMatrix.needsUpdate = true;
+            const emberBed = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.68, 0.74, 0.12, 12),
+                new THREE.MeshStandardMaterial({ color: 0x9a3412, emissive: 0xea580c, emissiveIntensity: 1.1 })
+            );
+            emberBed.position.y = 0.08;
+            const hearthFlame = new THREE.Mesh(
+                new THREE.ConeGeometry(0.32, 0.92, 6),
+                new THREE.MeshBasicMaterial({ color: 0xfde68a })
+            );
+            hearthFlame.position.y = 0.54;
+            const hearthLight = new THREE.PointLight(0xfb923c, 2.1, 7.5);
+            hearthLight.position.y = 1.15;
+            hearthGroup.add(ringStones, emberBed, hearthFlame, hearthLight);
+            ctx.mirrorMountGroup.add(hearthGroup);
+            ctx.mirrorAnim.hearthFlame = hearthFlame;
+            ctx.mirrorAnim.hearthLight = hearthLight;
+        }
+
+        // 4. Past Campfire Commemorative Memory Ember Stones along southwest shoreline (capped at 16)
+        const pastMemories = Array.isArray(cf.pastCampfireMemories) ? cf.pastCampfireMemories : [];
+        const stoneCount = Math.min(16, pastMemories.length);
+        if (stoneCount > 0) {
+            const memGeo = new THREE.DodecahedronGeometry(0.22, 0);
+            const memMat = new THREE.MeshStandardMaterial({
+                color: 0xfdba74,
+                emissive: 0xea580c,
+                emissiveIntensity: 0.95,
+                roughness: 0.35,
+                flatShading: true
+            });
+            const memInst = new THREE.InstancedMesh(memGeo, memMat, stoneCount);
+            for (let i = 0; i < stoneCount; i += 1) {
+                const frac = stoneCount === 1 ? 0.5 : i / (stoneCount - 1);
+                const ang = Math.PI * 0.62 + frac * Math.PI * 0.42;
+                const rad = 6.35 + (i % 2) * 0.42;
+                fDummy.position.set(Math.cos(ang) * rad, 0.58, Math.sin(ang) * rad);
+                fDummy.scale.set(1.0, 0.78, 1.0);
+                fDummy.rotation.set(0.2 * i, i * 0.9, 0.1);
+                fDummy.updateMatrix();
+                memInst.setMatrixAt(i, fDummy.matrix);
+            }
+            memInst.instanceMatrix.needsUpdate = true;
+            ctx.mirrorMountGroup.add(memInst);
+        }
+
+        // 5. Optional Ministry & Event Service Banner Ornaments (east ridge, capped at 7)
+        const minCount = Array.isArray(mins.activeMinistries) ? mins.activeMinistries.length : 0;
+        const badgeCount = Array.isArray(svc.badges) ? svc.badges.length : 0;
+        const totalBanners = Math.min(7, minCount + badgeCount);
+        if (totalBanners > 0) {
+            const bannerPalette = [0xea580c, 0x0d9488, 0xd97706, 0x7c3aed, 0x0284c7, 0xdc2626, 0x16a34a];
+            for (let i = 0; i < totalBanners; i += 1) {
+                const ang = -0.58 + (i / Math.max(1, totalBanners - 1 || 1)) * 1.16;
+                const bx = Math.cos(ang) * 6.5;
+                const bz = Math.sin(ang) * 6.5;
+                const bGroup = new THREE.Group();
+                bGroup.position.set(bx, 0.48, bz);
+                const staff = new THREE.Mesh(
+                    new THREE.CylinderGeometry(0.035, 0.045, 1.85, 5),
+                    new THREE.MeshStandardMaterial({ color: 0x78716c, roughness: 0.85 })
+                );
+                staff.position.y = 0.92;
+                const cloth = new THREE.Mesh(
+                    new THREE.BoxGeometry(0.06, 0.68, 0.36),
+                    new THREE.MeshStandardMaterial({
+                        color: bannerPalette[i % bannerPalette.length],
+                        emissive: bannerPalette[i % bannerPalette.length],
+                        emissiveIntensity: 0.32,
+                        roughness: 0.5
+                    })
+                );
+                cloth.position.set(0, 1.38, 0.18);
+                bGroup.add(staff, cloth);
+                bGroup.rotation.y = -ang;
+                ctx.mirrorMountGroup.add(bGroup);
+                ctx.mirrorAnim.banners.push({ mesh: cloth, phase: i * 1.1 });
+            }
+        }
+
+        // 6. Outreach Beacon Lighthouse Lantern (when outreach or external activities > 0)
+        const hasOutreach = (Number(att.outreachCount) || 0) > 0 || (Number(ext.totalCount) || 0) > 0;
+        if (hasOutreach) {
+            const beaconGroup = new THREE.Group();
+            beaconGroup.position.set(4.65, 0.48, 3.25);
+            const tower = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.32, 0.52, 2.35, 8),
+                new THREE.MeshStandardMaterial({ color: 0xfaf8f5, roughness: 0.72, flatShading: true })
+            );
+            tower.position.y = 1.18;
+            const cap = new THREE.Mesh(
+                new THREE.ConeGeometry(0.46, 0.58, 8),
+                new THREE.MeshStandardMaterial({ color: 0xea580c, roughness: 0.55, flatShading: true })
+            );
+            cap.position.y = 2.95;
+            const crystal = new THREE.Mesh(
+                new THREE.OctahedronGeometry(0.32, 0),
+                new THREE.MeshStandardMaterial({
+                    color: 0xfef3c7,
+                    emissive: 0x38bdf8,
+                    emissiveIntensity: 1.85,
+                    roughness: 0.15
+                })
+            );
+            crystal.position.y = 2.52;
+            const bLight = new THREE.PointLight(0x7dd3fc, 2.0, 9.5);
+            bLight.position.y = 2.6;
+            beaconGroup.add(tower, cap, crystal, bLight);
+            ctx.mirrorMountGroup.add(beaconGroup);
+            ctx.mirrorAnim.outreachCrystal = crystal;
+            ctx.mirrorAnim.outreachLight = bLight;
+        }
     },
 
     syncSanctuaryRelics() {
@@ -1949,6 +2277,32 @@ const EmberHavenEngine = {
             updateSanctuaryRelics(ctx.relicsHandle, dt, t);
         }
 
+        // Gently animate Real-Life Mirror elements & Starry Rest Mode stars (v166)
+        if (ctx.mirrorAnim) {
+            if (ctx.mirrorAnim.pennantFlag) {
+                ctx.mirrorAnim.pennantFlag.rotation.y = Math.sin(t * 2.8) * 0.22;
+            }
+            if (ctx.mirrorAnim.hearthFlame) {
+                const hf = 0.92 + Math.sin(t * 8.4) * 0.14;
+                ctx.mirrorAnim.hearthFlame.scale.set(1, hf, 1);
+            }
+            if (ctx.mirrorAnim.hearthLight) {
+                ctx.mirrorAnim.hearthLight.intensity = 1.9 + Math.sin(t * 6.5) * 0.35;
+            }
+            if (ctx.mirrorAnim.outreachCrystal) {
+                ctx.mirrorAnim.outreachCrystal.rotation.y += dt * 1.4;
+            }
+            if (ctx.mirrorAnim.banners && ctx.mirrorAnim.banners.length > 0) {
+                for (let i = 0; i < ctx.mirrorAnim.banners.length; i += 1) {
+                    const b = ctx.mirrorAnim.banners[i];
+                    b.mesh.rotation.y = Math.sin(t * 2.2 + b.phase) * 0.16;
+                }
+            }
+        }
+        if (ctx.starField && ctx.starField.visible) {
+            ctx.starField.rotation.y += dt * 0.015;
+        }
+
         this.updateSanctuaryCamera(dt);
     },
 
@@ -1999,6 +2353,10 @@ const EmberHavenEngine = {
     },
 
     openCoopLobbyModal() {
+        if (this.isRestModeActive()) {
+            this.showToast('🌙 Starry Rest Mode is active — Co-Op mini-games rest until tomorrow’s Manila reset. My Journey & your Island stay open!');
+            return;
+        }
         if (!navigator.onLine || window.koinoniaAuthStatus === 'offline-readonly') {
             this.showToast('Co-Op rooms require an internet connection — solo Daily Rescue & Sanctuary work offline!');
             return;
@@ -2525,6 +2883,10 @@ const EmberHavenEngine = {
     // SCENE 2: 3D LANTERN RESCUE CAMPAIGN (DAILY PROCEDURAL VALLEY)
     // ========================================================================
     enterDailyRescue() {
+        if (this.isRestModeActive()) {
+            this.showToast('🌙 Starry Rest Mode is active — Daily Rescue rests until tomorrow’s Manila reset. My Journey & your Island stay open!');
+            return;
+        }
         if (!this.webglAvailable) {
             this.showToast('3D Rescue requires WebGL on this device.');
             return;
@@ -2553,6 +2915,7 @@ const EmberHavenEngine = {
         }
         this.renderHUD();
         this.fetchState();
+        void this.fetchMirrorData();
     },
 
     buildRescueScene({ coopRoom = null } = {}) {
@@ -3516,8 +3879,8 @@ const EmberHavenEngine = {
                         <img src="/img/logo.png" alt="FOG Portal" class="eh-brand-logo">
                         <div>
                             <div class="eh-brand-pill__micro">FOG PORTAL · MISSION BRIEFING</div>
-                            <h3 id="ehBriefingTitle">Welcome to Ember Haven 3D</h3>
-                            <p>How to play Sanctuary Island, 3D Lantern Rescue &amp; 2–4P Co-Op</p>
+                            <h3 id="ehBriefingTitle">Welcome to Koinonia 3D</h3>
+                            <p>A living 3D island that grows when you grow in real life</p>
                         </div>
                     </div>
                     <button type="button" class="eh-sheet__close" data-eh-close-briefing="1" aria-label="Close Guide">✕</button>
@@ -3526,41 +3889,41 @@ const EmberHavenEngine = {
                     <div class="eh-briefing-card eh-briefing-card--highlight">
                         <span class="eh-briefing-card__icon" aria-hidden="true">🌿</span>
                         <div class="eh-briefing-card__content">
-                            <h4 class="eh-briefing-card__title">1. Your Mission</h4>
-                            <p class="eh-briefing-card__copy">Grow our shared <strong>FOG Living Vine Sanctuary</strong> together every day and venture through the <strong>Campfire Gate</strong> to rescue lost travelers in the twilight valley.</p>
+                            <h4 class="eh-briefing-card__title">1. Real-Life Community Mirror (Never a Holiness Score)</h4>
+                            <p class="eh-briefing-card__copy">Your <strong>Living Vine Island</strong> blooms as you show up in real life — QR event check-ins add meadow lushness, consistent pre-registration raises the golden <strong>Early Bird Pennant</strong>, and everything is strictly encouragement &amp; community accompaniment.</p>
                         </div>
                     </div>
                     <div class="eh-briefing-card">
-                        <span class="eh-briefing-card__icon" aria-hidden="true">💧</span>
+                        <span class="eh-briefing-card__icon" aria-hidden="true">🔥</span>
                         <div class="eh-briefing-card__content">
-                            <h4 class="eh-briefing-card__title">2. Sanctuary Island (Daily Habit)</h4>
-                            <p class="eh-briefing-card__copy">Drag to orbit the 3D island · Tap <strong>💧 Water &amp; Tend</strong> once a day to build your streak (+15 Life Points) &amp; grow the Community Tree · Tap <strong>✨ Bless Teammate</strong> to send a golden Spark.</p>
+                            <h4 class="eh-briefing-card__title">2. Fire Circle Hearth, Campfire Memory Stones &amp; Optional Ministries</h4>
+                            <p class="eh-briefing-card__copy">Belonging to a <strong>Fire Circle</strong> lights your island hearth (honoring every season with zero pressure). Completed <strong>Campfires</strong> retire gently into glowing shoreline <strong>Memory Ember Stones</strong>. Serving in a <strong>Ministry</strong> is always an optional calling, and you can log external gatherings (like National Youth Congress) in <strong>🌿 My Journey</strong>.</p>
                         </div>
                     </div>
                     <div class="eh-briefing-card">
-                        <span class="eh-briefing-card__icon" aria-hidden="true">🏮</span>
+                        <span class="eh-briefing-card__icon" aria-hidden="true">🧭</span>
                         <div class="eh-briefing-card__content">
-                            <h4 class="eh-briefing-card__title">3. Lantern Rescue Mechanics &amp; Controls</h4>
-                            <p class="eh-briefing-card__copy">Drag the joystick on the left (or use <strong>WASD / Arrow Keys</strong>) to move · Tap <strong>✨ Flame Pulse</strong> (or Space) to flare your lantern, spot lost travelers through the mist, and push back storm shadows · Light the <strong>3 Campfire Beacons</strong> to clear darkness · Walk near <strong>7 Lost Travelers</strong> so they follow you, then escort them back to the <strong>Center Sanctuary Campfire</strong> for combo bonuses!</p>
+                            <h4 class="eh-briefing-card__title">3. Alpha Youth 10-Session Companion, Lantern Rescue &amp; 2–4P Co-Op</h4>
+                            <p class="eh-briefing-card__copy">Tap <strong>💧 Water &amp; Tend</strong> daily (+15 Life Points), explore all 10 playable <strong>Alpha Youth 3D</strong> worlds, or step through the <strong>Campfire Gate</strong> for 3D Lantern Rescue (joystick / <strong>WASD</strong>, <strong>✨ Flame Pulse</strong>, 3 Beacons, 7 Lost Travelers, and 2–4P <strong>Co-Op</strong> rooms with +20% Teamwork Bonus).</p>
                         </div>
                     </div>
                     <div class="eh-briefing-card">
-                        <span class="eh-briefing-card__icon" aria-hidden="true">🤝</span>
+                        <span class="eh-briefing-card__icon" aria-hidden="true">🌙</span>
                         <div class="eh-briefing-card__content">
-                            <h4 class="eh-briefing-card__title">4. 2–4 Player Co-Op Rooms</h4>
-                            <p class="eh-briefing-card__copy">Tap <strong>🤝 Co-Op (2–4P)</strong> to create a 4-letter Fire Circle room code and share it with friends — your lanterns combine in real time to clear the valley faster (<strong>+20% Teamwork Bonus</strong>)!</p>
+                            <h4 class="eh-briefing-card__title">4. Healthy Daily Screen-Time &amp; Starry Rest Mode</h4>
+                            <p class="eh-briefing-card__copy">Koinonia 3D honors real-life community first with gentle leader-configurable daily play limits. When your daily play budget finishes, the island enters peaceful <strong>Starry Rest Mode</strong> — mini-games rest until tomorrow while <strong>My Journey</strong>, <strong>External Activity Log</strong>, and your Island remain open.</p>
                         </div>
                     </div>
                     <div class="eh-briefing-card">
                         <span class="eh-briefing-card__icon" aria-hidden="true">📡</span>
                         <div class="eh-briefing-card__content">
-                            <h4 class="eh-briefing-card__title">5. Offline &amp; Fair Rewards</h4>
-                            <p class="eh-briefing-card__copy">Solo watering &amp; Daily Rescue work offline and auto-sync when internet returns; daily FOG Life Points apply once per day across solo &amp; Co-Op so everyone plays fairly.</p>
+                            <h4 class="eh-briefing-card__title">5. Offline Solo Support &amp; Fair Rewards</h4>
+                            <p class="eh-briefing-card__copy">Solo watering, Spark Blessings, Daily Rescue, Alpha Youth chapters, and External Activity logs work offline and auto-sync when internet returns. Daily FOG Life Points apply once per day so everyone participates fairly.</p>
                         </div>
                     </div>
                 </div>
                 <div class="eh-sheet__footer">
-                    <button type="button" class="eh-btn-primary eh-btn-full" data-eh-close-briefing="1">🔥 Enter Ember Haven</button>
+                    <button type="button" class="eh-btn-primary eh-btn-full" data-eh-close-briefing="1">🔥 Enter Koinonia 3D</button>
                 </div>
             </div>
         `;
@@ -3769,6 +4132,10 @@ const EmberHavenEngine = {
     },
 
     enterChapterStage(sessionNumber, playMode = 'before', options = {}) {
+        if (this.isRestModeActive()) {
+            this.showToast('🌙 Starry Rest Mode is active — 3D chapters rest until tomorrow’s Manila reset. My Journey & your Island stay open!');
+            return;
+        }
         if (!this.webglAvailable) {
             this.showToast('3D Chapter stages require WebGL on this device.');
             return;
@@ -4155,19 +4522,121 @@ const EmberHavenEngine = {
         const spritesFoundCount = Number(cs.spritesFoundCount) || 0;
         const pct = Math.round((completedCount / 10) * 100);
 
+        const mirrorData = this.mirrorState && this.mirrorState.data;
+        const stInfo = (mirrorData && mirrorData.screenTime) || null;
+        const canManageAnyLeaderControl = Boolean(cs.canManagePacing || (stInfo && stInfo.canManageSettings));
+        const activeLeaderTab = ['pacing', 'screentime', 'categories'].includes(this.leaderTab)
+            ? this.leaderTab
+            : 'pacing';
+
         let leaderBarHtml = '';
-        if (cs.canManagePacing) {
+        if (canManageAnyLeaderControl) {
             const optionsHtml = Array.from({ length: 10 }, (_, idx) => {
                 const n = idx + 1;
                 const selected = Number(settings.unlockedUpTo) === n ? 'selected' : '';
                 return `<option value="${n}" ${selected}>Unlock up to Session ${n}</option>`;
             }).join('');
-            leaderBarHtml = `
-                <div class="eh-campaign-leader-bar" data-eh-leader-pacing="1">
-                    <div class="eh-campaign-leader-bar__head">
-                        <span>🛡️ Leader Pacing Controls</span>
-                        <span>${settings.openAll ? 'Open All Active' : `Up to Session ${Number(settings.unlockedUpTo) || 1}`}</span>
-                    </div>
+
+            const stEnabled = stInfo ? Boolean(stInfo.enabled) : true;
+            const stWeekday = stInfo ? Number(stInfo.weekdayLimitMin || 60) : 60;
+            const stWeekend = stInfo ? Number(stInfo.weekendLimitMin || 75) : 75;
+            const stBoostMin = stInfo ? Number(stInfo.specialBoostMin || 0) : 0;
+            const stBoostLabel = stInfo ? String(stInfo.specialBoostLabel || '') : '';
+            const stMode = stInfo ? String(stInfo.scheduleMode || 'daily') : 'daily';
+            const activeCats = Array.isArray(mirrorData && mirrorData.categories) ? mirrorData.categories : [];
+
+            let leaderBodyHtml = '';
+            if (activeLeaderTab === 'screentime') {
+                const stErr = this.mirrorState.settingsError
+                    ? `<div class="eh-coop-error">${escapeHtml(this.mirrorState.settingsError)}</div>`
+                    : '';
+                leaderBodyHtml = `
+                    ${stErr}
+                    <form id="ehScreenTimeForm" class="eh-leader-form" data-eh-screentime-form="1">
+                        <div class="eh-leader-form__row">
+                            <label class="eh-leader-check">
+                                <input type="checkbox" name="enabled" ${stEnabled ? 'checked' : ''}>
+                                <span>Enable Daily Screen-Time &amp; Starry Rest Mode</span>
+                            </label>
+                        </div>
+                        <div class="eh-leader-form__grid">
+                            <label class="eh-leader-field">
+                                <span>Weekday Limit (10–180 min)</span>
+                                <input type="number" name="weekday_limit_min" min="10" max="180" value="${stWeekday}" required>
+                            </label>
+                            <label class="eh-leader-field">
+                                <span>Weekend Limit (10–180 min)</span>
+                                <input type="number" name="weekend_limit_min" min="10" max="180" value="${stWeekend}" required>
+                            </label>
+                            <label class="eh-leader-field">
+                                <span>Special Occasion Boost (0–120 min)</span>
+                                <input type="number" name="special_boost_min" min="0" max="120" value="${stBoostMin}">
+                            </label>
+                            <label class="eh-leader-field">
+                                <span>Boost Duration (hours, 0 = manual)</span>
+                                <input type="number" name="special_boost_hours" min="0" max="168" value="${stBoostMin > 0 ? 12 : 0}">
+                            </label>
+                        </div>
+                        <div class="eh-leader-form__grid">
+                            <label class="eh-leader-field">
+                                <span>Boost Label (optional)</span>
+                                <input type="text" name="special_boost_label" maxlength="80" placeholder="e.g. Alpha Youth Day Boost" value="${escapeHtml(stBoostLabel)}">
+                            </label>
+                            <label class="eh-leader-field">
+                                <span>Schedule Mode</span>
+                                <select name="schedule_mode">
+                                    <option value="daily" ${stMode === 'daily' ? 'selected' : ''}>Daily (Asia/Manila Reset)</option>
+                                    <option value="6h_window" ${stMode === '6h_window' ? 'selected' : ''}>6-Hour Window Mode</option>
+                                </select>
+                            </label>
+                        </div>
+                        <button type="submit" class="eh-btn-primary" ${this.mirrorState.savingSettings ? 'disabled' : ''}>
+                            ${this.mirrorState.savingSettings ? 'Saving…' : '💾 Save Screen-Time Policy'}
+                        </button>
+                    </form>
+                `;
+            } else if (activeLeaderTab === 'categories') {
+                const catErr = this.mirrorState.categoryError
+                    ? `<div class="eh-coop-error">${escapeHtml(this.mirrorState.categoryError)}</div>`
+                    : '';
+                const catPillsHtml = activeCats.map((cat) => (
+                    `<span class="eh-mirror-badge">${escapeHtml(cat.icon || '✨')} ${escapeHtml(cat.name)}</span>`
+                )).join('');
+                leaderBodyHtml = `
+                    ${catErr}
+                    <div class="eh-mirror-badges-wrap">${catPillsHtml || '<span class="eh-chapter-card__sub">12 default categories active</span>'}</div>
+                    <form id="ehCategoryForm" class="eh-leader-form" data-eh-category-form="1">
+                        <div class="eh-leader-form__grid">
+                            <label class="eh-leader-field">
+                                <span>New Category Name</span>
+                                <input type="text" name="name" maxlength="80" placeholder="e.g. Diocesan Youth Day" required>
+                            </label>
+                            <label class="eh-leader-field">
+                                <span>Group</span>
+                                <select name="group_key">
+                                    <option value="gathering">Gathering</option>
+                                    <option value="formation">Formation</option>
+                                    <option value="fellowship">Fellowship</option>
+                                    <option value="service">Service</option>
+                                    <option value="external">External</option>
+                                </select>
+                            </label>
+                            <label class="eh-leader-field">
+                                <span>Icon (Emoji)</span>
+                                <input type="text" name="icon" maxlength="8" value="🌟">
+                            </label>
+                            <label class="eh-leader-check eh-leader-check--aligned">
+                                <input type="checkbox" name="is_external">
+                                <span>External Community Event</span>
+                            </label>
+                        </div>
+                        <button type="submit" class="eh-btn-primary" ${this.mirrorState.savingCategory ? 'disabled' : ''}>
+                            ${this.mirrorState.savingCategory ? 'Adding…' : '➕ Add Activity Category'}
+                        </button>
+                    </form>
+                `;
+            } else {
+                leaderBodyHtml = `
                     <div class="eh-campaign-leader-bar__controls">
                         <button type="button" class="eh-campaign-toggle ${settings.openAll ? 'eh-campaign-toggle--active' : ''}" data-eh-campaign-toggle-open="1" ${cs.savingPacing ? 'disabled' : ''}>
                             ${settings.openAll ? '✓ Open All Sessions' : 'Enable Open All'}
@@ -4176,6 +4645,23 @@ const EmberHavenEngine = {
                             ${optionsHtml}
                         </select>
                     </div>
+                `;
+            }
+
+            leaderBarHtml = `
+                <div class="eh-campaign-leader-bar" data-eh-leader-pacing="1">
+                    <div class="eh-campaign-leader-bar__head">
+                        <span>🛡️ Koinonia Leader Controls</span>
+                        <span>${activeLeaderTab === 'pacing'
+                            ? (settings.openAll ? 'Open All Active' : `Up to Session ${Number(settings.unlockedUpTo) || 1}`)
+                            : (activeLeaderTab === 'screentime' ? `${stWeekday}m / ${stWeekend}m` : `${activeCats.length} Active`)}</span>
+                    </div>
+                    <div class="eh-leader-tabs" role="tablist" aria-label="Leader Controls">
+                        <button type="button" class="eh-leader-tab ${activeLeaderTab === 'pacing' ? 'eh-leader-tab--active' : ''}" data-eh-leader-tab="pacing">🧭 Alpha Pacing</button>
+                        <button type="button" class="eh-leader-tab ${activeLeaderTab === 'screentime' ? 'eh-leader-tab--active' : ''}" data-eh-leader-tab="screentime">⏱️ Screen-Time Policy</button>
+                        <button type="button" class="eh-leader-tab ${activeLeaderTab === 'categories' ? 'eh-leader-tab--active' : ''}" data-eh-leader-tab="categories">🏷️ Activity Categories</button>
+                    </div>
+                    ${leaderBodyHtml}
                 </div>
             `;
         }
@@ -4551,7 +5037,7 @@ const EmberHavenEngine = {
                             <img src="/img/logo.png" alt="FOG Portal" class="eh-brand-logo eh-brand-logo--sm">
                             <div class="eh-brand-pill__text">
                                 <span class="eh-brand-pill__micro">FOG PORTAL</span>
-                                <span class="eh-brand-pill__title">Ember Haven 3D</span>
+                                <span class="eh-brand-pill__title">Koinonia 3D</span>
                             </div>
                         </div>
                         <div class="eh-rescue-stats">
@@ -4610,6 +5096,27 @@ const EmberHavenEngine = {
         const unlockedRelicsCount = Array.isArray(this.state.unlockedRelics)
             ? this.state.unlockedRelics.length
             : (Number(this.campaignState.completedCount) || 0);
+        const mirrorData = this.mirrorState && this.mirrorState.data;
+        const st = mirrorData && mirrorData.screenTime;
+        const isRestMode = Boolean(st && st.enabled && st.isRestMode);
+        const phaseLabel = mirrorData && mirrorData.growthJourney
+            ? `Phase ${Number(mirrorData.growthJourney.phaseNumber) || 1} · ${mirrorData.growthJourney.phaseName || 'Encounter'}`
+            : 'Real-Life Mirror';
+        let screenTimeChipHtml = '';
+        if (st && st.enabled) {
+            if (st.isRestMode) {
+                screenTimeChipHtml = '<span class="eh-stat-chip eh-stat-chip--rest" data-eh-screentime-pill="1">🌙 Starry Rest Mode</span>';
+            } else {
+                const minsLeft = Math.max(1, Math.ceil((Number(st.remainingSeconds) || 0) / 60));
+                const warnClass = (Number(st.remainingSeconds) || 0) < 15 * 60 ? 'eh-stat-chip--warn' : 'eh-stat-chip--time';
+                screenTimeChipHtml = `<span class="eh-stat-chip ${warnClass}" data-eh-screentime-pill="1">⏱️ ${minsLeft}m left today</span>`;
+            }
+        }
+        const restBannerHtml = isRestMode
+            ? `<div class="eh-rest-banner" data-eh-rest-banner="1" role="status" aria-live="polite">
+                    <span>🌙 <strong>Starry Rest Mode</strong> — You’ve reached today’s play time limit. Your island, Upcoming Events &amp; Check-In QR stay open — see you in person!</span>
+               </div>`
+            : '';
 
         this.hudEl.innerHTML = `
             <div class="eh-topbar">
@@ -4618,8 +5125,8 @@ const EmberHavenEngine = {
                         <img src="/img/logo.png" alt="FOG Portal" class="eh-brand-logo">
                         <div class="eh-brand-pill__text">
                             <span class="eh-brand-pill__micro">FOG PORTAL</span>
-                            <span class="eh-brand-pill__title">Ember Haven 3D</span>
-                            <span class="eh-brand-pill__sub">${escapeHtml(profile.first_name || 'Guardian')}'s Living Vine Sanctuary</span>
+                            <span class="eh-brand-pill__title">Koinonia 3D</span>
+                            <span class="eh-brand-pill__sub">${escapeHtml(profile.first_name || 'Guardian')}’s Living Community Island</span>
                         </div>
                     </div>
                     <div class="eh-progress-card">
@@ -4636,19 +5143,26 @@ const EmberHavenEngine = {
                         <span class="eh-stat-chip">✨ ${sparks} Sparks</span>
                         <span class="eh-stat-chip">🏮 Lantern Lv.${lanternLvl}</span>
                         <span class="eh-stat-chip eh-stat-chip--online" data-eh-online-pill="1">🟢 ${onlineCount} online in Sanctuary</span>
+                        ${screenTimeChipHtml}
                     </div>
                 </div>
                 <div class="eh-topbar__actions">
                     <button type="button" class="eh-icon-btn" data-ember-haven-action="open-briefing" aria-label="How to Play Guide">❓ Guide</button>
                     <button type="button" class="eh-icon-btn" data-ember-haven-action="open-leaderboard" aria-label="Sanctuary Guardians Leaderboard">🏆</button>
                     <button type="button" class="eh-icon-btn" data-ember-haven-action="toggle-mute" aria-label="Toggle sound">${muteIcon}</button>
-                    <button type="button" class="eh-icon-btn eh-icon-btn--close" data-ember-haven-action="close" aria-label="Close Ember Haven 3D">✕</button>
+                    <button type="button" class="eh-icon-btn eh-icon-btn--close" data-ember-haven-action="close" aria-label="Close Koinonia 3D">✕</button>
                 </div>
             </div>
+            ${restBannerHtml}
             <div class="eh-toast-region" data-eh-toast-region="1" aria-live="polite"></div>
             <div class="eh-sanctuary-dock">
-                <span class="eh-hint-pill">Drag to orbit island · Tap Relics or Campfire Gate to explore</span>
-                <div class="eh-dock-grid">
+                <span class="eh-hint-pill">${isRestMode ? 'Starry Rest Mode · Orbit your island or open My Journey & External Log' : 'Drag to orbit island · Tap Relics or Campfire Gate to explore'}</span>
+                <div class="eh-dock-grid eh-dock-grid--six">
+                    <button type="button" class="eh-dock-btn eh-dock-btn--mirror" data-ember-haven-action="open-mirror">
+                        <span class="eh-dock-btn__icon" aria-hidden="true">🌿</span>
+                        <span class="eh-dock-btn__label">My Journey</span>
+                        <span class="eh-dock-btn__sub">${escapeHtml(phaseLabel)}</span>
+                    </button>
                     <button type="button" class="eh-dock-btn eh-dock-btn--journey" data-ember-haven-action="open-campaign">
                         <span class="eh-dock-btn__icon" aria-hidden="true">🧭</span>
                         <span class="eh-dock-btn__label">10-Session Journey</span>
@@ -4659,15 +5173,15 @@ const EmberHavenEngine = {
                         <span class="eh-dock-btn__label">${wateredToday ? 'Tended Today' : 'Water & Tend'}</span>
                         <span class="eh-dock-btn__sub">${wateredToday ? '+Streak active' : '+25 Water · +15 LP'}</span>
                     </button>
-                    <button type="button" class="eh-dock-btn eh-dock-btn--primary" data-ember-haven-action="enter-rescue">
-                        <span class="eh-dock-btn__icon" aria-hidden="true">🔥</span>
+                    <button type="button" class="eh-dock-btn eh-dock-btn--primary ${isRestMode ? 'eh-dock-btn--resting' : ''}" data-ember-haven-action="enter-rescue">
+                        <span class="eh-dock-btn__icon" aria-hidden="true">${isRestMode ? '🌙' : '🔥'}</span>
                         <span class="eh-dock-btn__label">Daily Rescue</span>
-                        <span class="eh-dock-btn__sub">90s Solo 3D Run</span>
+                        <span class="eh-dock-btn__sub">${isRestMode ? 'Resting until tomorrow' : '90s Solo 3D Run'}</span>
                     </button>
-                    <button type="button" class="eh-dock-btn eh-dock-btn--coop" data-ember-haven-action="open-coop">
-                        <span class="eh-dock-btn__icon" aria-hidden="true">🤝</span>
+                    <button type="button" class="eh-dock-btn eh-dock-btn--coop ${isRestMode ? 'eh-dock-btn--resting' : ''}" data-ember-haven-action="open-coop">
+                        <span class="eh-dock-btn__icon" aria-hidden="true">${isRestMode ? '🌙' : '🤝'}</span>
                         <span class="eh-dock-btn__label">Co-Op (2–4P)</span>
-                        <span class="eh-dock-btn__sub">+20% Team Bonus</span>
+                        <span class="eh-dock-btn__sub">${isRestMode ? 'Resting until tomorrow' : '+20% Team Bonus'}</span>
                     </button>
                     <button type="button" class="eh-dock-btn" data-ember-haven-action="open-blessings">
                         <span class="eh-dock-btn__icon" aria-hidden="true">✨</span>
@@ -4677,6 +5191,527 @@ const EmberHavenEngine = {
                 </div>
             </div>
         `;
+    },
+
+    // ========================================================================
+    // REAL-LIFE COMMUNITY MIRROR, SCREEN-TIME HEARTBEAT & EXTERNAL LOG (v166)
+    // ========================================================================
+    async fetchMirrorData() {
+        this.mirrorState.loading = true;
+        try {
+            const res = await fetch('/api/koinonia/mirror', {
+                method: 'GET',
+                headers: { Accept: 'application/json' },
+                credentials: 'same-origin'
+            });
+            const data = await res.json().catch(() => null);
+            if (res.ok && data && data.ok) {
+                this.mirrorState.data = data;
+                this.mirrorState.loaded = true;
+                this.mirrorState.errorMsg = '';
+                if (this.mode === 'sanctuary' && this.sanctuaryCtx) {
+                    this.syncSanctuaryMirrorVisuals();
+                    this.applySanctuaryRestModeVisuals(this.isRestModeActive());
+                }
+                this.renderHUD();
+                if (this.sheetEl && !this.sheetEl.hidden && this.sheetEl.querySelector('#ehMirrorModal')) {
+                    this.renderMirrorModal();
+                }
+                return data;
+            }
+        } catch (_err) {
+            // Keep graceful offline fallback
+        } finally {
+            this.mirrorState.loading = false;
+        }
+        return this.mirrorState.data;
+    },
+
+    startPlaytimeHeartbeat() {
+        this.stopPlaytimeHeartbeat();
+        if (!this.isOpenFlag || this.pausedByVisibility || this.isRestModeActive()) return;
+        this.playtimeTimer = setInterval(() => {
+            void this.sendPlaytimeHeartbeat(30);
+        }, PLAYTIME_HEARTBEAT_MS);
+    },
+
+    stopPlaytimeHeartbeat() {
+        if (this.playtimeTimer !== null) {
+            clearInterval(this.playtimeTimer);
+            this.playtimeTimer = null;
+        }
+    },
+
+    async sendPlaytimeHeartbeat(deltaSeconds = 30) {
+        if (!this.isOpenFlag || this.pausedByVisibility) return;
+        if (this.isRestModeActive()) {
+            this.stopPlaytimeHeartbeat();
+            return;
+        }
+        if (!navigator.onLine || window.koinoniaAuthStatus === 'offline-readonly') return;
+        try {
+            const res = await fetch('/api/koinonia/playtime/heartbeat', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'same-origin',
+                body: JSON.stringify({ deltaSeconds })
+            });
+            const data = await res.json().catch(() => null);
+            if (!res.ok || !data || !data.ok || !data.screenTime) return;
+            const prevRest = this.isRestModeActive();
+            if (!this.mirrorState.data) {
+                this.mirrorState.data = { screenTime: data.screenTime };
+            } else {
+                this.mirrorState.data.screenTime = data.screenTime;
+            }
+            const nowRest = this.isRestModeActive();
+            if (this.mode === 'sanctuary' && this.sanctuaryCtx) {
+                this.applySanctuaryRestModeVisuals(nowRest);
+                this.renderHUD();
+            }
+            if (!prevRest && nowRest) {
+                this.stopPlaytimeHeartbeat();
+                this.showToast('🌙 Starry Rest Mode active — today’s play time limit is complete. See you in person!', true);
+            }
+        } catch (_err) {
+            // Best-effort heartbeat
+        }
+    },
+
+    async openMirrorModal() {
+        this.audio.playSoftClick();
+        this.mirrorState.errorMsg = '';
+        this.renderMirrorModal();
+        await this.fetchMirrorData();
+    },
+
+    renderMirrorModal() {
+        if (!this.sheetEl) return;
+        this.sheetEl.className = 'eh-sheet-backdrop eh-sheet-backdrop--center';
+        this.sheetEl.hidden = false;
+
+        const data = this.mirrorState.data || {};
+        const identity = data.identity || {
+            firstName: (this.state && this.state.profile && this.state.profile.first_name) || 'Guardian',
+            displayName: (this.state && this.state.profile && this.state.profile.display_name) || 'FOG Guardian',
+            accountTier: 'Member',
+            lifePoints: (this.state && this.state.lifePoints) || 0
+        };
+        const gj = data.growthJourney || {
+            phaseNumber: 1,
+            phaseName: 'Encounter',
+            pastoralDisclaimer: 'Participation & growth companion — never a holiness score.'
+        };
+        const att = data.attendance || {
+            totalEventsAttended: 0,
+            preRegCount: 0,
+            preRegAttendedCount: 0,
+            earlyBirdSeal: false,
+            lushnessTier: 1,
+            uniqueSitesAttended: 0,
+            outreachCount: 0
+        };
+        const fc = data.fireCircle || {
+            hasFireCircle: false,
+            groups: [],
+            guidanceCopy: 'A Fire Circle is our shared home for lasting friendship and accompaniment.'
+        };
+        const cf = data.campfires || {
+            activeCampfires: [],
+            pastCampfireMemories: [],
+            memoryNote: 'Completed Campfires gently retire into Commemorative Memory Ember Stones along your island shoreline.'
+        };
+        const mins = data.ministries || {
+            isOptionalNote: 'Serving in a ministry is an optional calling — everyone belongs first in a Fire Circle.',
+            activeMinistries: [],
+            isProbation: false,
+            isActiveServant: false
+        };
+        const svc = data.serviceRoles || { totalShiftsServed: 0, badges: [] };
+        const equip = data.equipTraining || { completedModules: 0, isCertifiedFacilitator: false };
+        const ext = data.externalActivities || { totalCount: 0, servedCount: 0, verifiedCount: 0, items: [] };
+        const steps = Array.isArray(data.nextSteps) ? data.nextSteps : [];
+        const st = data.screenTime || null;
+        const categories = Array.isArray(data.categories) && data.categories.length > 0
+            ? data.categories
+            : [{ slug: 'external_gathering', name: 'External Gathering & Service', icon: '🌍' }];
+
+        const phasePct = Math.round((Math.max(1, Math.min(7, Number(gj.phaseNumber) || 1)) / 7) * 100);
+        const todayDateKey = getManilaDateKeyLocal();
+
+        const fireCircleHtml = fc.hasFireCircle && Array.isArray(fc.groups) && fc.groups.length > 0
+            ? `<div class="eh-mirror-badges-wrap">
+                    ${fc.groups.map((g) => `<span class="eh-mirror-badge eh-mirror-badge--hearth">🔥 ${escapeHtml(g.name)} · ${escapeHtml(g.role || 'Member')}</span>`).join('')}
+               </div>`
+            : `<div class="eh-mirror-empty-cta">
+                    <p>${escapeHtml(fc.guidanceCopy || 'A Fire Circle is our shared home for lasting friendship and accompaniment.')}</p>
+                    <button type="button" class="eh-btn-secondary" data-eh-portal-jump="groups">⭕ Explore Fire Circles →</button>
+               </div>`;
+
+        const pastMemories = Array.isArray(cf.pastCampfireMemories) ? cf.pastCampfireMemories : [];
+        const activeCfs = Array.isArray(cf.activeCampfires) ? cf.activeCampfires : [];
+        const campfireHtml = `
+            <div class="eh-mirror-kv-row">
+                <span>Active Campfires: <strong>${activeCfs.length}</strong></span>
+                <span>Past Memory Ember Stones: <strong>${pastMemories.length}</strong></span>
+            </div>
+            ${pastMemories.length > 0
+                ? `<div class="eh-mirror-badges-wrap">${pastMemories.slice(0, 8).map((m) => `<span class="eh-mirror-badge eh-mirror-badge--memory">🪨 ${escapeHtml(m.title)} (${escapeHtml(m.date || '')})</span>`).join('')}</div>`
+                : '<p class="eh-mirror-muted">Completed Campfires gently retire into Commemorative Memory Ember Stones along your island shoreline.</p>'}
+        `;
+
+        const ministryListHtml = Array.isArray(mins.activeMinistries) && mins.activeMinistries.length > 0
+            ? `<div class="eh-mirror-badges-wrap">
+                    ${mins.activeMinistries.map((m) => `<span class="eh-mirror-badge">⚓ ${escapeHtml(m.name)} (${escapeHtml(m.status || 'Active')})</span>`).join('')}
+               </div>`
+            : '<p class="eh-mirror-muted">No ministry assigned — and that is completely okay! Belonging in community always comes first.</p>';
+
+        const serviceBadgesHtml = Array.isArray(svc.badges) && svc.badges.length > 0
+            ? `<div class="eh-mirror-badges-wrap">
+                    ${svc.badges.map((b) => `<span class="eh-mirror-badge eh-mirror-badge--service">${escapeHtml(b.icon || '⚡')} ${escapeHtml(b.label)} ×${Number(b.count) || 1}</span>`).join('')}
+               </div>`
+            : '<p class="eh-mirror-muted">Event volunteer roles (Host, Facilitator, Hospitality, Worship, Tech) appear here automatically when you serve.</p>';
+
+        const extItems = Array.isArray(ext.items) ? ext.items : [];
+        const extListHtml = extItems.length > 0
+            ? `<div class="eh-mirror-ext-list">
+                    ${extItems.slice(0, 10).map((item) => `
+                        <div class="eh-mirror-ext-row">
+                            <div class="eh-mirror-ext-row__top">
+                                <strong>${escapeHtml(item.categoryIcon || '🌍')} ${escapeHtml(item.title)}</strong>
+                                <span class="eh-mirror-pill ${item.isVerified ? 'eh-mirror-pill--verified' : ''}">${item.isVerified ? '✓ Leader Verified' : escapeHtml(item.participationRole === 'served' ? 'Served' : 'Attended')}</span>
+                            </div>
+                            <div class="eh-mirror-ext-row__meta">${escapeHtml(item.organization)} · ${escapeHtml(item.activityDate || '')}</div>
+                        </div>
+                    `).join('')}
+               </div>`
+            : '<p class="eh-mirror-muted">Attended National Youth Congress or served with a partner community? Log it below to light your Outreach Beacon!</p>';
+
+        const catOptionsHtml = categories.map((cat) => (
+            `<option value="${escapeHtml(cat.slug)}" ${cat.slug === 'external_gathering' ? 'selected' : ''}>${escapeHtml(cat.icon || '✨')} ${escapeHtml(cat.name)}</option>`
+        )).join('');
+
+        const nextStepsHtml = steps.length > 0
+            ? `<div class="eh-mirror-steps">
+                    ${steps.map((step) => `
+                        <div class="eh-mirror-step-card">
+                            <div class="eh-mirror-step-card__icon" aria-hidden="true">${escapeHtml(step.icon || '✨')}</div>
+                            <div class="eh-mirror-step-card__body">
+                                <strong>${escapeHtml(step.title)}</strong>
+                                <p>${escapeHtml(step.description)}</p>
+                            </div>
+                            <button type="button" class="eh-btn-secondary eh-mirror-step-btn" data-eh-portal-jump="${escapeHtml(step.targetTab || 'events')}">${escapeHtml(step.actionLabel || 'Open')}</button>
+                        </div>
+                    `).join('')}
+               </div>`
+            : '';
+
+        const stSummaryHtml = st
+            ? `<div class="eh-mirror-card eh-mirror-card--soft">
+                    <div class="eh-mirror-card__head">
+                        <h4>${st.isRestMode ? '🌙 Starry Rest Mode Active' : '⏱️ Daily Screen-Time Rhythm'}</h4>
+                        ${st.canManageSettings ? '<button type="button" class="eh-coop-link-btn" data-eh-open-leader-screentime="1">🛡️ Leader Settings</button>' : ''}
+                    </div>
+                    <p class="eh-mirror-muted">
+                        ${st.enabled
+                            ? (st.isRestMode
+                                ? `Today’s ${Number(st.effectiveLimitMin)}m play limit is complete. Your Island, My Journey & Portal tabs remain open!`
+                                : `${Math.max(1, Math.ceil((Number(st.remainingSeconds) || 0) / 60))}m remaining of today’s ${Number(st.effectiveLimitMin)}m limit (${st.isWeekend ? 'Weekend' : 'Weekday'}${st.activeBoostMin > 0 ? ` + ${Number(st.activeBoostMin)}m ${escapeHtml(st.activeBoostLabel || 'Boost')}` : ''}).`)
+                            : 'Screen-time timer is currently paused by leadership.'}
+                    </p>
+               </div>`
+            : '';
+
+        const errHtml = this.mirrorState.errorMsg
+            ? `<div class="eh-coop-error" role="alert">${escapeHtml(this.mirrorState.errorMsg)}</div>`
+            : '';
+
+        this.sheetEl.innerHTML = `
+            <div id="ehMirrorModal" class="eh-sheet eh-sheet--wide" role="dialog" aria-modal="true" aria-label="My Real-Life Community Journey">
+                <div class="eh-sheet__head">
+                    <div class="eh-sheet__title-wrap">
+                        <img src="/img/logo.png" alt="FOG Portal" class="eh-brand-logo">
+                        <div>
+                            <div class="eh-brand-pill__micro">KOINONIA 3D · REAL-LIFE MIRROR</div>
+                            <h3>🌿 ${escapeHtml(identity.firstName)}’s Community Journey</h3>
+                            <p>Your island blooms as you walk with our community in real life</p>
+                        </div>
+                    </div>
+                    <button type="button" class="eh-sheet__close" data-ember-haven-action="close-sheet" aria-label="Close">✕</button>
+                </div>
+                <div class="eh-sheet__body">
+                    ${errHtml}
+                    <div class="eh-mirror-card eh-mirror-card--highlight">
+                        <div class="eh-mirror-card__head">
+                            <h4>🌱 Phase ${Number(gj.phaseNumber) || 1} of 7 · ${escapeHtml(gj.phaseName || 'Encounter')}</h4>
+                            <span class="eh-mirror-pill eh-mirror-pill--accent">${escapeHtml(identity.accountTier || 'Member')}</span>
+                        </div>
+                        <div class="eh-progress-track">
+                            <div class="eh-progress-fill" style="width:${phasePct}%"></div>
+                        </div>
+                        <p class="eh-mirror-pastoral">💛 ${escapeHtml(gj.pastoralDisclaimer || 'Participation & growth companion — never a holiness score.')}</p>
+                    </div>
+
+                    ${stSummaryHtml}
+
+                    <div class="eh-mirror-card">
+                        <div class="eh-mirror-card__head">
+                            <h4>🔥 Fire Circle Hearth</h4>
+                            <span class="eh-mirror-pill ${fc.hasFireCircle ? 'eh-mirror-pill--verified' : ''}">${fc.hasFireCircle ? 'Hearth Lit' : 'Open Invitation'}</span>
+                        </div>
+                        ${fireCircleHtml}
+                    </div>
+
+                    <div class="eh-mirror-card">
+                        <div class="eh-mirror-card__head">
+                            <h4>🏕️ Campfires &amp; Memory Ember Stones</h4>
+                            <span class="eh-mirror-pill">${pastMemories.length} Memory Stones</span>
+                        </div>
+                        ${campfireHtml}
+                    </div>
+
+                    <div class="eh-mirror-card">
+                        <div class="eh-mirror-card__head">
+                            <h4>📅 Real Gatherings &amp; Early Bird Seal</h4>
+                            <span class="eh-mirror-pill ${att.earlyBirdSeal ? 'eh-mirror-pill--gold' : ''}">${att.earlyBirdSeal ? '🏅 Early Bird Seal' : `Lushness Tier ${Number(att.lushnessTier) || 1}/5`}</span>
+                        </div>
+                        <div class="eh-summary-grid">
+                            <div class="eh-summary-stat"><span>Gatherings Attended</span><strong>${Number(att.totalEventsAttended) || 0}</strong></div>
+                            <div class="eh-summary-stat"><span>Island Lushness</span><strong>Tier ${Number(att.lushnessTier) || 1} / 5</strong></div>
+                            <div class="eh-summary-stat"><span>Pre-Registrations</span><strong>${Number(att.preRegCount) || 0}</strong></div>
+                            <div class="eh-summary-stat"><span>Outreach &amp; External</span><strong>${Number(att.outreachCount) || 0}</strong></div>
+                        </div>
+                    </div>
+
+                    <div class="eh-mirror-card">
+                        <div class="eh-mirror-card__head">
+                            <h4>⚓ Ministries (Optional Calling) &amp; Service Badges</h4>
+                            <span class="eh-mirror-pill">${Number(svc.totalShiftsServed) || 0} Shifts · ${Number(equip.completedModules) || 0} Equip</span>
+                        </div>
+                        <p class="eh-mirror-pastoral">${escapeHtml(mins.isOptionalNote || 'Serving in a ministry is an optional calling — everyone belongs first in a Fire Circle.')}</p>
+                        ${ministryListHtml}
+                        ${equip.isCertifiedFacilitator ? '<div class="eh-mirror-badges-wrap"><span class="eh-mirror-badge eh-mirror-badge--gold">🎓 Certified FOG Equip Facilitator</span></div>' : ''}
+                        <div class="eh-mirror-subhead">Event Service Roles</div>
+                        ${serviceBadgesHtml}
+                    </div>
+
+                    <div class="eh-mirror-card" id="ehExternalActivitiesCard">
+                        <div class="eh-mirror-card__head">
+                            <h4>🌍 External Gatherings &amp; Service (${Number(ext.totalCount) || 0})</h4>
+                            <button type="button" class="eh-btn-secondary eh-mirror-step-btn" data-eh-toggle-external-form="1">${this.mirrorState.externalFormOpen ? 'Hide Form' : '+ Log External Activity'}</button>
+                        </div>
+                        ${this.mirrorState.externalFormOpen ? `
+                            <form id="ehExternalActivityForm" class="eh-leader-form" data-eh-external-form="1">
+                                <div class="eh-leader-form__grid">
+                                    <label class="eh-leader-field">
+                                        <span>Activity Category</span>
+                                        <select name="category_slug">${catOptionsHtml}</select>
+                                    </label>
+                                    <label class="eh-leader-field">
+                                        <span>Participation Role</span>
+                                        <select name="participation_role">
+                                            <option value="attended">Attended</option>
+                                            <option value="served">Served / Volunteered</option>
+                                        </select>
+                                    </label>
+                                </div>
+                                <div class="eh-leader-form__grid">
+                                    <label class="eh-leader-field">
+                                        <span>Event or Activity Title</span>
+                                        <input type="text" name="title" maxlength="120" placeholder="e.g. National Youth Congress" required>
+                                    </label>
+                                    <label class="eh-leader-field">
+                                        <span>Organization / Partner Community</span>
+                                        <input type="text" name="organization" maxlength="120" placeholder="e.g. Diocesan Youth Ministry" required>
+                                    </label>
+                                </div>
+                                <div class="eh-leader-form__grid">
+                                    <label class="eh-leader-field">
+                                        <span>Date</span>
+                                        <input type="date" name="activity_date" value="${escapeHtml(todayDateKey)}" required>
+                                    </label>
+                                    <label class="eh-leader-field">
+                                        <span>Private Reflection Note (optional)</span>
+                                        <input type="text" name="note" maxlength="240" placeholder="What encouraged you?">
+                                    </label>
+                                </div>
+                                <button type="submit" class="eh-btn-primary" ${this.mirrorState.savingExternal ? 'disabled' : ''}>
+                                    ${this.mirrorState.savingExternal ? 'Saving…' : '🌍 Log Activity (+10 Water · +10 Sparks)'}
+                                </button>
+                            </form>
+                        ` : ''}
+                        ${extListHtml}
+                    </div>
+
+                    ${nextStepsHtml ? `
+                        <div class="eh-mirror-card">
+                            <div class="eh-mirror-card__head">
+                                <h4>✨ How to Grow &amp; Unlock</h4>
+                            </div>
+                            ${nextStepsHtml}
+                        </div>
+                    ` : ''}
+                </div>
+            </div>
+        `;
+    },
+
+    async submitExternalActivityForm(formEl) {
+        if (!formEl || this.mirrorState.savingExternal) return;
+        const fd = new FormData(formEl);
+        const payload = {
+            category_slug: String(fd.get('category_slug') || 'external_gathering').trim(),
+            title: String(fd.get('title') || '').trim(),
+            organization: String(fd.get('organization') || '').trim(),
+            activity_date: String(fd.get('activity_date') || getManilaDateKeyLocal()).trim(),
+            participation_role: String(fd.get('participation_role') || 'attended').trim(),
+            note: String(fd.get('note') || '').trim()
+        };
+        if (payload.title.length < 2 || payload.organization.length < 2) {
+            this.mirrorState.errorMsg = 'Please enter both the activity title and organization.';
+            this.renderMirrorModal();
+            return;
+        }
+        this.mirrorState.savingExternal = true;
+        this.mirrorState.errorMsg = '';
+        this.renderMirrorModal();
+        try {
+            const res = await fetch('/api/koinonia/activities/external', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'same-origin',
+                body: JSON.stringify(payload)
+            });
+            const data = await res.json().catch(() => ({}));
+            if (res.status === 202 || data.queuedOffline || data.offlineQueued) {
+                this.mirrorState.externalFormOpen = false;
+                this.showToast('🌍 Saved offline — External Activity will sync automatically when back online!');
+            } else if (res.ok && data && data.ok) {
+                this.mirrorState.externalFormOpen = false;
+                this.showToast('🌍 External activity logged! +10 Living Water & +10 Ember Sparks added.');
+                await Promise.all([this.fetchMirrorData(), this.fetchState()]);
+            } else {
+                this.mirrorState.errorMsg = (data && data.error) || 'Could not log external activity right now.';
+            }
+        } catch (_err) {
+            this.mirrorState.errorMsg = 'Unable to log activity right now — please try again.';
+        } finally {
+            this.mirrorState.savingExternal = false;
+            if (this.sheetEl && !this.sheetEl.hidden && this.sheetEl.querySelector('#ehMirrorModal')) {
+                this.renderMirrorModal();
+            }
+        }
+    },
+
+    async submitScreenTimeSettingsForm(formEl) {
+        if (!formEl || this.mirrorState.savingSettings) return;
+        const fd = new FormData(formEl);
+        const payload = {
+            enabled: Boolean(formEl.querySelector('input[name="enabled"]') && formEl.querySelector('input[name="enabled"]').checked),
+            weekday_limit_min: Number(fd.get('weekday_limit_min') || 60),
+            weekend_limit_min: Number(fd.get('weekend_limit_min') || 75),
+            special_boost_min: Number(fd.get('special_boost_min') || 0),
+            special_boost_hours: Number(fd.get('special_boost_hours') || 0),
+            special_boost_label: String(fd.get('special_boost_label') || '').trim(),
+            schedule_mode: String(fd.get('schedule_mode') || 'daily').trim()
+        };
+        this.mirrorState.savingSettings = true;
+        this.mirrorState.settingsError = '';
+        this.renderCampaignModal();
+        try {
+            const res = await fetch('/api/koinonia/settings/screentime', {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'same-origin',
+                body: JSON.stringify(payload)
+            });
+            const data = await res.json().catch(() => ({}));
+            if (res.ok && data && data.ok) {
+                await this.fetchMirrorData();
+                this.showToast('⏱️ Screen-time guardrails updated for Koinonia 3D!');
+            } else {
+                this.mirrorState.settingsError = (data && data.error) || 'Could not save screen-time policy.';
+            }
+        } catch (_err) {
+            this.mirrorState.settingsError = 'Screen-time policy requires an internet connection.';
+        } finally {
+            this.mirrorState.savingSettings = false;
+            if (this.sheetEl && !this.sheetEl.hidden && this.sheetEl.querySelector('#ehCampaignModal')) {
+                this.renderCampaignModal();
+            }
+        }
+    },
+
+    async submitNewCategoryForm(formEl) {
+        if (!formEl || this.mirrorState.savingCategory) return;
+        const fd = new FormData(formEl);
+        const payload = {
+            name: String(fd.get('name') || '').trim(),
+            group_key: String(fd.get('group_key') || 'fellowship').trim(),
+            icon: String(fd.get('icon') || '🌟').trim() || '🌟',
+            is_external: Boolean(formEl.querySelector('input[name="is_external"]') && formEl.querySelector('input[name="is_external"]').checked)
+        };
+        if (payload.name.length < 2) {
+            this.mirrorState.categoryError = 'Please enter a category name (at least 2 characters).';
+            this.renderCampaignModal();
+            return;
+        }
+        this.mirrorState.savingCategory = true;
+        this.mirrorState.categoryError = '';
+        this.renderCampaignModal();
+        try {
+            const res = await fetch('/api/koinonia/activities/categories', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'same-origin',
+                body: JSON.stringify(payload)
+            });
+            const data = await res.json().catch(() => ({}));
+            if (res.ok && data && data.ok) {
+                await this.fetchMirrorData();
+                this.showToast(`🏷️ Added activity category "${payload.name}"!`);
+            } else {
+                this.mirrorState.categoryError = (data && data.error) || 'Could not add category right now.';
+            }
+        } catch (_err) {
+            this.mirrorState.categoryError = 'Adding activity categories requires an internet connection.';
+        } finally {
+            this.mirrorState.savingCategory = false;
+            if (this.sheetEl && !this.sheetEl.hidden && this.sheetEl.querySelector('#ehCampaignModal')) {
+                this.renderCampaignModal();
+            }
+        }
+    },
+
+    jumpToPortalTarget(targetKey) {
+        const key = String(targetKey || '').trim().toLowerCase();
+        if (key === 'alpha_journey') {
+            void this.openCampaignModal(null);
+            return;
+        }
+        if (key === 'external_log') {
+            this.mirrorState.externalFormOpen = true;
+            this.renderMirrorModal();
+            const card = this.sheetEl && this.sheetEl.querySelector('#ehExternalActivitiesCard');
+            if (card && typeof card.scrollIntoView === 'function') {
+                card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+            return;
+        }
+        this.close();
+        if (typeof window.switchTab === 'function') {
+            if (key === 'events') {
+                window.switchTab('eventsTab');
+            } else if (key === 'fog_equip') {
+                window.switchTab('fogEquipTab');
+            } else if (key === 'groups') {
+                window.switchTab('discipleshipTab');
+                const grpBtn = document.querySelector('[data-offline-subtab="Groups"], [data-subtab="Groups"]');
+                if (grpBtn && typeof grpBtn.click === 'function') {
+                    grpBtn.click();
+                }
+            }
+        }
     },
 
     updateRescueHudLive() {
@@ -5004,9 +6039,11 @@ const EmberHavenEngine = {
             if (this.pausedByVisibility) {
                 this.stopLoop();
                 this.stopPresenceHeartbeat();
+                this.stopPlaytimeHeartbeat();
             } else if (this.isOpenFlag) {
                 if (this.webglAvailable) this.startLoop();
                 if (this.mode === 'sanctuary') this.startPresenceHeartbeat();
+                this.startPlaytimeHeartbeat();
             }
         };
 
@@ -5123,6 +6160,32 @@ const EmberHavenEngine = {
                     void this.updateCampaignPacing({ openAll: nextOpen });
                     return;
                 }
+                const leaderTabBtn = target.closest('[data-eh-leader-tab]');
+                if (leaderTabBtn) {
+                    this.audio.playSoftClick();
+                    this.leaderTab = leaderTabBtn.getAttribute('data-eh-leader-tab') || 'pacing';
+                    this.renderCampaignModal();
+                    return;
+                }
+                if (target.closest('[data-eh-open-leader-screentime]')) {
+                    this.audio.playSoftClick();
+                    this.leaderTab = 'screentime';
+                    void this.openCampaignModal(null);
+                    return;
+                }
+                if (target.closest('[data-eh-toggle-external-form]')) {
+                    this.audio.playSoftClick();
+                    this.mirrorState.externalFormOpen = !this.mirrorState.externalFormOpen;
+                    this.mirrorState.errorMsg = '';
+                    this.renderMirrorModal();
+                    return;
+                }
+                const jumpBtn = target.closest('[data-eh-portal-jump]');
+                if (jumpBtn) {
+                    this.audio.playSoftClick();
+                    this.jumpToPortalTarget(jumpBtn.getAttribute('data-eh-portal-jump'));
+                    return;
+                }
                 if (target.closest('[data-eh-campaign-copy-prompt]')) {
                     this.copyCampaignPromptToClipboard();
                     return;
@@ -5157,6 +6220,8 @@ const EmberHavenEngine = {
                     this.openCoopLobbyModal();
                 } else if (action === 'open-campaign') {
                     void this.openCampaignModal(null);
+                } else if (action === 'open-mirror') {
+                    void this.openMirrorModal();
                 } else if (action === 'play-coop-again') {
                     this.returnToSanctuary();
                     this.openCoopLobbyModal();
@@ -5203,6 +6268,21 @@ const EmberHavenEngine = {
                 if (Number.isInteger(selectedVal) && selectedVal >= 1 && selectedVal <= 10) {
                     void this.updateCampaignPacing({ openAll: false, unlockedUpTo: selectedVal });
                 }
+            }
+        };
+
+        const handleOverlaySubmit = (e) => {
+            const form = e.target;
+            if (!form || typeof form.matches !== 'function') return;
+            if (form.matches('[data-eh-external-form]')) {
+                e.preventDefault();
+                void this.submitExternalActivityForm(form);
+            } else if (form.matches('[data-eh-screentime-form]')) {
+                e.preventDefault();
+                void this.submitScreenTimeSettingsForm(form);
+            } else if (form.matches('[data-eh-category-form]')) {
+                e.preventDefault();
+                void this.submitNewCategoryForm(form);
             }
         };
 
@@ -5300,6 +6380,7 @@ const EmberHavenEngine = {
         window.addEventListener('keyup', handleKeyUp);
         this.overlayEl.addEventListener('click', handleOverlayClick);
         this.overlayEl.addEventListener('change', handleOverlayChange);
+        this.overlayEl.addEventListener('submit', handleOverlaySubmit);
         this.canvasHostEl.addEventListener('pointerdown', handleCanvasPointerDown);
         this.hudEl.addEventListener('pointerdown', handleHudPointerDown);
         window.addEventListener('pointermove', handlePointerMove);
@@ -5313,6 +6394,7 @@ const EmberHavenEngine = {
             handleKeyUp,
             handleOverlayClick,
             handleOverlayChange,
+            handleOverlaySubmit,
             handleCanvasPointerDown,
             handleHudPointerDown,
             handlePointerMove,
@@ -5330,6 +6412,7 @@ const EmberHavenEngine = {
         if (this.overlayEl) {
             this.overlayEl.removeEventListener('click', h.handleOverlayClick);
             this.overlayEl.removeEventListener('change', h.handleOverlayChange);
+            this.overlayEl.removeEventListener('submit', h.handleOverlaySubmit);
         }
         if (this.canvasHostEl) this.canvasHostEl.removeEventListener('pointerdown', h.handleCanvasPointerDown);
         if (this.hudEl) this.hudEl.removeEventListener('pointerdown', h.handleHudPointerDown);
@@ -5340,17 +6423,19 @@ const EmberHavenEngine = {
     }
 };
 
-// Public API on window
-window.EmberHaven3D = {
+// Public API on window (Dual alias for zero-downtime backward compatibility)
+const KoinoniaPublicApi = {
     open: () => EmberHavenEngine.open(),
     close: () => EmberHavenEngine.close(),
     isOpen: () => EmberHavenEngine.isOpen()
 };
+window.EmberHaven3D = KoinoniaPublicApi;
+window.Koinonia3D = KoinoniaPublicApi;
 
 // 100% Delegated Launch Trigger (works online & offline)
 document.addEventListener('click', (event) => {
     const trigger = event.target && typeof event.target.closest === 'function'
-        ? event.target.closest('[data-launch-ember-haven]')
+        ? event.target.closest('[data-launch-ember-haven], [data-launch-koinonia-3d]')
         : null;
     if (!trigger) return;
     event.preventDefault();

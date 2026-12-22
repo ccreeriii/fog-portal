@@ -176,6 +176,12 @@
             method: 'POST',
             pattern: /^\/api\/ember-haven\/campaign\/chapters\/(?:[1-9]|10)\/complete$/i,
             getLabel: () => 'Alpha Youth 3D Chapter'
+        },
+        {
+            id: 'koinonia-external-activity',
+            method: 'POST',
+            pattern: /^\/api\/koinonia\/activities\/external$/i,
+            getLabel: () => 'Koinonia External Activity'
         }
     ]);
 

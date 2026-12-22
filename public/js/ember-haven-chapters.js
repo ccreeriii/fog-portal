@@ -1,5 +1,5 @@
 /* ==========================================================================
-   FOG Portal v165 — Ember Haven 3D: Alpha Youth 10-Session Companion (Wave B)
+   FOG Portal v166 — Koinonia 3D: Alpha Youth 10-Session Companion (Chapters 1–10)
    Modular 3D Sanctuary Relics (10/10) & Playable 3D Chapter Stages (Chapters 1–10)
    public/js/ember-haven-chapters.js
 

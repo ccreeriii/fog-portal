@@ -165,6 +165,9 @@ const {
 const {
     initEmberHavenSchema
 } = require('./lib/ember-haven-schema');
+const {
+    initKoinoniaSchema
+} = require('./lib/koinonia-schema');
 let passFormsMasterSecret = '';
 const app = express();
 const offlineIdempotencyMiddleware = createIdempotencyMiddleware(() => db, { ttlDays: 7 });
@@ -3840,6 +3843,7 @@ async function applyDeterministicRuntimeMigration() {
     await runMigrationStatement('PRAGMA foreign_keys = ON;');
     await initOfflineIdempotencySchema(db);
     await initEmberHavenSchema(db, { getManilaTime });
+    await initKoinoniaSchema(db, { getManilaTime });
     await initHygieneArchiveSchema(db);
     const passFormsInit = await initializePassAndFormsSchema(db);
     passFormsMasterSecret = passFormsInit.masterSecret;
@@ -24548,6 +24552,19 @@ if (fs.existsSync(emberHavenRoutePath)) {
         getManilaTime,
         logActivity,
         coopManager: emberHavenCoopManager
+    });
+}
+
+// Koinonia 3D — Real-Life Community Mirror Engine, Screen-Time Guardrails & Dynamic Activity Log (v166)
+const koinoniaRoutePath = path.join(__dirname, 'routes', 'koinonia.js');
+if (fs.existsSync(koinoniaRoutePath)) {
+    const { mountKoinoniaRoutes } = require(koinoniaRoutePath);
+    mountKoinoniaRoutes(app, {
+        db,
+        requireAuth,
+        offlineIdempotencyMiddleware,
+        getManilaTime,
+        logActivity
     });
 }
 
