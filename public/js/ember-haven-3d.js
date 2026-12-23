@@ -389,11 +389,15 @@ class EmberAudio {
 // ============================================================================
 // GPU Resource Disposal Helper
 // ============================================================================
-function disposeMaterial(mat) {
+function disposeMaterial(mat, seenMats) {
     if (!mat) return;
     if (Array.isArray(mat)) {
-        mat.forEach(disposeMaterial);
+        mat.forEach((m) => disposeMaterial(m, seenMats));
         return;
+    }
+    if (seenMats) {
+        if (seenMats.has(mat)) return;
+        seenMats.add(mat);
     }
     const texProps = ['map', 'alphaMap', 'emissiveMap', 'roughnessMap', 'metalnessMap', 'normalMap', 'bumpMap'];
     for (let i = 0; i < texProps.length; i += 1) {
@@ -409,12 +413,31 @@ function disposeMaterial(mat) {
 
 function disposeObjectTree(root) {
     if (!root) return;
+    const avatarApi = (typeof window !== 'undefined' && window.KoinoniaAvatar && typeof window.KoinoniaAvatar === 'object')
+        ? window.KoinoniaAvatar
+        : null;
+    const avatarNodes = [];
     root.traverse((obj) => {
-        if (obj.geometry && typeof obj.geometry.dispose === 'function') {
+        if (obj && obj.userData && obj.userData.koinoniaAvatar) {
+            avatarNodes.push(obj);
+        }
+    });
+    for (let i = 0; i < avatarNodes.length; i += 1) {
+        const node = avatarNodes[i];
+        if (node.parent) node.parent.remove(node);
+        if (avatarApi && typeof avatarApi.disposeAvatarParts === 'function') {
+            avatarApi.disposeAvatarParts(node);
+        }
+    }
+    const seenGeos = new Set();
+    const seenMats = new Set();
+    root.traverse((obj) => {
+        if (obj.geometry && typeof obj.geometry.dispose === 'function' && !seenGeos.has(obj.geometry)) {
+            seenGeos.add(obj.geometry);
             obj.geometry.dispose();
         }
         if (obj.material) {
-            disposeMaterial(obj.material);
+            disposeMaterial(obj.material, seenMats);
         }
     });
 }
@@ -1282,6 +1305,19 @@ const EmberHavenEngine = {
             if (this.sanctuaryCtx.worldCtx && typeof this.sanctuaryCtx.worldCtx.dispose === 'function') {
                 this.sanctuaryCtx.worldCtx.dispose();
             }
+        }
+        if (this.rescueCtx && this.rescueCtx.avatarParts) {
+            const rescueAvatarParts = this.rescueCtx.avatarParts;
+            if (rescueAvatarParts.parent) {
+                rescueAvatarParts.parent.remove(rescueAvatarParts);
+            }
+            const avatarApi = this.getKoinoniaAvatarHelper();
+            if (avatarApi && typeof avatarApi.disposeAvatarParts === 'function') {
+                avatarApi.disposeAvatarParts(rescueAvatarParts);
+            } else {
+                disposeObjectTree(rescueAvatarParts);
+            }
+            this.rescueCtx.avatarParts = null;
         }
         if (this.chapterCtx && this.chapterCtx.stage && typeof this.chapterCtx.stage.dispose === 'function') {
             this.chapterCtx.stage.dispose();
@@ -3529,47 +3565,96 @@ const EmberHavenEngine = {
             });
         }
 
-        // Stylized Low-Poly Pilgrim / Shepherd Avatar + Warm PointLight Lantern
+        // Stylized Low-Poly Pilgrim / Shepherd Avatar (v172 KoinoniaAvatar sync + safe legacy fallback) + Warm PointLight Lantern
         const playerGroup = new THREE.Group();
         const spawnX = myCoopPlayer ? (Number(myCoopPlayer.x) || 0) : 0;
         const spawnZ = myCoopPlayer ? (Number(myCoopPlayer.z) || 3.6) : 3.6;
         playerGroup.position.set(spawnX, 0, spawnZ);
 
-        const cloak = new THREE.Mesh(
-            new THREE.ConeGeometry(0.55, 1.38, 7),
-            new THREE.MeshStandardMaterial({ color: myColor.cloak, roughness: 0.78, flatShading: true })
+        const savedAvatarConfig = this.sanitizeAvatarConfigSafe(this.avatarState && this.avatarState.saved);
+        const avatarApi = this.getKoinoniaAvatarHelper();
+        const canUseCustomAvatar = Boolean(
+            avatarApi
+            && typeof avatarApi.buildAvatarParts === 'function'
+            && typeof avatarApi.applyAvatarAppearance === 'function'
+            && typeof THREE.BoxGeometry === 'function'
+            && typeof THREE.DodecahedronGeometry === 'function'
         );
-        cloak.position.y = 0.72;
-        cloak.castShadow = true;
-        playerGroup.add(cloak);
 
-        const scarf = new THREE.Mesh(
-            new THREE.TorusGeometry(0.32, 0.09, 6, 12),
-            new THREE.MeshStandardMaterial({ color: myColor.scarf, roughness: 0.65 })
-        );
-        scarf.rotation.x = Math.PI / 2;
-        scarf.position.y = 1.25;
-        playerGroup.add(scarf);
+        let avatarParts = null;
+        let cloak = null;
+        if (canUseCustomAvatar) {
+            avatarParts = avatarApi.buildAvatarParts(THREE, savedAvatarConfig, {
+                castShadow: true,
+                receiveShadow: false,
+                scale: 1.82
+            });
+            avatarParts.position.set(0, 0.02, 0);
+            playerGroup.add(avatarParts);
+            cloak = avatarParts;
+        } else {
+            cloak = new THREE.Mesh(
+                new THREE.ConeGeometry(0.55, 1.38, 7),
+                new THREE.MeshStandardMaterial({ color: myColor.cloak, roughness: 0.78, flatShading: true })
+            );
+            cloak.position.y = 0.72;
+            cloak.castShadow = true;
+            playerGroup.add(cloak);
 
-        const pHead = new THREE.Mesh(
-            new THREE.SphereGeometry(0.28, 10, 8),
-            new THREE.MeshStandardMaterial({ color: 0xfde6c4, roughness: 0.7 })
-        );
-        pHead.position.y = 1.56;
-        pHead.castShadow = true;
-        playerGroup.add(pHead);
+            const scarf = new THREE.Mesh(
+                new THREE.TorusGeometry(0.32, 0.09, 6, 12),
+                new THREE.MeshStandardMaterial({ color: myColor.scarf, roughness: 0.65 })
+            );
+            scarf.rotation.x = Math.PI / 2;
+            scarf.position.y = 1.25;
+            playerGroup.add(scarf);
 
-        const hood = new THREE.Mesh(
-            new THREE.ConeGeometry(0.36, 0.45, 7),
-            new THREE.MeshStandardMaterial({ color: myColor.hood, roughness: 0.8, flatShading: true })
-        );
-        hood.position.set(0, 1.78, -0.05);
-        hood.rotation.x = -0.22;
-        playerGroup.add(hood);
+            const pHead = new THREE.Mesh(
+                new THREE.SphereGeometry(0.28, 10, 8),
+                new THREE.MeshStandardMaterial({ color: 0xfde6c4, roughness: 0.7 })
+            );
+            pHead.position.y = 1.56;
+            pHead.castShadow = true;
+            playerGroup.add(pHead);
 
-        // Staff + Swinging Lantern
+            const hood = new THREE.Mesh(
+                new THREE.ConeGeometry(0.36, 0.45, 7),
+                new THREE.MeshStandardMaterial({ color: myColor.hood, roughness: 0.8, flatShading: true })
+            );
+            hood.position.set(0, 1.78, -0.05);
+            hood.rotation.x = -0.22;
+            playerGroup.add(hood);
+        }
+
+        // Preserve distinct Co-Op team color ground indicator (Gold/Coral/Teal/Violet) alongside custom avatar
+        let coopTeamRing = null;
+        if (isCoop) {
+            coopTeamRing = new THREE.Mesh(
+                new THREE.RingGeometry(0.68, 0.94, 24),
+                new THREE.MeshBasicMaterial({
+                    color: myColor.cloak,
+                    transparent: true,
+                    opacity: 0.62,
+                    side: THREE.DoubleSide,
+                    depthWrite: false
+                })
+            );
+            coopTeamRing.rotation.x = -Math.PI / 2;
+            coopTeamRing.position.y = 0.08;
+            coopTeamRing.name = 'coop-local-team-ring';
+            playerGroup.add(coopTeamRing);
+        }
+
+        // Staff + Swinging Lantern (mirror to left side when custom right-hand prop is equipped)
         const staffGroup = new THREE.Group();
-        staffGroup.position.set(0.46, 0.95, 0.22);
+        const rightHandProp = Boolean(
+            avatarParts
+            && savedAvatarConfig
+            && (savedAvatarConfig.accessory === 'pilgrim-staff'
+                || savedAvatarConfig.accessory === 'lantern'
+                || savedAvatarConfig.accessory === 'compass')
+        );
+        staffGroup.position.set(rightHandProp ? -0.54 : (avatarParts ? 0.54 : 0.46), 0.95, 0.22);
         const staffStick = new THREE.Mesh(
             new THREE.CylinderGeometry(0.04, 0.05, 1.85, 6),
             new THREE.MeshStandardMaterial({ color: 0x6b4226, roughness: 0.9 })
@@ -3624,6 +3709,9 @@ const EmberHavenEngine = {
             baseLanternIntensity,
             playerGroup,
             cloak,
+            avatarParts,
+            avatarConfig: savedAvatarConfig,
+            coopTeamRing,
             staffGroup,
             lanternLight,
             pulseWave,
@@ -4406,6 +4494,7 @@ const EmberHavenEngine = {
             chapterMeta: chapter,
             playMode: cleanMode,
             audio: this.audio,
+            avatarConfig: this.sanitizeAvatarConfigSafe(this.avatarState && this.avatarState.saved),
             coopRoom: isCoop ? coopRoom : null,
             myYouthId: this.getMyYouthId(),
             coopHooks: isCoop ? {
@@ -7162,6 +7251,24 @@ const EmberHavenEngine = {
         };
     },
 
+    applyRescuePlayerAvatar(config) {
+        const ctx = this.rescueCtx;
+        if (!ctx || !ctx.avatarParts) return null;
+        const api = this.getKoinoniaAvatarHelper();
+        if (!api || typeof api.applyAvatarAppearance !== 'function') return null;
+        const applied = api.applyAvatarAppearance(ctx.avatarParts, THREE, config);
+        if (applied) {
+            ctx.avatarConfig = { ...applied };
+            if (ctx.staffGroup) {
+                const rightHandProp = applied.accessory === 'pilgrim-staff'
+                    || applied.accessory === 'lantern'
+                    || applied.accessory === 'compass';
+                ctx.staffGroup.position.x = rightHandProp ? -0.54 : 0.54;
+            }
+        }
+        return applied;
+    },
+
     async fetchAvatarConfig() {
         if (this.avatarState.loading) return this.avatarState.saved;
         this.avatarState.loading = true;
@@ -7181,6 +7288,12 @@ const EmberHavenEngine = {
                     this.avatarState.draft = { ...clean };
                     if (this.sanctuaryCtx && this.sanctuaryCtx.playerWalker) {
                         previewLocalAvatar(this.sanctuaryCtx.playerWalker, clean);
+                    }
+                    if (this.mode === 'rescue' && this.rescueCtx && this.rescueCtx.avatarParts) {
+                        this.applyRescuePlayerAvatar(clean);
+                    }
+                    if (this.mode === 'chapter' && this.chapterCtx && this.chapterCtx.stage && typeof this.chapterCtx.stage.setPlayerAvatar === 'function') {
+                        this.chapterCtx.stage.setPlayerAvatar(clean);
                     }
                 }
                 if (this.avatarState.open && this.sheetEl && !this.sheetEl.hidden && this.sheetEl.querySelector('#ehAvatarModal')) {

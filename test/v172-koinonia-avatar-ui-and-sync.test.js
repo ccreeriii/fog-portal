@@ -29,9 +29,11 @@ function createMockThreeSandbox() {
     }
 
     class MockColor {
-        constructor(hex = 0xffffff) { this.hex = hex; }
+        constructor(hex = 0xffffff) { this.hex = hex; this.r = 1; this.g = 1; this.b = 1; }
         setHex(hex) { this.hex = hex; return this; }
         set(val) { this.hex = val; return this; }
+        copy(other) { if (other) { this.hex = other.hex; this.r = other.r; this.g = other.g; this.b = other.b; } return this; }
+        lerp() { return this; }
         clone() { return new MockColor(this.hex); }
     }
 
@@ -94,6 +96,8 @@ function createMockThreeSandbox() {
         }
         setAttribute(name, attr) { this.attributes[name] = attr; }
         scale() {}
+        rotateX() {}
+        rotateY() {}
         rotateZ() {}
         computeVertexNormals() {}
         dispose() {
@@ -156,27 +160,72 @@ function createMockThreeSandbox() {
         }
     }
 
+    class MockLight extends Obj3D {
+        constructor(color = 0xffffff, intensity = 1, distance = 0) {
+            super();
+            this.color = new MockColor(color);
+            this.intensity = intensity;
+            this.distance = distance;
+            this.castShadow = false;
+            this.shadow = {
+                mapSize: new Vec3(512, 512, 0),
+                camera: {}
+            };
+        }
+    }
+
+    class MockCamera extends Obj3D {
+        constructor() { super(); }
+        lookAt() {}
+    }
+
+    class MockBufferAttribute {
+        constructor(array, itemSize) {
+            this.array = array;
+            this.itemSize = itemSize;
+            this.count = array ? Math.floor(array.length / Math.max(1, itemSize)) : 0;
+            this.needsUpdate = false;
+        }
+        setXYZ() {}
+        getY() { return 0; }
+    }
+
+    class MockFogExp2 {
+        constructor(color, density) { this.color = color; this.density = density; }
+    }
+
     const THREE = {
+        Scene: Obj3D,
         Group: Obj3D,
         Object3D: Obj3D,
         Vector3: Vec3,
         Color: MockColor,
+        FogExp2: MockFogExp2,
+        PerspectiveCamera: MockCamera,
+        HemisphereLight: MockLight,
+        DirectionalLight: MockLight,
+        PointLight: MockLight,
+        BufferAttribute: MockBufferAttribute,
         Mesh: MockMesh,
         InstancedMesh: MockInstancedMesh,
         Sprite: MockSprite,
         CanvasTexture: MockTexture,
         BufferGeometry: MockGeo,
         BoxGeometry: MockGeo,
+        CircleGeometry: MockGeo,
         ConeGeometry: MockGeo,
         CylinderGeometry: MockGeo,
         DodecahedronGeometry: MockGeo,
+        IcosahedronGeometry: MockGeo,
         OctahedronGeometry: MockGeo,
+        PlaneGeometry: MockGeo,
         RingGeometry: MockGeo,
         SphereGeometry: MockGeo,
         TorusGeometry: MockGeo,
         MeshStandardMaterial: MockMat,
         MeshBasicMaterial: MockMat,
         SpriteMaterial: MockMat,
+        BackSide: 1,
         DoubleSide: 2,
         SRGBColorSpace: 'srgb'
     };
@@ -375,6 +424,70 @@ function loadPostcardModule({ withKoinoniaAvatar = true } = {}) {
         drawnTexts,
         fillStylesUsed,
         strokeStylesUsed
+    };
+}
+
+function loadChaptersModule({ withKoinoniaAvatar = true } = {}) {
+    const raw = fs.readFileSync(path.join(repositoryRoot, 'public', 'js', 'ember-haven-chapters.js'), 'utf8');
+    const transformed = raw
+        .replace(/^import \* as THREE from '[^']+';\s*$/m, '')
+        .replace(/\bexport const /g, 'const ')
+        .replace(/\bexport function /g, 'function ')
+        + `\nmodule.exports = {
+            createChapterStage,
+            disposeChapterObjectTree
+        };`;
+
+    const env = createMockThreeSandbox();
+    let disposeAvatarPartsCalls = 0;
+    let buildAvatarPartsCalls = 0;
+    let applyAvatarAppearanceCalls = 0;
+    const wrappedAvatarApi = withKoinoniaAvatar ? {
+        ...KoinoniaAvatar,
+        buildAvatarParts(...args) {
+            buildAvatarPartsCalls += 1;
+            return KoinoniaAvatar.buildAvatarParts(...args);
+        },
+        applyAvatarAppearance(...args) {
+            applyAvatarAppearanceCalls += 1;
+            return KoinoniaAvatar.applyAvatarAppearance(...args);
+        },
+        disposeAvatarParts(...args) {
+            disposeAvatarPartsCalls += 1;
+            return KoinoniaAvatar.disposeAvatarParts(...args);
+        }
+    } : null;
+
+    const sandbox = {
+        THREE: env.THREE,
+        document: env.mockDocument,
+        window: { innerWidth: 1280, innerHeight: 720 },
+        module: { exports: {} },
+        exports: {},
+        Math,
+        Number,
+        String,
+        Array,
+        Object,
+        Set,
+        Map,
+        Date,
+        Float32Array,
+        Boolean,
+        parseInt,
+        isFinite
+    };
+    sandbox.globalThis = sandbox;
+    if (wrappedAvatarApi) {
+        sandbox.KoinoniaAvatar = wrappedAvatarApi;
+        sandbox.window.KoinoniaAvatar = wrappedAvatarApi;
+    }
+    vm.runInNewContext(transformed, sandbox, { filename: 'ember-haven-chapters.vm.js' });
+    return {
+        mod: sandbox.module.exports,
+        THREE: env.THREE,
+        stats: env.stats,
+        counters: () => ({ buildAvatarPartsCalls, applyAvatarAppearanceCalls, disposeAvatarPartsCalls })
     };
 }
 
@@ -693,5 +806,117 @@ test('v172 Part 2 — Koinonia Avatar Customizer UI (#ehAvatarModal), 3D Island/
         assert.ok(staticFaqHtml.includes('Incognito'), 'FAQ must confirm Matthew 6 Incognito privacy is still honored');
         assert.ok(staticFaqHtml.includes('never a holiness score'), 'FAQ must clearly frame props as participation gear, never a holiness score');
         assert.ok(faqShim.includes('/js/fog-faq.js?v=172'), 'public/faq/faq.js shim must reference v172');
+    });
+
+    await t.test('6. Daily Lantern Rescue (Solo & Co-Op) + Alpha Youth Chapters Avatar Reuse, Co-Op Ring & Clean Disposal', async () => {
+        const [engineJs, chaptersJs] = await Promise.all([
+            fsp.readFile(path.join(repositoryRoot, 'public', 'js', 'ember-haven-3d.js'), 'utf8'),
+            fsp.readFile(path.join(repositoryRoot, 'public', 'js', 'ember-haven-chapters.js'), 'utf8')
+        ]);
+
+        // Daily Lantern Rescue (Solo & Co-Op) contract in ember-haven-3d.js
+        const rescueStart = engineJs.indexOf('buildRescueScene({ coopRoom = null } = {})');
+        const rescueEnd = engineJs.indexOf('triggerFlamePulse()', rescueStart);
+        assert.ok(rescueStart > 0 && rescueEnd > rescueStart, 'buildRescueScene block must exist in ember-haven-3d.js');
+        const rescueSlice = engineJs.slice(rescueStart, rescueEnd);
+        assert.ok(rescueSlice.includes('this.sanitizeAvatarConfigSafe(this.avatarState && this.avatarState.saved)'), 'Daily Rescue must read the caller’s saved/current avatar config');
+        assert.ok(rescueSlice.includes('avatarApi.buildAvatarParts(THREE, savedAvatarConfig'), 'Daily Rescue must build the local pilgrim via KoinoniaAvatar.buildAvatarParts');
+        assert.ok(rescueSlice.includes("coopTeamRing.name = 'coop-local-team-ring'"), '2–4P Co-Op Rescue must preserve distinct player team color ground ring for local pilgrim');
+        assert.ok(rescueSlice.includes('new THREE.PointLight(0xffb35c, baseLanternIntensity, baseLanternDist)'), 'Daily Rescue must keep lantern_level-scaled PointLight attached');
+        assert.ok(rescueSlice.includes('const pulseWave = new THREE.Mesh('), 'Daily Rescue must preserve Flame Pulse shockwave ring');
+
+        // Live sync + explicit disposeAvatarParts on Rescue teardown
+        const teardownStart = engineJs.indexOf('teardownActiveScene()');
+        const teardownEnd = engineJs.indexOf('renderWebGLFallback()', teardownStart);
+        assert.ok(teardownStart > 0 && teardownEnd > teardownStart, 'teardownActiveScene block must exist');
+        const teardownSlice = engineJs.slice(teardownStart, teardownEnd);
+        assert.ok(teardownSlice.includes('this.rescueCtx && this.rescueCtx.avatarParts'), 'teardownActiveScene must clean up rescueCtx.avatarParts');
+        assert.ok(teardownSlice.includes('avatarApi.disposeAvatarParts(rescueAvatarParts)'), 'Exiting Daily Rescue must call KoinoniaAvatar.disposeAvatarParts');
+
+        assert.ok(engineJs.includes('applyRescuePlayerAvatar(config)'), 'Engine must expose applyRescuePlayerAvatar for live avatar sync');
+        assert.ok(engineJs.includes('api.applyAvatarAppearance(ctx.avatarParts, THREE, config)'), 'applyRescuePlayerAvatar must call KoinoniaAvatar.applyAvatarAppearance');
+
+        // Chapter stage launch forwards saved avatar config
+        const chapterStart = engineJs.indexOf('enterChapterStage(sessionNumber');
+        const chapterEnd = engineJs.indexOf('triggerChapterAction()', chapterStart);
+        assert.ok(chapterStart > 0 && chapterEnd > chapterStart, 'enterChapterStage block must exist');
+        const chapterLaunchSlice = engineJs.slice(chapterStart, chapterEnd);
+        assert.ok(
+            chapterLaunchSlice.includes('avatarConfig: this.sanitizeAvatarConfigSafe(this.avatarState && this.avatarState.saved)'),
+            'enterChapterStage must forward caller’s saved avatarConfig into createChapterStage'
+        );
+
+        // Renderer & WebGL hygiene across ember-haven-3d.js & ember-haven-chapters.js
+        const engineRendererMatches = engineJs.match(/new\s+(?:THREE\.)?WebGLRenderer/g) || [];
+        assert.equal(engineRendererMatches.length, 1, 'ember-haven-3d.js must keep strictly 1 WebGLRenderer');
+        assert.equal(/new\s+(?:THREE\.)?WebGLRenderer/.test(chaptersJs), false, 'ember-haven-chapters.js must NEVER construct a WebGLRenderer');
+        assert.equal(/preserveDrawingBuffer\s*:\s*true/.test(engineJs), false, 'ember-haven-3d.js must NEVER enable preserveDrawingBuffer: true');
+        assert.equal(/preserveDrawingBuffer\s*:\s*true/.test(chaptersJs), false, 'ember-haven-chapters.js must NEVER enable preserveDrawingBuffer: true');
+        assert.equal(/\bon(?:click|change|input|submit)=/i.test(chaptersJs), false, 'ember-haven-chapters.js must have zero inline handlers');
+
+        // Runtime VM verification of Alpha Youth Chapters WITH window.KoinoniaAvatar
+        const chEnv = loadChaptersModule({ withKoinoniaAvatar: true });
+        const customLook = {
+            robeColor: 'ocean-teal',
+            hairStyle: 'curly',
+            hairColor: 'warm-black',
+            skinTone: 'tone-4',
+            accessory: 'guitar'
+        };
+        const ch1 = chEnv.mod.createChapterStage(1, { avatarConfig: customLook });
+        assert.ok(ch1.avatarParts, 'Chapter 1 player must mount KoinoniaAvatar.buildAvatarParts');
+        assert.equal(ch1.avatarParts.userData.koinoniaAvatar.config.robeColor, 'ocean-teal');
+        assert.equal(ch1.avatarParts.userData.koinoniaAvatar.config.hairStyle, 'curly');
+        assert.equal(ch1.avatarParts.userData.koinoniaAvatar.config.accessory, 'guitar');
+        assert.equal(chEnv.counters().buildAvatarPartsCalls, 1);
+
+        const beforeUpdate = chEnv.stats();
+        const updatedLook = ch1.setPlayerAvatar({
+            robeColor: 'royal-purple',
+            hairStyle: 'cap',
+            hairColor: 'silver',
+            skinTone: 'tone-2',
+            accessory: 'lantern'
+        });
+        const afterUpdate = chEnv.stats();
+        assert.equal(updatedLook.robeColor, 'royal-purple');
+        assert.equal(updatedLook.accessory, 'lantern');
+        assert.equal(chEnv.counters().applyAvatarAppearanceCalls, 1);
+        assert.ok(afterUpdate.disposedGeos > beforeUpdate.disposedGeos, 'Updating chapter avatar must dispose replaced geometries');
+
+        const preCh1Dispose = chEnv.stats();
+        ch1.dispose();
+        const postCh1Dispose = chEnv.stats();
+        assert.equal(chEnv.counters().disposeAvatarPartsCalls, 1, 'Chapter 1 dispose() must invoke KoinoniaAvatar.disposeAvatarParts');
+        assert.ok(postCh1Dispose.disposedGeos > preCh1Dispose.disposedGeos, 'Chapter 1 dispose() must free geometries');
+        assert.ok(postCh1Dispose.disposedMats > preCh1Dispose.disposedMats, 'Chapter 1 dispose() must free materials');
+
+        // Chapter 8 Co-Op: custom avatar + distinct local Co-Op team ring + clean disposal
+        const ch8 = chEnv.mod.createChapterStage(8, {
+            avatarConfig: customLook,
+            myYouthId: 7,
+            coopRoom: {
+                code: 'CH8AVT',
+                chapterSession: 8,
+                players: [
+                    { youthId: 7, firstName: 'David', colorIndex: 2, x: 0, z: 10 },
+                    { youthId: 8, firstName: 'Hannah', colorIndex: 3, x: 2, z: 9 }
+                ]
+            }
+        });
+        assert.ok(ch8.avatarParts, 'Chapter 8 Co-Op local player must mount KoinoniaAvatar.buildAvatarParts');
+        let foundTeamRing = false;
+        ch8.scene.traverse((obj) => {
+            if (obj && obj.name === 'coop-local-team-ring') foundTeamRing = true;
+        });
+        assert.equal(foundTeamRing, true, 'Chapter 8 Co-Op local player must render distinct team color ground ring');
+        ch8.dispose();
+        assert.equal(chEnv.counters().disposeAvatarPartsCalls, 2, 'Chapter 8 dispose() must invoke KoinoniaAvatar.disposeAvatarParts');
+
+        // Runtime VM fallback verification WITHOUT window.KoinoniaAvatar
+        const fallbackEnv = loadChaptersModule({ withKoinoniaAvatar: false });
+        const ch1Fallback = fallbackEnv.mod.createChapterStage(1, { avatarConfig: customLook });
+        assert.equal(ch1Fallback.avatarParts, null, 'Chapter 1 must fall back cleanly to legacy pilgrim mesh when KoinoniaAvatar is absent');
+        ch1Fallback.dispose();
     });
 });

@@ -444,11 +444,37 @@ export const ALPHA_YOUTH_CHAPTERS_FALLBACK = [
 // ============================================================================
 // GPU Resource Disposal & Shared 3D Helpers
 // ============================================================================
-function disposeMaterialSafe(mat) {
+function getKoinoniaAvatarApi() {
+    if (typeof window !== 'undefined' && window.KoinoniaAvatar && typeof window.KoinoniaAvatar === 'object') {
+        return window.KoinoniaAvatar;
+    }
+    if (typeof globalThis !== 'undefined' && globalThis.KoinoniaAvatar && typeof globalThis.KoinoniaAvatar === 'object') {
+        return globalThis.KoinoniaAvatar;
+    }
+    return null;
+}
+
+function canUseKoinoniaAvatarBuilder(avatarApi) {
+    return Boolean(
+        avatarApi
+        && typeof avatarApi.buildAvatarParts === 'function'
+        && typeof avatarApi.applyAvatarAppearance === 'function'
+        && THREE
+        && typeof THREE.Group === 'function'
+        && typeof THREE.BoxGeometry === 'function'
+        && typeof THREE.DodecahedronGeometry === 'function'
+    );
+}
+
+function disposeMaterialSafe(mat, seenMats) {
     if (!mat) return;
     if (Array.isArray(mat)) {
-        mat.forEach(disposeMaterialSafe);
+        mat.forEach((m) => disposeMaterialSafe(m, seenMats));
         return;
+    }
+    if (seenMats) {
+        if (seenMats.has(mat)) return;
+        seenMats.add(mat);
     }
     const maps = ['map', 'alphaMap', 'emissiveMap', 'roughnessMap', 'metalnessMap', 'normalMap'];
     for (let i = 0; i < maps.length; i += 1) {
@@ -460,12 +486,29 @@ function disposeMaterialSafe(mat) {
 
 export function disposeChapterObjectTree(root) {
     if (!root) return;
+    const avatarApi = getKoinoniaAvatarApi();
+    const avatarNodes = [];
     root.traverse((obj) => {
-        if (obj.geometry && typeof obj.geometry.dispose === 'function') {
+        if (obj && obj.userData && obj.userData.koinoniaAvatar) {
+            avatarNodes.push(obj);
+        }
+    });
+    for (let i = 0; i < avatarNodes.length; i += 1) {
+        const node = avatarNodes[i];
+        if (node.parent) node.parent.remove(node);
+        if (avatarApi && typeof avatarApi.disposeAvatarParts === 'function') {
+            avatarApi.disposeAvatarParts(node);
+        }
+    }
+    const seenGeos = new Set();
+    const seenMats = new Set();
+    root.traverse((obj) => {
+        if (obj.geometry && typeof obj.geometry.dispose === 'function' && !seenGeos.has(obj.geometry)) {
+            seenGeos.add(obj.geometry);
             obj.geometry.dispose();
         }
         if (obj.material) {
-            disposeMaterialSafe(obj.material);
+            disposeMaterialSafe(obj.material, seenMats);
         }
     });
 }
@@ -560,39 +603,66 @@ function createFloatingLabel(text, accentHex = '#EA580C') {
     return sprite;
 }
 
-function createTravelerAvatar(lanternIntensity = 1.6) {
+function createTravelerAvatar(lanternIntensity = 1.6, avatarConfig = null) {
     const group = new THREE.Group();
+    const avatarApi = getKoinoniaAvatarApi();
+    let avatarParts = null;
+    let cleanConfig = null;
+    let cloak = null;
 
-    const cloak = new THREE.Mesh(
-        new THREE.ConeGeometry(0.46, 1.2, 8),
-        new THREE.MeshStandardMaterial({ color: 0xea580c, roughness: 0.75, flatShading: true })
-    );
-    cloak.position.y = 0.65;
-    cloak.castShadow = true;
-    group.add(cloak);
+    if (canUseKoinoniaAvatarBuilder(avatarApi)) {
+        cleanConfig = typeof avatarApi.sanitize === 'function' ? avatarApi.sanitize(avatarConfig) : avatarConfig;
+        avatarParts = avatarApi.buildAvatarParts(THREE, cleanConfig, {
+            castShadow: true,
+            receiveShadow: false,
+            scale: 1.72
+        });
+        avatarParts.position.set(0, 0.02, 0);
+        group.add(avatarParts);
+        cloak = avatarParts;
+    } else {
+        cloak = new THREE.Mesh(
+            new THREE.ConeGeometry(0.46, 1.2, 8),
+            new THREE.MeshStandardMaterial({ color: 0xea580c, roughness: 0.75, flatShading: true })
+        );
+        cloak.position.y = 0.65;
+        cloak.castShadow = true;
+        group.add(cloak);
 
-    const scarf = new THREE.Mesh(
-        new THREE.TorusGeometry(0.28, 0.08, 6, 12),
-        new THREE.MeshStandardMaterial({ color: 0xfde68a, roughness: 0.6 })
-    );
-    scarf.rotation.x = Math.PI / 2;
-    scarf.position.y = 1.15;
-    group.add(scarf);
+        const scarf = new THREE.Mesh(
+            new THREE.TorusGeometry(0.28, 0.08, 6, 12),
+            new THREE.MeshStandardMaterial({ color: 0xfde68a, roughness: 0.6 })
+        );
+        scarf.rotation.x = Math.PI / 2;
+        scarf.position.y = 1.15;
+        group.add(scarf);
 
-    const head = new THREE.Mesh(
-        new THREE.IcosahedronGeometry(0.27, 1),
-        new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.65, flatShading: true })
-    );
-    head.position.y = 1.44;
-    head.castShadow = true;
-    group.add(head);
+        const head = new THREE.Mesh(
+            new THREE.IcosahedronGeometry(0.27, 1),
+            new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.65, flatShading: true })
+        );
+        head.position.y = 1.44;
+        head.castShadow = true;
+        group.add(head);
+    }
+
+    const positionLanternSide = (cfg) => {
+        const rightHandProp = Boolean(
+            avatarParts
+            && cfg
+            && (cfg.accessory === 'pilgrim-staff' || cfg.accessory === 'lantern' || cfg.accessory === 'compass')
+        );
+        const side = rightHandProp ? -1 : 1;
+        staff.position.set(side * (avatarParts ? 0.46 : 0.42), 0.82, 0.14);
+        staff.rotation.z = side * -0.14;
+        lantern.position.set(side * (avatarParts ? 0.58 : 0.54), 1.46, 0.18);
+        light.position.set(side * (avatarParts ? 0.58 : 0.54), 1.65, 0.18);
+    };
 
     const staff = new THREE.Mesh(
         new THREE.CylinderGeometry(0.035, 0.045, 1.55, 6),
         new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.9 })
     );
-    staff.position.set(0.42, 0.82, 0.14);
-    staff.rotation.z = -0.14;
     group.add(staff);
 
     const lantern = new THREE.Mesh(
@@ -604,14 +674,31 @@ function createTravelerAvatar(lanternIntensity = 1.6) {
             roughness: 0.2
         })
     );
-    lantern.position.set(0.54, 1.46, 0.18);
     group.add(lantern);
 
     const light = new THREE.PointLight(0xffb454, lanternIntensity, 13);
-    light.position.set(0.54, 1.65, 0.18);
     group.add(light);
+    positionLanternSide(cleanConfig);
 
-    return { group, cloak, lantern, light };
+    const handle = {
+        group,
+        cloak,
+        lantern,
+        light,
+        avatarParts,
+        avatarConfig: cleanConfig,
+        applyAppearance(nextConfig) {
+            const api = getKoinoniaAvatarApi();
+            if (!handle.avatarParts || !api || typeof api.applyAvatarAppearance !== 'function') {
+                return null;
+            }
+            const applied = api.applyAvatarAppearance(handle.avatarParts, THREE, nextConfig);
+            handle.avatarConfig = applied ? { ...applied } : handle.avatarConfig;
+            positionLanternSide(handle.avatarConfig);
+            return applied;
+        }
+    };
+    return handle;
 }
 
 function createHiddenEmberSprite(coord) {
@@ -1123,24 +1210,25 @@ export function createChapterStage(sessionNumber, options = {}) {
         notifyComplete: typeof options.notifyComplete === 'function' ? options.notifyComplete : () => {}
     };
     const audio = options.audio || null;
+    const avatarConfig = options.avatarConfig || options.avatar || null;
 
-    if (num === 1) return buildChapter1LanternIsland(meta, stageCfg, callbacks, audio);
+    if (num === 1) return buildChapter1LanternIsland(meta, stageCfg, callbacks, audio, avatarConfig);
     if (num === 2) return buildChapter2StormBoat(meta, stageCfg, callbacks, audio);
-    if (num === 3) return buildChapter3RoadHome(meta, stageCfg, callbacks, audio);
-    if (num === 4) return buildChapter4CalledFriends(meta, stageCfg, callbacks, audio);
-    if (num === 5) return buildChapter5ThreeRhythms(meta, stageCfg, callbacks, audio);
-    if (num === 6) return buildChapter6WindsOfFruits(meta, stageCfg, callbacks, audio);
-    if (num === 7) return buildChapter7AskSearchKnock(meta, stageCfg, callbacks, audio);
+    if (num === 3) return buildChapter3RoadHome(meta, stageCfg, callbacks, audio, avatarConfig);
+    if (num === 4) return buildChapter4CalledFriends(meta, stageCfg, callbacks, audio, avatarConfig);
+    if (num === 5) return buildChapter5ThreeRhythms(meta, stageCfg, callbacks, audio, avatarConfig);
+    if (num === 6) return buildChapter6WindsOfFruits(meta, stageCfg, callbacks, audio, avatarConfig);
+    if (num === 7) return buildChapter7AskSearchKnock(meta, stageCfg, callbacks, audio, avatarConfig);
     if (num === 8) return buildChapter8StandStrong(meta, stageCfg, callbacks, audio, options);
-    if (num === 9) return buildChapter9AtSunset(meta, stageCfg, callbacks, audio);
-    if (num === 10) return buildChapter10PeopleNotBuilding(meta, stageCfg, callbacks, audio);
-    return buildChapter1LanternIsland(ALPHA_YOUTH_CHAPTERS_FALLBACK[0], ALPHA_YOUTH_CHAPTERS_FALLBACK[0].stageConfig, callbacks, audio);
+    if (num === 9) return buildChapter9AtSunset(meta, stageCfg, callbacks, audio, avatarConfig);
+    if (num === 10) return buildChapter10PeopleNotBuilding(meta, stageCfg, callbacks, audio, avatarConfig);
+    return buildChapter1LanternIsland(ALPHA_YOUTH_CHAPTERS_FALLBACK[0], ALPHA_YOUTH_CHAPTERS_FALLBACK[0].stageConfig, callbacks, audio, avatarConfig);
 }
 
 // ----------------------------------------------------------------------------
 // CHAPTER 1 — The 24-Hour Island (Light 5 Big Question Lanterns -> Welcome Table)
 // ----------------------------------------------------------------------------
-function buildChapter1LanternIsland(meta, stageCfg, callbacks, audio) {
+function buildChapter1LanternIsland(meta, stageCfg, callbacks, audio, avatarConfig = null) {
     const scene = new THREE.Scene();
     scene.fog = new THREE.FogExp2(stageCfg.fogColor || '#3B2340', stageCfg.fogDensity || 0.015);
     const camera = new THREE.PerspectiveCamera(50, window.innerWidth / Math.max(1, window.innerHeight), 0.2, 240);
@@ -1322,7 +1410,7 @@ function buildChapter1LanternIsland(meta, stageCfg, callbacks, audio) {
         };
     });
 
-    const player = createTravelerAvatar(1.8);
+    const player = createTravelerAvatar(1.8, avatarConfig);
     player.group.position.set(0, 0.18, 5.2);
     scene.add(player.group);
 
@@ -1406,6 +1494,8 @@ function buildChapter1LanternIsland(meta, stageCfg, callbacks, audio) {
         scene,
         camera,
         actionLabel: stageCfg.actionLabel || 'Light',
+        avatarParts: player.avatarParts,
+        setPlayerAvatar: (nextCfg) => player.applyAppearance(nextCfg),
         getHudState: () => ({
             objectivesCompleted: litCount,
             totalObjectives: lanterns.length,
@@ -1816,7 +1906,7 @@ function buildChapter2StormBoat(meta, stageCfg, callbacks, audio) {
 // ----------------------------------------------------------------------------
 // CHAPTER 3 — The Road Home (3 Ember Shards -> Bridge of Grace -> Lighthouse)
 // ----------------------------------------------------------------------------
-function buildChapter3RoadHome(meta, stageCfg, callbacks, audio) {
+function buildChapter3RoadHome(meta, stageCfg, callbacks, audio, avatarConfig = null) {
     const scene = new THREE.Scene();
     scene.fog = new THREE.FogExp2(stageCfg.fogColor || '#2B1D36', stageCfg.fogDensity || 0.0155);
     const camera = new THREE.PerspectiveCamera(50, window.innerWidth / Math.max(1, window.innerHeight), 0.2, 260);
@@ -1985,7 +2075,7 @@ function buildChapter3RoadHome(meta, stageCfg, callbacks, audio) {
     });
 
     // Player starts carrying a dim lantern on the far edge of the wasteland
-    const player = createTravelerAvatar(0.85);
+    const player = createTravelerAvatar(0.85, avatarConfig);
     player.group.position.set(0, 0.02, 13.8);
     scene.add(player.group);
 
@@ -2083,6 +2173,8 @@ function buildChapter3RoadHome(meta, stageCfg, callbacks, audio) {
         scene,
         camera,
         actionLabel: stageCfg.actionLabel || 'Shine',
+        avatarParts: player.avatarParts,
+        setPlayerAvatar: (nextCfg) => player.applyAppearance(nextCfg),
         getHudState: () => ({
             objectivesCompleted,
             totalObjectives,
@@ -2185,7 +2277,7 @@ function buildChapter3RoadHome(meta, stageCfg, callbacks, audio) {
 // ----------------------------------------------------------------------------
 // CHAPTER 4 — Called Friends (Grey Valley -> Vibrant Living Color via 5 Beacons)
 // ----------------------------------------------------------------------------
-function buildChapter4CalledFriends(meta, stageCfg, callbacks, audio) {
+function buildChapter4CalledFriends(meta, stageCfg, callbacks, audio, avatarConfig = null) {
     const scene = new THREE.Scene();
     const startFogCol = new THREE.Color('#475569');
     const warmFogCol = new THREE.Color('#3b2838');
@@ -2307,7 +2399,7 @@ function buildChapter4CalledFriends(meta, stageCfg, callbacks, audio) {
         return { index: idx, group: g, orb, orbMat, ring, light, prompt: prompts[idx], lit: false };
     });
 
-    const player = createTravelerAvatar(1.8);
+    const player = createTravelerAvatar(1.8, avatarConfig);
     player.group.position.set(0, 0.02, 11.2);
     scene.add(player.group);
 
@@ -2415,6 +2507,8 @@ function buildChapter4CalledFriends(meta, stageCfg, callbacks, audio) {
         scene,
         camera,
         actionLabel: stageCfg.actionLabel || 'Bloom',
+        avatarParts: player.avatarParts,
+        setPlayerAvatar: (nextCfg) => player.applyAppearance(nextCfg),
         getHudState: () => ({
             objectivesCompleted: litCount,
             totalObjectives: beacons.length,
@@ -2508,7 +2602,7 @@ function buildChapter4CalledFriends(meta, stageCfg, callbacks, audio) {
 // ----------------------------------------------------------------------------
 // CHAPTER 5 — Three Rhythms (Talk / Discover / Express Shrines -> Golden Sunrise)
 // ----------------------------------------------------------------------------
-function buildChapter5ThreeRhythms(meta, stageCfg, callbacks, audio) {
+function buildChapter5ThreeRhythms(meta, stageCfg, callbacks, audio, avatarConfig = null) {
     const scene = new THREE.Scene();
     const twilightFog = new THREE.Color('#201A36');
     const sunriseFog = new THREE.Color('#7C3F2C');
@@ -2688,7 +2782,7 @@ function buildChapter5ThreeRhythms(meta, stageCfg, callbacks, audio) {
     const skyLanternGroup = new THREE.Group();
     scene.add(skyLanternGroup);
 
-    const player = createTravelerAvatar(1.8);
+    const player = createTravelerAvatar(1.8, avatarConfig);
     player.group.position.set(0, 0.12, 8.6);
     scene.add(player.group);
 
@@ -2818,6 +2912,8 @@ function buildChapter5ThreeRhythms(meta, stageCfg, callbacks, audio) {
         scene,
         camera,
         actionLabel: stageCfg.actionLabel || 'Awaken',
+        avatarParts: player.avatarParts,
+        setPlayerAvatar: (nextCfg) => player.applyAppearance(nextCfg),
         getHudState: () => ({
             objectivesCompleted: awakenedCount,
             totalObjectives: shrines.length,
@@ -2907,7 +3003,7 @@ function buildChapter5ThreeRhythms(meta, stageCfg, callbacks, audio) {
 // ----------------------------------------------------------------------------
 // CHAPTER 6 — Winds of the 9 Fruits (Alpha Youth Day Pt. 1 · Golden Wind Currents)
 // ----------------------------------------------------------------------------
-function buildChapter6WindsOfFruits(meta, stageCfg, callbacks, audio) {
+function buildChapter6WindsOfFruits(meta, stageCfg, callbacks, audio, avatarConfig = null) {
     const scene = new THREE.Scene();
     scene.fog = new THREE.FogExp2(stageCfg.fogColor || '#1E3A5F', stageCfg.fogDensity || 0.0135);
     const camera = new THREE.PerspectiveCamera(50, window.innerWidth / Math.max(1, window.innerHeight), 0.2, 260);
@@ -3100,7 +3196,7 @@ function buildChapter6WindsOfFruits(meta, stageCfg, callbacks, audio) {
     spireGroup.add(spirePillar, spireCrown, spireLight);
     scene.add(spireGroup);
 
-    const player = createTravelerAvatar(1.8);
+    const player = createTravelerAvatar(1.8, avatarConfig);
     player.group.position.set(0, 0.12, 14.5);
     scene.add(player.group);
 
@@ -3181,6 +3277,8 @@ function buildChapter6WindsOfFruits(meta, stageCfg, callbacks, audio) {
         scene,
         camera,
         actionLabel: stageCfg.actionLabel || 'Catch Wind',
+        avatarParts: player.avatarParts,
+        setPlayerAvatar: (nextCfg) => player.applyAppearance(nextCfg),
         getHudState: () => ({
             objectivesCompleted: gatheredCount,
             totalObjectives: fruitOrbs.length,
@@ -3302,7 +3400,7 @@ function buildChapter6WindsOfFruits(meta, stageCfg, callbacks, audio) {
 // ----------------------------------------------------------------------------
 // CHAPTER 7 — Ask, Search, Knock (Alpha Youth Day Pt. 2 · Golden Waterfall Basin)
 // ----------------------------------------------------------------------------
-function buildChapter7AskSearchKnock(meta, stageCfg, callbacks, audio) {
+function buildChapter7AskSearchKnock(meta, stageCfg, callbacks, audio, avatarConfig = null) {
     const scene = new THREE.Scene();
     scene.fog = new THREE.FogExp2(stageCfg.fogColor || '#2B2440', stageCfg.fogDensity || 0.014);
     const camera = new THREE.PerspectiveCamera(50, window.innerWidth / Math.max(1, window.innerHeight), 0.2, 260);
@@ -3482,7 +3580,7 @@ function buildChapter7AskSearchKnock(meta, stageCfg, callbacks, audio) {
         };
     });
 
-    const player = createTravelerAvatar(1.85);
+    const player = createTravelerAvatar(1.85, avatarConfig);
     player.group.position.set(0, 0.05, 11.2);
     scene.add(player.group);
 
@@ -3572,6 +3670,8 @@ function buildChapter7AskSearchKnock(meta, stageCfg, callbacks, audio) {
         scene,
         camera,
         actionLabel: stageCfg.actionLabel || 'Dissolve',
+        avatarParts: player.avatarParts,
+        setPlayerAvatar: (nextCfg) => player.applyAppearance(nextCfg),
         getHudState: () => ({
             objectivesCompleted: dissolvedCount,
             totalObjectives: barriers.length,
@@ -3802,8 +3902,27 @@ function buildChapter8StandStrong(meta, stageCfg, callbacks, audio, options = {}
     });
 
     // Player Avatar + Golden Shield Dome (activates on Shield Pulse!)
-    const player = createTravelerAvatar(2.0);
+    const avatarConfig = (options && (options.avatarConfig || options.avatar)) || null;
+    const player = createTravelerAvatar(2.0, avatarConfig);
     player.group.position.set(0, 0.04, 10.6);
+    if (isCoop && options && options.coopRoom && Array.isArray(options.coopRoom.players)) {
+        const myCoopEntry = options.coopRoom.players.find((p) => Number(p.youthId) === myYouthId) || null;
+        const myPal = ARMOR_COOP_PALETTE[Math.abs(Number(myCoopEntry && myCoopEntry.colorIndex) || 0) % ARMOR_COOP_PALETTE.length];
+        const teamRing = new THREE.Mesh(
+            new THREE.RingGeometry(0.62, 0.80, 24),
+            new THREE.MeshBasicMaterial({
+                color: myPal.cloak,
+                transparent: true,
+                opacity: 0.65,
+                side: THREE.DoubleSide,
+                depthWrite: false
+            })
+        );
+        teamRing.rotation.x = -Math.PI / 2;
+        teamRing.position.y = 0.08;
+        teamRing.name = 'coop-local-team-ring';
+        player.group.add(teamRing);
+    }
     const shieldDome = new THREE.Mesh(
         new THREE.SphereGeometry(2.55, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.62),
         new THREE.MeshBasicMaterial({
@@ -4071,6 +4190,8 @@ function buildChapter8StandStrong(meta, stageCfg, callbacks, audio, options = {}
         camera,
         isCoop,
         actionLabel: stageCfg.actionLabel || 'Shield Pulse',
+        avatarParts: player.avatarParts,
+        setPlayerAvatar: (nextCfg) => player.applyAppearance(nextCfg),
         getPlayerPose: () => ({
             x: player.group.position.x,
             z: player.group.position.z,
@@ -4243,7 +4364,7 @@ function buildChapter8StandStrong(meta, stageCfg, callbacks, audio, options = {}
 // ----------------------------------------------------------------------------
 // CHAPTER 9 — At Sunset (Warm Twilight Village · Golden Veins Across the Plaza)
 // ----------------------------------------------------------------------------
-function buildChapter9AtSunset(meta, stageCfg, callbacks, audio) {
+function buildChapter9AtSunset(meta, stageCfg, callbacks, audio, avatarConfig = null) {
     const scene = new THREE.Scene();
     scene.fog = new THREE.FogExp2(stageCfg.fogColor || '#2E1F32', stageCfg.fogDensity || 0.014);
     const camera = new THREE.PerspectiveCamera(50, window.innerWidth / Math.max(1, window.innerHeight), 0.2, 260);
@@ -4425,7 +4546,7 @@ function buildChapter9AtSunset(meta, stageCfg, callbacks, audio) {
         };
     });
 
-    const player = createTravelerAvatar(1.9);
+    const player = createTravelerAvatar(1.9, avatarConfig);
     player.group.position.set(0, 0.05, 13.4);
     scene.add(player.group);
 
@@ -4516,6 +4637,8 @@ function buildChapter9AtSunset(meta, stageCfg, callbacks, audio) {
         scene,
         camera,
         actionLabel: stageCfg.actionLabel || 'Shine Light',
+        avatarParts: player.avatarParts,
+        setPlayerAvatar: (nextCfg) => player.applyAppearance(nextCfg),
         getHudState: () => ({
             objectivesCompleted: healedCount,
             totalObjectives: stations.length,
@@ -4598,7 +4721,7 @@ function buildChapter9AtSunset(meta, stageCfg, callbacks, audio) {
 // ----------------------------------------------------------------------------
 // CHAPTER 10 — People, Not a Building (Finale · Building Fades -> Sky-Lanterns)
 // ----------------------------------------------------------------------------
-function buildChapter10PeopleNotBuilding(meta, stageCfg, callbacks, audio) {
+function buildChapter10PeopleNotBuilding(meta, stageCfg, callbacks, audio, avatarConfig = null) {
     const scene = new THREE.Scene();
     scene.fog = new THREE.FogExp2(stageCfg.fogColor || '#162442', stageCfg.fogDensity || 0.0125);
     const camera = new THREE.PerspectiveCamera(50, window.innerWidth / Math.max(1, window.innerHeight), 0.2, 280);
@@ -4788,7 +4911,7 @@ function buildChapter10PeopleNotBuilding(meta, stageCfg, callbacks, audio) {
     const skyLanternGroup = new THREE.Group();
     scene.add(skyLanternGroup);
 
-    const player = createTravelerAvatar(2.0);
+    const player = createTravelerAvatar(2.0, avatarConfig);
     player.group.position.set(0, 0.05, 11.4);
     scene.add(player.group);
 
@@ -4906,6 +5029,8 @@ function buildChapter10PeopleNotBuilding(meta, stageCfg, callbacks, audio) {
         scene,
         camera,
         actionLabel: stageCfg.actionLabel || 'Launch Lantern',
+        avatarParts: player.avatarParts,
+        setPlayerAvatar: (nextCfg) => player.applyAppearance(nextCfg),
         getHudState: () => ({
             objectivesCompleted: launchedCount,
             totalObjectives: outreachTargets.length,
