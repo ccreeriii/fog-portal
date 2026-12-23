@@ -32,7 +32,7 @@ import {
     buildSanctuaryRelicsGroup,
     updateSanctuaryRelics,
     createChapterStage
-} from './ember-haven-chapters.js?v=174';
+} from './ember-haven-chapters.js?v=175';
 import {
     DEFAULT_ARCHIPELAGO_PLACES,
     getDistrictChipLabel,
@@ -60,16 +60,16 @@ import {
     stepFreeRoamWalker,
     createOuterCrowdManager,
     updatePlayerWalk
-} from './koinonia-world-map.js?v=174';
+} from './koinonia-world-map.js?v=175';
 import {
     composeKoinoniaPostcard
-} from './koinonia-postcard.js?v=174';
+} from './koinonia-postcard.js?v=175';
 import {
     KoinoniaSports
-} from './koinonia-sports.js?v=174';
+} from './koinonia-sports.js?v=175';
 import {
     KoinoniaStoryRescue
-} from './koinonia-story-rescue.js?v=174';
+} from './koinonia-story-rescue.js?v=175';
 
 const TREE_STAGE_THRESHOLDS = [0, 100, 300, 600, 1000, 1600, 2500];
 const TREE_STAGE_NAMES = [
