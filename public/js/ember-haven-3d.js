@@ -1243,10 +1243,10 @@ const EmberHavenEngine = {
         this.avatarState.offlineNotice = '';
         this.orbitState.avatarPreviewActive = false;
         this.orbitState.minRadiusOverride = null;
-        if (KoinoniaSports && typeof KoinoniaSports.isOpen === 'function' && KoinoniaSports.isOpen()) {
+        if (typeof KoinoniaSports !== 'undefined' && KoinoniaSports && typeof KoinoniaSports.isOpen === 'function' && KoinoniaSports.isOpen()) {
             KoinoniaSports.close();
         }
-        if (KoinoniaStoryRescue && typeof KoinoniaStoryRescue.isOpen === 'function' && KoinoniaStoryRescue.isOpen()) {
+        if (typeof KoinoniaStoryRescue !== 'undefined' && KoinoniaStoryRescue && typeof KoinoniaStoryRescue.isOpen === 'function' && KoinoniaStoryRescue.isOpen()) {
             KoinoniaStoryRescue.close();
         }
         this.stopPresenceHeartbeat();
@@ -6898,6 +6898,18 @@ const EmberHavenEngine = {
         `;
     },
 
+    isSubGameOpen() {
+        const sportsOpen = typeof KoinoniaSports !== 'undefined'
+            && KoinoniaSports
+            && typeof KoinoniaSports.isOpen === 'function'
+            && KoinoniaSports.isOpen();
+        const storyOpen = typeof KoinoniaStoryRescue !== 'undefined'
+            && KoinoniaStoryRescue
+            && typeof KoinoniaStoryRescue.isOpen === 'function'
+            && KoinoniaStoryRescue.isOpen();
+        return Boolean(sportsOpen || storyOpen);
+    },
+
     launchStoryRescue(slug) {
         if (this.isRestModeActive()) {
             this.showToast('🌙 Starry Rest Mode is active — Story Rescue rests until tomorrow’s Manila reset. Your Story Cards remain open to read!');
@@ -6912,36 +6924,62 @@ const EmberHavenEngine = {
             this.showToast('This story adventure is coming in Wave 2!');
             return;
         }
+        const storyEngine = (typeof KoinoniaStoryRescue !== 'undefined' && KoinoniaStoryRescue)
+            || (typeof window !== 'undefined' ? window.KoinoniaStoryRescue : null);
+        if (!storyEngine || typeof storyEngine.open !== 'function') {
+            console.error('[StoryRescue]', new Error('KoinoniaStoryRescue module is not loaded.'));
+            this.showToast('Could not start Story Rescue — please refresh and try again.');
+            return;
+        }
+
         this.audio.playSoftClick();
         this.closeSheet();
+        this.inputState.keys.clear();
         this.stopLoop();
         const mirrorData = this.mirrorState && this.mirrorState.data;
         const isRestMode = Boolean(mirrorData && mirrorData.screenTime && mirrorData.screenTime.isRestMode);
         const savedAvatar = this.sanitizeAvatarConfigSafe(this.avatarState && this.avatarState.saved);
 
-        KoinoniaStoryRescue.open(slug, {
-            story: story || null,
-            avatarConfig: savedAvatar,
-            graphicsMode: (this.uiPrefs && this.uiPrefs.graphicsMode) || 'standard',
-            isRestMode,
-            muted: Boolean(this.audio && this.audio.muted),
-            onAudioToggle: (muted) => {
-                if (this.audio && Boolean(this.audio.muted) !== Boolean(muted)) {
-                    this.audio.toggleMute();
+        try {
+            const opened = storyEngine.open(slug, {
+                story: story || null,
+                avatarConfig: savedAvatar,
+                graphicsMode: (this.uiPrefs && this.uiPrefs.graphicsMode) || 'standard',
+                isRestMode,
+                muted: Boolean(this.audio && this.audio.muted),
+                onAudioToggle: (muted) => {
+                    if (this.audio && Boolean(this.audio.muted) !== Boolean(muted)) {
+                        this.audio.toggleMute();
+                        this.renderHUD();
+                    }
+                },
+                onOpenTreasury: () => {
+                    if (!this.isOpenFlag) return;
+                    void this.openStoryTreasuryModal();
+                },
+                onClose: () => {
+                    if (!this.isOpenFlag) return;
+                    if (this.webglAvailable) this.startLoop();
                     this.renderHUD();
+                    void this.fetchStoriesData({ rerenderIfOpen: false });
+                    void this.fetchState();
                 }
-            },
-            onOpenTreasury: () => {
-                if (!this.isOpenFlag) return;
-                void this.openStoryTreasuryModal();
-            },
-            onClose: () => {
-                if (!this.isOpenFlag) return;
-                this.startLoop();
-                void this.fetchStoriesData({ rerenderIfOpen: false });
-                void this.fetchState();
+            });
+            if (!opened) {
+                throw new Error(`KoinoniaStoryRescue.open returned false for "${slug}"`);
             }
-        });
+        } catch (err) {
+            console.error('[StoryRescue]', err);
+            try {
+                if (typeof storyEngine.dispose === 'function') {
+                    storyEngine.dispose();
+                }
+            } catch (_disposeErr) {}
+            if (this.isOpenFlag && this.webglAvailable) {
+                this.startLoop();
+            }
+            this.showToast('Could not start Story Rescue — please refresh and try again.');
+        }
     },
 
     async declineSportsChallenge(challengeId) {
@@ -9070,7 +9108,7 @@ const EmberHavenEngine = {
                 this.stopPlaytimeHeartbeat();
                 this.inputState.keys.clear();
             } else if (this.isOpenFlag) {
-                if (this.webglAvailable) this.startLoop();
+                if (this.webglAvailable && !this.isSubGameOpen()) this.startLoop();
                 if (this.mode === 'sanctuary') this.startPresenceHeartbeat();
                 this.startPlaytimeHeartbeat();
             }
@@ -9082,7 +9120,7 @@ const EmberHavenEngine = {
         };
 
         const handleKeyDown = (e) => {
-            if (!this.isOpenFlag) return;
+            if (!this.isOpenFlag || this.isSubGameOpen()) return;
             if (e.code === 'Escape') {
                 if (this.greetState && this.greetState.open) {
                     this.closeGreetPopover();
@@ -9141,6 +9179,7 @@ const EmberHavenEngine = {
         };
 
         const handleKeyUp = (e) => {
+            if (this.isSubGameOpen()) return;
             this.inputState.keys.delete(e.code);
         };
 

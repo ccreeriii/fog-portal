@@ -39,6 +39,13 @@ const FALLBACK_STORIES = Object.freeze({
         parSeconds: 190,
         requiredBeats: 3,
         sparkHook: 'Walk the twilight road to Bethlehem, where humble doors open to wonder.',
+        goalSummary: 'Guide Mary & Joseph to the lit Stable under the Star · 3 Checkpoints',
+        stepObjectives: Object.freeze([
+            'Gather warm embers along the Hillside Trail',
+            'Check the crowded Bethlehem inns',
+            'Reach the lit Stable under the Star'
+        ]),
+        controlsHint: 'Walk with thumbstick or WASD/Arrows · Tap Guide to keep close',
         microCues: Object.freeze([
             'Walk beside Mary and Joseph.',
             'Gather warm embers in the chill.',
@@ -82,6 +89,13 @@ const FALLBACK_STORIES = Object.freeze({
         parSeconds: 195,
         requiredBeats: 3,
         sparkHook: 'On the Jericho road, mercy slows down to help a hurting neighbor.',
+        goalSummary: 'Help the wounded neighbor and escort them to the Roadside Inn · 3 Checkpoints',
+        stepObjectives: Object.freeze([
+            'Stop beside the wounded traveler',
+            'Gather oil & cool water along the road',
+            'Escort your neighbor safely to the Inn'
+        ]),
+        controlsHint: 'Walk with thumbstick or WASD/Arrows · Tap Guide to stay steady',
         microCues: Object.freeze([
             'Walk the steep Jericho road.',
             'Stop beside the wounded traveler.',
@@ -125,6 +139,13 @@ const FALLBACK_STORIES = Object.freeze({
         parSeconds: 180,
         requiredBeats: 3,
         sparkHook: 'Ninety-nine rest safely, while one lost sheep calls from misty hills.',
+        goalSummary: 'Follow the golden chime to find the 100th sheep & bring it home · 3 Checkpoints',
+        stepObjectives: Object.freeze([
+            'Step out of the Meadow Pen into the misty hills',
+            'Follow the golden chime to find the lost sheep',
+            'Guide the sheep back to the Homecoming Pen'
+        ]),
+        controlsHint: 'Walk with thumbstick or WASD/Arrows · Tap Listen for a chime pulse',
         microCues: Object.freeze([
             'Ninety-nine sheep rest by the pen.',
             'Follow the golden chime pulse.',
@@ -168,6 +189,13 @@ const FALLBACK_STORIES = Object.freeze({
         parSeconds: 185,
         requiredBeats: 3,
         sparkHook: 'Five loaves and two fish multiply when shared with hungry crowds.',
+        goalSummary: 'Share 5 loaves & 2 fish with all 6 hillside groups · 3 Checkpoints',
+        stepObjectives: Object.freeze([
+            'Share with the first 2 hillside groups',
+            'Keep sharing as the basket multiplies (4/6)',
+            'Feed all 6 groups to fill 12 celebration baskets'
+        ]),
+        controlsHint: 'Walk into glowing circles or tap Share when nearby',
         microCues: Object.freeze([
             'Carry five loaves and two fish.',
             'Walk to a hungry hillside group.',
@@ -472,10 +500,40 @@ const KoinoniaStoryRescueEngine = {
 
     resolveStory(slug, providedStory) {
         const cleanSlug = String(slug || (providedStory && providedStory.slug) || 'journey-to-bethlehem').trim().toLowerCase();
-        if (providedStory && typeof providedStory === 'object' && providedStory.slug) {
-            return providedStory;
+        const fallback = FALLBACK_STORIES[cleanSlug] || FALLBACK_STORIES['journey-to-bethlehem'];
+        if (providedStory && typeof providedStory === 'object') {
+            return {
+                ...fallback,
+                ...providedStory,
+                slug: providedStory.slug || fallback.slug,
+                template: providedStory.template || fallback.template,
+                parSeconds: Number.isFinite(Number(providedStory.parSeconds)) ? Number(providedStory.parSeconds) : fallback.parSeconds,
+                requiredBeats: Number.isFinite(Number(providedStory.requiredBeats)) ? Number(providedStory.requiredBeats) : fallback.requiredBeats,
+                goalSummary: providedStory.goalSummary || fallback.goalSummary,
+                stepObjectives: Array.isArray(providedStory.stepObjectives) && providedStory.stepObjectives.length > 0
+                    ? providedStory.stepObjectives
+                    : fallback.stepObjectives,
+                controlsHint: providedStory.controlsHint || fallback.controlsHint,
+                microCues: Array.isArray(providedStory.microCues) && providedStory.microCues.length > 0
+                    ? providedStory.microCues
+                    : fallback.microCues,
+                fullStorySummary: Array.isArray(providedStory.fullStorySummary) && providedStory.fullStorySummary.length > 0
+                    ? providedStory.fullStorySummary
+                    : fallback.fullStorySummary,
+                skyPalette: {
+                    ...fallback.skyPalette,
+                    ...(providedStory.skyPalette && typeof providedStory.skyPalette === 'object' ? providedStory.skyPalette : {})
+                },
+                hiddenSpritePos: {
+                    ...fallback.hiddenSpritePos,
+                    ...(providedStory.hiddenSpritePos && typeof providedStory.hiddenSpritePos === 'object' ? providedStory.hiddenSpritePos : {})
+                },
+                zones: Array.isArray(providedStory.zones) && providedStory.zones.length > 0
+                    ? providedStory.zones
+                    : fallback.zones
+            };
         }
-        return FALLBACK_STORIES[cleanSlug] || FALLBACK_STORIES['journey-to-bethlehem'];
+        return fallback;
     },
 
     open(slugOrOpts, maybeOpts) {
@@ -501,23 +559,35 @@ const KoinoniaStoryRescueEngine = {
         this.options = opts;
         this.story = story;
 
-        this.audio.syncFromStorage();
-        if (typeof opts.muted === 'boolean') {
-            this.audio.setMuted(opts.muted);
+        try {
+            this.audio.syncFromStorage();
+            if (typeof opts.muted === 'boolean') {
+                this.audio.setMuted(opts.muted);
+            }
+
+            this.resetRunState();
+            this.ensureOverlayDOM();
+            this.overlayEl.hidden = false;
+            this.overlayEl.setAttribute('aria-hidden', 'false');
+
+            this.initRenderer();
+            this.buildStoryScene();
+            if (this.renderer && this.scene && this.camera) {
+                this.renderer.render(this.scene, this.camera);
+            }
+            this.renderSparkOverlay();
+            this.renderHUD();
+            this.bindListeners();
+            this.startLoop();
+            return true;
+        } catch (err) {
+            this.isOpenFlag = false;
+            try {
+                this.dispose();
+            } catch (_disposeErr) {}
+            console.error('[StoryRescue]', err);
+            throw err;
         }
-
-        this.resetRunState();
-        this.ensureOverlayDOM();
-        this.overlayEl.hidden = false;
-        this.overlayEl.setAttribute('aria-hidden', 'false');
-
-        this.initRenderer();
-        this.buildStoryScene();
-        this.renderSparkOverlay();
-        this.renderHUD();
-        this.bindListeners();
-        this.startLoop();
-        return true;
     },
 
     close(extra = null) {
@@ -620,6 +690,10 @@ const KoinoniaStoryRescueEngine = {
             `;
             document.body.appendChild(el);
         }
+        // Guarantee stacking above #emberHavenOverlay (z-index: 12000) even under SWR CSS refresh
+        if (el.style) {
+            el.style.zIndex = '13300';
+        }
         this.overlayEl = el;
         this.canvasHostEl = el.querySelector('[data-ksr-canvas-host]');
         this.hudEl = el.querySelector('[data-ksr-hud]');
@@ -630,39 +704,38 @@ const KoinoniaStoryRescueEngine = {
     initRenderer() {
         this.disposeRenderer();
         const isEco = String(this.options.graphicsMode || 'standard') === 'eco';
-        try {
-            // Strictly omit preserveDrawingBuffer for 60 FPS mobile GPU hygiene
-            const renderer = new THREE.WebGLRenderer({
-                antialias: !isEco,
-                powerPreference: 'high-performance'
-            });
-            const maxDpr = isEco ? 1.25 : 2;
-            renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
-            renderer.setSize(window.innerWidth, window.innerHeight);
-            renderer.shadowMap.enabled = !isEco;
-            if (!isEco) {
-                renderer.shadowMap.type = THREE.PCFShadowMap;
-            }
-            renderer.toneMapping = THREE.ACESFilmicToneMapping;
-            renderer.toneMappingExposure = 1.08;
-            renderer.outputColorSpace = THREE.SRGBColorSpace;
-
-            this.canvasHostEl.innerHTML = '';
-            this.canvasHostEl.appendChild(renderer.domElement);
-            this.renderer = renderer;
-        } catch (_err) {
-            this.renderer = null;
+        // Strictly omit preserveDrawingBuffer for 60 FPS mobile GPU hygiene
+        const renderer = new THREE.WebGLRenderer({
+            antialias: !isEco,
+            powerPreference: 'high-performance'
+        });
+        const maxDpr = isEco ? 1.25 : 2;
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.enabled = !isEco;
+        if (!isEco) {
+            renderer.shadowMap.type = THREE.PCFShadowMap;
         }
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.08;
+        renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+        this.canvasHostEl.innerHTML = '';
+        this.canvasHostEl.appendChild(renderer.domElement);
+        this.renderer = renderer;
     },
 
     disposeRenderer() {
         if (this.renderer) {
             try {
-                if (this.renderer.domElement && this.renderer.domElement.parentNode) {
-                    this.renderer.domElement.parentNode.removeChild(this.renderer.domElement);
-                }
                 this.renderer.dispose();
+                if (typeof this.renderer.forceContextLoss === 'function') {
+                    this.renderer.forceContextLoss();
+                }
             } catch (_err) {}
+            if (this.renderer.domElement && this.renderer.domElement.parentNode) {
+                this.renderer.domElement.parentNode.removeChild(this.renderer.domElement);
+            }
             this.renderer = null;
         }
     },
@@ -870,6 +943,75 @@ const KoinoniaStoryRescueEngine = {
         beaconGroup.position.set(0, 2.3, 5.5);
         scene.add(beaconGroup);
 
+        // Bright Vertical Golden Beacon Pillar + Pulsing Target Ring at active objective
+        const targetBeaconGroup = new THREE.Group();
+        targetBeaconGroup.name = 'story-target-beacon';
+        const beamOuter = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.18, 0.56, 13.5, 10, 1, true),
+            new THREE.MeshBasicMaterial({
+                color: 0xfde047,
+                transparent: true,
+                opacity: 0.30,
+                side: THREE.DoubleSide,
+                depthWrite: false
+            })
+        );
+        beamOuter.position.y = 6.75;
+        targetBeaconGroup.add(beamOuter);
+
+        const beamCore = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.06, 0.16, 12.8, 8, 1, true),
+            new THREE.MeshBasicMaterial({
+                color: 0xfef9c3,
+                transparent: true,
+                opacity: 0.58,
+                side: THREE.DoubleSide,
+                depthWrite: false
+            })
+        );
+        beamCore.position.y = 6.4;
+        targetBeaconGroup.add(beamCore);
+
+        const targetBaseRing = new THREE.Mesh(
+            new THREE.RingGeometry(0.95, 1.48, 28),
+            new THREE.MeshBasicMaterial({
+                color: 0xfde047,
+                transparent: true,
+                opacity: 0.86,
+                side: THREE.DoubleSide,
+                depthWrite: false
+            })
+        );
+        targetBaseRing.rotation.x = -Math.PI / 2;
+        targetBaseRing.position.y = 0.11;
+        targetBeaconGroup.add(targetBaseRing);
+
+        const targetCrown = new THREE.Mesh(
+            new THREE.OctahedronGeometry(0.42, 0),
+            new THREE.MeshBasicMaterial({ color: 0xfef08a })
+        );
+        targetCrown.position.y = 3.6;
+        targetBeaconGroup.add(targetCrown);
+        scene.add(targetBeaconGroup);
+
+        // Glowing golden path rings guiding the player toward the active objective (zero per-frame allocations)
+        const pathRings = [];
+        const pathRingGeo = new THREE.RingGeometry(0.26, 0.42, 16);
+        for (let i = 0; i < 3; i += 1) {
+            const rMat = new THREE.MeshBasicMaterial({
+                color: 0xfde047,
+                transparent: true,
+                opacity: 0.52,
+                side: THREE.DoubleSide,
+                depthWrite: false
+            });
+            const rMesh = new THREE.Mesh(pathRingGeo, rMat);
+            rMesh.rotation.x = -Math.PI / 2;
+            rMesh.position.y = 0.1;
+            scene.add(rMesh);
+            pathRings.push(rMesh);
+        }
+
         // Hidden Ember Sprite (Silver stamp Easter egg in side alcove)
         const sp = story.hiddenSpritePos || { x: -11, y: 1.15, z: -15 };
         const spriteGroup = new THREE.Group();
@@ -898,6 +1040,11 @@ const KoinoniaStoryRescueEngine = {
             lanternLight: player.lanternLight,
             pulseRing: player.pulseRing,
             beaconGroup,
+            targetBeaconGroup,
+            targetBaseRing,
+            targetCrown,
+            beamOuter,
+            pathRings,
             spriteGroup,
             spriteCollected: false,
             activeTarget: new THREE.Vector3(0, 0, -8),
@@ -924,6 +1071,11 @@ const KoinoniaStoryRescueEngine = {
             this.populateSearchShepherdScene(scene, world, story, isEco);
         } else if (story.template === 'gather_multiply') {
             this.populateGatherMultiplyScene(scene, world, story);
+        }
+
+        // Position vertical beacon & path rings immediately for Frame 1 clarity
+        if (world.targetBeaconGroup) {
+            world.targetBeaconGroup.position.set(world.activeTarget.x, 0, world.activeTarget.z);
         }
 
         // Initial camera behind player
@@ -1297,6 +1449,56 @@ const KoinoniaStoryRescueEngine = {
         world.activeTarget.set(clusterCenters[0].x, 0, clusterCenters[0].z);
     },
 
+    getActiveObjective() {
+        const s = this.story;
+        const rs = this.runState;
+        if (!s) {
+            return { stepNum: 1, totalSteps: 3, label: 'Follow the golden beacon' };
+        }
+        const totalSteps = Number(s.requiredBeats) || 3;
+        if (s.slug === 'journey-to-bethlehem') {
+            if (rs.completedBeats < 1) {
+                return { stepNum: 1, totalSteps, label: 'Walk Hillside Trail · Gather Embers' };
+            }
+            if (rs.completedBeats < 2) {
+                return { stepNum: 2, totalSteps, label: 'Check the Crowded Bethlehem Inn' };
+            }
+            return { stepNum: 3, totalSteps, label: 'Reach the Lit Stable Under the Star' };
+        }
+        if (s.slug === 'good-samaritan') {
+            if (!rs.companionJoined) {
+                return { stepNum: 1, totalSteps, label: 'Reach the Wounded Traveler' };
+            }
+            if (rs.completedBeats < 2) {
+                return { stepNum: 2, totalSteps, label: `Gather Oil & Water (${Math.min(2, rs.suppliesCollected)}/2)` };
+            }
+            return { stepNum: 3, totalSteps, label: 'Escort Neighbor to Roadside Inn' };
+        }
+        if (s.template === 'search_shepherd') {
+            if (rs.completedBeats < 1 && !rs.lostSheepFound) {
+                return { stepNum: 1, totalSteps, label: 'Step Out Into the Misty Hills' };
+            }
+            if (!rs.lostSheepFound) {
+                return { stepNum: 2, totalSteps, label: 'Follow Golden Chime · Find Sheep' };
+            }
+            return { stepNum: 3, totalSteps, label: 'Guide Lost Sheep Back to Pen' };
+        }
+        if (s.template === 'gather_multiply') {
+            if (rs.fedClusters < 2) {
+                return { stepNum: 1, totalSteps, label: `Share with Hillside Groups (${rs.fedClusters}/${rs.totalClusters})` };
+            }
+            if (rs.fedClusters < 4) {
+                return { stepNum: 2, totalSteps, label: `Multiply the Basket (${rs.fedClusters}/${rs.totalClusters})` };
+            }
+            return { stepNum: 3, totalSteps, label: `Fill 12 Baskets (${rs.fedClusters}/${rs.totalClusters})` };
+        }
+        const stepIdx = Math.min(totalSteps - 1, Math.max(0, rs.completedBeats));
+        const fallbackLabel = (Array.isArray(s.stepObjectives) && s.stepObjectives[stepIdx])
+            || (Array.isArray(s.zones) && s.zones[stepIdx] && s.zones[stepIdx].label)
+            || 'Follow the golden beacon';
+        return { stepNum: stepIdx + 1, totalSteps, label: fallbackLabel };
+    },
+
     setMicroCue(text) {
         if (!text) return;
         this.runState.microCue = String(text);
@@ -1550,10 +1752,48 @@ const KoinoniaStoryRescueEngine = {
         if (!world) return;
         const rs = this.runState;
 
-        // Animate Hidden Ember Sprite
+        // Animate Hidden Ember Sprite (safe against missing hiddenSpritePos)
         if (world.spriteGroup && !world.spriteCollected) {
+            const baseY = (this.story && this.story.hiddenSpritePos && Number.isFinite(this.story.hiddenSpritePos.y))
+                ? this.story.hiddenSpritePos.y
+                : 1.15;
             world.spriteGroup.rotation.y = tSec * 1.8;
-            world.spriteGroup.position.y = (this.story.hiddenSpritePos.y || 1.15) + Math.sin(tSec * 3.1) * 0.16;
+            world.spriteGroup.position.y = baseY + Math.sin(tSec * 3.1) * 0.16;
+        }
+
+        // Animate vertical golden target beacon & glowing path rings even on Spark preview
+        if (world.targetBeaconGroup) {
+            world.targetBeaconGroup.position.set(world.activeTarget.x, 0, world.activeTarget.z);
+            if (world.targetBaseRing) {
+                const pulse = 1 + Math.sin(tSec * 3.6) * 0.16;
+                world.targetBaseRing.scale.set(pulse, pulse, 1);
+            }
+            if (world.targetCrown) {
+                world.targetCrown.rotation.y = tSec * 2.2;
+                world.targetCrown.position.y = 3.5 + Math.sin(tSec * 2.8) * 0.25;
+            }
+            if (world.beamOuter && world.beamOuter.material) {
+                world.beamOuter.material.opacity = 0.24 + Math.sin(tSec * 2.8) * 0.08;
+            }
+        }
+        if (Array.isArray(world.pathRings) && world.pathRings.length > 0 && world.playerGroup) {
+            const pp = world.playerGroup.position;
+            const dxPath = world.activeTarget.x - pp.x;
+            const dzPath = world.activeTarget.z - pp.z;
+            const distPath = Math.hypot(dxPath, dzPath);
+            for (let i = 0; i < world.pathRings.length; i += 1) {
+                const ring = world.pathRings[i];
+                if (distPath <= 3.6) {
+                    ring.visible = false;
+                } else {
+                    ring.visible = true;
+                    const frac = ((i + 1) / (world.pathRings.length + 1) + ((tSec * 0.22) % 0.25)) % 0.92;
+                    const clampedFrac = Math.max(0.14, Math.min(0.88, frac));
+                    ring.position.set(pp.x + dxPath * clampedFrac, 0.1, pp.z + dzPath * clampedFrac);
+                    const ringScale = 0.9 + Math.sin(tSec * 4 + i * 1.4) * 0.15;
+                    ring.scale.set(ringScale, ringScale, 1);
+                }
+            }
         }
 
         // Gentle grazing bob on 99 InstancedMesh sheep (zero allocations)
@@ -1689,6 +1929,8 @@ const KoinoniaStoryRescueEngine = {
                 this.setMicroCue(isBethlehem ? 'Warmth ember gathered for the night.' : 'Oil and water gathered with care.');
                 if (rs.suppliesCollected >= 2 && rs.completedBeats < 2 && rs.companionJoined) {
                     this.advanceBeat(2, isBethlehem ? 'Follow the bright Bethlehem star.' : 'Escort your neighbor to the inn.');
+                } else {
+                    this.updateHudDynamic();
                 }
             }
         }
@@ -1752,6 +1994,9 @@ const KoinoniaStoryRescueEngine = {
         // Update directional target
         if (!rs.companionJoined && world.companionGroup) {
             world.activeTarget.set(world.companionGroup.position.x, 0, world.companionGroup.position.z);
+        } else if (isBethlehem && rs.completedBeats >= 1 && rs.completedBeats < 2 && world.inns.length > 0) {
+            const nextInn = world.inns.find((inn) => !inn.checked) || world.inns[0];
+            world.activeTarget.set(nextInn.x, 0, nextInn.z);
         } else {
             const nextCollectible = world.collectibles.find((c) => !c.collected);
             if (nextCollectible && rs.completedBeats < 2) {
@@ -1853,14 +2098,28 @@ const KoinoniaStoryRescueEngine = {
     renderSparkOverlay() {
         if (!this.sparkEl || !this.story) return;
         const s = this.story;
+        const goalSummary = s.goalSummary || `Complete 3 checkpoints in ${s.title}`;
+        const steps = Array.isArray(s.stepObjectives) && s.stepObjectives.length > 0
+            ? s.stepObjectives
+            : (Array.isArray(s.zones) ? s.zones.map((z) => z.cue || z.label) : []);
+        const controlsHint = s.controlsHint || 'Move with thumbstick or WASD/Arrows · Follow the golden beacon';
         this.sparkEl.hidden = false;
         this.sparkEl.innerHTML = `
             <div class="ksr-spark-card" role="document">
                 <button type="button" class="ksr-close-x ksr-spark-card__close" data-ksr-close="1" aria-label="Close Story Rescue">✕</button>
-                <div class="ksr-spark-badge">${escapeHtml(s.icon)} ${escapeHtml(s.scriptureRef)}</div>
-                <h2 class="ksr-spark-title">${escapeHtml(s.title)}</h2>
+                <div class="ksr-spark-badge">📖 ${escapeHtml(s.icon)} ${escapeHtml(s.scriptureRef)}</div>
+                <h2 class="ksr-spark-title">📖 ${escapeHtml(s.title)}</h2>
                 <p class="ksr-spark-sub">${escapeHtml(s.subtitle)}</p>
                 <p class="ksr-spark-hook">${escapeHtml(s.sparkHook)}</p>
+                <div class="ksr-goal-box" data-ksr-goal-box="1">
+                    <p class="ksr-goal-box__summary">🎯 Goal: ${escapeHtml(goalSummary)}</p>
+                    ${steps.length > 0 ? `
+                        <ol class="ksr-goal-steps">
+                            ${steps.map((step) => `<li>${escapeHtml(step)}</li>`).join('')}
+                        </ol>
+                    ` : ''}
+                    <p class="ksr-goal-box__controls">🧭 ${escapeHtml(controlsHint)}</p>
+                </div>
                 <div class="ksr-spark-meta">
                     <span>⏱️ Par ${escapeHtml(formatClock(s.parSeconds))}</span>
                     <span>✨ Hidden Ember Sprite</span>
@@ -1880,6 +2139,7 @@ const KoinoniaStoryRescueEngine = {
         const rs = this.runState;
         const playing = rs.phase === 'playing';
         const muteIcon = this.audio.muted ? '🔇' : '🔊';
+        const obj = this.getActiveObjective();
         const beatsHtml = [1, 2, 3].map((b) => {
             const done = rs.completedBeats >= b;
             return `<span class="ksr-beat-dot ${done ? 'ksr-beat-dot--done' : ''}" aria-label="Checkpoint ${b}${done ? ' complete' : ''}">${b}</span>`;
@@ -1906,6 +2166,10 @@ const KoinoniaStoryRescueEngine = {
             </div>
             ${playing ? `
                 <div class="ksr-cue-wrap">
+                    <div class="ksr-objective-pill" data-ksr-objective="1" aria-live="polite">
+                        <span class="ksr-objective-pill__step">Step ${obj.stepNum}/${obj.totalSteps}</span>
+                        <span>${escapeHtml(obj.label)}</span>
+                    </div>
                     <div class="ksr-cue-pill" data-ksr-cue="1" aria-live="polite">${escapeHtml(rs.microCue)}</div>
                     ${extraCounter}
                 </div>
@@ -1931,6 +2195,11 @@ const KoinoniaStoryRescueEngine = {
 
     updateHudDynamic() {
         if (this.runState.phase !== 'playing') return;
+        const objEl = this.hudEl && this.hudEl.querySelector('[data-ksr-objective]');
+        if (objEl) {
+            const obj = this.getActiveObjective();
+            objEl.innerHTML = `<span class="ksr-objective-pill__step">Step ${obj.stepNum}/${obj.totalSteps}</span><span>${escapeHtml(obj.label)}</span>`;
+        }
         const beatsEl = this.hudEl && this.hudEl.querySelector('[data-ksr-beats]');
         if (beatsEl) {
             beatsEl.innerHTML = [1, 2, 3].map((b) => {
@@ -2151,7 +2420,18 @@ const KoinoniaStoryRescueEngine = {
             if (knob) knob.style.transform = 'translate(-50%, -50%)';
         };
 
+        const handleVisibility = () => {
+            if (!this.isOpenFlag) return;
+            if (document.hidden) {
+                this.stopLoop();
+                this.input.keys.clear();
+            } else {
+                this.startLoop();
+            }
+        };
+
         window.addEventListener('resize', handleResize);
+        document.addEventListener('visibilitychange', handleVisibility);
         window.addEventListener('keydown', handleKeyDown);
         window.addEventListener('keyup', handleKeyUp);
         if (this.overlayEl) {
@@ -2164,6 +2444,7 @@ const KoinoniaStoryRescueEngine = {
 
         this.handlers = {
             handleResize,
+            handleVisibility,
             handleKeyDown,
             handleKeyUp,
             handleClick,
@@ -2194,6 +2475,9 @@ const KoinoniaStoryRescueEngine = {
         if (!this.handlers) return;
         const h = this.handlers;
         window.removeEventListener('resize', h.handleResize);
+        if (h.handleVisibility && typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
+            document.removeEventListener('visibilitychange', h.handleVisibility);
+        }
         window.removeEventListener('keydown', h.handleKeyDown);
         window.removeEventListener('keyup', h.handleKeyUp);
         if (this.overlayEl) {
