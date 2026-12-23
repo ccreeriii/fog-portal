@@ -453,18 +453,18 @@ test('v140 (2): Minimalist 4-Zone Home Page Contract, Progressive Disclosure Doo
     }
 });
 
-test('v140 (3): fog-portal-v171 Cache-Busting Contract across public/sw.js and public/index.html', async () => {
+test('v140 (3): fog-portal-v172 Cache-Busting Contract across public/sw.js and public/index.html', async () => {
     const html = await fsp.readFile(path.join(repositoryRoot, 'public', 'index.html'), 'utf8');
     const sw = await fsp.readFile(path.join(repositoryRoot, 'public', 'sw.js'), 'utf8');
 
-    assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v171'"), 'sw.js must bump CACHE_NAME to fog-portal-v171');
+    assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v172'"), 'sw.js must bump CACHE_NAME to fog-portal-v172');
     assert.ok(sw.includes('/css/fog-home.css?v=156'), 'sw.js must precache /css/fog-home.css?v=156');
     assert.ok(sw.includes('/js/fog-home.js?v=158'), 'sw.js must precache /js/fog-home.js?v=158');
     assert.ok(sw.includes('/css/fog-profile.css?v=157'), 'sw.js must precache /css/fog-profile.css?v=157');
     assert.ok(sw.includes('/js/fog-profile-forms.js?v=158'), 'sw.js must precache /js/fog-profile-forms.js?v=158');
     assert.ok(sw.includes('/js/app.js?v=13.42'), 'sw.js must precache /js/app.js?v=13.42');
 
-    assert.ok(html.includes('fog_sw_reloaded_v171'), 'index.html must bump reload guard to fog_sw_reloaded_v171');
+    assert.ok(html.includes('fog_sw_reloaded_v172'), 'index.html must bump reload guard to fog_sw_reloaded_v172');
     assert.ok(html.includes('/css/fog-home.css?v=156'), 'index.html must link /css/fog-home.css?v=156');
     assert.ok(html.includes('/js/fog-home.js?v=158'), 'index.html must load /js/fog-home.js?v=158');
     assert.ok(html.includes('/css/fog-profile.css?v=157'), 'index.html must link /css/fog-profile.css?v=157');

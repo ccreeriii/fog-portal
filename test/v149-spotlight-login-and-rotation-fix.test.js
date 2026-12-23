@@ -629,18 +629,18 @@ test('v149 (3): 3.5-Second Auto-Rotation, 0->1->2->0 Cycling, Width-0 Guard & Se
     Spotlight.stopAutoAdvance();
 });
 
-test('v149 (4): fog-portal-v171 Cache-Busting Contract & Post-Login Auth Wiring', async () => {
+test('v149 (4): fog-portal-v172 Cache-Busting Contract & Post-Login Auth Wiring', async () => {
     const sw = await fsp.readFile(path.join(repositoryRoot, 'public', 'sw.js'), 'utf8');
     const html = await fsp.readFile(path.join(repositoryRoot, 'public', 'index.html'), 'utf8');
     const appJs = await fsp.readFile(path.join(repositoryRoot, 'public', 'js', 'app.js'), 'utf8');
     const spotlightJs = await fsp.readFile(path.join(repositoryRoot, 'public', 'js', 'fog-home-spotlight.js'), 'utf8');
 
-    assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v171'"), 'public/sw.js must bump CACHE_NAME to fog-portal-v171');
+    assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v172'"), 'public/sw.js must bump CACHE_NAME to fog-portal-v172');
     assert.ok(sw.includes("'/js/fog-home-spotlight.js?v=158'"), 'public/sw.js must precache /js/fog-home-spotlight.js?v=158');
     assert.ok(sw.includes("'/js/fog-home.js?v=158'"), 'public/sw.js must precache /js/fog-home.js?v=158');
     assert.ok(sw.includes("'/js/app.js?v=13.42'"), 'public/sw.js must precache /js/app.js?v=13.42');
 
-    assert.ok(html.includes('fog_sw_reloaded_v171'), 'public/index.html must bump reload guard to fog_sw_reloaded_v171');
+    assert.ok(html.includes('fog_sw_reloaded_v172'), 'public/index.html must bump reload guard to fog_sw_reloaded_v172');
     assert.ok(html.includes('/js/fog-home-spotlight.js?v=158'), 'public/index.html must load /js/fog-home-spotlight.js?v=158');
     assert.ok(html.includes('/js/fog-home.js?v=158'), 'public/index.html must load /js/fog-home.js?v=158');
     assert.ok(html.includes('/js/app.js?v=13.42'), 'public/index.html must load /js/app.js?v=13.42');

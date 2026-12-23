@@ -3884,3 +3884,393 @@ body.eh-body-locked {
         font-size: 0.8rem;
     }
 }
+
+/* ==========================================================================
+   v172 — Live-Camera Koinonia Avatar Customizer Bottom Sheet (#ehAvatarModal)
+   ========================================================================== */
+.eh-avatar-dot {
+    display: inline-block;
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    border: 1.5px solid rgba(28, 25, 23, 0.22);
+    vertical-align: middle;
+    flex: 0 0 auto;
+}
+
+.eh-status-popover__avatar-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 7px 9px;
+    border-radius: 12px;
+    background: #FFF7ED;
+    border: 1px solid #FDBA74;
+}
+
+.eh-status-popover__avatar-meta {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.76rem;
+    font-weight: 800;
+    color: #9A3412;
+}
+
+.eh-status-popover__avatar-btn {
+    padding: 5px 10px;
+    border-radius: 999px;
+    border: 1px solid #EA580C;
+    background: #EA580C;
+    color: #FFFFFF;
+    font-size: 0.73rem;
+    font-weight: 800;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.eh-status-popover__avatar-btn:hover {
+    background: #C2410C;
+}
+
+/* Hide bottom dock & hint cleanly while live-camera customizer bottom sheet is open */
+.eh-hud--avatar-preview .eh-sanctuary-dock,
+.eh-hud--avatar-preview .eh-roam-joystick {
+    display: none !important;
+}
+
+/* Unblurred live-camera backdrop keeping upper ~50% 3D avatar preview crystal clear */
+.eh-sheet-backdrop--avatar {
+    align-items: flex-end;
+    justify-content: center;
+    background: linear-gradient(
+        to bottom,
+        rgba(15, 18, 36, 0.02) 0%,
+        rgba(15, 18, 36, 0.06) 46%,
+        rgba(15, 18, 36, 0.42) 100%
+    );
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    pointer-events: none;
+    padding: 8px 10px max(10px, env(safe-area-inset-bottom, 10px));
+}
+
+.eh-sheet--avatar {
+    pointer-events: auto;
+    width: 100%;
+    max-width: 500px;
+    max-height: min(49dvh, 410px);
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    border-radius: 22px;
+    background: rgba(250, 248, 245, 0.98);
+    border: 1px solid #EAE3DA;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.36);
+}
+
+.eh-avatar-sheet__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 11px 14px 9px;
+    background: #FFFFFF;
+    border-bottom: 1px solid #EAE3DA;
+    flex: 0 0 auto;
+}
+
+.eh-avatar-sheet__title {
+    min-width: 0;
+}
+
+.eh-avatar-sheet__title h3 {
+    margin: 0;
+    font-size: 0.96rem;
+    font-weight: 800;
+    color: #1C1917;
+}
+
+.eh-avatar-sheet__title p {
+    margin: 2px 0 0;
+    font-size: 0.71rem;
+    color: #78716C;
+    line-height: 1.25;
+}
+
+.eh-avatar-sheet__turn-bar {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex: 0 0 auto;
+}
+
+.eh-avatar-turn-btn {
+    width: 32px;
+    height: 32px;
+    border-radius: 10px;
+    border: 1px solid #FDBA74;
+    background: #FFF7ED;
+    color: #C2410C;
+    font-size: 1rem;
+    font-weight: 800;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.eh-avatar-turn-btn:hover {
+    background: #EA580C;
+    color: #FFFFFF;
+}
+
+.eh-avatar-tabs {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+    padding: 8px 12px;
+    background: #FFFFFF;
+    border-bottom: 1px solid #EAE3DA;
+    flex: 0 0 auto;
+}
+
+.eh-avatar-tab {
+    padding: 7px 6px;
+    border-radius: 10px;
+    border: 1px solid #EAE3DA;
+    background: #FAF8F5;
+    color: #44403C;
+    font-size: 0.78rem;
+    font-weight: 800;
+    cursor: pointer;
+    text-align: center;
+}
+
+.eh-avatar-tab--active {
+    background: #EA580C;
+    border-color: #EA580C;
+    color: #FFFFFF;
+}
+
+.eh-avatar-sheet__body {
+    padding: 10px 14px 12px;
+    min-height: 0;
+    flex: 1 1 auto;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.eh-avatar-offline-note {
+    padding: 8px 10px;
+    border-radius: 11px;
+    background: #FFFBEB;
+    border: 1px solid #FCD34D;
+    color: #92400E;
+    font-size: 0.75rem;
+    font-weight: 700;
+    line-height: 1.35;
+}
+
+.eh-avatar-section {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+}
+
+.eh-avatar-section__head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.eh-avatar-section__head span {
+    font-size: 0.76rem;
+    font-weight: 800;
+    color: #1C1917;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+}
+
+.eh-avatar-section__head small {
+    font-size: 0.71rem;
+    font-weight: 600;
+    color: #78716C;
+}
+
+.eh-avatar-swatch-grid {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 7px;
+}
+
+.eh-avatar-swatch-grid--six {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.eh-avatar-swatch {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    padding: 7px 4px;
+    border-radius: 12px;
+    border: 1.5px solid #EAE3DA;
+    background: #FFFFFF;
+    color: #44403C;
+    cursor: pointer;
+    min-width: 0;
+    transition: border-color 0.12s ease, transform 0.12s ease, background-color 0.12s ease;
+}
+
+.eh-avatar-swatch--active {
+    border-color: #EA580C;
+    background: #FFF7ED;
+    color: #9A3412;
+    transform: translateY(-1px);
+}
+
+.eh-avatar-swatch__circle {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    border: 2px solid rgba(28, 25, 23, 0.16);
+    box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.35);
+}
+
+.eh-avatar-swatch__circle--lg {
+    width: 28px;
+    height: 28px;
+}
+
+.eh-avatar-swatch__label {
+    font-size: 0.66rem;
+    font-weight: 700;
+    line-height: 1.15;
+    text-align: center;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.eh-avatar-chip-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 7px;
+}
+
+.eh-avatar-chip {
+    padding: 8px 8px;
+    border-radius: 11px;
+    border: 1.5px solid #EAE3DA;
+    background: #FFFFFF;
+    color: #1C1917;
+    font-size: 0.78rem;
+    font-weight: 700;
+    cursor: pointer;
+    text-align: center;
+}
+
+.eh-avatar-chip--active {
+    border-color: #EA580C;
+    background: #FFF7ED;
+    color: #C2410C;
+}
+
+.eh-avatar-prop-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 7px;
+}
+
+.eh-avatar-prop-chip {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    padding: 8px 10px;
+    border-radius: 12px;
+    border: 1.5px solid #EAE3DA;
+    background: #FFFFFF;
+    color: #1C1917;
+    text-align: left;
+    cursor: pointer;
+}
+
+.eh-avatar-prop-chip strong {
+    font-size: 0.79rem;
+    font-weight: 800;
+    color: #1C1917;
+}
+
+.eh-avatar-prop-chip small {
+    font-size: 0.68rem;
+    color: #78716C;
+    line-height: 1.25;
+}
+
+.eh-avatar-prop-chip--active {
+    border-color: #EA580C;
+    background: #FFF7ED;
+}
+
+.eh-avatar-prop-chip--active strong {
+    color: #C2410C;
+}
+
+.eh-avatar-sheet__footer {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 12px;
+    padding-bottom: max(10px, env(safe-area-inset-bottom, 10px));
+    background: #FFFFFF;
+    border-top: 1px solid #EAE3DA;
+    flex: 0 0 auto;
+}
+
+.eh-avatar-footer-btn {
+    flex: 1 1 0;
+    padding: 9px 10px;
+    font-size: 0.8rem;
+    font-weight: 800;
+    text-align: center;
+    justify-content: center;
+}
+
+.eh-avatar-footer-btn--save {
+    flex: 1.5 1 0;
+}
+
+@media (max-width: 400px) {
+    .eh-avatar-swatch-grid {
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        gap: 5px;
+    }
+    .eh-avatar-swatch__label {
+        font-size: 0.62rem;
+    }
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+    .eh-sheet--avatar {
+        max-height: 56dvh;
+    }
+    .eh-avatar-sheet__head {
+        padding: 7px 12px;
+    }
+    .eh-avatar-tabs {
+        padding: 5px 10px;
+    }
+    .eh-avatar-sheet__footer {
+        padding: 7px 10px;
+    }
+}

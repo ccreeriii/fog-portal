@@ -32,7 +32,7 @@ import {
     buildSanctuaryRelicsGroup,
     updateSanctuaryRelics,
     createChapterStage
-} from './ember-haven-chapters.js?v=171';
+} from './ember-haven-chapters.js?v=172';
 import {
     DEFAULT_ARCHIPELAGO_PLACES,
     getDistrictChipLabel,
@@ -52,19 +52,21 @@ import {
     createPilgrimAvatar,
     createReactionFloatSprite,
     createPlayerWalkerController,
+    previewLocalAvatar,
+    setAvatarPreviewYawOffset,
     startWalkToPlace,
     startWalkToSeat,
     startWalkToPoint,
     stepFreeRoamWalker,
     createOuterCrowdManager,
     updatePlayerWalk
-} from './koinonia-world-map.js?v=171';
+} from './koinonia-world-map.js?v=172';
 import {
     composeKoinoniaPostcard
-} from './koinonia-postcard.js?v=171';
+} from './koinonia-postcard.js?v=172';
 import {
     KoinoniaSports
-} from './koinonia-sports.js?v=171';
+} from './koinonia-sports.js?v=172';
 
 const TREE_STAGE_THRESHOLDS = [0, 100, 300, 600, 1000, 1600, 2500];
 const TREE_STAGE_NAMES = [
@@ -742,6 +744,35 @@ const EmberHavenEngine = {
         errorMsg: ''
     },
 
+    // v172 — Koinonia Avatar Customization State (Live-Camera Bottom Sheet — Zero Second Renderer)
+    avatarState: {
+        loaded: false,
+        loading: false,
+        saving: false,
+        open: false,
+        dirty: false,
+        activeTab: 'robe', // 'robe' | 'hair' | 'skin' | 'prop'
+        saved: {
+            robeColor: 'ember-orange',
+            hairStyle: 'short',
+            hairColor: 'espresso',
+            skinTone: 'tone-3',
+            accessory: 'none'
+        },
+        draft: {
+            robeColor: 'ember-orange',
+            hairStyle: 'short',
+            hairColor: 'espresso',
+            skinTone: 'tone-3',
+            accessory: 'none'
+        },
+        basePreviewYawOffset: 0,
+        previewYawOffset: 0,
+        savedCamera: null,
+        errorMsg: '',
+        offlineNotice: ''
+    },
+
     // 1-Tap Shareable Island Postcard State (v168–v169)
     postcardState: {
         format: 'story', // 'story' | 'square'
@@ -839,7 +870,9 @@ const EmberHavenEngine = {
         targetLookX: 0,
         targetLookY: 1.6,
         targetLookZ: 0,
-        focusSlug: null
+        focusSlug: null,
+        avatarPreviewActive: false,
+        minRadiusOverride: null
     },
 
     // Rescue input state (Scene 2)
@@ -1062,7 +1095,8 @@ const EmberHavenEngine = {
         this.maybeShowFirstLaunchBriefing();
         await Promise.all([
             this.fetchState(),
-            this.fetchMirrorData()
+            this.fetchMirrorData(),
+            this.fetchAvatarConfig()
         ]);
         this.startPlaytimeHeartbeat();
     },
@@ -1070,6 +1104,13 @@ const EmberHavenEngine = {
     close() {
         if (!this.isOpenFlag) return;
         this.isOpenFlag = false;
+        this.avatarState.open = false;
+        this.avatarState.dirty = false;
+        this.avatarState.savedCamera = null;
+        this.avatarState.errorMsg = '';
+        this.avatarState.offlineNotice = '';
+        this.orbitState.avatarPreviewActive = false;
+        this.orbitState.minRadiusOverride = null;
         if (KoinoniaSports && typeof KoinoniaSports.isOpen === 'function' && KoinoniaSports.isOpen()) {
             KoinoniaSports.close();
         }
@@ -1560,6 +1601,8 @@ const EmberHavenEngine = {
 
         const camera = new THREE.PerspectiveCamera(46, window.innerWidth / Math.max(1, window.innerHeight), 0.25, 320);
         this.placesState.activePlaceSlug = null;
+        this.orbitState.avatarPreviewActive = false;
+        this.orbitState.minRadiusOverride = null;
         this.orbitState.azimuth = 0.42;
         this.orbitState.targetAzimuth = 0.42;
         flyCameraToPlace(this.orbitState, null, { isOverview: true, viewportWidth: window.innerWidth });
@@ -1703,7 +1746,8 @@ const EmberHavenEngine = {
             name: initialPlayerName,
             colorIndex: 0,
             isSelf: true,
-            seated: true
+            seated: true,
+            avatar: this.avatarState ? this.avatarState.saved : null
         });
         islandGroup.add(playerAvatar.group);
         const playerWalker = createPlayerWalkerController({
@@ -1967,11 +2011,14 @@ const EmberHavenEngine = {
         const ctx = this.sanctuaryCtx;
         if (!ctx || !ctx.presenceGroup || !ctx.presenceMeshes) return;
 
-        // Refresh signed-in player's formatted first name (<= 8 chars) once profile loads
+        // Refresh signed-in player's formatted first name (<= 8 chars) and saved look once profile loads
         if (ctx.playerWalker && ctx.playerWalker.avatar) {
             const p = (this.state && this.state.profile) || {};
             const rawSelfName = p.first_name || p.display_name || 'You';
             ctx.playerWalker.avatar.setName(formatAvatarFirstName(rawSelfName));
+            if (this.avatarState && !this.avatarState.open && this.avatarState.saved) {
+                previewLocalAvatar(ctx.playerWalker, this.avatarState.saved);
+            }
         }
 
         const myYouthId = this.getMyYouthId();
@@ -2045,6 +2092,9 @@ const EmberHavenEngine = {
                 if (existing.avatar && typeof existing.avatar.setName === 'function') {
                     existing.avatar.setName(safeName);
                 }
+                if (v.avatar && existing.avatar && typeof existing.avatar.setAvatarAppearance === 'function') {
+                    existing.avatar.setAvatarAppearance(v.avatar);
+                }
                 return;
             }
 
@@ -2055,7 +2105,8 @@ const EmberHavenEngine = {
                 isSelf: false,
                 seated: poseState === 'seated',
                 youthId: id,
-                showNameTag: true
+                showNameTag: true,
+                avatar: v.avatar || null
             });
             avatar.group.position.set(targetX, targetY, targetZ);
             avatar.group.rotation.y = targetFacing;
@@ -5350,6 +5401,7 @@ const EmberHavenEngine = {
 
         // Sanctuary Mode HUD (v169 — Compact Minimalist Collapsible Top/Bottom HUD)
         this.hudEl.classList.add('eh-hud--sanctuary');
+        this.hudEl.classList.toggle('eh-hud--avatar-preview', Boolean(this.avatarState && this.avatarState.open));
         const profile = this.state.profile || {};
         const sanctuary = this.state.sanctuary || {};
         const blessings = this.state.blessings || { remainingToday: 3, receivedToday: [] };
@@ -5456,11 +5508,19 @@ const EmberHavenEngine = {
                </div>`
             : '';
 
+        const savedRobeHex = this.getAvatarRobeHex(this.avatarState && this.avatarState.saved && this.avatarState.saved.robeColor);
         const statusPopoverHtml = `
             <div id="ehStatusPopover" class="eh-status-popover" role="region" aria-label="Koinonia Status" ${statusOpen ? '' : 'hidden'}>
                 <div class="eh-status-popover__head">
                     <span class="eh-brand-pill__micro">BURNING BUSH · 12-SEAT CIRCLE</span>
                     ${isIncognito ? '<span class="eh-status-popover__incognito-tag">🔒 Hidden (Incognito)</span>' : `<span class="eh-status-popover__sub">${escapeHtml(formatAvatarFirstName(profile.first_name || profile.display_name || 'Friend'))}</span>`}
+                </div>
+                <div class="eh-status-popover__avatar-row">
+                    <span class="eh-status-popover__avatar-meta">
+                        <span class="eh-avatar-dot" style="background:${escapeHtml(savedRobeHex)}" aria-hidden="true"></span>
+                        <span>Island Avatar</span>
+                    </span>
+                    <button type="button" class="eh-status-popover__avatar-btn" data-eh-open-avatar="1" aria-label="Customize Look">👕 Customize Look</button>
                 </div>
                 <div class="eh-progress-card">
                     <div class="eh-progress-card__row">
@@ -5583,7 +5643,7 @@ const EmberHavenEngine = {
                     </button>
                </div>`;
 
-        const isModalBlockingRoam = Boolean((this.sheetEl && !this.sheetEl.hidden) || (this.briefingEl && !this.briefingEl.hidden));
+        const isModalBlockingRoam = Boolean((this.sheetEl && !this.sheetEl.hidden) || (this.briefingEl && !this.briefingEl.hidden) || (this.avatarState && this.avatarState.open));
         const showRoamJoystick = Boolean(this.uiPrefs && this.uiPrefs.joystick && !dockExpanded && !isModalBlockingRoam && !this.greetState.open);
         const roamJoystickHtml = showRoamJoystick
             ? `<div class="eh-roam-joystick" data-eh-joystick="1" data-eh-sanctuary-joystick="1" role="application" aria-label="Free-roam virtual thumbstick">
@@ -6885,6 +6945,7 @@ const EmberHavenEngine = {
         const isEco = Boolean(this.uiPrefs && this.uiPrefs.graphicsMode === 'eco');
         const isFullView = this.hudState.mode === 'full';
         const isLeader = this.canManageAnyLeaderControl();
+        const savedRobeHex = this.getAvatarRobeHex(this.avatarState && this.avatarState.saved && this.avatarState.saved.robeColor);
         const prefErr = this.preferencesState.errorMsg
             ? `<div class="eh-coop-error" role="alert">${escapeHtml(this.preferencesState.errorMsg)}</div>`
             : '';
@@ -6899,13 +6960,26 @@ const EmberHavenEngine = {
                         <div>
                             <div class="eh-brand-pill__micro">KOINONIA · SETTINGS HUB</div>
                             <h3>⚙️ Settings &amp; Privacy</h3>
-                            <p>Manage Matthew 6 Incognito privacy, movement controls, audio, and graphics</p>
+                            <p>Customize your look, Matthew 6 Incognito privacy, movement controls, audio &amp; graphics</p>
                         </div>
                     </div>
                     <button type="button" class="eh-sheet__close" data-ember-haven-action="close-sheet" aria-label="Close Settings">✕</button>
                 </div>
                 <div class="eh-sheet__body">
                     ${prefErr}
+                    <div class="eh-mirror-card eh-avatar-settings-card" data-eh-settings-avatar="1">
+                        <div class="eh-mirror-card__head">
+                            <h4>👕 Island Avatar</h4>
+                            <span class="eh-mirror-pill"><span class="eh-avatar-dot" style="background:${escapeHtml(savedRobeHex)}" aria-hidden="true"></span> Live 3D</span>
+                        </div>
+                        <div class="eh-privacy-toggle-row">
+                            <span class="eh-privacy-toggle-row__text">
+                                <strong>Customize Your Island Look</strong>
+                                <small>Pick your robe color, hair style, skin tone, and optional participation prop (never a holiness score).</small>
+                            </span>
+                            <button type="button" class="eh-btn-primary eh-mirror-step-btn" data-eh-open-avatar="1">👕 Customize Look</button>
+                        </div>
+                    </div>
                     <div class="eh-mirror-card eh-privacy-card" data-eh-settings-privacy="1">
                         <div class="eh-mirror-card__head">
                             <h4>🔒 Privacy (Matthew 6)</h4>
@@ -6995,6 +7069,543 @@ const EmberHavenEngine = {
                             <button type="button" class="eh-btn-primary eh-mirror-step-btn" data-eh-open-leader-settings="1">🛡️ Open Leader Controls</button>
                         </div>
                     ` : ''}
+                </div>
+            </div>
+        `;
+    },
+
+    // ========================================================================
+    // v172 — Live-Camera Koinonia Avatar Customizer (#ehAvatarModal)
+    //        Reuses the live island Three.js camera & WebGLRenderer (ZERO 2nd context)
+    // ========================================================================
+    getKoinoniaAvatarHelper() {
+        if (typeof window !== 'undefined' && window.KoinoniaAvatar && typeof window.KoinoniaAvatar === 'object') {
+            return window.KoinoniaAvatar;
+        }
+        return null;
+    },
+
+    getAvatarRobeHex(robeColor) {
+        const api = this.getKoinoniaAvatarHelper();
+        if (api && typeof api.getRobeHex === 'function') {
+            return api.getRobeHex(robeColor);
+        }
+        return '#EA580C';
+    },
+
+    sanitizeAvatarConfigSafe(input) {
+        const api = this.getKoinoniaAvatarHelper();
+        if (api && typeof api.sanitize === 'function') {
+            return api.sanitize(input);
+        }
+        const src = input && typeof input === 'object' ? input : {};
+        return {
+            robeColor: typeof src.robeColor === 'string' ? src.robeColor : 'ember-orange',
+            hairStyle: typeof src.hairStyle === 'string' ? src.hairStyle : 'short',
+            hairColor: typeof src.hairColor === 'string' ? src.hairColor : 'espresso',
+            skinTone: typeof src.skinTone === 'string' ? src.skinTone : 'tone-3',
+            accessory: typeof src.accessory === 'string' ? src.accessory : 'none'
+        };
+    },
+
+    getAvatarCatalogOptions() {
+        const api = this.getKoinoniaAvatarHelper();
+        if (api && api.KOINONIA_AVATAR_OPTIONS) {
+            return api.KOINONIA_AVATAR_OPTIONS;
+        }
+        return {
+            robeColor: [
+                { id: 'ember-orange', label: 'Ember Orange', hex: '#EA580C' },
+                { id: 'sky-blue', label: 'Sky Blue', hex: '#0284C7' },
+                { id: 'forest-green', label: 'Forest Green', hex: '#15803D' },
+                { id: 'royal-purple', label: 'Royal Purple', hex: '#7C3AED' },
+                { id: 'sand-gold', label: 'Sand Gold', hex: '#D97706' },
+                { id: 'coral-rose', label: 'Coral Rose', hex: '#E11D48' },
+                { id: 'ocean-teal', label: 'Ocean Teal', hex: '#0D9488' },
+                { id: 'warm-slate', label: 'Warm Slate', hex: '#475569' },
+                { id: 'cream-linen', label: 'Cream Linen', hex: '#E7DCC8' },
+                { id: 'olive-sage', label: 'Olive Sage', hex: '#657C4A' }
+            ],
+            hairStyle: [
+                { id: 'short', label: 'Short' },
+                { id: 'curly', label: 'Curly' },
+                { id: 'long', label: 'Long' },
+                { id: 'ponytail', label: 'Ponytail' },
+                { id: 'cap', label: 'Cap' },
+                { id: 'headband', label: 'Headband' }
+            ],
+            hairColor: [
+                { id: 'espresso', label: 'Espresso', hex: '#3B2314' },
+                { id: 'warm-black', label: 'Warm Black', hex: '#1F1B18' },
+                { id: 'chestnut', label: 'Chestnut', hex: '#6B3E26' },
+                { id: 'auburn', label: 'Auburn', hex: '#9A3412' },
+                { id: 'golden-brown', label: 'Golden Brown', hex: '#A16207' },
+                { id: 'silver', label: 'Silver', hex: '#CBD5E1' }
+            ],
+            skinTone: [
+                { id: 'tone-1', label: 'Tone 1', hex: '#FDE2C8' },
+                { id: 'tone-2', label: 'Tone 2', hex: '#F1C29B' },
+                { id: 'tone-3', label: 'Tone 3', hex: '#D99B6C' },
+                { id: 'tone-4', label: 'Tone 4', hex: '#B8764B' },
+                { id: 'tone-5', label: 'Tone 5', hex: '#8D5524' },
+                { id: 'tone-6', label: 'Tone 6', hex: '#5C3820' }
+            ],
+            accessory: [
+                { id: 'none', label: 'None', propNote: 'Classic island robe' },
+                { id: 'lantern', label: 'Lantern', propNote: 'Campfire gathering prop' },
+                { id: 'pilgrim-staff', label: 'Pilgrim Staff', propNote: 'Island walking prop' },
+                { id: 'guitar', label: 'Guitar', propNote: 'Youth Hangout Cove jam-out prop' },
+                { id: 'apron', label: 'Service Apron', propNote: 'Hospitality & ministry fellowship prop' },
+                { id: 'compass', label: 'Compass', propNote: 'Archipelago exploration prop' },
+                { id: 'alpha-pin', label: 'Alpha Pin', propNote: 'Alpha Youth participation keepsake' }
+            ]
+        };
+    },
+
+    async fetchAvatarConfig() {
+        if (this.avatarState.loading) return this.avatarState.saved;
+        this.avatarState.loading = true;
+        try {
+            const res = await fetch('/api/koinonia/avatar', {
+                method: 'GET',
+                headers: { Accept: 'application/json' },
+                credentials: 'same-origin',
+                cache: 'no-store'
+            });
+            const data = await res.json().catch(() => null);
+            if (res.ok && data && data.ok && data.avatar) {
+                const clean = this.sanitizeAvatarConfigSafe(data.avatar);
+                this.avatarState.loaded = true;
+                this.avatarState.saved = { ...clean };
+                if (!this.avatarState.open || !this.avatarState.dirty) {
+                    this.avatarState.draft = { ...clean };
+                    if (this.sanctuaryCtx && this.sanctuaryCtx.playerWalker) {
+                        previewLocalAvatar(this.sanctuaryCtx.playerWalker, clean);
+                    }
+                }
+                if (this.avatarState.open && this.sheetEl && !this.sheetEl.hidden && this.sheetEl.querySelector('#ehAvatarModal')) {
+                    this.renderAvatarModal();
+                } else if (this.isOpenFlag && this.mode === 'sanctuary' && this.hudState && this.hudState.statusPopoverOpen) {
+                    this.renderHUD();
+                }
+            }
+        } catch (_err) {
+            // Fall back cleanly to default avatar config offline
+        } finally {
+            this.avatarState.loading = false;
+        }
+        return this.avatarState.saved;
+    },
+
+    frameCameraForAvatarPreview() {
+        const ctx = this.sanctuaryCtx;
+        const walker = ctx && ctx.playerWalker;
+        const avatarGroup = walker && walker.avatar && walker.avatar.group;
+        if (!avatarGroup) return;
+
+        // Pause any in-flight walk so the avatar stands steady while customizing
+        if (walker.activeWalk) {
+            walker.activeWalk = null;
+            if (walker.state === 'walking') {
+                walker.state = 'standing';
+            }
+        }
+
+        if (!this.avatarState.savedCamera) {
+            this.avatarState.savedCamera = {
+                azimuth: this.orbitState.azimuth,
+                targetAzimuth: this.orbitState.targetAzimuth,
+                elevation: this.orbitState.elevation,
+                targetElevation: this.orbitState.targetElevation,
+                radius: this.orbitState.radius,
+                targetRadius: this.orbitState.targetRadius,
+                lookX: this.orbitState.lookX,
+                targetLookX: this.orbitState.targetLookX,
+                lookY: this.orbitState.lookY,
+                targetLookY: this.orbitState.targetLookY,
+                lookZ: this.orbitState.lookZ,
+                targetLookZ: this.orbitState.targetLookZ,
+                focusSlug: this.orbitState.focusSlug
+            };
+        }
+
+        const pos = avatarGroup.position;
+        const avatarRotY = Number(avatarGroup.rotation.y) || 0;
+        // Frame from outward side of the Burning Bush circle so the glowing bush sits cleanly behind the avatar
+        const distFromOrigin = Math.hypot(pos.x, pos.z);
+        const desiredAzimuth = distFromOrigin > 1.2 ? Math.atan2(pos.x, pos.z) : avatarRotY;
+        let azDelta = desiredAzimuth - this.orbitState.azimuth;
+        while (azDelta > Math.PI) azDelta -= Math.PI * 2;
+        while (azDelta < -Math.PI) azDelta += Math.PI * 2;
+        const targetAzimuth = this.orbitState.azimuth + azDelta;
+
+        // Aim slightly below waist so full-body avatar sits cleanly in the upper half above the bottom sheet
+        const isNarrow = window.innerWidth < 620;
+        this.orbitState.avatarPreviewActive = true;
+        this.orbitState.minRadiusOverride = 3.1;
+        this.orbitState.focusSlug = '__avatar_preview__';
+        this.orbitState.targetLookX = pos.x;
+        this.orbitState.targetLookY = pos.y + (isNarrow ? 0.36 : 0.48);
+        this.orbitState.targetLookZ = pos.z;
+        this.orbitState.targetRadius = isNarrow ? 4.35 : 3.95;
+        this.orbitState.targetElevation = 0.14;
+        this.orbitState.targetAzimuth = targetAzimuth;
+
+        // Face avatar smoothly toward the live camera for front-on preview + turntable turns
+        let faceDelta = desiredAzimuth - avatarRotY;
+        while (faceDelta > Math.PI) faceDelta -= Math.PI * 2;
+        while (faceDelta < -Math.PI) faceDelta += Math.PI * 2;
+        this.avatarState.basePreviewYawOffset = faceDelta;
+        this.avatarState.previewYawOffset = 0;
+        walker.avatarPreviewActive = true;
+        setAvatarPreviewYawOffset(walker, faceDelta);
+    },
+
+    restoreCameraFromAvatarPreview() {
+        const ctx = this.sanctuaryCtx;
+        const walker = ctx && ctx.playerWalker;
+        if (walker) {
+            walker.avatarPreviewActive = false;
+            setAvatarPreviewYawOffset(walker, 0);
+        }
+        this.orbitState.avatarPreviewActive = false;
+        this.orbitState.minRadiusOverride = null;
+
+        const savedCam = this.avatarState.savedCamera;
+        if (savedCam) {
+            this.orbitState.targetAzimuth = savedCam.targetAzimuth;
+            this.orbitState.targetElevation = savedCam.targetElevation;
+            this.orbitState.targetRadius = savedCam.targetRadius;
+            this.orbitState.targetLookX = savedCam.targetLookX;
+            this.orbitState.targetLookY = savedCam.targetLookY;
+            this.orbitState.targetLookZ = savedCam.targetLookZ;
+            this.orbitState.focusSlug = savedCam.focusSlug;
+            this.avatarState.savedCamera = null;
+        }
+        this.avatarState.basePreviewYawOffset = 0;
+        this.avatarState.previewYawOffset = 0;
+    },
+
+    openAvatarModal() {
+        if (this.mode !== 'sanctuary') return;
+        this.audio.playSoftClick();
+        this.closeHudPopovers(false);
+        if (this.greetState && this.greetState.open) {
+            this.greetState.open = false;
+        }
+        this.avatarState.open = true;
+        this.avatarState.dirty = false;
+        this.avatarState.errorMsg = '';
+        this.avatarState.offlineNotice = '';
+        this.avatarState.draft = { ...this.sanitizeAvatarConfigSafe(this.avatarState.saved) };
+
+        if (this.sanctuaryCtx && this.sanctuaryCtx.playerWalker) {
+            previewLocalAvatar(this.sanctuaryCtx.playerWalker, this.avatarState.draft);
+            this.frameCameraForAvatarPreview();
+        }
+        this.renderAvatarModal();
+        this.renderHUD();
+
+        if (!this.avatarState.loaded) {
+            void this.fetchAvatarConfig();
+        }
+    },
+
+    previewAvatarDraft(partialUpdate) {
+        const nextDraft = this.sanitizeAvatarConfigSafe({
+            ...this.avatarState.draft,
+            ...(partialUpdate || {})
+        });
+        this.avatarState.draft = nextDraft;
+        this.avatarState.dirty = true;
+        this.avatarState.errorMsg = '';
+        this.avatarState.offlineNotice = '';
+        if (this.sanctuaryCtx && this.sanctuaryCtx.playerWalker) {
+            previewLocalAvatar(this.sanctuaryCtx.playerWalker, nextDraft);
+        }
+        if (this.sheetEl && !this.sheetEl.hidden && this.sheetEl.querySelector('#ehAvatarModal')) {
+            this.renderAvatarModal();
+        }
+    },
+
+    turnAvatarPreview(direction) {
+        this.audio.playSoftClick();
+        const step = direction === 'left' ? -Math.PI / 4 : Math.PI / 4;
+        this.avatarState.previewYawOffset = (Number(this.avatarState.previewYawOffset) || 0) + step;
+        if (this.sanctuaryCtx && this.sanctuaryCtx.playerWalker) {
+            setAvatarPreviewYawOffset(
+                this.sanctuaryCtx.playerWalker,
+                (Number(this.avatarState.basePreviewYawOffset) || 0) + this.avatarState.previewYawOffset
+            );
+        }
+    },
+
+    resetAvatarDraftToDefault() {
+        this.audio.playSoftClick();
+        const api = this.getKoinoniaAvatarHelper();
+        const defaultCfg = (api && api.DEFAULT_AVATAR_CONFIG)
+            ? { ...api.DEFAULT_AVATAR_CONFIG }
+            : { robeColor: 'ember-orange', hairStyle: 'short', hairColor: 'espresso', skinTone: 'tone-3', accessory: 'none' };
+        this.previewAvatarDraft(defaultCfg);
+    },
+
+    cancelAvatarCustomization({ skipCloseSheet = false } = {}) {
+        const savedCfg = this.sanitizeAvatarConfigSafe(this.avatarState.saved);
+        this.avatarState.open = false;
+        this.avatarState.dirty = false;
+        this.avatarState.errorMsg = '';
+        this.avatarState.offlineNotice = '';
+        this.avatarState.draft = { ...savedCfg };
+
+        if (this.sanctuaryCtx && this.sanctuaryCtx.playerWalker) {
+            previewLocalAvatar(this.sanctuaryCtx.playerWalker, savedCfg);
+        }
+        this.restoreCameraFromAvatarPreview();
+
+        if (!skipCloseSheet && this.sheetEl) {
+            this.sheetEl.hidden = true;
+            this.sheetEl.innerHTML = '';
+            this.sheetEl.className = 'eh-sheet-backdrop';
+            if (this.isOpenFlag && this.mode === 'sanctuary') {
+                this.renderHUD();
+            }
+        }
+    },
+
+    async saveAvatarLook() {
+        if (this.avatarState.saving) return;
+        const payload = this.sanitizeAvatarConfigSafe(this.avatarState.draft);
+        this.avatarState.saving = true;
+        this.avatarState.errorMsg = '';
+        this.avatarState.offlineNotice = '';
+        this.renderAvatarModal();
+
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+            this.avatarState.saving = false;
+            this.avatarState.offlineNotice = 'You appear to be offline right now. Your preview stays ready here — tap Save Look once back online, or Cancel to keep your previous saved look.';
+            this.renderAvatarModal();
+            return;
+        }
+
+        try {
+            const idempotencyKey = `fog-koinonia-avatar-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+            const res = await fetch('/api/koinonia/avatar', {
+                method: 'PUT',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Accept: 'application/json',
+                    'X-Idempotency-Key': idempotencyKey
+                },
+                credentials: 'same-origin',
+                body: JSON.stringify(payload)
+            });
+            const data = await res.json().catch(() => null);
+
+            if (res.status === 202 || (data && (data.queuedOffline || data.offlineQueued))) {
+                this.avatarState.saved = { ...payload };
+                this.avatarState.draft = { ...payload };
+                this.avatarState.loaded = true;
+                this.avatarState.open = false;
+                this.avatarState.dirty = false;
+                this.restoreCameraFromAvatarPreview();
+                if (this.sheetEl) {
+                    this.sheetEl.hidden = true;
+                    this.sheetEl.innerHTML = '';
+                    this.sheetEl.className = 'eh-sheet-backdrop';
+                }
+                this.renderHUD();
+                this.showToast('👕 Look saved offline — will sync automatically when you reconnect.');
+                return;
+            }
+
+            if (res.ok && data && data.ok && data.avatar) {
+                const savedClean = this.sanitizeAvatarConfigSafe(data.avatar);
+                this.avatarState.saved = { ...savedClean };
+                this.avatarState.draft = { ...savedClean };
+                this.avatarState.loaded = true;
+                this.avatarState.open = false;
+                this.avatarState.dirty = false;
+                if (this.sanctuaryCtx && this.sanctuaryCtx.playerWalker) {
+                    previewLocalAvatar(this.sanctuaryCtx.playerWalker, savedClean);
+                }
+                this.restoreCameraFromAvatarPreview();
+                if (this.sheetEl) {
+                    this.sheetEl.hidden = true;
+                    this.sheetEl.innerHTML = '';
+                    this.sheetEl.className = 'eh-sheet-backdrop';
+                }
+                this.renderHUD();
+                this.audio.playArrivalChime();
+                const isIncog = Number(this.preferencesState && this.preferencesState.incognito_mode) === 1;
+                this.showToast(
+                    isIncog
+                        ? '👕 Look saved! (Your Matthew 6 Incognito privacy stays active.)'
+                        : '👕 Look saved! Teammates around the Burning Bush can see your new look.'
+                );
+                void this.sendPresenceHeartbeat({ forcePush: true });
+                return;
+            }
+
+            this.avatarState.errorMsg = (data && (data.message || data.error)) || 'Could not save your avatar look right now. Please try again.';
+        } catch (_err) {
+            this.avatarState.offlineNotice = 'Connection hiccup — we could not reach the server yet. Your preview stays ready here; try Save Look again in a moment or tap Cancel.';
+        } finally {
+            this.avatarState.saving = false;
+            if (this.avatarState.open && this.sheetEl && !this.sheetEl.hidden && this.sheetEl.querySelector('#ehAvatarModal')) {
+                this.renderAvatarModal();
+            }
+        }
+    },
+
+    renderAvatarModal() {
+        if (!this.sheetEl) return;
+        const opts = this.getAvatarCatalogOptions();
+        const draft = this.sanitizeAvatarConfigSafe(this.avatarState.draft);
+        const tab = ['robe', 'hair', 'skin', 'prop'].includes(this.avatarState.activeTab)
+            ? this.avatarState.activeTab
+            : 'robe';
+        const saving = Boolean(this.avatarState.saving);
+        const disabledAttr = saving ? 'disabled' : '';
+
+        const errHtml = this.avatarState.errorMsg
+            ? `<div class="eh-coop-error" role="alert">${escapeHtml(this.avatarState.errorMsg)}</div>`
+            : '';
+        const offlineHtml = this.avatarState.offlineNotice
+            ? `<div class="eh-avatar-offline-note" role="status">${escapeHtml(this.avatarState.offlineNotice)}</div>`
+            : '';
+
+        let panelHtml = '';
+        if (tab === 'robe') {
+            panelHtml = `
+                <div class="eh-avatar-section">
+                    <div class="eh-avatar-section__head">
+                        <span>Robe Color</span>
+                        <small>${escapeHtml((opts.robeColor.find((o) => o.id === draft.robeColor) || {}).label || 'Ember Orange')}</small>
+                    </div>
+                    <div class="eh-avatar-swatch-grid eh-avatar-swatch-grid--robe" role="radiogroup" aria-label="Robe color swatches">
+                        ${opts.robeColor.map((item) => {
+                            const sel = draft.robeColor === item.id;
+                            return `
+                                <button type="button" class="eh-avatar-swatch ${sel ? 'eh-avatar-swatch--active' : ''}" data-eh-avatar-pick="robeColor" data-eh-avatar-value="${escapeHtml(item.id)}" role="radio" aria-checked="${sel ? 'true' : 'false'}" aria-label="${escapeHtml(item.label)}" title="${escapeHtml(item.label)}" ${disabledAttr}>
+                                    <span class="eh-avatar-swatch__circle" style="background:${escapeHtml(item.hex)}"></span>
+                                    <span class="eh-avatar-swatch__label">${escapeHtml(item.label)}</span>
+                                </button>
+                            `;
+                        }).join('')}
+                    </div>
+                </div>
+            `;
+        } else if (tab === 'hair') {
+            panelHtml = `
+                <div class="eh-avatar-section">
+                    <div class="eh-avatar-section__head">
+                        <span>Hair Style</span>
+                        <small>${escapeHtml((opts.hairStyle.find((o) => o.id === draft.hairStyle) || {}).label || 'Short')}</small>
+                    </div>
+                    <div class="eh-avatar-chip-grid" role="radiogroup" aria-label="Hair styles">
+                        ${opts.hairStyle.map((item) => {
+                            const sel = draft.hairStyle === item.id;
+                            return `<button type="button" class="eh-avatar-chip ${sel ? 'eh-avatar-chip--active' : ''}" data-eh-avatar-pick="hairStyle" data-eh-avatar-value="${escapeHtml(item.id)}" role="radio" aria-checked="${sel ? 'true' : 'false'}" ${disabledAttr}>${escapeHtml(item.label)}</button>`;
+                        }).join('')}
+                    </div>
+                </div>
+                <div class="eh-avatar-section">
+                    <div class="eh-avatar-section__head">
+                        <span>Hair Color</span>
+                        <small>${escapeHtml((opts.hairColor.find((o) => o.id === draft.hairColor) || {}).label || 'Espresso')}</small>
+                    </div>
+                    <div class="eh-avatar-swatch-grid eh-avatar-swatch-grid--six" role="radiogroup" aria-label="Hair color swatches">
+                        ${opts.hairColor.map((item) => {
+                            const sel = draft.hairColor === item.id;
+                            return `
+                                <button type="button" class="eh-avatar-swatch ${sel ? 'eh-avatar-swatch--active' : ''}" data-eh-avatar-pick="hairColor" data-eh-avatar-value="${escapeHtml(item.id)}" role="radio" aria-checked="${sel ? 'true' : 'false'}" aria-label="${escapeHtml(item.label)}" title="${escapeHtml(item.label)}" ${disabledAttr}>
+                                    <span class="eh-avatar-swatch__circle" style="background:${escapeHtml(item.hex)}"></span>
+                                    <span class="eh-avatar-swatch__label">${escapeHtml(item.label)}</span>
+                                </button>
+                            `;
+                        }).join('')}
+                    </div>
+                </div>
+            `;
+        } else if (tab === 'skin') {
+            panelHtml = `
+                <div class="eh-avatar-section">
+                    <div class="eh-avatar-section__head">
+                        <span>Skin Tone</span>
+                        <small>${escapeHtml((opts.skinTone.find((o) => o.id === draft.skinTone) || {}).label || 'Tone 3')}</small>
+                    </div>
+                    <div class="eh-avatar-swatch-grid eh-avatar-swatch-grid--six" role="radiogroup" aria-label="Skin tone swatches">
+                        ${opts.skinTone.map((item) => {
+                            const sel = draft.skinTone === item.id;
+                            return `
+                                <button type="button" class="eh-avatar-swatch ${sel ? 'eh-avatar-swatch--active' : ''}" data-eh-avatar-pick="skinTone" data-eh-avatar-value="${escapeHtml(item.id)}" role="radio" aria-checked="${sel ? 'true' : 'false'}" aria-label="${escapeHtml(item.label)}" title="${escapeHtml(item.label)}" ${disabledAttr}>
+                                    <span class="eh-avatar-swatch__circle eh-avatar-swatch__circle--lg" style="background:${escapeHtml(item.hex)}"></span>
+                                    <span class="eh-avatar-swatch__label">${escapeHtml(item.label)}</span>
+                                </button>
+                            `;
+                        }).join('')}
+                    </div>
+                </div>
+            `;
+        } else {
+            panelHtml = `
+                <div class="eh-avatar-section">
+                    <div class="eh-avatar-section__head">
+                        <span>Optional Participation Prop</span>
+                        <small>Fun fellowship gear · never a holiness score</small>
+                    </div>
+                    <div class="eh-avatar-prop-grid" role="radiogroup" aria-label="Participation props">
+                        ${opts.accessory.map((item) => {
+                            const sel = draft.accessory === item.id;
+                            return `
+                                <button type="button" class="eh-avatar-prop-chip ${sel ? 'eh-avatar-prop-chip--active' : ''}" data-eh-avatar-pick="accessory" data-eh-avatar-value="${escapeHtml(item.id)}" role="radio" aria-checked="${sel ? 'true' : 'false'}" ${disabledAttr}>
+                                    <strong>${escapeHtml(item.label)}</strong>
+                                    <small>${escapeHtml(item.propNote || 'Community participation prop')}</small>
+                                </button>
+                            `;
+                        }).join('')}
+                    </div>
+                </div>
+            `;
+        }
+
+        const tabs = [
+            { id: 'robe', label: 'Robe' },
+            { id: 'hair', label: 'Hair' },
+            { id: 'skin', label: 'Skin' },
+            { id: 'prop', label: 'Prop' }
+        ];
+
+        this.sheetEl.className = 'eh-sheet-backdrop eh-sheet-backdrop--avatar';
+        this.sheetEl.hidden = false;
+        this.sheetEl.innerHTML = `
+            <div id="ehAvatarModal" class="eh-sheet eh-sheet--avatar" role="dialog" aria-modal="true" aria-label="Customize Koinonia Avatar">
+                <div class="eh-avatar-sheet__head">
+                    <div class="eh-avatar-sheet__title">
+                        <h3>👕 Customize Look</h3>
+                        <p>Optional island fellowship look · never a holiness score</p>
+                    </div>
+                    <div class="eh-avatar-sheet__turn-bar">
+                        <button type="button" class="eh-avatar-turn-btn" data-eh-avatar-turn="left" aria-label="Turn avatar left" title="Turn left">↺</button>
+                        <button type="button" class="eh-avatar-turn-btn" data-eh-avatar-turn="right" aria-label="Turn avatar right" title="Turn right">↻</button>
+                        <button type="button" class="eh-sheet__close" data-eh-avatar-cancel="1" aria-label="Cancel and close customizer">✕</button>
+                    </div>
+                </div>
+                <div class="eh-avatar-tabs" role="tablist" aria-label="Avatar customization categories">
+                    ${tabs.map((t) => {
+                        const isAct = tab === t.id;
+                        return `<button type="button" class="eh-avatar-tab ${isAct ? 'eh-avatar-tab--active' : ''}" data-eh-avatar-tab="${escapeHtml(t.id)}" role="tab" aria-selected="${isAct ? 'true' : 'false'}">${escapeHtml(t.label)}</button>`;
+                    }).join('')}
+                </div>
+                <div class="eh-avatar-sheet__body">
+                    ${errHtml}
+                    ${offlineHtml}
+                    ${panelHtml}
+                </div>
+                <div class="eh-avatar-sheet__footer">
+                    <button type="button" class="eh-btn-secondary eh-avatar-footer-btn" data-eh-avatar-reset="1" ${disabledAttr}>Reset</button>
+                    <button type="button" class="eh-btn-secondary eh-avatar-footer-btn" data-eh-avatar-cancel="1" ${disabledAttr}>Cancel</button>
+                    <button type="button" class="eh-btn-primary eh-avatar-footer-btn eh-avatar-footer-btn--save" data-eh-avatar-save="1" ${disabledAttr}>${saving ? 'Saving…' : 'Save Look'}</button>
                 </div>
             </div>
         `;
@@ -7248,7 +7859,8 @@ const EmberHavenEngine = {
             statsLines: statsLines.slice(0, 3),
             unlockedHighlights: [],
             inviteUrl: 'https://fogmin.site',
-            inviteEventTitle: nextEvent && nextEvent.title ? String(nextEvent.title) : ''
+            inviteEventTitle: nextEvent && nextEvent.title ? String(nextEvent.title) : '',
+            avatar: this.avatarState && this.avatarState.saved ? { ...this.avatarState.saved } : null
         };
     },
 
@@ -7812,8 +8424,13 @@ const EmberHavenEngine = {
     closeSheet() {
         if (!this.sheetEl) return;
         const wasCoopLobby = Boolean(this.sheetEl.querySelector('#ehCoopModal'));
+        const wasAvatarModal = Boolean(this.sheetEl.querySelector('#ehAvatarModal') || (this.avatarState && this.avatarState.open));
+        if (wasAvatarModal) {
+            this.cancelAvatarCustomization({ skipCloseSheet: true });
+        }
         this.sheetEl.hidden = true;
         this.sheetEl.innerHTML = '';
+        this.sheetEl.className = 'eh-sheet-backdrop';
         if (wasCoopLobby && this.mode === 'sanctuary' && this.coopState.room && this.coopState.room.status === 'lobby') {
             this.leaveCoopRoom(true);
         }
@@ -8068,6 +8685,47 @@ const EmberHavenEngine = {
                 }
                 if (target.closest('[data-eh-open-settings]')) {
                     this.openSettingsModal();
+                    return;
+                }
+                if (target.closest('[data-eh-open-avatar]')) {
+                    this.openAvatarModal();
+                    return;
+                }
+                const avatarTabBtn = target.closest('[data-eh-avatar-tab]');
+                if (avatarTabBtn) {
+                    this.audio.playSoftClick();
+                    const nextTab = avatarTabBtn.getAttribute('data-eh-avatar-tab') || 'robe';
+                    this.avatarState.activeTab = nextTab;
+                    this.renderAvatarModal();
+                    return;
+                }
+                const avatarPickBtn = target.closest('[data-eh-avatar-pick]');
+                if (avatarPickBtn) {
+                    this.audio.playSoftClick();
+                    const field = avatarPickBtn.getAttribute('data-eh-avatar-pick');
+                    const val = avatarPickBtn.getAttribute('data-eh-avatar-value');
+                    if (field && val) {
+                        this.previewAvatarDraft({ [field]: val });
+                    }
+                    return;
+                }
+                const avatarTurnBtn = target.closest('[data-eh-avatar-turn]');
+                if (avatarTurnBtn) {
+                    const dir = avatarTurnBtn.getAttribute('data-eh-avatar-turn') === 'left' ? 'left' : 'right';
+                    this.turnAvatarPreview(dir);
+                    return;
+                }
+                if (target.closest('[data-eh-avatar-reset]')) {
+                    this.resetAvatarDraftToDefault();
+                    return;
+                }
+                if (target.closest('[data-eh-avatar-cancel]')) {
+                    this.audio.playSoftClick();
+                    this.cancelAvatarCustomization();
+                    return;
+                }
+                if (target.closest('[data-eh-avatar-save]')) {
+                    void this.saveAvatarLook();
                     return;
                 }
                 const gfxBtn = target.closest('[data-eh-graphics-mode]');
@@ -8467,6 +9125,16 @@ const EmberHavenEngine = {
                 this.orbitState.lastX = e.clientX;
                 this.orbitState.lastY = e.clientY;
                 this.orbitState.movedDist += Math.hypot(dx, dy);
+                if (this.avatarState && this.avatarState.open) {
+                    this.avatarState.previewYawOffset = (Number(this.avatarState.previewYawOffset) || 0) + dx * 0.014;
+                    if (this.sanctuaryCtx && this.sanctuaryCtx.playerWalker) {
+                        setAvatarPreviewYawOffset(
+                            this.sanctuaryCtx.playerWalker,
+                            (Number(this.avatarState.basePreviewYawOffset) || 0) + this.avatarState.previewYawOffset
+                        );
+                    }
+                    return;
+                }
                 this.orbitState.targetAzimuth -= dx * 0.0085;
                 this.orbitState.targetElevation = Math.max(0.18, Math.min(1.14, this.orbitState.targetElevation + dy * 0.005));
                 return;
@@ -8495,6 +9163,9 @@ const EmberHavenEngine = {
             if (this.mode === 'sanctuary' && this.orbitState.dragging && e.pointerId === this.orbitState.pointerId) {
                 this.orbitState.dragging = false;
                 this.orbitState.pointerId = null;
+                if (this.avatarState && this.avatarState.open) {
+                    return;
+                }
                 // Clean short tap (not drag or pinch): Online Avatars -> Camp Seats (0–11) -> Gate -> Landmarks -> Relics -> Ground Tap-to-Walk
                 if (!this.orbitState.wasPinch && this.orbitState.movedDist < 10 && this.sanctuaryCtx && this.camera && this.renderer) {
                     const ctx = this.sanctuaryCtx;

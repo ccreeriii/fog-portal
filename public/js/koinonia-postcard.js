@@ -45,6 +45,99 @@ const TOKENS = Object.freeze({
     inkMuted: '#78716C'
 });
 
+function parseHexRgb(hex) {
+    const clean = String(hex || '').trim().replace(/^#/, '');
+    if (!/^[0-9a-fA-F]{6}$/.test(clean)) return null;
+    return {
+        r: parseInt(clean.slice(0, 2), 16),
+        g: parseInt(clean.slice(2, 4), 16),
+        b: parseInt(clean.slice(4, 6), 16)
+    };
+}
+
+function rgbToHex(r, g, b) {
+    const toByte = (v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0');
+    return `#${toByte(r)}${toByte(g)}${toByte(b)}`.toUpperCase();
+}
+
+function blendHex(hexA, hexB, ratioB) {
+    const a = parseHexRgb(hexA);
+    const b = parseHexRgb(hexB);
+    if (!a || !b) return TOKENS.amberAccent;
+    const t = Math.max(0, Math.min(1, Number(ratioB) || 0));
+    return rgbToHex(
+        a.r + (b.r - a.r) * t,
+        a.g + (b.g - a.g) * t,
+        a.b + (b.b - a.b) * t
+    );
+}
+
+/**
+ * Resolves a subtle postcard accent palette from an optional sanitized avatar.robeColor
+ * using window.KoinoniaAvatar.getRobeHex (falling back cleanly to warm amber).
+ * Zero PII — strictly reads the whitelisted robeColor enum token.
+ */
+export function resolvePostcardAccentPalette(avatar = null) {
+    const fallback = {
+        robeColor: 'ember-orange',
+        accentHex: TOKENS.amberAccent,
+        darkHex: TOKENS.amberDark,
+        borderHex: TOKENS.amberBorder,
+        tintHex: TOKENS.amberTint,
+        cardBorderHex: TOKENS.borderWarm,
+        glowRgba: 'rgba(253, 186, 116, 0.22)',
+        isCustom: false
+    };
+    const rawRobe = typeof avatar === 'string'
+        ? avatar
+        : (avatar && typeof avatar === 'object' && typeof avatar.robeColor === 'string' ? avatar.robeColor : '');
+    if (!rawRobe) return fallback;
+
+    const root = typeof globalThis !== 'undefined'
+        ? globalThis
+        : (typeof window !== 'undefined' ? window : null);
+    const avatarApi = root && root.KoinoniaAvatar && typeof root.KoinoniaAvatar === 'object'
+        ? root.KoinoniaAvatar
+        : null;
+    if (!avatarApi || typeof avatarApi.getRobeHex !== 'function') {
+        return fallback;
+    }
+
+    const sanitized = typeof avatarApi.sanitize === 'function'
+        ? avatarApi.sanitize({ robeColor: rawRobe })
+        : { robeColor: rawRobe };
+    if (!sanitized || sanitized.robeColor !== rawRobe || sanitized.robeColor === 'ember-orange') {
+        return fallback;
+    }
+
+    const accentHex = avatarApi.getRobeHex(sanitized.robeColor);
+    const rgb = parseHexRgb(accentHex);
+    if (!rgb) return fallback;
+
+    // Ensure high contrast for text on light tint even for very pale robes like cream-linen
+    const luminance = (0.299 * rgb.r + 0.587 * rgb.g + 0.114 * rgb.b) / 255;
+    const darkHex = luminance > 0.72
+        ? '#78716C'
+        : blendHex(accentHex, '#1C1917', 0.22);
+    const borderHex = luminance > 0.78
+        ? '#D6C7B2'
+        : blendHex(accentHex, '#FFFFFF', 0.56);
+    const tintHex = blendHex(accentHex, '#FFFFFF', 0.90);
+    const cardBorderHex = blendHex(accentHex, '#EAE3DA', 0.68);
+    const glowRgba = `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.16)`;
+
+    return {
+        robeColor: sanitized.robeColor,
+        accentHex,
+        darkHex,
+        borderHex,
+        tintHex,
+        cardBorderHex,
+        glowRgba,
+        isCustom: true
+    };
+}
+
 /**
  * Strips any PII-looking tokens (emails, phone/pass digits, URLs, HTML) and
  * returns strictly a safe first name (when shareFirstNameOnly is true) or safe short display name.
@@ -313,12 +406,14 @@ export async function composeKoinoniaPostcard({
     statsLines = [],
     unlockedHighlights = [],
     inviteUrl = DEFAULT_INVITE_URL,
-    inviteEventTitle = ''
+    inviteEventTitle = '',
+    avatar = null
 } = {}) {
     if (typeof document === 'undefined') {
         throw new Error('composeKoinoniaPostcard requires a browser DOM canvas context.');
     }
 
+    const accent = resolvePostcardAccentPalette(avatar);
     const fmtSpec = format === 'square' ? POSTCARD_FORMATS.square : POSTCARD_FORMATS.story;
     const isStory = fmtSpec.id === 'story';
     const W = fmtSpec.width;
@@ -359,14 +454,14 @@ export async function composeKoinoniaPostcard({
     ctx.fillStyle = TOKENS.creamBg;
     ctx.fillRect(0, 0, W, H);
 
-    // Soft ambient warm top glow
+    // Soft ambient warm top glow (subtly tinted by optional avatar robeColor)
     const ambientGrad = ctx.createRadialGradient(W * 0.82, H * 0.08, 40, W * 0.82, H * 0.08, W * 0.72);
-    ambientGrad.addColorStop(0, 'rgba(253, 186, 116, 0.22)');
+    ambientGrad.addColorStop(0, accent.glowRgba);
     ambientGrad.addColorStop(1, 'rgba(250, 248, 245, 0)');
     ctx.fillStyle = ambientGrad;
     ctx.fillRect(0, 0, W, H);
 
-    // 2. Crisp white inner postcard container with warm hairline border
+    // 2. Crisp white inner postcard container with subtle accent hairline border
     const pad = isStory ? 48 : 36;
     const cardX = pad;
     const cardY = pad;
@@ -378,7 +473,7 @@ export async function composeKoinoniaPostcard({
     ctx.shadowColor = 'rgba(28, 25, 23, 0.08)';
     ctx.shadowBlur = 32;
     ctx.shadowOffsetY = 12;
-    fillRoundedRect(ctx, cardX, cardY, cardW, cardH, 40, TOKENS.cardWhite, TOKENS.borderWarm, 2);
+    fillRoundedRect(ctx, cardX, cardY, cardW, cardH, 40, TOKENS.cardWhite, accent.cardBorderHex, 2.5);
     ctx.restore();
 
     const contentX = cardX + innerPad;
@@ -394,8 +489,8 @@ export async function composeKoinoniaPostcard({
         ctx.drawImage(logoImg, contentX, cursorY, logoSize, logoSize);
         ctx.restore();
     } else {
-        fillRoundedRect(ctx, contentX, cursorY, logoSize, logoSize, 18, TOKENS.amberTint, TOKENS.amberBorder, 2);
-        ctx.fillStyle = TOKENS.amberAccent;
+        fillRoundedRect(ctx, contentX, cursorY, logoSize, logoSize, 18, accent.tintHex, accent.borderHex, 2);
+        ctx.fillStyle = accent.accentHex;
         ctx.font = `800 ${Math.round(logoSize * 0.52)}px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
@@ -405,7 +500,7 @@ export async function composeKoinoniaPostcard({
     ctx.textAlign = 'left';
     ctx.textBaseline = 'alphabetic';
     const brandTextX = contentX + logoSize + 20;
-    ctx.fillStyle = TOKENS.amberDark;
+    ctx.fillStyle = accent.darkHex;
     ctx.font = `800 ${isStory ? 20 : 17}px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
     ctx.fillText('FIRE OF GOD MINISTRIES', brandTextX, cursorY + (isStory ? 27 : 22));
 
@@ -422,8 +517,8 @@ export async function composeKoinoniaPostcard({
     const pillW = pillTextW + pillPadX * 2;
     const pillX = contentX + contentW - pillW;
     const pillY = cursorY + Math.round((logoSize - pillH) / 2);
-    fillRoundedRect(ctx, pillX, pillY, pillW, pillH, pillH / 2, TOKENS.amberTint, TOKENS.amberBorder, 2);
-    ctx.fillStyle = TOKENS.amberDark;
+    fillRoundedRect(ctx, pillX, pillY, pillW, pillH, pillH / 2, accent.tintHex, accent.borderHex, 2);
+    ctx.fillStyle = accent.darkHex;
     ctx.textBaseline = 'middle';
     ctx.fillText(pillText, pillX + pillPadX, pillY + pillH / 2 + 1);
 
@@ -465,9 +560,9 @@ export async function composeKoinoniaPostcard({
     ctx.fillRect(contentX, cursorY + snapH - 120, snapW, 120);
     ctx.restore();
 
-    // Crisp warm frame stroke around snapshot
+    // Crisp frame stroke around snapshot (subtly tinted by avatar robeColor when customized)
     drawRoundedRectPath(ctx, contentX, cursorY, snapW, snapH, snapRadius);
-    ctx.strokeStyle = TOKENS.borderWarm;
+    ctx.strokeStyle = accent.isCustom ? accent.borderHex : TOKENS.borderWarm;
     ctx.lineWidth = 3;
     ctx.stroke();
 
@@ -481,7 +576,7 @@ export async function composeKoinoniaPostcard({
 
     for (let i = 0; i < chipCount; i += 1) {
         const cx = contentX + i * (chipW + chipGap);
-        fillRoundedRect(ctx, cx, cursorY, chipW, chipH, 22, TOKENS.creamBg, TOKENS.borderWarm, 2);
+        fillRoundedRect(ctx, cx, cursorY, chipW, chipH, 22, TOKENS.creamBg, accent.cardBorderHex, 2);
         ctx.fillStyle = TOKENS.inkPrimary;
         ctx.font = `700 ${isStory ? 22 : 17}px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
         ctx.textAlign = 'center';
@@ -495,7 +590,7 @@ export async function composeKoinoniaPostcard({
     // 7. Welcoming Invite Footer Card
     const footerH = cardY + cardH - innerPad - cursorY;
     const safeFooterH = Math.max(isStory ? 210 : 148, footerH);
-    fillRoundedRect(ctx, contentX, cursorY, contentW, safeFooterH, 28, TOKENS.amberTint, TOKENS.amberBorder, 2);
+    fillRoundedRect(ctx, contentX, cursorY, contentW, safeFooterH, 28, accent.tintHex, accent.borderHex, 2);
 
     const qrBoxSize = isStory ? 156 : 118;
     const qrPad = isStory ? 26 : 18;
@@ -506,7 +601,7 @@ export async function composeKoinoniaPostcard({
 
     ctx.textAlign = 'left';
     ctx.textBaseline = 'alphabetic';
-    ctx.fillStyle = TOKENS.amberDark;
+    ctx.fillStyle = accent.darkHex;
     ctx.font = `800 ${isStory ? 20 : 16}px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
     ctx.fillText('YOU ARE INVITED', footerTextX, cursorY + (isStory ? 54 : 38));
 
@@ -525,14 +620,14 @@ export async function composeKoinoniaPostcard({
     ctx.fillText(truncateTextToWidth(ctx, subFooter, footerTextMaxW), footerTextX, cursorY + (isStory ? 178 : 128));
 
     // Local QR code or minimalist offline invite seal
-    fillRoundedRect(ctx, qrX, qrY, qrBoxSize, qrBoxSize, 20, TOKENS.cardWhite, TOKENS.amberBorder, 2);
+    fillRoundedRect(ctx, qrX, qrY, qrBoxSize, qrBoxSize, 20, TOKENS.cardWhite, accent.borderHex, 2);
     if (qrSource) {
         const inset = 10;
         ctx.drawImage(qrSource, qrX + inset, qrY + inset, qrBoxSize - inset * 2, qrBoxSize - inset * 2);
     } else {
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillStyle = TOKENS.amberAccent;
+        ctx.fillStyle = accent.accentHex;
         ctx.font = `800 ${isStory ? 44 : 34}px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
         ctx.fillText('🔥', qrX + qrBoxSize / 2, qrY + qrBoxSize * 0.38);
         ctx.fillStyle = TOKENS.inkPrimary;

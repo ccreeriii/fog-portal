@@ -265,17 +265,24 @@ export function getLandmarkSignLabel(place) {
 // ============================================================================
 // GPU Disposal & Deterministic RNG Helpers
 // ============================================================================
-function disposeMaterial(mat) {
+function disposeMaterial(mat, seenMat = null, seenTex = null) {
     if (!mat) return;
     if (Array.isArray(mat)) {
-        for (let i = 0; i < mat.length; i += 1) disposeMaterial(mat[i]);
+        for (let i = 0; i < mat.length; i += 1) disposeMaterial(mat[i], seenMat, seenTex);
         return;
+    }
+    if (seenMat) {
+        if (seenMat.has(mat)) return;
+        seenMat.add(mat);
     }
     const texProps = ['map', 'alphaMap', 'emissiveMap', 'roughnessMap', 'metalnessMap', 'normalMap', 'bumpMap'];
     for (let i = 0; i < texProps.length; i += 1) {
         const tex = mat[texProps[i]];
         if (tex && typeof tex.dispose === 'function') {
-            tex.dispose();
+            if (!seenTex || !seenTex.has(tex)) {
+                if (seenTex) seenTex.add(tex);
+                tex.dispose();
+            }
         }
     }
     if (typeof mat.dispose === 'function') {
@@ -285,12 +292,16 @@ function disposeMaterial(mat) {
 
 export function disposeObjectTree(root) {
     if (!root) return;
+    const seenGeo = new Set();
+    const seenMat = new Set();
+    const seenTex = new Set();
     root.traverse((obj) => {
-        if (obj.geometry && typeof obj.geometry.dispose === 'function') {
+        if (obj.geometry && typeof obj.geometry.dispose === 'function' && !seenGeo.has(obj.geometry)) {
+            seenGeo.add(obj.geometry);
             obj.geometry.dispose();
         }
         if (obj.material) {
-            disposeMaterial(obj.material);
+            disposeMaterial(obj.material, seenMat, seenTex);
         }
     });
 }
@@ -2373,16 +2384,23 @@ export function flyCameraToPlace(orbitState, place = null, { isOverview = false,
 export function updateArchipelagoCamera(camera, orbitState, dt) {
     if (!camera || !orbitState) return;
 
-    if (!orbitState.dragging && !orbitState.focusSlug) {
+    const isAvatarPreview = Boolean(orbitState.avatarPreviewActive);
+    const minRadius = isAvatarPreview && Number.isFinite(Number(orbitState.minRadiusOverride))
+        ? Math.max(2.0, Number(orbitState.minRadiusOverride))
+        : CAMERA_MIN_RADIUS;
+    const minElevation = isAvatarPreview ? 0.04 : 0.18;
+    const camHeightOffset = isAvatarPreview ? 0.42 : 1.2;
+
+    if (!orbitState.dragging && !orbitState.focusSlug && !isAvatarPreview) {
         orbitState.targetAzimuth += dt * 0.055; // serene idle archipelago drift in overview
     }
 
     orbitState.targetRadius = Math.max(
-        CAMERA_MIN_RADIUS,
+        minRadius,
         Math.min(CAMERA_MAX_RADIUS, Number(orbitState.targetRadius) || 32.5)
     );
     orbitState.targetElevation = Math.max(
-        0.18,
+        minElevation,
         Math.min(1.16, Number(orbitState.targetElevation) || 0.48)
     );
 
@@ -2399,7 +2417,7 @@ export function updateArchipelagoCamera(camera, orbitState, dt) {
     const az = orbitState.azimuth;
     camera.position.set(
         orbitState.lookX + Math.sin(az) * Math.cos(el) * r,
-        orbitState.lookY + Math.sin(el) * r + 1.2,
+        orbitState.lookY + Math.sin(el) * r + camHeightOffset,
         orbitState.lookZ + Math.cos(az) * Math.cos(el) * r
     );
     camera.lookAt(orbitState.lookX, orbitState.lookY, orbitState.lookZ);
@@ -3050,13 +3068,45 @@ export function createReactionFloatSprite(emoji = '🙏') {
     return sprite;
 }
 
+function getKoinoniaAvatarApi() {
+    const root = typeof globalThis !== 'undefined'
+        ? globalThis
+        : (typeof window !== 'undefined' ? window : null);
+    if (!root || !root.KoinoniaAvatar || typeof root.KoinoniaAvatar !== 'object') {
+        return null;
+    }
+    return root.KoinoniaAvatar;
+}
+
+function canUseKoinoniaAvatarBuilder(avatarApi, threeRef = THREE) {
+    return Boolean(
+        avatarApi
+        && typeof avatarApi.buildAvatarParts === 'function'
+        && typeof avatarApi.applyAvatarAppearance === 'function'
+        && threeRef
+        && typeof threeRef.Group === 'function'
+        && typeof threeRef.BoxGeometry === 'function'
+        && typeof threeRef.DodecahedronGeometry === 'function'
+    );
+}
+
+function isSameAvatarConfig(a, b) {
+    if (!a || !b) return false;
+    return a.robeColor === b.robeColor
+        && a.hairStyle === b.hairStyle
+        && a.hairColor === b.hairColor
+        && a.skinTone === b.skinTone
+        && a.accessory === b.accessory;
+}
+
 export function createPilgrimAvatar({
     name = 'Friend',
     colorIndex = 0,
     isSelf = false,
     seated = true,
     youthId = null,
-    showNameTag = true
+    showNameTag = true,
+    avatar = null
 } = {}) {
     const palette = AVATAR_CLOAK_PALETTE[Math.abs(Number(colorIndex) || 0) % AVATAR_CLOAK_PALETTE.length];
     const group = new THREE.Group();
@@ -3085,66 +3135,101 @@ export function createPilgrimAvatar({
 
     bodyPivot.add(leftLeg, rightLeg);
 
-    // Stylized Cloak Body
-    const cloak = new THREE.Mesh(
-        new THREE.ConeGeometry(0.42, 0.98, 7),
-        new THREE.MeshStandardMaterial({
-            color: palette.cloak,
-            emissive: isSelf ? palette.cloak : 0x000000,
-            emissiveIntensity: isSelf ? 0.16 : 0,
-            roughness: 0.76,
-            flatShading: true
-        })
-    );
-    cloak.position.y = 0.82;
-    cloak.castShadow = true;
-    bodyPivot.add(cloak);
+    // v172 — Reuse window.KoinoniaAvatar when loaded (safe deterministic legacy fallback otherwise)
+    const avatarApi = getKoinoniaAvatarApi();
+    let avatarParts = null;
+    let avatarConfig = null;
+    let activeAccentHex = palette.hex;
+    let head = null;
+    let staffGroup = null;
+    let lanternBulb = null;
 
-    // Warm Scarf Collar
-    const scarf = new THREE.Mesh(
-        new THREE.TorusGeometry(0.24, 0.072, 6, 12),
-        new THREE.MeshStandardMaterial({ color: palette.scarf, roughness: 0.62 })
-    );
-    scarf.rotation.x = Math.PI / 2;
-    scarf.position.y = 1.24;
-    bodyPivot.add(scarf);
+    if (canUseKoinoniaAvatarBuilder(avatarApi, THREE)) {
+        const robeList = Array.isArray(avatarApi.AVATAR_ROBE_COLORS) && avatarApi.AVATAR_ROBE_COLORS.length > 0
+            ? avatarApi.AVATAR_ROBE_COLORS
+            : null;
+        const seedConfig = (avatar && typeof avatar === 'object')
+            ? avatar
+            : (!isSelf && robeList
+                ? { robeColor: robeList[Math.abs(Number(colorIndex) || 0) % robeList.length] }
+                : null);
+        avatarConfig = typeof avatarApi.sanitize === 'function' ? avatarApi.sanitize(seedConfig) : seedConfig;
+        if (avatarConfig && typeof avatarApi.getRobeHex === 'function') {
+            activeAccentHex = avatarApi.getRobeHex(avatarConfig.robeColor);
+        }
+        avatarParts = avatarApi.buildAvatarParts(THREE, avatarConfig, {
+            castShadow: true,
+            receiveShadow: false,
+            scale: 1.52
+        });
+        avatarParts.position.set(0, 0.36, 0);
+        bodyPivot.add(avatarParts);
 
-    // Head + Hood
-    const head = new THREE.Mesh(
-        new THREE.SphereGeometry(0.24, 10, 8),
-        new THREE.MeshStandardMaterial({ color: 0xfde6c4, roughness: 0.68 })
-    );
-    head.position.y = 1.5;
-    head.castShadow = true;
-    bodyPivot.add(head);
+        const refs = avatarParts.userData && avatarParts.userData.koinoniaAvatar && avatarParts.userData.koinoniaAvatar.refs;
+        head = (refs && refs.headGroup) || bodyPivot;
+        staffGroup = (refs && refs.accessoryGroup) || null;
+    } else {
+        // Deterministic fallback stylized pilgrim cloak body
+        const cloak = new THREE.Mesh(
+            new THREE.ConeGeometry(0.42, 0.98, 7),
+            new THREE.MeshStandardMaterial({
+                color: palette.cloak,
+                emissive: isSelf ? palette.cloak : 0x000000,
+                emissiveIntensity: isSelf ? 0.16 : 0,
+                roughness: 0.76,
+                flatShading: true
+            })
+        );
+        cloak.position.y = 0.82;
+        cloak.castShadow = true;
+        bodyPivot.add(cloak);
 
-    const hood = new THREE.Mesh(
-        new THREE.ConeGeometry(0.31, 0.38, 7),
-        new THREE.MeshStandardMaterial({ color: palette.hood, roughness: 0.8, flatShading: true })
-    );
-    hood.position.set(0, 1.69, -0.04);
-    hood.rotation.x = -0.22;
-    bodyPivot.add(hood);
+        // Warm Scarf Collar
+        const scarf = new THREE.Mesh(
+            new THREE.TorusGeometry(0.24, 0.072, 6, 12),
+            new THREE.MeshStandardMaterial({ color: palette.scarf, roughness: 0.62 })
+        );
+        scarf.rotation.x = Math.PI / 2;
+        scarf.position.y = 1.24;
+        bodyPivot.add(scarf);
 
-    // Pilgrim Lantern Staff
-    const staffGroup = new THREE.Group();
-    staffGroup.position.set(0.36, 0.88, 0.14);
-    const stick = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.032, 0.04, 1.48, 5),
-        new THREE.MeshStandardMaterial({ color: 0x6b4226, roughness: 0.9 })
-    );
-    const lanternBulb = new THREE.Mesh(
-        new THREE.OctahedronGeometry(0.14, 0),
-        new THREE.MeshStandardMaterial({
-            color: palette.lantern,
-            emissive: palette.cloak,
-            emissiveIntensity: isSelf ? 1.55 : 1.05,
-            roughness: 0.2
-        })
-    );
-    lanternBulb.position.set(0, 0.62, 0.12);
-    staffGroup.add(stick, lanternBulb);
-    bodyPivot.add(staffGroup);
+        // Head + Hood
+        head = new THREE.Mesh(
+            new THREE.SphereGeometry(0.24, 10, 8),
+            new THREE.MeshStandardMaterial({ color: 0xfde6c4, roughness: 0.68 })
+        );
+        head.position.y = 1.5;
+        head.castShadow = true;
+        bodyPivot.add(head);
+
+        const hood = new THREE.Mesh(
+            new THREE.ConeGeometry(0.31, 0.38, 7),
+            new THREE.MeshStandardMaterial({ color: palette.hood, roughness: 0.8, flatShading: true })
+        );
+        hood.position.set(0, 1.69, -0.04);
+        hood.rotation.x = -0.22;
+        bodyPivot.add(hood);
+
+        // Pilgrim Lantern Staff
+        staffGroup = new THREE.Group();
+        staffGroup.position.set(0.36, 0.88, 0.14);
+        const stick = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.032, 0.04, 1.48, 5),
+            new THREE.MeshStandardMaterial({ color: 0x6b4226, roughness: 0.9 })
+        );
+        lanternBulb = new THREE.Mesh(
+            new THREE.OctahedronGeometry(0.14, 0),
+            new THREE.MeshStandardMaterial({
+                color: palette.lantern,
+                emissive: palette.cloak,
+                emissiveIntensity: isSelf ? 1.55 : 1.05,
+                roughness: 0.2
+            })
+        );
+        lanternBulb.position.set(0, 0.62, 0.12);
+        staffGroup.add(stick, lanternBulb);
+        bodyPivot.add(staffGroup);
+    }
 
     // Subtle ground highlight ring for signed-in player
     let selfHalo = null;
@@ -3165,7 +3250,7 @@ export function createPilgrimAvatar({
     }
 
     let formattedName = formatAvatarFirstName(name);
-    let nameSprite = createAvatarNameSprite(formattedName, palette.hex, isSelf);
+    let nameSprite = createAvatarNameSprite(formattedName, activeAccentHex, isSelf);
     nameSprite.position.set(0, 2.24, 0);
     nameSprite.visible = Boolean(showNameTag);
     group.add(nameSprite);
@@ -3202,14 +3287,17 @@ export function createPilgrimAvatar({
         tapCollider,
         palette,
         formattedName,
+        avatarParts,
+        avatarConfig,
+        previewYawOffset: 0,
         setPose(poseMode, t = 0, phase = 0) {
             if (poseMode === 'seated') {
                 bodyPivot.position.y = 0.18 + Math.sin(t * 2.1 + phase) * 0.025;
                 bodyPivot.rotation.z = Math.sin(t * 1.4 + phase) * 0.035;
                 leftLeg.rotation.x = -Math.PI * 0.42;
                 rightLeg.rotation.x = -Math.PI * 0.42;
-                staffGroup.rotation.x = -0.18;
-                head.rotation.x = Math.sin(t * 1.7 + phase) * 0.04;
+                if (!avatarParts && staffGroup) staffGroup.rotation.x = -0.18;
+                if (head && head !== bodyPivot) head.rotation.x = Math.sin(t * 1.7 + phase) * 0.04;
                 nameSprite.position.y = 2.22 + Math.sin(t * 2.1 + phase) * 0.025;
             } else if (poseMode === 'walking') {
                 const stride = Math.sin(t * 14.5 + phase);
@@ -3218,8 +3306,8 @@ export function createPilgrimAvatar({
                 bodyPivot.rotation.z = stride * 0.06;
                 leftLeg.rotation.x = stride * 0.62;
                 rightLeg.rotation.x = -stride * 0.62;
-                staffGroup.rotation.x = -stride * 0.36;
-                head.rotation.x = 0.04;
+                if (!avatarParts && staffGroup) staffGroup.rotation.x = -stride * 0.36;
+                if (head && head !== bodyPivot) head.rotation.x = 0.04;
                 nameSprite.position.y = 2.3 + bob;
             } else {
                 // standing idle
@@ -3227,10 +3315,32 @@ export function createPilgrimAvatar({
                 bodyPivot.rotation.z = 0;
                 leftLeg.rotation.x = 0;
                 rightLeg.rotation.x = 0;
-                staffGroup.rotation.x = Math.sin(t * 1.8 + phase) * 0.05;
-                head.rotation.x = 0;
+                if (!avatarParts && staffGroup) staffGroup.rotation.x = Math.sin(t * 1.8 + phase) * 0.05;
+                if (head && head !== bodyPivot) head.rotation.x = 0;
                 nameSprite.position.y = 2.28 + Math.sin(t * 2.4 + phase) * 0.03;
             }
+        },
+        setPreviewYawOffset(rad = 0) {
+            const safeRad = Number.isFinite(Number(rad)) ? Number(rad) : 0;
+            avatarHandle.previewYawOffset = safeRad;
+            bodyPivot.rotation.y = safeRad;
+            return safeRad;
+        },
+        setAvatarAppearance(nextConfig) {
+            const api = getKoinoniaAvatarApi();
+            if (!api || !avatarParts || typeof api.applyAvatarAppearance !== 'function') {
+                return avatarConfig;
+            }
+            const nextSanitized = typeof api.sanitize === 'function' ? api.sanitize(nextConfig) : nextConfig;
+            if (isSameAvatarConfig(avatarConfig, nextSanitized)) {
+                return avatarConfig;
+            }
+            avatarConfig = api.applyAvatarAppearance(avatarParts, THREE, nextSanitized);
+            avatarHandle.avatarConfig = avatarConfig;
+            if (avatarConfig && typeof api.getRobeHex === 'function') {
+                activeAccentHex = api.getRobeHex(avatarConfig.robeColor);
+            }
+            return avatarConfig;
         },
         setNameVisible(visible) {
             if (nameSprite) nameSprite.visible = Boolean(visible);
@@ -3244,13 +3354,26 @@ export function createPilgrimAvatar({
                 group.remove(nameSprite);
                 disposeObjectTree(nameSprite);
             }
-            nameSprite = createAvatarNameSprite(nextFormatted, palette.hex, isSelf);
+            nameSprite = createAvatarNameSprite(nextFormatted, activeAccentHex, isSelf);
             nameSprite.position.set(0, 2.24, 0);
             nameSprite.visible = prevVisible;
             group.add(nameSprite);
             return true;
         },
         dispose() {
+            const api = getKoinoniaAvatarApi();
+            if (avatarParts) {
+                if (avatarParts.parent) {
+                    avatarParts.parent.remove(avatarParts);
+                }
+                if (api && typeof api.disposeAvatarParts === 'function') {
+                    api.disposeAvatarParts(avatarParts);
+                } else {
+                    disposeObjectTree(avatarParts);
+                }
+                avatarParts = null;
+                avatarHandle.avatarParts = null;
+            }
             disposeObjectTree(group);
         }
     };
@@ -3385,6 +3508,26 @@ export function buildIslandWalkPath(fromPos, fromSlug, targetPlace, seat0) {
     };
 }
 
+export function previewLocalAvatar(walkerCtx, config) {
+    if (!walkerCtx || !walkerCtx.avatar || typeof walkerCtx.avatar.setAvatarAppearance !== 'function') {
+        return null;
+    }
+    return walkerCtx.avatar.setAvatarAppearance(config);
+}
+
+export function setAvatarPreviewYawOffset(walkerCtx, rad = 0, { immediate = false } = {}) {
+    const safeRad = Number.isFinite(Number(rad)) ? Number(rad) : 0;
+    if (!walkerCtx) return safeRad;
+    walkerCtx.previewYawOffset = safeRad;
+    if (immediate) {
+        walkerCtx.currentPreviewYaw = safeRad;
+        if (walkerCtx.avatar && typeof walkerCtx.avatar.setPreviewYawOffset === 'function') {
+            walkerCtx.avatar.setPreviewYawOffset(safeRad);
+        }
+    }
+    return safeRad;
+}
+
 export function createPlayerWalkerController({ avatar, seat0, parentGroup }) {
     const sparkleGroup = new THREE.Group();
     if (parentGroup) {
@@ -3407,6 +3550,15 @@ export function createPlayerWalkerController({ avatar, seat0, parentGroup }) {
         currentSlug: 'home_sanctuary',
         activeWalk: null,
         footstepCooldown: 0,
+        previewYawOffset: 0,
+        currentPreviewYaw: 0,
+        avatarPreviewActive: false,
+        previewLocalAvatar(config) {
+            return previewLocalAvatar(this, config);
+        },
+        setAvatarPreviewYawOffset(rad = 0, opts = {}) {
+            return setAvatarPreviewYawOffset(this, rad, opts);
+        },
         dispose() {
             while (sparkleGroup.children.length > 0) {
                 const c = sparkleGroup.children[0];
@@ -3868,7 +4020,7 @@ export function createOuterCrowdManager(parentGroup, threeRef = THREE) {
     cloakInst.userData.isOuterCrowdInstanced = true;
 
     const headGeo = new T.SphereGeometry(0.22, 8, 6);
-    const headMat = new T.MeshStandardMaterial({ color: 0xfde6c4, roughness: 0.7 });
+    const headMat = new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.7 });
     const headInst = new T.InstancedMesh(headGeo, headMat, OUTER_CROWD_MAX);
     headInst.count = 0;
 
@@ -3891,6 +4043,7 @@ export function createOuterCrowdManager(parentGroup, threeRef = THREE) {
         hoodInst,
         activeMembers: [],
         sync(outerMembers = []) {
+            const avatarApi = getKoinoniaAvatarApi();
             const list = Array.isArray(outerMembers) ? outerMembers.slice(0, slots.length) : [];
             manager.activeMembers = [];
             const n = list.length;
@@ -3903,25 +4056,42 @@ export function createOuterCrowdManager(parentGroup, threeRef = THREE) {
                 const slot = slots[i];
                 const pal = AVATAR_CLOAK_PALETTE[Math.abs(Number(m.colorIndex) || i) % AVATAR_CLOAK_PALETTE.length];
                 const safeName = formatAvatarFirstName(m.firstName || m.displayName || 'Friend');
+                const memberAvatar = m && m.avatar && typeof m.avatar === 'object' ? m.avatar : null;
+                const robeHex = (avatarApi && typeof avatarApi.getRobeHex === 'function' && memberAvatar && memberAvatar.robeColor)
+                    ? avatarApi.getRobeHex(memberAvatar && memberAvatar.robeColor)
+                    : pal.hex;
+                const robeInt = parseHexToInt(robeHex, pal.cloak);
+                const skinHex = (avatarApi && typeof avatarApi.getSkinHex === 'function' && memberAvatar && memberAvatar.skinTone)
+                    ? avatarApi.getSkinHex(memberAvatar.skinTone)
+                    : '#FDE6C4';
+                const skinInt = parseHexToInt(skinHex, 0xfde6c4);
+                const hairHex = (avatarApi && typeof avatarApi.getHairHex === 'function' && memberAvatar && memberAvatar.hairColor)
+                    ? avatarApi.getHairHex(memberAvatar.hairColor)
+                    : null;
+                const hoodInt = hairHex
+                    ? parseHexToInt(hairHex, pal.hood)
+                    : (memberAvatar && memberAvatar.robeColor ? robeInt : pal.hood);
 
                 dummy.position.set(slot.x, slot.y + 0.72, slot.z);
                 dummy.rotation.set(0, slot.facingY, 0);
                 dummy.scale.set(1, 1, 1);
                 dummy.updateMatrix();
                 cloakInst.setMatrixAt(i, dummy.matrix);
-                colorTmp.setHex(pal.cloak);
+                colorTmp.setHex(robeInt);
                 cloakInst.setColorAt(i, colorTmp);
 
                 dummy.position.set(slot.x, slot.y + 1.36, slot.z);
                 dummy.rotation.set(0, slot.facingY, 0);
                 dummy.updateMatrix();
                 headInst.setMatrixAt(i, dummy.matrix);
+                colorTmp.setHex(skinInt);
+                headInst.setColorAt(i, colorTmp);
 
                 dummy.position.set(slot.x, slot.y + 1.54, slot.z);
                 dummy.rotation.set(-0.18, slot.facingY, 0);
                 dummy.updateMatrix();
                 hoodInst.setMatrixAt(i, dummy.matrix);
-                colorTmp.setHex(pal.hood);
+                colorTmp.setHex(hoodInt);
                 hoodInst.setColorAt(i, colorTmp);
 
                 manager.activeMembers.push({
@@ -3932,7 +4102,8 @@ export function createOuterCrowdManager(parentGroup, threeRef = THREE) {
                     z: slot.z,
                     facingY: slot.facingY,
                     colorIndex: Number(m.colorIndex) || i,
-                    hex: pal.hex,
+                    hex: robeHex,
+                    avatar: memberAvatar,
                     ring: 'outer',
                     instanceId: i
                 });
@@ -3941,6 +4112,7 @@ export function createOuterCrowdManager(parentGroup, threeRef = THREE) {
             cloakInst.instanceMatrix.needsUpdate = true;
             if (cloakInst.instanceColor) cloakInst.instanceColor.needsUpdate = true;
             headInst.instanceMatrix.needsUpdate = true;
+            if (headInst.instanceColor) headInst.instanceColor.needsUpdate = true;
             hoodInst.instanceMatrix.needsUpdate = true;
             if (hoodInst.instanceColor) hoodInst.instanceColor.needsUpdate = true;
 
@@ -4064,5 +4236,24 @@ export function updatePlayerWalk(walkerCtx, dt, t) {
         return;
     }
 
-    walkerCtx.avatar.setPose(walkerCtx.state === 'seated' ? 'seated' : 'standing', t, 0);
+    // Smoothly ease avatar preview turntable yaw offset (zero per-frame allocations)
+    const targetYaw = Number.isFinite(Number(walkerCtx.previewYawOffset)) ? Number(walkerCtx.previewYawOffset) : 0;
+    const curYaw = Number.isFinite(Number(walkerCtx.currentPreviewYaw)) ? Number(walkerCtx.currentPreviewYaw) : 0;
+    if (Math.abs(targetYaw - curYaw) > 0.0005) {
+        const yawLerp = stepDt > 0 ? Math.min(1, 1 - Math.exp(-stepDt * 12)) : 1;
+        walkerCtx.currentPreviewYaw = curYaw + (targetYaw - curYaw) * yawLerp;
+        if (typeof walkerCtx.avatar.setPreviewYawOffset === 'function') {
+            walkerCtx.avatar.setPreviewYawOffset(walkerCtx.currentPreviewYaw);
+        }
+    } else if (curYaw !== targetYaw) {
+        walkerCtx.currentPreviewYaw = targetYaw;
+        if (typeof walkerCtx.avatar.setPreviewYawOffset === 'function') {
+            walkerCtx.avatar.setPreviewYawOffset(targetYaw);
+        }
+    }
+
+    const idlePose = walkerCtx.avatarPreviewActive
+        ? 'standing'
+        : (walkerCtx.state === 'seated' ? 'seated' : 'standing');
+    walkerCtx.avatar.setPose(idlePose, t, 0);
 }
