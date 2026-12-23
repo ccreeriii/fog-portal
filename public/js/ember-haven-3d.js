@@ -415,7 +415,9 @@ function disposeObjectTree(root) {
     if (!root) return;
     const avatarApi = (typeof window !== 'undefined' && window.KoinoniaAvatar && typeof window.KoinoniaAvatar === 'object')
         ? window.KoinoniaAvatar
-        : null;
+        : ((typeof globalThis !== 'undefined' && globalThis.KoinoniaAvatar && typeof globalThis.KoinoniaAvatar === 'object')
+            ? globalThis.KoinoniaAvatar
+            : null);
     const avatarNodes = [];
     root.traverse((obj) => {
         if (obj && obj.userData && obj.userData.koinoniaAvatar) {
@@ -2866,6 +2868,9 @@ const EmberHavenEngine = {
         this.audio.playFlamePulse();
         this.buildRescueScene({ coopRoom: room });
         this.renderHUD();
+        if (this.avatarState && !this.avatarState.loaded && !this.avatarState.loading && typeof this.fetchAvatarConfig === 'function') {
+            void this.fetchAvatarConfig();
+        }
     },
 
     async postCoopSync({ x, z, rotY, pulseActive = false, action = null }) {
@@ -3161,6 +3166,9 @@ const EmberHavenEngine = {
         this.audio.playFlamePulse();
         this.buildRescueScene({ coopRoom: null });
         this.renderHUD();
+        if (this.avatarState && !this.avatarState.loaded && !this.avatarState.loading && typeof this.fetchAvatarConfig === 'function') {
+            void this.fetchAvatarConfig();
+        }
     },
 
     returnToSanctuary() {
@@ -3183,6 +3191,14 @@ const EmberHavenEngine = {
     },
 
     buildRescueScene({ coopRoom = null } = {}) {
+        // Carry forward any already-resolved island walker avatar look before teardown clears sanctuaryCtx
+        const preTeardownAvatar = this.sanctuaryCtx
+            && this.sanctuaryCtx.playerWalker
+            && this.sanctuaryCtx.playerWalker.avatar
+            && this.sanctuaryCtx.playerWalker.avatar.avatarConfig;
+        if (this.avatarState && !this.avatarState.loaded && preTeardownAvatar) {
+            this.avatarState.saved = this.sanitizeAvatarConfigSafe(preTeardownAvatar);
+        }
         this.teardownActiveScene();
         this.mode = 'rescue';
 
@@ -3577,6 +3593,7 @@ const EmberHavenEngine = {
             avatarApi
             && typeof avatarApi.buildAvatarParts === 'function'
             && typeof avatarApi.applyAvatarAppearance === 'function'
+            && typeof THREE.Group === 'function'
             && typeof THREE.BoxGeometry === 'function'
             && typeof THREE.DodecahedronGeometry === 'function'
         );
@@ -3645,16 +3662,18 @@ const EmberHavenEngine = {
             playerGroup.add(coopTeamRing);
         }
 
-        // Staff + Swinging Lantern (mirror to left side when custom right-hand prop is equipped)
+        // Staff + Swinging Lantern (mirror to opposite side when right-hand prop or angled back-shoulder guitar is equipped)
         const staffGroup = new THREE.Group();
-        const rightHandProp = Boolean(
+        staffGroup.name = 'rescue-lantern-staff';
+        const mirrorStaffSide = Boolean(
             avatarParts
             && savedAvatarConfig
             && (savedAvatarConfig.accessory === 'pilgrim-staff'
                 || savedAvatarConfig.accessory === 'lantern'
-                || savedAvatarConfig.accessory === 'compass')
+                || savedAvatarConfig.accessory === 'compass'
+                || savedAvatarConfig.accessory === 'guitar')
         );
-        staffGroup.position.set(rightHandProp ? -0.54 : (avatarParts ? 0.54 : 0.46), 0.95, 0.22);
+        staffGroup.position.set(mirrorStaffSide ? -0.54 : (avatarParts ? 0.54 : 0.46), 0.95, 0.22);
         const staffStick = new THREE.Mesh(
             new THREE.CylinderGeometry(0.04, 0.05, 1.85, 6),
             new THREE.MeshStandardMaterial({ color: 0x6b4226, roughness: 0.9 })
@@ -5432,7 +5451,7 @@ const EmberHavenEngine = {
         }
 
         if (this.mode === 'rescue' && this.rescueCtx) {
-            this.hudEl.classList.remove('eh-hud--sanctuary');
+            this.hudEl.classList.remove('eh-hud--sanctuary', 'eh-hud--map-open', 'eh-hud--avatar-preview');
             const isCoop = Boolean(this.rescueCtx.isCoop);
             const teamCount = isCoop && this.coopState.room
                 ? Math.max(1, Number(this.coopState.room.playerCount) || 1)
@@ -5524,6 +5543,7 @@ const EmberHavenEngine = {
         const statusOpen = Boolean(this.hudState.statusPopoverOpen);
         const dockExpanded = Boolean(this.hudState.dockExpanded);
         const mapStripVisible = Boolean(this.hudState.mapStripOpen || dockExpanded || isFullView);
+        this.hudEl.classList.toggle('eh-hud--map-open', mapStripVisible);
         const actionsOpen = Boolean(!dockExpanded && this.hudState.actionsPopoverOpen);
         const showHint = !this.hudState.hintDismissed;
 
@@ -7171,6 +7191,9 @@ const EmberHavenEngine = {
         if (typeof window !== 'undefined' && window.KoinoniaAvatar && typeof window.KoinoniaAvatar === 'object') {
             return window.KoinoniaAvatar;
         }
+        if (typeof globalThis !== 'undefined' && globalThis.KoinoniaAvatar && typeof globalThis.KoinoniaAvatar === 'object') {
+            return globalThis.KoinoniaAvatar;
+        }
         return null;
     },
 
@@ -7260,10 +7283,11 @@ const EmberHavenEngine = {
         if (applied) {
             ctx.avatarConfig = { ...applied };
             if (ctx.staffGroup) {
-                const rightHandProp = applied.accessory === 'pilgrim-staff'
+                const mirrorStaffSide = applied.accessory === 'pilgrim-staff'
                     || applied.accessory === 'lantern'
-                    || applied.accessory === 'compass';
-                ctx.staffGroup.position.x = rightHandProp ? -0.54 : 0.54;
+                    || applied.accessory === 'compass'
+                    || applied.accessory === 'guitar';
+                ctx.staffGroup.position.x = mirrorStaffSide ? -0.54 : 0.54;
             }
         }
         return applied;

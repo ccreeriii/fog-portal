@@ -389,7 +389,9 @@
                 const neckMat = new THREE.MeshStandardMaterial({ color: 0x4A2C16, roughness: 0.75, metalness: 0.05 });
 
                 const guitarRoot = new THREE.Group();
-                guitarRoot.position.set(-0.04, 0.48, -0.24);
+                guitarRoot.name = 'avatar-prop-guitar';
+                guitarRoot.position.set(-0.04, 0.49, -0.275);
+                guitarRoot.rotation.x = 0.10;
                 guitarRoot.rotation.z = -0.52;
 
                 const lowerBout = createMesh(THREE, new THREE.CylinderGeometry(0.135, 0.135, 0.065, 10), spruceMat, options);

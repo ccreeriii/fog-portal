@@ -77,8 +77,9 @@ function createMockThreeSandbox() {
     }
 
     class MockGeo {
-        constructor() {
+        constructor(geoType = 'BufferGeometry') {
             createdGeos += 1;
+            this.geoType = geoType;
             this.disposed = false;
             this.attributes = {
                 position: {
@@ -104,6 +105,13 @@ function createMockThreeSandbox() {
             assert.equal(this.disposed, false, 'Geometry must never be double-disposed');
             this.disposed = true;
             disposedGeos += 1;
+        }
+    }
+
+    class MockConeGeo extends MockGeo {
+        constructor(...args) {
+            super('ConeGeometry');
+            this.args = args;
         }
     }
 
@@ -213,7 +221,7 @@ function createMockThreeSandbox() {
         BufferGeometry: MockGeo,
         BoxGeometry: MockGeo,
         CircleGeometry: MockGeo,
-        ConeGeometry: MockGeo,
+        ConeGeometry: MockConeGeo,
         CylinderGeometry: MockGeo,
         DodecahedronGeometry: MockGeo,
         IcosahedronGeometry: MockGeo,
@@ -231,6 +239,8 @@ function createMockThreeSandbox() {
     };
 
     const mockDocument = {
+        addEventListener() {},
+        removeEventListener() {},
         createElement(tag) {
             if (tag === 'canvas') {
                 return {
@@ -340,6 +350,8 @@ function loadPostcardModule({ withKoinoniaAvatar = true } = {}) {
     const fillStylesUsed = [];
     const strokeStylesUsed = [];
     const mockDocument = {
+        addEventListener() {},
+        removeEventListener() {},
         createElement(tag) {
             if (tag === 'canvas') {
                 return {
@@ -485,6 +497,117 @@ function loadChaptersModule({ withKoinoniaAvatar = true } = {}) {
     vm.runInNewContext(transformed, sandbox, { filename: 'ember-haven-chapters.vm.js' });
     return {
         mod: sandbox.module.exports,
+        THREE: env.THREE,
+        stats: env.stats,
+        counters: () => ({ buildAvatarPartsCalls, applyAvatarAppearanceCalls, disposeAvatarPartsCalls })
+    };
+}
+
+function loadEmberHavenEngineModule({ withKoinoniaAvatar = true } = {}) {
+    const raw = fs.readFileSync(path.join(repositoryRoot, 'public', 'js', 'ember-haven-3d.js'), 'utf8');
+    const bodyStart = raw.indexOf('const TREE_STAGE_THRESHOLDS =');
+    assert.ok(bodyStart > 0, 'ember-haven-3d.js must define TREE_STAGE_THRESHOLDS after imports');
+    const transformed = raw.slice(bodyStart)
+        + `\nmodule.exports = { EmberHavenEngine, disposeObjectTree };`;
+
+    const env = createMockThreeSandbox();
+    let disposeAvatarPartsCalls = 0;
+    let buildAvatarPartsCalls = 0;
+    let applyAvatarAppearanceCalls = 0;
+    const wrappedAvatarApi = withKoinoniaAvatar ? {
+        ...KoinoniaAvatar,
+        buildAvatarParts(...args) {
+            buildAvatarPartsCalls += 1;
+            return KoinoniaAvatar.buildAvatarParts(...args);
+        },
+        applyAvatarAppearance(...args) {
+            applyAvatarAppearanceCalls += 1;
+            return KoinoniaAvatar.applyAvatarAppearance(...args);
+        },
+        disposeAvatarParts(...args) {
+            disposeAvatarPartsCalls += 1;
+            return KoinoniaAvatar.disposeAvatarParts(...args);
+        }
+    } : null;
+
+    const noop = () => {};
+    const mockWindow = {
+        innerWidth: 390,
+        innerHeight: 844,
+        devicePixelRatio: 2,
+        addEventListener: noop,
+        removeEventListener: noop
+    };
+    const sandbox = {
+        THREE: env.THREE,
+        ALPHA_YOUTH_CHAPTERS_FALLBACK: [],
+        buildSanctuaryRelicsGroup: noop,
+        updateSanctuaryRelics: noop,
+        createChapterStage: noop,
+        DEFAULT_ARCHIPELAGO_PLACES: [],
+        getDistrictChipLabel: (p) => (p && p.name) || '',
+        createArchipelagoWorld: noop,
+        syncArchipelagoLandmarks: noop,
+        updateArchipelagoWorld: noop,
+        pickArchipelagoLandmark: noop,
+        flyCameraToPlace: noop,
+        updateArchipelagoCamera: noop,
+        CAMERA_MIN_RADIUS: 8,
+        CAMERA_MAX_RADIUS: 28,
+        formatAvatarFirstName: (s) => String(s || 'Friend'),
+        buildBurningBushCenterpiece: noop,
+        buildCampfireSeatingCircle: noop,
+        CAMPFIRE_SEAT_COUNT: 12,
+        pickCampfireSeat: noop,
+        createPilgrimAvatar: noop,
+        createReactionFloatSprite: noop,
+        createPlayerWalkerController: noop,
+        previewLocalAvatar: noop,
+        setAvatarPreviewYawOffset: noop,
+        startWalkToPlace: noop,
+        startWalkToSeat: noop,
+        startWalkToPoint: noop,
+        stepFreeRoamWalker: noop,
+        createOuterCrowdManager: noop,
+        updatePlayerWalk: noop,
+        composeKoinoniaPostcard: noop,
+        KoinoniaSports: { isOpen: () => false, close: noop },
+        document: env.mockDocument,
+        window: mockWindow,
+        navigator: { onLine: true },
+        localStorage: { getItem: () => null, setItem: noop, removeItem: noop },
+        performance: { now: () => 0 },
+        Intl,
+        fetch: async () => ({ ok: false, json: async () => null }),
+        setTimeout,
+        clearTimeout,
+        requestAnimationFrame: () => 1,
+        cancelAnimationFrame: noop,
+        module: { exports: {} },
+        exports: {},
+        Math,
+        Number,
+        String,
+        Array,
+        Object,
+        Set,
+        Map,
+        Date,
+        Float32Array,
+        Boolean,
+        Promise,
+        parseInt,
+        isFinite,
+        encodeURIComponent
+    };
+    sandbox.globalThis = sandbox;
+    if (wrappedAvatarApi) {
+        sandbox.KoinoniaAvatar = wrappedAvatarApi;
+        mockWindow.KoinoniaAvatar = wrappedAvatarApi;
+    }
+    vm.runInNewContext(transformed, sandbox, { filename: 'ember-haven-3d.vm.js' });
+    return {
+        engine: sandbox.module.exports.EmberHavenEngine,
         THREE: env.THREE,
         stats: env.stats,
         counters: () => ({ buildAvatarPartsCalls, applyAvatarAppearanceCalls, disposeAvatarPartsCalls })
@@ -918,5 +1041,129 @@ test('v172 Part 2 — Koinonia Avatar Customizer UI (#ehAvatarModal), 3D Island/
         const ch1Fallback = fallbackEnv.mod.createChapterStage(1, { avatarConfig: customLook });
         assert.equal(ch1Fallback.avatarParts, null, 'Chapter 1 must fall back cleanly to legacy pilgrim mesh when KoinoniaAvatar is absent');
         ch1Fallback.dispose();
+    });
+
+    await t.test('7. Real Node VM Runtime Test of buildRescueScene (ocean-teal + cap + guitar), Lantern Clearance, Teardown & Map Sub-Bar Thumbstick Offset', async () => {
+        const { engine, THREE, stats, counters } = loadEmberHavenEngineModule({ withKoinoniaAvatar: true });
+
+        engine.state = {
+            dailySeed: 'fog-2026-12-23',
+            profile: { id: 42, lantern_level: 3 }
+        };
+        engine.avatarState.loaded = true;
+        engine.avatarState.saved = {
+            robeColor: 'ocean-teal',
+            hairStyle: 'cap',
+            hairColor: 'espresso',
+            skinTone: 'tone-3',
+            accessory: 'guitar'
+        };
+
+        engine.buildRescueScene({ coopRoom: null });
+
+        const ctx = engine.rescueCtx;
+        assert.ok(ctx, 'buildRescueScene must initialize rescueCtx');
+        assert.ok(ctx.playerGroup, 'rescueCtx.playerGroup must exist');
+        assert.ok(ctx.avatarParts, 'playerGroup must mount KoinoniaAvatar parts (NOT legacy cone fallback)');
+        assert.equal(ctx.avatarParts.name, 'koinonia-avatar-parts');
+        assert.equal(ctx.avatarParts.parent, ctx.playerGroup, 'avatarParts must be a direct child of playerGroup');
+        assert.equal(counters().buildAvatarPartsCalls, 1, 'buildRescueScene must invoke KoinoniaAvatar.buildAvatarParts once');
+
+        const mountedCfg = ctx.avatarParts.userData && ctx.avatarParts.userData.koinoniaAvatar && ctx.avatarParts.userData.koinoniaAvatar.config;
+        assert.ok(mountedCfg, 'avatarParts must carry userData.koinoniaAvatar metadata');
+        assert.equal(mountedCfg.robeColor, 'ocean-teal');
+        assert.equal(mountedCfg.hairStyle, 'cap');
+        assert.equal(mountedCfg.accessory, 'guitar');
+
+        // Confirm legacy dotted cone pilgrim meshes (cloak cone + hood cone) are NOT mounted on playerGroup
+        const directConeMeshes = ctx.playerGroup.children.filter((child) => child && child.geometry && child.geometry.geoType === 'ConeGeometry');
+        assert.equal(directConeMeshes.length, 0, 'playerGroup must NOT mount legacy ConeGeometry cloak or pointed hood meshes');
+        let anyAvatarCone = false;
+        ctx.avatarParts.traverse((node) => {
+            if (node && node.geometry && node.geometry.geoType === 'ConeGeometry') anyAvatarCone = true;
+        });
+        assert.equal(anyAvatarCone, false, 'ocean-teal + cap + guitar avatar must contain zero legacy ConeGeometry meshes');
+
+        // Verify guitar prop exists on the back with outward clearance and diagonal angle
+        let guitarNode = null;
+        ctx.avatarParts.traverse((node) => {
+            if (node && node.name === 'avatar-prop-guitar') guitarNode = node;
+        });
+        assert.ok(guitarNode, 'Guitar prop group (avatar-prop-guitar) must exist in avatarParts');
+        assert.ok(guitarNode.children.length >= 4, 'Guitar must include lower bout, upper bout, neck, and headstock meshes');
+        assert.ok(guitarNode.position.z <= -0.26, `Guitar must sit behind back with clearance (got z=${guitarNode.position.z})`);
+        assert.ok(guitarNode.rotation.z < -0.2, 'Guitar must be slung diagonally across the back');
+
+        // Verify rescue staff + lantern + lantern_level PointLight sit on the non-conflicting side (opposite guitar headstock + front Z)
+        assert.ok(ctx.staffGroup, 'rescueCtx.staffGroup must exist');
+        assert.equal(ctx.staffGroup.parent, ctx.playerGroup);
+        assert.ok(ctx.staffGroup.position.x < 0, `Rescue lantern staff must sit on the opposite (-X) side from the angled guitar headstock (got x=${ctx.staffGroup.position.x})`);
+        assert.ok(ctx.staffGroup.position.z > 0, `Rescue lantern staff must sit in front (+Z) opposite the back-slung guitar (got z=${ctx.staffGroup.position.z})`);
+        const attachedPointLights = ctx.staffGroup.children.filter((child) => child instanceof THREE.PointLight);
+        assert.equal(attachedPointLights.length, 1, 'staffGroup must hold the lantern_level PointLight');
+        assert.equal(attachedPointLights[0], ctx.lanternLight);
+        assert.ok(ctx.lanternLight.distance > 11.5, 'lantern_level 3 must scale PointLight distance above level 1 baseline');
+        assert.ok(ctx.lanternLight.intensity > 2.6, 'lantern_level 3 must scale PointLight intensity above level 1 baseline');
+        assert.ok(ctx.pulseWave, 'Flame Pulse shockwave ring must stay mounted');
+
+        // Verify live applyRescuePlayerAvatar switches lantern side when prop changes
+        const swappedToNone = engine.applyRescuePlayerAvatar({
+            robeColor: 'ocean-teal',
+            hairStyle: 'cap',
+            hairColor: 'espresso',
+            skinTone: 'tone-3',
+            accessory: 'none'
+        });
+        assert.equal(swappedToNone.accessory, 'none');
+        assert.equal(ctx.staffGroup.position.x, 0.54, 'Switching to accessory:none must return rescue lantern to +0.54');
+        engine.applyRescuePlayerAvatar({
+            robeColor: 'ocean-teal',
+            hairStyle: 'cap',
+            hairColor: 'espresso',
+            skinTone: 'tone-3',
+            accessory: 'guitar'
+        });
+        assert.equal(ctx.staffGroup.position.x, -0.54, 'Switching back to guitar must mirror rescue lantern to -0.54');
+
+        // Verify teardownActiveScene runs disposeAvatarParts cleanly with zero double-dispose
+        const preTeardown = stats();
+        engine.teardownActiveScene();
+        const postTeardown = stats();
+        assert.equal(counters().disposeAvatarPartsCalls, 1, 'teardownActiveScene must invoke KoinoniaAvatar.disposeAvatarParts');
+        assert.ok(postTeardown.disposedGeos > preTeardown.disposedGeos, 'Teardown must dispose Rescue geometries');
+        assert.ok(postTeardown.disposedMats > preTeardown.disposedMats, 'Teardown must dispose Rescue materials');
+        assert.equal(engine.rescueCtx, null);
+
+        // Verify pre-teardown sanctuary walker avatar carry-over when avatarState.loaded is false
+        engine.avatarState.loaded = false;
+        engine.avatarState.saved = { robeColor: 'ember-orange', hairStyle: 'short', hairColor: 'espresso', skinTone: 'tone-3', accessory: 'none' };
+        engine.sanctuaryCtx = {
+            playerWalker: {
+                avatar: {
+                    avatarConfig: { robeColor: 'ocean-teal', hairStyle: 'cap', hairColor: 'espresso', skinTone: 'tone-3', accessory: 'guitar' }
+                },
+                dispose() {}
+            }
+        };
+        engine.buildRescueScene({
+            coopRoom: {
+                code: 'TEAM99',
+                mapSeed: 'coop-team99',
+                players: [{ youthId: 42, firstName: 'Celso', colorIndex: 2, x: 1, z: 3 }]
+            }
+        });
+        assert.equal(engine.rescueCtx.avatarParts.userData.koinoniaAvatar.config.robeColor, 'ocean-teal', 'Rescue must carry forward resolved island avatar if avatarState.loaded is still false');
+        assert.equal(engine.rescueCtx.avatarParts.userData.koinoniaAvatar.config.accessory, 'guitar');
+        assert.ok(engine.rescueCtx.coopTeamRing && engine.rescueCtx.coopTeamRing.name === 'coop-local-team-ring', 'Co-Op Rescue must mount coop-local-team-ring alongside custom avatar');
+        engine.teardownActiveScene();
+        assert.equal(counters().disposeAvatarPartsCalls, 2, 'Co-Op Rescue teardown must invoke disposeAvatarParts cleanly');
+
+        // Verify Map sub-bar expanded thumbstick clearance class & CSS rule
+        const [engineJs, engineCss] = await Promise.all([
+            fsp.readFile(path.join(repositoryRoot, 'public', 'js', 'ember-haven-3d.js'), 'utf8'),
+            fsp.readFile(path.join(repositoryRoot, 'public', 'css', 'ember-haven-3d.css'), 'utf8')
+        ]);
+        assert.ok(engineJs.includes("this.hudEl.classList.toggle('eh-hud--map-open', mapStripVisible)"), 'renderHUD must toggle eh-hud--map-open when the Map sub-bar is expanded');
+        assert.ok(engineCss.includes('.eh-hud--map-open .eh-roam-joystick'), 'CSS must nudge bottom-left virtual thumbstick upward when Map sub-bar is expanded');
     });
 });

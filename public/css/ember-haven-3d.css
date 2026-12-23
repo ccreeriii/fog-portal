@@ -3193,6 +3193,12 @@ body.eh-body-locked {
     touch-action: none;
     pointer-events: auto;
     z-index: 6;
+    transition: bottom 0.18s ease;
+}
+
+/* Nudge bottom-left virtual thumbstick upward when Map sub-bar is expanded so it never overlaps the Overview pill */
+.eh-hud--map-open .eh-roam-joystick {
+    bottom: calc(146px + env(safe-area-inset-bottom, 0px));
 }
 
 .eh-roam-joystick__knob {
@@ -3362,6 +3368,9 @@ body.eh-body-locked {
         width: 72px;
         height: 72px;
         bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+    }
+    .eh-hud--map-open .eh-roam-joystick {
+        bottom: calc(108px + env(safe-area-inset-bottom, 0px));
     }
     .eh-roam-joystick__knob {
         width: 30px;
