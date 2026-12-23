@@ -1,5 +1,5 @@
-const CACHE_NAME = 'fog-portal-v172';
-const MEDIA_CACHE_NAME = 'fog-portal-media-v172';
+const CACHE_NAME = 'fog-portal-v173';
+const MEDIA_CACHE_NAME = 'fog-portal-media-v173';
 const MEDIA_CACHE_MAX_ENTRIES = 40;
 const SHELL_FALLBACK_URL = '/index.html';
 const FAQ_FALLBACK_URL = '/faq/index.html';
@@ -10,8 +10,8 @@ const ESSENTIAL_SHELL_ASSETS = [
     '/manifest.json',
     '/faq/',
     '/faq/index.html',
-    '/css/fog-faq.css?v=172',
-    '/js/fog-faq.js?v=172',
+    '/css/fog-faq.css?v=173',
+    '/js/fog-faq.js?v=173',
     '/faq/faq.js',
     '/css/styles.css?v=157',
     '/css/v2-styles.css?v=12.2',
@@ -50,10 +50,10 @@ const ESSENTIAL_SHELL_ASSETS = [
     '/css/fog-home-spotlight.css?v=148',
     '/css/fog-event-details.css?v=150',
     '/css/fog-sites.css?v=155',
-    '/css/ember-haven-3d.css?v=172',
+    '/css/ember-haven-3d.css?v=173',
     '/js/offline-data.js?v=12.2',
-    '/js/fog-offline-cache.js?v=172',
-    '/js/fog-offline-outbox.js?v=172',
+    '/js/fog-offline-cache.js?v=173',
+    '/js/fog-offline-outbox.js?v=173',
     '/js/fog-offline-checkin.js?v=160',
     '/js/legal-acceptance.js?v=1',
     '/js/app.js?v=13.42',
@@ -102,12 +102,12 @@ const ESSENTIAL_SHELL_ASSETS = [
     '/js/fog-equip.js?v=158',
     '/js/silas-ai.js?v=158',
     '/js/facilitator-hub.js?v=165',
-    '/js/koinonia-avatar.js?v=172',
-    '/js/ember-haven-3d.js?v=172',
-    '/js/ember-haven-chapters.js?v=172',
-    '/js/koinonia-world-map.js?v=172',
-    '/js/koinonia-postcard.js?v=172',
-    '/js/koinonia-sports.js?v=172',
+    '/js/koinonia-avatar.js?v=173',
+    '/js/ember-haven-3d.js?v=173',
+    '/js/ember-haven-chapters.js?v=173',
+    '/js/koinonia-world-map.js?v=173',
+    '/js/koinonia-postcard.js?v=173',
+    '/js/koinonia-sports.js?v=173',
     '/vendor/three/three.module.min.js',
     '/vendor/three/three.core.min.js',
     '/js/member-transition-intake.js?v=8',
@@ -199,6 +199,10 @@ function isStaticAssetPrefix(pathname) {
     );
 }
 
+function isRuntimeJsOrCssPath(pathname) {
+    return pathname.startsWith('/js/') || pathname.startsWith('/css/');
+}
+
 function isFaqPath(pathname) {
     return pathname === '/faq' || pathname === '/faq/' || pathname === '/faq/index.html';
 }
@@ -250,6 +254,47 @@ async function networkFirstNavigation(request, fallbackUrl, alternateKey) {
             headers: { 'Content-Type': 'text/plain; charset=utf-8' }
         });
     }
+}
+
+async function staleWhileRevalidateStatic(request, event) {
+    let cachedResponse = null;
+    try {
+        cachedResponse = await caches.match(request);
+    } catch (_err) {
+        cachedResponse = null;
+    }
+
+    const networkUpdate = fetch(request, { cache: 'no-cache' })
+        .then(async (networkResponse) => {
+            if (networkResponse && networkResponse.ok) {
+                try {
+                    const cache = await caches.open(CACHE_NAME);
+                    await cache.put(request, networkResponse.clone());
+                } catch (_cacheErr) {
+                    // A cache-write failure must not break an otherwise valid online response.
+                }
+            }
+            return networkResponse;
+        })
+        .catch(() => null);
+
+    if (cachedResponse) {
+        // Serve cached copy immediately while refreshing the cache in the background.
+        const backgroundRefresh = networkUpdate.catch(() => null);
+        if (event && typeof event.waitUntil === 'function') {
+            event.waitUntil(backgroundRefresh);
+        }
+        return cachedResponse;
+    }
+
+    const fresh = await networkUpdate;
+    if (fresh) return fresh;
+
+    try {
+        const fallback = await caches.match(request, { ignoreSearch: true });
+        if (fallback) return fallback;
+    } catch (_e) {}
+    return new Response('', { status: 503, statusText: 'Offline' });
 }
 
 async function cacheFirstStatic(request) {
@@ -343,6 +388,11 @@ self.addEventListener('fetch', (event) => {
 
     if (url.pathname.startsWith('/uploads/')) {
         event.respondWith(staleWhileRevalidateUploads(request));
+        return;
+    }
+
+    if (isRuntimeJsOrCssPath(url.pathname)) {
+        event.respondWith(staleWhileRevalidateStatic(request, event));
         return;
     }
 

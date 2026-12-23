@@ -693,12 +693,12 @@ test('v137 (3): Bulletproof dynamic Google Sign-In render, zero hardcoded Client
     const formsJs = await fsp.readFile(path.join(repositoryRoot, 'public', 'js', 'fog-forms.js'), 'utf8');
     const formsCss = await fsp.readFile(path.join(repositoryRoot, 'public', 'css', 'fog-forms.css'), 'utf8');
 
-    assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v172'"));
+    assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v173'"));
     assert.ok(sw.includes('/js/app.js?v=13.42'));
     assert.ok(sw.includes('/js/fog-forms.js?v=1b4'));
     assert.ok(sw.includes('/css/fog-forms.css?v=1b4'));
 
-    assert.ok(html.includes('fog_sw_reloaded_v172'));
+    assert.ok(html.includes('fog_sw_reloaded_v173'));
     assert.ok(html.includes('/js/app.js?v=13.42'));
     assert.ok(html.includes('/js/fog-forms.js?v=1b4'));
     assert.ok(html.includes('/css/fog-forms.css?v=1b4'));
