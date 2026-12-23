@@ -49,6 +49,10 @@ const {
     SPORTS_CHALLENGE_PHRASES,
     SPORTS_CHALLENGE_PHRASE_SET,
     SPORTS_EVENT_KEYWORD_PATTERN,
+    AVATAR_HEX_PALETTE,
+    KOINONIA_AVATAR_OPTIONS,
+    DEFAULT_AVATAR_CONFIG,
+    sanitizeAvatarConfig,
     computeMaxPlausibleHoopsScore,
     computeMinPlausibleHoopsScore,
     PLACE_DISTRICT_TYPES,
@@ -76,6 +80,7 @@ const ALLOWED_SPORTS_CHALLENGE_KEYS = Object.freeze(new Set([
 
 const SPORTS_PASTORAL_NOTE = 'Sports points celebrate fun, fellowship & participation — separate from Faith Quest & Growth Journey, and never a holiness score.';
 const SPORTS_REAL_LIFE_BONUS_NOTE = 'Attending a real-life FOG Sports Fest earns a richer Real-Life Activity Bonus via Portal Check-In or the External Activity Log!';
+const AVATAR_PASTORAL_NOTE = 'Avatar robes and props celebrate community participation and fellowship — never a holiness score.';
 
 const ALLOWED_CHEER_BODY_KEYS = Object.freeze(new Set([
     'to_youth_id',
@@ -975,6 +980,55 @@ function mountKoinoniaRoutes(app, deps = {}) {
         return set;
     }
 
+    async function loadMemberAvatar(youthId) {
+        const row = await dbGet(
+            db,
+            `SELECT robe_color, hair_style, hair_color, skin_tone, accessory, updated_at
+             FROM koinonia_avatars
+             WHERE youth_id = ?`,
+            [youthId]
+        ).catch(() => null);
+        return {
+            row,
+            avatar: sanitizeAvatarConfig(row, { strict: false })
+        };
+    }
+
+    async function hydrateMissingPresenceAvatars() {
+        const missingIds = [];
+        for (const [id, entry] of livePresenceMap.entries()) {
+            if (entry && !entry.avatar && Number.isInteger(id) && id > 0) {
+                missingIds.push(id);
+            }
+        }
+        if (missingIds.length === 0) return;
+
+        const placeholders = missingIds.map(() => '?').join(', ');
+        const rows = await dbAll(
+            db,
+            `SELECT youth_id, robe_color, hair_style, hair_color, skin_tone, accessory
+             FROM koinonia_avatars
+             WHERE youth_id IN (${placeholders})`,
+            missingIds
+        ).catch(() => []);
+
+        const byId = new Map();
+        for (let i = 0; i < rows.length; i += 1) {
+            const r = rows[i];
+            const id = Number(r && r.youth_id);
+            if (Number.isInteger(id) && id > 0) {
+                byId.set(id, sanitizeAvatarConfig(r, { strict: false }));
+            }
+        }
+        for (let i = 0; i < missingIds.length; i += 1) {
+            const id = missingIds[i];
+            const entry = livePresenceMap.get(id);
+            if (entry && !entry.avatar) {
+                entry.avatar = byId.get(id) || { ...DEFAULT_AVATAR_CONFIG };
+            }
+        }
+    }
+
     async function loadMemberAffinityKeys(youthId) {
         const nowMs = Date.now();
         const cached = affinityCache.get(youthId);
@@ -1128,7 +1182,8 @@ function mountKoinoniaRoutes(app, deps = {}) {
                 lanternLevel: e.lanternLevel,
                 hasAffinity: item.hasAffinity,
                 isSelf: item.isSelf,
-                ring
+                ring,
+                avatar: sanitizeAvatarConfig(e.avatar, { strict: false })
             };
         };
 
@@ -1147,6 +1202,7 @@ function mountKoinoniaRoutes(app, deps = {}) {
             visibleCount: members.length,
             innerCircle,
             outerCrowd,
+            roster: members,
             members,
             visitors
         };
@@ -1184,6 +1240,7 @@ function mountKoinoniaRoutes(app, deps = {}) {
                     colorIndex: Math.abs(id) % INNER_CAMPFIRE_SEAT_COUNT,
                     lanternLevel: Math.max(1, Math.min(5, Math.floor(Number(lanternLevel) || 1))),
                     affinityKeys: existing ? existing.affinityKeys : new Set(),
+                    avatar: existing && existing.avatar ? existing.avatar : null,
                     updatedAt: Date.now()
                 });
             }
@@ -3188,7 +3245,8 @@ function mountKoinoniaRoutes(app, deps = {}) {
 
             const [incognitoSet, viewerAffinitySet] = await Promise.all([
                 loadIncognitoYouthIdSet(),
-                loadMemberAffinityKeys(youthId)
+                loadMemberAffinityKeys(youthId),
+                hydrateMissingPresenceAvatars()
             ]);
             const viewerIncognito = incognitoSet.has(youthId);
             if (viewerIncognito) {
@@ -3278,10 +3336,12 @@ function mountKoinoniaRoutes(app, deps = {}) {
                 seatIndex = null;
             }
 
-            const [incognitoSet, viewerAffinitySet, profRow] = await Promise.all([
+            const [incognitoSet, viewerAffinitySet, profRow, avatarData] = await Promise.all([
                 loadIncognitoYouthIdSet(),
                 loadMemberAffinityKeys(youthId),
-                dbGet(db, `SELECT ember_sparks FROM ember_haven_profiles WHERE youth_id = ?`, [youthId]).catch(() => null)
+                dbGet(db, `SELECT ember_sparks FROM ember_haven_profiles WHERE youth_id = ?`, [youthId]).catch(() => null),
+                loadMemberAvatar(youthId),
+                hydrateMissingPresenceAvatars()
             ]);
             const viewerIncognito = incognitoSet.has(youthId);
 
@@ -3305,6 +3365,7 @@ function mountKoinoniaRoutes(app, deps = {}) {
                     colorIndex: Math.abs(youthId) % INNER_CAMPFIRE_SEAT_COUNT,
                     lanternLevel,
                     affinityKeys: viewerAffinitySet,
+                    avatar: avatarData.avatar,
                     updatedAt: Date.now()
                 });
                 if (app.locals && app.locals.emberHavenCoop && typeof app.locals.emberHavenCoop.updatePresence === 'function') {
@@ -4534,6 +4595,120 @@ function mountKoinoniaRoutes(app, deps = {}) {
     app.post('/api/ember-haven/sports/challenges', requireAuth, idempotencyGuard, handleCreateSportsChallenge);
     app.post('/api/ember-haven/sports/challenges/:id/submit', requireAuth, idempotencyGuard, handleSubmitSportsChallenge);
     app.post('/api/ember-haven/sports/challenges/:id/decline', requireAuth, idempotencyGuard, handleDeclineSportsChallenge);
+
+    // -----------------------------------------------------------------------
+    // v172 — Koinonia Avatar Customization (Strict Enum Whitelist, ZERO Free Text, ZERO PII)
+    // -----------------------------------------------------------------------
+    async function handleGetAvatar(req, res) {
+        setPrivateNoStoreHeaders(res);
+        try {
+            const youthId = resolveAuthenticatedYouthId(req);
+            if (!youthId) {
+                return res.status(403).json({
+                    ok: false,
+                    error: 'A linked FOG member profile is required to view avatar settings.'
+                });
+            }
+
+            const memberRow = await dbGet(db, `SELECT id FROM youth WHERE id = ?`, [youthId]);
+            if (!memberRow) {
+                return res.status(404).json({ ok: false, error: 'Member profile not found.' });
+            }
+
+            const { row, avatar } = await loadMemberAvatar(youthId);
+            return res.status(200).json({
+                ok: true,
+                avatar,
+                isDefault: !row,
+                updatedAt: row && row.updated_at ? row.updated_at : null,
+                options: KOINONIA_AVATAR_OPTIONS,
+                hexPalette: AVATAR_HEX_PALETTE,
+                pastoralNote: AVATAR_PASTORAL_NOTE
+            });
+        } catch (err) {
+            console.error('[KOINONIA] GET /avatar failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to load Koinonia avatar.' });
+        }
+    }
+
+    async function handlePutAvatar(req, res) {
+        setPrivateNoStoreHeaders(res);
+        try {
+            const youthId = resolveAuthenticatedYouthId(req);
+            if (!youthId) {
+                return res.status(403).json({
+                    ok: false,
+                    error: 'A linked FOG member profile is required to customize an avatar.'
+                });
+            }
+
+            const memberRow = await dbGet(db, `SELECT id FROM youth WHERE id = ?`, [youthId]);
+            if (!memberRow) {
+                return res.status(404).json({ ok: false, error: 'Member profile not found.' });
+            }
+
+            const { avatar: existingAvatar } = await loadMemberAvatar(youthId);
+            const validation = sanitizeAvatarConfig(req.body, { strict: true, base: existingAvatar });
+            if (!validation.ok) {
+                return res.status(400).json({
+                    ok: false,
+                    error: 'INVALID_AVATAR_OPTION',
+                    field: validation.field,
+                    message: `Invalid or disallowed avatar option for "${validation.field}".`
+                });
+            }
+
+            const savedAvatar = validation.config;
+            const nowTs = getNowTs();
+            await dbRun(
+                db,
+                `INSERT INTO koinonia_avatars (
+                    youth_id, robe_color, hair_style, hair_color, skin_tone, accessory, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(youth_id) DO UPDATE SET
+                    robe_color = excluded.robe_color,
+                    hair_style = excluded.hair_style,
+                    hair_color = excluded.hair_color,
+                    skin_tone = excluded.skin_tone,
+                    accessory = excluded.accessory,
+                    updated_at = excluded.updated_at`,
+                [
+                    youthId,
+                    savedAvatar.robeColor,
+                    savedAvatar.hairStyle,
+                    savedAvatar.hairColor,
+                    savedAvatar.skinTone,
+                    savedAvatar.accessory,
+                    nowTs
+                ]
+            );
+
+            // Immediately reflect the updated outfit in livePresenceMap (if already online & visible)
+            const existingPresence = livePresenceMap.get(youthId);
+            if (existingPresence) {
+                existingPresence.avatar = { ...savedAvatar };
+            }
+
+            return res.status(200).json({
+                ok: true,
+                avatar: savedAvatar,
+                updatedAt: nowTs,
+                options: KOINONIA_AVATAR_OPTIONS,
+                hexPalette: AVATAR_HEX_PALETTE,
+                pastoralNote: AVATAR_PASTORAL_NOTE
+            });
+        } catch (err) {
+            console.error('[KOINONIA] PUT /avatar failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to save Koinonia avatar.' });
+        }
+    }
+
+    app.get('/api/koinonia/avatar', requireAuth, handleGetAvatar);
+    app.put('/api/koinonia/avatar', requireAuth, idempotencyGuard, handlePutAvatar);
+
+    // Backward-compatible /api/ember-haven/avatar aliases
+    app.get('/api/ember-haven/avatar', requireAuth, handleGetAvatar);
+    app.put('/api/ember-haven/avatar', requireAuth, idempotencyGuard, handlePutAvatar);
 }
 
 module.exports = {
