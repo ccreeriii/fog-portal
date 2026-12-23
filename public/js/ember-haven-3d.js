@@ -32,7 +32,7 @@ import {
     buildSanctuaryRelicsGroup,
     updateSanctuaryRelics,
     createChapterStage
-} from './ember-haven-chapters.js?v=173';
+} from './ember-haven-chapters.js?v=174';
 import {
     DEFAULT_ARCHIPELAGO_PLACES,
     getDistrictChipLabel,
@@ -60,13 +60,16 @@ import {
     stepFreeRoamWalker,
     createOuterCrowdManager,
     updatePlayerWalk
-} from './koinonia-world-map.js?v=173';
+} from './koinonia-world-map.js?v=174';
 import {
     composeKoinoniaPostcard
-} from './koinonia-postcard.js?v=173';
+} from './koinonia-postcard.js?v=174';
 import {
     KoinoniaSports
-} from './koinonia-sports.js?v=173';
+} from './koinonia-sports.js?v=174';
+import {
+    KoinoniaStoryRescue
+} from './koinonia-story-rescue.js?v=174';
 
 const TREE_STAGE_THRESHOLDS = [0, 100, 300, 600, 1000, 1600, 2500];
 const TREE_STAGE_NAMES = [
@@ -689,6 +692,109 @@ const EmberHavenEngine = {
     // Scene 3 (Alpha Youth Playable 3D Chapter) references
     chapterCtx: null,
 
+    // v174 — Story Rescue & Story Treasury State (Wave 1: 4 Playable + 4 Wave 2 Previews)
+    storyState: {
+        loaded: false,
+        loading: false,
+        seasonalSpotlightSlug: 'journey-to-bethlehem',
+        stories: [
+            {
+                slug: 'journey-to-bethlehem',
+                icon: '⭐',
+                title: 'Journey to Bethlehem',
+                subtitle: 'The Quiet Night Road',
+                scriptureRef: 'Luke 2:1–7',
+                seasonTag: 'christmas',
+                playable: true,
+                comingInWave2: false,
+                template: 'escort_mercy',
+                parSeconds: 190,
+                sparkHook: 'Walk the twilight road to Bethlehem, where humble doors open to wonder.',
+                storyCardEcho: 'God often arrives quietly in ordinary, humble places rather than grand palaces.',
+                catechismEcho: 'In the Incarnation, Jesus enters human poverty and humility to show that every quiet place can welcome God (CCC 525 theme).',
+                fullStorySummary: [
+                    'When Caesar Augustus ordered a census across the Roman world, Joseph and Mary traveled south from Nazareth in Galilee to Bethlehem, the town of David.',
+                    'Inn after inn had no room left for the weary couple, yet they followed a quiet light toward a simple shelter where animals rested.',
+                    'There in Bethlehem, Mary gave birth to Jesus and laid him gently in a manger—revealing God’s closeness to the humble.'
+                ],
+                progress: { completions: 0, bronzeUnlocked: false, silverUnlocked: false, goldUnlocked: false, bestSeconds: null, lastPlayedAt: null }
+            },
+            {
+                slug: 'good-samaritan',
+                icon: '🫒',
+                title: 'The Good Samaritan',
+                subtitle: 'Mercy on the Jericho Road',
+                scriptureRef: 'Luke 10:25–37',
+                seasonTag: 'ordinary',
+                playable: true,
+                comingInWave2: false,
+                template: 'escort_mercy',
+                parSeconds: 195,
+                sparkHook: 'On the Jericho road, mercy slows down to help a hurting neighbor.',
+                storyCardEcho: 'True love is shown by slowing down to care for the neighbor right in front of us.',
+                catechismEcho: 'Caring for the wounded and welcoming strangers reflects the Corporal Works of Mercy in everyday Catholic life (CCC 2447 theme).',
+                fullStorySummary: [
+                    'On the rocky road from Jerusalem to Jericho, robbers left a traveler hurt beside the trail.',
+                    'A Samaritan traveler slowed down, tended his wounds with oil and wine, lifted him onto his donkey, and brought him to a safe inn.'
+                ],
+                progress: { completions: 0, bronzeUnlocked: false, silverUnlocked: false, goldUnlocked: false, bestSeconds: null, lastPlayedAt: null }
+            },
+            {
+                slug: 'lost-sheep',
+                icon: '🐑',
+                title: 'The Lost Sheep',
+                subtitle: 'One Voice in the Mist',
+                scriptureRef: 'Luke 15:1–7',
+                seasonTag: 'lent',
+                playable: true,
+                comingInWave2: false,
+                template: 'search_shepherd',
+                parSeconds: 180,
+                sparkHook: 'Ninety-nine rest safely, while one lost sheep calls from misty hills.',
+                storyCardEcho: 'No one is ever too small or too far away for God’s patient, joyful love.',
+                catechismEcho: 'Like the Good Shepherd seeking the hundredth sheep, God’s mercy always seeks us out and welcomes us home in Reconciliation.',
+                fullStorySummary: [
+                    'A shepherd with one hundred sheep left ninety-nine safely in the meadow to search the hills for one missing lamb.',
+                    'When he found it, he joyfully carried it home and invited friends to celebrate.'
+                ],
+                progress: { completions: 0, bronzeUnlocked: false, silverUnlocked: false, goldUnlocked: false, bestSeconds: null, lastPlayedAt: null }
+            },
+            {
+                slug: 'loaves-and-fishes',
+                icon: '🍞',
+                title: 'Loaves & Fishes',
+                subtitle: 'Generosity on the Hillside',
+                scriptureRef: 'John 6:1–14',
+                seasonTag: 'easter',
+                playable: true,
+                comingInWave2: false,
+                template: 'gather_multiply',
+                parSeconds: 185,
+                sparkHook: 'Five loaves and two fish multiply when shared with hungry crowds.',
+                storyCardEcho: 'Even small gifts offered with open hands can nourish a whole community.',
+                catechismEcho: 'Offering our small gifts with gratitude points toward the Eucharist, where Christ gives himself to feed and unite his people.',
+                fullStorySummary: [
+                    'When a huge crowd grew hungry on a hillside by Galilee, a young boy offered five barley loaves and two small fish.',
+                    'Jesus gave thanks and shared them until everyone had plenty, filling twelve baskets of leftovers.'
+                ],
+                progress: { completions: 0, bronzeUnlocked: false, silverUnlocked: false, goldUnlocked: false, bestSeconds: null, lastPlayedAt: null }
+            },
+            { slug: 'road-to-emmaus', icon: '🔥', title: 'Road to Emmaus', subtitle: 'Hearts Burning on the Trail', scriptureRef: 'Luke 24:13–35', seasonTag: 'easter', playable: false, comingInWave2: true, progress: { completions: 0, bronzeUnlocked: false, silverUnlocked: false, goldUnlocked: false, bestSeconds: null, lastPlayedAt: null } },
+            { slug: 'parable-of-the-sower', icon: '🌾', title: 'Parable of the Sower', subtitle: 'Seeds on Open Soil', scriptureRef: 'Matthew 13:1–23', seasonTag: 'ordinary', playable: false, comingInWave2: true, progress: { completions: 0, bronzeUnlocked: false, silverUnlocked: false, goldUnlocked: false, bestSeconds: null, lastPlayedAt: null } },
+            { slug: 'daniels-steady-light', icon: '🦁', title: "Daniel's Steady Light", subtitle: 'Courage Under the Stars', scriptureRef: 'Daniel 6', seasonTag: 'lent', playable: false, comingInWave2: true, progress: { completions: 0, bronzeUnlocked: false, silverUnlocked: false, goldUnlocked: false, bestSeconds: null, lastPlayedAt: null } },
+            { slug: 'david-smooth-stones', icon: '🪨', title: 'David & the Smooth Stones', subtitle: 'Courage by the Brook', scriptureRef: '1 Samuel 17', seasonTag: 'ordinary', playable: false, comingInWave2: true, progress: { completions: 0, bronzeUnlocked: false, silverUnlocked: false, goldUnlocked: false, bestSeconds: null, lastPlayedAt: null } }
+        ],
+        progressBySlug: {},
+        stampCounts: { bronze: 0, silver: 0, gold: 0, totalUnlocked: 0, maxPlayableStamps: 12 },
+        dailyRewardedReplaysUsed: 0,
+        dailyRewardedReplaysRemaining: 3,
+        dailyReplayCap: 3,
+        disclaimer: 'Stories and stamps celebrate curiosity and participation — never a holiness score.',
+        viewingStorySlug: null,
+        fullStoryExpanded: false,
+        errorMsg: ''
+    },
+
     // Live Sanctuary Presence & 40+ Smart Crowd State (v170 — Throttled push + 9s visible poll)
     presenceTimer: null,
     presenceOnlineCount: 1,
@@ -1121,7 +1227,8 @@ const EmberHavenEngine = {
         await Promise.all([
             this.fetchState(),
             this.fetchMirrorData(),
-            this.fetchAvatarConfig()
+            this.fetchAvatarConfig(),
+            this.fetchStoriesData({ rerenderIfOpen: false })
         ]);
         this.startPlaytimeHeartbeat();
     },
@@ -1138,6 +1245,9 @@ const EmberHavenEngine = {
         this.orbitState.minRadiusOverride = null;
         if (KoinoniaSports && typeof KoinoniaSports.isOpen === 'function' && KoinoniaSports.isOpen()) {
             KoinoniaSports.close();
+        }
+        if (KoinoniaStoryRescue && typeof KoinoniaStoryRescue.isOpen === 'function' && KoinoniaStoryRescue.isOpen()) {
+            KoinoniaStoryRescue.close();
         }
         this.stopPresenceHeartbeat();
         this.stopPlaytimeHeartbeat();
@@ -5680,11 +5790,11 @@ const EmberHavenEngine = {
                             <span class="eh-dock-btn__sub">${wateredToday ? '+Streak active' : '+25 Water · +15 LP'}</span>
                         </span>
                     </button>
-                    <button type="button" class="eh-dock-btn eh-dock-btn--primary ${isRestMode ? 'eh-dock-btn--resting' : ''}" data-ember-haven-action="enter-rescue">
-                        <span class="eh-dock-btn__icon" aria-hidden="true">${isRestMode ? '🌙' : '🔥'}</span>
+                    <button type="button" class="eh-dock-btn eh-dock-btn--primary ${isRestMode ? 'eh-dock-btn--resting' : ''}" data-ember-haven-action="open-rescue-mode">
+                        <span class="eh-dock-btn__icon" aria-hidden="true">${isRestMode ? '🌙' : '📖'}</span>
                         <span class="eh-actions-popover__copy">
-                            <span class="eh-dock-btn__label">Daily Rescue</span>
-                            <span class="eh-dock-btn__sub">${isRestMode ? 'Resting' : '90s Solo Run'}</span>
+                            <span class="eh-dock-btn__label">Story &amp; Rescue</span>
+                            <span class="eh-dock-btn__sub">${isRestMode ? 'Resting' : 'Stories · 90s Run'}</span>
                         </span>
                     </button>
                     <button type="button" class="eh-dock-btn eh-dock-btn--coop ${isRestMode ? 'eh-dock-btn--resting' : ''}" data-ember-haven-action="open-coop">
@@ -5721,10 +5831,10 @@ const EmberHavenEngine = {
                         <span class="eh-dock-btn__label">${wateredToday ? 'Tended Today' : 'Tend & Water'}</span>
                         <span class="eh-dock-btn__sub">${wateredToday ? '+Streak active' : '+25 Water · +15 LP'}</span>
                     </button>
-                    <button type="button" class="eh-dock-btn eh-dock-btn--primary ${isRestMode ? 'eh-dock-btn--resting' : ''}" data-ember-haven-action="enter-rescue">
-                        <span class="eh-dock-btn__icon" aria-hidden="true">${isRestMode ? '🌙' : '🔥'}</span>
-                        <span class="eh-dock-btn__label">Daily Rescue</span>
-                        <span class="eh-dock-btn__sub">${isRestMode ? 'Resting until tomorrow' : '90s Solo 3D Run'}</span>
+                    <button type="button" class="eh-dock-btn eh-dock-btn--primary ${isRestMode ? 'eh-dock-btn--resting' : ''}" data-ember-haven-action="open-rescue-mode">
+                        <span class="eh-dock-btn__icon" aria-hidden="true">${isRestMode ? '🌙' : '📖'}</span>
+                        <span class="eh-dock-btn__label">Story &amp; Rescue</span>
+                        <span class="eh-dock-btn__sub">${isRestMode ? 'Resting until tomorrow' : 'Stories & 90s Run'}</span>
                     </button>
                     <button type="button" class="eh-dock-btn eh-dock-btn--coop ${isRestMode ? 'eh-dock-btn--resting' : ''}" data-ember-haven-action="open-coop">
                         <span class="eh-dock-btn__icon" aria-hidden="true">${isRestMode ? '🌙' : '🤝'}</span>
@@ -6520,6 +6630,316 @@ const EmberHavenEngine = {
                 this.startLoop();
                 void this.fetchSportsOverview({ rerenderIfOpen: false });
                 void this.fetchPlacesData();
+            }
+        });
+    },
+
+    // ========================================================================
+    // v174 — Story Rescue Engine & Story Treasury Album (#ehRescueModeModal & #ehStoryTreasuryModal)
+    // ========================================================================
+    async fetchStoriesData({ rerenderIfOpen = true } = {}) {
+        if (this.storyState.loading) return this.storyState;
+        this.storyState.loading = true;
+        try {
+            const res = await fetch('/api/koinonia/stories', {
+                method: 'GET',
+                headers: { Accept: 'application/json' },
+                credentials: 'same-origin'
+            });
+            const data = await res.json().catch(() => null);
+            if (res.ok && data && data.ok) {
+                if (Array.isArray(data.stories) && data.stories.length > 0) {
+                    this.storyState.stories = data.stories;
+                }
+                if (typeof data.seasonalSpotlightSlug === 'string' && data.seasonalSpotlightSlug) {
+                    this.storyState.seasonalSpotlightSlug = data.seasonalSpotlightSlug;
+                }
+                if (data.progressBySlug && typeof data.progressBySlug === 'object') {
+                    this.storyState.progressBySlug = data.progressBySlug;
+                }
+                if (data.stampCounts && typeof data.stampCounts === 'object') {
+                    this.storyState.stampCounts = data.stampCounts;
+                }
+                if (Number.isFinite(Number(data.dailyRewardedReplaysUsed))) {
+                    this.storyState.dailyRewardedReplaysUsed = Number(data.dailyRewardedReplaysUsed);
+                }
+                if (Number.isFinite(Number(data.dailyRewardedReplaysRemaining))) {
+                    this.storyState.dailyRewardedReplaysRemaining = Number(data.dailyRewardedReplaysRemaining);
+                }
+                if (Number.isFinite(Number(data.dailyReplayCap))) {
+                    this.storyState.dailyReplayCap = Number(data.dailyReplayCap);
+                }
+                if (typeof data.disclaimer === 'string' && data.disclaimer) {
+                    this.storyState.disclaimer = data.disclaimer;
+                }
+                this.storyState.loaded = true;
+                this.storyState.errorMsg = '';
+            }
+        } catch (_err) {
+            this.storyState.errorMsg = 'Offline — Wave 1 Story Adventures stay ready to play and will sync automatically!';
+        } finally {
+            this.storyState.loading = false;
+            if (rerenderIfOpen && this.sheetEl && !this.sheetEl.hidden) {
+                if (this.sheetEl.querySelector('#ehStoryTreasuryModal')) {
+                    this.renderStoryTreasuryModal();
+                } else if (this.sheetEl.querySelector('#ehRescueModeModal')) {
+                    this.renderRescueModeModal();
+                }
+            }
+        }
+        return this.storyState;
+    },
+
+    findStoryBySlug(slug) {
+        const key = String(slug || '').trim().toLowerCase();
+        const list = Array.isArray(this.storyState.stories) ? this.storyState.stories : [];
+        return list.find((s) => s.slug === key) || null;
+    },
+
+    openRescueModeModal() {
+        this.audio.playSoftClick();
+        this.closeHudPopovers(false);
+        this.renderRescueModeModal();
+        if (!this.storyState.loaded && !this.storyState.loading) {
+            void this.fetchStoriesData({ rerenderIfOpen: true });
+        }
+    },
+
+    renderRescueModeModal() {
+        if (!this.sheetEl) return;
+        const isRestMode = this.isRestModeActive();
+        const spotlight = this.findStoryBySlug(this.storyState.seasonalSpotlightSlug)
+            || this.findStoryBySlug('journey-to-bethlehem')
+            || (this.storyState.stories && this.storyState.stories[0]);
+        const stamps = this.storyState.stampCounts || { bronze: 0, silver: 0, gold: 0, totalUnlocked: 0, maxPlayableStamps: 12 };
+
+        this.sheetEl.hidden = false;
+        this.sheetEl.className = 'eh-sheet-backdrop eh-sheet-backdrop--center';
+        this.sheetEl.innerHTML = `
+            <div id="ehRescueModeModal" class="eh-sheet eh-sheet--wide" role="dialog" aria-modal="true" aria-label="Choose Rescue Adventure">
+                <div class="eh-sheet__head">
+                    <div class="eh-sheet__title-wrap">
+                        <span class="eh-sheet__badge" aria-hidden="true">🔥</span>
+                        <div>
+                            <h3>Campfire Gate · Choose Your Journey</h3>
+                            <p>Play a 3D Bible Story Adventure or jump into the classic 90-second Daily Lantern Rescue.</p>
+                        </div>
+                    </div>
+                    <button type="button" class="eh-sheet__close" data-ember-haven-action="close-sheet" aria-label="Close">✕</button>
+                </div>
+                <div class="eh-sheet__body">
+                    ${isRestMode ? '<div class="eh-blessings-note">🌙 Starry Rest Mode is active — mini-games rest until tomorrow’s Manila reset, while your Story Treasury cards stay open to read!</div>' : ''}
+                    <div class="eh-rescue-mode-grid">
+                        <div class="eh-rescue-mode-card eh-rescue-mode-card--story">
+                            <div class="eh-rescue-mode-card__top">
+                                <span class="eh-mirror-pill eh-mirror-pill--accent">📖 Story Rescue · ~3–4 min</span>
+                                <span class="eh-mirror-pill">🏅 ${Number(stamps.totalUnlocked) || 0}/${Number(stamps.maxPlayableStamps) || 12} Stamps</span>
+                            </div>
+                            <h4>Playable Bible &amp; Catechism 3D Stories</h4>
+                            <p class="eh-mirror-muted">Walk inside 4 playable Wave 1 stories with your customized avatar, discover Hidden Ember Sprites, and collect Bronze, Silver &amp; Gold Story Cards.</p>
+                            ${spotlight ? `
+                                <div class="eh-story-spotlight-pill">
+                                    <span>${escapeHtml(spotlight.icon || '⭐')} <strong>Seasonal Spotlight:</strong> ${escapeHtml(spotlight.title)} (${escapeHtml(spotlight.scriptureRef || '')})</span>
+                                </div>
+                            ` : ''}
+                            <div class="eh-rescue-mode-card__actions">
+                                ${spotlight ? `<button type="button" class="eh-btn-primary" data-eh-story-play="${escapeHtml(spotlight.slug)}" ${isRestMode ? 'disabled' : ''}>▶ Play ${escapeHtml(spotlight.title)}</button>` : ''}
+                                <button type="button" class="eh-btn-secondary" data-eh-open-story-treasury="1">📚 Open Story Treasury</button>
+                            </div>
+                        </div>
+
+                        <div class="eh-rescue-mode-card">
+                            <div class="eh-rescue-mode-card__top">
+                                <span class="eh-mirror-pill">⚡ 90s Quick Rescue</span>
+                                <span class="eh-mirror-pill">Solo &amp; 2–4P Co-Op</span>
+                            </div>
+                            <h4>Classic Daily Lantern Rescue</h4>
+                            <p class="eh-mirror-muted">Light 3 Campfire Beacons and guide 7 Lost Travelers home in 90 seconds — solo or together in a 2–4 player Fire Circle Co-Op room (+20% Teamwork Bonus).</p>
+                            <div class="eh-rescue-mode-card__actions">
+                                <button type="button" class="eh-btn-primary" data-ember-haven-action="enter-rescue" ${isRestMode ? 'disabled' : ''}>🔥 Play 90s Solo</button>
+                                <button type="button" class="eh-btn-secondary" data-ember-haven-action="open-coop" ${isRestMode ? 'disabled' : ''}>🤝 2–4P Co-Op</button>
+                            </div>
+                        </div>
+                    </div>
+                    <p class="eh-story-disclaimer">${escapeHtml(this.storyState.disclaimer)}</p>
+                </div>
+            </div>
+        `;
+    },
+
+    async openStoryTreasuryModal() {
+        this.audio.playSoftClick();
+        this.closeHudPopovers(false);
+        this.storyState.viewingStorySlug = null;
+        this.storyState.fullStoryExpanded = false;
+        this.renderStoryTreasuryModal();
+        await this.fetchStoriesData({ rerenderIfOpen: true });
+    },
+
+    renderStoryTreasuryModal() {
+        if (!this.sheetEl) return;
+        const isRestMode = this.isRestModeActive();
+        const stories = Array.isArray(this.storyState.stories) ? this.storyState.stories : [];
+        const playableStories = stories.filter((s) => s.playable);
+        const wave2Stories = stories.filter((s) => !s.playable);
+        const stamps = this.storyState.stampCounts || { bronze: 0, silver: 0, gold: 0, totalUnlocked: 0, maxPlayableStamps: 12 };
+        const spotlightSlug = this.storyState.seasonalSpotlightSlug || 'journey-to-bethlehem';
+        const viewingStory = this.storyState.viewingStorySlug ? this.findStoryBySlug(this.storyState.viewingStorySlug) : null;
+
+        const formatBestTime = (sec) => {
+            if (sec === null || sec === undefined) return 'Not yet completed';
+            const n = Math.max(0, Math.floor(Number(sec) || 0));
+            return `Best ${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`;
+        };
+
+        const renderStoryCardViewer = (s) => {
+            if (!s) return '';
+            const paragraphs = Array.isArray(s.fullStorySummary) ? s.fullStorySummary : [];
+            const prog = (this.storyState.progressBySlug && this.storyState.progressBySlug[s.slug]) || s.progress || {};
+            return `
+                <div class="eh-story-viewer-card" data-eh-story-viewer="${escapeHtml(s.slug)}">
+                    <div class="eh-story-viewer-card__head">
+                        <div>
+                            <span class="eh-mirror-pill eh-mirror-pill--accent">${escapeHtml(s.icon || '📖')} ${escapeHtml(s.scriptureRef || '')}</span>
+                            <h4>${escapeHtml(s.title)} — Story Card</h4>
+                        </div>
+                        <button type="button" class="eh-btn-ghost" data-eh-story-card="">✕ Close Card</button>
+                    </div>
+                    <p class="eh-story-viewer-card__echo">${escapeHtml(s.storyCardEcho || '')}</p>
+                    <div class="eh-story-viewer-card__catholic">
+                        <strong>Catholic Life Echo (Optional):</strong> ${escapeHtml(s.catechismEcho || '')}
+                    </div>
+                    <div class="eh-story-viewer-card__stamps">
+                        <span class="${prog.bronzeUnlocked ? 'eh-stamp-lit' : 'eh-stamp-dim'}">🥉 Bronze</span>
+                        <span class="${prog.silverUnlocked ? 'eh-stamp-lit' : 'eh-stamp-dim'}">🥈 Silver (Sprite)</span>
+                        <span class="${prog.goldUnlocked ? 'eh-stamp-lit' : 'eh-stamp-dim'}">🥇 Gold (Par Time)</span>
+                    </div>
+                    <button type="button" class="eh-btn-secondary eh-story-full-btn" data-eh-story-toggle-full="1" aria-expanded="${this.storyState.fullStoryExpanded ? 'true' : 'false'}">
+                        📖 Read the Full Story ${this.storyState.fullStoryExpanded ? '▴' : '▾'}
+                    </button>
+                    ${this.storyState.fullStoryExpanded ? `
+                        <div class="eh-story-full-text">
+                            ${paragraphs.map((p) => `<p>${escapeHtml(p)}</p>`).join('')}
+                        </div>
+                    ` : ''}
+                </div>
+            `;
+        };
+
+        this.sheetEl.hidden = false;
+        this.sheetEl.className = 'eh-sheet-backdrop eh-sheet-backdrop--center';
+        this.sheetEl.innerHTML = `
+            <div id="ehStoryTreasuryModal" class="eh-sheet eh-sheet--wide" role="dialog" aria-modal="true" aria-label="Story Treasury Album">
+                <div class="eh-sheet__head">
+                    <div class="eh-sheet__title-wrap">
+                        <span class="eh-sheet__badge" aria-hidden="true">📚</span>
+                        <div>
+                            <h3>Story Treasury · Wave 1 Album</h3>
+                            <p>🥉 ${Number(stamps.bronze) || 0}/4 · 🥈 ${Number(stamps.silver) || 0}/4 · 🥇 ${Number(stamps.gold) || 0}/4 · ${Number(this.storyState.dailyRewardedReplaysRemaining) || 0}/${Number(this.storyState.dailyReplayCap) || 3} rewarded replays left today</p>
+                        </div>
+                    </div>
+                    <button type="button" class="eh-sheet__close" data-ember-haven-action="close-sheet" aria-label="Close Story Treasury">✕</button>
+                </div>
+                <div class="eh-sheet__body">
+                    ${this.storyState.errorMsg ? `<div class="eh-blessings-note">${escapeHtml(this.storyState.errorMsg)}</div>` : ''}
+                    ${viewingStory ? renderStoryCardViewer(viewingStory) : ''}
+                    <div class="eh-story-section-label">Wave 1 · Playable 3D Story Adventures</div>
+                    <div class="eh-story-album-grid">
+                        ${playableStories.map((s) => {
+                            const prog = (this.storyState.progressBySlug && this.storyState.progressBySlug[s.slug]) || s.progress || {};
+                            const isSpot = s.slug === spotlightSlug;
+                            const unlockedCard = Boolean(prog.bronzeUnlocked);
+                            return `
+                                <article class="eh-story-card ${isSpot ? 'eh-story-card--spotlight' : ''}" data-eh-story-slug="${escapeHtml(s.slug)}">
+                                    <div class="eh-story-card__top">
+                                        <span class="eh-story-card__icon" aria-hidden="true">${escapeHtml(s.icon || '📖')}</span>
+                                        <div class="eh-story-card__badges">
+                                            <span class="eh-mirror-pill">${escapeHtml(s.scriptureRef || '')}</span>
+                                            ${isSpot ? '<span class="eh-mirror-pill eh-mirror-pill--accent">✨ Spotlight</span>' : ''}
+                                        </div>
+                                    </div>
+                                    <h4 class="eh-story-card__title">${escapeHtml(s.title)}</h4>
+                                    <p class="eh-story-card__sub">${escapeHtml(s.subtitle || '')}</p>
+                                    <div class="eh-story-card__stamps" aria-label="Stamps earned">
+                                        <span class="${prog.bronzeUnlocked ? 'eh-stamp-lit' : 'eh-stamp-dim'}" title="Bronze: Complete Story">🥉</span>
+                                        <span class="${prog.silverUnlocked ? 'eh-stamp-lit' : 'eh-stamp-dim'}" title="Silver: Hidden Ember Sprite">🥈</span>
+                                        <span class="${prog.goldUnlocked ? 'eh-stamp-lit' : 'eh-stamp-dim'}" title="Gold: Beat Par Time">🥇</span>
+                                        <span class="eh-story-card__best">${escapeHtml(formatBestTime(prog.bestSeconds))}</span>
+                                    </div>
+                                    <div class="eh-story-card__actions">
+                                        <button type="button" class="eh-btn-primary" data-eh-story-play="${escapeHtml(s.slug)}" ${isRestMode ? 'disabled' : ''}>▶ Play Story</button>
+                                        <button type="button" class="eh-btn-secondary" data-eh-story-card="${escapeHtml(s.slug)}" ${unlockedCard ? '' : 'disabled'} title="${unlockedCard ? 'View Story Card & Catechism Echo' : 'Complete once to unlock Story Card'}">${unlockedCard ? '📖 Story Card' : '🔒 Card'}</button>
+                                    </div>
+                                </article>
+                            `;
+                        }).join('')}
+                    </div>
+
+                    <div class="eh-story-section-label">Coming in Wave 2 · Preview</div>
+                    <div class="eh-story-album-grid eh-story-album-grid--wave2">
+                        ${wave2Stories.map((s) => `
+                            <article class="eh-story-card eh-story-card--locked" data-eh-story-slug="${escapeHtml(s.slug)}">
+                                <div class="eh-story-card__top">
+                                    <span class="eh-story-card__icon" aria-hidden="true">${escapeHtml(s.icon || '📖')}</span>
+                                    <span class="eh-mirror-pill">Coming in Wave 2</span>
+                                </div>
+                                <h4 class="eh-story-card__title">${escapeHtml(s.title)}</h4>
+                                <p class="eh-story-card__sub">${escapeHtml(s.scriptureRef || '')} · ${escapeHtml(s.subtitle || '')}</p>
+                            </article>
+                        `).join('')}
+                    </div>
+                    <p class="eh-story-disclaimer">${escapeHtml(this.storyState.disclaimer)}</p>
+                </div>
+                <div class="eh-sheet__footer">
+                    <button type="button" class="eh-btn-secondary" data-eh-open-rescue-mode="1">← Rescue Mode Chooser</button>
+                    <button type="button" class="eh-btn-ghost" data-ember-haven-action="close-sheet">Close</button>
+                </div>
+            </div>
+        `;
+    },
+
+    launchStoryRescue(slug) {
+        if (this.isRestModeActive()) {
+            this.showToast('🌙 Starry Rest Mode is active — Story Rescue rests until tomorrow’s Manila reset. Your Story Cards remain open to read!');
+            return;
+        }
+        if (!this.webglAvailable) {
+            this.showToast('3D Story Rescue requires WebGL on this device.');
+            return;
+        }
+        const story = this.findStoryBySlug(slug);
+        if (story && !story.playable) {
+            this.showToast('This story adventure is coming in Wave 2!');
+            return;
+        }
+        this.audio.playSoftClick();
+        this.closeSheet();
+        this.stopLoop();
+        const mirrorData = this.mirrorState && this.mirrorState.data;
+        const isRestMode = Boolean(mirrorData && mirrorData.screenTime && mirrorData.screenTime.isRestMode);
+        const savedAvatar = this.sanitizeAvatarConfigSafe(this.avatarState && this.avatarState.saved);
+
+        KoinoniaStoryRescue.open(slug, {
+            story: story || null,
+            avatarConfig: savedAvatar,
+            graphicsMode: (this.uiPrefs && this.uiPrefs.graphicsMode) || 'standard',
+            isRestMode,
+            muted: Boolean(this.audio && this.audio.muted),
+            onAudioToggle: (muted) => {
+                if (this.audio && Boolean(this.audio.muted) !== Boolean(muted)) {
+                    this.audio.toggleMute();
+                    this.renderHUD();
+                }
+            },
+            onOpenTreasury: () => {
+                if (!this.isOpenFlag) return;
+                void this.openStoryTreasuryModal();
+            },
+            onClose: () => {
+                if (!this.isOpenFlag) return;
+                this.startLoop();
+                void this.fetchStoriesData({ rerenderIfOpen: false });
+                void this.fetchState();
             }
         });
     },
@@ -9083,6 +9503,35 @@ const EmberHavenEngine = {
                     void this.sendFellowshipCheer();
                     return;
                 }
+                const storyPlayBtn = target.closest('[data-eh-story-play]');
+                if (storyPlayBtn) {
+                    const slug = storyPlayBtn.getAttribute('data-eh-story-play');
+                    if (slug) this.launchStoryRescue(slug);
+                    return;
+                }
+                const storyCardBtn = target.closest('[data-eh-story-card]');
+                if (storyCardBtn) {
+                    this.audio.playSoftClick();
+                    const slug = storyCardBtn.getAttribute('data-eh-story-card') || '';
+                    this.storyState.viewingStorySlug = slug || null;
+                    this.storyState.fullStoryExpanded = false;
+                    this.renderStoryTreasuryModal();
+                    return;
+                }
+                if (target.closest('[data-eh-story-toggle-full]')) {
+                    this.audio.playSoftClick();
+                    this.storyState.fullStoryExpanded = !this.storyState.fullStoryExpanded;
+                    this.renderStoryTreasuryModal();
+                    return;
+                }
+                if (target.closest('[data-eh-open-story-treasury]')) {
+                    void this.openStoryTreasuryModal();
+                    return;
+                }
+                if (target.closest('[data-eh-open-rescue-mode]')) {
+                    this.openRescueModeModal();
+                    return;
+                }
             }
 
             const actionEl = target && typeof target.closest === 'function'
@@ -9095,6 +9544,8 @@ const EmberHavenEngine = {
                     this.close();
                 } else if (action === 'water') {
                     void this.handleWaterAction();
+                } else if (action === 'open-rescue-mode') {
+                    this.openRescueModeModal();
                 } else if (action === 'enter-rescue' || action === 'play-again') {
                     this.enterDailyRescue();
                 } else if (action === 'open-coop') {
@@ -9378,11 +9829,11 @@ const EmberHavenEngine = {
                         }
                     }
 
-                    // 4. Campfire Gate -> Daily Rescue
+                    // 4. Campfire Gate -> Rescue Mode Chooser (Story Rescue + 90s Quick Rescue)
                     if (!handledTap) {
                         const gateHits = ctx.raycaster.intersectObject(ctx.gateGroup, true);
                         if (gateHits.length > 0) {
-                            this.enterDailyRescue();
+                            this.openRescueModeModal();
                             handledTap = true;
                         }
                     }

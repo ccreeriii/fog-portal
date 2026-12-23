@@ -60,6 +60,27 @@ const {
     computeScreenTimeState
 } = require('../lib/koinonia-schema');
 
+const {
+    STORY_CATALOG,
+    PLAYABLE_STORIES,
+    STORY_PASTORAL_DISCLAIMER,
+    STORY_DAILY_REPLAY_CAP,
+    STORY_MIN_DURATION_SECONDS,
+    STORY_MAX_DURATION_SECONDS,
+    getStoryBySlug,
+    getSeasonalSpotlightSlug
+} = require('../lib/koinonia-story-catalog');
+
+const ALLOWED_STORY_COMPLETE_KEYS = Object.freeze(new Set([
+    'durationSeconds',
+    'duration_seconds',
+    'spriteFound',
+    'sprite_found',
+    'completedBeatCount',
+    'completed_beat_count',
+    'template'
+]));
+
 const ALLOWED_SPORTS_CHALLENGE_KEYS = Object.freeze(new Set([
     'opponentId',
     'opponent_id',
@@ -4709,6 +4730,506 @@ function mountKoinoniaRoutes(app, deps = {}) {
     // Backward-compatible /api/ember-haven/avatar aliases
     app.get('/api/ember-haven/avatar', requireAuth, handleGetAvatar);
     app.put('/api/ember-haven/avatar', requireAuth, idempotencyGuard, handlePutAvatar);
+
+    // -----------------------------------------------------------------------
+    // v174 — Koinonia Story Rescue Engine (Wave 1: 4 Playable Stories + 4 Wave 2 Previews)
+    // Strictly server-authoritative stamps & rewards, ZERO free text, ZERO PII.
+    // -----------------------------------------------------------------------
+    function serializeStoryProgressRow(row) {
+        if (!row) {
+            return {
+                completions: 0,
+                bronzeUnlocked: false,
+                silverUnlocked: false,
+                goldUnlocked: false,
+                bestSeconds: null,
+                lastPlayedAt: null
+            };
+        }
+        return {
+            completions: Math.max(0, Number(row.completions) || 0),
+            bronzeUnlocked: Number(row.bronze_unlocked) === 1,
+            silverUnlocked: Number(row.silver_unlocked) === 1,
+            goldUnlocked: Number(row.gold_unlocked) === 1,
+            bestSeconds: row.best_seconds !== null && row.best_seconds !== undefined
+                ? Math.max(0, Number(row.best_seconds) || 0)
+                : null,
+            lastPlayedAt: row.last_played_at ? String(row.last_played_at) : null
+        };
+    }
+
+    async function awardStoryLifePointsAtomic(youthId, storySlug, amount, nowTs, tableSet) {
+        const amt = Math.max(0, Math.floor(Number(amount) || 0));
+        if (amt <= 0) return 0;
+        if (!tableSet.has('point_transactions') || !tableSet.has('gamification_points')) {
+            return amt;
+        }
+        await dbRun(
+            db,
+            `INSERT INTO point_transactions (youth_id, type, game_name, amount, created_at)
+             VALUES (?, 'growth', ?, ?, ?)`,
+            [youthId, `Koinonia Story: ${storySlug}`, amt, nowTs]
+        );
+        const totals = await dbGet(
+            db,
+            `SELECT
+                COALESCE(SUM(CASE WHEN type = 'arcade' THEN amount ELSE 0 END), 0) AS arc,
+                COALESCE(SUM(CASE WHEN type = 'growth' THEN amount ELSE 0 END), 0) AS gro,
+                COALESCE(SUM(CASE WHEN type = 'event' THEN amount ELSE 0 END), 0) AS eve
+             FROM point_transactions
+             WHERE youth_id = ?`,
+            [youthId]
+        );
+        const arcade = Number(totals && totals.arc) || 0;
+        const growth = Number(totals && totals.gro) || 0;
+        const event = Number(totals && totals.eve) || 0;
+        const overall = arcade + growth + event;
+        await dbRun(
+            db,
+            `INSERT INTO gamification_points (youth_id, arcade_xp, growth_xp, event_xp, points, created_at)
+             VALUES (?, ?, ?, ?, ?, ?)
+             ON CONFLICT(youth_id) DO UPDATE SET
+                arcade_xp = excluded.arcade_xp,
+                growth_xp = excluded.growth_xp,
+                event_xp = excluded.event_xp,
+                points = excluded.points`,
+            [youthId, arcade, growth, event, overall, nowTs]
+        );
+        return amt;
+    }
+
+    async function handleGetStories(req, res) {
+        setPrivateNoStoreHeaders(res);
+        try {
+            const youthId = resolveAuthenticatedYouthId(req);
+            if (!youthId) {
+                return res.status(403).json({
+                    ok: false,
+                    error: 'A linked FOG member profile is required to view Story Rescue.'
+                });
+            }
+
+            const memberRow = await dbGet(db, `SELECT id FROM youth WHERE id = ?`, [youthId]);
+            if (!memberRow) {
+                return res.status(404).json({ ok: false, error: 'Member profile not found.' });
+            }
+
+            const tableSet = await getExistingTableSet(db);
+            const todayKey = getManilaDateKey();
+            const seasonalSpotlightSlug = getSeasonalSpotlightSlug(todayKey);
+
+            const progressRows = tableSet.has('koinonia_story_progress')
+                ? await dbAll(
+                    db,
+                    `SELECT story_slug, completions, bronze_unlocked, silver_unlocked, gold_unlocked, best_seconds, last_played_at
+                     FROM koinonia_story_progress
+                     WHERE youth_id = ?`,
+                    [youthId]
+                )
+                : [];
+
+            const rowBySlug = new Map(progressRows.map((r) => [String(r.story_slug), r]));
+            const progressBySlug = {};
+            let unlockedBronzeCount = 0;
+            let unlockedSilverCount = 0;
+            let unlockedGoldCount = 0;
+
+            const stories = STORY_CATALOG.map((story) => {
+                const prog = serializeStoryProgressRow(rowBySlug.get(story.slug) || null);
+                progressBySlug[story.slug] = prog;
+                if (prog.bronzeUnlocked) unlockedBronzeCount += 1;
+                if (prog.silverUnlocked) unlockedSilverCount += 1;
+                if (prog.goldUnlocked) unlockedGoldCount += 1;
+                return {
+                    ...story,
+                    isSeasonalSpotlight: story.slug === seasonalSpotlightSlug,
+                    progress: prog
+                };
+            });
+
+            let replaysUsedToday = 0;
+            if (tableSet.has('koinonia_story_runs')) {
+                const replayCountRow = await dbGet(
+                    db,
+                    `SELECT COUNT(*) AS cnt
+                     FROM koinonia_story_runs
+                     WHERE youth_id = ? AND run_date = ? AND is_first_completion = 0 AND reward_applied = 1`,
+                    [youthId, todayKey]
+                );
+                replaysUsedToday = Math.max(0, Number(replayCountRow && replayCountRow.cnt) || 0);
+            }
+            const replaysRemaining = Math.max(0, STORY_DAILY_REPLAY_CAP - replaysUsedToday);
+
+            return res.status(200).json({
+                ok: true,
+                stories,
+                seasonalSpotlightSlug,
+                progressBySlug,
+                stampCounts: {
+                    bronze: unlockedBronzeCount,
+                    silver: unlockedSilverCount,
+                    gold: unlockedGoldCount,
+                    totalUnlocked: unlockedBronzeCount + unlockedSilverCount + unlockedGoldCount,
+                    maxPlayableStamps: PLAYABLE_STORIES.length * 3
+                },
+                unlockedBronzeCount,
+                unlockedSilverCount,
+                unlockedGoldCount,
+                dailyRewardedReplaysUsed: replaysUsedToday,
+                dailyRewardedReplaysRemaining: replaysRemaining,
+                dailyReplayCap: STORY_DAILY_REPLAY_CAP,
+                disclaimer: STORY_PASTORAL_DISCLAIMER,
+                pastoralDisclaimer: STORY_PASTORAL_DISCLAIMER
+            });
+        } catch (err) {
+            console.error('[KOINONIA] GET /stories failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to load Story Rescue catalog.' });
+        }
+    }
+
+    async function handlePostStoryComplete(req, res) {
+        setPrivateNoStoreHeaders(res);
+        try {
+            const youthId = resolveAuthenticatedYouthId(req);
+            if (!youthId) {
+                return res.status(403).json({
+                    ok: false,
+                    error: 'A linked FOG member profile is required to record Story Rescue progress.'
+                });
+            }
+
+            const memberRow = await dbGet(db, `SELECT id FROM youth WHERE id = ?`, [youthId]);
+            if (!memberRow) {
+                return res.status(404).json({ ok: false, error: 'Member profile not found.' });
+            }
+
+            const slug = String(req.params && req.params.slug ? req.params.slug : '').trim().toLowerCase();
+            const story = getStoryBySlug(slug);
+            if (!story) {
+                return res.status(404).json({
+                    ok: false,
+                    error: 'STORY_NOT_FOUND',
+                    message: 'Story adventure not found.'
+                });
+            }
+            if (!story.playable) {
+                return res.status(403).json({
+                    ok: false,
+                    error: 'STORY_LOCKED_WAVE2',
+                    message: 'This story adventure is coming in Wave 2.'
+                });
+            }
+
+            const body = req.body;
+            if (!body || typeof body !== 'object' || Array.isArray(body)) {
+                return res.status(400).json({
+                    ok: false,
+                    error: 'INVALID_STORY_PAYLOAD',
+                    message: 'Invalid Story Rescue completion payload.'
+                });
+            }
+
+            // Strictly reject unexpected keys or free-text fields (zero free-text youth safety contract)
+            const bodyKeys = Object.keys(body);
+            for (let i = 0; i < bodyKeys.length; i += 1) {
+                const key = bodyKeys[i];
+                const lower = key.toLowerCase();
+                if (!ALLOWED_STORY_COMPLETE_KEYS.has(key) || FORBIDDEN_FREE_TEXT_KEYS.has(lower)) {
+                    return res.status(400).json({
+                        ok: false,
+                        error: 'INVALID_STORY_PAYLOAD',
+                        field: key,
+                        message: `Unexpected or disallowed field "${key}".`
+                    });
+                }
+            }
+
+            const hasCamelDur = Object.prototype.hasOwnProperty.call(body, 'durationSeconds');
+            const hasSnakeDur = Object.prototype.hasOwnProperty.call(body, 'duration_seconds');
+            if (hasCamelDur && hasSnakeDur && Number(body.durationSeconds) !== Number(body.duration_seconds)) {
+                return res.status(400).json({
+                    ok: false,
+                    error: 'INVALID_RUN_DURATION',
+                    message: 'Conflicting duration values supplied.'
+                });
+            }
+            const rawDuration = hasCamelDur ? body.durationSeconds : body.duration_seconds;
+            if (typeof rawDuration !== 'number' || !Number.isFinite(rawDuration)) {
+                return res.status(400).json({
+                    ok: false,
+                    error: 'INVALID_RUN_DURATION',
+                    message: `Duration must be a number between ${STORY_MIN_DURATION_SECONDS} and ${STORY_MAX_DURATION_SECONDS} seconds.`
+                });
+            }
+            const durationSeconds = Math.round(rawDuration);
+            if (durationSeconds < STORY_MIN_DURATION_SECONDS || durationSeconds > STORY_MAX_DURATION_SECONDS) {
+                return res.status(400).json({
+                    ok: false,
+                    error: 'INVALID_RUN_DURATION',
+                    message: `Duration must be between ${STORY_MIN_DURATION_SECONDS} and ${STORY_MAX_DURATION_SECONDS} seconds.`
+                });
+            }
+
+            const hasCamelSprite = Object.prototype.hasOwnProperty.call(body, 'spriteFound');
+            const hasSnakeSprite = Object.prototype.hasOwnProperty.call(body, 'sprite_found');
+            let spriteFound = false;
+            if (hasCamelSprite || hasSnakeSprite) {
+                const rawSprite = hasCamelSprite ? body.spriteFound : body.sprite_found;
+                if (typeof rawSprite !== 'boolean') {
+                    return res.status(400).json({
+                        ok: false,
+                        error: 'INVALID_STORY_PAYLOAD',
+                        field: 'spriteFound',
+                        message: 'spriteFound must be a boolean.'
+                    });
+                }
+                spriteFound = rawSprite;
+            }
+
+            const hasCamelBeat = Object.prototype.hasOwnProperty.call(body, 'completedBeatCount');
+            const hasSnakeBeat = Object.prototype.hasOwnProperty.call(body, 'completed_beat_count');
+            const rawBeats = hasCamelBeat ? body.completedBeatCount : body.completed_beat_count;
+            if (typeof rawBeats !== 'number' || !Number.isFinite(rawBeats) || !Number.isInteger(rawBeats)) {
+                return res.status(400).json({
+                    ok: false,
+                    error: 'INCOMPLETE_STORY_BEATS',
+                    message: `completedBeatCount must be an integer >= ${story.requiredBeats}.`
+                });
+            }
+            if (rawBeats < story.requiredBeats || rawBeats > 20) {
+                return res.status(400).json({
+                    ok: false,
+                    error: 'INCOMPLETE_STORY_BEATS',
+                    message: `At least ${story.requiredBeats} story checkpoints are required to complete this story.`
+                });
+            }
+
+            const nowTs = getNowTs();
+            const todayKey = getManilaDateKey();
+            const tableSet = await getExistingTableSet(db);
+
+            const result = await withImmediateTransaction(async () => {
+                const existing = await dbGet(
+                    db,
+                    `SELECT completions, bronze_unlocked, silver_unlocked, gold_unlocked, best_seconds, last_played_at
+                     FROM koinonia_story_progress
+                     WHERE youth_id = ? AND story_slug = ?`,
+                    [youthId, story.slug]
+                );
+
+                const isFirstCompletion = !existing || Number(existing.completions) === 0;
+                const metParTime = durationSeconds <= story.parSeconds;
+
+                const newlyUnlockedBronze = !existing || Number(existing.bronze_unlocked) !== 1;
+                const newlyUnlockedSilver = spriteFound && (!existing || Number(existing.silver_unlocked) !== 1);
+                const newlyUnlockedGold = metParTime && (!existing || Number(existing.gold_unlocked) !== 1);
+
+                const replayCountRow = await dbGet(
+                    db,
+                    `SELECT COUNT(*) AS cnt
+                     FROM koinonia_story_runs
+                     WHERE youth_id = ? AND run_date = ? AND is_first_completion = 0 AND reward_applied = 1`,
+                    [youthId, todayKey]
+                );
+                const replaysUsedBefore = Math.max(0, Number(replayCountRow && replayCountRow.cnt) || 0);
+
+                let baseWater = 0;
+                let baseSparks = 0;
+                let lifePointsTarget = 0;
+                let rewardApplied = 0;
+                let dailyReplayCapReached = false;
+
+                if (isFirstCompletion) {
+                    baseWater = story.rewards.firstCompletion.livingWater;
+                    baseSparks = story.rewards.firstCompletion.emberSparks;
+                    lifePointsTarget = story.rewards.firstCompletion.lifePoints;
+                    rewardApplied = 1;
+                } else if (replaysUsedBefore < STORY_DAILY_REPLAY_CAP) {
+                    baseWater = story.rewards.replay.livingWater;
+                    baseSparks = story.rewards.replay.emberSparks;
+                    lifePointsTarget = 0;
+                    rewardApplied = 1;
+                } else {
+                    dailyReplayCapReached = true;
+                }
+
+                const silverBonusSparks = newlyUnlockedSilver ? story.rewards.silverBonusSparks : 0;
+                const goldBonusSparks = newlyUnlockedGold ? story.rewards.goldBonusSparks : 0;
+                const totalLivingWater = baseWater;
+                const totalEmberSparks = baseSparks + silverBonusSparks + goldBonusSparks;
+
+                const lifePointsAwarded = lifePointsTarget > 0
+                    ? await awardStoryLifePointsAtomic(youthId, story.slug, lifePointsTarget, nowTs, tableSet)
+                    : 0;
+
+                const nextSilver = (existing && Number(existing.silver_unlocked) === 1) || spriteFound ? 1 : 0;
+                const nextGold = (existing && Number(existing.gold_unlocked) === 1) || metParTime ? 1 : 0;
+
+                await dbRun(
+                    db,
+                    `INSERT INTO koinonia_story_progress (
+                        youth_id, story_slug, completions, bronze_unlocked, silver_unlocked, gold_unlocked, best_seconds, last_played_at
+                    ) VALUES (?, ?, 1, 1, ?, ?, ?, ?)
+                    ON CONFLICT(youth_id, story_slug) DO UPDATE SET
+                        completions = koinonia_story_progress.completions + 1,
+                        bronze_unlocked = 1,
+                        silver_unlocked = CASE WHEN excluded.silver_unlocked = 1 THEN 1 ELSE koinonia_story_progress.silver_unlocked END,
+                        gold_unlocked = CASE WHEN excluded.gold_unlocked = 1 THEN 1 ELSE koinonia_story_progress.gold_unlocked END,
+                        best_seconds = CASE
+                            WHEN koinonia_story_progress.best_seconds IS NULL OR excluded.best_seconds < koinonia_story_progress.best_seconds
+                            THEN excluded.best_seconds
+                            ELSE koinonia_story_progress.best_seconds
+                        END,
+                        last_played_at = excluded.last_played_at`,
+                    [youthId, story.slug, nextSilver, nextGold, durationSeconds, nowTs]
+                );
+
+                await dbRun(
+                    db,
+                    `INSERT INTO koinonia_story_runs (
+                        youth_id, story_slug, run_date, duration_seconds, sprite_found,
+                        completed_beat_count, is_first_completion, reward_applied,
+                        living_water_awarded, ember_sparks_awarded, life_points_awarded, created_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                    [
+                        youthId,
+                        story.slug,
+                        todayKey,
+                        durationSeconds,
+                        spriteFound ? 1 : 0,
+                        rawBeats,
+                        isFirstCompletion ? 1 : 0,
+                        rewardApplied,
+                        totalLivingWater,
+                        totalEmberSparks,
+                        lifePointsAwarded,
+                        nowTs
+                    ]
+                );
+
+                let profileSummary = null;
+                if (tableSet.has('ember_haven_profiles')) {
+                    const prof = await ensureEmberHavenProfileRow(db, youthId, nowTs);
+                    const prevWater = Math.max(0, Number(prof && prof.living_water) || 0);
+                    const prevSparks = Math.max(0, Number(prof && prof.ember_sparks) || 0);
+                    const prevLevel = Math.max(1, Number(prof && prof.lantern_level) || 1);
+                    const newWater = prevWater + totalLivingWater;
+                    const newSparks = prevSparks + totalEmberSparks;
+                    const newLevel = computeLanternLevel(newSparks);
+                    if (totalLivingWater > 0 || totalEmberSparks > 0) {
+                        await dbRun(
+                            db,
+                            `UPDATE ember_haven_profiles
+                             SET living_water = ?, ember_sparks = ?, lantern_level = ?, updated_at = ?
+                             WHERE youth_id = ?`,
+                            [newWater, newSparks, newLevel, nowTs, youthId]
+                        );
+                    }
+                    profileSummary = {
+                        living_water: newWater,
+                        ember_sparks: newSparks,
+                        lantern_level: newLevel,
+                        lanternUpgraded: newLevel > prevLevel
+                    };
+                }
+
+                const updatedRow = await dbGet(
+                    db,
+                    `SELECT completions, bronze_unlocked, silver_unlocked, gold_unlocked, best_seconds, last_played_at
+                     FROM koinonia_story_progress
+                     WHERE youth_id = ? AND story_slug = ?`,
+                    [youthId, story.slug]
+                );
+
+                const replaysUsedAfter = (!isFirstCompletion && rewardApplied === 1)
+                    ? replaysUsedBefore + 1
+                    : replaysUsedBefore;
+
+                return {
+                    isFirstCompletion,
+                    metParTime,
+                    newlyUnlockedBronze,
+                    newlyUnlockedSilver,
+                    newlyUnlockedGold,
+                    totalLivingWater,
+                    totalEmberSparks,
+                    baseSparks,
+                    silverBonusSparks,
+                    goldBonusSparks,
+                    lifePointsAwarded,
+                    dailyReplayCapReached,
+                    replaysUsedAfter,
+                    profileSummary,
+                    progress: serializeStoryProgressRow(updatedRow)
+                };
+            });
+
+            if (typeof logActivity === 'function') {
+                try {
+                    logActivity(
+                        youthId,
+                        'KOINONIA_STORY_COMPLETE',
+                        `Completed Koinonia Story Rescue "${story.title}" (${durationSeconds}s)`
+                    );
+                } catch (_logErr) {}
+            }
+
+            return res.status(200).json({
+                ok: true,
+                storySlug: story.slug,
+                isFirstCompletion: result.isFirstCompletion,
+                durationSeconds,
+                spriteFound,
+                metParTime: result.metParTime,
+                stamps: {
+                    bronze: result.progress.bronzeUnlocked,
+                    silver: result.progress.silverUnlocked,
+                    gold: result.progress.goldUnlocked,
+                    newlyUnlocked: {
+                        bronze: result.newlyUnlockedBronze,
+                        silver: result.newlyUnlockedSilver,
+                        gold: result.newlyUnlockedGold
+                    }
+                },
+                rewards: {
+                    livingWater: result.totalLivingWater,
+                    emberSparks: result.totalEmberSparks,
+                    baseEmberSparks: result.baseSparks,
+                    silverBonusSparks: result.silverBonusSparks,
+                    goldBonusSparks: result.goldBonusSparks,
+                    lifePoints: result.lifePointsAwarded,
+                    dailyReplayCapReached: result.dailyReplayCapReached
+                },
+                dailyRewardedReplaysUsed: result.replaysUsedAfter,
+                dailyRewardedReplaysRemaining: Math.max(0, STORY_DAILY_REPLAY_CAP - result.replaysUsedAfter),
+                dailyReplayCap: STORY_DAILY_REPLAY_CAP,
+                progress: result.progress,
+                profile: result.profileSummary,
+                storyCard: {
+                    slug: story.slug,
+                    icon: story.icon,
+                    title: story.title,
+                    subtitle: story.subtitle,
+                    scriptureRef: story.scriptureRef,
+                    storyCardEcho: story.storyCardEcho,
+                    catechismEcho: story.catechismEcho,
+                    fullStorySummary: story.fullStorySummary
+                },
+                disclaimer: STORY_PASTORAL_DISCLAIMER,
+                pastoralDisclaimer: STORY_PASTORAL_DISCLAIMER
+            });
+        } catch (err) {
+            console.error('[KOINONIA] POST /stories/:slug/complete failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to record Story Rescue completion.' });
+        }
+    }
+
+    app.get('/api/koinonia/stories', requireAuth, handleGetStories);
+    app.post('/api/koinonia/stories/:slug/complete', requireAuth, idempotencyGuard, handlePostStoryComplete);
+
+    // Backward-compatible /api/ember-haven/stories* aliases
+    app.get('/api/ember-haven/stories', requireAuth, handleGetStories);
+    app.post('/api/ember-haven/stories/:slug/complete', requireAuth, idempotencyGuard, handlePostStoryComplete);
 }
 
 module.exports = {

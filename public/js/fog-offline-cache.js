@@ -93,7 +93,9 @@
         '/api/koinonia/preferences',
         '/api/koinonia/fellowship/cheers',
         '/api/koinonia/activities/categories',
-        '/api/koinonia/activities/external'
+        '/api/koinonia/activities/external',
+        '/api/koinonia/stories',
+        '/api/ember-haven/stories'
     ]);
 
     // Parameterized non-PII member-scoped content patterns (non-PII read guides / song setlists)
