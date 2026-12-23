@@ -488,7 +488,7 @@ test('v174 Story Rescue — 3. Offline Allowlists, 3D Engine Hygiene, Hub Parity
 
     // 3c. Koinonia Hub integration & 5-icon topbar guardrail
     const hubSrc = fs.readFileSync(path.join(repositoryRoot, 'public', 'js', 'ember-haven-3d.js'), 'utf8');
-    assert.ok(hubSrc.includes("from './koinonia-story-rescue.js?v=175'"), 'Hub must import koinonia-story-rescue.js?v=175');
+    assert.ok(hubSrc.includes("from './koinonia-story-rescue.js?v=176'"), 'Hub must import koinonia-story-rescue.js?v=176');
     assert.ok(hubSrc.includes('id="ehRescueModeModal"'), 'Hub must render #ehRescueModeModal chooser');
     assert.ok(hubSrc.includes('id="ehStoryTreasuryModal"'), 'Hub must render #ehStoryTreasuryModal album');
     assert.ok(hubSrc.includes('enterDailyRescue()'), 'Existing 90s Daily Lantern Rescue must stay intact');
@@ -502,22 +502,22 @@ test('v174 Story Rescue — 3. Offline Allowlists, 3D Engine Hygiene, Hub Parity
     // 3d. SW v174 + SWR + precache parity & index.html
     const swSrc = fs.readFileSync(path.join(repositoryRoot, 'public', 'sw.js'), 'utf8');
     const indexSrc = fs.readFileSync(path.join(repositoryRoot, 'public', 'index.html'), 'utf8');
-    assert.ok(swSrc.includes("const CACHE_NAME = 'fog-portal-v175'"), 'SW must bump CACHE_NAME to fog-portal-v175');
-    assert.ok(swSrc.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v175'"), 'SW must bump MEDIA_CACHE_NAME to fog-portal-media-v175');
-    assert.ok(swSrc.includes("'/js/koinonia-story-rescue.js?v=175'"), 'SW must precache koinonia-story-rescue.js?v=175');
+    assert.ok(swSrc.includes("const CACHE_NAME = 'fog-portal-v176'"), 'SW must bump CACHE_NAME to fog-portal-v176');
+    assert.ok(swSrc.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v176'"), 'SW must bump MEDIA_CACHE_NAME to fog-portal-media-v176');
+    assert.ok(swSrc.includes("'/js/koinonia-story-rescue.js?v=176'"), 'SW must precache koinonia-story-rescue.js?v=176');
     assert.ok(swSrc.includes('staleWhileRevalidateStatic'), 'SW must preserve v173 stale-while-revalidate caching for /js/* and /css/*');
     assert.ok(swSrc.includes('isRuntimeJsOrCssPath'), 'SW must preserve isRuntimeJsOrCssPath SWR routing');
-    assert.ok(indexSrc.includes('fog_sw_reloaded_v175'), 'index.html must bump reload guard to v174');
-    assert.ok(indexSrc.includes('<script type="module" src="/js/koinonia-story-rescue.js?v=175"></script>'), 'index.html must link koinonia-story-rescue.js?v=175');
+    assert.ok(indexSrc.includes('fog_sw_reloaded_v176'), 'index.html must bump reload guard to v174');
+    assert.ok(indexSrc.includes('<script type="module" src="/js/koinonia-story-rescue.js?v=176"></script>'), 'index.html must link koinonia-story-rescue.js?v=176');
 
     // 3e. /faq/ v174 sync
-    assert.equal(FAQ_ASSET_VERSION, '175');
+    assert.equal(FAQ_ASSET_VERSION, '176');
     const faqHtmlDisk = fs.readFileSync(path.join(repositoryRoot, 'public', 'faq', 'index.html'), 'utf8');
     const faqJsDisk = fs.readFileSync(path.join(repositoryRoot, 'public', 'faq', 'faq.js'), 'utf8');
     assert.equal(faqHtmlDisk, renderFaqPageHtml({ authenticated: false }), 'public/faq/index.html must match lib/help-faq.js render output');
     assert.ok(faqHtmlDisk.includes('Story Rescue') && faqHtmlDisk.includes('Story Treasury'), 'FAQ HTML must document Story Rescue & Story Treasury');
-    assert.ok(faqHtmlDisk.includes('/css/fog-faq.css?v=175') && faqHtmlDisk.includes('/js/fog-faq.js?v=175'));
-    assert.ok(faqJsDisk.includes('v175') && faqJsDisk.includes('Story Rescue'));
+    assert.ok(faqHtmlDisk.includes('/css/fog-faq.css?v=176') && faqHtmlDisk.includes('/js/fog-faq.js?v=176'));
+    assert.ok(faqJsDisk.includes('v176') && faqJsDisk.includes('Story Rescue'));
 });
 
 // ============================================================================
@@ -1286,6 +1286,12 @@ test('v174 Story Rescue — 4. End-to-End Node VM Runtime Launch Chain, z-index 
     stepRafFrames(3);
     const samClose = samOverlay.querySelector('[data-ksr-close="1"]');
     samClose.dispatchEvent({ type: 'click', target: samClose });
+    // v176: Stopping a 5-level story mid-run opens the Ranking Pop-up; closing from the pop-up exits cleanly
+    const samPopup = samOverlay.querySelector('[data-ksr-card]');
+    assert.ok(samPopup && samPopup.hidden === false, 'Stopping Good Samaritan mid-level must show Ranking Pop-up');
+    const samPopupClose = samPopup.querySelector('[data-ksr-close="1"]');
+    assert.ok(samPopupClose, 'Ranking Pop-up must include close button');
+    samPopupClose.dispatchEvent({ type: 'click', target: samPopupClose });
     assert.equal(KoinoniaStoryRescue.isOpen(), false, 'Close button must exit Good Samaritan cleanly');
     assert.ok(EmberHavenEngine.rafId !== null, 'Sanctuary loop must restore after closing Good Samaritan');
 

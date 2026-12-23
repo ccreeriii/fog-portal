@@ -63,11 +63,17 @@ const {
 const {
     STORY_CATALOG,
     PLAYABLE_STORIES,
+    FIVE_LEVEL_REWARDS,
     STORY_PASTORAL_DISCLAIMER,
+    STORY_LEADERBOARD_DISCLAIMER,
     STORY_DAILY_REPLAY_CAP,
     STORY_MIN_DURATION_SECONDS,
     STORY_MAX_DURATION_SECONDS,
+    STORY_LEVEL_MIN_DURATION_SECONDS,
+    STORY_LEVEL_MAX_DURATION_SECONDS,
     getStoryBySlug,
+    getStoryLevel,
+    computeLevelScore,
     getSeasonalSpotlightSlug
 } = require('../lib/koinonia-story-catalog');
 
@@ -79,6 +85,27 @@ const ALLOWED_STORY_COMPLETE_KEYS = Object.freeze(new Set([
     'completedBeatCount',
     'completed_beat_count',
     'template'
+]));
+
+const ALLOWED_STORY_CHECKPOINT_KEYS = Object.freeze(new Set([
+    'currentLevel',
+    'current_level',
+    'secondsLeft',
+    'seconds_left'
+]));
+
+const ALLOWED_STORY_LEVEL_COMPLETE_KEYS = Object.freeze(new Set([
+    'durationSeconds',
+    'duration_seconds',
+    'spriteFound',
+    'sprite_found',
+    'echoFirstTryCount',
+    'echo_first_try_count',
+    'maxStreak',
+    'max_streak',
+    'completedBeatCount',
+    'completed_beat_count',
+    'score'
 ]));
 
 const ALLOWED_SPORTS_CHALLENGE_KEYS = Object.freeze(new Set([
@@ -4798,6 +4825,295 @@ function mountKoinoniaRoutes(app, deps = {}) {
         return amt;
     }
 
+    function serializeStoryLevelProgressRow(row, levelNumFallback = 1) {
+        if (!row) {
+            return {
+                levelNum: levelNumFallback,
+                completed: false,
+                bronzeUnlocked: false,
+                silverUnlocked: false,
+                goldUnlocked: false,
+                bestScore: 0,
+                bestSeconds: null,
+                lastPlayedAt: null
+            };
+        }
+        return {
+            levelNum: Number(row.level_num) || levelNumFallback,
+            completed: Number(row.completed) === 1,
+            bronzeUnlocked: Number(row.bronze_unlocked) === 1,
+            silverUnlocked: Number(row.silver_unlocked) === 1,
+            goldUnlocked: Number(row.gold_unlocked) === 1,
+            bestScore: Math.max(0, Number(row.best_score) || 0),
+            bestSeconds: row.best_seconds !== null && row.best_seconds !== undefined
+                ? Math.max(0, Number(row.best_seconds) || 0)
+                : null,
+            lastPlayedAt: row.last_played_at ? String(row.last_played_at) : null
+        };
+    }
+
+    function serializeStoryCheckpointRow(row, levelsCleared = 0) {
+        if (!row) {
+            return {
+                currentLevel: 1,
+                highestUnlockedLevel: 1,
+                campaignScore: 0,
+                levelsCleared: Math.max(0, Number(levelsCleared) || 0),
+                lastSavedSecondsLeft: null,
+                lastSavedAt: null
+            };
+        }
+        const highest = Math.max(1, Math.min(5, Number(row.highest_unlocked_level) || 1));
+        const current = Math.max(1, Math.min(highest, Number(row.current_level) || 1));
+        return {
+            currentLevel: current,
+            highestUnlockedLevel: highest,
+            campaignScore: Math.max(0, Number(row.campaign_score) || 0),
+            levelsCleared: Math.max(0, Number(levelsCleared) || 0),
+            lastSavedSecondsLeft: row.last_saved_seconds_left !== null && row.last_saved_seconds_left !== undefined
+                ? Math.max(0, Number(row.last_saved_seconds_left) || 0)
+                : null,
+            lastSavedAt: row.last_saved_at ? String(row.last_saved_at) : null
+        };
+    }
+
+    async function loadStoryRanking(story, callerYouthId, tableSet) {
+        const hasPrefs = tableSet.has('koinonia_preferences');
+        const hasAvatars = tableSet.has('koinonia_avatars');
+        const callerPref = hasPrefs
+            ? await dbGet(db, `SELECT incognito_mode FROM koinonia_preferences WHERE youth_id = ?`, [callerYouthId]).catch(() => null)
+            : null;
+        const callerIncognito = Boolean(callerPref && Number(callerPref.incognito_mode) === 1);
+
+        if (story.mode === 'five_level' && tableSet.has('koinonia_story_checkpoints') && tableSet.has('koinonia_story_level_progress')) {
+            const prefJoin = hasPrefs ? `LEFT JOIN koinonia_preferences kp ON kp.youth_id = c.youth_id` : '';
+            const prefFilter = hasPrefs ? `AND COALESCE(kp.incognito_mode, 0) = 0` : '';
+            const avatarJoin = hasAvatars ? `LEFT JOIN koinonia_avatars ka ON ka.youth_id = c.youth_id` : '';
+            const avatarSelect = hasAvatars ? `ka.robe_color AS robe_color` : `NULL AS robe_color`;
+
+            const rankedRows = await dbAll(
+                db,
+                `SELECT c.youth_id,
+                        y.name,
+                        c.campaign_score,
+                        ${avatarSelect},
+                        COALESCE((
+                            SELECT COUNT(*) FROM koinonia_story_level_progress lp
+                            WHERE lp.youth_id = c.youth_id AND lp.story_slug = c.story_slug AND lp.completed = 1
+                        ), 0) AS levels_cleared,
+                        (
+                            SELECT SUM(lp.best_seconds) FROM koinonia_story_level_progress lp
+                            WHERE lp.youth_id = c.youth_id AND lp.story_slug = c.story_slug AND lp.completed = 1 AND lp.best_seconds IS NOT NULL
+                        ) AS best_total_seconds
+                 FROM koinonia_story_checkpoints c
+                 JOIN youth y ON y.id = c.youth_id
+                 ${prefJoin}
+                 ${avatarJoin}
+                 WHERE c.story_slug = ?
+                   ${prefFilter}
+                   AND (
+                       c.campaign_score > 0
+                       OR EXISTS (
+                           SELECT 1 FROM koinonia_story_level_progress lp2
+                           WHERE lp2.youth_id = c.youth_id AND lp2.story_slug = c.story_slug AND lp2.completed = 1
+                       )
+                   )
+                 ORDER BY c.campaign_score DESC,
+                          levels_cleared DESC,
+                          CASE WHEN best_total_seconds IS NULL OR best_total_seconds <= 0 THEN 999999 ELSE best_total_seconds END ASC,
+                          c.youth_id ASC`,
+                [story.slug]
+            );
+
+            const totalPlayers = rankedRows.length;
+            const topPlayers = rankedRows.slice(0, 15).map((row, idx) => ({
+                rank: idx + 1,
+                displayName: formatSafePresenceFirstName(row.name),
+                levelsCleared: Math.max(0, Number(row.levels_cleared) || 0),
+                campaignScore: Math.max(0, Number(row.campaign_score) || 0),
+                bestSeconds: row.best_total_seconds !== null && row.best_total_seconds !== undefined && Number(row.best_total_seconds) > 0
+                    ? Math.max(0, Number(row.best_total_seconds) || 0)
+                    : null,
+                robeColor: row.robe_color ? String(row.robe_color) : null,
+                isSelf: Number(row.youth_id) === callerYouthId
+            }));
+
+            const callerRow = await dbGet(
+                db,
+                `SELECT c.campaign_score,
+                        COALESCE((
+                            SELECT COUNT(*) FROM koinonia_story_level_progress lp
+                            WHERE lp.youth_id = ? AND lp.story_slug = ? AND lp.completed = 1
+                        ), 0) AS levels_cleared,
+                        (
+                            SELECT SUM(lp.best_seconds) FROM koinonia_story_level_progress lp
+                            WHERE lp.youth_id = ? AND lp.story_slug = ? AND lp.completed = 1 AND lp.best_seconds IS NOT NULL
+                        ) AS best_total_seconds
+                 FROM koinonia_story_checkpoints c
+                 WHERE c.youth_id = ? AND c.story_slug = ?`,
+                [callerYouthId, story.slug, callerYouthId, story.slug, callerYouthId, story.slug]
+            );
+
+            const callerScore = Math.max(0, Number(callerRow && callerRow.campaign_score) || 0);
+            const callerLevelsCleared = Math.max(0, Number(callerRow && callerRow.levels_cleared) || 0);
+            const callerBestSeconds = callerRow && callerRow.best_total_seconds !== null && callerRow.best_total_seconds !== undefined && Number(callerRow.best_total_seconds) > 0
+                ? Math.max(0, Number(callerRow.best_total_seconds) || 0)
+                : null;
+
+            let callerStanding;
+            if (callerIncognito) {
+                callerStanding = {
+                    score: callerScore,
+                    levelsCleared: callerLevelsCleared,
+                    bestSeconds: callerBestSeconds,
+                    rank: null,
+                    gapToNext: null,
+                    isIncognito: true,
+                    note: 'Hidden from public rankings (Incognito ON)'
+                };
+            } else {
+                const selfIdx = rankedRows.findIndex((r) => Number(r.youth_id) === callerYouthId);
+                if (selfIdx >= 0) {
+                    const prevScore = selfIdx > 0 ? (Number(rankedRows[selfIdx - 1].campaign_score) || 0) : callerScore;
+                    callerStanding = {
+                        score: callerScore,
+                        levelsCleared: callerLevelsCleared,
+                        bestSeconds: callerBestSeconds,
+                        rank: selfIdx + 1,
+                        gapToNext: selfIdx > 0 ? Math.max(0, prevScore - callerScore) : 0,
+                        isIncognito: false,
+                        note: null
+                    };
+                } else {
+                    const cutoffScore = rankedRows.length > 0 ? (Number(rankedRows[rankedRows.length - 1].campaign_score) || 0) : 0;
+                    callerStanding = {
+                        score: callerScore,
+                        levelsCleared: callerLevelsCleared,
+                        bestSeconds: callerBestSeconds,
+                        rank: null,
+                        gapToNext: rankedRows.length > 0 ? Math.max(1, cutoffScore - callerScore) : 0,
+                        isIncognito: false,
+                        note: null
+                    };
+                }
+            }
+
+            return {
+                storySlug: story.slug,
+                storyTitle: story.title,
+                mode: story.mode,
+                topPlayers,
+                leaderboard: topPlayers,
+                totalPlayers,
+                callerStanding,
+                disclaimer: STORY_LEADERBOARD_DISCLAIMER
+            };
+        }
+
+        // Single-stage stories (lost-sheep, loaves-and-fishes)
+        const parSec = Number(story.parSeconds) || 185;
+        const computeSingleScore = (row) => {
+            if (!row || Number(row.completions) <= 0) return 0;
+            const best = row.best_seconds !== null && row.best_seconds !== undefined ? Number(row.best_seconds) : parSec;
+            const base = 400;
+            const silver = Number(row.silver_unlocked) === 1 ? 200 : 0;
+            const gold = Number(row.gold_unlocked) === 1 ? 200 : 0;
+            const timeBonus = Math.max(0, parSec - best) * 2;
+            return base + silver + gold + timeBonus;
+        };
+
+        const prefJoin = hasPrefs ? `LEFT JOIN koinonia_preferences kp ON kp.youth_id = p.youth_id` : '';
+        const prefFilter = hasPrefs ? `AND COALESCE(kp.incognito_mode, 0) = 0` : '';
+        const avatarJoin = hasAvatars ? `LEFT JOIN koinonia_avatars ka ON ka.youth_id = p.youth_id` : '';
+        const avatarSelect = hasAvatars ? `ka.robe_color AS robe_color` : `NULL AS robe_color`;
+
+        const rawRows = tableSet.has('koinonia_story_progress')
+            ? await dbAll(
+                db,
+                `SELECT p.youth_id, y.name, p.completions, p.bronze_unlocked, p.silver_unlocked, p.gold_unlocked, p.best_seconds,
+                        ${avatarSelect}
+                 FROM koinonia_story_progress p
+                 JOIN youth y ON y.id = p.youth_id
+                 ${prefJoin}
+                 ${avatarJoin}
+                 WHERE p.story_slug = ? AND p.completions > 0
+                   ${prefFilter}`,
+                [story.slug]
+            )
+            : [];
+
+        const scored = rawRows.map((row) => ({
+            ...row,
+            derivedScore: computeSingleScore(row)
+        })).sort((a, b) => {
+            if (b.derivedScore !== a.derivedScore) return b.derivedScore - a.derivedScore;
+            const aSec = a.best_seconds !== null && a.best_seconds !== undefined ? Number(a.best_seconds) : 999999;
+            const bSec = b.best_seconds !== null && b.best_seconds !== undefined ? Number(b.best_seconds) : 999999;
+            if (aSec !== bSec) return aSec - bSec;
+            return Number(a.youth_id) - Number(b.youth_id);
+        });
+
+        const totalPlayers = scored.length;
+        const topPlayers = scored.slice(0, 15).map((row, idx) => ({
+            rank: idx + 1,
+            displayName: formatSafePresenceFirstName(row.name),
+            levelsCleared: Number(row.completions) > 0 ? 1 : 0,
+            campaignScore: row.derivedScore,
+            bestSeconds: row.best_seconds !== null && row.best_seconds !== undefined ? Math.max(0, Number(row.best_seconds) || 0) : null,
+            robeColor: row.robe_color ? String(row.robe_color) : null,
+            isSelf: Number(row.youth_id) === callerYouthId
+        }));
+
+        const callerProgRow = tableSet.has('koinonia_story_progress')
+            ? await dbGet(
+                db,
+                `SELECT completions, bronze_unlocked, silver_unlocked, gold_unlocked, best_seconds
+                 FROM koinonia_story_progress
+                 WHERE youth_id = ? AND story_slug = ?`,
+                [callerYouthId, story.slug]
+            )
+            : null;
+        const callerScore = computeSingleScore(callerProgRow);
+        const callerBestSeconds = callerProgRow && callerProgRow.best_seconds !== null && callerProgRow.best_seconds !== undefined
+            ? Math.max(0, Number(callerProgRow.best_seconds) || 0)
+            : null;
+
+        let callerStanding;
+        if (callerIncognito) {
+            callerStanding = {
+                score: callerScore,
+                levelsCleared: callerProgRow && Number(callerProgRow.completions) > 0 ? 1 : 0,
+                bestSeconds: callerBestSeconds,
+                rank: null,
+                gapToNext: null,
+                isIncognito: true,
+                note: 'Hidden from public rankings (Incognito ON)'
+            };
+        } else {
+            const selfIdx = scored.findIndex((r) => Number(r.youth_id) === callerYouthId);
+            callerStanding = {
+                score: callerScore,
+                levelsCleared: callerProgRow && Number(callerProgRow.completions) > 0 ? 1 : 0,
+                bestSeconds: callerBestSeconds,
+                rank: selfIdx >= 0 ? selfIdx + 1 : null,
+                gapToNext: selfIdx > 0 ? Math.max(0, scored[selfIdx - 1].derivedScore - callerScore) : 0,
+                isIncognito: false,
+                note: null
+            };
+        }
+
+        return {
+            storySlug: story.slug,
+            storyTitle: story.title,
+            mode: story.mode || 'single',
+            topPlayers,
+            leaderboard: topPlayers,
+            totalPlayers,
+            callerStanding,
+            disclaimer: STORY_LEADERBOARD_DISCLAIMER
+        };
+    }
+
     async function handleGetStories(req, res) {
         setPrivateNoStoreHeaders(res);
         try {
@@ -4828,8 +5144,55 @@ function mountKoinoniaRoutes(app, deps = {}) {
                 )
                 : [];
 
+            const levelProgressRows = tableSet.has('koinonia_story_level_progress')
+                ? await dbAll(
+                    db,
+                    `SELECT story_slug, level_num, completed, bronze_unlocked, silver_unlocked, gold_unlocked, best_score, best_seconds, last_played_at
+                     FROM koinonia_story_level_progress
+                     WHERE youth_id = ?
+                     ORDER BY story_slug ASC, level_num ASC`,
+                    [youthId]
+                )
+                : [];
+
+            const checkpointRows = tableSet.has('koinonia_story_checkpoints')
+                ? await dbAll(
+                    db,
+                    `SELECT story_slug, current_level, highest_unlocked_level, campaign_score, last_saved_seconds_left, last_saved_at
+                     FROM koinonia_story_checkpoints
+                     WHERE youth_id = ?`,
+                    [youthId]
+                )
+                : [];
+
+            const topScoreRows = tableSet.has('koinonia_story_checkpoints')
+                ? await dbAll(
+                    db,
+                    `SELECT c.story_slug, MAX(c.campaign_score) AS top_score
+                     FROM koinonia_story_checkpoints c
+                     ${tableSet.has('koinonia_preferences') ? 'LEFT JOIN koinonia_preferences kp ON kp.youth_id = c.youth_id WHERE COALESCE(kp.incognito_mode, 0) = 0' : ''}
+                     GROUP BY c.story_slug`
+                )
+                : [];
+
             const rowBySlug = new Map(progressRows.map((r) => [String(r.story_slug), r]));
+            const cpRowBySlug = new Map(checkpointRows.map((r) => [String(r.story_slug), r]));
+            const topScoreBySlug = {};
+            for (let i = 0; i < topScoreRows.length; i += 1) {
+                topScoreBySlug[String(topScoreRows[i].story_slug)] = Math.max(0, Number(topScoreRows[i].top_score) || 0);
+            }
+
+            const levelRowsBySlug = new Map();
+            for (let i = 0; i < levelProgressRows.length; i += 1) {
+                const r = levelProgressRows[i];
+                const sl = String(r.story_slug);
+                if (!levelRowsBySlug.has(sl)) levelRowsBySlug.set(sl, new Map());
+                levelRowsBySlug.get(sl).set(Number(r.level_num), r);
+            }
+
             const progressBySlug = {};
+            const levelProgressBySlug = {};
+            const checkpointsBySlug = {};
             let unlockedBronzeCount = 0;
             let unlockedSilverCount = 0;
             let unlockedGoldCount = 0;
@@ -4840,10 +5203,33 @@ function mountKoinoniaRoutes(app, deps = {}) {
                 if (prog.bronzeUnlocked) unlockedBronzeCount += 1;
                 if (prog.silverUnlocked) unlockedSilverCount += 1;
                 if (prog.goldUnlocked) unlockedGoldCount += 1;
+
+                let checkpoint = null;
+                let levelProgress = null;
+                if (story.mode === 'five_level') {
+                    const slugLvMap = levelRowsBySlug.get(story.slug) || new Map();
+                    const levelsMap = {};
+                    let clearedCount = 0;
+                    for (let lv = 1; lv <= (story.levelCount || 5); lv += 1) {
+                        const serializedLv = serializeStoryLevelProgressRow(slugLvMap.get(lv) || null, lv);
+                        levelsMap[lv] = serializedLv;
+                        if (serializedLv.completed) clearedCount += 1;
+                    }
+                    levelProgress = levelsMap;
+                    levelProgressBySlug[story.slug] = levelsMap;
+                    checkpoint = serializeStoryCheckpointRow(cpRowBySlug.get(story.slug) || null, clearedCount);
+                    checkpointsBySlug[story.slug] = checkpoint;
+                }
+
                 return {
                     ...story,
+                    mode: story.mode || 'single',
+                    levelCount: story.levelCount || 1,
                     isSeasonalSpotlight: story.slug === seasonalSpotlightSlug,
-                    progress: prog
+                    progress: prog,
+                    checkpoint,
+                    levelProgress,
+                    topScore: topScoreBySlug[story.slug] || 0
                 };
             });
 
@@ -4865,6 +5251,9 @@ function mountKoinoniaRoutes(app, deps = {}) {
                 stories,
                 seasonalSpotlightSlug,
                 progressBySlug,
+                levelProgressBySlug,
+                checkpointsBySlug,
+                topScoreBySlug,
                 stampCounts: {
                     bronze: unlockedBronzeCount,
                     silver: unlockedSilverCount,
@@ -4879,11 +5268,646 @@ function mountKoinoniaRoutes(app, deps = {}) {
                 dailyRewardedReplaysRemaining: replaysRemaining,
                 dailyReplayCap: STORY_DAILY_REPLAY_CAP,
                 disclaimer: STORY_PASTORAL_DISCLAIMER,
-                pastoralDisclaimer: STORY_PASTORAL_DISCLAIMER
+                pastoralDisclaimer: STORY_PASTORAL_DISCLAIMER,
+                leaderboardDisclaimer: STORY_LEADERBOARD_DISCLAIMER
             });
         } catch (err) {
             console.error('[KOINONIA] GET /stories failed:', err && err.message ? err.message : err);
             return res.status(500).json({ ok: false, error: 'Unable to load Story Rescue catalog.' });
+        }
+    }
+
+    async function handleGetStoryLeaderboard(req, res) {
+        setPrivateNoStoreHeaders(res);
+        try {
+            const youthId = resolveAuthenticatedYouthId(req);
+            if (!youthId) {
+                return res.status(403).json({
+                    ok: false,
+                    error: 'A linked FOG member profile is required to view Story Rescue standings.'
+                });
+            }
+
+            const memberRow = await dbGet(db, `SELECT id FROM youth WHERE id = ?`, [youthId]);
+            if (!memberRow) {
+                return res.status(404).json({ ok: false, error: 'Member profile not found.' });
+            }
+
+            const slug = String(req.params && req.params.slug ? req.params.slug : '').trim().toLowerCase();
+            const story = getStoryBySlug(slug);
+            if (!story) {
+                return res.status(404).json({
+                    ok: false,
+                    error: 'STORY_NOT_FOUND',
+                    message: 'Story adventure not found.'
+                });
+            }
+
+            const tableSet = await getExistingTableSet(db);
+            const ranking = await loadStoryRanking(story, youthId, tableSet);
+
+            return res.status(200).json({
+                ok: true,
+                ...ranking,
+                pastoralDisclaimer: STORY_LEADERBOARD_DISCLAIMER
+            });
+        } catch (err) {
+            console.error('[KOINONIA] GET /stories/:slug/leaderboard failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to load Story Rescue standings.' });
+        }
+    }
+
+    async function handlePostStorySaveCheckpoint(req, res) {
+        setPrivateNoStoreHeaders(res);
+        try {
+            const youthId = resolveAuthenticatedYouthId(req);
+            if (!youthId) {
+                return res.status(403).json({
+                    ok: false,
+                    error: 'A linked FOG member profile is required to save Story Rescue progress.'
+                });
+            }
+
+            const memberRow = await dbGet(db, `SELECT id FROM youth WHERE id = ?`, [youthId]);
+            if (!memberRow) {
+                return res.status(404).json({ ok: false, error: 'Member profile not found.' });
+            }
+
+            const slug = String(req.params && req.params.slug ? req.params.slug : '').trim().toLowerCase();
+            const story = getStoryBySlug(slug);
+            if (!story) {
+                return res.status(404).json({ ok: false, error: 'STORY_NOT_FOUND', message: 'Story adventure not found.' });
+            }
+            if (!story.playable) {
+                return res.status(403).json({ ok: false, error: 'STORY_LOCKED_WAVE2', message: 'This story adventure is coming in Wave 2.' });
+            }
+            if (story.mode !== 'five_level') {
+                return res.status(400).json({ ok: false, error: 'STORY_NOT_FIVE_LEVEL', message: 'Checkpoints are available for 5-level Story Rescue adventures.' });
+            }
+
+            const body = req.body;
+            if (!body || typeof body !== 'object' || Array.isArray(body)) {
+                return res.status(400).json({ ok: false, error: 'INVALID_STORY_PAYLOAD', message: 'Invalid checkpoint payload.' });
+            }
+
+            const bodyKeys = Object.keys(body);
+            for (let i = 0; i < bodyKeys.length; i += 1) {
+                const key = bodyKeys[i];
+                if (!ALLOWED_STORY_CHECKPOINT_KEYS.has(key) || FORBIDDEN_FREE_TEXT_KEYS.has(key.toLowerCase())) {
+                    return res.status(400).json({
+                        ok: false,
+                        error: 'INVALID_STORY_PAYLOAD',
+                        field: key,
+                        message: `Unexpected or disallowed field "${key}".`
+                    });
+                }
+            }
+
+            const rawLevel = Object.prototype.hasOwnProperty.call(body, 'currentLevel')
+                ? body.currentLevel
+                : body.current_level;
+            const parsedLevel = rawLevel === undefined ? 1 : Number(rawLevel);
+            if (!Number.isInteger(parsedLevel) || parsedLevel < 1 || parsedLevel > (story.levelCount || 5)) {
+                return res.status(400).json({
+                    ok: false,
+                    error: 'INVALID_LEVEL_NUM',
+                    message: 'currentLevel must be an integer between 1 and 5.'
+                });
+            }
+
+            const hasSecLeft = Object.prototype.hasOwnProperty.call(body, 'secondsLeft')
+                || Object.prototype.hasOwnProperty.call(body, 'seconds_left');
+            const rawSecLeft = Object.prototype.hasOwnProperty.call(body, 'secondsLeft')
+                ? body.secondsLeft
+                : body.seconds_left;
+            let secondsLeft = null;
+            if (hasSecLeft && rawSecLeft !== null && rawSecLeft !== undefined) {
+                if (typeof rawSecLeft !== 'number' || !Number.isFinite(rawSecLeft) || rawSecLeft < 0 || rawSecLeft > 1800) {
+                    return res.status(400).json({
+                        ok: false,
+                        error: 'INVALID_STORY_PAYLOAD',
+                        field: 'secondsLeft',
+                        message: 'secondsLeft must be a non-negative number up to 1800.'
+                    });
+                }
+                secondsLeft = Math.floor(rawSecLeft);
+            }
+
+            const nowTs = getNowTs();
+            const tableSet = await getExistingTableSet(db);
+
+            const checkpoint = await withImmediateTransaction(async () => {
+                const existingCp = await dbGet(
+                    db,
+                    `SELECT current_level, highest_unlocked_level, campaign_score, last_saved_seconds_left, last_saved_at
+                     FROM koinonia_story_checkpoints
+                     WHERE youth_id = ? AND story_slug = ?`,
+                    [youthId, story.slug]
+                );
+                const highestUnlocked = existingCp ? Math.max(1, Math.min(5, Number(existingCp.highest_unlocked_level) || 1)) : 1;
+                const clampedLevel = Math.max(1, Math.min(highestUnlocked, parsedLevel));
+                const campaignScore = existingCp ? Math.max(0, Number(existingCp.campaign_score) || 0) : 0;
+
+                await dbRun(
+                    db,
+                    `INSERT INTO koinonia_story_checkpoints (
+                        youth_id, story_slug, current_level, highest_unlocked_level, campaign_score, last_saved_seconds_left, last_saved_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT(youth_id, story_slug) DO UPDATE SET
+                        current_level = excluded.current_level,
+                        last_saved_seconds_left = excluded.last_saved_seconds_left,
+                        last_saved_at = excluded.last_saved_at`,
+                    [youthId, story.slug, clampedLevel, highestUnlocked, campaignScore, secondsLeft, nowTs]
+                );
+
+                const clearedRow = await dbGet(
+                    db,
+                    `SELECT COUNT(*) AS cnt FROM koinonia_story_level_progress
+                     WHERE youth_id = ? AND story_slug = ? AND completed = 1`,
+                    [youthId, story.slug]
+                );
+                const savedRow = await dbGet(
+                    db,
+                    `SELECT current_level, highest_unlocked_level, campaign_score, last_saved_seconds_left, last_saved_at
+                     FROM koinonia_story_checkpoints
+                     WHERE youth_id = ? AND story_slug = ?`,
+                    [youthId, story.slug]
+                );
+                return serializeStoryCheckpointRow(savedRow, Number(clearedRow && clearedRow.cnt) || 0);
+            });
+
+            const ranking = await loadStoryRanking(story, youthId, tableSet);
+
+            return res.status(200).json({
+                ok: true,
+                storySlug: story.slug,
+                checkpoint,
+                ranking,
+                disclaimer: STORY_LEADERBOARD_DISCLAIMER
+            });
+        } catch (err) {
+            console.error('[KOINONIA] POST /stories/:slug/save-checkpoint failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to save Story Rescue checkpoint.' });
+        }
+    }
+
+    async function handlePostStoryLevelComplete(req, res) {
+        setPrivateNoStoreHeaders(res);
+        try {
+            const youthId = resolveAuthenticatedYouthId(req);
+            if (!youthId) {
+                return res.status(403).json({
+                    ok: false,
+                    error: 'A linked FOG member profile is required to record Story Rescue level completion.'
+                });
+            }
+
+            const memberRow = await dbGet(db, `SELECT id FROM youth WHERE id = ?`, [youthId]);
+            if (!memberRow) {
+                return res.status(404).json({ ok: false, error: 'Member profile not found.' });
+            }
+
+            const slug = String(req.params && req.params.slug ? req.params.slug : '').trim().toLowerCase();
+            const story = getStoryBySlug(slug);
+            if (!story) {
+                return res.status(404).json({ ok: false, error: 'STORY_NOT_FOUND', message: 'Story adventure not found.' });
+            }
+            if (!story.playable) {
+                return res.status(403).json({ ok: false, error: 'STORY_LOCKED_WAVE2', message: 'This story adventure is coming in Wave 2.' });
+            }
+            if (story.mode !== 'five_level') {
+                return res.status(400).json({ ok: false, error: 'STORY_NOT_FIVE_LEVEL', message: 'This story uses single-stage completion.' });
+            }
+
+            const rawLevelParam = String(req.params && req.params.levelNum ? req.params.levelNum : '').trim();
+            if (!/^[1-5]$/.test(rawLevelParam)) {
+                return res.status(400).json({ ok: false, error: 'INVALID_LEVEL_NUM', message: 'levelNum must be an integer between 1 and 5.' });
+            }
+            const levelNum = Number(rawLevelParam);
+            const level = getStoryLevel(story.slug, levelNum);
+            if (!level) {
+                return res.status(400).json({ ok: false, error: 'INVALID_LEVEL_NUM', message: 'Level not found.' });
+            }
+
+            const body = req.body;
+            if (!body || typeof body !== 'object' || Array.isArray(body)) {
+                return res.status(400).json({ ok: false, error: 'INVALID_STORY_PAYLOAD', message: 'Invalid level completion payload.' });
+            }
+
+            const bodyKeys = Object.keys(body);
+            for (let i = 0; i < bodyKeys.length; i += 1) {
+                const key = bodyKeys[i];
+                if (!ALLOWED_STORY_LEVEL_COMPLETE_KEYS.has(key) || FORBIDDEN_FREE_TEXT_KEYS.has(key.toLowerCase())) {
+                    return res.status(400).json({
+                        ok: false,
+                        error: 'INVALID_STORY_PAYLOAD',
+                        field: key,
+                        message: `Unexpected or disallowed field "${key}".`
+                    });
+                }
+            }
+
+            const rawDuration = Object.prototype.hasOwnProperty.call(body, 'durationSeconds')
+                ? body.durationSeconds
+                : body.duration_seconds;
+            if (typeof rawDuration !== 'number' || !Number.isFinite(rawDuration)) {
+                return res.status(400).json({
+                    ok: false,
+                    error: 'INVALID_RUN_DURATION',
+                    message: `durationSeconds must be between ${STORY_LEVEL_MIN_DURATION_SECONDS} and ${STORY_LEVEL_MAX_DURATION_SECONDS} seconds.`
+                });
+            }
+            const durationSeconds = Math.round(rawDuration);
+            if (durationSeconds < STORY_LEVEL_MIN_DURATION_SECONDS || durationSeconds > STORY_LEVEL_MAX_DURATION_SECONDS) {
+                return res.status(400).json({
+                    ok: false,
+                    error: 'INVALID_RUN_DURATION',
+                    message: `durationSeconds must be between ${STORY_LEVEL_MIN_DURATION_SECONDS} and ${STORY_LEVEL_MAX_DURATION_SECONDS} seconds.`
+                });
+            }
+
+            let spriteFound = false;
+            if (Object.prototype.hasOwnProperty.call(body, 'spriteFound') || Object.prototype.hasOwnProperty.call(body, 'sprite_found')) {
+                const rawSprite = Object.prototype.hasOwnProperty.call(body, 'spriteFound') ? body.spriteFound : body.sprite_found;
+                if (typeof rawSprite !== 'boolean') {
+                    return res.status(400).json({ ok: false, error: 'INVALID_STORY_PAYLOAD', field: 'spriteFound', message: 'spriteFound must be a boolean.' });
+                }
+                spriteFound = rawSprite;
+            }
+
+            const gateCount = Array.isArray(level.echoGates) ? level.echoGates.length : 0;
+            let echoFirstTryCount = 0;
+            if (Object.prototype.hasOwnProperty.call(body, 'echoFirstTryCount') || Object.prototype.hasOwnProperty.call(body, 'echo_first_try_count')) {
+                const rawEcho = Object.prototype.hasOwnProperty.call(body, 'echoFirstTryCount') ? body.echoFirstTryCount : body.echo_first_try_count;
+                if (typeof rawEcho !== 'number' || !Number.isFinite(rawEcho) || rawEcho < 0) {
+                    return res.status(400).json({ ok: false, error: 'INVALID_STORY_PAYLOAD', field: 'echoFirstTryCount', message: 'echoFirstTryCount must be a non-negative number.' });
+                }
+                echoFirstTryCount = Math.max(0, Math.min(gateCount, Math.floor(rawEcho)));
+            }
+
+            let maxStreak = 0;
+            if (Object.prototype.hasOwnProperty.call(body, 'maxStreak') || Object.prototype.hasOwnProperty.call(body, 'max_streak')) {
+                const rawStreak = Object.prototype.hasOwnProperty.call(body, 'maxStreak') ? body.maxStreak : body.max_streak;
+                if (typeof rawStreak !== 'number' || !Number.isFinite(rawStreak) || rawStreak < 0) {
+                    return res.status(400).json({ ok: false, error: 'INVALID_STORY_PAYLOAD', field: 'maxStreak', message: 'maxStreak must be a non-negative number.' });
+                }
+                maxStreak = Math.max(0, Math.min(20, Math.floor(rawStreak)));
+            }
+
+            const nowTs = getNowTs();
+            const todayKey = getManilaDateKey();
+            const tableSet = await getExistingTableSet(db);
+
+            const scoreBreakdown = computeLevelScore({
+                levelNum,
+                timeLimitSeconds: level.timeLimitSeconds,
+                durationSeconds,
+                echoFirstTryCount,
+                maxStreak,
+                spriteFound,
+                echoGateCount: gateCount
+            });
+
+            const txResult = await withImmediateTransaction(async () => {
+                const existingCp = await dbGet(
+                    db,
+                    `SELECT current_level, highest_unlocked_level, campaign_score
+                     FROM koinonia_story_checkpoints
+                     WHERE youth_id = ? AND story_slug = ?`,
+                    [youthId, story.slug]
+                );
+                const highestUnlockedBefore = existingCp
+                    ? Math.max(1, Math.min(5, Number(existingCp.highest_unlocked_level) || 1))
+                    : 1;
+
+                if (levelNum > highestUnlockedBefore) {
+                    return { locked: true, highestUnlockedBefore };
+                }
+
+                const existingLv = await dbGet(
+                    db,
+                    `SELECT completed, bronze_unlocked, silver_unlocked, gold_unlocked, best_score, best_seconds
+                     FROM koinonia_story_level_progress
+                     WHERE youth_id = ? AND story_slug = ? AND level_num = ?`,
+                    [youthId, story.slug, levelNum]
+                );
+
+                const isFirstLevelClear = !existingLv || Number(existingLv.completed) === 0;
+                const prevBestScore = existingLv ? Math.max(0, Number(existingLv.best_score) || 0) : 0;
+                const isNewPersonalBest = scoreBreakdown.totalScore > prevBestScore;
+
+                const bronze = true;
+                const silver = spriteFound === true;
+                const gold = (durationSeconds <= level.parSeconds) || (scoreBreakdown.totalScore >= level.goldTargetScore);
+
+                const newlyUnlockedBronze = !existingLv || Number(existingLv.bronze_unlocked) !== 1;
+                const newlyUnlockedSilver = silver && (!existingLv || Number(existingLv.silver_unlocked) !== 1);
+                const newlyUnlockedGold = gold && (!existingLv || Number(existingLv.gold_unlocked) !== 1);
+
+                const nextSilverFlag = ((existingLv && Number(existingLv.silver_unlocked) === 1) || silver) ? 1 : 0;
+                const nextGoldFlag = ((existingLv && Number(existingLv.gold_unlocked) === 1) || gold) ? 1 : 0;
+
+                await dbRun(
+                    db,
+                    `INSERT INTO koinonia_story_level_progress (
+                        youth_id, story_slug, level_num, completed, bronze_unlocked, silver_unlocked, gold_unlocked, best_score, best_seconds, last_played_at
+                    ) VALUES (?, ?, ?, 1, 1, ?, ?, ?, ?, ?)
+                    ON CONFLICT(youth_id, story_slug, level_num) DO UPDATE SET
+                        completed = 1,
+                        bronze_unlocked = 1,
+                        silver_unlocked = CASE WHEN excluded.silver_unlocked = 1 THEN 1 ELSE koinonia_story_level_progress.silver_unlocked END,
+                        gold_unlocked = CASE WHEN excluded.gold_unlocked = 1 THEN 1 ELSE koinonia_story_level_progress.gold_unlocked END,
+                        best_score = CASE WHEN excluded.best_score > koinonia_story_level_progress.best_score THEN excluded.best_score ELSE koinonia_story_level_progress.best_score END,
+                        best_seconds = CASE
+                            WHEN koinonia_story_level_progress.best_seconds IS NULL OR excluded.best_seconds < koinonia_story_level_progress.best_seconds
+                            THEN excluded.best_seconds
+                            ELSE koinonia_story_level_progress.best_seconds
+                        END,
+                        last_played_at = excluded.last_played_at`,
+                    [youthId, story.slug, levelNum, nextSilverFlag, nextGoldFlag, scoreBreakdown.totalScore, durationSeconds, nowTs]
+                );
+
+                const aggRow = await dbGet(
+                    db,
+                    `SELECT COALESCE(SUM(best_score), 0) AS total_score,
+                            COALESCE(SUM(CASE WHEN completed = 1 THEN 1 ELSE 0 END), 0) AS levels_cleared,
+                            COALESCE(MAX(silver_unlocked), 0) AS any_silver,
+                            COALESCE(MAX(gold_unlocked), 0) AS any_gold,
+                            SUM(CASE WHEN best_seconds IS NOT NULL THEN best_seconds ELSE 0 END) AS total_best_seconds
+                     FROM koinonia_story_level_progress
+                     WHERE youth_id = ? AND story_slug = ?`,
+                    [youthId, story.slug]
+                );
+
+                const campaignScore = Math.max(0, Number(aggRow && aggRow.total_score) || 0);
+                const levelsCleared = Math.max(0, Number(aggRow && aggRow.levels_cleared) || 0);
+                const nextHighestUnlocked = Math.min(5, Math.max(highestUnlockedBefore, levelNum + 1));
+                const nextCurrentLevel = Math.min(5, levelNum + 1);
+                const nextLevelUnlocked = nextHighestUnlocked > highestUnlockedBefore ? nextHighestUnlocked : null;
+
+                await dbRun(
+                    db,
+                    `INSERT INTO koinonia_story_checkpoints (
+                        youth_id, story_slug, current_level, highest_unlocked_level, campaign_score, last_saved_seconds_left, last_saved_at
+                    ) VALUES (?, ?, ?, ?, ?, NULL, ?)
+                    ON CONFLICT(youth_id, story_slug) DO UPDATE SET
+                        current_level = excluded.current_level,
+                        highest_unlocked_level = CASE
+                            WHEN excluded.highest_unlocked_level > koinonia_story_checkpoints.highest_unlocked_level
+                            THEN excluded.highest_unlocked_level
+                            ELSE koinonia_story_checkpoints.highest_unlocked_level
+                        END,
+                        campaign_score = excluded.campaign_score,
+                        last_saved_seconds_left = NULL,
+                        last_saved_at = excluded.last_saved_at`,
+                    [youthId, story.slug, nextCurrentLevel, nextHighestUnlocked, campaignScore, nowTs]
+                );
+
+                // Daily replay cap & strictly once-per-story +15 LP on Level 5 finale
+                const replayCountRow = await dbGet(
+                    db,
+                    `SELECT COUNT(*) AS cnt
+                     FROM koinonia_story_runs
+                     WHERE youth_id = ? AND run_date = ? AND is_first_completion = 0 AND reward_applied = 1`,
+                    [youthId, todayKey]
+                );
+                const replaysUsedBefore = Math.max(0, Number(replayCountRow && replayCountRow.cnt) || 0);
+
+                let livingWater = 0;
+                let emberSparks = 0;
+                let lifePointsTarget = 0;
+                let rewardApplied = 0;
+                let dailyReplayCapReached = false;
+
+                if (isFirstLevelClear) {
+                    livingWater = FIVE_LEVEL_REWARDS.firstLevelClear.livingWater;
+                    emberSparks = FIVE_LEVEL_REWARDS.firstLevelClear.emberSparks;
+                    rewardApplied = 1;
+                } else if (replaysUsedBefore < STORY_DAILY_REPLAY_CAP) {
+                    livingWater = FIVE_LEVEL_REWARDS.replay.livingWater;
+                    emberSparks = FIVE_LEVEL_REWARDS.replay.emberSparks;
+                    rewardApplied = 1;
+                } else {
+                    dailyReplayCapReached = true;
+                }
+
+                if (levelNum === 5) {
+                    const prevLpRow = await dbGet(
+                        db,
+                        `SELECT COUNT(*) AS cnt
+                         FROM koinonia_story_runs
+                         WHERE youth_id = ? AND story_slug = ? AND life_points_awarded > 0`,
+                        [youthId, story.slug]
+                    );
+                    const alreadyAwardedStoryLp = Number(prevLpRow && prevLpRow.cnt) > 0;
+                    if (!alreadyAwardedStoryLp) {
+                        lifePointsTarget = FIVE_LEVEL_REWARDS.finaleFirstLifePoints;
+                    }
+
+                    // Keep legacy koinonia_story_progress synced when finishing Level 5 finale
+                    const anySilver = Number(aggRow && aggRow.any_silver) === 1 ? 1 : 0;
+                    const anyGold = Number(aggRow && aggRow.any_gold) === 1 ? 1 : 0;
+                    await dbRun(
+                        db,
+                        `INSERT INTO koinonia_story_progress (
+                            youth_id, story_slug, completions, bronze_unlocked, silver_unlocked, gold_unlocked, best_seconds, last_played_at
+                        ) VALUES (?, ?, 1, 1, ?, ?, ?, ?)
+                        ON CONFLICT(youth_id, story_slug) DO UPDATE SET
+                            completions = koinonia_story_progress.completions + 1,
+                            bronze_unlocked = 1,
+                            silver_unlocked = CASE WHEN excluded.silver_unlocked = 1 THEN 1 ELSE koinonia_story_progress.silver_unlocked END,
+                            gold_unlocked = CASE WHEN excluded.gold_unlocked = 1 THEN 1 ELSE koinonia_story_progress.gold_unlocked END,
+                            best_seconds = CASE
+                                WHEN koinonia_story_progress.best_seconds IS NULL OR excluded.best_seconds < koinonia_story_progress.best_seconds
+                                THEN excluded.best_seconds
+                                ELSE koinonia_story_progress.best_seconds
+                            END,
+                            last_played_at = excluded.last_played_at`,
+                        [youthId, story.slug, anySilver, anyGold, durationSeconds, nowTs]
+                    );
+                }
+
+                const lifePointsAwarded = lifePointsTarget > 0
+                    ? await awardStoryLifePointsAtomic(youthId, story.slug, lifePointsTarget, nowTs, tableSet)
+                    : 0;
+
+                await dbRun(
+                    db,
+                    `INSERT INTO koinonia_story_runs (
+                        youth_id, story_slug, run_date, duration_seconds, sprite_found,
+                        completed_beat_count, is_first_completion, reward_applied,
+                        living_water_awarded, ember_sparks_awarded, life_points_awarded, created_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                    [
+                        youthId,
+                        story.slug,
+                        todayKey,
+                        durationSeconds,
+                        spriteFound ? 1 : 0,
+                        3,
+                        isFirstLevelClear ? 1 : 0,
+                        rewardApplied,
+                        livingWater,
+                        emberSparks,
+                        lifePointsAwarded,
+                        nowTs
+                    ]
+                );
+
+                let profileSummary = null;
+                if (tableSet.has('ember_haven_profiles')) {
+                    const prof = await ensureEmberHavenProfileRow(db, youthId, nowTs);
+                    const prevWater = Math.max(0, Number(prof && prof.living_water) || 0);
+                    const prevSparks = Math.max(0, Number(prof && prof.ember_sparks) || 0);
+                    const prevLevel = Math.max(1, Number(prof && prof.lantern_level) || 1);
+                    const newWater = prevWater + livingWater;
+                    const newSparks = prevSparks + emberSparks;
+                    const newLevel = computeLanternLevel(newSparks);
+                    if (livingWater > 0 || emberSparks > 0) {
+                        await dbRun(
+                            db,
+                            `UPDATE ember_haven_profiles
+                             SET living_water = ?, ember_sparks = ?, lantern_level = ?, updated_at = ?
+                             WHERE youth_id = ?`,
+                            [newWater, newSparks, newLevel, nowTs, youthId]
+                        );
+                    }
+                    profileSummary = {
+                        living_water: newWater,
+                        ember_sparks: newSparks,
+                        lantern_level: newLevel,
+                        lanternUpgraded: newLevel > prevLevel
+                    };
+                }
+
+                const updatedLvRow = await dbGet(
+                    db,
+                    `SELECT level_num, completed, bronze_unlocked, silver_unlocked, gold_unlocked, best_score, best_seconds, last_played_at
+                     FROM koinonia_story_level_progress
+                     WHERE youth_id = ? AND story_slug = ? AND level_num = ?`,
+                    [youthId, story.slug, levelNum]
+                );
+                const updatedCpRow = await dbGet(
+                    db,
+                    `SELECT current_level, highest_unlocked_level, campaign_score, last_saved_seconds_left, last_saved_at
+                     FROM koinonia_story_checkpoints
+                     WHERE youth_id = ? AND story_slug = ?`,
+                    [youthId, story.slug]
+                );
+
+                const replaysUsedAfter = (!isFirstLevelClear && rewardApplied === 1)
+                    ? replaysUsedBefore + 1
+                    : replaysUsedBefore;
+
+                return {
+                    locked: false,
+                    isFirstLevelClear,
+                    isNewPersonalBest,
+                    bronze,
+                    silver,
+                    gold,
+                    newlyUnlockedBronze,
+                    newlyUnlockedSilver,
+                    newlyUnlockedGold,
+                    livingWater,
+                    emberSparks,
+                    lifePointsAwarded,
+                    dailyReplayCapReached,
+                    replaysUsedAfter,
+                    nextLevelUnlocked,
+                    profileSummary,
+                    levelProgress: serializeStoryLevelProgressRow(updatedLvRow, levelNum),
+                    checkpoint: serializeStoryCheckpointRow(updatedCpRow, levelsCleared)
+                };
+            });
+
+            if (txResult && txResult.locked) {
+                return res.status(403).json({
+                    ok: false,
+                    error: 'LEVEL_LOCKED',
+                    highestUnlockedLevel: txResult.highestUnlockedBefore,
+                    message: `Complete Level ${txResult.highestUnlockedBefore} first to unlock Level ${levelNum}.`
+                });
+            }
+
+            if (typeof logActivity === 'function') {
+                try {
+                    logActivity(
+                        youthId,
+                        'KOINONIA_STORY_LEVEL_COMPLETE',
+                        `Completed "${story.title}" Lv ${levelNum}/5 (${durationSeconds}s, score ${scoreBreakdown.totalScore})`
+                    );
+                } catch (_logErr) {}
+            }
+
+            const ranking = await loadStoryRanking(story, youthId, tableSet);
+
+            return res.status(200).json({
+                ok: true,
+                storySlug: story.slug,
+                levelNum,
+                levelTitle: level.title,
+                scriptureRef: level.scriptureRef,
+                levelResult: {
+                    levelNum,
+                    title: level.title,
+                    scriptureRef: level.scriptureRef,
+                    durationSeconds,
+                    parSeconds: level.parSeconds,
+                    timeLimitSeconds: level.timeLimitSeconds,
+                    goldTargetScore: level.goldTargetScore,
+                    spriteFound,
+                    echoFirstTryCount,
+                    echoGateCount: gateCount,
+                    maxStreak,
+                    isFirstLevelClear: txResult.isFirstLevelClear,
+                    isNewPersonalBest: txResult.isNewPersonalBest,
+                    bestScore: txResult.levelProgress.bestScore,
+                    bestSeconds: txResult.levelProgress.bestSeconds,
+                    stamps: {
+                        bronze: txResult.bronze,
+                        silver: txResult.silver,
+                        gold: txResult.gold,
+                        levelBestBronze: txResult.levelProgress.bronzeUnlocked,
+                        levelBestSilver: txResult.levelProgress.silverUnlocked,
+                        levelBestGold: txResult.levelProgress.goldUnlocked,
+                        newlyUnlocked: {
+                            bronze: txResult.newlyUnlockedBronze,
+                            silver: txResult.newlyUnlockedSilver,
+                            gold: txResult.newlyUnlockedGold
+                        }
+                    }
+                },
+                scoreBreakdown,
+                rewards: {
+                    livingWater: txResult.livingWater,
+                    emberSparks: txResult.emberSparks,
+                    lifePoints: txResult.lifePointsAwarded,
+                    dailyReplayCapReached: txResult.dailyReplayCapReached
+                },
+                dailyRewardedReplaysUsed: txResult.replaysUsedAfter,
+                dailyRewardedReplaysRemaining: Math.max(0, STORY_DAILY_REPLAY_CAP - txResult.replaysUsedAfter),
+                dailyReplayCap: STORY_DAILY_REPLAY_CAP,
+                checkpoint: txResult.checkpoint,
+                nextLevelUnlocked: txResult.nextLevelUnlocked,
+                ranking,
+                profile: txResult.profileSummary,
+                storyCard: {
+                    slug: story.slug,
+                    icon: story.icon,
+                    title: story.title,
+                    subtitle: story.subtitle,
+                    scriptureRef: story.scriptureRef,
+                    storyCardEcho: story.storyCardEcho,
+                    catechismEcho: story.catechismEcho,
+                    fullStorySummary: story.fullStorySummary
+                },
+                disclaimer: STORY_PASTORAL_DISCLAIMER,
+                leaderboardDisclaimer: STORY_LEADERBOARD_DISCLAIMER
+            });
+        } catch (err) {
+            console.error('[KOINONIA] POST /stories/:slug/levels/:levelNum/complete failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to record Story Rescue level completion.' });
         }
     }
 
@@ -5174,6 +6198,8 @@ function mountKoinoniaRoutes(app, deps = {}) {
                 } catch (_logErr) {}
             }
 
+            const ranking = await loadStoryRanking(story, youthId, tableSet);
+
             return res.status(200).json({
                 ok: true,
                 storySlug: story.slug,
@@ -5205,6 +6231,7 @@ function mountKoinoniaRoutes(app, deps = {}) {
                 dailyReplayCap: STORY_DAILY_REPLAY_CAP,
                 progress: result.progress,
                 profile: result.profileSummary,
+                ranking,
                 storyCard: {
                     slug: story.slug,
                     icon: story.icon,
@@ -5225,10 +6252,16 @@ function mountKoinoniaRoutes(app, deps = {}) {
     }
 
     app.get('/api/koinonia/stories', requireAuth, handleGetStories);
+    app.get('/api/koinonia/stories/:slug/leaderboard', requireAuth, handleGetStoryLeaderboard);
+    app.post('/api/koinonia/stories/:slug/save-checkpoint', requireAuth, idempotencyGuard, handlePostStorySaveCheckpoint);
+    app.post('/api/koinonia/stories/:slug/levels/:levelNum/complete', requireAuth, idempotencyGuard, handlePostStoryLevelComplete);
     app.post('/api/koinonia/stories/:slug/complete', requireAuth, idempotencyGuard, handlePostStoryComplete);
 
     // Backward-compatible /api/ember-haven/stories* aliases
     app.get('/api/ember-haven/stories', requireAuth, handleGetStories);
+    app.get('/api/ember-haven/stories/:slug/leaderboard', requireAuth, handleGetStoryLeaderboard);
+    app.post('/api/ember-haven/stories/:slug/save-checkpoint', requireAuth, idempotencyGuard, handlePostStorySaveCheckpoint);
+    app.post('/api/ember-haven/stories/:slug/levels/:levelNum/complete', requireAuth, idempotencyGuard, handlePostStoryLevelComplete);
     app.post('/api/ember-haven/stories/:slug/complete', requireAuth, idempotencyGuard, handlePostStoryComplete);
 }
 

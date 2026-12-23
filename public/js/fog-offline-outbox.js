@@ -200,6 +200,18 @@
             method: 'POST',
             pattern: /^\/api\/(?:koinonia|ember-haven)\/stories\/[a-z0-9][a-z0-9-]{0,63}\/complete$/i,
             getLabel: () => 'Koinonia Story Rescue'
+        },
+        {
+            id: 'koinonia-story-level-complete',
+            method: 'POST',
+            pattern: /^\/api\/(?:koinonia|ember-haven)\/stories\/[a-z0-9][a-z0-9-]{0,63}\/levels\/[1-5]\/complete$/i,
+            getLabel: () => 'Koinonia Story Level'
+        },
+        {
+            id: 'koinonia-story-checkpoint',
+            method: 'POST',
+            pattern: /^\/api\/(?:koinonia|ember-haven)\/stories\/[a-z0-9][a-z0-9-]{0,63}\/save-checkpoint$/i,
+            getLabel: () => 'Koinonia Story Checkpoint'
         }
     ]);
 

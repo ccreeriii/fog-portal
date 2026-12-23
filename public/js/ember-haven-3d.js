@@ -32,7 +32,7 @@ import {
     buildSanctuaryRelicsGroup,
     updateSanctuaryRelics,
     createChapterStage
-} from './ember-haven-chapters.js?v=175';
+} from './ember-haven-chapters.js?v=176';
 import {
     DEFAULT_ARCHIPELAGO_PLACES,
     getDistrictChipLabel,
@@ -60,16 +60,16 @@ import {
     stepFreeRoamWalker,
     createOuterCrowdManager,
     updatePlayerWalk
-} from './koinonia-world-map.js?v=175';
+} from './koinonia-world-map.js?v=176';
 import {
     composeKoinoniaPostcard
-} from './koinonia-postcard.js?v=175';
+} from './koinonia-postcard.js?v=176';
 import {
     KoinoniaSports
-} from './koinonia-sports.js?v=175';
+} from './koinonia-sports.js?v=176';
 import {
     KoinoniaStoryRescue
-} from './koinonia-story-rescue.js?v=175';
+} from './koinonia-story-rescue.js?v=176';
 
 const TREE_STAGE_THRESHOLDS = [0, 100, 300, 600, 1000, 1600, 2500];
 const TREE_STAGE_NAMES = [
@@ -707,6 +707,8 @@ const EmberHavenEngine = {
                 seasonTag: 'christmas',
                 playable: true,
                 comingInWave2: false,
+                mode: 'five_level',
+                levelCount: 5,
                 template: 'escort_mercy',
                 parSeconds: 190,
                 sparkHook: 'Walk the twilight road to Bethlehem, where humble doors open to wonder.',
@@ -728,6 +730,8 @@ const EmberHavenEngine = {
                 seasonTag: 'ordinary',
                 playable: true,
                 comingInWave2: false,
+                mode: 'five_level',
+                levelCount: 5,
                 template: 'escort_mercy',
                 parSeconds: 195,
                 sparkHook: 'On the Jericho road, mercy slows down to help a hurting neighbor.',
@@ -748,6 +752,8 @@ const EmberHavenEngine = {
                 seasonTag: 'lent',
                 playable: true,
                 comingInWave2: false,
+                mode: 'single',
+                levelCount: 1,
                 template: 'search_shepherd',
                 parSeconds: 180,
                 sparkHook: 'Ninety-nine rest safely, while one lost sheep calls from misty hills.',
@@ -768,6 +774,8 @@ const EmberHavenEngine = {
                 seasonTag: 'easter',
                 playable: true,
                 comingInWave2: false,
+                mode: 'single',
+                levelCount: 1,
                 template: 'gather_multiply',
                 parSeconds: 185,
                 sparkHook: 'Five loaves and two fish multiply when shared with hungry crowds.',
@@ -785,6 +793,9 @@ const EmberHavenEngine = {
             { slug: 'david-smooth-stones', icon: '🪨', title: 'David & the Smooth Stones', subtitle: 'Courage by the Brook', scriptureRef: '1 Samuel 17', seasonTag: 'ordinary', playable: false, comingInWave2: true, progress: { completions: 0, bronzeUnlocked: false, silverUnlocked: false, goldUnlocked: false, bestSeconds: null, lastPlayedAt: null } }
         ],
         progressBySlug: {},
+        levelProgressBySlug: {},
+        checkpointsBySlug: {},
+        topScoreBySlug: {},
         stampCounts: { bronze: 0, silver: 0, gold: 0, totalUnlocked: 0, maxPlayableStamps: 12 },
         dailyRewardedReplaysUsed: 0,
         dailyRewardedReplaysRemaining: 3,
@@ -792,6 +803,10 @@ const EmberHavenEngine = {
         disclaimer: 'Stories and stamps celebrate curiosity and participation — never a holiness score.',
         viewingStorySlug: null,
         fullStoryExpanded: false,
+        standingsSlug: null,
+        standingsLoading: false,
+        standingsData: null,
+        standingsError: '',
         errorMsg: ''
     },
 
@@ -6657,6 +6672,15 @@ const EmberHavenEngine = {
                 if (data.progressBySlug && typeof data.progressBySlug === 'object') {
                     this.storyState.progressBySlug = data.progressBySlug;
                 }
+                if (data.levelProgressBySlug && typeof data.levelProgressBySlug === 'object') {
+                    this.storyState.levelProgressBySlug = data.levelProgressBySlug;
+                }
+                if (data.checkpointsBySlug && typeof data.checkpointsBySlug === 'object') {
+                    this.storyState.checkpointsBySlug = data.checkpointsBySlug;
+                }
+                if (data.topScoreBySlug && typeof data.topScoreBySlug === 'object') {
+                    this.storyState.topScoreBySlug = data.topScoreBySlug;
+                }
                 if (data.stampCounts && typeof data.stampCounts === 'object') {
                     this.storyState.stampCounts = data.stampCounts;
                 }
@@ -6696,9 +6720,141 @@ const EmberHavenEngine = {
         return list.find((s) => s.slug === key) || null;
     },
 
+    getStoryCheckpointSafe(slug) {
+        const key = String(slug || '').trim().toLowerCase();
+        const cp = (this.storyState.checkpointsBySlug && this.storyState.checkpointsBySlug[key]) || null;
+        if (cp && typeof cp === 'object') {
+            const highest = Math.max(1, Math.min(5, Number(cp.highestUnlockedLevel) || 1));
+            const current = Math.max(1, Math.min(highest, Number(cp.currentLevel) || 1));
+            return {
+                currentLevel: current,
+                highestUnlockedLevel: highest,
+                campaignScore: Math.max(0, Number(cp.campaignScore) || 0),
+                levelsCleared: Math.max(0, Math.min(5, Number(cp.levelsCleared) || 0)),
+                lastSavedSecondsLeft: cp.lastSavedSecondsLeft != null ? Number(cp.lastSavedSecondsLeft) : null,
+                lastSavedAt: cp.lastSavedAt || null
+            };
+        }
+        return {
+            currentLevel: 1,
+            highestUnlockedLevel: 1,
+            campaignScore: 0,
+            levelsCleared: 0,
+            lastSavedSecondsLeft: null,
+            lastSavedAt: null
+        };
+    },
+
+    async openStoryStandings(slug) {
+        const cleanSlug = String(slug || '').trim().toLowerCase();
+        if (!cleanSlug) return;
+        this.audio.playSoftClick();
+        this.storyState.standingsSlug = cleanSlug;
+        this.storyState.standingsLoading = true;
+        this.storyState.standingsData = null;
+        this.storyState.standingsError = '';
+        this.rerenderActiveStoryModal();
+        try {
+            const res = await fetch(`/api/koinonia/stories/${encodeURIComponent(cleanSlug)}/leaderboard`, {
+                method: 'GET',
+                headers: { Accept: 'application/json' },
+                credentials: 'same-origin'
+            });
+            const data = await res.json().catch(() => null);
+            if (res.ok && data && data.ok) {
+                this.storyState.standingsData = data;
+            } else {
+                this.storyState.standingsError = 'Rankings sync when back online.';
+            }
+        } catch (_err) {
+            this.storyState.standingsError = 'Rankings sync when back online.';
+        } finally {
+            this.storyState.standingsLoading = false;
+            this.rerenderActiveStoryModal();
+        }
+    },
+
+    rerenderActiveStoryModal() {
+        if (!this.sheetEl || this.sheetEl.hidden) return;
+        if (this.sheetEl.querySelector('#ehStoryTreasuryModal')) {
+            this.renderStoryTreasuryModal();
+        } else if (this.sheetEl.querySelector('#ehRescueModeModal')) {
+            this.renderRescueModeModal();
+        }
+    },
+
+    renderStoryStandingsPanel() {
+        if (!this.storyState.standingsSlug) return '';
+        const story = this.findStoryBySlug(this.storyState.standingsSlug);
+        const data = this.storyState.standingsData;
+        const standing = data && data.callerStanding ? data.callerStanding : null;
+        const players = data && Array.isArray(data.topPlayers) ? data.topPlayers.slice(0, 10) : [];
+        const totalPlayers = data ? Math.max(0, Number(data.totalPlayers) || 0) : 0;
+        const disclaimer = (data && data.disclaimer)
+            || 'Story Game Best — celebrates fun, focus & participation, not a holiness score.';
+
+        return `
+            <div class="eh-story-standings-panel" data-eh-story-standings-panel="${escapeHtml(this.storyState.standingsSlug)}">
+                <div class="eh-story-standings-panel__head">
+                    <h4>🏆 ${escapeHtml((story && story.title) || this.storyState.standingsSlug)} · Top Players</h4>
+                    <button type="button" class="eh-btn-ghost" data-eh-story-close-standings="1">✕ Close</button>
+                </div>
+                ${this.storyState.standingsLoading ? '<p class="ksr-rank-loading">Loading Story Standings…</p>' : ''}
+                ${this.storyState.standingsError ? `<p class="ksr-offline-note">📡 ${escapeHtml(this.storyState.standingsError)}</p>` : ''}
+                ${standing ? (standing.isIncognito
+                    ? `<div class="ksr-standing-banner ksr-standing-banner--incognito"><strong>Your Score: ${Number(standing.score) || 0} pts</strong><small>🔒 Hidden from public rankings (Incognito ON)</small></div>`
+                    : `<div class="ksr-standing-banner"><strong>Your Score: ${Number(standing.score) || 0} pts</strong> · <span>${standing.rank ? `#${standing.rank} of ${totalPlayers}` : 'Play a level to post your score!'}</span></div>`
+                ) : ''}
+                ${!this.storyState.standingsLoading && players.length > 0 ? `
+                    <ol class="ksr-rank-list">
+                        ${players.map((p) => `
+                            <li class="ksr-rank-row ${p.isSelf ? 'ksr-rank-row--self' : ''}">
+                                <span class="ksr-rank-num">#${Number(p.rank) || 1}</span>
+                                <span class="ksr-rank-dot" style="background:#EA580C" aria-hidden="true"></span>
+                                <span class="ksr-rank-name">${escapeHtml(p.displayName || 'Friend')}${p.isSelf ? ' <em>(YOU)</em>' : ''}</span>
+                                <span class="ksr-rank-lv">Lv ${Number(p.levelsCleared) || 0}/5</span>
+                                <strong class="ksr-rank-pts">${Number(p.campaignScore) || 0} pts</strong>
+                            </li>
+                        `).join('')}
+                    </ol>
+                ` : (!this.storyState.standingsLoading && !this.storyState.standingsError ? '<p class="ksr-rank-empty">No scores posted yet — be the first to play!</p>' : '')}
+                <p class="ksr-disclaimer">${escapeHtml(disclaimer)}</p>
+            </div>
+        `;
+    },
+
+    renderFiveLevelCardBlock(s, isRestMode) {
+        const cp = this.getStoryCheckpointSafe(s.slug);
+        const lvMap = (this.storyState.levelProgressBySlug && this.storyState.levelProgressBySlug[s.slug]) || s.levelProgress || {};
+        const pct = Math.round((cp.levelsCleared / 5) * 100);
+        const topScore = (this.storyState.topScoreBySlug && this.storyState.topScoreBySlug[s.slug]) || s.topScore || 0;
+        const chipsHtml = [1, 2, 3, 4, 5].map((lvNum) => {
+            const lvProg = lvMap[lvNum] || lvMap[String(lvNum)] || {};
+            const cleared = Boolean(lvProg.completed);
+            const unlocked = lvNum <= cp.highestUnlockedLevel;
+            const isCur = lvNum === cp.currentLevel;
+            const cls = cleared
+                ? 'eh-story-lv-chip eh-story-lv-chip--cleared'
+                : (unlocked ? `eh-story-lv-chip ${isCur ? 'eh-story-lv-chip--current' : ''}` : 'eh-story-lv-chip eh-story-lv-chip--locked');
+            const icon = cleared ? '✅' : (unlocked ? '◯' : '🔒');
+            return `<button type="button" class="${cls}" data-eh-story-play="${escapeHtml(s.slug)}" data-eh-story-level="${lvNum}" ${(unlocked && !isRestMode) ? '' : 'disabled'}>${icon} Lv ${lvNum}</button>`;
+        }).join('');
+        return `
+            <div class="eh-story-five-meta">
+                <div class="eh-story-progress-row">
+                    <span>Lv ${cp.levelsCleared}/5 Cleared</span>
+                    <span>Best ${cp.campaignScore} pts${topScore > 0 ? ` · Top ${topScore}` : ''}</span>
+                </div>
+                <div class="eh-story-progress-bar" aria-label="Story level progress"><div class="eh-story-progress-fill" style="width:${pct}%"></div></div>
+                <div class="eh-story-lv-chips" aria-label="Select Level 1 to 5">${chipsHtml}</div>
+            </div>
+        `;
+    },
+
     openRescueModeModal() {
         this.audio.playSoftClick();
         this.closeHudPopovers(false);
+        this.storyState.standingsSlug = null;
         this.renderRescueModeModal();
         if (!this.storyState.loaded && !this.storyState.loading) {
             void this.fetchStoriesData({ rerenderIfOpen: true });
@@ -6711,6 +6867,8 @@ const EmberHavenEngine = {
         const spotlight = this.findStoryBySlug(this.storyState.seasonalSpotlightSlug)
             || this.findStoryBySlug('journey-to-bethlehem')
             || (this.storyState.stories && this.storyState.stories[0]);
+        const isFiveSpotlight = Boolean(spotlight && spotlight.mode === 'five_level');
+        const spotCp = isFiveSpotlight ? this.getStoryCheckpointSafe(spotlight.slug) : null;
         const stamps = this.storyState.stampCounts || { bronze: 0, silver: 0, gold: 0, totalUnlocked: 0, maxPlayableStamps: 12 };
 
         this.sheetEl.hidden = false;
@@ -6729,21 +6887,24 @@ const EmberHavenEngine = {
                 </div>
                 <div class="eh-sheet__body">
                     ${isRestMode ? '<div class="eh-blessings-note">🌙 Starry Rest Mode is active — mini-games rest until tomorrow’s Manila reset, while your Story Treasury cards stay open to read!</div>' : ''}
+                    ${this.renderStoryStandingsPanel()}
                     <div class="eh-rescue-mode-grid">
                         <div class="eh-rescue-mode-card eh-rescue-mode-card--story">
                             <div class="eh-rescue-mode-card__top">
-                                <span class="eh-mirror-pill eh-mirror-pill--accent">📖 Story Rescue · ~3–4 min</span>
+                                <span class="eh-mirror-pill eh-mirror-pill--accent">📖 Story Rescue · 5-Level Pilot</span>
                                 <span class="eh-mirror-pill">🏅 ${Number(stamps.totalUnlocked) || 0}/${Number(stamps.maxPlayableStamps) || 12} Stamps</span>
                             </div>
                             <h4>Playable Bible &amp; Catechism 3D Stories</h4>
-                            <p class="eh-mirror-muted">Walk inside 4 playable Wave 1 stories with your customized avatar, discover Hidden Ember Sprites, and collect Bronze, Silver &amp; Gold Story Cards.</p>
+                            <p class="eh-mirror-muted">Walk inside 5-level Story Adventures (Bethlehem &amp; Good Samaritan) with countdown clocks, Echo Gates, Save/Resume checkpoints, and live Standings — plus Lost Sheep &amp; Loaves &amp; Fishes.</p>
                             ${spotlight ? `
                                 <div class="eh-story-spotlight-pill">
-                                    <span>${escapeHtml(spotlight.icon || '⭐')} <strong>Seasonal Spotlight:</strong> ${escapeHtml(spotlight.title)} (${escapeHtml(spotlight.scriptureRef || '')})</span>
+                                    <span>${escapeHtml(spotlight.icon || '⭐')} <strong>Seasonal Spotlight:</strong> ${escapeHtml(spotlight.title)} <small>(${escapeHtml(spotlight.scriptureRef || '')})</small></span>
                                 </div>
+                                ${isFiveSpotlight ? this.renderFiveLevelCardBlock(spotlight, isRestMode) : ''}
                             ` : ''}
                             <div class="eh-rescue-mode-card__actions">
-                                ${spotlight ? `<button type="button" class="eh-btn-primary" data-eh-story-play="${escapeHtml(spotlight.slug)}" ${isRestMode ? 'disabled' : ''}>▶ Play ${escapeHtml(spotlight.title)}</button>` : ''}
+                                ${spotlight ? `<button type="button" class="eh-btn-primary" data-eh-story-play="${escapeHtml(spotlight.slug)}" ${isFiveSpotlight && spotCp ? `data-eh-story-level="${spotCp.currentLevel}"` : ''} ${isRestMode ? 'disabled' : ''}>▶ ${isFiveSpotlight && spotCp ? `Resume Level ${spotCp.currentLevel}` : `Play ${escapeHtml(spotlight.title)}`}</button>` : ''}
+                                ${spotlight ? `<button type="button" class="eh-btn-secondary" data-eh-story-standings="${escapeHtml(spotlight.slug)}">🏆 Standings</button>` : ''}
                                 <button type="button" class="eh-btn-secondary" data-eh-open-story-treasury="1">📚 Open Story Treasury</button>
                             </div>
                         </div>
@@ -6772,6 +6933,7 @@ const EmberHavenEngine = {
         this.closeHudPopovers(false);
         this.storyState.viewingStorySlug = null;
         this.storyState.fullStoryExpanded = false;
+        this.storyState.standingsSlug = null;
         this.renderStoryTreasuryModal();
         await this.fetchStoriesData({ rerenderIfOpen: true });
     },
@@ -6810,9 +6972,9 @@ const EmberHavenEngine = {
                         <strong>Catholic Life Echo (Optional):</strong> ${escapeHtml(s.catechismEcho || '')}
                     </div>
                     <div class="eh-story-viewer-card__stamps">
-                        <span class="${prog.bronzeUnlocked ? 'eh-stamp-lit' : 'eh-stamp-dim'}">🥉 Bronze</span>
-                        <span class="${prog.silverUnlocked ? 'eh-stamp-lit' : 'eh-stamp-dim'}">🥈 Silver (Sprite)</span>
-                        <span class="${prog.goldUnlocked ? 'eh-stamp-lit' : 'eh-stamp-dim'}">🥇 Gold (Par Time)</span>
+                        <span class="${prog.bronzeUnlocked ? 'eh-stamp-lit' : 'eh-stamp-dim'}">${prog.bronzeUnlocked ? '✅' : '◯'} Bronze</span>
+                        <span class="${prog.silverUnlocked ? 'eh-stamp-lit' : 'eh-stamp-dim'}">${prog.silverUnlocked ? '✅' : '◯'} Silver (Sprite)</span>
+                        <span class="${prog.goldUnlocked ? 'eh-stamp-lit' : 'eh-stamp-dim'}">${prog.goldUnlocked ? '✅' : '◯'} Gold (Par Time)</span>
                     </div>
                     <button type="button" class="eh-btn-secondary eh-story-full-btn" data-eh-story-toggle-full="1" aria-expanded="${this.storyState.fullStoryExpanded ? 'true' : 'false'}">
                         📖 Read the Full Story ${this.storyState.fullStoryExpanded ? '▴' : '▾'}
@@ -6842,34 +7004,45 @@ const EmberHavenEngine = {
                 </div>
                 <div class="eh-sheet__body">
                     ${this.storyState.errorMsg ? `<div class="eh-blessings-note">${escapeHtml(this.storyState.errorMsg)}</div>` : ''}
+                    ${this.renderStoryStandingsPanel()}
                     ${viewingStory ? renderStoryCardViewer(viewingStory) : ''}
                     <div class="eh-story-section-label">Wave 1 · Playable 3D Story Adventures</div>
                     <div class="eh-story-album-grid">
                         ${playableStories.map((s) => {
                             const prog = (this.storyState.progressBySlug && this.storyState.progressBySlug[s.slug]) || s.progress || {};
                             const isSpot = s.slug === spotlightSlug;
-                            const unlockedCard = Boolean(prog.bronzeUnlocked);
+                            const isFive = s.mode === 'five_level';
+                            const cp = isFive ? this.getStoryCheckpointSafe(s.slug) : null;
+                            const unlockedCard = Boolean(prog.bronzeUnlocked || (cp && cp.levelsCleared > 0));
                             return `
                                 <article class="eh-story-card ${isSpot ? 'eh-story-card--spotlight' : ''}" data-eh-story-slug="${escapeHtml(s.slug)}">
                                     <div class="eh-story-card__top">
                                         <span class="eh-story-card__icon" aria-hidden="true">${escapeHtml(s.icon || '📖')}</span>
                                         <div class="eh-story-card__badges">
                                             <span class="eh-mirror-pill">${escapeHtml(s.scriptureRef || '')}</span>
+                                            ${isFive ? '<span class="eh-mirror-pill eh-mirror-pill--accent">5 Levels</span>' : ''}
                                             ${isSpot ? '<span class="eh-mirror-pill eh-mirror-pill--accent">✨ Spotlight</span>' : ''}
                                         </div>
                                     </div>
                                     <h4 class="eh-story-card__title">${escapeHtml(s.title)}</h4>
                                     <p class="eh-story-card__sub">${escapeHtml(s.subtitle || '')}</p>
-                                    <div class="eh-story-card__stamps" aria-label="Stamps earned">
-                                        <span class="${prog.bronzeUnlocked ? 'eh-stamp-lit' : 'eh-stamp-dim'}" title="Bronze: Complete Story">🥉</span>
-                                        <span class="${prog.silverUnlocked ? 'eh-stamp-lit' : 'eh-stamp-dim'}" title="Silver: Hidden Ember Sprite">🥈</span>
-                                        <span class="${prog.goldUnlocked ? 'eh-stamp-lit' : 'eh-stamp-dim'}" title="Gold: Beat Par Time">🥇</span>
-                                        <span class="eh-story-card__best">${escapeHtml(formatBestTime(prog.bestSeconds))}</span>
-                                    </div>
+                                    ${isFive
+                                        ? this.renderFiveLevelCardBlock(s, isRestMode)
+                                        : `
+                                            <div class="eh-story-card__stamps" aria-label="Stamps earned">
+                                                <span class="${prog.bronzeUnlocked ? 'eh-stamp-lit' : 'eh-stamp-dim'}" title="Bronze: Complete Story">${prog.bronzeUnlocked ? '✅' : '◯'}🥉</span>
+                                                <span class="${prog.silverUnlocked ? 'eh-stamp-lit' : 'eh-stamp-dim'}" title="Silver: Hidden Ember Sprite">${prog.silverUnlocked ? '✅' : '◯'}🥈</span>
+                                                <span class="${prog.goldUnlocked ? 'eh-stamp-lit' : 'eh-stamp-dim'}" title="Gold: Beat Par Time">${prog.goldUnlocked ? '✅' : '◯'}🥇</span>
+                                                <span class="eh-story-card__best">${escapeHtml(formatBestTime(prog.bestSeconds))}</span>
+                                            </div>
+                                        `}
                                     <div class="eh-story-card__actions">
-                                        <button type="button" class="eh-btn-primary" data-eh-story-play="${escapeHtml(s.slug)}" ${isRestMode ? 'disabled' : ''}>▶ Play Story</button>
-                                        <button type="button" class="eh-btn-secondary" data-eh-story-card="${escapeHtml(s.slug)}" ${unlockedCard ? '' : 'disabled'} title="${unlockedCard ? 'View Story Card & Catechism Echo' : 'Complete once to unlock Story Card'}">${unlockedCard ? '📖 Story Card' : '🔒 Card'}</button>
+                                        <button type="button" class="eh-btn-primary" data-eh-story-play="${escapeHtml(s.slug)}" ${isFive && cp ? `data-eh-story-level="${cp.currentLevel}"` : ''} ${isRestMode ? 'disabled' : ''}>▶ ${isFive && cp ? `Resume Level ${cp.currentLevel}` : 'Play Story'}</button>
+                                        ${isFive
+                                            ? `<button type="button" class="eh-btn-secondary" data-eh-story-standings="${escapeHtml(s.slug)}">🏆 Standings</button>`
+                                            : `<button type="button" class="eh-btn-secondary" data-eh-story-card="${escapeHtml(s.slug)}" ${unlockedCard ? '' : 'disabled'} title="${unlockedCard ? 'View Story Card & Catechism Echo' : 'Complete once to unlock Story Card'}">${unlockedCard ? '📖 Story Card' : '🔒 Card'}</button>`}
                                     </div>
+                                    ${isFive && unlockedCard ? `<button type="button" class="eh-btn-ghost" data-eh-story-card="${escapeHtml(s.slug)}">📖 Read Story Card</button>` : ''}
                                 </article>
                             `;
                         }).join('')}
@@ -6910,7 +7083,7 @@ const EmberHavenEngine = {
         return Boolean(sportsOpen || storyOpen);
     },
 
-    launchStoryRescue(slug) {
+    launchStoryRescue(slug, levelNum = null) {
         if (this.isRestModeActive()) {
             this.showToast('🌙 Starry Rest Mode is active — Story Rescue rests until tomorrow’s Manila reset. Your Story Cards remain open to read!');
             return;
@@ -6939,10 +7112,17 @@ const EmberHavenEngine = {
         const mirrorData = this.mirrorState && this.mirrorState.data;
         const isRestMode = Boolean(mirrorData && mirrorData.screenTime && mirrorData.screenTime.isRestMode);
         const savedAvatar = this.sanitizeAvatarConfigSafe(this.avatarState && this.avatarState.saved);
+        const checkpoint = story && story.mode === 'five_level' ? this.getStoryCheckpointSafe(story.slug) : null;
+        const resolvedLevelNum = Number.isInteger(Number(levelNum)) && Number(levelNum) >= 1
+            ? Number(levelNum)
+            : (checkpoint ? checkpoint.currentLevel : 1);
 
         try {
             const opened = storyEngine.open(slug, {
                 story: story || null,
+                levelNum: resolvedLevelNum,
+                checkpoint,
+                levelProgress: (story && this.storyState.levelProgressBySlug && this.storyState.levelProgressBySlug[story.slug]) || null,
                 avatarConfig: savedAvatar,
                 graphicsMode: (this.uiPrefs && this.uiPrefs.graphicsMode) || 'standard',
                 isRestMode,
@@ -6951,6 +7131,11 @@ const EmberHavenEngine = {
                     if (this.audio && Boolean(this.audio.muted) !== Boolean(muted)) {
                         this.audio.toggleMute();
                         this.renderHUD();
+                    }
+                },
+                onProgressUpdated: (update) => {
+                    if (update && update.slug && update.checkpoint) {
+                        this.storyState.checkpointsBySlug[update.slug] = update.checkpoint;
                     }
                 },
                 onOpenTreasury: () => {
@@ -9545,7 +9730,23 @@ const EmberHavenEngine = {
                 const storyPlayBtn = target.closest('[data-eh-story-play]');
                 if (storyPlayBtn) {
                     const slug = storyPlayBtn.getAttribute('data-eh-story-play');
-                    if (slug) this.launchStoryRescue(slug);
+                    const rawLv = storyPlayBtn.getAttribute('data-eh-story-level');
+                    const parsedLv = rawLv ? Number(rawLv) : null;
+                    if (slug) this.launchStoryRescue(slug, Number.isInteger(parsedLv) && parsedLv >= 1 ? parsedLv : null);
+                    return;
+                }
+                const storyStandingsBtn = target.closest('[data-eh-story-standings]');
+                if (storyStandingsBtn) {
+                    const slug = storyStandingsBtn.getAttribute('data-eh-story-standings');
+                    if (slug) void this.openStoryStandings(slug);
+                    return;
+                }
+                if (target.closest('[data-eh-story-close-standings]')) {
+                    this.audio.playSoftClick();
+                    this.storyState.standingsSlug = null;
+                    this.storyState.standingsData = null;
+                    this.storyState.standingsError = '';
+                    this.rerenderActiveStoryModal();
                     return;
                 }
                 const storyCardBtn = target.closest('[data-eh-story-card]');
