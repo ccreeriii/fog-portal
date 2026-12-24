@@ -32,7 +32,7 @@ import {
     buildSanctuaryRelicsGroup,
     updateSanctuaryRelics,
     createChapterStage
-} from './ember-haven-chapters.js?v=176';
+} from './ember-haven-chapters.js?v=177';
 import {
     DEFAULT_ARCHIPELAGO_PLACES,
     getDistrictChipLabel,
@@ -60,16 +60,16 @@ import {
     stepFreeRoamWalker,
     createOuterCrowdManager,
     updatePlayerWalk
-} from './koinonia-world-map.js?v=176';
+} from './koinonia-world-map.js?v=177';
 import {
     composeKoinoniaPostcard
-} from './koinonia-postcard.js?v=176';
+} from './koinonia-postcard.js?v=177';
 import {
     KoinoniaSports
-} from './koinonia-sports.js?v=176';
+} from './koinonia-sports.js?v=177';
 import {
     KoinoniaStoryRescue
-} from './koinonia-story-rescue.js?v=176';
+} from './koinonia-story-rescue.js?v=177';
 
 const TREE_STAGE_THRESHOLDS = [0, 100, 300, 600, 1000, 1600, 2500];
 const TREE_STAGE_NAMES = [
@@ -692,46 +692,33 @@ const EmberHavenEngine = {
     // Scene 3 (Alpha Youth Playable 3D Chapter) references
     chapterCtx: null,
 
-    // v174 — Story Rescue & Story Treasury State (Wave 1: 4 Playable + 4 Wave 2 Previews)
+    // v177 — All-Season Story Rescue & Story Treasury State (Wave 1: 3 Playable + 4 Wave 2 Previews)
     storyState: {
         loaded: false,
         loading: false,
-        seasonalSpotlightSlug: 'journey-to-bethlehem',
+        featuredStorySlug: 'good-samaritan',
+        seasonalSpotlightSlug: 'good-samaritan',
         stories: [
-            {
-                slug: 'journey-to-bethlehem',
-                icon: '⭐',
-                title: 'Journey to Bethlehem',
-                subtitle: 'The Quiet Night Road',
-                scriptureRef: 'Luke 2:1–7',
-                seasonTag: 'christmas',
-                playable: true,
-                comingInWave2: false,
-                mode: 'five_level',
-                levelCount: 5,
-                template: 'escort_mercy',
-                parSeconds: 190,
-                sparkHook: 'Walk the twilight road to Bethlehem, where humble doors open to wonder.',
-                storyCardEcho: 'God often arrives quietly in ordinary, humble places rather than grand palaces.',
-                catechismEcho: 'In the Incarnation, Jesus enters human poverty and humility to show that every quiet place can welcome God (CCC 525 theme).',
-                fullStorySummary: [
-                    'When Caesar Augustus ordered a census across the Roman world, Joseph and Mary traveled south from Nazareth in Galilee to Bethlehem, the town of David.',
-                    'Inn after inn had no room left for the weary couple, yet they followed a quiet light toward a simple shelter where animals rested.',
-                    'There in Bethlehem, Mary gave birth to Jesus and laid him gently in a manger—revealing God’s closeness to the humble.'
-                ],
-                progress: { completions: 0, bronzeUnlocked: false, silverUnlocked: false, goldUnlocked: false, bestSeconds: null, lastPlayedAt: null }
-            },
             {
                 slug: 'good-samaritan',
                 icon: '🫒',
                 title: 'The Good Samaritan',
                 subtitle: 'Mercy on the Jericho Road',
                 scriptureRef: 'Luke 10:25–37',
-                seasonTag: 'ordinary',
+                seasonTag: 'all_season',
+                seasonLabel: 'All Seasons',
                 playable: true,
+                archived: false,
                 comingInWave2: false,
                 mode: 'five_level',
                 levelCount: 5,
+                levels: [
+                    { levelNum: 1, title: 'Jerusalem Market & Herbalist Shop', zoneBadge: 'Market & Shop', dioramaType: 'market_shop_interior' },
+                    { levelNum: 2, title: 'Jericho Rocky Ravine', zoneBadge: 'Rocky Ravine', dioramaType: 'canyon_ambush' },
+                    { levelNum: 3, title: 'Briar Forest & Broken Bridge', zoneBadge: 'Briar Bridge', dioramaType: 'forest_bridge' },
+                    { levelNum: 4, title: 'Crossroads Courtyard', zoneBadge: 'Courtyard Wings', dioramaType: 'courtyard_wings' },
+                    { levelNum: 5, title: 'The Roadside Inn', zoneBadge: 'Roadside Inn', dioramaType: 'inn_interior_finale' }
+                ],
                 template: 'escort_mercy',
                 parSeconds: 195,
                 sparkHook: 'On the Jericho road, mercy slows down to help a hurting neighbor.',
@@ -749,8 +736,10 @@ const EmberHavenEngine = {
                 title: 'The Lost Sheep',
                 subtitle: 'One Voice in the Mist',
                 scriptureRef: 'Luke 15:1–7',
-                seasonTag: 'lent',
+                seasonTag: 'all_season',
+                seasonLabel: 'All Seasons',
                 playable: true,
+                archived: false,
                 comingInWave2: false,
                 mode: 'single',
                 levelCount: 1,
@@ -771,8 +760,10 @@ const EmberHavenEngine = {
                 title: 'Loaves & Fishes',
                 subtitle: 'Generosity on the Hillside',
                 scriptureRef: 'John 6:1–14',
-                seasonTag: 'easter',
+                seasonTag: 'all_season',
+                seasonLabel: 'All Seasons',
                 playable: true,
+                archived: false,
                 comingInWave2: false,
                 mode: 'single',
                 levelCount: 1,
@@ -787,16 +778,16 @@ const EmberHavenEngine = {
                 ],
                 progress: { completions: 0, bronzeUnlocked: false, silverUnlocked: false, goldUnlocked: false, bestSeconds: null, lastPlayedAt: null }
             },
-            { slug: 'road-to-emmaus', icon: '🔥', title: 'Road to Emmaus', subtitle: 'Hearts Burning on the Trail', scriptureRef: 'Luke 24:13–35', seasonTag: 'easter', playable: false, comingInWave2: true, progress: { completions: 0, bronzeUnlocked: false, silverUnlocked: false, goldUnlocked: false, bestSeconds: null, lastPlayedAt: null } },
-            { slug: 'parable-of-the-sower', icon: '🌾', title: 'Parable of the Sower', subtitle: 'Seeds on Open Soil', scriptureRef: 'Matthew 13:1–23', seasonTag: 'ordinary', playable: false, comingInWave2: true, progress: { completions: 0, bronzeUnlocked: false, silverUnlocked: false, goldUnlocked: false, bestSeconds: null, lastPlayedAt: null } },
-            { slug: 'daniels-steady-light', icon: '🦁', title: "Daniel's Steady Light", subtitle: 'Courage Under the Stars', scriptureRef: 'Daniel 6', seasonTag: 'lent', playable: false, comingInWave2: true, progress: { completions: 0, bronzeUnlocked: false, silverUnlocked: false, goldUnlocked: false, bestSeconds: null, lastPlayedAt: null } },
-            { slug: 'david-smooth-stones', icon: '🪨', title: 'David & the Smooth Stones', subtitle: 'Courage by the Brook', scriptureRef: '1 Samuel 17', seasonTag: 'ordinary', playable: false, comingInWave2: true, progress: { completions: 0, bronzeUnlocked: false, silverUnlocked: false, goldUnlocked: false, bestSeconds: null, lastPlayedAt: null } }
+            { slug: 'road-to-emmaus', icon: '🔥', title: 'Road to Emmaus', subtitle: 'Hearts Burning on the Trail', scriptureRef: 'Luke 24:13–35', seasonTag: 'all_season', seasonLabel: 'All Seasons', playable: false, comingInWave2: true, progress: { completions: 0, bronzeUnlocked: false, silverUnlocked: false, goldUnlocked: false, bestSeconds: null, lastPlayedAt: null } },
+            { slug: 'parable-of-the-sower', icon: '🌾', title: 'Parable of the Sower', subtitle: 'Seeds on Open Soil', scriptureRef: 'Matthew 13:1–23', seasonTag: 'all_season', seasonLabel: 'All Seasons', playable: false, comingInWave2: true, progress: { completions: 0, bronzeUnlocked: false, silverUnlocked: false, goldUnlocked: false, bestSeconds: null, lastPlayedAt: null } },
+            { slug: 'daniels-steady-light', icon: '🦁', title: "Daniel's Steady Light", subtitle: 'Courage Under the Stars', scriptureRef: 'Daniel 6', seasonTag: 'all_season', seasonLabel: 'All Seasons', playable: false, comingInWave2: true, progress: { completions: 0, bronzeUnlocked: false, silverUnlocked: false, goldUnlocked: false, bestSeconds: null, lastPlayedAt: null } },
+            { slug: 'david-smooth-stones', icon: '🪨', title: 'David & the Smooth Stones', subtitle: 'Courage by the Brook', scriptureRef: '1 Samuel 17', seasonTag: 'all_season', seasonLabel: 'All Seasons', playable: false, comingInWave2: true, progress: { completions: 0, bronzeUnlocked: false, silverUnlocked: false, goldUnlocked: false, bestSeconds: null, lastPlayedAt: null } }
         ],
         progressBySlug: {},
         levelProgressBySlug: {},
         checkpointsBySlug: {},
         topScoreBySlug: {},
-        stampCounts: { bronze: 0, silver: 0, gold: 0, totalUnlocked: 0, maxPlayableStamps: 12 },
+        stampCounts: { bronze: 0, silver: 0, gold: 0, totalUnlocked: 0, maxPlayableStamps: 9 },
         dailyRewardedReplaysUsed: 0,
         dailyRewardedReplaysRemaining: 3,
         dailyReplayCap: 3,
@@ -6664,9 +6655,13 @@ const EmberHavenEngine = {
             const data = await res.json().catch(() => null);
             if (res.ok && data && data.ok) {
                 if (Array.isArray(data.stories) && data.stories.length > 0) {
-                    this.storyState.stories = data.stories;
+                    this.storyState.stories = data.stories.filter((s) => s && !s.archived);
                 }
-                if (typeof data.seasonalSpotlightSlug === 'string' && data.seasonalSpotlightSlug) {
+                if (typeof data.featuredStorySlug === 'string' && data.featuredStorySlug) {
+                    this.storyState.featuredStorySlug = data.featuredStorySlug;
+                    this.storyState.seasonalSpotlightSlug = data.featuredStorySlug;
+                } else if (typeof data.seasonalSpotlightSlug === 'string' && data.seasonalSpotlightSlug) {
+                    this.storyState.featuredStorySlug = data.seasonalSpotlightSlug;
                     this.storyState.seasonalSpotlightSlug = data.seasonalSpotlightSlug;
                 }
                 if (data.progressBySlug && typeof data.progressBySlug === 'object') {
@@ -6828,8 +6823,12 @@ const EmberHavenEngine = {
         const lvMap = (this.storyState.levelProgressBySlug && this.storyState.levelProgressBySlug[s.slug]) || s.levelProgress || {};
         const pct = Math.round((cp.levelsCleared / 5) * 100);
         const topScore = (this.storyState.topScoreBySlug && this.storyState.topScoreBySlug[s.slug]) || s.topScore || 0;
+        const fallbackZones = ['Market & Shop', 'Rocky Ravine', 'Briar Bridge', 'Courtyard Wings', 'Roadside Inn'];
+        const storyLevels = Array.isArray(s.levels) ? s.levels : [];
         const chipsHtml = [1, 2, 3, 4, 5].map((lvNum) => {
             const lvProg = lvMap[lvNum] || lvMap[String(lvNum)] || {};
+            const lvMeta = storyLevels[lvNum - 1] || {};
+            const zoneLabel = lvMeta.zoneBadge || fallbackZones[lvNum - 1] || `World ${lvNum}`;
             const cleared = Boolean(lvProg.completed);
             const unlocked = lvNum <= cp.highestUnlockedLevel;
             const isCur = lvNum === cp.currentLevel;
@@ -6837,7 +6836,7 @@ const EmberHavenEngine = {
                 ? 'eh-story-lv-chip eh-story-lv-chip--cleared'
                 : (unlocked ? `eh-story-lv-chip ${isCur ? 'eh-story-lv-chip--current' : ''}` : 'eh-story-lv-chip eh-story-lv-chip--locked');
             const icon = cleared ? '✅' : (unlocked ? '◯' : '🔒');
-            return `<button type="button" class="${cls}" data-eh-story-play="${escapeHtml(s.slug)}" data-eh-story-level="${lvNum}" ${(unlocked && !isRestMode) ? '' : 'disabled'}>${icon} Lv ${lvNum}</button>`;
+            return `<button type="button" class="${cls}" data-eh-story-play="${escapeHtml(s.slug)}" data-eh-story-level="${lvNum}" data-eh-diorama-type="${escapeHtml(lvMeta.dioramaType || '')}" ${(unlocked && !isRestMode) ? '' : 'disabled'}>${icon} Lv ${lvNum} <span class="eh-story-lv-zone">${escapeHtml(zoneLabel)}</span></button>`;
         }).join('');
         return `
             <div class="eh-story-five-meta">
@@ -6864,12 +6863,12 @@ const EmberHavenEngine = {
     renderRescueModeModal() {
         if (!this.sheetEl) return;
         const isRestMode = this.isRestModeActive();
-        const spotlight = this.findStoryBySlug(this.storyState.seasonalSpotlightSlug)
-            || this.findStoryBySlug('journey-to-bethlehem')
+        const spotlight = this.findStoryBySlug('good-samaritan')
+            || this.findStoryBySlug(this.storyState.featuredStorySlug || this.storyState.seasonalSpotlightSlug)
             || (this.storyState.stories && this.storyState.stories[0]);
         const isFiveSpotlight = Boolean(spotlight && spotlight.mode === 'five_level');
         const spotCp = isFiveSpotlight ? this.getStoryCheckpointSafe(spotlight.slug) : null;
-        const stamps = this.storyState.stampCounts || { bronze: 0, silver: 0, gold: 0, totalUnlocked: 0, maxPlayableStamps: 12 };
+        const stamps = this.storyState.stampCounts || { bronze: 0, silver: 0, gold: 0, totalUnlocked: 0, maxPlayableStamps: 9 };
 
         this.sheetEl.hidden = false;
         this.sheetEl.className = 'eh-sheet-backdrop eh-sheet-backdrop--center';
@@ -6891,14 +6890,14 @@ const EmberHavenEngine = {
                     <div class="eh-rescue-mode-grid">
                         <div class="eh-rescue-mode-card eh-rescue-mode-card--story">
                             <div class="eh-rescue-mode-card__top">
-                                <span class="eh-mirror-pill eh-mirror-pill--accent">📖 Story Rescue · 5-Level Pilot</span>
-                                <span class="eh-mirror-pill">🏅 ${Number(stamps.totalUnlocked) || 0}/${Number(stamps.maxPlayableStamps) || 12} Stamps</span>
+                                <span class="eh-mirror-pill eh-mirror-pill--accent">📖 All-Season Story Rescue · 5 Unique Worlds</span>
+                                <span class="eh-mirror-pill">🏅 ${Number(stamps.totalUnlocked) || 0}/${Number(stamps.maxPlayableStamps) || 9} Stamps</span>
                             </div>
                             <h4>Playable Bible &amp; Catechism 3D Stories</h4>
-                            <p class="eh-mirror-muted">Walk inside 5-level Story Adventures (Bethlehem &amp; Good Samaritan) with countdown clocks, Echo Gates, Save/Resume checkpoints, and live Standings — plus Lost Sheep &amp; Loaves &amp; Fishes.</p>
+                            <p class="eh-mirror-muted">Explore 5 unique 3D diorama worlds in The Good Samaritan (Lv 1–5) with 3 Lantern Charges, ×1–×4 Combo, physical Echo Gates, Bonus Relics, Save/Resume &amp; Standings — plus Lost Sheep &amp; Loaves &amp; Fishes year-round.</p>
                             ${spotlight ? `
                                 <div class="eh-story-spotlight-pill">
-                                    <span>${escapeHtml(spotlight.icon || '⭐')} <strong>Seasonal Spotlight:</strong> ${escapeHtml(spotlight.title)} <small>(${escapeHtml(spotlight.scriptureRef || '')})</small></span>
+                                    <span>${escapeHtml(spotlight.icon || '🫒')} <strong>All-Season Spotlight:</strong> ${escapeHtml(spotlight.title)} <small>(${escapeHtml(spotlight.scriptureRef || '')})</small></span>
                                 </div>
                                 ${isFiveSpotlight ? this.renderFiveLevelCardBlock(spotlight, isRestMode) : ''}
                             ` : ''}
@@ -6941,11 +6940,11 @@ const EmberHavenEngine = {
     renderStoryTreasuryModal() {
         if (!this.sheetEl) return;
         const isRestMode = this.isRestModeActive();
-        const stories = Array.isArray(this.storyState.stories) ? this.storyState.stories : [];
+        const stories = Array.isArray(this.storyState.stories) ? this.storyState.stories.filter((s) => s && !s.archived) : [];
         const playableStories = stories.filter((s) => s.playable);
         const wave2Stories = stories.filter((s) => !s.playable);
-        const stamps = this.storyState.stampCounts || { bronze: 0, silver: 0, gold: 0, totalUnlocked: 0, maxPlayableStamps: 12 };
-        const spotlightSlug = this.storyState.seasonalSpotlightSlug || 'journey-to-bethlehem';
+        const stamps = this.storyState.stampCounts || { bronze: 0, silver: 0, gold: 0, totalUnlocked: 0, maxPlayableStamps: 9 };
+        const spotlightSlug = this.storyState.featuredStorySlug || this.storyState.seasonalSpotlightSlug || 'good-samaritan';
         const viewingStory = this.storyState.viewingStorySlug ? this.findStoryBySlug(this.storyState.viewingStorySlug) : null;
 
         const formatBestTime = (sec) => {
@@ -6996,8 +6995,8 @@ const EmberHavenEngine = {
                     <div class="eh-sheet__title-wrap">
                         <span class="eh-sheet__badge" aria-hidden="true">📚</span>
                         <div>
-                            <h3>Story Treasury · Wave 1 Album</h3>
-                            <p>🥉 ${Number(stamps.bronze) || 0}/4 · 🥈 ${Number(stamps.silver) || 0}/4 · 🥇 ${Number(stamps.gold) || 0}/4 · ${Number(this.storyState.dailyRewardedReplaysRemaining) || 0}/${Number(this.storyState.dailyReplayCap) || 3} rewarded replays left today</p>
+                            <h3>Story Treasury · All-Season Album</h3>
+                            <p>🥉 ${Number(stamps.bronze) || 0}/${playableStories.length || 3} · 🥈 ${Number(stamps.silver) || 0}/${playableStories.length || 3} · 🥇 ${Number(stamps.gold) || 0}/${playableStories.length || 3} · ${Number(this.storyState.dailyRewardedReplaysRemaining) || 0}/${Number(this.storyState.dailyReplayCap) || 3} rewarded replays left today</p>
                         </div>
                     </div>
                     <button type="button" class="eh-sheet__close" data-ember-haven-action="close-sheet" aria-label="Close Story Treasury">✕</button>

@@ -5539,3 +5539,66 @@ body.eh-body-locked {
     font-size: 0.94rem;
     color: #2A1E15;
 }
+
+/* ==========================================================================
+   v177 — All-Season 5-World Diorama Chips, Lantern Charges, Combo, Gold Split
+   ========================================================================== */
+.ksr-charges-pill,
+.ksr-gold-pill,
+.ksr-leader-pill,
+.ksr-relic-pill {
+    background: rgba(15, 23, 42, 0.78);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    color: #FFFDF9;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 999px;
+    padding: 5px 9px;
+    font-size: 0.72rem;
+    font-weight: 800;
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+}
+
+.ksr-charge-pip {
+    font-size: 0.78rem;
+    line-height: 1;
+}
+
+.ksr-charge-pip--lost {
+    opacity: 0.36;
+}
+
+.ksr-gold-pill {
+    border-color: rgba(253, 224, 71, 0.48);
+    color: #FEF08A;
+}
+
+.ksr-leader-pill {
+    border-color: rgba(56, 189, 248, 0.5);
+    color: #BAE6FD;
+}
+
+.ksr-relic-pill {
+    border-color: rgba(251, 191, 36, 0.55);
+    color: #FDE68A;
+}
+
+.ksr-diorama-chip {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 0.68rem;
+    font-weight: 800;
+    background: #EFF6FF;
+    color: #1D4ED8;
+    border: 1px solid #BFDBFE;
+}
+
+.eh-story-lv-zone {
+    font-weight: 600;
+    opacity: 0.82;
+    font-size: 0.64rem;
+}

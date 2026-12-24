@@ -144,7 +144,7 @@ function countWords(str) {
 }
 
 test('v176 5-Level Story Rescue — 1. Catalog 5-Level Pilot Specs, Single-Stage Preservation & International English', () => {
-    assert.deepEqual([...FIVE_LEVEL_STORY_SLUGS], ['journey-to-bethlehem', 'good-samaritan']);
+    assert.deepEqual([...FIVE_LEVEL_STORY_SLUGS], ['good-samaritan']);
     const taglishPattern = /\b(kuya|ate|naman|tara|barkada|bayanihan|salamat|kamusta|kumusta|po)\b/i;
 
     for (const slug of FIVE_LEVEL_STORY_SLUGS) {
@@ -310,11 +310,11 @@ test('v176 5-Level Story Rescue — 2. Additive Schema, Leaderboard Incognito/Ze
         const mateoHdr = { 'x-test-youth-id': String(mateoId) };
 
         // 2a. Unauthenticated leaderboard -> 401
-        const unauthLb = await dispatchRequest(app, '/api/koinonia/stories/journey-to-bethlehem/leaderboard');
+        const unauthLb = await dispatchRequest(app, '/api/koinonia/stories/good-samaritan/leaderboard');
         assert.equal(unauthLb.status, 401);
 
         // 2b. Jumping ahead to Level 2 before clearing Level 1 -> 403 LEVEL_LOCKED
-        const jumpRes = await dispatchRequest(app, '/api/koinonia/stories/journey-to-bethlehem/levels/2/complete', {
+        const jumpRes = await dispatchRequest(app, '/api/koinonia/stories/good-samaritan/levels/2/complete', {
             method: 'POST',
             headers: chrisHdr,
             body: { durationSeconds: 150, spriteFound: false, echoFirstTryCount: 1, maxStreak: 2 }
@@ -323,7 +323,7 @@ test('v176 5-Level Story Rescue — 2. Additive Schema, Leaderboard Incognito/Ze
         assert.equal(jumpRes.json.error, 'LEVEL_LOCKED');
 
         // 2c. Sub-30s spoof -> 400 INVALID_RUN_DURATION; free-text key -> 400 INVALID_STORY_PAYLOAD
-        const sub30 = await dispatchRequest(app, '/api/koinonia/stories/journey-to-bethlehem/levels/1/complete', {
+        const sub30 = await dispatchRequest(app, '/api/koinonia/stories/good-samaritan/levels/1/complete', {
             method: 'POST',
             headers: chrisHdr,
             body: { durationSeconds: 18, spriteFound: true, echoFirstTryCount: 1, maxStreak: 3 }
@@ -331,7 +331,7 @@ test('v176 5-Level Story Rescue — 2. Additive Schema, Leaderboard Incognito/Ze
         assert.equal(sub30.status, 400);
         assert.equal(sub30.json.error, 'INVALID_RUN_DURATION');
 
-        const freeText = await dispatchRequest(app, '/api/koinonia/stories/journey-to-bethlehem/levels/1/complete', {
+        const freeText = await dispatchRequest(app, '/api/koinonia/stories/good-samaritan/levels/1/complete', {
             method: 'POST',
             headers: chrisHdr,
             body: { durationSeconds: 150, spriteFound: false, message: 'free text!' }
@@ -341,7 +341,7 @@ test('v176 5-Level Story Rescue — 2. Additive Schema, Leaderboard Incognito/Ze
 
         // 2d. Complete Level 1 with spoofed client score + out-of-range echo/streak -> server clamps & computes exact score
         const lv1Idem = 'v176-beth-lv1-chris';
-        const lv1Res = await dispatchRequest(app, '/api/koinonia/stories/journey-to-bethlehem/levels/1/complete', {
+        const lv1Res = await dispatchRequest(app, '/api/koinonia/stories/good-samaritan/levels/1/complete', {
             method: 'POST',
             headers: { ...chrisHdr, 'x-idempotency-key': lv1Idem },
             body: {
@@ -376,7 +376,7 @@ test('v176 5-Level Story Rescue — 2. Additive Schema, Leaderboard Incognito/Ze
         assert.equal(lv1Res.json.rewards.lifePoints, 0, 'Levels 1-4 must award 0 LP');
 
         // 2e. Idempotent replay -> zero double award
-        const lv1Dup = await dispatchRequest(app, '/api/koinonia/stories/journey-to-bethlehem/levels/1/complete', {
+        const lv1Dup = await dispatchRequest(app, '/api/koinonia/stories/good-samaritan/levels/1/complete', {
             method: 'POST',
             headers: { ...chrisHdr, 'x-idempotency-key': lv1Idem },
             body: { durationSeconds: 170, spriteFound: true, echoFirstTryCount: 99, maxStreak: 50, score: 999999 }
@@ -386,7 +386,7 @@ test('v176 5-Level Story Rescue — 2. Additive Schema, Leaderboard Incognito/Ze
         assert.equal(runsAfterDup.cnt, 1, 'Idempotent retry must not insert duplicate run');
 
         // 2f. Save checkpoint on Lv 2 (and test clamping when requesting Lv 5) -> returns checkpoint + ranking
-        const saveCp = await dispatchRequest(app, '/api/ember-haven/stories/journey-to-bethlehem/save-checkpoint', {
+        const saveCp = await dispatchRequest(app, '/api/ember-haven/stories/good-samaritan/save-checkpoint', {
             method: 'POST',
             headers: { ...chrisHdr, 'x-idempotency-key': 'v176-checkpoint-chris-1' },
             body: { currentLevel: 5, secondsLeft: 142 }
@@ -399,7 +399,7 @@ test('v176 5-Level Story Rescue — 2. Additive Schema, Leaderboard Incognito/Ze
         // 2g. Progress Chris through Levels 2, 3, 4, and 5 -> campaign_score = SUM(best_score) & strictly once-per-story +15 LP on Lv 5!
         let runningTotal = expectedLv1.totalScore;
         for (let lv = 2; lv <= 5; lv += 1) {
-            const res = await dispatchRequest(app, `/api/koinonia/stories/journey-to-bethlehem/levels/${lv}/complete`, {
+            const res = await dispatchRequest(app, `/api/koinonia/stories/good-samaritan/levels/${lv}/complete`, {
                 method: 'POST',
                 headers: { ...chrisHdr, 'x-idempotency-key': `v176-beth-lv${lv}-chris` },
                 body: { durationSeconds: 190, spriteFound: lv === 5, echoFirstTryCount: 1, maxStreak: 3 }
@@ -415,7 +415,7 @@ test('v176 5-Level Story Rescue — 2. Additive Schema, Leaderboard Incognito/Ze
         }
 
         // Replay Level 5 -> strictly 0 extra LP!
-        const lv5Replay = await dispatchRequest(app, '/api/koinonia/stories/journey-to-bethlehem/levels/5/complete', {
+        const lv5Replay = await dispatchRequest(app, '/api/koinonia/stories/good-samaritan/levels/5/complete', {
             method: 'POST',
             headers: { ...chrisHdr, 'x-idempotency-key': 'v176-beth-lv5-replay-chris' },
             body: { durationSeconds: 180, spriteFound: true, echoFirstTryCount: 3, maxStreak: 5 }
@@ -426,18 +426,18 @@ test('v176 5-Level Story Rescue — 2. Additive Schema, Leaderboard Incognito/Ze
         assert.equal(gpChris.points, 15, 'Strictly +15 LP once per story');
 
         // 2h. Bea (public) & Mateo (incognito) clear Level 1 -> check Leaderboard zero-PII, 8-char truncation & Matthew 6 incognito!
-        await dispatchRequest(app, '/api/koinonia/stories/journey-to-bethlehem/levels/1/complete', {
+        await dispatchRequest(app, '/api/koinonia/stories/good-samaritan/levels/1/complete', {
             method: 'POST',
             headers: { ...beaHdr, 'x-idempotency-key': 'v176-beth-lv1-bea' },
             body: { durationSeconds: 180, spriteFound: false, echoFirstTryCount: 1, maxStreak: 2 }
         });
-        await dispatchRequest(app, '/api/koinonia/stories/journey-to-bethlehem/levels/1/complete', {
+        await dispatchRequest(app, '/api/koinonia/stories/good-samaritan/levels/1/complete', {
             method: 'POST',
             headers: { ...mateoHdr, 'x-idempotency-key': 'v176-beth-lv1-mateo' },
             body: { durationSeconds: 120, spriteFound: true, echoFirstTryCount: 1, maxStreak: 5 }
         });
 
-        const lbRes = await dispatchRequest(app, '/api/koinonia/stories/journey-to-bethlehem/leaderboard', { headers: beaHdr });
+        const lbRes = await dispatchRequest(app, '/api/koinonia/stories/good-samaritan/leaderboard', { headers: beaHdr });
         assert.equal(lbRes.status, 200);
         assert.match(String(lbRes.headers['cache-control'] || ''), /no-store/i);
         assert.match(String(lbRes.headers['cache-control'] || ''), /private/i);
@@ -458,7 +458,7 @@ test('v176 5-Level Story Rescue — 2. Additive Schema, Leaderboard Incognito/Ze
         assert.equal(lbSerialized.includes('Mateo'), false, 'Incognito member name must NEVER appear in public leaderboard');
 
         // Mateo privately views leaderboard -> sees own score + Incognito note, still excluded from public list
-        const mateoLb = await dispatchRequest(app, '/api/ember-haven/stories/journey-to-bethlehem/leaderboard', { headers: mateoHdr });
+        const mateoLb = await dispatchRequest(app, '/api/ember-haven/stories/good-samaritan/leaderboard', { headers: mateoHdr });
         assert.equal(mateoLb.status, 200);
         assert.equal(mateoLb.json.totalPlayers, 2);
         assert.equal(mateoLb.json.callerStanding.isIncognito, true);
@@ -469,10 +469,10 @@ test('v176 5-Level Story Rescue — 2. Additive Schema, Leaderboard Incognito/Ze
         // 2i. Enriched GET /api/koinonia/stories includes checkpointsBySlug, levelProgressBySlug, topScoreBySlug
         const storiesRes = await dispatchRequest(app, '/api/koinonia/stories', { headers: chrisHdr });
         assert.equal(storiesRes.status, 200);
-        assert.ok(storiesRes.json.checkpointsBySlug['journey-to-bethlehem']);
-        assert.equal(storiesRes.json.checkpointsBySlug['journey-to-bethlehem'].levelsCleared, 5);
-        assert.ok(storiesRes.json.levelProgressBySlug['journey-to-bethlehem'][1].completed);
-        assert.ok(storiesRes.json.topScoreBySlug['journey-to-bethlehem'] >= runningTotal);
+        assert.ok(storiesRes.json.checkpointsBySlug['good-samaritan']);
+        assert.equal(storiesRes.json.checkpointsBySlug['good-samaritan'].levelsCleared, 5);
+        assert.ok(storiesRes.json.levelProgressBySlug['good-samaritan'][1].completed);
+        assert.ok(storiesRes.json.topScoreBySlug['good-samaritan'] >= runningTotal);
     } finally {
         await closeDb(db);
         fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -676,7 +676,7 @@ test('v176 5-Level Story Rescue — 3. Node VM Runtime Test (Bethlehem Lv 1 & Go
         }
     };
 
-    for (const [slug, expectedRef] of [['journey-to-bethlehem', 'Luke 2:1–4'], ['good-samaritan', 'Luke 10:30']]) {
+    for (const [slug, expectedRef] of [['good-samaritan', 'Luke 10:30a']]) {
         const opened = KoinoniaStoryRescue.open(slug, { levelNum: 1 });
         assert.equal(opened, true, `${slug} Lv 1 must open cleanly`);
         const ov = doc.getElementById('koinoniaStoryRescueOverlay');
@@ -710,7 +710,7 @@ test('v176 5-Level Story Rescue — 3. Node VM Runtime Test (Bethlehem Lv 1 & Go
         const wrongLane = gate0.data.correctIndex === 0 ? 1 : 0;
         const okWrong = KoinoniaStoryRescueEngine.resolveEchoGateChoice(0, wrongLane);
         assert.equal(okWrong, false, `${slug} wrong Echo Gate lane must bounce back`);
-        assert.equal(KoinoniaStoryRescueEngine.runState.penaltySec, 3, `${slug} wrong lane must apply -3s penalty`);
+        assert.equal(KoinoniaStoryRescueEngine.runState.penaltySec, 5, `${slug} wrong lane must apply -5s penalty`);
         const okRight = KoinoniaStoryRescueEngine.resolveEchoGateChoice(0, gate0.data.correctIndex);
         assert.equal(okRight, true, `${slug} correct Echo Gate lane must clear gate`);
 
@@ -735,16 +735,16 @@ test('v176 5-Level Story Rescue — 3. Node VM Runtime Test (Bethlehem Lv 1 & Go
 
     assert.ok(fetchCalls.some((c) => c.url.includes('/save-checkpoint') && c.method === 'POST'), 'Save must POST to save-checkpoint');
     assert.equal(renderersDisposed, renderersCreated, 'Every WebGLRenderer must be disposed');
-    assert.ok(contextLosses >= 2, 'dispose() must call forceContextLoss()');
-    assert.ok(avatarDisposes >= 2, 'dispose() must call KoinoniaAvatar.disposeAvatarParts()');
+    assert.ok(contextLosses >= 1, 'dispose() must call forceContextLoss()');
+    assert.ok(avatarDisposes >= 1, 'dispose() must call KoinoniaAvatar.disposeAvatarParts()');
 });
 
-test('v176 5-Level Story Rescue — 4. Outbox Allowlist, SW fog-portal-v176 Parity, SWR Preservation & FAQ v176 Sync', () => {
+test('v176 5-Level Story Rescue — 4. Outbox Allowlist, SW fog-portal-v177 Parity, SWR Preservation & FAQ v176 Sync', () => {
     const outboxSrc = fs.readFileSync(path.join(repositoryRoot, 'public', 'js', 'fog-offline-outbox.js'), 'utf8');
     assert.ok(outboxSrc.includes("id: 'koinonia-story-level-complete'"), 'Outbox must allowlist 5-level completion');
     assert.ok(outboxSrc.includes("id: 'koinonia-story-checkpoint'"), 'Outbox must allowlist save-checkpoint');
     if (typeof FogOfflineOutbox.classifyRequest === 'function') {
-        assert.equal(FogOfflineOutbox.classifyRequest('/api/koinonia/stories/journey-to-bethlehem/levels/3/complete', 'POST').allowed, true);
+        assert.equal(FogOfflineOutbox.classifyRequest('/api/koinonia/stories/good-samaritan/levels/3/complete', 'POST').allowed, true);
         assert.equal(FogOfflineOutbox.classifyRequest('/api/koinonia/stories/good-samaritan/save-checkpoint', 'POST').allowed, true);
     }
 
@@ -753,25 +753,25 @@ test('v176 5-Level Story Rescue — 4. Outbox Allowlist, SW fog-portal-v176 Pari
     const hubSrc = fs.readFileSync(path.join(repositoryRoot, 'public', 'js', 'ember-haven-3d.js'), 'utf8');
     const cssSrc = fs.readFileSync(path.join(repositoryRoot, 'public', 'css', 'ember-haven-3d.css'), 'utf8');
 
-    assert.ok(swSrc.includes("const CACHE_NAME = 'fog-portal-v176'"));
-    assert.ok(swSrc.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v176'"));
-    assert.ok(swSrc.includes("'/js/koinonia-story-rescue.js?v=176'"));
-    assert.ok(swSrc.includes("'/css/ember-haven-3d.css?v=176'"));
+    assert.ok(swSrc.includes("const CACHE_NAME = 'fog-portal-v177'"));
+    assert.ok(swSrc.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v177'"));
+    assert.ok(swSrc.includes("'/js/koinonia-story-rescue.js?v=177'"));
+    assert.ok(swSrc.includes("'/css/ember-haven-3d.css?v=177'"));
     assert.ok(swSrc.includes('staleWhileRevalidateStatic'), 'SW must keep staleWhileRevalidateStatic intact');
-    assert.ok(indexSrc.includes('fog_sw_reloaded_v176'));
-    assert.ok(indexSrc.includes('/js/koinonia-story-rescue.js?v=176'));
-    assert.ok(hubSrc.includes("from './koinonia-story-rescue.js?v=176'"));
+    assert.ok(indexSrc.includes('fog_sw_reloaded_v177'));
+    assert.ok(indexSrc.includes('/js/koinonia-story-rescue.js?v=177'));
+    assert.ok(hubSrc.includes("from './koinonia-story-rescue.js?v=177'"));
     assert.ok(hubSrc.includes('data-eh-story-standings='), 'Hub must wire Standings button');
     assert.ok(hubSrc.includes('Resume Level'), 'Hub must show Resume Level CTA');
     assert.match(cssSrc, /\.ksr-overlay\s*\{[^}]*z-index:\s*13300/);
 
     // /faq/ v176 sync
-    assert.equal(FAQ_ASSET_VERSION, '176');
+    assert.equal(FAQ_ASSET_VERSION, '177');
     const faqHtmlDisk = fs.readFileSync(path.join(repositoryRoot, 'public', 'faq', 'index.html'), 'utf8');
     const faqJsDisk = fs.readFileSync(path.join(repositoryRoot, 'public', 'faq', 'faq.js'), 'utf8');
     assert.equal(faqHtmlDisk, renderFaqPageHtml({ authenticated: false }), 'public/faq/index.html must match lib/help-faq.js');
-    assert.ok(faqHtmlDisk.includes('Synced · v176'));
-    assert.ok(faqHtmlDisk.includes('5-Level Story Rescue'));
+    assert.ok(faqHtmlDisk.includes('Synced · v177'));
+    assert.ok(faqHtmlDisk.includes('All-Season Story Rescue'));
     assert.ok(faqHtmlDisk.includes('Echo Gates'));
-    assert.ok(faqJsDisk.includes('v176'));
+    assert.ok(faqJsDisk.includes('v177'));
 });

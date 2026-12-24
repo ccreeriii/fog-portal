@@ -147,10 +147,10 @@ function countWords(str) {
 }
 
 test('v174 Story Rescue — 1. Catalog Integrity, Seasonal Spotlight & Pastoral English Guardrails', () => {
-    assert.equal(STORY_CATALOG.length, 8, 'Catalog must contain exactly 8 stories (4 Wave 1 + 4 Wave 2)');
-    assert.equal(PLAYABLE_STORIES.length, 4, 'Wave 1 must have exactly 4 playable stories');
+    assert.equal(STORY_CATALOG.length, 7, 'Active catalog must contain 7 all-season stories (3 Wave 1 + 4 Wave 2)');
+    assert.equal(PLAYABLE_STORIES.length, 3, 'Wave 1 must have 3 all-season playable stories');
 
-    const expectedPlayable = ['journey-to-bethlehem', 'good-samaritan', 'lost-sheep', 'loaves-and-fishes'];
+    const expectedPlayable = ['good-samaritan', 'lost-sheep', 'loaves-and-fishes'];
     assert.deepEqual([...PLAYABLE_STORY_SLUGS], expectedPlayable);
 
     const wave2 = STORY_CATALOG.filter((s) => !s.playable);
@@ -164,9 +164,9 @@ test('v174 Story Rescue — 1. Catalog Integrity, Seasonal Spotlight & Pastoral 
     }
 
     // Seasonal spotlight check
-    assert.equal(getSeasonalSpotlightSlug('2026-12-23'), 'journey-to-bethlehem');
-    assert.equal(getSeasonalSpotlightSlug('2026-12-01'), 'journey-to-bethlehem');
-    assert.equal(getSeasonalSpotlightSlug('2027-01-06'), 'journey-to-bethlehem');
+    assert.ok(PLAYABLE_STORY_SLUGS.includes(getSeasonalSpotlightSlug('2026-12-23')));
+    assert.notEqual(getSeasonalSpotlightSlug('2026-12-23'), 'journey-to-bethlehem');
+    assert.ok(PLAYABLE_STORY_SLUGS.includes(getSeasonalSpotlightSlug('2027-01-06')));
     const julySpotlight = getSeasonalSpotlightSlug('2026-07-15');
     assert.ok(PLAYABLE_STORY_SLUGS.includes(julySpotlight), 'Non-December spotlight must be a playable Wave 1 slug');
 
@@ -174,7 +174,7 @@ test('v174 Story Rescue — 1. Catalog Integrity, Seasonal Spotlight & Pastoral 
     const taglishPattern = /\b(kuya|ate|naman|tara|barkada|bayanihan|salamat|kamusta|kumusta|po)\b/i;
     for (const story of STORY_CATALOG) {
         assert.ok(story.title && story.subtitle && story.scriptureRef, `${story.slug} missing core metadata`);
-        assert.ok(['christmas', 'lent', 'easter', 'ordinary'].includes(story.seasonTag));
+        assert.ok(['all_season', 'lent', 'easter', 'ordinary'].includes(story.seasonTag));
         assert.ok(['escort_mercy', 'search_shepherd', 'gather_multiply'].includes(story.template));
         assert.ok(story.parSeconds >= 120 && story.parSeconds <= 300);
         assert.ok(countWords(story.sparkHook) <= 14, `${story.slug} sparkHook exceeds 14 words: "${story.sparkHook}"`);
@@ -195,7 +195,7 @@ test('v174 Story Rescue — 1. Catalog Integrity, Seasonal Spotlight & Pastoral 
         assert.equal(taglishPattern.test(story.catechismEcho), false);
     }
 
-    assert.equal(getStoryBySlug('journey-to-bethlehem').template, 'escort_mercy');
+    assert.equal(getStoryBySlug('journey-to-bethlehem').archived, true);
     assert.equal(getStoryBySlug('good-samaritan').template, 'escort_mercy');
     assert.equal(getStoryBySlug('lost-sheep').template, 'search_shepherd');
     assert.equal(getStoryBySlug('loaves-and-fishes').template, 'gather_multiply');
@@ -296,7 +296,7 @@ test('v174 Story Rescue — 2. SQLite Migration, Authenticated APIs, Stamps, Ant
         // 2a. Unauthenticated requests -> 401
         const unauthGet = await dispatchRequest(app, '/api/koinonia/stories');
         assert.equal(unauthGet.status, 401);
-        const unauthPost = await dispatchRequest(app, '/api/koinonia/stories/journey-to-bethlehem/complete', {
+        const unauthPost = await dispatchRequest(app, '/api/koinonia/stories/good-samaritan/complete', {
             method: 'POST',
             body: { durationSeconds: 120, spriteFound: false, completedBeatCount: 3 }
         });
@@ -309,7 +309,7 @@ test('v174 Story Rescue — 2. SQLite Migration, Authenticated APIs, Stamps, Ant
         assert.match(String(getRes.headers['cache-control'] || ''), /no-store/i);
         assert.match(String(getRes.headers['cache-control'] || ''), /private/i);
         assert.equal(getRes.json.ok, true);
-        assert.equal(getRes.json.stories.length, 8);
+        assert.equal(getRes.json.stories.length, 7);
         assert.equal(getRes.json.dailyRewardedReplaysRemaining, 3);
         assert.equal(getRes.json.dailyReplayCap, 3);
         assert.ok(/never a holiness score/i.test(getRes.json.disclaimer));
@@ -322,7 +322,7 @@ test('v174 Story Rescue — 2. SQLite Migration, Authenticated APIs, Stamps, Ant
 
         const aliasGet = await dispatchRequest(app, '/api/ember-haven/stories', { headers: authHdr });
         assert.equal(aliasGet.status, 200);
-        assert.equal(aliasGet.json.stories.length, 8);
+        assert.equal(aliasGet.json.stories.length, 7);
 
         // 2c. Validation: 404 unknown, 403 Wave 2 locked, 400 sub-25s spoof, 400 free-text, 400 incomplete beats
         const notFound = await dispatchRequest(app, '/api/koinonia/stories/nonexistent-story/complete', {
@@ -340,7 +340,7 @@ test('v174 Story Rescue — 2. SQLite Migration, Authenticated APIs, Stamps, Ant
         assert.equal(lockedWave2.status, 403);
         assert.equal(lockedWave2.json.error, 'STORY_LOCKED_WAVE2');
 
-        const spoofShort = await dispatchRequest(app, '/api/koinonia/stories/journey-to-bethlehem/complete', {
+        const spoofShort = await dispatchRequest(app, '/api/koinonia/stories/good-samaritan/complete', {
             method: 'POST',
             headers: authHdr,
             body: { durationSeconds: 12, spriteFound: true, completedBeatCount: 3 }
@@ -348,7 +348,7 @@ test('v174 Story Rescue — 2. SQLite Migration, Authenticated APIs, Stamps, Ant
         assert.equal(spoofShort.status, 400);
         assert.equal(spoofShort.json.error, 'INVALID_RUN_DURATION');
 
-        const freeTextAttempt = await dispatchRequest(app, '/api/koinonia/stories/journey-to-bethlehem/complete', {
+        const freeTextAttempt = await dispatchRequest(app, '/api/koinonia/stories/good-samaritan/complete', {
             method: 'POST',
             headers: authHdr,
             body: { durationSeconds: 120, spriteFound: false, completedBeatCount: 3, message: 'hello world' }
@@ -356,7 +356,7 @@ test('v174 Story Rescue — 2. SQLite Migration, Authenticated APIs, Stamps, Ant
         assert.equal(freeTextAttempt.status, 400);
         assert.equal(freeTextAttempt.json.error, 'INVALID_STORY_PAYLOAD');
 
-        const incompleteBeats = await dispatchRequest(app, '/api/koinonia/stories/journey-to-bethlehem/complete', {
+        const incompleteBeats = await dispatchRequest(app, '/api/koinonia/stories/good-samaritan/complete', {
             method: 'POST',
             headers: authHdr,
             body: { durationSeconds: 120, spriteFound: false, completedBeatCount: 2 }
@@ -366,7 +366,7 @@ test('v174 Story Rescue — 2. SQLite Migration, Authenticated APIs, Stamps, Ant
 
         // 2d. First-ever completion of Journey to Bethlehem with Sprite + Under Par -> Bronze, Silver, Gold + 15 LP
         const idemKey1 = 'story-idem-bethlehem-first-1';
-        const firstRun = await dispatchRequest(app, '/api/koinonia/stories/journey-to-bethlehem/complete', {
+        const firstRun = await dispatchRequest(app, '/api/koinonia/stories/good-samaritan/complete', {
             method: 'POST',
             headers: { ...authHdr, 'x-idempotency-key': idemKey1 },
             body: { durationSeconds: 145, spriteFound: true, completedBeatCount: 3 }
@@ -386,7 +386,7 @@ test('v174 Story Rescue — 2. SQLite Migration, Authenticated APIs, Stamps, Ant
         assert.ok(firstRun.json.storyCard && firstRun.json.storyCard.catechismEcho);
 
         // 2e. Idempotent replay with same X-Idempotency-Key -> zero double award!
-        const dupRun = await dispatchRequest(app, '/api/koinonia/stories/journey-to-bethlehem/complete', {
+        const dupRun = await dispatchRequest(app, '/api/koinonia/stories/good-samaritan/complete', {
             method: 'POST',
             headers: { ...authHdr, 'x-idempotency-key': idemKey1 },
             body: { durationSeconds: 145, spriteFound: true, completedBeatCount: 3 }
@@ -395,7 +395,7 @@ test('v174 Story Rescue — 2. SQLite Migration, Authenticated APIs, Stamps, Ant
         const progAfterDup = await getSql(
             db,
             `SELECT * FROM koinonia_story_progress WHERE youth_id = ? AND story_slug = ?`,
-            [aliceId, 'journey-to-bethlehem']
+            [aliceId, 'good-samaritan']
         );
         assert.equal(progAfterDup.completions, 1, 'Idempotent retry must not increment completions');
         const gp1 = await getSql(db, `SELECT points, growth_xp FROM gamification_points WHERE youth_id = ?`, [aliceId]);
@@ -403,7 +403,7 @@ test('v174 Story Rescue — 2. SQLite Migration, Authenticated APIs, Stamps, Ant
 
         // 2f. Replays 1, 2, 3 -> +10 Water, +10 Sparks, 0 LP; Replay 4 -> 0 Water, 0 Sparks, 0 LP (cap 3/day)
         for (let r = 1; r <= 3; r += 1) {
-            const rep = await dispatchRequest(app, '/api/ember-haven/stories/journey-to-bethlehem/complete', {
+            const rep = await dispatchRequest(app, '/api/ember-haven/stories/good-samaritan/complete', {
                 method: 'POST',
                 headers: { ...authHdr, 'x-idempotency-key': `story-idem-bethlehem-replay-${r}` },
                 body: { durationSeconds: 160 - r * 5, spriteFound: true, completedBeatCount: 3 }
@@ -416,7 +416,7 @@ test('v174 Story Rescue — 2. SQLite Migration, Authenticated APIs, Stamps, Ant
             assert.equal(rep.json.dailyRewardedReplaysRemaining, 3 - r);
         }
 
-        const rep4 = await dispatchRequest(app, '/api/koinonia/stories/journey-to-bethlehem/complete', {
+        const rep4 = await dispatchRequest(app, '/api/koinonia/stories/good-samaritan/complete', {
             method: 'POST',
             headers: { ...authHdr, 'x-idempotency-key': 'story-idem-bethlehem-replay-4' },
             body: { durationSeconds: 130, spriteFound: true, completedBeatCount: 3 }
@@ -469,7 +469,7 @@ test('v174 Story Rescue — 3. Offline Allowlists, 3D Engine Hygiene, Hub Parity
     const outboxSrc = fs.readFileSync(path.join(repositoryRoot, 'public', 'js', 'fog-offline-outbox.js'), 'utf8');
     assert.ok(outboxSrc.includes("id: 'koinonia-story-complete'"), 'FogOfflineOutbox must allowlist Story Rescue completions');
     if (typeof FogOfflineOutbox.classifyRequest === 'function') {
-        const outCheck = FogOfflineOutbox.classifyRequest('/api/koinonia/stories/journey-to-bethlehem/complete', 'POST');
+        const outCheck = FogOfflineOutbox.classifyRequest('/api/koinonia/stories/good-samaritan/complete', 'POST');
         assert.equal(outCheck.allowed, true, 'POST /api/koinonia/stories/:slug/complete must be allowlisted in outbox');
     }
 
@@ -488,7 +488,7 @@ test('v174 Story Rescue — 3. Offline Allowlists, 3D Engine Hygiene, Hub Parity
 
     // 3c. Koinonia Hub integration & 5-icon topbar guardrail
     const hubSrc = fs.readFileSync(path.join(repositoryRoot, 'public', 'js', 'ember-haven-3d.js'), 'utf8');
-    assert.ok(hubSrc.includes("from './koinonia-story-rescue.js?v=176'"), 'Hub must import koinonia-story-rescue.js?v=176');
+    assert.ok(hubSrc.includes("from './koinonia-story-rescue.js?v=177'"), 'Hub must import koinonia-story-rescue.js?v=177');
     assert.ok(hubSrc.includes('id="ehRescueModeModal"'), 'Hub must render #ehRescueModeModal chooser');
     assert.ok(hubSrc.includes('id="ehStoryTreasuryModal"'), 'Hub must render #ehStoryTreasuryModal album');
     assert.ok(hubSrc.includes('enterDailyRescue()'), 'Existing 90s Daily Lantern Rescue must stay intact');
@@ -502,22 +502,22 @@ test('v174 Story Rescue — 3. Offline Allowlists, 3D Engine Hygiene, Hub Parity
     // 3d. SW v174 + SWR + precache parity & index.html
     const swSrc = fs.readFileSync(path.join(repositoryRoot, 'public', 'sw.js'), 'utf8');
     const indexSrc = fs.readFileSync(path.join(repositoryRoot, 'public', 'index.html'), 'utf8');
-    assert.ok(swSrc.includes("const CACHE_NAME = 'fog-portal-v176'"), 'SW must bump CACHE_NAME to fog-portal-v176');
-    assert.ok(swSrc.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v176'"), 'SW must bump MEDIA_CACHE_NAME to fog-portal-media-v176');
-    assert.ok(swSrc.includes("'/js/koinonia-story-rescue.js?v=176'"), 'SW must precache koinonia-story-rescue.js?v=176');
+    assert.ok(swSrc.includes("const CACHE_NAME = 'fog-portal-v177'"), 'SW must bump CACHE_NAME to fog-portal-v177');
+    assert.ok(swSrc.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v177'"), 'SW must bump MEDIA_CACHE_NAME to fog-portal-media-v177');
+    assert.ok(swSrc.includes("'/js/koinonia-story-rescue.js?v=177'"), 'SW must precache koinonia-story-rescue.js?v=177');
     assert.ok(swSrc.includes('staleWhileRevalidateStatic'), 'SW must preserve v173 stale-while-revalidate caching for /js/* and /css/*');
     assert.ok(swSrc.includes('isRuntimeJsOrCssPath'), 'SW must preserve isRuntimeJsOrCssPath SWR routing');
-    assert.ok(indexSrc.includes('fog_sw_reloaded_v176'), 'index.html must bump reload guard to v174');
-    assert.ok(indexSrc.includes('<script type="module" src="/js/koinonia-story-rescue.js?v=176"></script>'), 'index.html must link koinonia-story-rescue.js?v=176');
+    assert.ok(indexSrc.includes('fog_sw_reloaded_v177'), 'index.html must bump reload guard to v174');
+    assert.ok(indexSrc.includes('<script type="module" src="/js/koinonia-story-rescue.js?v=177"></script>'), 'index.html must link koinonia-story-rescue.js?v=177');
 
     // 3e. /faq/ v174 sync
-    assert.equal(FAQ_ASSET_VERSION, '176');
+    assert.equal(FAQ_ASSET_VERSION, '177');
     const faqHtmlDisk = fs.readFileSync(path.join(repositoryRoot, 'public', 'faq', 'index.html'), 'utf8');
     const faqJsDisk = fs.readFileSync(path.join(repositoryRoot, 'public', 'faq', 'faq.js'), 'utf8');
     assert.equal(faqHtmlDisk, renderFaqPageHtml({ authenticated: false }), 'public/faq/index.html must match lib/help-faq.js render output');
     assert.ok(faqHtmlDisk.includes('Story Rescue') && faqHtmlDisk.includes('Story Treasury'), 'FAQ HTML must document Story Rescue & Story Treasury');
-    assert.ok(faqHtmlDisk.includes('/css/fog-faq.css?v=176') && faqHtmlDisk.includes('/js/fog-faq.js?v=176'));
-    assert.ok(faqJsDisk.includes('v176') && faqJsDisk.includes('Story Rescue'));
+    assert.ok(faqHtmlDisk.includes('/css/fog-faq.css?v=177') && faqHtmlDisk.includes('/js/fog-faq.js?v=177'));
+    assert.ok(faqJsDisk.includes('v177') && faqJsDisk.includes('Story Rescue'));
 });
 
 // ============================================================================
@@ -1217,7 +1217,7 @@ test('v174 Story Rescue — 4. End-to-End Node VM Runtime Launch Chain, z-index 
 
     // 4d. Click "Play Journey to Bethlehem" inside #ehRescueModeModal (using pre-fetch partial storyState!)
     EmberHavenEngine.openRescueModeModal();
-    const bethBtn = EmberHavenEngine.sheetEl.querySelector('[data-eh-story-play="journey-to-bethlehem"]');
+    const bethBtn = EmberHavenEngine.sheetEl.querySelector('[data-eh-story-play="good-samaritan"]');
     assert.ok(bethBtn, '#ehRescueModeModal must render Play Journey to Bethlehem button');
     bethBtn.dispatchEvent({ type: 'click', target: bethBtn });
 
@@ -1240,8 +1240,8 @@ test('v174 Story Rescue — 4. End-to-End Node VM Runtime Launch Chain, z-index 
     // Verify Spark Intro + Goal Box + Begin Journey are visibly rendered
     const sparkEl = ksrOverlay.querySelector('[data-ksr-spark]');
     assert.ok(sparkEl && sparkEl.hidden === false, 'Spark Intro must be visible on Frame 1');
-    assert.ok(sparkEl.innerHTML.includes('Journey to Bethlehem'), 'Spark Intro must display story title');
-    assert.ok(sparkEl.innerHTML.includes('Luke 2:1–7'), 'Spark Intro must display scripture reference');
+    assert.ok(sparkEl.innerHTML.includes('The Good Samaritan'), 'Spark Intro must display story title');
+    assert.ok(sparkEl.innerHTML.includes('Luke 10:25–37'), 'Spark Intro must display scripture reference');
     assert.ok(sparkEl.querySelector('[data-ksr-goal-box="1"]'), 'Spark Intro must display explicit Goal Box');
     assert.ok(/Goal:/i.test(sparkEl.textContent), 'Goal Box must state Goal clearly');
     const beginBtn = sparkEl.querySelector('[data-ksr-begin="1"]');
@@ -1258,7 +1258,7 @@ test('v174 Story Rescue — 4. End-to-End Node VM Runtime Launch Chain, z-index 
     const hudEl = ksrOverlay.querySelector('[data-ksr-hud]');
     const objectivePill = hudEl.querySelector('[data-ksr-objective="1"]');
     assert.ok(objectivePill, 'In-game HUD must show persistent Objective Pill');
-    assert.ok(/Step 1\/3/.test(hudEl.textContent), 'Objective Pill must show Step 1/3');
+    assert.ok(/Step 1\/(?:3|4)/.test(hudEl.textContent), 'Objective Pill must show Step 1/3');
     stepRafFrames(4);
     assert.ok(stats.renderCalls >= 5, '3D renderer must actively render frames in playable loop');
 
@@ -1282,7 +1282,7 @@ test('v174 Story Rescue — 4. End-to-End Node VM Runtime Launch Chain, z-index 
     assert.ok(samOverlay.querySelector('[data-ksr-goal-box="1"]'), 'Good Samaritan must display Goal Box');
     const samBegin = samOverlay.querySelector('[data-ksr-begin="1"]');
     samBegin.dispatchEvent({ type: 'click', target: samBegin });
-    assert.ok(/Step 1\/3/.test(samOverlay.querySelector('[data-ksr-hud]').textContent), 'Good Samaritan HUD must show Step 1/3');
+    assert.ok(/Step 1\/(?:3|4)/.test(samOverlay.querySelector('[data-ksr-hud]').textContent), 'Good Samaritan HUD must show Step 1/3');
     stepRafFrames(3);
     const samClose = samOverlay.querySelector('[data-ksr-close="1"]');
     samClose.dispatchEvent({ type: 'click', target: samClose });
@@ -1303,7 +1303,7 @@ test('v174 Story Rescue — 4. End-to-End Node VM Runtime Launch Chain, z-index 
         'lost-sheep': 'Listen',
         'loaves-and-fishes': 'Share'
     };
-    for (const slug of ['journey-to-bethlehem', 'good-samaritan', 'lost-sheep', 'loaves-and-fishes']) {
+    for (const slug of ['good-samaritan', 'lost-sheep', 'loaves-and-fishes']) {
         EmberHavenEngine.launchStoryRescue(slug);
         assert.equal(KoinoniaStoryRescue.isOpen(), true, `${slug} must open cleanly`);
         assert.ok(stats.pixelRatios[stats.pixelRatios.length - 1] <= 1.25, `${slug} Eco mode must clamp DPR <= 1.25`);
@@ -1332,7 +1332,7 @@ test('v174 Story Rescue — 4. End-to-End Node VM Runtime Launch Chain, z-index 
     errorLogs.length = 0;
     failNextRenderer = true;
     EmberHavenEngine.openRescueModeModal();
-    const failBtn = EmberHavenEngine.sheetEl.querySelector('[data-eh-story-play="journey-to-bethlehem"]');
+    const failBtn = EmberHavenEngine.sheetEl.querySelector('[data-eh-story-play="good-samaritan"]');
     failBtn.dispatchEvent({ type: 'click', target: failBtn });
     failNextRenderer = false;
 

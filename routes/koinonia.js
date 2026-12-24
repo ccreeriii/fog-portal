@@ -74,6 +74,7 @@ const {
     getStoryBySlug,
     getStoryLevel,
     computeLevelScore,
+    getFeaturedStorySlug,
     getSeasonalSpotlightSlug
 } = require('../lib/koinonia-story-catalog');
 
@@ -103,6 +104,14 @@ const ALLOWED_STORY_LEVEL_COMPLETE_KEYS = Object.freeze(new Set([
     'echo_first_try_count',
     'maxStreak',
     'max_streak',
+    'maxCombo',
+    'max_combo',
+    'bonusRelicsFound',
+    'bonus_relics_found',
+    'hitsTaken',
+    'hits_taken',
+    'zeroHitClear',
+    'zero_hit_clear',
     'completedBeatCount',
     'completed_beat_count',
     'score'
@@ -5132,6 +5141,7 @@ function mountKoinoniaRoutes(app, deps = {}) {
 
             const tableSet = await getExistingTableSet(db);
             const todayKey = getManilaDateKey();
+            const featuredStorySlug = getFeaturedStorySlug(todayKey);
             const seasonalSpotlightSlug = getSeasonalSpotlightSlug(todayKey);
 
             const progressRows = tableSet.has('koinonia_story_progress')
@@ -5152,6 +5162,16 @@ function mountKoinoniaRoutes(app, deps = {}) {
                      WHERE youth_id = ?
                      ORDER BY story_slug ASC, level_num ASC`,
                     [youthId]
+                )
+                : [];
+
+            const levelBestRows = tableSet.has('koinonia_story_level_progress')
+                ? await dbAll(
+                    db,
+                    `SELECT lp.story_slug, lp.level_num, MIN(lp.best_seconds) AS leader_best_seconds
+                     FROM koinonia_story_level_progress lp
+                     ${tableSet.has('koinonia_preferences') ? 'LEFT JOIN koinonia_preferences kp ON kp.youth_id = lp.youth_id WHERE lp.completed = 1 AND lp.best_seconds IS NOT NULL AND lp.best_seconds > 0 AND COALESCE(kp.incognito_mode, 0) = 0' : 'WHERE lp.completed = 1 AND lp.best_seconds IS NOT NULL AND lp.best_seconds > 0'}
+                     GROUP BY lp.story_slug, lp.level_num`
                 )
                 : [];
 
@@ -5182,6 +5202,12 @@ function mountKoinoniaRoutes(app, deps = {}) {
                 topScoreBySlug[String(topScoreRows[i].story_slug)] = Math.max(0, Number(topScoreRows[i].top_score) || 0);
             }
 
+            const leaderBestSecByKey = new Map();
+            for (let i = 0; i < levelBestRows.length; i += 1) {
+                const r = levelBestRows[i];
+                leaderBestSecByKey.set(`${String(r.story_slug)}:${Number(r.level_num)}`, Math.max(0, Number(r.leader_best_seconds) || 0));
+            }
+
             const levelRowsBySlug = new Map();
             for (let i = 0; i < levelProgressRows.length; i += 1) {
                 const r = levelProgressRows[i];
@@ -5197,7 +5223,8 @@ function mountKoinoniaRoutes(app, deps = {}) {
             let unlockedSilverCount = 0;
             let unlockedGoldCount = 0;
 
-            const stories = STORY_CATALOG.map((story) => {
+            const activeStories = STORY_CATALOG.filter((story) => !story.archived);
+            const stories = activeStories.map((story) => {
                 const prog = serializeStoryProgressRow(rowBySlug.get(story.slug) || null);
                 progressBySlug[story.slug] = prog;
                 if (prog.bronzeUnlocked) unlockedBronzeCount += 1;
@@ -5206,6 +5233,7 @@ function mountKoinoniaRoutes(app, deps = {}) {
 
                 let checkpoint = null;
                 let levelProgress = null;
+                let enrichedLevels = story.levels || [];
                 if (story.mode === 'five_level') {
                     const slugLvMap = levelRowsBySlug.get(story.slug) || new Map();
                     const levelsMap = {};
@@ -5219,12 +5247,24 @@ function mountKoinoniaRoutes(app, deps = {}) {
                     levelProgressBySlug[story.slug] = levelsMap;
                     checkpoint = serializeStoryCheckpointRow(cpRowBySlug.get(story.slug) || null, clearedCount);
                     checkpointsBySlug[story.slug] = checkpoint;
+                    enrichedLevels = (story.levels || []).map((lvObj) => {
+                        const leaderBest = leaderBestSecByKey.get(`${story.slug}:${lvObj.levelNum}`);
+                        return {
+                            ...lvObj,
+                            dioramaType: lvObj.dioramaType || null,
+                            objectives: Array.isArray(lvObj.objectives) ? lvObj.objectives : [],
+                            lanternCharges: Number(lvObj.lanternCharges) || 3,
+                            bestSeconds: leaderBest !== undefined ? leaderBest : null
+                        };
+                    });
                 }
 
                 return {
                     ...story,
+                    levels: enrichedLevels,
                     mode: story.mode || 'single',
                     levelCount: story.levelCount || 1,
+                    isFeaturedSpotlight: story.slug === featuredStorySlug,
                     isSeasonalSpotlight: story.slug === seasonalSpotlightSlug,
                     progress: prog,
                     checkpoint,
@@ -5249,6 +5289,7 @@ function mountKoinoniaRoutes(app, deps = {}) {
             return res.status(200).json({
                 ok: true,
                 stories,
+                featuredStorySlug,
                 seasonalSpotlightSlug,
                 progressBySlug,
                 levelProgressBySlug,
@@ -5337,6 +5378,9 @@ function mountKoinoniaRoutes(app, deps = {}) {
             const story = getStoryBySlug(slug);
             if (!story) {
                 return res.status(404).json({ ok: false, error: 'STORY_NOT_FOUND', message: 'Story adventure not found.' });
+            }
+            if (story.archived) {
+                return res.status(403).json({ ok: false, error: 'STORY_ARCHIVED', message: 'This seasonal story has been archived. Enjoy our all-season Story Rescue adventures!' });
             }
             if (!story.playable) {
                 return res.status(403).json({ ok: false, error: 'STORY_LOCKED_WAVE2', message: 'This story adventure is coming in Wave 2.' });
@@ -5472,6 +5516,9 @@ function mountKoinoniaRoutes(app, deps = {}) {
             if (!story) {
                 return res.status(404).json({ ok: false, error: 'STORY_NOT_FOUND', message: 'Story adventure not found.' });
             }
+            if (story.archived) {
+                return res.status(403).json({ ok: false, error: 'STORY_ARCHIVED', message: 'This seasonal story has been archived. Enjoy our all-season Story Rescue adventures!' });
+            }
             if (!story.playable) {
                 return res.status(403).json({ ok: false, error: 'STORY_LOCKED_WAVE2', message: 'This story adventure is coming in Wave 2.' });
             }
@@ -5554,6 +5601,44 @@ function mountKoinoniaRoutes(app, deps = {}) {
                 maxStreak = Math.max(0, Math.min(20, Math.floor(rawStreak)));
             }
 
+            let maxCombo = 1;
+            if (Object.prototype.hasOwnProperty.call(body, 'maxCombo') || Object.prototype.hasOwnProperty.call(body, 'max_combo')) {
+                const rawCombo = Object.prototype.hasOwnProperty.call(body, 'maxCombo') ? body.maxCombo : body.max_combo;
+                if (typeof rawCombo !== 'number' || !Number.isFinite(rawCombo) || rawCombo < 1) {
+                    return res.status(400).json({ ok: false, error: 'INVALID_STORY_PAYLOAD', field: 'maxCombo', message: 'maxCombo must be a number >= 1.' });
+                }
+                maxCombo = Math.max(1, Math.min(4, Math.floor(rawCombo)));
+            }
+
+            const maxBonusRelics = Array.isArray(level.bonusRelics) ? level.bonusRelics.length : 0;
+            let bonusRelicsFound = 0;
+            if (Object.prototype.hasOwnProperty.call(body, 'bonusRelicsFound') || Object.prototype.hasOwnProperty.call(body, 'bonus_relics_found')) {
+                const rawRelics = Object.prototype.hasOwnProperty.call(body, 'bonusRelicsFound') ? body.bonusRelicsFound : body.bonus_relics_found;
+                if (typeof rawRelics !== 'number' || !Number.isFinite(rawRelics) || rawRelics < 0) {
+                    return res.status(400).json({ ok: false, error: 'INVALID_STORY_PAYLOAD', field: 'bonusRelicsFound', message: 'bonusRelicsFound must be a non-negative number.' });
+                }
+                bonusRelicsFound = Math.max(0, Math.min(maxBonusRelics, Math.floor(rawRelics)));
+            }
+
+            let hitsTaken = null;
+            if (Object.prototype.hasOwnProperty.call(body, 'hitsTaken') || Object.prototype.hasOwnProperty.call(body, 'hits_taken')) {
+                const rawHits = Object.prototype.hasOwnProperty.call(body, 'hitsTaken') ? body.hitsTaken : body.hits_taken;
+                if (typeof rawHits !== 'number' || !Number.isFinite(rawHits) || rawHits < 0) {
+                    return res.status(400).json({ ok: false, error: 'INVALID_STORY_PAYLOAD', field: 'hitsTaken', message: 'hitsTaken must be a non-negative number.' });
+                }
+                hitsTaken = Math.max(0, Math.floor(rawHits));
+            }
+
+            let explicitZeroHit = false;
+            if (Object.prototype.hasOwnProperty.call(body, 'zeroHitClear') || Object.prototype.hasOwnProperty.call(body, 'zero_hit_clear')) {
+                const rawZero = Object.prototype.hasOwnProperty.call(body, 'zeroHitClear') ? body.zeroHitClear : body.zero_hit_clear;
+                if (typeof rawZero !== 'boolean') {
+                    return res.status(400).json({ ok: false, error: 'INVALID_STORY_PAYLOAD', field: 'zeroHitClear', message: 'zeroHitClear must be a boolean.' });
+                }
+                explicitZeroHit = rawZero;
+            }
+            const zeroHitClear = hitsTaken !== null ? hitsTaken === 0 : explicitZeroHit;
+
             const nowTs = getNowTs();
             const todayKey = getManilaDateKey();
             const tableSet = await getExistingTableSet(db);
@@ -5565,7 +5650,11 @@ function mountKoinoniaRoutes(app, deps = {}) {
                 echoFirstTryCount,
                 maxStreak,
                 spriteFound,
-                echoGateCount: gateCount
+                echoGateCount: gateCount,
+                maxCombo,
+                bonusRelicsFound,
+                maxBonusRelics,
+                zeroHitClear
             });
 
             const txResult = await withImmediateTransaction(async () => {
@@ -5860,6 +5949,10 @@ function mountKoinoniaRoutes(app, deps = {}) {
                     echoFirstTryCount,
                     echoGateCount: gateCount,
                     maxStreak,
+                    maxCombo,
+                    bonusRelicsFound,
+                    zeroHitClear,
+                    dioramaType: level.dioramaType || null,
                     isFirstLevelClear: txResult.isFirstLevelClear,
                     isNewPersonalBest: txResult.isNewPersonalBest,
                     bestScore: txResult.levelProgress.bestScore,
@@ -5934,6 +6027,13 @@ function mountKoinoniaRoutes(app, deps = {}) {
                     ok: false,
                     error: 'STORY_NOT_FOUND',
                     message: 'Story adventure not found.'
+                });
+            }
+            if (story.archived) {
+                return res.status(403).json({
+                    ok: false,
+                    error: 'STORY_ARCHIVED',
+                    message: 'This seasonal story has been archived. Enjoy our all-season Story Rescue adventures!'
                 });
             }
             if (!story.playable) {

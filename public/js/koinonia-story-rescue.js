@@ -1,13 +1,20 @@
 /* ==========================================================================
-   FOG Portal v174 — Koinonia Story Rescue Engine (Wave 1: 4 Playable 3D Stories)
+   FOG Portal v177 — Koinonia Story Rescue Engine (All-Season 5-World Good Samaritan
+   Dioramas + Physical Echo Gates + 3 Lantern Charges & Combo + Single-Stage Stories)
    public/js/koinonia-story-rescue.js
 
-   Self-contained, mobile-first low-poly 3D Bible & Catechism Story Engine:
+   Self-contained, mobile-first stylized 3D Bible & Catechism Story Engine:
    - Vendored Three.js (/vendor/three/three.module.min.js) — zero external CDNs.
-   - 3 reusable multi-zone 3D templates:
-     * escort_mercy     (Journey to Bethlehem, The Good Samaritan)
-     * search_shepherd  (The Lost Sheep — 99 InstancedMesh sheep + chime search)
-     * gather_multiply  (Loaves & Fishes — hillside crowds + basket multiplication)
+   - 5 genuinely distinct 3D diorama world builders for The Good Samaritan (Lv 1–5):
+     * market_shop_interior (Jerusalem Market & Herbalist Shop)
+     * canyon_ambush        (Jericho Rocky Ravine)
+     * forest_bridge        (Briar Forest & Broken Bridge with 2 Plank Levers)
+     * courtyard_wings      (Crossroads Courtyard with 3 Mini-Wings & Watch Beams)
+     * inn_interior_finale  (The Roadside Inn exterior + timber-framed interior + 4 Care Stations)
+   - Physical non-teleport Echo Gates (hinged doors, stone arches, timber gates, drawbridges)
+     that swing/slide/lower open while player walks through naturally.
+   - 3 Lantern Charges, x1-x4 Combo Multiplier, Bonus Relics, Gold Split & #1 Leader Best.
+   - Preserves single-stage Lost Sheep (search_shepherd) & Loaves & Fishes (gather_multiply).
    - Live player KoinoniaAvatar (buildAvatarParts / disposeAvatarParts) honoring
      guitar back clearance & opposite-hand lantern mirroring.
    - Eco Graphics Mode (DPR <= 1.25, shadows off), Starry Rest Mode atmosphere,
@@ -15,7 +22,7 @@
    - Strict pastoral & youth safety: <= 8-word in-game micro-cues, zero free-text
      inputs, zero PII, optional post-run Story Card with plain-English Catholic
      Catechism echo & expandable "Read the Full Story" drawer.
-   - Complete GPU dispose(), listener cleanup & rAF cancellation on close().
+   - Complete GPU dispose() (with forceContextLoss()), listener cleanup & rAF cancellation.
      Uses default WebGL backbuffer for 60 FPS mobile GPU hygiene.
    ========================================================================== */
 
@@ -39,546 +46,961 @@ const ROBE_HEX_MAP = Object.freeze({
     'olive-sage': '#657C4A'
 });
 
-const FALLBACK_BETHLEHEM_LEVELS = Object.freeze([
-    Object.freeze({
-        levelNum: 1,
-        title: 'The Decree',
-        scriptureRef: 'Luke 2:1–4',
-        goalSummary: 'Walk the departure trail with Mary & Joseph, gather 3 warmth embers, and clear the Echo Gate.',
-        timeLimitSeconds: 240,
-        parSeconds: 185,
-        goldTargetScore: 760,
-        trailLengthUnits: 112,
-        hazardsCount: 1,
-        hazardTypes: Object.freeze(['wind_gust']),
-        collectiblesCount: 3,
-        hasDetourCoins: false,
-        hasClosedInns: false,
-        hasWatchBeams: false,
-        slowerEscort: false,
-        spriteHint: 'Check the quiet olive alcove tucked off the left bend.',
-        hiddenSpritePos: Object.freeze({ x: -12.5, y: 1.15, z: -46.0, hint: 'Check the quiet olive alcove tucked off the left bend.' }),
-        checkpoints: Object.freeze([
-            Object.freeze({ index: 1, label: 'Nazareth Ridge', progressFrac: 0.30, cue: 'Gather warmth embers along the trail.' }),
-            Object.freeze({ index: 2, label: 'Census Crossroads', progressFrac: 0.65, cue: 'Answer the Decree Echo Gate ahead.' }),
-            Object.freeze({ index: 3, label: 'Evening Camp', progressFrac: 0.98, cue: 'Reach the ridge camp together safely.' })
-        ]),
-        echoGates: Object.freeze([
-            Object.freeze({
-                id: 'beth-1-1',
-                progressFrac: 0.62,
-                prompt: 'Why did Joseph travel to Bethlehem?',
-                choices: Object.freeze(['For Caesar’s census', 'For a harvest fair']),
-                correctIndex: 0,
-                verseRef: 'Luke 2:1–4',
-                echoLine: 'God works quietly through ordinary roads and faithful obedience.'
-            })
-        ]),
-        skyStart: Object.freeze({ top: '#172554', mid: '#312E81', bottom: '#D97706', fogColor: '#1E293B' }),
-        skyEnd: Object.freeze({ top: '#0F172A', mid: '#1E3A8A', bottom: '#F59E0B', fogColor: '#172044' })
-    }),
-    Object.freeze({
-        levelNum: 2,
-        title: 'The Crowded Road',
-        scriptureRef: 'Luke 2:4–5',
-        goalSummary: 'Skip tempting shortcut coins, stay with tired travelers past moving gusts, and clear 2 Echo Gates.',
-        timeLimitSeconds: 245,
-        parSeconds: 195,
-        goldTargetScore: 980,
-        trailLengthUnits: 128,
-        hazardsCount: 2,
-        hazardTypes: Object.freeze(['wind_gust', 'wind_gust']),
-        collectiblesCount: 4,
-        hasDetourCoins: true,
-        hasClosedInns: false,
-        hasWatchBeams: false,
-        slowerEscort: false,
-        spriteHint: 'Peek behind the sandstone well off the right trail curve.',
-        hiddenSpritePos: Object.freeze({ x: 13.0, y: 1.15, z: -64.0, hint: 'Peek behind the sandstone well off the right trail curve.' }),
-        checkpoints: Object.freeze([
-            Object.freeze({ index: 1, label: 'Caravan Bend', progressFrac: 0.30, cue: 'Slow down beside weary road travelers.' }),
-            Object.freeze({ index: 2, label: 'Windy Pass', progressFrac: 0.65, cue: 'Brace against gusts and stay together.' }),
-            Object.freeze({ index: 3, label: 'Judean Overlook', progressFrac: 0.98, cue: 'Guide everyone safely to the overlook.' })
-        ]),
-        echoGates: Object.freeze([
-            Object.freeze({
-                id: 'beth-2-1',
-                progressFrac: 0.42,
-                prompt: 'What matters most on a crowded road?',
-                choices: Object.freeze(['Rushing ahead alone', 'Staying with the weary']),
-                correctIndex: 1,
-                verseRef: 'Luke 2:4–5',
-                echoLine: 'Love slows down so nobody gets left behind.'
-            }),
-            Object.freeze({
-                id: 'beth-2-2',
-                progressFrac: 0.78,
-                prompt: 'Which town was called the town of David?',
-                choices: Object.freeze(['Bethlehem', 'Jericho', 'Capernaum']),
-                correctIndex: 0,
-                verseRef: 'Luke 2:4',
-                echoLine: 'Bethlehem was small, yet chosen for a mighty promise.'
-            })
-        ]),
-        skyStart: Object.freeze({ top: '#1E1B4B', mid: '#3B2F63', bottom: '#EA580C', fogColor: '#272042' }),
-        skyEnd: Object.freeze({ top: '#0F172A', mid: '#1E2A5E', bottom: '#FBBF24', fogColor: '#1B2244' })
-    }),
-    Object.freeze({
-        levelNum: 3,
-        title: 'No Room at the Inn',
-        scriptureRef: 'Luke 2:6–7a',
-        goalSummary: 'Pass closed glowing inn doors and sweeping night-watch beams while clearing 2 Echo Gates.',
-        timeLimitSeconds: 255,
-        parSeconds: 205,
-        goldTargetScore: 1120,
-        trailLengthUnits: 146,
-        hazardsCount: 3,
-        hazardTypes: Object.freeze(['watch_beam', 'wind_gust', 'watch_beam']),
-        collectiblesCount: 4,
-        hasDetourCoins: false,
-        hasClosedInns: true,
-        hasWatchBeams: true,
-        slowerEscort: false,
-        spriteHint: 'Check the quiet courtyard alcove beyond the second closed inn.',
-        hiddenSpritePos: Object.freeze({ x: -13.5, y: 1.15, z: -86.0, hint: 'Check the quiet courtyard alcove beyond the second closed inn.' }),
-        checkpoints: Object.freeze([
-            Object.freeze({ index: 1, label: 'Town Gate', progressFrac: 0.30, cue: 'Check the crowded glowing inn doors.' }),
-            Object.freeze({ index: 2, label: 'Watchtower Square', progressFrac: 0.66, cue: 'Step calmly past sweeping night beams.' }),
-            Object.freeze({ index: 3, label: 'Quiet Back Lane', progressFrac: 0.98, cue: 'Follow the gentle glow past town.' })
-        ]),
-        echoGates: Object.freeze([
-            Object.freeze({
-                id: 'beth-3-1',
-                progressFrac: 0.40,
-                prompt: 'Why did Mary and Joseph keep walking?',
-                choices: Object.freeze(['No room at the inn', 'They missed the gate']),
-                correctIndex: 0,
-                verseRef: 'Luke 2:7a',
-                echoLine: 'Closed doors cannot stop God from making room for grace.'
-            }),
-            Object.freeze({
-                id: 'beth-3-2',
-                progressFrac: 0.76,
-                prompt: 'How can we welcome others today?',
-                choices: Object.freeze(['Ignore newcomers', 'Make room with kindness', 'Keep doors shut']),
-                correctIndex: 1,
-                verseRef: 'Luke 2:7a',
-                echoLine: 'Simple hospitality turns ordinary places into welcoming homes.'
-            })
-        ]),
-        skyStart: Object.freeze({ top: '#0B1120', mid: '#1E293B', bottom: '#B45309', fogColor: '#141B34' }),
-        skyEnd: Object.freeze({ top: '#090D20', mid: '#1E2A5E', bottom: '#F59E0B', fogColor: '#172044' })
-    }),
-    Object.freeze({
-        levelNum: 4,
-        title: 'Discern the Signs',
-        scriptureRef: 'Luke 2:7',
-        goalSummary: 'Navigate the canyon trail and read 3 rapid Truth Echo Gates accurately under clock pressure.',
-        timeLimitSeconds: 260,
-        parSeconds: 210,
-        goldTargetScore: 1320,
-        trailLengthUnits: 164,
-        hazardsCount: 4,
-        hazardTypes: Object.freeze(['wind_gust', 'watch_beam', 'wind_gust', 'watch_beam']),
-        collectiblesCount: 4,
-        hasDetourCoins: false,
-        hasClosedInns: false,
-        hasWatchBeams: true,
-        slowerEscort: false,
-        spriteHint: 'Check the starlit canyon niche between the second and third gates.',
-        hiddenSpritePos: Object.freeze({ x: 13.8, y: 1.15, z: -108.0, hint: 'Check the starlit canyon niche between the second and third gates.' }),
-        checkpoints: Object.freeze([
-            Object.freeze({ index: 1, label: 'First Canyon Arch', progressFrac: 0.30, cue: 'Read each Echo Gate with focus.' }),
-            Object.freeze({ index: 2, label: 'Starlight Narrows', progressFrac: 0.65, cue: 'Keep your streak through canyon winds.' }),
-            Object.freeze({ index: 3, label: 'Shepherd Ridge', progressFrac: 0.98, cue: 'Step out toward the Bethlehem hills.' })
-        ]),
-        echoGates: Object.freeze([
-            Object.freeze({
-                id: 'beth-4-1',
-                progressFrac: 0.28,
-                prompt: 'Where did Mary lay newborn Jesus?',
-                choices: Object.freeze(['A golden palace', 'A humble manger', 'A marble hall']),
-                correctIndex: 1,
-                verseRef: 'Luke 2:7',
-                echoLine: 'Jesus entered the world in humility, close to everyone.'
-            }),
-            Object.freeze({
-                id: 'beth-4-2',
-                progressFrac: 0.56,
-                prompt: 'What wrapped the baby Jesus warmly?',
-                choices: Object.freeze(['Soft strips of cloth', 'Royal purple silk']),
-                correctIndex: 0,
-                verseRef: 'Luke 2:7',
-                echoLine: 'Gentle care shines brighter than outward wealth or status.'
-            }),
-            Object.freeze({
-                id: 'beth-4-3',
-                progressFrac: 0.82,
-                prompt: 'Where does God often meet us?',
-                choices: Object.freeze(['Only in grand palaces', 'In humble, open hearts', 'Only when we are perfect']),
-                correctIndex: 1,
-                verseRef: 'Luke 2:7',
-                echoLine: 'God delights in meeting us right where we are.'
-            })
-        ]),
-        skyStart: Object.freeze({ top: '#090D22', mid: '#1E1B4B', bottom: '#9A3412', fogColor: '#131838' }),
-        skyEnd: Object.freeze({ top: '#172554', mid: '#3730A3', bottom: '#FDE047', fogColor: '#1E2A5E' })
-    }),
-    Object.freeze({
-        levelNum: 5,
-        title: 'Under the Star',
-        scriptureRef: 'Luke 2:7b',
-        goalSummary: 'Climb from dusk to golden starlight past shadow gusts and guide travelers to the humble Stable.',
-        timeLimitSeconds: 270,
-        parSeconds: 220,
-        goldTargetScore: 1480,
-        trailLengthUnits: 188,
-        hazardsCount: 5,
-        hazardTypes: Object.freeze(['wind_gust', 'shadow_wave', 'watch_beam', 'shadow_wave', 'wind_gust']),
-        collectiblesCount: 5,
-        hasDetourCoins: false,
-        hasClosedInns: true,
-        hasWatchBeams: true,
-        slowerEscort: false,
-        hasDawnFlare: true,
-        spriteHint: 'Look in the cedar alcove off the left ridge before the final starlight climb.',
-        hiddenSpritePos: Object.freeze({ x: -14.2, y: 1.15, z: -136.0, hint: 'Look in the cedar alcove off the left ridge before the final starlight climb.' }),
-        checkpoints: Object.freeze([
-            Object.freeze({ index: 1, label: 'Dusk Foothills', progressFrac: 0.30, cue: 'Begin the steady climb toward starlight.' }),
-            Object.freeze({ index: 2, label: 'Starlit Ridge', progressFrac: 0.66, cue: 'Stay close through sweeping shadow gusts.' }),
-            Object.freeze({ index: 3, label: 'Bethlehem Stable', progressFrac: 0.98, cue: 'Reach the humble stable under the Star!' })
-        ]),
-        echoGates: Object.freeze([
-            Object.freeze({
-                id: 'beth-5-1',
-                progressFrac: 0.32,
-                prompt: 'What light guides the climb tonight?',
-                choices: Object.freeze(['Quiet hope in God', 'Fame and noise']),
-                correctIndex: 0,
-                verseRef: 'Luke 2:7b',
-                echoLine: 'Steady hope lights the dark even one step at a time.'
-            }),
-            Object.freeze({
-                id: 'beth-5-2',
-                progressFrac: 0.62,
-                prompt: 'Who belongs near the Bethlehem manger?',
-                choices: Object.freeze(['Only the powerful', 'Every humble, seeking heart', 'Nobody from afar']),
-                correctIndex: 1,
-                verseRef: 'Luke 2:7b',
-                echoLine: 'Everyone is invited near the light of Bethlehem.'
-            }),
-            Object.freeze({
-                id: 'beth-5-3',
-                progressFrac: 0.86,
-                prompt: 'What does the manger reveal to us?',
-                choices: Object.freeze(['God stays far away', 'God comes close in love']),
-                correctIndex: 1,
-                verseRef: 'Luke 2:7b',
-                echoLine: 'In Bethlehem, God comes close with humble, enduring love.'
-            })
-        ]),
-        skyStart: Object.freeze({ top: '#050816', mid: '#1E1B4B', bottom: '#7C2D12', fogColor: '#0F172A' }),
-        skyEnd: Object.freeze({ top: '#1E3A8A', mid: '#D97706', bottom: '#FEF08A', fogColor: '#3B2F4A' })
-    })
-]);
-
 const FALLBACK_SAMARITAN_LEVELS = Object.freeze([
-    Object.freeze({
-        levelNum: 1,
-        title: 'The Jericho Road',
-        scriptureRef: 'Luke 10:30',
-        goalSummary: 'Walk the winding hillside trail, gather oil & water supplies, dodge a gust, and clear the Echo Gate.',
-        timeLimitSeconds: 240,
-        parSeconds: 185,
-        goldTargetScore: 760,
-        trailLengthUnits: 112,
-        hazardsCount: 1,
-        hazardTypes: Object.freeze(['wind_gust']),
-        collectiblesCount: 3,
-        hasDetourCoins: false,
-        hasClosedInns: false,
-        hasWatchBeams: false,
-        slowerEscort: false,
-        spriteHint: 'Check the red sandstone alcove off the left hillside bend.',
-        hiddenSpritePos: Object.freeze({ x: -12.2, y: 1.15, z: -48.0, hint: 'Check the red sandstone alcove off the left hillside bend.' }),
-        checkpoints: Object.freeze([
-            Object.freeze({ index: 1, label: 'Jerusalem Pass', progressFrac: 0.30, cue: 'Gather oil and cool spring water.' }),
-            Object.freeze({ index: 2, label: 'Canyon Turn', progressFrac: 0.65, cue: 'Pass the Jericho Road Echo Gate.' }),
-            Object.freeze({ index: 3, label: 'Valley Lookout', progressFrac: 0.98, cue: 'Reach the bend overlooking the valley.' })
-        ]),
-        echoGates: Object.freeze([
-            Object.freeze({
-                id: 'sam-1-1',
-                progressFrac: 0.62,
-                prompt: 'Where was the wounded traveler walking?',
-                choices: Object.freeze(['From Jerusalem to Jericho', 'Across Lake Galilee']),
-                correctIndex: 0,
-                verseRef: 'Luke 10:30',
-                echoLine: 'The steep Jericho road was lonely and full of hidden hazards.'
-            })
-        ]),
-        skyStart: Object.freeze({ top: '#1D4ED8', mid: '#D97706', bottom: '#FDE68A', fogColor: '#6B3D2E' }),
-        skyEnd: Object.freeze({ top: '#1E40AF', mid: '#EA580C', bottom: '#FEF3C7', fogColor: '#7C432B' })
-    }),
-    Object.freeze({
-        levelNum: 2,
-        title: 'Who Walks By?',
-        scriptureRef: 'Luke 10:31–32',
-        goalSummary: 'Skip tempting speed-boost detours, choose to stop and care, and clear 2 Echo Gates.',
-        timeLimitSeconds: 245,
-        parSeconds: 195,
-        goldTargetScore: 980,
-        trailLengthUnits: 128,
-        hazardsCount: 2,
-        hazardTypes: Object.freeze(['wind_gust', 'wind_gust']),
-        collectiblesCount: 4,
-        hasDetourCoins: true,
-        hasClosedInns: false,
-        hasWatchBeams: false,
-        slowerEscort: false,
-        spriteHint: 'Look behind the red canyon pillar off the right side alcove.',
-        hiddenSpritePos: Object.freeze({ x: 13.0, y: 1.15, z: -66.0, hint: 'Look behind the red canyon pillar off the right side alcove.' }),
-        checkpoints: Object.freeze([
-            Object.freeze({ index: 1, label: 'Detour Fork', progressFrac: 0.30, cue: 'Skip the rush and choose compassion.' }),
-            Object.freeze({ index: 2, label: 'Dusty Bend', progressFrac: 0.65, cue: 'Brave desert gusts without turning away.' }),
-            Object.freeze({ index: 3, label: 'Roadside Pause', progressFrac: 0.98, cue: 'Stop beside the traveler in need.' })
-        ]),
-        echoGates: Object.freeze([
-            Object.freeze({
-                id: 'sam-2-1',
-                progressFrac: 0.42,
-                prompt: 'What did the first two passersby do?',
-                choices: Object.freeze(['Stopped right away', 'Passed on the other side']),
-                correctIndex: 1,
-                verseRef: 'Luke 10:31–32',
-                echoLine: 'Being busy can make us miss someone hurting right beside us.'
-            }),
-            Object.freeze({
-                id: 'sam-2-2',
-                progressFrac: 0.78,
-                prompt: 'What turns noticing into real mercy?',
-                choices: Object.freeze(['Walking faster', 'Stopping to help', 'Looking away']),
-                correctIndex: 1,
-                verseRef: 'Luke 10:31–33',
-                echoLine: 'Mercy begins the moment we pause and step closer.'
-            })
-        ]),
-        skyStart: Object.freeze({ top: '#1E3A8A', mid: '#C2410C', bottom: '#FDBA74', fogColor: '#5B3427' }),
-        skyEnd: Object.freeze({ top: '#1D4ED8', mid: '#EA580C', bottom: '#FDE68A', fogColor: '#6B3D2E' })
-    }),
-    Object.freeze({
-        levelNum: 3,
-        title: 'Moved with Compassion',
-        scriptureRef: 'Luke 10:33–34',
-        goalSummary: 'Carry oil & bandages in a steady escort past patrolling dust gusts and 2 Echo Gates.',
-        timeLimitSeconds: 255,
-        parSeconds: 205,
-        goldTargetScore: 1120,
-        trailLengthUnits: 146,
-        hazardsCount: 3,
-        hazardTypes: Object.freeze(['shadow_wave', 'wind_gust', 'shadow_wave']),
-        collectiblesCount: 4,
-        hasDetourCoins: false,
-        hasClosedInns: false,
-        hasWatchBeams: false,
-        slowerEscort: true,
-        spriteHint: 'Check the shaded olive spring alcove off the left canyon wall.',
-        hiddenSpritePos: Object.freeze({ x: -13.4, y: 1.15, z: -84.0, hint: 'Check the shaded olive spring alcove off the left canyon wall.' }),
-        checkpoints: Object.freeze([
-            Object.freeze({ index: 1, label: 'Oil & Bandages', progressFrac: 0.30, cue: 'Tend wounds gently and stay close.' }),
-            Object.freeze({ index: 2, label: 'Patrolling Gusts', progressFrac: 0.66, cue: 'Shield your neighbor past canyon winds.' }),
-            Object.freeze({ index: 3, label: 'Shaded Oasis', progressFrac: 0.98, cue: 'Rest safely at the oasis ridge.' })
-        ]),
-        echoGates: Object.freeze([
-            Object.freeze({
-                id: 'sam-3-1',
-                progressFrac: 0.40,
-                prompt: 'How did the Samaritan tend the wounds?',
-                choices: Object.freeze(['With oil, wine, and bandages', 'With hurried words only']),
-                correctIndex: 0,
-                verseRef: 'Luke 10:34',
-                echoLine: 'Compassion shows up with practical, hands-on kindness.'
-            }),
-            Object.freeze({
-                id: 'sam-3-2',
-                progressFrac: 0.76,
-                prompt: 'How did the traveler ride to safety?',
-                choices: Object.freeze(['Walked alone behind', 'On the Samaritan’s donkey', 'Left by the road']),
-                correctIndex: 1,
-                verseRef: 'Luke 10:34',
-                echoLine: 'True care shares our own strength to carry someone forward.'
-            })
-        ]),
-        skyStart: Object.freeze({ top: '#312E81', mid: '#9A3412', bottom: '#F59E0B', fogColor: '#4F2D27' }),
-        skyEnd: Object.freeze({ top: '#1E40AF', mid: '#EA580C', bottom: '#FDE68A', fogColor: '#6B3D2E' })
-    }),
-    Object.freeze({
-        levelNum: 4,
-        title: 'Who Is My Neighbor?',
-        scriptureRef: 'Luke 10:29, 36–37a',
-        goalSummary: 'Clear 3 rapid real-life Neighbor Echo Gates under clock pressure along the canyon trail.',
-        timeLimitSeconds: 260,
-        parSeconds: 210,
-        goldTargetScore: 1320,
-        trailLengthUnits: 164,
-        hazardsCount: 4,
-        hazardTypes: Object.freeze(['wind_gust', 'shadow_wave', 'wind_gust', 'shadow_wave']),
-        collectiblesCount: 4,
-        hasDetourCoins: false,
-        hasClosedInns: false,
-        hasWatchBeams: false,
-        slowerEscort: false,
-        spriteHint: 'Search the sunlit cliff alcove between the second and third gates.',
-        hiddenSpritePos: Object.freeze({ x: 13.8, y: 1.15, z: -108.0, hint: 'Search the sunlit cliff alcove between the second and third gates.' }),
-        checkpoints: Object.freeze([
-            Object.freeze({ index: 1, label: 'Echo Ridge', progressFrac: 0.30, cue: 'Apply mercy to everyday life.' }),
-            Object.freeze({ index: 2, label: 'Crossroads Pass', progressFrac: 0.65, cue: 'Keep your streak through all gates.' }),
-            Object.freeze({ index: 3, label: 'High Overlook', progressFrac: 0.98, cue: 'Reach the overlook above the Inn.' })
-        ]),
-        echoGates: Object.freeze([
-            Object.freeze({
-                id: 'sam-4-1',
-                progressFrac: 0.28,
-                prompt: 'A classmate sits left out at lunch.',
-                choices: Object.freeze(['Walk past quietly', 'Invite them to sit', 'Wait for others']),
-                correctIndex: 1,
-                verseRef: 'Luke 10:36–37a',
-                echoLine: 'Making space at the table is everyday neighborly love.'
-            }),
-            Object.freeze({
-                id: 'sam-4-2',
-                progressFrac: 0.56,
-                prompt: 'A newcomer looks lost at youth night.',
-                choices: Object.freeze(['Greet and guide them', 'Stay only with friends']),
-                correctIndex: 0,
-                verseRef: 'Luke 10:29, 36',
-                echoLine: 'Welcoming newcomers reflects the heart of the Good Samaritan.'
-            }),
-            Object.freeze({
-                id: 'sam-4-3',
-                progressFrac: 0.82,
-                prompt: 'Even a rival drops everything and trips.',
-                choices: Object.freeze(['Laugh and keep going', 'Pause and help pick up', 'Pretend not to see']),
-                correctIndex: 1,
-                verseRef: 'Luke 10:36–37a',
-                echoLine: 'Mercy crosses barriers and chooses kindness even for rivals.'
-            })
-        ]),
-        skyStart: Object.freeze({ top: '#1E1B4B', mid: '#9A3412', bottom: '#F97316', fogColor: '#452626' }),
-        skyEnd: Object.freeze({ top: '#0284C7', mid: '#F59E0B', bottom: '#FEF3C7', fogColor: '#784A32' })
-    }),
-    Object.freeze({
-        levelNum: 5,
-        title: 'Go and Do Likewise',
-        scriptureRef: 'Luke 10:37b',
-        goalSummary: 'Escort your neighbor from canyon dusk to the sunrise Inn past gusts and 3 Echo Gates.',
-        timeLimitSeconds: 270,
-        parSeconds: 220,
-        goldTargetScore: 1480,
-        trailLengthUnits: 188,
-        hazardsCount: 5,
-        hazardTypes: Object.freeze(['wind_gust', 'shadow_wave', 'wind_gust', 'shadow_wave', 'wind_gust']),
-        collectiblesCount: 5,
-        hasDetourCoins: false,
-        hasClosedInns: false,
-        hasWatchBeams: false,
-        slowerEscort: true,
-        hasDawnFlare: true,
-        spriteHint: 'Check the warm sandstone arch alcove just before the sunrise Inn.',
-        hiddenSpritePos: Object.freeze({ x: -14.2, y: 1.15, z: -136.0, hint: 'Check the warm sandstone arch alcove just before the sunrise Inn.' }),
-        checkpoints: Object.freeze([
-            Object.freeze({ index: 1, label: 'Canyon Descent', progressFrac: 0.30, cue: 'Keep your neighbor close through gusts.' }),
-            Object.freeze({ index: 2, label: 'Sunrise Terrace', progressFrac: 0.66, cue: 'Watch dawn break over the road.' }),
-            Object.freeze({ index: 3, label: 'Roadside Inn', progressFrac: 0.98, cue: 'Reach safe shelter at the sunrise Inn!' })
-        ]),
-        echoGates: Object.freeze([
-            Object.freeze({
-                id: 'sam-5-1',
-                progressFrac: 0.32,
-                prompt: 'Who proved to be a true neighbor?',
-                choices: Object.freeze(['The one who showed mercy', 'The fastest traveler']),
-                correctIndex: 0,
-                verseRef: 'Luke 10:36–37',
-                echoLine: 'Being a neighbor is measured by compassion in action.'
-            }),
-            Object.freeze({
-                id: 'sam-5-2',
-                progressFrac: 0.62,
-                prompt: 'How did the Samaritan ensure ongoing care?',
-                choices: Object.freeze(['Paid the innkeeper kindly', 'Left at the doorstep', 'Asked for a reward']),
-                correctIndex: 0,
-                verseRef: 'Luke 10:35',
-                echoLine: 'Generous care stays faithful even after the first moment.'
-            }),
-            Object.freeze({
-                id: 'sam-5-3',
-                progressFrac: 0.86,
-                prompt: 'What was Jesus’ closing invitation?',
-                choices: Object.freeze(['Keep the story private', 'Go and do likewise']),
-                correctIndex: 1,
-                verseRef: 'Luke 10:37b',
-                echoLine: 'Go and do likewise—bring mercy into every day.'
-            })
-        ]),
-        skyStart: Object.freeze({ top: '#0F172A', mid: '#7C2D12', bottom: '#EA580C', fogColor: '#3B2020' }),
-        skyEnd: Object.freeze({ top: '#0284C7', mid: '#F59E0B', bottom: '#FEF9C3', fogColor: '#8B5E3C' })
-    })
+    {
+        "levelNum": 1,
+        "title": "Jerusalem Market & Herbalist Shop",
+        "locationName": "Jerusalem Market & Herbalist Shop",
+        "zoneBadge": "Market & Shop",
+        "dioramaType": "market_shop_interior",
+        "scriptureRef": "Luke 10:30a",
+        "goalSummary": "Explore the market stalls and herbalist shop to gather oil, bandages, and water, then open the City Gate.",
+        "lanternCharges": 3,
+        "timeLimitSeconds": 240,
+        "parSeconds": 185,
+        "goldTargetScore": 760,
+        "trailLengthUnits": 112,
+        "hazardsCount": 2,
+        "hazardTypes": [
+            "wind_gust",
+            "wind_gust"
+        ],
+        "hazards": [
+            {
+                "id": "sam1-h1",
+                "type": "wind_gust",
+                "x": 1.5,
+                "z": -26,
+                "amp": 4,
+                "speed": 1.25,
+                "radius": 1.65
+            },
+            {
+                "id": "sam1-h2",
+                "type": "wind_gust",
+                "x": -1.8,
+                "z": -56,
+                "amp": 4.2,
+                "speed": 1.35,
+                "radius": 1.65
+            }
+        ],
+        "collectiblesCount": 3,
+        "supplies": [
+            {
+                "key": "oil_flask",
+                "label": "Olive Oil Flask",
+                "x": -5.2,
+                "z": -16
+            },
+            {
+                "key": "bandages",
+                "label": "Linen Bandages",
+                "x": 6.4,
+                "z": -38
+            },
+            {
+                "key": "water_skin",
+                "label": "Cool Water Skin",
+                "x": 4.8,
+                "z": -45.5
+            }
+        ],
+        "objectives": [
+            {
+                "id": "oil",
+                "label": "Collect olive oil at market stalls",
+                "targetType": "supply",
+                "supplyIndex": 0
+            },
+            {
+                "id": "shop",
+                "label": "Enter herbalist shop for bandages & water",
+                "targetType": "supply",
+                "supplyIndex": 1
+            },
+            {
+                "id": "gate1",
+                "label": "Open Jerusalem Gate Echo Door",
+                "targetType": "gate",
+                "gateIndex": 0
+            },
+            {
+                "id": "exit",
+                "label": "Walk through the open city gate",
+                "targetType": "goal"
+            }
+        ],
+        "bonusRelics": [
+            {
+                "id": "sam1-r1",
+                "label": "Spice Pouch",
+                "x": 5.5,
+                "z": -26
+            },
+            {
+                "id": "sam1-r2",
+                "label": "Merchant Coin",
+                "x": -6,
+                "z": -56
+            }
+        ],
+        "hasDetourCoins": false,
+        "hasClosedInns": false,
+        "hasWatchBeams": false,
+        "slowerEscort": false,
+        "spriteHint": "Peek inside the quiet apothecary side room behind the herbalist shelves.",
+        "hiddenSpritePos": {
+            "x": 12.6,
+            "y": 1.15,
+            "z": -42.5,
+            "hint": "Peek inside the quiet apothecary side room behind the herbalist shelves."
+        },
+        "checkpoints": [
+            {
+                "index": 1,
+                "label": "Market Alley",
+                "progressFrac": 0.28,
+                "x": 0,
+                "z": -22,
+                "cue": "Gather olive oil from the market stalls."
+            },
+            {
+                "index": 2,
+                "label": "Herbalist Shop",
+                "progressFrac": 0.56,
+                "x": 2.5,
+                "z": -42,
+                "cue": "Collect bandages and water inside the shop."
+            },
+            {
+                "index": 3,
+                "label": "Jerusalem City Gate",
+                "progressFrac": 0.96,
+                "x": 0,
+                "z": -86,
+                "cue": "Step out through the open city gate."
+            }
+        ],
+        "echoGates": [
+            {
+                "id": "sam-1-1",
+                "progressFrac": 0.72,
+                "gateStyle": "hinged_door",
+                "prompt": "Where was the wounded traveler walking?",
+                "choices": [
+                    "From Jerusalem to Jericho",
+                    "Across Lake Galilee"
+                ],
+                "correctIndex": 0,
+                "verseRef": "Luke 10:30a",
+                "echoLine": "The steep Jericho road was lonely and full of hidden hazards."
+            }
+        ],
+        "skyStart": {
+            "top": "#1D4ED8",
+            "mid": "#D97706",
+            "bottom": "#FDE68A",
+            "fogColor": "#6B4226"
+        },
+        "skyEnd": {
+            "top": "#1E40AF",
+            "mid": "#EA580C",
+            "bottom": "#FEF3C7",
+            "fogColor": "#7C4D2B"
+        }
+    },
+    {
+        "levelNum": 2,
+        "title": "Jericho Rocky Ravine",
+        "locationName": "Jericho Rocky Ravine",
+        "zoneBadge": "Rocky Ravine",
+        "dioramaType": "canyon_ambush",
+        "scriptureRef": "Luke 10:30b",
+        "goalSummary": "Navigate terraced canyon switchbacks, skip tempting decoy coins, brave dust gusts, and open 2 Echo Gates.",
+        "lanternCharges": 3,
+        "timeLimitSeconds": 245,
+        "parSeconds": 195,
+        "goldTargetScore": 980,
+        "trailLengthUnits": 126,
+        "hazardsCount": 3,
+        "hazardTypes": [
+            "wind_gust",
+            "wind_gust",
+            "wind_gust"
+        ],
+        "hazards": [
+            {
+                "id": "sam2-h1",
+                "type": "wind_gust",
+                "x": -1.5,
+                "z": -28,
+                "amp": 4.4,
+                "speed": 1.35,
+                "radius": 1.7
+            },
+            {
+                "id": "sam2-h2",
+                "type": "wind_gust",
+                "x": 2.2,
+                "z": -62,
+                "amp": 4.6,
+                "speed": 1.45,
+                "radius": 1.75
+            },
+            {
+                "id": "sam2-h3",
+                "type": "wind_gust",
+                "x": -1,
+                "z": -88,
+                "amp": 4.4,
+                "speed": 1.55,
+                "radius": 1.75
+            }
+        ],
+        "collectiblesCount": 4,
+        "objectives": [
+            {
+                "id": "ravine1",
+                "label": "Pass the First Canyon Arch Gate",
+                "targetType": "gate",
+                "gateIndex": 0
+            },
+            {
+                "id": "supplies",
+                "label": "Gather water & oil along the switchback",
+                "targetType": "supply"
+            },
+            {
+                "id": "ravine2",
+                "label": "Open the High Ravine Echo Gate",
+                "targetType": "gate",
+                "gateIndex": 1
+            },
+            {
+                "id": "bend",
+                "label": "Reach the wounded traveler’s canyon bend",
+                "targetType": "goal"
+            }
+        ],
+        "bonusRelics": [
+            {
+                "id": "sam2-r1",
+                "label": "Sandstone Seal",
+                "x": 6.2,
+                "z": -28
+            },
+            {
+                "id": "sam2-r2",
+                "label": "Canyon Lantern Shard",
+                "x": -6.4,
+                "z": -62
+            },
+            {
+                "id": "sam2-r3",
+                "label": "Pilgrim Token",
+                "x": 5.8,
+                "z": -88
+            }
+        ],
+        "hasDetourCoins": true,
+        "hasClosedInns": false,
+        "hasWatchBeams": false,
+        "slowerEscort": false,
+        "spriteHint": "Look behind the red sandstone pillar tucked into the right cliff alcove.",
+        "hiddenSpritePos": {
+            "x": 13,
+            "y": 1.15,
+            "z": -64,
+            "hint": "Look behind the red sandstone pillar tucked into the right cliff alcove."
+        },
+        "checkpoints": [
+            {
+                "index": 1,
+                "label": "Terrace Switchback",
+                "progressFrac": 0.3,
+                "x": -1.5,
+                "z": -32,
+                "cue": "Skip shortcut decoys and watch dust gusts."
+            },
+            {
+                "index": 2,
+                "label": "Broken Stone Arch",
+                "progressFrac": 0.65,
+                "x": 1.5,
+                "z": -74,
+                "cue": "Stay steady through the winding ravine."
+            },
+            {
+                "index": 3,
+                "label": "Roadside Bend",
+                "progressFrac": 0.96,
+                "x": 0,
+                "z": -112,
+                "cue": "Pause beside the traveler in need."
+            }
+        ],
+        "echoGates": [
+            {
+                "id": "sam-2-1",
+                "progressFrac": 0.4,
+                "gateStyle": "stone_arch",
+                "prompt": "What did the first two passersby do?",
+                "choices": [
+                    "Stopped right away",
+                    "Passed on the other side"
+                ],
+                "correctIndex": 1,
+                "verseRef": "Luke 10:31–32",
+                "echoLine": "Being busy can make us miss someone hurting right beside us."
+            },
+            {
+                "id": "sam-2-2",
+                "progressFrac": 0.76,
+                "gateStyle": "stone_arch",
+                "prompt": "What turns noticing into real mercy?",
+                "choices": [
+                    "Walking faster",
+                    "Stopping to help",
+                    "Looking away"
+                ],
+                "correctIndex": 1,
+                "verseRef": "Luke 10:31–33",
+                "echoLine": "Mercy begins the moment we pause and step closer."
+            }
+        ],
+        "skyStart": {
+            "top": "#1E3A8A",
+            "mid": "#C2410C",
+            "bottom": "#FDBA74",
+            "fogColor": "#5B3427"
+        },
+        "skyEnd": {
+            "top": "#1D4ED8",
+            "mid": "#EA580C",
+            "bottom": "#FDE68A",
+            "fogColor": "#6B3D2E"
+        }
+    },
+    {
+        "levelNum": 3,
+        "title": "Briar Forest & Broken Bridge",
+        "locationName": "Briar Forest & Broken Bridge",
+        "zoneBadge": "Briar Bridge",
+        "dioramaType": "forest_bridge",
+        "scriptureRef": "Luke 10:31–34",
+        "goalSummary": "Escort the wounded traveler through misty woods, pull 2 bridge levers to lower planks, and open 2 Echo Gates.",
+        "lanternCharges": 3,
+        "timeLimitSeconds": 255,
+        "parSeconds": 205,
+        "goldTargetScore": 1120,
+        "trailLengthUnits": 138,
+        "hazardsCount": 3,
+        "hazardTypes": [
+            "shadow_wave",
+            "wind_gust",
+            "shadow_wave"
+        ],
+        "hazards": [
+            {
+                "id": "sam3-h1",
+                "type": "shadow_wave",
+                "x": 0.5,
+                "z": -42,
+                "amp": 4.2,
+                "speed": 1.35,
+                "radius": 1.8
+            },
+            {
+                "id": "sam3-h2",
+                "type": "wind_gust",
+                "x": -1.2,
+                "z": -72,
+                "amp": 4.5,
+                "speed": 1.5,
+                "radius": 1.75
+            },
+            {
+                "id": "sam3-h3",
+                "type": "shadow_wave",
+                "x": 1,
+                "z": -104,
+                "amp": 4.2,
+                "speed": 1.55,
+                "radius": 1.8
+            }
+        ],
+        "collectiblesCount": 4,
+        "bridgeLevers": [
+            {
+                "id": "lever-west",
+                "label": "West Ravine Lever",
+                "leverX": -4.8,
+                "leverZ": -24.5,
+                "bridgeX": 0,
+                "bridgeZ": -30.5
+            },
+            {
+                "id": "lever-east",
+                "label": "East Brook Lever",
+                "leverX": 4.8,
+                "leverZ": -78.5,
+                "bridgeX": 0,
+                "bridgeZ": -84.5
+            }
+        ],
+        "objectives": [
+            {
+                "id": "lever1",
+                "label": "Pull West Lever to lower bridge",
+                "targetType": "lever",
+                "leverIndex": 0
+            },
+            {
+                "id": "gate1",
+                "label": "Open Briar Clearing Echo Gate",
+                "targetType": "gate",
+                "gateIndex": 0
+            },
+            {
+                "id": "lever2",
+                "label": "Pull East Lever & cross stream",
+                "targetType": "lever",
+                "leverIndex": 1
+            },
+            {
+                "id": "oasis",
+                "label": "Open Pine Gate & reach forest camp",
+                "targetType": "goal"
+            }
+        ],
+        "bonusRelics": [
+            {
+                "id": "sam3-r1",
+                "label": "Cedar Charm",
+                "x": 6.4,
+                "z": -42
+            },
+            {
+                "id": "sam3-r2",
+                "label": "Forest Ember",
+                "x": -6.5,
+                "z": -72
+            },
+            {
+                "id": "sam3-r3",
+                "label": "Mossy Signet",
+                "x": 6.2,
+                "z": -104
+            }
+        ],
+        "hasDetourCoins": false,
+        "hasClosedInns": false,
+        "hasWatchBeams": false,
+        "slowerEscort": true,
+        "spriteHint": "Check the mossy boulder grove lit by fireflies off the left forest bend.",
+        "hiddenSpritePos": {
+            "x": -12.8,
+            "y": 1.15,
+            "z": -66,
+            "hint": "Check the mossy boulder grove lit by fireflies off the left forest bend."
+        },
+        "checkpoints": [
+            {
+                "index": 1,
+                "label": "West Ravine Bridge",
+                "progressFrac": 0.28,
+                "x": 0,
+                "z": -36,
+                "cue": "Lower the wooden planks and cross safely."
+            },
+            {
+                "index": 2,
+                "label": "Campfire Clearing",
+                "progressFrac": 0.64,
+                "x": 0,
+                "z": -76,
+                "cue": "Pull the second lever to bridge the brook."
+            },
+            {
+                "index": 3,
+                "label": "Woodland Sanctuary",
+                "progressFrac": 0.96,
+                "x": 0,
+                "z": -124,
+                "cue": "Escort your neighbor to the warm camp."
+            }
+        ],
+        "echoGates": [
+            {
+                "id": "sam-3-1",
+                "progressFrac": 0.44,
+                "gateStyle": "timber_gate",
+                "prompt": "How did the Samaritan tend the wounds?",
+                "choices": [
+                    "With oil, wine, and bandages",
+                    "With hurried words only"
+                ],
+                "correctIndex": 0,
+                "verseRef": "Luke 10:34",
+                "echoLine": "Compassion shows up with practical, hands-on kindness."
+            },
+            {
+                "id": "sam-3-2",
+                "progressFrac": 0.8,
+                "gateStyle": "timber_gate",
+                "prompt": "How did the traveler ride to safety?",
+                "choices": [
+                    "Walked alone behind",
+                    "On the Samaritan’s donkey",
+                    "Left by the road"
+                ],
+                "correctIndex": 1,
+                "verseRef": "Luke 10:34",
+                "echoLine": "True care shares our own strength to carry someone forward."
+            }
+        ],
+        "skyStart": {
+            "top": "#14332B",
+            "mid": "#2D5A4C",
+            "bottom": "#EAB308",
+            "fogColor": "#253D36"
+        },
+        "skyEnd": {
+            "top": "#1E40AF",
+            "mid": "#3F7D58",
+            "bottom": "#FEF08A",
+            "fogColor": "#365647"
+        }
+    },
+    {
+        "levelNum": 4,
+        "title": "Crossroads Courtyard",
+        "locationName": "Crossroads Courtyard",
+        "zoneBadge": "Courtyard Wings",
+        "dioramaType": "courtyard_wings",
+        "scriptureRef": "Luke 10:29, 36–37a",
+        "goalSummary": "Explore 3 courtyard mini-wings past rotating watch-lantern beams and swing open all 3 physical Echo Gates.",
+        "lanternCharges": 3,
+        "timeLimitSeconds": 260,
+        "parSeconds": 210,
+        "goldTargetScore": 1320,
+        "trailLengthUnits": 144,
+        "hazardsCount": 4,
+        "hazardTypes": [
+            "watch_beam",
+            "wind_gust",
+            "watch_beam",
+            "shadow_wave"
+        ],
+        "hazards": [
+            {
+                "id": "sam4-h1",
+                "type": "watch_beam",
+                "x": 0,
+                "z": -28,
+                "amp": 3.4,
+                "speed": 1.4,
+                "radius": 2
+            },
+            {
+                "id": "sam4-h2",
+                "type": "wind_gust",
+                "x": -2,
+                "z": -56,
+                "amp": 4.5,
+                "speed": 1.55,
+                "radius": 1.75
+            },
+            {
+                "id": "sam4-h3",
+                "type": "watch_beam",
+                "x": 0,
+                "z": -84,
+                "amp": 3.6,
+                "speed": 1.6,
+                "radius": 2
+            },
+            {
+                "id": "sam4-h4",
+                "type": "shadow_wave",
+                "x": 1.5,
+                "z": -112,
+                "amp": 4.4,
+                "speed": 1.65,
+                "radius": 1.85
+            }
+        ],
+        "collectiblesCount": 4,
+        "objectives": [
+            {
+                "id": "wing1",
+                "label": "Open School Bench Wing Gate",
+                "targetType": "gate",
+                "gateIndex": 0
+            },
+            {
+                "id": "wing2",
+                "label": "Open Neighborhood Timber Wing Gate",
+                "targetType": "gate",
+                "gateIndex": 1
+            },
+            {
+                "id": "wing3",
+                "label": "Open Market Lane Wing Gate",
+                "targetType": "gate",
+                "gateIndex": 2
+            },
+            {
+                "id": "arch",
+                "label": "Cross the Courtyard Drawbridge Arch",
+                "targetType": "goal"
+            }
+        ],
+        "bonusRelics": [
+            {
+                "id": "sam4-r1",
+                "label": "Scholar Scroll",
+                "x": -7.5,
+                "z": -28
+            },
+            {
+                "id": "sam4-r2",
+                "label": "Courtyard Key",
+                "x": 7.5,
+                "z": -84
+            },
+            {
+                "id": "sam4-r3",
+                "label": "Lantern Crest",
+                "x": -6.8,
+                "z": -112
+            }
+        ],
+        "hasDetourCoins": false,
+        "hasClosedInns": false,
+        "hasWatchBeams": true,
+        "slowerEscort": false,
+        "spriteHint": "Search the sunlit stone fountain alcove beside the eastern neighborhood wing.",
+        "hiddenSpritePos": {
+            "x": 13.4,
+            "y": 1.15,
+            "z": -74,
+            "hint": "Search the sunlit stone fountain alcove beside the eastern neighborhood wing."
+        },
+        "checkpoints": [
+            {
+                "index": 1,
+                "label": "School Bench Wing",
+                "progressFrac": 0.28,
+                "x": 0,
+                "z": -34,
+                "cue": "Apply mercy to everyday classmates."
+            },
+            {
+                "index": 2,
+                "label": "Neighborhood Plaza",
+                "progressFrac": 0.6,
+                "x": 0,
+                "z": -78,
+                "cue": "Step past watch beams into each wing."
+            },
+            {
+                "index": 3,
+                "label": "Crossroads Overlook",
+                "progressFrac": 0.96,
+                "x": 0,
+                "z": -130,
+                "cue": "Step through toward the Roadside Inn."
+            }
+        ],
+        "echoGates": [
+            {
+                "id": "sam-4-1",
+                "progressFrac": 0.28,
+                "gateStyle": "drawbridge",
+                "prompt": "A classmate sits left out at lunch.",
+                "choices": [
+                    "Walk past quietly",
+                    "Invite them to sit",
+                    "Wait for others"
+                ],
+                "correctIndex": 1,
+                "verseRef": "Luke 10:36–37a",
+                "echoLine": "Making space at the table is everyday neighborly love."
+            },
+            {
+                "id": "sam-4-2",
+                "progressFrac": 0.56,
+                "gateStyle": "hinged_door",
+                "prompt": "A newcomer looks lost at youth night.",
+                "choices": [
+                    "Greet and guide them",
+                    "Stay only with friends"
+                ],
+                "correctIndex": 0,
+                "verseRef": "Luke 10:29, 36",
+                "echoLine": "Welcoming newcomers reflects the heart of the Good Samaritan."
+            },
+            {
+                "id": "sam-4-3",
+                "progressFrac": 0.82,
+                "gateStyle": "drawbridge",
+                "prompt": "Even a rival drops everything and trips.",
+                "choices": [
+                    "Laugh and keep going",
+                    "Pause and help pick up",
+                    "Pretend not to see"
+                ],
+                "correctIndex": 1,
+                "verseRef": "Luke 10:36–37a",
+                "echoLine": "Mercy crosses barriers and chooses kindness even for rivals."
+            }
+        ],
+        "skyStart": {
+            "top": "#1E1B4B",
+            "mid": "#9A3412",
+            "bottom": "#F97316",
+            "fogColor": "#452626"
+        },
+        "skyEnd": {
+            "top": "#0284C7",
+            "mid": "#F59E0B",
+            "bottom": "#FEF3C7",
+            "fogColor": "#784A32"
+        }
+    },
+    {
+        "levelNum": 5,
+        "title": "The Roadside Inn",
+        "locationName": "The Roadside Inn",
+        "zoneBadge": "Roadside Inn",
+        "dioramaType": "inn_interior_finale",
+        "scriptureRef": "Luke 10:34–37b",
+        "goalSummary": "Brave outer gusts into the timber-framed Inn interior, complete 4 care stations, and open the final Sunrise Gate.",
+        "lanternCharges": 3,
+        "timeLimitSeconds": 270,
+        "parSeconds": 220,
+        "goldTargetScore": 1480,
+        "trailLengthUnits": 152,
+        "hazardsCount": 4,
+        "hazardTypes": [
+            "wind_gust",
+            "shadow_wave",
+            "wind_gust",
+            "shadow_wave"
+        ],
+        "hazards": [
+            {
+                "id": "sam5-h1",
+                "type": "wind_gust",
+                "x": -1.5,
+                "z": -22,
+                "amp": 4.5,
+                "speed": 1.5,
+                "radius": 1.75
+            },
+            {
+                "id": "sam5-h2",
+                "type": "shadow_wave",
+                "x": 1.8,
+                "z": -48,
+                "amp": 4.6,
+                "speed": 1.6,
+                "radius": 1.85
+            },
+            {
+                "id": "sam5-h3",
+                "type": "wind_gust",
+                "x": -1.2,
+                "z": -72,
+                "amp": 4.4,
+                "speed": 1.65,
+                "radius": 1.75
+            },
+            {
+                "id": "sam5-h4",
+                "type": "shadow_wave",
+                "x": 0.8,
+                "z": -92,
+                "amp": 4.2,
+                "speed": 1.7,
+                "radius": 1.85
+            }
+        ],
+        "collectiblesCount": 4,
+        "careStations": [
+            {
+                "id": "clean",
+                "label": "Clean Wounds (Washbasin)",
+                "x": -4.2,
+                "z": -108
+            },
+            {
+                "id": "bandage",
+                "label": "Apply Oil & Bandages",
+                "x": 4.2,
+                "z": -115
+            },
+            {
+                "id": "rest",
+                "label": "Guide Neighbor to Guest Bed",
+                "x": -4.5,
+                "z": -124
+            },
+            {
+                "id": "coins",
+                "label": "Leave 2 Silver Coins at Desk",
+                "x": 4,
+                "z": -131
+            }
+        ],
+        "objectives": [
+            {
+                "id": "approach",
+                "label": "Cross outer yard & open Inn Doors",
+                "targetType": "gate",
+                "gateIndex": 1
+            },
+            {
+                "id": "care1",
+                "label": "Clean & bandage wounds inside the Inn",
+                "targetType": "station",
+                "stationIndex": 1
+            },
+            {
+                "id": "care2",
+                "label": "Rest at guest bed & leave 2 silver coins",
+                "targetType": "station",
+                "stationIndex": 3
+            },
+            {
+                "id": "sunrise",
+                "label": "Open Sunrise Gate & finish journey",
+                "targetType": "goal"
+            }
+        ],
+        "bonusRelics": [
+            {
+                "id": "sam5-r1",
+                "label": "Traveler’s Flask",
+                "x": 6.4,
+                "z": -22
+            },
+            {
+                "id": "sam5-r2",
+                "label": "Hearth Amber",
+                "x": -6.5,
+                "z": -48
+            },
+            {
+                "id": "sam5-r3",
+                "label": "Silver Denarius",
+                "x": 6.2,
+                "z": -72
+            }
+        ],
+        "hasDetourCoins": false,
+        "hasClosedInns": false,
+        "hasWatchBeams": false,
+        "slowerEscort": true,
+        "hasDawnFlare": true,
+        "spriteHint": "Check the warm timber hearth alcove inside the western corner of the Inn.",
+        "hiddenSpritePos": {
+            "x": -11.4,
+            "y": 1.15,
+            "z": -119.5,
+            "hint": "Check the warm timber hearth alcove inside the western corner of the Inn."
+        },
+        "checkpoints": [
+            {
+                "index": 1,
+                "label": "Outer Inn Yard",
+                "progressFrac": 0.3,
+                "x": 0,
+                "z": -38,
+                "cue": "Keep your neighbor close past dusk gusts."
+            },
+            {
+                "index": 2,
+                "label": "Inn Reception Hall",
+                "progressFrac": 0.68,
+                "x": 0,
+                "z": -102,
+                "cue": "Complete each care station inside the Inn."
+            },
+            {
+                "index": 3,
+                "label": "Sunrise Terrace",
+                "progressFrac": 0.97,
+                "x": 0,
+                "z": -144,
+                "cue": "Step into sunrise after caring faithfully!"
+            }
+        ],
+        "echoGates": [
+            {
+                "id": "sam-5-1",
+                "progressFrac": 0.26,
+                "gateStyle": "stone_arch",
+                "prompt": "Who proved to be a true neighbor?",
+                "choices": [
+                    "The one who showed mercy",
+                    "The fastest traveler"
+                ],
+                "correctIndex": 0,
+                "verseRef": "Luke 10:36–37",
+                "echoLine": "Being a neighbor is measured by compassion in action."
+            },
+            {
+                "id": "sam-5-2",
+                "progressFrac": 0.64,
+                "gateStyle": "inn_arch",
+                "prompt": "How did the Samaritan ensure ongoing care?",
+                "choices": [
+                    "Paid the innkeeper kindly",
+                    "Left at the doorstep",
+                    "Asked for a reward"
+                ],
+                "correctIndex": 0,
+                "verseRef": "Luke 10:35",
+                "echoLine": "Generous care stays faithful even after the first moment."
+            },
+            {
+                "id": "sam-5-3",
+                "progressFrac": 0.9,
+                "gateStyle": "hinged_door",
+                "prompt": "What was Jesus’ closing invitation?",
+                "choices": [
+                    "Keep the story private",
+                    "Go and do likewise"
+                ],
+                "correctIndex": 1,
+                "verseRef": "Luke 10:37b",
+                "echoLine": "Go and do likewise—bring mercy into every day."
+            }
+        ],
+        "skyStart": {
+            "top": "#0F172A",
+            "mid": "#7C2D12",
+            "bottom": "#EA580C",
+            "fogColor": "#3B2020"
+        },
+        "skyEnd": {
+            "top": "#0284C7",
+            "mid": "#F59E0B",
+            "bottom": "#FEF9C3",
+            "fogColor": "#8B5E3C"
+        }
+    }
 ]);
 
-// Embedded offline-ready Wave 1 fallback catalog (mirrors lib/koinonia-story-catalog.js)
+// Embedded offline-ready all-season Wave 1 fallback catalog (mirrors lib/koinonia-story-catalog.js)
 const FALLBACK_STORIES = Object.freeze({
     'journey-to-bethlehem': Object.freeze({
         slug: 'journey-to-bethlehem',
-        icon: '⭐',
-        title: 'Journey to Bethlehem',
-        subtitle: 'The Quiet Night Road',
-        scriptureRef: 'Luke 2:1–7',
-        seasonTag: 'christmas',
-        playable: true,
-        mode: 'five_level',
-        levelCount: 5,
-        levels: FALLBACK_BETHLEHEM_LEVELS,
-        template: 'escort_mercy',
-        parSeconds: 190,
-        requiredBeats: 3,
-        sparkHook: 'Walk the twilight road to Bethlehem, where humble doors open to wonder.',
-        goalSummary: 'Guide Mary & Joseph to the lit Stable under the Star · 3 Checkpoints',
-        stepObjectives: Object.freeze([
-            'Gather warm embers along the Hillside Trail',
-            'Check the crowded Bethlehem inns',
-            'Reach the lit Stable under the Star'
-        ]),
-        controlsHint: 'Walk with thumbstick or WASD/Arrows · Tap Guide to keep close',
-        microCues: Object.freeze([
-            'Walk beside Mary and Joseph.',
-            'Gather warm embers in the chill.',
-            'No room at this crowded inn.',
-            'Follow the bright Bethlehem star.',
-            'A humble stable welcomes you home.'
-        ]),
-        storyCardEcho: 'God often arrives quietly in ordinary, humble places rather than grand palaces.',
-        catechismEcho: 'In the Incarnation, Jesus enters human poverty and humility to show that every quiet place can welcome God (CCC 525 theme).',
-        fullStorySummary: Object.freeze([
-            'When Caesar Augustus ordered a census across the Roman world, Joseph and Mary traveled south from Nazareth in Galilee to Bethlehem, the town of David.',
-            'The hillside road was long and cool at dusk. Along the way, travelers hurried toward bustling courtyards and bright guesthouses already filled to the brim.',
-            'Inn after inn had no space left for the weary couple. Yet instead of giving up, they followed a quiet light toward a simple shelter where animals rested.',
-            'There in Bethlehem, Mary gave birth to Jesus, wrapped him in soft strips of cloth, and laid him gently in a manger—revealing God’s closeness to the humble.'
-        ]),
-        skyPalette: Object.freeze({
-            top: '#0A1026',
-            mid: '#1E2A5E',
-            bottom: '#D97706',
-            fogColor: '#172044',
-            fogDensity: 0.015,
-            groundColor: '#4A4339',
-            accentColor: '#FDE047'
-        }),
-        hiddenSpritePos: Object.freeze({ x: -11.5, y: 1.15, z: -14.0 }),
-        zones: Object.freeze([
-            Object.freeze({ index: 1, label: 'Hillside Trail', x: 0, z: -8, cue: 'Gather warm embers along the trail.' }),
-            Object.freeze({ index: 2, label: 'Crowded Inns', x: 3.5, z: -22, cue: 'Check the crowded inns together.' }),
-            Object.freeze({ index: 3, label: 'Bethlehem Stable', x: 0, z: -36, cue: 'Reach the glowing stable under the star.' })
-        ])
+        playable: false,
+        archived: true
     }),
     'good-samaritan': Object.freeze({
         slug: 'good-samaritan',
@@ -586,8 +1008,10 @@ const FALLBACK_STORIES = Object.freeze({
         title: 'The Good Samaritan',
         subtitle: 'Mercy on the Jericho Road',
         scriptureRef: 'Luke 10:25–37',
-        seasonTag: 'ordinary',
+        seasonTag: 'all_season',
+        seasonLabel: 'All Seasons',
         playable: true,
+        archived: false,
         mode: 'five_level',
         levelCount: 5,
         levels: FALLBACK_SAMARITAN_LEVELS,
@@ -595,19 +1019,19 @@ const FALLBACK_STORIES = Object.freeze({
         parSeconds: 195,
         requiredBeats: 3,
         sparkHook: 'On the Jericho road, mercy slows down to help a hurting neighbor.',
-        goalSummary: 'Help the wounded neighbor and escort them to the Roadside Inn · 3 Checkpoints',
+        goalSummary: 'Help the wounded neighbor across 5 unique worlds to the Roadside Inn',
         stepObjectives: Object.freeze([
-            'Stop beside the wounded traveler',
-            'Gather oil & cool water along the road',
-            'Escort your neighbor safely to the Inn'
+            'Gather supplies in the Jerusalem market & shop',
+            'Brave the rocky ravine, forest bridges & courtyard wings',
+            'Care faithfully for your neighbor inside the Roadside Inn'
         ]),
-        controlsHint: 'Walk with thumbstick or WASD/Arrows · Tap Guide to stay steady',
+        controlsHint: 'Walk with thumbstick or WASD/Arrows · Tap Action near levers, care stations & gates',
         microCues: Object.freeze([
-            'Walk the steep Jericho road.',
-            'Stop beside the wounded traveler.',
-            'Gather oil and cool water.',
-            'Guide your neighbor with steady care.',
-            'Safe shelter welcomes you both.'
+            'Gather supplies in the Jerusalem market.',
+            'Watch out along the rocky ravine.',
+            'Lower the forest bridges with steady care.',
+            'Open every courtyard wing in mercy.',
+            'Care faithfully inside the Roadside Inn.'
         ]),
         storyCardEcho: 'True love is shown by slowing down to care for the neighbor right in front of us.',
         catechismEcho: 'Caring for the wounded and welcoming strangers reflects the Corporal Works of Mercy in everyday Catholic life (CCC 2447 theme).',
@@ -639,8 +1063,10 @@ const FALLBACK_STORIES = Object.freeze({
         title: 'The Lost Sheep',
         subtitle: 'One Voice in the Mist',
         scriptureRef: 'Luke 15:1–7',
-        seasonTag: 'lent',
+        seasonTag: 'all_season',
+        seasonLabel: 'All Seasons',
         playable: true,
+        archived: false,
         mode: 'single',
         levelCount: 1,
         levels: Object.freeze([]),
@@ -692,8 +1118,10 @@ const FALLBACK_STORIES = Object.freeze({
         title: 'Loaves & Fishes',
         subtitle: 'Generosity on the Hillside',
         scriptureRef: 'John 6:1–14',
-        seasonTag: 'easter',
+        seasonTag: 'all_season',
+        seasonLabel: 'All Seasons',
         playable: true,
+        archived: false,
         mode: 'single',
         levelCount: 1,
         levels: Object.freeze([]),
@@ -770,18 +1198,29 @@ function computeClientLevelScore({
     echoFirstTryCount = 0,
     maxStreak = 0,
     spriteFound = false,
-    echoGateCount = 3
+    echoGateCount = 3,
+    maxCombo = 1,
+    bonusRelicsFound = 0,
+    maxBonusRelics = 3,
+    zeroHitClear = false
 } = {}) {
     const lv = Math.max(1, Math.min(5, Math.floor(Number(levelNum) || 1)));
     const limit = Math.max(60, Math.floor(Number(timeLimitSeconds) || 240));
     const dur = Math.max(0, Math.floor(Number(durationSeconds) || 0));
     const echoCount = Math.max(0, Math.min(Math.max(0, echoGateCount), Math.floor(Number(echoFirstTryCount) || 0)));
     const streak = Math.max(0, Math.min(20, Math.floor(Number(maxStreak) || 0)));
+    const clampedCombo = Math.max(1, Math.min(4, Math.floor(Number(maxCombo) || 1)));
+    const relicCap = Math.max(0, Math.min(10, Math.floor(Number(maxBonusRelics) || 0)));
+    const clampedRelics = Math.max(0, Math.min(relicCap, Math.floor(Number(bonusRelicsFound) || 0)));
+    const isZeroHit = Boolean(zeroHitClear);
     const baseScore = 300 + lv * 100;
     const remainingSeconds = Math.max(0, limit - dur);
     const timeBonus = remainingSeconds * 2;
     const echoBonus = echoCount * 120;
     const streakBonus = streak * 40;
+    const comboBonus = (clampedCombo - 1) * 75;
+    const relicBonus = clampedRelics * 60;
+    const zeroHitBonus = isZeroHit ? 100 : 0;
     const spriteBonus = spriteFound ? 200 : 0;
     return {
         baseScore,
@@ -789,8 +1228,14 @@ function computeClientLevelScore({
         remainingSeconds,
         echoBonus,
         streakBonus,
+        maxCombo: clampedCombo,
+        comboBonus,
+        bonusRelicsFound: clampedRelics,
+        relicBonus,
+        zeroHitClear: isZeroHit,
+        zeroHitBonus,
         spriteBonus,
-        totalScore: baseScore + timeBonus + echoBonus + streakBonus + spriteBonus
+        totalScore: baseScore + timeBonus + echoBonus + streakBonus + comboBonus + relicBonus + zeroHitBonus + spriteBonus
     };
 }
 
@@ -1049,6 +1494,20 @@ const KoinoniaStoryRescueEngine = {
         currentScore: 0,
         currentStreak: 0,
         maxStreak: 0,
+        lanternCharges: 3,
+        maxLanternCharges: 3,
+        comboMultiplier: 1,
+        maxCombo: 1,
+        bonusRelicsFound: 0,
+        totalBonusRelics: 0,
+        hitsTaken: 0,
+        invulnTimer: 0,
+        hitstopTimer: 0,
+        leversPulled: 0,
+        stationsCompleted: 0,
+        activeObjectiveIndex: 0,
+        leaderBestSeconds: null,
+        leaderTopScore: 0,
         echoFirstTryCount: 0,
         echoGatesCleared: 0,
         activeEchoGateIndex: -1,
@@ -1095,9 +1554,15 @@ const KoinoniaStoryRescueEngine = {
     },
 
     resolveStory(slug, providedStory) {
-        const cleanSlug = String(slug || (providedStory && providedStory.slug) || 'journey-to-bethlehem').trim().toLowerCase();
-        const fallback = FALLBACK_STORIES[cleanSlug] || FALLBACK_STORIES['journey-to-bethlehem'];
+        const cleanSlug = String(slug || (providedStory && providedStory.slug) || 'good-samaritan').trim().toLowerCase();
+        const fallback = FALLBACK_STORIES[cleanSlug] || FALLBACK_STORIES['good-samaritan'];
+        if (fallback && fallback.archived) {
+            return fallback;
+        }
         if (providedStory && typeof providedStory === 'object') {
+            if (providedStory.archived) {
+                return { ...providedStory, playable: false, archived: true };
+            }
             const mergedLevels = Array.isArray(providedStory.levels) && providedStory.levels.length > 0
                 ? providedStory.levels
                 : (Array.isArray(fallback.levels) ? fallback.levels : []);
@@ -1152,11 +1617,11 @@ const KoinoniaStoryRescueEngine = {
             opts = maybeOpts && typeof maybeOpts === 'object' ? { ...maybeOpts } : {};
         } else if (slugOrOpts && typeof slugOrOpts === 'object') {
             opts = { ...slugOrOpts };
-            slug = opts.slug || (opts.story && opts.story.slug) || 'journey-to-bethlehem';
+            slug = opts.slug || (opts.story && opts.story.slug) || 'good-samaritan';
         }
 
         const story = this.resolveStory(slug, opts.story);
-        if (!story || story.playable === false) {
+        if (!story || story.playable === false || story.archived === true) {
             return false;
         }
 
@@ -1285,6 +1750,23 @@ const KoinoniaStoryRescueEngine = {
         rs.currentScore = 0;
         rs.currentStreak = 0;
         rs.maxStreak = 0;
+        const maxCh = lv && Number.isFinite(Number(lv.lanternCharges)) ? Math.max(1, Number(lv.lanternCharges)) : 3;
+        rs.lanternCharges = maxCh;
+        rs.maxLanternCharges = maxCh;
+        rs.comboMultiplier = 1;
+        rs.maxCombo = 1;
+        rs.bonusRelicsFound = 0;
+        rs.totalBonusRelics = lv && Array.isArray(lv.bonusRelics) ? lv.bonusRelics.length : 0;
+        rs.hitsTaken = 0;
+        rs.invulnTimer = 0;
+        rs.hitstopTimer = 0;
+        rs.leversPulled = 0;
+        rs.stationsCompleted = 0;
+        rs.activeObjectiveIndex = 0;
+        rs.leaderBestSeconds = lv && lv.bestSeconds !== undefined && lv.bestSeconds !== null
+            ? Number(lv.bestSeconds)
+            : null;
+        rs.leaderTopScore = s && Number.isFinite(Number(s.topScore)) ? Math.max(0, Number(s.topScore)) : 0;
         rs.echoFirstTryCount = 0;
         rs.echoGatesCleared = 0;
         rs.activeEchoGateIndex = -1;
@@ -1309,8 +1791,7 @@ const KoinoniaStoryRescueEngine = {
         rs.fedClusters = 0;
         rs.totalClusters = 6;
         rs.companionJoined = Boolean(
-            (s && s.slug === 'journey-to-bethlehem')
-            || (lv && s && s.slug === 'good-samaritan' && lv.levelNum >= 3)
+            lv && s && s.slug === 'good-samaritan' && (lv.levelNum === 3 || lv.levelNum === 5)
         );
         rs.suppliesCollected = 0;
         rs.totalSupplies = lv ? Math.max(3, Number(lv.collectiblesCount) || 3) : 3;
@@ -1710,6 +2191,8 @@ const KoinoniaStoryRescueEngine = {
             template: story.template,
             slug: story.slug,
             isFiveLevel,
+            dioramaType: isFiveLevel && lv ? (lv.dioramaType || 'trail') : null,
+            dioramaBuilderName: null,
             trailLen,
             curveSeed: isFiveLevel ? ((lv.levelNum - 1) * 0.9 + (story.slug === 'good-samaritan' ? 1.4 : 0)) : 0,
             goalZ: isFiveLevel ? (6 - trailLen) : -36,
@@ -1731,8 +2214,12 @@ const KoinoniaStoryRescueEngine = {
             spriteHalo,
             spriteCollected: false,
             activeTarget: new THREE.Vector3(0, 0, -8),
-            // Template-specific collections
+            lastCheckpointPos: new THREE.Vector3(0, 0, 5.5),
+            // Template-specific & diorama collections
             collectibles: [],
+            bonusRelics: [],
+            bridgeLevers: [],
+            careStations: [],
             inns: [],
             goalMarker: null,
             dawnFlareMesh: null,
@@ -1750,12 +2237,12 @@ const KoinoniaStoryRescueEngine = {
             orbitBreadGroup: null,
             twelveBasketsGroup: null,
             bounds: isFiveLevel
-                ? { minX: -28, maxX: 28, minZ: 6 - trailLen - 6, maxZ: 12 }
+                ? { minX: -24, maxX: 24, minZ: 6 - trailLen - 8, maxZ: 12 }
                 : { minX: -22, maxX: 22, minZ: -42, maxZ: 12 }
         };
 
         if (isFiveLevel) {
-            this.populateFiveLevelTrailScene(scene, world, story, lv, isEco);
+            this.populateFiveLevelDiorama(scene, world, story, lv, isEco);
         } else if (story.template === 'escort_mercy') {
             this.populateEscortMercyScene(scene, world, story);
         } else if (story.template === 'search_shepherd') {
@@ -1779,123 +2266,41 @@ const KoinoniaStoryRescueEngine = {
     },
 
     populateFiveLevelTrailScene(scene, world, story, lv, isEco) {
-        const isBethlehem = story.slug === 'journey-to-bethlehem';
-        const trailLen = world.trailLen;
-        const curveSeed = world.curveSeed;
-        const goalZ = world.goalZ;
+        return this.populateFiveLevelDiorama(scene, world, story, lv, isEco);
+    },
 
-        // 1. Instanced parametric S-curve winding road slabs (1 draw call!)
-        const slabStep = 2.6;
-        const slabCount = Math.ceil(trailLen / slabStep) + 3;
-        const slabGeo = new THREE.BoxGeometry(5.6, 0.1, 3.3);
-        const slabMat = new THREE.MeshStandardMaterial({
-            color: isBethlehem ? 0x6b6052 : 0xc29563,
-            roughness: 0.94
-        });
-        const roadInstanced = new THREE.InstancedMesh(slabGeo, slabMat, slabCount);
-        for (let i = 0; i < slabCount; i += 1) {
-            const z = 7 - i * slabStep;
-            const cx = getTrailCenterX(z, trailLen, curveSeed);
-            const nextCx = getTrailCenterX(z - slabStep, trailLen, curveSeed);
-            const yaw = Math.atan2(nextCx - cx, -slabStep);
-            _tmpDummy.position.set(cx, 0.04, z);
-            _tmpDummy.rotation.set(0, yaw, 0);
-            _tmpDummy.scale.set(1, 1, 1);
-            _tmpDummy.updateMatrix();
-            roadInstanced.setMatrixAt(i, _tmpDummy.matrix);
+    populateFiveLevelDiorama(scene, world, story, lv, isEco) {
+        const dType = lv && lv.dioramaType ? String(lv.dioramaType) : 'canyon_ambush';
+        world.dioramaType = dType;
+        switch (dType) {
+        case 'market_shop_interior':
+            this.buildMarketShopDiorama(scene, world, lv, isEco);
+            break;
+        case 'canyon_ambush':
+            this.buildCanyonAmbushDiorama(scene, world, lv, isEco);
+            break;
+        case 'forest_bridge':
+            this.buildForestBridgeDiorama(scene, world, lv, isEco);
+            break;
+        case 'courtyard_wings':
+            this.buildCourtyardWingsDiorama(scene, world, lv, isEco);
+            break;
+        case 'inn_interior_finale':
+            this.buildInnInteriorDiorama(scene, world, lv, isEco);
+            break;
+        default:
+            this.buildCanyonAmbushDiorama(scene, world, lv, isEco);
+            break;
         }
-        roadInstanced.instanceMatrix.needsUpdate = true;
-        scene.add(roadInstanced);
+        this.updateActiveObjectiveTarget(world);
+    },
 
-        // 2. Instanced olive/pine trees & canyon boulders framing the winding S-curve trail
-        const propCount = isEco ? 36 : 72;
-        const trunkGeo = new THREE.CylinderGeometry(0.15, 0.24, 1.7, 5);
-        const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c3d28, roughness: 0.9 });
-        const crownGeo = new THREE.DodecahedronGeometry(1.05, 0);
-        const crownMat = new THREE.MeshStandardMaterial({
-            color: isBethlehem ? 0x3b6e4c : 0x9a6b44,
-            roughness: 0.88,
-            flatShading: true
-        });
-        const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, propCount);
-        const crowns = new THREE.InstancedMesh(crownGeo, crownMat, propCount);
-        const rockGeo = new THREE.DodecahedronGeometry(1.35, 0);
-        const rockMat = new THREE.MeshStandardMaterial({
-            color: isBethlehem ? 0x64748b : 0xa1623d,
-            roughness: 0.92,
-            flatShading: true
-        });
-        const rockCount = isEco ? 24 : 46;
-        const rocks = new THREE.InstancedMesh(rockGeo, rockMat, rockCount);
-
-        for (let i = 0; i < propCount; i += 1) {
-            const frac = (i + 0.5) / propCount;
-            const z = 6 - frac * trailLen;
-            const side = i % 2 === 0 ? -1 : 1;
-            const cx = getTrailCenterX(z, trailLen, curveSeed);
-            const offset = 7.6 + ((i * 5) % 9);
-            const sc = 0.85 + ((i * 11) % 5) * 0.16;
-            _tmpDummy.position.set(cx + side * offset, 0.85 * sc, z);
-            _tmpDummy.rotation.set(0, i * 0.7, 0);
-            _tmpDummy.scale.set(sc, sc, sc);
-            _tmpDummy.updateMatrix();
-            trunks.setMatrixAt(i, _tmpDummy.matrix);
-
-            _tmpDummy.position.set(cx + side * offset, 2.05 * sc, z);
-            _tmpDummy.scale.set(sc * 1.15, sc * 0.95, sc * 1.15);
-            _tmpDummy.updateMatrix();
-            crowns.setMatrixAt(i, _tmpDummy.matrix);
-        }
-        trunks.instanceMatrix.needsUpdate = true;
-        crowns.instanceMatrix.needsUpdate = true;
-        scene.add(trunks);
-        scene.add(crowns);
-
-        for (let i = 0; i < rockCount; i += 1) {
-            const frac = (i + 0.3) / rockCount;
-            const z = 4 - frac * trailLen;
-            const side = i % 2 === 0 ? 1 : -1;
-            const cx = getTrailCenterX(z, trailLen, curveSeed);
-            const offset = 6.2 + ((i * 7) % 12);
-            const sc = 0.7 + ((i * 9) % 5) * 0.25;
-            _tmpDummy.position.set(cx + side * offset, 0.65 * sc, z);
-            _tmpDummy.rotation.set(0, i * 1.1, 0);
-            _tmpDummy.scale.set(sc * 1.3, sc * 0.9, sc);
-            _tmpDummy.updateMatrix();
-            rocks.setMatrixAt(i, _tmpDummy.matrix);
-        }
-        rocks.instanceMatrix.needsUpdate = true;
-        scene.add(rocks);
-
-        // 3. Place Hidden Ember Sprite inside a clear, discoverable side alcove along the S-curve
-        const spriteFrac = 0.48 + ((lv.levelNum % 2) * 0.08);
-        const spriteZ = 6 - trailLen * spriteFrac;
-        const spriteSide = lv.levelNum % 2 === 1 ? -1 : 1;
-        const spriteX = Math.max(-22, Math.min(22, getTrailCenterX(spriteZ, trailLen, curveSeed) + spriteSide * 10.5));
-        if (world.spriteGroup) {
-            world.spriteGroup.position.set(spriteX, 1.15, spriteZ);
-        }
-        const alcoveGroup = new THREE.Group();
-        alcoveGroup.position.set(spriteX, 0, spriteZ);
-        const pillarMat = new THREE.MeshStandardMaterial({ color: isBethlehem ? 0x7c6a58 : 0xb45309, roughness: 0.88 });
-        const leftPil = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.42, 2.6, 6), pillarMat);
-        leftPil.position.set(-1.7, 1.3, -0.8);
-        const rightPil = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.42, 2.6, 6), pillarMat);
-        rightPil.position.set(1.7, 1.3, -0.8);
-        const alcoveGlow = new THREE.Mesh(
-            new THREE.RingGeometry(1.4, 2.1, 24),
-            new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.42, side: THREE.DoubleSide, depthWrite: false })
-        );
-        alcoveGlow.rotation.x = -Math.PI / 2;
-        alcoveGlow.position.y = 0.08;
-        alcoveGroup.add(leftPil, rightPil, alcoveGlow);
-        scene.add(alcoveGroup);
-
-        // 4. Companion (Mary & Joseph in Bethlehem; Wounded Neighbor in Good Samaritan)
+    buildDioramaCompanion(scene, world, x, z) {
         const companion = new THREE.Group();
+        companion.name = 'diorama-companion';
         const compRobe = new THREE.Mesh(
             new THREE.ConeGeometry(0.42, 1.18, 7),
-            new THREE.MeshStandardMaterial({ color: isBethlehem ? 0x2563eb : 0x94a3b8, roughness: 0.78, flatShading: true })
+            new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.78, flatShading: true })
         );
         compRobe.position.y = 0.6;
         companion.add(compRobe);
@@ -1912,127 +2317,124 @@ const KoinoniaStoryRescueEngine = {
         compHalo.rotation.x = -Math.PI / 2;
         compHalo.position.y = 0.07;
         companion.add(compHalo);
-        if (isBethlehem) {
-            const joseph = new THREE.Mesh(
-                new THREE.ConeGeometry(0.38, 1.22, 7),
-                new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.82, flatShading: true })
-            );
-            joseph.position.set(0.76, 0.62, 0.25);
-            companion.add(joseph);
-            const jHead = new THREE.Mesh(
-                new THREE.SphereGeometry(0.21, 8, 7),
-                new THREE.MeshStandardMaterial({ color: 0xd99b6c, roughness: 0.7 })
-            );
-            jHead.position.set(0.76, 1.36, 0.25);
-            companion.add(jHead);
-            companion.position.set(-1.1, 0, 4.4);
-        } else if (lv.levelNum >= 3) {
-            companion.position.set(-1.1, 0, 4.4);
-        } else {
-            const meetZ = 6 - trailLen * 0.14;
-            companion.position.set(getTrailCenterX(meetZ, trailLen, curveSeed) + 1.8, 0, meetZ);
-        }
+        companion.position.set(x, 0, z);
         scene.add(companion);
         world.companionGroup = companion;
+        return companion;
+    },
 
-        // 5. Supplies / Warmth Embers spaced along the winding trail
-        const itemCount = Math.max(3, Number(lv.collectiblesCount) || 3);
-        const itemMat = new THREE.MeshStandardMaterial({
-            color: isBethlehem ? 0xf97316 : 0x38bdf8,
-            emissive: isBethlehem ? 0xea580c : 0x0284c7,
-            emissiveIntensity: 0.65,
-            roughness: 0.3
-        });
-        for (let i = 0; i < itemCount; i += 1) {
-            const frac = 0.12 + (i / itemCount) * 0.76;
-            const z = 6 - trailLen * frac;
-            const cx = getTrailCenterX(z, trailLen, curveSeed);
-            const x = cx + (i % 2 === 0 ? -1.9 : 1.9);
-            const mesh = new THREE.Mesh(new THREE.OctahedronGeometry(0.4, 0), itemMat);
-            mesh.position.set(x, 0.92, z);
-            scene.add(mesh);
-            world.collectibles.push({ mesh, collected: false, x, z });
+    buildDioramaSpriteAlcove(scene, world, lv, pillarHex = 0xb45309) {
+        const sp = lv && lv.hiddenSpritePos ? lv.hiddenSpritePos : { x: 12, y: 1.15, z: -48 };
+        if (world.spriteGroup) {
+            world.spriteGroup.position.set(sp.x, sp.y || 1.15, sp.z);
         }
+        const alcoveGroup = new THREE.Group();
+        alcoveGroup.name = 'diorama-sprite-alcove';
+        alcoveGroup.position.set(sp.x, 0, sp.z);
+        const pillarMat = new THREE.MeshStandardMaterial({ color: pillarHex, roughness: 0.86 });
+        const leftPil = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.36, 2.4, 7), pillarMat);
+        leftPil.position.set(-1.55, 1.2, -0.75);
+        const rightPil = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.36, 2.4, 7), pillarMat);
+        rightPil.position.set(1.55, 1.2, -0.75);
+        const alcoveGlow = new THREE.Mesh(
+            new THREE.RingGeometry(1.3, 1.95, 24),
+            new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.44, side: THREE.DoubleSide, depthWrite: false })
+        );
+        alcoveGlow.rotation.x = -Math.PI / 2;
+        alcoveGlow.position.y = 0.08;
+        alcoveGroup.add(leftPil, rightPil, alcoveGlow);
+        scene.add(alcoveGroup);
+    },
 
-        // 6. Optional tempting shortcut coins (Lv 2)
-        if (lv.hasDetourCoins) {
-            const gemMat = new THREE.MeshBasicMaterial({ color: 0xc084fc });
-            const detFracs = [0.24, 0.54, 0.72];
-            for (let i = 0; i < detFracs.length; i += 1) {
-                const z = 6 - trailLen * detFracs[i];
-                const x = getTrailCenterX(z, trailLen, curveSeed) + (i % 2 === 0 ? 7.4 : -7.4);
-                const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.36, 0), gemMat);
-                gem.position.set(x, 0.95, z);
-                scene.add(gem);
-                world.detourGems.push({ mesh: gem, collected: false, x, z });
-            }
-        }
-
-        // 7. Closed glowing inns along town road (Bethlehem Lv 3 & Lv 5)
-        if (lv.hasClosedInns) {
-            const innFracs = [0.22, 0.46, 0.68];
-            for (let i = 0; i < innFracs.length; i += 1) {
-                const z = 6 - trailLen * innFracs[i];
-                const side = i % 2 === 0 ? -1 : 1;
-                const x = getTrailCenterX(z, trailLen, curveSeed) + side * 6.2;
-                const inn = new THREE.Group();
-                const body = new THREE.Mesh(
-                    new THREE.BoxGeometry(3.6, 2.6, 3.0),
-                    new THREE.MeshStandardMaterial({ color: 0x8a6d4b, roughness: 0.86 })
-                );
-                body.position.y = 1.3;
-                inn.add(body);
-                const door = new THREE.Mesh(
-                    new THREE.BoxGeometry(0.95, 1.6, 0.14),
-                    new THREE.MeshStandardMaterial({ color: 0x451a03, emissive: 0xf59e0b, emissiveIntensity: 0.45 })
-                );
-                door.position.set(0, 0.8, 1.52);
-                inn.add(door);
-                inn.position.set(x, 0, z);
-                inn.rotation.y = side < 0 ? 0.55 : -0.55;
-                scene.add(inn);
-                world.inns.push({ group: inn, checked: false, x, z });
-            }
-        }
-
-        // 8. Glowing Checkpoint Arches (Beats 1 & 2 along the trail)
-        const checkpoints = Array.isArray(lv.checkpoints) ? lv.checkpoints : [];
+    buildDioramaCheckpoints(scene, world, lv, archHex = 0xf59e0b) {
+        const checkpoints = Array.isArray(lv && lv.checkpoints) ? lv.checkpoints : [];
         for (let i = 0; i < Math.min(2, checkpoints.length); i += 1) {
             const cp = checkpoints[i];
-            const z = 6 - trailLen * (cp.progressFrac || (i === 0 ? 0.30 : 0.65));
-            const cx = getTrailCenterX(z, trailLen, curveSeed);
+            const z = Number.isFinite(Number(cp.z)) ? Number(cp.z) : (6 - world.trailLen * (cp.progressFrac || (i === 0 ? 0.30 : 0.65)));
+            const cx = Number.isFinite(Number(cp.x)) ? Number(cp.x) : 0;
             const arch = new THREE.Group();
             const archMat = new THREE.MeshStandardMaterial({
-                color: 0xf59e0b,
+                color: archHex,
                 emissive: 0xd97706,
-                emissiveIntensity: 0.35,
-                roughness: 0.5
+                emissiveIntensity: 0.32,
+                roughness: 0.52
             });
-            const pL = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 3.4, 8), archMat);
-            pL.position.set(-3.1, 1.7, 0);
-            const pR = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 3.4, 8), archMat);
-            pR.position.set(3.1, 1.7, 0);
-            const topBar = new THREE.Mesh(new THREE.BoxGeometry(6.6, 0.28, 0.32), archMat);
-            topBar.position.set(0, 3.4, 0);
+            const pL = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 3.2, 8), archMat);
+            pL.position.set(-3.4, 1.6, 0);
+            const pR = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 3.2, 8), archMat);
+            pR.position.set(3.4, 1.6, 0);
+            const topBar = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.26, 0.3), archMat);
+            topBar.position.set(0, 3.2, 0);
             arch.add(pL, pR, topBar);
             arch.position.set(cx, 0, z);
             scene.add(arch);
             world.checkpointArches.push({ index: i + 1, group: arch, mat: archMat, x: cx, z, reached: false, cue: cp.cue });
         }
+    },
 
-        // 9. Multi-Lane 3D Echo Gates spanning the trail
+    buildPhysicalEchoGates(scene, world, lv, getCenterXFn) {
         const laneColors = [0xf59e0b, 0x38bdf8, 0x34d399];
-        const gates = Array.isArray(lv.echoGates) ? lv.echoGates : [];
+        const gates = Array.isArray(lv && lv.echoGates) ? lv.echoGates : [];
         for (let i = 0; i < gates.length; i += 1) {
             const g = gates[i];
-            const z = 6 - trailLen * (g.progressFrac || 0.55);
-            const cx = getTrailCenterX(z, trailLen, curveSeed);
+            const z = Number.isFinite(Number(g.z)) ? Number(g.z) : (6 - world.trailLen * (g.progressFrac || 0.55));
+            const cx = typeof getCenterXFn === 'function' ? getCenterXFn(z) : 0;
             const choiceCount = Math.max(2, Math.min(3, Array.isArray(g.choices) ? g.choices.length : 2));
-            const laneWidth = 3.4;
+            const laneWidth = 3.2;
             const totalW = choiceCount * laneWidth;
+            const gateStyle = g.gateStyle || 'hinged_door';
+
             const gateGroup = new THREE.Group();
+            gateGroup.name = `physical-echo-gate-${i}`;
             gateGroup.position.set(cx, 0, z);
 
+            // Outer stone/timber frame
+            const frameMat = new THREE.MeshStandardMaterial({ color: 0x78593c, roughness: 0.85 });
+            const outerL = new THREE.Mesh(new THREE.BoxGeometry(0.55, 4.1, 0.7), frameMat);
+            outerL.position.set(-totalW / 2 - 0.35, 2.05, 0);
+            const outerR = new THREE.Mesh(new THREE.BoxGeometry(0.55, 4.1, 0.7), frameMat);
+            outerR.position.set(totalW / 2 + 0.35, 2.05, 0);
+            const archTop = new THREE.Mesh(new THREE.BoxGeometry(totalW + 1.3, 0.52, 0.75), frameMat);
+            archTop.position.set(0, 4.15, 0);
+            gateGroup.add(outerL, outerR, archTop);
+
+            // Physical barrier doors / drawbridge that animate smoothly open when solved!
+            const doorMat = new THREE.MeshStandardMaterial({
+                color: gateStyle === 'drawbridge' ? 0x92400e : (gateStyle === 'stone_arch' ? 0x64748b : 0x7c4a22),
+                emissive: 0x451a03,
+                emissiveIntensity: 0.2,
+                roughness: 0.72
+            });
+            const doorHalfW = totalW * 0.48;
+            let doorLeftPivot = null;
+            let doorRightPivot = null;
+            let drawbridgePivot = null;
+
+            if (gateStyle === 'drawbridge') {
+                drawbridgePivot = new THREE.Group();
+                drawbridgePivot.position.set(0, 0.15, 0);
+                const plank = new THREE.Mesh(new THREE.BoxGeometry(totalW * 0.94, 3.1, 0.24), doorMat);
+                plank.position.set(0, 1.55, 0);
+                drawbridgePivot.add(plank);
+                drawbridgePivot.rotation.x = 0; // Upright closed -> lowers to -Math.PI/2 flat bridge
+                gateGroup.add(drawbridgePivot);
+            } else {
+                doorLeftPivot = new THREE.Group();
+                doorLeftPivot.position.set(-totalW / 2, 0, 0);
+                const leafL = new THREE.Mesh(new THREE.BoxGeometry(doorHalfW, 3.2, 0.22), doorMat);
+                leafL.position.set(doorHalfW / 2, 1.6, 0);
+                doorLeftPivot.add(leafL);
+                gateGroup.add(doorLeftPivot);
+
+                doorRightPivot = new THREE.Group();
+                doorRightPivot.position.set(totalW / 2, 0, 0);
+                const leafR = new THREE.Mesh(new THREE.BoxGeometry(doorHalfW, 3.2, 0.22), doorMat);
+                leafR.position.set(-doorHalfW / 2, 1.6, 0);
+                doorRightPivot.add(leafR);
+                gateGroup.add(doorRightPivot);
+            }
+
+            // Lane markers in front of the physical door
             const laneMeshes = [];
             for (let cIdx = 0; cIdx < choiceCount; cIdx += 1) {
                 const lx = -totalW / 2 + laneWidth * (cIdx + 0.5);
@@ -2040,103 +2442,129 @@ const KoinoniaStoryRescueEngine = {
                 const lMat = new THREE.MeshStandardMaterial({
                     color: lColor,
                     emissive: lColor,
-                    emissiveIntensity: 0.42,
-                    roughness: 0.4
+                    emissiveIntensity: 0.45,
+                    roughness: 0.38
                 });
-                const leftPost = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.18, 3.6, 7), lMat);
-                leftPost.position.set(lx - laneWidth * 0.45, 1.8, 0);
-                const rightPost = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.18, 3.6, 7), lMat);
-                rightPost.position.set(lx + laneWidth * 0.45, 1.8, 0);
-                const lintel = new THREE.Mesh(new THREE.BoxGeometry(laneWidth * 0.92, 0.34, 0.38), lMat);
-                lintel.position.set(lx, 3.65, 0);
+                const beaconPost = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 2.3, 7), lMat);
+                beaconPost.position.set(lx, 1.15, 1.15);
                 const strip = new THREE.Mesh(
-                    new THREE.BoxGeometry(laneWidth * 0.82, 0.08, 1.4),
-                    new THREE.MeshBasicMaterial({ color: lColor, transparent: true, opacity: 0.58 })
+                    new THREE.BoxGeometry(laneWidth * 0.78, 0.08, 1.5),
+                    new THREE.MeshBasicMaterial({ color: lColor, transparent: true, opacity: 0.62 })
                 );
-                strip.position.set(lx, 0.08, 0);
-                gateGroup.add(leftPost, rightPost, lintel, strip);
+                strip.position.set(lx, 0.08, 1.25);
+                gateGroup.add(beaconPost, strip);
                 laneMeshes.push({ lMat, strip, lx });
             }
 
+            // Stepping stones leading forward through the doorway (light up when gate opens!)
+            const steppingStones = [];
+            for (let sIdx = 0; sIdx < 4; sIdx += 1) {
+                const stMat = new THREE.MeshStandardMaterial({
+                    color: 0x94a3b8,
+                    emissive: 0xfde047,
+                    emissiveIntensity: 0.08,
+                    roughness: 0.75
+                });
+                const stone = new THREE.Mesh(new THREE.CylinderGeometry(0.58, 0.65, 0.12, 8), stMat);
+                stone.position.set((sIdx % 2 === 0 ? -0.55 : 0.55), 0.07, -1.2 - sIdx * 1.45);
+                gateGroup.add(stone);
+                steppingStones.push({ mesh: stone, mat: stMat });
+            }
+
             const flareRing = new THREE.Mesh(
-                new THREE.RingGeometry(1.2, 2.2, 24),
+                new THREE.RingGeometry(1.2, 2.3, 24),
                 new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false })
             );
             flareRing.rotation.x = -Math.PI / 2;
-            flareRing.position.set(0, 0.14, 0);
+            flareRing.position.set(0, 0.16, 0.6);
             gateGroup.add(flareRing);
 
             scene.add(gateGroup);
             world.echoGates.push({
                 index: i,
                 data: g,
+                gateStyle,
                 group: gateGroup,
+                doorLeftPivot,
+                doorRightPivot,
+                drawbridgePivot,
+                doorMat,
+                steppingStones,
                 laneMeshes,
                 flareRing,
                 flareAge: 99,
                 x: cx,
                 z,
+                halfWidth: totalW / 2 + 0.4,
                 laneWidth,
                 choiceCount,
+                blockerActive: true,
+                opening: false,
+                openProgress: 0,
                 cleared: false,
                 hadWrongAttempt: false
             });
         }
+    },
 
-        // 10. Escalating Hazards (wind gusts, sweeping night-watch beams, patrolling shadow waves)
-        const hazardTypes = Array.isArray(lv.hazardTypes) && lv.hazardTypes.length > 0
+    buildDioramaHazards(scene, world, lv) {
+        const list = Array.isArray(lv && lv.hazards) && lv.hazards.length > 0
+            ? lv.hazards
+            : [];
+        const fallbackTypes = Array.isArray(lv && lv.hazardTypes) && lv.hazardTypes.length > 0
             ? lv.hazardTypes
             : ['wind_gust'];
-        const hazardCount = Math.max(1, Number(lv.hazardsCount) || hazardTypes.length);
-        for (let i = 0; i < hazardCount; i += 1) {
-            const hType = hazardTypes[i % hazardTypes.length];
-            const frac = 0.18 + ((i + 0.5) / hazardCount) * 0.68;
-            const z = 6 - trailLen * frac;
-            const cx = getTrailCenterX(z, trailLen, curveSeed);
+        const count = list.length > 0 ? list.length : Math.max(1, Number(lv && lv.hazardsCount) || fallbackTypes.length);
+
+        for (let i = 0; i < count; i += 1) {
+            const spec = list[i] || null;
+            const hType = (spec && spec.type) || fallbackTypes[i % fallbackTypes.length];
+            const frac = 0.20 + ((i + 0.5) / count) * 0.64;
+            const z = spec && Number.isFinite(Number(spec.z)) ? Number(spec.z) : (6 - world.trailLen * frac);
+            const cx = spec && Number.isFinite(Number(spec.x)) ? Number(spec.x) : 0;
             const hGroup = new THREE.Group();
-            let radius = 1.65;
+            let radius = (spec && Number(spec.radius)) || 1.7;
 
             if (hType === 'watch_beam') {
                 const tower = new THREE.Mesh(
-                    new THREE.CylinderGeometry(0.28, 0.36, 3.8, 7),
+                    new THREE.CylinderGeometry(0.28, 0.38, 3.8, 7),
                     new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.85 })
                 );
                 tower.position.set(0, 1.9, 0);
                 const beam = new THREE.Mesh(
-                    new THREE.BoxGeometry(5.8, 0.25, 0.9),
-                    new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.55 })
+                    new THREE.BoxGeometry(6.2, 0.25, 0.95),
+                    new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.58 })
                 );
                 beam.position.set(0, 0.35, 0);
                 hGroup.add(tower, beam);
-                radius = 2.1;
+                radius = (spec && Number(spec.radius)) || 2.05;
             } else if (hType === 'shadow_wave') {
                 const wave = new THREE.Mesh(
-                    new THREE.TorusGeometry(1.45, 0.32, 8, 20),
-                    new THREE.MeshBasicMaterial({ color: 0x6366f1, transparent: true, opacity: 0.62 })
+                    new THREE.TorusGeometry(1.45, 0.3, 8, 20),
+                    new THREE.MeshBasicMaterial({ color: 0x6366f1, transparent: true, opacity: 0.64 })
                 );
                 wave.rotation.x = Math.PI / 2;
-                wave.position.y = 0.7;
+                wave.position.y = 0.72;
                 const core = new THREE.Mesh(
                     new THREE.OctahedronGeometry(0.55, 0),
-                    new THREE.MeshBasicMaterial({ color: 0xa855f7, transparent: true, opacity: 0.75 })
+                    new THREE.MeshBasicMaterial({ color: 0xa855f7, transparent: true, opacity: 0.76 })
                 );
                 core.position.y = 1.1;
                 hGroup.add(wave, core);
-                radius = 1.85;
+                radius = (spec && Number(spec.radius)) || 1.85;
             } else {
                 const swirl = new THREE.Mesh(
                     new THREE.TorusGeometry(1.3, 0.24, 7, 18),
-                    new THREE.MeshBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.55 })
+                    new THREE.MeshBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.56 })
                 );
                 swirl.rotation.x = Math.PI / 2;
                 swirl.position.y = 0.85;
                 const gustCone = new THREE.Mesh(
                     new THREE.ConeGeometry(0.85, 2.0, 8),
-                    new THREE.MeshBasicMaterial({ color: 0xfde68a, transparent: true, opacity: 0.4 })
+                    new THREE.MeshBasicMaterial({ color: 0xfde68a, transparent: true, opacity: 0.42 })
                 );
                 gustCone.position.y = 1.1;
                 hGroup.add(swirl, gustCone);
-                radius = 1.7;
             }
 
             hGroup.position.set(cx, 0, z);
@@ -2146,79 +2574,763 @@ const KoinoniaStoryRescueEngine = {
                 group: hGroup,
                 baseX: cx,
                 z,
-                amp: hType === 'watch_beam' ? 3.2 : 4.2,
-                speed: 1.15 + lv.levelNum * 0.16 + (i % 3) * 0.2,
+                amp: (spec && Number(spec.amp)) || (hType === 'watch_beam' ? 3.2 : 4.2),
+                speed: (spec && Number(spec.speed)) || (1.2 + (lv ? lv.levelNum : 1) * 0.14),
                 phase: i * 1.6,
                 radius
             });
         }
+    },
 
-        // 11. Destination Sanctuary (Bethlehem Stable + Bright Star + Lv 5 Dawn Flare OR Jericho Sunrise Inn)
-        const goalX = getTrailCenterX(goalZ, trailLen, curveSeed);
-        const goal = new THREE.Group();
-        goal.position.set(goalX, 0, goalZ);
+    buildDioramaBonusRelics(scene, world, lv) {
+        const relics = Array.isArray(lv && lv.bonusRelics) ? lv.bonusRelics : [];
+        const relicMat = new THREE.MeshStandardMaterial({
+            color: 0xfacc15,
+            emissive: 0xd97706,
+            emissiveIntensity: 0.72,
+            roughness: 0.25,
+            metalness: 0.4
+        });
+        for (let i = 0; i < relics.length; i += 1) {
+            const r = relics[i];
+            const mesh = new THREE.Mesh(new THREE.OctahedronGeometry(0.42, 0), relicMat);
+            mesh.position.set(r.x, 1.05, r.z);
+            mesh.scale.set(0.85, 1.35, 0.85);
+            scene.add(mesh);
+            world.bonusRelics.push({
+                id: r.id || `relic-${i}`,
+                label: r.label || 'Bonus Relic',
+                mesh,
+                collected: false,
+                x: r.x,
+                z: r.z
+            });
+        }
+    },
 
-        const shelterBody = new THREE.Mesh(
-            new THREE.BoxGeometry(5.6, 3.0, 4.0),
-            new THREE.MeshStandardMaterial({ color: isBethlehem ? 0x6b4423 : 0xb48a5a, roughness: 0.86 })
-        );
-        shelterBody.position.y = 1.5;
-        goal.add(shelterBody);
+    // =========================================================================
+    // DIORAMA 1: JERUSALEM MARKET & HERBALIST SHOP (market_shop_interior)
+    // =========================================================================
+    buildMarketShopDiorama(scene, world, lv, isEco) {
+        world.dioramaBuilderName = 'buildMarketShopDiorama';
+        const goalZ = -96;
+        world.goalZ = goalZ;
+        world.goalX = 0;
+        world.bounds = { minX: -16, maxX: 16, minZ: goalZ - 8, maxZ: 11 };
 
-        const roof = new THREE.Mesh(
-            new THREE.ConeGeometry(4.5, 2.0, 4),
-            new THREE.MeshStandardMaterial({ color: isBethlehem ? 0x452b14 : 0x92400e, roughness: 0.9 })
-        );
-        roof.position.y = 3.8;
-        roof.rotation.y = Math.PI / 4;
-        goal.add(roof);
+        // Cobblestone market street (InstancedMesh)
+        const slabCount = 42;
+        const slabGeo = new THREE.BoxGeometry(8.6, 0.12, 2.5);
+        const slabMat = new THREE.MeshStandardMaterial({ color: 0xb99d7c, roughness: 0.92 });
+        const street = new THREE.InstancedMesh(slabGeo, slabMat, slabCount);
+        for (let i = 0; i < slabCount; i += 1) {
+            _tmpDummy.position.set(0, 0.05, 8 - i * 2.6);
+            _tmpDummy.rotation.set(0, 0, 0);
+            _tmpDummy.scale.set(1, 1, 1);
+            _tmpDummy.updateMatrix();
+            street.setMatrixAt(i, _tmpDummy.matrix);
+        }
+        street.instanceMatrix.needsUpdate = true;
+        scene.add(street);
 
-        const warmGlow = new THREE.PointLight(0xfde047, 3.4, 22);
-        warmGlow.position.set(0, 2.4, 2.4);
-        goal.add(warmGlow);
+        // Instanced market stalls with wooden frames & colorful fabric awnings
+        const stallSpots = [
+            [-7.2, -6], [-7.2, -16], [-7.2, -26], [-7.2, -38], [-7.2, -52], [-7.2, -64],
+            [7.2, -6], [7.2, -18], [7.2, -62]
+        ];
+        const postGeo = new THREE.BoxGeometry(2.6, 2.4, 2.2);
+        const postMat = new THREE.MeshStandardMaterial({ color: 0x7c4a22, roughness: 0.88 });
+        const awningGeo = new THREE.BoxGeometry(3.1, 0.25, 2.7);
+        const awningMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.72 });
+        const stalls = new THREE.InstancedMesh(postGeo, postMat, stallSpots.length);
+        const awnings = new THREE.InstancedMesh(awningGeo, awningMat, stallSpots.length);
+        const awningColors = [0xd97706, 0xb91c1c, 0x0284c7, 0x15803d, 0x9333ea];
+        const tmpCol = new THREE.Color();
+        for (let i = 0; i < stallSpots.length; i += 1) {
+            const [sx, sz] = stallSpots[i];
+            _tmpDummy.position.set(sx, 1.2, sz);
+            _tmpDummy.rotation.set(0, 0, 0);
+            _tmpDummy.scale.set(1, 1, 1);
+            _tmpDummy.updateMatrix();
+            stalls.setMatrixAt(i, _tmpDummy.matrix);
 
+            _tmpDummy.position.set(sx, 2.55, sz);
+            _tmpDummy.rotation.set(0, 0, sx < 0 ? -0.14 : 0.14);
+            _tmpDummy.updateMatrix();
+            awnings.setMatrixAt(i, _tmpDummy.matrix);
+            tmpCol.setHex(awningColors[i % awningColors.length]);
+            awnings.setColorAt(i, tmpCol);
+        }
+        stalls.instanceMatrix.needsUpdate = true;
+        awnings.instanceMatrix.needsUpdate = true;
+        if (awnings.instanceColor) awnings.instanceColor.needsUpdate = true;
+        scene.add(stalls, awnings);
+
+        // Walled Herbalist Shop Interior (east side x = 3..14, z = -33..-51) with cut-away front wall
+        const shopGroup = new THREE.Group();
+        shopGroup.name = 'herbalist-shop-interior';
+        const floorMat = new THREE.MeshStandardMaterial({ color: 0x8b5e34, roughness: 0.85 });
+        const shopFloor = new THREE.Mesh(new THREE.BoxGeometry(11.4, 0.16, 17.5), floorMat);
+        shopFloor.position.set(8.6, 0.08, -42.0);
+        shopGroup.add(shopFloor);
+
+        const wallMat = new THREE.MeshStandardMaterial({ color: 0xe6d5b8, roughness: 0.9 });
+        const backWall = new THREE.Mesh(new THREE.BoxGeometry(0.45, 3.2, 17.5), wallMat);
+        backWall.position.set(14.2, 1.6, -42.0);
+        const northWall = new THREE.Mesh(new THREE.BoxGeometry(11.4, 3.2, 0.45), wallMat);
+        northWall.position.set(8.6, 1.6, -50.6);
+        // Low cut-away front parapet for clean mobile camera sightlines
+        const southCutaway = new THREE.Mesh(new THREE.BoxGeometry(11.4, 0.72, 0.42), wallMat);
+        southCutaway.position.set(8.6, 0.36, -33.4);
+        shopGroup.add(backWall, northWall, southCutaway);
+
+        // Apothecary counter & shelves inside the shop
+        const woodMat = new THREE.MeshStandardMaterial({ color: 0x5c3a21, roughness: 0.82 });
+        const counter = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.1, 5.4), woodMat);
+        counter.position.set(10.2, 0.55, -40.5);
+        const shelf = new THREE.Mesh(new THREE.BoxGeometry(0.7, 2.4, 6.2), woodMat);
+        shelf.position.set(13.5, 1.2, -39.5);
+        shopGroup.add(counter, shelf);
+
+        if (!isEco) {
+            const shopLight = new THREE.PointLight(0xfde68a, 2.4, 16);
+            shopLight.position.set(8.6, 2.9, -41.5);
+            shopGroup.add(shopLight);
+        }
+        scene.add(shopGroup);
+
+        // Supply items (Olive Oil Flask, Linen Bandages, Water Skin)
+        const supplySpecs = Array.isArray(lv.supplies) && lv.supplies.length > 0
+            ? lv.supplies
+            : [{ key: 'oil_flask', label: 'Olive Oil Flask', x: -5.2, z: -16 }, { key: 'bandages', label: 'Linen Bandages', x: 6.4, z: -38 }, { key: 'water_skin', label: 'Cool Water Skin', x: 4.8, z: -45.5 }];
+        const supplyColors = [0xf59e0b, 0xf8fafc, 0x38bdf8];
+        for (let i = 0; i < supplySpecs.length; i += 1) {
+            const sp = supplySpecs[i];
+            const mat = new THREE.MeshStandardMaterial({
+                color: supplyColors[i % supplyColors.length],
+                emissive: supplyColors[i % supplyColors.length],
+                emissiveIntensity: 0.55,
+                roughness: 0.35
+            });
+            const mesh = new THREE.Mesh(new THREE.OctahedronGeometry(0.44, 0), mat);
+            mesh.position.set(sp.x, 0.96, sp.z);
+            scene.add(mesh);
+            world.collectibles.push({ mesh, collected: false, x: sp.x, z: sp.z, key: sp.key, label: sp.label });
+        }
+
+        // Jerusalem City Gate Exit Sanctuary at goalZ
+        const cityGate = new THREE.Group();
+        cityGate.position.set(0, 0, goalZ);
+        const stoneMat = new THREE.MeshStandardMaterial({ color: 0xc4a484, roughness: 0.9 });
+        const towerL = new THREE.Mesh(new THREE.BoxGeometry(3.4, 5.2, 3.6), stoneMat);
+        towerL.position.set(-5.2, 2.6, 0);
+        const towerR = new THREE.Mesh(new THREE.BoxGeometry(3.4, 5.2, 3.6), stoneMat);
+        towerR.position.set(5.2, 2.6, 0);
+        const gateBridge = new THREE.Mesh(new THREE.BoxGeometry(13.8, 1.2, 3.2), stoneMat);
+        gateBridge.position.set(0, 4.6, 0);
         const goalRing = new THREE.Mesh(
-            new THREE.RingGeometry(2.6, 3.4, 28),
-            new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.78, side: THREE.DoubleSide })
+            new THREE.RingGeometry(2.5, 3.3, 28),
+            new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.8, side: THREE.DoubleSide })
         );
         goalRing.rotation.x = -Math.PI / 2;
-        goalRing.position.set(0, 0.09, 2.4);
-        goal.add(goalRing);
+        goalRing.position.set(0, 0.1, 1.5);
+        cityGate.add(towerL, towerR, gateBridge, goalRing);
+        scene.add(cityGate);
+        world.goalMarker = cityGate;
 
-        if (isBethlehem) {
-            const star = new THREE.Mesh(
-                new THREE.OctahedronGeometry(lv.levelNum === 5 ? 1.2 : 0.88, 0),
-                new THREE.MeshBasicMaterial({ color: 0xfef08a })
-            );
-            star.position.set(0, 8.2, 0);
-            goal.add(star);
+        this.buildDioramaSpriteAlcove(scene, world, lv, 0x92400e);
+        this.buildDioramaCheckpoints(scene, world, lv, 0xd97706);
+        this.buildPhysicalEchoGates(scene, world, lv, () => 0);
+        this.buildDioramaHazards(scene, world, lv);
+        this.buildDioramaBonusRelics(scene, world, lv);
+    },
+
+    // =========================================================================
+    // DIORAMA 2: JERICHO ROCKY RAVINE (canyon_ambush)
+    // =========================================================================
+    buildCanyonAmbushDiorama(scene, world, lv, isEco) {
+        world.dioramaBuilderName = 'buildCanyonAmbushDiorama';
+        const trailLen = world.trailLen;
+        const curveSeed = world.curveSeed;
+        const goalZ = 6 - trailLen;
+        world.goalZ = goalZ;
+        world.goalX = getTrailCenterX(goalZ, trailLen, curveSeed);
+        world.bounds = { minX: -22, maxX: 22, minZ: goalZ - 8, maxZ: 12 };
+
+        // Switchback canyon road slabs (InstancedMesh)
+        const slabStep = 2.6;
+        const slabCount = Math.ceil(trailLen / slabStep) + 3;
+        const slabGeo = new THREE.BoxGeometry(5.8, 0.12, 3.2);
+        const slabMat = new THREE.MeshStandardMaterial({ color: 0xc28b5a, roughness: 0.94 });
+        const road = new THREE.InstancedMesh(slabGeo, slabMat, slabCount);
+        for (let i = 0; i < slabCount; i += 1) {
+            const z = 7 - i * slabStep;
+            const cx = getTrailCenterX(z, trailLen, curveSeed);
+            const nextCx = getTrailCenterX(z - slabStep, trailLen, curveSeed);
+            _tmpDummy.position.set(cx, 0.05, z);
+            _tmpDummy.rotation.set(0, Math.atan2(nextCx - cx, -slabStep), 0);
+            _tmpDummy.scale.set(1, 1, 1);
+            _tmpDummy.updateMatrix();
+            road.setMatrixAt(i, _tmpDummy.matrix);
+        }
+        road.instanceMatrix.needsUpdate = true;
+        scene.add(road);
+
+        // Terraced sandstone cliff walls (InstancedMesh stepped mesas)
+        const mesaCount = isEco ? 32 : 56;
+        const mesaGeo = new THREE.BoxGeometry(4.4, 3.6, 5.2);
+        const mesaMat = new THREE.MeshStandardMaterial({ color: 0xa15532, roughness: 0.94, flatShading: true });
+        const mesas = new THREE.InstancedMesh(mesaGeo, mesaMat, mesaCount);
+        for (let i = 0; i < mesaCount; i += 1) {
+            const frac = (i + 0.5) / mesaCount;
+            const z = 5 - frac * trailLen;
+            const side = i % 2 === 0 ? -1 : 1;
+            const cx = getTrailCenterX(z, trailLen, curveSeed);
+            const tier = (i % 3) + 1;
+            _tmpDummy.position.set(cx + side * (7.8 + tier * 2.1), tier * 1.15, z);
+            _tmpDummy.rotation.set(0, (i % 4) * 0.18, 0);
+            _tmpDummy.scale.set(1.0 + (i % 2) * 0.35, 0.8 + tier * 0.35, 1.1);
+            _tmpDummy.updateMatrix();
+            mesas.setMatrixAt(i, _tmpDummy.matrix);
+        }
+        mesas.instanceMatrix.needsUpdate = true;
+        scene.add(mesas);
+
+        // Broken stone canyon arches framing switchbacks
+        const archFracs = [0.22, 0.52, 0.84];
+        const archStoneMat = new THREE.MeshStandardMaterial({ color: 0xb97a56, roughness: 0.9 });
+        for (let i = 0; i < archFracs.length; i += 1) {
+            const z = 6 - trailLen * archFracs[i];
+            const cx = getTrailCenterX(z, trailLen, curveSeed);
+            const archG = new THREE.Group();
+            archG.position.set(cx, 0, z);
+            const pL = new THREE.Mesh(new THREE.BoxGeometry(1.2, 4.4, 1.2), archStoneMat);
+            pL.position.set(-4.6, 2.2, 0);
+            const pR = new THREE.Mesh(new THREE.BoxGeometry(1.2, 3.6, 1.2), archStoneMat);
+            pR.position.set(4.6, 1.8, 0);
+            const lintel = new THREE.Mesh(new THREE.BoxGeometry(8.2, 0.85, 1.1), archStoneMat);
+            lintel.position.set(-0.6, 4.3, 0);
+            lintel.rotation.z = -0.06;
+            archG.add(pL, pR, lintel);
+            scene.add(archG);
         }
 
-        if (lv.hasDawnFlare || lv.levelNum === 5) {
-            const dawnBeam = new THREE.Mesh(
-                new THREE.CylinderGeometry(0.6, 2.8, 22, 12, 1, true),
-                new THREE.MeshBasicMaterial({
-                    color: 0xfef08a,
-                    transparent: true,
-                    opacity: 0.24,
-                    side: THREE.DoubleSide,
-                    depthWrite: false
-                })
-            );
-            dawnBeam.position.set(0, 11, 0);
-            goal.add(dawnBeam);
-            world.dawnFlareMesh = dawnBeam;
+        // Supplies along switchbacks
+        const itemCount = Math.max(4, Number(lv.collectiblesCount) || 4);
+        const itemMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.6, roughness: 0.3 });
+        for (let i = 0; i < itemCount; i += 1) {
+            const frac = 0.14 + (i / itemCount) * 0.72;
+            const z = 6 - trailLen * frac;
+            const x = getTrailCenterX(z, trailLen, curveSeed) + (i % 2 === 0 ? -1.8 : 1.8);
+            const mesh = new THREE.Mesh(new THREE.OctahedronGeometry(0.4, 0), itemMat);
+            mesh.position.set(x, 0.92, z);
+            scene.add(mesh);
+            world.collectibles.push({ mesh, collected: false, x, z });
         }
 
+        // Tempting purple decoy shortcut coins
+        const gemMat = new THREE.MeshBasicMaterial({ color: 0xc084fc });
+        const detFracs = [0.26, 0.56, 0.74];
+        for (let i = 0; i < detFracs.length; i += 1) {
+            const z = 6 - trailLen * detFracs[i];
+            const x = getTrailCenterX(z, trailLen, curveSeed) + (i % 2 === 0 ? 6.6 : -6.6);
+            const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.36, 0), gemMat);
+            gem.position.set(x, 0.95, z);
+            scene.add(gem);
+            world.detourGems.push({ mesh: gem, collected: false, x, z });
+        }
+
+        // Wounded traveler waiting at the ravine overlook goal
+        this.buildDioramaCompanion(scene, world, world.goalX + 1.4, goalZ + 1.6);
+
+        const goal = new THREE.Group();
+        goal.position.set(world.goalX, 0, goalZ);
+        const cairn = new THREE.Mesh(
+            new THREE.DodecahedronGeometry(1.6, 0),
+            new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.85, flatShading: true })
+        );
+        cairn.position.set(-2.4, 1.2, -1.2);
+        const goalRing = new THREE.Mesh(
+            new THREE.RingGeometry(2.6, 3.4, 28),
+            new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.8, side: THREE.DoubleSide })
+        );
+        goalRing.rotation.x = -Math.PI / 2;
+        goalRing.position.set(0, 0.09, 1.2);
+        goal.add(cairn, goalRing);
         scene.add(goal);
         world.goalMarker = goal;
-        world.goalX = goalX;
-        const firstTarget = world.collectibles[0] || { x: goalX, z: goalZ };
-        world.activeTarget.set(
-            !this.runState.companionJoined && world.companionGroup ? world.companionGroup.position.x : firstTarget.x,
-            0,
-            !this.runState.companionJoined && world.companionGroup ? world.companionGroup.position.z : firstTarget.z
+
+        this.buildDioramaSpriteAlcove(scene, world, lv, 0xb45309);
+        this.buildDioramaCheckpoints(scene, world, lv, 0xf59e0b);
+        this.buildPhysicalEchoGates(scene, world, lv, (z) => getTrailCenterX(z, trailLen, curveSeed));
+        this.buildDioramaHazards(scene, world, lv);
+        this.buildDioramaBonusRelics(scene, world, lv);
+    },
+
+    // =========================================================================
+    // DIORAMA 3: BRIAR FOREST & BROKEN BRIDGE (forest_bridge)
+    // =========================================================================
+    buildForestBridgeDiorama(scene, world, lv, isEco) {
+        world.dioramaBuilderName = 'buildForestBridgeDiorama';
+        const trailLen = world.trailLen;
+        const goalZ = 6 - trailLen;
+        world.goalZ = goalZ;
+        world.goalX = 0;
+        world.bounds = { minX: -18, maxX: 18, minZ: goalZ - 8, maxZ: 12 };
+
+        // Woodland dirt trail slabs
+        const trailMesh = new THREE.Mesh(
+            new THREE.BoxGeometry(6.4, 0.1, trailLen + 14),
+            new THREE.MeshStandardMaterial({ color: 0x5c4a35, roughness: 0.96 })
         );
+        trailMesh.position.set(0, 0.04, 6 - trailLen * 0.5);
+        scene.add(trailMesh);
+
+        // Dense InstancedMesh pine/cedar trees & mossy boulders
+        const treeCount = isEco ? 36 : 64;
+        const trunkGeo = new THREE.CylinderGeometry(0.18, 0.28, 2.2, 6);
+        const trunkMat = new THREE.MeshStandardMaterial({ color: 0x4b3320, roughness: 0.92 });
+        const crownGeo = new THREE.ConeGeometry(1.5, 3.2, 7);
+        const crownMat = new THREE.MeshStandardMaterial({ color: 0x1f5c3a, roughness: 0.88, flatShading: true });
+        const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, treeCount);
+        const crowns = new THREE.InstancedMesh(crownGeo, crownMat, treeCount);
+        for (let i = 0; i < treeCount; i += 1) {
+            const frac = (i + 0.4) / treeCount;
+            const z = 5 - frac * trailLen;
+            const side = i % 2 === 0 ? -1 : 1;
+            const off = 6.8 + ((i * 5) % 9);
+            const sc = 0.85 + (i % 4) * 0.18;
+            _tmpDummy.position.set(side * off, 1.1 * sc, z);
+            _tmpDummy.rotation.set(0, i * 0.6, 0);
+            _tmpDummy.scale.set(sc, sc, sc);
+            _tmpDummy.updateMatrix();
+            trunks.setMatrixAt(i, _tmpDummy.matrix);
+
+            _tmpDummy.position.set(side * off, 3.1 * sc, z);
+            _tmpDummy.updateMatrix();
+            crowns.setMatrixAt(i, _tmpDummy.matrix);
+        }
+        trunks.instanceMatrix.needsUpdate = true;
+        crowns.instanceMatrix.needsUpdate = true;
+        scene.add(trunks, crowns);
+
+        // Mossy boulders & warm forest campfires
+        const boulderGeo = new THREE.DodecahedronGeometry(1.2, 0);
+        const boulderMat = new THREE.MeshStandardMaterial({ color: 0x4d6b53, roughness: 0.94, flatShading: true });
+        const boulders = new THREE.InstancedMesh(boulderGeo, boulderMat, isEco ? 16 : 28);
+        for (let i = 0; i < (isEco ? 16 : 28); i += 1) {
+            const z = 2 - (i / (isEco ? 16 : 28)) * trailLen;
+            const side = i % 2 === 0 ? 1 : -1;
+            _tmpDummy.position.set(side * (5.8 + (i % 4) * 2.2), 0.65, z);
+            _tmpDummy.rotation.set(0, i, 0);
+            _tmpDummy.scale.set(1.2, 0.8, 1.0);
+            _tmpDummy.updateMatrix();
+            boulders.setMatrixAt(i, _tmpDummy.matrix);
+        }
+        boulders.instanceMatrix.needsUpdate = true;
+        scene.add(boulders);
+
+        // 2 Ravine Streams + Interactive Wooden Bridge Levers lowering plank bridges!
+        const leverSpecs = Array.isArray(lv.bridgeLevers) && lv.bridgeLevers.length > 0
+            ? lv.bridgeLevers
+            : [
+                { id: 'lever-west', label: 'West Ravine Lever', leverX: -4.8, leverZ: -24.5, bridgeX: 0, bridgeZ: -30.5 },
+                { id: 'lever-east', label: 'East Brook Lever', leverX: 4.8, leverZ: -78.5, bridgeX: 0, bridgeZ: -84.5 }
+            ];
+        const streamMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, emissive: 0x0369a1, emissiveIntensity: 0.35, roughness: 0.22 });
+        const plankMat = new THREE.MeshStandardMaterial({ color: 0x854d0e, roughness: 0.86 });
+        for (let i = 0; i < leverSpecs.length; i += 1) {
+            const spec = leverSpecs[i];
+            const stream = new THREE.Mesh(new THREE.BoxGeometry(36, 0.14, 5.4), streamMat);
+            stream.position.set(0, 0.06, spec.bridgeZ);
+            scene.add(stream);
+
+            // Drawbridge plank group hinged at the near bank (z = bridgeZ + 2.7)
+            const bridgePivot = new THREE.Group();
+            bridgePivot.position.set(spec.bridgeX, 0.16, spec.bridgeZ + 2.7);
+            const planks = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.24, 5.8), plankMat);
+            planks.position.set(0, 0, -2.9);
+            bridgePivot.add(planks);
+            bridgePivot.rotation.x = Math.PI * 0.42; // Raised until lever pulled!
+            scene.add(bridgePivot);
+
+            // Interactive wooden lever stand
+            const leverGroup = new THREE.Group();
+            leverGroup.position.set(spec.leverX, 0, spec.leverZ);
+            const base = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.8, 0.9), new THREE.MeshStandardMaterial({ color: 0x57534e, roughness: 0.9 }));
+            base.position.y = 0.4;
+            const handlePivot = new THREE.Group();
+            handlePivot.position.set(0, 0.78, 0);
+            const handleRod = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 1.3, 6), new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0xd97706, emissiveIntensity: 0.5 }));
+            handleRod.position.y = 0.65;
+            handlePivot.add(handleRod);
+            handlePivot.rotation.z = -0.45;
+            const leverRing = new THREE.Mesh(
+                new THREE.RingGeometry(0.85, 1.25, 20),
+                new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.78, side: THREE.DoubleSide })
+            );
+            leverRing.rotation.x = -Math.PI / 2;
+            leverRing.position.y = 0.09;
+            leverGroup.add(base, handlePivot, leverRing);
+            scene.add(leverGroup);
+
+            world.bridgeLevers.push({
+                index: i,
+                id: spec.id,
+                label: spec.label,
+                leverX: spec.leverX,
+                leverZ: spec.leverZ,
+                bridgeX: spec.bridgeX,
+                bridgeZ: spec.bridgeZ,
+                handlePivot,
+                leverRing,
+                bridgePivot,
+                pulled: false,
+                openProgress: 0,
+                blockerActive: true
+            });
+        }
+
+        // Campfire glow markers
+        const campZList = [-14, -56, -108];
+        for (let i = 0; i < campZList.length; i += 1) {
+            const side = i % 2 === 0 ? 5.2 : -5.2;
+            const flame = new THREE.Mesh(
+                new THREE.ConeGeometry(0.45, 1.1, 6),
+                new THREE.MeshBasicMaterial({ color: 0xf97316 })
+            );
+            flame.position.set(side, 0.55, campZList[i]);
+            scene.add(flame);
+        }
+
+        // Companion walking alongside player from start (Lv 3 Escort)
+        this.buildDioramaCompanion(scene, world, -1.2, 4.4);
+
+        // Supplies along woodland path
+        const itemMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.6, roughness: 0.3 });
+        const supZ = [-16, -48, -68, -112];
+        for (let i = 0; i < supZ.length; i += 1) {
+            const x = i % 2 === 0 ? -1.8 : 1.8;
+            const mesh = new THREE.Mesh(new THREE.OctahedronGeometry(0.4, 0), itemMat);
+            mesh.position.set(x, 0.92, supZ[i]);
+            scene.add(mesh);
+            world.collectibles.push({ mesh, collected: false, x, z: supZ[i] });
+        }
+
+        // Woodland Sanctuary Camp Goal
+        const goal = new THREE.Group();
+        goal.position.set(0, 0, goalZ);
+        const tent = new THREE.Mesh(new THREE.ConeGeometry(3.4, 3.2, 6), new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.85 }));
+        tent.position.set(0, 1.6, -1.5);
+        const goalRing = new THREE.Mesh(
+            new THREE.RingGeometry(2.6, 3.4, 28),
+            new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.8, side: THREE.DoubleSide })
+        );
+        goalRing.rotation.x = -Math.PI / 2;
+        goalRing.position.set(0, 0.09, 1.4);
+        goal.add(tent, goalRing);
+        scene.add(goal);
+        world.goalMarker = goal;
+
+        this.buildDioramaSpriteAlcove(scene, world, lv, 0x15803d);
+        this.buildDioramaCheckpoints(scene, world, lv, 0x10b981);
+        this.buildPhysicalEchoGates(scene, world, lv, () => 0);
+        this.buildDioramaHazards(scene, world, lv);
+        this.buildDioramaBonusRelics(scene, world, lv);
+    },
+
+    // =========================================================================
+    // DIORAMA 4: CROSSROADS COURTYARD WITH 3 MINI-WINGS (courtyard_wings)
+    // =========================================================================
+    buildCourtyardWingsDiorama(scene, world, lv, isEco) {
+        world.dioramaBuilderName = 'buildCourtyardWingsDiorama';
+        const trailLen = world.trailLen;
+        const goalZ = 6 - trailLen;
+        world.goalZ = goalZ;
+        world.goalX = 0;
+        world.bounds = { minX: -18, maxX: 18, minZ: goalZ - 8, maxZ: 12 };
+
+        // Paved stone courtyard floor (InstancedMesh tiles)
+        const tileCount = 46;
+        const tileGeo = new THREE.BoxGeometry(14.5, 0.12, 3.1);
+        const tileMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.88 });
+        const plaza = new THREE.InstancedMesh(tileGeo, tileMat, tileCount);
+        for (let i = 0; i < tileCount; i += 1) {
+            _tmpDummy.position.set(0, 0.05, 8 - i * 3.25);
+            _tmpDummy.rotation.set(0, 0, 0);
+            _tmpDummy.scale.set(1, 1, 1);
+            _tmpDummy.updateMatrix();
+            plaza.setMatrixAt(i, _tmpDummy.matrix);
+        }
+        plaza.instanceMatrix.needsUpdate = true;
+        scene.add(plaza);
+
+        // Courtyard perimeter stone walls (low cut-away sections for camera clarity)
+        const wallMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.9 });
+        const leftWall = new THREE.Mesh(new THREE.BoxGeometry(0.8, 2.2, trailLen + 10), wallMat);
+        leftWall.position.set(-15.5, 1.1, 6 - trailLen * 0.5);
+        const rightWall = new THREE.Mesh(new THREE.BoxGeometry(0.8, 2.2, trailLen + 10), wallMat);
+        rightWall.position.set(15.5, 1.1, 6 - trailLen * 0.5);
+        scene.add(leftWall, rightWall);
+
+        // Mini-Wing 1 (West, z = -34): School Bench Corner
+        const schoolWing = new THREE.Group();
+        schoolWing.name = 'wing-school-bench';
+        schoolWing.position.set(-9.5, 0, -34);
+        const benchMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.82 });
+        for (let b = 0; b < 3; b += 1) {
+            const bench = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.55, 0.75), benchMat);
+            bench.position.set(0, 0.28, -2.5 + b * 2.2);
+            schoolWing.add(bench);
+        }
+        const scrollTable = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.9, 2.4), benchMat);
+        scrollTable.position.set(-2.8, 0.45, 0);
+        schoolWing.add(scrollTable);
+        scene.add(schoolWing);
+
+        // Mini-Wing 2 (East, z = -74): Neighborhood Timber Gate & Courtyard Well
+        const hoodWing = new THREE.Group();
+        hoodWing.name = 'wing-neighborhood-timber';
+        hoodWing.position.set(9.5, 0, -74);
+        const timberMat = new THREE.MeshStandardMaterial({ color: 0x7c4a22, roughness: 0.86 });
+        const fence = new THREE.Mesh(new THREE.BoxGeometry(0.45, 1.6, 8.5), timberMat);
+        fence.position.set(3.2, 0.8, 0);
+        const wellBase = new THREE.Mesh(new THREE.CylinderGeometry(1.25, 1.35, 1.1, 10), wallMat);
+        wellBase.position.set(-0.8, 0.55, 0);
+        const wellRoof = new THREE.Mesh(new THREE.ConeGeometry(1.6, 1.1, 4), timberMat);
+        wellRoof.position.set(-0.8, 2.5, 0);
+        hoodWing.add(fence, wellBase, wellRoof);
+        scene.add(hoodWing);
+
+        // Mini-Wing 3 (West, z = -112): Market Lane Corner
+        const laneWing = new THREE.Group();
+        laneWing.name = 'wing-market-lane';
+        laneWing.position.set(-9.5, 0, -112);
+        const stallBase = new THREE.Mesh(new THREE.BoxGeometry(3.2, 2.2, 4.6), timberMat);
+        stallBase.position.set(-1.5, 1.1, 0);
+        const canopy = new THREE.Mesh(new THREE.BoxGeometry(4.0, 0.25, 5.2), new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.7 }));
+        canopy.position.set(-1.3, 2.4, 0);
+        laneWing.add(stallBase, canopy);
+        scene.add(laneWing);
+
+        // Supplies in each courtyard wing
+        const itemMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.6, roughness: 0.3 });
+        const supCoords = [{ x: -5.8, z: -22 }, { x: 5.8, z: -56 }, { x: -5.5, z: -92 }, { x: 4.5, z: -120 }];
+        for (let i = 0; i < supCoords.length; i += 1) {
+            const mesh = new THREE.Mesh(new THREE.OctahedronGeometry(0.4, 0), itemMat);
+            mesh.position.set(supCoords[i].x, 0.92, supCoords[i].z);
+            scene.add(mesh);
+            world.collectibles.push({ mesh, collected: false, x: supCoords[i].x, z: supCoords[i].z });
+        }
+
+        // Courtyard Exit Arch Goal
+        const goal = new THREE.Group();
+        goal.position.set(0, 0, goalZ);
+        const archMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.82 });
+        const pL = new THREE.Mesh(new THREE.BoxGeometry(1.2, 4.6, 1.2), archMat);
+        pL.position.set(-3.4, 2.3, 0);
+        const pR = new THREE.Mesh(new THREE.BoxGeometry(1.2, 4.6, 1.2), archMat);
+        pR.position.set(3.4, 2.3, 0);
+        const top = new THREE.Mesh(new THREE.BoxGeometry(8.2, 1.0, 1.4), archMat);
+        top.position.set(0, 4.6, 0);
+        const goalRing = new THREE.Mesh(
+            new THREE.RingGeometry(2.6, 3.4, 28),
+            new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.82, side: THREE.DoubleSide })
+        );
+        goalRing.rotation.x = -Math.PI / 2;
+        goalRing.position.set(0, 0.09, 1.5);
+        goal.add(pL, pR, top, goalRing);
+        scene.add(goal);
+        world.goalMarker = goal;
+
+        if (!isEco) {
+            const plazaLight = new THREE.PointLight(0xfef08a, 1.8, 28);
+            plazaLight.position.set(0, 6.0, -72);
+            scene.add(plazaLight);
+        }
+
+        this.buildDioramaSpriteAlcove(scene, world, lv, 0x0284c7);
+        this.buildDioramaCheckpoints(scene, world, lv, 0xf59e0b);
+        this.buildPhysicalEchoGates(scene, world, lv, () => 0);
+        this.buildDioramaHazards(scene, world, lv);
+        this.buildDioramaBonusRelics(scene, world, lv);
+    },
+
+    // =========================================================================
+    // DIORAMA 5: THE ROADSIDE INN EXTERIOR + INTERIOR FINALE (inn_interior_finale)
+    // =========================================================================
+    buildInnInteriorDiorama(scene, world, lv, isEco) {
+        world.dioramaBuilderName = 'buildInnInteriorDiorama';
+        const trailLen = world.trailLen;
+        const goalZ = 6 - trailLen;
+        world.goalZ = goalZ;
+        world.goalX = 0;
+        world.bounds = { minX: -14, maxX: 14, minZ: goalZ - 8, maxZ: 12 };
+
+        // Exterior courtyard approach (z = 8..-96)
+        const yard = new THREE.Mesh(
+            new THREE.BoxGeometry(10.5, 0.1, 108),
+            new THREE.MeshStandardMaterial({ color: 0x8a6d52, roughness: 0.94 })
+        );
+        yard.position.set(0, 0.04, -44);
+        scene.add(yard);
+
+        // Exterior stone lanterns along approach (InstancedMesh)
+        const postGeo = new THREE.CylinderGeometry(0.18, 0.24, 2.6, 7);
+        const postMat = new THREE.MeshStandardMaterial({ color: 0x5c4033, roughness: 0.9 });
+        const posts = new THREE.InstancedMesh(postGeo, postMat, 14);
+        for (let i = 0; i < 14; i += 1) {
+            const side = i % 2 === 0 ? -1 : 1;
+            const z = 0 - Math.floor(i / 2) * 14;
+            _tmpDummy.position.set(side * 6.4, 1.3, z);
+            _tmpDummy.rotation.set(0, 0, 0);
+            _tmpDummy.scale.set(1, 1, 1);
+            _tmpDummy.updateMatrix();
+            posts.setMatrixAt(i, _tmpDummy.matrix);
+        }
+        posts.instanceMatrix.needsUpdate = true;
+        scene.add(posts);
+
+        // Full Timber-Framed Roadside Inn Interior (x = -12.5..12.5, z = -98..-139)
+        const innGroup = new THREE.Group();
+        innGroup.name = 'roadside-inn-interior';
+        const plankMat = new THREE.MeshStandardMaterial({ color: 0x7c4a22, roughness: 0.84 });
+        const plasterMat = new THREE.MeshStandardMaterial({ color: 0xf5e6cc, roughness: 0.88 });
+        const beamMat = new THREE.MeshStandardMaterial({ color: 0x451a03, roughness: 0.86 });
+
+        const innFloor = new THREE.Mesh(new THREE.BoxGeometry(24.5, 0.18, 42), plankMat);
+        innFloor.position.set(0, 0.09, -119);
+        innGroup.add(innFloor);
+
+        // Side plaster walls + cut-away low front entrance parapet
+        const westWall = new THREE.Mesh(new THREE.BoxGeometry(0.55, 4.2, 42), plasterMat);
+        westWall.position.set(-12.2, 2.1, -119);
+        const eastWall = new THREE.Mesh(new THREE.BoxGeometry(0.55, 4.2, 42), plasterMat);
+        eastWall.position.set(12.2, 2.1, -119);
+        const frontLeftParapet = new THREE.Mesh(new THREE.BoxGeometry(7.5, 0.95, 0.55), plasterMat);
+        frontLeftParapet.position.set(-8.5, 0.48, -98);
+        const frontRightParapet = new THREE.Mesh(new THREE.BoxGeometry(7.5, 0.95, 0.55), plasterMat);
+        frontRightParapet.position.set(8.5, 0.48, -98);
+        innGroup.add(westWall, eastWall, frontLeftParapet, frontRightParapet);
+
+        // Overhead timber rafters (open skylight spaces for clear mobile camera!)
+        for (let r = 0; r < 4; r += 1) {
+            const rafter = new THREE.Mesh(new THREE.BoxGeometry(24.6, 0.32, 0.42), beamMat);
+            rafter.position.set(0, 4.35, -104 - r * 10);
+            innGroup.add(rafter);
+        }
+
+        // Glowing Stone Hearth (west wall, z = -118)
+        const hearth = new THREE.Mesh(new THREE.BoxGeometry(2.0, 2.8, 4.2), new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.92 }));
+        hearth.position.set(-10.8, 1.4, -118);
+        const hearthFire = new THREE.Mesh(new THREE.ConeGeometry(0.75, 1.4, 7), new THREE.MeshBasicMaterial({ color: 0xf97316 }));
+        hearthFire.position.set(-9.7, 0.75, -118);
+        innGroup.add(hearth, hearthFire);
+
+        // Reception Desk (east side, z = -131)
+        const desk = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.15, 5.2), beamMat);
+        desk.position.set(7.6, 0.58, -131);
+        innGroup.add(desk);
+
+        // Guest Bed (west side, z = -124)
+        const bedFrame = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.65, 2.2), beamMat);
+        bedFrame.position.set(-6.8, 0.34, -124);
+        const blanket = new THREE.Mesh(new THREE.BoxGeometry(2.9, 0.35, 1.95), new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.8 }));
+        blanket.position.set(-6.8, 0.78, -124);
+        innGroup.add(bedFrame, blanket);
+
+        if (!isEco) {
+            const hearthLight = new THREE.PointLight(0xffb85c, 3.2, 24);
+            hearthLight.position.set(-7.5, 2.8, -118);
+            const sunriseLight = new THREE.PointLight(0xfef08a, 3.4, 28);
+            sunriseLight.position.set(0, 6.2, -138);
+            innGroup.add(hearthLight, sunriseLight);
+        }
+        scene.add(innGroup);
+
+        // 4 Sequential Care Stations inside the Inn (Clean -> Bandage -> Rest -> 2 Silver Coins)
+        const stationSpecs = Array.isArray(lv.careStations) && lv.careStations.length > 0
+            ? lv.careStations
+            : [
+                { id: 'clean', label: 'Clean Wounds (Washbasin)', x: -4.2, z: -108 },
+                { id: 'bandage', label: 'Apply Oil & Bandages', x: 4.2, z: -115 },
+                { id: 'rest', label: 'Guide Neighbor to Guest Bed', x: -4.5, z: -124 },
+                { id: 'coins', label: 'Leave 2 Silver Coins at Desk', x: 4.0, z: -131 }
+            ];
+        for (let i = 0; i < stationSpecs.length; i += 1) {
+            const st = stationSpecs[i];
+            const ringMat = new THREE.MeshBasicMaterial({
+                color: i === 0 ? 0xfde047 : 0x94a3b8,
+                transparent: true,
+                opacity: i === 0 ? 0.85 : 0.42,
+                side: THREE.DoubleSide
+            });
+            const ring = new THREE.Mesh(new THREE.RingGeometry(1.15, 1.65, 24), ringMat);
+            ring.rotation.x = -Math.PI / 2;
+            ring.position.set(st.x, 0.22, st.z);
+            const orb = new THREE.Mesh(
+                new THREE.OctahedronGeometry(0.38, 0),
+                new THREE.MeshStandardMaterial({ color: 0xfde047, emissive: 0xf59e0b, emissiveIntensity: 0.7 })
+            );
+            orb.position.set(st.x, 1.3, st.z);
+            scene.add(ring, orb);
+            world.careStations.push({
+                index: i,
+                id: st.id,
+                label: st.label,
+                x: st.x,
+                z: st.z,
+                ring,
+                ringMat,
+                orb,
+                completed: false
+            });
+        }
+
+        // Companion walking with player into the Inn
+        this.buildDioramaCompanion(scene, world, -1.2, 4.4);
+
+        // Supplies along outer approach
+        const itemMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.6, roughness: 0.3 });
+        const supZ = [-14, -36, -60, -82];
+        for (let i = 0; i < supZ.length; i += 1) {
+            const x = i % 2 === 0 ? -2.0 : 2.0;
+            const mesh = new THREE.Mesh(new THREE.OctahedronGeometry(0.4, 0), itemMat);
+            mesh.position.set(x, 0.92, supZ[i]);
+            scene.add(mesh);
+            world.collectibles.push({ mesh, collected: false, x, z: supZ[i] });
+        }
+
+        // Sunrise Terrace Goal & Dawn Flare
+        const goal = new THREE.Group();
+        goal.position.set(0, 0, goalZ);
+        const goalRing = new THREE.Mesh(
+            new THREE.RingGeometry(2.6, 3.5, 28),
+            new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.84, side: THREE.DoubleSide })
+        );
+        goalRing.rotation.x = -Math.PI / 2;
+        goalRing.position.set(0, 0.14, 1.4);
+        const dawnBeam = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.7, 3.0, 22, 12, 1, true),
+            new THREE.MeshBasicMaterial({
+                color: 0xfef08a,
+                transparent: true,
+                opacity: 0.26,
+                side: THREE.DoubleSide,
+                depthWrite: false
+            })
+        );
+        dawnBeam.position.set(0, 11, 0);
+        goal.add(goalRing, dawnBeam);
+        scene.add(goal);
+        world.goalMarker = goal;
+        world.dawnFlareMesh = dawnBeam;
+
+        this.buildDioramaSpriteAlcove(scene, world, lv, 0x92400e);
+        this.buildDioramaCheckpoints(scene, world, lv, 0xf59e0b);
+        this.buildPhysicalEchoGates(scene, world, lv, () => 0);
+        this.buildDioramaHazards(scene, world, lv);
+        this.buildDioramaBonusRelics(scene, world, lv);
     },
 
     populateEscortMercyScene(scene, world, story) {
@@ -2591,6 +3703,12 @@ const KoinoniaStoryRescueEngine = {
             return { stepNum: 1, totalSteps: 3, label: 'Follow the golden beacon' };
         }
         if (this.isFiveLevelMode() && lv) {
+            const objs = Array.isArray(lv.objectives) ? lv.objectives : [];
+            if (objs.length > 0) {
+                const idx = Math.max(0, Math.min(objs.length - 1, rs.activeObjectiveIndex || 0));
+                const cur = objs[idx];
+                return { stepNum: idx + 1, totalSteps: objs.length, label: cur.label || lv.title };
+            }
             const cps = Array.isArray(lv.checkpoints) ? lv.checkpoints : [];
             const totalSteps = 3;
             const stepIdx = Math.min(2, Math.max(0, rs.completedBeats));
@@ -2601,15 +3719,6 @@ const KoinoniaStoryRescueEngine = {
             return { stepNum: stepIdx + 1, totalSteps, label: lv.goalSummary || lv.title };
         }
         const totalSteps = Number(s.requiredBeats) || 3;
-        if (s.slug === 'journey-to-bethlehem') {
-            if (rs.completedBeats < 1) {
-                return { stepNum: 1, totalSteps, label: 'Walk Hillside Trail · Gather Embers' };
-            }
-            if (rs.completedBeats < 2) {
-                return { stepNum: 2, totalSteps, label: 'Check the Crowded Bethlehem Inn' };
-            }
-            return { stepNum: 3, totalSteps, label: 'Reach the Lit Stable Under the Star' };
-        }
         if (s.slug === 'good-samaritan') {
             if (!rs.companionJoined) {
                 return { stepNum: 1, totalSteps, label: 'Reach the Wounded Traveler' };
@@ -2642,6 +3751,181 @@ const KoinoniaStoryRescueEngine = {
             || (Array.isArray(s.zones) && s.zones[stepIdx] && s.zones[stepIdx].label)
             || 'Follow the golden beacon';
         return { stepNum: stepIdx + 1, totalSteps, label: fallbackLabel };
+    },
+
+    updateActiveObjectiveTarget(world) {
+        if (!world || !world.isFiveLevel || !this.activeLevel) return;
+        const lv = this.activeLevel;
+        const rs = this.runState;
+        const objs = Array.isArray(lv.objectives) ? lv.objectives : [];
+        let activeIdx = objs.length > 0 ? objs.length - 1 : 0;
+        let targetX = world.goalX || 0;
+        let targetZ = world.goalZ;
+
+        for (let i = 0; i < objs.length; i += 1) {
+            const obj = objs[i];
+            if (obj.targetType === 'supply') {
+                if (Number.isInteger(obj.supplyIndex)) {
+                    const nextUnsupplied = world.collectibles.find((c, idx) => idx >= obj.supplyIndex && !c.collected);
+                    if (nextUnsupplied) {
+                        activeIdx = i;
+                        targetX = nextUnsupplied.x;
+                        targetZ = nextUnsupplied.z;
+                        break;
+                    }
+                } else {
+                    const anyUncollected = world.collectibles.find((c) => !c.collected);
+                    if (anyUncollected) {
+                        activeIdx = i;
+                        targetX = anyUncollected.x;
+                        targetZ = anyUncollected.z;
+                        break;
+                    }
+                }
+            } else if (obj.targetType === 'lever') {
+                const lvItem = world.bridgeLevers[obj.leverIndex || 0];
+                if (lvItem && !lvItem.pulled) {
+                    activeIdx = i;
+                    targetX = lvItem.leverX;
+                    targetZ = lvItem.leverZ;
+                    break;
+                }
+            } else if (obj.targetType === 'station') {
+                const stIdx = Number.isInteger(obj.stationIndex) ? obj.stationIndex : 0;
+                const nextStation = world.careStations.find((st, idx) => idx <= stIdx && !st.completed);
+                if (nextStation) {
+                    activeIdx = i;
+                    targetX = nextStation.x;
+                    targetZ = nextStation.z;
+                    break;
+                }
+            } else if (obj.targetType === 'gate') {
+                const g = world.echoGates[obj.gateIndex || 0];
+                if (g && !g.cleared) {
+                    activeIdx = i;
+                    targetX = g.x;
+                    targetZ = g.z;
+                    break;
+                }
+            } else if (obj.targetType === 'goal') {
+                const nextGate = world.echoGates.find((g) => !g.cleared);
+                if (nextGate) {
+                    activeIdx = i;
+                    targetX = nextGate.x;
+                    targetZ = nextGate.z;
+                } else {
+                    activeIdx = i;
+                    targetX = world.goalX || 0;
+                    targetZ = world.goalZ;
+                }
+                break;
+            }
+        }
+
+        const prevIdx = rs.activeObjectiveIndex;
+        rs.activeObjectiveIndex = activeIdx;
+        world.activeTarget.set(targetX, 0, targetZ);
+        if (prevIdx !== activeIdx && rs.phase === 'playing') {
+            this.updateHudDynamic();
+        }
+    },
+
+    boostCombo(pointsBase = 40) {
+        const rs = this.runState;
+        rs.comboMultiplier = Math.min(4, (Number(rs.comboMultiplier) || 1) + 1);
+        if (rs.comboMultiplier > rs.maxCombo) rs.maxCombo = rs.comboMultiplier;
+        rs.currentStreak = Math.min(20, (Number(rs.currentStreak) || 0) + 1);
+        if (rs.currentStreak > rs.maxStreak) rs.maxStreak = rs.currentStreak;
+        rs.currentScore += Math.round(pointsBase * rs.comboMultiplier);
+    },
+
+    applyLanternHit(reasonText, pushX = 0, pushZ = 1.15) {
+        const world = this.world;
+        const rs = this.runState;
+        if (!world || !world.isFiveLevel) return false;
+
+        rs.hitsTaken += 1;
+        rs.lanternCharges = Math.max(0, rs.lanternCharges - 1);
+        rs.penaltySec += 5;
+        rs.comboMultiplier = 1;
+        rs.currentStreak = 0;
+        rs.invulnTimer = 1.2;
+        rs.hazardCooldown = 1.2;
+        this.audio.playGentleBounce();
+
+        // Gentle local pushback only (clamped <= 1.35 units, never teleporting across zones)
+        if (world.playerGroup && rs.lanternCharges > 0) {
+            const clampedPx = Math.max(-1.3, Math.min(1.3, pushX));
+            const clampedPz = Math.max(-1.3, Math.min(1.3, pushZ));
+            world.playerGroup.position.x = Math.max(world.bounds.minX, Math.min(world.bounds.maxX, world.playerGroup.position.x + clampedPx));
+            world.playerGroup.position.z = Math.max(world.bounds.minZ, Math.min(world.bounds.maxZ, world.playerGroup.position.z + clampedPz));
+        }
+
+        if (rs.lanternCharges <= 0) {
+            // Restart cleanly at latest in-level checkpoint with 3 charges restored; elapsed clock keeps running!
+            rs.lanternCharges = rs.maxLanternCharges || 3;
+            rs.comboMultiplier = 1;
+            rs.invulnTimer = 1.2;
+            if (world.playerGroup && world.lastCheckpointPos) {
+                world.playerGroup.position.set(world.lastCheckpointPos.x, 0, world.lastCheckpointPos.z);
+            }
+            rs.echoFeedbackKind = 'warn';
+            rs.echoFeedbackText = '🔥 0 Charges! Relit at latest checkpoint (3 🔥 restored · -5s · ×1)';
+            rs.echoFeedbackTimer = 3.4;
+            this.setMicroCue('Lantern relit at checkpoint! Keep going!');
+        } else {
+            rs.echoFeedbackKind = 'warn';
+            rs.echoFeedbackText = `${reasonText} · -1 🔥 (${rs.lanternCharges}/${rs.maxLanternCharges}) · -5s · ×1`;
+            rs.echoFeedbackTimer = 3.2;
+        }
+        this.updateHudDynamic();
+        this.updateEchoBanner();
+        return true;
+    },
+
+    pullBridgeLever(lever) {
+        if (!lever || lever.pulled) return false;
+        lever.pulled = true;
+        lever.blockerActive = false;
+        if (lever.handlePivot) lever.handlePivot.rotation.z = 0.52;
+        if (lever.leverRing && lever.leverRing.material && lever.leverRing.material.color) {
+            lever.leverRing.material.color.setHex(0x4ade80);
+        }
+        this.runState.leversPulled += 1;
+        this.boostCombo(60);
+        if (this.world && this.world.lastCheckpointPos) {
+            this.world.lastCheckpointPos.set(lever.leverX, 0, lever.leverZ);
+        }
+        this.audio.playGateCorrect(this.runState.comboMultiplier);
+        this.setMicroCue(`${lever.label} pulled! Plank bridge lowered!`);
+        this.updateActiveObjectiveTarget(this.world);
+        this.updateHudDynamic();
+        return true;
+    },
+
+    completeCareStation(station) {
+        if (!station || station.completed) return false;
+        station.completed = true;
+        if (station.ringMat && station.ringMat.color) {
+            station.ringMat.color.setHex(0x4ade80);
+            station.ringMat.opacity = 0.9;
+        }
+        if (station.orb) station.orb.visible = false;
+        this.runState.stationsCompleted += 1;
+        this.boostCombo(70);
+        // Highlight next station in sequence
+        if (this.world && Array.isArray(this.world.careStations)) {
+            const nextSt = this.world.careStations[station.index + 1];
+            if (nextSt && nextSt.ringMat && nextSt.ringMat.color) {
+                nextSt.ringMat.color.setHex(0xfde047);
+                nextSt.ringMat.opacity = 0.88;
+            }
+        }
+        this.audio.playPickup();
+        this.setMicroCue(`✓ ${station.label}`);
+        this.updateActiveObjectiveTarget(this.world);
+        this.updateHudDynamic();
+        return true;
     },
 
     setMicroCue(text) {
@@ -2700,14 +3984,27 @@ const KoinoniaStoryRescueEngine = {
                 this.setMicroCue('Guide the sheep back home!');
             }
         } else if (world.template === 'escort_mercy') {
+            if (world.isFiveLevel) {
+                // Pull nearby bridge lever or complete active care station
+                for (let i = 0; i < world.bridgeLevers.length; i += 1) {
+                    const lvItem = world.bridgeLevers[i];
+                    if (!lvItem.pulled && Math.hypot(p.x - lvItem.leverX, p.z - lvItem.leverZ) <= 3.6) {
+                        this.pullBridgeLever(lvItem);
+                        return;
+                    }
+                }
+                const nextSt = world.careStations.find((st) => !st.completed);
+                if (nextSt && Math.hypot(p.x - nextSt.x, p.z - nextSt.z) <= 3.6) {
+                    this.completeCareStation(nextSt);
+                    return;
+                }
+            }
             if (world.companionGroup && this.runState.companionJoined) {
                 // Gently draw companion closer when pulsing Guide
                 world.companionGroup.position.x += (p.x - world.companionGroup.position.x) * 0.25;
                 world.companionGroup.position.z += (p.z - world.companionGroup.position.z) * 0.25;
             }
-            this.setMicroCue(world.slug === 'journey-to-bethlehem'
-                ? 'Follow the bright Bethlehem star.'
-                : 'Guide your neighbor with steady care.');
+            this.setMicroCue('Guide your neighbor with steady care.');
         }
     },
 
@@ -2914,11 +4211,16 @@ const KoinoniaStoryRescueEngine = {
         const rawSec = Math.round(rs.elapsedSec + rs.penaltySec);
         const durationSeconds = Math.max(30, Math.min(1800, rawSec));
         const gateCount = Array.isArray(lv.echoGates) ? lv.echoGates.length : 0;
+        const maxRelics = Array.isArray(lv.bonusRelics) ? lv.bonusRelics.length : 0;
         const payload = {
             durationSeconds,
             spriteFound: Boolean(rs.spriteFound),
             echoFirstTryCount: Math.max(0, Math.min(gateCount, rs.echoFirstTryCount)),
             maxStreak: Math.max(0, Math.min(20, rs.maxStreak)),
+            maxCombo: Math.max(1, Math.min(4, rs.maxCombo || 1)),
+            bonusRelicsFound: Math.max(0, Math.min(maxRelics, rs.bonusRelicsFound || 0)),
+            hitsTaken: Math.max(0, Math.floor(rs.hitsTaken || 0)),
+            zeroHitClear: rs.hitsTaken === 0,
             completedBeatCount: 3
         };
 
@@ -2993,6 +4295,7 @@ const KoinoniaStoryRescueEngine = {
 
     buildOfflineFiveLevelResult(story, lv, payload) {
         const gateCount = Array.isArray(lv.echoGates) ? lv.echoGates.length : 0;
+        const maxRelics = Array.isArray(lv.bonusRelics) ? lv.bonusRelics.length : 0;
         const scoreBreakdown = computeClientLevelScore({
             levelNum: lv.levelNum,
             timeLimitSeconds: lv.timeLimitSeconds,
@@ -3000,7 +4303,11 @@ const KoinoniaStoryRescueEngine = {
             echoFirstTryCount: payload.echoFirstTryCount,
             maxStreak: payload.maxStreak,
             spriteFound: payload.spriteFound,
-            echoGateCount: gateCount
+            echoGateCount: gateCount,
+            maxCombo: payload.maxCombo || 1,
+            bonusRelicsFound: payload.bonusRelicsFound || 0,
+            maxBonusRelics: maxRelics,
+            zeroHitClear: Boolean(payload.zeroHitClear)
         });
         const gold = (payload.durationSeconds <= lv.parSeconds) || (scoreBreakdown.totalScore >= lv.goldTargetScore);
         const prevCampaign = this.checkpointState ? Math.max(0, Number(this.checkpointState.campaignScore) || 0) : 0;
@@ -3287,6 +4594,17 @@ const KoinoniaStoryRescueEngine = {
                 return;
             }
             if (rs.hazardCooldown > 0) rs.hazardCooldown = Math.max(0, rs.hazardCooldown - dt);
+            if (rs.invulnTimer > 0) {
+                rs.invulnTimer = Math.max(0, rs.invulnTimer - dt);
+                if (world.avatarParts) {
+                    world.avatarParts.visible = rs.invulnTimer <= 0 || Math.floor(tSec * 16) % 2 === 0;
+                }
+            } else if (world.avatarParts && !world.avatarParts.visible) {
+                world.avatarParts.visible = true;
+            }
+            if (rs.hitstopTimer > 0) {
+                rs.hitstopTimer = Math.max(0, rs.hitstopTimer - dt);
+            }
             if (rs.echoFeedbackTimer > 0) {
                 rs.echoFeedbackTimer = Math.max(0, rs.echoFeedbackTimer - dt);
                 if (rs.echoFeedbackTimer === 0) {
@@ -3301,7 +4619,7 @@ const KoinoniaStoryRescueEngine = {
             this.updateHudTimer();
         }
 
-        // Player movement from keyboard + virtual thumbstick
+        // Player movement from keyboard + virtual thumbstick (briefly paused during 0.25s hitstop pulse)
         let mx = this.input.joyX;
         let mz = this.input.joyY;
         if (this.input.keys.has('KeyA') || this.input.keys.has('ArrowLeft')) mx -= 1;
@@ -3311,14 +4629,34 @@ const KoinoniaStoryRescueEngine = {
 
         const mag = Math.hypot(mx, mz);
         const p = world.playerGroup.position;
-        if (mag > 0.05) {
+        if (mag > 0.05 && rs.hitstopTimer <= 0) {
             const norm = Math.min(1, mag);
             const baseSpeed = world.isFiveLevel
                 ? (this.activeLevel && this.activeLevel.slowerEscort ? 5.6 : 6.8)
                 : 6.2;
             _tmpMove.set((mx / mag) * norm * baseSpeed * dt, 0, (mz / mag) * norm * baseSpeed * dt);
-            p.x = Math.max(world.bounds.minX, Math.min(world.bounds.maxX, p.x + _tmpMove.x));
-            p.z = Math.max(world.bounds.minZ, Math.min(world.bounds.maxZ, p.z + _tmpMove.z));
+            let nextX = Math.max(world.bounds.minX, Math.min(world.bounds.maxX, p.x + _tmpMove.x));
+            let nextZ = Math.max(world.bounds.minZ, Math.min(world.bounds.maxZ, p.z + _tmpMove.z));
+
+            // Physical barrier clamping for closed Echo Gates & raised Forest Bridges
+            if (world.isFiveLevel) {
+                for (let i = 0; i < world.echoGates.length; i += 1) {
+                    const g = world.echoGates[i];
+                    if (g.blockerActive && p.z >= g.z + 0.65 && nextZ < g.z + 0.85 && Math.abs(nextX - g.x) < g.halfWidth + 2.2) {
+                        nextZ = g.z + 0.85;
+                    }
+                }
+                for (let i = 0; i < world.bridgeLevers.length; i += 1) {
+                    const bl = world.bridgeLevers[i];
+                    if (bl.blockerActive && p.z >= bl.bridgeZ + 2.5 && nextZ < bl.bridgeZ + 2.7) {
+                        nextZ = bl.bridgeZ + 2.7;
+                        this.setMicroCue(`Pull ${bl.label} first to lower planks!`);
+                    }
+                }
+            }
+
+            p.x = nextX;
+            p.z = nextZ;
             world.playerGroup.rotation.y = Math.atan2(_tmpMove.x, _tmpMove.z);
             if (world.avatarParts) {
                 world.avatarParts.position.y = 0.02 + Math.abs(Math.sin(tSec * 9.5)) * 0.09;
@@ -3374,9 +4712,10 @@ const KoinoniaStoryRescueEngine = {
             world.beaconGroup.rotation.y = Math.atan2(dx, dz);
         }
 
-        // Smooth follow camera (zero allocations)
+        // Smooth follow camera with subtle hitstop pulse (zero allocations)
         if (this.camera) {
-            _tmpCamTarget.set(p.x * 0.85, 8.6, p.z + 10.6);
+            const pulseLift = rs.hitstopTimer > 0 ? Math.sin((rs.hitstopTimer / 0.25) * Math.PI) * 0.65 : 0;
+            _tmpCamTarget.set(p.x * 0.85, 8.6 - pulseLift, p.z + 10.6 - pulseLift * 1.1);
             this.camera.position.lerp(_tmpCamTarget, Math.min(1, dt * 5.2));
             _tmpCamLook.set(p.x, 1.15, p.z - 2.4);
             this.camera.lookAt(_tmpCamLook);
@@ -3387,10 +4726,9 @@ const KoinoniaStoryRescueEngine = {
         const rs = this.runState;
         const lv = this.activeLevel;
         const p = world.playerGroup.position;
-        const isBethlehem = world.slug === 'journey-to-bethlehem';
         const progressFrac = Math.max(0, Math.min(1, (6 - p.z) / Math.max(40, world.trailLen)));
 
-        // Smooth sky/fog transition from dusk to golden starlight/sunrise (zero per-frame allocations)
+        // Smooth sky/fog transition from start to golden dawn/sunrise (zero per-frame allocations)
         if (this.scene && this.scene.fog && this.scene.fog.color && typeof this.scene.fog.color.copy === 'function') {
             _tmpFogStart.set(world.fogStartHex);
             _tmpFogEnd.set(world.fogEndHex);
@@ -3401,22 +4739,67 @@ const KoinoniaStoryRescueEngine = {
             world.dawnFlareMesh.material.opacity = 0.18 + progressFrac * 0.34 + Math.sin(tSec * 3.0) * 0.06;
         }
 
-        // 1. Collectibles (warmth embers / oil & water)
+        // 1. Collectibles (oil flask, bandages, water skin, supplies)
         for (let i = 0; i < world.collectibles.length; i += 1) {
             const c = world.collectibles[i];
             if (c.collected) continue;
             c.mesh.rotation.y = tSec * 2.3 + i;
             c.mesh.position.y = 0.92 + Math.sin(tSec * 3.2 + i) * 0.14;
-            if (Math.hypot(p.x - c.x, p.z - c.z) < 2.2) {
+            if (Math.hypot(p.x - c.x, p.z - c.z) < 2.3) {
                 c.collected = true;
                 c.mesh.visible = false;
                 rs.suppliesCollected += 1;
-                rs.currentStreak = Math.min(20, rs.currentStreak + 1);
-                if (rs.currentStreak > rs.maxStreak) rs.maxStreak = rs.currentStreak;
-                rs.currentScore += 40;
+                this.boostCombo(40);
                 this.audio.playPickup();
-                this.setMicroCue(isBethlehem ? 'Warmth ember gathered!' : 'Oil & water gathered!');
+                this.setMicroCue(c.label ? `${c.label} gathered!` : 'Supplies gathered!');
+                this.updateActiveObjectiveTarget(world);
                 this.updateHudDynamic();
+            }
+        }
+
+        // 1b. High-risk Bonus Relics (◆) near hazard lanes
+        for (let i = 0; i < world.bonusRelics.length; i += 1) {
+            const r = world.bonusRelics[i];
+            if (r.collected) continue;
+            r.mesh.rotation.y = tSec * 3.1 + i;
+            r.mesh.position.y = 1.05 + Math.sin(tSec * 3.8 + i) * 0.16;
+            if (Math.hypot(p.x - r.x, p.z - r.z) < 2.2) {
+                r.collected = true;
+                r.mesh.visible = false;
+                rs.bonusRelicsFound += 1;
+                this.boostCombo(60);
+                this.audio.playSpriteFound();
+                this.setMicroCue(`◆ ${r.label} found! +60 ×${rs.comboMultiplier}`);
+                this.updateHudDynamic();
+            }
+        }
+
+        // 1c. Interactive Wooden Bridge Levers (Lv 3 Briar Forest & Broken Bridge)
+        for (let i = 0; i < world.bridgeLevers.length; i += 1) {
+            const bl = world.bridgeLevers[i];
+            if (!bl.pulled && Math.hypot(p.x - bl.leverX, p.z - bl.leverZ) < 2.5) {
+                this.pullBridgeLever(bl);
+            }
+            if (bl.pulled && bl.openProgress < 1) {
+                bl.openProgress = Math.min(1, bl.openProgress + dt * 2.0);
+                if (bl.bridgePivot) {
+                    bl.bridgePivot.rotation.x = (1 - bl.openProgress) * (Math.PI * 0.42);
+                }
+            }
+        }
+
+        // 1d. Sequential Care Stations inside the Roadside Inn (Lv 5)
+        for (let i = 0; i < world.careStations.length; i += 1) {
+            const st = world.careStations[i];
+            if (st.completed) continue;
+            if (st.orb) {
+                st.orb.rotation.y = tSec * 2.5 + i;
+                st.orb.position.y = 1.3 + Math.sin(tSec * 3.4 + i) * 0.14;
+            }
+            // Enforce sequential care order (Clean -> Bandage -> Rest -> 2 Silver Coins)
+            const prevDone = i === 0 || world.careStations[i - 1].completed;
+            if (prevDone && Math.hypot(p.x - st.x, p.z - st.z) < 2.4) {
+                this.completeCareStation(st);
             }
         }
 
@@ -3429,23 +4812,11 @@ const KoinoniaStoryRescueEngine = {
                 g.collected = true;
                 g.mesh.visible = false;
                 this.audio.playSoftClick();
-                this.setMicroCue('Shortcuts fade — stay with those who need you.');
+                this.setMicroCue('Decoy shortcuts fade — stay with those in need.');
             }
         }
 
-        // 3. Closed glowing inns (Bethlehem Lv 3 & 5)
-        for (let i = 0; i < world.inns.length; i += 1) {
-            const inn = world.inns[i];
-            if (inn.checked) continue;
-            if (Math.hypot(p.x - inn.x, p.z - inn.z) < 5.6) {
-                inn.checked = true;
-                rs.innsChecked += 1;
-                this.audio.playSoftClick();
-                this.setMicroCue('No room at this inn — keep following the star.');
-            }
-        }
-
-        // 4. Companion join & steady escort
+        // 3. Companion join & steady escort
         if (!rs.companionJoined && world.companionGroup) {
             const dComp = Math.hypot(p.x - world.companionGroup.position.x, p.z - world.companionGroup.position.z);
             if (dComp < 3.2 || p.z < world.companionGroup.position.z - 2) {
@@ -3467,7 +4838,7 @@ const KoinoniaStoryRescueEngine = {
             }
         }
 
-        // 5. Escalating Hazards (wind gusts, watch beams, shadow waves)
+        // 4. Escalating Hazards (dust gusts, rotating watch-lantern beams, shadow waves)
         for (let i = 0; i < world.hazards.length; i += 1) {
             const h = world.hazards[i];
             if (h.type === 'watch_beam') {
@@ -3477,31 +4848,29 @@ const KoinoniaStoryRescueEngine = {
                 h.group.position.x = h.baseX + Math.sin(tSec * h.speed + h.phase) * h.amp;
                 h.group.rotation.y = tSec * 2.4;
             }
-            if (rs.hazardCooldown <= 0) {
-                const dh = Math.hypot(p.x - h.group.position.x, p.z - h.z);
+            if (rs.invulnTimer <= 0 && rs.hazardCooldown <= 0) {
+                const dxH = p.x - h.group.position.x;
+                const dzH = p.z - h.z;
+                const dh = Math.hypot(dxH, dzH);
                 if (dh < h.radius) {
-                    rs.hazardCooldown = 1.6;
-                    rs.penaltySec += 3;
-                    rs.currentStreak = 0;
-                    p.z = Math.min(world.bounds.maxZ, p.z + 3.2);
-                    this.audio.playGentleBounce();
-                    rs.echoFeedbackKind = 'warn';
-                    rs.echoFeedbackText = h.type === 'watch_beam'
-                        ? 'Night-watch beam! -3s · Streak reset'
-                        : 'Gust pushed you back! -3s · Streak reset';
-                    rs.echoFeedbackTimer = 2.4;
-                    this.updateHudDynamic();
-                    this.updateEchoBanner();
+                    const invD = dh > 0.01 ? (1.15 / dh) : 0;
+                    const pushX = dh > 0.01 ? dxH * invD : 0;
+                    const pushZ = dh > 0.01 ? dzH * invD : 1.15;
+                    const label = h.type === 'watch_beam' ? 'Watch-lantern beam hit!' : 'Dust gust hit!';
+                    this.applyLanternHit(label, pushX, pushZ);
                 }
             }
         }
 
-        // 6. Checkpoint Arches (Beats 1 & 2)
+        // 5. Checkpoint Arches (Beats 1 & 2 + checkpoint respawn anchor!)
         for (let i = 0; i < world.checkpointArches.length; i += 1) {
             const arch = world.checkpointArches[i];
             if (arch.reached) continue;
             if (p.z <= arch.z + 1.4) {
                 arch.reached = true;
+                if (world.lastCheckpointPos) {
+                    world.lastCheckpointPos.set(arch.x, 0, arch.z + 1.2);
+                }
                 if (arch.mat && arch.mat.color && typeof arch.mat.color.setHex === 'function') {
                     arch.mat.color.setHex(0x4ade80);
                 }
@@ -3509,7 +4878,7 @@ const KoinoniaStoryRescueEngine = {
             }
         }
 
-        // 7. 3D Echo Gates — approach banner & lane crossing check
+        // 6. Physical 3D Echo Gates — approach banner, physical door opening animation & lane trigger
         let nearGateIdx = -1;
         for (let i = 0; i < world.echoGates.length; i += 1) {
             const g = world.echoGates[i];
@@ -3521,14 +4890,24 @@ const KoinoniaStoryRescueEngine = {
             } else if (g.flareRing.material.opacity > 0) {
                 g.flareRing.material.opacity = 0;
             }
+            // Smoothly swing doors / lower drawbridge open physically!
+            if (g.opening && g.openProgress < 1) {
+                g.openProgress = Math.min(1, g.openProgress + dt * 2.2);
+                if (g.drawbridgePivot) {
+                    g.drawbridgePivot.rotation.x = -g.openProgress * (Math.PI * 0.49);
+                } else {
+                    if (g.doorLeftPivot) g.doorLeftPivot.rotation.y = -g.openProgress * 1.48;
+                    if (g.doorRightPivot) g.doorRightPivot.rotation.y = g.openProgress * 1.48;
+                }
+            }
             if (g.cleared) continue;
 
             const dzToGate = p.z - g.z;
-            if (dzToGate <= 24 && dzToGate >= -3 && nearGateIdx === -1) {
+            if (dzToGate <= 22 && dzToGate >= -2 && nearGateIdx === -1) {
                 nearGateIdx = i;
             }
-            // Crossing the gate threshold
-            if (p.z <= g.z + 1.0 && p.z >= g.z - 2.6) {
+            // Stepping onto a choice pad right in front of the closed physical door
+            if (p.z <= g.z + 1.95 && p.z >= g.z + 0.55 && Math.abs(p.x - g.x) <= g.halfWidth && rs.invulnTimer <= 0) {
                 const totalW = g.choiceCount * g.laneWidth;
                 const relX = p.x - (g.x - totalW / 2);
                 const chosenLane = Math.max(0, Math.min(g.choiceCount - 1, Math.floor(relX / g.laneWidth)));
@@ -3540,25 +4919,21 @@ const KoinoniaStoryRescueEngine = {
             this.updateEchoBanner();
         }
 
-        // 8. Update active directional beacon toward next Echo Gate or Goal
-        const nextGate = world.echoGates.find((g) => !g.cleared);
-        if (!rs.companionJoined && world.companionGroup) {
-            world.activeTarget.set(world.companionGroup.position.x, 0, world.companionGroup.position.z);
-        } else if (nextGate) {
-            world.activeTarget.set(nextGate.x, 0, nextGate.z);
-        } else {
-            world.activeTarget.set(world.goalX || 0, 0, world.goalZ);
-        }
+        // 7. Update active directional beacon toward active multi-step objective
+        this.updateActiveObjectiveTarget(world);
 
-        // 9. Goal arrival check (all Echo Gates cleared + reached Stable / Sunrise Inn)
+        // 8. Goal arrival check (all Echo Gates cleared + all care stations completed + reached exit)
         const allGatesCleared = world.echoGates.every((g) => g.cleared);
+        const allStationsDone = world.careStations.every((st) => st.completed);
         const dGoal = Math.hypot(p.x - (world.goalX || 0), p.z - world.goalZ);
         if (dGoal < 5.0) {
-            if (!allGatesCleared && nextGate) {
-                this.setMicroCue('Pass the remaining Echo Gate first!');
+            if (!allGatesCleared) {
+                this.setMicroCue('Open the remaining Echo Gate first!');
+            } else if (!allStationsDone) {
+                this.setMicroCue('Finish the care stations inside the Inn first!');
             } else {
                 const finalCue = (lv && Array.isArray(lv.checkpoints) && lv.checkpoints[2] && lv.checkpoints[2].cue)
-                    || (isBethlehem ? 'Welcome to Bethlehem under the Star!' : 'Safe shelter welcomes you both!');
+                    || 'Safe shelter welcomes you both!';
                 this.advanceBeat(3, finalCue);
                 this.completeStoryRun();
             }
@@ -3575,49 +4950,62 @@ const KoinoniaStoryRescueEngine = {
         const isCorrect = Number(chosenLane) === Number(g.data.correctIndex);
         if (isCorrect) {
             g.cleared = true;
+            g.blockerActive = false;
+            g.opening = true;
+            g.openProgress = Math.max(g.openProgress || 0, 0.12);
+            // Begin immediate physical motion so door visually moves on the very same tick
+            if (g.drawbridgePivot) {
+                g.drawbridgePivot.rotation.x = -g.openProgress * (Math.PI * 0.49);
+            } else {
+                if (g.doorLeftPivot) g.doorLeftPivot.rotation.y = -g.openProgress * 1.48;
+                if (g.doorRightPivot) g.doorRightPivot.rotation.y = g.openProgress * 1.48;
+            }
             g.flareAge = 0;
+            rs.hitstopTimer = 0.25;
             rs.echoGatesCleared += 1;
+
             if (!g.hadWrongAttempt) {
                 rs.echoFirstTryCount += 1;
-                rs.currentStreak = Math.min(20, rs.currentStreak + 1);
-                if (rs.currentStreak > rs.maxStreak) rs.maxStreak = rs.currentStreak;
-                rs.currentScore += 120 + 40;
+                this.boostCombo(120);
+            } else {
+                rs.currentScore += 60;
             }
+
+            if (world.lastCheckpointPos) {
+                world.lastCheckpointPos.set(g.x, 0, g.z + 2.2);
+            }
+
             for (let j = 0; j < g.laneMeshes.length; j += 1) {
                 const lm = g.laneMeshes[j];
                 if (lm.lMat && lm.lMat.color && typeof lm.lMat.color.setHex === 'function') {
                     lm.lMat.color.setHex(j === chosenLane ? 0x4ade80 : 0x64748b);
                 }
             }
-            // Gently advance player past the gate if tapped from in front
-            if (world.playerGroup && world.playerGroup.position.z > g.z - 1.5) {
-                world.playerGroup.position.z = g.z - 2.2;
+            // Light stepping stones forward so player walks through naturally (ZERO teleport!)
+            if (Array.isArray(g.steppingStones)) {
+                for (let sIdx = 0; sIdx < g.steppingStones.length; sIdx += 1) {
+                    const st = g.steppingStones[sIdx];
+                    if (st.mat && st.mat.color) st.mat.color.setHex(0x4ade80);
+                    if (st.mat) st.mat.emissiveIntensity = 0.85;
+                }
             }
-            this.audio.playGateCorrect(rs.currentStreak);
+
+            this.audio.playGateCorrect(rs.comboMultiplier);
             rs.echoFeedbackKind = 'good';
-            rs.echoFeedbackText = `✨ ${g.data.echoLine} (${g.data.verseRef})`;
+            rs.echoFeedbackText = `✨ Gate Open! ${g.data.echoLine} (${g.data.verseRef})`;
             rs.echoFeedbackTimer = 3.8;
             rs.activeEchoGateIndex = -1;
             this.setMicroCue(g.data.echoLine);
+            this.updateActiveObjectiveTarget(world);
             this.updateHudDynamic();
             this.updateEchoBanner();
             return true;
         }
 
-        // Wrong gate -> gentle bounce back, -3s, reset streak, show verse hint so repetition sticks
+        // Wrong gate -> gentle local pushback (never teleport across zones), -1 Lantern Charge, -5s, Combo -> x1!
         g.hadWrongAttempt = true;
-        rs.penaltySec += 3;
-        rs.currentStreak = 0;
-        if (world.playerGroup) {
-            world.playerGroup.position.z = Math.min(world.bounds.maxZ, g.z + 4.4);
-        }
-        this.audio.playGentleBounce();
-        rs.echoFeedbackKind = 'warn';
         const rightChoice = g.data.choices && g.data.choices[g.data.correctIndex] ? g.data.choices[g.data.correctIndex] : '';
-        rs.echoFeedbackText = `Not quite! -3s · Hint (${g.data.verseRef}): look for "${rightChoice.slice(0, 26)}"`;
-        rs.echoFeedbackTimer = 3.6;
-        this.updateHudDynamic();
-        this.updateEchoBanner();
+        this.applyLanternHit(`Not quite! Hint (${g.data.verseRef}): "${rightChoice.slice(0, 24)}"`, 0, 1.25);
         return false;
     },
 
@@ -3814,27 +5202,36 @@ const KoinoniaStoryRescueEngine = {
         if (this.isFiveLevelMode() && lv) {
             const gateCount = Array.isArray(lv.echoGates) ? lv.echoGates.length : 1;
             const gateWord = gateCount === 1 ? '1 Echo Gate' : `${gateCount} Echo Gates`;
+            const objectives = Array.isArray(lv.objectives) ? lv.objectives : [];
+            const maxCharges = Number(lv.lanternCharges) || 3;
+            const locationName = lv.locationName || lv.title;
             this.sparkEl.hidden = false;
             this.sparkEl.innerHTML = `
                 <div class="ksr-spark-card ksr-spark-card--five" role="document">
                     <button type="button" class="ksr-close-x ksr-spark-card__close" data-ksr-close="1" aria-label="Close Story Rescue">✕</button>
                     <div class="ksr-spark-head-row">
                         <span class="ksr-spark-badge">📖 ${escapeHtml(s.icon)} Lv ${lv.levelNum}/5</span>
+                        <span class="ksr-diorama-chip">🗺️ ${escapeHtml(locationName)}</span>
                         <span class="ksr-scripture-pill">${escapeHtml(lv.scriptureRef)}</span>
                     </div>
                     <h2 class="ksr-spark-title">${escapeHtml(s.title)}</h2>
-                    <p class="ksr-spark-sub">Level ${lv.levelNum}: ${escapeHtml(lv.title)} · <span class="ksr-scripture-sub">${escapeHtml(s.scriptureRef)}</span></p>
+                    <p class="ksr-spark-sub">Level ${lv.levelNum}: ${escapeHtml(locationName)} · <span class="ksr-scripture-sub">${escapeHtml(s.scriptureRef)}</span></p>
                     <p class="ksr-spark-hook">${escapeHtml(s.sparkHook)}</p>
                     <div class="ksr-goal-box" data-ksr-goal-box="1">
                         <p class="ksr-goal-box__summary">🎯 Goal: ${escapeHtml(lv.goalSummary)}</p>
+                        ${objectives.length > 0 ? `
+                            <ol class="ksr-goal-steps" data-ksr-goal-steps="1">
+                                ${objectives.map((o) => `<li>${escapeHtml(o.label)}</li>`).join('')}
+                            </ol>
+                        ` : ''}
                         <div class="ksr-goal-grid">
                             <div class="ksr-goal-item"><span>⏳ Time Limit</span><strong>${escapeHtml(formatClock(lv.timeLimitSeconds))}</strong></div>
-                            <div class="ksr-goal-item"><span>🥇 Gold Par Target</span><strong>${escapeHtml(formatClock(lv.parSeconds))} or ${lv.goldTargetScore} pts</strong></div>
-                            <div class="ksr-goal-item"><span>🚪 Echo Gates</span><strong>${escapeHtml(gateWord)}</strong></div>
-                            <div class="ksr-goal-item"><span>🌪️ Trail Hazards</span><strong>${lv.hazardsCount} active</strong></div>
+                            <div class="ksr-goal-item"><span>🥇 Gold Par Target</span><strong>≤ ${escapeHtml(formatClock(lv.parSeconds))} or ${lv.goldTargetScore} pts</strong></div>
+                            <div class="ksr-goal-item"><span>🔥 Lantern Charges</span><strong>${maxCharges} Charges (-1 🔥, -5s &amp; ×1 on hit)</strong></div>
+                            <div class="ksr-goal-item"><span>🚪 Physical Echo Gates</span><strong>${escapeHtml(gateWord)} · ◆ ${Array.isArray(lv.bonusRelics) ? lv.bonusRelics.length : 0} Relics</strong></div>
                         </div>
-                        <p class="ksr-goal-box__sprite">✨ <strong>Bonus (Silver):</strong> Find the Hidden Ember Sprite off the main path — <span>${escapeHtml(lv.spriteHint || 'Check side alcoves off the main trail.')}</span></p>
-                        <p class="ksr-goal-box__controls">🧭 Move with thumbstick or WASD/Arrows · Walk through matching Echo Gate arches</p>
+                        <p class="ksr-goal-box__sprite">✨ <strong>Bonus (Silver):</strong> Find the Hidden Ember Sprite — <span>${escapeHtml(lv.spriteHint || 'Search the side room or alcove.')}</span></p>
+                        <p class="ksr-goal-box__controls">🧭 Move with thumbstick or WASD/Arrows · Open Echo Gates &amp; walk through naturally · 0 🔥 restarts at latest checkpoint</p>
                     </div>
                     <div class="ksr-spark-actions">
                         <button type="button" class="eh-btn-primary ksr-btn-begin" data-ksr-begin="1">Begin Level ${lv.levelNum} →</button>
@@ -3895,6 +5292,17 @@ const KoinoniaStoryRescueEngine = {
             const spriteClass = rs.spriteFound ? 'ksr-sprite-pill ksr-sprite-pill--found' : 'ksr-sprite-pill';
             const spriteText = rs.spriteFound ? '✨ 1/1!' : '✨ 0/1';
             const echoBannerHtml = this.buildEchoBannerHtml();
+            const maxCh = rs.maxLanternCharges || 3;
+            const chargePips = Array.from({ length: maxCh }, (_, idx) => (
+                idx < rs.lanternCharges
+                    ? '<span class="ksr-charge-pip" aria-hidden="true">🔥</span>'
+                    : '<span class="ksr-charge-pip ksr-charge-pip--lost" aria-hidden="true">◯</span>'
+            )).join('');
+            const leaderBestHtml = (rs.leaderBestSeconds && rs.leaderBestSeconds > 0)
+                ? `<span class="ksr-leader-pill" data-ksr-leader-best="1" title="Top Public Best">#1 ${escapeHtml(formatClock(rs.leaderBestSeconds))}</span>`
+                : (rs.leaderTopScore > 0
+                    ? `<span class="ksr-leader-pill" data-ksr-leader-best="1" title="Top Public Score">#1 ${rs.leaderTopScore} pts</span>`
+                    : '');
 
             this.hudEl.innerHTML = `
                 <div class="ksr-topbar ksr-topbar--five">
@@ -3904,9 +5312,13 @@ const KoinoniaStoryRescueEngine = {
                             <strong>Lv ${lv.levelNum}/5</strong>
                             <span class="ksr-scripture-pill">${escapeHtml(lv.scriptureRef)}</span>
                         </span>
-                        <span class="${timerClass}" data-ksr-timer="1" aria-label="Remaining Time">⏳ ${escapeHtml(formatClock(rem))}</span>
-                        <span class="ksr-score-pill" data-ksr-score="1">⭐ ${rs.currentScore} · ×${rs.currentStreak}</span>
+                        <span class="ksr-charges-pill" data-ksr-charges="1" aria-label="Lantern Charges ${rs.lanternCharges} of ${maxCh}">${chargePips}</span>
+                        <span class="ksr-score-pill" data-ksr-score="1">⭐ ${rs.currentScore} · ×${rs.comboMultiplier}</span>
+                        <span class="ksr-gold-pill" data-ksr-gold-split="1">Gold ≤ ${escapeHtml(formatClock(lv.parSeconds))}</span>
+                        ${leaderBestHtml}
+                        ${rs.totalBonusRelics > 0 ? `<span class="ksr-relic-pill" data-ksr-relics="1">◆ ${rs.bonusRelicsFound}/${rs.totalBonusRelics}</span>` : ''}
                         <span class="${spriteClass}" data-ksr-sprite="1" title="Hidden Ember Sprite">${spriteText}</span>
+                        <span class="${timerClass}" data-ksr-timer="1" aria-label="Remaining Time">⏳ ${escapeHtml(formatClock(rem))}</span>
                     </div>
                     <div class="ksr-topbar__right">
                         ${playing ? '<button type="button" class="ksr-save-btn" data-ksr-save="1" aria-label="Save Progress">💾 Save</button>' : ''}
@@ -4046,7 +5458,21 @@ const KoinoniaStoryRescueEngine = {
         if (this.isFiveLevelMode()) {
             const scoreEl = this.hudEl && this.hudEl.querySelector('[data-ksr-score]');
             if (scoreEl) {
-                scoreEl.textContent = `⭐ ${this.runState.currentScore} · ×${this.runState.currentStreak}`;
+                scoreEl.textContent = `⭐ ${this.runState.currentScore} · ×${this.runState.comboMultiplier}`;
+            }
+            const chargesEl = this.hudEl && this.hudEl.querySelector('[data-ksr-charges]');
+            if (chargesEl) {
+                const maxCh = this.runState.maxLanternCharges || 3;
+                chargesEl.innerHTML = Array.from({ length: maxCh }, (_, idx) => (
+                    idx < this.runState.lanternCharges
+                        ? '<span class="ksr-charge-pip" aria-hidden="true">🔥</span>'
+                        : '<span class="ksr-charge-pip ksr-charge-pip--lost" aria-hidden="true">◯</span>'
+                )).join('');
+                chargesEl.setAttribute('aria-label', `Lantern Charges ${this.runState.lanternCharges} of ${maxCh}`);
+            }
+            const relicsEl = this.hudEl && this.hudEl.querySelector('[data-ksr-relics]');
+            if (relicsEl) {
+                relicsEl.textContent = `◆ ${this.runState.bonusRelicsFound}/${this.runState.totalBonusRelics}`;
             }
             const spriteEl = this.hudEl && this.hudEl.querySelector('[data-ksr-sprite]');
             if (spriteEl) {
@@ -4160,7 +5586,10 @@ const KoinoniaStoryRescueEngine = {
                 durationSeconds: Math.max(30, Math.round(rs.elapsedSec + rs.penaltySec)),
                 spriteFound: rs.spriteFound,
                 echoFirstTryCount: rs.echoFirstTryCount,
-                maxStreak: rs.maxStreak
+                maxStreak: rs.maxStreak,
+                maxCombo: rs.maxCombo,
+                bonusRelicsFound: rs.bonusRelicsFound,
+                zeroHitClear: rs.hitsTaken === 0
             }) : null);
 
             const lvlRes = res && res.levelResult ? res.levelResult : null;
@@ -4252,7 +5681,9 @@ const KoinoniaStoryRescueEngine = {
                                     <span>Base Clear</span><strong>+${breakdown.baseScore}</strong>
                                     <span>Time Bonus (${breakdown.remainingSeconds}s left)</span><strong>+${breakdown.timeBonus}</strong>
                                     <span>Echo Gates (1st try)</span><strong>+${breakdown.echoBonus}</strong>
-                                    <span>Best Streak</span><strong>+${breakdown.streakBonus}</strong>
+                                    <span>Max Combo (×${breakdown.maxCombo || rs.maxCombo || 1})</span><strong>+${(breakdown.comboBonus || 0) + (breakdown.streakBonus || 0)}</strong>
+                                    <span>Bonus Relics (◆ ${breakdown.bonusRelicsFound || 0})</span><strong>+${breakdown.relicBonus || 0}</strong>
+                                    ${breakdown.zeroHitBonus > 0 ? `<span>Zero-Hit Clear 🔥</span><strong>+${breakdown.zeroHitBonus}</strong>` : ''}
                                     <span>Hidden Ember Sprite</span><strong>+${breakdown.spriteBonus}</strong>
                                 </div>
                             </div>
@@ -4622,7 +6053,8 @@ export const KoinoniaStoryRescue = {
     open: (slug, opts) => KoinoniaStoryRescueEngine.open(slug, opts),
     close: (extra) => KoinoniaStoryRescueEngine.close(extra),
     dispose: () => KoinoniaStoryRescueEngine.dispose(),
-    isOpen: () => KoinoniaStoryRescueEngine.isOpen()
+    isOpen: () => KoinoniaStoryRescueEngine.isOpen(),
+    _engine: KoinoniaStoryRescueEngine
 };
 
 if (typeof window !== 'undefined') {
