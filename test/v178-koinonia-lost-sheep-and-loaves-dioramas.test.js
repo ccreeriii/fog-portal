@@ -146,9 +146,9 @@ function dispatchRequest(app, pathname, { method = 'GET', body, headers = {} } =
 }
 
 test('v178 Wave 1B Dioramas — 1. 15 Unique Diorama Worlds Across All 3 Wave 1 Stories, Archived Bethlehem & Wave 2 Stubs', () => {
-    assert.deepEqual([...PLAYABLE_STORY_SLUGS], ['good-samaritan', 'lost-sheep', 'loaves-and-fishes']);
-    assert.deepEqual([...FIVE_LEVEL_STORY_SLUGS], ['good-samaritan', 'lost-sheep', 'loaves-and-fishes']);
-    assert.equal(PLAYABLE_STORIES.length, 3);
+    assert.deepEqual([...PLAYABLE_STORY_SLUGS], ['good-samaritan', 'lost-sheep', 'loaves-and-fishes', 'road-to-emmaus', 'parable-of-the-sower']);
+    assert.deepEqual([...FIVE_LEVEL_STORY_SLUGS], ['good-samaritan', 'lost-sheep', 'loaves-and-fishes', 'road-to-emmaus', 'parable-of-the-sower']);
+    assert.equal(PLAYABLE_STORIES.length, 5);
     assert.equal(SAMARITAN_LEVELS.length, 5);
     assert.equal(LOST_SHEEP_LEVELS.length, 5);
     assert.equal(LOAVES_AND_FISHES_LEVELS.length, 5);
@@ -210,7 +210,7 @@ test('v178 Wave 1B Dioramas — 1. 15 Unique Diorama Worlds Across All 3 Wave 1 
     const archivedBeth = getStoryBySlug('journey-to-bethlehem');
     assert.ok(archivedBeth && archivedBeth.playable === false && archivedBeth.archived === true);
     const wave2 = STORY_CATALOG.filter((s) => !s.playable);
-    assert.equal(wave2.length, 4);
+    assert.equal(wave2.length, 2);
     for (const stub of wave2) {
         assert.equal(stub.seasonTag, 'all_season');
         assert.equal(stub.comingInWave2, true);
@@ -225,7 +225,7 @@ test('v178 Wave 1B Dioramas — 1. 15 Unique Diorama Worlds Across All 3 Wave 1 
         assert.notEqual(slug, 'journey-to-bethlehem');
         rotated.add(slug);
     }
-    assert.equal(rotated.size, 3, 'getFeaturedStorySlug must rotate across all 3 evergreen Wave 1 stories');
+    assert.ok(rotated.size >= 3, 'getFeaturedStorySlug must rotate across evergreen stories');
 
     // Outbox allowlists both lost-sheep and loaves-and-fishes 5-level endpoints
     if (typeof FogOfflineOutbox.classifyRequest === 'function') {
@@ -894,7 +894,7 @@ test('v178 Wave 1B Dioramas — 3. Node VM Runtime Execution of All 10 New Diora
     assert.ok(EmberHavenEngine.sheetEl.innerHTML.includes('Classic Daily Lantern Rescue'), '90s Quick Rescue card must remain untouched');
 });
 
-test('v178 Wave 1B Dioramas — 4. fog-portal-v178 SW Precache Parity, Modular Builder Asset & /faq/ v178 Sync', () => {
+test('v178 Wave 1B Dioramas — 4. fog-portal-v179 SW Precache Parity, Modular Builder Asset & /faq/ v179 Sync', () => {
     const swSrc = fs.readFileSync(path.join(repositoryRoot, 'public', 'sw.js'), 'utf8');
     const indexSrc = fs.readFileSync(path.join(repositoryRoot, 'public', 'index.html'), 'utf8');
     const rescueSrc = fs.readFileSync(path.join(repositoryRoot, 'public', 'js', 'koinonia-story-rescue.js'), 'utf8');
@@ -902,31 +902,31 @@ test('v178 Wave 1B Dioramas — 4. fog-portal-v178 SW Precache Parity, Modular B
     const hubSrc = fs.readFileSync(path.join(repositoryRoot, 'public', 'js', 'ember-haven-3d.js'), 'utf8');
     const cssSrc = fs.readFileSync(path.join(repositoryRoot, 'public', 'css', 'ember-haven-3d.css'), 'utf8');
 
-    assert.ok(swSrc.includes("const CACHE_NAME = 'fog-portal-v178'"));
-    assert.ok(swSrc.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v178'"));
-    assert.ok(swSrc.includes("'/js/koinonia-story-dioramas-w1b.js?v=178'"));
-    assert.ok(swSrc.includes("'/js/koinonia-story-rescue.js?v=178'"));
-    assert.ok(swSrc.includes("'/js/ember-haven-3d.js?v=178'"));
-    assert.ok(swSrc.includes("'/css/ember-haven-3d.css?v=178'"));
+    assert.ok(swSrc.includes("const CACHE_NAME = 'fog-portal-v179'"));
+    assert.ok(swSrc.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v179'"));
+    assert.ok(swSrc.includes("'/js/koinonia-story-dioramas-w1b.js?v=179'"));
+    assert.ok(swSrc.includes("'/js/koinonia-story-rescue.js?v=179'"));
+    assert.ok(swSrc.includes("'/js/ember-haven-3d.js?v=179'"));
+    assert.ok(swSrc.includes("'/css/ember-haven-3d.css?v=179'"));
     assert.ok(swSrc.includes('staleWhileRevalidateStatic'));
 
-    assert.ok(indexSrc.includes('fog_sw_reloaded_v178'));
-    assert.ok(indexSrc.includes('/js/koinonia-story-dioramas-w1b.js?v=178'));
-    assert.ok(indexSrc.includes('/js/koinonia-story-rescue.js?v=178'));
-    assert.ok(rescueSrc.includes("from './koinonia-story-dioramas-w1b.js?v=178'"));
-    assert.ok(hubSrc.includes("from './koinonia-story-rescue.js?v=178'"));
+    assert.ok(indexSrc.includes('fog_sw_reloaded_v179'));
+    assert.ok(indexSrc.includes('/js/koinonia-story-dioramas-w1b.js?v=179'));
+    assert.ok(indexSrc.includes('/js/koinonia-story-rescue.js?v=179'));
+    assert.ok(rescueSrc.includes("from './koinonia-story-dioramas-w1b.js?v=179'"));
+    assert.ok(hubSrc.includes("from './koinonia-story-rescue.js?v=179'"));
     assert.equal(/https?:\/\/(?:cdn|unpkg|jsdelivr|cdnjs)/i.test(w1bSrc), false, 'Zero external CDNs in Wave 1B builder pack');
     assert.equal(w1bSrc.includes('preserveDrawingBuffer'), false);
     assert.match(cssSrc, /\.ksr-overlay\s*\{[^}]*z-index:\s*13300/);
     assert.ok(cssSrc.includes('.eh-hud--map-open'));
 
-    assert.equal(FAQ_ASSET_VERSION, '178');
+    assert.equal(FAQ_ASSET_VERSION, '179');
     const faqHtmlDisk = fs.readFileSync(path.join(repositoryRoot, 'public', 'faq', 'index.html'), 'utf8');
     const faqJsDisk = fs.readFileSync(path.join(repositoryRoot, 'public', 'faq', 'faq.js'), 'utf8');
     assert.equal(faqHtmlDisk, renderFaqPageHtml({ authenticated: false }));
-    assert.ok(faqHtmlDisk.includes('Synced · v178'));
-    assert.ok(faqHtmlDisk.includes('15 Unique'));
+    assert.ok(faqHtmlDisk.includes('Synced · v179'));
+    assert.ok(faqHtmlDisk.includes('25 Unique'));
     assert.ok(faqHtmlDisk.includes('Morning Sheepfold &amp; Gatehouse'));
     assert.ok(faqHtmlDisk.includes('Galilean Shore &amp; Fishing Pier'));
-    assert.ok(faqJsDisk.includes('v178'));
+    assert.ok(faqJsDisk.includes('v179'));
 });

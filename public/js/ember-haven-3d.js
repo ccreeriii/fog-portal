@@ -32,7 +32,7 @@ import {
     buildSanctuaryRelicsGroup,
     updateSanctuaryRelics,
     createChapterStage
-} from './ember-haven-chapters.js?v=178';
+} from './ember-haven-chapters.js?v=179';
 import {
     DEFAULT_ARCHIPELAGO_PLACES,
     getDistrictChipLabel,
@@ -60,16 +60,16 @@ import {
     stepFreeRoamWalker,
     createOuterCrowdManager,
     updatePlayerWalk
-} from './koinonia-world-map.js?v=178';
+} from './koinonia-world-map.js?v=179';
 import {
     composeKoinoniaPostcard
-} from './koinonia-postcard.js?v=178';
+} from './koinonia-postcard.js?v=179';
 import {
     KoinoniaSports
-} from './koinonia-sports.js?v=178';
+} from './koinonia-sports.js?v=179';
 import {
     KoinoniaStoryRescue
-} from './koinonia-story-rescue.js?v=178';
+} from './koinonia-story-rescue.js?v=179';
 
 const TREE_STAGE_THRESHOLDS = [0, 100, 300, 600, 1000, 1600, 2500];
 const TREE_STAGE_NAMES = [
@@ -692,7 +692,7 @@ const EmberHavenEngine = {
     // Scene 3 (Alpha Youth Playable 3D Chapter) references
     chapterCtx: null,
 
-    // v177 — All-Season Story Rescue & Story Treasury State (Wave 1: 3 Playable + 4 Wave 2 Previews)
+    // v179 — All-Season Story Rescue & Story Treasury State (Wave 1 + 2A: 5 Playable + 2 Wave 2B Previews)
     storyState: {
         loaded: false,
         loading: false,
@@ -792,8 +792,68 @@ const EmberHavenEngine = {
                 ],
                 progress: { completions: 0, bronzeUnlocked: false, silverUnlocked: false, goldUnlocked: false, bestSeconds: null, lastPlayedAt: null }
             },
-            { slug: 'road-to-emmaus', icon: '🔥', title: 'Road to Emmaus', subtitle: 'Hearts Burning on the Trail', scriptureRef: 'Luke 24:13–35', seasonTag: 'all_season', seasonLabel: 'All Seasons', playable: false, comingInWave2: true, progress: { completions: 0, bronzeUnlocked: false, silverUnlocked: false, goldUnlocked: false, bestSeconds: null, lastPlayedAt: null } },
-            { slug: 'parable-of-the-sower', icon: '🌾', title: 'Parable of the Sower', subtitle: 'Seeds on Open Soil', scriptureRef: 'Matthew 13:1–23', seasonTag: 'all_season', seasonLabel: 'All Seasons', playable: false, comingInWave2: true, progress: { completions: 0, bronzeUnlocked: false, silverUnlocked: false, goldUnlocked: false, bestSeconds: null, lastPlayedAt: null } },
+            {
+                slug: 'road-to-emmaus',
+                icon: '🔥',
+                title: 'Road to Emmaus',
+                subtitle: 'Hearts Burning on the Trail',
+                scriptureRef: 'Luke 24:13–35',
+                seasonTag: 'all_season',
+                seasonLabel: 'All Seasons',
+                playable: true,
+                archived: false,
+                comingInWave2: false,
+                mode: 'five_level',
+                levelCount: 5,
+                levels: [
+                    { levelNum: 1, title: 'Jerusalem Outer Gate', zoneBadge: 'Outer Gate', dioramaType: 'emmaus_gate_departure' },
+                    { levelNum: 2, title: 'Dusty Waystone Road', zoneBadge: 'Waystone Road', dioramaType: 'emmaus_waystone_path' },
+                    { levelNum: 3, title: "Prophets' Terrace & Scroll Garden", zoneBadge: 'Scroll Garden', dioramaType: 'emmaus_scroll_terrace' },
+                    { levelNum: 4, title: 'Evening Crossroad & Forked Lanterns', zoneBadge: 'Dusk Crossroad', dioramaType: 'emmaus_dusk_crossroad' },
+                    { levelNum: 5, title: 'Emmaus Hearth & Table', zoneBadge: 'Hearth & Table', dioramaType: 'emmaus_hearth_table' }
+                ],
+                template: 'escort_mercy',
+                parSeconds: 195,
+                sparkHook: 'Walk an evening road where conversation and breaking bread rekindle hope.',
+                storyCardEcho: 'Even when hope feels dim, Christ walks beside us and meets us at the table.',
+                catechismEcho: 'Listening to Scripture and breaking bread together mirrors the Word and Table of Sunday Mass.',
+                fullStorySummary: [
+                    'Two discouraged friends walked seven miles from Jerusalem to Emmaus, talking through all they had witnessed.',
+                    'A quiet stranger joined them on the trail, opened the Scriptures, and revealed himself in the breaking of bread.'
+                ],
+                progress: { completions: 0, bronzeUnlocked: false, silverUnlocked: false, goldUnlocked: false, bestSeconds: null, lastPlayedAt: null }
+            },
+            {
+                slug: 'parable-of-the-sower',
+                icon: '🌾',
+                title: 'Parable of the Sower',
+                subtitle: 'Seeds on Open Soil',
+                scriptureRef: 'Matthew 13:1–23',
+                seasonTag: 'all_season',
+                seasonLabel: 'All Seasons',
+                playable: true,
+                archived: false,
+                comingInWave2: false,
+                mode: 'five_level',
+                levelCount: 5,
+                levels: [
+                    { levelNum: 1, title: 'The Lakeside Field Shed', zoneBadge: 'Field Shed', dioramaType: 'sower_field_shed' },
+                    { levelNum: 2, title: 'Hard-Packed Footpath', zoneBadge: 'Footpath Edges', dioramaType: 'sower_footpath_edges' },
+                    { levelNum: 3, title: 'Rocky Quarry Terrace', zoneBadge: 'Rocky Terrace', dioramaType: 'sower_rocky_terrace' },
+                    { levelNum: 4, title: 'Thorn Patch & Overgrown Garden', zoneBadge: 'Thorn Patch', dioramaType: 'sower_thorn_patch' },
+                    { levelNum: 5, title: 'Good Soil Harvest Barn', zoneBadge: 'Harvest Barn', dioramaType: 'sower_harvest_barn' }
+                ],
+                template: 'gather_multiply',
+                parSeconds: 195,
+                sparkHook: 'Scatter generous seeds across sunlit fields and tend open, welcoming soil.',
+                storyCardEcho: 'A listening, open heart lets God’s word take deep root and bear lasting fruit.',
+                catechismEcho: 'Nurturing daily prayer and kindness keeps our hearts open soil for God’s grace to grow.',
+                fullStorySummary: [
+                    'Sitting by the lake, Jesus told a story about a farmer scattering seed across paths, rocky ground, thorns, and good soil.',
+                    'The seed planted in open, welcoming soil grew deep roots and yielded a harvest many times over.'
+                ],
+                progress: { completions: 0, bronzeUnlocked: false, silverUnlocked: false, goldUnlocked: false, bestSeconds: null, lastPlayedAt: null }
+            },
             { slug: 'daniels-steady-light', icon: '🦁', title: "Daniel's Steady Light", subtitle: 'Courage Under the Stars', scriptureRef: 'Daniel 6', seasonTag: 'all_season', seasonLabel: 'All Seasons', playable: false, comingInWave2: true, progress: { completions: 0, bronzeUnlocked: false, silverUnlocked: false, goldUnlocked: false, bestSeconds: null, lastPlayedAt: null } },
             { slug: 'david-smooth-stones', icon: '🪨', title: 'David & the Smooth Stones', subtitle: 'Courage by the Brook', scriptureRef: '1 Samuel 17', seasonTag: 'all_season', seasonLabel: 'All Seasons', playable: false, comingInWave2: true, progress: { completions: 0, bronzeUnlocked: false, silverUnlocked: false, goldUnlocked: false, bestSeconds: null, lastPlayedAt: null } }
         ],
@@ -801,7 +861,7 @@ const EmberHavenEngine = {
         levelProgressBySlug: {},
         checkpointsBySlug: {},
         topScoreBySlug: {},
-        stampCounts: { bronze: 0, silver: 0, gold: 0, totalUnlocked: 0, maxPlayableStamps: 9 },
+        stampCounts: { bronze: 0, silver: 0, gold: 0, totalUnlocked: 0, maxPlayableStamps: 15 },
         dailyRewardedReplaysUsed: 0,
         dailyRewardedReplaysRemaining: 3,
         dailyReplayCap: 3,
@@ -6709,7 +6769,7 @@ const EmberHavenEngine = {
                 this.storyState.errorMsg = '';
             }
         } catch (_err) {
-            this.storyState.errorMsg = 'Offline — Wave 1 Story Adventures stay ready to play and will sync automatically!';
+            this.storyState.errorMsg = 'Offline — Playable Story Adventures stay ready to play and will sync automatically!';
         } finally {
             this.storyState.loading = false;
             if (rerenderIfOpen && this.sheetEl && !this.sheetEl.hidden) {
@@ -6887,7 +6947,7 @@ const EmberHavenEngine = {
             || (this.storyState.stories && this.storyState.stories[0]);
         const isFiveSpotlight = Boolean(spotlight && spotlight.mode === 'five_level');
         const spotCp = isFiveSpotlight ? this.getStoryCheckpointSafe(spotlight.slug) : null;
-        const stamps = this.storyState.stampCounts || { bronze: 0, silver: 0, gold: 0, totalUnlocked: 0, maxPlayableStamps: 9 };
+        const stamps = this.storyState.stampCounts || { bronze: 0, silver: 0, gold: 0, totalUnlocked: 0, maxPlayableStamps: 15 };
 
         this.sheetEl.hidden = false;
         this.sheetEl.className = 'eh-sheet-backdrop eh-sheet-backdrop--center';
@@ -6909,11 +6969,11 @@ const EmberHavenEngine = {
                     <div class="eh-rescue-mode-grid">
                         <div class="eh-rescue-mode-card eh-rescue-mode-card--story">
                             <div class="eh-rescue-mode-card__top">
-                                <span class="eh-mirror-pill eh-mirror-pill--accent">📖 All-Season Story Rescue · 15 Unique Worlds</span>
-                                <span class="eh-mirror-pill">🏅 ${Number(stamps.totalUnlocked) || 0}/${Number(stamps.maxPlayableStamps) || 9} Stamps</span>
+                                <span class="eh-mirror-pill eh-mirror-pill--accent">📖 All-Season Story Rescue · 25 Unique Worlds</span>
+                                <span class="eh-mirror-pill">🏅 ${Number(stamps.totalUnlocked) || 0}/${Number(stamps.maxPlayableStamps) || 15} Stamps</span>
                             </div>
                             <h4>Playable Bible &amp; Catechism 3D Stories</h4>
-                            <p class="eh-mirror-muted">Explore 15 unique 3D diorama worlds across The Good Samaritan, The Lost Sheep &amp; Loaves &amp; Fishes (5 levels each) with 3 Lantern Charges, ×1–×4 Combo, physical Echo Gates, Bonus Relics, Save/Resume &amp; Standings year-round.</p>
+                            <p class="eh-mirror-muted">Explore 25 unique 3D diorama worlds across The Good Samaritan, The Lost Sheep, Loaves &amp; Fishes, Road to Emmaus &amp; Parable of the Sower (5 levels each) with 3 Lantern Charges, ×1–×4 Combo, physical Echo Gates, Bonus Relics, Save/Resume &amp; Standings year-round.</p>
                             ${spotlight ? `
                                 <div class="eh-story-spotlight-pill">
                                     <span>${escapeHtml(spotlight.icon || '🫒')} <strong>All-Season Spotlight:</strong> ${escapeHtml(spotlight.title)} <small>(${escapeHtml(spotlight.scriptureRef || '')})</small></span>
@@ -6962,7 +7022,7 @@ const EmberHavenEngine = {
         const stories = Array.isArray(this.storyState.stories) ? this.storyState.stories.filter((s) => s && !s.archived) : [];
         const playableStories = stories.filter((s) => s.playable);
         const wave2Stories = stories.filter((s) => !s.playable);
-        const stamps = this.storyState.stampCounts || { bronze: 0, silver: 0, gold: 0, totalUnlocked: 0, maxPlayableStamps: 9 };
+        const stamps = this.storyState.stampCounts || { bronze: 0, silver: 0, gold: 0, totalUnlocked: 0, maxPlayableStamps: 15 };
         const spotlightSlug = this.storyState.featuredStorySlug || this.storyState.seasonalSpotlightSlug || 'good-samaritan';
         const viewingStory = this.storyState.viewingStorySlug ? this.findStoryBySlug(this.storyState.viewingStorySlug) : null;
 
@@ -7015,7 +7075,7 @@ const EmberHavenEngine = {
                         <span class="eh-sheet__badge" aria-hidden="true">📚</span>
                         <div>
                             <h3>Story Treasury · All-Season Album</h3>
-                            <p>🥉 ${Number(stamps.bronze) || 0}/${playableStories.length || 3} · 🥈 ${Number(stamps.silver) || 0}/${playableStories.length || 3} · 🥇 ${Number(stamps.gold) || 0}/${playableStories.length || 3} · ${Number(this.storyState.dailyRewardedReplaysRemaining) || 0}/${Number(this.storyState.dailyReplayCap) || 3} rewarded replays left today</p>
+                            <p>🥉 ${Number(stamps.bronze) || 0}/${playableStories.length || 5} · 🥈 ${Number(stamps.silver) || 0}/${playableStories.length || 5} · 🥇 ${Number(stamps.gold) || 0}/${playableStories.length || 5} · ${Number(this.storyState.dailyRewardedReplaysRemaining) || 0}/${Number(this.storyState.dailyReplayCap) || 3} rewarded replays left today</p>
                         </div>
                     </div>
                     <button type="button" class="eh-sheet__close" data-ember-haven-action="close-sheet" aria-label="Close Story Treasury">✕</button>
@@ -7024,7 +7084,7 @@ const EmberHavenEngine = {
                     ${this.storyState.errorMsg ? `<div class="eh-blessings-note">${escapeHtml(this.storyState.errorMsg)}</div>` : ''}
                     ${this.renderStoryStandingsPanel()}
                     ${viewingStory ? renderStoryCardViewer(viewingStory) : ''}
-                    <div class="eh-story-section-label">Wave 1 · Playable 3D Story Adventures</div>
+                    <div class="eh-story-section-label">Wave 1 &amp; 2A · Playable 3D Story Adventures</div>
                     <div class="eh-story-album-grid">
                         ${playableStories.map((s) => {
                             const prog = (this.storyState.progressBySlug && this.storyState.progressBySlug[s.slug]) || s.progress || {};
@@ -7066,7 +7126,7 @@ const EmberHavenEngine = {
                         }).join('')}
                     </div>
 
-                    <div class="eh-story-section-label">Coming in Wave 2 · Preview</div>
+                    <div class="eh-story-section-label">Coming in Wave 2B · Preview</div>
                     <div class="eh-story-album-grid eh-story-album-grid--wave2">
                         ${wave2Stories.map((s) => `
                             <article class="eh-story-card eh-story-card--locked" data-eh-story-slug="${escapeHtml(s.slug)}">

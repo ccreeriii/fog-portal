@@ -147,17 +147,17 @@ function countWords(str) {
 }
 
 test('v174 Story Rescue — 1. Catalog Integrity, Seasonal Spotlight & Pastoral English Guardrails', () => {
-    assert.equal(STORY_CATALOG.length, 7, 'Active catalog must contain 7 all-season stories (3 Wave 1 + 4 Wave 2)');
-    assert.equal(PLAYABLE_STORIES.length, 3, 'Wave 1 must have 3 all-season playable stories');
+    assert.equal(STORY_CATALOG.length, 7, 'Active catalog must contain 7 all-season stories (5 Wave 1+2A + 2 Wave 2B)');
+    assert.equal(PLAYABLE_STORIES.length, 5, 'Active catalog must have 5 all-season playable stories (Wave 1 + 2A)');
 
-    const expectedPlayable = ['good-samaritan', 'lost-sheep', 'loaves-and-fishes'];
+    const expectedPlayable = ['good-samaritan', 'lost-sheep', 'loaves-and-fishes', 'road-to-emmaus', 'parable-of-the-sower'];
     assert.deepEqual([...PLAYABLE_STORY_SLUGS], expectedPlayable);
 
     const wave2 = STORY_CATALOG.filter((s) => !s.playable);
-    assert.equal(wave2.length, 4, 'Must include exactly 4 Wave 2 preview stubs');
+    assert.equal(wave2.length, 2, 'Must include exactly 2 remaining Wave 2B preview stubs');
     assert.deepEqual(
         wave2.map((s) => s.slug),
-        ['road-to-emmaus', 'parable-of-the-sower', 'daniels-steady-light', 'david-smooth-stones']
+        ['daniels-steady-light', 'david-smooth-stones']
     );
     for (const stub of wave2) {
         assert.equal(stub.comingInWave2, true, `${stub.slug} must be flagged comingInWave2: true`);
@@ -332,7 +332,7 @@ test('v174 Story Rescue — 2. SQLite Migration, Authenticated APIs, Stamps, Ant
         });
         assert.equal(notFound.status, 404);
 
-        const lockedWave2 = await dispatchRequest(app, '/api/koinonia/stories/road-to-emmaus/complete', {
+        const lockedWave2 = await dispatchRequest(app, '/api/koinonia/stories/daniels-steady-light/complete', {
             method: 'POST',
             headers: authHdr,
             body: { durationSeconds: 100, spriteFound: false, completedBeatCount: 3 }
@@ -488,7 +488,7 @@ test('v174 Story Rescue — 3. Offline Allowlists, 3D Engine Hygiene, Hub Parity
 
     // 3c. Koinonia Hub integration & 5-icon topbar guardrail
     const hubSrc = fs.readFileSync(path.join(repositoryRoot, 'public', 'js', 'ember-haven-3d.js'), 'utf8');
-    assert.ok(hubSrc.includes("from './koinonia-story-rescue.js?v=178'"), 'Hub must import koinonia-story-rescue.js?v=178');
+    assert.ok(hubSrc.includes("from './koinonia-story-rescue.js?v=179'"), 'Hub must import koinonia-story-rescue.js?v=179');
     assert.ok(hubSrc.includes('id="ehRescueModeModal"'), 'Hub must render #ehRescueModeModal chooser');
     assert.ok(hubSrc.includes('id="ehStoryTreasuryModal"'), 'Hub must render #ehStoryTreasuryModal album');
     assert.ok(hubSrc.includes('enterDailyRescue()'), 'Existing 90s Daily Lantern Rescue must stay intact');
@@ -502,22 +502,22 @@ test('v174 Story Rescue — 3. Offline Allowlists, 3D Engine Hygiene, Hub Parity
     // 3d. SW v174 + SWR + precache parity & index.html
     const swSrc = fs.readFileSync(path.join(repositoryRoot, 'public', 'sw.js'), 'utf8');
     const indexSrc = fs.readFileSync(path.join(repositoryRoot, 'public', 'index.html'), 'utf8');
-    assert.ok(swSrc.includes("const CACHE_NAME = 'fog-portal-v178'"), 'SW must bump CACHE_NAME to fog-portal-v178');
-    assert.ok(swSrc.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v178'"), 'SW must bump MEDIA_CACHE_NAME to fog-portal-media-v178');
-    assert.ok(swSrc.includes("'/js/koinonia-story-rescue.js?v=178'"), 'SW must precache koinonia-story-rescue.js?v=178');
+    assert.ok(swSrc.includes("const CACHE_NAME = 'fog-portal-v179'"), 'SW must bump CACHE_NAME to fog-portal-v179');
+    assert.ok(swSrc.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v179'"), 'SW must bump MEDIA_CACHE_NAME to fog-portal-media-v179');
+    assert.ok(swSrc.includes("'/js/koinonia-story-rescue.js?v=179'"), 'SW must precache koinonia-story-rescue.js?v=179');
     assert.ok(swSrc.includes('staleWhileRevalidateStatic'), 'SW must preserve v173 stale-while-revalidate caching for /js/* and /css/*');
     assert.ok(swSrc.includes('isRuntimeJsOrCssPath'), 'SW must preserve isRuntimeJsOrCssPath SWR routing');
-    assert.ok(indexSrc.includes('fog_sw_reloaded_v178'), 'index.html must bump reload guard to v174');
-    assert.ok(indexSrc.includes('<script type="module" src="/js/koinonia-story-rescue.js?v=178"></script>'), 'index.html must link koinonia-story-rescue.js?v=178');
+    assert.ok(indexSrc.includes('fog_sw_reloaded_v179'), 'index.html must bump reload guard to v174');
+    assert.ok(indexSrc.includes('<script type="module" src="/js/koinonia-story-rescue.js?v=179"></script>'), 'index.html must link koinonia-story-rescue.js?v=179');
 
     // 3e. /faq/ v174 sync
-    assert.equal(FAQ_ASSET_VERSION, '178');
+    assert.equal(FAQ_ASSET_VERSION, '179');
     const faqHtmlDisk = fs.readFileSync(path.join(repositoryRoot, 'public', 'faq', 'index.html'), 'utf8');
     const faqJsDisk = fs.readFileSync(path.join(repositoryRoot, 'public', 'faq', 'faq.js'), 'utf8');
     assert.equal(faqHtmlDisk, renderFaqPageHtml({ authenticated: false }), 'public/faq/index.html must match lib/help-faq.js render output');
     assert.ok(faqHtmlDisk.includes('Story Rescue') && faqHtmlDisk.includes('Story Treasury'), 'FAQ HTML must document Story Rescue & Story Treasury');
-    assert.ok(faqHtmlDisk.includes('/css/fog-faq.css?v=178') && faqHtmlDisk.includes('/js/fog-faq.js?v=178'));
-    assert.ok(faqJsDisk.includes('v178') && faqJsDisk.includes('Story Rescue'));
+    assert.ok(faqHtmlDisk.includes('/css/fog-faq.css?v=179') && faqHtmlDisk.includes('/js/fog-faq.js?v=179'));
+    assert.ok(faqJsDisk.includes('v179') && faqJsDisk.includes('Story Rescue'));
 });
 
 // ============================================================================

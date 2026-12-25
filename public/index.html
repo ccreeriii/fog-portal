@@ -58,7 +58,7 @@
     <link rel="stylesheet" href="/css/fog-home-spotlight.css?v=148">
     <link rel="stylesheet" href="/css/fog-event-details.css?v=150">
     <link rel="stylesheet" href="/css/fog-sites.css?v=155">
-    <link rel="stylesheet" href="/css/ember-haven-3d.css?v=178">
+    <link rel="stylesheet" href="/css/ember-haven-3d.css?v=179">
     <style>
         .ai-chat-box { display: flex; flex-direction: column; gap: 15px; max-height: 450px; overflow-y: auto; padding: 15px; background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 12px; margin-bottom: 15px; }
         .chat-msg { max-width: 85%; padding: 12px 16px; border-radius: 12px; font-size: 0.95rem; line-height: 1.4; }
@@ -4938,8 +4938,8 @@
         navigator.serviceWorker.addEventListener('controllerchange', () => {
             if (!hadSwController || swReloadTriggered) return;
             try {
-                if (sessionStorage.getItem('fog_sw_reloaded_v178') === '1') return;
-                sessionStorage.setItem('fog_sw_reloaded_v178', '1');
+                if (sessionStorage.getItem('fog_sw_reloaded_v179') === '1') return;
+                sessionStorage.setItem('fog_sw_reloaded_v179', '1');
             } catch (e) {}
             swReloadTriggered = true;
             window.location.reload();
@@ -4957,8 +4957,8 @@
 </script>
 
 <script src="/js/offline-data.js?v=12.2"></script>
-<script src="/js/fog-offline-cache.js?v=178"></script>
-<script src="/js/fog-offline-outbox.js?v=178"></script>
+<script src="/js/fog-offline-cache.js?v=179"></script>
+<script src="/js/fog-offline-outbox.js?v=179"></script>
 <script src="/js/fog-offline-checkin.js?v=160"></script>
 <script src="/js/legal-acceptance.js?v=1"></script>
 <script src="/js/app.js?v=13.42"></script>
@@ -5008,12 +5008,13 @@
 <script src="/js/fog-equip.js?v=158"></script>
 <script src="/js/silas-ai.js?v=158"></script>
 <script src="/js/facilitator-hub.js?v=165"></script>
-<script src="/js/koinonia-avatar.js?v=178"></script>
-<script type="module" src="/js/koinonia-world-map.js?v=178"></script>
-<script type="module" src="/js/ember-haven-3d.js?v=178"></script>
-<script type="module" src="/js/koinonia-sports.js?v=178"></script>
-<script type="module" src="/js/koinonia-story-dioramas-w1b.js?v=178"></script>
-<script type="module" src="/js/koinonia-story-rescue.js?v=178"></script>
+<script src="/js/koinonia-avatar.js?v=179"></script>
+<script type="module" src="/js/koinonia-world-map.js?v=179"></script>
+<script type="module" src="/js/ember-haven-3d.js?v=179"></script>
+<script type="module" src="/js/koinonia-sports.js?v=179"></script>
+<script type="module" src="/js/koinonia-story-dioramas-w1b.js?v=179"></script>
+<script type="module" src="/js/koinonia-story-dioramas-w2a.js?v=179"></script>
+<script type="module" src="/js/koinonia-story-rescue.js?v=179"></script>
 
 
 

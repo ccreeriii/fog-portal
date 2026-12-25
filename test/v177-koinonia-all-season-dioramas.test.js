@@ -145,9 +145,9 @@ function dispatchRequest(app, pathname, { method = 'GET', body, headers = {} } =
 test('v177 All-Season Story Rescue — 1. Bethlehem Retired, Evergreen Rotation & 5 Unique Good Samaritan Diorama Worlds', () => {
     // Active catalog omits journey-to-bethlehem; all 7 active entries carry seasonTag: 'all_season'
     assert.equal(STORY_CATALOG.some((s) => s.slug === 'journey-to-bethlehem'), false, 'Active catalog must exclude journey-to-bethlehem');
-    assert.deepEqual([...PLAYABLE_STORY_SLUGS], ['good-samaritan', 'lost-sheep', 'loaves-and-fishes']);
-    assert.deepEqual([...FIVE_LEVEL_STORY_SLUGS], ['good-samaritan', 'lost-sheep', 'loaves-and-fishes']);
-    assert.equal(PLAYABLE_STORIES.length, 3);
+    assert.deepEqual([...PLAYABLE_STORY_SLUGS], ['good-samaritan', 'lost-sheep', 'loaves-and-fishes', 'road-to-emmaus', 'parable-of-the-sower']);
+    assert.deepEqual([...FIVE_LEVEL_STORY_SLUGS], ['good-samaritan', 'lost-sheep', 'loaves-and-fishes', 'road-to-emmaus', 'parable-of-the-sower']);
+    assert.equal(PLAYABLE_STORIES.length, 5);
 
     for (const s of STORY_CATALOG) {
         assert.equal(s.seasonTag, 'all_season', `${s.slug} must use all_season tag`);
@@ -261,8 +261,11 @@ test('v177 All-Season Story Rescue — 2. Backend 403 STORY_ARCHIVED, SQLite His
         assert.equal(catalogRes.status, 200);
         assert.match(String(catalogRes.headers['cache-control'] || ''), /no-store/i);
         assert.equal(catalogRes.json.stories.some((s) => s.slug === 'journey-to-bethlehem'), false);
-        assert.equal(catalogRes.json.featuredStorySlug, 'good-samaritan');
-        assert.equal(catalogRes.json.seasonalSpotlightSlug, 'good-samaritan');
+        const expectedDec25Featured = getFeaturedStorySlug('2026-12-25');
+        assert.ok(EVERGREEN_FEATURED_SLUGS.includes(expectedDec25Featured));
+        assert.notEqual(expectedDec25Featured, 'journey-to-bethlehem');
+        assert.equal(catalogRes.json.featuredStorySlug, expectedDec25Featured);
+        assert.equal(catalogRes.json.seasonalSpotlightSlug, expectedDec25Featured);
         const sam = catalogRes.json.stories.find((s) => s.slug === 'good-samaritan');
         assert.ok(sam && Array.isArray(sam.levels) && sam.levels.length === 5);
         assert.equal(sam.levels[0].dioramaType, 'market_shop_interior');
@@ -728,31 +731,31 @@ test('v177 All-Season Story Rescue — 3. Node VM Runtime Test Across All 5 Good
     assert.ok(avatarBuilds >= 5 && avatarDisposes >= 5, 'KoinoniaAvatar build & dispose must stay paired');
 });
 
-test('v177 All-Season Story Rescue — 4. SW fog-portal-v178 Precache, SWR Preservation & /faq/ v178 Sync', () => {
+test('v177 All-Season Story Rescue — 4. SW fog-portal-v179 Precache, SWR Preservation & /faq/ v179 Sync', () => {
     const swSrc = fs.readFileSync(path.join(repositoryRoot, 'public', 'sw.js'), 'utf8');
     const indexSrc = fs.readFileSync(path.join(repositoryRoot, 'public', 'index.html'), 'utf8');
     const hubSrc = fs.readFileSync(path.join(repositoryRoot, 'public', 'js', 'ember-haven-3d.js'), 'utf8');
     const cssSrc = fs.readFileSync(path.join(repositoryRoot, 'public', 'css', 'ember-haven-3d.css'), 'utf8');
 
-    assert.ok(swSrc.includes("const CACHE_NAME = 'fog-portal-v178'"));
-    assert.ok(swSrc.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v178'"));
-    assert.ok(swSrc.includes("'/js/koinonia-story-rescue.js?v=178'"));
-    assert.ok(swSrc.includes("'/js/ember-haven-3d.js?v=178'"));
-    assert.ok(swSrc.includes("'/css/ember-haven-3d.css?v=178'"));
+    assert.ok(swSrc.includes("const CACHE_NAME = 'fog-portal-v179'"));
+    assert.ok(swSrc.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v179'"));
+    assert.ok(swSrc.includes("'/js/koinonia-story-rescue.js?v=179'"));
+    assert.ok(swSrc.includes("'/js/ember-haven-3d.js?v=179'"));
+    assert.ok(swSrc.includes("'/css/ember-haven-3d.css?v=179'"));
     assert.ok(swSrc.includes('staleWhileRevalidateStatic'), 'SW must keep staleWhileRevalidateStatic intact');
-    assert.ok(indexSrc.includes('fog_sw_reloaded_v178'));
-    assert.ok(indexSrc.includes('/js/koinonia-story-rescue.js?v=178'));
-    assert.ok(hubSrc.includes("from './koinonia-story-rescue.js?v=178'"));
+    assert.ok(indexSrc.includes('fog_sw_reloaded_v179'));
+    assert.ok(indexSrc.includes('/js/koinonia-story-rescue.js?v=179'));
+    assert.ok(hubSrc.includes("from './koinonia-story-rescue.js?v=179'"));
     assert.match(cssSrc, /\.ksr-overlay\s*\{[^}]*z-index:\s*13300/);
     assert.ok(cssSrc.includes('.eh-hud--map-open'));
 
-    assert.equal(FAQ_ASSET_VERSION, '178');
+    assert.equal(FAQ_ASSET_VERSION, '179');
     const faqHtmlDisk = fs.readFileSync(path.join(repositoryRoot, 'public', 'faq', 'index.html'), 'utf8');
     const faqJsDisk = fs.readFileSync(path.join(repositoryRoot, 'public', 'faq', 'faq.js'), 'utf8');
     assert.equal(faqHtmlDisk, renderFaqPageHtml({ authenticated: false }));
-    assert.ok(faqHtmlDisk.includes('Synced · v178'));
+    assert.ok(faqHtmlDisk.includes('Synced · v179'));
     assert.ok(faqHtmlDisk.includes('Jerusalem Market &amp; Herbalist Shop'));
     assert.ok(faqHtmlDisk.includes('3 Lantern Charges'));
     assert.ok(faqHtmlDisk.includes('Physical Non-Teleport Echo Gates'));
-    assert.ok(faqJsDisk.includes('v178'));
+    assert.ok(faqJsDisk.includes('v179'));
 });

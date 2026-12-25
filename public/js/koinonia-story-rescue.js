@@ -1,23 +1,29 @@
 /* ==========================================================================
-   FOG Portal v178 — Koinonia Story Rescue Engine (All-Season 15-World Wave 1
-   Dioramas: Good Samaritan, The Lost Sheep & Loaves & Fishes + Physical Echo Gates
-   + 3 Lantern Charges & Combo)
+   FOG Portal v179 — Koinonia Story Rescue Engine (All-Season 25-World Wave 1 + 2A
+   Dioramas: Good Samaritan, The Lost Sheep, Loaves & Fishes, Road to Emmaus &
+   Parable of the Sower + Physical Echo Gates + 3 Lantern Charges & Combo)
    public/js/koinonia-story-rescue.js
 
    Self-contained, mobile-first stylized 3D Bible & Catechism Story Engine:
    - Vendored Three.js (/vendor/three/three.module.min.js) — zero external CDNs.
-   - 15 genuinely distinct 3D diorama world builders across all 3 Wave 1 stories:
+   - 25 genuinely distinct 3D diorama world builders across all 5 active stories:
      * The Good Samaritan (Lv 1–5): market_shop_interior, canyon_ambush, forest_bridge,
        courtyard_wings, inn_interior_finale
      * The Lost Sheep (Lv 1–5 via koinonia-story-dioramas-w1b.js): sheepfold_yard,
        hillside_terraces, misty_thicket_search, cliff_cave_alcoves, village_feast_return
      * Loaves & Fishes (Lv 1–5 via koinonia-story-dioramas-w1b.js): lakeside_shore_gathering,
        hillside_market_supplies, amphitheater_seating, sharing_lanes_courtyard, twelve_baskets_finale
+     * Road to Emmaus (Lv 1–5 via koinonia-story-dioramas-w2a.js): emmaus_gate_departure,
+       emmaus_waystone_path, emmaus_scroll_terrace, emmaus_dusk_crossroad, emmaus_hearth_table
+     * Parable of the Sower (Lv 1–5 via koinonia-story-dioramas-w2a.js): sower_field_shed,
+       sower_footpath_edges, sower_rocky_terrace, sower_thorn_patch, sower_harvest_barn
    - Physical non-teleport Echo Gates (hinged doors, stone arches, timber gates, drawbridges)
      that swing/slide/lower open while player walks through naturally.
    - 3 Lantern Charges, x1-x4 Combo Multiplier, Bonus Relics, Gold Split & #1 Leader Best.
    - Signature touches: pulsing golden bleat sound-ring beacon & companion lamb (Lost Sheep);
-     crisp basket carry indicator & 0/12 leftover basket cluster counter (Loaves & Fishes).
+     crisp basket carry indicator & 0/12 leftover basket cluster counter (Loaves & Fishes);
+     warm companion traveler silhouette & blooming hearth lantern glow (Road to Emmaus);
+     crisp soil/growth stage visual indicators seed->sprout->golden wheat (Parable of the Sower).
    - Live player KoinoniaAvatar (buildAvatarParts / disposeAvatarParts) honoring
      guitar back clearance & opposite-hand lantern mirroring.
    - Eco Graphics Mode (DPR <= 1.25, shadows off), Starry Rest Mode atmosphere,
@@ -30,7 +36,8 @@
    ========================================================================== */
 
 import * as THREE from '/vendor/three/three.module.min.js';
-import { buildWave1BDiorama as importedBuildWave1BDiorama } from './koinonia-story-dioramas-w1b.js?v=178';
+import { buildWave1BDiorama as importedBuildWave1BDiorama } from './koinonia-story-dioramas-w1b.js?v=179';
+import { buildWave2ADiorama as importedBuildWave2ADiorama } from './koinonia-story-dioramas-w2a.js?v=179';
 
 const STORY_OVERLAY_ID = 'koinoniaStoryRescueOverlay';
 const MUTE_STORAGE_KEY = 'fog_ember_haven_muted';
@@ -2937,7 +2944,1991 @@ const FALLBACK_LOAVES_AND_FISHES_LEVELS = Object.freeze([
     }
 ]);
 
-// Embedded offline-ready all-season Wave 1 fallback catalog (mirrors lib/koinonia-story-catalog.js)
+const FALLBACK_EMMAUS_LEVELS = Object.freeze([
+    {
+        "levelNum": 1,
+        "title": "Jerusalem Outer Gate",
+        "locationName": "Jerusalem Outer Gate",
+        "zoneBadge": "Outer Gate",
+        "dioramaType": "emmaus_gate_departure",
+        "scriptureRef": "Luke 24:13–16",
+        "goalSummary": "Explore the walled archway courtyard, traveler packs, benches, and mile markers to gather 3 travel clues/scrolls and open the Valley Road Echo Gate.",
+        "lanternCharges": 3,
+        "timeLimitSeconds": 240,
+        "parSeconds": 185,
+        "goldTargetScore": 760,
+        "trailLengthUnits": 112,
+        "hazardsCount": 2,
+        "hazardTypes": [
+            "wind_gust",
+            "wind_gust"
+        ],
+        "hazards": [
+            {
+                "id": "emmaus1-h1",
+                "type": "wind_gust",
+                "x": -1.4,
+                "z": -26,
+                "amp": 3.8,
+                "speed": 1.25,
+                "radius": 1.65
+            },
+            {
+                "id": "emmaus1-h2",
+                "type": "wind_gust",
+                "x": 1.6,
+                "z": -56,
+                "amp": 4,
+                "speed": 1.35,
+                "radius": 1.65
+            }
+        ],
+        "collectiblesCount": 3,
+        "supplies": [
+            {
+                "key": "traveler_scroll",
+                "label": "Traveler Waybill Scroll",
+                "x": -4.6,
+                "z": -16
+            },
+            {
+                "key": "gate_pack_clue",
+                "label": "Courtyard Pack Clue",
+                "x": 5,
+                "z": -38
+            },
+            {
+                "key": "mile_marker_note",
+                "label": "Seven-Mile Marker Note",
+                "x": -3.6,
+                "z": -56
+            }
+        ],
+        "objectives": [
+            {
+                "id": "scroll1",
+                "label": "Gather traveler scroll near courtyard bench",
+                "targetType": "supply",
+                "supplyIndex": 0
+            },
+            {
+                "id": "scroll2",
+                "label": "Collect pack clue beside the stone arch",
+                "targetType": "supply",
+                "supplyIndex": 1
+            },
+            {
+                "id": "gate1",
+                "label": "Open Valley Road Echo Gate",
+                "targetType": "gate",
+                "gateIndex": 0
+            },
+            {
+                "id": "depart",
+                "label": "Step out onto the Emmaus valley road",
+                "targetType": "goal"
+            }
+        ],
+        "bonusRelics": [
+            {
+                "id": "emmaus1-r1",
+                "label": "Gatekeeper Clay Lamp",
+                "x": 6.2,
+                "z": -24
+            },
+            {
+                "id": "emmaus1-r2",
+                "label": "Wayfarer Bronze Pin",
+                "x": -6.2,
+                "z": -58
+            }
+        ],
+        "hasCompanionTraveler": true,
+        "hasDetourCoins": false,
+        "hasClosedInns": false,
+        "hasWatchBeams": false,
+        "slowerEscort": false,
+        "spriteHint": "Peek inside the arched stonework alcove beside the eastern bench row.",
+        "hiddenSpritePos": {
+            "x": 12.6,
+            "y": 1.15,
+            "z": -40,
+            "hint": "Peek inside the arched stonework alcove beside the eastern bench row."
+        },
+        "checkpoints": [
+            {
+                "index": 1,
+                "label": "Outer Gate Courtyard",
+                "progressFrac": 0.28,
+                "x": 0,
+                "z": -22,
+                "cue": "Gather travel clues before leaving the gate."
+            },
+            {
+                "index": 2,
+                "label": "Seven-Mile Marker",
+                "progressFrac": 0.56,
+                "x": 0,
+                "z": -48,
+                "cue": "A quiet fellow traveler joins your road."
+            },
+            {
+                "index": 3,
+                "label": "Valley Road Arch",
+                "progressFrac": 0.96,
+                "x": 0,
+                "z": -90,
+                "cue": "Walk onward toward the village of Emmaus."
+            }
+        ],
+        "echoGates": [
+            {
+                "id": "emmaus-1-1",
+                "progressFrac": 0.72,
+                "gateStyle": "stone_arch",
+                "prompt": "How far was Emmaus from Jerusalem?",
+                "choices": [
+                    "About seven miles away",
+                    "Across the sea"
+                ],
+                "correctIndex": 0,
+                "verseRef": "Luke 24:13",
+                "echoLine": "Two friends walked seven miles from Jerusalem, sharing their hopes and questions."
+            }
+        ],
+        "skyStart": {
+            "top": "#1E3A8A",
+            "mid": "#EA580C",
+            "bottom": "#FDE68A",
+            "fogColor": "#5B4236"
+        },
+        "skyEnd": {
+            "top": "#312E81",
+            "mid": "#D97706",
+            "bottom": "#FED7AA",
+            "fogColor": "#593A31"
+        }
+    },
+    {
+        "levelNum": 2,
+        "title": "Dusty Waystone Road",
+        "locationName": "Dusty Waystone Road",
+        "zoneBadge": "Waystone Road",
+        "dioramaType": "emmaus_waystone_path",
+        "scriptureRef": "Luke 24:17–24",
+        "goalSummary": "Follow the winding stone-post road with shaded olive alcoves, collect wandering question scrolls, skip decoy rumor tokens, dodge swirling dust gusts, and open 2 Echo Gates.",
+        "lanternCharges": 3,
+        "timeLimitSeconds": 245,
+        "parSeconds": 195,
+        "goldTargetScore": 980,
+        "trailLengthUnits": 126,
+        "hazardsCount": 3,
+        "hazardTypes": [
+            "wind_gust",
+            "wind_gust",
+            "wind_gust"
+        ],
+        "hazards": [
+            {
+                "id": "emmaus2-h1",
+                "type": "wind_gust",
+                "x": 1.5,
+                "z": -28,
+                "amp": 4.2,
+                "speed": 1.35,
+                "radius": 1.7
+            },
+            {
+                "id": "emmaus2-h2",
+                "type": "wind_gust",
+                "x": -1.8,
+                "z": -62,
+                "amp": 4.5,
+                "speed": 1.45,
+                "radius": 1.75
+            },
+            {
+                "id": "emmaus2-h3",
+                "type": "wind_gust",
+                "x": 1.2,
+                "z": -90,
+                "amp": 4.3,
+                "speed": 1.55,
+                "radius": 1.75
+            }
+        ],
+        "collectiblesCount": 4,
+        "supplies": [
+            {
+                "key": "question_scroll_1",
+                "label": "Cleopas Question Scroll",
+                "x": -4,
+                "z": -20
+            },
+            {
+                "key": "question_scroll_2",
+                "label": "Empty Tomb Witness Note",
+                "x": 4.4,
+                "z": -48
+            },
+            {
+                "key": "question_scroll_3",
+                "label": "Olive Alcove Reflection",
+                "x": -3.8,
+                "z": -72
+            },
+            {
+                "key": "question_scroll_4",
+                "label": "Dawn Report Scroll",
+                "x": 4,
+                "z": -96
+            }
+        ],
+        "objectives": [
+            {
+                "id": "gate1",
+                "label": "Open First Waystone Echo Gate",
+                "targetType": "gate",
+                "gateIndex": 0
+            },
+            {
+                "id": "scrolls",
+                "label": "Collect wandering question scrolls in olive alcoves",
+                "targetType": "supply"
+            },
+            {
+                "id": "gate2",
+                "label": "Open Shaded Olive Echo Gate",
+                "targetType": "gate",
+                "gateIndex": 1
+            },
+            {
+                "id": "continue",
+                "label": "Walk beside your companion toward the terrace",
+                "targetType": "goal"
+            }
+        ],
+        "bonusRelics": [
+            {
+                "id": "emmaus2-r1",
+                "label": "Carved Waystone Seal",
+                "x": 6.4,
+                "z": -28
+            },
+            {
+                "id": "emmaus2-r2",
+                "label": "Olive Leaf Medallion",
+                "x": -6.5,
+                "z": -62
+            },
+            {
+                "id": "emmaus2-r3",
+                "label": "Traveler Staff Ring",
+                "x": 6,
+                "z": -90
+            }
+        ],
+        "hasCompanionTraveler": true,
+        "hasDetourCoins": true,
+        "hasClosedInns": false,
+        "hasWatchBeams": false,
+        "slowerEscort": false,
+        "spriteHint": "Look beneath the shaded gnarled olive alcove west of the central waystone.",
+        "hiddenSpritePos": {
+            "x": -13,
+            "y": 1.15,
+            "z": -64,
+            "hint": "Look beneath the shaded gnarled olive alcove west of the central waystone."
+        },
+        "checkpoints": [
+            {
+                "index": 1,
+                "label": "First Milepost Curve",
+                "progressFrac": 0.3,
+                "x": 0,
+                "z": -32,
+                "cue": "Skip decoy rumors and keep listening closely."
+            },
+            {
+                "index": 2,
+                "label": "Olive Shade Alcove",
+                "progressFrac": 0.64,
+                "x": 0,
+                "z": -74,
+                "cue": "Share honest questions along the dusty road."
+            },
+            {
+                "index": 3,
+                "label": "Terrace Trailhead",
+                "progressFrac": 0.96,
+                "x": 0,
+                "z": -112,
+                "cue": "Step up toward the Prophets’ Terrace."
+            }
+        ],
+        "echoGates": [
+            {
+                "id": "emmaus-2-1",
+                "progressFrac": 0.38,
+                "gateStyle": "timber_gate",
+                "prompt": "Who quietly walked alongside the two friends?",
+                "choices": [
+                    "The risen Jesus",
+                    "A Roman courier"
+                ],
+                "correctIndex": 0,
+                "verseRef": "Luke 24:15–16",
+                "echoLine": "Even before they recognized him, the risen Jesus walked gently beside them."
+            },
+            {
+                "id": "emmaus-2-2",
+                "progressFrac": 0.78,
+                "gateStyle": "stone_arch",
+                "prompt": "What did the stranger invite them to share?",
+                "choices": [
+                    "Only silent haste",
+                    "What they were discussing",
+                    "Rumor coins"
+                ],
+                "correctIndex": 1,
+                "verseRef": "Luke 24:17",
+                "echoLine": "Christ welcomes our honest questions and listens patiently along the road."
+            }
+        ],
+        "skyStart": {
+            "top": "#312E81",
+            "mid": "#C2410C",
+            "bottom": "#FDBA74",
+            "fogColor": "#5C3D31"
+        },
+        "skyEnd": {
+            "top": "#1E1B4B",
+            "mid": "#EA580C",
+            "bottom": "#FDE68A",
+            "fogColor": "#4E3133"
+        }
+    },
+    {
+        "levelNum": 3,
+        "title": "Prophets' Terrace & Scroll Garden",
+        "locationName": "Prophets' Terrace & Scroll Garden",
+        "zoneBadge": "Scroll Garden",
+        "dioramaType": "emmaus_scroll_terrace",
+        "scriptureRef": "Luke 24:25–27",
+        "goalSummary": "Explore the terraced garden courtyard with 3 lectern shrines (Law, Psalms, Prophets), pull 2 wooden shutter levers to illuminate scroll markers, and open 2 Echo Gates.",
+        "lanternCharges": 3,
+        "timeLimitSeconds": 255,
+        "parSeconds": 205,
+        "goldTargetScore": 1120,
+        "trailLengthUnits": 138,
+        "hazardsCount": 3,
+        "hazardTypes": [
+            "wind_gust",
+            "shadow_wave",
+            "wind_gust"
+        ],
+        "hazards": [
+            {
+                "id": "emmaus3-h1",
+                "type": "wind_gust",
+                "x": 0.8,
+                "z": -42,
+                "amp": 4.2,
+                "speed": 1.38,
+                "radius": 1.75
+            },
+            {
+                "id": "emmaus3-h2",
+                "type": "shadow_wave",
+                "x": -1.2,
+                "z": -72,
+                "amp": 4.4,
+                "speed": 1.5,
+                "radius": 1.8
+            },
+            {
+                "id": "emmaus3-h3",
+                "type": "wind_gust",
+                "x": 1,
+                "z": -104,
+                "amp": 4.2,
+                "speed": 1.56,
+                "radius": 1.75
+            }
+        ],
+        "collectiblesCount": 3,
+        "supplies": [
+            {
+                "key": "scroll_law",
+                "label": "Scroll of the Law (Moses)",
+                "x": -4.2,
+                "z": -18
+            },
+            {
+                "key": "scroll_psalms",
+                "label": "Scroll of the Psalms",
+                "x": 4.2,
+                "z": -56
+            },
+            {
+                "key": "scroll_prophets",
+                "label": "Scroll of the Prophets",
+                "x": -4,
+                "z": -98
+            }
+        ],
+        "bridgeLevers": [
+            {
+                "id": "shutter-lower",
+                "label": "Lower Shutter Lever (Law & Psalms)",
+                "leverX": -5.2,
+                "leverZ": -24.5,
+                "bridgeX": 0,
+                "bridgeZ": -30.5
+            },
+            {
+                "id": "shutter-upper",
+                "label": "Upper Shutter Lever (Prophets)",
+                "leverX": 5.2,
+                "leverZ": -78.5,
+                "bridgeX": 0,
+                "bridgeZ": -84.5
+            }
+        ],
+        "objectives": [
+            {
+                "id": "lever1",
+                "label": "Pull Lower Shutter Lever for Law & Psalms",
+                "targetType": "lever",
+                "leverIndex": 0
+            },
+            {
+                "id": "gate1",
+                "label": "Open Psalms Lectern Echo Gate",
+                "targetType": "gate",
+                "gateIndex": 0
+            },
+            {
+                "id": "lever2",
+                "label": "Pull Upper Shutter Lever for Prophets",
+                "targetType": "lever",
+                "leverIndex": 1
+            },
+            {
+                "id": "terrace",
+                "label": "Open Prophets’ Terrace Gate onto dusk ridge",
+                "targetType": "goal"
+            }
+        ],
+        "bonusRelics": [
+            {
+                "id": "emmaus3-r1",
+                "label": "Brass Lectern Finial",
+                "x": 6.6,
+                "z": -42
+            },
+            {
+                "id": "emmaus3-r2",
+                "label": "Cedar Scroll Case",
+                "x": -6.6,
+                "z": -72
+            },
+            {
+                "id": "emmaus3-r3",
+                "label": "Illuminated Inkwell",
+                "x": 6.4,
+                "z": -104
+            }
+        ],
+        "hasCompanionTraveler": true,
+        "hasDetourCoins": false,
+        "hasClosedInns": false,
+        "hasWatchBeams": false,
+        "slowerEscort": false,
+        "spriteHint": "Check the fragrant cedar alcove beside the eastern Psalms lectern.",
+        "hiddenSpritePos": {
+            "x": 13,
+            "y": 1.15,
+            "z": -66,
+            "hint": "Check the fragrant cedar alcove beside the eastern Psalms lectern."
+        },
+        "checkpoints": [
+            {
+                "index": 1,
+                "label": "Law Lectern Terrace",
+                "progressFrac": 0.28,
+                "x": 0,
+                "z": -36,
+                "cue": "Open the shutter lever to light the scrolls."
+            },
+            {
+                "index": 2,
+                "label": "Psalms Courtyard",
+                "progressFrac": 0.64,
+                "x": 0,
+                "z": -76,
+                "cue": "Scripture begins to warm discouraged hearts."
+            },
+            {
+                "index": 3,
+                "label": "Prophets’ Overlook",
+                "progressFrac": 0.96,
+                "x": 0,
+                "z": -124,
+                "cue": "Follow the glowing path toward evening."
+            }
+        ],
+        "echoGates": [
+            {
+                "id": "emmaus-3-1",
+                "progressFrac": 0.44,
+                "gateStyle": "hinged_door",
+                "prompt": "How did Jesus help them understand the story?",
+                "choices": [
+                    "Opened Moses and the Prophets",
+                    "Skipped the Scriptures"
+                ],
+                "correctIndex": 0,
+                "verseRef": "Luke 24:27",
+                "echoLine": "Starting with Moses and all the Prophets, Jesus illuminated every promise."
+            },
+            {
+                "id": "emmaus-3-2",
+                "progressFrac": 0.8,
+                "gateStyle": "stone_arch",
+                "prompt": "How did their hearts feel as he spoke?",
+                "choices": [
+                    "Cold and closed",
+                    "Burning within them",
+                    "Too rushed to listen"
+                ],
+                "correctIndex": 1,
+                "verseRef": "Luke 24:32",
+                "echoLine": "Listening to God’s Word together rekindles quiet joy and hope."
+            }
+        ],
+        "skyStart": {
+            "top": "#1E1B4B",
+            "mid": "#9A3412",
+            "bottom": "#FDBA74",
+            "fogColor": "#452C3E"
+        },
+        "skyEnd": {
+            "top": "#1E1B4B",
+            "mid": "#C2410C",
+            "bottom": "#FDE68A",
+            "fogColor": "#4B2E3B"
+        }
+    },
+    {
+        "levelNum": 4,
+        "title": "Evening Crossroad & Forked Lanterns",
+        "locationName": "Evening Crossroad & Forked Lanterns",
+        "zoneBadge": "Dusk Crossroad",
+        "dioramaType": "emmaus_dusk_crossroad",
+        "scriptureRef": "Luke 24:28–29",
+        "goalSummary": "Navigate the dusk-lit village fork across 3 lantern lanes (Inn Approach, Ridge Detour, Quiet Orchard), evade sweeping watch-lantern beams, and open 3 physical Echo Gates.",
+        "lanternCharges": 3,
+        "timeLimitSeconds": 260,
+        "parSeconds": 210,
+        "goldTargetScore": 1320,
+        "trailLengthUnits": 144,
+        "hazardsCount": 4,
+        "hazardTypes": [
+            "watch_beam",
+            "wind_gust",
+            "watch_beam",
+            "shadow_wave"
+        ],
+        "hazards": [
+            {
+                "id": "emmaus4-h1",
+                "type": "watch_beam",
+                "x": 0,
+                "z": -26,
+                "amp": 3.4,
+                "speed": 1.4,
+                "radius": 2
+            },
+            {
+                "id": "emmaus4-h2",
+                "type": "wind_gust",
+                "x": -1.8,
+                "z": -56,
+                "amp": 4.4,
+                "speed": 1.54,
+                "radius": 1.75
+            },
+            {
+                "id": "emmaus4-h3",
+                "type": "watch_beam",
+                "x": 0,
+                "z": -86,
+                "amp": 3.5,
+                "speed": 1.6,
+                "radius": 2
+            },
+            {
+                "id": "emmaus4-h4",
+                "type": "shadow_wave",
+                "x": 1.4,
+                "z": -112,
+                "amp": 4.3,
+                "speed": 1.65,
+                "radius": 1.85
+            }
+        ],
+        "collectiblesCount": 3,
+        "supplies": [
+            {
+                "key": "inn_lantern_oil",
+                "label": "Inn Approach Lantern Oil",
+                "x": 5.2,
+                "z": -38
+            },
+            {
+                "key": "ridge_signpost",
+                "label": "Ridge Hospitality Sign",
+                "x": -5.2,
+                "z": -76
+            },
+            {
+                "key": "orchard_fig_basket",
+                "label": "Quiet Orchard Welcome Figs",
+                "x": 4.6,
+                "z": -116
+            }
+        ],
+        "objectives": [
+            {
+                "id": "lane1",
+                "label": "Open Inn Approach Echo Gate at the fork",
+                "targetType": "gate",
+                "gateIndex": 0
+            },
+            {
+                "id": "lane2",
+                "label": "Open Ridge Detour Echo Gate past watch beams",
+                "targetType": "gate",
+                "gateIndex": 1
+            },
+            {
+                "id": "lane3",
+                "label": "Open Quiet Orchard Echo Gate in hospitality",
+                "targetType": "gate",
+                "gateIndex": 2
+            },
+            {
+                "id": "stay",
+                "label": "Invite the traveler into Emmaus village",
+                "targetType": "goal"
+            }
+        ],
+        "bonusRelics": [
+            {
+                "id": "emmaus4-r1",
+                "label": "Crossroad Brass Lantern",
+                "x": -7.2,
+                "z": -28
+            },
+            {
+                "id": "emmaus4-r2",
+                "label": "Orchard Olive Press Seal",
+                "x": 7.2,
+                "z": -84
+            },
+            {
+                "id": "emmaus4-r3",
+                "label": "Village Hospitality Key",
+                "x": -6.8,
+                "z": -112
+            }
+        ],
+        "hasCompanionTraveler": true,
+        "hasDetourCoins": false,
+        "hasClosedInns": false,
+        "hasWatchBeams": true,
+        "slowerEscort": false,
+        "spriteHint": "Search behind the quiet orchard lantern post along the western lane.",
+        "hiddenSpritePos": {
+            "x": -13.2,
+            "y": 1.15,
+            "z": -76,
+            "hint": "Search behind the quiet orchard lantern post along the western lane."
+        },
+        "checkpoints": [
+            {
+                "index": 1,
+                "label": "Inn Approach Fork",
+                "progressFrac": 0.28,
+                "x": 0,
+                "z": -36,
+                "cue": "Dusk is falling — invite your companion to stay."
+            },
+            {
+                "index": 2,
+                "label": "Ridge Detour Arch",
+                "progressFrac": 0.6,
+                "x": 0,
+                "z": -78,
+                "cue": "Step cleanly past sweeping evening watch-lanterns."
+            },
+            {
+                "index": 3,
+                "label": "Quiet Orchard Entry",
+                "progressFrac": 0.96,
+                "x": 0,
+                "z": -130,
+                "cue": "The warm windows of Emmaus glow ahead!"
+            }
+        ],
+        "echoGates": [
+            {
+                "id": "emmaus-4-1",
+                "progressFrac": 0.26,
+                "gateStyle": "timber_gate",
+                "prompt": "What did the friends urge as dusk arrived?",
+                "choices": [
+                    "Keep walking alone",
+                    "Stay with us, it is evening",
+                    "Wait until winter"
+                ],
+                "correctIndex": 1,
+                "verseRef": "Luke 24:29",
+                "echoLine": "Warm hospitality invited the risen Lord right into their evening."
+            },
+            {
+                "id": "emmaus-4-2",
+                "progressFrac": 0.54,
+                "gateStyle": "drawbridge",
+                "prompt": "How did Jesus respond to their invitation?",
+                "choices": [
+                    "He went in to stay with them",
+                    "He turned away silently"
+                ],
+                "correctIndex": 0,
+                "verseRef": "Luke 24:29",
+                "echoLine": "Christ gladly enters wherever an open door and warm welcome await."
+            },
+            {
+                "id": "emmaus-4-3",
+                "progressFrac": 0.8,
+                "gateStyle": "hinged_door",
+                "prompt": "What simple habit builds Christian hospitality?",
+                "choices": [
+                    "Rushing past guests",
+                    "Making room at the table",
+                    "Locking every shutter"
+                ],
+                "correctIndex": 1,
+                "verseRef": "Luke 24:28–29",
+                "echoLine": "Making room for others prepares our hearts to recognize grace."
+            }
+        ],
+        "skyStart": {
+            "top": "#0F172A",
+            "mid": "#581C87",
+            "bottom": "#EA580C",
+            "fogColor": "#2D2040"
+        },
+        "skyEnd": {
+            "top": "#1E1B4B",
+            "mid": "#9A3412",
+            "bottom": "#F59E0B",
+            "fogColor": "#3E2538"
+        }
+    },
+    {
+        "levelNum": 5,
+        "title": "Emmaus Hearth & Table",
+        "locationName": "Emmaus Hearth & Table",
+        "zoneBadge": "Hearth & Table",
+        "dioramaType": "emmaus_hearth_table",
+        "scriptureRef": "Luke 24:30–35",
+        "goalSummary": "Walk through the village courtyard into the timber-framed upper dining room, complete 4 sequential bread & cup hospitality stations as golden light blooms, and open the Final Gate.",
+        "lanternCharges": 3,
+        "timeLimitSeconds": 270,
+        "parSeconds": 220,
+        "goldTargetScore": 1480,
+        "trailLengthUnits": 152,
+        "hazardsCount": 4,
+        "hazardTypes": [
+            "wind_gust",
+            "shadow_wave",
+            "wind_gust",
+            "shadow_wave"
+        ],
+        "hazards": [
+            {
+                "id": "emmaus5-h1",
+                "type": "wind_gust",
+                "x": 1.4,
+                "z": -22,
+                "amp": 4.3,
+                "speed": 1.5,
+                "radius": 1.75
+            },
+            {
+                "id": "emmaus5-h2",
+                "type": "shadow_wave",
+                "x": -1.6,
+                "z": -48,
+                "amp": 4.4,
+                "speed": 1.58,
+                "radius": 1.85
+            },
+            {
+                "id": "emmaus5-h3",
+                "type": "wind_gust",
+                "x": 1.2,
+                "z": -72,
+                "amp": 4.2,
+                "speed": 1.64,
+                "radius": 1.75
+            },
+            {
+                "id": "emmaus5-h4",
+                "type": "shadow_wave",
+                "x": -0.9,
+                "z": -88,
+                "amp": 4,
+                "speed": 1.68,
+                "radius": 1.85
+            }
+        ],
+        "collectiblesCount": 4,
+        "careStations": [
+            {
+                "id": "hearth_kindle",
+                "label": "1. Kindle Warm Hearth Sconces",
+                "x": -4.2,
+                "z": -102
+            },
+            {
+                "id": "table_bread",
+                "label": "2. Set Warm Loaf on Oak Table",
+                "x": 4.2,
+                "z": -112
+            },
+            {
+                "id": "table_cup",
+                "label": "3. Pour Welcome Cup & Give Thanks",
+                "x": -4,
+                "z": -122
+            },
+            {
+                "id": "table_break",
+                "label": "4. Break Bread in Recognition",
+                "x": 0,
+                "z": -130
+            }
+        ],
+        "objectives": [
+            {
+                "id": "st1",
+                "label": "Kindle hearth fire & wall sconces inside",
+                "targetType": "station",
+                "stationIndex": 0
+            },
+            {
+                "id": "st2",
+                "label": "Set warm bread & cup on the oak table",
+                "targetType": "station",
+                "stationIndex": 2
+            },
+            {
+                "id": "st3",
+                "label": "Break bread together in golden recognition",
+                "targetType": "station",
+                "stationIndex": 3
+            },
+            {
+                "id": "finale",
+                "label": "Open Final Recognition Gate & carry joy",
+                "targetType": "goal"
+            }
+        ],
+        "bonusRelics": [
+            {
+                "id": "emmaus5-r1",
+                "label": "Hearth Ember Sconce",
+                "x": -6.4,
+                "z": -24
+            },
+            {
+                "id": "emmaus5-r2",
+                "label": "Carved Oak Blessing Cup",
+                "x": 6.5,
+                "z": -52
+            },
+            {
+                "id": "emmaus5-r3",
+                "label": "Emmaus Table Cloth Pin",
+                "x": -6.2,
+                "z": -76
+            }
+        ],
+        "hasCompanionTraveler": true,
+        "hasHearthBloom": true,
+        "hasDetourCoins": false,
+        "hasClosedInns": false,
+        "hasWatchBeams": false,
+        "slowerEscort": true,
+        "hasDawnFlare": true,
+        "spriteHint": "Peek near the warm stone hearth alcove along the eastern dining room wall.",
+        "hiddenSpritePos": {
+            "x": 11.2,
+            "y": 1.15,
+            "z": -118,
+            "hint": "Peek near the warm stone hearth alcove along the eastern dining room wall."
+        },
+        "checkpoints": [
+            {
+                "index": 1,
+                "label": "Emmaus Courtyard Walk",
+                "progressFrac": 0.3,
+                "x": 0,
+                "z": -38,
+                "cue": "Escort your companion toward the warm doorway."
+            },
+            {
+                "index": 2,
+                "label": "Upper Dining Room",
+                "progressFrac": 0.68,
+                "x": 0,
+                "z": -100,
+                "cue": "Complete all four hospitality table stations!"
+            },
+            {
+                "index": 3,
+                "label": "Golden Recognition Arch",
+                "progressFrac": 0.97,
+                "x": 0,
+                "z": -144,
+                "cue": "Their eyes opened in the breaking of bread!"
+            }
+        ],
+        "echoGates": [
+            {
+                "id": "emmaus-5-1",
+                "progressFrac": 0.9,
+                "gateStyle": "hinged_door",
+                "prompt": "When did the disciples recognize the risen Jesus?",
+                "choices": [
+                    "In the breaking of the bread",
+                    "Only the next week"
+                ],
+                "correctIndex": 0,
+                "verseRef": "Luke 24:30–31, 35",
+                "echoLine": "They knew him breaking bread and hurried back with joyful news."
+            }
+        ],
+        "skyStart": {
+            "top": "#1E1B4B",
+            "mid": "#9A3412",
+            "bottom": "#FB923C",
+            "fogColor": "#3B2336"
+        },
+        "skyEnd": {
+            "top": "#0284C7",
+            "mid": "#F59E0B",
+            "bottom": "#FEF9C3",
+            "fogColor": "#8B5E3C"
+        }
+    }
+]);
+
+const FALLBACK_SOWER_LEVELS = Object.freeze([
+    {
+        "levelNum": 1,
+        "title": "The Lakeside Field Shed",
+        "locationName": "The Lakeside Field Shed",
+        "zoneBadge": "Field Shed",
+        "dioramaType": "sower_field_shed",
+        "scriptureRef": "Matt 13:1–3",
+        "goalSummary": "Step inside the walled timber tool shed opening onto a fenced starter plot, gather seed satchel, trowel, and watering jug from shelves, and clear 1 physical Echo Gate.",
+        "lanternCharges": 3,
+        "timeLimitSeconds": 240,
+        "parSeconds": 185,
+        "goldTargetScore": 760,
+        "trailLengthUnits": 112,
+        "hazardsCount": 2,
+        "hazardTypes": [
+            "wind_gust",
+            "wind_gust"
+        ],
+        "hazards": [
+            {
+                "id": "sower1-h1",
+                "type": "wind_gust",
+                "x": -1.4,
+                "z": -26,
+                "amp": 3.8,
+                "speed": 1.25,
+                "radius": 1.65
+            },
+            {
+                "id": "sower1-h2",
+                "type": "wind_gust",
+                "x": 1.6,
+                "z": -56,
+                "amp": 4,
+                "speed": 1.35,
+                "radius": 1.65
+            }
+        ],
+        "collectiblesCount": 3,
+        "supplies": [
+            {
+                "key": "seed_satchel",
+                "label": "Woven Seed Satchel",
+                "x": -4.6,
+                "z": -16
+            },
+            {
+                "key": "garden_trowel",
+                "label": "Iron Soil Trowel",
+                "x": 5,
+                "z": -38
+            },
+            {
+                "key": "watering_jug",
+                "label": "Clay Watering Jug",
+                "x": -3.6,
+                "z": -56
+            }
+        ],
+        "objectives": [
+            {
+                "id": "satchel",
+                "label": "Collect seed satchel from timber shed shelf",
+                "targetType": "supply",
+                "supplyIndex": 0
+            },
+            {
+                "id": "trowel",
+                "label": "Gather garden trowel and watering jug",
+                "targetType": "supply",
+                "supplyIndex": 2
+            },
+            {
+                "id": "gate1",
+                "label": "Open Starter Plot Echo Gate",
+                "targetType": "gate",
+                "gateIndex": 0
+            },
+            {
+                "id": "field",
+                "label": "Step out onto the sunlit farm lanes",
+                "targetType": "goal"
+            }
+        ],
+        "bonusRelics": [
+            {
+                "id": "sower1-r1",
+                "label": "Cedar Seed Scoop",
+                "x": 6.2,
+                "z": -24
+            },
+            {
+                "id": "sower1-r2",
+                "label": "Lakeside Reed Twine",
+                "x": -6.2,
+                "z": -58
+            }
+        ],
+        "hasDetourCoins": false,
+        "hasClosedInns": false,
+        "hasWatchBeams": false,
+        "slowerEscort": false,
+        "spriteHint": "Peek behind the watering barrels along the eastern starter plot fence.",
+        "hiddenSpritePos": {
+            "x": 12.6,
+            "y": 1.15,
+            "z": -40,
+            "hint": "Peek behind the watering barrels along the eastern starter plot fence."
+        },
+        "checkpoints": [
+            {
+                "index": 1,
+                "label": "Timber Tool Shed",
+                "progressFrac": 0.28,
+                "x": 0,
+                "z": -22,
+                "cue": "Gather satchel, trowel, and jug from shelves."
+            },
+            {
+                "index": 2,
+                "label": "Fenced Starter Plot",
+                "progressFrac": 0.56,
+                "x": 0,
+                "z": -48,
+                "cue": "Prepare to sow generously across the field."
+            },
+            {
+                "index": 3,
+                "label": "Lakeside Field Gate",
+                "progressFrac": 0.96,
+                "x": 0,
+                "z": -90,
+                "cue": "Carry your seed satchel into the open lanes."
+            }
+        ],
+        "echoGates": [
+            {
+                "id": "sower-1-1",
+                "progressFrac": 0.72,
+                "gateStyle": "timber_gate",
+                "prompt": "Where did Jesus teach the Sower parable?",
+                "choices": [
+                    "From a boat by the lake",
+                    "Inside a royal palace"
+                ],
+                "correctIndex": 0,
+                "verseRef": "Matt 13:1–3",
+                "echoLine": "Jesus taught from a boat so every shoreline listener could hear."
+            }
+        ],
+        "skyStart": {
+            "top": "#0284C7",
+            "mid": "#38BDF8",
+            "bottom": "#FEF3C7",
+            "fogColor": "#4E7A8C"
+        },
+        "skyEnd": {
+            "top": "#0369A1",
+            "mid": "#65A30D",
+            "bottom": "#FEF9C3",
+            "fogColor": "#567C52"
+        }
+    },
+    {
+        "levelNum": 2,
+        "title": "Hard-Packed Footpath",
+        "locationName": "Hard-Packed Footpath",
+        "zoneBadge": "Footpath Edges",
+        "dioramaType": "sower_footpath_edges",
+        "scriptureRef": "Matt 13:4, 19",
+        "goalSummary": "Cross compact farm lanes crisscrossing bare plots, dodge sweeping bird-shadow gusts, skip decoy chaff, protect seed markers, and open 2 Echo Gates.",
+        "lanternCharges": 3,
+        "timeLimitSeconds": 245,
+        "parSeconds": 195,
+        "goldTargetScore": 980,
+        "trailLengthUnits": 126,
+        "hazardsCount": 3,
+        "hazardTypes": [
+            "wind_gust",
+            "wind_gust",
+            "wind_gust"
+        ],
+        "hazards": [
+            {
+                "id": "sower2-h1",
+                "type": "wind_gust",
+                "x": 1.5,
+                "z": -28,
+                "amp": 4.3,
+                "speed": 1.38,
+                "radius": 1.7
+            },
+            {
+                "id": "sower2-h2",
+                "type": "wind_gust",
+                "x": -1.8,
+                "z": -62,
+                "amp": 4.5,
+                "speed": 1.48,
+                "radius": 1.75
+            },
+            {
+                "id": "sower2-h3",
+                "type": "wind_gust",
+                "x": 1.2,
+                "z": -90,
+                "amp": 4.4,
+                "speed": 1.56,
+                "radius": 1.75
+            }
+        ],
+        "collectiblesCount": 4,
+        "supplies": [
+            {
+                "key": "seed_marker_1",
+                "label": "East Lane Seed Marker",
+                "x": -4.2,
+                "z": -20
+            },
+            {
+                "key": "seed_marker_2",
+                "label": "Cross-Path Seed Marker",
+                "x": 4.4,
+                "z": -48
+            },
+            {
+                "key": "seed_marker_3",
+                "label": "Furrow Edge Seed Marker",
+                "x": -4,
+                "z": -72
+            },
+            {
+                "key": "seed_marker_4",
+                "label": "Field Corner Seed Marker",
+                "x": 4.2,
+                "z": -96
+            }
+        ],
+        "objectives": [
+            {
+                "id": "gate1",
+                "label": "Open Farm Lane Echo Gate",
+                "targetType": "gate",
+                "gateIndex": 0
+            },
+            {
+                "id": "markers",
+                "label": "Protect seed markers & skip decoy chaff",
+                "targetType": "supply"
+            },
+            {
+                "id": "gate2",
+                "label": "Open Bare Plot Exit Echo Gate",
+                "targetType": "gate",
+                "gateIndex": 1
+            },
+            {
+                "id": "ridge",
+                "label": "Reach the stepped limestone quarry terrace",
+                "targetType": "goal"
+            }
+        ],
+        "bonusRelics": [
+            {
+                "id": "sower2-r1",
+                "label": "Clay Seed Bell",
+                "x": 6.4,
+                "z": -28
+            },
+            {
+                "id": "sower2-r2",
+                "label": "Farm Boundary Stone",
+                "x": -6.5,
+                "z": -62
+            },
+            {
+                "id": "sower2-r3",
+                "label": "Linen Seed Ribbon",
+                "x": 6,
+                "z": -90
+            }
+        ],
+        "hasDetourCoins": true,
+        "hasClosedInns": false,
+        "hasWatchBeams": false,
+        "slowerEscort": false,
+        "spriteHint": "Check the mossy boundary cairn west of the second footpath crossing.",
+        "hiddenSpritePos": {
+            "x": -13,
+            "y": 1.15,
+            "z": -64,
+            "hint": "Check the mossy boundary cairn west of the second footpath crossing."
+        },
+        "checkpoints": [
+            {
+                "index": 1,
+                "label": "Hard-Packed Lane",
+                "progressFrac": 0.3,
+                "x": 0,
+                "z": -32,
+                "cue": "Step cleanly past sweeping bird-shadow gusts."
+            },
+            {
+                "index": 2,
+                "label": "Bare Plot Crossing",
+                "progressFrac": 0.64,
+                "x": 0,
+                "z": -74,
+                "cue": "Skip decoy chaff and protect every seed marker."
+            },
+            {
+                "index": 3,
+                "label": "Quarry Trailhead",
+                "progressFrac": 0.96,
+                "x": 0,
+                "z": -112,
+                "cue": "Climb toward the Rocky Quarry Terrace."
+            }
+        ],
+        "echoGates": [
+            {
+                "id": "sower-2-1",
+                "progressFrac": 0.38,
+                "gateStyle": "timber_gate",
+                "prompt": "What happened to seed on the hard footpath?",
+                "choices": [
+                    "Birds swooped down and ate it",
+                    "It grew into giant cedars"
+                ],
+                "correctIndex": 0,
+                "verseRef": "Matt 13:4",
+                "echoLine": "A rushed path leaves little room for God’s word to root."
+            },
+            {
+                "id": "sower-2-2",
+                "progressFrac": 0.78,
+                "gateStyle": "stone_arch",
+                "prompt": "How do we guard God’s word from snatching?",
+                "choices": [
+                    "Ignore every question",
+                    "Listen and reflect gently",
+                    "Chase noisy distractions"
+                ],
+                "correctIndex": 1,
+                "verseRef": "Matt 13:19",
+                "echoLine": "Pausing to understand Scripture helps the seed take lasting root."
+            }
+        ],
+        "skyStart": {
+            "top": "#0369A1",
+            "mid": "#D97706",
+            "bottom": "#FEF3C7",
+            "fogColor": "#6D5D42"
+        },
+        "skyEnd": {
+            "top": "#0284C7",
+            "mid": "#EAB308",
+            "bottom": "#FEF9C3",
+            "fogColor": "#686A45"
+        }
+    },
+    {
+        "levelNum": 3,
+        "title": "Rocky Quarry Terrace",
+        "locationName": "Rocky Quarry Terrace",
+        "zoneBadge": "Rocky Terrace",
+        "dioramaType": "sower_rocky_terrace",
+        "scriptureRef": "Matt 13:5–6, 20–21",
+        "goalSummary": "Climb stepped limestone garden plots with shallow beds, pull 2 shade-canopy / water-sluice levers calming heat-glare gusts so sprouts rise, and open 2 Echo Gates.",
+        "lanternCharges": 3,
+        "timeLimitSeconds": 255,
+        "parSeconds": 205,
+        "goldTargetScore": 1120,
+        "trailLengthUnits": 138,
+        "hazardsCount": 3,
+        "hazardTypes": [
+            "wind_gust",
+            "shadow_wave",
+            "wind_gust"
+        ],
+        "hazards": [
+            {
+                "id": "sower3-h1",
+                "type": "wind_gust",
+                "x": 0.8,
+                "z": -42,
+                "amp": 4.2,
+                "speed": 1.38,
+                "radius": 1.75
+            },
+            {
+                "id": "sower3-h2",
+                "type": "shadow_wave",
+                "x": -1.2,
+                "z": -72,
+                "amp": 4.4,
+                "speed": 1.5,
+                "radius": 1.8
+            },
+            {
+                "id": "sower3-h3",
+                "type": "wind_gust",
+                "x": 1,
+                "z": -104,
+                "amp": 4.2,
+                "speed": 1.56,
+                "radius": 1.75
+            }
+        ],
+        "collectiblesCount": 3,
+        "supplies": [
+            {
+                "key": "deep_loam_1",
+                "label": "Deep Loam Basket",
+                "x": -4,
+                "z": -18
+            },
+            {
+                "key": "cool_spring_jar",
+                "label": "Terrace Spring Jar",
+                "x": 4.2,
+                "z": -56
+            },
+            {
+                "key": "root_mulch_pack",
+                "label": "Cool Root Mulch",
+                "x": -4,
+                "z": -98
+            }
+        ],
+        "bridgeLevers": [
+            {
+                "id": "shade-canopy-lever",
+                "label": "Shade-Canopy Lever",
+                "leverX": -5.2,
+                "leverZ": -24.5,
+                "bridgeX": 0,
+                "bridgeZ": -30.5
+            },
+            {
+                "id": "water-sluice-lever",
+                "label": "Water-Sluice Lever",
+                "leverX": 5.2,
+                "leverZ": -78.5,
+                "bridgeX": 0,
+                "bridgeZ": -84.5
+            }
+        ],
+        "objectives": [
+            {
+                "id": "lever1",
+                "label": "Pull Shade-Canopy Lever to cool shallow beds",
+                "targetType": "lever",
+                "leverIndex": 0
+            },
+            {
+                "id": "gate1",
+                "label": "Open Limestone Terrace Echo Gate",
+                "targetType": "gate",
+                "gateIndex": 0
+            },
+            {
+                "id": "lever2",
+                "label": "Pull Water-Sluice Lever to nourish deep roots",
+                "targetType": "lever",
+                "leverIndex": 1
+            },
+            {
+                "id": "terrace",
+                "label": "Open Quarry Crest Gate toward the orchard",
+                "targetType": "goal"
+            }
+        ],
+        "bonusRelics": [
+            {
+                "id": "sower3-r1",
+                "label": "Limestone Cistern Cup",
+                "x": 6.6,
+                "z": -42
+            },
+            {
+                "id": "sower3-r2",
+                "label": "Sun-Shade Cloth Pin",
+                "x": -6.6,
+                "z": -72
+            },
+            {
+                "id": "sower3-r3",
+                "label": "Deep Root Token",
+                "x": 6.4,
+                "z": -104
+            }
+        ],
+        "hasGrowthStages": true,
+        "hasDetourCoins": false,
+        "hasClosedInns": false,
+        "hasWatchBeams": false,
+        "slowerEscort": false,
+        "spriteHint": "Look beside the cool limestone cistern alcove on the eastern terrace.",
+        "hiddenSpritePos": {
+            "x": 13,
+            "y": 1.15,
+            "z": -66,
+            "hint": "Look beside the cool limestone cistern alcove on the eastern terrace."
+        },
+        "checkpoints": [
+            {
+                "index": 1,
+                "label": "Lower Limestone Bed",
+                "progressFrac": 0.28,
+                "x": 0,
+                "z": -36,
+                "cue": "Pull the shade canopy to calm midday glare."
+            },
+            {
+                "index": 2,
+                "label": "Water Sluice Terrace",
+                "progressFrac": 0.64,
+                "x": 0,
+                "z": -76,
+                "cue": "Open the water sluice so young roots deepen!"
+            },
+            {
+                "index": 3,
+                "label": "Quarry Garden Crest",
+                "progressFrac": 0.96,
+                "x": 0,
+                "z": -124,
+                "cue": "Strong roots hold steady through every season."
+            }
+        ],
+        "echoGates": [
+            {
+                "id": "sower-3-1",
+                "progressFrac": 0.44,
+                "gateStyle": "stone_arch",
+                "prompt": "Why did sprouts on rocky ground wither quickly?",
+                "choices": [
+                    "They had no deep roots",
+                    "There was too much rain"
+                ],
+                "correctIndex": 0,
+                "verseRef": "Matt 13:5–6",
+                "echoLine": "Daily habits of prayer and community help our roots grow deep."
+            },
+            {
+                "id": "sower-3-2",
+                "progressFrac": 0.8,
+                "gateStyle": "timber_gate",
+                "prompt": "What helps faith stay steady in tough times?",
+                "choices": [
+                    "Shallow rushing",
+                    "Deep roots in trust and care",
+                    "Giving up immediately"
+                ],
+                "correctIndex": 1,
+                "verseRef": "Matt 13:20–21",
+                "echoLine": "Deeply rooted hearts stay peaceful even under midday heat."
+            }
+        ],
+        "skyStart": {
+            "top": "#0369A1",
+            "mid": "#EA580C",
+            "bottom": "#FDE68A",
+            "fogColor": "#785B3C"
+        },
+        "skyEnd": {
+            "top": "#0284C7",
+            "mid": "#16A34A",
+            "bottom": "#FEF3C7",
+            "fogColor": "#4F7552"
+        }
+    },
+    {
+        "levelNum": 4,
+        "title": "Thorn Patch & Overgrown Garden",
+        "locationName": "Thorn Patch & Overgrown Garden",
+        "zoneBadge": "Thorn Patch",
+        "dioramaType": "sower_thorn_patch",
+        "scriptureRef": "Matt 13:7, 22",
+        "goalSummary": "Explore a walled orchard split into 3 tangled hedge wings, dodge moving bramble gusts, skip distracting shiny worry-coin decoys, and clear 3 physical Echo Gates to prune paths open.",
+        "lanternCharges": 3,
+        "timeLimitSeconds": 260,
+        "parSeconds": 210,
+        "goldTargetScore": 1320,
+        "trailLengthUnits": 144,
+        "hazardsCount": 4,
+        "hazardTypes": [
+            "watch_beam",
+            "wind_gust",
+            "watch_beam",
+            "shadow_wave"
+        ],
+        "hazards": [
+            {
+                "id": "sower4-h1",
+                "type": "watch_beam",
+                "x": 0,
+                "z": -26,
+                "amp": 3.4,
+                "speed": 1.4,
+                "radius": 2
+            },
+            {
+                "id": "sower4-h2",
+                "type": "wind_gust",
+                "x": -1.8,
+                "z": -56,
+                "amp": 4.4,
+                "speed": 1.54,
+                "radius": 1.75
+            },
+            {
+                "id": "sower4-h3",
+                "type": "watch_beam",
+                "x": 0,
+                "z": -86,
+                "amp": 3.5,
+                "speed": 1.6,
+                "radius": 2
+            },
+            {
+                "id": "sower4-h4",
+                "type": "shadow_wave",
+                "x": 1.4,
+                "z": -112,
+                "amp": 4.3,
+                "speed": 1.65,
+                "radius": 1.85
+            }
+        ],
+        "collectiblesCount": 3,
+        "supplies": [
+            {
+                "key": "pruning_shears",
+                "label": "Orchard Pruning Shears",
+                "x": 5.2,
+                "z": -38
+            },
+            {
+                "key": "clear_trellis",
+                "label": "Sunlit Trellis Stake",
+                "x": -5.2,
+                "z": -76
+            },
+            {
+                "key": "open_soil_bell",
+                "label": "Peaceful Heart Bell",
+                "x": 4.6,
+                "z": -116
+            }
+        ],
+        "objectives": [
+            {
+                "id": "wing1",
+                "label": "Clear East Hedge Wing Echo Gate",
+                "targetType": "gate",
+                "gateIndex": 0
+            },
+            {
+                "id": "wing2",
+                "label": "Skip worry-coin decoys & open West Wing Gate",
+                "targetType": "gate",
+                "gateIndex": 1
+            },
+            {
+                "id": "wing3",
+                "label": "Open North Orchard Echo Gate to prune clear",
+                "targetType": "gate",
+                "gateIndex": 2
+            },
+            {
+                "id": "harvest",
+                "label": "Step into the sunlit Good Soil wheat field",
+                "targetType": "goal"
+            }
+        ],
+        "bonusRelics": [
+            {
+                "id": "sower4-r1",
+                "label": "Brass Orchard Shears",
+                "x": -7.2,
+                "z": -28
+            },
+            {
+                "id": "sower4-r2",
+                "label": "Sunlit Vine Seal",
+                "x": 7.2,
+                "z": -84
+            },
+            {
+                "id": "sower4-r3",
+                "label": "Calm Garden Emblem",
+                "x": -6.8,
+                "z": -112
+            }
+        ],
+        "hasDetourCoins": true,
+        "hasClosedInns": false,
+        "hasWatchBeams": true,
+        "slowerEscort": false,
+        "spriteHint": "Peek behind the pruned stone bench alcove along the western hedge wing.",
+        "hiddenSpritePos": {
+            "x": -13.2,
+            "y": 1.15,
+            "z": -76,
+            "hint": "Peek behind the pruned stone bench alcove along the western hedge wing."
+        },
+        "checkpoints": [
+            {
+                "index": 1,
+                "label": "East Hedge Wing",
+                "progressFrac": 0.28,
+                "x": 0,
+                "z": -36,
+                "cue": "Leave shiny worry-coins behind and stay focused."
+            },
+            {
+                "index": 2,
+                "label": "West Bramble Wing",
+                "progressFrac": 0.6,
+                "x": 0,
+                "z": -78,
+                "cue": "Prune away clutter so young plants can breathe."
+            },
+            {
+                "index": 3,
+                "label": "Sunlit Orchard Gate",
+                "progressFrac": 0.96,
+                "x": 0,
+                "z": -130,
+                "cue": "Golden wheat fields shine beyond the wall!"
+            }
+        ],
+        "echoGates": [
+            {
+                "id": "sower-4-1",
+                "progressFrac": 0.26,
+                "gateStyle": "timber_gate",
+                "prompt": "What choked plants inside the thorn patch?",
+                "choices": [
+                    "Gentle morning dew",
+                    "Thorns of worry and riches",
+                    "Friendly neighbors"
+                ],
+                "correctIndex": 1,
+                "verseRef": "Matt 13:7, 22",
+                "echoLine": "Crowded worries and chasing wealth can quietly choke out joy."
+            },
+            {
+                "id": "sower-4-2",
+                "progressFrac": 0.54,
+                "gateStyle": "drawbridge",
+                "prompt": "What helps clear space for God’s word today?",
+                "choices": [
+                    "Pruning noisy distractions",
+                    "Collecting worry coins"
+                ],
+                "correctIndex": 0,
+                "verseRef": "Matt 13:22",
+                "echoLine": "Choosing peace and gratitude keeps room for healthy growth."
+            },
+            {
+                "id": "sower-4-3",
+                "progressFrac": 0.8,
+                "gateStyle": "hinged_door",
+                "prompt": "What kind of soil lets every seed flourish?",
+                "choices": [
+                    "Packed concrete",
+                    "Open, welcoming good soil",
+                    "Tangled weeds"
+                ],
+                "correctIndex": 1,
+                "verseRef": "Matt 13:8",
+                "echoLine": "An open, attentive heart welcomes grace to grow abundantly."
+            }
+        ],
+        "skyStart": {
+            "top": "#1E293B",
+            "mid": "#3F6212",
+            "bottom": "#CA8A04",
+            "fogColor": "#3B4A2D"
+        },
+        "skyEnd": {
+            "top": "#0284C7",
+            "mid": "#65A30D",
+            "bottom": "#FDE68A",
+            "fogColor": "#56703B"
+        }
+    },
+    {
+        "levelNum": 5,
+        "title": "Good Soil Harvest Barn",
+        "locationName": "Good Soil Harvest Barn",
+        "zoneBadge": "Harvest Barn",
+        "dioramaType": "sower_harvest_barn",
+        "scriptureRef": "Matt 13:8, 23",
+        "goalSummary": "Walk across the sunlit terraced wheat field into the timber-framed Harvest Barn interior, tend 4 sequential growth stations (soil -> seed -> water -> harvest bundle), and open the Final Gate.",
+        "lanternCharges": 3,
+        "timeLimitSeconds": 270,
+        "parSeconds": 220,
+        "goldTargetScore": 1480,
+        "trailLengthUnits": 152,
+        "hazardsCount": 4,
+        "hazardTypes": [
+            "wind_gust",
+            "shadow_wave",
+            "wind_gust",
+            "shadow_wave"
+        ],
+        "hazards": [
+            {
+                "id": "sower5-h1",
+                "type": "wind_gust",
+                "x": 1.5,
+                "z": -22,
+                "amp": 4.4,
+                "speed": 1.5,
+                "radius": 1.75
+            },
+            {
+                "id": "sower5-h2",
+                "type": "shadow_wave",
+                "x": -1.6,
+                "z": -48,
+                "amp": 4.5,
+                "speed": 1.58,
+                "radius": 1.85
+            },
+            {
+                "id": "sower5-h3",
+                "type": "wind_gust",
+                "x": 1.2,
+                "z": -72,
+                "amp": 4.3,
+                "speed": 1.64,
+                "radius": 1.75
+            },
+            {
+                "id": "sower5-h4",
+                "type": "shadow_wave",
+                "x": -0.9,
+                "z": -88,
+                "amp": 4.1,
+                "speed": 1.68,
+                "radius": 1.85
+            }
+        ],
+        "collectiblesCount": 4,
+        "careStations": [
+            {
+                "id": "stage_soil",
+                "label": "1. Prepare Rich Open Soil",
+                "x": -4.2,
+                "z": -102
+            },
+            {
+                "id": "stage_seed",
+                "label": "2. Sow Generous Seed Furrow",
+                "x": 4.2,
+                "z": -112
+            },
+            {
+                "id": "stage_water",
+                "label": "3. Water Sprouting Rows",
+                "x": -4,
+                "z": -122
+            },
+            {
+                "id": "stage_harvest",
+                "label": "4. Bind Golden Harvest Bundle",
+                "x": 0,
+                "z": -130
+            }
+        ],
+        "objectives": [
+            {
+                "id": "st1",
+                "label": "Prepare rich open soil & sow seed in the barn",
+                "targetType": "station",
+                "stationIndex": 1
+            },
+            {
+                "id": "st2",
+                "label": "Water sprouting green stalks inside the floor",
+                "targetType": "station",
+                "stationIndex": 2
+            },
+            {
+                "id": "st3",
+                "label": "Bind the golden hundredfold harvest bundle",
+                "targetType": "station",
+                "stationIndex": 3
+            },
+            {
+                "id": "finale",
+                "label": "Open Harvest Barn Gate & celebrate abundance",
+                "targetType": "goal"
+            }
+        ],
+        "bonusRelics": [
+            {
+                "id": "sower5-r1",
+                "label": "Golden Wheat Sheaf",
+                "x": -6.4,
+                "z": -24
+            },
+            {
+                "id": "sower5-r2",
+                "label": "Barn Rafter Lantern",
+                "x": 6.5,
+                "z": -52
+            },
+            {
+                "id": "sower5-r3",
+                "label": "Hundredfold Harvest Seal",
+                "x": -6.2,
+                "z": -76
+            }
+        ],
+        "hasGrowthStages": true,
+        "hasDetourCoins": false,
+        "hasClosedInns": false,
+        "hasWatchBeams": false,
+        "slowerEscort": false,
+        "hasDawnFlare": true,
+        "spriteHint": "Check the warm grain-bin alcove along the eastern Harvest Barn wall.",
+        "hiddenSpritePos": {
+            "x": 11.4,
+            "y": 1.15,
+            "z": -118,
+            "hint": "Check the warm grain-bin alcove along the eastern Harvest Barn wall."
+        },
+        "checkpoints": [
+            {
+                "index": 1,
+                "label": "Terraced Wheat Field",
+                "progressFrac": 0.3,
+                "x": 0,
+                "z": -38,
+                "cue": "Walk through golden terraced wheat toward the barn."
+            },
+            {
+                "index": 2,
+                "label": "Harvest Barn Floor",
+                "progressFrac": 0.68,
+                "x": 0,
+                "z": -100,
+                "cue": "Tend all four growth stations inside the barn!"
+            },
+            {
+                "index": 3,
+                "label": "Hundredfold Archway",
+                "progressFrac": 0.97,
+                "x": 0,
+                "z": -144,
+                "cue": "Good soil yields thirty, sixty, and a hundredfold!"
+            }
+        ],
+        "echoGates": [
+            {
+                "id": "sower-5-1",
+                "progressFrac": 0.9,
+                "gateStyle": "hinged_door",
+                "prompt": "What harvest did good soil yield?",
+                "choices": [
+                    "Thirty, sixty, or a hundredfold",
+                    "Only a single stalk"
+                ],
+                "correctIndex": 0,
+                "verseRef": "Matt 13:8, 23",
+                "echoLine": "Open, generous hearts bear a joyful harvest that feeds many."
+            }
+        ],
+        "skyStart": {
+            "top": "#0284C7",
+            "mid": "#CA8A04",
+            "bottom": "#FEF3C7",
+            "fogColor": "#6D6538"
+        },
+        "skyEnd": {
+            "top": "#0369A1",
+            "mid": "#F59E0B",
+            "bottom": "#FEF9C3",
+            "fogColor": "#8B7238"
+        }
+    }
+]);
+
+// Embedded offline-ready all-season Wave 1 & 2A fallback catalog (mirrors lib/koinonia-story-catalog.js)
 const FALLBACK_STORIES = Object.freeze({
     'journey-to-bethlehem': Object.freeze({
         slug: 'journey-to-bethlehem',
@@ -3108,6 +5099,70 @@ const FALLBACK_STORIES = Object.freeze({
             Object.freeze({ index: 2, label: 'Center Terrace', x: 7, z: -20, cue: 'Watch your basket grow as you give.' }),
             Object.freeze({ index: 3, label: 'Upper Overlook', x: 0, z: -30, cue: 'Fill twelve baskets for the crowd.' })
         ])
+    }),
+    'road-to-emmaus': Object.freeze({
+        slug: 'road-to-emmaus',
+        icon: '🔥',
+        title: 'Road to Emmaus',
+        subtitle: 'Hearts Burning on the Trail',
+        scriptureRef: 'Luke 24:13–35',
+        seasonTag: 'all_season',
+        seasonLabel: 'All Seasons',
+        playable: true,
+        archived: false,
+        mode: 'five_level',
+        levelCount: 5,
+        levels: FALLBACK_EMMAUS_LEVELS,
+        template: 'escort_mercy',
+        parSeconds: 195,
+        requiredBeats: 3,
+        sparkHook: "Walk an evening road where conversation and breaking bread rekindle hope.",
+        goalSummary: 'Walk 5 unique Emmaus worlds with your companion from Jerusalem Gate to the Hearth & Table',
+        stepObjectives: Object.freeze([
+            'Gather travel clues at Jerusalem Outer Gate & Waystone Road',
+            'Illuminate scrolls in Prophets’ Terrace & Dusk Crossroads',
+            'Complete bread & cup hospitality stations at Emmaus Hearth & Table'
+        ]),
+        controlsHint: 'Walk with thumbstick or WASD/Arrows · Tap Action near levers, hospitality stations & gates',
+        microCues: Object.freeze(["Gather travel clues at Jerusalem Gate.","Walk the dusty waystone road together.","Illuminate scrolls in the Prophets’ garden.","Invite the traveler at evening crossroads.","Break bread at Emmaus hearth and table."]),
+        storyCardEcho: "Even when hope feels dim, Christ walks beside us and meets us at the table.",
+        catechismEcho: "Listening to Scripture and breaking bread together mirrors the Word and Table of Sunday Mass.",
+        fullStorySummary: Object.freeze(["Two discouraged friends walked seven miles from Jerusalem to Emmaus, talking through all they had witnessed.","A quiet stranger joined them on the trail and opened the Scriptures so their hearts burned with fresh hope.","When they invited him to stay for supper and he broke the bread, their eyes opened to recognize the risen Jesus."]),
+        skyPalette: Object.freeze({"top":"#1E1B4B","mid":"#EA580C","bottom":"#FDE68A","fogColor":"#3B2340","fogDensity":0.014,"groundColor":"#6B5842","accentColor":"#FB923C"}),
+        hiddenSpritePos: Object.freeze({"x":11.2,"y":1.15,"z":-118,"hint":"Peek near the warm stone hearth alcove along the eastern dining room wall."}),
+        zones: Object.freeze([{"index":1,"label":"Jerusalem Gate","x":0,"z":-8,"cue":"Begin the evening walk."},{"index":2,"label":"Olive Crossroads","x":2,"z":-22,"cue":"Share the road in hope."},{"index":3,"label":"Emmaus Table","x":0,"z":-36,"cue":"Break bread together at dusk."}])
+    }),
+    'parable-of-the-sower': Object.freeze({
+        slug: 'parable-of-the-sower',
+        icon: '🌾',
+        title: 'Parable of the Sower',
+        subtitle: 'Seeds on Open Soil',
+        scriptureRef: 'Matthew 13:1–23',
+        seasonTag: 'all_season',
+        seasonLabel: 'All Seasons',
+        playable: true,
+        archived: false,
+        mode: 'five_level',
+        levelCount: 5,
+        levels: FALLBACK_SOWER_LEVELS,
+        template: 'gather_multiply',
+        parSeconds: 195,
+        requiredBeats: 3,
+        sparkHook: "Scatter generous seeds across sunlit fields and tend open, welcoming soil.",
+        goalSummary: 'Tend 5 unique Sower worlds from the Lakeside Field Shed to the Good Soil Harvest Barn',
+        stepObjectives: Object.freeze([
+            'Gather tools in the Field Shed & protect seeds along Footpaths',
+            'Cool Rocky Quarry terraces & prune tangled Thorn Patch wings',
+            'Tend soil, seed, water & harvest stations inside Harvest Barn'
+        ]),
+        controlsHint: 'Walk with thumbstick or WASD/Arrows · Tap Action near levers, growth stations & gates',
+        microCues: Object.freeze(["Gather seed tools inside the shed.","Protect seed markers along farm paths.","Cool rocky beds so deep roots grow.","Prune tangled thorns and skip worry coins.","Reap a golden harvest in the barn."]),
+        storyCardEcho: "A listening, open heart lets God’s word take deep root and bear lasting fruit.",
+        catechismEcho: "Nurturing daily prayer and kindness keeps our hearts open soil for God’s grace to grow.",
+        fullStorySummary: Object.freeze(["Sitting by the lake, Jesus told a story about a farmer scattering seed generously across paths, rocky ground, thorns, and rich soil.","Some seeds struggled where roots could not grow deep or worries crowded them out.","The seed planted in good, receptive soil grew tall and yielded a harvest many times over."]),
+        skyPalette: Object.freeze({"top":"#0284C7","mid":"#38BDF8","bottom":"#FEF3C7","fogColor":"#60A5FA","fogDensity":0.011,"groundColor":"#5F7D3E","accentColor":"#FACC15"}),
+        hiddenSpritePos: Object.freeze({"x":11.4,"y":1.15,"z":-118,"hint":"Check the warm grain-bin alcove along the eastern Harvest Barn wall."}),
+        zones: Object.freeze([{"index":1,"label":"Pathway Edge","x":-6,"z":-10,"cue":"Scatter seeds generously."},{"index":2,"label":"Terrace Garden","x":6,"z":-20,"cue":"Tend the sunlit garden."},{"index":3,"label":"Golden Harvest","x":0,"z":-30,"cue":"Celebrate the growing field."}])
     })
 });
 
@@ -3736,9 +5791,14 @@ const KoinoniaStoryRescueEngine = {
         rs.hasBasketCarry = Boolean(lv && lv.hasBasketCarry);
         rs.hasTwelveBasketsCounter = Boolean(lv && lv.hasTwelveBasketsCounter);
         rs.hasBleatBeacon = Boolean(lv && lv.hasBleatBeacon);
+        rs.hasHearthBloom = Boolean(lv && lv.hasHearthBloom);
+        rs.hearthBloomStep = 0;
+        rs.hasGrowthStages = Boolean(lv && lv.hasGrowthStages);
+        rs.growthStagesCompleted = 0;
         rs.companionLambJoined = Boolean(lv && lv.hasCompanionLamb);
         rs.companionJoined = Boolean(
-            lv && s && s.slug === 'good-samaritan' && (lv.levelNum === 3 || lv.levelNum === 5)
+            (lv && lv.hasCompanionTraveler)
+            || (lv && s && s.slug === 'good-samaritan' && (lv.levelNum === 3 || lv.levelNum === 5))
         );
         rs.suppliesCollected = 0;
         rs.totalSupplies = lv ? Math.max(3, Number(lv.collectiblesCount) || 3) : 3;
@@ -4171,6 +6231,13 @@ const KoinoniaStoryRescueEngine = {
             goalMarker: null,
             dawnFlareMesh: null,
             companionGroup: null,
+            emmausCompanionGroup: null,
+            hearthBloomOrb: null,
+            hearthBloomLight: null,
+            hearthBloomLevel: 0,
+            emmausSconces: [],
+            lecternScrollMarkers: [],
+            growthStagePlots: [],
             detourGems: [],
             hazards: [],
             echoGates: [],
@@ -4242,26 +6309,35 @@ const KoinoniaStoryRescueEngine = {
             this.buildInnInteriorDiorama(scene, world, lv, isEco);
             break;
         default: {
+            const buildCtx = {
+                THREE,
+                engine: this,
+                scene,
+                world,
+                story,
+                lv,
+                isEco,
+                getTrailCenterX,
+                tmpDummy: _tmpDummy
+            };
             const w1bFn = (typeof importedBuildWave1BDiorama === 'function' && importedBuildWave1BDiorama)
                 || (typeof window !== 'undefined'
                     && window.KoinoniaStoryDioramasW1B
                     && typeof window.KoinoniaStoryDioramasW1B.buildWave1BDiorama === 'function'
                     && window.KoinoniaStoryDioramasW1B.buildWave1BDiorama)
                 || null;
-            const builtW1B = w1bFn
-                ? w1bFn(dType, {
-                    THREE,
-                    engine: this,
-                    scene,
-                    world,
-                    story,
-                    lv,
-                    isEco,
-                    getTrailCenterX,
-                    tmpDummy: _tmpDummy
-                })
-                : false;
+            const builtW1B = w1bFn ? w1bFn(dType, buildCtx) : false;
+            let builtW2A = false;
             if (!builtW1B) {
+                const w2aFn = (typeof importedBuildWave2ADiorama === 'function' && importedBuildWave2ADiorama)
+                    || (typeof window !== 'undefined'
+                        && window.KoinoniaStoryDioramasW2A
+                        && typeof window.KoinoniaStoryDioramasW2A.buildWave2ADiorama === 'function'
+                        && window.KoinoniaStoryDioramasW2A.buildWave2ADiorama)
+                    || null;
+                builtW2A = w2aFn ? w2aFn(dType, buildCtx) : false;
+            }
+            if (!builtW1B && !builtW2A) {
                 this.buildCanyonAmbushDiorama(scene, world, lv, isEco);
             }
             break;
@@ -5866,13 +7942,27 @@ const KoinoniaStoryRescueEngine = {
         if (lever.leverRing && lever.leverRing.material && lever.leverRing.material.color) {
             lever.leverRing.material.color.setHex(0x4ade80);
         }
+        let customCue = `${lever.label} pulled! Plank bridge lowered!`;
+        if (lever.extra && lever.extra.shadeCanopy) {
+            lever.extra.shadeCanopy.visible = true;
+            customCue = `${lever.label} pulled! Shade cools young roots!`;
+        }
+        if (lever.extra && lever.extra.growthPlot) {
+            const plot = lever.extra.growthPlot;
+            const nextStage = Math.max(1, Number(lever.extra.targetGrowthStage) || 1);
+            plot.stage = nextStage;
+            if (plot.seedGroup) plot.seedGroup.visible = false;
+            if (plot.sproutGroup) plot.sproutGroup.visible = nextStage === 1;
+            if (plot.wheatGroup) plot.wheatGroup.visible = nextStage >= 2;
+            this.runState.growthStagesCompleted = (this.runState.growthStagesCompleted || 0) + 1;
+        }
         this.runState.leversPulled += 1;
         this.boostCombo(60);
         if (this.world && this.world.lastCheckpointPos) {
             this.world.lastCheckpointPos.set(lever.leverX, 0, lever.leverZ);
         }
         this.audio.playGateCorrect(this.runState.comboMultiplier);
-        this.setMicroCue(`${lever.label} pulled! Plank bridge lowered!`);
+        this.setMicroCue(customCue);
         this.updateActiveObjectiveTarget(this.world);
         this.updateHudDynamic();
         return true;
@@ -5891,6 +7981,33 @@ const KoinoniaStoryRescueEngine = {
         }
         if (station.extra && station.extra.basketsAdded) {
             this.runState.leftoverBasketsCount = Math.min(12, (this.runState.leftoverBasketsCount || 0) + station.extra.basketsAdded);
+        }
+        if (station.extra && station.extra.hearthBloomStep && this.world) {
+            const step = Math.min(4, Math.max(1, Number(station.extra.hearthBloomStep) || 1));
+            this.world.hearthBloomLevel = Math.max(this.world.hearthBloomLevel || 0, step);
+            this.runState.hearthBloomStep = this.world.hearthBloomLevel;
+            if (this.world.hearthBloomOrb) {
+                const sc = 1 + this.world.hearthBloomLevel * 0.24;
+                this.world.hearthBloomOrb.scale.set(sc, sc, sc);
+                if (this.world.hearthBloomOrb.material) {
+                    this.world.hearthBloomOrb.material.opacity = 0.16 + this.world.hearthBloomLevel * 0.12;
+                }
+            }
+            if (this.world.hearthBloomLight) {
+                this.world.hearthBloomLight.intensity = 1.6 + this.world.hearthBloomLevel * 0.75;
+            }
+        }
+        if (station.extra && station.extra.growthPlot) {
+            const plot = station.extra.growthPlot;
+            const nextStage = Math.max(1, Number(station.extra.targetGrowthStage) || 2);
+            plot.stage = nextStage;
+            if (plot.seedGroup) plot.seedGroup.visible = false;
+            if (plot.sproutGroup) plot.sproutGroup.visible = nextStage === 1;
+            if (plot.wheatGroup) plot.wheatGroup.visible = nextStage >= 2;
+            this.runState.growthStagesCompleted = Math.max(
+                this.runState.growthStagesCompleted || 0,
+                Number(station.extra.growthStep) || ((this.runState.growthStagesCompleted || 0) + 1)
+            );
         }
         if (station.id === 'comfort_lamb' && this.world) {
             if (this.world.bleatBeaconRing) this.world.bleatBeaconRing.visible = false;
@@ -6889,6 +9006,11 @@ const KoinoniaStoryRescueEngine = {
         if (world.basketCarryGroup) {
             world.basketCarryGroup.position.y = Math.sin(tSec * 4.2) * 0.04;
         }
+        if (world.hearthBloomOrb) {
+            const bloomBase = 1 + (world.hearthBloomLevel || 0) * 0.24;
+            const pulse = bloomBase + Math.sin(tSec * 2.8) * 0.06;
+            world.hearthBloomOrb.scale.set(pulse, pulse, pulse);
+        }
 
         // 4. Escalating Hazards (dust gusts, rotating watch-lantern beams, shadow waves)
         for (let i = 0; i < world.hazards.length; i += 1) {
@@ -7377,7 +9499,13 @@ const KoinoniaStoryRescueEngine = {
                             ? `<span class="ksr-relic-pill" data-ksr-twelve-baskets="1">🧺 ${rs.leftoverBasketsCount || 0}/12</span>`
                             : (rs.hasBasketCarry
                                 ? `<span class="ksr-relic-pill" data-ksr-basket-carry="1">🧺 ${rs.stationsCompleted}/${Math.max(1, Array.isArray(lv.careStations) ? lv.careStations.length : 3)}</span>`
-                                : (rs.hasBleatBeacon ? '<span class="ksr-relic-pill" data-ksr-bleat-beacon="1">🔔 Bleat</span>' : ''))}
+                                : (rs.hasBleatBeacon
+                                    ? '<span class="ksr-relic-pill" data-ksr-bleat-beacon="1">🔔 Bleat</span>'
+                                    : (rs.hasHearthBloom
+                                        ? `<span class="ksr-relic-pill" data-ksr-hearth-bloom="1">🕯️ Hearth ${rs.hearthBloomStep || 0}/4</span>`
+                                        : (rs.hasGrowthStages
+                                            ? `<span class="ksr-relic-pill" data-ksr-growth-stages="1">🌱 Growth ${rs.growthStagesCompleted || 0}/${Math.max(1, Array.isArray(lv.careStations) && lv.careStations.length > 0 ? lv.careStations.length : (Array.isArray(lv.bridgeLevers) ? lv.bridgeLevers.length : 2))}</span>`
+                                            : ''))))}
                         <span class="${spriteClass}" data-ksr-sprite="1" title="Hidden Ember Sprite">${spriteText}</span>
                         <span class="${timerClass}" data-ksr-timer="1" aria-label="Remaining Time">⏳ ${escapeHtml(formatClock(rem))}</span>
                     </div>
@@ -7543,6 +9671,20 @@ const KoinoniaStoryRescueEngine = {
             if (carryEl) {
                 const totalSt = Math.max(1, Array.isArray(this.activeLevel && this.activeLevel.careStations) ? this.activeLevel.careStations.length : 3);
                 carryEl.textContent = `🧺 ${this.runState.stationsCompleted}/${totalSt}`;
+            }
+            const hearthEl = this.hudEl && this.hudEl.querySelector('[data-ksr-hearth-bloom]');
+            if (hearthEl) {
+                hearthEl.textContent = `🕯️ Hearth ${this.runState.hearthBloomStep || 0}/4`;
+            }
+            const growthEl = this.hudEl && this.hudEl.querySelector('[data-ksr-growth-stages]');
+            if (growthEl) {
+                const totalGr = Math.max(
+                    1,
+                    Array.isArray(this.activeLevel && this.activeLevel.careStations) && this.activeLevel.careStations.length > 0
+                        ? this.activeLevel.careStations.length
+                        : (Array.isArray(this.activeLevel && this.activeLevel.bridgeLevers) ? this.activeLevel.bridgeLevers.length : 2)
+                );
+                growthEl.textContent = `🌱 Growth ${this.runState.growthStagesCompleted || 0}/${totalGr}`;
             }
             const spriteEl = this.hudEl && this.hudEl.querySelector('[data-ksr-sprite]');
             if (spriteEl) {
