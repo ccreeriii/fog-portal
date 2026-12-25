@@ -144,7 +144,7 @@ function countWords(str) {
 }
 
 test('v176 5-Level Story Rescue — 1. Catalog 5-Level Pilot Specs, Single-Stage Preservation & International English', () => {
-    assert.deepEqual([...FIVE_LEVEL_STORY_SLUGS], ['good-samaritan']);
+    assert.deepEqual([...FIVE_LEVEL_STORY_SLUGS], ['good-samaritan', 'lost-sheep', 'loaves-and-fishes']);
     const taglishPattern = /\b(kuya|ate|naman|tara|barkada|bayanihan|salamat|kamusta|kumusta|po)\b/i;
 
     for (const slug of FIVE_LEVEL_STORY_SLUGS) {
@@ -185,8 +185,8 @@ test('v176 5-Level Story Rescue — 1. Catalog 5-Level Pilot Specs, Single-Stage
     for (const singleSlug of ['lost-sheep', 'loaves-and-fishes']) {
         const s = getStoryBySlug(singleSlug);
         assert.equal(s.playable, true);
-        assert.equal(s.mode, 'single');
-        assert.equal(s.levelCount, 1);
+        assert.equal(s.mode, 'five_level');
+        assert.equal(s.levelCount, 5);
     }
     const wave2 = STORY_CATALOG.filter((s) => !s.playable);
     assert.equal(wave2.length, 4);
@@ -739,7 +739,7 @@ test('v176 5-Level Story Rescue — 3. Node VM Runtime Test (Bethlehem Lv 1 & Go
     assert.ok(avatarDisposes >= 1, 'dispose() must call KoinoniaAvatar.disposeAvatarParts()');
 });
 
-test('v176 5-Level Story Rescue — 4. Outbox Allowlist, SW fog-portal-v177 Parity, SWR Preservation & FAQ v176 Sync', () => {
+test('v176 5-Level Story Rescue — 4. Outbox Allowlist, SW fog-portal-v178 Parity, SWR Preservation & FAQ v176 Sync', () => {
     const outboxSrc = fs.readFileSync(path.join(repositoryRoot, 'public', 'js', 'fog-offline-outbox.js'), 'utf8');
     assert.ok(outboxSrc.includes("id: 'koinonia-story-level-complete'"), 'Outbox must allowlist 5-level completion');
     assert.ok(outboxSrc.includes("id: 'koinonia-story-checkpoint'"), 'Outbox must allowlist save-checkpoint');
@@ -753,25 +753,25 @@ test('v176 5-Level Story Rescue — 4. Outbox Allowlist, SW fog-portal-v177 Pari
     const hubSrc = fs.readFileSync(path.join(repositoryRoot, 'public', 'js', 'ember-haven-3d.js'), 'utf8');
     const cssSrc = fs.readFileSync(path.join(repositoryRoot, 'public', 'css', 'ember-haven-3d.css'), 'utf8');
 
-    assert.ok(swSrc.includes("const CACHE_NAME = 'fog-portal-v177'"));
-    assert.ok(swSrc.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v177'"));
-    assert.ok(swSrc.includes("'/js/koinonia-story-rescue.js?v=177'"));
-    assert.ok(swSrc.includes("'/css/ember-haven-3d.css?v=177'"));
+    assert.ok(swSrc.includes("const CACHE_NAME = 'fog-portal-v178'"));
+    assert.ok(swSrc.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v178'"));
+    assert.ok(swSrc.includes("'/js/koinonia-story-rescue.js?v=178'"));
+    assert.ok(swSrc.includes("'/css/ember-haven-3d.css?v=178'"));
     assert.ok(swSrc.includes('staleWhileRevalidateStatic'), 'SW must keep staleWhileRevalidateStatic intact');
-    assert.ok(indexSrc.includes('fog_sw_reloaded_v177'));
-    assert.ok(indexSrc.includes('/js/koinonia-story-rescue.js?v=177'));
-    assert.ok(hubSrc.includes("from './koinonia-story-rescue.js?v=177'"));
+    assert.ok(indexSrc.includes('fog_sw_reloaded_v178'));
+    assert.ok(indexSrc.includes('/js/koinonia-story-rescue.js?v=178'));
+    assert.ok(hubSrc.includes("from './koinonia-story-rescue.js?v=178'"));
     assert.ok(hubSrc.includes('data-eh-story-standings='), 'Hub must wire Standings button');
     assert.ok(hubSrc.includes('Resume Level'), 'Hub must show Resume Level CTA');
     assert.match(cssSrc, /\.ksr-overlay\s*\{[^}]*z-index:\s*13300/);
 
     // /faq/ v176 sync
-    assert.equal(FAQ_ASSET_VERSION, '177');
+    assert.equal(FAQ_ASSET_VERSION, '178');
     const faqHtmlDisk = fs.readFileSync(path.join(repositoryRoot, 'public', 'faq', 'index.html'), 'utf8');
     const faqJsDisk = fs.readFileSync(path.join(repositoryRoot, 'public', 'faq', 'faq.js'), 'utf8');
     assert.equal(faqHtmlDisk, renderFaqPageHtml({ authenticated: false }), 'public/faq/index.html must match lib/help-faq.js');
-    assert.ok(faqHtmlDisk.includes('Synced · v177'));
+    assert.ok(faqHtmlDisk.includes('Synced · v178'));
     assert.ok(faqHtmlDisk.includes('All-Season Story Rescue'));
     assert.ok(faqHtmlDisk.includes('Echo Gates'));
-    assert.ok(faqJsDisk.includes('v177'));
+    assert.ok(faqJsDisk.includes('v178'));
 });

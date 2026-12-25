@@ -1,20 +1,23 @@
 /* ==========================================================================
-   FOG Portal v177 — Koinonia Story Rescue Engine (All-Season 5-World Good Samaritan
-   Dioramas + Physical Echo Gates + 3 Lantern Charges & Combo + Single-Stage Stories)
+   FOG Portal v178 — Koinonia Story Rescue Engine (All-Season 15-World Wave 1
+   Dioramas: Good Samaritan, The Lost Sheep & Loaves & Fishes + Physical Echo Gates
+   + 3 Lantern Charges & Combo)
    public/js/koinonia-story-rescue.js
 
    Self-contained, mobile-first stylized 3D Bible & Catechism Story Engine:
    - Vendored Three.js (/vendor/three/three.module.min.js) — zero external CDNs.
-   - 5 genuinely distinct 3D diorama world builders for The Good Samaritan (Lv 1–5):
-     * market_shop_interior (Jerusalem Market & Herbalist Shop)
-     * canyon_ambush        (Jericho Rocky Ravine)
-     * forest_bridge        (Briar Forest & Broken Bridge with 2 Plank Levers)
-     * courtyard_wings      (Crossroads Courtyard with 3 Mini-Wings & Watch Beams)
-     * inn_interior_finale  (The Roadside Inn exterior + timber-framed interior + 4 Care Stations)
+   - 15 genuinely distinct 3D diorama world builders across all 3 Wave 1 stories:
+     * The Good Samaritan (Lv 1–5): market_shop_interior, canyon_ambush, forest_bridge,
+       courtyard_wings, inn_interior_finale
+     * The Lost Sheep (Lv 1–5 via koinonia-story-dioramas-w1b.js): sheepfold_yard,
+       hillside_terraces, misty_thicket_search, cliff_cave_alcoves, village_feast_return
+     * Loaves & Fishes (Lv 1–5 via koinonia-story-dioramas-w1b.js): lakeside_shore_gathering,
+       hillside_market_supplies, amphitheater_seating, sharing_lanes_courtyard, twelve_baskets_finale
    - Physical non-teleport Echo Gates (hinged doors, stone arches, timber gates, drawbridges)
      that swing/slide/lower open while player walks through naturally.
    - 3 Lantern Charges, x1-x4 Combo Multiplier, Bonus Relics, Gold Split & #1 Leader Best.
-   - Preserves single-stage Lost Sheep (search_shepherd) & Loaves & Fishes (gather_multiply).
+   - Signature touches: pulsing golden bleat sound-ring beacon & companion lamb (Lost Sheep);
+     crisp basket carry indicator & 0/12 leftover basket cluster counter (Loaves & Fishes).
    - Live player KoinoniaAvatar (buildAvatarParts / disposeAvatarParts) honoring
      guitar back clearance & opposite-hand lantern mirroring.
    - Eco Graphics Mode (DPR <= 1.25, shadows off), Starry Rest Mode atmosphere,
@@ -27,6 +30,7 @@
    ========================================================================== */
 
 import * as THREE from '/vendor/three/three.module.min.js';
+import { buildWave1BDiorama as importedBuildWave1BDiorama } from './koinonia-story-dioramas-w1b.js?v=178';
 
 const STORY_OVERLAY_ID = 'koinoniaStoryRescueOverlay';
 const MUTE_STORAGE_KEY = 'fog_ember_haven_muted';
@@ -995,6 +999,1944 @@ const FALLBACK_SAMARITAN_LEVELS = Object.freeze([
     }
 ]);
 
+const FALLBACK_LOST_SHEEP_LEVELS = Object.freeze([
+    {
+        "levelNum": 1,
+        "title": "Morning Sheepfold & Gatehouse",
+        "locationName": "Morning Sheepfold & Gatehouse",
+        "zoneBadge": "Sheepfold Yard",
+        "dioramaType": "sheepfold_yard",
+        "scriptureRef": "Luke 15:1–3",
+        "goalSummary": "Gather your shepherd staff, counting bell, and lantern oil in the walled sheepfold, then open the Gatehouse Echo Door.",
+        "lanternCharges": 3,
+        "timeLimitSeconds": 240,
+        "parSeconds": 185,
+        "goldTargetScore": 760,
+        "trailLengthUnits": 112,
+        "hazardsCount": 2,
+        "hazardTypes": [
+            "wind_gust",
+            "wind_gust"
+        ],
+        "hazards": [
+            {
+                "id": "sheep1-h1",
+                "type": "wind_gust",
+                "x": 1.4,
+                "z": -26,
+                "amp": 3.9,
+                "speed": 1.25,
+                "radius": 1.65
+            },
+            {
+                "id": "sheep1-h2",
+                "type": "wind_gust",
+                "x": -1.6,
+                "z": -56,
+                "amp": 4.1,
+                "speed": 1.35,
+                "radius": 1.65
+            }
+        ],
+        "collectiblesCount": 3,
+        "supplies": [
+            {
+                "key": "shepherd_staff",
+                "label": "Oak Shepherd Staff",
+                "x": -5,
+                "z": -18
+            },
+            {
+                "key": "counting_bell",
+                "label": "Bronze Counting Bell",
+                "x": 5.4,
+                "z": -38
+            },
+            {
+                "key": "lantern_oil",
+                "label": "Gatehouse Lantern Oil",
+                "x": -4.2,
+                "z": -54
+            }
+        ],
+        "objectives": [
+            {
+                "id": "staff",
+                "label": "Gather oak staff by the sheepfold troughs",
+                "targetType": "supply",
+                "supplyIndex": 0
+            },
+            {
+                "id": "bell",
+                "label": "Collect counting bell & gatehouse oil",
+                "targetType": "supply",
+                "supplyIndex": 1
+            },
+            {
+                "id": "gate1",
+                "label": "Open Sheepfold Gatehouse Echo Door",
+                "targetType": "gate",
+                "gateIndex": 0
+            },
+            {
+                "id": "exit",
+                "label": "Step out onto the morning ridge trail",
+                "targetType": "goal"
+            }
+        ],
+        "bonusRelics": [
+            {
+                "id": "sheep1-r1",
+                "label": "Woven Sling",
+                "x": 6.2,
+                "z": -26
+            },
+            {
+                "id": "sheep1-r2",
+                "label": "Pasture Whistle",
+                "x": -6.2,
+                "z": -60
+            }
+        ],
+        "hasDetourCoins": false,
+        "hasClosedInns": false,
+        "hasWatchBeams": false,
+        "slowerEscort": false,
+        "spriteHint": "Peek inside the stone hay-loft alcove beside the western sheepfold wall.",
+        "hiddenSpritePos": {
+            "x": -12.6,
+            "y": 1.15,
+            "z": -40,
+            "hint": "Peek inside the stone hay-loft alcove beside the western sheepfold wall."
+        },
+        "checkpoints": [
+            {
+                "index": 1,
+                "label": "Pasture Troughs",
+                "progressFrac": 0.28,
+                "x": 0,
+                "z": -22,
+                "cue": "Count the flock inside the morning pen."
+            },
+            {
+                "index": 2,
+                "label": "Hay-Loft Yard",
+                "progressFrac": 0.56,
+                "x": 0,
+                "z": -48,
+                "cue": "Gather your bell and lantern oil."
+            },
+            {
+                "index": 3,
+                "label": "Gatehouse Arch",
+                "progressFrac": 0.96,
+                "x": 0,
+                "z": -90,
+                "cue": "Step bravely toward the open hills."
+            }
+        ],
+        "echoGates": [
+            {
+                "id": "sheep-1-1",
+                "progressFrac": 0.72,
+                "gateStyle": "hinged_door",
+                "prompt": "How many sheep were in the flock?",
+                "choices": [
+                    "One hundred sheep",
+                    "Twelve sheep"
+                ],
+                "correctIndex": 0,
+                "verseRef": "Luke 15:4a",
+                "echoLine": "Every single sheep is known and counted with care."
+            }
+        ],
+        "skyStart": {
+            "top": "#1E3A8A",
+            "mid": "#3B82F6",
+            "bottom": "#FDE68A",
+            "fogColor": "#3F5E4D"
+        },
+        "skyEnd": {
+            "top": "#0284C7",
+            "mid": "#65A30D",
+            "bottom": "#FEF3C7",
+            "fogColor": "#4D6B53"
+        }
+    },
+    {
+        "levelNum": 2,
+        "title": "Windy Ridge & Stone Trails",
+        "locationName": "Windy Ridge & Stone Trails",
+        "zoneBadge": "Windy Ridge",
+        "dioramaType": "hillside_terraces",
+        "scriptureRef": "Luke 15:4a",
+        "goalSummary": "Climb stepped hillside terraces past cairns, trace hoofprint clues, skip shiny decoy bells, pull the pasture lever, and open 2 Echo Gates.",
+        "lanternCharges": 3,
+        "timeLimitSeconds": 245,
+        "parSeconds": 195,
+        "goldTargetScore": 980,
+        "trailLengthUnits": 126,
+        "hazardsCount": 3,
+        "hazardTypes": [
+            "wind_gust",
+            "wind_gust",
+            "wind_gust"
+        ],
+        "hazards": [
+            {
+                "id": "sheep2-h1",
+                "type": "wind_gust",
+                "x": -1.4,
+                "z": -28,
+                "amp": 4.3,
+                "speed": 1.35,
+                "radius": 1.7
+            },
+            {
+                "id": "sheep2-h2",
+                "type": "wind_gust",
+                "x": 1.8,
+                "z": -70,
+                "amp": 4.5,
+                "speed": 1.45,
+                "radius": 1.75
+            },
+            {
+                "id": "sheep2-h3",
+                "type": "wind_gust",
+                "x": -1.2,
+                "z": -94,
+                "amp": 4.4,
+                "speed": 1.55,
+                "radius": 1.75
+            }
+        ],
+        "collectiblesCount": 4,
+        "supplies": [
+            {
+                "key": "hoofprint_1",
+                "label": "Fresh Hoofprint Clue",
+                "x": -2.6,
+                "z": -18
+            },
+            {
+                "key": "cairn_wool",
+                "label": "Cairn Wool Strand",
+                "x": 2.8,
+                "z": -42
+            },
+            {
+                "key": "trail_marker",
+                "label": "Terrace Trail Marker",
+                "x": -2.4,
+                "z": -76
+            },
+            {
+                "key": "ridge_flask",
+                "label": "Ridge Dew Flask",
+                "x": 2.6,
+                "z": -102
+            }
+        ],
+        "bridgeLevers": [
+            {
+                "id": "pasture-stile",
+                "label": "Pasture Terrace Lever",
+                "leverX": -4.8,
+                "leverZ": -54,
+                "bridgeX": 0,
+                "bridgeZ": -60.5
+            }
+        ],
+        "objectives": [
+            {
+                "id": "gate1",
+                "label": "Open Lower Terrace Stone Arch",
+                "targetType": "gate",
+                "gateIndex": 0
+            },
+            {
+                "id": "lever1",
+                "label": "Pull Pasture Terrace Lever to bridge gap",
+                "targetType": "lever",
+                "leverIndex": 0
+            },
+            {
+                "id": "gate2",
+                "label": "Open High Cairn Echo Gate",
+                "targetType": "gate",
+                "gateIndex": 1
+            },
+            {
+                "id": "ridge",
+                "label": "Cross the windy ridge overlook",
+                "targetType": "goal"
+            }
+        ],
+        "bonusRelics": [
+            {
+                "id": "sheep2-r1",
+                "label": "Shepherd Cairn Stone",
+                "x": 6.4,
+                "z": -28
+            },
+            {
+                "id": "sheep2-r2",
+                "label": "Terrace Sun Medallion",
+                "x": -6.5,
+                "z": -68
+            },
+            {
+                "id": "sheep2-r3",
+                "label": "Ridge Horn Token",
+                "x": 6,
+                "z": -96
+            }
+        ],
+        "hasDetourCoins": true,
+        "hasClosedInns": false,
+        "hasWatchBeams": false,
+        "slowerEscort": false,
+        "spriteHint": "Search behind the stacked stone cairn on the eastern hillside ledge.",
+        "hiddenSpritePos": {
+            "x": 13.2,
+            "y": 1.15,
+            "z": -64,
+            "hint": "Search behind the stacked stone cairn on the eastern hillside ledge."
+        },
+        "checkpoints": [
+            {
+                "index": 1,
+                "label": "Lower Stone Terrace",
+                "progressFrac": 0.3,
+                "x": -1,
+                "z": -32,
+                "cue": "Follow real hoofprints past shiny decoys."
+            },
+            {
+                "index": 2,
+                "label": "Pasture Stile Crossing",
+                "progressFrac": 0.62,
+                "x": 1,
+                "z": -72,
+                "cue": "Keep climbing steady against ridge gusts."
+            },
+            {
+                "index": 3,
+                "label": "Cairn Overlook",
+                "progressFrac": 0.96,
+                "x": 0,
+                "z": -112,
+                "cue": "Enter the misty woodland thicket ahead."
+            }
+        ],
+        "echoGates": [
+            {
+                "id": "sheep-2-1",
+                "progressFrac": 0.36,
+                "gateStyle": "stone_arch",
+                "prompt": "How many sheep rested safely behind?",
+                "choices": [
+                    "Fifty sheep",
+                    "Ninety-nine sheep"
+                ],
+                "correctIndex": 1,
+                "verseRef": "Luke 15:4a",
+                "echoLine": "The shepherd leaves ninety-nine safe to seek the lost one."
+            },
+            {
+                "id": "sheep-2-2",
+                "progressFrac": 0.78,
+                "gateStyle": "stone_arch",
+                "prompt": "How long does the shepherd keep searching?",
+                "choices": [
+                    "Until sunset only",
+                    "Until he finds it",
+                    "Only nearby"
+                ],
+                "correctIndex": 1,
+                "verseRef": "Luke 15:4b",
+                "echoLine": "Patient love keeps searching until the lost one is found."
+            }
+        ],
+        "skyStart": {
+            "top": "#1E3A8A",
+            "mid": "#4D7C0F",
+            "bottom": "#FDE68A",
+            "fogColor": "#3E5641"
+        },
+        "skyEnd": {
+            "top": "#312E81",
+            "mid": "#0D9488",
+            "bottom": "#FDBA74",
+            "fogColor": "#3B4F52"
+        }
+    },
+    {
+        "levelNum": 3,
+        "title": "Misty Thicket & Bramble Maze",
+        "locationName": "Misty Thicket & Bramble Maze",
+        "zoneBadge": "Misty Thicket",
+        "dioramaType": "misty_thicket_search",
+        "scriptureRef": "Luke 15:4b",
+        "goalSummary": "Navigate the misty woodland maze by lantern posts, follow soft golden bleat rings to wool-tuft clues in side alcoves, and open 2 Echo Gates.",
+        "lanternCharges": 3,
+        "timeLimitSeconds": 255,
+        "parSeconds": 205,
+        "goldTargetScore": 1120,
+        "trailLengthUnits": 138,
+        "hazardsCount": 3,
+        "hazardTypes": [
+            "shadow_wave",
+            "wind_gust",
+            "shadow_wave"
+        ],
+        "hazards": [
+            {
+                "id": "sheep3-h1",
+                "type": "shadow_wave",
+                "x": 0.6,
+                "z": -38,
+                "amp": 4.1,
+                "speed": 1.35,
+                "radius": 1.8
+            },
+            {
+                "id": "sheep3-h2",
+                "type": "wind_gust",
+                "x": -1.4,
+                "z": -72,
+                "amp": 4.4,
+                "speed": 1.48,
+                "radius": 1.75
+            },
+            {
+                "id": "sheep3-h3",
+                "type": "shadow_wave",
+                "x": 1.2,
+                "z": -104,
+                "amp": 4.2,
+                "speed": 1.55,
+                "radius": 1.8
+            }
+        ],
+        "collectiblesCount": 4,
+        "supplies": [
+            {
+                "key": "wool_west",
+                "label": "West Bramble Wool Tuft",
+                "x": -5.4,
+                "z": -22
+            },
+            {
+                "key": "wool_post",
+                "label": "Lantern Post Wool Tuft",
+                "x": 5.4,
+                "z": -48
+            },
+            {
+                "key": "wool_hollow",
+                "label": "Cedar Hollow Wool Tuft",
+                "x": -5.2,
+                "z": -84
+            },
+            {
+                "key": "wool_arch",
+                "label": "Mossy Arch Wool Tuft",
+                "x": 4.8,
+                "z": -112
+            }
+        ],
+        "objectives": [
+            {
+                "id": "wool1",
+                "label": "Follow bleat ping to first wool tuft",
+                "targetType": "supply",
+                "supplyIndex": 0
+            },
+            {
+                "id": "gate1",
+                "label": "Open Bramble Clearing Timber Gate",
+                "targetType": "gate",
+                "gateIndex": 0
+            },
+            {
+                "id": "wool2",
+                "label": "Gather deeper wool-tuft clues in alcoves",
+                "targetType": "supply",
+                "supplyIndex": 2
+            },
+            {
+                "id": "cave",
+                "label": "Open Hollow Gate & enter Echo Caves",
+                "targetType": "goal"
+            }
+        ],
+        "bonusRelics": [
+            {
+                "id": "sheep3-r1",
+                "label": "Dewdrop Amber",
+                "x": 7,
+                "z": -38
+            },
+            {
+                "id": "sheep3-r2",
+                "label": "Thicket Lantern Key",
+                "x": -7.2,
+                "z": -74
+            },
+            {
+                "id": "sheep3-r3",
+                "label": "Cedar Shepherd Ring",
+                "x": 6.8,
+                "z": -106
+            }
+        ],
+        "hasBleatBeacon": true,
+        "hasDetourCoins": false,
+        "hasClosedInns": false,
+        "hasWatchBeams": false,
+        "slowerEscort": false,
+        "spriteHint": "Look inside the lantern-lit cedar hollow on the far western bramble bend.",
+        "hiddenSpritePos": {
+            "x": -13.4,
+            "y": 1.15,
+            "z": -68,
+            "hint": "Look inside the lantern-lit cedar hollow on the far western bramble bend."
+        },
+        "checkpoints": [
+            {
+                "index": 1,
+                "label": "Lantern Bramble Fork",
+                "progressFrac": 0.28,
+                "x": 0,
+                "z": -36,
+                "cue": "Listen for the soft golden bleat ring."
+            },
+            {
+                "index": 2,
+                "label": "Misty Cedar Clearing",
+                "progressFrac": 0.64,
+                "x": 0,
+                "z": -80,
+                "cue": "Check side alcoves for white wool tufts."
+            },
+            {
+                "index": 3,
+                "label": "Echo Cavern Mouth",
+                "progressFrac": 0.96,
+                "x": 0,
+                "z": -124,
+                "cue": "The lamb calls from the cavern ledges!"
+            }
+        ],
+        "echoGates": [
+            {
+                "id": "sheep-3-1",
+                "progressFrac": 0.44,
+                "gateStyle": "timber_gate",
+                "prompt": "Why did Jesus tell this shepherd parable?",
+                "choices": [
+                    "To show God welcomes seekers",
+                    "To teach sheep farming"
+                ],
+                "correctIndex": 0,
+                "verseRef": "Luke 15:1–3",
+                "echoLine": "Jesus welcomes everyone who feels lost or far from home."
+            },
+            {
+                "id": "sheep-3-2",
+                "progressFrac": 0.8,
+                "gateStyle": "timber_gate",
+                "prompt": "What guides a shepherd through thick mist?",
+                "choices": [
+                    "Rushing blindly",
+                    "Listening with patient care",
+                    "Turning back early"
+                ],
+                "correctIndex": 1,
+                "verseRef": "Luke 15:4b",
+                "echoLine": "Steady patience listens closely for one quiet voice calling out."
+            }
+        ],
+        "skyStart": {
+            "top": "#1E1B4B",
+            "mid": "#312E81",
+            "bottom": "#A78BFA",
+            "fogColor": "#28254B"
+        },
+        "skyEnd": {
+            "top": "#1E293B",
+            "mid": "#4C1D95",
+            "bottom": "#FDBA74",
+            "fogColor": "#312E59"
+        }
+    },
+    {
+        "levelNum": 4,
+        "title": "Echo Caves & Ledge Bridges",
+        "locationName": "Echo Caves & Ledge Bridges",
+        "zoneBadge": "Echo Caves",
+        "dioramaType": "cliff_cave_alcoves",
+        "scriptureRef": "Luke 15:5",
+        "goalSummary": "Cross terraced stone cavern ledges through drifting mist, open 3 physical Echo Gates into the 3 cave alcoves, and comfort the lost lamb.",
+        "lanternCharges": 3,
+        "timeLimitSeconds": 260,
+        "parSeconds": 210,
+        "goldTargetScore": 1320,
+        "trailLengthUnits": 144,
+        "hazardsCount": 4,
+        "hazardTypes": [
+            "watch_beam",
+            "wind_gust",
+            "shadow_wave",
+            "wind_gust"
+        ],
+        "hazards": [
+            {
+                "id": "sheep4-h1",
+                "type": "watch_beam",
+                "x": 0,
+                "z": -26,
+                "amp": 3.4,
+                "speed": 1.4,
+                "radius": 2
+            },
+            {
+                "id": "sheep4-h2",
+                "type": "wind_gust",
+                "x": -1.8,
+                "z": -58,
+                "amp": 4.4,
+                "speed": 1.52,
+                "radius": 1.75
+            },
+            {
+                "id": "sheep4-h3",
+                "type": "shadow_wave",
+                "x": 1.4,
+                "z": -88,
+                "amp": 4.3,
+                "speed": 1.6,
+                "radius": 1.85
+            },
+            {
+                "id": "sheep4-h4",
+                "type": "wind_gust",
+                "x": -1,
+                "z": -116,
+                "amp": 4.2,
+                "speed": 1.65,
+                "radius": 1.75
+            }
+        ],
+        "collectiblesCount": 4,
+        "careStations": [
+            {
+                "id": "comfort_lamb",
+                "label": "Comfort & Lift the Lost Lamb",
+                "x": 0,
+                "z": -125
+            }
+        ],
+        "objectives": [
+            {
+                "id": "cave1",
+                "label": "Open First Cavern Alcove Gate",
+                "targetType": "gate",
+                "gateIndex": 0
+            },
+            {
+                "id": "cave2",
+                "label": "Lower Ledge Bridge Echo Gate",
+                "targetType": "gate",
+                "gateIndex": 1
+            },
+            {
+                "id": "cave3",
+                "label": "Open Inner Grotto Gate & comfort lamb",
+                "targetType": "station",
+                "stationIndex": 0
+            },
+            {
+                "id": "return",
+                "label": "Carry the found lamb out toward home",
+                "targetType": "goal"
+            }
+        ],
+        "bonusRelics": [
+            {
+                "id": "sheep4-r1",
+                "label": "Quartz Cavern Crystal",
+                "x": -7.4,
+                "z": -30
+            },
+            {
+                "id": "sheep4-r2",
+                "label": "Echo Stone Seal",
+                "x": 7.4,
+                "z": -78
+            },
+            {
+                "id": "sheep4-r3",
+                "label": "Grotto Lantern Gem",
+                "x": -6.8,
+                "z": -112
+            }
+        ],
+        "hasBleatBeacon": true,
+        "hasDetourCoins": false,
+        "hasClosedInns": false,
+        "hasWatchBeams": true,
+        "slowerEscort": false,
+        "spriteHint": "Peek inside the glowing crystal side grotto along the eastern cavern wall.",
+        "hiddenSpritePos": {
+            "x": 13.4,
+            "y": 1.15,
+            "z": -76,
+            "hint": "Peek inside the glowing crystal side grotto along the eastern cavern wall."
+        },
+        "checkpoints": [
+            {
+                "index": 1,
+                "label": "Outer Cavern Ledge",
+                "progressFrac": 0.28,
+                "x": 0,
+                "z": -36,
+                "cue": "Search the first rocky cave alcove."
+            },
+            {
+                "index": 2,
+                "label": "Misty Arch Span",
+                "progressFrac": 0.6,
+                "x": 0,
+                "z": -80,
+                "cue": "Cross the stone arch toward the bleat."
+            },
+            {
+                "index": 3,
+                "label": "Sheltered Lamb Grotto",
+                "progressFrac": 0.96,
+                "x": 0,
+                "z": -130,
+                "cue": "Lift the found lamb with joyful care!"
+            }
+        ],
+        "echoGates": [
+            {
+                "id": "sheep-4-1",
+                "progressFrac": 0.28,
+                "gateStyle": "stone_arch",
+                "prompt": "How does the shepherd react upon finding it?",
+                "choices": [
+                    "Scolds the lamb",
+                    "Rejoices with gladness",
+                    "Walks away"
+                ],
+                "correctIndex": 1,
+                "verseRef": "Luke 15:5",
+                "echoLine": "Finding the lost lamb fills the shepherd with pure joy."
+            },
+            {
+                "id": "sheep-4-2",
+                "progressFrac": 0.56,
+                "gateStyle": "drawbridge",
+                "prompt": "Where does the shepherd place the tired sheep?",
+                "choices": [
+                    "On his shoulders",
+                    "Behind the flock"
+                ],
+                "correctIndex": 0,
+                "verseRef": "Luke 15:5",
+                "echoLine": "He lifts the weary lamb gently onto his own shoulders."
+            },
+            {
+                "id": "sheep-4-3",
+                "progressFrac": 0.8,
+                "gateStyle": "hinged_door",
+                "prompt": "What if a friend drifts away quietly?",
+                "choices": [
+                    "Forget about them",
+                    "Reach out with kindness",
+                    "Wait for others"
+                ],
+                "correctIndex": 1,
+                "verseRef": "Luke 15:4–5",
+                "echoLine": "Checking in kindly helps a lonely friend feel remembered."
+            }
+        ],
+        "skyStart": {
+            "top": "#0F172A",
+            "mid": "#334155",
+            "bottom": "#F59E0B",
+            "fogColor": "#1E293B"
+        },
+        "skyEnd": {
+            "top": "#1E3A8A",
+            "mid": "#D97706",
+            "bottom": "#FEF3C7",
+            "fogColor": "#475569"
+        }
+    },
+    {
+        "levelNum": 5,
+        "title": "Village Celebration Hall",
+        "locationName": "Village Celebration Hall",
+        "zoneBadge": "Village Hall",
+        "dioramaType": "village_feast_return",
+        "scriptureRef": "Luke 15:6–7",
+        "goalSummary": "Escort the rescued lamb along the garlanded village lane into the timber-framed Celebration Hall, light 3 joy braziers, and open the Final Rejoice Gate.",
+        "lanternCharges": 3,
+        "timeLimitSeconds": 270,
+        "parSeconds": 220,
+        "goldTargetScore": 1480,
+        "trailLengthUnits": 152,
+        "hazardsCount": 4,
+        "hazardTypes": [
+            "wind_gust",
+            "shadow_wave",
+            "wind_gust",
+            "shadow_wave"
+        ],
+        "hazards": [
+            {
+                "id": "sheep5-h1",
+                "type": "wind_gust",
+                "x": -1.5,
+                "z": -22,
+                "amp": 4.4,
+                "speed": 1.5,
+                "radius": 1.75
+            },
+            {
+                "id": "sheep5-h2",
+                "type": "shadow_wave",
+                "x": 1.6,
+                "z": -48,
+                "amp": 4.5,
+                "speed": 1.58,
+                "radius": 1.85
+            },
+            {
+                "id": "sheep5-h3",
+                "type": "wind_gust",
+                "x": -1.2,
+                "z": -72,
+                "amp": 4.3,
+                "speed": 1.64,
+                "radius": 1.75
+            },
+            {
+                "id": "sheep5-h4",
+                "type": "shadow_wave",
+                "x": 0.9,
+                "z": -88,
+                "amp": 4.1,
+                "speed": 1.68,
+                "radius": 1.85
+            }
+        ],
+        "collectiblesCount": 4,
+        "careStations": [
+            {
+                "id": "brazier_porch",
+                "label": "Light Porch Welcome Brazier",
+                "x": -4.2,
+                "z": -104
+            },
+            {
+                "id": "brazier_hearth",
+                "label": "Light Hearthside Neighbors Brazier",
+                "x": 4.2,
+                "z": -116
+            },
+            {
+                "id": "brazier_feast",
+                "label": "Light Banquet Feast Brazier",
+                "x": -3.8,
+                "z": -127
+            }
+        ],
+        "objectives": [
+            {
+                "id": "escort",
+                "label": "Guide the rescued lamb down village lane",
+                "targetType": "supply",
+                "supplyIndex": 0
+            },
+            {
+                "id": "brazier1",
+                "label": "Light Porch & Hearthside Joy Braziers",
+                "targetType": "station",
+                "stationIndex": 1
+            },
+            {
+                "id": "brazier3",
+                "label": "Light the Banquet Feast Brazier",
+                "targetType": "station",
+                "stationIndex": 2
+            },
+            {
+                "id": "rejoice",
+                "label": "Open Final Rejoice Gate & celebrate home",
+                "targetType": "goal"
+            }
+        ],
+        "bonusRelics": [
+            {
+                "id": "sheep5-r1",
+                "label": "Olive Garland Crown",
+                "x": 6.4,
+                "z": -24
+            },
+            {
+                "id": "sheep5-r2",
+                "label": "Festival Oil Lamp",
+                "x": -6.5,
+                "z": -52
+            },
+            {
+                "id": "sheep5-r3",
+                "label": "Homecoming Bell",
+                "x": 6.2,
+                "z": -76
+            }
+        ],
+        "hasCompanionLamb": true,
+        "hasDetourCoins": false,
+        "hasClosedInns": false,
+        "hasWatchBeams": false,
+        "slowerEscort": true,
+        "hasDawnFlare": true,
+        "spriteHint": "Check the warm garlanded pantry alcove along the western Village Hall wall.",
+        "hiddenSpritePos": {
+            "x": -11.4,
+            "y": 1.15,
+            "z": -118,
+            "hint": "Check the warm garlanded pantry alcove along the western Village Hall wall."
+        },
+        "checkpoints": [
+            {
+                "index": 1,
+                "label": "Garlanded Village Lane",
+                "progressFrac": 0.3,
+                "x": 0,
+                "z": -38,
+                "cue": "Guide the little lamb gently toward home."
+            },
+            {
+                "index": 2,
+                "label": "Celebration Hall Entrance",
+                "progressFrac": 0.68,
+                "x": 0,
+                "z": -100,
+                "cue": "Light all three celebration braziers inside!"
+            },
+            {
+                "index": 3,
+                "label": "Homecoming Terrace",
+                "progressFrac": 0.97,
+                "x": 0,
+                "z": -144,
+                "cue": "Rejoice together—the lost lamb is home!"
+            }
+        ],
+        "echoGates": [
+            {
+                "id": "sheep-5-1",
+                "progressFrac": 0.9,
+                "gateStyle": "hinged_door",
+                "prompt": "Who rejoices when one lost soul returns?",
+                "choices": [
+                    "All heaven and neighbors",
+                    "Nobody notices"
+                ],
+                "correctIndex": 0,
+                "verseRef": "Luke 15:6–7",
+                "echoLine": "Heaven rejoices with great joy whenever anyone comes home."
+            }
+        ],
+        "skyStart": {
+            "top": "#1E1B4B",
+            "mid": "#9A3412",
+            "bottom": "#FB923C",
+            "fogColor": "#3B2838"
+        },
+        "skyEnd": {
+            "top": "#0284C7",
+            "mid": "#F59E0B",
+            "bottom": "#FEF9C3",
+            "fogColor": "#8B5E3C"
+        }
+    }
+]);
+
+const FALLBACK_LOAVES_AND_FISHES_LEVELS = Object.freeze([
+    {
+        "levelNum": 1,
+        "title": "Galilean Shore & Fishing Pier",
+        "locationName": "Galilean Shore & Fishing Pier",
+        "zoneBadge": "Fishing Pier",
+        "dioramaType": "lakeside_shore_gathering",
+        "scriptureRef": "John 6:1–5",
+        "goalSummary": "Explore the wooden pier, moored boats, and woven nets to gather shoreline baskets and water jugs, then open the Uphill Echo Gate.",
+        "lanternCharges": 3,
+        "timeLimitSeconds": 240,
+        "parSeconds": 185,
+        "goldTargetScore": 760,
+        "trailLengthUnits": 112,
+        "hazardsCount": 2,
+        "hazardTypes": [
+            "wind_gust",
+            "wind_gust"
+        ],
+        "hazards": [
+            {
+                "id": "loaves1-h1",
+                "type": "wind_gust",
+                "x": -1.4,
+                "z": -26,
+                "amp": 3.9,
+                "speed": 1.25,
+                "radius": 1.65
+            },
+            {
+                "id": "loaves1-h2",
+                "type": "wind_gust",
+                "x": 1.6,
+                "z": -56,
+                "amp": 4.1,
+                "speed": 1.35,
+                "radius": 1.65
+            }
+        ],
+        "collectiblesCount": 3,
+        "supplies": [
+            {
+                "key": "reed_basket",
+                "label": "Woven Reed Basket",
+                "x": -4.8,
+                "z": -16
+            },
+            {
+                "key": "water_jug",
+                "label": "Shoreline Water Jug",
+                "x": 5.2,
+                "z": -38
+            },
+            {
+                "key": "pier_lantern",
+                "label": "Pier Mooring Lantern",
+                "x": -3.8,
+                "z": -54
+            }
+        ],
+        "objectives": [
+            {
+                "id": "basket",
+                "label": "Gather woven reed basket on the pier",
+                "targetType": "supply",
+                "supplyIndex": 0
+            },
+            {
+                "id": "jugs",
+                "label": "Collect shoreline water jugs by the boats",
+                "targetType": "supply",
+                "supplyIndex": 1
+            },
+            {
+                "id": "gate1",
+                "label": "Open Uphill Shore Echo Gate",
+                "targetType": "gate",
+                "gateIndex": 0
+            },
+            {
+                "id": "climb",
+                "label": "Climb the hillside trail above Galilee",
+                "targetType": "goal"
+            }
+        ],
+        "bonusRelics": [
+            {
+                "id": "loaves1-r1",
+                "label": "Galilee Net Float",
+                "x": 6.2,
+                "z": -24
+            },
+            {
+                "id": "loaves1-r2",
+                "label": "Mariner Shell Token",
+                "x": -6.2,
+                "z": -58
+            }
+        ],
+        "hasDetourCoins": false,
+        "hasClosedInns": false,
+        "hasWatchBeams": false,
+        "slowerEscort": false,
+        "spriteHint": "Check the reed-fringed boat cove beside the eastern pier pilings.",
+        "hiddenSpritePos": {
+            "x": 12.8,
+            "y": 1.15,
+            "z": -40,
+            "hint": "Check the reed-fringed boat cove beside the eastern pier pilings."
+        },
+        "checkpoints": [
+            {
+                "index": 1,
+                "label": "Timber Pier Deck",
+                "progressFrac": 0.28,
+                "x": 0,
+                "z": -22,
+                "cue": "Gather woven baskets beside the boats."
+            },
+            {
+                "index": 2,
+                "label": "Pebble Shoreline",
+                "progressFrac": 0.56,
+                "x": 0,
+                "z": -48,
+                "cue": "Carry cool water toward the hillside."
+            },
+            {
+                "index": 3,
+                "label": "Hillside Trailhead",
+                "progressFrac": 0.96,
+                "x": 0,
+                "z": -90,
+                "cue": "Follow the gathering crowd uphill."
+            }
+        ],
+        "echoGates": [
+            {
+                "id": "loaves-1-1",
+                "progressFrac": 0.72,
+                "gateStyle": "timber_gate",
+                "prompt": "Which sea did Jesus cross before teaching?",
+                "choices": [
+                    "The Sea of Galilee",
+                    "The Mediterranean Sea"
+                ],
+                "correctIndex": 0,
+                "verseRef": "John 6:1",
+                "echoLine": "Crowds followed Jesus eagerly up the sunlit Galilean hillside."
+            }
+        ],
+        "skyStart": {
+            "top": "#0369A1",
+            "mid": "#38BDF8",
+            "bottom": "#FEF3C7",
+            "fogColor": "#3B6E8C"
+        },
+        "skyEnd": {
+            "top": "#0284C7",
+            "mid": "#F59E0B",
+            "bottom": "#FEF9C3",
+            "fogColor": "#4D7C6F"
+        }
+    },
+    {
+        "levelNum": 2,
+        "title": "Terrace Supply Camp",
+        "locationName": "Terrace Supply Camp",
+        "zoneBadge": "Supply Camp",
+        "dioramaType": "hillside_market_supplies",
+        "scriptureRef": "John 6:6–9",
+        "goalSummary": "Search walled outdoor tents and carts to gather 5 barley loaves and 2 fish tokens while skipping decoy gold coins, and open 2 Echo Gates.",
+        "lanternCharges": 3,
+        "timeLimitSeconds": 245,
+        "parSeconds": 195,
+        "goldTargetScore": 980,
+        "trailLengthUnits": 126,
+        "hazardsCount": 3,
+        "hazardTypes": [
+            "wind_gust",
+            "wind_gust",
+            "wind_gust"
+        ],
+        "hazards": [
+            {
+                "id": "loaves2-h1",
+                "type": "wind_gust",
+                "x": 1.5,
+                "z": -28,
+                "amp": 4.3,
+                "speed": 1.35,
+                "radius": 1.7
+            },
+            {
+                "id": "loaves2-h2",
+                "type": "wind_gust",
+                "x": -1.8,
+                "z": -62,
+                "amp": 4.5,
+                "speed": 1.45,
+                "radius": 1.75
+            },
+            {
+                "id": "loaves2-h3",
+                "type": "wind_gust",
+                "x": 1.2,
+                "z": -90,
+                "amp": 4.4,
+                "speed": 1.55,
+                "radius": 1.75
+            }
+        ],
+        "collectiblesCount": 4,
+        "supplies": [
+            {
+                "key": "barley_loaves_a",
+                "label": "Three Warm Barley Loaves",
+                "x": -4.2,
+                "z": -20
+            },
+            {
+                "key": "barley_loaves_b",
+                "label": "Two Barley Loaves",
+                "x": 4.4,
+                "z": -48
+            },
+            {
+                "key": "small_fish_a",
+                "label": "First Small Dried Fish",
+                "x": -4,
+                "z": -72
+            },
+            {
+                "key": "small_fish_b",
+                "label": "Second Small Dried Fish",
+                "x": 4.2,
+                "z": -96
+            }
+        ],
+        "objectives": [
+            {
+                "id": "gate1",
+                "label": "Open Camp Tent Entrance Echo Gate",
+                "targetType": "gate",
+                "gateIndex": 0
+            },
+            {
+                "id": "lunch",
+                "label": "Gather 5 barley loaves & 2 fish tokens",
+                "targetType": "supply"
+            },
+            {
+                "id": "gate2",
+                "label": "Open Andrew’s Hillside Echo Gate",
+                "targetType": "gate",
+                "gateIndex": 1
+            },
+            {
+                "id": "bring",
+                "label": "Carry the shared basket up the ridge",
+                "targetType": "goal"
+            }
+        ],
+        "bonusRelics": [
+            {
+                "id": "loaves2-r1",
+                "label": "Barley Sheaf Pin",
+                "x": 6.4,
+                "z": -28
+            },
+            {
+                "id": "loaves2-r2",
+                "label": "Camp Olive Jar",
+                "x": -6.5,
+                "z": -62
+            },
+            {
+                "id": "loaves2-r3",
+                "label": "Woven Lunch Cloth",
+                "x": 6,
+                "z": -90
+            }
+        ],
+        "hasDetourCoins": true,
+        "hasClosedInns": false,
+        "hasWatchBeams": false,
+        "slowerEscort": false,
+        "spriteHint": "Peek behind the striped canvas supply tent on the western terrace wall.",
+        "hiddenSpritePos": {
+            "x": -13,
+            "y": 1.15,
+            "z": -64,
+            "hint": "Peek behind the striped canvas supply tent on the western terrace wall."
+        },
+        "checkpoints": [
+            {
+                "index": 1,
+                "label": "Outer Tent Row",
+                "progressFrac": 0.3,
+                "x": 0,
+                "z": -32,
+                "cue": "Skip gold decoys and gather humble bread."
+            },
+            {
+                "index": 2,
+                "label": "Vendor Cart Plaza",
+                "progressFrac": 0.64,
+                "x": 0,
+                "z": -74,
+                "cue": "Collect both small fish tokens."
+            },
+            {
+                "index": 3,
+                "label": "Andrew’s Overlook",
+                "progressFrac": 0.96,
+                "x": 0,
+                "z": -112,
+                "cue": "Bring the boy’s gift gladly to Jesus."
+            }
+        ],
+        "echoGates": [
+            {
+                "id": "loaves-2-1",
+                "progressFrac": 0.38,
+                "gateStyle": "stone_arch",
+                "prompt": "Who shared his small hillside lunch?",
+                "choices": [
+                    "A wealthy merchant",
+                    "A young boy"
+                ],
+                "correctIndex": 1,
+                "verseRef": "John 6:9",
+                "echoLine": "One young boy offered his humble lunch with open hands."
+            },
+            {
+                "id": "loaves-2-2",
+                "progressFrac": 0.78,
+                "gateStyle": "hinged_door",
+                "prompt": "What was inside the boy’s shared basket?",
+                "choices": [
+                    "Silver coins only",
+                    "Five loaves and two fish",
+                    "Royal platters"
+                ],
+                "correctIndex": 1,
+                "verseRef": "John 6:9",
+                "echoLine": "Five barley loaves and two small fish became a feast."
+            }
+        ],
+        "skyStart": {
+            "top": "#0284C7",
+            "mid": "#D97706",
+            "bottom": "#FEF3C7",
+            "fogColor": "#5C5338"
+        },
+        "skyEnd": {
+            "top": "#0369A1",
+            "mid": "#F59E0B",
+            "bottom": "#FEF9C3",
+            "fogColor": "#4F6D4A"
+        }
+    },
+    {
+        "levelNum": 3,
+        "title": "Grassy Amphitheater & Seating Rings",
+        "locationName": "Grassy Amphitheater & Seating Rings",
+        "zoneBadge": "Seating Rings",
+        "dioramaType": "amphitheater_seating",
+        "scriptureRef": "John 6:10",
+        "goalSummary": "Walk across tiered semi-circular hillside seating rings, pull 2 aisle divider levers to welcome families onto the grass, and open 2 Echo Gates.",
+        "lanternCharges": 3,
+        "timeLimitSeconds": 255,
+        "parSeconds": 205,
+        "goldTargetScore": 1120,
+        "trailLengthUnits": 138,
+        "hazardsCount": 3,
+        "hazardTypes": [
+            "wind_gust",
+            "shadow_wave",
+            "wind_gust"
+        ],
+        "hazards": [
+            {
+                "id": "loaves3-h1",
+                "type": "wind_gust",
+                "x": 0.8,
+                "z": -42,
+                "amp": 4.2,
+                "speed": 1.38,
+                "radius": 1.75
+            },
+            {
+                "id": "loaves3-h2",
+                "type": "shadow_wave",
+                "x": -1.2,
+                "z": -72,
+                "amp": 4.4,
+                "speed": 1.5,
+                "radius": 1.8
+            },
+            {
+                "id": "loaves3-h3",
+                "type": "wind_gust",
+                "x": 1,
+                "z": -104,
+                "amp": 4.2,
+                "speed": 1.56,
+                "radius": 1.75
+            }
+        ],
+        "collectiblesCount": 4,
+        "bridgeLevers": [
+            {
+                "id": "aisle-lower",
+                "label": "Lower Seating Divider Lever",
+                "leverX": -5.2,
+                "leverZ": -24.5,
+                "bridgeX": 0,
+                "bridgeZ": -30.5
+            },
+            {
+                "id": "aisle-upper",
+                "label": "Upper Terrace Divider Lever",
+                "leverX": 5.2,
+                "leverZ": -78.5,
+                "bridgeX": 0,
+                "bridgeZ": -84.5
+            }
+        ],
+        "objectives": [
+            {
+                "id": "lever1",
+                "label": "Pull Lower Divider Lever to open rings",
+                "targetType": "lever",
+                "leverIndex": 0
+            },
+            {
+                "id": "gate1",
+                "label": "Open Center Amphitheater Echo Gate",
+                "targetType": "gate",
+                "gateIndex": 0
+            },
+            {
+                "id": "lever2",
+                "label": "Pull Upper Divider Lever for family circles",
+                "targetType": "lever",
+                "leverIndex": 1
+            },
+            {
+                "id": "seat",
+                "label": "Open Summit Gate & seat all four rings",
+                "targetType": "goal"
+            }
+        ],
+        "bonusRelics": [
+            {
+                "id": "loaves3-r1",
+                "label": "Hillside Olive Branch",
+                "x": 6.6,
+                "z": -42
+            },
+            {
+                "id": "loaves3-r2",
+                "label": "Campfire Mat Medallion",
+                "x": -6.6,
+                "z": -72
+            },
+            {
+                "id": "loaves3-r3",
+                "label": "Meadow Bell",
+                "x": 6.4,
+                "z": -104
+            }
+        ],
+        "hasDetourCoins": false,
+        "hasClosedInns": false,
+        "hasWatchBeams": false,
+        "slowerEscort": false,
+        "spriteHint": "Check the mossy olive-tree terrace tucked beside the eastern campfire ring.",
+        "hiddenSpritePos": {
+            "x": 13.2,
+            "y": 1.15,
+            "z": -66,
+            "hint": "Check the mossy olive-tree terrace tucked beside the eastern campfire ring."
+        },
+        "checkpoints": [
+            {
+                "index": 1,
+                "label": "Lower Grassy Ring",
+                "progressFrac": 0.28,
+                "x": 0,
+                "z": -36,
+                "cue": "Welcome families onto the green grass."
+            },
+            {
+                "index": 2,
+                "label": "Middle Campfire Tier",
+                "progressFrac": 0.64,
+                "x": 0,
+                "z": -76,
+                "cue": "Open the upper seating aisle lever."
+            },
+            {
+                "index": 3,
+                "label": "Amphitheater Crest",
+                "progressFrac": 0.96,
+                "x": 0,
+                "z": -124,
+                "cue": "All four hillside circles sit ready!"
+            }
+        ],
+        "echoGates": [
+            {
+                "id": "loaves-3-1",
+                "progressFrac": 0.44,
+                "gateStyle": "timber_gate",
+                "prompt": "Where did Jesus invite everyone to sit?",
+                "choices": [
+                    "On the green grass",
+                    "Inside stone halls"
+                ],
+                "correctIndex": 0,
+                "verseRef": "John 6:10",
+                "echoLine": "Everyone rested together on the soft green hillside grass."
+            },
+            {
+                "id": "loaves-3-2",
+                "progressFrac": 0.8,
+                "gateStyle": "timber_gate",
+                "prompt": "Roughly how many people gathered there?",
+                "choices": [
+                    "About fifty people",
+                    "About five thousand men",
+                    "Only twelve friends"
+                ],
+                "correctIndex": 1,
+                "verseRef": "John 6:10",
+                "echoLine": "Thousands of hungry neighbors found room at the hillside table."
+            }
+        ],
+        "skyStart": {
+            "top": "#0F4C81",
+            "mid": "#15803D",
+            "bottom": "#FDE68A",
+            "fogColor": "#365845"
+        },
+        "skyEnd": {
+            "top": "#0284C7",
+            "mid": "#65A30D",
+            "bottom": "#FEF3C7",
+            "fogColor": "#4D7C4F"
+        }
+    },
+    {
+        "levelNum": 4,
+        "title": "Stewardship Lanes & Serving Plaza",
+        "locationName": "Stewardship Lanes & Serving Plaza",
+        "zoneBadge": "Serving Plaza",
+        "dioramaType": "sharing_lanes_courtyard",
+        "scriptureRef": "John 6:11–12a",
+        "goalSummary": "Carry blessed loaves from the central table across 3 radiating serving aisles (East Terrace, South Shade, North Ridge) and open 3 physical Echo Gates.",
+        "lanternCharges": 3,
+        "timeLimitSeconds": 260,
+        "parSeconds": 210,
+        "goldTargetScore": 1320,
+        "trailLengthUnits": 144,
+        "hazardsCount": 4,
+        "hazardTypes": [
+            "watch_beam",
+            "wind_gust",
+            "watch_beam",
+            "shadow_wave"
+        ],
+        "hazards": [
+            {
+                "id": "loaves4-h1",
+                "type": "watch_beam",
+                "x": 0,
+                "z": -26,
+                "amp": 3.4,
+                "speed": 1.4,
+                "radius": 2
+            },
+            {
+                "id": "loaves4-h2",
+                "type": "wind_gust",
+                "x": -1.8,
+                "z": -56,
+                "amp": 4.4,
+                "speed": 1.54,
+                "radius": 1.75
+            },
+            {
+                "id": "loaves4-h3",
+                "type": "watch_beam",
+                "x": 0,
+                "z": -86,
+                "amp": 3.5,
+                "speed": 1.6,
+                "radius": 2
+            },
+            {
+                "id": "loaves4-h4",
+                "type": "shadow_wave",
+                "x": 1.4,
+                "z": -112,
+                "amp": 4.3,
+                "speed": 1.65,
+                "radius": 1.85
+            }
+        ],
+        "collectiblesCount": 4,
+        "careStations": [
+            {
+                "id": "aisle_east",
+                "label": "Serve East Terrace Families",
+                "x": 5.6,
+                "z": -42
+            },
+            {
+                "id": "aisle_south",
+                "label": "Serve South Shade Circle",
+                "x": -5.6,
+                "z": -80
+            },
+            {
+                "id": "aisle_north",
+                "label": "Serve North Ridge Overlook",
+                "x": 0,
+                "z": -122
+            }
+        ],
+        "objectives": [
+            {
+                "id": "east",
+                "label": "Open East Terrace Gate & serve families",
+                "targetType": "gate",
+                "gateIndex": 0
+            },
+            {
+                "id": "south",
+                "label": "Open South Shade Gate & share loaves",
+                "targetType": "gate",
+                "gateIndex": 1
+            },
+            {
+                "id": "north",
+                "label": "Open North Ridge Gate & finish serving",
+                "targetType": "station",
+                "stationIndex": 2
+            },
+            {
+                "id": "meadow",
+                "label": "Walk into the golden sunset meadow",
+                "targetType": "goal"
+            }
+        ],
+        "bonusRelics": [
+            {
+                "id": "loaves4-r1",
+                "label": "Blessing Cup Token",
+                "x": -7.4,
+                "z": -28
+            },
+            {
+                "id": "loaves4-r2",
+                "label": "Steward Apron Pin",
+                "x": 7.4,
+                "z": -84
+            },
+            {
+                "id": "loaves4-r3",
+                "label": "Golden Wheat Crest",
+                "x": -6.8,
+                "z": -112
+            }
+        ],
+        "hasBasketCarry": true,
+        "hasDetourCoins": false,
+        "hasClosedInns": false,
+        "hasWatchBeams": true,
+        "slowerEscort": false,
+        "spriteHint": "Search the shaded stone pergola beside the western South Shade serving aisle.",
+        "hiddenSpritePos": {
+            "x": -13.4,
+            "y": 1.15,
+            "z": -76,
+            "hint": "Search the shaded stone pergola beside the western South Shade serving aisle."
+        },
+        "checkpoints": [
+            {
+                "index": 1,
+                "label": "East Terrace Aisle",
+                "progressFrac": 0.28,
+                "x": 0,
+                "z": -36,
+                "cue": "Give thanks and share across each aisle."
+            },
+            {
+                "index": 2,
+                "label": "South Shade Arbor",
+                "progressFrac": 0.6,
+                "x": 0,
+                "z": -78,
+                "cue": "Everyone receives plenty to eat!"
+            },
+            {
+                "index": 3,
+                "label": "North Ridge Plaza",
+                "progressFrac": 0.96,
+                "x": 0,
+                "z": -130,
+                "cue": "Step toward the Sunset Storehouse."
+            }
+        ],
+        "echoGates": [
+            {
+                "id": "loaves-4-1",
+                "progressFrac": 0.26,
+                "gateStyle": "hinged_door",
+                "prompt": "What did Jesus do before sharing bread?",
+                "choices": [
+                    "Hid the basket",
+                    "Gave thanks to God",
+                    "Sent crowds away"
+                ],
+                "correctIndex": 1,
+                "verseRef": "John 6:11",
+                "echoLine": "Gratitude turns even small gifts into abundant shared blessings."
+            },
+            {
+                "id": "loaves-4-2",
+                "progressFrac": 0.54,
+                "gateStyle": "drawbridge",
+                "prompt": "How much did everyone receive to eat?",
+                "choices": [
+                    "As much as they wanted",
+                    "Only tiny crumbs"
+                ],
+                "correctIndex": 0,
+                "verseRef": "John 6:11",
+                "echoLine": "God’s generosity satisfies every hungry heart around the hillside."
+            },
+            {
+                "id": "loaves-4-3",
+                "progressFrac": 0.8,
+                "gateStyle": "timber_gate",
+                "prompt": "How can we live this miracle today?",
+                "choices": [
+                    "Hoard our talents",
+                    "Share gladly with others",
+                    "Wait until wealthy"
+                ],
+                "correctIndex": 1,
+                "verseRef": "John 6:11–12",
+                "echoLine": "Sharing what we have blesses our whole community today."
+            }
+        ],
+        "skyStart": {
+            "top": "#1E3A8A",
+            "mid": "#D97706",
+            "bottom": "#FDBA74",
+            "fogColor": "#5B4632"
+        },
+        "skyEnd": {
+            "top": "#0284C7",
+            "mid": "#F59E0B",
+            "bottom": "#FEF3C7",
+            "fogColor": "#785A36"
+        }
+    },
+    {
+        "levelNum": 5,
+        "title": "Sunset Meadow & Storehouse",
+        "locationName": "Sunset Meadow & Storehouse",
+        "zoneBadge": "Storehouse",
+        "dioramaType": "twelve_baskets_finale",
+        "scriptureRef": "John 6:12b–14",
+        "goalSummary": "Cross the golden-hour meadow into the timber-and-stone Storehouse pavilion, gather all 12 leftover baskets across 3 brisk clusters, and open the Final Gate.",
+        "lanternCharges": 3,
+        "timeLimitSeconds": 270,
+        "parSeconds": 220,
+        "goldTargetScore": 1480,
+        "trailLengthUnits": 152,
+        "hazardsCount": 4,
+        "hazardTypes": [
+            "wind_gust",
+            "shadow_wave",
+            "wind_gust",
+            "shadow_wave"
+        ],
+        "hazards": [
+            {
+                "id": "loaves5-h1",
+                "type": "wind_gust",
+                "x": 1.5,
+                "z": -22,
+                "amp": 4.4,
+                "speed": 1.5,
+                "radius": 1.75
+            },
+            {
+                "id": "loaves5-h2",
+                "type": "shadow_wave",
+                "x": -1.6,
+                "z": -48,
+                "amp": 4.5,
+                "speed": 1.58,
+                "radius": 1.85
+            },
+            {
+                "id": "loaves5-h3",
+                "type": "wind_gust",
+                "x": 1.2,
+                "z": -72,
+                "amp": 4.3,
+                "speed": 1.64,
+                "radius": 1.75
+            },
+            {
+                "id": "loaves5-h4",
+                "type": "shadow_wave",
+                "x": -0.9,
+                "z": -88,
+                "amp": 4.1,
+                "speed": 1.68,
+                "radius": 1.85
+            }
+        ],
+        "collectiblesCount": 4,
+        "careStations": [
+            {
+                "id": "baskets_meadow",
+                "label": "Gather Meadow Baskets 1–4 (4/12)",
+                "x": -4.2,
+                "z": -102
+            },
+            {
+                "id": "baskets_porch",
+                "label": "Gather Porch Baskets 5–8 (8/12)",
+                "x": 4.2,
+                "z": -115
+            },
+            {
+                "id": "baskets_shelves",
+                "label": "Store Pavilion Baskets 9–12 (12/12)",
+                "x": -3.8,
+                "z": -127
+            }
+        ],
+        "objectives": [
+            {
+                "id": "b1",
+                "label": "Gather Meadow Baskets 1–4 (4/12)",
+                "targetType": "station",
+                "stationIndex": 0
+            },
+            {
+                "id": "b2",
+                "label": "Gather Storehouse Porch Baskets 5–8 (8/12)",
+                "targetType": "station",
+                "stationIndex": 1
+            },
+            {
+                "id": "b3",
+                "label": "Store Pavilion Shelf Baskets 9–12 (12/12)",
+                "targetType": "station",
+                "stationIndex": 2
+            },
+            {
+                "id": "finale",
+                "label": "Open Sunset Storehouse Gate & rejoice",
+                "targetType": "goal"
+            }
+        ],
+        "bonusRelics": [
+            {
+                "id": "loaves5-r1",
+                "label": "Golden Barley Seal",
+                "x": -6.4,
+                "z": -24
+            },
+            {
+                "id": "loaves5-r2",
+                "label": "Storehouse Lantern Key",
+                "x": 6.5,
+                "z": -52
+            },
+            {
+                "id": "loaves5-r3",
+                "label": "Twelve-Basket Emblem",
+                "x": -6.2,
+                "z": -76
+            }
+        ],
+        "hasBasketCarry": true,
+        "hasTwelveBasketsCounter": true,
+        "hasDetourCoins": false,
+        "hasClosedInns": false,
+        "hasWatchBeams": false,
+        "slowerEscort": false,
+        "hasDawnFlare": true,
+        "spriteHint": "Peek inside the warm cedar shelf alcove on the eastern Storehouse pavilion wall.",
+        "hiddenSpritePos": {
+            "x": 11.4,
+            "y": 1.15,
+            "z": -118,
+            "hint": "Peek inside the warm cedar shelf alcove on the eastern Storehouse pavilion wall."
+        },
+        "checkpoints": [
+            {
+                "index": 1,
+                "label": "Golden Sunset Meadow",
+                "progressFrac": 0.3,
+                "x": 0,
+                "z": -38,
+                "cue": "Gather leftovers across the sunset meadow."
+            },
+            {
+                "index": 2,
+                "label": "Storehouse Pavilion",
+                "progressFrac": 0.68,
+                "x": 0,
+                "z": -100,
+                "cue": "Fill all twelve woven baskets inside!"
+            },
+            {
+                "index": 3,
+                "label": "Abundance Terrace",
+                "progressFrac": 0.97,
+                "x": 0,
+                "z": -144,
+                "cue": "Twelve full baskets overflow with grace!"
+            }
+        ],
+        "echoGates": [
+            {
+                "id": "loaves-5-1",
+                "progressFrac": 0.9,
+                "gateStyle": "hinged_door",
+                "prompt": "How many full baskets of leftovers remained?",
+                "choices": [
+                    "Five small baskets",
+                    "Twelve full baskets",
+                    "Zero leftovers"
+                ],
+                "correctIndex": 1,
+                "verseRef": "John 6:12–13",
+                "echoLine": "Twelve overflowing baskets showed nothing shared in love is wasted."
+            }
+        ],
+        "skyStart": {
+            "top": "#1E293B",
+            "mid": "#B45309",
+            "bottom": "#F59E0B",
+            "fogColor": "#4A3525"
+        },
+        "skyEnd": {
+            "top": "#0284C7",
+            "mid": "#F59E0B",
+            "bottom": "#FEF9C3",
+            "fogColor": "#8B6538"
+        }
+    }
+]);
+
 // Embedded offline-ready all-season Wave 1 fallback catalog (mirrors lib/koinonia-story-catalog.js)
 const FALLBACK_STORIES = Object.freeze({
     'journey-to-bethlehem': Object.freeze({
@@ -1067,11 +3009,11 @@ const FALLBACK_STORIES = Object.freeze({
         seasonLabel: 'All Seasons',
         playable: true,
         archived: false,
-        mode: 'single',
-        levelCount: 1,
-        levels: Object.freeze([]),
+        mode: 'five_level',
+        levelCount: 5,
+        levels: FALLBACK_LOST_SHEEP_LEVELS,
         template: 'search_shepherd',
-        parSeconds: 180,
+        parSeconds: 195,
         requiredBeats: 3,
         sparkHook: 'Ninety-nine rest safely, while one lost sheep calls from misty hills.',
         goalSummary: 'Follow the golden chime to find the 100th sheep & bring it home · 3 Checkpoints',
@@ -1122,11 +3064,11 @@ const FALLBACK_STORIES = Object.freeze({
         seasonLabel: 'All Seasons',
         playable: true,
         archived: false,
-        mode: 'single',
-        levelCount: 1,
-        levels: Object.freeze([]),
+        mode: 'five_level',
+        levelCount: 5,
+        levels: FALLBACK_LOAVES_AND_FISHES_LEVELS,
         template: 'gather_multiply',
-        parSeconds: 185,
+        parSeconds: 195,
         requiredBeats: 3,
         sparkHook: 'Five loaves and two fish multiply when shared with hungry crowds.',
         goalSummary: 'Share 5 loaves & 2 fish with all 6 hillside groups · 3 Checkpoints',
@@ -1790,6 +3732,11 @@ const KoinoniaStoryRescueEngine = {
         rs.fishCount = 2;
         rs.fedClusters = 0;
         rs.totalClusters = 6;
+        rs.leftoverBasketsCount = 0;
+        rs.hasBasketCarry = Boolean(lv && lv.hasBasketCarry);
+        rs.hasTwelveBasketsCounter = Boolean(lv && lv.hasTwelveBasketsCounter);
+        rs.hasBleatBeacon = Boolean(lv && lv.hasBleatBeacon);
+        rs.companionLambJoined = Boolean(lv && lv.hasCompanionLamb);
         rs.companionJoined = Boolean(
             lv && s && s.slug === 'good-samaritan' && (lv.levelNum === 3 || lv.levelNum === 5)
         );
@@ -2231,6 +4178,12 @@ const KoinoniaStoryRescueEngine = {
             sheepInstanced: null,
             sheepBaseData: [],
             lostSheepGroup: null,
+            companionLambGroup: null,
+            bleatBeaconRing: null,
+            bleatBeaconOrigin: null,
+            bleatBeaconAge: 0,
+            basketCarryGroup: null,
+            storehouseBasketClusters: [],
             chimeRing: null,
             chimeRingAge: 0,
             crowdClusters: [],
@@ -2288,9 +4241,31 @@ const KoinoniaStoryRescueEngine = {
         case 'inn_interior_finale':
             this.buildInnInteriorDiorama(scene, world, lv, isEco);
             break;
-        default:
-            this.buildCanyonAmbushDiorama(scene, world, lv, isEco);
+        default: {
+            const w1bFn = (typeof importedBuildWave1BDiorama === 'function' && importedBuildWave1BDiorama)
+                || (typeof window !== 'undefined'
+                    && window.KoinoniaStoryDioramasW1B
+                    && typeof window.KoinoniaStoryDioramasW1B.buildWave1BDiorama === 'function'
+                    && window.KoinoniaStoryDioramasW1B.buildWave1BDiorama)
+                || null;
+            const builtW1B = w1bFn
+                ? w1bFn(dType, {
+                    THREE,
+                    engine: this,
+                    scene,
+                    world,
+                    story,
+                    lv,
+                    isEco,
+                    getTrailCenterX,
+                    tmpDummy: _tmpDummy
+                })
+                : false;
+            if (!builtW1B) {
+                this.buildCanyonAmbushDiorama(scene, world, lv, isEco);
+            }
             break;
+        }
         }
         this.updateActiveObjectiveTarget(world);
     },
@@ -3911,6 +5886,16 @@ const KoinoniaStoryRescueEngine = {
             station.ringMat.opacity = 0.9;
         }
         if (station.orb) station.orb.visible = false;
+        if (station.extra && station.extra.flame) {
+            station.extra.flame.visible = true;
+        }
+        if (station.extra && station.extra.basketsAdded) {
+            this.runState.leftoverBasketsCount = Math.min(12, (this.runState.leftoverBasketsCount || 0) + station.extra.basketsAdded);
+        }
+        if (station.id === 'comfort_lamb' && this.world) {
+            if (this.world.bleatBeaconRing) this.world.bleatBeaconRing.visible = false;
+            this.runState.lostSheepFound = true;
+        }
         this.runState.stationsCompleted += 1;
         this.boostCombo(70);
         // Highlight next station in sequence
@@ -3955,6 +5940,38 @@ const KoinoniaStoryRescueEngine = {
 
         const world = this.world;
         const p = world.playerGroup.position;
+
+        if (world.isFiveLevel) {
+            for (let i = 0; i < world.bridgeLevers.length; i += 1) {
+                const lvItem = world.bridgeLevers[i];
+                if (!lvItem.pulled && Math.hypot(p.x - lvItem.leverX, p.z - lvItem.leverZ) <= 3.6) {
+                    this.pullBridgeLever(lvItem);
+                    return;
+                }
+            }
+            const nextSt = world.careStations.find((st) => !st.completed);
+            if (nextSt && Math.hypot(p.x - nextSt.x, p.z - nextSt.z) <= 3.6) {
+                this.completeCareStation(nextSt);
+                return;
+            }
+            if (world.bleatBeaconRing && world.bleatBeaconRing.visible && world.bleatBeaconOrigin) {
+                world.bleatBeaconAge = 0;
+                const dist = Math.hypot(p.x - world.bleatBeaconOrigin.x, p.z - world.bleatBeaconOrigin.z);
+                this.audio.playDistantChime(Math.min(1, dist / 48));
+                this.setMicroCue(dist < 14 ? 'The lost lamb sounds very close!' : 'Follow the golden bleat ring ahead.');
+                return;
+            }
+            if (world.companionLambGroup) {
+                world.companionLambGroup.position.x += (p.x - world.companionLambGroup.position.x) * 0.25;
+                world.companionLambGroup.position.z += (p.z - world.companionLambGroup.position.z) * 0.25;
+                this.setMicroCue('Guide the rescued lamb gently home!');
+                return;
+            }
+            if (world.basketCarryGroup) {
+                this.setMicroCue(this.runState.hasTwelveBasketsCounter ? 'Gather all twelve leftover baskets!' : 'Share loaves across every serving aisle!');
+                return;
+            }
+        }
 
         if (world.template === 'gather_multiply') {
             let fedOne = false;
@@ -4838,6 +6855,41 @@ const KoinoniaStoryRescueEngine = {
             }
         }
 
+        // 3b. Signature Wave 1B Story Touches (Bleat Beacon, Companion Lamb & Basket Carry)
+        if (world.bleatBeaconRing && world.bleatBeaconRing.visible && world.bleatBeaconOrigin) {
+            world.bleatBeaconAge = (world.bleatBeaconAge || 0) + dt;
+            const cycle = world.bleatBeaconAge % 2.8;
+            const sc = 1 + (cycle / 2.8) * 8.5;
+            world.bleatBeaconRing.scale.set(sc, sc, 1);
+            if (world.bleatBeaconRing.material) {
+                world.bleatBeaconRing.material.opacity = Math.max(0, (1 - cycle / 2.8) * 0.72);
+            }
+            rs.chimeCooldown -= dt;
+            if (rs.chimeCooldown <= 0) {
+                rs.chimeCooldown = 3.2;
+                const dist = Math.hypot(p.x - world.bleatBeaconOrigin.x, p.z - world.bleatBeaconOrigin.z);
+                this.audio.playDistantChime(Math.min(1, dist / 52));
+            }
+        }
+        if (world.companionLambGroup) {
+            const lp = world.companionLambGroup.position;
+            const dxL = p.x - lp.x;
+            const dzL = (p.z + 1.4) - lp.z;
+            const distL = Math.hypot(dxL, dzL);
+            if (distL > 1.35) {
+                const lambSpeed = distL > 9.0 ? 7.6 : 5.6;
+                lp.x += (dxL / distL) * lambSpeed * dt;
+                lp.z += (dzL / distL) * lambSpeed * dt;
+                lp.y = Math.abs(Math.sin(tSec * 8.4)) * 0.14;
+                world.companionLambGroup.rotation.y = Math.atan2(p.x - lp.x, p.z - lp.z);
+            } else {
+                lp.y = Math.abs(Math.sin(tSec * 3.2)) * 0.04;
+            }
+        }
+        if (world.basketCarryGroup) {
+            world.basketCarryGroup.position.y = Math.sin(tSec * 4.2) * 0.04;
+        }
+
         // 4. Escalating Hazards (dust gusts, rotating watch-lantern beams, shadow waves)
         for (let i = 0; i < world.hazards.length; i += 1) {
             const h = world.hazards[i];
@@ -4930,7 +6982,11 @@ const KoinoniaStoryRescueEngine = {
             if (!allGatesCleared) {
                 this.setMicroCue('Open the remaining Echo Gate first!');
             } else if (!allStationsDone) {
-                this.setMicroCue('Finish the care stations inside the Inn first!');
+                this.setMicroCue(
+                    rs.hasTwelveBasketsCounter
+                        ? 'Gather all twelve leftover baskets first!'
+                        : (world.slug === 'lost-sheep' ? 'Complete the shepherd stations first!' : 'Finish the stations inside first!')
+                );
             } else {
                 const finalCue = (lv && Array.isArray(lv.checkpoints) && lv.checkpoints[2] && lv.checkpoints[2].cue)
                     || 'Safe shelter welcomes you both!';
@@ -5317,6 +7373,11 @@ const KoinoniaStoryRescueEngine = {
                         <span class="ksr-gold-pill" data-ksr-gold-split="1">Gold ≤ ${escapeHtml(formatClock(lv.parSeconds))}</span>
                         ${leaderBestHtml}
                         ${rs.totalBonusRelics > 0 ? `<span class="ksr-relic-pill" data-ksr-relics="1">◆ ${rs.bonusRelicsFound}/${rs.totalBonusRelics}</span>` : ''}
+                        ${rs.hasTwelveBasketsCounter
+                            ? `<span class="ksr-relic-pill" data-ksr-twelve-baskets="1">🧺 ${rs.leftoverBasketsCount || 0}/12</span>`
+                            : (rs.hasBasketCarry
+                                ? `<span class="ksr-relic-pill" data-ksr-basket-carry="1">🧺 ${rs.stationsCompleted}/${Math.max(1, Array.isArray(lv.careStations) ? lv.careStations.length : 3)}</span>`
+                                : (rs.hasBleatBeacon ? '<span class="ksr-relic-pill" data-ksr-bleat-beacon="1">🔔 Bleat</span>' : ''))}
                         <span class="${spriteClass}" data-ksr-sprite="1" title="Hidden Ember Sprite">${spriteText}</span>
                         <span class="${timerClass}" data-ksr-timer="1" aria-label="Remaining Time">⏳ ${escapeHtml(formatClock(rem))}</span>
                     </div>
@@ -5473,6 +7534,15 @@ const KoinoniaStoryRescueEngine = {
             const relicsEl = this.hudEl && this.hudEl.querySelector('[data-ksr-relics]');
             if (relicsEl) {
                 relicsEl.textContent = `◆ ${this.runState.bonusRelicsFound}/${this.runState.totalBonusRelics}`;
+            }
+            const twelveEl = this.hudEl && this.hudEl.querySelector('[data-ksr-twelve-baskets]');
+            if (twelveEl) {
+                twelveEl.textContent = `🧺 ${this.runState.leftoverBasketsCount || 0}/12`;
+            }
+            const carryEl = this.hudEl && this.hudEl.querySelector('[data-ksr-basket-carry]');
+            if (carryEl) {
+                const totalSt = Math.max(1, Array.isArray(this.activeLevel && this.activeLevel.careStations) ? this.activeLevel.careStations.length : 3);
+                carryEl.textContent = `🧺 ${this.runState.stationsCompleted}/${totalSt}`;
             }
             const spriteEl = this.hudEl && this.hudEl.querySelector('[data-ksr-sprite]');
             if (spriteEl) {

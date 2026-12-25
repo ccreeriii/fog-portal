@@ -5019,7 +5019,7 @@ function mountKoinoniaRoutes(app, deps = {}) {
             };
         }
 
-        // Single-stage stories (lost-sheep, loaves-and-fishes)
+        // Legacy single-stage stories fallback
         const parSec = Number(story.parSeconds) || 185;
         const computeSingleScore = (row) => {
             if (!row || Number(row.completions) <= 0) return 0;

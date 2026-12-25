@@ -32,7 +32,7 @@ import {
     buildSanctuaryRelicsGroup,
     updateSanctuaryRelics,
     createChapterStage
-} from './ember-haven-chapters.js?v=177';
+} from './ember-haven-chapters.js?v=178';
 import {
     DEFAULT_ARCHIPELAGO_PLACES,
     getDistrictChipLabel,
@@ -60,16 +60,16 @@ import {
     stepFreeRoamWalker,
     createOuterCrowdManager,
     updatePlayerWalk
-} from './koinonia-world-map.js?v=177';
+} from './koinonia-world-map.js?v=178';
 import {
     composeKoinoniaPostcard
-} from './koinonia-postcard.js?v=177';
+} from './koinonia-postcard.js?v=178';
 import {
     KoinoniaSports
-} from './koinonia-sports.js?v=177';
+} from './koinonia-sports.js?v=178';
 import {
     KoinoniaStoryRescue
-} from './koinonia-story-rescue.js?v=177';
+} from './koinonia-story-rescue.js?v=178';
 
 const TREE_STAGE_THRESHOLDS = [0, 100, 300, 600, 1000, 1600, 2500];
 const TREE_STAGE_NAMES = [
@@ -741,10 +741,17 @@ const EmberHavenEngine = {
                 playable: true,
                 archived: false,
                 comingInWave2: false,
-                mode: 'single',
-                levelCount: 1,
+                mode: 'five_level',
+                levelCount: 5,
+                levels: [
+                    { levelNum: 1, title: 'Morning Sheepfold & Gatehouse', zoneBadge: 'Sheepfold Yard', dioramaType: 'sheepfold_yard' },
+                    { levelNum: 2, title: 'Windy Ridge & Stone Trails', zoneBadge: 'Windy Ridge', dioramaType: 'hillside_terraces' },
+                    { levelNum: 3, title: 'Misty Thicket & Bramble Maze', zoneBadge: 'Misty Thicket', dioramaType: 'misty_thicket_search' },
+                    { levelNum: 4, title: 'Echo Caves & Ledge Bridges', zoneBadge: 'Echo Caves', dioramaType: 'cliff_cave_alcoves' },
+                    { levelNum: 5, title: 'Village Celebration Hall', zoneBadge: 'Village Hall', dioramaType: 'village_feast_return' }
+                ],
                 template: 'search_shepherd',
-                parSeconds: 180,
+                parSeconds: 195,
                 sparkHook: 'Ninety-nine rest safely, while one lost sheep calls from misty hills.',
                 storyCardEcho: 'No one is ever too small or too far away for God’s patient, joyful love.',
                 catechismEcho: 'Like the Good Shepherd seeking the hundredth sheep, God’s mercy always seeks us out and welcomes us home in Reconciliation.',
@@ -765,10 +772,17 @@ const EmberHavenEngine = {
                 playable: true,
                 archived: false,
                 comingInWave2: false,
-                mode: 'single',
-                levelCount: 1,
+                mode: 'five_level',
+                levelCount: 5,
+                levels: [
+                    { levelNum: 1, title: 'Galilean Shore & Fishing Pier', zoneBadge: 'Fishing Pier', dioramaType: 'lakeside_shore_gathering' },
+                    { levelNum: 2, title: 'Terrace Supply Camp', zoneBadge: 'Supply Camp', dioramaType: 'hillside_market_supplies' },
+                    { levelNum: 3, title: 'Grassy Amphitheater & Seating Rings', zoneBadge: 'Seating Rings', dioramaType: 'amphitheater_seating' },
+                    { levelNum: 4, title: 'Stewardship Lanes & Serving Plaza', zoneBadge: 'Serving Plaza', dioramaType: 'sharing_lanes_courtyard' },
+                    { levelNum: 5, title: 'Sunset Meadow & Storehouse', zoneBadge: 'Storehouse', dioramaType: 'twelve_baskets_finale' }
+                ],
                 template: 'gather_multiply',
-                parSeconds: 185,
+                parSeconds: 195,
                 sparkHook: 'Five loaves and two fish multiply when shared with hungry crowds.',
                 storyCardEcho: 'Even small gifts offered with open hands can nourish a whole community.',
                 catechismEcho: 'Offering our small gifts with gratitude points toward the Eucharist, where Christ gives himself to feed and unite his people.',
@@ -6823,7 +6837,12 @@ const EmberHavenEngine = {
         const lvMap = (this.storyState.levelProgressBySlug && this.storyState.levelProgressBySlug[s.slug]) || s.levelProgress || {};
         const pct = Math.round((cp.levelsCleared / 5) * 100);
         const topScore = (this.storyState.topScoreBySlug && this.storyState.topScoreBySlug[s.slug]) || s.topScore || 0;
-        const fallbackZones = ['Market & Shop', 'Rocky Ravine', 'Briar Bridge', 'Courtyard Wings', 'Roadside Inn'];
+        const fallbackZonesBySlug = {
+            'good-samaritan': ['Market & Shop', 'Rocky Ravine', 'Briar Bridge', 'Courtyard Wings', 'Roadside Inn'],
+            'lost-sheep': ['Sheepfold Yard', 'Windy Ridge', 'Misty Thicket', 'Echo Caves', 'Village Hall'],
+            'loaves-and-fishes': ['Fishing Pier', 'Supply Camp', 'Seating Rings', 'Serving Plaza', 'Storehouse']
+        };
+        const fallbackZones = fallbackZonesBySlug[s.slug] || fallbackZonesBySlug['good-samaritan'];
         const storyLevels = Array.isArray(s.levels) ? s.levels : [];
         const chipsHtml = [1, 2, 3, 4, 5].map((lvNum) => {
             const lvProg = lvMap[lvNum] || lvMap[String(lvNum)] || {};
@@ -6863,8 +6882,8 @@ const EmberHavenEngine = {
     renderRescueModeModal() {
         if (!this.sheetEl) return;
         const isRestMode = this.isRestModeActive();
-        const spotlight = this.findStoryBySlug('good-samaritan')
-            || this.findStoryBySlug(this.storyState.featuredStorySlug || this.storyState.seasonalSpotlightSlug)
+        const spotlight = this.findStoryBySlug(this.storyState.featuredStorySlug || this.storyState.seasonalSpotlightSlug || 'good-samaritan')
+            || this.findStoryBySlug('good-samaritan')
             || (this.storyState.stories && this.storyState.stories[0]);
         const isFiveSpotlight = Boolean(spotlight && spotlight.mode === 'five_level');
         const spotCp = isFiveSpotlight ? this.getStoryCheckpointSafe(spotlight.slug) : null;
@@ -6890,11 +6909,11 @@ const EmberHavenEngine = {
                     <div class="eh-rescue-mode-grid">
                         <div class="eh-rescue-mode-card eh-rescue-mode-card--story">
                             <div class="eh-rescue-mode-card__top">
-                                <span class="eh-mirror-pill eh-mirror-pill--accent">📖 All-Season Story Rescue · 5 Unique Worlds</span>
+                                <span class="eh-mirror-pill eh-mirror-pill--accent">📖 All-Season Story Rescue · 15 Unique Worlds</span>
                                 <span class="eh-mirror-pill">🏅 ${Number(stamps.totalUnlocked) || 0}/${Number(stamps.maxPlayableStamps) || 9} Stamps</span>
                             </div>
                             <h4>Playable Bible &amp; Catechism 3D Stories</h4>
-                            <p class="eh-mirror-muted">Explore 5 unique 3D diorama worlds in The Good Samaritan (Lv 1–5) with 3 Lantern Charges, ×1–×4 Combo, physical Echo Gates, Bonus Relics, Save/Resume &amp; Standings — plus Lost Sheep &amp; Loaves &amp; Fishes year-round.</p>
+                            <p class="eh-mirror-muted">Explore 15 unique 3D diorama worlds across The Good Samaritan, The Lost Sheep &amp; Loaves &amp; Fishes (5 levels each) with 3 Lantern Charges, ×1–×4 Combo, physical Echo Gates, Bonus Relics, Save/Resume &amp; Standings year-round.</p>
                             ${spotlight ? `
                                 <div class="eh-story-spotlight-pill">
                                     <span>${escapeHtml(spotlight.icon || '🫒')} <strong>All-Season Spotlight:</strong> ${escapeHtml(spotlight.title)} <small>(${escapeHtml(spotlight.scriptureRef || '')})</small></span>
