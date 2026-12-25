@@ -32,7 +32,7 @@ import {
     buildSanctuaryRelicsGroup,
     updateSanctuaryRelics,
     createChapterStage
-} from './ember-haven-chapters.js?v=179';
+} from './ember-haven-chapters.js?v=180';
 import {
     DEFAULT_ARCHIPELAGO_PLACES,
     getDistrictChipLabel,
@@ -60,16 +60,16 @@ import {
     stepFreeRoamWalker,
     createOuterCrowdManager,
     updatePlayerWalk
-} from './koinonia-world-map.js?v=179';
+} from './koinonia-world-map.js?v=180';
 import {
     composeKoinoniaPostcard
-} from './koinonia-postcard.js?v=179';
+} from './koinonia-postcard.js?v=180';
 import {
     KoinoniaSports
-} from './koinonia-sports.js?v=179';
+} from './koinonia-sports.js?v=180';
 import {
     KoinoniaStoryRescue
-} from './koinonia-story-rescue.js?v=179';
+} from './koinonia-story-rescue.js?v=180';
 
 const TREE_STAGE_THRESHOLDS = [0, 100, 300, 600, 1000, 1600, 2500];
 const TREE_STAGE_NAMES = [
@@ -692,7 +692,7 @@ const EmberHavenEngine = {
     // Scene 3 (Alpha Youth Playable 3D Chapter) references
     chapterCtx: null,
 
-    // v179 — All-Season Story Rescue & Story Treasury State (Wave 1 + 2A: 5 Playable + 2 Wave 2B Previews)
+    // v180 — All-Season Story Rescue & Story Treasury State (Wave 1 & Wave 2 Complete: 7 Playable Stories · 35 Unique Worlds)
     storyState: {
         loaded: false,
         loading: false,
@@ -854,14 +854,74 @@ const EmberHavenEngine = {
                 ],
                 progress: { completions: 0, bronzeUnlocked: false, silverUnlocked: false, goldUnlocked: false, bestSeconds: null, lastPlayedAt: null }
             },
-            { slug: 'daniels-steady-light', icon: '🦁', title: "Daniel's Steady Light", subtitle: 'Courage Under the Stars', scriptureRef: 'Daniel 6', seasonTag: 'all_season', seasonLabel: 'All Seasons', playable: false, comingInWave2: true, progress: { completions: 0, bronzeUnlocked: false, silverUnlocked: false, goldUnlocked: false, bestSeconds: null, lastPlayedAt: null } },
-            { slug: 'david-smooth-stones', icon: '🪨', title: 'David & the Smooth Stones', subtitle: 'Courage by the Brook', scriptureRef: '1 Samuel 17', seasonTag: 'all_season', seasonLabel: 'All Seasons', playable: false, comingInWave2: true, progress: { completions: 0, bronzeUnlocked: false, silverUnlocked: false, goldUnlocked: false, bestSeconds: null, lastPlayedAt: null } }
+            {
+                slug: 'daniels-steady-light',
+                icon: '🦁',
+                title: "Daniel's Steady Light",
+                subtitle: 'Courage Under the Stars',
+                scriptureRef: 'Daniel 6',
+                seasonTag: 'all_season',
+                seasonLabel: 'All Seasons',
+                playable: true,
+                archived: false,
+                comingInWave2: false,
+                mode: 'five_level',
+                levelCount: 5,
+                levels: [
+                    { levelNum: 1, title: 'Royal Scroll Courtroom', zoneBadge: 'Scroll Courtroom', dioramaType: 'daniel_scroll_courtroom' },
+                    { levelNum: 2, title: 'Upper Window Prayer Chamber', zoneBadge: 'Prayer Chamber', dioramaType: 'daniel_window_chamber' },
+                    { levelNum: 3, title: 'Palace Courtyard & Decoy Traps', zoneBadge: 'Palace Courtyard', dioramaType: 'daniel_palace_courtyard' },
+                    { levelNum: 4, title: 'The Stone-Sealed Den', zoneBadge: 'Stone-Sealed Den', dioramaType: 'daniel_stone_den' },
+                    { levelNum: 5, title: 'Dawn Watch & Stone Roll-Back', zoneBadge: 'Dawn Ascent', dioramaType: 'daniel_dawn_ascent' }
+                ],
+                template: 'search_shepherd',
+                parSeconds: 205,
+                sparkHook: 'Keep a steady, peaceful light alive when courage is tested in the dark.',
+                storyCardEcho: 'Quiet faithfulness in daily prayer builds steady courage when hard moments arrive.',
+                catechismEcho: 'Persevering in daily prayer anchors our hearts in trust, peace, and quiet courage.',
+                fullStorySummary: [
+                    'Even when jealous rivals passed a harsh decree forbidding prayer, Daniel kept praying peacefully by his open window with gratitude.',
+                    'Placed into the stone-sealed den overnight, Daniel trusted God’s calm presence and stepped into sunrise safe and unharmed.'
+                ],
+                progress: { completions: 0, bronzeUnlocked: false, silverUnlocked: false, goldUnlocked: false, bestSeconds: null, lastPlayedAt: null }
+            },
+            {
+                slug: 'david-smooth-stones',
+                icon: '🪨',
+                title: 'David & the Smooth Stones',
+                subtitle: 'Courage by the Brook',
+                scriptureRef: '1 Samuel 17',
+                seasonTag: 'all_season',
+                seasonLabel: 'All Seasons',
+                playable: true,
+                archived: false,
+                comingInWave2: false,
+                mode: 'five_level',
+                levelCount: 5,
+                levels: [
+                    { levelNum: 1, title: "Shepherd's Pasture & Provision Cart", zoneBadge: "Shepherd's Pasture", dioramaType: 'david_pasture_camp' },
+                    { levelNum: 2, title: 'Ridge Camp & Armor Tent', zoneBadge: 'Armor Tent', dioramaType: 'david_armor_tent' },
+                    { levelNum: 3, title: 'Valley Brook & Five Smooth Stones', zoneBadge: 'Valley Brook', dioramaType: 'david_valley_brook' },
+                    { levelNum: 4, title: 'The Valley Echo Ridge', zoneBadge: 'Echo Ridge', dioramaType: 'david_echo_ridge' },
+                    { levelNum: 5, title: 'Elah Sunrise Clearing', zoneBadge: 'Elah Clearing', dioramaType: 'david_valley_victory' }
+                ],
+                template: 'search_shepherd',
+                parSeconds: 205,
+                sparkHook: 'Gather five smooth stones by the brook and step forward with humble trust.',
+                storyCardEcho: 'Courage comes not from looking big, but from trusting God with who we already are.',
+                catechismEcho: 'God equips young people with everyday gifts and quiet courage to serve their community.',
+                fullStorySummary: [
+                    'In the Valley of Elah, a young shepherd named David set aside heavy armor, chose five smooth stones from the stream, and stepped forward in humble trust.',
+                    'Trusting God rather than outward strength, he brought peace and joyful relief to his community.'
+                ],
+                progress: { completions: 0, bronzeUnlocked: false, silverUnlocked: false, goldUnlocked: false, bestSeconds: null, lastPlayedAt: null }
+            }
         ],
         progressBySlug: {},
         levelProgressBySlug: {},
         checkpointsBySlug: {},
         topScoreBySlug: {},
-        stampCounts: { bronze: 0, silver: 0, gold: 0, totalUnlocked: 0, maxPlayableStamps: 15 },
+        stampCounts: { bronze: 0, silver: 0, gold: 0, totalUnlocked: 0, maxPlayableStamps: 21 },
         dailyRewardedReplaysUsed: 0,
         dailyRewardedReplaysRemaining: 3,
         dailyReplayCap: 3,
@@ -6947,7 +7007,7 @@ const EmberHavenEngine = {
             || (this.storyState.stories && this.storyState.stories[0]);
         const isFiveSpotlight = Boolean(spotlight && spotlight.mode === 'five_level');
         const spotCp = isFiveSpotlight ? this.getStoryCheckpointSafe(spotlight.slug) : null;
-        const stamps = this.storyState.stampCounts || { bronze: 0, silver: 0, gold: 0, totalUnlocked: 0, maxPlayableStamps: 15 };
+        const stamps = this.storyState.stampCounts || { bronze: 0, silver: 0, gold: 0, totalUnlocked: 0, maxPlayableStamps: 21 };
 
         this.sheetEl.hidden = false;
         this.sheetEl.className = 'eh-sheet-backdrop eh-sheet-backdrop--center';
@@ -6969,11 +7029,11 @@ const EmberHavenEngine = {
                     <div class="eh-rescue-mode-grid">
                         <div class="eh-rescue-mode-card eh-rescue-mode-card--story">
                             <div class="eh-rescue-mode-card__top">
-                                <span class="eh-mirror-pill eh-mirror-pill--accent">📖 All-Season Story Rescue · 25 Unique Worlds</span>
-                                <span class="eh-mirror-pill">🏅 ${Number(stamps.totalUnlocked) || 0}/${Number(stamps.maxPlayableStamps) || 15} Stamps</span>
+                                <span class="eh-mirror-pill eh-mirror-pill--accent">📖 All-Season Story Rescue · 35 Unique Worlds</span>
+                                <span class="eh-mirror-pill">🏅 ${Number(stamps.totalUnlocked) || 0}/${Number(stamps.maxPlayableStamps) || 21} Stamps</span>
                             </div>
                             <h4>Playable Bible &amp; Catechism 3D Stories</h4>
-                            <p class="eh-mirror-muted">Explore 25 unique 3D diorama worlds across The Good Samaritan, The Lost Sheep, Loaves &amp; Fishes, Road to Emmaus &amp; Parable of the Sower (5 levels each) with 3 Lantern Charges, ×1–×4 Combo, physical Echo Gates, Bonus Relics, Save/Resume &amp; Standings year-round.</p>
+                            <p class="eh-mirror-muted">Explore 35 unique 3D diorama worlds across 7 playable 5-level stories — The Good Samaritan, The Lost Sheep, Loaves &amp; Fishes, Road to Emmaus, Parable of the Sower, Daniel’s Steady Light &amp; David &amp; the Smooth Stones — with 3 Lantern Charges, ×1–×4 Combo, physical Echo Gates, Bonus Relics, Save/Resume &amp; Standings year-round.</p>
                             ${spotlight ? `
                                 <div class="eh-story-spotlight-pill">
                                     <span>${escapeHtml(spotlight.icon || '🫒')} <strong>All-Season Spotlight:</strong> ${escapeHtml(spotlight.title)} <small>(${escapeHtml(spotlight.scriptureRef || '')})</small></span>
@@ -7022,7 +7082,7 @@ const EmberHavenEngine = {
         const stories = Array.isArray(this.storyState.stories) ? this.storyState.stories.filter((s) => s && !s.archived) : [];
         const playableStories = stories.filter((s) => s.playable);
         const wave2Stories = stories.filter((s) => !s.playable);
-        const stamps = this.storyState.stampCounts || { bronze: 0, silver: 0, gold: 0, totalUnlocked: 0, maxPlayableStamps: 15 };
+        const stamps = this.storyState.stampCounts || { bronze: 0, silver: 0, gold: 0, totalUnlocked: 0, maxPlayableStamps: 21 };
         const spotlightSlug = this.storyState.featuredStorySlug || this.storyState.seasonalSpotlightSlug || 'good-samaritan';
         const viewingStory = this.storyState.viewingStorySlug ? this.findStoryBySlug(this.storyState.viewingStorySlug) : null;
 
@@ -7075,7 +7135,7 @@ const EmberHavenEngine = {
                         <span class="eh-sheet__badge" aria-hidden="true">📚</span>
                         <div>
                             <h3>Story Treasury · All-Season Album</h3>
-                            <p>🥉 ${Number(stamps.bronze) || 0}/${playableStories.length || 5} · 🥈 ${Number(stamps.silver) || 0}/${playableStories.length || 5} · 🥇 ${Number(stamps.gold) || 0}/${playableStories.length || 5} · ${Number(this.storyState.dailyRewardedReplaysRemaining) || 0}/${Number(this.storyState.dailyReplayCap) || 3} rewarded replays left today</p>
+                            <p>🥉 ${Number(stamps.bronze) || 0}/${playableStories.length || 7} · 🥈 ${Number(stamps.silver) || 0}/${playableStories.length || 7} · 🥇 ${Number(stamps.gold) || 0}/${playableStories.length || 7} · ${Number(this.storyState.dailyRewardedReplaysRemaining) || 0}/${Number(this.storyState.dailyReplayCap) || 3} rewarded replays left today</p>
                         </div>
                     </div>
                     <button type="button" class="eh-sheet__close" data-ember-haven-action="close-sheet" aria-label="Close Story Treasury">✕</button>
@@ -7084,7 +7144,7 @@ const EmberHavenEngine = {
                     ${this.storyState.errorMsg ? `<div class="eh-blessings-note">${escapeHtml(this.storyState.errorMsg)}</div>` : ''}
                     ${this.renderStoryStandingsPanel()}
                     ${viewingStory ? renderStoryCardViewer(viewingStory) : ''}
-                    <div class="eh-story-section-label">Wave 1 &amp; 2A · Playable 3D Story Adventures</div>
+                    <div class="eh-story-section-label">Wave 1 &amp; Wave 2 · All 7 Playable 3D Story Adventures (35 Unique Worlds)</div>
                     <div class="eh-story-album-grid">
                         ${playableStories.map((s) => {
                             const prog = (this.storyState.progressBySlug && this.storyState.progressBySlug[s.slug]) || s.progress || {};
@@ -7126,19 +7186,21 @@ const EmberHavenEngine = {
                         }).join('')}
                     </div>
 
-                    <div class="eh-story-section-label">Coming in Wave 2B · Preview</div>
-                    <div class="eh-story-album-grid eh-story-album-grid--wave2">
-                        ${wave2Stories.map((s) => `
-                            <article class="eh-story-card eh-story-card--locked" data-eh-story-slug="${escapeHtml(s.slug)}">
-                                <div class="eh-story-card__top">
-                                    <span class="eh-story-card__icon" aria-hidden="true">${escapeHtml(s.icon || '📖')}</span>
-                                    <span class="eh-mirror-pill">Coming in Wave 2</span>
-                                </div>
-                                <h4 class="eh-story-card__title">${escapeHtml(s.title)}</h4>
-                                <p class="eh-story-card__sub">${escapeHtml(s.scriptureRef || '')} · ${escapeHtml(s.subtitle || '')}</p>
-                            </article>
-                        `).join('')}
-                    </div>
+                    ${wave2Stories.length > 0 ? `
+                        <div class="eh-story-section-label">Coming Soon · Preview</div>
+                        <div class="eh-story-album-grid eh-story-album-grid--wave2">
+                            ${wave2Stories.map((s) => `
+                                <article class="eh-story-card eh-story-card--locked" data-eh-story-slug="${escapeHtml(s.slug)}">
+                                    <div class="eh-story-card__top">
+                                        <span class="eh-story-card__icon" aria-hidden="true">${escapeHtml(s.icon || '📖')}</span>
+                                        <span class="eh-mirror-pill">Coming Soon</span>
+                                    </div>
+                                    <h4 class="eh-story-card__title">${escapeHtml(s.title)}</h4>
+                                    <p class="eh-story-card__sub">${escapeHtml(s.scriptureRef || '')} · ${escapeHtml(s.subtitle || '')}</p>
+                                </article>
+                            `).join('')}
+                        </div>
+                    ` : ''}
                     <p class="eh-story-disclaimer">${escapeHtml(this.storyState.disclaimer)}</p>
                 </div>
                 <div class="eh-sheet__footer">

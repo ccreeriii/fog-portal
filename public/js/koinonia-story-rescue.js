@@ -1,12 +1,13 @@
 /* ==========================================================================
-   FOG Portal v179 — Koinonia Story Rescue Engine (All-Season 25-World Wave 1 + 2A
-   Dioramas: Good Samaritan, The Lost Sheep, Loaves & Fishes, Road to Emmaus &
-   Parable of the Sower + Physical Echo Gates + 3 Lantern Charges & Combo)
+   FOG Portal v180 — Koinonia Story Rescue Engine (All-Season 35-World Wave 1 +
+   Wave 2 Complete Dioramas: Good Samaritan, The Lost Sheep, Loaves & Fishes,
+   Road to Emmaus, Parable of the Sower, Daniel's Steady Light & David & the
+   Smooth Stones + Physical Echo Gates + 3 Lantern Charges & Combo)
    public/js/koinonia-story-rescue.js
 
    Self-contained, mobile-first stylized 3D Bible & Catechism Story Engine:
    - Vendored Three.js (/vendor/three/three.module.min.js) — zero external CDNs.
-   - 25 genuinely distinct 3D diorama world builders across all 5 active stories:
+   - 35 genuinely distinct 3D diorama world builders across all 7 active stories:
      * The Good Samaritan (Lv 1–5): market_shop_interior, canyon_ambush, forest_bridge,
        courtyard_wings, inn_interior_finale
      * The Lost Sheep (Lv 1–5 via koinonia-story-dioramas-w1b.js): sheepfold_yard,
@@ -17,13 +18,19 @@
        emmaus_waystone_path, emmaus_scroll_terrace, emmaus_dusk_crossroad, emmaus_hearth_table
      * Parable of the Sower (Lv 1–5 via koinonia-story-dioramas-w2a.js): sower_field_shed,
        sower_footpath_edges, sower_rocky_terrace, sower_thorn_patch, sower_harvest_barn
-   - Physical non-teleport Echo Gates (hinged doors, stone arches, timber gates, drawbridges)
-     that swing/slide/lower open while player walks through naturally.
+     * Daniel's Steady Light (Lv 1–5 via koinonia-story-dioramas-w2b.js): daniel_scroll_courtroom,
+       daniel_window_chamber, daniel_palace_courtyard, daniel_stone_den, daniel_dawn_ascent
+     * David & the Smooth Stones (Lv 1–5 via koinonia-story-dioramas-w2b.js): david_pasture_camp,
+       david_armor_tent, david_valley_brook, david_echo_ridge, david_valley_victory
+   - Physical non-teleport Echo Gates (hinged doors, stone arches, timber gates, drawbridges,
+     rolling stone seals) that swing/slide/roll/lower open while player walks through naturally.
    - 3 Lantern Charges, x1-x4 Combo Multiplier, Bonus Relics, Gold Split & #1 Leader Best.
-   - Signature touches: pulsing golden bleat sound-ring beacon & companion lamb (Lost Sheep);
+   - Signature non-violent touches: pulsing golden bleat sound-ring beacon & companion lamb (Lost Sheep);
      crisp basket carry indicator & 0/12 leftover basket cluster counter (Loaves & Fishes);
      warm companion traveler silhouette & blooming hearth lantern glow (Road to Emmaus);
-     crisp soil/growth stage visual indicators seed->sprout->golden wheat (Parable of the Sower).
+     crisp soil/growth stage visual indicators seed->sprout->golden wheat (Parable of the Sower);
+     Prayer Pulse golden peace rings & rolling stone seal (Daniel's Steady Light);
+     5 Virtue Stones counter (Trust/Calm/Truth/Brave/Humble) & golden Courage Pulse (David & the Smooth Stones).
    - Live player KoinoniaAvatar (buildAvatarParts / disposeAvatarParts) honoring
      guitar back clearance & opposite-hand lantern mirroring.
    - Eco Graphics Mode (DPR <= 1.25, shadows off), Starry Rest Mode atmosphere,
@@ -36,8 +43,9 @@
    ========================================================================== */
 
 import * as THREE from '/vendor/three/three.module.min.js';
-import { buildWave1BDiorama as importedBuildWave1BDiorama } from './koinonia-story-dioramas-w1b.js?v=179';
-import { buildWave2ADiorama as importedBuildWave2ADiorama } from './koinonia-story-dioramas-w2a.js?v=179';
+import { buildWave1BDiorama as importedBuildWave1BDiorama } from './koinonia-story-dioramas-w1b.js?v=180';
+import { buildWave2ADiorama as importedBuildWave2ADiorama } from './koinonia-story-dioramas-w2a.js?v=180';
+import { buildWave2BDiorama as importedBuildWave2BDiorama } from './koinonia-story-dioramas-w2b.js?v=180';
 
 const STORY_OVERLAY_ID = 'koinoniaStoryRescueOverlay';
 const MUTE_STORAGE_KEY = 'fog_ember_haven_muted';
@@ -4929,6 +4937,2054 @@ const FALLBACK_SOWER_LEVELS = Object.freeze([
 ]);
 
 // Embedded offline-ready all-season Wave 1 & 2A fallback catalog (mirrors lib/koinonia-story-catalog.js)
+const FALLBACK_DANIEL_LEVELS = Object.freeze([
+    {
+        "levelNum": 1,
+        "title": "Royal Scroll Courtroom",
+        "locationName": "Royal Scroll Courtroom",
+        "zoneBadge": "Scroll Courtroom",
+        "dioramaType": "daniel_scroll_courtroom",
+        "scriptureRef": "Dan 6:1–5",
+        "goalSummary": "Explore the marble-columned administrative hall with scribe desks, ledger shelves, and seal chests to gather 3 fair-stewardship seals, dodge rumor shadows, and clear the Royal Seal Echo Gate.",
+        "lanternCharges": 3,
+        "timeLimitSeconds": 240,
+        "parSeconds": 185,
+        "goldTargetScore": 760,
+        "trailLengthUnits": 112,
+        "hazardsCount": 2,
+        "hazardTypes": [
+            "shadow_wave",
+            "shadow_wave"
+        ],
+        "hazards": [
+            {
+                "id": "daniel1-h1",
+                "type": "shadow_wave",
+                "x": -1.5,
+                "z": -28,
+                "amp": 4,
+                "speed": 1.25,
+                "radius": 1.7
+            },
+            {
+                "id": "daniel1-h2",
+                "type": "shadow_wave",
+                "x": 1.8,
+                "z": -56,
+                "amp": 4.2,
+                "speed": 1.35,
+                "radius": 1.7
+            }
+        ],
+        "collectiblesCount": 3,
+        "supplies": [
+            {
+                "key": "stewardship_seal_1",
+                "label": "Ledger Integrity Seal",
+                "x": -5.4,
+                "z": -18
+            },
+            {
+                "key": "stewardship_seal_2",
+                "label": "Fairness Scroll Seal",
+                "x": 5.4,
+                "z": -40
+            },
+            {
+                "key": "stewardship_seal_3",
+                "label": "Royal Trust Seal",
+                "x": -4.6,
+                "z": -58
+            }
+        ],
+        "objectives": [
+            {
+                "id": "seal1",
+                "label": "Gather Ledger Integrity Seal at scribe desk",
+                "targetType": "supply",
+                "supplyIndex": 0
+            },
+            {
+                "id": "seal2",
+                "label": "Collect Fairness Scroll Seal beside ledger shelves",
+                "targetType": "supply",
+                "supplyIndex": 1
+            },
+            {
+                "id": "gate1",
+                "label": "Open Royal Courtroom Echo Gate",
+                "targetType": "gate",
+                "gateIndex": 0
+            },
+            {
+                "id": "ascend",
+                "label": "Step toward the upper prayer stairs",
+                "targetType": "goal"
+            }
+        ],
+        "bonusRelics": [
+            {
+                "id": "daniel1-r1",
+                "label": "Golden Wax Stamp",
+                "x": 6.4,
+                "z": -28
+            },
+            {
+                "id": "daniel1-r2",
+                "label": "Scribe Inkwell Charm",
+                "x": -6.4,
+                "z": -56
+            }
+        ],
+        "hasPrayerPulse": false,
+        "hasDetourCoins": false,
+        "hasWatchBeams": false,
+        "spriteHint": "Peek inside the marble archive alcove along the eastern ledger shelves.",
+        "hiddenSpritePos": {
+            "x": 12.6,
+            "y": 1.15,
+            "z": -42,
+            "hint": "Peek inside the marble archive alcove along the eastern ledger shelves."
+        },
+        "checkpoints": [
+            {
+                "index": 1,
+                "label": "Marble Scribe Hall",
+                "progressFrac": 0.28,
+                "x": 0,
+                "z": -24,
+                "cue": "Gather fair-stewardship seals with steady honesty."
+            },
+            {
+                "index": 2,
+                "label": "Seal Chest Gallery",
+                "progressFrac": 0.56,
+                "x": 0,
+                "z": -50,
+                "cue": "Dodge swirling rumor shadows along the columns."
+            },
+            {
+                "index": 3,
+                "label": "Upper Stair Arch",
+                "progressFrac": 0.96,
+                "x": 0,
+                "z": -90,
+                "cue": "Head upstairs to keep your daily prayer rhythm."
+            }
+        ],
+        "echoGates": [
+            {
+                "id": "daniel-1-1",
+                "progressFrac": 0.72,
+                "gateStyle": "stone_arch",
+                "prompt": "Why did King Darius trust Daniel?",
+                "choices": [
+                    "He was faithful and honest",
+                    "He made boastful speeches"
+                ],
+                "correctIndex": 0,
+                "verseRef": "Dan 6:3–4",
+                "echoLine": "Quiet honesty and faithful work shine clearly even under scrutiny."
+            }
+        ],
+        "skyStart": {
+            "top": "#1E3A8A",
+            "mid": "#6366F1",
+            "bottom": "#FDE68A",
+            "fogColor": "#3B3F6B"
+        },
+        "skyEnd": {
+            "top": "#1E1B4B",
+            "mid": "#4F46E5",
+            "bottom": "#FCD34D",
+            "fogColor": "#312E61"
+        }
+    },
+    {
+        "levelNum": 2,
+        "title": "Upper Window Prayer Chamber",
+        "locationName": "Upper Window Prayer Chamber",
+        "zoneBadge": "Prayer Chamber",
+        "dioramaType": "daniel_window_chamber",
+        "scriptureRef": "Dan 6:6–10",
+        "goalSummary": "Walk the walled upstairs chamber with its open arched skyline window, shutters, woven prayer rug, and oil lamps; skip decoy edict banners, pull 2 light-shutter levers, and clear 2 Echo Gates.",
+        "lanternCharges": 3,
+        "timeLimitSeconds": 245,
+        "parSeconds": 195,
+        "goldTargetScore": 980,
+        "trailLengthUnits": 128,
+        "hazardsCount": 3,
+        "hazardTypes": [
+            "shadow_wave",
+            "wind_gust",
+            "shadow_wave"
+        ],
+        "hazards": [
+            {
+                "id": "daniel2-h1",
+                "type": "shadow_wave",
+                "x": 1.4,
+                "z": -26,
+                "amp": 4.2,
+                "speed": 1.35,
+                "radius": 1.7
+            },
+            {
+                "id": "daniel2-h2",
+                "type": "wind_gust",
+                "x": -1.6,
+                "z": -60,
+                "amp": 4.4,
+                "speed": 1.45,
+                "radius": 1.75
+            },
+            {
+                "id": "daniel2-h3",
+                "type": "shadow_wave",
+                "x": 1.4,
+                "z": -92,
+                "amp": 4.2,
+                "speed": 1.5,
+                "radius": 1.75
+            }
+        ],
+        "collectiblesCount": 3,
+        "supplies": [
+            {
+                "key": "prayer_lamp_oil",
+                "label": "Evening Lamp Oil",
+                "x": -4.8,
+                "z": -18
+            },
+            {
+                "key": "psalm_scroll",
+                "label": "Gratitude Psalm Scroll",
+                "x": 4.8,
+                "z": -50
+            },
+            {
+                "key": "window_lantern",
+                "label": "Open-Window Lantern",
+                "x": -4.4,
+                "z": -84
+            }
+        ],
+        "bridgeLevers": [
+            {
+                "id": "shutter_lever_1",
+                "label": "West Light-Shutter Lever",
+                "leverX": -7.4,
+                "leverZ": -38,
+                "bridgeX": 0,
+                "bridgeZ": -42
+            },
+            {
+                "id": "shutter_lever_2",
+                "label": "East Light-Shutter Lever",
+                "leverX": 7.4,
+                "leverZ": -74,
+                "bridgeX": 0,
+                "bridgeZ": -78
+            }
+        ],
+        "objectives": [
+            {
+                "id": "lever1",
+                "label": "Pull West Light-Shutter Lever",
+                "targetType": "lever",
+                "leverIndex": 0
+            },
+            {
+                "id": "gate1",
+                "label": "Open Prayer Rug Echo Gate",
+                "targetType": "gate",
+                "gateIndex": 0
+            },
+            {
+                "id": "lever2",
+                "label": "Pull East Light-Shutter Lever",
+                "targetType": "lever",
+                "leverIndex": 1
+            },
+            {
+                "id": "gate2",
+                "label": "Open Arched Skyline Echo Gate",
+                "targetType": "gate",
+                "gateIndex": 1
+            }
+        ],
+        "bonusRelics": [
+            {
+                "id": "daniel2-r1",
+                "label": "Woven Prayer Tassel",
+                "x": 6.2,
+                "z": -26
+            },
+            {
+                "id": "daniel2-r2",
+                "label": "Brass Shutter Pin",
+                "x": -6.4,
+                "z": -60
+            },
+            {
+                "id": "daniel2-r3",
+                "label": "Skyline Oil Wick",
+                "x": 6,
+                "z": -92
+            }
+        ],
+        "hasPrayerPulse": false,
+        "hasDetourCoins": true,
+        "hasWatchBeams": false,
+        "spriteHint": "Check the sunlit corner alcove behind the western oil-lamp stand.",
+        "hiddenSpritePos": {
+            "x": -12.8,
+            "y": 1.15,
+            "z": -62,
+            "hint": "Check the sunlit corner alcove behind the western oil-lamp stand."
+        },
+        "checkpoints": [
+            {
+                "index": 1,
+                "label": "Woven Prayer Rug",
+                "progressFrac": 0.3,
+                "x": 0,
+                "z": -32,
+                "cue": "Skip decoy edict banners and keep praying with thanks."
+            },
+            {
+                "index": 2,
+                "label": "Arched Skyline Window",
+                "progressFrac": 0.64,
+                "x": 0,
+                "z": -76,
+                "cue": "Open both light-shutters to keep peace shining."
+            },
+            {
+                "index": 3,
+                "label": "Chamber Threshold",
+                "progressFrac": 0.96,
+                "x": 0,
+                "z": -114,
+                "cue": "Step down calmly into the palace courtyard."
+            }
+        ],
+        "echoGates": [
+            {
+                "id": "daniel-2-1",
+                "progressFrac": 0.44,
+                "gateStyle": "hinged_door",
+                "prompt": "How often did Daniel kneel and give thanks?",
+                "choices": [
+                    "Three times every day",
+                    "Only once a year"
+                ],
+                "correctIndex": 0,
+                "verseRef": "Dan 6:10",
+                "echoLine": "Daniel kept praying and thanking God three times every day."
+            },
+            {
+                "id": "daniel-2-2",
+                "progressFrac": 0.8,
+                "gateStyle": "stone_arch",
+                "prompt": "What did Daniel do after the decree?",
+                "choices": [
+                    "Hid in panic",
+                    "Prayed calmly with gratitude",
+                    "Argued loudly"
+                ],
+                "correctIndex": 1,
+                "verseRef": "Dan 6:10",
+                "echoLine": "Daily gratitude anchors the heart in calm courage when pressure rises."
+            }
+        ],
+        "skyStart": {
+            "top": "#1E1B4B",
+            "mid": "#4338CA",
+            "bottom": "#FDBA74",
+            "fogColor": "#3B2F5C"
+        },
+        "skyEnd": {
+            "top": "#0F172A",
+            "mid": "#312E81",
+            "bottom": "#F59E0B",
+            "fogColor": "#29244A"
+        }
+    },
+    {
+        "levelNum": 3,
+        "title": "Palace Courtyard & Decoy Traps",
+        "locationName": "Palace Courtyard & Decoy Traps",
+        "zoneBadge": "Palace Courtyard",
+        "dioramaType": "daniel_palace_courtyard",
+        "scriptureRef": "Dan 6:11–15",
+        "goalSummary": "Cross the grand colonnaded courtyard with its central fountain, guard alcoves, and rotating watch-lantern beams; use Prayer Pulse golden calm rings to pass prowling shadow patrols and clear 2 Echo Gates.",
+        "lanternCharges": 3,
+        "timeLimitSeconds": 255,
+        "parSeconds": 205,
+        "goldTargetScore": 1080,
+        "trailLengthUnits": 138,
+        "hazardsCount": 4,
+        "hazardTypes": [
+            "watch_beam",
+            "shadow_lion",
+            "watch_beam",
+            "shadow_lion"
+        ],
+        "hazards": [
+            {
+                "id": "daniel3-h1",
+                "type": "watch_beam",
+                "x": 0,
+                "z": -26,
+                "amp": 3.4,
+                "speed": 1.2,
+                "radius": 2
+            },
+            {
+                "id": "daniel3-h2",
+                "type": "shadow_lion",
+                "x": -1.6,
+                "z": -56,
+                "amp": 5,
+                "speed": 1.45,
+                "radius": 1.85
+            },
+            {
+                "id": "daniel3-h3",
+                "type": "watch_beam",
+                "x": 0,
+                "z": -84,
+                "amp": 3.6,
+                "speed": 1.32,
+                "radius": 2.05
+            },
+            {
+                "id": "daniel3-h4",
+                "type": "shadow_lion",
+                "x": 1.6,
+                "z": -108,
+                "amp": 5.2,
+                "speed": 1.55,
+                "radius": 1.85
+            }
+        ],
+        "collectiblesCount": 3,
+        "supplies": [
+            {
+                "key": "courtyard_lamp",
+                "label": "Colonnade Peace Lamp",
+                "x": -5.6,
+                "z": -22
+            },
+            {
+                "key": "fountain_token",
+                "label": "Still Water Token",
+                "x": 5.6,
+                "z": -64
+            },
+            {
+                "key": "steady_mantle",
+                "label": "Faithful Watch Scroll",
+                "x": -5,
+                "z": -96
+            }
+        ],
+        "objectives": [
+            {
+                "id": "pulse1",
+                "label": "Use Prayer Pulse to calm courtyard shadow patrols",
+                "targetType": "supply",
+                "supplyIndex": 0
+            },
+            {
+                "id": "gate1",
+                "label": "Open Central Fountain Echo Gate",
+                "targetType": "gate",
+                "gateIndex": 0
+            },
+            {
+                "id": "scroll2",
+                "label": "Gather courtyard lamps past watch-lantern beams",
+                "targetType": "supply",
+                "supplyIndex": 1
+            },
+            {
+                "id": "gate2",
+                "label": "Open Courtyard Arch Echo Gate",
+                "targetType": "gate",
+                "gateIndex": 1
+            }
+        ],
+        "bonusRelics": [
+            {
+                "id": "daniel3-r1",
+                "label": "Fountain Mosaic Tile",
+                "x": 6.8,
+                "z": -26
+            },
+            {
+                "id": "daniel3-r2",
+                "label": "Golden Pillar Ring",
+                "x": -6.8,
+                "z": -56
+            },
+            {
+                "id": "daniel3-r3",
+                "label": "Courtyard Amber Seal",
+                "x": 6.8,
+                "z": -108
+            }
+        ],
+        "hasPrayerPulse": true,
+        "hasDetourCoins": true,
+        "hasWatchBeams": true,
+        "spriteHint": "Search the quiet marble alcove east of the central courtyard fountain.",
+        "hiddenSpritePos": {
+            "x": 13,
+            "y": 1.15,
+            "z": -66,
+            "hint": "Search the quiet marble alcove east of the central courtyard fountain."
+        },
+        "checkpoints": [
+            {
+                "index": 1,
+                "label": "West Colonnade",
+                "progressFrac": 0.28,
+                "x": 0,
+                "z": -32,
+                "cue": "Tap Prayer Pulse to freeze prowling shadows calmly!"
+            },
+            {
+                "index": 2,
+                "label": "Central Fountain",
+                "progressFrac": 0.62,
+                "x": 0,
+                "z": -78,
+                "cue": "Step smoothly between rotating watch-lantern beams."
+            },
+            {
+                "index": 3,
+                "label": "Den Courtyard Gate",
+                "progressFrac": 0.96,
+                "x": 0,
+                "z": -124,
+                "cue": "Enter the night watch with peaceful trust."
+            }
+        ],
+        "echoGates": [
+            {
+                "id": "daniel-3-1",
+                "progressFrac": 0.42,
+                "gateStyle": "stone_arch",
+                "prompt": "How did King Darius feel about the trap?",
+                "choices": [
+                    "Deeply distressed for Daniel",
+                    "Glad to punish him"
+                ],
+                "correctIndex": 0,
+                "verseRef": "Dan 6:14",
+                "echoLine": "King Darius worked until sunset trying to rescue his faithful friend."
+            },
+            {
+                "id": "daniel-3-2",
+                "progressFrac": 0.82,
+                "gateStyle": "hinged_door",
+                "prompt": "What blessing did the king speak to Daniel?",
+                "choices": [
+                    "Flee in secret",
+                    "May your God rescue you",
+                    "Forget your prayers"
+                ],
+                "correctIndex": 1,
+                "verseRef": "Dan 6:16",
+                "echoLine": "Even the king recognized Daniel’s steady faithfulness to God."
+            }
+        ],
+        "skyStart": {
+            "top": "#0F172A",
+            "mid": "#312E81",
+            "bottom": "#D97706",
+            "fogColor": "#252347"
+        },
+        "skyEnd": {
+            "top": "#090D1F",
+            "mid": "#1E293B",
+            "bottom": "#B45309",
+            "fogColor": "#1B2038"
+        }
+    },
+    {
+        "levelNum": 4,
+        "title": "The Stone-Sealed Den",
+        "locationName": "The Stone-Sealed Den",
+        "zoneBadge": "Stone-Sealed Den",
+        "dioramaType": "daniel_stone_den",
+        "scriptureRef": "Dan 6:16–20",
+        "goalSummary": "Walk the circular terraced stone pit lit by torch sconces and arched alcoves; trigger Prayer Pulse to freeze 3 patrolling shadow-lion silhouettes calmly inside golden peace rings, light 3 alcove beacons, and clear 3 Echo Gates.",
+        "lanternCharges": 3,
+        "timeLimitSeconds": 260,
+        "parSeconds": 210,
+        "goldTargetScore": 1220,
+        "trailLengthUnits": 148,
+        "hazardsCount": 3,
+        "hazardTypes": [
+            "shadow_lion",
+            "shadow_lion",
+            "shadow_lion"
+        ],
+        "hazards": [
+            {
+                "id": "daniel4-h1",
+                "type": "shadow_lion",
+                "x": -1.8,
+                "z": -30,
+                "amp": 5.2,
+                "speed": 1.5,
+                "radius": 1.9
+            },
+            {
+                "id": "daniel4-h2",
+                "type": "shadow_lion",
+                "x": 1.8,
+                "z": -72,
+                "amp": 5.4,
+                "speed": 1.6,
+                "radius": 1.9
+            },
+            {
+                "id": "daniel4-h3",
+                "type": "shadow_lion",
+                "x": -1.2,
+                "z": -108,
+                "amp": 5.2,
+                "speed": 1.68,
+                "radius": 1.9
+            }
+        ],
+        "collectiblesCount": 3,
+        "supplies": [
+            {
+                "key": "alcove_ember_1",
+                "label": "Quiet Trust Ember",
+                "x": -5.8,
+                "z": -22
+            },
+            {
+                "key": "alcove_ember_2",
+                "label": "Peace Ring Torch",
+                "x": 5.8,
+                "z": -64
+            },
+            {
+                "key": "alcove_ember_3",
+                "label": "Steadfast Watch Lamp",
+                "x": -5.4,
+                "z": -100
+            }
+        ],
+        "careStations": [
+            {
+                "id": "den_beacon_1",
+                "label": "1. Light West Alcove Beacon",
+                "x": -6.2,
+                "z": -42
+            },
+            {
+                "id": "den_beacon_2",
+                "label": "2. Light East Alcove Beacon",
+                "x": 6.2,
+                "z": -84
+            },
+            {
+                "id": "den_beacon_3",
+                "label": "3. Light Center Peace Beacon",
+                "x": 0,
+                "z": -116
+            }
+        ],
+        "objectives": [
+            {
+                "id": "gate1",
+                "label": "Open First Den Terraces Echo Gate",
+                "targetType": "gate",
+                "gateIndex": 0
+            },
+            {
+                "id": "beacons",
+                "label": "Light all 3 stone alcove beacons with Prayer Pulse",
+                "targetType": "station"
+            },
+            {
+                "id": "gate2",
+                "label": "Open Second Stone Arch Echo Gate",
+                "targetType": "gate",
+                "gateIndex": 1
+            },
+            {
+                "id": "gate3",
+                "label": "Open Night Watch Echo Gate",
+                "targetType": "gate",
+                "gateIndex": 2
+            }
+        ],
+        "bonusRelics": [
+            {
+                "id": "daniel4-r1",
+                "label": "Peace Ring Medallion",
+                "x": 6.8,
+                "z": -30
+            },
+            {
+                "id": "daniel4-r2",
+                "label": "Torch Sconce Ember",
+                "x": -6.8,
+                "z": -72
+            },
+            {
+                "id": "daniel4-r3",
+                "label": "Night Watch Lantern",
+                "x": 6.6,
+                "z": -108
+            }
+        ],
+        "hasPrayerPulse": true,
+        "hasDetourCoins": false,
+        "hasWatchBeams": false,
+        "spriteHint": "Look inside the arched stone niche along the western terraced pit wall.",
+        "hiddenSpritePos": {
+            "x": -13.2,
+            "y": 1.15,
+            "z": -76,
+            "hint": "Look inside the arched stone niche along the western terraced pit wall."
+        },
+        "checkpoints": [
+            {
+                "index": 1,
+                "label": "Upper Stone Ledge",
+                "progressFrac": 0.28,
+                "x": 0,
+                "z": -36,
+                "cue": "Hold steady — Prayer Pulse calms prowling shadow-lions!"
+            },
+            {
+                "index": 2,
+                "label": "Terraced Pit Ring",
+                "progressFrac": 0.62,
+                "x": 0,
+                "z": -88,
+                "cue": "Light every alcove beacon inside the quiet den."
+            },
+            {
+                "index": 3,
+                "label": "Dawn Stair Foot",
+                "progressFrac": 0.96,
+                "x": 0,
+                "z": -134,
+                "cue": "First light is breaking above the stone seal!"
+            }
+        ],
+        "echoGates": [
+            {
+                "id": "daniel-4-1",
+                "progressFrac": 0.24,
+                "gateStyle": "stone_arch",
+                "prompt": "How did God protect Daniel overnight?",
+                "choices": [
+                    "Sent an angel to bring peace",
+                    "Told him to fight"
+                ],
+                "correctIndex": 0,
+                "verseRef": "Dan 6:22",
+                "echoLine": "God sent his messenger to keep Daniel safe all night."
+            },
+            {
+                "id": "daniel-4-2",
+                "progressFrac": 0.56,
+                "gateStyle": "stone_arch",
+                "prompt": "How did the king spend that night?",
+                "choices": [
+                    "Feasting with music",
+                    "Fasting and awake in concern",
+                    "Traveling away"
+                ],
+                "correctIndex": 1,
+                "verseRef": "Dan 6:18",
+                "echoLine": "The king stayed awake and hurried to the den at dawn."
+            },
+            {
+                "id": "daniel-4-3",
+                "progressFrac": 0.86,
+                "gateStyle": "hinged_door",
+                "prompt": "What kept Daniel calm in the dark pit?",
+                "choices": [
+                    "Trusting God’s steady presence",
+                    "Heavy iron armor"
+                ],
+                "correctIndex": 0,
+                "verseRef": "Dan 6:23",
+                "echoLine": "Trusting God’s steady presence replaces fear with deep, quiet peace."
+            }
+        ],
+        "skyStart": {
+            "top": "#090D1F",
+            "mid": "#1E293B",
+            "bottom": "#475569",
+            "fogColor": "#141B2D"
+        },
+        "skyEnd": {
+            "top": "#1E1B4B",
+            "mid": "#312E81",
+            "bottom": "#D97706",
+            "fogColor": "#262547"
+        }
+    },
+    {
+        "levelNum": 5,
+        "title": "Dawn Watch & Stone Roll-Back",
+        "locationName": "Dawn Watch & Stone Roll-Back",
+        "zoneBadge": "Dawn Ascent",
+        "dioramaType": "daniel_dawn_ascent",
+        "scriptureRef": "Dan 6:21–24, 26–27",
+        "goalSummary": "Step from the midnight den floor up to the entrance seal stone and morning veranda; raise 3 sunrise light braziers, sustain Prayer Pulse through the final shadow wave, and physically roll the entrance stone aside into dawn light.",
+        "lanternCharges": 3,
+        "timeLimitSeconds": 270,
+        "parSeconds": 220,
+        "goldTargetScore": 1380,
+        "trailLengthUnits": 146,
+        "hazardsCount": 3,
+        "hazardTypes": [
+            "shadow_lion",
+            "shadow_wave",
+            "shadow_lion"
+        ],
+        "hazards": [
+            {
+                "id": "daniel5-h1",
+                "type": "shadow_lion",
+                "x": -1.5,
+                "z": -28,
+                "amp": 5,
+                "speed": 1.55,
+                "radius": 1.9
+            },
+            {
+                "id": "daniel5-h2",
+                "type": "shadow_wave",
+                "x": 1.5,
+                "z": -58,
+                "amp": 5.2,
+                "speed": 1.62,
+                "radius": 1.85
+            },
+            {
+                "id": "daniel5-h3",
+                "type": "shadow_lion",
+                "x": 0,
+                "z": -86,
+                "amp": 5.4,
+                "speed": 1.68,
+                "radius": 1.9
+            }
+        ],
+        "collectiblesCount": 3,
+        "supplies": [
+            {
+                "key": "dawn_flame_1",
+                "label": "First-Light Ember",
+                "x": -4.2,
+                "z": -18
+            },
+            {
+                "key": "dawn_flame_2",
+                "label": "Morning Watch Spark",
+                "x": 4.2,
+                "z": -48
+            },
+            {
+                "key": "dawn_flame_3",
+                "label": "Sunrise Song Torch",
+                "x": -4,
+                "z": -76
+            }
+        ],
+        "careStations": [
+            {
+                "id": "sunrise_brazier_1",
+                "label": "1. Raise First Sunrise Brazier",
+                "x": -4.8,
+                "z": -98
+            },
+            {
+                "id": "sunrise_brazier_2",
+                "label": "2. Raise Second Sunrise Brazier",
+                "x": 4.8,
+                "z": -110
+            },
+            {
+                "id": "sunrise_brazier_3",
+                "label": "3. Raise Dawn Veranda Brazier",
+                "x": 0,
+                "z": -120
+            }
+        ],
+        "objectives": [
+            {
+                "id": "gate1",
+                "label": "Open First Ascent Step Echo Gate",
+                "targetType": "gate",
+                "gateIndex": 0
+            },
+            {
+                "id": "braziers",
+                "label": "Raise all 3 sunrise light braziers",
+                "targetType": "station"
+            },
+            {
+                "id": "gate2",
+                "label": "Roll back the Entrance Seal Stone Echo Gate",
+                "targetType": "gate",
+                "gateIndex": 1
+            },
+            {
+                "id": "veranda",
+                "label": "Step out onto the golden dawn veranda",
+                "targetType": "goal"
+            }
+        ],
+        "bonusRelics": [
+            {
+                "id": "daniel5-r1",
+                "label": "Dawn Watch Signet",
+                "x": 6.4,
+                "z": -28
+            },
+            {
+                "id": "daniel5-r2",
+                "label": "Golden Sunrise Coin",
+                "x": -6.4,
+                "z": -58
+            },
+            {
+                "id": "daniel5-r3",
+                "label": "Veranda Peace Crest",
+                "x": 6.2,
+                "z": -86
+            }
+        ],
+        "hasPrayerPulse": true,
+        "hasRollingSealStone": true,
+        "hasDetourCoins": false,
+        "hasWatchBeams": false,
+        "spriteHint": "Peek beside the sunlit stone pillar on the eastern dawn veranda wall.",
+        "hiddenSpritePos": {
+            "x": 11.4,
+            "y": 1.15,
+            "z": -114,
+            "hint": "Peek beside the sunlit stone pillar on the eastern dawn veranda wall."
+        },
+        "checkpoints": [
+            {
+                "index": 1,
+                "label": "Den Ascent Steps",
+                "progressFrac": 0.28,
+                "x": 0,
+                "z": -34,
+                "cue": "Use Prayer Pulse to keep every shadow calm."
+            },
+            {
+                "index": 2,
+                "label": "Sunrise Brazier Terrace",
+                "progressFrac": 0.68,
+                "x": 0,
+                "z": -94,
+                "cue": "Raise all 3 sunrise braziers before the seal stone!"
+            },
+            {
+                "index": 3,
+                "label": "Morning Veranda",
+                "progressFrac": 0.96,
+                "x": 0,
+                "z": -132,
+                "cue": "The stone rolls back — step into joyful morning light!"
+            }
+        ],
+        "echoGates": [
+            {
+                "id": "daniel-5-1",
+                "progressFrac": 0.44,
+                "gateStyle": "stone_arch",
+                "prompt": "How was Daniel found at sunrise?",
+                "choices": [
+                    "Completely safe and unharmed",
+                    "Exhausted and forgotten"
+                ],
+                "correctIndex": 0,
+                "verseRef": "Dan 6:23",
+                "echoLine": "Not one scratch touched Daniel because he trusted his God."
+            },
+            {
+                "id": "daniel-5-2",
+                "progressFrac": 0.88,
+                "gateStyle": "rolling_stone",
+                "prompt": "What did King Darius proclaim across the land?",
+                "choices": [
+                    "Only fear rules",
+                    "God rescues and endures forever",
+                    "Close all windows"
+                ],
+                "correctIndex": 1,
+                "verseRef": "Dan 6:26–27",
+                "echoLine": "The stone rolled back and all heard of God’s faithfulness."
+            }
+        ],
+        "skyStart": {
+            "top": "#0F172A",
+            "mid": "#312E81",
+            "bottom": "#D97706",
+            "fogColor": "#1E2442"
+        },
+        "skyEnd": {
+            "top": "#0284C7",
+            "mid": "#F59E0B",
+            "bottom": "#FEF3C7",
+            "fogColor": "#8B6834"
+        }
+    }
+]);
+
+const FALLBACK_DAVID_LEVELS = Object.freeze([
+    {
+        "levelNum": 1,
+        "title": "Shepherd's Pasture & Provision Cart",
+        "locationName": "Shepherd's Pasture & Provision Cart",
+        "zoneBadge": "Shepherd's Pasture",
+        "dioramaType": "david_pasture_camp",
+        "scriptureRef": "1 Sam 17:12–20",
+        "goalSummary": "Explore the walled wooden supply fence, sheep shed, and loaded provision cart to gather bread, roasted grain, and cheese bundles, then clear the Pasture Gate.",
+        "lanternCharges": 3,
+        "timeLimitSeconds": 240,
+        "parSeconds": 185,
+        "goldTargetScore": 760,
+        "trailLengthUnits": 112,
+        "hazardsCount": 2,
+        "hazardTypes": [
+            "wind_gust",
+            "wind_gust"
+        ],
+        "hazards": [
+            {
+                "id": "david1-h1",
+                "type": "wind_gust",
+                "x": -1.4,
+                "z": -28,
+                "amp": 3.8,
+                "speed": 1.25,
+                "radius": 1.65
+            },
+            {
+                "id": "david1-h2",
+                "type": "wind_gust",
+                "x": 1.6,
+                "z": -56,
+                "amp": 4,
+                "speed": 1.35,
+                "radius": 1.65
+            }
+        ],
+        "collectiblesCount": 3,
+        "supplies": [
+            {
+                "key": "pasture_bread",
+                "label": "Warm Loaves Bundle",
+                "x": -5.2,
+                "z": -18
+            },
+            {
+                "key": "roasted_grain",
+                "label": "Roasted Grain Sack",
+                "x": 5.2,
+                "z": -38
+            },
+            {
+                "key": "cheese_pack",
+                "label": "Hillside Cheese Pack",
+                "x": -4.4,
+                "z": -58
+            }
+        ],
+        "objectives": [
+            {
+                "id": "bread",
+                "label": "Gather Warm Loaves Bundle by the sheep shed",
+                "targetType": "supply",
+                "supplyIndex": 0
+            },
+            {
+                "id": "grain",
+                "label": "Collect Roasted Grain & Cheese for the provision cart",
+                "targetType": "supply",
+                "supplyIndex": 1
+            },
+            {
+                "id": "gate1",
+                "label": "Open Pasture Fence Echo Gate",
+                "targetType": "gate",
+                "gateIndex": 0
+            },
+            {
+                "id": "depart",
+                "label": "Set out toward the ridge camp with provisions",
+                "targetType": "goal"
+            }
+        ],
+        "bonusRelics": [
+            {
+                "id": "david1-r1",
+                "label": "Carved Shepherd Harp",
+                "x": 6.2,
+                "z": -28
+            },
+            {
+                "id": "david1-r2",
+                "label": "Wool Fleece Ribbon",
+                "x": -6.2,
+                "z": -56
+            }
+        ],
+        "hasVirtueStones": false,
+        "hasCouragePulse": false,
+        "hasHeavyArmorSlowZones": false,
+        "spriteHint": "Peek behind the stacked hay bales along the eastern wooden sheep shed.",
+        "hiddenSpritePos": {
+            "x": 12.4,
+            "y": 1.15,
+            "z": -40,
+            "hint": "Peek behind the stacked hay bales along the eastern wooden sheep shed."
+        },
+        "checkpoints": [
+            {
+                "index": 1,
+                "label": "Wooden Sheep Shed",
+                "progressFrac": 0.28,
+                "x": 0,
+                "z": -24,
+                "cue": "Pack bread, roasted grain, and cheese for your brothers."
+            },
+            {
+                "index": 2,
+                "label": "Loaded Provision Cart",
+                "progressFrac": 0.56,
+                "x": 0,
+                "z": -50,
+                "cue": "Faithful errands prepare us for bigger moments."
+            },
+            {
+                "index": 3,
+                "label": "Pasture Trail Gate",
+                "progressFrac": 0.96,
+                "x": 0,
+                "z": -90,
+                "cue": "Head toward the hilltop camp with a cheerful heart."
+            }
+        ],
+        "echoGates": [
+            {
+                "id": "david-1-1",
+                "progressFrac": 0.72,
+                "gateStyle": "timber_gate",
+                "prompt": "What everyday errand brought David to the camp?",
+                "choices": [
+                    "Bringing food to his brothers",
+                    "Searching for gold crowns"
+                ],
+                "correctIndex": 0,
+                "verseRef": "1 Sam 17:17–20",
+                "echoLine": "David began his journey simply by carrying food faithfully for his family."
+            }
+        ],
+        "skyStart": {
+            "top": "#0284C7",
+            "mid": "#38BDF8",
+            "bottom": "#FEF3C7",
+            "fogColor": "#5B7C6B"
+        },
+        "skyEnd": {
+            "top": "#0369A1",
+            "mid": "#0EA5E9",
+            "bottom": "#FDE68A",
+            "fogColor": "#527160"
+        }
+    },
+    {
+        "levelNum": 2,
+        "title": "Ridge Camp & Armor Tent",
+        "locationName": "Ridge Camp & Armor Tent",
+        "zoneBadge": "Armor Tent",
+        "dioramaType": "david_armor_tent",
+        "scriptureRef": "1 Sam 17:21–39",
+        "goalSummary": "Navigate hillside canvas tents, bronze gear racks, and oversized heavy bronze armor mannequins that gently slow your stride if brushed; set aside heavy armor, pick up shepherd sling and staff, and clear 2 Echo Gates.",
+        "lanternCharges": 3,
+        "timeLimitSeconds": 245,
+        "parSeconds": 195,
+        "goldTargetScore": 980,
+        "trailLengthUnits": 126,
+        "hazardsCount": 3,
+        "hazardTypes": [
+            "wind_gust",
+            "shadow_wave",
+            "wind_gust"
+        ],
+        "hazards": [
+            {
+                "id": "david2-h1",
+                "type": "wind_gust",
+                "x": 1.4,
+                "z": -26,
+                "amp": 4.2,
+                "speed": 1.35,
+                "radius": 1.7
+            },
+            {
+                "id": "david2-h2",
+                "type": "shadow_wave",
+                "x": -1.6,
+                "z": -60,
+                "amp": 4.4,
+                "speed": 1.45,
+                "radius": 1.75
+            },
+            {
+                "id": "david2-h3",
+                "type": "wind_gust",
+                "x": 1.2,
+                "z": -90,
+                "amp": 4.2,
+                "speed": 1.5,
+                "radius": 1.75
+            }
+        ],
+        "collectiblesCount": 3,
+        "supplies": [
+            {
+                "key": "shepherd_staff",
+                "label": "Simple Shepherd Staff",
+                "x": -4.8,
+                "z": -20
+            },
+            {
+                "key": "leather_pouch",
+                "label": "Shepherd Pouch",
+                "x": 4.8,
+                "z": -52
+            },
+            {
+                "key": "shepherd_sling",
+                "label": "Woven Shepherd Sling",
+                "x": -4.4,
+                "z": -84
+            }
+        ],
+        "objectives": [
+            {
+                "id": "staff",
+                "label": "Pick up Simple Shepherd Staff (avoid heavy armor)",
+                "targetType": "supply",
+                "supplyIndex": 0
+            },
+            {
+                "id": "gate1",
+                "label": "Open Ridge Tent Echo Gate",
+                "targetType": "gate",
+                "gateIndex": 0
+            },
+            {
+                "id": "sling",
+                "label": "Collect Shepherd Pouch & Woven Sling",
+                "targetType": "supply",
+                "supplyIndex": 2
+            },
+            {
+                "id": "gate2",
+                "label": "Open Valley Trailhead Echo Gate",
+                "targetType": "gate",
+                "gateIndex": 1
+            }
+        ],
+        "bonusRelics": [
+            {
+                "id": "david2-r1",
+                "label": "Camp Lantern Hook",
+                "x": 6.4,
+                "z": -26
+            },
+            {
+                "id": "david2-r2",
+                "label": "Oak Staff Carving",
+                "x": -6.4,
+                "z": -60
+            },
+            {
+                "id": "david2-r3",
+                "label": "Woven Cord Charm",
+                "x": 6.2,
+                "z": -90
+            }
+        ],
+        "hasVirtueStones": false,
+        "hasCouragePulse": false,
+        "hasHeavyArmorSlowZones": true,
+        "hasDetourCoins": true,
+        "spriteHint": "Look inside the quiet western supply tent past the bronze armor stands.",
+        "hiddenSpritePos": {
+            "x": -12.8,
+            "y": 1.15,
+            "z": -62,
+            "hint": "Look inside the quiet western supply tent past the bronze armor stands."
+        },
+        "checkpoints": [
+            {
+                "index": 1,
+                "label": "Hillside Canvas Tents",
+                "progressFrac": 0.3,
+                "x": 0,
+                "z": -32,
+                "cue": "Heavy bronze armor slows you down — step light!"
+            },
+            {
+                "index": 2,
+                "label": "King’s Armor Stand",
+                "progressFrac": 0.64,
+                "x": 0,
+                "z": -74,
+                "cue": "Trust the everyday gifts God already gave you."
+            },
+            {
+                "index": 3,
+                "label": "Brook Descent Path",
+                "progressFrac": 0.96,
+                "x": 0,
+                "z": -112,
+                "cue": "Walk down to the cool valley brook."
+            }
+        ],
+        "echoGates": [
+            {
+                "id": "david-2-1",
+                "progressFrac": 0.4,
+                "gateStyle": "timber_gate",
+                "prompt": "Why did David set aside heavy armor?",
+                "choices": [
+                    "He was not used to it",
+                    "It was too bright"
+                ],
+                "correctIndex": 0,
+                "verseRef": "1 Sam 17:38–39",
+                "echoLine": "Courage grows when we serve faithfully as who God made us."
+            },
+            {
+                "id": "david-2-2",
+                "progressFrac": 0.8,
+                "gateStyle": "stone_arch",
+                "prompt": "What did David choose instead of heavy bronze?",
+                "choices": [
+                    "A chariot team",
+                    "His shepherd staff and sling",
+                    "A taller helmet"
+                ],
+                "correctIndex": 1,
+                "verseRef": "1 Sam 17:40",
+                "echoLine": "God equips humble hearts with familiar everyday gifts for extraordinary service."
+            }
+        ],
+        "skyStart": {
+            "top": "#0369A1",
+            "mid": "#0284C7",
+            "bottom": "#FDE68A",
+            "fogColor": "#5B6C6E"
+        },
+        "skyEnd": {
+            "top": "#075985",
+            "mid": "#0EA5E9",
+            "bottom": "#FEF3C7",
+            "fogColor": "#4C6B73"
+        }
+    },
+    {
+        "levelNum": 3,
+        "title": "Valley Brook & Five Smooth Stones",
+        "locationName": "Valley Brook & Five Smooth Stones",
+        "zoneBadge": "Valley Brook",
+        "dioramaType": "david_valley_brook",
+        "scriptureRef": "1 Sam 17:40",
+        "goalSummary": "Follow the winding stone brook with stepping stones, reeds, bank alcoves, and shadow-gust currents; gather 5 smooth Virtue Stones (Trust, Calm, Truth, Brave, Humble), pull 2 stepping-stone levers, and clear 2 Echo Gates.",
+        "lanternCharges": 3,
+        "timeLimitSeconds": 255,
+        "parSeconds": 205,
+        "goldTargetScore": 1120,
+        "trailLengthUnits": 138,
+        "hazardsCount": 3,
+        "hazardTypes": [
+            "wind_gust",
+            "shadow_wave",
+            "wind_gust"
+        ],
+        "hazards": [
+            {
+                "id": "david3-h1",
+                "type": "wind_gust",
+                "x": -1.4,
+                "z": -26,
+                "amp": 4.5,
+                "speed": 1.4,
+                "radius": 1.75
+            },
+            {
+                "id": "david3-h2",
+                "type": "shadow_wave",
+                "x": 1.6,
+                "z": -64,
+                "amp": 4.8,
+                "speed": 1.5,
+                "radius": 1.85
+            },
+            {
+                "id": "david3-h3",
+                "type": "wind_gust",
+                "x": -1.2,
+                "z": -102,
+                "amp": 4.6,
+                "speed": 1.58,
+                "radius": 1.8
+            }
+        ],
+        "collectiblesCount": 5,
+        "supplies": [
+            {
+                "key": "virtue_stone_trust",
+                "label": "Smooth Stone: Trust",
+                "virtue": "Trust",
+                "x": -4.2,
+                "z": -16
+            },
+            {
+                "key": "virtue_stone_calm",
+                "label": "Smooth Stone: Calm",
+                "virtue": "Calm",
+                "x": 4.6,
+                "z": -34
+            },
+            {
+                "key": "virtue_stone_truth",
+                "label": "Smooth Stone: Truth",
+                "virtue": "Truth",
+                "x": -4.6,
+                "z": -58
+            },
+            {
+                "key": "virtue_stone_brave",
+                "label": "Smooth Stone: Brave",
+                "virtue": "Brave",
+                "x": 4.4,
+                "z": -84
+            },
+            {
+                "key": "virtue_stone_humble",
+                "label": "Smooth Stone: Humble",
+                "virtue": "Humble",
+                "x": -3.8,
+                "z": -108
+            }
+        ],
+        "bridgeLevers": [
+            {
+                "id": "brook_sluice_1",
+                "label": "Upper Stepping-Stone Lever",
+                "leverX": -7.4,
+                "leverZ": -44,
+                "bridgeX": 0,
+                "bridgeZ": -48
+            },
+            {
+                "id": "brook_sluice_2",
+                "label": "Lower Sluice-Gate Lever",
+                "leverX": 7.4,
+                "leverZ": -90,
+                "bridgeX": 0,
+                "bridgeZ": -94
+            }
+        ],
+        "objectives": [
+            {
+                "id": "stones_start",
+                "label": "Gather 5 Virtue Stones (Trust, Calm, Truth, Brave, Humble)",
+                "targetType": "supply",
+                "supplyIndex": 0
+            },
+            {
+                "id": "lever1",
+                "label": "Pull Upper Stepping-Stone Lever across the brook",
+                "targetType": "lever",
+                "leverIndex": 0
+            },
+            {
+                "id": "gate1",
+                "label": "Open Reed Bank Echo Gate",
+                "targetType": "gate",
+                "gateIndex": 0
+            },
+            {
+                "id": "gate2",
+                "label": "Open Brook Crossing Echo Gate",
+                "targetType": "gate",
+                "gateIndex": 1
+            }
+        ],
+        "bonusRelics": [
+            {
+                "id": "david3-r1",
+                "label": "River Quartz Pebble",
+                "x": 6.6,
+                "z": -26
+            },
+            {
+                "id": "david3-r2",
+                "label": "Reed Whistle Charm",
+                "x": -6.6,
+                "z": -64
+            },
+            {
+                "id": "david3-r3",
+                "label": "Clear Brook Shell",
+                "x": 6.4,
+                "z": -102
+            }
+        ],
+        "hasVirtueStones": true,
+        "hasCouragePulse": false,
+        "hasHeavyArmorSlowZones": false,
+        "spriteHint": "Check the mossy bank alcove tucked behind the eastern brook reeds.",
+        "hiddenSpritePos": {
+            "x": 13,
+            "y": 1.15,
+            "z": -68,
+            "hint": "Check the mossy bank alcove tucked behind the eastern brook reeds."
+        },
+        "checkpoints": [
+            {
+                "index": 1,
+                "label": "Upper Brook Bank",
+                "progressFrac": 0.28,
+                "x": 0,
+                "z": -32,
+                "cue": "Gather smooth Virtue Stones along the clear stream."
+            },
+            {
+                "index": 2,
+                "label": "Reed Stepping Stones",
+                "progressFrac": 0.62,
+                "x": 0,
+                "z": -78,
+                "cue": "Pull both sluice levers to cross the rushing current."
+            },
+            {
+                "index": 3,
+                "label": "Ravine Footpath",
+                "progressFrac": 0.96,
+                "x": 0,
+                "z": -124,
+                "cue": "All five smooth stones tucked safely in your pouch!"
+            }
+        ],
+        "echoGates": [
+            {
+                "id": "david-3-1",
+                "progressFrac": 0.5,
+                "gateStyle": "drawbridge",
+                "prompt": "How many smooth stones did David pick?",
+                "choices": [
+                    "Five smooth stones",
+                    "Fifty heavy boulders"
+                ],
+                "correctIndex": 0,
+                "verseRef": "1 Sam 17:40",
+                "echoLine": "David chose five smooth stones from the stream for his pouch."
+            },
+            {
+                "id": "david-3-2",
+                "progressFrac": 0.84,
+                "gateStyle": "stone_arch",
+                "prompt": "What turns small gifts into steady courage?",
+                "choices": [
+                    "Loud boasting",
+                    "Calm trust in God",
+                    "Hiding away"
+                ],
+                "correctIndex": 1,
+                "verseRef": "1 Sam 17:37, 40",
+                "echoLine": "Remembering how God helped us before fills small steps with steady trust."
+            }
+        ],
+        "skyStart": {
+            "top": "#0369A1",
+            "mid": "#0EA5E9",
+            "bottom": "#BAE6FD",
+            "fogColor": "#3B6E8C"
+        },
+        "skyEnd": {
+            "top": "#1D4ED8",
+            "mid": "#38BDF8",
+            "bottom": "#FDE68A",
+            "fogColor": "#486C82"
+        }
+    },
+    {
+        "levelNum": 4,
+        "title": "The Valley Echo Ridge",
+        "locationName": "The Valley Echo Ridge",
+        "zoneBadge": "Echo Ridge",
+        "dioramaType": "david_echo_ridge",
+        "scriptureRef": "1 Sam 17:41–47",
+        "goalSummary": "Cross the terraced ravine amphitheater between opposing cliffs while sheltering behind boulders from sweeping intimidation shadow waves from a distant towering silhouette, and unlock 3 physical Echo Gates.",
+        "lanternCharges": 3,
+        "timeLimitSeconds": 260,
+        "parSeconds": 210,
+        "goldTargetScore": 1220,
+        "trailLengthUnits": 148,
+        "hazardsCount": 4,
+        "hazardTypes": [
+            "shadow_wave",
+            "shadow_wave",
+            "shadow_wave",
+            "shadow_wave"
+        ],
+        "hazards": [
+            {
+                "id": "david4-h1",
+                "type": "shadow_wave",
+                "x": 0,
+                "z": -28,
+                "amp": 5.4,
+                "speed": 1.48,
+                "radius": 1.9
+            },
+            {
+                "id": "david4-h2",
+                "type": "shadow_wave",
+                "x": -1.4,
+                "z": -60,
+                "amp": 5.6,
+                "speed": 1.58,
+                "radius": 1.9
+            },
+            {
+                "id": "david4-h3",
+                "type": "shadow_wave",
+                "x": 1.4,
+                "z": -92,
+                "amp": 5.5,
+                "speed": 1.65,
+                "radius": 1.95
+            },
+            {
+                "id": "david4-h4",
+                "type": "shadow_wave",
+                "x": 0,
+                "z": -118,
+                "amp": 5.6,
+                "speed": 1.72,
+                "radius": 1.95
+            }
+        ],
+        "collectiblesCount": 3,
+        "supplies": [
+            {
+                "key": "ridge_banner_1",
+                "label": "Steadfast Heart Banner",
+                "x": -5.4,
+                "z": -22
+            },
+            {
+                "key": "ridge_banner_2",
+                "label": "Boulder Shelter Lantern",
+                "x": 5.4,
+                "z": -66
+            },
+            {
+                "key": "ridge_banner_3",
+                "label": "Humble Hope Standard",
+                "x": -5,
+                "z": -102
+            }
+        ],
+        "objectives": [
+            {
+                "id": "gate1",
+                "label": "Shelter behind boulders & open West Ridge Echo Gate",
+                "targetType": "gate",
+                "gateIndex": 0
+            },
+            {
+                "id": "banners",
+                "label": "Gather 3 steadfast ridge markers between shadow waves",
+                "targetType": "supply",
+                "supplyIndex": 1
+            },
+            {
+                "id": "gate2",
+                "label": "Open Ravine Amphitheater Echo Gate",
+                "targetType": "gate",
+                "gateIndex": 1
+            },
+            {
+                "id": "gate3",
+                "label": "Open Valley Clearing Echo Gate",
+                "targetType": "gate",
+                "gateIndex": 2
+            }
+        ],
+        "bonusRelics": [
+            {
+                "id": "david4-r1",
+                "label": "Cliffside Amber Stone",
+                "x": 6.8,
+                "z": -28
+            },
+            {
+                "id": "david4-r2",
+                "label": "Echo Ridge Compass",
+                "x": -6.8,
+                "z": -60
+            },
+            {
+                "id": "david4-r3",
+                "label": "Sunlit Ravine Pin",
+                "x": 6.6,
+                "z": -92
+            }
+        ],
+        "hasVirtueStones": false,
+        "hasCouragePulse": false,
+        "hasHeavyArmorSlowZones": false,
+        "spriteHint": "Peek behind the tall shelter boulder along the western ravine cliff.",
+        "hiddenSpritePos": {
+            "x": -13.2,
+            "y": 1.15,
+            "z": -74,
+            "hint": "Peek behind the tall shelter boulder along the western ravine cliff."
+        },
+        "checkpoints": [
+            {
+                "index": 1,
+                "label": "West Ravine Ledge",
+                "progressFrac": 0.28,
+                "x": 0,
+                "z": -36,
+                "cue": "Pause behind shelter boulders as fear waves sweep past."
+            },
+            {
+                "index": 2,
+                "label": "Amphitheater Rim",
+                "progressFrac": 0.62,
+                "x": 0,
+                "z": -88,
+                "cue": "Keep your eyes on God’s strength, not noisy shadows."
+            },
+            {
+                "index": 3,
+                "label": "Elah Clearing Overlook",
+                "progressFrac": 0.96,
+                "x": 0,
+                "z": -134,
+                "cue": "Step down into the broad Elah Sunrise Clearing!"
+            }
+        ],
+        "echoGates": [
+            {
+                "id": "david-4-1",
+                "progressFrac": 0.24,
+                "gateStyle": "stone_arch",
+                "prompt": "In whose name did David step forward?",
+                "choices": [
+                    "In the name of the Lord",
+                    "In his own boastful name"
+                ],
+                "correctIndex": 0,
+                "verseRef": "1 Sam 17:45",
+                "echoLine": "David answered loud intimidation with calm confidence in God’s name."
+            },
+            {
+                "id": "david-4-2",
+                "progressFrac": 0.56,
+                "gateStyle": "stone_arch",
+                "prompt": "What does God use to rescue his people?",
+                "choices": [
+                    "Only towering height",
+                    "Faithful hearts, not heavy gear",
+                    "Loud threats"
+                ],
+                "correctIndex": 1,
+                "verseRef": "1 Sam 17:47",
+                "echoLine": "The whole assembly learned that the Lord saves through faithful, humble hearts."
+            },
+            {
+                "id": "david-4-3",
+                "progressFrac": 0.86,
+                "gateStyle": "hinged_door",
+                "prompt": "How should we face intimidating shadows?",
+                "choices": [
+                    "With calm trust and steady steps",
+                    "By returning harsh insults"
+                ],
+                "correctIndex": 0,
+                "verseRef": "1 Sam 17:45–47",
+                "echoLine": "Calm trust outlasts noisy fear and brings peace to the whole community."
+            }
+        ],
+        "skyStart": {
+            "top": "#1E293B",
+            "mid": "#475569",
+            "bottom": "#F59E0B",
+            "fogColor": "#3B3D52"
+        },
+        "skyEnd": {
+            "top": "#312E81",
+            "mid": "#D97706",
+            "bottom": "#FDE68A",
+            "fogColor": "#56433E"
+        }
+    },
+    {
+        "levelNum": 5,
+        "title": "Elah Sunrise Clearing",
+        "locationName": "Elah Sunrise Clearing",
+        "zoneBadge": "Elah Clearing",
+        "dioramaType": "david_valley_victory",
+        "scriptureRef": "1 Sam 17:48–54",
+        "goalSummary": "Step across the broad valley arena ringed with ridge tents shifting from dusk to sunrise; gather all 5 Virtue Stones, trigger 3 calm Courage Pulse rings to shatter the towering fear-shadow barrier in a golden light wave, and clear the final Echo Gate.",
+        "lanternCharges": 3,
+        "timeLimitSeconds": 270,
+        "parSeconds": 220,
+        "goldTargetScore": 1400,
+        "trailLengthUnits": 146,
+        "hazardsCount": 3,
+        "hazardTypes": [
+            "shadow_wave",
+            "shadow_wave",
+            "wind_gust"
+        ],
+        "hazards": [
+            {
+                "id": "david5-h1",
+                "type": "shadow_wave",
+                "x": -1.5,
+                "z": -28,
+                "amp": 5,
+                "speed": 1.52,
+                "radius": 1.85
+            },
+            {
+                "id": "david5-h2",
+                "type": "shadow_wave",
+                "x": 1.5,
+                "z": -58,
+                "amp": 5.2,
+                "speed": 1.6,
+                "radius": 1.9
+            },
+            {
+                "id": "david5-h3",
+                "type": "wind_gust",
+                "x": 0,
+                "z": -84,
+                "amp": 5,
+                "speed": 1.65,
+                "radius": 1.85
+            }
+        ],
+        "collectiblesCount": 5,
+        "supplies": [
+            {
+                "key": "valley_stone_trust",
+                "label": "Virtue Stone: Trust",
+                "virtue": "Trust",
+                "x": -4.4,
+                "z": -16
+            },
+            {
+                "key": "valley_stone_calm",
+                "label": "Virtue Stone: Calm",
+                "virtue": "Calm",
+                "x": 4.4,
+                "z": -34
+            },
+            {
+                "key": "valley_stone_truth",
+                "label": "Virtue Stone: Truth",
+                "virtue": "Truth",
+                "x": -4.4,
+                "z": -50
+            },
+            {
+                "key": "valley_stone_brave",
+                "label": "Virtue Stone: Brave",
+                "virtue": "Brave",
+                "x": 4.4,
+                "z": -68
+            },
+            {
+                "key": "valley_stone_humble",
+                "label": "Virtue Stone: Humble",
+                "virtue": "Humble",
+                "x": 0,
+                "z": -82
+            }
+        ],
+        "careStations": [
+            {
+                "id": "courage_ring_1",
+                "label": "1. Channel Courage Pulse Ring I",
+                "x": -4.8,
+                "z": -98
+            },
+            {
+                "id": "courage_ring_2",
+                "label": "2. Channel Courage Pulse Ring II",
+                "x": 4.8,
+                "z": -110
+            },
+            {
+                "id": "courage_ring_3",
+                "label": "3. Shatter Fear-Shadow Barrier in Golden Light",
+                "x": 0,
+                "z": -120
+            }
+        ],
+        "objectives": [
+            {
+                "id": "virtue_stones",
+                "label": "Gather all 5 Virtue Stones across the valley",
+                "targetType": "supply",
+                "supplyIndex": 0
+            },
+            {
+                "id": "gate1",
+                "label": "Open Valley Approach Echo Gate",
+                "targetType": "gate",
+                "gateIndex": 0
+            },
+            {
+                "id": "courage_rings",
+                "label": "Trigger 3 Courage Pulse rings to shatter fear-shadow barrier",
+                "targetType": "station"
+            },
+            {
+                "id": "gate2",
+                "label": "Open Elah Sunrise Celebration Echo Gate",
+                "targetType": "gate",
+                "gateIndex": 1
+            }
+        ],
+        "bonusRelics": [
+            {
+                "id": "david5-r1",
+                "label": "Elah Dawn Crest",
+                "x": 6.4,
+                "z": -28
+            },
+            {
+                "id": "david5-r2",
+                "label": "Five-Stone Pouch Emblem",
+                "x": -6.4,
+                "z": -58
+            },
+            {
+                "id": "david5-r3",
+                "label": "Sunrise Peace Banner",
+                "x": 6.2,
+                "z": -84
+            }
+        ],
+        "hasVirtueStones": true,
+        "hasCouragePulse": true,
+        "hasHeavyArmorSlowZones": false,
+        "spriteHint": "Look beside the sunlit celebration tent along the eastern arena edge.",
+        "hiddenSpritePos": {
+            "x": 11.4,
+            "y": 1.15,
+            "z": -114,
+            "hint": "Look beside the sunlit celebration tent along the eastern arena edge."
+        },
+        "checkpoints": [
+            {
+                "index": 1,
+                "label": "Valley Approach",
+                "progressFrac": 0.28,
+                "x": 0,
+                "z": -34,
+                "cue": "Gather all 5 Virtue Stones as sunrise brightens the ridge."
+            },
+            {
+                "index": 2,
+                "label": "Courage Pulse Circle",
+                "progressFrac": 0.68,
+                "x": 0,
+                "z": -94,
+                "cue": "Trigger all 3 Courage Pulse rings to shatter the fear-shadow!"
+            },
+            {
+                "index": 3,
+                "label": "Elah Sunrise Arch",
+                "progressFrac": 0.96,
+                "x": 0,
+                "z": -132,
+                "cue": "Fear shattered in golden light — peace returns to the valley!"
+            }
+        ],
+        "echoGates": [
+            {
+                "id": "david-5-1",
+                "progressFrac": 0.44,
+                "gateStyle": "stone_arch",
+                "prompt": "How did David move toward the challenge?",
+                "choices": [
+                    "Quickly with steady trust",
+                    "Retreating behind tents"
+                ],
+                "correctIndex": 0,
+                "verseRef": "1 Sam 17:48",
+                "echoLine": "Trusting God, David stepped forward calmly while fear gave way to hope."
+            },
+            {
+                "id": "david-5-2",
+                "progressFrac": 0.88,
+                "gateStyle": "hinged_door",
+                "prompt": "What brought joy to the whole valley?",
+                "choices": [
+                    "Pride and rivalry",
+                    "Humble courage and God’s faithful rescue",
+                    "Heavier shields"
+                ],
+                "correctIndex": 1,
+                "verseRef": "1 Sam 17:50–52",
+                "echoLine": "Humble courage grounded in God lifts fear and unites the entire community."
+            }
+        ],
+        "skyStart": {
+            "top": "#1E1B4B",
+            "mid": "#C2410C",
+            "bottom": "#FDBA74",
+            "fogColor": "#4E3538"
+        },
+        "skyEnd": {
+            "top": "#0284C7",
+            "mid": "#F59E0B",
+            "bottom": "#FEF9C3",
+            "fogColor": "#8B7238"
+        }
+    }
+]);
+
 const FALLBACK_STORIES = Object.freeze({
     'journey-to-bethlehem': Object.freeze({
         slug: 'journey-to-bethlehem',
@@ -5163,6 +7219,98 @@ const FALLBACK_STORIES = Object.freeze({
         skyPalette: Object.freeze({"top":"#0284C7","mid":"#38BDF8","bottom":"#FEF3C7","fogColor":"#60A5FA","fogDensity":0.011,"groundColor":"#5F7D3E","accentColor":"#FACC15"}),
         hiddenSpritePos: Object.freeze({"x":11.4,"y":1.15,"z":-118,"hint":"Check the warm grain-bin alcove along the eastern Harvest Barn wall."}),
         zones: Object.freeze([{"index":1,"label":"Pathway Edge","x":-6,"z":-10,"cue":"Scatter seeds generously."},{"index":2,"label":"Terrace Garden","x":6,"z":-20,"cue":"Tend the sunlit garden."},{"index":3,"label":"Golden Harvest","x":0,"z":-30,"cue":"Celebrate the growing field."}])
+    }),
+    'daniels-steady-light': Object.freeze({
+        slug: 'daniels-steady-light',
+        icon: '🦁',
+        title: "Daniel's Steady Light",
+        subtitle: 'Courage Under the Stars',
+        scriptureRef: 'Daniel 6',
+        seasonTag: 'all_season',
+        seasonLabel: 'All Seasons',
+        playable: true,
+        archived: false,
+        mode: 'five_level',
+        levelCount: 5,
+        levels: FALLBACK_DANIEL_LEVELS,
+        template: 'search_shepherd',
+        parSeconds: 205,
+        requiredBeats: 3,
+        sparkHook: 'Keep a steady, peaceful light alive when courage is tested in the dark.',
+        goalSummary: 'Walk 5 unique Daniel worlds from the Royal Scroll Courtroom to Dawn Watch & Stone Roll-Back',
+        stepObjectives: Object.freeze([
+            'Gather fair-stewardship seals & open Upper Window shutters',
+            'Use Prayer Pulse golden peace rings to calm prowling shadow patrols',
+            'Light stone den beacons, sunrise braziers & roll back the entrance stone'
+        ]),
+        controlsHint: 'Walk with thumbstick or WASD/Arrows · Tap Prayer Pulse to calm prowling shadows',
+        microCues: Object.freeze([
+            'Gather fair-stewardship seals in the courtroom.',
+            'Pull window light-shutters in the prayer chamber.',
+            'Calm courtyard shadow patrols with Prayer Pulse.',
+            'Light stone den beacons inside golden peace rings.',
+            'Roll back the entrance stone into golden dawn.'
+        ]),
+        storyCardEcho: 'Quiet faithfulness in daily prayer builds steady courage when hard moments arrive.',
+        catechismEcho: 'Persevering in daily prayer anchors our hearts in trust, peace, and quiet courage.',
+        fullStorySummary: Object.freeze([
+            'Even when jealous rivals passed a harsh decree forbidding prayer, Daniel kept praying peacefully by his open window with gratitude.',
+            'Placed into the stone-sealed den overnight, Daniel trusted God’s calm presence in the darkness.',
+            'At sunrise, King Darius hurried to the den, rolled back the stone, and found Daniel safe and unharmed, giving praise for God’s faithfulness.'
+        ]),
+        skyPalette: Object.freeze({ top: '#0F172A', mid: '#312E81', bottom: '#F59E0B', fogColor: '#1E293B', fogDensity: 0.018, groundColor: '#52493F', accentColor: '#FBBF24' }),
+        hiddenSpritePos: Object.freeze({ x: 11.4, y: 1.15, z: -114.0, hint: 'Peek beside the sunlit stone pillar on the eastern dawn veranda wall.' }),
+        zones: Object.freeze([
+            { index: 1, label: 'Courtyard Arch', x: 0, z: -8, cue: 'Hold steady in peace.' },
+            { index: 2, label: 'Stone Chamber', x: -5, z: -22, cue: 'Trust the quiet light.' },
+            { index: 3, label: 'Dawn Terrace', x: 0, z: -34, cue: 'Step into morning light.' }
+        ])
+    }),
+    'david-smooth-stones': Object.freeze({
+        slug: 'david-smooth-stones',
+        icon: '🪨',
+        title: 'David & the Smooth Stones',
+        subtitle: 'Courage by the Brook',
+        scriptureRef: '1 Samuel 17',
+        seasonTag: 'all_season',
+        seasonLabel: 'All Seasons',
+        playable: true,
+        archived: false,
+        mode: 'five_level',
+        levelCount: 5,
+        levels: FALLBACK_DAVID_LEVELS,
+        template: 'search_shepherd',
+        parSeconds: 205,
+        requiredBeats: 3,
+        sparkHook: 'Gather five smooth stones by the brook and step forward with humble trust.',
+        goalSummary: 'Walk 5 unique David worlds from Shepherd’s Pasture to Elah Sunrise Clearing',
+        stepObjectives: Object.freeze([
+            'Pack provisions in Shepherd’s Pasture & set aside heavy armor',
+            'Gather 5 Virtue Stones (Trust, Calm, Truth, Brave, Humble) by the brook',
+            'Shelter behind ridge boulders & channel Courage Pulse to shatter fear'
+        ]),
+        controlsHint: 'Walk with thumbstick or WASD/Arrows · Tap Courage Pulse to channel 5 Virtue Stones',
+        microCues: Object.freeze([
+            'Pack loaves, grain, and cheese in the pasture.',
+            'Set aside heavy armor for your shepherd sling.',
+            'Gather five smooth Virtue Stones by the brook.',
+            'Shelter behind ridge boulders past fear waves.',
+            'Channel Courage Pulse to shatter the fear-shadow.'
+        ]),
+        storyCardEcho: 'Courage comes not from looking big, but from trusting God with who we already are.',
+        catechismEcho: 'God equips young people with everyday gifts and quiet courage to serve their community.',
+        fullStorySummary: Object.freeze([
+            'In the Valley of Elah, a young shepherd named David offered to stand up when everyone else felt overwhelmed by fear.',
+            'Setting aside heavy armor that did not fit him, David walked to the clear stream and chose five smooth stones.',
+            'Trusting God rather than outward strength, he stepped forward and brought peace and relief to his people.'
+        ]),
+        skyPalette: Object.freeze({ top: '#0369A1', mid: '#0EA5E9', bottom: '#FDE68A', fogColor: '#3B6E8C', fogDensity: 0.012, groundColor: '#5C6F45', accentColor: '#38BDF8' }),
+        hiddenSpritePos: Object.freeze({ x: 11.4, y: 1.15, z: -114.0, hint: 'Look beside the sunlit celebration tent along the eastern arena edge.' }),
+        zones: Object.freeze([
+            { index: 1, label: 'Valley Brook', x: 0, z: -8, cue: 'Gather smooth river stones.' },
+            { index: 2, label: 'Shepherd Ridge', x: 5, z: -20, cue: 'Step forward with trust.' },
+            { index: 3, label: 'Meadow Overlook', x: 0, z: -32, cue: 'Celebrate humble courage.' }
+        ])
     })
 });
 
@@ -5780,9 +7928,13 @@ const KoinoniaStoryRescueEngine = {
         rs.cueTimer = 6;
         rs.pulseCooldown = 0;
         rs.pulseWaveAge = 99;
-        rs.actionLabel = s && s.template === 'gather_multiply'
-            ? 'Share'
-            : (s && s.template === 'search_shepherd' ? 'Listen' : 'Guide');
+        rs.actionLabel = (lv && lv.hasPrayerPulse)
+            ? 'Prayer Pulse'
+            : ((lv && lv.hasCouragePulse)
+                ? 'Courage Pulse'
+                : (s && s.template === 'gather_multiply'
+                    ? 'Share'
+                    : (s && s.template === 'search_shepherd' ? 'Listen' : 'Guide')));
         rs.loavesCount = 5;
         rs.fishCount = 2;
         rs.fedClusters = 0;
@@ -5795,6 +7947,14 @@ const KoinoniaStoryRescueEngine = {
         rs.hearthBloomStep = 0;
         rs.hasGrowthStages = Boolean(lv && lv.hasGrowthStages);
         rs.growthStagesCompleted = 0;
+        rs.hasPrayerPulse = Boolean(lv && lv.hasPrayerPulse);
+        rs.prayerPulseCalmCount = 0;
+        rs.hasVirtueStones = Boolean(lv && lv.hasVirtueStones);
+        rs.virtueStonesCollected = 0;
+        rs.virtueStonesLabels = [];
+        rs.hasCouragePulse = Boolean(lv && lv.hasCouragePulse);
+        rs.couragePulseRingsCompleted = 0;
+        rs.fearShadowShattered = false;
         rs.companionLambJoined = Boolean(lv && lv.hasCompanionLamb);
         rs.companionJoined = Boolean(
             (lv && lv.hasCompanionTraveler)
@@ -6238,6 +8398,18 @@ const KoinoniaStoryRescueEngine = {
             emmausSconces: [],
             lecternScrollMarkers: [],
             growthStagePlots: [],
+            prayerPulseRing: null,
+            prayerPulseAge: 99,
+            couragePulseRing: null,
+            couragePulseAge: 99,
+            heavyArmorZones: [],
+            shelterBoulders: [],
+            distantShadowSilhouette: null,
+            fearShadowBarrier: null,
+            fearShadowBarrierMat: null,
+            fearShadowShards: [],
+            fearShadowShattered: false,
+            fearShadowShatterAge: 99,
             detourGems: [],
             hazards: [],
             echoGates: [],
@@ -6337,7 +8509,17 @@ const KoinoniaStoryRescueEngine = {
                     || null;
                 builtW2A = w2aFn ? w2aFn(dType, buildCtx) : false;
             }
+            let builtW2B = false;
             if (!builtW1B && !builtW2A) {
+                const w2bFn = (typeof importedBuildWave2BDiorama === 'function' && importedBuildWave2BDiorama)
+                    || (typeof window !== 'undefined'
+                        && window.KoinoniaStoryDioramasW2B
+                        && typeof window.KoinoniaStoryDioramasW2B.buildWave2BDiorama === 'function'
+                        && window.KoinoniaStoryDioramasW2B.buildWave2BDiorama)
+                    || null;
+                builtW2B = w2bFn ? w2bFn(dType, buildCtx) : false;
+            }
+            if (!builtW1B && !builtW2A && !builtW2B) {
                 this.buildCanyonAmbushDiorama(scene, world, lv, isEco);
             }
             break;
@@ -6460,6 +8642,9 @@ const KoinoniaStoryRescueEngine = {
             let doorLeftPivot = null;
             let doorRightPivot = null;
             let drawbridgePivot = null;
+            let rollingStonePivot = null;
+            let rollingStoneDisc = null;
+            const rollingDistance = totalW * 0.96;
 
             if (gateStyle === 'drawbridge') {
                 drawbridgePivot = new THREE.Group();
@@ -6469,6 +8654,17 @@ const KoinoniaStoryRescueEngine = {
                 drawbridgePivot.add(plank);
                 drawbridgePivot.rotation.x = 0; // Upright closed -> lowers to -Math.PI/2 flat bridge
                 gateGroup.add(drawbridgePivot);
+            } else if (gateStyle === 'rolling_stone') {
+                rollingStonePivot = new THREE.Group();
+                rollingStonePivot.name = 'daniel-rolling-seal-stone';
+                rollingStonePivot.position.set(0, 1.85, 0);
+                rollingStoneDisc = new THREE.Mesh(
+                    new THREE.CylinderGeometry(totalW * 0.48, totalW * 0.48, 0.52, 16),
+                    new THREE.MeshStandardMaterial({ color: 0x78716c, roughness: 0.9 })
+                );
+                rollingStoneDisc.rotation.x = Math.PI / 2;
+                rollingStonePivot.add(rollingStoneDisc);
+                gateGroup.add(rollingStonePivot);
             } else {
                 doorLeftPivot = new THREE.Group();
                 doorLeftPivot.position.set(-totalW / 2, 0, 0);
@@ -6539,6 +8735,9 @@ const KoinoniaStoryRescueEngine = {
                 doorLeftPivot,
                 doorRightPivot,
                 drawbridgePivot,
+                rollingStonePivot,
+                rollingStoneDisc,
+                rollingDistance,
                 doorMat,
                 steppingStones,
                 laneMeshes,
@@ -6576,6 +8775,7 @@ const KoinoniaStoryRescueEngine = {
             const hGroup = new THREE.Group();
             let radius = (spec && Number(spec.radius)) || 1.7;
 
+            let peaceRing = null;
             if (hType === 'watch_beam') {
                 const tower = new THREE.Mesh(
                     new THREE.CylinderGeometry(0.28, 0.38, 3.8, 7),
@@ -6589,6 +8789,33 @@ const KoinoniaStoryRescueEngine = {
                 beam.position.set(0, 0.35, 0);
                 hGroup.add(tower, beam);
                 radius = (spec && Number(spec.radius)) || 2.05;
+            } else if (hType === 'shadow_lion') {
+                // Youth-safe stylized prowling shadow-lion silhouette + golden peace ring when calmed
+                const bodyMat = new THREE.MeshStandardMaterial({
+                    color: 0x1e1b4b,
+                    emissive: 0x4338ca,
+                    emissiveIntensity: 0.36,
+                    roughness: 0.72
+                });
+                const maneMat = new THREE.MeshStandardMaterial({
+                    color: 0x4338ca,
+                    emissive: 0x6366f1,
+                    emissiveIntensity: 0.42,
+                    roughness: 0.65
+                });
+                const body = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.85, 1.85), bodyMat);
+                body.position.y = 0.78;
+                const mane = new THREE.Mesh(new THREE.DodecahedronGeometry(0.68, 0), maneMat);
+                mane.position.set(0, 1.05, 0.88);
+                peaceRing = new THREE.Mesh(
+                    new THREE.RingGeometry(1.35, 1.95, 24),
+                    new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.82, side: THREE.DoubleSide })
+                );
+                peaceRing.rotation.x = -Math.PI / 2;
+                peaceRing.position.y = 0.14;
+                peaceRing.visible = false;
+                hGroup.add(body, mane, peaceRing);
+                radius = (spec && Number(spec.radius)) || 1.9;
             } else if (hType === 'shadow_wave') {
                 const wave = new THREE.Mesh(
                     new THREE.TorusGeometry(1.45, 0.3, 8, 20),
@@ -6628,7 +8855,9 @@ const KoinoniaStoryRescueEngine = {
                 amp: (spec && Number(spec.amp)) || (hType === 'watch_beam' ? 3.2 : 4.2),
                 speed: (spec && Number(spec.speed)) || (1.2 + (lv ? lv.levelNum : 1) * 0.14),
                 phase: i * 1.6,
-                radius
+                radius,
+                freezeTimer: 0,
+                peaceRing
             });
         }
     },
@@ -7947,6 +10176,10 @@ const KoinoniaStoryRescueEngine = {
             lever.extra.shadeCanopy.visible = true;
             customCue = `${lever.label} pulled! Shade cools young roots!`;
         }
+        if (lever.extra && lever.extra.shutterPivot) {
+            lever.extra.shutterPivot.rotation.y = 1.25;
+            customCue = `${lever.label} opened! Peace shines through!`;
+        }
         if (lever.extra && lever.extra.growthPlot) {
             const plot = lever.extra.growthPlot;
             const nextStage = Math.max(1, Number(lever.extra.targetGrowthStage) || 1);
@@ -8013,6 +10246,25 @@ const KoinoniaStoryRescueEngine = {
             if (this.world.bleatBeaconRing) this.world.bleatBeaconRing.visible = false;
             this.runState.lostSheepFound = true;
         }
+        if (station.extra && station.extra.couragePulseStep && this.world) {
+            this.runState.couragePulseRingsCompleted = Math.max(
+                this.runState.couragePulseRingsCompleted || 0,
+                Number(station.extra.couragePulseStep) || ((this.runState.couragePulseRingsCompleted || 0) + 1)
+            );
+            if (this.world.couragePulseRing) {
+                this.world.couragePulseRing.position.set(station.x, 0.15, station.z);
+                this.world.couragePulseAge = 0;
+            }
+            if (station.extra.shattersFearBarrier) {
+                this.world.fearShadowShattered = true;
+                this.world.fearShadowShatterAge = 0;
+                this.runState.fearShadowShattered = true;
+                if (this.world.fearShadowBarrierMat) {
+                    this.world.fearShadowBarrierMat.opacity = 0.08;
+                }
+                this.setMicroCue('Golden Courage Pulse! Fear-shadow shattered in light!');
+            }
+        }
         this.runState.stationsCompleted += 1;
         this.boostCombo(70);
         // Highlight next station in sequence
@@ -8067,8 +10319,44 @@ const KoinoniaStoryRescueEngine = {
                 }
             }
             const nextSt = world.careStations.find((st) => !st.completed);
-            if (nextSt && Math.hypot(p.x - nextSt.x, p.z - nextSt.z) <= 3.6) {
+            if (nextSt && Math.hypot(p.x - nextSt.x, p.z - nextSt.z) <= (this.runState.hasCouragePulse ? 4.8 : 3.6)) {
                 this.completeCareStation(nextSt);
+                return;
+            }
+            // Daniel's Steady Light — Prayer Pulse calmly freezes prowling shadow-lions in golden peace rings (zero weapons!)
+            if (this.runState.hasPrayerPulse || world.prayerPulseRing) {
+                if (world.prayerPulseRing) {
+                    world.prayerPulseRing.position.set(p.x, 0.14, p.z);
+                    world.prayerPulseAge = 0;
+                }
+                let calmed = 0;
+                for (let i = 0; i < world.hazards.length; i += 1) {
+                    const h = world.hazards[i];
+                    if (h.type === 'shadow_lion' || h.type === 'shadow_wave') {
+                        const dist = Math.hypot(p.x - h.group.position.x, p.z - h.z);
+                        if (dist <= 24.0) {
+                            h.freezeTimer = 4.5;
+                            if (h.peaceRing) h.peaceRing.visible = true;
+                            calmed += 1;
+                        }
+                    }
+                }
+                this.runState.prayerPulseCalmCount = (this.runState.prayerPulseCalmCount || 0) + calmed;
+                this.setMicroCue(calmed > 0 ? 'Prayer Pulse! Shadow patrols rest in peace rings.' : 'Golden Prayer Pulse radiates calm peace.');
+                this.updateHudDynamic();
+                return;
+            }
+            // David & the Smooth Stones — Courage Pulse channels 5 Virtue Stones in golden light
+            if (this.runState.hasCouragePulse || world.couragePulseRing) {
+                if (world.couragePulseRing) {
+                    world.couragePulseRing.position.set(p.x, 0.15, p.z);
+                    world.couragePulseAge = 0;
+                }
+                const stones = this.runState.virtueStonesCollected || 0;
+                this.setMicroCue(stones >= 5
+                    ? 'Courage Pulse! Step to the golden ring to shatter fear!'
+                    : `Courage Pulse radiates! (${stones}/5 Virtue Stones gathered)`);
+                this.updateHudDynamic();
                 return;
             }
             if (world.bleatBeaconRing && world.bleatBeaconRing.visible && world.bleatBeaconOrigin) {
@@ -8765,9 +11053,18 @@ const KoinoniaStoryRescueEngine = {
         const p = world.playerGroup.position;
         if (mag > 0.05 && rs.hitstopTimer <= 0) {
             const norm = Math.min(1, mag);
-            const baseSpeed = world.isFiveLevel
+            let baseSpeed = world.isFiveLevel
                 ? (this.activeLevel && this.activeLevel.slowerEscort ? 5.6 : 6.8)
                 : 6.2;
+            if (world.isFiveLevel && Array.isArray(world.heavyArmorZones) && world.heavyArmorZones.length > 0) {
+                for (let aIdx = 0; aIdx < world.heavyArmorZones.length; aIdx += 1) {
+                    const az = world.heavyArmorZones[aIdx];
+                    if (Math.hypot(p.x - az.x, p.z - az.z) < az.radius) {
+                        baseSpeed *= 0.58;
+                        break;
+                    }
+                }
+            }
             _tmpMove.set((mx / mag) * norm * baseSpeed * dt, 0, (mz / mag) * norm * baseSpeed * dt);
             let nextX = Math.max(world.bounds.minX, Math.min(world.bounds.maxX, p.x + _tmpMove.x));
             let nextZ = Math.max(world.bounds.minZ, Math.min(world.bounds.maxZ, p.z + _tmpMove.z));
@@ -8885,7 +11182,16 @@ const KoinoniaStoryRescueEngine = {
                 rs.suppliesCollected += 1;
                 this.boostCombo(40);
                 this.audio.playPickup();
-                this.setMicroCue(c.label ? `${c.label} gathered!` : 'Supplies gathered!');
+                if (c.isVirtueStone || c.virtue) {
+                    rs.virtueStonesCollected = Math.min(5, (rs.virtueStonesCollected || 0) + 1);
+                    if (c.virtue && Array.isArray(rs.virtueStonesLabels)) {
+                        rs.virtueStonesLabels.push(c.virtue);
+                    }
+                    const vTag = c.virtue ? `: ${c.virtue}` : '';
+                    this.setMicroCue(`🪨 Virtue Stone ${rs.virtueStonesCollected}/5${vTag}!`);
+                } else {
+                    this.setMicroCue(c.label ? `${c.label} gathered!` : 'Supplies gathered!');
+                }
                 this.updateActiveObjectiveTarget(world);
                 this.updateHudDynamic();
             }
@@ -9011,18 +11317,83 @@ const KoinoniaStoryRescueEngine = {
             const pulse = bloomBase + Math.sin(tSec * 2.8) * 0.06;
             world.hearthBloomOrb.scale.set(pulse, pulse, pulse);
         }
+        // 3c. Signature Wave 2B Touches (Prayer Pulse Calm Ring, Courage Pulse & Fear-Shadow Shatter)
+        if (world.prayerPulseRing) {
+            if (world.prayerPulseAge < 1.6) {
+                world.prayerPulseAge += dt;
+                const prog = Math.min(1, world.prayerPulseAge / 1.6);
+                const sc = 1 + prog * 11.5;
+                world.prayerPulseRing.scale.set(sc, sc, 1);
+                if (world.prayerPulseRing.material) {
+                    world.prayerPulseRing.material.opacity = (1 - prog) * 0.78;
+                }
+            } else if (world.prayerPulseRing.material && world.prayerPulseRing.material.opacity > 0) {
+                world.prayerPulseRing.material.opacity = 0;
+            }
+        }
+        if (world.couragePulseRing) {
+            if (world.couragePulseAge < 1.6) {
+                world.couragePulseAge += dt;
+                const prog = Math.min(1, world.couragePulseAge / 1.6);
+                const sc = 1 + prog * 12.0;
+                world.couragePulseRing.scale.set(sc, sc, 1);
+                if (world.couragePulseRing.material) {
+                    world.couragePulseRing.material.opacity = (1 - prog) * 0.82;
+                }
+            } else if (world.couragePulseRing.material && world.couragePulseRing.material.opacity > 0) {
+                world.couragePulseRing.material.opacity = 0;
+            }
+        }
+        if (world.fearShadowShattered && world.fearShadowBarrier) {
+            if (world.fearShadowShatterAge < 1.8) {
+                world.fearShadowShatterAge += dt;
+                const prog = Math.min(1, world.fearShadowShatterAge / 1.8);
+                if (Array.isArray(world.fearShadowShards)) {
+                    for (let sIdx = 0; sIdx < world.fearShadowShards.length; sIdx += 1) {
+                        const sh = world.fearShadowShards[sIdx];
+                        sh.mesh.position.set(
+                            sh.baseX + sh.dirX * prog * 2.4,
+                            sh.baseY + sh.dirY * prog * 2.0,
+                            -prog * 3.5
+                        );
+                        sh.mesh.rotation.y = prog * 5.0;
+                        if (sh.mesh.material) sh.mesh.material.opacity = (1 - prog) * 0.9;
+                    }
+                }
+            } else {
+                world.fearShadowBarrier.visible = false;
+            }
+        }
 
-        // 4. Escalating Hazards (dust gusts, rotating watch-lantern beams, shadow waves)
+        // 4. Escalating Hazards (dust gusts, rotating watch-lantern beams, shadow waves, shadow-lions)
+        let playerSheltered = false;
+        if (Array.isArray(world.shelterBoulders) && world.shelterBoulders.length > 0) {
+            for (let bIdx = 0; bIdx < world.shelterBoulders.length; bIdx += 1) {
+                const sb = world.shelterBoulders[bIdx];
+                if (Math.hypot(p.x - sb.x, p.z - sb.z) < sb.radius) {
+                    playerSheltered = true;
+                    break;
+                }
+            }
+        }
         for (let i = 0; i < world.hazards.length; i += 1) {
             const h = world.hazards[i];
+            if (h.freezeTimer > 0) {
+                h.freezeTimer = Math.max(0, h.freezeTimer - dt);
+                if (h.peaceRing) h.peaceRing.visible = h.freezeTimer > 0;
+                continue;
+            }
+            if (h.peaceRing && h.peaceRing.visible) {
+                h.peaceRing.visible = false;
+            }
             if (h.type === 'watch_beam') {
                 h.group.rotation.y = Math.sin(tSec * h.speed + h.phase) * 0.95;
                 h.group.position.x = h.baseX + Math.sin(tSec * h.speed * 0.7 + h.phase) * h.amp;
             } else {
                 h.group.position.x = h.baseX + Math.sin(tSec * h.speed + h.phase) * h.amp;
-                h.group.rotation.y = tSec * 2.4;
+                h.group.rotation.y = h.type === 'shadow_lion' ? (Math.cos(tSec * h.speed + h.phase) >= 0 ? Math.PI / 2 : -Math.PI / 2) : (tSec * 2.4);
             }
-            if (rs.invulnTimer <= 0 && rs.hazardCooldown <= 0) {
+            if (rs.invulnTimer <= 0 && rs.hazardCooldown <= 0 && !(playerSheltered && h.type === 'shadow_wave')) {
                 const dxH = p.x - h.group.position.x;
                 const dzH = p.z - h.z;
                 const dh = Math.hypot(dxH, dzH);
@@ -9030,7 +11401,9 @@ const KoinoniaStoryRescueEngine = {
                     const invD = dh > 0.01 ? (1.15 / dh) : 0;
                     const pushX = dh > 0.01 ? dxH * invD : 0;
                     const pushZ = dh > 0.01 ? dzH * invD : 1.15;
-                    const label = h.type === 'watch_beam' ? 'Watch-lantern beam hit!' : 'Dust gust hit!';
+                    const label = h.type === 'watch_beam'
+                        ? 'Watch-lantern beam hit!'
+                        : (h.type === 'shadow_lion' ? 'Shadow patrol hit! Use Prayer Pulse!' : 'Dust gust hit!');
                     this.applyLanternHit(label, pushX, pushZ);
                 }
             }
@@ -9064,11 +11437,14 @@ const KoinoniaStoryRescueEngine = {
             } else if (g.flareRing.material.opacity > 0) {
                 g.flareRing.material.opacity = 0;
             }
-            // Smoothly swing doors / lower drawbridge open physically!
+            // Smoothly swing doors / lower drawbridge / roll entrance stone open physically!
             if (g.opening && g.openProgress < 1) {
                 g.openProgress = Math.min(1, g.openProgress + dt * 2.2);
                 if (g.drawbridgePivot) {
                     g.drawbridgePivot.rotation.x = -g.openProgress * (Math.PI * 0.49);
+                } else if (g.rollingStonePivot) {
+                    g.rollingStonePivot.position.x = g.openProgress * (g.rollingDistance || 6.0);
+                    if (g.rollingStoneDisc) g.rollingStoneDisc.rotation.z = -g.openProgress * Math.PI * 1.15;
                 } else {
                     if (g.doorLeftPivot) g.doorLeftPivot.rotation.y = -g.openProgress * 1.48;
                     if (g.doorRightPivot) g.doorRightPivot.rotation.y = g.openProgress * 1.48;
@@ -9134,6 +11510,9 @@ const KoinoniaStoryRescueEngine = {
             // Begin immediate physical motion so door visually moves on the very same tick
             if (g.drawbridgePivot) {
                 g.drawbridgePivot.rotation.x = -g.openProgress * (Math.PI * 0.49);
+            } else if (g.rollingStonePivot) {
+                g.rollingStonePivot.position.x = g.openProgress * (g.rollingDistance || 6.0);
+                if (g.rollingStoneDisc) g.rollingStoneDisc.rotation.z = -g.openProgress * Math.PI * 1.15;
             } else {
                 if (g.doorLeftPivot) g.doorLeftPivot.rotation.y = -g.openProgress * 1.48;
                 if (g.doorRightPivot) g.doorRightPivot.rotation.y = g.openProgress * 1.48;
@@ -9505,7 +11884,12 @@ const KoinoniaStoryRescueEngine = {
                                         ? `<span class="ksr-relic-pill" data-ksr-hearth-bloom="1">🕯️ Hearth ${rs.hearthBloomStep || 0}/4</span>`
                                         : (rs.hasGrowthStages
                                             ? `<span class="ksr-relic-pill" data-ksr-growth-stages="1">🌱 Growth ${rs.growthStagesCompleted || 0}/${Math.max(1, Array.isArray(lv.careStations) && lv.careStations.length > 0 ? lv.careStations.length : (Array.isArray(lv.bridgeLevers) ? lv.bridgeLevers.length : 2))}</span>`
-                                            : ''))))}
+                                            : (rs.hasVirtueStones
+                                                ? `<span class="ksr-relic-pill" data-ksr-virtue-stones="1">🪨 ${rs.virtueStonesCollected || 0}/5${Array.isArray(rs.virtueStonesLabels) && rs.virtueStonesLabels.length > 0 ? ` · ${escapeHtml(rs.virtueStonesLabels[rs.virtueStonesLabels.length - 1])}` : ''}</span>`
+                                                : (rs.hasPrayerPulse
+                                                    ? '<span class="ksr-relic-pill" data-ksr-prayer-pulse="1">🕊️ Prayer Pulse</span>'
+                                                    : ''))))))}
+                        ${rs.hasCouragePulse ? `<span class="ksr-relic-pill" data-ksr-courage-pulse="1">✨ Courage ${rs.couragePulseRingsCompleted || 0}/3</span>` : ''}
                         <span class="${spriteClass}" data-ksr-sprite="1" title="Hidden Ember Sprite">${spriteText}</span>
                         <span class="${timerClass}" data-ksr-timer="1" aria-label="Remaining Time">⏳ ${escapeHtml(formatClock(rem))}</span>
                     </div>
@@ -9685,6 +12069,16 @@ const KoinoniaStoryRescueEngine = {
                         : (Array.isArray(this.activeLevel && this.activeLevel.bridgeLevers) ? this.activeLevel.bridgeLevers.length : 2)
                 );
                 growthEl.textContent = `🌱 Growth ${this.runState.growthStagesCompleted || 0}/${totalGr}`;
+            }
+            const virtueEl = this.hudEl && this.hudEl.querySelector('[data-ksr-virtue-stones]');
+            if (virtueEl) {
+                const labels = Array.isArray(this.runState.virtueStonesLabels) ? this.runState.virtueStonesLabels : [];
+                const lastLabel = labels.length > 0 ? ` · ${labels[labels.length - 1]}` : '';
+                virtueEl.textContent = `🪨 ${this.runState.virtueStonesCollected || 0}/5${lastLabel}`;
+            }
+            const courageEl = this.hudEl && this.hudEl.querySelector('[data-ksr-courage-pulse]');
+            if (courageEl) {
+                courageEl.textContent = `✨ Courage ${this.runState.couragePulseRingsCompleted || 0}/3`;
             }
             const spriteEl = this.hudEl && this.hudEl.querySelector('[data-ksr-sprite]');
             if (spriteEl) {
