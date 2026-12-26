@@ -956,17 +956,17 @@ test('v159 (4): 100% index.html -> sw.js precache parity, warm minimalist Queue 
     ]);
 
     // 1. Version bump & precache parity
-    assert.ok(swSource.includes("const CACHE_NAME = 'fog-portal-v194';"));
-    assert.ok(swSource.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v194';"));
-    assert.ok(swSource.includes("'/js/fog-offline-outbox.js?v=194'"));
-    assert.ok(indexHtml.includes('fog_sw_reloaded_v194'));
-    assert.ok(indexHtml.includes('/js/fog-offline-outbox.js?v=194'));
+    assert.ok(swSource.includes("const CACHE_NAME = 'fog-portal-v195';"));
+    assert.ok(swSource.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v195';"));
+    assert.ok(swSource.includes("'/js/fog-offline-outbox.js?v=195'"));
+    assert.ok(indexHtml.includes('fog_sw_reloaded_v195'));
+    assert.ok(indexHtml.includes('/js/fog-offline-outbox.js?v=195'));
     assert.ok(indexHtml.includes('/js/app.js?v=13.42'));
     assert.ok(indexHtml.includes('/css/fog-theme-unified.css?v=160'));
     assert.ok(indexHtml.includes('/js/v10-expansion.js?v=159'));
     assert.ok(indexHtml.includes('/js/facilitator-hub.js?v=165'));
     assert.ok(
-        indexHtml.indexOf('/js/fog-offline-outbox.js?v=194') < indexHtml.indexOf('/js/app.js?v=13.42'),
+        indexHtml.indexOf('/js/fog-offline-outbox.js?v=195') < indexHtml.indexOf('/js/app.js?v=13.42'),
         'fog-offline-outbox.js must load BEFORE app.js'
     );
 

@@ -9165,10 +9165,22 @@ body.eh-body-locked {
     color: #334155;
 }
 
+.eh-right-fab-stack { align-self: flex-end; display: inline-flex; align-items: center; gap: 8px; margin-right: 4px; margin-bottom: 6px; pointer-events: auto; }
+.eh-quick-actions-fab { padding: 8px 13px; border-radius: 999px; border: 1.5px solid #EA580C; background: #FFFFFF; color: #9A3412; font-size: 0.82rem; font-weight: 800; display: inline-flex; align-items: center; gap: 5px; box-shadow: 0 8px 20px rgba(15, 23, 42, 0.22); cursor: pointer; pointer-events: auto; touch-action: manipulation; }
+.eh-quick-actions-fab:active { transform: scale(0.96); }
+.eh-qa-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
+.eh-qa-tab { padding: 9px 10px; border-radius: 12px; border: 1.5px solid #E2E8F0; background: #F8FAFC; color: #334155; font-size: 0.85rem; font-weight: 800; cursor: pointer; }
+.eh-qa-tab--active { border-color: #EA580C; background: #FFF7ED; color: #9A3412; }
+.eh-qa-target-list { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.eh-qa-target-chip { display: inline-flex; align-items: center; gap: 6px; padding: 7px 11px; border-radius: 999px; border: 1.5px solid #CBD5E1; background: #FFFFFF; color: #1E293B; font-size: 0.82rem; font-weight: 700; cursor: pointer; }
+.eh-qa-target-chip--active { border-color: #EA580C; background: #FFF7ED; color: #9A3412; }
+.eh-qa-count { padding: 1px 6px; border-radius: 999px; background: #FFEDD5; color: #9A3412; font-size: 0.74rem; font-weight: 800; }
+.eh-qa-mission-grid { display: grid; grid-template-columns: 1fr; gap: 8px; margin-top: 8px; }
+.eh-qa-mission-btn { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; padding: 10px 12px; border-radius: 12px; border: 1.5px solid #E2E8F0; background: #FFFFFF; color: #1E293B; font-size: 0.85rem; font-weight: 700; cursor: pointer; }
+.eh-qa-mission-btn--active { border-color: #EA580C; background: #FFF7ED; color: #9A3412; }
+.eh-qa-submit-btn { width: 100%; margin-top: 12px; }
+.eh-qa-empty-note { margin: 8px 0 0; font-size: 0.8rem; color: #64748B; }
 .eh-greetings-badge {
-    align-self: flex-end;
-    margin-right: 4px;
-    margin-bottom: 6px;
     padding: 7px 12px;
     border-radius: 999px;
     border: 1.5px solid #CBD5E1;

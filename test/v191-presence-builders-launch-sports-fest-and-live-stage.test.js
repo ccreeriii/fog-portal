@@ -3,7 +3,7 @@
 /**
  * FOG Portal v191 — Koinonia Critical Fixes (Unified Live Guest+Member 3D Presence &
  * Real Builders Bay 3D Launch) + Phase 4 (Sports Fest Stadium 4-Game Expansion &
- * Torchbearers Live Stage VIP Pass Bridge) + fog-portal-v194 Parity
+ * Torchbearers Live Stage VIP Pass Bridge) + fog-portal-v195 Parity
  * test/v191-presence-builders-launch-sports-fest-and-live-stage.test.js
  */
 
@@ -868,13 +868,13 @@ test('v191 — 4. Torchbearers Live Stage safe event feed, zero PII, 1-tap RSVP,
 });
 
 // ============================================================================
-// 5. PARITY: fog-portal-v194 SW PRECACHE & /faq/ v191 SYNC
+// 5. PARITY: fog-portal-v195 SW PRECACHE & /faq/ v191 SYNC
 // ============================================================================
-test('v191 — 5. Service Worker fog-portal-v194 precache parity & /faq/ v191 visible sync', () => {
+test('v191 — 5. Service Worker fog-portal-v195 precache parity & /faq/ v191 visible sync', () => {
     const sw = fs.readFileSync(path.join(repoRoot, 'public', 'sw.js'), 'utf8');
-    assert.ok(sw.includes("const CACHE_NAME = 'fog-portal-v194'"));
-    assert.ok(sw.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v194'"));
-    assert.ok(sw.includes("'/js/koinonia-sports-fest.js?v=194'"));
+    assert.ok(sw.includes("const CACHE_NAME = 'fog-portal-v195'"));
+    assert.ok(sw.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v195'"));
+    assert.ok(sw.includes("'/js/koinonia-sports-fest.js?v=195'"));
     assert.ok(sw.includes('staleWhileRevalidateStatic'));
     assert.ok(sw.includes('/api/koinonia/public/'));
     assert.ok(sw.includes('/api/koinonia/campfires/'));
@@ -882,11 +882,11 @@ test('v191 — 5. Service Worker fog-portal-v194 precache parity & /faq/ v191 vi
 
     const indexHtml = fs.readFileSync(path.join(repoRoot, 'public', 'index.html'), 'utf8');
     const playHtml = fs.readFileSync(path.join(repoRoot, 'public', 'play.html'), 'utf8');
-    assert.ok(indexHtml.includes('fog_sw_reloaded_v194'));
-    assert.ok(indexHtml.includes('/js/koinonia-sports-fest.js?v=194'));
-    assert.ok(playHtml.includes('/js/koinonia-sports-fest.js?v=194'));
+    assert.ok(indexHtml.includes('fog_sw_reloaded_v195'));
+    assert.ok(indexHtml.includes('/js/koinonia-sports-fest.js?v=195'));
+    assert.ok(playHtml.includes('/js/koinonia-sports-fest.js?v=195'));
 
-    assert.equal(FAQ_ASSET_VERSION, '194');
+    assert.equal(FAQ_ASSET_VERSION, '195');
     const faqHtml = fs.readFileSync(path.join(repoRoot, 'public', 'faq', 'index.html'), 'utf8');
     assert.equal(faqHtml, renderFaqPageHtml({ authenticated: false }), 'public/faq/index.html must match lib/help-faq.js');
     assert.ok(faqHtml.includes('v192'), 'FAQ HTML must visibly display v191');

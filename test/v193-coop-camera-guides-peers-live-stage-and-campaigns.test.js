@@ -886,23 +886,23 @@ test('v193 — 7. Node VM 3D Runtime Verification for all 4 Campaign Chapters (d
 });
 
 // =========================================================================
-// 8. SW fog-portal-v194 PRECACHE PARITY, HTML & /faq/ v193 VISIBLE SYNC
+// 8. SW fog-portal-v195 PRECACHE PARITY, HTML & /faq/ v193 VISIBLE SYNC
 // =========================================================================
-test('v193 — 8. Service Worker fog-portal-v194 precache parity & /faq/ v193 visible sync', () => {
+test('v193 — 8. Service Worker fog-portal-v195 precache parity & /faq/ v193 visible sync', () => {
     const swSrc = fs.readFileSync(path.join(repoRoot, 'public', 'sw.js'), 'utf8');
     const playHtml = fs.readFileSync(path.join(repoRoot, 'public', 'play.html'), 'utf8');
     const indexHtml = fs.readFileSync(path.join(repoRoot, 'public', 'index.html'), 'utf8');
     const faqHtml = fs.readFileSync(path.join(repoRoot, 'public', 'faq', 'index.html'), 'utf8');
 
-    assert.ok(swSrc.includes("const CACHE_NAME = 'fog-portal-v194';"));
-    assert.ok(swSrc.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v194';"));
-    assert.ok(swSrc.includes("'/js/koinonia-campaigns.js?v=194'"), 'sw.js must precache /js/koinonia-campaigns.js?v=194');
-    assert.ok(playHtml.includes('/js/koinonia-campaigns.js?v=194'), 'play.html must load koinonia-campaigns.js?v=194');
-    assert.ok(indexHtml.includes('/js/koinonia-campaigns.js?v=194'), 'index.html must load koinonia-campaigns.js?v=194');
-    assert.ok(indexHtml.includes('fog_sw_reloaded_v194'));
+    assert.ok(swSrc.includes("const CACHE_NAME = 'fog-portal-v195';"));
+    assert.ok(swSrc.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v195';"));
+    assert.ok(swSrc.includes("'/js/koinonia-campaigns.js?v=195'"), 'sw.js must precache /js/koinonia-campaigns.js?v=195');
+    assert.ok(playHtml.includes('/js/koinonia-campaigns.js?v=195'), 'play.html must load koinonia-campaigns.js?v=195');
+    assert.ok(indexHtml.includes('/js/koinonia-campaigns.js?v=195'), 'index.html must load koinonia-campaigns.js?v=195');
+    assert.ok(indexHtml.includes('fog_sw_reloaded_v195'));
 
-    assert.equal(FAQ_ASSET_VERSION, '194');
-    assert.ok(faqHtml.includes('Synced · v194 / Current Portal Features'));
+    assert.equal(FAQ_ASSET_VERSION, '195');
+    assert.ok(faqHtml.includes('Synced · v195 / Current Portal Features'));
     assert.ok(faqHtml.includes('Harbor Crew Chronicles'));
     const freshHtml = renderFaqPageHtml({ authenticated: false, permissions: [] });
     assert.equal(faqHtml, freshHtml, 'public/faq/index.html must stay 100% synced with lib/help-faq.js');

@@ -12,7 +12,7 @@
  * 3. Custom Avatar Carry-Over from EmberHavenEngine.getActivePlayerAvatarConfig() into
  *    Sports Fest, Hoops, Builders Bay (local player + remote teammate), Summit Trials & Campaigns
  * 4. Symmetrical 2x3 Equal-Card Play Hub Grid (zero span-2 / 1 / -1 featured card)
- * 5. Service Worker fog-portal-v194 precache parity, /faq/ v194 visible sync & 27 koinonia_* tables intact
+ * 5. Service Worker fog-portal-v195 precache parity, /faq/ v194 visible sync & 27 koinonia_* tables intact
  */
 
 const assert = require('node:assert/strict');
@@ -507,7 +507,7 @@ test('v194 — 1. Static ESM import/export parity across Koinonia modules & zero
         for (const m of src.matchAll(/import\s*\{([^}]+)\}\s*from\s*['"]\.\/([^'"?]+)(?:\?v=(\d+))?['"]/g)) {
             const targetFile = m[2];
             const queryVer = m[3];
-            assert.equal(queryVer, '194', `${file} import of ${targetFile} must use ?v=194`);
+            assert.equal(queryVer, '195', `${file} import of ${targetFile} must use ?v=195`);
             const targetExports = exportMap.get(targetFile);
             assert.ok(targetExports, `${file} imports unknown module ${targetFile}`);
             for (const rawSym of m[1].split(',')) {
@@ -983,9 +983,9 @@ test('v194 — 4. Play Hub renders symmetrical 2x3 equal-card grid with ZERO spa
 });
 
 // =========================================================================
-// 5. SW fog-portal-v194 PRECACHE PARITY, /faq/ v194 SYNC & 27 koinonia_* TABLES INTACT
+// 5. SW fog-portal-v195 PRECACHE PARITY, /faq/ v194 SYNC & 27 koinonia_* TABLES INTACT
 // =========================================================================
-test('v194 — 5. Service Worker fog-portal-v194 precache parity, /faq/ v194 sync & 27 koinonia_* tables intact', async (t) => {
+test('v194 — 5. Service Worker fog-portal-v195 precache parity, /faq/ v194 sync & 27 koinonia_* tables intact', async (t) => {
     const swSrc = fs.readFileSync(path.join(repoRoot, 'public', 'sw.js'), 'utf8');
     const indexHtml = fs.readFileSync(path.join(repoRoot, 'public', 'index.html'), 'utf8');
     const playHtml = fs.readFileSync(path.join(repoRoot, 'public', 'play.html'), 'utf8');
@@ -993,16 +993,16 @@ test('v194 — 5. Service Worker fog-portal-v194 precache parity, /faq/ v194 syn
     const faqHtml = fs.readFileSync(path.join(repoRoot, 'public', 'faq', 'index.html'), 'utf8');
     const faqJs = fs.readFileSync(path.join(repoRoot, 'public', 'faq', 'faq.js'), 'utf8');
 
-    assert.ok(swSrc.includes("const CACHE_NAME = 'fog-portal-v194';"));
-    assert.ok(swSrc.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v194';"));
+    assert.ok(swSrc.includes("const CACHE_NAME = 'fog-portal-v195';"));
+    assert.ok(swSrc.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v195';"));
     assert.equal(swSrc.includes('?v=193'), false, 'sw.js must have zero stale ?v=193 URLs');
     assert.ok(swSrc.includes('staleWhileRevalidateStatic') && swSrc.includes('/api/koinonia/public/'));
-    assert.ok(indexHtml.includes('fog_sw_reloaded_v194') && !indexHtml.includes('?v=193'));
-    assert.ok(playHtml.includes('/js/koinonia-sports-fest.js?v=194') && !playHtml.includes('?v=193'));
-    assert.ok(playJoinHtml.includes('/js/koinonia-public-join.js?v=194') && !playJoinHtml.includes('?v=193'));
-    assert.equal(FAQ_ASSET_VERSION, '194');
-    assert.ok(faqHtml.includes('Synced · v194 / Current Portal Features') && faqHtml.includes('growth-koinonia-v194-mobile-camera-zoom-avatar-play-grid'));
-    assert.ok(faqJs.includes('?v=194'));
+    assert.ok(indexHtml.includes('fog_sw_reloaded_v195') && !indexHtml.includes('?v=193'));
+    assert.ok(playHtml.includes('/js/koinonia-sports-fest.js?v=195') && !playHtml.includes('?v=193'));
+    assert.ok(playJoinHtml.includes('/js/koinonia-public-join.js?v=195') && !playJoinHtml.includes('?v=193'));
+    assert.equal(FAQ_ASSET_VERSION, '195');
+    assert.ok(faqHtml.includes('Synced · v195 / Current Portal Features') && faqHtml.includes('growth-koinonia-v194-mobile-camera-zoom-avatar-play-grid'));
+    assert.ok(faqJs.includes('?v=195'));
     assert.equal(renderFaqPageHtml({ authenticated: false }), faqHtml, 'public/faq/index.html must match lib/help-faq.js output');
 
     // Verify all 27 koinonia_* SQLite tables remain 100% intact

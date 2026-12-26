@@ -32,7 +32,7 @@ import {
     buildSanctuaryRelicsGroup,
     updateSanctuaryRelics,
     createChapterStage
-} from './ember-haven-chapters.js?v=194';
+} from './ember-haven-chapters.js?v=195';
 import {
     DEFAULT_ARCHIPELAGO_PLACES,
     PUBLIC_GENERAL_DISTRICTS,
@@ -62,34 +62,34 @@ import {
     stepFreeRoamWalker,
     createOuterCrowdManager,
     updatePlayerWalk
-} from './koinonia-world-map.js?v=194';
+} from './koinonia-world-map.js?v=195';
 import {
     composeKoinoniaPostcard
-} from './koinonia-postcard.js?v=194';
+} from './koinonia-postcard.js?v=195';
 import {
     KoinoniaSports
-} from './koinonia-sports.js?v=194';
+} from './koinonia-sports.js?v=195';
 import {
     KoinoniaStoryRescue
-} from './koinonia-story-rescue.js?v=194';
+} from './koinonia-story-rescue.js?v=195';
 import {
     KoinoniaObbyCore,
     formatSpeedrunMs
-} from './koinonia-obby-core.js?v=194';
+} from './koinonia-obby-core.js?v=195';
 import {
     KoinoniaAlphaSession1
-} from './koinonia-alpha-session1.js?v=194';
+} from './koinonia-alpha-session1.js?v=195';
 import {
     KoinoniaAlphaSession2
-} from './koinonia-alpha-session2.js?v=194';
+} from './koinonia-alpha-session2.js?v=195';
 import {
     buildScenicHorizonBackdrop
-} from './koinonia-scenic-horizon.js?v=194';
+} from './koinonia-scenic-horizon.js?v=195';
 import {
     KoinoniaAlphaHub
-} from './koinonia-alpha-hub.js?v=194';
-import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=194';
-import { KoinoniaSummitTrials } from './koinonia-summit-trials.js?v=194';
+} from './koinonia-alpha-hub.js?v=195';
+import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=195';
+import { KoinoniaSummitTrials } from './koinonia-summit-trials.js?v=195';
 
 const TREE_STAGE_THRESHOLDS = [0, 100, 300, 600, 1000, 1600, 2500];
 
@@ -119,7 +119,8 @@ const BRIEFING_SEEN_KEY = 'fog_ember_haven_briefing_seen_v1';
 const HUD_MODE_STORAGE_KEY = 'fog_koinonia_hud_mode_v1';
 const UI_PREFS_STORAGE_KEY = 'fog_koinonia_ui_prefs_v1';
 const PRESENCE_POLL_MS = 4000;
-const PRESENCE_PUSH_THROTTLE_MS = 1800;
+const PRESENCE_PUSH_THROTTLE_MS = 180;
+const PRESENCE_SSE_KEEPALIVE_MS = 12000;
 const GREET_PROXIMITY_RADIUS = 2.65;
 const PLAYTIME_HEARTBEAT_MS = 30000;
 const GREET_PHRASE_OPTIONS = Object.freeze([
@@ -2587,26 +2588,81 @@ const EmberHavenEngine = {
         return this.presenceSelfActorKey ? String(this.presenceSelfActorKey).trim() : '';
     },
 
+    startPresenceStream() {
+        this.stopPresenceStream();
+        if (typeof EventSource === 'undefined') return;
+        if (!this.isOpenFlag || this.mode !== 'sanctuary' || this.pausedByVisibility || this.isSubGameOpen()) return;
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+        if (typeof window !== 'undefined' && window.koinoniaAuthStatus === 'offline-readonly') return;
+        try {
+            const es = new EventSource('/api/koinonia/public/presence/stream', { withCredentials: true });
+            this.presenceEventSource = es;
+            this.presenceStreamReady = false;
+            es.addEventListener('open', () => { this.presenceStreamReady = true; });
+            es.addEventListener('snapshot', (ev) => { this.presenceStreamReady = true; try { const d = JSON.parse(ev.data); if (d && d.ok) this.applyPresenceSnapshot(d); } catch (_e) {} });
+            es.addEventListener('peer_move', (ev) => { this.presenceStreamReady = true; try { const d = JSON.parse(ev.data); if (d && d.ok && d.peer) this.applyRealtimePeerMove(d.peer); } catch (_e) {} });
+            es.addEventListener('peer_remove', (ev) => { try { const d = JSON.parse(ev.data); if (d && d.actorKey) this.applyRealtimePeerRemove(d.actorKey); } catch (_e) {} });
+            es.addEventListener('inbox_event', (ev) => { try { const d = JSON.parse(ev.data); if (d && d.notification) this.applyRealtimeInboxEvent(d.notification, d.unreadNotificationsCount); } catch (_e) {} });
+            es.addEventListener('error', () => { this.presenceStreamReady = false; });
+        } catch (_err) { this.presenceStreamReady = false; }
+    },
+    stopPresenceStream() {
+        this.presenceStreamReady = false;
+        if (this.presenceEventSource) { try { this.presenceEventSource.close(); } catch (_err) {} this.presenceEventSource = null; }
+    },
+    applyRealtimePeerMove(peer) {
+        if (!peer || !peer.actorKey) return;
+        const myKey = this.getMyActorKey();
+        if (myKey && peer.actorKey === myKey) return;
+        const nextPeer = { ...peer, isSelf: false };
+        const upsert = (arr) => {
+            const list = Array.isArray(arr) ? arr.slice() : [];
+            const idx = list.findIndex((item) => item && this.getPeerPresenceKey(item) === peer.actorKey);
+            if (idx >= 0) list[idx] = { ...list[idx], ...nextPeer }; else list.push(nextPeer);
+            return list.slice(0, 60);
+        };
+        this.presenceMembers = upsert(this.presenceMembers);
+        this.presenceVisitors = upsert(this.presenceVisitors);
+        this.presenceInnerCircle = upsert(this.presenceInnerCircle).slice(0, CAMPFIRE_SEAT_COUNT);
+        const nonSelfCount = this.presenceVisitors.filter((v) => v && !v.isSelf).length;
+        const isIncog = Number(this.preferencesState && this.preferencesState.incognito_mode) === 1;
+        this.presenceOnlineCount = Math.max(this.presenceOnlineCount || 1, isIncog ? nonSelfCount : nonSelfCount + 1);
+        const pillText = isIncog ? `🔒 Hidden (Incognito) · ${this.presenceOnlineCount} online` : `🟢 ${this.presenceOnlineCount} online`;
+        (this.hudEl ? this.hudEl.querySelectorAll('[data-eh-online-pill]') : []).forEach((pill) => { pill.textContent = pillText; });
+        this.syncSanctuaryPresenceSprites();
+    },
+    applyRealtimePeerRemove(actorKey) {
+        if (!actorKey) return;
+        const k = String(actorKey);
+        const drop = (arr) => (Array.isArray(arr) ? arr.filter((item) => item && this.getPeerPresenceKey(item) !== k) : []);
+        this.presenceMembers = drop(this.presenceMembers);
+        this.presenceVisitors = drop(this.presenceVisitors);
+        this.presenceInnerCircle = drop(this.presenceInnerCircle);
+        this.presenceOuterCrowd = drop(this.presenceOuterCrowd);
+        this.syncSanctuaryPresenceSprites();
+    },
+    applyRealtimeInboxEvent(notification, unreadCount) {
+        if (!notification || !this.peerInboxState) return;
+        const list = Array.isArray(this.peerInboxState.notifications) ? this.peerInboxState.notifications.slice() : [];
+        if (!list.some((n) => n && n.id === notification.id)) list.unshift(notification);
+        const computedUnread = Number.isFinite(Number(unreadCount)) ? Math.max(0, Number(unreadCount)) : list.filter((n) => n && !n.read).length;
+        this.ingestIncomingNotifications({ incomingNotifications: list.slice(0, 25), unreadNotificationsCount: computedUnread });
+    },
     startPresenceHeartbeat() {
         this.stopPresenceHeartbeat();
         if (!this.isOpenFlag || this.mode !== 'sanctuary' || this.pausedByVisibility) return;
+        this.startPresenceStream();
         void this.sendPresenceHeartbeat({ forcePush: true });
         this.presenceTimer = setInterval(() => {
             if (document.hidden || !this.isOpenFlag || this.mode !== 'sanctuary' || this.isSubGameOpen()) return;
             const nowMs = Date.now();
-            if (this.presenceDirty || (nowMs - this.presenceLastPushAt) >= 12000) {
-                void this.sendPresenceHeartbeat({ forcePush: true });
-            } else {
-                void this.pollPresenceSnapshot();
-            }
+            if (this.presenceDirty || (nowMs - this.presenceLastPushAt) >= PRESENCE_SSE_KEEPALIVE_MS) void this.sendPresenceHeartbeat({ forcePush: true });
+            else if (!this.presenceStreamReady) void this.pollPresenceSnapshot();
         }, PRESENCE_POLL_MS);
     },
-
     stopPresenceHeartbeat() {
-        if (this.presenceTimer !== null) {
-            clearInterval(this.presenceTimer);
-            this.presenceTimer = null;
-        }
+        this.stopPresenceStream();
+        if (this.presenceTimer !== null) { clearInterval(this.presenceTimer); this.presenceTimer = null; }
     },
 
     getLocalPresencePayload() {
@@ -2814,6 +2870,96 @@ const EmberHavenEngine = {
             this.peerInboxState.myCampfireCode = active ? String(active.inviteCode) : null;
             this.peerInboxState.myCampfireName = active ? String(active.displayName || active.presetName || 'My Campfire') : null;
         } catch (_err) {}
+    },
+
+    getOnlinePeersForQuickActions() {
+        const myKey = this.getMyActorKey();
+        const myYouthId = this.getMyYouthId();
+        const raw = Array.isArray(this.presenceMembers) && this.presenceMembers.length > 0 ? this.presenceMembers : (Array.isArray(this.presenceVisitors) ? this.presenceVisitors : []);
+        const seen = new Set();
+        const list = [];
+        for (let i = 0; i < raw.length; i += 1) {
+            const p = raw[i];
+            if (!p || p.isSelf || p.incognito || Number(p.incognito_mode) === 1) continue;
+            const key = this.getPeerPresenceKey(p);
+            if (!key || (myKey && key === myKey) || seen.has(key)) continue;
+            const yId = Number(p.youthId !== undefined ? p.youthId : p.youth_id);
+            if (myYouthId > 0 && Number.isInteger(yId) && yId === myYouthId) continue;
+            seen.add(key);
+            list.push({ actorKey: key, displayName: formatAvatarFirstName(p.displayName || p.firstName || (p.badgeKind === 'guest' ? 'Guest' : 'Friend')), avatar: p.avatar || null, badgeKind: p.badgeKind === 'member' || (Number.isInteger(yId) && yId > 0) ? 'member' : 'guest' });
+        }
+        return list;
+    },
+    openQuickActionsModal(initialTab = 'greetings') {
+        if (!this.sheetEl) return;
+        if (!this.quickActionsState) this.quickActionsState = { tab: 'greetings', targetKey: '__ALL__', emote: 'wave', missionSlug: 'bridge-crossing', sending: false };
+        if (initialTab === 'greetings' || initialTab === 'coop') this.quickActionsState.tab = initialTab;
+        this.audio.playSoftClick();
+        this.closeHudPopovers(false);
+        this.renderQuickActionsModal();
+        void this.pollPresenceSnapshot().then(() => { if (this.sheetEl && !this.sheetEl.hidden && this.sheetEl.querySelector('#ehQuickActionsModal')) this.renderQuickActionsModal(); });
+    },
+    renderQuickActionsModal() {
+        if (!this.sheetEl) return;
+        const st = this.quickActionsState || (this.quickActionsState = { tab: 'greetings', targetKey: '__ALL__', emote: 'wave', missionSlug: 'bridge-crossing', sending: false });
+        const peers = this.getOnlinePeersForQuickActions();
+        if (st.targetKey !== '__ALL__' && !peers.some((p) => p.actorKey === st.targetKey)) st.targetKey = '__ALL__';
+        const selectedPeer = st.targetKey === '__ALL__' ? null : peers.find((p) => p.actorKey === st.targetKey);
+        const targetLabel = selectedPeer ? selectedPeer.displayName : `Everyone Online (${peers.length})`;
+        const emotes = [['wave', '👋'], ['clap', '👏'], ['heart', '❤️'], ['fire', '🔥'], ['pray', '🙏'], ['star', '⭐']];
+        const presets = [
+            { code: 'hi_there', label: '👋 Hi there!' }, { code: 'lets_play', label: '🎮 Let’s play!' },
+            { code: 'great_work', label: '🌟 Great job!' }, { code: 'welcome', label: '🏝️ Welcome!' },
+            { code: 'good_game', label: '🏅 Good game!' }, { code: 'god_bless', label: '🙏 God bless!' },
+            { code: 'lets_go', label: '🔥 Let’s go!' }, { code: 'nice_shot', label: '🏀 Nice shot!' }
+        ];
+        const missions = [
+            { slug: 'bridge-crossing', icon: '🌉', title: 'Dual-Switch Bridge Crossing' },
+            { slug: 'lantern-relay', icon: '🏮', title: 'Rising-Tide Lantern Relay' },
+            { slug: 'supply-rescue', icon: '📦', title: 'Village Supply Rescue' }
+        ];
+        const recipientChipsHtml = `<button type="button" class="eh-qa-target-chip ${st.targetKey === '__ALL__' ? 'eh-qa-target-chip--active' : ''}" data-eh-qa-target="__ALL__" aria-pressed="${st.targetKey === '__ALL__' ? 'true' : 'false'}"><span aria-hidden="true">🌟</span> <strong>Everyone Online</strong> <span class="eh-qa-count">${peers.length}</span></button>` + peers.map((p) => `<button type="button" class="eh-qa-target-chip ${st.targetKey === p.actorKey ? 'eh-qa-target-chip--active' : ''}" data-eh-qa-target="${escapeHtml(p.actorKey)}" aria-pressed="${st.targetKey === p.actorKey ? 'true' : 'false'}"><span class="eh-avatar-dot" style="background:${escapeHtml(this.getAvatarRobeHex(p.avatar && p.avatar.robeColor))}" aria-hidden="true"></span><span>${escapeHtml(p.displayName)}</span></button>`).join('');
+        const emptyNoteHtml = peers.length === 0 ? '<p class="eh-qa-empty-note">No other visible players are on the island right now (incognito members stay private). You can still host a Co-Op Squad and share your 4-letter code!</p>' : '';
+        const tabBodyHtml = st.tab === 'coop'
+            ? `<div class="eh-mirror-card"><div class="eh-mirror-card__head"><h4>1. Choose a Builders Bay Mission</h4><span class="eh-mirror-pill">2–4P Co-Op</span></div><div class="eh-qa-mission-grid">${missions.map((m) => `<button type="button" class="eh-qa-mission-btn ${st.missionSlug === m.slug ? 'eh-qa-mission-btn--active' : ''}" data-eh-qa-mission="${escapeHtml(m.slug)}" aria-pressed="${st.missionSlug === m.slug ? 'true' : 'false'}"><span aria-hidden="true">${m.icon}</span> <span>${escapeHtml(m.title)}</span></button>`).join('')}</div></div><div class="eh-mirror-card eh-mirror-card--highlight"><div class="eh-mirror-card__head"><h4>2. Who Should We Invite?</h4><span class="eh-mirror-pill eh-mirror-pill--verified">${peers.length} Online</span></div><div class="eh-qa-target-list" role="group" aria-label="Select Co-Op invite recipient">${recipientChipsHtml}</div>${emptyNoteHtml}<button type="button" class="eh-btn-primary eh-qa-submit-btn" data-eh-qa-send-coop="1" ${st.sending ? 'disabled' : ''}>🚀 Invite ${escapeHtml(targetLabel)} &amp; Open Squad Lobby</button></div>`
+            : `<div class="eh-mirror-card"><div class="eh-mirror-card__head"><h4>1. Send To</h4><span class="eh-mirror-pill eh-mirror-pill--verified">${peers.length} Online</span></div><div class="eh-qa-target-list" role="group" aria-label="Select greeting recipient">${recipientChipsHtml}</div>${emptyNoteHtml}</div><div class="eh-mirror-card"><div class="eh-mirror-card__head"><h4>2. Pick Emote &amp; Preset Greeting</h4><span class="eh-mirror-pill">Safe Presets Only</span></div><div class="eh-peer-emotes" role="group" aria-label="Choose emote">${emotes.map(([k, emo]) => `<button type="button" class="eh-greet-emote-btn ${st.emote === k ? 'eh-greet-emote-btn--active' : ''}" data-eh-qa-emote="${escapeHtml(k)}" aria-pressed="${st.emote === k ? 'true' : 'false'}">${emo}</button>`).join('')}</div><div class="eh-peer-preset-grid">${presets.map((p) => `<button type="button" class="eh-greet-phrase-btn" data-eh-qa-send-greeting="${escapeHtml(p.code)}" ${st.sending || peers.length === 0 ? 'disabled' : ''}>${escapeHtml(p.label)}</button>`).join('')}</div></div>`;
+        this.sheetEl.className = 'eh-sheet-backdrop eh-sheet-backdrop--center';
+        this.sheetEl.hidden = false;
+        this.sheetEl.innerHTML = `<div id="ehQuickActionsModal" class="eh-sheet eh-sheet--mirror eh-public-modal kpub-modal" role="dialog" aria-modal="true" aria-label="Island Quick Actions"><div class="eh-sheet__head"><div><span class="eh-eyebrow">Live Island Fellowship</span><h3>⚡ Quick Actions</h3></div><button type="button" class="eh-sheet__close" data-ember-haven-action="close-sheet" aria-label="Close">✕</button></div><div class="eh-sheet__body" data-scrollable="1"><div class="eh-qa-tabs" role="tablist"><button type="button" role="tab" class="eh-qa-tab ${st.tab === 'greetings' ? 'eh-qa-tab--active' : ''}" data-eh-qa-tab="greetings" aria-selected="${st.tab === 'greetings' ? 'true' : 'false'}">👋 Send Greetings</button><button type="button" role="tab" class="eh-qa-tab ${st.tab === 'coop' ? 'eh-qa-tab--active' : ''}" data-eh-qa-tab="coop" aria-selected="${st.tab === 'coop' ? 'true' : 'false'}">⚓ Invite to Co-Op</button></div>${tabBodyHtml}<div class="eh-blessings-note">🛡️ Incognito members stay private. Zero free-text chat — safe preset greetings &amp; squad invites only.</div></div></div>`;
+    },
+    async handleQuickSendGreeting(presetCode) {
+        const st = this.quickActionsState;
+        if (!st || !presetCode || st.sending) return;
+        const peers = this.getOnlinePeersForQuickActions();
+        if (peers.length === 0) { this.showToast('No other visible players online to greet right now.'); return; }
+        st.sending = true;
+        try {
+            const isAll = st.targetKey === '__ALL__';
+            const selPeer = isAll ? null : peers.find((p) => p.actorKey === st.targetKey);
+            const res = await fetch('/api/koinonia/public/cheers', { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', cache: 'no-store', body: JSON.stringify({ targetActorKey: isAll ? '__ALL__' : st.targetKey, broadcastAll: isAll, presetCode, emote: st.emote || 'wave' }) });
+            const data = await res.json().catch(() => null);
+            if (res.ok && data && data.ok) {
+                if (isAll) { peers.forEach((p) => this.spawnReactionFloatOverAvatar(p.actorKey, data.emoteEmoji || '👋')); const c = Number(data.deliveredCount) || peers.length; this.showToast(`${data.emoteEmoji || '👋'} Sent “${data.calloutLabel || 'Hi!'}” to ${c} online player${c === 1 ? '' : 's'}!`); }
+                else { this.spawnReactionFloatOverAvatar(st.targetKey, data.emoteEmoji || '👋'); this.showToast(`${data.emoteEmoji || '👋'} Sent “${data.calloutLabel || 'Hi!'}” to ${selPeer ? selPeer.displayName : 'Friend'}!`); }
+                this.closeSheet();
+            } else { this.showToast((data && data.error) || 'Wait a moment before sending another greeting.'); }
+        } catch (_err) { this.showToast('Unable to send greeting right now.'); } finally { st.sending = false; }
+    },
+    async handleQuickSendCoopInvite() {
+        const st = this.quickActionsState;
+        if (!st || st.sending) return;
+        st.sending = true;
+        try {
+            const isAll = st.targetKey === '__ALL__';
+            const res = await fetch('/api/koinonia/public/peer-invite', { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', cache: 'no-store', body: JSON.stringify({ targetActorKey: isAll ? '__ALL__' : st.targetKey, broadcastAll: isAll, inviteKind: 'coop', missionSlug: st.missionSlug || 'bridge-crossing' }) });
+            const data = await res.json().catch(() => null);
+            if (res.ok && data && data.ok && data.room && data.code) {
+                const c = Number(data.deliveredCount) || 0;
+                this.showToast(isAll ? (c > 0 ? `⚓ Co-Op invite (${data.code}) sent to ${c} online player${c === 1 ? '' : 's'}! Opening Squad Lobby…` : `⚓ Squad (${data.code}) ready! Share your code or wait for friends.`) : `⚓ Co-Op invite (${data.code}) sent! Opening Squad Lobby…`);
+                this.closeSheet();
+                await this.openPublicBuildersCoopModal('', { room: data.room, isHost: true });
+            } else { this.showToast((data && data.error) || 'Could not send Co-Op invite right now.'); }
+        } catch (_err) { this.showToast('Network error sending Co-Op invite.'); } finally { st.sending = false; }
     },
 
     openPeerActionSheet(peer) {
@@ -3519,7 +3665,18 @@ const EmberHavenEngine = {
                         void this.sendPresenceHeartbeat({ forcePush: true });
                     }
                 }
+                const wasAutoWalking = Boolean(this.presenceAutoWalkMoving);
                 updatePlayerWalk(ctx.playerWalker, dt, t);
+                const isNowAutoWalking = Boolean(ctx.playerWalker && ctx.playerWalker.state === 'walking');
+                if (isNowAutoWalking) {
+                    this.presenceAutoWalkMoving = true;
+                    this.presenceDirty = true;
+                    if ((Date.now() - this.presenceLastPushAt) >= PRESENCE_PUSH_THROTTLE_MS) void this.sendPresenceHeartbeat({ forcePush: false });
+                } else if (wasAutoWalking) {
+                    this.presenceAutoWalkMoving = false;
+                    this.presenceDirty = true;
+                    void this.sendPresenceHeartbeat({ forcePush: true });
+                }
                 // v183 — Smooth camera follow tracking the avatar while walking to a tapped landmark
                 if (
                     ctx.playerWalker.state === 'walking'
@@ -3584,7 +3741,7 @@ const EmberHavenEngine = {
         const playerPos = ctx.playerWalker && ctx.playerWalker.avatar ? ctx.playerWalker.avatar.group.position : null;
         let nearestDist = GREET_PROXIMITY_RADIUS;
         let nearestMember = null;
-        const posLerp = dt > 0 ? 1 - Math.exp(-dt * 6.0) : 1;
+        const posLerp = dt > 0 ? 1 - Math.exp(-dt * 14.0) : 1;
 
         if (ctx.presenceMeshes && ctx.presenceMeshes.size > 0) {
             for (const entry of ctx.presenceMeshes.values()) {
@@ -7527,7 +7684,10 @@ const EmberHavenEngine = {
             ${roamJoystickHtml}
             ${greetPopoverHtml}
             <div class="eh-sanctuary-dock">
-                <button type="button" id="ehGreetingsBadgeBtn" class="eh-greetings-badge" data-eh-open-greetings-inbox="1" hidden aria-label="Greetings and Invites Inbox"></button>
+                <div class="eh-right-fab-stack" data-eh-right-fab-stack="1">
+                    <button type="button" id="ehGreetingsBadgeBtn" class="eh-greetings-badge" data-eh-open-greetings-inbox="1" hidden aria-label="Greetings and Invites Inbox"></button>
+                    <button type="button" id="ehQuickActionsBtn" class="eh-quick-actions-fab" data-eh-open-quick-actions="1" aria-label="Quick Actions: Send Greetings or Invite to Co-Op" title="Quick Actions"><span aria-hidden="true">⚡</span><span>Actions</span></button>
+                </div>
                 ${walkingPillHtml}
                 ${proximityCueHtml}
                 <span class="eh-hint-pill ${showHint ? '' : 'eh-hint-pill--hidden'}" data-eh-hint-pill="1" ${showHint ? '' : 'hidden'}>${isRestMode ? 'Starry Rest Mode · Drag to orbit or tap any landmark to explore' : 'Drag to orbit · Tap any seat, ground, or landmark to walk &amp; explore'}</span>
@@ -9553,7 +9713,7 @@ const EmberHavenEngine = {
             : null;
         if (!sfApi) {
             try {
-                const mod = await import('./koinonia-sports-fest.js?v=194');
+                const mod = await import('./koinonia-sports-fest.js?v=195');
                 sfApi = (mod && (mod.default || mod.KoinoniaSportsFest))
                     || (typeof window !== 'undefined' ? window.KoinoniaSportsFest : null);
             } catch (_err) {
@@ -9799,7 +9959,7 @@ const EmberHavenEngine = {
             : null;
         if (!buildersApi) {
             try {
-                const mod = await import('./koinonia-builders-bay.js?v=194');
+                const mod = await import('./koinonia-builders-bay.js?v=195');
                 buildersApi = (mod && (mod.default || mod.KoinoniaBuildersBay))
                     || (typeof window !== 'undefined' ? window.KoinoniaBuildersBay : null);
             } catch (_err) {
@@ -9851,7 +10011,7 @@ const EmberHavenEngine = {
             : null;
         if (!campApi) {
             try {
-                const mod = await import('./koinonia-campaigns.js?v=194');
+                const mod = await import('./koinonia-campaigns.js?v=195');
                 campApi = (mod && (mod.default || mod.KoinoniaCampaigns))
                     || (typeof window !== 'undefined' ? window.KoinoniaCampaigns : null);
             } catch (_err) {
@@ -12464,6 +12624,18 @@ const EmberHavenEngine = {
                     void this.openCampaignsHub();
                     return;
                 }
+                if (target.closest('[data-eh-open-quick-actions]')) { this.openQuickActionsModal('greetings'); return; }
+                const qaTabBtn = target.closest('[data-eh-qa-tab]');
+                if (qaTabBtn) { this.openQuickActionsModal(qaTabBtn.getAttribute('data-eh-qa-tab') || 'greetings'); return; }
+                const qaTargetBtn = target.closest('[data-eh-qa-target]');
+                if (qaTargetBtn && this.quickActionsState) { this.quickActionsState.targetKey = qaTargetBtn.getAttribute('data-eh-qa-target') || '__ALL__'; this.renderQuickActionsModal(); return; }
+                const qaEmoteBtn = target.closest('[data-eh-qa-emote]');
+                if (qaEmoteBtn && this.quickActionsState) { this.quickActionsState.emote = qaEmoteBtn.getAttribute('data-eh-qa-emote') || 'wave'; this.renderQuickActionsModal(); return; }
+                const qaMissionBtn = target.closest('[data-eh-qa-mission]');
+                if (qaMissionBtn && this.quickActionsState) { this.quickActionsState.missionSlug = qaMissionBtn.getAttribute('data-eh-qa-mission') || 'bridge-crossing'; this.renderQuickActionsModal(); return; }
+                const qaSendGreetBtn = target.closest('[data-eh-qa-send-greeting]');
+                if (qaSendGreetBtn) { void this.handleQuickSendGreeting(qaSendGreetBtn.getAttribute('data-eh-qa-send-greeting')); return; }
+                if (target.closest('[data-eh-qa-send-coop]')) { void this.handleQuickSendCoopInvite(); return; }
                 if (target.closest('[data-eh-open-greetings-inbox]')) {
                     this.openGreetingsInboxModal();
                     return;

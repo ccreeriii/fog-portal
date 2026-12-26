@@ -446,11 +446,11 @@ test('v157 (4): In-App /faq/ syncs v154–v157 features while preserving FlameKe
         assert.equal(res.text, renderedGuestHtml, 'GET /faq/ must match renderFaqPageHtml({ authenticated: false })');
         assert.equal(staticFaqHtml, renderedGuestHtml, 'public/faq/index.html must match renderFaqPageHtml({ authenticated: false }) byte-for-byte');
 
-        assert.equal(FAQ_ASSET_VERSION, '194', 'FAQ_ASSET_VERSION must be bumped to 160');
+        assert.equal(FAQ_ASSET_VERSION, '195', 'FAQ_ASSET_VERSION must be bumped to 160');
         assert.equal(FAQ_SECTIONS.length, 10, 'All 10 canonical FAQ sections must remain intact');
 
         const requiredV154ToV157Phrases = [
-            'v194 / Current Portal Features',
+            'v195 / Current Portal Features',
             // v154 zero-scroll filters
             'Zero-Scroll Events Site Dropdown',
             'Reset',
@@ -491,7 +491,7 @@ test('v157 (4): In-App /faq/ syncs v154–v157 features while preserving FlameKe
     }
 });
 
-test('v157 (5): fog-portal-v194 cache-busting, escapeHtml(), and zero inline dynamic handlers contract', async () => {
+test('v157 (5): fog-portal-v195 cache-busting, escapeHtml(), and zero inline dynamic handlers contract', async () => {
     const [sw, indexHtml, faqShim, profileFormsJs, hotfixJs] = await Promise.all([
         fsp.readFile(path.join(repositoryRoot, 'public', 'sw.js'), 'utf8'),
         fsp.readFile(path.join(repositoryRoot, 'public', 'index.html'), 'utf8'),
@@ -500,8 +500,8 @@ test('v157 (5): fog-portal-v194 cache-busting, escapeHtml(), and zero inline dyn
         fsp.readFile(path.join(repositoryRoot, 'public', 'js', 'postlaunch-hotfix.js'), 'utf8')
     ]);
 
-    assert.ok(sw.includes("const CACHE_NAME = 'fog-portal-v194';"), 'public/sw.js must bump CACHE_NAME to fog-portal-v194');
-    assert.ok(indexHtml.includes('fog_sw_reloaded_v194'), 'public/index.html must bump reload guard to fog_sw_reloaded_v194');
+    assert.ok(sw.includes("const CACHE_NAME = 'fog-portal-v195';"), 'public/sw.js must bump CACHE_NAME to fog-portal-v195');
+    assert.ok(indexHtml.includes('fog_sw_reloaded_v195'), 'public/index.html must bump reload guard to fog_sw_reloaded_v195');
 
     const expectedShellAssets = [
         '/css/styles.css?v=157',
@@ -517,9 +517,9 @@ test('v157 (5): fog-portal-v194 cache-busting, escapeHtml(), and zero inline dyn
         assert.ok(indexHtml.includes(asset), `public/index.html must reference ${asset}`);
     }
 
-    assert.ok(sw.includes("'/css/fog-faq.css?v=194'"), 'public/sw.js must precache /css/fog-faq.css?v=194');
-    assert.ok(sw.includes("'/js/fog-faq.js?v=194'"), 'public/sw.js must precache /js/fog-faq.js?v=194');
-    assert.ok(faqShim.includes('/js/fog-faq.js?v=194'), 'public/faq/faq.js must reference /js/fog-faq.js?v=194');
+    assert.ok(sw.includes("'/css/fog-faq.css?v=195'"), 'public/sw.js must precache /css/fog-faq.css?v=195');
+    assert.ok(sw.includes("'/js/fog-faq.js?v=195'"), 'public/sw.js must precache /js/fog-faq.js?v=195');
+    assert.ok(faqShim.includes('/js/fog-faq.js?v=195'), 'public/faq/faq.js must reference /js/fog-faq.js?v=195');
 
     assert.ok(profileFormsJs.includes('function escapeHtml('), 'fog-profile-forms.js must define escapeHtml()');
     assert.equal(/\bon(?:click|change|input|submit)\s*=/i.test(profileFormsJs), false, 'fog-profile-forms.js must have ZERO inline event handlers');

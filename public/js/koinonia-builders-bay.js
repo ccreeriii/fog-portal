@@ -19,8 +19,8 @@
    ========================================================================== */
 
 import * as DEFAULT_THREE from '/vendor/three/three.module.min.js';
-import { buildScenicHorizonBackdrop, sampleOceanWaveHeight } from './koinonia-scenic-horizon.js?v=194';
-import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=194';
+import { buildScenicHorizonBackdrop, sampleOceanWaveHeight } from './koinonia-scenic-horizon.js?v=195';
+import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=195';
 
 const OVERLAY_ID = 'koinoniaBuildersBayOverlay';
 

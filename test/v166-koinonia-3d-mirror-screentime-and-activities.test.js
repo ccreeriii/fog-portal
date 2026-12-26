@@ -832,11 +832,11 @@ test('v166 — Koinonia 3D Phase 1: Real-Life Community Mirror, Dynamic Screen-T
         assert.equal(extCls.allowed, true, 'POST /api/koinonia/activities/external must be allowlisted in fog-offline-outbox.js');
 
         // /faq/ v166 Sync & Byte-for-Byte Match
-        assert.equal(FAQ_ASSET_VERSION, '194');
+        assert.equal(FAQ_ASSET_VERSION, '195');
         assert.equal(FAQ_SECTIONS.length, 10);
         const faqRes = await sandbox.request('/faq/', { cookie: member.cookie });
         assert.equal(faqRes.status, 200);
-        assert.ok(faqRes.text.includes('v194 / Current Portal Features'));
+        assert.ok(faqRes.text.includes('v195 / Current Portal Features'));
         for (const phrase of [
             'Koinonia',
             'Real-Life Community Mirror',
@@ -871,7 +871,7 @@ test('v166 — Koinonia 3D Phase 1: Real-Life Community Mirror, Dynamic Screen-T
         ]);
 
         assert.equal(staticFaqHtml, renderFaqPageHtml({ authenticated: false }), 'public/faq/index.html must match renderFaqPageHtml byte-for-byte');
-        assert.ok(faqShim.includes('/js/fog-faq.js?v=194'));
+        assert.ok(faqShim.includes('/js/fog-faq.js?v=195'));
 
         // Rebrand & Dual Window Aliases
         assert.ok(indexHtml.includes('>KOINONIA<'));
@@ -882,12 +882,12 @@ test('v166 — Koinonia 3D Phase 1: Real-Life Community Mirror, Dynamic Screen-T
         assert.ok(engineJs.includes('window.Koinonia3D ='));
         assert.ok(engineJs.includes('id="ehMirrorModal"'));
         assert.ok(engineJs.includes('Starry Rest Mode'));
-        assert.ok(engineJs.includes("from './ember-haven-chapters.js?v=194'"));
+        assert.ok(engineJs.includes("from './ember-haven-chapters.js?v=195'"));
 
         // 100% index.html -> sw.js precache parity + v166 cache bumps
-        assert.ok(swSource.includes("const CACHE_NAME = 'fog-portal-v194';"));
-        assert.ok(swSource.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v194';"));
-        assert.ok(indexHtml.includes('fog_sw_reloaded_v194'));
+        assert.ok(swSource.includes("const CACHE_NAME = 'fog-portal-v195';"));
+        assert.ok(swSource.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v195';"));
+        assert.ok(indexHtml.includes('fog_sw_reloaded_v195'));
         const indexAssets = extractIndexLocalAssets(indexHtml);
         const missingFromSw = indexAssets.filter((url) => !swSource.includes(`'${url}'`));
         assert.deepEqual(missingFromSw, [], `100% index.html -> sw.js precache parity (missing: ${missingFromSw.join(', ')})`);

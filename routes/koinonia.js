@@ -3573,11 +3573,11 @@ function mountKoinoniaRoutes(app, deps = {}) {
 
             if (viewerIncognito) {
                 // Matthew 6 Privacy: NEVER store or broadcast incognito user's coordinates, seat, or presence
+                const incogKey = deriveMemberOpaqueKey('member', youthId);
                 livePresenceMap.delete(youthId);
-                unifiedPresenceMap.delete(deriveMemberOpaqueKey('member', youthId));
-                if (app.locals && app.locals.emberHavenCoop && typeof app.locals.emberHavenCoop.removePresence === 'function') {
-                    app.locals.emberHavenCoop.removePresence(youthId);
-                }
+                unifiedPresenceMap.delete(incogKey);
+                if (app.locals && app.locals.koinoniaPresenceHub && typeof app.locals.koinoniaPresenceHub.broadcastRemove === 'function') app.locals.koinoniaPresenceHub.broadcastRemove(incogKey);
+                if (app.locals && app.locals.emberHavenCoop && typeof app.locals.emberHavenCoop.removePresence === 'function') app.locals.emberHavenCoop.removePresence(youthId);
             } else {
                 const safeFirst = formatSafePresenceFirstName(memberRow.name);
                 const lanternLevel = computeLanternLevel(profRow ? profRow.ember_sparks : 0);
@@ -3602,22 +3602,9 @@ function mountKoinoniaRoutes(app, deps = {}) {
                     updatedAt: nowMs
                 });
                 const prevUnified = unifiedPresenceMap.get(memberActorKey);
-                unifiedPresenceMap.set(memberActorKey, {
-                    actorKey: memberActorKey,
-                    youthId,
-                    displayName: safeFirst,
-                    avatar: avatarData.avatar,
-                    seat: seatIndex,
-                    x: finalX,
-                    z: finalZ,
-                    heading: finalFacing,
-                    state,
-                    emote: prevUnified && prevUnified.emote && (nowMs - (prevUnified.emoteAt || 0) < 12000) ? prevUnified.emote : null,
-                    emoteAt: prevUnified ? prevUnified.emoteAt : 0,
-                    badgeKind: 'member',
-                    lastSeenMs: nowMs,
-                    updatedAt: nowMs
-                });
+                const unifiedEntry = { actorKey: memberActorKey, youthId, displayName: safeFirst, avatar: avatarData.avatar, seat: seatIndex, x: finalX, z: finalZ, heading: finalFacing, state, emote: prevUnified && prevUnified.emote && (nowMs - (prevUnified.emoteAt || 0) < 12000) ? prevUnified.emote : null, emoteAt: prevUnified ? prevUnified.emoteAt : 0, badgeKind: 'member', lastSeenMs: nowMs, updatedAt: nowMs };
+                unifiedPresenceMap.set(memberActorKey, unifiedEntry);
+                if (app.locals && app.locals.koinoniaPresenceHub && typeof app.locals.koinoniaPresenceHub.broadcastMove === 'function') app.locals.koinoniaPresenceHub.broadcastMove(unifiedEntry);
                 if (app.locals && app.locals.emberHavenCoop && typeof app.locals.emberHavenCoop.updatePresence === 'function') {
                     app.locals.emberHavenCoop.updatePresence({
                         youthId,
