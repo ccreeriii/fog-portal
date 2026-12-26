@@ -19,8 +19,8 @@
    ========================================================================== */
 
 import * as DEFAULT_THREE from '/vendor/three/three.module.min.js';
-import { buildScenicHorizonBackdrop, sampleOceanWaveHeight } from './koinonia-scenic-horizon.js?v=192';
-import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=192';
+import { buildScenicHorizonBackdrop, sampleOceanWaveHeight } from './koinonia-scenic-horizon.js?v=193';
+import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=193';
 
 const OVERLAY_ID = 'koinoniaBuildersBayOverlay';
 
@@ -319,6 +319,12 @@ export function createBuildersBayEngine(options = {}) {
     let rafId = null;
     let lastFrameMs = 0;
     let poseSyncAcc = 0;
+    let paused = false;
+    const camState = {
+        zoomScale: 1.0,
+        yawOffset: 0,
+        aspect: 1.33
+    };
 
     const bridgeMeshes = new Map();
     const plateMeshes = new Map();
@@ -345,8 +351,15 @@ export function createBuildersBayEngine(options = {}) {
 
         const w = Math.max(320, Number(canvasHost.clientWidth) || (typeof window !== 'undefined' ? window.innerWidth : 640) || 640);
         const h = Math.max(240, Number(canvasHost.clientHeight) || (typeof window !== 'undefined' ? window.innerHeight : 480) || 480);
-        camera = new T.PerspectiveCamera(56, w / h, 0.2, 420);
-        camera.position.set(0, 7.6, 9.6);
+        camState.aspect = w / Math.max(1, h);
+        const initPortrait = camState.aspect < 0.85;
+        const initFov = initPortrait ? Math.min(66, 54 + (0.85 - camState.aspect) * 32) : 54;
+        camera = new T.PerspectiveCamera(initFov, camState.aspect, 0.2, 420);
+        const initDist = initPortrait ? 13.5 : 10.5;
+        camera.position.set(state.player.x, state.player.y + 7.8, state.player.z + initDist);
+        if (typeof camera.lookAt === 'function') {
+            camera.lookAt(state.player.x, state.player.y + 1.1, state.player.z - 2.4);
+        }
 
         try {
             renderer = new T.WebGLRenderer({
@@ -861,7 +874,7 @@ export function createBuildersBayEngine(options = {}) {
      * Deterministic fixed-timestep physics step (used by RAF loop and Node VM tests).
      */
     function step(rawDt) {
-        if (state.disposed || state.completed) return;
+        if (state.disposed || state.completed || paused) return;
         const dt = Math.max(0.001, Math.min(0.05, Number(rawDt) || 0.016));
         state.elapsedMs += dt * 1000;
 
@@ -967,11 +980,20 @@ export function createBuildersBayEngine(options = {}) {
             }
         }
         if (camera) {
-            camera.position.x += (pl.x - camera.position.x) * Math.min(1, dt * 6);
-            camera.position.y += ((pl.y + 6.8) - camera.position.y) * Math.min(1, dt * 6);
-            camera.position.z += ((pl.z + 9.2) - camera.position.z) * Math.min(1, dt * 6);
+            const isPortrait = camState.aspect < 0.85;
+            const baseDist = isPortrait ? 13.5 : 10.5;
+            const baseHeight = 7.8;
+            const dist = baseDist * camState.zoomScale;
+            const height = baseHeight * (0.72 + 0.28 * camState.zoomScale);
+            const desiredX = pl.x + Math.sin(camState.yawOffset) * dist;
+            const desiredY = pl.y + height;
+            const desiredZ = pl.z + Math.cos(camState.yawOffset) * dist;
+            const lerpF = Math.min(1, dt * 6.5);
+            camera.position.x += (desiredX - camera.position.x) * lerpF;
+            camera.position.y += (desiredY - camera.position.y) * lerpF;
+            camera.position.z += (desiredZ - camera.position.z) * lerpF;
             if (typeof camera.lookAt === 'function') {
-                camera.lookAt(pl.x, pl.y + 1.0, pl.z - 2.2);
+                camera.lookAt(pl.x, pl.y + 1.1, pl.z - 2.4);
             }
         }
         if (horizon && typeof horizon.update === 'function') {
@@ -1071,9 +1093,40 @@ export function createBuildersBayEngine(options = {}) {
         if (!renderer || !camera) return;
         const w = Math.max(320, Number(width) || 640);
         const h = Math.max(240, Number(height) || 480);
-        camera.aspect = w / h;
+        camState.aspect = w / h;
+        const isPortrait = camState.aspect < 0.85;
+        camera.fov = isPortrait ? Math.min(66, 54 + (0.85 - camState.aspect) * 32) : 54;
+        camera.aspect = camState.aspect;
         if (typeof camera.updateProjectionMatrix === 'function') camera.updateProjectionMatrix();
         if (typeof renderer.setSize === 'function') renderer.setSize(w, h, false);
+    }
+
+    function setZoomScale(nextScale) {
+        const clamped = Math.max(0.65, Math.min(1.75, Number(nextScale) || 1.0));
+        camState.zoomScale = Math.round(clamped * 100) / 100;
+        return camState.zoomScale;
+    }
+
+    function adjustZoom(delta) {
+        return setZoomScale(camState.zoomScale + (Number(delta) || 0));
+    }
+
+    function addCameraYaw(deltaRad) {
+        camState.yawOffset = Math.max(-1.25, Math.min(1.25, camState.yawOffset + (Number(deltaRad) || 0)));
+        return camState.yawOffset;
+    }
+
+    function resetCamera() {
+        camState.zoomScale = 1.0;
+        camState.yawOffset = 0;
+        return camState.zoomScale;
+    }
+
+    function setPaused(flag) {
+        paused = Boolean(flag);
+        if (!paused) {
+            lastFrameMs = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+        }
     }
 
     function dispose() {
@@ -1144,6 +1197,17 @@ export function createBuildersBayEngine(options = {}) {
         applyRemoteRoomState,
         applyRemotePose,
         getSnapshot,
+        setZoomScale,
+        adjustZoom,
+        addCameraYaw,
+        resetCamera,
+        setPaused,
+        getCameraState() { return { ...camState }; },
+        setPlayerSpawn(x, y, z) {
+            if (Number.isFinite(Number(x))) { state.player.x = Number(x); state.player.lastSafeX = Number(x); }
+            if (Number.isFinite(Number(y))) { state.player.y = Number(y); state.player.lastSafeY = Number(y); }
+            if (Number.isFinite(Number(z))) { state.player.z = Number(z); state.player.lastSafeZ = Number(z); }
+        },
         setMoveVector(x, y) { state.input.moveX = x; state.input.moveY = y; },
         queueJump() { state.input.jumpQueued = true; },
         queueAction() { state.input.actionQueued = true; },
@@ -1168,8 +1232,10 @@ const KoinoniaBuildersBay = {
         view: 'lobby', // 'lobby' | 'playing' | 'victory'
         selectedMission: 'bridge-crossing',
         room: null,
+        isLocalHost: false,
         joinCodeInput: '',
         calloutsOpen: false,
+        guideOpen: false,
         calloutToast: '',
         leaderboard: [],
         personalBests: [],
@@ -1187,6 +1253,56 @@ const KoinoniaBuildersBay = {
         return Boolean(this.isOpenFlag);
     },
 
+    isCallerHost(room) {
+        if (!room) return false;
+        if (this.uiState.isLocalHost) return true;
+        const selfKey = this.opts && this.opts.actorKey ? String(this.opts.actorKey) : '';
+        if (selfKey && room.hostActorKey && String(room.hostActorKey) === selfKey) return true;
+        if (selfKey && Array.isArray(room.players)) {
+            const me = room.players.find((p) => p && String(p.actorKey) === selfKey);
+            if (me && me.isHost) return true;
+        }
+        return false;
+    },
+
+    getMissionGuide(slug) {
+        if (slug === 'lantern-relay') {
+            return {
+                title: '🏮 Rising-Tide Lantern Relay',
+                goal: 'Light all 5 Storm Beacons across the tidal timber docks before the tide slows you down.',
+                steps: [
+                    'Walk to the Harbor Brazier on the Start Pier to pick up a glowing storm lantern.',
+                    'Move with the left joystick (or WASD / Arrow keys) and tap JUMP (Space) over tidal gaps.',
+                    'Tap PASS (E) to relay the lantern to Pip or a teammate for a 3.5-second teamwork speed burst!',
+                    'Approach each of the 5 Storm Beacons while carrying the lantern to light them up.'
+                ],
+                tip: 'Tap 💬 in the top bar for preset teamwork callouts, and use − / + / 🔭 (or pinch) to adjust your harbor view.'
+            };
+        }
+        if (slug === 'supply-rescue') {
+            return {
+                title: '📦 Village Supply Rescue',
+                goal: 'Deliver all 6 harbor supply crates to the glowing Village Storefront.',
+                steps: [
+                    'Walk onto or tap GRAB (E) beside any crate to pick it up, then bring it to the Village Storefront.',
+                    'Two golden crates are heavy double-carry crates — carry them beside Pip or a teammate for 2× speed!',
+                    'Watch out for low-tide splash waves on outer docks. If a teammate is caught in a Splash Bubble, tap GRAB (E) near them to revive them!'
+                ],
+                tip: 'Tap 💬 to call "Help carry this!" or "I\'ve got you!" anytime.'
+            };
+        }
+        return {
+            title: '🌉 Dual-Switch Bridge Crossing',
+            goal: 'Raise and permanently latch all 3 harbor drawbridges, then cross together to the Lighthouse Pier.',
+            steps: [
+                'Stand on an orange glowing Pressure Plate (or let Pip / a teammate hold one) to lower the drawbridge ahead.',
+                'Cross the raised drawbridge and step up to the golden Lock Lever on the far side to latch it permanently open!',
+                'Repeat for all 3 bridges, then cross the final pier to the Coastal Lighthouse Beacon.'
+            ],
+            tip: 'Use − / + / 🔭 or pinch-to-zoom for a wider view of plates and bridges, and tap 💬 to signal "Hold the switch!" or "Cross now!"'
+        };
+    },
+
     open(options = {}) {
         this.opts = (options && typeof options === 'object') ? options : {};
         this.isOpenFlag = true;
@@ -1194,14 +1310,21 @@ const KoinoniaBuildersBay = {
         this.uiState.errorMsg = '';
         this.uiState.calloutToast = '';
         this.uiState.calloutsOpen = false;
+        this.uiState.guideOpen = false;
         this.uiState.victoryResult = null;
         if (this.opts.missionSlug) {
             this.uiState.selectedMission = getMissionMeta(this.opts.missionSlug).slug;
         }
+        if (this.opts.room && this.opts.room.code) {
+            this.uiState.room = this.opts.room;
+            this.uiState.isLocalHost = Boolean(this.opts.isHost);
+        }
         this.ensureOverlay();
         this.render();
         void this.fetchMissionsAndBoard();
-        if (this.opts.joinCode) {
+        if (this.uiState.room && this.uiState.room.code) {
+            this.connectRoomStream(this.uiState.room.code);
+        } else if (this.opts.joinCode) {
             this.uiState.joinCodeInput = String(this.opts.joinCode).trim().toUpperCase().slice(0, 4);
             void this.joinRoom(this.uiState.joinCodeInput);
         }
@@ -1281,7 +1404,7 @@ const KoinoniaBuildersBay = {
                 const nextSlug = getMissionMeta(missionBtn.getAttribute('data-kbb-mission')).slug;
                 this.uiState.selectedMission = nextSlug;
                 this.uiState.errorMsg = '';
-                if (this.uiState.room && this.uiState.room.code && this.uiState.room.status === 'lobby') {
+                if (this.uiState.room && this.uiState.room.code && (this.uiState.room.status === 'lobby' || this.uiState.room.status === 'waiting')) {
                     void this.postRoomAction(this.uiState.room.code, 'set_mission', { missionSlug: nextSlug });
                 }
                 this.render();
@@ -1289,20 +1412,57 @@ const KoinoniaBuildersBay = {
                 return;
             }
             if (target.closest('[data-kbb-play-solo]')) {
+                this.uiState.errorMsg = '';
                 this.launchPlay('solo_bot');
                 return;
             }
             if (target.closest('[data-kbb-host-room]')) {
+                this.uiState.errorMsg = '';
                 void this.createRoom();
                 return;
             }
             if (target.closest('[data-kbb-join-room]')) {
+                this.uiState.errorMsg = '';
                 const inp = this.overlayEl && this.overlayEl.querySelector('[data-kbb-code-input]');
                 void this.joinRoom(inp ? inp.value : this.uiState.joinCodeInput);
                 return;
             }
             if (target.closest('[data-kbb-start-room]')) {
                 void this.startRoomMission();
+                return;
+            }
+            if (target.closest('[data-kbb-cancel-lobby]')) {
+                void this.cancelMissionToLobby();
+                return;
+            }
+            if (target.closest('[data-kbb-leave-squad]')) {
+                void this.leaveCurrentSquad();
+                return;
+            }
+            if (target.closest('[data-kbb-cancel-new-squad]')) {
+                void this.cancelAndResetSquad();
+                return;
+            }
+            if (target.closest('[data-kbb-open-guide]')) {
+                this.uiState.calloutsOpen = false;
+                this.syncCalloutTray();
+                this.setGuideOpen(true);
+                return;
+            }
+            if (target.closest('[data-kbb-resume-guide]')) {
+                this.setGuideOpen(false);
+                return;
+            }
+            if (target.closest('[data-kbb-zoom-out]')) {
+                if (this.engine) this.engine.adjustZoom(0.16);
+                return;
+            }
+            if (target.closest('[data-kbb-zoom-in]')) {
+                if (this.engine) this.engine.adjustZoom(-0.16);
+                return;
+            }
+            if (target.closest('[data-kbb-zoom-reset]')) {
+                if (this.engine) this.engine.resetCamera();
                 return;
             }
             const copyBtn = target.closest('[data-kbb-copy-code]');
@@ -1328,6 +1488,10 @@ const KoinoniaBuildersBay = {
                 this.uiState.calloutsOpen = false;
                 this.syncCalloutTray();
                 return;
+            }
+            if (this.uiState.calloutsOpen && !target.closest('[data-kbb-callout-tray]')) {
+                this.uiState.calloutsOpen = false;
+                this.syncCalloutTray();
             }
             if (target.closest('[data-kbb-jump]')) {
                 if (this.engine) this.engine.queueJump();
@@ -1362,11 +1526,22 @@ const KoinoniaBuildersBay = {
 
         this.boundKeyDown = (e) => {
             if (!this.isOpenFlag) return;
-            if (e.key === 'Escape' && this.uiState.view !== 'playing') {
-                this.close();
-                return;
+            if (e.key === 'Escape') {
+                if (this.uiState.guideOpen) {
+                    this.setGuideOpen(false);
+                    return;
+                }
+                if (this.uiState.calloutsOpen) {
+                    this.uiState.calloutsOpen = false;
+                    this.syncCalloutTray();
+                    return;
+                }
+                if (this.uiState.view !== 'playing') {
+                    this.close();
+                    return;
+                }
             }
-            if (this.engine) {
+            if (this.engine && !this.uiState.guideOpen) {
                 this.engine.setKey(e.code, true);
                 if (e.code === 'Space') this.engine.queueJump();
                 if (e.code === 'KeyE' || e.code === 'Enter') this.engine.queueAction();
@@ -1433,12 +1608,75 @@ const KoinoniaBuildersBay = {
                 return;
             }
             this.uiState.room = data.room;
+            this.uiState.isLocalHost = true;
             this.connectRoomStream(data.room.code);
             this.render();
         } catch (_err) {
             this.uiState.errorMsg = 'Network error creating squad room.';
             this.render();
         }
+    },
+
+    async cancelMissionToLobby() {
+        const code = this.uiState.room && this.uiState.room.code;
+        if (this.engine) {
+            this.engine.dispose();
+            this.engine = null;
+        }
+        this.uiState.guideOpen = false;
+        this.uiState.calloutsOpen = false;
+        if (code && this.isCallerHost(this.uiState.room)) {
+            const res = await this.postRoomAction(code, 'cancel_to_lobby', { type: 'cancel_to_lobby' });
+            if (res && res.room) {
+                this.uiState.room = res.room;
+            }
+        }
+        this.uiState.view = 'lobby';
+        this.uiState.errorMsg = '';
+        this.uiState.calloutToast = '⏹ Squad returned to Lobby — ready to wait for friends or switch missions!';
+        this.render();
+        void this.fetchLeaderboard();
+    },
+
+    async leaveCurrentSquad() {
+        const code = this.uiState.room && this.uiState.room.code;
+        if (code) {
+            await this.postRoomAction(code, 'leave', { type: 'leave' });
+        }
+        this.teardownEngineAndStream();
+        this.uiState.room = null;
+        this.uiState.isLocalHost = false;
+        this.uiState.guideOpen = false;
+        this.uiState.calloutsOpen = false;
+        this.uiState.view = 'lobby';
+        this.uiState.errorMsg = '';
+        this.render();
+        void this.fetchLeaderboard();
+    },
+
+    async cancelAndResetSquad() {
+        const code = this.uiState.room && this.uiState.room.code;
+        if (code) {
+            const act = this.isCallerHost(this.uiState.room) ? 'close_room' : 'leave';
+            await this.postRoomAction(code, act, { type: act });
+        }
+        this.teardownEngineAndStream();
+        this.uiState.room = null;
+        this.uiState.isLocalHost = false;
+        this.uiState.errorMsg = '';
+        this.uiState.calloutToast = '';
+        this.uiState.view = 'lobby';
+        this.render();
+        void this.fetchLeaderboard();
+    },
+
+    setGuideOpen(openFlag) {
+        this.uiState.guideOpen = Boolean(openFlag);
+        if (this.engine && typeof this.engine.setPaused === 'function') {
+            this.engine.setPaused(this.uiState.guideOpen);
+        }
+        const modal = this.overlayEl && this.overlayEl.querySelector('[data-kbb-guide-modal]');
+        if (modal) modal.hidden = !this.uiState.guideOpen;
     },
 
     async joinRoom(rawCode) {
@@ -1464,9 +1702,17 @@ const KoinoniaBuildersBay = {
                 return;
             }
             this.uiState.room = data.room;
+            this.uiState.isLocalHost = false;
             if (data.room.missionSlug) this.uiState.selectedMission = getMissionMeta(data.room.missionSlug).slug;
             this.connectRoomStream(data.room.code);
-            this.render();
+            if (data.room.status === 'active' || data.room.status === 'running') {
+                this.launchPlay('coop');
+                if (data.room.buildersState && this.engine) {
+                    this.engine.applyRemoteRoomState(data.room);
+                }
+            } else {
+                this.render();
+            }
         } catch (_err) {
             this.uiState.errorMsg = 'Network error joining squad room.';
             this.render();
@@ -1506,6 +1752,52 @@ const KoinoniaBuildersBay = {
                     }
                     handleRoomLaunchIfActive(roomObj);
                 } catch (_err) {}
+            });
+            es.addEventListener('player_joined', (ev) => {
+                try {
+                    const payload = JSON.parse(ev.data);
+                    if (payload && payload.room) this.uiState.room = payload.room;
+                    if (payload && payload.displayName) {
+                        this.showCalloutToast(`⚓ ${payload.displayName} joined the squad!`);
+                    }
+                    if (this.engine && payload && payload.actorKey) {
+                        this.engine.applyRemotePose({
+                            actorKey: payload.actorKey,
+                            displayName: payload.displayName || 'Friend',
+                            x: payload.spawn ? payload.spawn.x : 0,
+                            y: payload.spawn ? payload.spawn.y : 0.62,
+                            z: payload.spawn ? payload.spawn.z : 1.0,
+                            rotY: 0
+                        });
+                    } else if (this.uiState.view === 'lobby') {
+                        this.render();
+                    }
+                } catch (_err) {}
+            });
+            es.addEventListener('room_reset', (ev) => {
+                try {
+                    const payload = JSON.parse(ev.data);
+                    if (this.engine) {
+                        this.engine.dispose();
+                        this.engine = null;
+                    }
+                    if (payload && payload.room) this.uiState.room = payload.room;
+                    this.uiState.guideOpen = false;
+                    this.uiState.calloutsOpen = false;
+                    this.uiState.view = 'lobby';
+                    this.uiState.calloutToast = '⏹ Host returned squad to Lobby.';
+                    this.render();
+                } catch (_err) {}
+            });
+            es.addEventListener('room_closed', () => {
+                this.teardownEngineAndStream();
+                this.uiState.room = null;
+                this.uiState.isLocalHost = false;
+                this.uiState.guideOpen = false;
+                this.uiState.calloutsOpen = false;
+                this.uiState.view = 'lobby';
+                this.uiState.calloutToast = '⏹ Host closed the squad room.';
+                this.render();
             });
             es.addEventListener('builders_state', (ev) => {
                 try {
@@ -1680,8 +1972,71 @@ const KoinoniaBuildersBay = {
         }
 
         this.bindJoystick();
+        this.bindCameraGestures(host);
+        if (mode === 'coop' && this.uiState.room && Array.isArray(this.uiState.room.players)) {
+            const selfKey = this.opts && this.opts.actorKey ? String(this.opts.actorKey) : '';
+            const me = selfKey ? this.uiState.room.players.find((p) => p && String(p.actorKey) === selfKey) : null;
+            if (me && Number.isFinite(Number(me.x)) && Number.isFinite(Number(me.z))) {
+                this.engine.setPlayerSpawn(Number(me.x), Number(me.y) || 0.62, Number(me.z));
+            }
+            if (this.uiState.room.buildersState) {
+                this.engine.applyRemoteRoomState(this.uiState.room);
+            }
+        }
         this.engine.start();
         return true;
+    },
+
+    bindCameraGestures(host) {
+        if (!host) return;
+        const activePointers = new Map();
+        let lastPinchDist = null;
+        let orbitPointerId = null;
+        let lastOrbitX = 0;
+
+        host.addEventListener('wheel', (ev) => {
+            if (!this.engine || this.uiState.guideOpen) return;
+            ev.preventDefault();
+            this.engine.adjustZoom(ev.deltaY > 0 ? 0.1 : -0.1);
+        }, { passive: false });
+
+        host.addEventListener('pointerdown', (ev) => {
+            activePointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+            if (activePointers.size === 1) {
+                orbitPointerId = ev.pointerId;
+                lastOrbitX = ev.clientX;
+                lastPinchDist = null;
+            } else if (activePointers.size === 2) {
+                orbitPointerId = null;
+                const pts = Array.from(activePointers.values());
+                lastPinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+            }
+        });
+        host.addEventListener('pointermove', (ev) => {
+            if (!activePointers.has(ev.pointerId) || !this.engine || this.uiState.guideOpen) return;
+            activePointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+            if (activePointers.size === 2) {
+                const pts = Array.from(activePointers.values());
+                const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+                if (lastPinchDist && Math.abs(dist - lastPinchDist) > 2) {
+                    this.engine.adjustZoom((lastPinchDist - dist) * 0.0045);
+                }
+                lastPinchDist = dist;
+            } else if (activePointers.size === 1 && orbitPointerId === ev.pointerId) {
+                const dx = ev.clientX - lastOrbitX;
+                lastOrbitX = ev.clientX;
+                if (Math.abs(dx) > 1) {
+                    this.engine.addCameraYaw(-dx * 0.006);
+                }
+            }
+        });
+        const releasePtr = (ev) => {
+            activePointers.delete(ev.pointerId);
+            if (orbitPointerId === ev.pointerId) orbitPointerId = null;
+            if (activePointers.size < 2) lastPinchDist = null;
+        };
+        host.addEventListener('pointerup', releasePtr);
+        host.addEventListener('pointercancel', releasePtr);
     },
 
     bindJoystick() {
@@ -1813,6 +2168,15 @@ const KoinoniaBuildersBay = {
             const actionLabel = mission.slug === 'lantern-relay'
                 ? 'PASS'
                 : (mission.slug === 'supply-rescue' ? 'GRAB' : 'USE');
+            const isCoop = Boolean(this.uiState.room && this.uiState.room.code);
+            const isHost = isCoop && this.isCallerHost(this.uiState.room);
+            const guide = this.getMissionGuide(mission.slug);
+            const exitBtnHtml = isCoop
+                ? (isHost
+                    ? `<button type="button" class="kbb-hud-btn kbb-hud-btn--wide" data-kbb-cancel-lobby="1" aria-label="Back to Lobby">⏹ Back to Lobby</button>`
+                    : `<button type="button" class="kbb-hud-btn kbb-hud-btn--wide" data-kbb-leave-squad="1" aria-label="Leave Squad">Leave Squad</button>`)
+                : `<button type="button" class="kbb-hud-btn" data-kbb-back-lobby="1" aria-label="Exit Mission">✕</button>`;
+
             this.overlayEl.innerHTML = `
                 <div class="kbb-stage">
                     <div class="kbb-canvas-host" data-kbb-canvas-host="1"></div>
@@ -1824,16 +2188,25 @@ const KoinoniaBuildersBay = {
                             </div>
                             <div class="kbb-topbar__right">
                                 <span class="kbb-pill kbb-pill--timer" data-kbb-timer="1">00:00.0</span>
-                                <button type="button" class="kbb-hud-btn" data-kbb-toggle-callouts="1" aria-label="Preset Teamwork Callouts">📣</button>
-                                <button type="button" class="kbb-hud-btn" data-kbb-back-lobby="1" aria-label="Exit Mission">✕</button>
+                                <button type="button" class="kbb-hud-btn" data-kbb-open-guide="1" aria-label="Goal &amp; How to Play" title="Goal &amp; How to Play">❓</button>
+                                <button type="button" class="kbb-hud-btn" data-kbb-toggle-callouts="1" aria-label="Preset Teamwork Callouts" title="Quick Callouts">💬</button>
+                                ${exitBtnHtml}
                             </div>
                         </div>
                         <div class="kbb-prompt-bar" data-kbb-prompt="1">Work together to complete ${escapeHtml(mission.shortTitle)}!</div>
+                        <div class="kbb-zoom-dock" aria-label="Camera Zoom Controls">
+                            <button type="button" class="kbb-zoom-btn" data-kbb-zoom-out="1" aria-label="Zoom Out" title="Zoom Out">−</button>
+                            <button type="button" class="kbb-zoom-btn" data-kbb-zoom-in="1" aria-label="Zoom In" title="Zoom In">+</button>
+                            <button type="button" class="kbb-zoom-btn" data-kbb-zoom-reset="1" aria-label="Reset Camera" title="Reset Camera">🔭</button>
+                        </div>
                         <div class="kbb-callout-banner" data-kbb-callout-banner="1" hidden></div>
                         <div class="kbb-callout-tray" data-kbb-callout-tray="1" hidden>
-                            ${Object.entries(BUILDERS_CALLOUTS).map(([k, lbl]) => `
-                                <button type="button" class="kbb-callout-chip" data-kbb-send-callout="${escapeHtml(k)}">${escapeHtml(lbl)}</button>
-                            `).join('')}
+                            <div class="kbb-callout-tray__head">💬 Quick Teamwork Callouts</div>
+                            <div class="kbb-callout-tray__grid">
+                                ${Object.entries(BUILDERS_CALLOUTS).map(([k, lbl]) => `
+                                    <button type="button" class="kbb-callout-chip" data-kbb-send-callout="${escapeHtml(k)}">${escapeHtml(lbl)}</button>
+                                `).join('')}
+                            </div>
                         </div>
                         <div class="kbb-controls">
                             <div class="kbb-joystick kmc-joy-pad" data-kbb-joystick="1" role="application" aria-label="Move Joystick">
@@ -1842,6 +2215,27 @@ const KoinoniaBuildersBay = {
                             <div class="kbb-action-pad">
                                 <button type="button" class="kmc-btn kmc-btn--dash" data-kbb-action="1"><span class="kmc-btn__caption">${escapeHtml(actionLabel)}</span></button>
                                 <button type="button" class="kmc-btn kmc-btn--jump" data-kbb-jump="1"><span class="kmc-btn__caption">JUMP</span></button>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="k-guide-backdrop" data-kbb-guide-modal="1" ${this.uiState.guideOpen ? '' : 'hidden'}>
+                        <div class="k-guide-card" role="dialog" aria-modal="true" aria-label="Goal and How to Play">
+                            <div class="k-guide-head">
+                                <div>
+                                    <span class="kst-eyebrow">🎯 Goal &amp; How to Play</span>
+                                    <h3 class="k-guide-title">${escapeHtml(guide.title)}</h3>
+                                </div>
+                                <button type="button" class="kst-close" data-kbb-resume-guide="1" aria-label="Close Guide">✕</button>
+                            </div>
+                            <div class="k-guide-body" data-scrollable="1">
+                                <div class="k-guide-goal"><strong>Mission Goal:</strong> ${escapeHtml(guide.goal)}</div>
+                                <ul class="k-guide-list">
+                                    ${guide.steps.map((s) => `<li>${escapeHtml(s)}</li>`).join('')}
+                                </ul>
+                                <p class="k-guide-tip">💡 ${escapeHtml(guide.tip)}</p>
+                            </div>
+                            <div class="k-guide-foot">
+                                <button type="button" class="kst-btn kst-btn--primary" data-kbb-resume-guide="1">Got It — Resume Game</button>
                             </div>
                         </div>
                     </div>
@@ -1918,6 +2312,7 @@ const KoinoniaBuildersBay = {
                     </div>
                     <div class="kst-actions" style="margin-top:10px;margin-bottom:0;">
                         <button type="button" class="kst-btn kst-btn--primary" data-kbb-start-room="1">🚀 Start 3D Harbor Mission</button>
+                        <button type="button" class="kst-btn kst-btn--ghost" data-kbb-cancel-new-squad="1">🔄 Cancel / New Squad</button>
                     </div>
                 </div>
             `

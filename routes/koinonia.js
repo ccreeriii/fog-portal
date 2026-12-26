@@ -1060,7 +1060,12 @@ function mountKoinoniaRoutes(app, deps = {}) {
     if (app.locals && typeof app.locals === 'object') {
         app.locals.koinoniaUnifiedPresence = unifiedPresenceMap;
     }
-    const { deriveOpaqueActorKey: deriveMemberOpaqueKey } = require('../lib/koinonia-guest');
+    const {
+        deriveOpaqueActorKey: deriveMemberOpaqueKey,
+        ensureLiveInboxMap,
+        getLiveInboxSnapshot
+    } = require('../lib/koinonia-guest');
+    ensureLiveInboxMap(app.locals);
     const affinityCache = new Map(); // youthId -> { groupKeys: Set<string>, cachedAt: number }
     const fellowshipSparkCooldowns = new Map(); // `${fromId}:${toId}` -> lastAwardMs
 
@@ -1372,6 +1377,8 @@ function mountKoinoniaRoutes(app, deps = {}) {
         const outerCrowd = outerAll.slice(0, MAX_OUTER_CROWD_DISPLAY);
         const members = [...innerCircle, ...outerAll].slice(0, MAX_VISIBLE_PRESENCE);
         const visitors = members.filter((m) => !m.isSelf);
+        const viewerActorKey = viewerYouthId ? deriveMemberOpaqueKey('member', viewerYouthId) : null;
+        const liveInbox = getLiveInboxSnapshot(app.locals, viewerActorKey);
 
         return {
             ok: true,
@@ -1384,7 +1391,9 @@ function mountKoinoniaRoutes(app, deps = {}) {
             outerCrowd,
             roster: members,
             members,
-            visitors
+            visitors,
+            incomingNotifications: liveInbox.incomingNotifications,
+            unreadNotificationsCount: liveInbox.unreadNotificationsCount
         };
     }
 

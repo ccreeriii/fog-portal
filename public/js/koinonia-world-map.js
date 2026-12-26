@@ -3308,6 +3308,7 @@ export function createPilgrimAvatar({
     isSelf = false,
     seated = true,
     youthId = null,
+    actorKey = null,
     showNameTag = true,
     avatar = null
 } = {}) {
@@ -3318,6 +3319,9 @@ export function createPilgrimAvatar({
     if (youthId !== null && youthId !== undefined) {
         group.userData.avatarYouthId = Number(youthId);
     }
+    group.userData.peerActorKey = actorKey ? String(actorKey) : null;
+    group.userData.peerName = formatAvatarFirstName(name);
+    group.userData.peerAvatar = avatar && typeof avatar === 'object' ? { ...avatar } : null;
 
     const bodyPivot = new THREE.Group();
     group.add(bodyPivot);
@@ -4327,6 +4331,9 @@ export function createOuterCrowdManager(parentGroup, threeRef = THREE) {
                 const peerKey = String(m.actorKey || m.id || (Number(m.youthId) > 0 ? m.youthId : `outer_${i}`));
                 manager.activeMembers.push({
                     actorKey: peerKey,
+                    peerActorKey: peerKey,
+                    peerName: safeName,
+                    peerAvatar: memberAvatar,
                     youthId: Number(m.youthId) > 0 ? Number(m.youthId) : null,
                     firstName: safeName,
                     x: slot.x,

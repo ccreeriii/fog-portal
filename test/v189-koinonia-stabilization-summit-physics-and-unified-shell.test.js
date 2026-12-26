@@ -14,7 +14,7 @@
  * 3. iOS Modal Touch Scrolling & Crisp Solid #FFFFFF Headers (zero blurry backdrop-filter top band)
  * 4. Guest Avatar Nameplate ("Mika" / rename -> "Alex" in place, NEVER "FOG")
  * 5. Unified Member Portal Koinonia (Campfires/Play/Goals + Formation) vs. Strict Public /play Isolation
- * 6. Parity: fog-portal-v192 SW precache, /faq/ v189 sync, and 24 koinonia_* tables intact
+ * 6. Parity: fog-portal-v193 SW precache, /faq/ v189 sync, and 24 koinonia_* tables intact
  */
 
 const assert = require('node:assert/strict');
@@ -528,31 +528,31 @@ test('v189 — 5. Member Portal Koinonia surfaces Campfires/Play/Goals + Formati
 });
 
 // =========================================================================
-// 6. PARITY: fog-portal-v192 SW PRECACHE, /faq/ v189 SYNC & 24 TABLES
+// 6. PARITY: fog-portal-v193 SW PRECACHE, /faq/ v189 SYNC & 24 TABLES
 // =========================================================================
-test('v189 — 6. SW fog-portal-v192 precache parity, /faq/ v189 sync & 24 koinonia_* tables intact', async () => {
+test('v189 — 6. SW fog-portal-v193 precache parity, /faq/ v189 sync & 24 koinonia_* tables intact', async () => {
     const sw = fs.readFileSync(path.join(repoRoot, 'public', 'sw.js'), 'utf8');
     const indexHtml = fs.readFileSync(path.join(repoRoot, 'public', 'index.html'), 'utf8');
     const playHtml = fs.readFileSync(path.join(repoRoot, 'public', 'play.html'), 'utf8');
     const faqHtml = fs.readFileSync(path.join(repoRoot, 'public', 'faq', 'index.html'), 'utf8');
     const faqJs = fs.readFileSync(path.join(repoRoot, 'public', 'faq', 'faq.js'), 'utf8');
 
-    assert.ok(sw.includes("const CACHE_NAME = 'fog-portal-v192'"));
-    assert.ok(sw.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v192'"));
-    assert.ok(sw.includes('/js/koinonia-obby-core.js?v=192'));
-    assert.ok(sw.includes('/js/koinonia-summit-trials.js?v=192'));
-    assert.ok(sw.includes('/js/koinonia-campfires-ui.js?v=192'));
-    assert.ok(sw.includes('/js/ember-haven-3d.js?v=192'));
+    assert.ok(sw.includes("const CACHE_NAME = 'fog-portal-v193'"));
+    assert.ok(sw.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v193'"));
+    assert.ok(sw.includes('/js/koinonia-obby-core.js?v=193'));
+    assert.ok(sw.includes('/js/koinonia-summit-trials.js?v=193'));
+    assert.ok(sw.includes('/js/koinonia-campfires-ui.js?v=193'));
+    assert.ok(sw.includes('/js/ember-haven-3d.js?v=193'));
     assert.ok(sw.includes("url.pathname.startsWith('/api/koinonia/public/')"));
     assert.ok(sw.includes("url.pathname.startsWith('/api/koinonia/campfires/')"));
     assert.ok(sw.includes('staleWhileRevalidateStatic'));
 
-    assert.ok(indexHtml.includes('fog_sw_reloaded_v192'));
-    assert.ok(indexHtml.includes('/js/koinonia-summit-trials.js?v=192'));
-    assert.ok(playHtml.includes('/js/koinonia-summit-trials.js?v=192'));
-    assert.ok(playHtml.includes('/css/koinonia-public.css?v=192'));
-    assert.equal(FAQ_ASSET_VERSION, '192');
-    assert.ok(faqJs.includes('?v=192'));
+    assert.ok(indexHtml.includes('fog_sw_reloaded_v193'));
+    assert.ok(indexHtml.includes('/js/koinonia-summit-trials.js?v=193'));
+    assert.ok(playHtml.includes('/js/koinonia-summit-trials.js?v=193'));
+    assert.ok(playHtml.includes('/css/koinonia-public.css?v=193'));
+    assert.equal(FAQ_ASSET_VERSION, '193');
+    assert.ok(faqJs.includes('?v=193'));
     assert.equal(faqHtml, renderFaqPageHtml({ authenticated: false }));
 
     // Verify all 24 koinonia_* tables intact under PRAGMA foreign_keys = ON
@@ -570,7 +570,7 @@ test('v189 — 6. SW fog-portal-v192 precache parity, /faq/ v189 sync & 24 koino
             db,
             `SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'koinonia_%' ORDER BY name ASC`
         )).map((r) => r.name);
-        assert.equal(tables.length, 26, `Expected 26 koinonia_* tables, found ${tables.length}`);
+        assert.equal(tables.length, 27, `Expected 27 koinonia_* tables, found ${tables.length}`);
     } finally {
         await closeDb(db);
         await fsp.rm(tmpDir, { recursive: true, force: true }).catch(() => {});

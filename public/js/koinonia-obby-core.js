@@ -21,7 +21,7 @@
    ========================================================================== */
 
 import * as THREE from '/vendor/three/three.module.min.js';
-import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=192';
+import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=193';
 
 function safeSampleOceanWaveHeight(x = 0, z = 0, elapsed = 0, opts = null) {
     if (typeof window !== 'undefined' && window.KoinoniaScenicHorizon && typeof window.KoinoniaScenicHorizon.sampleOceanWaveHeight === 'function') {
@@ -224,6 +224,7 @@ export const KoinoniaObbyEngine = {
     // World & physics state
     world: null,
     runState: null,
+    cameraZoomScale: 1.0,
     input: {
         keys: new Set(),
         joyPointerId: null,
@@ -274,6 +275,7 @@ export const KoinoniaObbyEngine = {
 
         this.runState = {
             phase: 'briefing', // 'briefing' | 'playing' | 'summary'
+            pausedByGuide: false,
             actNum: resumeAct,
             elapsedMs: checkpoint ? Math.max(0, Number(checkpoint.elapsedMs) || 0) : 0,
             fallsCount: checkpoint ? Math.max(0, Number(checkpoint.fallsCount) || 0) : 0,
@@ -373,7 +375,10 @@ export const KoinoniaObbyEngine = {
                 this.canvasHostEl.appendChild(renderer.domElement);
             }
             this.renderer = renderer;
-            this.camera = new THREE.PerspectiveCamera(58, w / Math.max(1, h), 0.1, 220);
+            this.cameraZoomScale = 1.0;
+            const aspect = w / Math.max(1, h);
+            const initFov = aspect < 0.85 ? Math.min(68, 56 + (0.85 - aspect) * 28) : 58;
+            this.camera = new THREE.PerspectiveCamera(initFov, aspect, 0.1, 220);
             return true;
         } catch (_err) {
             return false;
@@ -522,7 +527,7 @@ export const KoinoniaObbyEngine = {
         let regattaWaveAmp = Number(act.waveAmplitude) || 0.34;
         const summitFormat = String(act.summitFormat || (this.course && this.course.summitFormat) || '');
 
-        if (this.course && this.course.mode === 'summit') {
+        if (this.course && (this.course.mode === 'summit' || this.course.mode === 'campaign')) {
             if (summitFormat === 'sail-regatta') {
                 const segs = isEco ? 16 : 26;
                 const oceanGeo = new THREE.PlaneGeometry(240, 240, segs, segs);
@@ -1180,7 +1185,7 @@ export const KoinoniaObbyEngine = {
                 const w = Number(def.w) || 3.2;
                 const h = Number(def.h) || 0.7;
                 const d = Number(def.d) || 3.2;
-                const isSummitBeacon = Boolean(this.course && this.course.mode === 'summit');
+                const isSummitBeacon = Boolean(this.course && (this.course.mode === 'summit' || this.course.mode === 'campaign'));
                 const tbl = new THREE.Group();
                 tbl.position.set(def.x, def.y, def.z);
                 const pedestal = new THREE.Mesh(
@@ -1450,7 +1455,7 @@ export const KoinoniaObbyEngine = {
             }
         }
 
-        if (rs.phase !== 'playing') {
+        if (rs.phase !== 'playing' || rs.pausedByGuide) {
             return;
         }
 
@@ -2000,9 +2005,10 @@ export const KoinoniaObbyEngine = {
             this.respawnAtCheckpoint(true, 'Respawned at last checkpoint');
         }
 
-        // 12. Smooth angled follow-camera (zero per-frame allocations)
-        const camOffY = isSailRegatta ? 8.2 : (w.summitFormat === 'courtyard-explorer' ? 8.6 : 6.4);
-        const camOffZ = isSailRegatta ? 12.6 : (w.summitFormat === 'courtyard-explorer' ? 11.4 : 9.2);
+        // 12. Smooth angled follow-camera with zoomScale (zero per-frame allocations)
+        const zScale = clamp(Number(this.cameraZoomScale) || 1.0, 0.65, 1.75);
+        const camOffY = (isSailRegatta ? 8.2 : (w.summitFormat === 'courtyard-explorer' ? 8.6 : 6.4)) * (0.75 + 0.25 * zScale);
+        const camOffZ = (isSailRegatta ? 12.6 : (w.summitFormat === 'courtyard-explorer' ? 11.4 : 9.2)) * zScale;
         SCRATCH_CAM_TARGET.set(pos.x, pos.y + camOffY, pos.z + camOffZ);
         SCRATCH_CAM_DESIRED.copy(this.camera.position).lerp(SCRATCH_CAM_TARGET, Math.min(1, dt * 6.5));
         this.camera.position.copy(SCRATCH_CAM_DESIRED);
@@ -2183,16 +2189,19 @@ export const KoinoniaObbyEngine = {
         if (!this.hudEl || !this.course || !this.runState) return;
         const rs = this.runState;
         const totalActs = this.course.acts.length;
-        const isSummit = this.course.mode === 'summit';
+        const isSummit = this.course.mode === 'summit' || this.course.mode === 'campaign';
+        const isCampaign = this.course.mode === 'campaign';
         const summitFmt = String((this.world && this.world.summitFormat) || (this.course && this.course.summitFormat) || '');
         const isSailRegatta = isSummit && summitFmt === 'sail-regatta';
         const isCourtyard = isSummit && summitFmt === 'courtyard-explorer';
         const isPre = this.course.mode === 'pre';
         const meterIcon = isSummit ? (isSailRegatta ? '⛵' : (isCourtyard ? '🏮' : '🚩')) : (isPre ? '🪣' : '🔥');
         const audioIcon = this.audio && this.audio.muted ? '🔇' : '🔊';
-        const titleBadgeText = isSummit
-            ? `${escapeHtml(this.course.icon || '⛰️')} ${escapeHtml(this.course.title)}`
-            : `Act ${rs.actNum}/${totalActs} · ${escapeHtml(this.course.title)}`;
+        const titleBadgeText = isCampaign
+            ? `${escapeHtml(this.course.icon || '📖')} ${escapeHtml(this.course.title)}`
+            : (isSummit
+                ? `${escapeHtml(this.course.icon || '⛰️')} ${escapeHtml(this.course.title)}`
+                : `Act ${rs.actNum}/${totalActs} · ${escapeHtml(this.course.title)}`);
         const meterInitialText = isSummit
             ? (isSailRegatta
                 ? `⛵ Buoys ${Number(rs.buoyGatesPassed) || 0}/${Number(rs.totalBuoyGates) || 6} · Checkpoint ${Number(rs.checkpointsReached) || 0}/${Number(rs.totalCheckpoints) || 5}`
@@ -2259,9 +2268,15 @@ export const KoinoniaObbyEngine = {
                 </div>
                 <div class="kob-topbar__right">
                     ${saveBtnHtml}
+                    <button type="button" class="kob-icon-btn" data-kob-action="open-guide" aria-label="Goal &amp; How to Play" title="Goal &amp; How to Play">❓</button>
                     <button type="button" class="kob-icon-btn" data-kob-action="toggle-audio" aria-label="Toggle Sound">${audioIcon}</button>
                     <button type="button" class="kob-icon-btn kob-icon-btn--close" data-kob-action="close" aria-label="Close">✕</button>
                 </div>
+            </div>
+            <div class="kbb-zoom-dock kob-zoom-dock" aria-label="Camera Zoom Controls">
+                <button type="button" class="kbb-zoom-btn" data-kob-action="zoom-out" aria-label="Zoom Out" title="Zoom Out">−</button>
+                <button type="button" class="kbb-zoom-btn" data-kob-action="zoom-in" aria-label="Zoom In" title="Zoom In">+</button>
+                <button type="button" class="kbb-zoom-btn" data-kob-action="zoom-reset" aria-label="Reset Camera" title="Reset Camera">🔭</button>
             </div>
             <div class="kob-controls">
                 <div class="kob-joy-zone kmc-joy-zone" data-kob-joy-zone="1" aria-label="Movement Joystick">
@@ -2293,7 +2308,7 @@ export const KoinoniaObbyEngine = {
         }
         const meterEl = this.hudEl.querySelector('[data-kob-hud-meter="1"]');
         if (meterEl) {
-            if (this.course.mode === 'summit') {
+            if (this.course.mode === 'summit' || this.course.mode === 'campaign') {
                 const cpDone = Number(rs.checkpointsReached) || 0;
                 const cpTotal = Number(rs.totalCheckpoints) || 5;
                 if (summitFmt === 'sail-regatta') {
@@ -2318,7 +2333,7 @@ export const KoinoniaObbyEngine = {
         }
         const spriteEl = this.hudEl.querySelector('[data-kob-hud-sprite="1"]');
         if (spriteEl) {
-            spriteEl.textContent = this.course.mode === 'summit'
+            spriteEl.textContent = (this.course.mode === 'summit' || this.course.mode === 'campaign')
                 ? `✨ ${rs.spriteFound ? '1/1' : '0/1'} Bonus Gem`
                 : `✨ ${rs.spriteFound ? '1/1' : '0/1'}`;
         }
@@ -2344,7 +2359,7 @@ export const KoinoniaObbyEngine = {
             `<li class="kob-act-row"><strong>Act ${a.actNum}: ${escapeHtml(a.title)}</strong> <span>${escapeHtml(a.subtitle)}</span></li>`
         )).join('');
 
-        const isSummit = this.course.mode === 'summit';
+        const isSummit = this.course.mode === 'summit' || this.course.mode === 'campaign';
         const eyebrowText = isSummit
             ? `SUMMIT TRIALS · ${escapeHtml(this.course.modeLabel || '3D OBBY')}`
             : `ALPHA YOUTH SESSION ${Number(this.course.sessionNumber)} · ${escapeHtml(this.course.modeLabel || '')}`;
@@ -2373,6 +2388,11 @@ export const KoinoniaObbyEngine = {
 
     renderSummaryModal() {
         if (!this.modalEl || !this.course || !this.runState) return;
+        if (this.course.suppressBuiltInSummary) {
+            this.modalEl.hidden = true;
+            this.modalEl.innerHTML = '';
+            return;
+        }
         const rs = this.runState;
         const data = rs.summaryData || {};
         const md = medalDisplay(data.medal || 'bronze');
@@ -2432,6 +2452,98 @@ export const KoinoniaObbyEngine = {
         `;
     },
 
+    adjustZoom(delta) {
+        this.cameraZoomScale = clamp(Math.round(((Number(this.cameraZoomScale) || 1.0) + (Number(delta) || 0)) * 100) / 100, 0.65, 1.75);
+        return this.cameraZoomScale;
+    },
+
+    resetCameraZoom() {
+        this.cameraZoomScale = 1.0;
+        return this.cameraZoomScale;
+    },
+
+    getGuideContent() {
+        if (this.course && this.course.guide && typeof this.course.guide === 'object') {
+            return this.course.guide;
+        }
+        const summitFmt = String((this.world && this.world.summitFormat) || (this.course && this.course.summitFormat) || '');
+        if (summitFmt === 'sail-regatta') {
+            return {
+                title: `⛵ ${this.course ? this.course.title : 'Harbor Wave Regatta'}`,
+                goal: 'Steer your wooden sailboat across live ocean waves, pass through all 6 Coastal Buoy Gates, and cross the Harbor Finish Arch!',
+                steps: [
+                    'Steer left/right and forward with the left thumbstick (or WASD / Arrow keys).',
+                    'Tap HOP (Space) to hop cleanly over sea buoys and rolling wave crests.',
+                    'Tap GUST (Shift) for a brisk tailwind speed burst through straightaways!'
+                ],
+                tip: 'Use − / + / 🔭 (or 2-finger pinch) to zoom out for a panoramic harbor view of upcoming buoy gates.'
+            };
+        }
+        if (summitFmt === 'courtyard-explorer') {
+            return {
+                title: `🏮 ${this.course ? this.course.title : 'Starlight Courtyard'}`,
+                goal: 'Explore the sunlit courtyard rooftops, light all 3 Sky Lantern Switches, and cross the raised skybridge to the Spire Beacon!',
+                steps: [
+                    'Move with the left thumbstick (or WASD / Arrow keys) and tap JUMP (Space) + DASH (Shift) across rooftop awnings.',
+                    'Touch all 3 glowing Sky Lantern pedestals around the courtyard to raise the golden Starlight Skybridge.',
+                    'Cross the skybridge to the Beacon to finish your run!'
+                ],
+                tip: 'Tap − / + / 🔭 or pinch to widen your view across the courtyard terraces.'
+            };
+        }
+        return {
+            title: `${(this.course && this.course.icon) || '⛰️'} ${(this.course && this.course.title) || 'Summit Trials'}`,
+            goal: (this.course && this.course.goalLabel) || 'Climb through each checkpoint, avoid falls, and reach the Summit Beacon for Bronze, Silver, or Gold!',
+            steps: [
+                'Move with the left thumbstick (or WASD / Arrow keys).',
+                'Tap JUMP (Space) for responsive hops (with coyote time) and DASH (Shift) for an air-dash boost across wider gaps.',
+                'Hit glowing Checkpoints along the ascent so respawns stay right with you.'
+            ],
+            tip: 'Use − / + / 🔭 or 2-finger pinch to zoom in or out anytime.'
+        };
+    },
+
+    openGuideModal() {
+        if (!this.runState || !this.modalEl) return;
+        if (this.runState.phase === 'summary') return;
+        this.runState.pausedByGuide = true;
+        this.modalEl.hidden = false;
+        const g = this.getGuideContent();
+        this.modalEl.innerHTML = `
+            <div class="k-guide-backdrop" data-kob-guide-modal="1">
+                <div class="k-guide-card" role="dialog" aria-modal="true" aria-label="Goal and How to Play">
+                    <div class="k-guide-head">
+                        <div>
+                            <span class="kst-eyebrow">🎯 Goal &amp; How to Play</span>
+                            <h3 class="k-guide-title">${escapeHtml(g.title)}</h3>
+                        </div>
+                        <button type="button" class="kst-close" data-kob-action="resume-guide" aria-label="Close Guide">✕</button>
+                    </div>
+                    <div class="k-guide-body" data-scrollable="1">
+                        <div class="k-guide-goal"><strong>Goal:</strong> ${escapeHtml(g.goal)}</div>
+                        <ul class="k-guide-list">
+                            ${(g.steps || []).map((s) => `<li>${escapeHtml(s)}</li>`).join('')}
+                        </ul>
+                        ${g.tip ? `<p class="k-guide-tip">💡 ${escapeHtml(g.tip)}</p>` : ''}
+                    </div>
+                    <div class="k-guide-foot">
+                        <button type="button" class="kst-btn kst-btn--primary" data-kob-action="resume-guide">Got It — Resume Game</button>
+                    </div>
+                </div>
+            </div>
+        `;
+    },
+
+    closeGuideModal() {
+        if (!this.runState) return;
+        this.runState.pausedByGuide = false;
+        if (this.modalEl && this.runState.phase === 'playing') {
+            this.modalEl.innerHTML = '';
+            this.modalEl.hidden = true;
+        }
+        this.lastFrameMs = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+    },
+
     bindEvents() {
         this.unbindEvents();
         const addListener = (target, evt, fn, opts) => {
@@ -2448,6 +2560,16 @@ export const KoinoniaObbyEngine = {
             const action = btn.getAttribute('data-kob-action');
             if (action === 'close') {
                 this.close();
+            } else if (action === 'open-guide') {
+                this.openGuideModal();
+            } else if (action === 'resume-guide') {
+                this.closeGuideModal();
+            } else if (action === 'zoom-out') {
+                this.adjustZoom(0.16);
+            } else if (action === 'zoom-in') {
+                this.adjustZoom(-0.16);
+            } else if (action === 'zoom-reset') {
+                this.resetCameraZoom();
             } else if (action === 'save-exit') {
                 void this.handleSaveAndExit();
             } else if (action === 'toggle-audio') {
@@ -2537,9 +2659,14 @@ export const KoinoniaObbyEngine = {
             if (!this.isOpenFlag) return;
             const code = e.code || e.key || '';
             if (code === 'Escape') {
+                if (this.runState && this.runState.pausedByGuide) {
+                    this.closeGuideModal();
+                    return;
+                }
                 this.close();
                 return;
             }
+            if (this.runState && this.runState.pausedByGuide) return;
             this.input.keys.add(code);
             if (code === 'Space' || code === ' ') {
                 if (typeof e.preventDefault === 'function') e.preventDefault();
@@ -2557,11 +2684,49 @@ export const KoinoniaObbyEngine = {
             if (!this.renderer || !this.camera || typeof window === 'undefined') return;
             const w = window.innerWidth || 390;
             const h = Math.max(1, window.innerHeight || 844);
-            this.camera.aspect = w / h;
+            const aspect = w / h;
+            this.camera.fov = aspect < 0.85 ? Math.min(68, 56 + (0.85 - aspect) * 28) : 58;
+            this.camera.aspect = aspect;
             this.camera.updateProjectionMatrix();
             this.renderer.setSize(w, h);
         };
 
+        const pinchPointers = new Map();
+        let lastPinchDist = null;
+        const onCanvasWheel = (e) => {
+            if (!this.isOpenFlag || (this.runState && this.runState.pausedByGuide)) return;
+            if (typeof e.preventDefault === 'function') e.preventDefault();
+            this.adjustZoom(e.deltaY > 0 ? 0.1 : -0.1);
+        };
+        const onCanvasPtrDown = (e) => {
+            pinchPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+            if (pinchPointers.size === 2) {
+                const pts = Array.from(pinchPointers.values());
+                lastPinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+            }
+        };
+        const onCanvasPtrMove = (e) => {
+            if (!pinchPointers.has(e.pointerId)) return;
+            pinchPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+            if (pinchPointers.size === 2 && !(this.runState && this.runState.pausedByGuide)) {
+                const pts = Array.from(pinchPointers.values());
+                const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+                if (lastPinchDist && Math.abs(dist - lastPinchDist) > 2) {
+                    this.adjustZoom((lastPinchDist - dist) * 0.0045);
+                }
+                lastPinchDist = dist;
+            }
+        };
+        const onCanvasPtrUp = (e) => {
+            pinchPointers.delete(e.pointerId);
+            if (pinchPointers.size < 2) lastPinchDist = null;
+        };
+
+        addListener(this.canvasHostEl, 'wheel', onCanvasWheel, { passive: false });
+        addListener(this.canvasHostEl, 'pointerdown', onCanvasPtrDown);
+        addListener(typeof window !== 'undefined' ? window : null, 'pointermove', onCanvasPtrMove);
+        addListener(typeof window !== 'undefined' ? window : null, 'pointerup', onCanvasPtrUp);
+        addListener(typeof window !== 'undefined' ? window : null, 'pointercancel', onCanvasPtrUp);
         addListener(this.overlayEl, 'click', onClick);
         addListener(this.overlayEl, 'pointerdown', onPointerDown);
         addListener(typeof window !== 'undefined' ? window : null, 'pointermove', onPointerMove);

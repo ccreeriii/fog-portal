@@ -246,6 +246,8 @@ const KoinoniaSportsEngine = {
     lastFrameMs: 0,
     elapsedSec: 0,
     pausedByVisibility: false,
+    pausedByGuide: false,
+    cameraZoomScale: 1.0,
 
     audio: new SportsAudio(),
     boundHandlers: null,
@@ -512,9 +514,10 @@ const KoinoniaSportsEngine = {
         scene.fog = new THREE.FogExp2(isRestMode ? 0x131630 : 0xfde6c4, 0.014);
 
         const aspect = Math.max(0.4, window.innerWidth / Math.max(1, window.innerHeight));
-        const camera = new THREE.PerspectiveCamera(aspect < 0.72 ? 58 : 48, aspect, 0.1, 180);
-        camera.position.set(0, 2.72, 8.65);
-        camera.lookAt(0, 2.65, -0.4);
+        const camera = new THREE.PerspectiveCamera(aspect < 0.85 ? Math.min(66, 50 + (0.85 - aspect) * 34) : 48, aspect, 0.1, 180);
+        this.cameraZoomScale = 1.0;
+        this.camera = camera;
+        this.applyCourtCameraFraming();
 
         // Sky dome
         scene.add(createSkyDome(isRestMode));
@@ -784,6 +787,7 @@ const KoinoniaSportsEngine = {
 
         this.scene = scene;
         this.camera = camera;
+        this.applyCourtCameraFraming();
         this.courtCtx = {
             ballGroup,
             rimMesh,
@@ -1275,6 +1279,46 @@ const KoinoniaSportsEngine = {
         }
     },
 
+    applyCourtCameraFraming() {
+        if (!this.camera) return;
+        const aspect = Math.max(0.4, window.innerWidth / Math.max(1, window.innerHeight));
+        const isPortrait = aspect < 0.85;
+        const zScale = Math.max(0.72, Math.min(1.65, Number(this.cameraZoomScale) || 1.0));
+        this.cameraZoomScale = Math.round(zScale * 100) / 100;
+        this.camera.fov = isPortrait ? Math.min(66, 50 + (0.85 - aspect) * 34) : 48;
+        this.camera.aspect = aspect;
+        const lookY = isPortrait ? 2.45 : 2.65;
+        const lookZ = -0.4;
+        const baseY = isPortrait ? 2.95 : 2.72;
+        const baseZ = isPortrait ? 9.65 : 8.65;
+        this.camera.position.set(
+            0,
+            lookY + (baseY - lookY) * (0.75 + 0.25 * zScale),
+            lookZ + (baseZ - lookZ) * zScale
+        );
+        this.camera.lookAt(0, lookY, lookZ);
+        this.camera.updateProjectionMatrix();
+    },
+
+    adjustZoom(delta) {
+        this.cameraZoomScale = Math.max(0.72, Math.min(1.65, (Number(this.cameraZoomScale) || 1.0) + (Number(delta) || 0)));
+        this.applyCourtCameraFraming();
+    },
+
+    resetCamera() {
+        this.cameraZoomScale = 1.0;
+        this.applyCourtCameraFraming();
+    },
+
+    setGuideOpen(flag) {
+        this.pausedByGuide = Boolean(flag);
+        const modal = this.hudEl && this.hudEl.querySelector('[data-ks-guide-modal]');
+        if (modal) modal.hidden = !this.pausedByGuide;
+        if (!this.pausedByGuide) {
+            this.lastFrameMs = performance.now();
+        }
+    },
+
     renderHUD() {
         if (!this.hudEl) return;
         const gs = this.gameState;
@@ -1291,11 +1335,18 @@ const KoinoniaSportsEngine = {
                     <span class="ks-pill ks-pill--best" data-ks-best="1">Best: ${gs.personalBest}</span>
                 </div>
                 <div class="ks-topbar-actions">
+                    <button type="button" class="eh-icon-btn eh-icon-btn--square" data-ks-action="open-guide" aria-label="Goal &amp; How to Play" title="Goal &amp; How to Play">❓</button>
                     <button type="button" class="eh-icon-btn eh-icon-btn--square eh-icon-btn--audio ${this.audio.muted ? 'eh-icon-btn--muted' : ''}" data-ks-action="toggle-audio" aria-label="${this.audio.muted ? 'Unmute audio' : 'Mute audio'}" title="${this.audio.muted ? 'Sound OFF' : 'Sound ON'}">
                         <span class="eh-audio-icon" aria-hidden="true">${this.audio.muted ? '🔇' : '🔊'}</span>
                     </button>
                     <button type="button" class="eh-icon-btn eh-icon-btn--square eh-icon-btn--close" data-ks-action="close" aria-label="Close Free-Throw Hoops" title="Back to Koinonia Island">✕</button>
                 </div>
+            </div>
+
+            <div class="kbb-zoom-dock ks-zoom-dock" aria-label="Camera Zoom Controls">
+                <button type="button" class="kbb-zoom-btn" data-ks-action="zoom-out" aria-label="Zoom Out" title="Zoom Out">−</button>
+                <button type="button" class="kbb-zoom-btn" data-ks-action="zoom-in" aria-label="Zoom In" title="Zoom In">+</button>
+                <button type="button" class="kbb-zoom-btn" data-ks-action="zoom-reset" aria-label="Reset Camera" title="Reset Camera">🔭</button>
             </div>
 
             <div class="ks-mid-banners">
@@ -1318,6 +1369,30 @@ const KoinoniaSportsEngine = {
                         <button type="button" class="ks-shoot-btn" data-ks-shoot-hold="1">
                             🏀 Hold to Shoot
                         </button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="k-guide-backdrop" data-ks-guide-modal="1" ${this.pausedByGuide ? '' : 'hidden'}>
+                <div class="k-guide-card" role="dialog" aria-modal="true" aria-label="Goal and How to Play">
+                    <div class="k-guide-head">
+                        <div>
+                            <span class="kst-eyebrow">🎯 Goal &amp; How to Play</span>
+                            <h3 class="k-guide-title">🏀 Free-Throw Hoops</h3>
+                        </div>
+                        <button type="button" class="kst-close" data-ks-action="resume-guide" aria-label="Close Guide">✕</button>
+                    </div>
+                    <div class="k-guide-body" data-scrollable="1">
+                        <div class="k-guide-goal"><strong>Game Goal:</strong> Sink as many baskets as you can in 10 free throws — rack up Swishes (+5 bonus) and Streak bonuses (+3 per consecutive make)!</div>
+                        <ul class="k-guide-list">
+                            <li>Swipe upward on the court (or adjust the Aim slider and hold <strong>Hold to Shoot</strong> / Space).</li>
+                            <li>Release right inside the green sweet-spot zone for a clean Swish!</li>
+                            <li>Aim for Bronze (50+), Silver (90+), or Gold (130+ pts) and challenge friends cleanly!</li>
+                        </ul>
+                        <p class="k-guide-tip">💡 Use 2-finger pinch or − / + / 🔭 to zoom your court view — 1-finger swipe stays dedicated to shooting.</p>
+                    </div>
+                    <div class="k-guide-foot">
+                        <button type="button" class="kst-btn kst-btn--primary" data-ks-action="resume-guide">Got It — Resume Game</button>
                     </div>
                 </div>
             </div>
@@ -1464,7 +1539,7 @@ const KoinoniaSportsEngine = {
         const tick = (nowMs) => {
             if (!this.isOpenFlag) return;
             this.rafId = requestAnimationFrame(tick);
-            if (this.pausedByVisibility) return;
+            if (this.pausedByVisibility || this.pausedByGuide) return;
             const dt = Math.min(0.05, Math.max(0.001, (nowMs - this.lastFrameMs) / 1000));
             this.lastFrameMs = nowMs;
             this.elapsedSec += dt;
@@ -1489,10 +1564,7 @@ const KoinoniaSportsEngine = {
 
         const handleResize = () => {
             if (!this.renderer || !this.camera) return;
-            const aspect = Math.max(0.4, window.innerWidth / Math.max(1, window.innerHeight));
-            this.camera.fov = aspect < 0.72 ? 58 : 48;
-            this.camera.aspect = aspect;
-            this.camera.updateProjectionMatrix();
+            this.applyCourtCameraFraming();
             this.renderer.setSize(window.innerWidth, window.innerHeight);
         };
 
@@ -1507,9 +1579,14 @@ const KoinoniaSportsEngine = {
             if (!this.isOpenFlag) return;
             if (e.key === 'Escape') {
                 e.preventDefault();
+                if (this.pausedByGuide) {
+                    this.setGuideOpen(false);
+                    return;
+                }
                 this.close();
                 return;
             }
+            if (this.pausedByGuide) return;
             const gs = this.gameState;
             if (gs.phase !== 'ready') return;
             if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
@@ -1549,6 +1626,16 @@ const KoinoniaSportsEngine = {
                 const act = actionEl.getAttribute('data-ks-action');
                 if (act === 'close') {
                     this.close();
+                } else if (act === 'open-guide') {
+                    this.setGuideOpen(true);
+                } else if (act === 'resume-guide') {
+                    this.setGuideOpen(false);
+                } else if (act === 'zoom-out') {
+                    this.adjustZoom(0.14);
+                } else if (act === 'zoom-in') {
+                    this.adjustZoom(-0.14);
+                } else if (act === 'zoom-reset') {
+                    this.resetCamera();
                 } else if (act === 'toggle-audio') {
                     this.audio.setMuted(!this.audio.muted);
                     if (typeof this.options.onAudioToggle === 'function') {
@@ -1611,8 +1698,27 @@ const KoinoniaSportsEngine = {
             this.gameState.chargeDir = 1;
         };
 
+        const pinchPointers = new Map();
+        let lastPinchDist = null;
+        let isPinching = false;
+
+        const handleWheel = (e) => {
+            if (!this.isOpenFlag || this.pausedByGuide) return;
+            e.preventDefault();
+            this.adjustZoom(e.deltaY > 0 ? 0.1 : -0.1);
+        };
+
         const handleCanvasPointerDown = (e) => {
-            if (this.gameState.phase !== 'ready') return;
+            pinchPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+            if (pinchPointers.size === 2) {
+                isPinching = true;
+                this.gameState.swipePointerId = null;
+                const pts = Array.from(pinchPointers.values());
+                lastPinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+                return;
+            }
+            if (this.pausedByGuide || this.gameState.phase !== 'ready') return;
+            isPinching = false;
             this.gameState.swipePointerId = e.pointerId;
             this.gameState.swipeStartX = e.clientX;
             this.gameState.swipeStartY = e.clientY;
@@ -1621,8 +1727,20 @@ const KoinoniaSportsEngine = {
         };
 
         const handlePointerMove = (e) => {
+            if (pinchPointers.has(e.pointerId)) {
+                pinchPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+                if (pinchPointers.size === 2 && !this.pausedByGuide) {
+                    const pts = Array.from(pinchPointers.values());
+                    const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+                    if (lastPinchDist && Math.abs(dist - lastPinchDist) > 2) {
+                        this.adjustZoom((lastPinchDist - dist) * 0.0045);
+                    }
+                    lastPinchDist = dist;
+                    return;
+                }
+            }
             const gs = this.gameState;
-            if (gs.swipePointerId === e.pointerId && gs.phase === 'ready') {
+            if (!isPinching && !this.pausedByGuide && gs.swipePointerId === e.pointerId && gs.phase === 'ready') {
                 gs.swipeCurX = e.clientX;
                 gs.swipeCurY = e.clientY;
                 const dx = gs.swipeCurX - gs.swipeStartX;
@@ -1641,21 +1759,31 @@ const KoinoniaSportsEngine = {
         };
 
         const handlePointerUp = (e) => {
+            pinchPointers.delete(e.pointerId);
+            if (pinchPointers.size < 2) lastPinchDist = null;
+            if (isPinching) {
+                if (pinchPointers.size === 0) isPinching = false;
+                return;
+            }
             const gs = this.gameState;
-            if (gs.charging) {
+            if (gs.charging && !this.pausedByGuide) {
                 this.launchShot(gs.aim, gs.power);
             }
             if (gs.swipePointerId === e.pointerId) {
                 const dy = gs.swipeStartY - e.clientY;
                 const dx = e.clientX - gs.swipeStartX;
                 gs.swipePointerId = null;
-                if (dy >= 34 && gs.phase === 'ready') {
+                if (dy >= 34 && gs.phase === 'ready' && !this.pausedByGuide) {
                     const swipeAim = Math.max(-1, Math.min(1, dx / 135));
                     const swipePow = Math.max(0.35, Math.min(1, 0.35 + (dy / 260) * 0.65));
                     this.launchShot(swipeAim, swipePow);
                 }
             }
         };
+
+        if (this.canvasHostEl) {
+            this.canvasHostEl.addEventListener('wheel', handleWheel, { passive: false });
+        }
 
         window.addEventListener('resize', handleResize);
         document.addEventListener('visibilitychange', handleVisibility);

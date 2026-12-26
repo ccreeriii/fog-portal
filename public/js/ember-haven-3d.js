@@ -32,7 +32,7 @@ import {
     buildSanctuaryRelicsGroup,
     updateSanctuaryRelics,
     createChapterStage
-} from './ember-haven-chapters.js?v=192';
+} from './ember-haven-chapters.js?v=193';
 import {
     DEFAULT_ARCHIPELAGO_PLACES,
     PUBLIC_GENERAL_DISTRICTS,
@@ -62,34 +62,34 @@ import {
     stepFreeRoamWalker,
     createOuterCrowdManager,
     updatePlayerWalk
-} from './koinonia-world-map.js?v=192';
+} from './koinonia-world-map.js?v=193';
 import {
     composeKoinoniaPostcard
-} from './koinonia-postcard.js?v=192';
+} from './koinonia-postcard.js?v=193';
 import {
     KoinoniaSports
-} from './koinonia-sports.js?v=192';
+} from './koinonia-sports.js?v=193';
 import {
     KoinoniaStoryRescue
-} from './koinonia-story-rescue.js?v=192';
+} from './koinonia-story-rescue.js?v=193';
 import {
     KoinoniaObbyCore,
     formatSpeedrunMs
-} from './koinonia-obby-core.js?v=192';
+} from './koinonia-obby-core.js?v=193';
 import {
     KoinoniaAlphaSession1
-} from './koinonia-alpha-session1.js?v=192';
+} from './koinonia-alpha-session1.js?v=193';
 import {
     KoinoniaAlphaSession2
-} from './koinonia-alpha-session2.js?v=192';
+} from './koinonia-alpha-session2.js?v=193';
 import {
     buildScenicHorizonBackdrop
-} from './koinonia-scenic-horizon.js?v=192';
+} from './koinonia-scenic-horizon.js?v=193';
 import {
     KoinoniaAlphaHub
-} from './koinonia-alpha-hub.js?v=192';
-import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=192';
-import { KoinoniaSummitTrials } from './koinonia-summit-trials.js?v=192';
+} from './koinonia-alpha-hub.js?v=193';
+import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=193';
+import { KoinoniaSummitTrials } from './koinonia-summit-trials.js?v=193';
 
 const TREE_STAGE_THRESHOLDS = [0, 100, 300, 600, 1000, 1600, 2500];
 
@@ -1000,6 +1000,48 @@ const EmberHavenEngine = {
         joystick: true,
         tapToWalk: true,
         graphicsMode: 'standard' // 'standard' | 'eco'
+    },
+
+    // v193 — Live Peer Greetings, Co-Op/Campfire Invites & Hide-Popups Inbox State (ZERO SQLite writes)
+    peerInboxState: {
+        notifications: [],
+        unreadCount: 0,
+        seenIds: new Set(),
+        bannerNotif: null,
+        bannerTimer: null,
+        hidePopups: false,
+        selectedPeer: null,
+        selectedEmote: 'wave',
+        sending: false,
+        myCampfireCode: null,
+        myCampfireName: null
+    },
+
+    loadHideGreetingPopupsPref() {
+        try {
+            if (typeof localStorage !== 'undefined') {
+                this.peerInboxState.hidePopups = localStorage.getItem('koinonia_hide_greeting_popups') === '1';
+            }
+        } catch (_err) {}
+        return Boolean(this.peerInboxState.hidePopups);
+    },
+
+    setHideGreetingPopups(flag) {
+        const next = Boolean(flag);
+        this.peerInboxState.hidePopups = next;
+        try {
+            if (typeof localStorage !== 'undefined') {
+                localStorage.setItem('koinonia_hide_greeting_popups', next ? '1' : '0');
+            }
+        } catch (_err) {}
+        if (next) {
+            this.dismissIncomingGreetingBanner();
+        }
+        this.syncGreetingsBadgeUi();
+        if (this.sheetEl && !this.sheetEl.hidden) {
+            if (this.sheetEl.querySelector('#ehSettingsModal')) this.renderSettingsModal();
+            else if (this.sheetEl.querySelector('#ehGreetingsInboxModal')) this.openGreetingsInboxModal();
+        }
     },
 
     // Public Open-World State (v187–v188 — Strict Public Mode vs Member Portal Mode)
@@ -2621,7 +2663,373 @@ const EmberHavenEngine = {
         if (this.hudState && this.hudState.statusPopoverOpen) {
             this.renderHUD();
         }
+        this.ingestIncomingNotifications(data);
         this.syncSanctuaryPresenceSprites();
+    },
+
+    ingestIncomingNotifications(data) {
+        if (!data || !this.peerInboxState) return;
+        this.loadHideGreetingPopupsPref();
+        const incoming = Array.isArray(data.incomingNotifications) ? data.incomingNotifications : null;
+        if (!incoming) return;
+        this.peerInboxState.notifications = incoming;
+        this.peerInboxState.unreadCount = Number.isFinite(Number(data.unreadNotificationsCount))
+            ? Math.max(0, Number(data.unreadNotificationsCount))
+            : incoming.filter((n) => n && !n.read).length;
+
+        let newestUnread = null;
+        for (let i = 0; i < incoming.length; i += 1) {
+            const item = incoming[i];
+            if (!item || !item.id) continue;
+            if (!item.read && !this.peerInboxState.seenIds.has(item.id)) {
+                this.peerInboxState.seenIds.add(item.id);
+                if (!newestUnread) newestUnread = item;
+            }
+        }
+
+        if (newestUnread && !this.peerInboxState.hidePopups && !this.isSubGameOpen()) {
+            this.showIncomingGreetingBanner(newestUnread);
+        }
+        this.syncGreetingsBadgeUi();
+    },
+
+    showIncomingGreetingBanner(notif) {
+        if (!notif || !this.hudEl) return;
+        this.peerInboxState.bannerNotif = notif;
+        if (this.peerInboxState.bannerTimer) {
+            clearTimeout(this.peerInboxState.bannerTimer);
+            this.peerInboxState.bannerTimer = null;
+        }
+        let bannerEl = this.hudEl.querySelector('#ehIncomingGreetingBanner');
+        if (!bannerEl) {
+            bannerEl = document.createElement('div');
+            bannerEl.id = 'ehIncomingGreetingBanner';
+            bannerEl.className = 'eh-incoming-banner';
+            bannerEl.setAttribute('role', 'status');
+            bannerEl.setAttribute('aria-live', 'polite');
+            this.hudEl.appendChild(bannerEl);
+        }
+        const safeFrom = escapeHtml(formatAvatarFirstName(notif.fromName || 'Friend'));
+        const safeEmoji = escapeHtml(notif.emoteEmoji || (notif.kind === 'coop_invite' ? '⚓' : (notif.kind === 'campfire_invite' ? '🔥' : '👋')));
+        const safeLabel = escapeHtml(notif.label || 'Hi there!');
+        let primaryActionHtml = '';
+        if (notif.kind === 'coop_invite' && notif.code) {
+            primaryActionHtml = `<button type="button" class="eh-incoming-btn eh-incoming-btn--primary" data-eh-accept-coop-invite="${escapeHtml(notif.code)}" data-eh-notif-id="${escapeHtml(notif.id)}">⚓ Join Co-Op Squad</button>`;
+        } else if (notif.kind === 'campfire_invite' && notif.code) {
+            primaryActionHtml = `<button type="button" class="eh-incoming-btn eh-incoming-btn--primary" data-eh-accept-campfire-invite="${escapeHtml(notif.code)}" data-eh-notif-id="${escapeHtml(notif.id)}">🔥 Join Campfire</button>`;
+        } else if (notif.fromActorKey) {
+            primaryActionHtml = `<button type="button" class="eh-incoming-btn eh-incoming-btn--primary" data-eh-wave-back="${escapeHtml(notif.fromActorKey)}" data-eh-wave-name="${safeFrom}" data-eh-notif-id="${escapeHtml(notif.id)}">👋 Wave Back</button>`;
+        }
+
+        bannerEl.hidden = false;
+        bannerEl.innerHTML = `
+            <div class="eh-incoming-banner__top">
+                <span class="eh-incoming-banner__emoji" aria-hidden="true">${safeEmoji}</span>
+                <div class="eh-incoming-banner__copy">
+                    <strong>${safeFrom}</strong>
+                    <span>${safeLabel}</span>
+                </div>
+                <button type="button" class="eh-incoming-close" data-eh-dismiss-banner="1" aria-label="Dismiss notification">✕</button>
+            </div>
+            <div class="eh-incoming-banner__actions">
+                ${primaryActionHtml}
+                <button type="button" class="eh-incoming-btn eh-incoming-btn--ghost" data-eh-hide-popups-now="1">🔕 Hide Pop-ups</button>
+            </div>
+        `;
+        if (this.audio && typeof this.audio.playArrivalChime === 'function') {
+            this.audio.playArrivalChime();
+        }
+        this.peerInboxState.bannerTimer = setTimeout(() => {
+            this.dismissIncomingGreetingBanner();
+        }, 9000);
+    },
+
+    dismissIncomingGreetingBanner() {
+        if (this.peerInboxState.bannerTimer) {
+            clearTimeout(this.peerInboxState.bannerTimer);
+            this.peerInboxState.bannerTimer = null;
+        }
+        this.peerInboxState.bannerNotif = null;
+        const bannerEl = this.hudEl && this.hudEl.querySelector('#ehIncomingGreetingBanner');
+        if (bannerEl) {
+            bannerEl.hidden = true;
+            bannerEl.innerHTML = '';
+        }
+    },
+
+    syncGreetingsBadgeUi() {
+        if (!this.hudEl) return;
+        const btn = this.hudEl.querySelector('#ehGreetingsBadgeBtn');
+        if (!btn) return;
+        const unread = Math.max(0, Number(this.peerInboxState.unreadCount) || 0);
+        const hiddenMode = Boolean(this.peerInboxState.hidePopups);
+        const showBadge = unread > 0 || hiddenMode;
+        btn.hidden = !showBadge;
+        if (!showBadge) return;
+        if (unread > 0) {
+            btn.innerHTML = `${hiddenMode ? '<span aria-hidden="true">🔕</span>' : ''}<span aria-hidden="true">💌</span> <strong data-eh-greetings-count="1">${unread}</strong>`;
+            btn.classList.add('eh-greetings-badge--unread');
+            btn.setAttribute('aria-label', `${unread} unread greetings or invites`);
+        } else {
+            btn.innerHTML = `<span aria-hidden="true">🔕</span> <span data-eh-greetings-count="1">0</span>`;
+            btn.classList.remove('eh-greetings-badge--unread');
+            btn.setAttribute('aria-label', 'Greeting pop-ups hidden — tap to open Greetings Inbox');
+        }
+    },
+
+    async ackPeerNotifications({ ids = null, all = false } = {}) {
+        try {
+            const res = await fetch('/api/koinonia/public/inbox/ack', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'same-origin',
+                cache: 'no-store',
+                body: JSON.stringify({ ids, all })
+            });
+            const data = await res.json().catch(() => null);
+            if (res.ok && data && data.ok) {
+                this.peerInboxState.notifications = Array.isArray(data.incomingNotifications) ? data.incomingNotifications : [];
+                this.peerInboxState.unreadCount = Number(data.unreadNotificationsCount) || 0;
+                this.syncGreetingsBadgeUi();
+            }
+        } catch (_err) {}
+    },
+
+    async refreshMyActiveCampfireForInvite() {
+        try {
+            const res = await fetch('/api/koinonia/campfires/mine', {
+                credentials: 'same-origin',
+                cache: 'no-store'
+            });
+            const data = res.ok ? await res.json().catch(() => null) : null;
+            const list = data && Array.isArray(data.campfires) ? data.campfires : [];
+            const active = list.find((c) => c && c.inviteCode && (c.status === 'active' || c.status === 'pending_steward' || c.status === 'needs_steward')) || null;
+            this.peerInboxState.myCampfireCode = active ? String(active.inviteCode) : null;
+            this.peerInboxState.myCampfireName = active ? String(active.displayName || active.presetName || 'My Campfire') : null;
+        } catch (_err) {}
+    },
+
+    openPeerActionSheet(peer) {
+        if (!peer || !peer.actorKey || !this.sheetEl) return;
+        const safeName = formatAvatarFirstName(peer.displayName || peer.firstName || 'Friend');
+        this.peerInboxState.selectedPeer = {
+            actorKey: String(peer.actorKey),
+            displayName: safeName,
+            avatar: peer.avatar || null,
+            youthId: Number(peer.youthId) > 0 ? Number(peer.youthId) : null,
+            badgeKind: peer.badgeKind || (Number(peer.youthId) > 0 ? 'member' : 'guest')
+        };
+        this.peerInboxState.sending = false;
+        this.audio.playSoftClick();
+        this.closeHudPopovers(false);
+        this.renderPeerActionSheet();
+        void this.refreshMyActiveCampfireForInvite().then(() => {
+            if (this.sheetEl && !this.sheetEl.hidden && this.sheetEl.querySelector('#ehPeerActionModal')) {
+                this.renderPeerActionSheet();
+            }
+        });
+    },
+
+    renderPeerActionSheet() {
+        const peer = this.peerInboxState && this.peerInboxState.selectedPeer;
+        if (!peer || !this.sheetEl) return;
+        const robeHex = this.getAvatarRobeHex(peer.avatar && peer.avatar.robeColor);
+        const emotes = [
+            ['wave', '👋'],
+            ['clap', '👏'],
+            ['heart', '❤️'],
+            ['fire', '🔥'],
+            ['pray', '🙏'],
+            ['star', '⭐']
+        ];
+        const presets = [
+            { code: 'hi_there', label: '👋 Hi there!' },
+            { code: 'lets_play', label: '🎮 Let’s play!' },
+            { code: 'great_work', label: '🌟 Great job!' },
+            { code: 'welcome', label: '🏝️ Welcome!' },
+            { code: 'good_game', label: '🏅 Good game!' },
+            { code: 'god_bless', label: '🙏 God bless!' },
+            { code: 'lets_go', label: '🔥 Let’s go!' },
+            { code: 'nice_shot', label: '🏀 Nice shot!' }
+        ];
+        const cfCode = this.peerInboxState.myCampfireCode;
+        const cfName = this.peerInboxState.myCampfireName || 'My Campfire';
+
+        this.sheetEl.className = 'eh-sheet-backdrop eh-sheet-backdrop--center';
+        this.sheetEl.hidden = false;
+        this.sheetEl.innerHTML = `
+            <div id="ehPeerActionModal" class="eh-sheet eh-sheet--mirror eh-public-modal kpub-modal" role="dialog" aria-modal="true" aria-label="Friend Actions for ${escapeHtml(peer.displayName)}">
+                <div class="eh-sheet__head">
+                    <div class="eh-peer-head-chip">
+                        <span class="eh-avatar-dot eh-avatar-dot--lg" style="background:${escapeHtml(robeHex)}" aria-hidden="true"></span>
+                        <div>
+                            <span class="eh-eyebrow">${peer.badgeKind === 'member' ? 'Torchbearers Friend' : 'Island Explorer'}</span>
+                            <h3>${escapeHtml(peer.displayName)}</h3>
+                        </div>
+                    </div>
+                    <button type="button" class="eh-sheet__close" data-ember-haven-action="close-sheet" aria-label="Close">✕</button>
+                </div>
+                <div class="eh-sheet__body" data-scrollable="1">
+                    <div class="eh-mirror-card">
+                        <div class="eh-mirror-card__head">
+                            <h4>👋 Send Greeting / Preset Message</h4>
+                            <span class="eh-mirror-pill">Safe Presets Only</span>
+                        </div>
+                        <div class="eh-peer-emotes" role="group" aria-label="Choose emote">
+                            ${emotes.map(([key, emo]) => {
+                                const active = this.peerInboxState.selectedEmote === key;
+                                return `<button type="button" class="eh-greet-emote-btn ${active ? 'eh-greet-emote-btn--active' : ''}" data-eh-peer-emote="${escapeHtml(key)}" aria-pressed="${active ? 'true' : 'false'}">${emo}</button>`;
+                            }).join('')}
+                        </div>
+                        <div class="eh-peer-preset-grid">
+                            ${presets.map((p) => `
+                                <button type="button" class="eh-greet-phrase-btn" data-eh-send-peer-greeting="${escapeHtml(p.code)}" ${this.peerInboxState.sending ? 'disabled' : ''}>${escapeHtml(p.label)}</button>
+                            `).join('')}
+                        </div>
+                    </div>
+
+                    <div class="eh-mirror-card eh-mirror-card--highlight">
+                        <div class="eh-mirror-card__head">
+                            <h4>⚓ Play Together</h4>
+                            <span class="eh-mirror-pill eh-mirror-pill--verified">1-Tap Invite</span>
+                        </div>
+                        <div class="eh-peer-invite-stack">
+                            <button type="button" class="eh-btn-primary" data-eh-invite-peer-coop="1" ${this.peerInboxState.sending ? 'disabled' : ''}>⚓ Invite ${escapeHtml(peer.displayName)} to Builders Bay Co-Op</button>
+                            ${cfCode ? `<button type="button" class="eh-btn-secondary" data-eh-invite-peer-campfire="${escapeHtml(cfCode)}" ${this.peerInboxState.sending ? 'disabled' : ''}>🔥 Invite to ${escapeHtml(cfName)} (${escapeHtml(cfCode)})</button>` : ''}
+                        </div>
+                    </div>
+                    <div class="eh-blessings-note">🛡️ Youth-safe fellowship: zero free-text chat, zero personal contact details.</div>
+                </div>
+            </div>
+        `;
+    },
+
+    async sendPeerGreeting(targetActorKey, presetCode, emoteOverride = null, targetName = '') {
+        if (!targetActorKey || !presetCode || this.peerInboxState.sending) return;
+        this.peerInboxState.sending = true;
+        try {
+            const emote = emoteOverride || this.peerInboxState.selectedEmote || 'wave';
+            const res = await fetch('/api/koinonia/public/cheers', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'same-origin',
+                cache: 'no-store',
+                body: JSON.stringify({ targetActorKey, presetCode, emote })
+            });
+            const data = await res.json().catch(() => null);
+            if (res.ok && data && data.ok) {
+                this.spawnReactionFloatOverAvatar(targetActorKey, data.emoteEmoji || '👋');
+                this.showToast(`${data.emoteEmoji || '👋'} Sent “${data.calloutLabel || 'Hi!'}” to ${formatAvatarFirstName(targetName || (this.peerInboxState.selectedPeer && this.peerInboxState.selectedPeer.displayName) || 'Friend')}!`);
+                if (this.sheetEl && !this.sheetEl.hidden && this.sheetEl.querySelector('#ehPeerActionModal')) {
+                    this.closeSheet();
+                }
+            } else {
+                this.showToast((data && data.error) || 'Wait a moment before sending another greeting.');
+            }
+        } catch (_err) {
+            this.showToast('Unable to send greeting right now.');
+        } finally {
+            this.peerInboxState.sending = false;
+        }
+    },
+
+    async sendPeerInvite(targetActorKey, inviteKind, code = null) {
+        if (!targetActorKey || this.peerInboxState.sending) return;
+        this.peerInboxState.sending = true;
+        try {
+            const res = await fetch('/api/koinonia/public/peer-invite', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'same-origin',
+                cache: 'no-store',
+                body: JSON.stringify({
+                    targetActorKey,
+                    inviteKind,
+                    code: code || undefined,
+                    missionSlug: 'bridge-crossing'
+                })
+            });
+            const data = await res.json().catch(() => null);
+            if (res.ok && data && data.ok) {
+                if (inviteKind === 'coop' && data.room && data.code) {
+                    this.showToast(`⚓ Co-Op invite (${data.code}) sent! Opening your Squad Lobby…`);
+                    this.closeSheet();
+                    await this.openPublicBuildersCoopModal('', { room: data.room, isHost: true });
+                } else {
+                    this.showToast(`🔥 Campfire invite (${data.code || code}) sent!`);
+                    this.closeSheet();
+                }
+            } else {
+                this.showToast((data && data.error) || 'Could not send invite right now.');
+            }
+        } catch (_err) {
+            this.showToast('Network error sending invite.');
+        } finally {
+            this.peerInboxState.sending = false;
+        }
+    },
+
+    openGreetingsInboxModal() {
+        if (!this.sheetEl) return;
+        this.loadHideGreetingPopupsPref();
+        this.audio.playSoftClick();
+        this.closeHudPopovers(false);
+        const list = Array.isArray(this.peerInboxState.notifications) ? this.peerInboxState.notifications : [];
+        const hiddenOn = Boolean(this.peerInboxState.hidePopups);
+        const rowsHtml = list.length > 0
+            ? list.map((n) => {
+                const emoji = escapeHtml(n.emoteEmoji || (n.kind === 'coop_invite' ? '⚓' : (n.kind === 'campfire_invite' ? '🔥' : '👋')));
+                const from = escapeHtml(formatAvatarFirstName(n.fromName || 'Friend'));
+                const label = escapeHtml(n.label || 'Hi there!');
+                let ctaBtn = '';
+                if (n.kind === 'coop_invite' && n.code) {
+                    ctaBtn = `<button type="button" class="eh-btn-primary eh-btn-sm" data-eh-accept-coop-invite="${escapeHtml(n.code)}" data-eh-notif-id="${escapeHtml(n.id)}">⚓ Join Co-Op Squad</button>`;
+                } else if (n.kind === 'campfire_invite' && n.code) {
+                    ctaBtn = `<button type="button" class="eh-btn-primary eh-btn-sm" data-eh-accept-campfire-invite="${escapeHtml(n.code)}" data-eh-notif-id="${escapeHtml(n.id)}">🔥 Join Campfire</button>`;
+                } else if (n.fromActorKey) {
+                    ctaBtn = `<button type="button" class="eh-btn-secondary eh-btn-sm" data-eh-wave-back="${escapeHtml(n.fromActorKey)}" data-eh-wave-name="${from}" data-eh-notif-id="${escapeHtml(n.id)}">👋 Wave Back</button>`;
+                }
+                return `
+                    <div class="eh-inbox-row ${n.read ? 'is-read' : 'is-unread'}">
+                        <div class="eh-inbox-row__main">
+                            <span class="eh-inbox-row__emoji" aria-hidden="true">${emoji}</span>
+                            <div>
+                                <strong>${from} ${n.read ? '' : '<span class="eh-mirror-pill eh-mirror-pill--accent">New</span>'}</strong>
+                                <div class="eh-inbox-row__label">${label}</div>
+                            </div>
+                        </div>
+                        <div class="eh-inbox-row__act">${ctaBtn}</div>
+                    </div>
+                `;
+            }).join('')
+            : '<div class="eh-mirror-card"><p class="eh-mirror-muted" style="margin:0;">No recent greetings or invites yet. Tap any friend’s 3D avatar around the island to say hi or invite them to Builders Bay Co-Op!</p></div>';
+
+        this.sheetEl.className = 'eh-sheet-backdrop eh-sheet-backdrop--center';
+        this.sheetEl.hidden = false;
+        this.sheetEl.innerHTML = `
+            <div id="ehGreetingsInboxModal" class="eh-sheet eh-sheet--mirror eh-public-modal kpub-modal" role="dialog" aria-modal="true" aria-label="Greetings and Invites Inbox">
+                <div class="eh-sheet__head">
+                    <div>
+                        <span class="eh-eyebrow">Koinonia Live Fellowship</span>
+                        <h3>💌 Greetings &amp; Invites Inbox</h3>
+                    </div>
+                    <button type="button" class="eh-sheet__close" data-ember-haven-action="close-sheet" aria-label="Close">✕</button>
+                </div>
+                <div class="eh-sheet__body" data-scrollable="1">
+                    <div class="eh-mirror-card">
+                        <label class="eh-privacy-toggle-row" style="margin:0;">
+                            <span class="eh-privacy-toggle-row__text">
+                                <strong>🔕 Hide Live Greeting Pop-ups</strong>
+                                <small>${hiddenOn ? 'Quiet mode active — greetings stay neatly in this inbox.' : 'Show floating pop-ups whenever friends greet or invite you.'}</small>
+                            </span>
+                            <input type="checkbox" class="eh-privacy-switch" data-eh-local-pref="hideGreetingPopups" ${hiddenOn ? 'checked' : ''}>
+                        </label>
+                    </div>
+                    ${list.some((n) => !n.read) ? `<div style="display:flex;justify-content:flex-end;margin-bottom:8px;"><button type="button" class="eh-btn-secondary eh-btn-sm" data-eh-mark-all-read="1">✓ Mark All Read</button></div>` : ''}
+                    <div class="eh-inbox-list">${rowsHtml}</div>
+                </div>
+            </div>
+        `;
     },
 
     async pollPresenceSnapshot() {
@@ -2794,12 +3202,19 @@ const EmberHavenEngine = {
             if (existing) {
                 existing.youthId = safeYouthId;
                 existing.firstName = safeName;
+                existing.avatarData = v.avatar || null;
+                existing.badgeKind = v.badgeKind || (safeYouthId ? 'member' : 'guest');
                 existing.seatIndex = chosenSeat;
                 existing.targetX = targetX;
                 existing.targetY = targetY;
                 existing.targetZ = targetZ;
                 existing.targetFacing = targetFacing;
                 existing.poseState = poseState;
+                if (existing.group && existing.group.userData) {
+                    existing.group.userData.peerActorKey = peerKey;
+                    existing.group.userData.peerName = safeName;
+                    existing.group.userData.peerAvatar = v.avatar || null;
+                }
                 if (existing.avatar && typeof existing.avatar.setName === 'function') {
                     existing.avatar.setName(safeName);
                 }
@@ -2817,9 +3232,13 @@ const EmberHavenEngine = {
                 isSelf: false,
                 seated: poseState === 'seated',
                 youthId: safeYouthId,
+                actorKey: peerKey,
                 showNameTag: true,
                 avatar: v.avatar || null
             });
+            avatar.group.userData.peerActorKey = peerKey;
+            avatar.group.userData.peerName = safeName;
+            avatar.group.userData.peerAvatar = v.avatar || null;
             avatar.group.position.set(targetX, targetY, targetZ);
             avatar.group.rotation.y = targetFacing;
             avatar.setPose(poseState, 0, (chosenSeat || idx) * 1.15);
@@ -2829,6 +3248,8 @@ const EmberHavenEngine = {
                 actorKey: peerKey,
                 youthId: safeYouthId,
                 firstName: safeName,
+                avatarData: v.avatar || null,
+                badgeKind: v.badgeKind || (safeYouthId ? 'member' : 'guest'),
                 group: avatar.group,
                 avatar,
                 seatIndex: chosenSeat,
@@ -6839,9 +7260,7 @@ const EmberHavenEngine = {
                                 : (m.ring === 'outer' ? 'Meadow' : (m.badgeKind === 'guest' ? 'Guest · Island' : 'Island'));
                             const greetBtn = isMe
                                 ? '<span class="eh-online-roster__you">You</span>'
-                                : (Number.isInteger(id) && id > 0 && !isPublicWorld
-                                    ? `<button type="button" class="eh-online-roster__greet" data-eh-greet-member="${id}" data-eh-greet-name="${safeName}" data-eh-greet-ring="${escapeHtml(m.ring || 'inner')}">👋 Greet</button>`
-                                    : `<span class="eh-online-roster__you">${m.badgeKind === 'guest' ? 'Guest' : 'Online'}</span>`);
+                                : `<button type="button" class="eh-online-roster__greet" data-eh-peer-actions="${escapeHtml(peerKey)}" data-eh-peer-name="${safeName}" data-eh-peer-kind="${escapeHtml(m.badgeKind || (Number.isInteger(id) && id > 0 ? 'member' : 'guest'))}">👋 Greet</button>`;
                             return `
                                 <div class="eh-online-roster__row" role="listitem" data-eh-peer-key="${escapeHtml(peerKey)}">
                                     <span class="eh-online-roster__dot" aria-hidden="true"></span>
@@ -7101,6 +7520,7 @@ const EmberHavenEngine = {
             ${roamJoystickHtml}
             ${greetPopoverHtml}
             <div class="eh-sanctuary-dock">
+                <button type="button" id="ehGreetingsBadgeBtn" class="eh-greetings-badge" data-eh-open-greetings-inbox="1" hidden aria-label="Greetings and Invites Inbox"></button>
                 ${walkingPillHtml}
                 ${proximityCueHtml}
                 <span class="eh-hint-pill ${showHint ? '' : 'eh-hint-pill--hidden'}" data-eh-hint-pill="1" ${showHint ? '' : 'hidden'}>${isRestMode ? 'Starry Rest Mode · Drag to orbit or tap any landmark to explore' : 'Drag to orbit · Tap any seat, ground, or landmark to walk &amp; explore'}</span>
@@ -7121,6 +7541,7 @@ const EmberHavenEngine = {
         if (mapStripVisible) {
             this.syncMapStripScrollIndicators(false);
         }
+        this.syncGreetingsBadgeUi();
     },
 
     // ========================================================================
@@ -8720,6 +9141,11 @@ const EmberHavenEngine = {
                             <strong>Summit Trials</strong>
                             <small>3 distinct 3D worlds — Alpine Cliff Climb, Ocean Sailboat Regatta &amp; Starlight Courtyard</small>
                         </button>
+                        <button type="button" class="eh-public-hub-card" data-eh-open-campaigns="1">
+                            <span class="eh-public-hub-card__icon">📖</span>
+                            <strong>Campaigns</strong>
+                            <small>The Harbor Crew Chronicles — 4 story chapters across pier, sea, library &amp; lighthouse</small>
+                        </button>
                         <button type="button" class="eh-public-hub-card" data-eh-open-world-loop="1">
                             <span class="eh-public-hub-card__icon">${escapeHtml(theme.icon)}</span>
                             <strong>Everyday Hero Daily Quests</strong>
@@ -9090,7 +9516,7 @@ const EmberHavenEngine = {
             : null;
         if (!sfApi) {
             try {
-                const mod = await import('./koinonia-sports-fest.js?v=192');
+                const mod = await import('./koinonia-sports-fest.js?v=193');
                 sfApi = (mod && (mod.default || mod.KoinoniaSportsFest))
                     || (typeof window !== 'undefined' ? window.KoinoniaSportsFest : null);
             } catch (_err) {
@@ -9256,7 +9682,8 @@ const EmberHavenEngine = {
                         </div>
                         <div class="eh-live-about-item">
                             <strong>Who We Are</strong>
-                            <p>Torchbearers Youth of <strong>Fire of God Ministries</strong> (Cebu City, Philippines &amp; partner communities) — a positive Christian youth community built around real friendships, teamwork, sports, music, and practical life values.</p>
+                            <p><strong>Torchbearers Youth</strong> is the youth ministry of <strong>Fire of God Ministries</strong> — a positive <strong>Catholic Charismatic youth community</strong> in Cebu City, Philippines &amp; partner communities, built around genuine friendships, teamwork, music, sports, service, and joyful faith.</p>
+                            <p style="margin-top:8px;">Want to see our community photos, gatherings, and updates? <a href="https://www.facebook.com/fireofgodministriesccc" target="_blank" rel="noopener noreferrer" class="eh-live-fb-link">Visit Fire of God Ministries on Facebook →</a></p>
                         </div>
                         <div class="eh-live-about-item">
                             <strong>What Happens at Gatherings</strong>
@@ -9325,13 +9752,13 @@ const EmberHavenEngine = {
         }
     },
 
-    async openPublicBuildersCoopModal(prefillJoinCode = '') {
+    async openPublicBuildersCoopModal(prefillJoinCode = '', extraOpts = {}) {
         let buildersApi = (typeof window !== 'undefined' && window.KoinoniaBuildersBay && typeof window.KoinoniaBuildersBay.open === 'function')
             ? window.KoinoniaBuildersBay
             : null;
         if (!buildersApi) {
             try {
-                const mod = await import('./koinonia-builders-bay.js?v=192');
+                const mod = await import('./koinonia-builders-bay.js?v=193');
                 buildersApi = (mod && (mod.default || mod.KoinoniaBuildersBay))
                     || (typeof window !== 'undefined' ? window.KoinoniaBuildersBay : null);
             } catch (_err) {
@@ -9346,12 +9773,58 @@ const EmberHavenEngine = {
         this.stopLoop();
         buildersApi.open({
             joinCode: prefillJoinCode || (this.publicModeState && this.publicModeState.joinCode) || '',
+            room: extraOpts && extraOpts.room ? extraOpts.room : null,
+            isHost: Boolean(extraOpts && extraOpts.isHost),
             graphicsMode: (this.uiPrefs && this.uiPrefs.graphicsMode) || 'standard',
             avatarConfig: (this.avatarState && this.avatarState.config) || {},
             muted: Boolean(this.audio && this.audio.muted),
             actorMode: (this.publicModeState && this.publicModeState.actorMode) || 'member',
             actorKey: this.getMyActorKey(),
             onMissionCompleted: (result) => {
+                if (result && result.communityGoal && this.publicModeState && this.publicModeState.worldLoop) {
+                    this.publicModeState.worldLoop.communityGoal = result.communityGoal;
+                    this.syncSanctuaryMirrorVisuals();
+                    this.renderHUD();
+                }
+                if (this.publicModeState && typeof this.publicModeState.onPublicGameCompleted === 'function') {
+                    this.publicModeState.onPublicGameCompleted({ gamesCompleted: 1 });
+                }
+            },
+            onClose: () => {
+                if (!this.isOpenFlag) return;
+                this.startLoop();
+                if (this.isPublicWorldMode()) {
+                    void this.fetchPublicWorldLoop();
+                }
+            }
+        });
+    },
+
+    async openCampaignsHub() {
+        let campApi = (typeof window !== 'undefined' && window.KoinoniaCampaigns && typeof window.KoinoniaCampaigns.open === 'function')
+            ? window.KoinoniaCampaigns
+            : null;
+        if (!campApi) {
+            try {
+                const mod = await import('./koinonia-campaigns.js?v=193');
+                campApi = (mod && (mod.default || mod.KoinoniaCampaigns))
+                    || (typeof window !== 'undefined' ? window.KoinoniaCampaigns : null);
+            } catch (_err) {
+                campApi = null;
+            }
+        }
+        if (!campApi || typeof campApi.open !== 'function') {
+            this.showToast('⚠️ Koinonia Campaigns could not load right now. Please refresh and try again.');
+            return;
+        }
+        this.closeSheet();
+        this.stopLoop();
+        campApi.open({
+            graphicsMode: (this.uiPrefs && this.uiPrefs.graphicsMode) || 'standard',
+            avatarConfig: (this.avatarState && this.avatarState.saved) || (this.avatarState && this.avatarState.config) || {},
+            muted: Boolean(this.audio && this.audio.muted),
+            actorMode: (this.publicModeState && this.publicModeState.actorMode) || 'member',
+            onChapterCompleted: (result) => {
                 if (result && result.communityGoal && this.publicModeState && this.publicModeState.worldLoop) {
                     this.publicModeState.worldLoop.communityGoal = result.communityGoal;
                     this.syncSanctuaryMirrorVisuals();
@@ -9851,6 +10324,20 @@ const EmberHavenEngine = {
                             </span>
                             <button type="button" class="eh-btn-secondary eh-mirror-step-btn" data-eh-toggle-view-mode="1" aria-pressed="${isFullView ? 'true' : 'false'}">${isFullView ? 'Full View' : 'Minimal View'}</button>
                         </div>
+                    </div>
+
+                    <div class="eh-mirror-card" data-eh-settings-notifications="1">
+                        <div class="eh-mirror-card__head">
+                            <h4>🔔 Notifications</h4>
+                            <span class="eh-mirror-pill">${this.loadHideGreetingPopupsPref() ? 'Quiet Mode' : 'Live Pop-ups'}</span>
+                        </div>
+                        <label class="eh-privacy-toggle-row">
+                            <span class="eh-privacy-toggle-row__text">
+                                <strong>🔕 Hide Greeting Pop-ups</strong>
+                                <small>Keep incoming friend greetings and co-op invites in the bottom counter badge instead of showing pop-up banners.</small>
+                            </span>
+                            <input type="checkbox" class="eh-privacy-switch" data-eh-local-pref="hideGreetingPopups" ${this.peerInboxState.hidePopups ? 'checked' : ''}>
+                        </label>
                     </div>
 
                     <div class="eh-mirror-card" data-eh-settings-audio="1">
@@ -11869,6 +12356,104 @@ const EmberHavenEngine = {
                     void this.openPublicBuildersCoopModal();
                     return;
                 }
+                if (target.closest('[data-eh-open-campaigns]')) {
+                    this.audio.playSoftClick();
+                    this.closeHudPopovers(false);
+                    void this.openCampaignsHub();
+                    return;
+                }
+                if (target.closest('[data-eh-open-greetings-inbox]')) {
+                    this.openGreetingsInboxModal();
+                    return;
+                }
+                if (target.closest('[data-eh-dismiss-banner]')) {
+                    this.dismissIncomingGreetingBanner();
+                    return;
+                }
+                if (target.closest('[data-eh-hide-popups-now]')) {
+                    this.setHideGreetingPopups(true);
+                    this.showToast('🔕 Greeting pop-ups hidden — check the bottom 💌 badge anytime!');
+                    return;
+                }
+                if (target.closest('[data-eh-mark-all-read]')) {
+                    void this.ackPeerNotifications({ all: true }).then(() => {
+                        if (this.sheetEl && !this.sheetEl.hidden && this.sheetEl.querySelector('#ehGreetingsInboxModal')) {
+                            this.openGreetingsInboxModal();
+                        }
+                    });
+                    return;
+                }
+                const peerActBtn = target.closest('[data-eh-peer-actions]');
+                if (peerActBtn) {
+                    const pKey = peerActBtn.getAttribute('data-eh-peer-actions');
+                    const pName = peerActBtn.getAttribute('data-eh-peer-name') || 'Friend';
+                    const pKind = peerActBtn.getAttribute('data-eh-peer-kind') || 'guest';
+                    this.openPeerActionSheet({ actorKey: pKey, displayName: pName, badgeKind: pKind });
+                    return;
+                }
+                const peerEmoteBtn = target.closest('[data-eh-peer-emote]');
+                if (peerEmoteBtn) {
+                    this.peerInboxState.selectedEmote = peerEmoteBtn.getAttribute('data-eh-peer-emote') || 'wave';
+                    this.renderPeerActionSheet();
+                    return;
+                }
+                const sendPeerGreetingBtn = target.closest('[data-eh-send-peer-greeting]');
+                if (sendPeerGreetingBtn) {
+                    const pCode = sendPeerGreetingBtn.getAttribute('data-eh-send-peer-greeting');
+                    const sel = this.peerInboxState && this.peerInboxState.selectedPeer;
+                    if (sel && sel.actorKey) {
+                        void this.sendPeerGreeting(sel.actorKey, pCode, this.peerInboxState.selectedEmote, sel.displayName);
+                    }
+                    return;
+                }
+                if (target.closest('[data-eh-invite-peer-coop]')) {
+                    const sel = this.peerInboxState && this.peerInboxState.selectedPeer;
+                    if (sel && sel.actorKey) {
+                        void this.sendPeerInvite(sel.actorKey, 'coop');
+                    }
+                    return;
+                }
+                const invCfBtn = target.closest('[data-eh-invite-peer-campfire]');
+                if (invCfBtn) {
+                    const sel = this.peerInboxState && this.peerInboxState.selectedPeer;
+                    const cfCode = invCfBtn.getAttribute('data-eh-invite-peer-campfire');
+                    if (sel && sel.actorKey && cfCode) {
+                        void this.sendPeerInvite(sel.actorKey, 'campfire', cfCode);
+                    }
+                    return;
+                }
+                const waveBackBtn = target.closest('[data-eh-wave-back]');
+                if (waveBackBtn) {
+                    const tKey = waveBackBtn.getAttribute('data-eh-wave-back');
+                    const tName = waveBackBtn.getAttribute('data-eh-wave-name') || 'Friend';
+                    const nId = waveBackBtn.getAttribute('data-eh-notif-id');
+                    this.dismissIncomingGreetingBanner();
+                    if (nId) void this.ackPeerNotifications({ ids: [nId] });
+                    void this.sendPeerGreeting(tKey, 'hi_there', 'wave', tName);
+                    return;
+                }
+                const accCoopBtn = target.closest('[data-eh-accept-coop-invite]');
+                if (accCoopBtn) {
+                    const roomCode = accCoopBtn.getAttribute('data-eh-accept-coop-invite');
+                    const nId = accCoopBtn.getAttribute('data-eh-notif-id');
+                    this.dismissIncomingGreetingBanner();
+                    if (nId) void this.ackPeerNotifications({ ids: [nId] });
+                    if (roomCode) void this.openPublicBuildersCoopModal(roomCode);
+                    return;
+                }
+                const accCfBtn = target.closest('[data-eh-accept-campfire-invite]');
+                if (accCfBtn) {
+                    const cfCode = accCfBtn.getAttribute('data-eh-accept-campfire-invite');
+                    const nId = accCfBtn.getAttribute('data-eh-notif-id');
+                    this.dismissIncomingGreetingBanner();
+                    if (nId) void this.ackPeerNotifications({ ids: [nId] });
+                    if (cfCode && typeof this.openCampfiresModal === 'function') {
+                        this.openCampfiresModal({ joinCode: cfCode });
+                    } else if (cfCode && window.KoinoniaCampfires && typeof window.KoinoniaCampfires.open === 'function') {
+                        window.KoinoniaCampfires.open({ joinCode: cfCode });
+                    }
+                    return;
+                }
                 const claimBtn = target.closest('[data-eh-claim-quest]');
                 if (claimBtn) {
                     this.audio.playSoftClick();
@@ -12158,6 +12743,11 @@ const EmberHavenEngine = {
                     }
                     return;
                 }
+                if (localPrefKey === 'hideGreetingPopups') {
+                    this.setHideGreetingPopups(Boolean(target.checked));
+                    this.audio.playSoftClick();
+                    return;
+                }
                 if (localPrefKey === 'sound') {
                     const wantSound = Boolean(target.checked);
                     if (wantSound === Boolean(this.audio.muted)) {
@@ -12324,17 +12914,40 @@ const EmberHavenEngine = {
                     );
                     ctx.raycaster.setFromCamera(ndc, this.camera);
 
-                    // 1. Tap inner online teammate avatar -> Greet / Bless popover
+                    // 1. Tap inner online teammate/guest avatar -> Peer Action Sheet (Greet / Co-Op Invite / Campfire Invite)
                     let handledTap = false;
                     if (ctx.presenceGroup && ctx.presenceMeshes && ctx.presenceMeshes.size > 0) {
                         const avatarHits = ctx.raycaster.intersectObject(ctx.presenceGroup, true);
                         for (let h = 0; h < avatarHits.length; h += 1) {
                             let cur = avatarHits[h].object;
                             while (cur) {
+                                if (cur.userData && cur.userData.peerActorKey) {
+                                    const pKey = String(cur.userData.peerActorKey);
+                                    const entry = ctx.presenceMeshes.get(pKey);
+                                    this.openPeerActionSheet({
+                                        actorKey: pKey,
+                                        displayName: (entry && entry.firstName) || cur.userData.peerName || 'Friend',
+                                        avatar: (entry && entry.avatarData) || cur.userData.peerAvatar || null,
+                                        youthId: entry ? entry.youthId : (Number(cur.userData.avatarYouthId) || null),
+                                        badgeKind: entry ? entry.badgeKind : 'guest'
+                                    });
+                                    handledTap = true;
+                                    break;
+                                }
                                 if (cur.userData && Number(cur.userData.avatarYouthId) > 0) {
                                     const yId = Number(cur.userData.avatarYouthId);
-                                    const entry = ctx.presenceMeshes.get(yId);
-                                    this.openGreetPopover(yId, (entry && entry.firstName) || 'Friend', 'inner');
+                                    const entry = ctx.presenceMeshes.get(yId) || Array.from(ctx.presenceMeshes.values()).find((e) => e && Number(e.youthId) === yId);
+                                    if (entry && entry.actorKey) {
+                                        this.openPeerActionSheet({
+                                            actorKey: entry.actorKey,
+                                            displayName: entry.firstName || 'Friend',
+                                            avatar: entry.avatarData || null,
+                                            youthId: yId,
+                                            badgeKind: 'member'
+                                        });
+                                    } else {
+                                        this.openGreetPopover(yId, (entry && entry.firstName) || 'Friend', 'inner');
+                                    }
                                     handledTap = true;
                                     break;
                                 }
@@ -12344,20 +12957,31 @@ const EmberHavenEngine = {
                         }
                     }
 
-                    // 2. Tap outer meadow crowd avatar (InstancedMesh instanceId) -> Greet / Bless popover
+                    // 2. Tap outer meadow crowd avatar (InstancedMesh instanceId) -> Peer Action Sheet
                     if (!handledTap && ctx.outerCrowdManager && ctx.outerCrowdManager.cloakInst && ctx.outerCrowdManager.cloakInst.count > 0) {
                         const crowdHits = ctx.raycaster.intersectObject(ctx.outerCrowdManager.cloakInst, false);
                         if (crowdHits.length > 0 && Number.isInteger(crowdHits[0].instanceId)) {
                             const memberObj = ctx.outerCrowdManager.activeMembers[crowdHits[0].instanceId];
-                            if (memberObj && memberObj.youthId > 0) {
+                            if (memberObj && (memberObj.peerActorKey || memberObj.actorKey || memberObj.youthId > 0)) {
                                 ctx.outerCrowdManager.setFocusMember(memberObj);
-                                this.openGreetPopover(memberObj.youthId, memberObj.firstName, 'outer');
+                                const pKey = memberObj.peerActorKey || memberObj.actorKey;
+                                if (pKey) {
+                                    this.openPeerActionSheet({
+                                        actorKey: pKey,
+                                        displayName: memberObj.peerName || memberObj.firstName || 'Friend',
+                                        avatar: memberObj.peerAvatar || memberObj.avatar || null,
+                                        youthId: memberObj.youthId || null,
+                                        badgeKind: memberObj.badgeKind || 'guest'
+                                    });
+                                } else {
+                                    this.openGreetPopover(memberObj.youthId, memberObj.firstName, 'outer');
+                                }
                                 handledTap = true;
                             }
                         }
                     }
 
-                    // 3. Tap wooden camp seat (0–11) -> walk & sit on that bench (or greet occupant)
+                    // 3. Tap wooden camp seat (0–11) -> walk & sit on that bench (or open Peer Action Sheet for occupant)
                     if (!handledTap && ctx.seatingCircle) {
                         const pickedSeat = pickCampfireSeat(ctx.raycaster, ndc, this.camera, ctx.seatingCircle);
                         if (pickedSeat) {
@@ -12371,7 +12995,17 @@ const EmberHavenEngine = {
                                 }
                             }
                             if (occupant) {
-                                this.openGreetPopover(occupant.youthId, occupant.firstName, 'inner');
+                                if (occupant.actorKey) {
+                                    this.openPeerActionSheet({
+                                        actorKey: occupant.actorKey,
+                                        displayName: occupant.firstName || 'Friend',
+                                        avatar: occupant.avatarData || null,
+                                        youthId: occupant.youthId || null,
+                                        badgeKind: occupant.badgeKind || 'guest'
+                                    });
+                                } else {
+                                    this.openGreetPopover(occupant.youthId, occupant.firstName, 'inner');
+                                }
                             } else if (ctx.playerWalker) {
                                 this.audio.playSoftClick();
                                 this.selectedSeatIndex = pickedSeat.index;

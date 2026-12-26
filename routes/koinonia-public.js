@@ -22,6 +22,10 @@ const {
     PUBLIC_CHEER_DAILY_CAP,
     PUBLIC_CHEER_EMOTES,
     PUBLIC_CHEER_CALLOUTS,
+    ensureLiveInboxMap,
+    pushLiveInboxNotification,
+    getLiveInboxSnapshot,
+    ackLiveInboxNotifications,
     KOINONIA_AVATAR_OPTIONS,
     AVATAR_HEX_PALETTE,
     DEFAULT_AVATAR_CONFIG,
@@ -62,6 +66,8 @@ const {
     recordSportsFestScore,
     getSportsFestLeaderboard,
     getActorSportsFestBests,
+    getCampaignOverview,
+    recordCampaignCompletion,
     contributeToCommunityGoal,
     grantMasteryBadge
 } = require('../lib/koinonia-world-loop');
@@ -198,6 +204,7 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
     if (app.locals && typeof app.locals === 'object') {
         app.locals.koinoniaUnifiedPresence = publicGuestPresence;
     }
+    const liveInboxMap = ensureLiveInboxMap(app.locals);
     const cheerCooldowns = new Map(); // actorKey -> lastCheerMs
     const cheerDailyCounts = new Map(); // `${actorKey}:${dateKey}` -> count
 
@@ -297,13 +304,16 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
             });
         const capped = allEntries.slice(0, MAX_PUBLIC_PRESENCE_RETURNED);
         const peers = capped.filter((e) => !e.isSelf);
+        const liveInbox = getLiveInboxSnapshot(app.locals, viewerActorKey);
         return {
             ok: true,
             onlineCount: allEntries.length,
             totalOnline: allEntries.length,
             peers,
             visitors: capped,
-            members: capped
+            members: capped,
+            incomingNotifications: liveInbox.incomingNotifications,
+            unreadNotificationsCount: liveInbox.unreadNotificationsCount
         };
     }
 
@@ -884,15 +894,18 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
                 if (Object.prototype.hasOwnProperty.call(body, badKey) && body[badKey] !== undefined && body[badKey] !== null && String(body[badKey]).trim() !== '') {
                     return res.status(400).json({
                         ok: false,
-                        code: 'FREE_TEXT_NOT_ALLOWED',
+                        code: 'FREE_TEXT_FORBIDDEN',
                         error: 'Koinonia uses safe preset cheers and emotes only — free-text chat is disabled.'
                     });
                 }
             }
 
             const emoteKey = String(body.emote || body.reaction || 'wave').trim();
-            const calloutKey = body.callout !== undefined && body.callout !== null && body.callout !== ''
-                ? String(body.callout).trim()
+            const rawPreset = body.presetCode !== undefined && body.presetCode !== null && body.presetCode !== ''
+                ? body.presetCode
+                : body.callout;
+            const calloutKey = rawPreset !== undefined && rawPreset !== null && rawPreset !== ''
+                ? String(rawPreset).trim()
                 : 'hi';
 
             if (!Object.prototype.hasOwnProperty.call(PUBLIC_CHEER_EMOTES, emoteKey)) {
@@ -910,9 +923,30 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
                 });
             }
 
-            const actorKey = actor.mode === 'member'
-                ? deriveOpaqueActorKey('member', (actor.auth && (actor.auth.youthId || actor.auth.userId)) || 'staff')
-                : actor.guest.actorKey;
+            const rawTarget = body.targetActorKey !== undefined && body.targetActorKey !== null
+                ? String(body.targetActorKey).trim()
+                : '';
+            if (rawTarget && !/^[A-Za-z0-9_-]{4,64}$/.test(rawTarget)) {
+                return res.status(400).json({
+                    ok: false,
+                    code: 'INVALID_TARGET_PEER',
+                    error: 'Invalid recipient identifier.'
+                });
+            }
+
+            let actorKey;
+            let senderName;
+            let senderAvatar = null;
+            if (actor.mode === 'member') {
+                const prof = await loadSafeMemberPublicProfile(actor.auth);
+                actorKey = prof.actorKey;
+                senderName = formatSafeShortFirstName(prof.displayName, 'Friend');
+                senderAvatar = prof.avatar;
+            } else {
+                actorKey = actor.guest.actorKey;
+                senderName = formatSafeShortFirstName(actor.guest.displayName, 'Guest');
+                senderAvatar = actor.guest.avatar;
+            }
 
             const nowMs = Date.now();
             const lastMs = cheerCooldowns.get(actorKey) || 0;
@@ -944,18 +978,216 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
                 presenceEntry.updatedAt = nowMs;
             }
 
+            let deliveredNotification = null;
+            if (rawTarget && rawTarget !== actorKey) {
+                deliveredNotification = pushLiveInboxNotification(app.locals, rawTarget, {
+                    kind: 'greeting',
+                    fromActorKey: actorKey,
+                    fromName: senderName,
+                    fromAvatar: senderAvatar,
+                    presetCode: calloutKey,
+                    label: PUBLIC_CHEER_CALLOUTS[calloutKey],
+                    emote: emoteKey,
+                    emoteEmoji: PUBLIC_CHEER_EMOTES[emoteKey]
+                });
+            }
+
             return res.status(200).json({
                 ok: true,
                 actorKey,
                 emote: emoteKey,
                 emoteEmoji: PUBLIC_CHEER_EMOTES[emoteKey],
+                presetCode: calloutKey,
                 callout: calloutKey,
                 calloutLabel: PUBLIC_CHEER_CALLOUTS[calloutKey],
+                deliveredNotification,
                 remainingToday: Math.max(0, PUBLIC_CHEER_DAILY_CAP - (sentToday + 1))
             });
         } catch (err) {
             console.error('[KOINONIA PUBLIC] POST /cheers failed:', err && err.message ? err.message : err);
             return res.status(500).json({ ok: false, error: 'Unable to send cheer.' });
+        }
+    });
+
+    // -----------------------------------------------------------------------
+    // v193 — POST /api/koinonia/public/peer-invite — Safe 1-Tap Co-Op / Campfire Peer Invite
+    // -----------------------------------------------------------------------
+    app.post('/api/koinonia/public/peer-invite', async (req, res) => {
+        setPublicNoStoreHeaders(res);
+        try {
+            const actor = await resolveKoinoniaActor(req, { db, loadOptionalAuthorizationContext });
+            const info = resolveActorKeyAndNumericCoopId(actor);
+            if (!info) {
+                return res.status(401).json({ ok: false, error: 'Active guest or member session required.' });
+            }
+
+            const body = (req.body && typeof req.body === 'object' && !Array.isArray(req.body)) ? req.body : {};
+            if (hasForbiddenFreeText(body)) {
+                return res.status(400).json({
+                    ok: false,
+                    code: 'FREE_TEXT_FORBIDDEN',
+                    error: 'Peer invites use safe presets only — free-text messages are disabled.'
+                });
+            }
+
+            const targetActorKey = String(body.targetActorKey || '').trim();
+            if (!/^[A-Za-z0-9_-]{4,64}$/.test(targetActorKey) || targetActorKey === info.actorKey) {
+                return res.status(400).json({
+                    ok: false,
+                    code: 'INVALID_TARGET_PEER',
+                    error: 'Please choose an online friend to invite.'
+                });
+            }
+
+            const inviteKind = String(body.inviteKind || 'coop').trim().toLowerCase();
+            if (inviteKind !== 'coop' && inviteKind !== 'campfire') {
+                return res.status(400).json({
+                    ok: false,
+                    code: 'INVALID_INVITE_KIND',
+                    error: 'inviteKind must be coop or campfire.'
+                });
+            }
+
+            const senderAvatar = actor.mode === 'guest' && actor.guest
+                ? actor.guest.avatar
+                : (actor.mode === 'member' ? (await loadSafeMemberPublicProfile(actor.auth)).avatar : null);
+            const senderName = formatSafeShortFirstName(info.displayName, info.actorType === 'guest' ? 'Guest' : 'Friend');
+
+            if (inviteKind === 'coop') {
+                if (!coopManager) {
+                    return res.status(503).json({ ok: false, error: 'Builders Bay Co-Op is temporarily unavailable.' });
+                }
+                const rawMission = String(body.missionSlug || 'bridge-crossing').trim();
+                const cleanMission = Object.prototype.hasOwnProperty.call(BUILDERS_BAY_MISSION_BY_SLUG, rawMission)
+                    ? rawMission
+                    : 'bridge-crossing';
+                let roomCode = body.code ? String(body.code).trim().toUpperCase() : '';
+                let rawRoom = roomCode ? coopManager.getRoom(roomCode) : null;
+
+                if (roomCode && !rawRoom) {
+                    return res.status(404).json({
+                        ok: false,
+                        code: 'ROOM_NOT_FOUND',
+                        error: 'Builders Bay squad room not found.'
+                    });
+                }
+
+                if (!rawRoom) {
+                    const created = coopManager.createRoom({
+                        youthId: info.coopId,
+                        displayName: senderName,
+                        firstName: senderName,
+                        lanternLevel: 1,
+                        dateKey: getManilaDateKey(),
+                        actorKey: info.actorKey,
+                        actorType: info.actorType,
+                        avatar: senderAvatar,
+                        publicBuildersMode: true,
+                        roomType: 'builders_bay',
+                        missionSlug: cleanMission
+                    });
+                    if (!created.ok) {
+                        return res.status(created.status || 400).json({ ok: false, code: created.code, error: created.error });
+                    }
+                    roomCode = created.code;
+                    rawRoom = coopManager.getRoom(roomCode);
+                }
+
+                const missionMeta = BUILDERS_BAY_MISSION_BY_SLUG[rawRoom.missionSlug || cleanMission] || BUILDERS_BAY_MISSIONS[0];
+                const invite = pushLiveInboxNotification(app.locals, targetActorKey, {
+                    kind: 'coop_invite',
+                    fromActorKey: info.actorKey,
+                    fromName: senderName,
+                    fromAvatar: senderAvatar,
+                    code: roomCode,
+                    missionSlug: rawRoom.missionSlug || cleanMission,
+                    emote: 'star',
+                    emoteEmoji: '⚓',
+                    label: `Join Builders Bay Co-Op: ${missionMeta.shortTitle} (${roomCode})`
+                });
+
+                return res.status(200).json({
+                    ok: true,
+                    inviteKind: 'coop',
+                    code: roomCode,
+                    missionSlug: rawRoom.missionSlug || cleanMission,
+                    room: serializeBuildersRoom(rawRoom),
+                    invite
+                });
+            }
+
+            // inviteKind === 'campfire'
+            const cleanCode = String(body.code || '').trim().toUpperCase();
+            if (!cleanCode || cleanCode.length > 12) {
+                return res.status(400).json({
+                    ok: false,
+                    code: 'INVALID_CAMPFIRE_CODE',
+                    error: 'A valid Campfire invite code is required.'
+                });
+            }
+            const cfRow = await dbGet(
+                db,
+                `SELECT id, invite_code, preset_name, status FROM koinonia_campfires
+                 WHERE UPPER(invite_code) = ? AND status IN ('active', 'pending_steward', 'needs_steward')
+                 LIMIT 1`,
+                [cleanCode]
+            ).catch(() => null);
+            if (!cfRow) {
+                return res.status(404).json({
+                    ok: false,
+                    code: 'CAMPFIRE_NOT_FOUND',
+                    error: 'Active Campfire invite code not found.'
+                });
+            }
+
+            const invite = pushLiveInboxNotification(app.locals, targetActorKey, {
+                kind: 'campfire_invite',
+                fromActorKey: info.actorKey,
+                fromName: senderName,
+                fromAvatar: senderAvatar,
+                code: String(cfRow.invite_code),
+                emote: 'fire',
+                emoteEmoji: '🔥',
+                label: `Join my Campfire: ${String(cfRow.preset_name || 'Campfire').slice(0, 32)} (${cfRow.invite_code})`
+            });
+
+            return res.status(200).json({
+                ok: true,
+                inviteKind: 'campfire',
+                code: String(cfRow.invite_code),
+                invite
+            });
+        } catch (err) {
+            console.error('[KOINONIA PUBLIC] POST /peer-invite failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to send peer invite.' });
+        }
+    });
+
+    // -----------------------------------------------------------------------
+    // v193 — POST /api/koinonia/public/inbox/ack — Mark Received Greetings/Invites Read
+    // -----------------------------------------------------------------------
+    app.post('/api/koinonia/public/inbox/ack', async (req, res) => {
+        setPublicNoStoreHeaders(res);
+        try {
+            const actor = await resolveKoinoniaActor(req, { db, loadOptionalAuthorizationContext });
+            const info = resolveActorKeyAndNumericCoopId(actor);
+            if (!info) {
+                return res.status(401).json({ ok: false, error: 'Active guest or member session required.' });
+            }
+            const body = (req.body && typeof req.body === 'object' && !Array.isArray(req.body)) ? req.body : {};
+            const result = ackLiveInboxNotifications(app.locals, info.actorKey, {
+                ids: Array.isArray(body.ids) ? body.ids : null,
+                all: Boolean(body.all)
+            });
+            return res.status(200).json({
+                ok: true,
+                markedCount: result.markedCount,
+                unreadNotificationsCount: result.unreadNotificationsCount,
+                incomingNotifications: result.incomingNotifications
+            });
+        } catch (err) {
+            console.error('[KOINONIA PUBLIC] POST /inbox/ack failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to acknowledge notifications.' });
         }
     });
 
@@ -1547,7 +1779,14 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
                 hasUpcomingEvents: hasLiveEvents,
                 featuredEvent: hasLiveEvents ? events[0] : fallbackCard,
                 events: hasLiveEvents ? events : [fallbackCard],
-                viewerMode: actor.mode
+                viewerMode: actor.mode,
+                aboutTorchbearers: {
+                    title: 'Torchbearers Youth · Fire of God Ministries',
+                    identity: 'Torchbearers Youth is the youth ministry of Fire of God Ministries — a positive Catholic Charismatic youth community in Cebu City, Philippines & partner communities, built around genuine friendships, teamwork, music, sports, service, and joyful faith.',
+                    facebookUrl: 'https://www.facebook.com/fireofgodministriesccc',
+                    facebookLabel: 'Visit Fire of God Ministries on Facebook →',
+                    facebookPrompt: 'Want to see our community photos, gatherings, and updates? Visit Fire of God Ministries on Facebook →'
+                }
             });
         } catch (err) {
             console.error('[KOINONIA PUBLIC] GET /live-stage failed:', err && err.message ? err.message : err);
@@ -2050,6 +2289,51 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
         }
     });
 
+    // =======================================================================
+    // v193 — Multi-Chapter Koinonia Campaigns ("The Harbor Crew Chronicles")
+    // =======================================================================
+    app.get('/api/koinonia/public/campaigns', async (req, res) => {
+        setPublicNoStoreHeaders(res);
+        try {
+            const actor = await resolveKoinoniaActor(req, { db, loadOptionalAuthorizationContext }).catch(() => ({ mode: 'none' }));
+            const overview = await getCampaignOverview(db, actor);
+            return res.status(200).json(overview);
+        } catch (err) {
+            console.error('[KOINONIA PUBLIC] GET /campaigns failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to load Koinonia Campaigns.' });
+        }
+    });
+
+    app.post('/api/koinonia/public/campaigns/complete', async (req, res) => {
+        setPublicNoStoreHeaders(res);
+        try {
+            const actor = await resolveKoinoniaActor(req, { db, loadOptionalAuthorizationContext });
+            const info = resolveActorKeyAndNumericCoopId(actor);
+            if (!info) {
+                return res.status(401).json({ ok: false, error: 'Active guest or member session required.' });
+            }
+            const body = (req.body && typeof req.body === 'object' && !Array.isArray(req.body)) ? req.body : {};
+            if (hasForbiddenFreeText(body)) {
+                return res.status(400).json({
+                    ok: false,
+                    code: 'FREE_TEXT_FORBIDDEN',
+                    error: 'Koinonia Campaigns accept preset story choices only — free-text input is disabled.'
+                });
+            }
+            const result = await recordCampaignCompletion(db, {
+                actor,
+                actorKey: info.actorKey,
+                chapterNum: body.chapterNum !== undefined ? body.chapterNum : body.chapter_num,
+                elapsedMs: body.elapsedMs !== undefined ? body.elapsedMs : body.elapsed_ms,
+                storyChoice: body.storyChoice !== undefined ? body.storyChoice : body.story_choice
+            });
+            return res.status(result.status || (result.ok ? 200 : 400)).json(result);
+        } catch (err) {
+            console.error('[KOINONIA PUBLIC] POST /campaigns/complete failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to save campaign progress.' });
+        }
+    });
+
     return {
         resetRateLimiters() {
             guestCreateLimiter.reset();
@@ -2057,6 +2341,7 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
             cheerCooldowns.clear();
             cheerDailyCounts.clear();
             publicGuestPresence.clear();
+            liveInboxMap.clear();
         }
     };
 }

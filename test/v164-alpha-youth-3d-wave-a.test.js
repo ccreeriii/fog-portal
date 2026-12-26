@@ -662,7 +662,7 @@ test('v164 Ember Haven 3D: Alpha Youth 10-Session Companion (Wave A)', async (t)
         assert.equal(okCh4.json.relicKey, 'friendship_hearth');
     });
 
-    await t.test('4. Static Assets (HTTP 200), fog-portal-v192 Precache Parity, Offline Allowlists & 60 FPS WebGL Hygiene', async () => {
+    await t.test('4. Static Assets (HTTP 200), fog-portal-v193 Precache Parity, Offline Allowlists & 60 FPS WebGL Hygiene', async () => {
         for (const assetPath of [
             '/js/ember-haven-chapters.js',
             '/js/ember-haven-3d.js',
@@ -695,18 +695,18 @@ test('v164 Ember Haven 3D: Alpha Youth 10-Session Companion (Wave A)', async (t)
         ]);
 
         // v164 Cache-Busting & 100% index.html -> sw.js Precache Parity
-        assert.ok(swSource.includes("const CACHE_NAME = 'fog-portal-v192';"));
-        assert.ok(swSource.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v192';"));
-        assert.ok(swSource.includes("'/js/ember-haven-chapters.js?v=192'"));
-        assert.ok(swSource.includes("'/js/ember-haven-3d.js?v=192'"));
-        assert.ok(swSource.includes("'/css/ember-haven-3d.css?v=192'"));
-        assert.ok(swSource.includes("'/js/fog-offline-cache.js?v=192'"));
-        assert.ok(swSource.includes("'/js/fog-offline-outbox.js?v=192'"));
-        assert.ok(indexHtml.includes('fog_sw_reloaded_v192'));
-        assert.ok(indexHtml.includes('/css/ember-haven-3d.css?v=192'));
-        assert.ok(indexHtml.includes('<script type="module" src="/js/ember-haven-3d.js?v=192"></script>'));
-        assert.ok(indexHtml.includes('/js/fog-offline-cache.js?v=192'));
-        assert.ok(indexHtml.includes('/js/fog-offline-outbox.js?v=192'));
+        assert.ok(swSource.includes("const CACHE_NAME = 'fog-portal-v193';"));
+        assert.ok(swSource.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v193';"));
+        assert.ok(swSource.includes("'/js/ember-haven-chapters.js?v=193'"));
+        assert.ok(swSource.includes("'/js/ember-haven-3d.js?v=193'"));
+        assert.ok(swSource.includes("'/css/ember-haven-3d.css?v=193'"));
+        assert.ok(swSource.includes("'/js/fog-offline-cache.js?v=193'"));
+        assert.ok(swSource.includes("'/js/fog-offline-outbox.js?v=193'"));
+        assert.ok(indexHtml.includes('fog_sw_reloaded_v193'));
+        assert.ok(indexHtml.includes('/css/ember-haven-3d.css?v=193'));
+        assert.ok(indexHtml.includes('<script type="module" src="/js/ember-haven-3d.js?v=193"></script>'));
+        assert.ok(indexHtml.includes('/js/fog-offline-cache.js?v=193'));
+        assert.ok(indexHtml.includes('/js/fog-offline-outbox.js?v=193'));
 
         const indexAssets = extractIndexLocalAssets(indexHtml);
         const missingFromSw = indexAssets.filter((url) => !swSource.includes(`'${url}'`));
@@ -718,7 +718,7 @@ test('v164 Ember Haven 3D: Alpha Youth 10-Session Companion (Wave A)', async (t)
         assert.equal(offlineOutboxJs.includes('/api/ember-haven/campaign/settings'), false, 'Leader pacing PUT must remain online-only');
 
         // Modular import, Campaign UI, Relics, 60 FPS WebGL Hygiene & Zero Inline Handlers
-        assert.ok(engineJs.includes("from './ember-haven-chapters.js?v=192'"), 'ember-haven-3d.js must import ./ember-haven-chapters.js?v=192');
+        assert.ok(engineJs.includes("from './ember-haven-chapters.js?v=193'"), 'ember-haven-3d.js must import ./ember-haven-chapters.js?v=193');
         assert.ok(engineJs.includes('id="ehCampaignModal"'), 'Must render #ehCampaignModal');
         assert.ok(engineJs.includes('10-Session Journey'), 'Must display 10-Session Journey trigger & header');
         assert.ok(engineJs.includes('Copy Question for Group'), 'Must provide 1-tap Copy Question for Group button');

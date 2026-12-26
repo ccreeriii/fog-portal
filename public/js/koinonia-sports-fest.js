@@ -17,8 +17,8 @@
    ========================================================================== */
 
 import * as DEFAULT_THREE from '/vendor/three/three.module.min.js';
-import { buildScenicHorizonBackdrop } from './koinonia-scenic-horizon.js?v=192';
-import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=192';
+import { buildScenicHorizonBackdrop } from './koinonia-scenic-horizon.js?v=193';
+import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=193';
 
 const OVERLAY_ID = 'koinoniaSportsFestOverlay';
 
@@ -348,7 +348,8 @@ export function createSportsFestEngine(options = {}) {
 
         const w = Math.max(320, Number(canvasHost.clientWidth) || (typeof window !== 'undefined' ? window.innerWidth : 640) || 640);
         const h = Math.max(240, Number(canvasHost.clientHeight) || (typeof window !== 'undefined' ? window.innerHeight : 480) || 480);
-        camera = new T.PerspectiveCamera(54, w / h, 0.2, 420);
+        camState.aspect = w / Math.max(1, h);
+        camera = new T.PerspectiveCamera(54, camState.aspect, 0.2, 420);
 
         try {
             renderer = new T.WebGLRenderer({
@@ -411,8 +412,83 @@ export function createSportsFestEngine(options = {}) {
         } else {
             buildSprintRelayScene();
         }
+        applyCameraFraming();
 
         return true;
+    }
+
+    let paused = false;
+    const camState = {
+        zoomScale: 1.0,
+        aspect: 1.33
+    };
+
+    function applyCameraFraming() {
+        if (!camera) return;
+        const aspect = Math.max(0.38, camState.aspect || 1.33);
+        const isPortrait = aspect < 0.85;
+        const zScale = camState.zoomScale;
+        camera.aspect = aspect;
+        if (sportSlug === 'penalty-kick') {
+            camera.fov = isPortrait ? Math.min(68, 52 + (0.85 - aspect) * 38) : 52;
+            const lookX = 0;
+            const lookY = 0.95;
+            const lookZ = -2.2;
+            const baseX = 0;
+            const baseY = isPortrait ? 5.4 : 4.4;
+            const baseZ = isPortrait ? 14.2 : 12.6;
+            camera.position.set(
+                lookX + (baseX - lookX) * zScale,
+                lookY + (baseY - lookY) * (0.76 + 0.24 * zScale),
+                lookZ + (baseZ - lookZ) * zScale
+            );
+            if (typeof camera.lookAt === 'function') camera.lookAt(lookX, lookY, lookZ);
+        } else if (sportSlug === 'volley-rally') {
+            camera.fov = isPortrait ? Math.min(68, 52 + (0.85 - aspect) * 36) : 52;
+            const lookX = 0;
+            const lookY = 1.0;
+            const lookZ = 0.4;
+            const baseY = isPortrait ? 8.6 : 7.2;
+            const baseZ = isPortrait ? 15.2 : 13.0;
+            camera.position.set(
+                0,
+                lookY + (baseY - lookY) * (0.76 + 0.24 * zScale),
+                lookZ + (baseZ - lookZ) * zScale
+            );
+            if (typeof camera.lookAt === 'function') camera.lookAt(lookX, lookY, lookZ);
+        } else {
+            camera.fov = isPortrait ? Math.min(66, 54 + (0.85 - aspect) * 30) : 54;
+            const sr = state.sr;
+            const baseY = (isPortrait ? 5.6 : 4.8) * (0.78 + 0.22 * zScale);
+            const baseZ = (isPortrait ? 9.4 : 7.8) * zScale;
+            camera.position.set(sr.laneX * 0.45, baseY + sr.playerY * 0.35, -sr.distance + baseZ);
+            if (typeof camera.lookAt === 'function') {
+                camera.lookAt(sr.laneX * 0.35, 1.05, -sr.distance - 10);
+            }
+        }
+        if (typeof camera.updateProjectionMatrix === 'function') camera.updateProjectionMatrix();
+    }
+
+    function setZoomScale(nextScale) {
+        const clamped = Math.max(0.72, Math.min(1.65, Number(nextScale) || 1.0));
+        camState.zoomScale = Math.round(clamped * 100) / 100;
+        applyCameraFraming();
+        return camState.zoomScale;
+    }
+
+    function adjustZoom(delta) {
+        return setZoomScale(camState.zoomScale + (Number(delta) || 0));
+    }
+
+    function resetCamera() {
+        return setZoomScale(1.0);
+    }
+
+    function setPaused(flag) {
+        paused = Boolean(flag);
+        if (!paused) {
+            lastFrameMs = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+        }
     }
 
     function buildPenaltyKickScene() {
@@ -906,10 +982,7 @@ export function createSportsFestEngine(options = {}) {
             playerMesh.position.set(sr.laneX, sr.playerY, -sr.distance);
         }
         if (camera) {
-            camera.position.set(sr.laneX * 0.45, 4.6 + sr.playerY * 0.35, -sr.distance + 7.6);
-            if (typeof camera.lookAt === 'function') {
-                camera.lookAt(sr.laneX * 0.35, 1.15, -sr.distance - 10);
-            }
+            applyCameraFraming();
         }
 
         if (pct >= 1) {
@@ -942,7 +1015,7 @@ export function createSportsFestEngine(options = {}) {
     }
 
     function step(dtRaw = 0.016) {
-        if (state.disposed || state.completed) return;
+        if (state.disposed || state.completed || paused) return;
         const dt = Math.min(0.05, Math.max(0.001, Number(dtRaw) || 0.016));
         state.elapsedMs += dt * 1000;
 
@@ -1027,10 +1100,8 @@ export function createSportsFestEngine(options = {}) {
     function resize(width, height) {
         const w = Math.max(300, Number(width) || 640);
         const h = Math.max(220, Number(height) || 480);
-        if (camera) {
-            camera.aspect = w / h;
-            if (typeof camera.updateProjectionMatrix === 'function') camera.updateProjectionMatrix();
-        }
+        camState.aspect = w / h;
+        applyCameraFraming();
         if (renderer && typeof renderer.setSize === 'function') {
             renderer.setSize(w, h, false);
         }
@@ -1076,6 +1147,17 @@ export function createSportsFestEngine(options = {}) {
         getSnapshot,
         launchPenaltyKick,
         shiftSprintLane,
+        setZoomScale,
+        adjustZoom,
+        resetCamera,
+        setPaused,
+        getCameraState() {
+            return {
+                ...camState,
+                fov: camera ? camera.fov : 54,
+                position: camera && camera.position ? { x: camera.position.x, y: camera.position.y, z: camera.position.z } : null
+            };
+        },
         queueAction() { state.input.actionQueued = true; },
         setMoveVector(x, y) { state.input.joyX = Number(x) || 0; state.input.joyY = Number(y) || 0; },
         setKey(code, pressed) {
@@ -1102,11 +1184,58 @@ const KoinoniaSportsFest = {
     uiState: {
         view: 'playing', // 'playing' | 'result'
         sportSlug: 'penalty-kick',
+        guideOpen: false,
         errorMsg: '',
         toastMsg: '',
         result: null,
         leaderboard: [],
         loadingBoard: false
+    },
+
+    getSportGuide(slug) {
+        if (slug === 'volley-rally') {
+            return {
+                title: '🏐 Beach Volley Rally',
+                goal: 'Keep the seaside rally alive as long as possible with 3 hearts — earn Bronze (6+), Silver (10+), or Gold (15+ rallies)!',
+                steps: [
+                    'Move your athlete with the left joystick (or WASD / Arrow keys) into the glowing orange landing ring on the sand.',
+                    'Tap HIT (Space) right as the volleyball descends into the ring for a Perfect Bump (+15 pts) or Clean Return (+10 pts).',
+                    'Every 4 consecutive rallies speeds up the coastal breeze for bonus points!'
+                ],
+                tip: 'Use − / + / 🔭 (or 2-finger pinch) to zoom out and track high lobs across the whole beach court.'
+            };
+        }
+        if (slug === 'sprint-relay') {
+            return {
+                title: '🏃 Sprint Relay Dash',
+                goal: 'Race 210m down the coastal track, dodge hurdles, and nail 2 Baton Handoffs for Bronze, Silver, or Gold!',
+                steps: [
+                    'Tap ◀ Lane / Lane ▶ (swipe left/right or A/D) to switch cleanly between the 3 lanes.',
+                    'Tap JUMP (swipe up or Space) to leap cleanly over glowing hurdles.',
+                    'Hit both glowing Baton Handoff zones cleanly for +25 bonus points and a speed surge!'
+                ],
+                tip: 'Clear 210m under 24s for the maximum +60 finish bonus and Gold Medal!'
+            };
+        }
+        return {
+            title: '⚽ Futsal Penalty Kick',
+            goal: 'Take 10 kicks against the diving goalkeeper — aim for the golden Top-Bin corners (+25 pts) for Bronze (60+), Silver (110+), or Gold (160+)!',
+            steps: [
+                'Swipe upward toward the goal (or use ◀ Aim / Aim ▶ + tap ⚽ SHOOT / Space) to strike.',
+                'Watch the power meter sweep — kicking in the sweet spot adds power and crisp loft.',
+                'Hit the golden Top-Bin corner rings for +25 pts, or build consecutive goals for a streak bonus!'
+            ],
+            tip: 'Use 2-finger pinch or − / + / 🔭 anytime to adjust your view — 1-finger swipe stays dedicated to shooting!'
+        };
+    },
+
+    setGuideOpen(flag) {
+        this.uiState.guideOpen = Boolean(flag);
+        if (this.engine && typeof this.engine.setPaused === 'function') {
+            this.engine.setPaused(this.uiState.guideOpen);
+        }
+        const modal = this.overlayEl && this.overlayEl.querySelector('[data-ksf-guide-modal]');
+        if (modal) modal.hidden = !this.uiState.guideOpen;
     },
 
     isOpen() {
@@ -1190,6 +1319,26 @@ const KoinoniaSportsFest = {
                 this.close();
                 return;
             }
+            if (target.closest('[data-ksf-open-guide]')) {
+                this.setGuideOpen(true);
+                return;
+            }
+            if (target.closest('[data-ksf-resume-guide]')) {
+                this.setGuideOpen(false);
+                return;
+            }
+            if (target.closest('[data-ksf-zoom-out]')) {
+                if (this.engine) this.engine.adjustZoom(0.14);
+                return;
+            }
+            if (target.closest('[data-ksf-zoom-in]')) {
+                if (this.engine) this.engine.adjustZoom(-0.14);
+                return;
+            }
+            if (target.closest('[data-ksf-zoom-reset]')) {
+                if (this.engine) this.engine.resetCamera();
+                return;
+            }
             const switchBtn = target.closest('[data-ksf-switch-sport]');
             if (switchBtn) {
                 this.launchSport(switchBtn.getAttribute('data-ksf-switch-sport'));
@@ -1239,10 +1388,14 @@ const KoinoniaSportsFest = {
         this.boundKeyDown = (e) => {
             if (!this.isOpenFlag) return;
             if (e.key === 'Escape') {
+                if (this.uiState.guideOpen) {
+                    this.setGuideOpen(false);
+                    return;
+                }
                 this.close();
                 return;
             }
-            if (!this.engine) return;
+            if (!this.engine || this.uiState.guideOpen) return;
             this.engine.setKey(e.code, true);
             if (this.uiState.sportSlug === 'sprint-relay') {
                 if (e.code === 'ArrowLeft' || e.code === 'KeyA') this.engine.shiftSprintLane(-1);
@@ -1271,6 +1424,7 @@ const KoinoniaSportsFest = {
         const meta = getSportMeta(sportSlug);
         this.uiState.sportSlug = meta.slug;
         this.uiState.view = 'playing';
+        this.uiState.guideOpen = false;
         this.uiState.errorMsg = '';
         this.uiState.toastMsg = '';
         this.uiState.result = null;
@@ -1317,10 +1471,50 @@ const KoinoniaSportsFest = {
 
     bindStageGestures(host) {
         if (!host) return;
+        const activePointers = new Map();
+        let lastPinchDist = null;
+        let wasPinching = false;
+
+        host.addEventListener('wheel', (ev) => {
+            if (!this.engine || this.uiState.guideOpen) return;
+            ev.preventDefault();
+            this.engine.adjustZoom(ev.deltaY > 0 ? 0.1 : -0.1);
+        }, { passive: false });
+
         host.addEventListener('pointerdown', (ev) => {
-            this.swipeStart = { x: ev.clientX, y: ev.clientY, t: Date.now() };
+            activePointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+            if (activePointers.size === 2) {
+                wasPinching = true;
+                this.swipeStart = null;
+                const pts = Array.from(activePointers.values());
+                lastPinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+                return;
+            }
+            if (activePointers.size === 1) {
+                wasPinching = false;
+                this.swipeStart = { x: ev.clientX, y: ev.clientY, t: Date.now() };
+            }
         });
-        host.addEventListener('pointerup', (ev) => {
+        host.addEventListener('pointermove', (ev) => {
+            if (!activePointers.has(ev.pointerId)) return;
+            activePointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+            if (activePointers.size === 2 && this.engine && !this.uiState.guideOpen) {
+                const pts = Array.from(activePointers.values());
+                const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+                if (lastPinchDist && Math.abs(dist - lastPinchDist) > 2) {
+                    this.engine.adjustZoom((lastPinchDist - dist) * 0.0045);
+                }
+                lastPinchDist = dist;
+            }
+        });
+        const finishPtr = (ev) => {
+            activePointers.delete(ev.pointerId);
+            if (activePointers.size < 2) lastPinchDist = null;
+            if (wasPinching || this.uiState.guideOpen) {
+                if (activePointers.size === 0) wasPinching = false;
+                this.swipeStart = null;
+                return;
+            }
             if (!this.swipeStart || !this.engine) return;
             const dx = ev.clientX - this.swipeStart.x;
             const dy = ev.clientY - this.swipeStart.y;
@@ -1336,7 +1530,9 @@ const KoinoniaSportsFest = {
                     this.engine.queueAction();
                 }
             }
-        });
+        };
+        host.addEventListener('pointerup', finishPtr);
+        host.addEventListener('pointercancel', finishPtr);
     },
 
     bindVolleyJoystick() {
@@ -1564,6 +1760,7 @@ const KoinoniaSportsFest = {
             `;
         }
 
+        const guide = this.getSportGuide(meta.slug);
         this.overlayEl.innerHTML = `
             <div class="kbb-stage ksf-stage">
                 <div class="kbb-canvas-host" data-ksf-canvas-host="1"></div>
@@ -1575,13 +1772,40 @@ const KoinoniaSportsFest = {
                         </div>
                         <div class="kbb-topbar__right">
                             <span class="kbb-pill kbb-pill--timer" data-ksf-score="1">0 pts</span>
+                            <button type="button" class="kbb-hud-btn" data-ksf-open-guide="1" aria-label="Goal &amp; How to Play" title="Goal &amp; How to Play">❓</button>
                             <button type="button" class="kbb-hud-btn" data-ksf-close="1" aria-label="Exit Sport">✕</button>
                         </div>
                     </div>
                     <div class="kbb-prompt-bar" data-ksf-prompt="1">${escapeHtml(meta.controlsHint)}</div>
+                    <div class="kbb-zoom-dock" aria-label="Camera Zoom Controls">
+                        <button type="button" class="kbb-zoom-btn" data-ksf-zoom-out="1" aria-label="Zoom Out" title="Zoom Out">−</button>
+                        <button type="button" class="kbb-zoom-btn" data-ksf-zoom-in="1" aria-label="Zoom In" title="Zoom In">+</button>
+                        <button type="button" class="kbb-zoom-btn" data-ksf-zoom-reset="1" aria-label="Reset Camera" title="Reset Camera">🔭</button>
+                    </div>
                     ${this.uiState.errorMsg ? `<div class="kcf-alert kcf-alert--err" style="margin:8px 14px;">${escapeHtml(this.uiState.errorMsg)}</div>` : ''}
                     <div class="kbb-callout-banner" data-ksf-feedback="1" hidden></div>
                     ${controlsHtml}
+                </div>
+                <div class="k-guide-backdrop" data-ksf-guide-modal="1" ${this.uiState.guideOpen ? '' : 'hidden'}>
+                    <div class="k-guide-card" role="dialog" aria-modal="true" aria-label="Goal and How to Play">
+                        <div class="k-guide-head">
+                            <div>
+                                <span class="kst-eyebrow">🎯 Goal &amp; How to Play</span>
+                                <h3 class="k-guide-title">${escapeHtml(guide.title)}</h3>
+                            </div>
+                            <button type="button" class="kst-close" data-ksf-resume-guide="1" aria-label="Close Guide">✕</button>
+                        </div>
+                        <div class="k-guide-body" data-scrollable="1">
+                            <div class="k-guide-goal"><strong>Game Goal:</strong> ${escapeHtml(guide.goal)}</div>
+                            <ul class="k-guide-list">
+                                ${guide.steps.map((s) => `<li>${escapeHtml(s)}</li>`).join('')}
+                            </ul>
+                            <p class="k-guide-tip">💡 ${escapeHtml(guide.tip)}</p>
+                        </div>
+                        <div class="k-guide-foot">
+                            <button type="button" class="kst-btn kst-btn--primary" data-ksf-resume-guide="1">Got It — Resume Game</button>
+                        </div>
+                    </div>
                 </div>
             </div>
         `;

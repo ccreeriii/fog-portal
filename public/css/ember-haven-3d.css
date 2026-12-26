@@ -8812,28 +8812,457 @@ body.eh-body-locked {
 
 .kbb-callout-tray {
     align-self: flex-end;
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    gap: 6px;
-    max-width: 320px;
-    padding: 10px;
+    margin-top: 6px;
+    width: min(320px, calc(100vw - 28px));
+    padding: 10px 12px;
     border-radius: 16px;
-    background: #FFFFFF;
-    border: 1px solid #EAE3DA;
-    box-shadow: 0 14px 32px rgba(15, 23, 42, 0.32);
+    background: rgba(15, 23, 42, 0.90);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    color: #F8FAFC;
+    box-shadow: 0 14px 32px rgba(15, 23, 42, 0.42);
     pointer-events: auto;
 }
 
+.kbb-callout-tray[hidden] {
+    display: none !important;
+}
+
+.kbb-callout-tray__head {
+    font-size: 0.72rem;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: #CBD5E1;
+    margin-bottom: 8px;
+}
+
+.kbb-callout-tray__grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+}
+
 .kbb-callout-chip {
-    padding: 7px 10px;
+    padding: 8px 10px;
+    border-radius: 12px;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    background: rgba(30, 41, 59, 0.92);
+    color: #F8FAFC;
+    font-size: 0.76rem;
+    font-weight: 700;
+    cursor: pointer;
+    text-align: center;
+}
+
+.kbb-callout-chip:hover,
+.kbb-callout-chip:active {
+    background: rgba(234, 88, 12, 0.92);
+    border-color: #FDBA74;
+    color: #FFFFFF;
+}
+
+.kbb-hud-btn--wide {
+    width: auto;
+    padding: 0 10px;
+    font-size: 0.75rem;
+    font-weight: 800;
+    white-space: nowrap;
+}
+
+/* Compact Camera Zoom Dock (− / + / 🔭) Across All 3D Mini-Games */
+.kbb-zoom-dock {
+    position: absolute;
+    right: 12px;
+    top: 112px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    pointer-events: auto;
+    z-index: 6;
+}
+
+.ks-zoom-dock,
+.kob-zoom-dock {
+    top: 108px;
+}
+
+.kbb-zoom-btn {
+    width: 36px;
+    height: 36px;
     border-radius: 10px;
-    border: 1px solid #FDBA74;
+    border: 1px solid rgba(255, 255, 255, 0.24);
+    background: rgba(15, 23, 42, 0.84);
+    color: #F8FAFC;
+    font-size: 0.95rem;
+    font-weight: 800;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.28);
+}
+
+.kbb-zoom-btn:active {
+    background: #EA580C;
+    border-color: #FDBA74;
+}
+
+/* Universal 🎯 Goal & How-to-Play Solid-White iOS-Scrollable Modal (Zero Blur) */
+.k-guide-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 13405;
+    background: rgba(15, 23, 42, 0.58);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    pointer-events: auto;
+}
+
+.k-guide-backdrop[hidden] {
+    display: none !important;
+}
+
+.k-guide-card {
+    width: min(460px, 100%);
+    max-height: min(82dvh, 620px);
+    background: #FFFFFF;
+    color: #1C1917;
+    border-radius: 22px;
+    border: 1px solid #EAE3DA;
+    box-shadow: 0 24px 60px rgba(15, 23, 42, 0.34);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.k-guide-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 16px 18px 12px;
+    border-bottom: 1px solid #F1ECE6;
+    background: #FFFFFF;
+}
+
+.k-guide-title {
+    margin: 2px 0 0;
+    font-size: 1.08rem;
+    font-weight: 800;
+    color: #1C1917;
+}
+
+.k-guide-body {
+    padding: 14px 18px;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
+    flex: 1 1 auto;
+}
+
+.k-guide-goal {
+    padding: 10px 12px;
+    border-radius: 12px;
     background: #FFF7ED;
+    border: 1px solid #FED7AA;
     color: #9A3412;
+    font-size: 0.88rem;
+    margin-bottom: 12px;
+}
+
+.k-guide-list {
+    margin: 0 0 12px;
+    padding-left: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    font-size: 0.88rem;
+    color: #334155;
+    line-height: 1.45;
+}
+
+.k-guide-tip {
+    margin: 0;
+    padding: 9px 12px;
+    border-radius: 12px;
+    background: #F8FAFC;
+    border: 1px solid #E2E8F0;
+    font-size: 0.82rem;
+    color: #475569;
+}
+
+.k-guide-foot {
+    padding: 12px 18px 16px;
+    border-top: 1px solid #F1ECE6;
+    background: #FFFFFF;
+    display: flex;
+    justify-content: flex-end;
+}
+
+/* v193 — Incoming Greeting / Co-Op Invite Banner & Bottom Unread Counter Badge */
+.eh-incoming-banner {
+    position: fixed;
+    top: calc(env(safe-area-inset-top, 0px) + 64px);
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 13410;
+    width: min(360px, calc(100vw - 24px));
+    background: #FFFFFF;
+    color: #1C1917;
+    border: 1.5px solid #FDBA74;
+    border-radius: 18px;
+    padding: 12px 14px;
+    box-shadow: 0 16px 38px rgba(15, 23, 42, 0.28);
+    pointer-events: auto;
+}
+
+.eh-incoming-banner[hidden] {
+    display: none !important;
+}
+
+.eh-incoming-banner__top {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.eh-incoming-banner__emoji {
+    font-size: 1.45rem;
+    line-height: 1;
+}
+
+.eh-incoming-banner__copy {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.eh-incoming-banner__copy strong {
+    font-size: 0.88rem;
+    color: #1C1917;
+}
+
+.eh-incoming-banner__copy span {
+    font-size: 0.82rem;
+    color: #475569;
+}
+
+.eh-incoming-close {
+    width: 28px;
+    height: 28px;
+    border-radius: 999px;
+    border: 1px solid #E2E8F0;
+    background: #F8FAFC;
+    color: #475569;
+    cursor: pointer;
+    font-weight: 700;
+}
+
+.eh-incoming-banner__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 10px;
+}
+
+.eh-incoming-btn {
+    padding: 7px 12px;
+    border-radius: 10px;
     font-size: 0.78rem;
     font-weight: 800;
     cursor: pointer;
+    border: 1px solid transparent;
+}
+
+.eh-incoming-btn--primary {
+    background: #EA580C;
+    color: #FFFFFF;
+}
+
+.eh-incoming-btn--ghost {
+    background: #F8FAFC;
+    border-color: #CBD5E1;
+    color: #334155;
+}
+
+.eh-greetings-badge {
+    align-self: flex-end;
+    margin-right: 4px;
+    margin-bottom: 6px;
+    padding: 7px 12px;
+    border-radius: 999px;
+    border: 1.5px solid #CBD5E1;
+    background: #FFFFFF;
+    color: #1E293B;
+    font-size: 0.82rem;
+    font-weight: 800;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    box-shadow: 0 8px 20px rgba(15, 23, 42, 0.22);
+    cursor: pointer;
+    pointer-events: auto;
+}
+
+.eh-greetings-badge[hidden] {
+    display: none !important;
+}
+
+.eh-greetings-badge--unread {
+    border-color: #EA580C;
+    background: #FFF7ED;
+    color: #9A3412;
+}
+
+.eh-peer-head-chip {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.eh-avatar-dot--lg {
+    width: 22px;
+    height: 22px;
+    border-radius: 999px;
+    border: 2px solid #FFFFFF;
+    box-shadow: 0 0 0 1.5px #CBD5E1;
+}
+
+.eh-peer-emotes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 8px 0 10px;
+}
+
+.eh-peer-preset-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+}
+
+.eh-peer-invite-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 8px;
+}
+
+.eh-inbox-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.eh-inbox-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: 14px;
+    background: #F8FAFC;
+    border: 1px solid #E2E8F0;
+}
+
+.eh-inbox-row.is-unread {
+    background: #FFF7ED;
+    border-color: #FDBA74;
+}
+
+.eh-inbox-row__main {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+}
+
+.eh-inbox-row__emoji {
+    font-size: 1.3rem;
+}
+
+.eh-inbox-row__label {
+    font-size: 0.82rem;
+    color: #475569;
+}
+
+.eh-live-fb-link {
+    display: inline-block;
+    color: #1D4ED8;
+    font-weight: 800;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+
+/* v193 — Koinonia Campaigns Overlay (.kcp-overlay, z-index: 13382) */
+.kcp-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 13382;
+    background: rgba(15, 23, 42, 0.58);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 14px;
+}
+
+.kcp-overlay[hidden] {
+    display: none !important;
+}
+
+.kcp-lock-tag {
+    font-size: 0.72rem;
+    font-weight: 800;
+    color: #64748B;
+    background: #F1F5F9;
+    padding: 3px 8px;
+    border-radius: 999px;
+}
+
+.kst-course-card.is-locked {
+    opacity: 0.72;
+}
+
+.kcp-story-intro {
+    margin: 6px 0 8px;
+    font-size: 0.86rem;
+    color: #334155;
+    line-height: 1.45;
+}
+
+.kcp-takeaway-card,
+.kcp-faith-card,
+.kcp-choices-card {
+    padding: 12px 14px;
+    border-radius: 14px;
+    margin: 10px 0;
+    background: #FFF7ED;
+    border: 1px solid #FED7AA;
+    font-size: 0.86rem;
+    color: #1C1917;
+}
+
+.kcp-faith-card {
+    background: #EFF6FF;
+    border-color: #BFDBFE;
+    color: #1E3A8A;
+}
+
+.kcp-choices-card {
+    background: #F8FAFC;
+    border-color: #E2E8F0;
+}
+
+.kcp-choices-list {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    margin-top: 8px;
 }
 
 .kbb-controls {
