@@ -32,7 +32,7 @@ import {
     buildSanctuaryRelicsGroup,
     updateSanctuaryRelics,
     createChapterStage
-} from './ember-haven-chapters.js?v=189';
+} from './ember-haven-chapters.js?v=190';
 import {
     DEFAULT_ARCHIPELAGO_PLACES,
     PUBLIC_GENERAL_DISTRICTS,
@@ -62,34 +62,34 @@ import {
     stepFreeRoamWalker,
     createOuterCrowdManager,
     updatePlayerWalk
-} from './koinonia-world-map.js?v=189';
+} from './koinonia-world-map.js?v=190';
 import {
     composeKoinoniaPostcard
-} from './koinonia-postcard.js?v=189';
+} from './koinonia-postcard.js?v=190';
 import {
     KoinoniaSports
-} from './koinonia-sports.js?v=189';
+} from './koinonia-sports.js?v=190';
 import {
     KoinoniaStoryRescue
-} from './koinonia-story-rescue.js?v=189';
+} from './koinonia-story-rescue.js?v=190';
 import {
     KoinoniaObbyCore,
     formatSpeedrunMs
-} from './koinonia-obby-core.js?v=189';
+} from './koinonia-obby-core.js?v=190';
 import {
     KoinoniaAlphaSession1
-} from './koinonia-alpha-session1.js?v=189';
+} from './koinonia-alpha-session1.js?v=190';
 import {
     KoinoniaAlphaSession2
-} from './koinonia-alpha-session2.js?v=189';
+} from './koinonia-alpha-session2.js?v=190';
 import {
     buildScenicHorizonBackdrop
-} from './koinonia-scenic-horizon.js?v=189';
+} from './koinonia-scenic-horizon.js?v=190';
 import {
     KoinoniaAlphaHub
-} from './koinonia-alpha-hub.js?v=189';
-import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=189';
-import { KoinoniaSummitTrials } from './koinonia-summit-trials.js?v=189';
+} from './koinonia-alpha-hub.js?v=190';
+import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=190';
+import { KoinoniaSummitTrials } from './koinonia-summit-trials.js?v=190';
 
 const TREE_STAGE_THRESHOLDS = [0, 100, 300, 600, 1000, 1600, 2500];
 
@@ -1458,6 +1458,70 @@ const EmberHavenEngine = {
         }
         this.hudState.actionsPopoverOpen = false;
         this.renderHUD();
+        if (nextOpen) {
+            this.syncMapStripScrollIndicators(true);
+        }
+    },
+
+    syncMapStripScrollIndicators(nudgeOnFirstOpen = false) {
+        if (!this.hudEl) return;
+        const wrap = this.hudEl.querySelector('[data-eh-map-strip-wrap]');
+        const strip = this.hudEl.querySelector('#ehMapDrawer');
+        if (!wrap || !strip) return;
+
+        const leftBtn = wrap.querySelector('[data-eh-map-scroll="left"]');
+        const rightBtn = wrap.querySelector('[data-eh-map-scroll="right"]');
+
+        if (!strip.dataset.ehScrollBound) {
+            strip.dataset.ehScrollBound = '1';
+            strip.addEventListener('scroll', () => {
+                this.syncMapStripScrollIndicators(false);
+            }, { passive: true });
+        }
+
+        const update = () => {
+            const scrollLeft = Number(strip.scrollLeft) || 0;
+            const clientWidth = Number(strip.clientWidth) || 0;
+            const scrollWidth = Number(strip.scrollWidth) || 0;
+            const canLeft = scrollLeft > 4;
+            const canRight = (scrollLeft + clientWidth) < (scrollWidth - 4);
+            wrap.classList.toggle('has-scroll-left', canLeft);
+            wrap.classList.toggle('has-scroll-right', canRight);
+            if (leftBtn) leftBtn.hidden = !canLeft;
+            if (rightBtn) {
+                rightBtn.hidden = !canRight;
+                if (nudgeOnFirstOpen && canRight && !this._mapStripNudgedOnce) {
+                    this._mapStripNudgedOnce = true;
+                    rightBtn.classList.add('eh-map-scroll-btn--nudge');
+                    setTimeout(() => rightBtn.classList.remove('eh-map-scroll-btn--nudge'), 1900);
+                }
+            }
+        };
+
+        update();
+        if (typeof requestAnimationFrame === 'function') {
+            requestAnimationFrame(update);
+        }
+    },
+
+    scrollMapStripByDirection(direction) {
+        if (!this.hudEl) return;
+        const strip = this.hudEl.querySelector('#ehMapDrawer');
+        if (!strip) return;
+        const dir = direction === 'left' ? -1 : 1;
+        const step = Math.max(140, Math.round((Number(strip.clientWidth) || 240) * 0.65));
+        const delta = dir * step;
+        if (typeof strip.scrollBy === 'function') {
+            try {
+                strip.scrollBy({ left: delta, behavior: 'smooth' });
+            } catch (_err) {
+                strip.scrollLeft = (Number(strip.scrollLeft) || 0) + delta;
+            }
+        } else {
+            strip.scrollLeft = (Number(strip.scrollLeft) || 0) + delta;
+        }
+        this.syncMapStripScrollIndicators(false);
+        setTimeout(() => this.syncMapStripScrollIndicators(false), 280);
     },
 
     toggleActionsPopover() {
@@ -1618,6 +1682,9 @@ const EmberHavenEngine = {
         }
         if (typeof KoinoniaSummitTrials !== 'undefined' && KoinoniaSummitTrials && typeof KoinoniaSummitTrials.isOpen === 'function' && KoinoniaSummitTrials.isOpen()) {
             KoinoniaSummitTrials.close();
+        }
+        if (typeof window !== 'undefined' && window.KoinoniaBuildersBay && typeof window.KoinoniaBuildersBay.isOpen === 'function' && window.KoinoniaBuildersBay.isOpen()) {
+            window.KoinoniaBuildersBay.close();
         }
         if (typeof window !== 'undefined' && window.KoinoniaCampfiresUI && typeof window.KoinoniaCampfiresUI.isOpen === 'function' && window.KoinoniaCampfiresUI.isOpen()) {
             window.KoinoniaCampfiresUI.close();
@@ -6799,8 +6866,8 @@ const EmberHavenEngine = {
                     <button type="button" class="eh-dock-slim-btn" data-eh-open-public-play="1" title="Play Summit Trials, Hoops &amp; Co-Op">
                         <span aria-hidden="true">🎮</span><span>Play</span>
                     </button>
-                    <button type="button" class="eh-dock-slim-btn ${mapStripVisible ? 'eh-dock-slim-btn--active' : ''}" data-eh-toggle-map="1" aria-pressed="${mapStripVisible ? 'true' : 'false'}" title="6 General Open-World Districts">
-                        <span aria-hidden="true">🗺️</span><span>Districts</span>
+                    <button type="button" class="eh-dock-slim-btn ${mapStripVisible ? 'eh-dock-slim-btn--active' : ''}" data-eh-toggle-map="1" aria-pressed="${mapStripVisible ? 'true' : 'false'}" title="Island Map &amp; 6 General Open-World Locations">
+                        <span aria-hidden="true">🗺️</span><span>Map</span>
                     </button>
                     <button type="button" class="eh-dock-slim-btn" data-eh-open-world-loop="1" title="Daily Values Theme &amp; Shared Community Goal (${publicGoalPct}%)">
                         <span aria-hidden="true">🌟</span><span>Goals</span>
@@ -6929,7 +6996,11 @@ const EmberHavenEngine = {
                 ${walkingPillHtml}
                 ${proximityCueHtml}
                 <span class="eh-hint-pill ${showHint ? '' : 'eh-hint-pill--hidden'}" data-eh-hint-pill="1" ${showHint ? '' : 'hidden'}>${isRestMode ? 'Starry Rest Mode · Drag to orbit or tap any landmark to explore' : 'Drag to orbit · Tap any seat, ground, or landmark to walk &amp; explore'}</span>
-                ${mapStripVisible ? `<div id="ehMapDrawer" class="eh-district-bar" data-eh-district-bar="1" role="navigation" aria-label="Island Districts Quick Jump">${districtChipsHtml}</div>` : ''}
+                ${mapStripVisible ? `<div class="eh-map-strip-wrap" data-eh-map-strip-wrap="1">
+                    <button type="button" class="eh-map-scroll-btn eh-map-scroll-btn--left" data-eh-map-scroll="left" aria-label="Scroll map locations left" hidden>‹</button>
+                    <div id="ehMapDrawer" class="eh-district-bar eh-map-pills" data-eh-district-bar="1" role="navigation" aria-label="Island Map Quick Jump">${districtChipsHtml}</div>
+                    <button type="button" class="eh-map-scroll-btn eh-map-scroll-btn--right" data-eh-map-scroll="right" aria-label="Scroll map locations right" hidden>›</button>
+                </div>` : ''}
                 ${actionsPopoverHtml}
                 <div class="eh-dock-shell ${dockCollapsed ? 'eh-dock-shell--collapsed' : ''}" data-eh-dock-shell="1">
                     <button type="button" class="eh-dock-handle" data-eh-toggle-dock="1" aria-expanded="${isPublicWorld ? (!dockCollapsed ? 'true' : 'false') : (dockExpanded || mapStripVisible ? 'true' : 'false')}" aria-label="${(isPublicWorld ? !dockCollapsed : (dockExpanded || mapStripVisible)) ? 'Collapse dock' : 'Expand dock'}" title="${(isPublicWorld ? !dockCollapsed : (dockExpanded || mapStripVisible)) ? 'Collapse dock' : 'Expand dock'}">
@@ -6939,6 +7010,9 @@ const EmberHavenEngine = {
                 </div>
             </div>
         `;
+        if (mapStripVisible) {
+            this.syncMapStripScrollIndicators(false);
+        }
     },
 
     // ========================================================================
@@ -8130,7 +8204,11 @@ const EmberHavenEngine = {
             && KoinoniaSummitTrials
             && typeof KoinoniaSummitTrials.isOpen === 'function'
             && KoinoniaSummitTrials.isOpen();
-        return Boolean(sportsOpen || storyOpen || summitOpen);
+        const buildersOpen = typeof window !== 'undefined'
+            && window.KoinoniaBuildersBay
+            && typeof window.KoinoniaBuildersBay.isOpen === 'function'
+            && window.KoinoniaBuildersBay.isOpen();
+        return Boolean(sportsOpen || storyOpen || summitOpen || buildersOpen);
     },
 
     launchStoryRescue(slug, levelNum = null) {
@@ -8470,6 +8548,18 @@ const EmberHavenEngine = {
         });
     },
 
+    buildGuestPlayJoinUrl() {
+        const params = new URLSearchParams();
+        params.set('return', '/play');
+        const joinCode = (this.publicModeState && this.publicModeState.joinCode)
+            || (this.publicModeState && this.publicModeState.publicCoopRoom && this.publicModeState.publicCoopRoom.code)
+            || '';
+        const cfCode = (this.publicModeState && this.publicModeState.campfireCode) || '';
+        if (joinCode) params.set('join', String(joinCode).trim().toUpperCase().slice(0, 8));
+        if (cfCode) params.set('campfire', String(cfCode).trim().toUpperCase().slice(0, 8));
+        return `/play/join?${params.toString()}`;
+    },
+
     openPublicPlayHub() {
         if (!this.sheetEl) return;
         this.sheetEl.className = 'eh-sheet-backdrop eh-sheet-backdrop--center';
@@ -8681,7 +8771,7 @@ const EmberHavenEngine = {
                 </div>
             ` : '';
             actionRowHtml = `
-                <a href="${escapeHtml((ev && ev.preregUrl) || '/?return=/play')}" class="eh-btn-primary" style="text-decoration:none;text-align:center;">🎟️ Join Us in Real Life (Free VIP Pass)</a>
+                <a href="${escapeHtml(this.publicModeState && this.publicModeState.actorMode === 'guest' ? this.buildGuestPlayJoinUrl() : ((ev && ev.preregUrl) || '/?return=/play'))}" class="eh-btn-primary" style="text-decoration:none;text-align:center;">🎟️ Join Us in Real Life (Free VIP Pass)</a>
             `;
         }
 
@@ -8705,6 +8795,35 @@ const EmberHavenEngine = {
     },
 
     async openPublicBuildersCoopModal(prefillJoinCode = '') {
+        if (typeof window !== 'undefined' && window.KoinoniaBuildersBay && typeof window.KoinoniaBuildersBay.open === 'function') {
+            this.closeSheet();
+            this.stopLoop();
+            window.KoinoniaBuildersBay.open({
+                joinCode: prefillJoinCode || (this.publicModeState && this.publicModeState.joinCode) || '',
+                graphicsMode: (this.uiPrefs && this.uiPrefs.graphicsMode) || 'standard',
+                avatarConfig: (this.avatarState && this.avatarState.config) || {},
+                muted: Boolean(this.audio && this.audio.muted),
+                actorMode: (this.publicModeState && this.publicModeState.actorMode) || 'member',
+                onMissionCompleted: (result) => {
+                    if (result && result.communityGoal && this.publicModeState && this.publicModeState.worldLoop) {
+                        this.publicModeState.worldLoop.communityGoal = result.communityGoal;
+                        this.syncSanctuaryMirrorVisuals();
+                        this.renderHUD();
+                    }
+                    if (this.publicModeState && typeof this.publicModeState.onPublicGameCompleted === 'function') {
+                        this.publicModeState.onPublicGameCompleted({ gamesCompleted: 1 });
+                    }
+                },
+                onClose: () => {
+                    if (!this.isOpenFlag) return;
+                    this.startLoop();
+                    if (this.isPublicWorldMode()) {
+                        void this.fetchPublicWorldLoop();
+                    }
+                }
+            });
+            return;
+        }
         if (!this.sheetEl) return;
         this.sheetEl.className = 'eh-sheet-backdrop eh-sheet-backdrop--center';
         this.sheetEl.hidden = false;
@@ -10880,10 +10999,12 @@ const EmberHavenEngine = {
                 clearTimeout(this.viewportResizeTimer);
             }
             this.applyAspectCompensatedViewport();
+            this.syncMapStripScrollIndicators(false);
             // Handle iOS ~250ms rotation animation without stale canvas size or context rebuild
             this.viewportResizeTimer = setTimeout(() => {
                 this.viewportResizeTimer = null;
                 this.applyAspectCompensatedViewport();
+                this.syncMapStripScrollIndicators(false);
             }, 260);
         };
 
@@ -11256,6 +11377,12 @@ const EmberHavenEngine = {
                     this.toggleMapStrip();
                     return;
                 }
+                const mapScrollBtn = target.closest('[data-eh-map-scroll]');
+                if (mapScrollBtn) {
+                    this.audio.playSoftClick();
+                    this.scrollMapStripByDirection(mapScrollBtn.getAttribute('data-eh-map-scroll'));
+                    return;
+                }
                 if (target.closest('[data-eh-toggle-actions]')) {
                     this.toggleActionsPopover();
                     return;
@@ -11274,10 +11401,11 @@ const EmberHavenEngine = {
                     return;
                 }
                 if (target.closest('[data-eh-public-upgrade]')) {
-                    if (this.publicModeState && typeof this.publicModeState.onRequestUpgrade === 'function') {
+                    const joinUrl = this.buildGuestPlayJoinUrl();
+                    if (typeof window !== 'undefined' && window.location && typeof window.location.assign === 'function') {
+                        window.location.assign(joinUrl);
+                    } else if (this.publicModeState && typeof this.publicModeState.onRequestUpgrade === 'function') {
                         this.publicModeState.onRequestUpgrade();
-                    } else if (typeof window !== 'undefined' && window.KoinoniaPublicEntry && typeof window.KoinoniaPublicEntry.openUpgradePrompt === 'function') {
-                        window.KoinoniaPublicEntry.openUpgradePrompt();
                     }
                     return;
                 }

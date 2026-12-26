@@ -1,0 +1,1883 @@
+/* ==========================================================================
+   FOG Portal v190 — Koinonia Phase 3: Builders Bay 2–4P Co-Op Harbor Engine
+   public/js/koinonia-builders-bay.js
+
+   Self-contained playable 3D harbor teamwork engine powered by vendored
+   Three.js v0.185.1, KoinoniaScenicHorizon, KoinoniaAvatar & KoinoniaMobileControls:
+   - 3 Cooperative Missions:
+       1. bridge-crossing — Dual-Switch Bridge Crossing (3 drawbridges + Lighthouse Pier)
+       2. lantern-relay   — Rising-Tide Lantern Relay (5 Storm Beacons + relay pass burst)
+       3. supply-rescue   — Village Supply Rescue (6 crates incl. 2 heavy double-carry + Splash Bubble revives)
+   - Supports 2–4P live co-op via 4-letter squad code (?join=CODE) & SSE stream
+     PLUS Solo + Friendly Harbor Bot ("Pip") practice mode on 1 phone!
+   - Strict 60 FPS mobile WebGL hygiene: DPR <= 2 (<= 1.25 Eco), InstancedMesh
+     pilings & lanterns, zero per-frame allocations, preserveDrawingBuffer: false,
+     full dispose() & forceContextLoss().
+   - Strict Youth Safety: 6 whitelisted preset teamwork callouts ONLY (zero text input),
+     zero PII (<=8-char names), crisp solid #FFFFFF iOS-scrollable modals,
+     100% delegated data-kbb-* listeners, escapeHtml().
+   ========================================================================== */
+
+import * as DEFAULT_THREE from '/vendor/three/three.module.min.js';
+import { createScenicHorizon, sampleOceanWaveHeight } from './koinonia-scenic-horizon.js?v=190';
+import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=190';
+
+const OVERLAY_ID = 'koinoniaBuildersBayOverlay';
+
+export const BUILDERS_MISSIONS = Object.freeze([
+    Object.freeze({
+        slug: 'bridge-crossing',
+        title: 'Dual-Switch Bridge Crossing',
+        shortTitle: 'Bridge Crossing',
+        icon: '🌉',
+        description: 'Hold glowing pressure plates to raise 3 sequential harbor drawbridges, latch each lock lever permanently, and cross together to the Lighthouse Pier.',
+        goalLabel: '3 Drawbridges + Lighthouse',
+        goldTargetMs: 55000,
+        silverTargetMs: 85000,
+        accentHex: '#EA580C'
+    }),
+    Object.freeze({
+        slug: 'lantern-relay',
+        title: 'Rising-Tide Lantern Relay',
+        shortTitle: 'Lantern Relay',
+        icon: '🏮',
+        description: 'Pick up and pass glowing lanterns across rising tidal timber docks for a relay speed burst, lighting all 5 Storm Beacons.',
+        goalLabel: '5 Storm Beacons',
+        goldTargetMs: 60000,
+        silverTargetMs: 95000,
+        accentHex: '#D97706'
+    }),
+    Object.freeze({
+        slug: 'supply-rescue',
+        title: 'Village Supply Rescue',
+        shortTitle: 'Supply Rescue',
+        icon: '📦',
+        description: 'Deliver 6 harbor supply crates (2 heavy golden double-carry crates move 2x faster together!) and pop teammates out of Splash Bubbles.',
+        goalLabel: '6 Supply Crates',
+        goldTargetMs: 65000,
+        silverTargetMs: 100000,
+        accentHex: '#0284C7'
+    })
+]);
+
+export const BUILDERS_CALLOUTS = Object.freeze({
+    hold_switch: 'Hold the switch!',
+    cross_now: 'Cross now!',
+    pass_lantern: 'Pass the lantern!',
+    help_carry: 'Help carry this!',
+    got_you: "I've got you!",
+    great_team: 'Great teamwork!'
+});
+
+const GRAVITY = -26.0;
+const JUMP_VY = 10.6;
+const BASE_MOVE_SPEED = 7.4;
+
+function escapeHtml(value) {
+    return String(value == null ? '' : value)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+export function formatBuildersTimeMs(ms) {
+    const safe = Math.max(0, Math.round(Number(ms) || 0));
+    const totalSec = Math.floor(safe / 1000);
+    const mins = Math.floor(totalSec / 60);
+    const secs = totalSec % 60;
+    const tenths = Math.floor((safe % 1000) / 100);
+    return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}.${tenths}`;
+}
+
+function getMissionMeta(slug) {
+    return BUILDERS_MISSIONS.find((m) => m.slug === slug) || BUILDERS_MISSIONS[0];
+}
+
+/**
+ * Pure deterministic layout builder for all 3 Builders Bay harbor missions.
+ * Guarantees wide solid Harbor Start Pier (topY = 0.60, spawn y = 0.62) and >= 6 colliders.
+ */
+export function buildHarborMissionLayout(missionSlug = 'bridge-crossing') {
+    const mission = getMissionMeta(missionSlug);
+    const slug = mission.slug;
+    const platforms = [];
+    const addDock = (id, x, z, w, d, kind = 'dock', extra = {}) => {
+        const h = Number(extra.h) || 1.2;
+        const y = Number(extra.y) || 0;
+        platforms.push({
+            id,
+            x,
+            y,
+            z,
+            w,
+            h,
+            d,
+            topY: y + h * 0.5,
+            kind,
+            active: extra.active !== undefined ? Boolean(extra.active) : true,
+            bridgeIndex: extra.bridgeIndex !== undefined ? extra.bridgeIndex : -1,
+            lowTide: Boolean(extra.lowTide),
+            color: extra.color || (kind === 'bridge' ? '#B45309' : (kind === 'goal' ? '#F59E0B' : '#92400E'))
+        });
+    };
+
+    const layout = {
+        missionSlug: slug,
+        spawn: { x: 0, y: 0.62, z: 1.0 },
+        botSpawn: { x: -2.2, y: 0.62, z: 0.2 },
+        platforms,
+        plates: [],
+        levers: [],
+        lighthouseGoal: null,
+        lanternPickup: null,
+        beacons: [],
+        crates: [],
+        dropZone: null,
+        pilingCoords: [],
+        lanternPostCoords: []
+    };
+
+    if (slug === 'bridge-crossing') {
+        addDock('start_pier', 0, 0, 9.2, 8.2, 'start');
+        addDock('bridge_0', 0, -7.8, 4.6, 7.6, 'bridge', { active: false, bridgeIndex: 0, h: 0.5, y: 0.35 });
+        addDock('pier_1', 0, -15.6, 9.0, 8.0, 'dock');
+        addDock('bridge_1', 0, -23.4, 4.6, 7.6, 'bridge', { active: false, bridgeIndex: 1, h: 0.5, y: 0.35 });
+        addDock('pier_2', 0, -31.2, 9.0, 8.0, 'dock');
+        addDock('bridge_2', 0, -39.0, 4.6, 7.6, 'bridge', { active: false, bridgeIndex: 2, h: 0.5, y: 0.35 });
+        addDock('lighthouse_pier', 0, -47.2, 10.6, 8.8, 'goal');
+
+        layout.plates = [
+            { id: 'p0a', bridgeIndex: 0, plate: 'A', x: -2.4, y: 0.64, z: -2.6, pressed: false },
+            { id: 'p0b', bridgeIndex: 0, plate: 'B', x: 2.4, y: 0.64, z: -2.6, pressed: false },
+            { id: 'p1a', bridgeIndex: 1, plate: 'A', x: -2.4, y: 0.64, z: -18.0, pressed: false },
+            { id: 'p1b', bridgeIndex: 1, plate: 'B', x: 2.4, y: 0.64, z: -18.0, pressed: false },
+            { id: 'p2a', bridgeIndex: 2, plate: 'A', x: -2.4, y: 0.64, z: -33.6, pressed: false },
+            { id: 'p2b', bridgeIndex: 2, plate: 'B', x: 2.4, y: 0.64, z: -33.6, pressed: false }
+        ];
+        layout.levers = [
+            { id: 'l0', bridgeIndex: 0, x: 0, y: 0.64, z: -12.8, locked: false },
+            { id: 'l1', bridgeIndex: 1, x: 0, y: 0.64, z: -28.4, locked: false },
+            { id: 'l2', bridgeIndex: 2, x: 0, y: 0.64, z: -44.2, locked: false }
+        ];
+        layout.lighthouseGoal = { x: 0, y: 0.64, z: -48.6, radius: 2.4 };
+    } else if (slug === 'lantern-relay') {
+        addDock('start_pier', 0, 0, 9.4, 8.2, 'start');
+        addDock('tide_walk_1', 0, -7.8, 4.8, 7.6, 'dock', { lowTide: true, color: '#78350F' });
+        addDock('beacon_pier_1', -4.2, -14.8, 12.6, 6.8, 'dock');
+        addDock('tide_walk_2', 2.4, -21.8, 4.8, 7.6, 'dock', { lowTide: true, color: '#78350F' });
+        addDock('beacon_pier_2', 4.0, -28.8, 12.8, 6.8, 'dock');
+        addDock('tide_walk_3', -2.0, -35.8, 4.8, 7.6, 'dock', { lowTide: true, color: '#78350F' });
+        addDock('beacon_pier_3', 0, -43.2, 12.6, 8.2, 'goal');
+        addDock('side_jetty', 6.4, -14.8, 5.2, 5.4, 'dock');
+
+        layout.lanternPickup = { x: 0, y: 0.64, z: -2.2 };
+        layout.beacons = [
+            { index: 0, x: -8.2, y: 0.64, z: -14.8, lit: false },
+            { index: 1, x: 6.4, y: 0.64, z: -14.8, lit: false },
+            { index: 2, x: 8.2, y: 0.64, z: -28.8, lit: false },
+            { index: 3, x: -3.6, y: 0.64, z: -43.2, lit: false },
+            { index: 4, x: 3.6, y: 0.64, z: -43.2, lit: false }
+        ];
+    } else {
+        // supply-rescue
+        addDock('start_pier', 0, 0, 10.6, 8.8, 'start');
+        addDock('west_link', -7.8, -1.6, 6.2, 4.4, 'dock');
+        addDock('west_cargo', -13.2, -5.2, 7.2, 9.6, 'dock', { lowTide: true });
+        addDock('east_link', 7.8, -1.6, 6.2, 4.4, 'dock');
+        addDock('east_cargo', 13.2, -5.2, 7.2, 9.6, 'dock', { lowTide: true });
+        addDock('north_link', 0, -8.2, 5.2, 8.0, 'dock');
+        addDock('north_cargo', 0, -15.4, 13.0, 7.2, 'dock', { lowTide: true });
+        addDock('outer_quay', 0, -22.2, 9.6, 6.8, 'dock', { lowTide: true });
+
+        layout.dropZone = { x: 0, y: 0.64, z: 2.2, radius: 2.8 };
+        layout.crates = [
+            { index: 0, heavy: false, x: -13.2, z: -2.6, homeX: -13.2, homeZ: -2.6, status: 'dock', carriedBy: null },
+            { index: 1, heavy: false, x: -13.2, z: -7.8, homeX: -13.2, homeZ: -7.8, status: 'dock', carriedBy: null },
+            { index: 2, heavy: false, x: 13.2, z: -2.6, homeX: 13.2, homeZ: -2.6, status: 'dock', carriedBy: null },
+            { index: 3, heavy: false, x: 13.2, z: -7.8, homeX: 13.2, homeZ: -7.8, status: 'dock', carriedBy: null },
+            { index: 4, heavy: true, x: -3.2, z: -15.6, homeX: -3.2, homeZ: -15.6, status: 'dock', carriedBy: null },
+            { index: 5, heavy: true, x: 3.2, z: -22.0, homeX: 3.2, homeZ: -22.0, status: 'dock', carriedBy: null }
+        ];
+    }
+
+    // Generate deterministic timber piling & string-lantern coordinates for InstancedMesh
+    for (let i = 0; i < platforms.length; i += 1) {
+        const p = platforms[i];
+        if (p.kind === 'bridge') continue;
+        const hw = Math.max(1.2, p.w * 0.44);
+        const hd = Math.max(1.2, p.d * 0.44);
+        layout.pilingCoords.push(
+            [p.x - hw, p.z - hd],
+            [p.x + hw, p.z - hd],
+            [p.x - hw, p.z + hd],
+            [p.x + hw, p.z + hd]
+        );
+        layout.lanternPostCoords.push([p.x - hw, p.z], [p.x + hw, p.z]);
+    }
+
+    return layout;
+}
+
+function buildStylizedCharacter(T, avatarCfg = {}, fallbackColor = 0xEA580C) {
+    if (typeof window !== 'undefined' && window.KoinoniaAvatar && typeof window.KoinoniaAvatar.buildCharacter === 'function') {
+        try {
+            const built = window.KoinoniaAvatar.buildCharacter(T, avatarCfg, { scale: 0.92 });
+            if (built && built.root) return built.root;
+        } catch (_err) {}
+    }
+    const g = new T.Group();
+    const body = new T.Mesh(
+        new T.CylinderGeometry(0.32, 0.42, 1.15, 8),
+        new T.MeshStandardMaterial({ color: fallbackColor, roughness: 0.72 })
+    );
+    body.position.y = 0.62;
+    g.add(body);
+    const head = new T.Mesh(
+        new T.SphereGeometry(0.28, 10, 8),
+        new T.MeshStandardMaterial({ color: 0xF1C29B, roughness: 0.75 })
+    );
+    head.position.y = 1.4;
+    g.add(head);
+    return g;
+}
+
+/**
+ * Playable 3D Harbor Simulation & Renderer Controller.
+ * Accepts optional `threeLib` override for deterministic Node VM physics tests.
+ */
+export function createBuildersBayEngine(options = {}) {
+    const T = options.threeLib || DEFAULT_THREE;
+    const missionSlug = getMissionMeta(options.missionSlug).slug;
+    const mode = options.mode === 'coop' ? 'coop' : 'solo_bot';
+    const graphicsMode = options.graphicsMode === 'eco' ? 'eco' : 'standard';
+    const audioEnabled = options.muted !== true;
+    const layout = buildHarborMissionLayout(missionSlug);
+
+    const state = {
+        missionSlug,
+        mode,
+        running: false,
+        disposed: false,
+        elapsedMs: 0,
+        falls: 0,
+        bridgesLockedCount: 0,
+        beaconsLitCount: 0,
+        deliveredCount: 0,
+        relaysCount: 0,
+        revivesCount: 0,
+        completed: false,
+        carryingLantern: false,
+        botCarryingLantern: false,
+        relayBoostSec: 0,
+        carryingCrateIdx: -1,
+        botCarryingCrateIdx: -1,
+        playerSplashed: false,
+        botSplashed: false,
+        tideWaveTimer: 0,
+        tideHeight: 0,
+        statusPrompt: '',
+        player: {
+            x: layout.spawn.x,
+            y: layout.spawn.y,
+            z: layout.spawn.z,
+            vx: 0,
+            vy: 0,
+            vz: 0,
+            rotY: 0,
+            grounded: true,
+            lastSafeX: layout.spawn.x,
+            lastSafeY: layout.spawn.y,
+            lastSafeZ: layout.spawn.z
+        },
+        bot: {
+            active: mode === 'solo_bot',
+            name: 'Pip',
+            x: layout.botSpawn.x,
+            y: layout.botSpawn.y,
+            z: layout.botSpawn.z,
+            rotY: 0,
+            targetX: layout.botSpawn.x,
+            targetZ: layout.botSpawn.z
+        },
+        peers: new Map(), // actorKey -> { x, y, z, rotY, displayName, mesh }
+        input: { moveX: 0, moveY: 0, jumpQueued: false, actionQueued: false, keys: new Set() }
+    };
+
+    // Pre-allocated scratch math objects (zero per-frame heap allocations)
+    const tmpDummy = typeof T.Object3D === 'function' ? new T.Object3D() : null;
+    let renderer = null;
+    let scene = null;
+    let camera = null;
+    let horizon = null;
+    let playerMesh = null;
+    let botMesh = null;
+    let carriedLanternMesh = null;
+    let splashBubbleMesh = null;
+    let tidePlaneMesh = null;
+    let rafId = null;
+    let lastFrameMs = 0;
+    let poseSyncAcc = 0;
+
+    const bridgeMeshes = new Map();
+    const plateMeshes = new Map();
+    const leverMeshes = new Map();
+    const beaconMeshes = new Map();
+    const crateMeshes = new Map();
+    const disposableGeos = [];
+    const disposableMats = [];
+
+    function trackGeo(g) { if (g) disposableGeos.push(g); return g; }
+    function trackMat(m) { if (m) disposableMats.push(m); return m; }
+
+    function initScene(canvasHost) {
+        if (!canvasHost) return false;
+        scene = new T.Scene();
+        if (typeof T.Color === 'function') {
+            scene.background = new T.Color(0x0369A1);
+        }
+        if (typeof T.FogExp2 === 'function') {
+            scene.fog = new T.FogExp2(0x38BDF8, 0.0085);
+        }
+
+        const w = Math.max(320, Number(canvasHost.clientWidth) || 640);
+        const h = Math.max(240, Number(canvasHost.clientHeight) || 480);
+        camera = new T.PerspectiveCamera(56, w / h, 0.2, 420);
+        camera.position.set(0, 7.6, 9.6);
+
+        renderer = new T.WebGLRenderer({
+            antialias: graphicsMode !== 'eco',
+            alpha: false,
+            powerPreference: graphicsMode === 'eco' ? 'low-power' : 'high-performance',
+            preserveDrawingBuffer: false
+        });
+        const maxDpr = graphicsMode === 'eco' ? 1.25 : 2;
+        const dpr = Math.min(Number((typeof window !== 'undefined' && window.devicePixelRatio) || 1), maxDpr);
+        if (typeof renderer.setPixelRatio === 'function') renderer.setPixelRatio(dpr);
+        if (typeof renderer.setSize === 'function') renderer.setSize(w, h, false);
+        if (renderer.domElement && typeof canvasHost.appendChild === 'function') {
+            canvasHost.innerHTML = '';
+            canvasHost.appendChild(renderer.domElement);
+        }
+
+        // Lighting
+        if (typeof T.HemisphereLight === 'function') {
+            scene.add(new T.HemisphereLight(0xFFF7ED, 0x0C4A6E, 1.05));
+        }
+        if (typeof T.DirectionalLight === 'function') {
+            const sun = new T.DirectionalLight(0xFDE68A, 1.15);
+            sun.position.set(22, 34, 18);
+            scene.add(sun);
+        }
+
+        // Scenic Living Ocean & Horizon
+        try {
+            horizon = createScenicHorizon({
+                THREE: T,
+                scene,
+                islandRadius: 30,
+                oceanY: -1.15,
+                ecoMode: graphicsMode === 'eco',
+                seed: 19001
+            });
+        } catch (_err) {
+            horizon = null;
+        }
+
+        // Solid Harbor Docks & Drawbridges
+        for (let i = 0; i < layout.platforms.length; i += 1) {
+            const p = layout.platforms[i];
+            const geo = trackGeo(new T.BoxGeometry(p.w, p.h, p.d));
+            const mat = trackMat(new T.MeshStandardMaterial({
+                color: p.color,
+                roughness: 0.78,
+                metalness: 0.08
+            }));
+            const mesh = new T.Mesh(geo, mat);
+            mesh.position.set(p.x, p.y, p.z);
+            scene.add(mesh);
+            if (p.kind === 'bridge') {
+                bridgeMeshes.set(p.bridgeIndex, mesh);
+                mesh.rotation.x = p.active ? 0 : -0.62;
+                mesh.position.y = p.active ? p.y : p.y + 1.4;
+            }
+        }
+
+        // InstancedMesh Harbor Timber Pilings (zero draw-call bloat!)
+        if (typeof T.InstancedMesh === 'function' && tmpDummy && layout.pilingCoords.length > 0) {
+            const pilingGeo = trackGeo(new T.CylinderGeometry(0.22, 0.26, 3.2, 6));
+            const pilingMat = trackMat(new T.MeshStandardMaterial({ color: 0x57341B, roughness: 0.9 }));
+            const pilingInst = new T.InstancedMesh(pilingGeo, pilingMat, layout.pilingCoords.length);
+            for (let i = 0; i < layout.pilingCoords.length; i += 1) {
+                const [px, pz] = layout.pilingCoords[i];
+                tmpDummy.position.set(px, -0.35, pz);
+                tmpDummy.rotation.set(0, 0, 0);
+                tmpDummy.scale.set(1, 1, 1);
+                tmpDummy.updateMatrix();
+                pilingInst.setMatrixAt(i, tmpDummy.matrix);
+            }
+            if (pilingInst.instanceMatrix) pilingInst.instanceMatrix.needsUpdate = true;
+            scene.add(pilingInst);
+        }
+
+        // InstancedMesh Warm Harbor Lanterns
+        if (typeof T.InstancedMesh === 'function' && tmpDummy && layout.lanternPostCoords.length > 0) {
+            const lanGeo = trackGeo(new T.SphereGeometry(0.22, 8, 6));
+            const lanMat = trackMat(new T.MeshStandardMaterial({
+                color: 0xFEF08A,
+                emissive: 0xF59E0B,
+                emissiveIntensity: 0.85
+            }));
+            const lanInst = new T.InstancedMesh(lanGeo, lanMat, layout.lanternPostCoords.length);
+            for (let i = 0; i < layout.lanternPostCoords.length; i += 1) {
+                const [lx, lz] = layout.lanternPostCoords[i];
+                tmpDummy.position.set(lx, 2.05, lz);
+                tmpDummy.rotation.set(0, 0, 0);
+                tmpDummy.scale.set(1, 1, 1);
+                tmpDummy.updateMatrix();
+                lanInst.setMatrixAt(i, tmpDummy.matrix);
+            }
+            if (lanInst.instanceMatrix) lanInst.instanceMatrix.needsUpdate = true;
+            scene.add(lanInst);
+        }
+
+        // Mission-Specific Interactive Props
+        if (missionSlug === 'bridge-crossing') {
+            for (let i = 0; i < layout.plates.length; i += 1) {
+                const pl = layout.plates[i];
+                const m = new T.Mesh(
+                    trackGeo(new T.CylinderGeometry(0.95, 1.05, 0.18, 12)),
+                    trackMat(new T.MeshStandardMaterial({ color: 0xEA580C, emissive: 0x9A3412, emissiveIntensity: 0.4 }))
+                );
+                m.position.set(pl.x, pl.y, pl.z);
+                scene.add(m);
+                plateMeshes.set(pl.id, m);
+            }
+            for (let i = 0; i < layout.levers.length; i += 1) {
+                const lv = layout.levers[i];
+                const m = new T.Mesh(
+                    trackGeo(new T.BoxGeometry(0.45, 1.3, 0.45)),
+                    trackMat(new T.MeshStandardMaterial({ color: 0xF59E0B, emissive: 0xB45309, emissiveIntensity: 0.35 }))
+                );
+                m.position.set(lv.x, lv.y + 0.65, lv.z);
+                scene.add(m);
+                leverMeshes.set(lv.id, m);
+            }
+            // Coastal Lighthouse Goal Tower
+            if (layout.lighthouseGoal) {
+                const tower = new T.Mesh(
+                    trackGeo(new T.CylinderGeometry(1.1, 1.65, 6.2, 10)),
+                    trackMat(new T.MeshStandardMaterial({ color: 0xFAF8F5, roughness: 0.5 }))
+                );
+                tower.position.set(layout.lighthouseGoal.x, 3.6, layout.lighthouseGoal.z - 2.2);
+                scene.add(tower);
+                const lamp = new T.Mesh(
+                    trackGeo(new T.SphereGeometry(0.9, 10, 8)),
+                    trackMat(new T.MeshStandardMaterial({ color: 0xFEF08A, emissive: 0xEA580C, emissiveIntensity: 1.1 }))
+                );
+                lamp.position.set(layout.lighthouseGoal.x, 7.1, layout.lighthouseGoal.z - 2.2);
+                scene.add(lamp);
+            }
+        } else if (missionSlug === 'lantern-relay') {
+            if (layout.lanternPickup) {
+                const brazier = new T.Mesh(
+                    trackGeo(new T.CylinderGeometry(0.65, 0.8, 0.9, 10)),
+                    trackMat(new T.MeshStandardMaterial({ color: 0xF59E0B, emissive: 0xEA580C, emissiveIntensity: 0.6 }))
+                );
+                brazier.position.set(layout.lanternPickup.x, 1.05, layout.lanternPickup.z);
+                scene.add(brazier);
+            }
+            for (let i = 0; i < layout.beacons.length; i += 1) {
+                const bc = layout.beacons[i];
+                const m = new T.Mesh(
+                    trackGeo(new T.CylinderGeometry(0.45, 0.65, 2.5, 10)),
+                    trackMat(new T.MeshStandardMaterial({ color: 0x475569, emissive: 0x1E293B, emissiveIntensity: 0.25 }))
+                );
+                m.position.set(bc.x, 1.85, bc.z);
+                scene.add(m);
+                beaconMeshes.set(bc.index, m);
+            }
+            // Animated Rising Tide Water Sheet
+            if (typeof T.PlaneGeometry === 'function') {
+                tidePlaneMesh = new T.Mesh(
+                    trackGeo(new T.PlaneGeometry(34, 58, 1, 1)),
+                    trackMat(new T.MeshStandardMaterial({ color: 0x38BDF8, transparent: true, opacity: 0.42, roughness: 0.3 }))
+                );
+                tidePlaneMesh.rotation.x = -Math.PI / 2;
+                tidePlaneMesh.position.set(0, -0.35, -22);
+                scene.add(tidePlaneMesh);
+            }
+        } else if (missionSlug === 'supply-rescue') {
+            if (layout.dropZone) {
+                const store = new T.Mesh(
+                    trackGeo(new T.BoxGeometry(4.4, 2.6, 2.2)),
+                    trackMat(new T.MeshStandardMaterial({ color: 0xFFF7ED, emissive: 0xEA580C, emissiveIntensity: 0.22 }))
+                );
+                store.position.set(layout.dropZone.x, 1.9, layout.dropZone.z + 1.8);
+                scene.add(store);
+            }
+            for (let i = 0; i < layout.crates.length; i += 1) {
+                const cr = layout.crates[i];
+                const sz = cr.heavy ? 1.15 : 0.85;
+                const m = new T.Mesh(
+                    trackGeo(new T.BoxGeometry(sz, sz, sz)),
+                    trackMat(new T.MeshStandardMaterial({
+                        color: cr.heavy ? 0xF59E0B : 0xD97706,
+                        emissive: cr.heavy ? 0xEA580C : 0x78350F,
+                        emissiveIntensity: cr.heavy ? 0.42 : 0.15
+                    }))
+                );
+                m.position.set(cr.x, 0.62 + sz * 0.5, cr.z);
+                scene.add(m);
+                crateMeshes.set(cr.index, m);
+            }
+        }
+
+        // Local Player Mesh + Carried Lantern + Splash Bubble
+        playerMesh = buildStylizedCharacter(T, options.avatarConfig || {}, 0xEA580C);
+        playerMesh.position.set(state.player.x, state.player.y, state.player.z);
+        scene.add(playerMesh);
+
+        carriedLanternMesh = new T.Mesh(
+            trackGeo(new T.SphereGeometry(0.26, 8, 6)),
+            trackMat(new T.MeshStandardMaterial({ color: 0xFEF08A, emissive: 0xEA580C, emissiveIntensity: 1.1 }))
+        );
+        carriedLanternMesh.visible = false;
+        scene.add(carriedLanternMesh);
+
+        splashBubbleMesh = new T.Mesh(
+            trackGeo(new T.SphereGeometry(1.05, 12, 10)),
+            trackMat(new T.MeshStandardMaterial({ color: 0x7DD3FC, transparent: true, opacity: 0.46, roughness: 0.18 }))
+        );
+        splashBubbleMesh.visible = false;
+        scene.add(splashBubbleMesh);
+
+        // Friendly Harbor Bot ("Pip") in Solo Practice Mode
+        if (state.bot.active) {
+            botMesh = buildStylizedCharacter(T, { robeColor: 'sky-blue', accessory: 'lantern' }, 0x0284C7);
+            botMesh.position.set(state.bot.x, state.bot.y, state.bot.z);
+            scene.add(botMesh);
+        }
+
+        return true;
+    }
+
+    function findSupportingPlatformY(x, z, footY) {
+        let bestTop = -Infinity;
+        for (let i = 0; i < layout.platforms.length; i += 1) {
+            const p = layout.platforms[i];
+            if (!p.active) continue;
+            const halfW = p.w * 0.5 + 0.34;
+            const halfD = p.d * 0.5 + 0.34;
+            if (Math.abs(x - p.x) <= halfW && Math.abs(z - p.z) <= halfD) {
+                if (footY >= p.topY - 0.85 && p.topY > bestTop) {
+                    bestTop = p.topY;
+                }
+            }
+        }
+        return bestTop;
+    }
+
+    function emitNetworkAction(action, payload = {}) {
+        if (typeof options.onAction === 'function') {
+            options.onAction(action, payload);
+        }
+    }
+
+    function checkAndApplyMissionRules(dt) {
+        const pl = state.player;
+        const bot = state.bot;
+
+        if (missionSlug === 'bridge-crossing') {
+            // Friendly Bot ("Pip") walks onto the next unlocked bridge's Pressure Plate A!
+            if (bot.active) {
+                const nextIdx = layout.levers.findIndex((l) => !l.locked);
+                if (nextIdx >= 0) {
+                    const targetPlate = layout.plates.find((p) => p.bridgeIndex === nextIdx && p.plate === 'A');
+                    if (targetPlate) {
+                        bot.targetX = targetPlate.x;
+                        bot.targetZ = targetPlate.z;
+                    }
+                } else if (layout.lighthouseGoal) {
+                    bot.targetX = layout.lighthouseGoal.x - 1.5;
+                    bot.targetZ = layout.lighthouseGoal.z + 1.0;
+                }
+            }
+
+            // Evaluate plates
+            for (let i = 0; i < layout.plates.length; i += 1) {
+                const plate = layout.plates[i];
+                let pressed = Math.hypot(pl.x - plate.x, pl.z - plate.z) <= 1.45;
+                if (!pressed && bot.active && Math.hypot(bot.x - plate.x, bot.z - plate.z) <= 1.45) {
+                    pressed = true;
+                }
+                if (!pressed) {
+                    for (const peer of state.peers.values()) {
+                        if (Math.hypot((peer.x || 0) - plate.x, (peer.z || 0) - plate.z) <= 1.45) {
+                            pressed = true;
+                            break;
+                        }
+                    }
+                }
+                if (plate.pressed !== pressed) {
+                    plate.pressed = pressed;
+                    emitNetworkAction('plate_state', { bridgeIndex: plate.bridgeIndex, plate: plate.plate, pressed });
+                }
+                const pm = plateMeshes.get(plate.id);
+                if (pm && pm.position) {
+                    pm.position.y = pressed ? plate.y - 0.06 : plate.y;
+                }
+            }
+
+            // Evaluate bridges & lock levers
+            let lockedCount = 0;
+            for (let bIdx = 0; bIdx < 3; bIdx += 1) {
+                const lv = layout.levers[bIdx];
+                const anyPlate = layout.plates.some((p) => p.bridgeIndex === bIdx && p.pressed);
+                const brPlat = layout.platforms.find((p) => p.bridgeIndex === bIdx);
+                const raised = Boolean(lv.locked || anyPlate);
+                if (brPlat) brPlat.active = raised;
+                const bm = bridgeMeshes.get(bIdx);
+                if (bm) {
+                    const targetRot = raised ? 0 : -0.62;
+                    const targetY = raised ? (brPlat ? brPlat.y : 0.35) : (brPlat ? brPlat.y + 1.4 : 1.75);
+                    bm.rotation.x += (targetRot - bm.rotation.x) * Math.min(1, dt * 8);
+                    bm.position.y += (targetY - bm.position.y) * Math.min(1, dt * 8);
+                }
+                if (!lv.locked && Math.hypot(pl.x - lv.x, pl.z - lv.z) <= 1.85) {
+                    lv.locked = true;
+                    if (brPlat) brPlat.active = true;
+                    triggerControlFeedback('interact', audioEnabled);
+                    emitNetworkAction('lock_bridge', { bridgeIndex: bIdx });
+                    const lm = leverMeshes.get(lv.id);
+                    if (lm && lm.material && lm.material.color && typeof lm.material.color.setHex === 'function') {
+                        lm.material.color.setHex(0x16A34A);
+                    }
+                }
+                if (lv.locked) lockedCount += 1;
+            }
+            state.bridgesLockedCount = lockedCount;
+
+            if (lockedCount >= 3 && layout.lighthouseGoal && Math.hypot(pl.x - layout.lighthouseGoal.x, pl.z - layout.lighthouseGoal.z) <= layout.lighthouseGoal.radius) {
+                triggerVictory();
+            }
+            state.statusPrompt = lockedCount < 3
+                ? `Hold plates & latch Bridge ${lockedCount + 1}/3 Lock Lever!`
+                : 'All 3 Bridges Locked! Cross to the Lighthouse Beacon!';
+        } else if (missionSlug === 'lantern-relay') {
+            const elapsedSec = state.elapsedMs * 0.001;
+            state.tideHeight = sampleOceanWaveHeight(pl.x, pl.z, elapsedSec, { amplitude: 0.45 }) + Math.sin(elapsedSec * 1.1) * 0.35;
+            if (tidePlaneMesh) {
+                tidePlaneMesh.position.y = -0.25 + state.tideHeight * 0.5;
+            }
+            if (state.relayBoostSec > 0) {
+                state.relayBoostSec = Math.max(0, state.relayBoostSec - dt);
+            }
+
+            // Pick up lantern at start brazier
+            if (!state.carryingLantern && layout.lanternPickup && Math.hypot(pl.x - layout.lanternPickup.x, pl.z - layout.lanternPickup.z) <= 1.9) {
+                state.carryingLantern = true;
+                triggerControlFeedback('interact', audioEnabled);
+                emitNetworkAction('pickup_lantern', {});
+            }
+
+            // Friendly Bot ("Pip") moves toward the next unlit beacon to receive relay passes
+            const nextBeacon = layout.beacons.find((b) => !b.lit);
+            if (bot.active && nextBeacon) {
+                if (state.botCarryingLantern) {
+                    bot.targetX = nextBeacon.x;
+                    bot.targetZ = nextBeacon.z;
+                    if (Math.hypot(bot.x - nextBeacon.x, bot.z - nextBeacon.z) <= 1.8) {
+                        nextBeacon.lit = true;
+                        state.botCarryingLantern = false;
+                        state.carryingLantern = true; // Pass warm spark back to player
+                        state.relayBoostSec = 3.5;
+                        emitNetworkAction('light_beacon', { beaconIndex: nextBeacon.index });
+                    }
+                } else {
+                    bot.targetX = (pl.x + nextBeacon.x) * 0.5;
+                    bot.targetZ = (pl.z + nextBeacon.z) * 0.5;
+                }
+            }
+
+            // Player action: Pass Lantern for Relay Boost
+            if (state.input.actionQueued && state.carryingLantern) {
+                state.relaysCount += 1;
+                state.relayBoostSec = 3.5;
+                if (bot.active && nextBeacon) {
+                    state.carryingLantern = false;
+                    state.botCarryingLantern = true;
+                }
+                triggerControlFeedback('dash', audioEnabled);
+                emitNetworkAction('pass_lantern', {});
+            }
+
+            // Player lighting any unlit beacon on approach
+            let litCount = 0;
+            for (let i = 0; i < layout.beacons.length; i += 1) {
+                const bc = layout.beacons[i];
+                if (!bc.lit && state.carryingLantern && Math.hypot(pl.x - bc.x, pl.z - bc.z) <= 2.15) {
+                    bc.lit = true;
+                    triggerControlFeedback('interact', audioEnabled);
+                    emitNetworkAction('light_beacon', { beaconIndex: bc.index });
+                }
+                const bm = beaconMeshes.get(bc.index);
+                if (bm && bc.lit && bm.material && bm.material.color && typeof bm.material.color.setHex === 'function') {
+                    bm.material.color.setHex(0xF59E0B);
+                }
+                if (bc.lit) litCount += 1;
+            }
+            state.beaconsLitCount = litCount;
+            if (litCount >= layout.beacons.length) {
+                triggerVictory();
+            }
+            state.statusPrompt = state.carryingLantern
+                ? `Light Storm Beacons (${litCount}/5) · Tap ACTION to Pass Lantern!`
+                : `Grab a Lantern at the Harbor Brazier (${litCount}/5 lit)`;
+        } else if (missionSlug === 'supply-rescue') {
+            // Periodic gentle tide splash if standing on an outer low-tide dock without bubble
+            state.tideWaveTimer += dt;
+            if (state.tideWaveTimer >= 9.0 && !state.playerSplashed) {
+                state.tideWaveTimer = 0;
+                const onOuter = layout.platforms.some((p) => p.lowTide && Math.abs(pl.x - p.x) <= p.w * 0.5 && Math.abs(pl.z - p.z) <= p.d * 0.5);
+                if (onOuter) {
+                    state.playerSplashed = true;
+                    emitNetworkAction('splash', {});
+                }
+            }
+
+            // Friendly Bot ("Pip") prioritizes reviving splashed player, then helping carry crates!
+            if (bot.active) {
+                if (state.playerSplashed) {
+                    bot.targetX = pl.x;
+                    bot.targetZ = pl.z;
+                    if (Math.hypot(bot.x - pl.x, bot.z - pl.z) <= 1.8) {
+                        state.playerSplashed = false;
+                        state.revivesCount += 1;
+                        triggerControlFeedback('interact', audioEnabled);
+                        emitNetworkAction('revive', {});
+                    }
+                } else if (state.carryingCrateIdx >= 0 && layout.crates[state.carryingCrateIdx] && layout.crates[state.carryingCrateIdx].heavy) {
+                    // Co-carry heavy golden crate alongside player for 2x speed!
+                    bot.targetX = pl.x - 1.1;
+                    bot.targetZ = pl.z;
+                } else {
+                    const nextCrate = layout.crates.find((c) => c.status === 'dock');
+                    if (nextCrate) {
+                        bot.targetX = nextCrate.x;
+                        bot.targetZ = nextCrate.z;
+                    }
+                }
+            }
+
+            // Player action: Revive splashed teammate OR Pick up / Deliver crate
+            if (state.input.actionQueued) {
+                if (state.botSplashed && Math.hypot(pl.x - bot.x, pl.z - bot.z) <= 2.4) {
+                    state.botSplashed = false;
+                    state.revivesCount += 1;
+                    triggerControlFeedback('interact', audioEnabled);
+                    emitNetworkAction('revive', {});
+                } else if (state.carryingCrateIdx < 0) {
+                    const nearby = layout.crates.find((c) => c.status === 'dock' && Math.hypot(pl.x - c.x, pl.z - c.z) <= 2.2);
+                    if (nearby) {
+                        nearby.status = 'carried';
+                        state.carryingCrateIdx = nearby.index;
+                        triggerControlFeedback('interact', audioEnabled);
+                        emitNetworkAction('pickup_crate', { crateIndex: nearby.index });
+                    }
+                }
+            }
+
+            // Auto-pickup when stepping right onto a dock crate if hands free
+            if (state.carryingCrateIdx < 0 && !state.playerSplashed) {
+                const touching = layout.crates.find((c) => c.status === 'dock' && Math.hypot(pl.x - c.x, pl.z - c.z) <= 1.35);
+                if (touching) {
+                    touching.status = 'carried';
+                    state.carryingCrateIdx = touching.index;
+                    triggerControlFeedback('interact', audioEnabled);
+                    emitNetworkAction('pickup_crate', { crateIndex: touching.index });
+                }
+            }
+
+            // Follow carried crate + deliver at Village Storefront
+            if (state.carryingCrateIdx >= 0) {
+                const cr = layout.crates[state.carryingCrateIdx];
+                if (cr) {
+                    cr.x = pl.x;
+                    cr.z = pl.z;
+                    const cm = crateMeshes.get(cr.index);
+                    if (cm) cm.position.set(pl.x, pl.y + 1.65, pl.z);
+                    if (layout.dropZone && Math.hypot(pl.x - layout.dropZone.x, pl.z - layout.dropZone.z) <= layout.dropZone.radius) {
+                        cr.status = 'delivered';
+                        state.carryingCrateIdx = -1;
+                        if (cm) cm.visible = false;
+                        triggerControlFeedback('interact', audioEnabled);
+                        emitNetworkAction('deliver_crate', { crateIndex: cr.index });
+                    }
+                }
+            }
+
+            const deliveredCount = layout.crates.filter((c) => c.status === 'delivered').length;
+            state.deliveredCount = deliveredCount;
+            if (deliveredCount >= layout.crates.length) {
+                triggerVictory();
+            }
+            state.statusPrompt = state.playerSplashed
+                ? '💦 In a Splash Bubble! Wait for Pip or a teammate to Revive you!'
+                : (state.carryingCrateIdx >= 0
+                    ? `Carry crate to the Village Storefront! (${deliveredCount}/6)`
+                    : `Collect harbor supply crates (${deliveredCount}/6 delivered)`);
+        }
+
+        state.input.actionQueued = false;
+    }
+
+    function triggerVictory() {
+        if (state.completed) return;
+        state.completed = true;
+        state.running = false;
+        if (typeof options.onComplete === 'function') {
+            options.onComplete({
+                missionSlug: state.missionSlug,
+                mode: state.mode,
+                elapsedMs: Math.max(1000, Math.round(state.elapsedMs)),
+                bridgesLockedCount: state.bridgesLockedCount,
+                beaconsLitCount: state.beaconsLitCount,
+                deliveredCount: state.deliveredCount,
+                relaysCount: state.relaysCount,
+                revivesCount: state.revivesCount,
+                falls: state.falls
+            });
+        }
+    }
+
+    /**
+     * Deterministic fixed-timestep physics step (used by RAF loop and Node VM tests).
+     */
+    function step(rawDt) {
+        if (state.disposed || state.completed) return;
+        const dt = Math.max(0.001, Math.min(0.05, Number(rawDt) || 0.016));
+        state.elapsedMs += dt * 1000;
+
+        // Gather movement vector from joystick + keyboard
+        let mx = Number(state.input.moveX) || 0;
+        let my = Number(state.input.moveY) || 0;
+        if (state.input.keys.has('KeyA') || state.input.keys.has('ArrowLeft')) mx -= 1;
+        if (state.input.keys.has('KeyD') || state.input.keys.has('ArrowRight')) mx += 1;
+        if (state.input.keys.has('KeyW') || state.input.keys.has('ArrowUp')) my -= 1;
+        if (state.input.keys.has('KeyS') || state.input.keys.has('ArrowDown')) my += 1;
+
+        const mag = Math.hypot(mx, my);
+        if (mag > 1) { mx /= mag; my /= mag; }
+
+        let speed = BASE_MOVE_SPEED;
+        if (state.relayBoostSec > 0) speed *= 1.42;
+        if (state.carryingCrateIdx >= 0 && layout.crates[state.carryingCrateIdx] && layout.crates[state.carryingCrateIdx].heavy) {
+            const partnerNear = (state.bot.active && Math.hypot(state.bot.x - state.player.x, state.bot.z - state.player.z) <= 2.8)
+                || Array.from(state.peers.values()).some((p) => Math.hypot((p.x || 0) - state.player.x, (p.z || 0) - state.player.z) <= 2.8);
+            speed *= partnerNear ? 1.15 : 0.58; // 2x faster with teammate co-carry!
+        }
+        if (state.playerSplashed) speed = 0;
+
+        const pl = state.player;
+        pl.vx = mx * speed;
+        pl.vz = my * speed;
+        if (Math.hypot(pl.vx, pl.vz) > 0.15) {
+            pl.rotY = Math.atan2(pl.vx, pl.vz);
+        }
+
+        if (state.input.jumpQueued && pl.grounded && !state.playerSplashed) {
+            pl.vy = JUMP_VY;
+            pl.grounded = false;
+            triggerControlFeedback('jump', audioEnabled);
+        }
+        state.input.jumpQueued = false;
+
+        pl.vy += GRAVITY * dt;
+        pl.x += pl.vx * dt;
+        pl.z += pl.vz * dt;
+        pl.y += pl.vy * dt;
+
+        const supportY = findSupportingPlatformY(pl.x, pl.z, pl.y);
+        if (supportY > -Infinity && pl.y <= supportY + 0.04 && pl.vy <= 0) {
+            pl.y = supportY + 0.02;
+            pl.vy = 0;
+            pl.grounded = true;
+            pl.lastSafeX = pl.x;
+            pl.lastSafeY = pl.y;
+            pl.lastSafeZ = pl.z;
+        } else {
+            pl.grounded = false;
+        }
+
+        // Safe respawn if falling into harbor water
+        if (pl.y < -2.4) {
+            state.falls += 1;
+            pl.x = pl.lastSafeX;
+            pl.y = pl.lastSafeY + 0.25;
+            pl.z = pl.lastSafeZ;
+            pl.vx = 0;
+            pl.vy = 0;
+            pl.vz = 0;
+            pl.grounded = true;
+        }
+
+        // Update Friendly Harbor Bot ("Pip") smooth pursuit
+        if (state.bot.active) {
+            const dx = state.bot.targetX - state.bot.x;
+            const dz = state.bot.targetZ - state.bot.z;
+            const dist = Math.hypot(dx, dz);
+            if (dist > 0.12) {
+                const stepDist = Math.min(dist, 5.8 * dt);
+                state.bot.x += (dx / dist) * stepDist;
+                state.bot.z += (dz / dist) * stepDist;
+                state.bot.rotY = Math.atan2(dx, dz);
+            }
+            const botSupport = findSupportingPlatformY(state.bot.x, state.bot.z, state.bot.y + 0.5);
+            state.bot.y = botSupport > -Infinity ? botSupport + 0.02 : 0.62;
+        }
+
+        checkAndApplyMissionRules(dt);
+
+        // Update 3D visuals
+        if (playerMesh) {
+            playerMesh.position.set(pl.x, pl.y, pl.z);
+            playerMesh.rotation.y = pl.rotY;
+        }
+        if (botMesh && state.bot.active) {
+            botMesh.position.set(state.bot.x, state.bot.y, state.bot.z);
+            botMesh.rotation.y = state.bot.rotY;
+        }
+        if (carriedLanternMesh) {
+            carriedLanternMesh.visible = Boolean(state.carryingLantern);
+            if (state.carryingLantern) {
+                carriedLanternMesh.position.set(pl.x + 0.55, pl.y + 1.15 + Math.sin(state.elapsedMs * 0.008) * 0.08, pl.z);
+            }
+        }
+        if (splashBubbleMesh) {
+            splashBubbleMesh.visible = Boolean(state.playerSplashed);
+            if (state.playerSplashed) {
+                splashBubbleMesh.position.set(pl.x, pl.y + 0.95, pl.z);
+            }
+        }
+        if (camera) {
+            camera.position.x += (pl.x - camera.position.x) * Math.min(1, dt * 6);
+            camera.position.y += ((pl.y + 6.8) - camera.position.y) * Math.min(1, dt * 6);
+            camera.position.z += ((pl.z + 9.2) - camera.position.z) * Math.min(1, dt * 6);
+            if (typeof camera.lookAt === 'function') {
+                camera.lookAt(pl.x, pl.y + 1.0, pl.z - 2.2);
+            }
+        }
+        if (horizon && typeof horizon.update === 'function') {
+            horizon.update(dt, state.elapsedMs * 0.001, false);
+        }
+
+        // Periodic live pose broadcast in 2–4P Co-Op
+        if (mode === 'coop') {
+            poseSyncAcc += dt;
+            if (poseSyncAcc >= 0.14) {
+                poseSyncAcc = 0;
+                emitNetworkAction('move', { x: pl.x, y: pl.y, z: pl.z, rotY: pl.rotY });
+            }
+        }
+
+        if (typeof options.onHudTick === 'function') {
+            options.onHudTick(getSnapshot());
+        }
+    }
+
+    function applyRemoteRoomState(room) {
+        if (!room || !room.buildersState) return;
+        const bs = room.buildersState;
+        if (Array.isArray(bs.bridges)) {
+            for (let i = 0; i < bs.bridges.length; i += 1) {
+                const br = bs.bridges[i];
+                if (layout.levers[i] && br.locked) layout.levers[i].locked = true;
+                const bp = layout.platforms.find((p) => p.bridgeIndex === i);
+                if (bp) bp.active = Boolean(br.raised || br.locked);
+            }
+            state.bridgesLockedCount = Number(bs.bridgesLockedCount) || 0;
+        }
+        if (Array.isArray(bs.beacons)) {
+            for (let i = 0; i < bs.beacons.length && i < layout.beacons.length; i += 1) {
+                if (bs.beacons[i]) layout.beacons[i].lit = true;
+            }
+            state.beaconsLitCount = Number(bs.beaconsLitCount) || 0;
+        }
+        if (Array.isArray(bs.crates)) {
+            for (let i = 0; i < bs.crates.length && i < layout.crates.length; i += 1) {
+                if (bs.crates[i].status === 'delivered') {
+                    layout.crates[i].status = 'delivered';
+                    const cm = crateMeshes.get(i);
+                    if (cm) cm.visible = false;
+                }
+            }
+            state.deliveredCount = Number(bs.deliveredCount) || 0;
+        }
+        if (Number.isFinite(Number(bs.relaysCount))) state.relaysCount = Math.max(state.relaysCount, Number(bs.relaysCount));
+        if (Number.isFinite(Number(bs.revivesCount))) state.revivesCount = Math.max(state.revivesCount, Number(bs.revivesCount));
+        if (bs.completed && !state.completed) {
+            triggerVictory();
+        }
+    }
+
+    function applyRemotePose(pose) {
+        if (!pose || !pose.actorKey) return;
+        let peer = state.peers.get(pose.actorKey);
+        if (!peer) {
+            const mesh = scene ? buildStylizedCharacter(T, {}, 0x0EA5E9) : null;
+            if (mesh && scene) scene.add(mesh);
+            peer = { actorKey: pose.actorKey, displayName: pose.displayName || 'Friend', x: 0, y: 0.62, z: 0, rotY: 0, mesh };
+            state.peers.set(pose.actorKey, peer);
+        }
+        peer.x = Number(pose.x) || 0;
+        peer.y = Number(pose.y) || 0.62;
+        peer.z = Number(pose.z) || 0;
+        peer.rotY = Number(pose.rotY) || 0;
+        if (peer.mesh) {
+            peer.mesh.position.set(peer.x, peer.y, peer.z);
+            peer.mesh.rotation.y = peer.rotY;
+        }
+    }
+
+    function start() {
+        if (state.disposed || state.running) return;
+        state.running = true;
+        lastFrameMs = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+        const tick = (now) => {
+            if (!state.running || state.disposed) return;
+            const dt = Math.min(0.05, Math.max(0.001, (now - lastFrameMs) / 1000));
+            lastFrameMs = now;
+            step(dt);
+            if (renderer && scene && camera && typeof renderer.render === 'function') {
+                renderer.render(scene, camera);
+            }
+            if (typeof requestAnimationFrame === 'function') {
+                rafId = requestAnimationFrame(tick);
+            }
+        };
+        if (typeof requestAnimationFrame === 'function') {
+            rafId = requestAnimationFrame(tick);
+        }
+    }
+
+    function resize(width, height) {
+        if (!renderer || !camera) return;
+        const w = Math.max(320, Number(width) || 640);
+        const h = Math.max(240, Number(height) || 480);
+        camera.aspect = w / h;
+        if (typeof camera.updateProjectionMatrix === 'function') camera.updateProjectionMatrix();
+        if (typeof renderer.setSize === 'function') renderer.setSize(w, h, false);
+    }
+
+    function dispose() {
+        if (state.disposed) return;
+        state.disposed = true;
+        state.running = false;
+        if (rafId !== null && typeof cancelAnimationFrame === 'function') {
+            cancelAnimationFrame(rafId);
+            rafId = null;
+        }
+        if (horizon && typeof horizon.dispose === 'function') {
+            try { horizon.dispose(); } catch (_err) {}
+            horizon = null;
+        }
+        for (let i = 0; i < disposableGeos.length; i += 1) {
+            if (disposableGeos[i] && typeof disposableGeos[i].dispose === 'function') {
+                try { disposableGeos[i].dispose(); } catch (_err) {}
+            }
+        }
+        for (let i = 0; i < disposableMats.length; i += 1) {
+            if (disposableMats[i] && typeof disposableMats[i].dispose === 'function') {
+                try { disposableMats[i].dispose(); } catch (_err) {}
+            }
+        }
+        disposableGeos.length = 0;
+        disposableMats.length = 0;
+        if (renderer) {
+            if (typeof renderer.forceContextLoss === 'function') {
+                try { renderer.forceContextLoss(); } catch (_err) {}
+            }
+            if (typeof renderer.dispose === 'function') {
+                try { renderer.dispose(); } catch (_err) {}
+            }
+            renderer = null;
+        }
+        scene = null;
+        camera = null;
+    }
+
+    function getSnapshot() {
+        return {
+            missionSlug: state.missionSlug,
+            mode: state.mode,
+            elapsedMs: Math.round(state.elapsedMs),
+            falls: state.falls,
+            bridgesLockedCount: state.bridgesLockedCount,
+            beaconsLitCount: state.beaconsLitCount,
+            deliveredCount: state.deliveredCount,
+            relaysCount: state.relaysCount,
+            revivesCount: state.revivesCount,
+            completed: state.completed,
+            playerSplashed: state.playerSplashed,
+            statusPrompt: state.statusPrompt,
+            colliderCount: layout.platforms.length,
+            player: { ...state.player },
+            bot: { ...state.bot }
+        };
+    }
+
+    return {
+        layout,
+        state,
+        initScene,
+        start,
+        step,
+        resize,
+        dispose,
+        applyRemoteRoomState,
+        applyRemotePose,
+        getSnapshot,
+        setMoveVector(x, y) { state.input.moveX = x; state.input.moveY = y; },
+        queueJump() { state.input.jumpQueued = true; },
+        queueAction() { state.input.actionQueued = true; },
+        setKey(code, pressed) {
+            if (pressed) state.input.keys.add(code);
+            else state.input.keys.delete(code);
+        }
+    };
+}
+
+/**
+ * Full UI Controller (`window.KoinoniaBuildersBay`) managing Lobby, Live 2–4P SSE Squad,
+ * 3D Play Canvas + Pro Mobile Controls, 6 Preset Teamwork Callouts & Victory Postcard.
+ */
+const KoinoniaBuildersBay = {
+    isOpenFlag: false,
+    overlayEl: null,
+    engine: null,
+    sseSource: null,
+    opts: {},
+    uiState: {
+        view: 'lobby', // 'lobby' | 'playing' | 'victory'
+        selectedMission: 'bridge-crossing',
+        room: null,
+        joinCodeInput: '',
+        calloutsOpen: false,
+        calloutToast: '',
+        leaderboard: [],
+        personalBests: [],
+        loadingBoard: false,
+        errorMsg: '',
+        victoryResult: null
+    },
+    boundClick: null,
+    boundKeyDown: null,
+    boundKeyUp: null,
+    boundResize: null,
+    joyState: { active: false, pointerId: null },
+
+    isOpen() {
+        return Boolean(this.isOpenFlag);
+    },
+
+    open(options = {}) {
+        this.opts = (options && typeof options === 'object') ? options : {};
+        this.isOpenFlag = true;
+        this.uiState.view = 'lobby';
+        this.uiState.errorMsg = '';
+        this.uiState.calloutToast = '';
+        this.uiState.calloutsOpen = false;
+        this.uiState.victoryResult = null;
+        if (this.opts.missionSlug) {
+            this.uiState.selectedMission = getMissionMeta(this.opts.missionSlug).slug;
+        }
+        this.ensureOverlay();
+        this.render();
+        void this.fetchMissionsAndBoard();
+        if (this.opts.joinCode) {
+            this.uiState.joinCodeInput = String(this.opts.joinCode).trim().toUpperCase().slice(0, 4);
+            void this.joinRoom(this.uiState.joinCodeInput);
+        }
+    },
+
+    close() {
+        if (!this.isOpenFlag) return;
+        this.isOpenFlag = false;
+        this.teardownEngineAndStream();
+        this.unbindListeners();
+        if (this.overlayEl && this.overlayEl.parentNode) {
+            this.overlayEl.parentNode.removeChild(this.overlayEl);
+        }
+        this.overlayEl = null;
+        if (this.opts && typeof this.opts.onClose === 'function') {
+            this.opts.onClose();
+        }
+    },
+
+    teardownEngineAndStream() {
+        if (this.sseSource) {
+            try { this.sseSource.close(); } catch (_err) {}
+            this.sseSource = null;
+        }
+        if (this.engine) {
+            this.engine.dispose();
+            this.engine = null;
+        }
+    },
+
+    ensureOverlay() {
+        if (this.overlayEl) return;
+        const existing = document.getElementById(OVERLAY_ID);
+        if (existing && existing.parentNode) existing.parentNode.removeChild(existing);
+        this.overlayEl = document.createElement('div');
+        this.overlayEl.id = OVERLAY_ID;
+        this.overlayEl.className = 'kbb-overlay';
+        this.overlayEl.setAttribute('role', 'dialog');
+        this.overlayEl.setAttribute('aria-modal', 'true');
+        this.overlayEl.setAttribute('aria-label', 'Builders Bay 2 to 4 Player Co-Op');
+        document.body.appendChild(this.overlayEl);
+        this.bindListeners();
+    },
+
+    unbindListeners() {
+        if (this.overlayEl && this.boundClick) {
+            this.overlayEl.removeEventListener('click', this.boundClick);
+        }
+        if (this.boundKeyDown) window.removeEventListener('keydown', this.boundKeyDown);
+        if (this.boundKeyUp) window.removeEventListener('keyup', this.boundKeyUp);
+        if (this.boundResize) window.removeEventListener('resize', this.boundResize);
+        this.boundClick = null;
+        this.boundKeyDown = null;
+        this.boundKeyUp = null;
+        this.boundResize = null;
+    },
+
+    bindListeners() {
+        this.unbindListeners();
+        this.boundClick = (event) => {
+            const target = event.target;
+            if (!target || !target.closest) return;
+            if (target.closest('[data-kbb-close]')) {
+                this.close();
+                return;
+            }
+            const missionBtn = target.closest('[data-kbb-mission]');
+            if (missionBtn) {
+                this.uiState.selectedMission = getMissionMeta(missionBtn.getAttribute('data-kbb-mission')).slug;
+                this.uiState.errorMsg = '';
+                this.render();
+                void this.fetchLeaderboard();
+                return;
+            }
+            if (target.closest('[data-kbb-play-solo]')) {
+                this.launchPlay('solo_bot');
+                return;
+            }
+            if (target.closest('[data-kbb-host-room]')) {
+                void this.createRoom();
+                return;
+            }
+            if (target.closest('[data-kbb-join-room]')) {
+                const inp = this.overlayEl && this.overlayEl.querySelector('[data-kbb-code-input]');
+                void this.joinRoom(inp ? inp.value : this.uiState.joinCodeInput);
+                return;
+            }
+            if (target.closest('[data-kbb-start-room]')) {
+                void this.startRoomMission();
+                return;
+            }
+            const copyBtn = target.closest('[data-kbb-copy-code]');
+            if (copyBtn) {
+                const code = copyBtn.getAttribute('data-kbb-copy-code') || '';
+                const url = `https://koinonia.fogmin.site/?join=${encodeURIComponent(code)}`;
+                if (typeof navigator !== 'undefined' && navigator.clipboard && navigator.clipboard.writeText) {
+                    navigator.clipboard.writeText(url).catch(() => {});
+                }
+                this.uiState.calloutToast = `🔗 Invite link copied: ${url}`;
+                this.render();
+                return;
+            }
+            if (target.closest('[data-kbb-toggle-callouts]')) {
+                this.uiState.calloutsOpen = !this.uiState.calloutsOpen;
+                this.syncCalloutTray();
+                return;
+            }
+            const calloutBtn = target.closest('[data-kbb-send-callout]');
+            if (calloutBtn) {
+                const key = calloutBtn.getAttribute('data-kbb-send-callout');
+                void this.sendCallout(key);
+                this.uiState.calloutsOpen = false;
+                this.syncCalloutTray();
+                return;
+            }
+            if (target.closest('[data-kbb-jump]')) {
+                if (this.engine) this.engine.queueJump();
+                return;
+            }
+            if (target.closest('[data-kbb-action]')) {
+                if (this.engine) this.engine.queueAction();
+                return;
+            }
+            if (target.closest('[data-kbb-back-lobby]')) {
+                this.teardownEngineAndStream();
+                this.uiState.view = 'lobby';
+                this.render();
+                void this.fetchLeaderboard();
+                return;
+            }
+            if (target.closest('[data-kbb-share-postcard]')) {
+                void this.shareVictoryPostcard();
+                return;
+            }
+            if (target.closest('[data-kbb-guest-register]')) {
+                const roomCode = this.uiState.room && this.uiState.room.code ? this.uiState.room.code : '';
+                const joinUrl = roomCode
+                    ? `/play/join?return=/play&join=${encodeURIComponent(roomCode)}`
+                    : '/play/join?return=/play';
+                if (typeof window !== 'undefined' && window.location && typeof window.location.assign === 'function') {
+                    window.location.assign(joinUrl);
+                }
+            }
+        };
+        this.overlayEl.addEventListener('click', this.boundClick);
+
+        this.boundKeyDown = (e) => {
+            if (!this.isOpenFlag) return;
+            if (e.key === 'Escape' && this.uiState.view !== 'playing') {
+                this.close();
+                return;
+            }
+            if (this.engine) {
+                this.engine.setKey(e.code, true);
+                if (e.code === 'Space') this.engine.queueJump();
+                if (e.code === 'KeyE' || e.code === 'Enter') this.engine.queueAction();
+            }
+        };
+        this.boundKeyUp = (e) => {
+            if (this.engine) this.engine.setKey(e.code, false);
+        };
+        this.boundResize = () => {
+            if (this.engine && this.overlayEl) {
+                const host = this.overlayEl.querySelector('[data-kbb-canvas-host]');
+                if (host) this.engine.resize(host.clientWidth, host.clientHeight);
+            }
+        };
+        window.addEventListener('keydown', this.boundKeyDown);
+        window.addEventListener('keyup', this.boundKeyUp);
+        window.addEventListener('resize', this.boundResize);
+    },
+
+    async fetchMissionsAndBoard() {
+        this.uiState.loadingBoard = true;
+        this.render();
+        try {
+            const [mRes, bRes] = await Promise.all([
+                fetch('/api/koinonia/public/builders/missions', { credentials: 'same-origin', cache: 'no-store' }),
+                fetch(`/api/koinonia/public/builders/leaderboard?mission=${encodeURIComponent(this.uiState.selectedMission)}`, { credentials: 'same-origin', cache: 'no-store' })
+            ]);
+            const mData = mRes.ok ? await mRes.json().catch(() => null) : null;
+            const bData = bRes.ok ? await bRes.json().catch(() => null) : null;
+            if (mData && Array.isArray(mData.personalBests)) this.uiState.personalBests = mData.personalBests;
+            if (bData && Array.isArray(bData.entries)) this.uiState.leaderboard = bData.entries;
+        } catch (_err) {}
+        this.uiState.loadingBoard = false;
+        if (this.uiState.view === 'lobby') this.render();
+    },
+
+    async fetchLeaderboard() {
+        this.uiState.loadingBoard = true;
+        try {
+            const res = await fetch(`/api/koinonia/public/builders/leaderboard?mission=${encodeURIComponent(this.uiState.selectedMission)}`, { credentials: 'same-origin', cache: 'no-store' });
+            const data = res.ok ? await res.json().catch(() => null) : null;
+            this.uiState.leaderboard = (data && Array.isArray(data.entries)) ? data.entries : [];
+        } catch (_err) {
+            this.uiState.leaderboard = [];
+        }
+        this.uiState.loadingBoard = false;
+        if (this.uiState.view === 'lobby') this.render();
+    },
+
+    async createRoom() {
+        this.uiState.errorMsg = '';
+        try {
+            const res = await fetch('/api/koinonia/public/builders/rooms', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'same-origin',
+                cache: 'no-store',
+                body: JSON.stringify({ missionSlug: this.uiState.selectedMission })
+            });
+            const data = await res.json().catch(() => null);
+            if (!res.ok || !data || !data.ok || !data.room) {
+                this.uiState.errorMsg = (data && data.error) || 'Could not create squad room.';
+                this.render();
+                return;
+            }
+            this.uiState.room = data.room;
+            this.connectRoomStream(data.room.code);
+            this.render();
+        } catch (_err) {
+            this.uiState.errorMsg = 'Network error creating squad room.';
+            this.render();
+        }
+    },
+
+    async joinRoom(rawCode) {
+        const code = String(rawCode || '').trim().toUpperCase().slice(0, 4);
+        if (code.length !== 4) {
+            this.uiState.errorMsg = 'Enter a 4-letter squad code.';
+            this.render();
+            return;
+        }
+        this.uiState.errorMsg = '';
+        try {
+            const res = await fetch(`/api/koinonia/public/builders/rooms/${encodeURIComponent(code)}/join`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'same-origin',
+                cache: 'no-store',
+                body: JSON.stringify({})
+            });
+            const data = await res.json().catch(() => null);
+            if (!res.ok || !data || !data.ok || !data.room) {
+                this.uiState.errorMsg = (data && data.error) || 'Could not join squad room.';
+                this.render();
+                return;
+            }
+            this.uiState.room = data.room;
+            if (data.room.missionSlug) this.uiState.selectedMission = getMissionMeta(data.room.missionSlug).slug;
+            this.connectRoomStream(data.room.code);
+            this.render();
+        } catch (_err) {
+            this.uiState.errorMsg = 'Network error joining squad room.';
+            this.render();
+        }
+    },
+
+    connectRoomStream(code) {
+        if (this.sseSource) {
+            try { this.sseSource.close(); } catch (_err) {}
+            this.sseSource = null;
+        }
+        if (typeof EventSource !== 'function' || !code) return;
+        try {
+            const es = new EventSource(`/api/koinonia/public/builders/rooms/${encodeURIComponent(code)}/stream`);
+            es.addEventListener('builders_state', (ev) => {
+                try {
+                    const room = JSON.parse(ev.data);
+                    this.uiState.room = room;
+                    if (room && room.status === 'running' && this.uiState.view === 'lobby') {
+                        this.launchPlay('coop');
+                    } else if (this.engine && room) {
+                        this.engine.applyRemoteRoomState(room);
+                    } else if (this.uiState.view === 'lobby') {
+                        this.render();
+                    }
+                } catch (_err) {}
+            });
+            es.addEventListener('builders_pose', (ev) => {
+                try {
+                    if (this.engine) this.engine.applyRemotePose(JSON.parse(ev.data));
+                } catch (_err) {}
+            });
+            es.addEventListener('builders_event', (ev) => {
+                try {
+                    const payload = JSON.parse(ev.data);
+                    if (this.engine && payload && payload.buildersState) {
+                        this.engine.applyRemoteRoomState({ buildersState: payload.buildersState });
+                    }
+                } catch (_err) {}
+            });
+            es.addEventListener('builders_callout', (ev) => {
+                try {
+                    const c = JSON.parse(ev.data);
+                    this.showCalloutToast(`📣 ${c.displayName || 'Squad'}: ${c.label || ''}`);
+                } catch (_err) {}
+            });
+            this.sseSource = es;
+        } catch (_err) {}
+    },
+
+    async startRoomMission() {
+        const code = this.uiState.room && this.uiState.room.code;
+        if (!code) return;
+        await this.postRoomAction(code, 'start', {});
+        this.launchPlay('coop');
+    },
+
+    async postRoomAction(code, action, payload = {}) {
+        if (!code) return null;
+        try {
+            const res = await fetch(`/api/koinonia/public/builders/rooms/${encodeURIComponent(code)}/action`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'same-origin',
+                cache: 'no-store',
+                body: JSON.stringify({ action, ...payload })
+            });
+            return res.ok ? await res.json().catch(() => null) : null;
+        } catch (_err) {
+            return null;
+        }
+    },
+
+    async sendCallout(calloutKey) {
+        const label = BUILDERS_CALLOUTS[calloutKey];
+        if (!label) return;
+        this.showCalloutToast(`📣 You: ${label}`);
+        const code = this.uiState.room && this.uiState.room.code;
+        if (code) {
+            await this.postRoomAction(code, 'callout', { calloutKey });
+        }
+    },
+
+    showCalloutToast(text) {
+        this.uiState.calloutToast = String(text || '');
+        const el = this.overlayEl && this.overlayEl.querySelector('[data-kbb-callout-banner]');
+        if (el) {
+            el.textContent = this.uiState.calloutToast;
+            el.hidden = !this.uiState.calloutToast;
+            setTimeout(() => {
+                if (el.textContent === text) el.hidden = true;
+            }, 3400);
+        }
+    },
+
+    syncCalloutTray() {
+        const tray = this.overlayEl && this.overlayEl.querySelector('[data-kbb-callout-tray]');
+        if (tray) tray.hidden = !this.uiState.calloutsOpen;
+    },
+
+    launchPlay(mode = 'solo_bot') {
+        if (this.engine) {
+            this.engine.dispose();
+            this.engine = null;
+        }
+        this.uiState.view = 'playing';
+        this.uiState.calloutsOpen = false;
+        this.render();
+
+        const host = this.overlayEl && this.overlayEl.querySelector('[data-kbb-canvas-host]');
+        const roomCode = mode === 'coop' && this.uiState.room ? this.uiState.room.code : null;
+        this.engine = createBuildersBayEngine({
+            missionSlug: this.uiState.selectedMission,
+            mode,
+            graphicsMode: this.opts.graphicsMode || 'standard',
+            avatarConfig: this.opts.avatarConfig || {},
+            muted: Boolean(this.opts.muted),
+            onAction: (action, payload) => {
+                if (roomCode) void this.postRoomAction(roomCode, action, payload);
+            },
+            onHudTick: (snap) => this.updatePlayingHud(snap),
+            onComplete: (summary) => { void this.handleMissionComplete(summary); }
+        });
+
+        this.engine.initScene(host);
+        this.bindJoystick();
+        this.engine.start();
+    },
+
+    bindJoystick() {
+        const pad = this.overlayEl && this.overlayEl.querySelector('[data-kbb-joystick]');
+        const knob = this.overlayEl && this.overlayEl.querySelector('[data-kbb-joystick-knob]');
+        if (!pad || !knob) return;
+        const onStart = (ev) => {
+            ev.preventDefault();
+            this.joyState.active = true;
+            this.joyState.pointerId = ev.pointerId;
+            if (typeof pad.setPointerCapture === 'function') {
+                try { pad.setPointerCapture(ev.pointerId); } catch (_err) {}
+            }
+            this.handleJoystickMove(pad, knob, ev.clientX, ev.clientY);
+        };
+        const onMove = (ev) => {
+            if (!this.joyState.active || (this.joyState.pointerId !== null && ev.pointerId !== this.joyState.pointerId)) return;
+            this.handleJoystickMove(pad, knob, ev.clientX, ev.clientY);
+        };
+        const onEnd = () => {
+            if (!this.joyState.active) return;
+            this.joyState.active = false;
+            this.joyState.pointerId = null;
+            updateJoystickVisuals(pad, knob, 0, 0, false);
+            if (this.engine) this.engine.setMoveVector(0, 0);
+        };
+        pad.addEventListener('pointerdown', onStart);
+        pad.addEventListener('pointermove', onMove);
+        pad.addEventListener('pointerup', onEnd);
+        pad.addEventListener('pointercancel', onEnd);
+    },
+
+    handleJoystickMove(pad, knob, clientX, clientY) {
+        const rect = pad.getBoundingClientRect ? pad.getBoundingClientRect() : { left: 0, top: 0, width: 120, height: 120 };
+        const cx = rect.left + rect.width * 0.5;
+        const cy = rect.top + rect.height * 0.5;
+        const maxR = Math.max(30, rect.width * 0.36);
+        const res = updateJoystickVisuals(pad, knob, clientX - cx, clientY - cy, true, { maxRadius: maxR, maxTravel: maxR, isPixels: true });
+        if (this.engine) this.engine.setMoveVector(res.nx, res.ny);
+    },
+
+    updatePlayingHud(snap) {
+        if (!this.overlayEl || !snap) return;
+        const timerEl = this.overlayEl.querySelector('[data-kbb-timer]');
+        if (timerEl) timerEl.textContent = formatBuildersTimeMs(snap.elapsedMs);
+        const objEl = this.overlayEl.querySelector('[data-kbb-objective]');
+        if (objEl) {
+            if (snap.missionSlug === 'bridge-crossing') objEl.textContent = `🌉 Bridges ${snap.bridgesLockedCount}/3`;
+            else if (snap.missionSlug === 'lantern-relay') objEl.textContent = `🏮 Beacons ${snap.beaconsLitCount}/5 · Relays ${snap.relaysCount}`;
+            else objEl.textContent = `📦 Crates ${snap.deliveredCount}/6 · Revives ${snap.revivesCount}`;
+        }
+        const promptEl = this.overlayEl.querySelector('[data-kbb-prompt]');
+        if (promptEl && snap.statusPrompt) promptEl.textContent = snap.statusPrompt;
+    },
+
+    async handleMissionComplete(summary) {
+        const teamSize = summary.mode === 'coop' && this.uiState.room
+            ? Math.max(1, Number(this.uiState.room.playerCount) || 2)
+            : 1;
+        const elapsedMs = Math.max(8000, Number(summary.elapsedMs) || 8000);
+        let serverRes = null;
+        try {
+            const res = await fetch('/api/koinonia/public/builders/complete', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'same-origin',
+                cache: 'no-store',
+                body: JSON.stringify({
+                    missionSlug: summary.missionSlug,
+                    mode: summary.mode,
+                    elapsedMs,
+                    teamSize,
+                    revivesCount: summary.revivesCount || 0,
+                    relaysCount: summary.relaysCount || 0,
+                    roomCode: this.uiState.room ? this.uiState.room.code : null
+                })
+            });
+            if (res.ok) serverRes = await res.json().catch(() => null);
+        } catch (_err) {}
+
+        const mission = getMissionMeta(summary.missionSlug);
+        const fallbackMedal = elapsedMs <= mission.goldTargetMs ? 'gold' : (elapsedMs <= mission.silverTargetMs ? 'silver' : 'bronze');
+        this.uiState.victoryResult = {
+            ...summary,
+            elapsedMs,
+            teamSize,
+            medal: (serverRes && serverRes.medal) || fallbackMedal,
+            lanternsAdded: (serverRes && serverRes.lanternsAdded) || 15,
+            communityGoal: serverRes && serverRes.communityGoal ? serverRes.communityGoal : null
+        };
+        if (this.engine) {
+            this.engine.dispose();
+            this.engine = null;
+        }
+        this.uiState.view = 'victory';
+        this.render();
+        if (this.opts && typeof this.opts.onMissionCompleted === 'function') {
+            this.opts.onMissionCompleted(this.uiState.victoryResult);
+        }
+    },
+
+    async shareVictoryPostcard() {
+        const res = this.uiState.victoryResult;
+        if (!res) return;
+        const mission = getMissionMeta(res.missionSlug);
+        const shareUrl = `https://koinonia.fogmin.site/?ref=builders${this.uiState.room && this.uiState.room.code ? `&join=${encodeURIComponent(this.uiState.room.code)}` : ''}`;
+        if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+            try {
+                await navigator.share({
+                    title: `Builders Bay — ${mission.shortTitle}`,
+                    text: `We cleared ${mission.title} in ${formatBuildersTimeMs(res.elapsedMs)} (${String(res.medal).toUpperCase()} Medal)! Join our Koinonia harbor squad:`,
+                    url: shareUrl
+                });
+                return;
+            } catch (_err) {}
+        }
+        if (typeof navigator !== 'undefined' && navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(shareUrl).catch(() => {});
+        }
+        this.uiState.calloutToast = `📸 Squad Postcard link copied: ${shareUrl}`;
+        this.render();
+    },
+
+    render() {
+        if (!this.overlayEl) return;
+        const mission = getMissionMeta(this.uiState.selectedMission);
+
+        if (this.uiState.view === 'playing') {
+            const actionLabel = mission.slug === 'lantern-relay'
+                ? 'PASS'
+                : (mission.slug === 'supply-rescue' ? 'GRAB' : 'USE');
+            this.overlayEl.innerHTML = `
+                <div class="kbb-stage">
+                    <div class="kbb-canvas-host" data-kbb-canvas-host="1"></div>
+                    <div class="kbb-hud">
+                        <div class="kbb-topbar">
+                            <div class="kbb-pill">
+                                <strong>${escapeHtml(mission.icon)} ${escapeHtml(mission.shortTitle)}</strong>
+                                <span data-kbb-objective="1">${escapeHtml(mission.goalLabel)}</span>
+                            </div>
+                            <div class="kbb-topbar__right">
+                                <span class="kbb-pill kbb-pill--timer" data-kbb-timer="1">00:00.0</span>
+                                <button type="button" class="kbb-hud-btn" data-kbb-toggle-callouts="1" aria-label="Preset Teamwork Callouts">📣</button>
+                                <button type="button" class="kbb-hud-btn" data-kbb-back-lobby="1" aria-label="Exit Mission">✕</button>
+                            </div>
+                        </div>
+                        <div class="kbb-prompt-bar" data-kbb-prompt="1">Work together to complete ${escapeHtml(mission.shortTitle)}!</div>
+                        <div class="kbb-callout-banner" data-kbb-callout-banner="1" hidden></div>
+                        <div class="kbb-callout-tray" data-kbb-callout-tray="1" hidden>
+                            ${Object.entries(BUILDERS_CALLOUTS).map(([k, lbl]) => `
+                                <button type="button" class="kbb-callout-chip" data-kbb-send-callout="${escapeHtml(k)}">${escapeHtml(lbl)}</button>
+                            `).join('')}
+                        </div>
+                        <div class="kbb-controls">
+                            <div class="kbb-joystick kmc-joy-pad" data-kbb-joystick="1" role="application" aria-label="Move Joystick">
+                                <div class="kmc-joy-knob" data-kbb-joystick-knob="1"></div>
+                            </div>
+                            <div class="kbb-action-pad">
+                                <button type="button" class="kmc-btn kmc-btn--dash" data-kbb-action="1"><span class="kmc-btn__caption">${escapeHtml(actionLabel)}</span></button>
+                                <button type="button" class="kmc-btn kmc-btn--jump" data-kbb-jump="1"><span class="kmc-btn__caption">JUMP</span></button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+            return;
+        }
+
+        if (this.uiState.view === 'victory' && this.uiState.victoryResult) {
+            const vr = this.uiState.victoryResult;
+            const medalBadge = vr.medal === 'gold' ? '🥇 Gold Teamwork Medal' : (vr.medal === 'silver' ? '🥈 Silver Teamwork Medal' : '🥉 Bronze Teamwork Medal');
+            const isGuest = this.opts && this.opts.actorMode === 'guest';
+            this.overlayEl.innerHTML = `
+                <div class="kbb-card">
+                    <div class="kbb-head">
+                        <div>
+                            <span class="kst-eyebrow">Builders Bay · Mission Complete</span>
+                            <h2 class="kst-title">⚓ ${escapeHtml(mission.title)}</h2>
+                        </div>
+                        <button type="button" class="kst-close" data-kbb-close="1" aria-label="Close">✕</button>
+                    </div>
+                    <div class="kbb-body" data-scrollable="1">
+                        <div class="kst-result-hero">
+                            <div class="kst-medal-pill">${escapeHtml(medalBadge)}</div>
+                            <div class="kst-stats-row">
+                                <div class="kst-stat"><span>Clear Time</span><strong>${escapeHtml(formatBuildersTimeMs(vr.elapsedMs))}</strong></div>
+                                <div class="kst-stat"><span>Teamwork</span><strong>${vr.missionSlug === 'bridge-crossing' ? `${vr.bridgesLockedCount}/3 Bridges` : (vr.missionSlug === 'lantern-relay' ? `${vr.relaysCount} Relays` : `${vr.revivesCount} Revives`)}</strong></div>
+                                <div class="kst-stat"><span>Island Goal</span><strong>+${Number(vr.lanternsAdded) || 15} 🏮</strong></div>
+                            </div>
+                        </div>
+                        ${this.uiState.calloutToast ? `<div class="kcf-alert kcf-alert--ok">${escapeHtml(this.uiState.calloutToast)}</div>` : ''}
+                        <div class="kst-actions">
+                            <button type="button" class="kst-btn kst-btn--primary" data-kbb-share-postcard="1">📸 Share Squad Postcard</button>
+                            <button type="button" class="kst-btn kst-btn--secondary" data-kbb-back-lobby="1">⚓ Play Another Mission</button>
+                        </div>
+                        ${isGuest ? `
+                            <div class="kst-guest-cta">
+                                <span>Save your squad progress &amp; join Torchbearers!</span>
+                                <button type="button" class="kst-link-btn" data-kbb-guest-register="1">Save Progress &amp; Register →</button>
+                            </div>
+                        ` : ''}
+                    </div>
+                </div>
+            `;
+            return;
+        }
+
+        // Lobby View
+        const room = this.uiState.room;
+        const missionsHtml = BUILDERS_MISSIONS.map((m) => {
+            const sel = m.slug === this.uiState.selectedMission;
+            const pb = this.uiState.personalBests.find((b) => b.missionSlug === m.slug);
+            return `
+                <button type="button" class="kst-course-card ${sel ? 'is-selected' : ''}" data-kbb-mission="${escapeHtml(m.slug)}">
+                    <div class="kst-course-card__top">
+                        <strong>${escapeHtml(m.icon)} ${escapeHtml(m.title)}</strong>
+                        ${pb ? `<span class="kst-featured-tag">${escapeHtml(formatBuildersTimeMs(pb.bestMs))}</span>` : ''}
+                    </div>
+                    <span class="kst-course-card__sub">${escapeHtml(m.description)}</span>
+                </button>
+            `;
+        }).join('');
+
+        const roomPanelHtml = room
+            ? `
+                <div class="eh-goal-banner">
+                    <div class="eh-goal-banner__head">
+                        <strong>Squad Code: ${escapeHtml(room.code)}</strong>
+                        <button type="button" class="eh-btn-sm" data-kbb-copy-code="${escapeHtml(room.code)}">🔗 Copy Invite Link</button>
+                    </div>
+                    <small>${Number(room.playerCount)} / ${Number(room.maxPlayers)} Builders Ready · Mission: ${escapeHtml(getMissionMeta(room.missionSlug).shortTitle)}</small>
+                    <div class="kcf-members-row" style="margin-top:8px;">
+                        ${(room.players || []).map((p) => `<span class="kcf-member-chip"><strong>${escapeHtml(p.displayName)}</strong><small>${p.isHost ? 'Host' : (p.actorType === 'guest' ? 'Guest' : 'Member')}</small></span>`).join('')}
+                    </div>
+                    <div class="kst-actions" style="margin-top:10px;margin-bottom:0;">
+                        <button type="button" class="kst-btn kst-btn--primary" data-kbb-start-room="1">🚀 Launch 2–4P Harbor Mission</button>
+                    </div>
+                </div>
+            `
+            : `
+                <div class="kst-actions">
+                    <button type="button" class="kst-btn kst-btn--primary" data-kbb-play-solo="1">🤖 Play Solo + Friendly Bot (Pip)</button>
+                    <button type="button" class="kst-btn kst-btn--secondary" data-kbb-host-room="1">⚓ Host 2–4P Squad</button>
+                </div>
+                <div class="eh-pcoop-join-row">
+                    <input type="text" class="kp-input" maxlength="4" placeholder="4-letter code (e.g. ABCD)" value="${escapeHtml(this.uiState.joinCodeInput)}" data-kbb-code-input="1">
+                    <button type="button" class="kst-btn kst-btn--ghost" data-kbb-join-room="1">Join Squad</button>
+                </div>
+            `;
+
+        const boardHtml = this.uiState.leaderboard.length > 0
+            ? this.uiState.leaderboard.map((e) => `
+                <div class="kst-board-row">
+                    <strong>#${Number(e.rank)}</strong>
+                    <span>${escapeHtml(e.displayName)}</span>
+                    <span>${escapeHtml(formatBuildersTimeMs(e.bestMs))}</span>
+                    <span>${e.medal === 'gold' ? '🥇' : (e.medal === 'silver' ? '🥈' : '🥉')}</span>
+                </div>
+            `).join('')
+            : `<div class="kst-note">${this.uiState.loadingBoard ? 'Loading harbor standings…' : 'Be the first squad on today’s Builders Bay board!'}</div>`;
+
+        this.overlayEl.innerHTML = `
+            <div class="kbb-card">
+                <div class="kbb-head">
+                    <div>
+                        <span class="kst-eyebrow">Builders Bay · 2–4P Co-Op Teamwork</span>
+                        <h2 class="kst-title">⚓ Harbor Missions</h2>
+                    </div>
+                    <button type="button" class="kst-close" data-kbb-close="1" aria-label="Close">✕</button>
+                </div>
+                <div class="kbb-body" data-scrollable="1">
+                    <p class="kst-desc">Team up with 2–4 friends (Guests &amp; FOG Members together) or practice right away with Friendly Harbor Bot <strong>Pip</strong>. Safe preset callouts only!</p>
+                    ${this.uiState.errorMsg ? `<div class="kcf-alert kcf-alert--err">${escapeHtml(this.uiState.errorMsg)}</div>` : ''}
+                    ${this.uiState.calloutToast ? `<div class="kcf-alert kcf-alert--ok">${escapeHtml(this.uiState.calloutToast)}</div>` : ''}
+                    <div class="kst-section-label">Choose a Cooperative Mission</div>
+                    <div class="kst-courses-grid">${missionsHtml}</div>
+                    ${roomPanelHtml}
+                    <div class="kst-board">
+                        <div class="kst-board__head">🏆 Top Squads — ${escapeHtml(mission.shortTitle)}</div>
+                        <div class="kst-board__list">${boardHtml}</div>
+                    </div>
+                </div>
+            </div>
+        `;
+    }
+};
+
+const exportedApi = {
+    open: (...args) => KoinoniaBuildersBay.open(...args),
+    close: () => KoinoniaBuildersBay.close(),
+    isOpen: () => KoinoniaBuildersBay.isOpen(),
+    BUILDERS_MISSIONS,
+    BUILDERS_CALLOUTS,
+    buildHarborMissionLayout,
+    createBuildersBayEngine,
+    formatBuildersTimeMs
+};
+
+if (typeof window !== 'undefined') {
+    window.KoinoniaBuildersBay = exportedApi;
+}
+
+export { KoinoniaBuildersBay };
+export default exportedApi;

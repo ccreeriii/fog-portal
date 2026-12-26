@@ -4691,6 +4691,24 @@ app.get('/', (req, res, next) => {
     });
 });
 
+app.get(['/play/join', '/play/join/'], (req, res) => {
+    const filePath = path.join(__dirname, 'public', 'play-join.html');
+    fs.readFile(filePath, 'utf8', (err, html) => {
+        if (err) {
+            return res.status(500).type('text/plain').send('Koinonia join page unavailable.');
+        }
+        const origin = getPublicPortalOrigin();
+        const ogTags = buildKoinoniaOpenGraphMetaHtml({
+            canonicalUrl: `${origin}/play/join`,
+            imageUrl: `${origin}/img/logo.png`
+        });
+        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+        res.setHeader('Vary', 'Cookie');
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        return res.status(200).type('html').send(html.replace('</head>', `${ogTags}\n</head>`));
+    });
+});
+
 app.get(['/play', '/play/'], (req, res) => {
     const filePath = path.join(__dirname, 'public', 'play.html');
     fs.readFile(filePath, 'utf8', (err, html) => {
@@ -5982,6 +6000,43 @@ async function sendExistingGoogleMemberLogin(req, res, identity, member, matched
     const emailUsername = linkedUser && linkedUser.username &&
         linkedUser.username.trim().toLowerCase() === identity.normalizedEmail;
     const username = emailUsername ? linkedUser.username : (member.qr_code || identity.normalizedEmail);
+
+    const koinoniaJoinFlow = Boolean(req.body && req.body.koinoniaJoin === true);
+    const explicitLegalAccepted = hasExplicitLegalAcceptance(
+        req.body && (req.body.legalAccepted === true || req.body.legal_accepted === true)
+    );
+    if (koinoniaJoinFlow && explicitLegalAccepted && linkedUser && linkedUser.id) {
+        try {
+            const needsAcceptance = await legalAcceptanceStore.requiresCurrentAcceptance(linkedUser.id);
+            if (needsAcceptance) {
+                const acceptedRes = await legalAcceptanceStore.acceptCurrentPolicies({
+                    userId: linkedUser.id,
+                    accepted: true,
+                    source: 'existing_user_gate'
+                });
+                if (acceptedRes && acceptedRes.acceptance) {
+                    await recordLegalAcceptanceActivity(acceptedRes.acceptance);
+                }
+            }
+        } catch (_legalErr) {}
+    }
+
+    let guestMerged = null;
+    const rawGuestTokenForLogin = koinoniaJoinFlow ? getGuestCookieToken(req) : null;
+    if (rawGuestTokenForLogin && member && member.id) {
+        try {
+            guestMerged = await mergeGuestIntoMember(db, {
+                rawGuestToken: rawGuestTokenForLogin,
+                youthId: member.id,
+                keepGuestOutfit: false,
+                getManilaTime,
+                logActivity,
+                actorUsername: username
+            });
+            clearGuestSessionCookie(req, res);
+        } catch (_mergeErr) {}
+    }
+
     logActivity(`Member ${member.id}`, 'OAUTH_LOGIN', 'Logged in via Google');
     return sendAuthenticatedLogin(
         req,
@@ -5992,7 +6047,160 @@ async function sendExistingGoogleMemberLogin(req, res, identity, member, matched
             username,
             permissions,
             member: sanitizeMemberForAuth(member),
-            is_admin: permissions.length > 0
+            is_admin: permissions.length > 0,
+            ...(guestMerged ? { guestMerged } : {})
+        }
+    );
+}
+
+async function provisionVerifiedGoogleSignup(req, res, identity, { fromKoinoniaPublic = false } = {}) {
+    const rawGuestTokenForSignup = getGuestCookieToken(req);
+    const isFromKoinoniaPublic = Boolean(rawGuestTokenForSignup || fromKoinoniaPublic);
+    const initialAffiliationType = isFromKoinoniaPublic ? 'exploring' : null;
+    const accepted = await legalAcceptanceStore.createAcceptedAccount({
+        accepted: true,
+        source: 'google_signup',
+        createAccount: async transaction => {
+            const youthConflict = await transaction.get(
+                `SELECT id FROM youth
+                 WHERE google_id = ? OR LOWER(TRIM(email)) = ?
+                 LIMIT 1`,
+                [identity.googleId, identity.normalizedEmail]
+            );
+            const accountConflict = await transaction.get(
+                `SELECT id FROM users
+                 WHERE LOWER(TRIM(username)) = ?
+                 LIMIT 1`,
+                [identity.normalizedEmail]
+            );
+            if (youthConflict || accountConflict) throw createGoogleSignupConflict();
+
+            const memberInsert = await transaction.run(
+                `INSERT INTO youth
+                    (name, email, profile_picture, google_id, account_tier, qr_code,
+                     affiliation_type, email_verified, email_verified_at, created_at)
+                 VALUES (?, ?, ?, ?, 'New Member', NULL, ?, 1, ?, ?)`,
+                [
+                    identity.name,
+                    identity.normalizedEmail,
+                    identity.picture,
+                    identity.googleId,
+                    initialAffiliationType,
+                    Date.now(),
+                    getManilaTime()
+                ]
+            );
+
+            if (!memberInsert.lastID) {
+                throw createGoogleSignupConflict();
+            }
+
+            const qrCode = formatFogPassId(memberInsert.lastID);
+
+            const qrUpdate = await transaction.run(
+                'UPDATE youth SET qr_code = ? WHERE id = ?',
+                [qrCode, memberInsert.lastID]
+            );
+
+            if (!qrUpdate || Number(qrUpdate.changes) !== 1) {
+                throw createGoogleSignupConflict();
+            }
+
+            const userInsert = await transaction.run(
+                `INSERT INTO users (username, permissions, youth_id, created_at)
+                 VALUES (?, '[]', ?, ?)`,
+                [qrCode, memberInsert.lastID, getManilaTime()]
+            );
+
+            if (!userInsert.lastID) {
+                throw createGoogleSignupConflict();
+            }
+            return Object.freeze({
+                userId: userInsert.lastID,
+                youthId: memberInsert.lastID,
+                username: qrCode
+            });
+        }
+    });
+    if (!accepted.accepted) throw new Error('Legal acceptance was not recorded');
+
+    const created = accepted.result;
+    const newMember = await googleAuthDatabaseGet('SELECT * FROM youth WHERE id = ?', [created.youthId]);
+    if (!newMember) throw new Error('Provisioned member unavailable');
+
+    let growthJourney = null;
+    let growthJourneyWarning = null;
+
+    try {
+        growthJourney =
+            await GrowthJourney.recordAccountCreated(
+                db,
+                created.youthId,
+                {
+                    sourceTable: 'users',
+                    sourceId: created.userId,
+                    sourceKey:
+                        `account-created:youth:${created.youthId}`,
+                    occurredAt:
+                        newMember.created_at ||
+                        getManilaTime(),
+                    actor: created.username,
+                    details: {
+                        method: 'google_signup'
+                    }
+                }
+            );
+
+        await processJourneyReadyNotification({
+            youthId:
+                created.youthId,
+            phaseProgress:
+                growthJourney &&
+                growthJourney.encounter,
+            source:
+                'google_account_created'
+        });
+    } catch (growthErr) {
+        growthJourneyWarning =
+            'Your account was created, but your Growth Journey could not be started automatically.';
+
+        console.error(
+            '[Growth Journey] Google account-start hook failed:',
+            growthErr
+        );
+    }
+
+    clearPendingGoogleSignup(req, res);
+    let guestMerged = null;
+    if (rawGuestTokenForSignup) {
+        try {
+            guestMerged = await mergeGuestIntoMember(db, {
+                rawGuestToken: rawGuestTokenForSignup,
+                youthId: created.youthId,
+                keepGuestOutfit: true,
+                getManilaTime,
+                logActivity,
+                actorUsername: created.username
+            });
+            clearGuestSessionCookie(req, res);
+        } catch (_mergeErr) {}
+    }
+    await recordLegalAcceptanceActivity(await legalAcceptanceStore.getCurrentAcceptance(created.userId));
+    logActivity('System', 'NEW_MEMBER_CREATED', 'Auto-provisioned a new member via Google');
+    return sendAuthenticatedLogin(
+        req,
+        res,
+        { userId: created.userId, youthId: created.youthId, username: created.username },
+        {
+            success: true,
+            username: created.username,
+            permissions: [],
+            member: sanitizeMemberForAuth(newMember),
+            is_admin: false,
+            is_new: true,
+            ...(guestMerged ? { guestMerged } : {}),
+            growthJourney,
+            growthJourneyWarning
         }
     );
 }
@@ -6058,6 +6266,16 @@ app.post('/api/auth/google', async (req, res) => {
             return sendExistingGoogleMemberLogin(req, res, identity, member, adminUser);
         }
 
+        const koinoniaJoinFlow = Boolean(req.body && req.body.koinoniaJoin === true);
+        const explicitLegalAccepted = hasExplicitLegalAcceptance(
+            req.body && (req.body.legalAccepted === true || req.body.legal_accepted === true)
+        );
+        if (koinoniaJoinFlow && explicitLegalAccepted) {
+            return await provisionVerifiedGoogleSignup(req, res, identity, {
+                fromKoinoniaPublic: true
+            });
+        }
+
         createPendingGoogleSignup(req, res, identity);
         return sendNoStoreJson(res, 202, {
             success: false,
@@ -6066,6 +6284,12 @@ app.post('/api/auth/google', async (req, res) => {
             privacy_url: '/privacy/'
         });
     } catch (error) {
+        if (error && error.code === 'GOOGLE_SIGNUP_IDENTITY_CONFLICT') {
+            return res.status(409).json({
+                success: false,
+                error: 'This Google account is already linked or registered. Please sign in again.'
+            });
+        }
         console.error('Google authentication database operation failed');
         return res.status(500).json({ success: false, error: 'Unable to complete Google sign-in' });
     }
@@ -6105,156 +6329,10 @@ app.post('/api/auth/google/complete-signup', async (req, res) => {
     }
 
     const identity = pendingState.pending.identity;
-    const rawGuestTokenForSignup = getGuestCookieToken(req);
-    const isFromKoinoniaPublic = Boolean(
-        rawGuestTokenForSignup || (req.body && req.body.from_koinonia_public === true)
-    );
-    const initialAffiliationType = isFromKoinoniaPublic ? 'exploring' : null;
     try {
-        const accepted = await legalAcceptanceStore.createAcceptedAccount({
-            accepted: true,
-            source: 'google_signup',
-            createAccount: async transaction => {
-                const youthConflict = await transaction.get(
-                    `SELECT id FROM youth
-                     WHERE google_id = ? OR LOWER(TRIM(email)) = ?
-                     LIMIT 1`,
-                    [identity.googleId, identity.normalizedEmail]
-                );
-                const accountConflict = await transaction.get(
-                    `SELECT id FROM users
-                     WHERE LOWER(TRIM(username)) = ?
-                     LIMIT 1`,
-                    [identity.normalizedEmail]
-                );
-                if (youthConflict || accountConflict) throw createGoogleSignupConflict();
-
-                const memberInsert = await transaction.run(
-                    `INSERT INTO youth
-                        (name, email, profile_picture, google_id, account_tier, qr_code,
-                         affiliation_type, email_verified, email_verified_at, created_at)
-                     VALUES (?, ?, ?, ?, 'New Member', NULL, ?, 1, ?, ?)`,
-                    [
-                        identity.name,
-                        identity.normalizedEmail,
-                        identity.picture,
-                        identity.googleId,
-                        initialAffiliationType,
-                        Date.now(),
-                        getManilaTime()
-                    ]
-                );
-
-                if (!memberInsert.lastID) {
-                    throw createGoogleSignupConflict();
-                }
-
-                const qrCode = formatFogPassId(memberInsert.lastID);
-
-                const qrUpdate = await transaction.run(
-                    'UPDATE youth SET qr_code = ? WHERE id = ?',
-                    [qrCode, memberInsert.lastID]
-                );
-
-                if (!qrUpdate || Number(qrUpdate.changes) !== 1) {
-                    throw createGoogleSignupConflict();
-                }
-
-                const userInsert = await transaction.run(
-                    `INSERT INTO users (username, permissions, youth_id, created_at)
-                     VALUES (?, '[]', ?, ?)`,
-                    [qrCode, memberInsert.lastID, getManilaTime()]
-                );
-
-                if (!userInsert.lastID) {
-                    throw createGoogleSignupConflict();
-                }
-                return Object.freeze({
-                    userId: userInsert.lastID,
-                    youthId: memberInsert.lastID,
-                    username: qrCode
-                });
-            }
+        return await provisionVerifiedGoogleSignup(req, res, identity, {
+            fromKoinoniaPublic: Boolean(req.body && req.body.from_koinonia_public === true)
         });
-        if (!accepted.accepted) throw new Error('Legal acceptance was not recorded');
-
-        const created = accepted.result;
-        const newMember = await googleAuthDatabaseGet('SELECT * FROM youth WHERE id = ?', [created.youthId]);
-        if (!newMember) throw new Error('Provisioned member unavailable');
-
-        let growthJourney = null;
-        let growthJourneyWarning = null;
-
-        try {
-            growthJourney =
-                await GrowthJourney.recordAccountCreated(
-                    db,
-                    created.youthId,
-                    {
-                        sourceTable: 'users',
-                        sourceId: created.userId,
-                        sourceKey:
-                            `account-created:youth:${created.youthId}`,
-                        occurredAt:
-                            newMember.created_at ||
-                            getManilaTime(),
-                        actor: created.username,
-                        details: {
-                            method: 'google_signup'
-                        }
-                    }
-                );
-
-            await processJourneyReadyNotification({
-                youthId:
-                    created.youthId,
-                phaseProgress:
-                    growthJourney &&
-                    growthJourney.encounter,
-                source:
-                    'google_account_created'
-            });
-        } catch (growthErr) {
-            growthJourneyWarning =
-                'Your account was created, but your Growth Journey could not be started automatically.';
-
-            console.error(
-                '[Growth Journey] Google account-start hook failed:',
-                growthErr
-            );
-        }
-
-        clearPendingGoogleSignup(req, res);
-        if (rawGuestTokenForSignup) {
-            try {
-                await mergeGuestIntoMember(db, {
-                    rawGuestToken: rawGuestTokenForSignup,
-                    youthId: created.youthId,
-                    keepGuestOutfit: true,
-                    getManilaTime,
-                    logActivity,
-                    actorUsername: created.username
-                });
-                clearGuestSessionCookie(req, res);
-            } catch (_mergeErr) {}
-        }
-        await recordLegalAcceptanceActivity(await legalAcceptanceStore.getCurrentAcceptance(created.userId));
-        logActivity('System', 'NEW_MEMBER_CREATED', 'Auto-provisioned a new member via Google');
-        return sendAuthenticatedLogin(
-            req,
-            res,
-            { userId: created.userId, youthId: created.youthId, username: created.username },
-            {
-                success: true,
-                username: created.username,
-                permissions: [],
-                member: sanitizeMemberForAuth(newMember),
-                is_admin: false,
-                is_new: true,
-                growthJourney,
-                growthJourneyWarning
-            }
-        );
     } catch (error) {
         if (error && error.code === 'GOOGLE_SIGNUP_IDENTITY_CONFLICT') {
             clearPendingGoogleSignup(req, res);

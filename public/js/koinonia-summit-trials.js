@@ -16,7 +16,7 @@
      100% delegated data-kst-* listeners, strict escapeHtml(), zero WebGL leaks.
    ========================================================================== */
 
-import { KoinoniaObbyEngine, formatSpeedrunMs } from './koinonia-obby-core.js?v=189';
+import { KoinoniaObbyEngine, formatSpeedrunMs } from './koinonia-obby-core.js?v=190';
 
 const OVERLAY_ID = 'koinoniaSummitTrialsOverlay';
 
@@ -448,8 +448,13 @@ export const KoinoniaSummitTrials = {
                 return;
             }
             if (target.closest('[data-kst-upgrade]')) {
-                if (this.opts && typeof this.opts.onRequestUpgrade === 'function') {
-                    this.opts.onRequestUpgrade('Awesome Summit run! Sign in to save your medals and join Torchbearers.');
+                const joinUrl = (typeof window !== 'undefined' && window.KoinoniaPublicEntry && typeof window.KoinoniaPublicEntry.buildPlayJoinUrl === 'function')
+                    ? window.KoinoniaPublicEntry.buildPlayJoinUrl({ course: this.state.selectedCourse })
+                    : `/play/join?return=/play&course=${encodeURIComponent(this.state.selectedCourse || '')}`;
+                if (typeof window !== 'undefined' && window.location && typeof window.location.assign === 'function') {
+                    window.location.assign(joinUrl);
+                } else if (this.opts && typeof this.opts.onRequestUpgrade === 'function') {
+                    this.opts.onRequestUpgrade('Awesome Summit run! Save your medals & join Torchbearers.');
                 }
             }
         };

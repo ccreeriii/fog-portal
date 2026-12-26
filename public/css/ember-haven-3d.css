@@ -248,6 +248,9 @@ body.eh-body-locked {
     display: flex;
     flex-direction: column;
     gap: 6px;
+    background: transparent;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
 }
 
 .eh-topbar {
@@ -263,6 +266,10 @@ body.eh-body-locked {
     box-sizing: border-box;
     width: 100%;
     position: relative;
+    background: transparent;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    filter: none;
 }
 
 .eh-topbar__left {
@@ -280,12 +287,12 @@ body.eh-body-locked {
     gap: 10px;
     padding: 8px 12px;
     border-radius: 16px;
-    background: rgba(250, 248, 245, 0.94);
+    background: #FAF8F5;
     border: 1px solid #EAE3DA;
     color: #1C1917;
-    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.24);
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
+    box-shadow: 0 8px 22px rgba(15, 23, 42, 0.22);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
 }
 
 .eh-brand-pill--trigger {
@@ -353,12 +360,12 @@ body.eh-body-locked {
     width: min(320px, calc(100vw - 20px));
     padding: 12px 13px;
     border-radius: 18px;
-    background: rgba(250, 248, 245, 0.97);
+    background: #FFFFFF;
     border: 1px solid #EAE3DA;
     color: #1C1917;
     box-shadow: 0 18px 42px rgba(15, 23, 42, 0.34);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
     display: flex;
     flex-direction: column;
     gap: 9px;
@@ -649,13 +656,15 @@ body.eh-body-locked {
     padding: 0 10px;
     border-radius: 12px;
     border: 1px solid #EAE3DA;
-    background: rgba(255, 255, 255, 0.94);
+    background: #FFFFFF;
     color: #1C1917;
     font-size: 0.88rem;
     font-weight: 800;
     cursor: pointer;
     flex-shrink: 0;
     box-shadow: 0 4px 14px rgba(15, 23, 42, 0.22);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
     transition: transform 0.14s ease, background 0.14s ease, border-color 0.14s ease;
 }
 
@@ -829,20 +838,21 @@ body.eh-body-locked {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 5px;
-    width: 100%;
+    width: min(calc(100vw - 20px), 440px);
     max-width: 440px;
     padding: 6px;
     border-radius: 999px;
-    background: rgba(250, 248, 245, 0.96);
+    background: #FAF8F5;
     border: 1px solid #EAE3DA;
     box-shadow: 0 12px 30px rgba(15, 23, 42, 0.34);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
     box-sizing: border-box;
 }
 
 .eh-dock-slim--member {
     grid-template-columns: repeat(5, minmax(0, 1fr));
+    width: min(calc(100vw - 20px), 520px);
     max-width: 520px;
 }
 
@@ -865,6 +875,8 @@ body.eh-body-locked {
     align-items: center;
     justify-content: center;
     gap: 5px;
+    min-width: 0;
+    overflow: hidden;
     min-height: 40px;
     padding: 6px 8px;
     border-radius: 999px;
@@ -2503,21 +2515,133 @@ body.eh-body-locked {
    v167 — Open-Map District Quick-Jump Bar, Landmark Inspector (#ehPlaceModal)
    & Leader Island Places Controls (Warm Minimalist Tokens)
    ========================================================================== */
-.eh-district-bar {
+/* v190 — Map Pill Strip Wrapper & Tappable Horizontal Scroll Indicators (‹ / ›) */
+.eh-map-strip-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+    max-width: min(760px, calc(100vw - 20px));
+    width: fit-content;
+    border-radius: 999px;
+    background: #FFFFFF;
+    border: 1px solid #EAE3DA;
+    box-shadow: 0 8px 22px rgba(28, 25, 23, 0.16);
+    overflow: hidden;
+    pointer-events: auto;
+}
+
+.eh-map-strip-wrap::before,
+.eh-map-strip-wrap::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 38px;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.18s ease;
+    z-index: 2;
+}
+
+.eh-map-strip-wrap::before {
+    left: 0;
+    background: linear-gradient(90deg, #FFFFFF 42%, rgba(255, 255, 255, 0) 100%);
+}
+
+.eh-map-strip-wrap::after {
+    right: 0;
+    background: linear-gradient(270deg, #FFFFFF 42%, rgba(255, 255, 255, 0) 100%);
+}
+
+.eh-map-strip-wrap.has-scroll-left::before {
+    opacity: 1;
+}
+
+.eh-map-strip-wrap.has-scroll-right::after {
+    opacity: 1;
+}
+
+.eh-map-scroll-btn {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: 3;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    border: 1px solid #FDBA74;
+    background: #FFFFFF;
+    color: #C2410C;
+    font-size: 1.05rem;
+    font-weight: 900;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    cursor: pointer;
+    box-shadow: 0 3px 10px rgba(28, 25, 23, 0.18);
+    transition: background-color 0.14s ease, color 0.14s ease, transform 0.14s ease;
+}
+
+.eh-map-scroll-btn[hidden] {
+    display: none !important;
+}
+
+.eh-map-scroll-btn--left {
+    left: 5px;
+}
+
+.eh-map-scroll-btn--right {
+    right: 5px;
+}
+
+.eh-map-scroll-btn:hover {
+    background: #FFF7ED;
+    border-color: #EA580C;
+}
+
+.eh-map-scroll-btn:active {
+    transform: translateY(-50%) scale(0.92);
+}
+
+@keyframes ehMapScrollNudge {
+    0%, 100% { transform: translateY(-50%) translateX(0); }
+    45% { transform: translateY(-50%) translateX(3px); }
+}
+
+.eh-map-scroll-btn--nudge {
+    animation: ehMapScrollNudge 0.85s ease-in-out 2;
+}
+
+.eh-district-bar,
+.eh-map-pills {
     display: flex;
     align-items: center;
     gap: 6px;
-    max-width: min(760px, calc(100vw - 24px));
-    padding: 5px 8px;
+    max-width: 100%;
+    padding: 5px 10px;
     border-radius: 999px;
-    background: rgba(250, 248, 245, 0.92);
-    border: 1px solid #EAE3DA;
-    box-shadow: 0 8px 22px rgba(28, 25, 23, 0.14);
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
+    background: #FFFFFF;
+    border: 0;
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
     overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-x;
+    overscroll-behavior-x: contain;
     scrollbar-width: none;
     pointer-events: auto;
+}
+
+.eh-map-strip-wrap.has-scroll-left .eh-district-bar {
+    padding-left: 34px;
+}
+
+.eh-map-strip-wrap.has-scroll-right .eh-district-bar {
+    padding-right: 34px;
 }
 
 .eh-district-bar::-webkit-scrollbar {
@@ -2964,6 +3088,44 @@ body.eh-body-locked {
     }
 }
 
+/* Portrait Narrow Phone Dock Guard (<= 480px — Guaranteed Zero Overflow on 5-Button Member Dock & 4-Button Public Dock) */
+@media (max-width: 480px) {
+    .eh-dock-slim,
+    .eh-dock-slim--member {
+        width: min(calc(100vw - 20px), 420px);
+        max-width: 420px;
+        display: flex;
+        align-items: stretch;
+        gap: 4px;
+        padding: 5px;
+        border-radius: 22px;
+    }
+    .eh-dock-slim-btn {
+        flex: 1 1 0;
+        min-width: 0;
+        overflow: hidden;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 2px;
+        min-height: 44px;
+        padding: 6px 4px;
+        border-radius: 16px;
+        font-size: 0.68rem;
+        line-height: 1.1;
+        white-space: nowrap;
+    }
+    .eh-dock-slim-btn > span:first-child {
+        font-size: 0.98rem;
+        line-height: 1;
+    }
+    .eh-dock-slim-btn > span:last-child {
+        max-width: 100%;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+}
+
 /* Portrait Ultra-Compact Guard (320px–390px phones — Guaranteed Zero Topbar Overflow) */
 @media (max-width: 390px) {
     .eh-topbar {
@@ -2989,9 +3151,9 @@ body.eh-body-locked {
         font-size: 0.82rem;
     }
     .eh-dock-slim-btn {
-        font-size: 0.71rem;
-        padding: 5px 4px;
-        gap: 3px;
+        font-size: 0.65rem;
+        padding: 5px 2px;
+        gap: 2px;
     }
 }
 
@@ -7784,13 +7946,15 @@ body.eh-body-locked {
 @media (orientation: landscape) and (max-height: 540px) {
     .eh-topbar {
         min-height: 38px;
-        max-height: 42px;
+        max-height: 44px;
         padding:
             max(4px, env(safe-area-inset-top, 4px))
             max(12px, env(safe-area-inset-right, 12px))
             4px
             max(12px, env(safe-area-inset-left, 12px));
-        background: rgba(250, 248, 245, 0.94);
+        background: transparent;
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
     }
 
     .eh-sanctuary-dock {
@@ -8198,4 +8362,213 @@ body.eh-body-locked {
     .kcf-overlay, .kst-overlay { align-items: center; }
     .kcf-sheet, .kst-card { max-height: 88dvh; border-radius: 18px; }
     .kst-courses-grid { grid-template-columns: repeat(3, 1fr); }
+}
+
+/* ==========================================================================
+   v190 — Builders Bay 2–4P Co-Op Harbor Overlay (.kbb-overlay, z-index 13375)
+   Crisp solid #FFFFFF headers & iOS touch-scrollable modal cards (zero blur!)
+   ========================================================================== */
+.kbb-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 13375;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding:
+        max(12px, env(safe-area-inset-top, 12px))
+        max(12px, env(safe-area-inset-right, 12px))
+        max(12px, env(safe-area-inset-bottom, 12px))
+        max(12px, env(safe-area-inset-left, 12px));
+    background: rgba(15, 23, 42, 0.58);
+    overscroll-behavior: contain;
+}
+
+.kbb-overlay[hidden] { display: none !important; }
+
+.kbb-card {
+    width: 100%;
+    max-width: 580px;
+    max-height: 88dvh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background: #FFFFFF;
+    border: 1px solid #EAE3DA;
+    border-radius: 22px;
+    color: #1C1917;
+    box-shadow: 0 24px 60px rgba(15, 23, 42, 0.44);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+}
+
+.kbb-head {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 16px 18px 12px;
+    background: #FFFFFF;
+    border-bottom: 1px solid #EAE3DA;
+}
+
+.kbb-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-y;
+    overscroll-behavior: contain;
+    padding: 14px 18px calc(20px + env(safe-area-inset-bottom, 0px));
+    background: #FFFFFF;
+}
+
+.kbb-stage {
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: 100dvh;
+    background: #0369A1;
+    overflow: hidden;
+}
+
+.kbb-canvas-host {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    touch-action: none;
+}
+
+.kbb-hud {
+    position: relative;
+    z-index: 4;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    pointer-events: none;
+    padding:
+        max(10px, env(safe-area-inset-top, 10px))
+        max(12px, env(safe-area-inset-right, 12px))
+        max(14px, env(safe-area-inset-bottom, 14px))
+        max(12px, env(safe-area-inset-left, 12px));
+    box-sizing: border-box;
+}
+
+.kbb-hud button,
+.kbb-hud .kbb-joystick {
+    pointer-events: auto;
+}
+
+.kbb-topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.kbb-topbar__right {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.kbb-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 12px;
+    border-radius: 999px;
+    background: #FFFFFF;
+    border: 1px solid #EAE3DA;
+    color: #1C1917;
+    font-size: 0.78rem;
+    font-weight: 800;
+    box-shadow: 0 6px 18px rgba(15, 23, 42, 0.24);
+}
+
+.kbb-pill--timer {
+    color: #C2410C;
+    font-variant-numeric: tabular-nums;
+}
+
+.kbb-hud-btn {
+    width: 38px;
+    height: 38px;
+    border-radius: 12px;
+    border: 1px solid #EAE3DA;
+    background: #FFFFFF;
+    color: #1C1917;
+    font-size: 1rem;
+    font-weight: 800;
+    cursor: pointer;
+    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.22);
+}
+
+.kbb-prompt-bar {
+    align-self: center;
+    margin-top: 6px;
+    padding: 6px 14px;
+    border-radius: 999px;
+    background: #1C1917;
+    color: #FFF7ED;
+    font-size: 0.78rem;
+    font-weight: 700;
+    box-shadow: 0 6px 16px rgba(15, 23, 42, 0.3);
+    text-align: center;
+}
+
+.kbb-callout-banner {
+    align-self: center;
+    margin-top: 6px;
+    padding: 7px 14px;
+    border-radius: 999px;
+    background: #FFF7ED;
+    border: 1.5px solid #EA580C;
+    color: #9A3412;
+    font-size: 0.82rem;
+    font-weight: 800;
+}
+
+.kbb-callout-tray {
+    align-self: flex-end;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 6px;
+    max-width: 320px;
+    padding: 10px;
+    border-radius: 16px;
+    background: #FFFFFF;
+    border: 1px solid #EAE3DA;
+    box-shadow: 0 14px 32px rgba(15, 23, 42, 0.32);
+    pointer-events: auto;
+}
+
+.kbb-callout-chip {
+    padding: 7px 10px;
+    border-radius: 10px;
+    border: 1px solid #FDBA74;
+    background: #FFF7ED;
+    color: #9A3412;
+    font-size: 0.78rem;
+    font-weight: 800;
+    cursor: pointer;
+}
+
+.kbb-controls {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: auto;
+}
+
+.kbb-action-pad {
+    display: flex;
+    align-items: flex-end;
+    gap: 10px;
 }

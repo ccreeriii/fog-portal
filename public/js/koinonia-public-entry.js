@@ -267,12 +267,28 @@
         `;
     }
 
+    function buildPlayJoinUrl(extra = {}) {
+        const params = new URLSearchParams();
+        params.set('return', '/play');
+        const joinCode = extra.join || state.queryParams.join || '';
+        const cfCode = extra.campfire || state.queryParams.campfire || '';
+        const course = extra.course || state.queryParams.course || '';
+        if (joinCode) params.set('join', String(joinCode).trim().toUpperCase().slice(0, 8));
+        if (cfCode) params.set('campfire', String(cfCode).trim().toUpperCase().slice(0, 8));
+        if (course) params.set('course', String(course).trim().toLowerCase().slice(0, 32));
+        return `/play/join?${params.toString()}`;
+    }
+
     function openUpgradePrompt(reasonText) {
         const backdrop = document.getElementById('kpUpgradeBackdrop');
         if (!backdrop) return;
         const bodyEl = document.getElementById('kpUpgradeBody');
         if (bodyEl && reasonText) {
             bodyEl.textContent = reasonText;
+        }
+        const ctaLink = backdrop.querySelector('[data-kp-action="go-signin"]');
+        if (ctaLink) {
+            ctaLink.setAttribute('href', buildPlayJoinUrl());
         }
         backdrop.hidden = false;
     }
@@ -331,6 +347,9 @@
             state.errorMsg = 'Koinonia 3D is still loading. Please refresh in a moment.';
             renderGuestPicker();
             return;
+        }
+        if (typeof document !== 'undefined' && document.body) {
+            document.body.classList.add('kp-world-active');
         }
         await engine.open({
             publicMode: true,
@@ -508,6 +527,7 @@
     global.KoinoniaPublicEntry = Object.freeze({
         openUpgradePrompt,
         closeUpgradePrompt,
+        buildPlayJoinUrl,
         syncGuestProgress,
         isInAppBrowser,
         boot

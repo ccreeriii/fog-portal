@@ -382,6 +382,11 @@
                     <button type="button" class="kcf-btn kcf-btn--secondary" data-kcf-launch-coop="1">⚓ Launch Builders Bay Co-Op</button>
                     <button type="button" class="kcf-btn kcf-btn--ghost" data-kcf-leave="${escapeHtml(cf.id)}">Leave Campfire</button>
                 </div>
+                ${state.actorMode === 'guest' ? `
+                <div class="kst-guest-cta">
+                    <span>Keep your Campfires across devices!</span>
+                    <a class="kcf-link" href="/play/join?return=/play&campfire=${encodeURIComponent(cf.inviteCode || '')}">Save Progress &amp; Register →</a>
+                </div>` : ''}
             </div>
         `;
     }

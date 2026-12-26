@@ -1,5 +1,5 @@
-const CACHE_NAME = 'fog-portal-v189';
-const MEDIA_CACHE_NAME = 'fog-portal-media-v189';
+const CACHE_NAME = 'fog-portal-v190';
+const MEDIA_CACHE_NAME = 'fog-portal-media-v190';
 const MEDIA_CACHE_MAX_ENTRIES = 40;
 const SHELL_FALLBACK_URL = '/index.html';
 const FAQ_FALLBACK_URL = '/faq/index.html';
@@ -11,8 +11,8 @@ const ESSENTIAL_SHELL_ASSETS = [
     '/play-manifest.json',
     '/faq/',
     '/faq/index.html',
-    '/css/fog-faq.css?v=189',
-    '/js/fog-faq.js?v=189',
+    '/css/fog-faq.css?v=190',
+    '/js/fog-faq.js?v=190',
     '/faq/faq.js',
     '/css/styles.css?v=157',
     '/css/v2-styles.css?v=12.2',
@@ -51,15 +51,15 @@ const ESSENTIAL_SHELL_ASSETS = [
     '/css/fog-home-spotlight.css?v=148',
     '/css/fog-event-details.css?v=150',
     '/css/fog-sites.css?v=155',
-    '/css/ember-haven-3d.css?v=189',
-    '/css/koinonia-public.css?v=189',
+    '/css/ember-haven-3d.css?v=190',
+    '/css/koinonia-public.css?v=190',
     '/js/offline-data.js?v=12.2',
-    '/js/fog-offline-cache.js?v=189',
-    '/js/fog-offline-outbox.js?v=189',
+    '/js/fog-offline-cache.js?v=190',
+    '/js/fog-offline-outbox.js?v=190',
     '/js/fog-offline-checkin.js?v=160',
     '/js/legal-acceptance.js?v=1',
     '/js/app.js?v=13.42',
-    '/js/fog-explorer-view.js?v=189',
+    '/js/fog-explorer-view.js?v=190',
     '/js/fog-event-media.js?v=158',
     '/js/fog-sites.js?v=155',
     '/js/fog-calendar.js?v=155',
@@ -105,25 +105,27 @@ const ESSENTIAL_SHELL_ASSETS = [
     '/js/fog-equip.js?v=158',
     '/js/silas-ai.js?v=158',
     '/js/facilitator-hub.js?v=165',
-    '/js/koinonia-avatar.js?v=189',
-    '/js/koinonia-mobile-controls.js?v=189',
-    '/js/koinonia-scenic-horizon.js?v=189',
-    '/js/ember-haven-3d.js?v=189',
-    '/js/ember-haven-chapters.js?v=189',
-    '/js/koinonia-obby-core.js?v=189',
-    '/js/koinonia-summit-trials.js?v=189',
-    '/js/koinonia-campfires-ui.js?v=189',
-    '/js/koinonia-alpha-session1.js?v=189',
-    '/js/koinonia-alpha-session2.js?v=189',
-    '/js/koinonia-alpha-hub.js?v=189',
-    '/js/koinonia-world-map.js?v=189',
-    '/js/koinonia-postcard.js?v=189',
-    '/js/koinonia-sports.js?v=189',
-    '/js/koinonia-story-dioramas-w1b.js?v=189',
-    '/js/koinonia-story-dioramas-w2a.js?v=189',
-    '/js/koinonia-story-dioramas-w2b.js?v=189',
-    '/js/koinonia-story-rescue.js?v=189',
-    '/js/koinonia-public-entry.js?v=189',
+    '/js/koinonia-avatar.js?v=190',
+    '/js/koinonia-mobile-controls.js?v=190',
+    '/js/koinonia-scenic-horizon.js?v=190',
+    '/js/ember-haven-3d.js?v=190',
+    '/js/ember-haven-chapters.js?v=190',
+    '/js/koinonia-obby-core.js?v=190',
+    '/js/koinonia-summit-trials.js?v=190',
+    '/js/koinonia-builders-bay.js?v=190',
+    '/js/koinonia-campfires-ui.js?v=190',
+    '/js/koinonia-alpha-session1.js?v=190',
+    '/js/koinonia-alpha-session2.js?v=190',
+    '/js/koinonia-alpha-hub.js?v=190',
+    '/js/koinonia-world-map.js?v=190',
+    '/js/koinonia-postcard.js?v=190',
+    '/js/koinonia-sports.js?v=190',
+    '/js/koinonia-story-dioramas-w1b.js?v=190',
+    '/js/koinonia-story-dioramas-w2a.js?v=190',
+    '/js/koinonia-story-dioramas-w2b.js?v=190',
+    '/js/koinonia-story-rescue.js?v=190',
+    '/js/koinonia-public-entry.js?v=190',
+    '/js/koinonia-public-join.js?v=190',
     '/vendor/three/three.module.min.js',
     '/vendor/three/three.core.min.js',
     '/js/member-transition-intake.js?v=8',
@@ -388,6 +390,7 @@ self.addEventListener('fetch', (event) => {
     if (url.pathname.startsWith('/api/koinonia/campfires/')) return;
     if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/socket.io/')) return;
     if (url.pathname === '/play' || url.pathname === '/play/' || url.pathname === '/play.html') return;
+    if (url.pathname === '/play/join' || url.pathname === '/play/join/' || url.pathname === '/play-join.html') return;
     if (url.pathname === '/pass' || url.pathname.startsWith('/pass/')) return;
     if (url.pathname === '/reset-password' || url.pathname.startsWith('/reset-password/')) return;
     if (url.pathname === '/verify-email' || url.pathname.startsWith('/verify-email/')) return;

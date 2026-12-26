@@ -755,7 +755,7 @@ test('v176 5-Level Story Rescue — 3. Node VM Runtime Test (Bethlehem Lv 1 & Go
     assert.ok(avatarDisposes >= 1, 'dispose() must call KoinoniaAvatar.disposeAvatarParts()');
 });
 
-test('v176 5-Level Story Rescue — 4. Outbox Allowlist, SW fog-portal-v189 Parity, SWR Preservation & FAQ v176 Sync', () => {
+test('v176 5-Level Story Rescue — 4. Outbox Allowlist, SW fog-portal-v190 Parity, SWR Preservation & FAQ v176 Sync', () => {
     const outboxSrc = fs.readFileSync(path.join(repositoryRoot, 'public', 'js', 'fog-offline-outbox.js'), 'utf8');
     assert.ok(outboxSrc.includes("id: 'koinonia-story-level-complete'"), 'Outbox must allowlist 5-level completion');
     assert.ok(outboxSrc.includes("id: 'koinonia-story-checkpoint'"), 'Outbox must allowlist save-checkpoint');
@@ -769,20 +769,20 @@ test('v176 5-Level Story Rescue — 4. Outbox Allowlist, SW fog-portal-v189 Pari
     const hubSrc = fs.readFileSync(path.join(repositoryRoot, 'public', 'js', 'ember-haven-3d.js'), 'utf8');
     const cssSrc = fs.readFileSync(path.join(repositoryRoot, 'public', 'css', 'ember-haven-3d.css'), 'utf8');
 
-    assert.ok(swSrc.includes("const CACHE_NAME = 'fog-portal-v189'"));
-    assert.ok(swSrc.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v189'"));
-    assert.ok(swSrc.includes("'/js/koinonia-story-rescue.js?v=189'"));
-    assert.ok(swSrc.includes("'/css/ember-haven-3d.css?v=189'"));
+    assert.ok(swSrc.includes("const CACHE_NAME = 'fog-portal-v190'"));
+    assert.ok(swSrc.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v190'"));
+    assert.ok(swSrc.includes("'/js/koinonia-story-rescue.js?v=190'"));
+    assert.ok(swSrc.includes("'/css/ember-haven-3d.css?v=190'"));
     assert.ok(swSrc.includes('staleWhileRevalidateStatic'), 'SW must keep staleWhileRevalidateStatic intact');
-    assert.ok(indexSrc.includes('fog_sw_reloaded_v189'));
-    assert.ok(indexSrc.includes('/js/koinonia-story-rescue.js?v=189'));
-    assert.ok(hubSrc.includes("from './koinonia-story-rescue.js?v=189'"));
+    assert.ok(indexSrc.includes('fog_sw_reloaded_v190'));
+    assert.ok(indexSrc.includes('/js/koinonia-story-rescue.js?v=190'));
+    assert.ok(hubSrc.includes("from './koinonia-story-rescue.js?v=190'"));
     assert.ok(hubSrc.includes('data-eh-story-standings='), 'Hub must wire Standings button');
     assert.ok(hubSrc.includes('Resume Level'), 'Hub must show Resume Level CTA');
     assert.match(cssSrc, /\.ksr-overlay\s*\{[^}]*z-index:\s*13300/);
 
     // /faq/ v176 sync
-    assert.equal(FAQ_ASSET_VERSION, '189');
+    assert.equal(FAQ_ASSET_VERSION, '190');
     const faqHtmlDisk = fs.readFileSync(path.join(repositoryRoot, 'public', 'faq', 'index.html'), 'utf8');
     const faqJsDisk = fs.readFileSync(path.join(repositoryRoot, 'public', 'faq', 'faq.js'), 'utf8');
     assert.equal(faqHtmlDisk, renderFaqPageHtml({ authenticated: false }), 'public/faq/index.html must match lib/help-faq.js');

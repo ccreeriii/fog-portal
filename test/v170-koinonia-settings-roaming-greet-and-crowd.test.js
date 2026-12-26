@@ -977,21 +977,21 @@ test('v170 — Koinonia Upgrade: 12-Seat Apostles Circle, Settings Hub, Free-Roa
         );
     });
 
-    await t.test('6. fog-portal-v189 Service Worker Precache Parity & /faq/ v170 Sync', async () => {
-        assert.equal(FAQ_ASSET_VERSION, '189', 'FAQ_ASSET_VERSION must be 170');
-        assert.ok(swSource.includes("const CACHE_NAME = 'fog-portal-v189';"));
-        assert.ok(swSource.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v189';"));
+    await t.test('6. fog-portal-v190 Service Worker Precache Parity & /faq/ v170 Sync', async () => {
+        assert.equal(FAQ_ASSET_VERSION, '190', 'FAQ_ASSET_VERSION must be 170');
+        assert.ok(swSource.includes("const CACHE_NAME = 'fog-portal-v190';"));
+        assert.ok(swSource.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v190';"));
 
         for (const asset of [
-            '/css/ember-haven-3d.css?v=189',
-            '/js/ember-haven-3d.js?v=189',
-            '/js/ember-haven-chapters.js?v=189',
-            '/js/koinonia-world-map.js?v=189',
-            '/js/koinonia-postcard.js?v=189',
-            '/css/fog-faq.css?v=189',
-            '/js/fog-faq.js?v=189',
-            '/js/fog-offline-cache.js?v=189',
-            '/js/fog-offline-outbox.js?v=189'
+            '/css/ember-haven-3d.css?v=190',
+            '/js/ember-haven-3d.js?v=190',
+            '/js/ember-haven-chapters.js?v=190',
+            '/js/koinonia-world-map.js?v=190',
+            '/js/koinonia-postcard.js?v=190',
+            '/css/fog-faq.css?v=190',
+            '/js/fog-faq.js?v=190',
+            '/js/fog-offline-cache.js?v=190',
+            '/js/fog-offline-outbox.js?v=190'
         ]) {
             assert.ok(swSource.includes(`'${asset}'`), `sw.js must precache ${asset}`);
         }
@@ -1025,6 +1025,6 @@ test('v170 — Koinonia Upgrade: 12-Seat Apostles Circle, Settings Hub, Free-Roa
             renderFaqPageHtml({ authenticated: false }),
             'public/faq/index.html must match renderFaqPageHtml({ authenticated: false }) byte-for-byte'
         );
-        assert.ok(faqShim.includes('/js/fog-faq.js?v=189'), 'public/faq/faq.js must reference /js/fog-faq.js?v=189');
+        assert.ok(faqShim.includes('/js/fog-faq.js?v=190'), 'public/faq/faq.js must reference /js/fog-faq.js?v=190');
     });
 });

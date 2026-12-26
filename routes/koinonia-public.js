@@ -53,12 +53,19 @@ const {
     claimDailyQuest,
     recordSummitCompletion,
     getSummitLeaderboard,
+    getActorBuildersBests,
+    recordBuildersCompletion,
+    getBuildersLeaderboard,
     contributeToCommunityGoal,
     grantMasteryBadge
 } = require('../lib/koinonia-world-loop');
 const {
     PUBLIC_COOP_CALLOUTS,
-    serializePublicRoom
+    BUILDERS_BAY_CALLOUTS,
+    BUILDERS_BAY_MISSIONS,
+    BUILDERS_BAY_MISSION_BY_SLUG,
+    serializePublicRoom,
+    serializeBuildersRoom
 } = require('../lib/ember-haven-coop');
 
 const PUBLIC_PRESENCE_TTL_MS = 60 * 1000;
@@ -1381,6 +1388,255 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
             });
         } catch (err) {
             return res.status(500).json({ ok: false, error: 'Unable to complete Builders Bay run.' });
+        }
+    });
+
+    // =======================================================================
+    // v190 — Phase 3 Builders Bay 2–4P Co-Op Teamwork Missions API
+    // =======================================================================
+    function hasForbiddenFreeText(body) {
+        if (!body || typeof body !== 'object' || Array.isArray(body)) return false;
+        const fields = [
+            ...DISALLOWED_FREETEXT_FIELDS,
+            'freeText', 'free_text', 'customMessage', 'custom_message'
+        ];
+        for (let i = 0; i < fields.length; i += 1) {
+            const k = fields[i];
+            if (Object.prototype.hasOwnProperty.call(body, k) && body[k] !== undefined && body[k] !== null && String(body[k]).trim() !== '') {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    app.get('/api/koinonia/public/builders/missions', async (req, res) => {
+        setPublicNoStoreHeaders(res);
+        try {
+            const actor = await resolveKoinoniaActor(req, { db, loadOptionalAuthorizationContext });
+            const personalBests = await getActorBuildersBests(db, actor);
+            return res.status(200).json({
+                ok: true,
+                missions: BUILDERS_BAY_MISSIONS,
+                callouts: BUILDERS_BAY_CALLOUTS,
+                personalBests,
+                pastoralNote: 'Builders Bay celebrates teamwork, encouragement, and mastery — never a holiness score.'
+            });
+        } catch (err) {
+            console.error('[KOINONIA PUBLIC] GET /builders/missions failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to load Builders Bay missions.' });
+        }
+    });
+
+    app.post('/api/koinonia/public/builders/rooms', async (req, res) => {
+        setPublicNoStoreHeaders(res);
+        try {
+            if (!coopManager) {
+                return res.status(503).json({ ok: false, error: 'Builders Bay Co-Op is temporarily unavailable.' });
+            }
+            const actor = await resolveKoinoniaActor(req, { db, loadOptionalAuthorizationContext });
+            const info = resolveActorKeyAndNumericCoopId(actor);
+            if (!info) {
+                return res.status(401).json({ ok: false, error: 'Active guest or member session required.' });
+            }
+            const body = (req.body && typeof req.body === 'object' && !Array.isArray(req.body)) ? req.body : {};
+            if (hasForbiddenFreeText(body)) {
+                return res.status(400).json({
+                    ok: false,
+                    code: 'FREE_TEXT_FORBIDDEN',
+                    error: 'Free-text fields are not allowed in Builders Bay rooms.'
+                });
+            }
+            const rawMission = String(body.missionSlug || body.mission || 'bridge-crossing').trim();
+            if (!Object.prototype.hasOwnProperty.call(BUILDERS_BAY_MISSION_BY_SLUG, rawMission)) {
+                return res.status(400).json({ ok: false, code: 'INVALID_MISSION', error: 'Unknown Builders Bay mission.' });
+            }
+            const actorAvatar = actor.mode === 'guest' && actor.guest
+                ? actor.guest.avatar
+                : (actor.mode === 'member' ? (await loadSafeMemberPublicProfile(actor.auth)).avatar : null);
+
+            const created = coopManager.createRoom({
+                youthId: info.coopId,
+                displayName: info.displayName,
+                firstName: info.displayName,
+                lanternLevel: 1,
+                dateKey: getManilaDateKey(),
+                actorKey: info.actorKey,
+                actorType: info.actorType,
+                avatar: actorAvatar,
+                publicBuildersMode: true,
+                roomType: 'builders_bay',
+                missionSlug: rawMission
+            });
+            if (!created.ok) {
+                return res.status(created.status || 400).json({ ok: false, code: created.code, error: created.error });
+            }
+            const rawRoom = coopManager.getRoom(created.code);
+            return res.status(201).json({
+                ok: true,
+                code: created.code,
+                missionSlug: rawMission,
+                shareUrl: `https://koinonia.fogmin.site/?join=${created.code}`,
+                room: serializeBuildersRoom(rawRoom)
+            });
+        } catch (err) {
+            console.error('[KOINONIA PUBLIC] POST /builders/rooms failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to create Builders Bay room.' });
+        }
+    });
+
+    app.post('/api/koinonia/public/builders/rooms/:code/join', async (req, res) => {
+        setPublicNoStoreHeaders(res);
+        try {
+            if (!coopManager) {
+                return res.status(503).json({ ok: false, error: 'Builders Bay Co-Op is temporarily unavailable.' });
+            }
+            const actor = await resolveKoinoniaActor(req, { db, loadOptionalAuthorizationContext });
+            const info = resolveActorKeyAndNumericCoopId(actor);
+            if (!info) {
+                return res.status(401).json({ ok: false, error: 'Active guest or member session required.' });
+            }
+            const actorAvatar = actor.mode === 'guest' && actor.guest
+                ? actor.guest.avatar
+                : (actor.mode === 'member' ? (await loadSafeMemberPublicProfile(actor.auth)).avatar : null);
+            const joined = coopManager.joinRoom({
+                code: req.params.code,
+                youthId: info.coopId,
+                displayName: info.displayName,
+                firstName: info.displayName,
+                lanternLevel: 1,
+                actorKey: info.actorKey,
+                actorType: info.actorType,
+                avatar: actorAvatar
+            });
+            if (!joined.ok) {
+                return res.status(joined.status || 400).json({ ok: false, code: joined.code, error: joined.error });
+            }
+            const rawRoom = coopManager.getRoom(req.params.code);
+            return res.status(200).json({
+                ok: true,
+                alreadyJoined: Boolean(joined.alreadyJoined),
+                room: serializeBuildersRoom(rawRoom)
+            });
+        } catch (err) {
+            console.error('[KOINONIA PUBLIC] POST /builders/rooms/:code/join failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to join Builders Bay room.' });
+        }
+    });
+
+    app.get('/api/koinonia/public/builders/rooms/:code/stream', async (req, res) => {
+        try {
+            if (!coopManager) {
+                setPublicNoStoreHeaders(res);
+                return res.status(503).json({ ok: false, error: 'Builders Bay Co-Op unavailable.' });
+            }
+            const actor = await resolveKoinoniaActor(req, { db, loadOptionalAuthorizationContext });
+            const info = resolveActorKeyAndNumericCoopId(actor);
+            if (!info) {
+                setPublicNoStoreHeaders(res);
+                return res.status(401).json({ ok: false, error: 'Active session required.' });
+            }
+            const attached = coopManager.attachStream({
+                code: req.params.code,
+                youthId: info.coopId,
+                req,
+                res
+            });
+            if (!attached.ok) {
+                setPublicNoStoreHeaders(res);
+                return res.status(attached.status || 403).json({ ok: false, code: attached.code, error: attached.error });
+            }
+            return undefined;
+        } catch (err) {
+            if (!res.headersSent) {
+                setPublicNoStoreHeaders(res);
+                return res.status(500).json({ ok: false, error: 'Unable to open Builders Bay live stream.' });
+            }
+            return undefined;
+        }
+    });
+
+    app.post('/api/koinonia/public/builders/rooms/:code/action', async (req, res) => {
+        setPublicNoStoreHeaders(res);
+        try {
+            if (!coopManager) {
+                return res.status(503).json({ ok: false, error: 'Builders Bay Co-Op unavailable.' });
+            }
+            const actor = await resolveKoinoniaActor(req, { db, loadOptionalAuthorizationContext });
+            const info = resolveActorKeyAndNumericCoopId(actor);
+            if (!info) {
+                return res.status(401).json({ ok: false, error: 'Active session required.' });
+            }
+            const body = (req.body && typeof req.body === 'object' && !Array.isArray(req.body)) ? req.body : {};
+            if (hasForbiddenFreeText(body)) {
+                return res.status(400).json({
+                    ok: false,
+                    code: 'FREE_TEXT_FORBIDDEN',
+                    error: 'Builders Bay uses safe preset teamwork callouts only — free-text input is disabled.'
+                });
+            }
+            const actionName = body.action || body.type;
+            const result = coopManager.applyBuildersAction({
+                code: req.params.code,
+                youthId: info.coopId,
+                action: actionName,
+                payload: body
+            });
+            return res.status(result.status || (result.ok ? 200 : 400)).json(result);
+        } catch (err) {
+            console.error('[KOINONIA PUBLIC] POST /builders/rooms/:code/action failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to process Builders Bay action.' });
+        }
+    });
+
+    app.post('/api/koinonia/public/builders/complete', async (req, res) => {
+        setPublicNoStoreHeaders(res);
+        try {
+            const actor = await resolveKoinoniaActor(req, { db, loadOptionalAuthorizationContext });
+            const info = resolveActorKeyAndNumericCoopId(actor);
+            if (!info) {
+                return res.status(401).json({ ok: false, error: 'Active guest or member session required.' });
+            }
+            const body = (req.body && typeof req.body === 'object' && !Array.isArray(req.body)) ? req.body : {};
+            if (hasForbiddenFreeText(body)) {
+                return res.status(400).json({
+                    ok: false,
+                    code: 'FREE_TEXT_FORBIDDEN',
+                    error: 'Free-text fields are not allowed.'
+                });
+            }
+            const roomCode = body.roomCode || body.code || null;
+            if (roomCode && coopManager) {
+                const room = coopManager.getRoom(roomCode);
+                if (room && room.players.has(info.coopId)) {
+                    coopManager.markRoomFinished(room);
+                }
+            }
+            const result = await recordBuildersCompletion(db, {
+                actor,
+                actorKey: info.actorKey,
+                missionSlug: body.missionSlug || body.mission || 'bridge-crossing',
+                mode: body.mode || 'coop',
+                elapsedMs: body.elapsedMs !== undefined ? body.elapsedMs : body.elapsed_ms,
+                teamSize: body.teamSize !== undefined ? body.teamSize : body.team_size,
+                revivesCount: body.revivesCount !== undefined ? body.revivesCount : body.revives_count,
+                relaysCount: body.relaysCount !== undefined ? body.relaysCount : body.relays_count
+            });
+            return res.status(result.status || (result.ok ? 200 : 400)).json(result);
+        } catch (err) {
+            console.error('[KOINONIA PUBLIC] POST /builders/complete failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to save Builders Bay completion.' });
+        }
+    });
+
+    app.get('/api/koinonia/public/builders/leaderboard', async (req, res) => {
+        setPublicNoStoreHeaders(res);
+        try {
+            const missionSlug = String(req.query.mission || req.query.missionSlug || 'bridge-crossing').trim();
+            const result = await getBuildersLeaderboard(db, { missionSlug, limit: 15 });
+            return res.status(result.status || (result.ok ? 200 : 400)).json(result);
+        } catch (err) {
+            console.error('[KOINONIA PUBLIC] GET /builders/leaderboard failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to load Builders Bay leaderboard.' });
         }
     });
 
