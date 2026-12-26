@@ -33,7 +33,7 @@
    ========================================================================== */
 
 import * as THREE from '/vendor/three/three.module.min.js';
-import { buildScenicHorizonBackdrop } from './koinonia-scenic-horizon.js?v=184';
+import { buildScenicHorizonBackdrop } from './koinonia-scenic-horizon.js?v=185';
 
 const HUB_OVERLAY_ID = 'koinoniaAlphaHubOverlay';
 const MUTE_STORAGE_KEY = 'fog_ember_haven_muted';
@@ -331,6 +331,37 @@ function resolveAvatarApi() {
     return null;
 }
 
+function resolveMobileControls() {
+    if (typeof window !== 'undefined' && window.KoinoniaMobileControls) {
+        return window.KoinoniaMobileControls;
+    }
+    return null;
+}
+
+function fallbackProActionButtonsHtml() {
+    return `<div class="kah-action-btns kmc-action-arc" data-kmc-action-arc="1">
+        <button type="button" class="kmc-btn kmc-btn--dash is-ready kah-action-btn kah-action-btn--dash" data-kah-dash="1" aria-label="Air Dash">
+            <svg class="kmc-cooldown-svg" viewBox="0 0 100 100" aria-hidden="true">
+                <circle class="kmc-cooldown-svg__track" cx="50" cy="50" r="45"></circle>
+                <circle class="kmc-cooldown-svg__arc" data-kmc-dash-ring="1" cx="50" cy="50" r="45" stroke-dasharray="282.74" stroke-dashoffset="0"></circle>
+            </svg>
+            <svg class="kmc-icon kmc-icon--dash" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+                <path d="M5 12.5H19.5M3 18.5H24.5M7 24.5H17.5" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" opacity="0.72"></path>
+                <path d="M18.5 8.5L31 18.5L18.5 28.5L22.2 18.5L18.5 8.5Z" fill="currentColor" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"></path>
+            </svg>
+            <span class="kmc-btn__caption">DASH</span>
+        </button>
+        <button type="button" class="kmc-btn kmc-btn--jump kah-action-btn kah-action-btn--jump" data-kah-jump="1" aria-label="Jump">
+            <svg class="kmc-icon kmc-icon--jump" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+                <path d="M10.5 17.5L18 9.5L25.5 17.5" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"></path>
+                <path d="M12.5 24.5L18 18.5L23.5 24.5" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" opacity="0.82"></path>
+                <path d="M13 28.5H23" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" opacity="0.55"></path>
+            </svg>
+            <span class="kmc-btn__caption">JUMP</span>
+        </button>
+    </div>`;
+}
+
 function createTerracedIsland(radius, mats, eco) {
     const grp = new THREE.Group();
     const segs = eco ? 14 : 22;
@@ -343,13 +374,22 @@ function createTerracedIsland(radius, mats, eco) {
     cliff.position.y = -2.6;
     grp.add(cliff);
 
-    // Shoreline foam ring hugging cliff edge at water level
-    const foam = new THREE.Mesh(
-        new THREE.RingGeometry(radius + 0.35, radius + 1.45, eco ? 20 : 32),
-        mats.foam
-    );
-    foam.rotation.x = -Math.PI / 2;
-    foam.position.y = -2.12;
+    // Organic scattered shoreline foam puffs around cliff edge (InstancedMesh — ZERO concentric circle lines!)
+    const puffCount = eco ? 10 : 18;
+    const foamGeo = new THREE.DodecahedronGeometry(1, 0);
+    const foam = new THREE.InstancedMesh(foamGeo, mats.foam, puffCount);
+    foam.name = 'TerraceOrganicShoreFoam';
+    const foamDummy = new THREE.Object3D();
+    for (let i = 0; i < puffCount; i += 1) {
+        const ang = (i / puffCount) * Math.PI * 2 + ((i % 3) - 1) * 0.14;
+        const rad = radius + 0.52 + (i % 3) * 0.36;
+        foamDummy.position.set(Math.cos(ang) * rad, -2.08, Math.sin(ang) * rad);
+        foamDummy.rotation.set(0, ang * 1.7, 0);
+        foamDummy.scale.set(0.68 + (i % 4) * 0.18, 0.09, 0.54 + ((i + 1) % 3) * 0.16);
+        foamDummy.updateMatrix();
+        foam.setMatrixAt(i, foamDummy.matrix);
+    }
+    if (foam.instanceMatrix) foam.instanceMatrix.needsUpdate = true;
     grp.add(foam);
 
     // Sandy beach rim terrace
@@ -1573,6 +1613,9 @@ export const KoinoniaAlphaHubEngine = {
         joyPointerId: null,
         joyOriginX: 0,
         joyOriginY: 0,
+        joyFloatX: 0,
+        joyFloatY: 0,
+        joyWasEdge: false,
         joyX: 0,
         joyY: 0,
         camPointers: new Map(),
@@ -1744,17 +1787,27 @@ export const KoinoniaAlphaHubEngine = {
         overlay.setAttribute('role', 'dialog');
         overlay.setAttribute('aria-modal', 'true');
         overlay.setAttribute('aria-label', `${this.campaign.title} Mini-Island`);
+        const mc = resolveMobileControls();
+        const actionBtnsHtml = (mc && typeof mc.renderProActionButtonsHtml === 'function')
+            ? mc.renderProActionButtonsHtml({
+                wrapperClass: 'kah-action-btns kmc-action-arc',
+                jumpAttr: 'data-kah-jump="1"',
+                dashAttr: 'data-kah-dash="1"',
+                jumpClass: 'kah-action-btn kah-action-btn--jump',
+                dashClass: 'kah-action-btn kah-action-btn--dash'
+            })
+            : fallbackProActionButtonsHtml();
+
         overlay.innerHTML = `
             <canvas class="kah-canvas" data-kah-canvas="1"></canvas>
             <div class="kah-hud" data-kah-hud="1"></div>
             <div class="kah-controls" data-kah-controls="1">
-                <div class="kah-joystick" data-kah-joystick="1" aria-label="Move Joystick">
-                    <div class="kah-joystick__knob" data-kah-joystick-knob="1"></div>
+                <div class="kah-joy-zone kmc-joy-zone" data-kah-joy-zone="1" aria-label="Move Joystick Zone">
+                    <div class="kah-joystick kmc-joy-pad" data-kah-joystick="1" aria-label="Move Joystick">
+                        <div class="kah-joystick__knob kmc-joy-knob" data-kah-joystick-knob="1"></div>
+                    </div>
                 </div>
-                <div class="kah-action-btns">
-                    <button type="button" class="kah-action-btn kah-action-btn--dash" data-kah-dash="1" aria-label="Air Dash">⚡ DASH</button>
-                    <button type="button" class="kah-action-btn kah-action-btn--jump" data-kah-jump="1" aria-label="Jump">⬆ JUMP</button>
-                </div>
+                ${actionBtnsHtml}
             </div>
             <div class="kah-modal-backdrop" data-kah-modal="1" hidden></div>
         `;
@@ -1978,6 +2031,10 @@ export const KoinoniaAlphaHubEngine = {
     requestJump() {
         if (this.runState.phase !== 'playing') return;
         this.runState.jumpBufferTimer = JUMP_BUFFER_SEC;
+        const mc = resolveMobileControls();
+        if (mc && typeof mc.triggerControlFeedback === 'function') {
+            mc.triggerControlFeedback('jump', !(this.audio && this.audio.muted));
+        }
     },
 
     requestDash() {
@@ -1985,7 +2042,15 @@ export const KoinoniaAlphaHubEngine = {
         if (this.runState.dashCooldown > 0) return;
         this.runState.dashTimer = DASH_DURATION_SEC;
         this.runState.dashCooldown = DASH_COOLDOWN_SEC;
+        this.runState._dashRingCooling = true;
         if (this.audio) this.audio.playDash();
+        const mc = resolveMobileControls();
+        if (mc && typeof mc.triggerControlFeedback === 'function') {
+            mc.triggerControlFeedback('dash', !(this.audio && this.audio.muted));
+        }
+        if (mc && typeof mc.updateDashCooldownRing === 'function' && this.overlayEl) {
+            mc.updateDashCooldownRing(this.overlayEl, 0);
+        }
     },
 
     openStageGateModal(stageNum) {
@@ -2309,8 +2374,10 @@ export const KoinoniaAlphaHubEngine = {
             }
             if (Array.isArray(this.world.islandFoams)) {
                 const fScale = 1 + Math.sin(this.elapsedTotal * 1.35) * 0.022;
+                const fBob = Math.sin(this.elapsedTotal * 1.15) * 0.06;
                 for (let i = 0; i < this.world.islandFoams.length; i += 1) {
-                    this.world.islandFoams[i].scale.set(fScale, fScale, 1);
+                    this.world.islandFoams[i].scale.set(fScale, 1, fScale);
+                    this.world.islandFoams[i].position.y = fBob;
                 }
             }
             for (let i = 0; i < this.world.seatLanterns.length; i += 1) {
@@ -2396,8 +2463,21 @@ export const KoinoniaAlphaHubEngine = {
             if (sw.mesh) sw.mesh.rotation.y = sw.angle;
         }
 
-        // Cooldowns
-        if (rs.dashCooldown > 0) rs.dashCooldown = Math.max(0, rs.dashCooldown - stepDt);
+        // Cooldowns + circular SVG dash ring update (zero allocations)
+        if (rs.dashCooldown > 0) {
+            rs.dashCooldown = Math.max(0, rs.dashCooldown - stepDt);
+            const mcDash = resolveMobileControls();
+            if (mcDash && typeof mcDash.updateDashCooldownRing === 'function' && this.overlayEl) {
+                mcDash.updateDashCooldownRing(this.overlayEl, 1 - (rs.dashCooldown / DASH_COOLDOWN_SEC));
+            }
+            if (rs.dashCooldown === 0) rs._dashRingCooling = false;
+        } else if (rs._dashRingCooling) {
+            rs._dashRingCooling = false;
+            const mcDash = resolveMobileControls();
+            if (mcDash && typeof mcDash.updateDashCooldownRing === 'function' && this.overlayEl) {
+                mcDash.updateDashCooldownRing(this.overlayEl, 1);
+            }
+        }
         if (rs.invulnTimer > 0) rs.invulnTimer = Math.max(0, rs.invulnTimer - stepDt);
         if (rs.jumpBufferTimer > 0) rs.jumpBufferTimer = Math.max(0, rs.jumpBufferTimer - stepDt);
 
@@ -2942,13 +3022,36 @@ export const KoinoniaAlphaHubEngine = {
         };
         this._boundPointerDown = (e) => {
             const target = e && e.target;
-            const joy = target && target.closest ? target.closest('[data-kah-joystick]') : null;
-            if (joy) {
-                const rect = joy.getBoundingClientRect ? joy.getBoundingClientRect() : { left: 0, top: 0, width: 100, height: 100 };
+            const joyZone = target && target.closest ? target.closest('[data-kah-joy-zone], [data-kah-joystick]') : null;
+            if (joyZone) {
+                const padEl = (this.overlayEl && this.overlayEl.querySelector('[data-kah-joystick]')) || joyZone;
+                const knobEl = this.overlayEl && this.overlayEl.querySelector('[data-kah-joystick-knob]');
+                const zoneRect = joyZone.getBoundingClientRect ? joyZone.getBoundingClientRect() : { left: 0, top: 0, width: 176, height: 176 };
+                const baseCx = zoneRect.left + zoneRect.width * 0.5;
+                const baseCy = zoneRect.top + zoneRect.height * 0.5;
+                const ptX = Number.isFinite(Number(e.clientX)) ? Number(e.clientX) : baseCx;
+                const ptY = Number.isFinite(Number(e.clientY)) ? Number(e.clientY) : baseCy;
+                // Mobile Legends-style gentle floating re-center clamped inside the 176px hit zone
+                const floatX = Math.max(-24, Math.min(24, ptX - baseCx));
+                const floatY = Math.max(-24, Math.min(24, ptY - baseCy));
                 this.input.joyActive = true;
                 this.input.joyPointerId = e.pointerId;
-                this.input.joyOriginX = rect.left + rect.width * 0.5;
-                this.input.joyOriginY = rect.top + rect.height * 0.5;
+                this.input.joyFloatX = floatX;
+                this.input.joyFloatY = floatY;
+                this.input.joyOriginX = baseCx + floatX;
+                this.input.joyOriginY = baseCy + floatY;
+                this.input.joyWasEdge = false;
+                const mc = resolveMobileControls();
+                if (mc && typeof mc.triggerControlFeedback === 'function') {
+                    mc.triggerControlFeedback('stick_engage', !(this.audio && this.audio.muted));
+                }
+                if (mc && typeof mc.updateJoystickVisuals === 'function') {
+                    mc.updateJoystickVisuals(padEl, knobEl, 0, 0, true, {
+                        maxTravel: 42,
+                        floatingOffsetX: floatX,
+                        floatingOffsetY: floatY
+                    });
+                }
                 return;
             }
             // Ignore HUD buttons, action buttons & modals for canvas orbit/pinch
@@ -2970,15 +3073,31 @@ export const KoinoniaAlphaHubEngine = {
             if (this.input.joyActive && e.pointerId === this.input.joyPointerId) {
                 const dx = (e.clientX || 0) - this.input.joyOriginX;
                 const dy = (e.clientY || 0) - this.input.joyOriginY;
-                const maxR = 44;
+                const maxR = 46;
                 const dist = Math.hypot(dx, dy);
                 const cl = Math.min(dist, maxR);
                 const nx = dist > 1 ? (dx / dist) * (cl / maxR) : 0;
                 const ny = dist > 1 ? (dy / dist) * (cl / maxR) : 0;
                 this.input.joyX = nx;
                 this.input.joyY = ny;
+                const padEl = this.overlayEl && this.overlayEl.querySelector('[data-kah-joystick]');
                 const knob = this.overlayEl && this.overlayEl.querySelector('[data-kah-joystick-knob]');
-                if (knob && knob.style) {
+                const mc = resolveMobileControls();
+                if (mc && typeof mc.updateJoystickVisuals === 'function') {
+                    const st = mc.updateJoystickVisuals(padEl, knob, nx, ny, true, {
+                        maxTravel: 42,
+                        floatingOffsetX: this.input.joyFloatX,
+                        floatingOffsetY: this.input.joyFloatY
+                    });
+                    if (st.isEdge && !this.input.joyWasEdge) {
+                        this.input.joyWasEdge = true;
+                        if (typeof mc.triggerControlFeedback === 'function') {
+                            mc.triggerControlFeedback('stick_edge', !(this.audio && this.audio.muted));
+                        }
+                    } else if (!st.isEdge) {
+                        this.input.joyWasEdge = false;
+                    }
+                } else if (knob && knob.style) {
                     knob.style.transform = `translate(${Math.round(nx * maxR)}px, ${Math.round(ny * maxR)}px)`;
                 }
                 return;
@@ -3008,8 +3127,21 @@ export const KoinoniaAlphaHubEngine = {
                 this.input.joyPointerId = null;
                 this.input.joyX = 0;
                 this.input.joyY = 0;
+                this.input.joyFloatX = 0;
+                this.input.joyFloatY = 0;
+                this.input.joyWasEdge = false;
+                const padEl = this.overlayEl && this.overlayEl.querySelector('[data-kah-joystick]');
                 const knob = this.overlayEl && this.overlayEl.querySelector('[data-kah-joystick-knob]');
-                if (knob && knob.style) knob.style.transform = 'translate(0px, 0px)';
+                const mc = resolveMobileControls();
+                if (mc && typeof mc.updateJoystickVisuals === 'function') {
+                    mc.updateJoystickVisuals(padEl, knob, 0, 0, false, {
+                        maxTravel: 42,
+                        floatingOffsetX: 0,
+                        floatingOffsetY: 0
+                    });
+                } else if (knob && knob.style) {
+                    knob.style.transform = 'translate(0px, 0px)';
+                }
             }
             if (this.input.camPointers.has(e.pointerId)) {
                 this.input.camPointers.delete(e.pointerId);

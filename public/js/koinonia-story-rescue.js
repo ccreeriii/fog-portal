@@ -44,11 +44,18 @@
    ========================================================================== */
 
 import * as THREE from '/vendor/three/three.module.min.js';
-import { buildWave1BDiorama as importedBuildWave1BDiorama } from './koinonia-story-dioramas-w1b.js?v=184';
-import { buildWave2ADiorama as importedBuildWave2ADiorama } from './koinonia-story-dioramas-w2a.js?v=184';
-import { buildWave2BDiorama as importedBuildWave2BDiorama } from './koinonia-story-dioramas-w2b.js?v=184';
+import { buildWave1BDiorama as importedBuildWave1BDiorama } from './koinonia-story-dioramas-w1b.js?v=185';
+import { buildWave2ADiorama as importedBuildWave2ADiorama } from './koinonia-story-dioramas-w2a.js?v=185';
+import { buildWave2BDiorama as importedBuildWave2BDiorama } from './koinonia-story-dioramas-w2b.js?v=185';
+import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=185';
 
 const STORY_OVERLAY_ID = 'koinoniaStoryRescueOverlay';
+
+function resolveMobileControls() {
+    if (typeof KoinoniaMobileControls !== 'undefined' && KoinoniaMobileControls) return KoinoniaMobileControls;
+    if (typeof window !== 'undefined' && window.KoinoniaMobileControls) return window.KoinoniaMobileControls;
+    return null;
+}
 const MUTE_STORAGE_KEY = 'fog_ember_haven_muted';
 const PASTORAL_DISCLAIMER = 'Stories and stamps celebrate curiosity and participation — never a holiness score.';
 const LEADERBOARD_DISCLAIMER = 'Story Game Best — celebrates fun, focus & participation, not a holiness score.';
@@ -13131,8 +13138,9 @@ const KoinoniaStoryRescueEngine = {
                         <div class="ksr-cue-pill" data-ksr-cue="1" aria-live="polite">${escapeHtml(rs.microCue)}</div>
                     </div>
                     <div class="ksr-controls">
-                        <div class="ksr-joystick" data-ksr-joystick="1" role="application" aria-label="Move Avatar">
-                            <div class="ksr-joystick__knob" data-ksr-joystick-knob="1"></div>
+                        <div class="ksr-joystick kmc-joy-pad" data-ksr-joystick="1" role="application" aria-label="Move Avatar">
+                            <span class="kmc-joy-hit" aria-hidden="true"></span>
+                            <div class="ksr-joystick__knob kmc-joy-knob" data-ksr-joystick-knob="1"></div>
                         </div>
                         <button type="button" class="ksr-action-btn" data-ksr-action="1">
                             <span aria-hidden="true">✨</span>
@@ -13178,8 +13186,9 @@ const KoinoniaStoryRescueEngine = {
                     ${extraCounter}
                 </div>
                 <div class="ksr-controls">
-                    <div class="ksr-joystick" data-ksr-joystick="1" role="application" aria-label="Move Avatar">
-                        <div class="ksr-joystick__knob" data-ksr-joystick-knob="1"></div>
+                    <div class="ksr-joystick kmc-joy-pad" data-ksr-joystick="1" role="application" aria-label="Move Avatar">
+                        <span class="kmc-joy-hit" aria-hidden="true"></span>
+                        <div class="ksr-joystick__knob kmc-joy-knob" data-ksr-joystick-knob="1"></div>
                     </div>
                     <button type="button" class="ksr-action-btn" data-ksr-action="1">
                         <span aria-hidden="true">${s.template === 'gather_multiply' ? '🍞' : (s.template === 'search_shepherd' ? '🔔' : '✨')}</span>
@@ -13851,6 +13860,10 @@ const KoinoniaStoryRescueEngine = {
                 return;
             }
             if (target.closest('[data-ksr-action]')) {
+                const mc = resolveMobileControls();
+                if (mc && typeof mc.triggerControlFeedback === 'function') {
+                    mc.triggerControlFeedback('interact', !(this.audio && this.audio.muted));
+                }
                 this.triggerContextAction();
                 return;
             }
@@ -13887,6 +13900,11 @@ const KoinoniaStoryRescueEngine = {
             this.input.joyPointerId = e.pointerId;
             this.input.joyOriginX = rect.left + rect.width / 2;
             this.input.joyOriginY = rect.top + rect.height / 2;
+            this.input.joyWasEdge = false;
+            const mc = resolveMobileControls();
+            if (mc && typeof mc.triggerControlFeedback === 'function') {
+                mc.triggerControlFeedback('stick_engage', !(this.audio && this.audio.muted));
+            }
             this.updateJoystickFromPointer(e.clientX, e.clientY);
         };
 
@@ -13900,8 +13918,15 @@ const KoinoniaStoryRescueEngine = {
             this.input.joyPointerId = null;
             this.input.joyX = 0;
             this.input.joyY = 0;
+            this.input.joyWasEdge = false;
+            const pad = this.hudEl && this.hudEl.querySelector('[data-ksr-joystick]');
             const knob = this.hudEl && this.hudEl.querySelector('[data-ksr-joystick-knob]');
-            if (knob) knob.style.transform = 'translate(-50%, -50%)';
+            const mc = resolveMobileControls();
+            if (mc && typeof mc.updateJoystickVisuals === 'function') {
+                mc.updateJoystickVisuals(pad, knob, 0, 0, false, { maxTravel: 42, centerTransform: true });
+            } else if (knob) {
+                knob.style.transform = 'translate(-50%, -50%)';
+            }
         };
 
         const handleVisibility = () => {
@@ -13939,7 +13964,7 @@ const KoinoniaStoryRescueEngine = {
     },
 
     updateJoystickFromPointer(clientX, clientY) {
-        const maxR = 38;
+        const maxR = 42;
         const dx = clientX - this.input.joyOriginX;
         const dy = clientY - this.input.joyOriginY;
         const dist = Math.hypot(dx, dy);
@@ -13949,8 +13974,20 @@ const KoinoniaStoryRescueEngine = {
         const oy = Math.sin(angle) * clamped;
         this.input.joyX = ox / maxR;
         this.input.joyY = oy / maxR;
+        const pad = this.hudEl && this.hudEl.querySelector('[data-ksr-joystick]');
         const knob = this.hudEl && this.hudEl.querySelector('[data-ksr-joystick-knob]');
-        if (knob) {
+        const mc = resolveMobileControls();
+        if (mc && typeof mc.updateJoystickVisuals === 'function') {
+            const st = mc.updateJoystickVisuals(pad, knob, this.input.joyX, this.input.joyY, true, { maxTravel: maxR, centerTransform: true });
+            if (st.isEdge && !this.input.joyWasEdge) {
+                this.input.joyWasEdge = true;
+                if (typeof mc.triggerControlFeedback === 'function') {
+                    mc.triggerControlFeedback('stick_edge', !(this.audio && this.audio.muted));
+                }
+            } else if (!st.isEdge) {
+                this.input.joyWasEdge = false;
+            }
+        } else if (knob) {
             knob.style.transform = `translate(calc(-50% + ${ox.toFixed(1)}px), calc(-50% + ${oy.toFixed(1)}px))`;
         }
     },

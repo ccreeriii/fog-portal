@@ -7097,3 +7097,527 @@ body.eh-body-locked {
     color: #0F172A;
     font-weight: 600;
 }
+
+/* ==========================================================================
+   v185 — Pro-Grade Mobile Controls (Mobile Legends-Style Ergonomic Thumbstick,
+   Visual Steering Arc, Touch Ripple & Circular Glass/Metallic SVG JUMP/DASH)
+   ========================================================================== */
+
+@keyframes kmc-touch-ripple {
+    0% {
+        transform: scale(0.76);
+        opacity: 0.72;
+    }
+    100% {
+        transform: scale(1.26);
+        opacity: 0;
+    }
+}
+
+@keyframes kmc-btn-ripple {
+    0% {
+        transform: scale(0.88);
+        opacity: 0.65;
+    }
+    100% {
+        transform: scale(1.34);
+        opacity: 0;
+    }
+}
+
+/* Shared Forgiving 176x176 Lower-Left Touch-Capture Hit Zone */
+.kmc-joy-zone,
+.kah-joy-zone,
+.kob-joy-zone {
+    position: relative;
+    width: 176px;
+    height: 176px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: auto;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+}
+
+/* Forgiving invisible touch halo for standalone fixed joysticks (.eh-roam-joystick, .eh-joystick-zone, .ksr-joystick) */
+.kmc-joy-hit {
+    position: absolute;
+    inset: -26px;
+    border-radius: 50%;
+    pointer-events: auto;
+    touch-action: none;
+}
+
+/* Unified Pro Ergonomic 126px Glass Thumbstick Pad + Steering Cone Arc */
+.kmc-joy-pad,
+.kah-joystick,
+.eh-roam-joystick,
+.eh-joystick-zone,
+.ksr-joystick,
+.kob-joy-base {
+    --joy-angle: 0deg;
+    --joy-mag: 0;
+    --joy-float-x: 0px;
+    --joy-float-y: 0px;
+    position: relative;
+    width: 126px;
+    height: 126px;
+    border-radius: 50%;
+    background:
+        radial-gradient(circle at 50% 50%, rgba(255, 247, 237, 0.14) 0%, rgba(15, 23, 42, 0.44) 68%, rgba(15, 23, 42, 0.66) 100%);
+    border: 2px solid rgba(253, 224, 158, 0.48);
+    box-shadow:
+        0 10px 26px rgba(2, 6, 23, 0.36),
+        inset 0 1px 1px rgba(255, 255, 255, 0.32),
+        inset 0 -10px 22px rgba(2, 6, 23, 0.42);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    touch-action: none;
+    pointer-events: auto;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    transform: translate3d(var(--joy-float-x, 0px), var(--joy-float-y, 0px), 0);
+    transition:
+        transform 0.16s cubic-bezier(0.22, 1, 0.36, 1),
+        border-color 0.16s ease,
+        box-shadow 0.16s ease,
+        bottom 0.18s ease;
+}
+
+/* Active floating stick moves immediately without lag */
+.kmc-joy-pad.is-active,
+.kah-joystick.is-active,
+.eh-roam-joystick.is-active,
+.eh-joystick-zone.is-active,
+.ksr-joystick.is-active,
+.kob-joy-base.is-active {
+    border-color: rgba(253, 186, 116, 0.92);
+    box-shadow:
+        0 0 0 3px rgba(251, 191, 36, 0.22),
+        0 12px 28px rgba(2, 6, 23, 0.46),
+        inset 0 0 22px rgba(251, 191, 36, 0.22);
+    transition: border-color 0.1s ease, box-shadow 0.1s ease;
+}
+
+.kmc-joy-pad.is-edge,
+.kah-joystick.is-edge,
+.eh-roam-joystick.is-edge,
+.eh-joystick-zone.is-edge,
+.ksr-joystick.is-edge,
+.kob-joy-base.is-edge {
+    border-color: #FEF08A;
+    box-shadow:
+        0 0 0 4px rgba(250, 204, 21, 0.34),
+        0 0 24px rgba(245, 158, 11, 0.45),
+        inset 0 0 26px rgba(253, 224, 71, 0.26);
+}
+
+/* Glowing Directional Steering Cone / Arc Rotating Toward Thumb Vector */
+.kmc-joy-pad::before,
+.kah-joystick::before,
+.eh-roam-joystick::before,
+.eh-joystick-zone::before,
+.ksr-joystick::before,
+.kob-joy-base::before {
+    content: '';
+    position: absolute;
+    inset: -3px;
+    border-radius: 50%;
+    background: conic-gradient(
+        from -34deg at 50% 50%,
+        rgba(254, 240, 138, 0.0) 0deg,
+        rgba(251, 191, 36, 0.56) 24deg,
+        rgba(255, 251, 235, 0.94) 34deg,
+        rgba(251, 191, 36, 0.56) 44deg,
+        rgba(254, 240, 138, 0.0) 68deg,
+        transparent 360deg
+    );
+    -webkit-mask: radial-gradient(circle, transparent 54%, #000 60%, #000 100%);
+    mask: radial-gradient(circle, transparent 54%, #000 60%, #000 100%);
+    transform: rotate(var(--joy-angle, 0deg));
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.12s ease;
+}
+
+.kmc-joy-pad.is-active::before,
+.kah-joystick.is-active::before,
+.eh-roam-joystick.is-active::before,
+.eh-joystick-zone.is-active::before,
+.ksr-joystick.is-active::before,
+.kob-joy-base.is-active::before {
+    opacity: clamp(0.18, calc(var(--joy-mag, 0) * 1.15), 1);
+}
+
+/* Touch Engage Ripple Ring */
+.kmc-joy-pad::after,
+.kah-joystick::after,
+.eh-roam-joystick::after,
+.eh-joystick-zone::after,
+.ksr-joystick::after,
+.kob-joy-base::after {
+    content: '';
+    position: absolute;
+    inset: -2px;
+    border-radius: 50%;
+    border: 2px solid rgba(254, 240, 138, 0.65);
+    opacity: 0;
+    pointer-events: none;
+}
+
+.kmc-joy-pad.is-active::after,
+.kah-joystick.is-active::after,
+.eh-roam-joystick.is-active::after,
+.eh-joystick-zone.is-active::after,
+.ksr-joystick.is-active::after,
+.kob-joy-base.is-active::after {
+    animation: kmc-touch-ripple 0.42s ease-out 1;
+}
+
+/* Metallic-Amber Ergonomic 54px Inner Thumb Knob */
+.kmc-joy-knob,
+.kah-joystick__knob,
+.eh-roam-joystick__knob,
+.eh-joystick-knob,
+.ksr-joystick__knob,
+.kob-joy-knob {
+    width: 54px;
+    height: 54px;
+    border-radius: 50%;
+    background:
+        radial-gradient(circle at 34% 28%, #FFFDF9 0%, #FDE68A 34%, #F59E0B 72%, #C2410C 100%);
+    border: 2.5px solid rgba(255, 253, 249, 0.94);
+    box-shadow:
+        0 6px 16px rgba(2, 6, 23, 0.42),
+        0 0 14px rgba(245, 158, 11, 0.45),
+        inset 0 2px 4px rgba(255, 255, 255, 0.72);
+    pointer-events: none;
+    will-change: transform;
+    transition: box-shadow 0.12s ease, filter 0.12s ease;
+}
+
+.kmc-joy-knob.is-active,
+.kah-joystick__knob.is-active,
+.eh-roam-joystick__knob.is-active,
+.eh-joystick-knob.is-active,
+.ksr-joystick__knob.is-active,
+.kob-joy-knob.is-active {
+    box-shadow:
+        0 8px 20px rgba(2, 6, 23, 0.5),
+        0 0 22px rgba(251, 191, 36, 0.85),
+        inset 0 2px 6px rgba(255, 255, 255, 0.9);
+    filter: brightness(1.08);
+}
+
+/* Main Island Free-Roam Thumbstick: Ergonomic Inward & Map-Open Clearance Preserved */
+.eh-roam-joystick {
+    position: fixed;
+    left: max(22px, calc(env(safe-area-inset-left, 0px) + 16px));
+    bottom: calc(98px + env(safe-area-inset-bottom, 0px));
+    width: 124px;
+    height: 124px;
+    z-index: 6;
+}
+
+.eh-hud--map-open .eh-roam-joystick {
+    bottom: calc(152px + env(safe-area-inset-bottom, 0px));
+}
+
+.eh-hud--avatar-preview .eh-roam-joystick {
+    opacity: 0;
+    pointer-events: none;
+}
+
+/* Alpha Mini-Islands & Obby Core Ergonomic Controls Bar Positioning */
+.kah-controls {
+    position: absolute;
+    left: max(22px, calc(env(safe-area-inset-left, 0px) + 16px));
+    right: max(18px, calc(env(safe-area-inset-right, 0px) + 14px));
+    bottom: max(28px, calc(env(safe-area-inset-bottom, 0px) + 20px));
+    padding: 0;
+    box-sizing: border-box;
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    pointer-events: none;
+    z-index: 4;
+}
+
+.kob-controls {
+    padding: 0 max(18px, calc(env(safe-area-inset-right, 0px) + 14px)) max(24px, calc(env(safe-area-inset-bottom, 0px) + 18px)) max(22px, calc(env(safe-area-inset-left, 0px) + 16px));
+    box-sizing: border-box;
+}
+
+.ksr-controls {
+    padding: 0 max(18px, calc(env(safe-area-inset-right, 0px) + 14px)) max(24px, calc(env(safe-area-inset-bottom, 0px) + 18px)) max(22px, calc(env(safe-area-inset-left, 0px) + 16px));
+    box-sizing: border-box;
+}
+
+/* Right-Thumb Ergonomic Arc for Circular Glass/Metallic SVG JUMP & DASH Buttons */
+.kmc-action-arc,
+.kah-action-btns,
+.kob-action-pad {
+    position: relative;
+    display: flex;
+    align-items: flex-end;
+    justify-content: flex-end;
+    gap: 12px;
+    padding-bottom: 4px;
+    padding-right: 4px;
+    pointer-events: none;
+}
+
+.kmc-btn {
+    position: relative;
+    pointer-events: auto;
+    border-radius: 50%;
+    padding: 0;
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1px;
+    color: #FFFDF9;
+    cursor: pointer;
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    transition: transform 0.1s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.14s ease, filter 0.14s ease;
+}
+
+.kmc-btn::after {
+    content: '';
+    position: absolute;
+    inset: -3px;
+    border-radius: 50%;
+    border: 2px solid rgba(255, 255, 255, 0.72);
+    opacity: 0;
+    pointer-events: none;
+}
+
+.kmc-btn:active {
+    transform: scale(0.91);
+    filter: brightness(1.12);
+}
+
+.kmc-btn:active::after {
+    animation: kmc-btn-ripple 0.32s ease-out 1;
+}
+
+/* Primary Circular JUMP Ring (74px mobile / 78px tablet, Amber-Gold Glass Bevel) */
+.kmc-btn--jump,
+.kah-action-btn.kmc-btn--jump,
+.kob-btn-jump.kmc-btn--jump {
+    width: 74px;
+    height: 74px;
+    min-width: 74px;
+    min-height: 74px;
+    border-radius: 50%;
+    border: 2.5px solid rgba(254, 240, 138, 0.88);
+    background:
+        radial-gradient(circle at 32% 24%, rgba(255, 251, 235, 0.45) 0%, rgba(245, 158, 11, 0.88) 44%, rgba(217, 119, 6, 0.94) 76%, rgba(154, 52, 18, 0.96) 100%);
+    box-shadow:
+        0 10px 24px rgba(180, 83, 9, 0.48),
+        0 0 18px rgba(251, 191, 36, 0.36),
+        inset 0 2px 6px rgba(255, 255, 255, 0.56),
+        inset 0 -6px 12px rgba(124, 45, 18, 0.45);
+}
+
+/* Satellite Circular DASH Ring (60px mobile / 64px tablet, Sky-Cyan Glass Bevel, Offset Diagonally Up-Left) */
+.kmc-btn--dash,
+.kah-action-btn.kmc-btn--dash,
+.kob-btn-dash.kmc-btn--dash {
+    width: 60px;
+    height: 60px;
+    min-width: 60px;
+    min-height: 60px;
+    border-radius: 50%;
+    transform: translate(-6px, -28px);
+    border: 2px solid rgba(186, 230, 253, 0.85);
+    background:
+        radial-gradient(circle at 32% 24%, rgba(240, 249, 255, 0.44) 0%, rgba(14, 165, 233, 0.86) 46%, rgba(2, 132, 199, 0.94) 78%, rgba(12, 74, 110, 0.96) 100%);
+    box-shadow:
+        0 8px 20px rgba(2, 132, 199, 0.45),
+        0 0 14px rgba(56, 189, 248, 0.35),
+        inset 0 2px 5px rgba(255, 255, 255, 0.54),
+        inset 0 -5px 10px rgba(7, 89, 133, 0.48);
+}
+
+.kmc-btn--dash:active,
+.kah-action-btn.kmc-btn--dash:active,
+.kob-btn-dash.kmc-btn--dash:active {
+    transform: translate(-6px, -28px) scale(0.9);
+}
+
+.kmc-btn--dash.is-cooling {
+    filter: saturate(0.52) brightness(0.84);
+    box-shadow:
+        0 6px 14px rgba(2, 6, 23, 0.42),
+        inset 0 2px 4px rgba(255, 255, 255, 0.24);
+}
+
+.kmc-icon {
+    width: 28px;
+    height: 28px;
+    display: block;
+    filter: drop-shadow(0 2px 3px rgba(2, 6, 23, 0.35));
+    pointer-events: none;
+}
+
+.kmc-icon--dash {
+    width: 22px;
+    height: 22px;
+}
+
+.kmc-btn__caption {
+    font-size: 0.56rem;
+    font-weight: 900;
+    letter-spacing: 0.08em;
+    line-height: 1;
+    text-transform: uppercase;
+    color: rgba(255, 253, 249, 0.96);
+    text-shadow: 0 1px 2px rgba(2, 6, 23, 0.55);
+    pointer-events: none;
+}
+
+.kmc-btn--dash .kmc-btn__caption {
+    font-size: 0.52rem;
+}
+
+/* Circular SVG Cooldown Ring on DASH Button */
+.kmc-cooldown-svg {
+    position: absolute;
+    inset: -4px;
+    width: calc(100% + 8px);
+    height: calc(100% + 8px);
+    transform: rotate(-90deg);
+    pointer-events: none;
+}
+
+.kmc-cooldown-svg__track {
+    fill: none;
+    stroke: rgba(15, 23, 42, 0.45);
+    stroke-width: 5.5;
+}
+
+.kmc-cooldown-svg__arc {
+    fill: none;
+    stroke: #7DD3FC;
+    stroke-width: 5.5;
+    stroke-linecap: round;
+    transition: stroke-dashoffset 0.08s linear;
+    filter: drop-shadow(0 0 4px rgba(125, 211, 252, 0.8));
+}
+
+.kmc-btn--dash.is-ready .kmc-cooldown-svg__arc {
+    stroke: #BAE6FD;
+}
+
+.kmc-sr-bar {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    pointer-events: none;
+}
+
+/* Upgraded Circular Glass-Bevel Story Rescue Action Button */
+.ksr-action-btn {
+    width: 76px;
+    height: 76px;
+    border-radius: 50%;
+    border: 2.5px solid rgba(254, 240, 138, 0.88);
+    background:
+        radial-gradient(circle at 32% 24%, rgba(255, 251, 235, 0.42) 0%, rgba(245, 158, 11, 0.9) 46%, rgba(217, 119, 6, 0.95) 78%, rgba(154, 52, 18, 0.96) 100%);
+    box-shadow:
+        0 10px 24px rgba(180, 83, 9, 0.45),
+        0 0 16px rgba(251, 191, 36, 0.34),
+        inset 0 2px 6px rgba(255, 255, 255, 0.55);
+    transition: transform 0.1s ease, filter 0.12s ease;
+}
+
+.ksr-action-btn:active {
+    transform: scale(0.92);
+    filter: brightness(1.1);
+}
+
+/* Tablet+ Sizing (78px JUMP / 64px DASH / 128px Stick) */
+@media (min-width: 768px) {
+    .kmc-joy-pad,
+    .kah-joystick,
+    .eh-roam-joystick,
+    .eh-joystick-zone,
+    .ksr-joystick,
+    .kob-joy-base {
+        width: 128px;
+        height: 128px;
+    }
+    .kmc-btn--jump,
+    .kah-action-btn.kmc-btn--jump,
+    .kob-btn-jump.kmc-btn--jump {
+        width: 78px;
+        height: 78px;
+        min-width: 78px;
+        min-height: 78px;
+    }
+    .kmc-btn--dash,
+    .kah-action-btn.kmc-btn--dash,
+    .kob-btn-dash.kmc-btn--dash {
+        width: 64px;
+        height: 64px;
+        min-width: 64px;
+        min-height: 64px;
+        transform: translate(-10px, -32px);
+    }
+    .kmc-btn--dash:active,
+    .kah-action-btn.kmc-btn--dash:active,
+    .kob-btn-dash.kmc-btn--dash:active {
+        transform: translate(-10px, -32px) scale(0.9);
+    }
+}
+
+/* Portrait Small Phone Preservation: keep >= 124px ergonomic thumbstick & circular buttons */
+@media (max-width: 480px) {
+    .kah-joystick {
+        width: 124px;
+        height: 124px;
+    }
+    .kah-action-btns {
+        gap: 10px;
+    }
+    .kah-action-btn.kmc-btn--jump {
+        width: 74px;
+        height: 74px;
+        min-width: 74px;
+        min-height: 74px;
+    }
+    .kah-action-btn.kmc-btn--dash {
+        width: 60px;
+        height: 60px;
+        min-width: 60px;
+        min-height: 60px;
+    }
+}
+
+/* Very short landscape phones: stay ergonomic while clearing dock */
+@media (orientation: landscape) and (max-height: 460px) {
+    .eh-roam-joystick {
+        width: 112px;
+        height: 112px;
+        bottom: calc(68px + env(safe-area-inset-bottom, 0px));
+    }
+    .eh-hud--map-open .eh-roam-joystick {
+        bottom: calc(114px + env(safe-area-inset-bottom, 0px));
+    }
+}

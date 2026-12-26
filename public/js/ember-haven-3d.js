@@ -32,7 +32,7 @@ import {
     buildSanctuaryRelicsGroup,
     updateSanctuaryRelics,
     createChapterStage
-} from './ember-haven-chapters.js?v=184';
+} from './ember-haven-chapters.js?v=185';
 import {
     DEFAULT_ARCHIPELAGO_PLACES,
     getDistrictChipLabel,
@@ -61,34 +61,41 @@ import {
     stepFreeRoamWalker,
     createOuterCrowdManager,
     updatePlayerWalk
-} from './koinonia-world-map.js?v=184';
+} from './koinonia-world-map.js?v=185';
 import {
     composeKoinoniaPostcard
-} from './koinonia-postcard.js?v=184';
+} from './koinonia-postcard.js?v=185';
 import {
     KoinoniaSports
-} from './koinonia-sports.js?v=184';
+} from './koinonia-sports.js?v=185';
 import {
     KoinoniaStoryRescue
-} from './koinonia-story-rescue.js?v=184';
+} from './koinonia-story-rescue.js?v=185';
 import {
     KoinoniaObbyCore,
     formatSpeedrunMs
-} from './koinonia-obby-core.js?v=184';
+} from './koinonia-obby-core.js?v=185';
 import {
     KoinoniaAlphaSession1
-} from './koinonia-alpha-session1.js?v=184';
+} from './koinonia-alpha-session1.js?v=185';
 import {
     KoinoniaAlphaSession2
-} from './koinonia-alpha-session2.js?v=184';
+} from './koinonia-alpha-session2.js?v=185';
 import {
     buildScenicHorizonBackdrop
-} from './koinonia-scenic-horizon.js?v=184';
+} from './koinonia-scenic-horizon.js?v=185';
 import {
     KoinoniaAlphaHub
-} from './koinonia-alpha-hub.js?v=184';
+} from './koinonia-alpha-hub.js?v=185';
+import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=185';
 
 const TREE_STAGE_THRESHOLDS = [0, 100, 300, 600, 1000, 1600, 2500];
+
+function resolveMobileControls() {
+    if (typeof KoinoniaMobileControls !== 'undefined' && KoinoniaMobileControls) return KoinoniaMobileControls;
+    if (typeof window !== 'undefined' && window.KoinoniaMobileControls) return window.KoinoniaMobileControls;
+    return null;
+}
 const TREE_STAGE_NAMES = [
     'Kindled Bush',
     'Glowing Ember Bush',
@@ -6256,8 +6263,9 @@ const EmberHavenEngine = {
                 <div class="eh-toast-region" data-eh-toast-region="1" aria-live="polite"></div>
                 <div class="eh-chapter-prompt-banner" data-eh-chapter-prompt="1" aria-live="polite" hidden></div>
                 <div class="eh-rescue-controls">
-                    <div class="eh-joystick-zone" data-eh-joystick="1" aria-label="Movement joystick">
-                        <div class="eh-joystick-knob" data-eh-joystick-knob="1"></div>
+                    <div class="eh-joystick-zone kmc-joy-pad" data-eh-joystick="1" aria-label="Movement joystick">
+                        <span class="kmc-joy-hit" aria-hidden="true"></span>
+                        <div class="eh-joystick-knob kmc-joy-knob" data-eh-joystick-knob="1"></div>
                         <span class="eh-joystick-label">Move (or WASD)</span>
                     </div>
                     <div class="eh-pulse-wrap">
@@ -6312,8 +6320,9 @@ const EmberHavenEngine = {
                 </div>
                 <div class="eh-toast-region" data-eh-toast-region="1" aria-live="polite"></div>
                 <div class="eh-rescue-controls">
-                    <div class="eh-joystick-zone" data-eh-joystick="1" aria-label="Movement joystick">
-                        <div class="eh-joystick-knob" data-eh-joystick-knob="1"></div>
+                    <div class="eh-joystick-zone kmc-joy-pad" data-eh-joystick="1" aria-label="Movement joystick">
+                        <span class="kmc-joy-hit" aria-hidden="true"></span>
+                        <div class="eh-joystick-knob kmc-joy-knob" data-eh-joystick-knob="1"></div>
                         <span class="eh-joystick-label">Move (or WASD)</span>
                     </div>
                     <div class="eh-pulse-wrap">
@@ -6581,8 +6590,9 @@ const EmberHavenEngine = {
         const isModalBlockingRoam = Boolean((this.sheetEl && !this.sheetEl.hidden) || (this.briefingEl && !this.briefingEl.hidden) || (this.avatarState && this.avatarState.open));
         const showRoamJoystick = Boolean(this.uiPrefs && this.uiPrefs.joystick && !dockExpanded && !isModalBlockingRoam && !this.greetState.open);
         const roamJoystickHtml = showRoamJoystick
-            ? `<div class="eh-roam-joystick" data-eh-joystick="1" data-eh-sanctuary-joystick="1" role="application" aria-label="Free-roam virtual thumbstick">
-                    <div class="eh-roam-joystick__knob" data-eh-joystick-knob="1"></div>
+            ? `<div class="eh-roam-joystick kmc-joy-pad" data-eh-joystick="1" data-eh-sanctuary-joystick="1" role="application" aria-label="Free-roam virtual thumbstick">
+                    <span class="kmc-joy-hit" aria-hidden="true"></span>
+                    <div class="eh-roam-joystick__knob kmc-joy-knob" data-eh-joystick-knob="1"></div>
                </div>`
             : '';
 
@@ -10625,8 +10635,16 @@ const EmberHavenEngine = {
                     this.audio.toggleMute();
                     this.renderHUD();
                 } else if (action === 'flame-pulse') {
+                    const mc = resolveMobileControls();
+                    if (mc && typeof mc.triggerControlFeedback === 'function') {
+                        mc.triggerControlFeedback('interact', !(this.audio && this.audio.muted));
+                    }
                     this.triggerFlamePulse();
                 } else if (action === 'chapter-action') {
+                    const mc = resolveMobileControls();
+                    if (mc && typeof mc.triggerControlFeedback === 'function') {
+                        mc.triggerControlFeedback('interact', !(this.audio && this.audio.muted));
+                    }
                     this.triggerChapterAction();
                 }
                 return;
@@ -10776,15 +10794,27 @@ const EmberHavenEngine = {
             if ((this.mode === 'rescue' || this.mode === 'chapter' || this.mode === 'sanctuary') && this.inputState.joyPointerId === e.pointerId) {
                 const dx = e.clientX - this.inputState.joyOriginX;
                 const dy = e.clientY - this.inputState.joyOriginY;
-                const maxR = this.mode === 'sanctuary' ? 32 : 42;
+                const maxR = this.mode === 'sanctuary' ? 40 : 44;
                 const dist = Math.hypot(dx, dy);
                 const clamped = Math.min(dist, maxR);
                 const nx = dist > 0.001 ? (dx / dist) * (clamped / maxR) : 0;
                 const ny = dist > 0.001 ? (dy / dist) * (clamped / maxR) : 0;
                 this.inputState.joyX = nx;
                 this.inputState.joyY = ny;
+                const pad = this.hudEl && this.hudEl.querySelector('[data-eh-joystick]');
                 const knob = this.hudEl && this.hudEl.querySelector('[data-eh-joystick-knob]');
-                if (knob) {
+                const mc = resolveMobileControls();
+                if (mc && typeof mc.updateJoystickVisuals === 'function') {
+                    const st = mc.updateJoystickVisuals(pad, knob, nx, ny, true, { maxTravel: maxR });
+                    if (st.isEdge && !this.inputState.joyWasEdge) {
+                        this.inputState.joyWasEdge = true;
+                        if (typeof mc.triggerControlFeedback === 'function') {
+                            mc.triggerControlFeedback('stick_edge', !(this.audio && this.audio.muted));
+                        }
+                    } else if (!st.isEdge) {
+                        this.inputState.joyWasEdge = false;
+                    }
+                } else if (knob) {
                     knob.style.transform = `translate3d(${(nx * maxR).toFixed(1)}px, ${(ny * maxR).toFixed(1)}px, 0)`;
                 }
             }
@@ -10936,8 +10966,13 @@ const EmberHavenEngine = {
                 this.inputState.joyPointerId = null;
                 this.inputState.joyX = 0;
                 this.inputState.joyY = 0;
+                this.inputState.joyWasEdge = false;
+                const pad = this.hudEl && this.hudEl.querySelector('[data-eh-joystick]');
                 const knob = this.hudEl && this.hudEl.querySelector('[data-eh-joystick-knob]');
-                if (knob) {
+                const mc = resolveMobileControls();
+                if (mc && typeof mc.updateJoystickVisuals === 'function') {
+                    mc.updateJoystickVisuals(pad, knob, 0, 0, false, { maxTravel: 40 });
+                } else if (knob) {
                     knob.style.transform = 'translate3d(0, 0, 0)';
                 }
             }
@@ -10958,6 +10993,11 @@ const EmberHavenEngine = {
             this.inputState.joyPointerId = e.pointerId;
             this.inputState.joyOriginX = rect.left + rect.width / 2;
             this.inputState.joyOriginY = rect.top + rect.height / 2;
+            this.inputState.joyWasEdge = false;
+            const mc = resolveMobileControls();
+            if (mc && typeof mc.triggerControlFeedback === 'function') {
+                mc.triggerControlFeedback('stick_engage', !(this.audio && this.audio.muted));
+            }
             handlePointerMove(e);
         };
 

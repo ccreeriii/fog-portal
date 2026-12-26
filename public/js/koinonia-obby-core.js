@@ -21,6 +21,13 @@
    ========================================================================== */
 
 import * as THREE from '/vendor/three/three.module.min.js';
+import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=185';
+
+function resolveMobileControls() {
+    if (typeof KoinoniaMobileControls !== 'undefined' && KoinoniaMobileControls) return KoinoniaMobileControls;
+    if (typeof window !== 'undefined' && window.KoinoniaMobileControls) return window.KoinoniaMobileControls;
+    return null;
+}
 
 const OBBY_OVERLAY_ID = 'koinoniaObbyOverlay';
 const MUTE_STORAGE_KEY = 'fog_ember_haven_muted';
@@ -888,6 +895,10 @@ export const KoinoniaObbyEngine = {
     requestJump() {
         if (!this.world || !this.runState || this.runState.phase !== 'playing') return false;
         this.world.jumpBufferTimer = JUMP_BUFFER_SEC;
+        const mc = resolveMobileControls();
+        if (mc && typeof mc.triggerControlFeedback === 'function') {
+            mc.triggerControlFeedback('jump', !(this.audio && this.audio.muted));
+        }
         return this.tryConsumeJump();
     },
 
@@ -928,6 +939,13 @@ export const KoinoniaObbyEngine = {
         w.dashCooldown = DASH_COOLDOWN_SEC;
         if (w.vel.y < 1.2) w.vel.y = 1.6; // crisp air-dash suspension
         if (this.audio) this.audio.playDash();
+        const mc = resolveMobileControls();
+        if (mc && typeof mc.triggerControlFeedback === 'function') {
+            mc.triggerControlFeedback('dash', !(this.audio && this.audio.muted));
+        }
+        if (mc && typeof mc.updateDashCooldownRing === 'function' && this.hudEl) {
+            mc.updateDashCooldownRing(this.hudEl, 0);
+        }
         return true;
     },
 
@@ -1534,6 +1552,39 @@ export const KoinoniaObbyEngine = {
         const meterIcon = isPre ? '🪣' : '🔥';
         const audioIcon = this.audio && this.audio.muted ? '🔇' : '🔊';
 
+        const mc = resolveMobileControls();
+        const actionPadHtml = (mc && typeof mc.renderProActionButtonsHtml === 'function')
+            ? mc.renderProActionButtonsHtml({
+                wrapperClass: 'kob-action-pad kmc-action-arc',
+                jumpAttr: 'data-kob-action="jump"',
+                dashAttr: 'data-kob-action="dash"',
+                jumpClass: 'kob-btn-jump',
+                dashClass: 'kob-btn-dash',
+                dashFillBarAttr: 'data-kob-dash-fill="1"'
+            })
+            : `<div class="kob-action-pad kmc-action-arc">
+                    <button type="button" class="kmc-btn kmc-btn--dash is-ready kob-btn-dash" data-kob-action="dash" aria-label="Air Dash">
+                        <svg class="kmc-cooldown-svg" viewBox="0 0 100 100" aria-hidden="true">
+                            <circle class="kmc-cooldown-svg__track" cx="50" cy="50" r="45"></circle>
+                            <circle class="kmc-cooldown-svg__arc" data-kmc-dash-ring="1" cx="50" cy="50" r="45" stroke-dasharray="282.74" stroke-dashoffset="0"></circle>
+                        </svg>
+                        <svg class="kmc-icon kmc-icon--dash" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+                            <path d="M5 12.5H19.5M3 18.5H24.5M7 24.5H17.5" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" opacity="0.72"></path>
+                            <path d="M18.5 8.5L31 18.5L18.5 28.5L22.2 18.5L18.5 8.5Z" fill="currentColor" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"></path>
+                        </svg>
+                        <span class="kmc-btn__caption">DASH</span>
+                        <span class="kmc-sr-bar" aria-hidden="true"><span data-kob-dash-fill="1" style="width:100%"></span></span>
+                    </button>
+                    <button type="button" class="kmc-btn kmc-btn--jump kob-btn-jump" data-kob-action="jump" aria-label="Jump">
+                        <svg class="kmc-icon kmc-icon--jump" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+                            <path d="M10.5 17.5L18 9.5L25.5 17.5" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"></path>
+                            <path d="M12.5 24.5L18 18.5L23.5 24.5" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" opacity="0.82"></path>
+                            <path d="M13 28.5H23" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" opacity="0.55"></path>
+                        </svg>
+                        <span class="kmc-btn__caption">JUMP</span>
+                    </button>
+                </div>`;
+
         this.hudEl.innerHTML = `
             <div class="kob-topbar">
                 <div class="kob-topbar__left">
@@ -1550,20 +1601,12 @@ export const KoinoniaObbyEngine = {
                 </div>
             </div>
             <div class="kob-controls">
-                <div class="kob-joy-zone" data-kob-joy-zone="1" aria-label="Movement Joystick">
-                    <div class="kob-joy-base">
-                        <div class="kob-joy-knob" data-kob-joy-knob="1"></div>
+                <div class="kob-joy-zone kmc-joy-zone" data-kob-joy-zone="1" aria-label="Movement Joystick">
+                    <div class="kob-joy-base kmc-joy-pad" data-kob-joy-base="1">
+                        <div class="kob-joy-knob kmc-joy-knob" data-kob-joy-knob="1"></div>
                     </div>
                 </div>
-                <div class="kob-action-pad">
-                    <button type="button" class="kob-btn-dash" data-kob-action="dash" aria-label="Air Dash">
-                        <span class="kob-btn-label">⚡ DASH</span>
-                        <span class="kob-dash-bar"><span class="kob-dash-fill" data-kob-dash-fill="1" style="width:100%"></span></span>
-                    </button>
-                    <button type="button" class="kob-btn-jump" data-kob-action="jump" aria-label="Jump">
-                        <span class="kob-btn-label">⬆️ JUMP</span>
-                    </button>
-                </div>
+                ${actionPadHtml}
             </div>
         `;
     },
@@ -1598,9 +1641,15 @@ export const KoinoniaObbyEngine = {
             spriteEl.textContent = `✨ ${rs.spriteFound ? '1/1' : '0/1'}`;
         }
         const dashFillEl = this.hudEl.querySelector('[data-kob-dash-fill="1"]');
-        if (dashFillEl && this.world) {
-            const readyPct = Math.round(clamp(1 - (this.world.dashCooldown / DASH_COOLDOWN_SEC), 0, 1) * 100);
-            dashFillEl.style.width = `${readyPct}%`;
+        if (this.world) {
+            const readyRatio = clamp(1 - (this.world.dashCooldown / DASH_COOLDOWN_SEC), 0, 1);
+            if (dashFillEl) {
+                dashFillEl.style.width = `${Math.round(readyRatio * 100)}%`;
+            }
+            const mc = resolveMobileControls();
+            if (mc && typeof mc.updateDashCooldownRing === 'function') {
+                mc.updateDashCooldownRing(this.hudEl, readyRatio);
+            }
         }
     },
 
@@ -1756,9 +1805,22 @@ export const KoinoniaObbyEngine = {
                 this.input.joyPointerId = e.pointerId !== undefined ? e.pointerId : 1;
                 const rect = typeof joyZone.getBoundingClientRect === 'function'
                     ? joyZone.getBoundingClientRect()
-                    : { left: 20, top: 600, width: 112, height: 112 };
-                this.input.joyCenterX = rect.left + rect.width * 0.5;
-                this.input.joyCenterY = rect.top + rect.height * 0.5;
+                    : { left: 20, top: 600, width: 176, height: 176 };
+                const baseCx = rect.left + rect.width * 0.5;
+                const baseCy = rect.top + rect.height * 0.5;
+                const ptX = Number.isFinite(Number(e.clientX)) ? Number(e.clientX) : baseCx;
+                const ptY = Number.isFinite(Number(e.clientY)) ? Number(e.clientY) : baseCy;
+                const floatX = Math.max(-24, Math.min(24, ptX - baseCx));
+                const floatY = Math.max(-24, Math.min(24, ptY - baseCy));
+                this.input.joyFloatX = floatX;
+                this.input.joyFloatY = floatY;
+                this.input.joyCenterX = baseCx + floatX;
+                this.input.joyCenterY = baseCy + floatY;
+                this.input.joyWasEdge = false;
+                const mc = resolveMobileControls();
+                if (mc && typeof mc.triggerControlFeedback === 'function') {
+                    mc.triggerControlFeedback('stick_engage', !(this.audio && this.audio.muted));
+                }
                 this.updateJoystickFromPoint(e.clientX, e.clientY);
             }
         };
@@ -1777,6 +1839,9 @@ export const KoinoniaObbyEngine = {
             this.input.joyPointerId = null;
             this.input.joyX = 0;
             this.input.joyY = 0;
+            this.input.joyFloatX = 0;
+            this.input.joyFloatY = 0;
+            this.input.joyWasEdge = false;
             this.syncJoystickKnob();
         };
 
@@ -1832,9 +1897,26 @@ export const KoinoniaObbyEngine = {
     },
 
     syncJoystickKnob() {
+        const active = this.input.joyPointerId !== null;
+        const pad = this.hudEl && this.hudEl.querySelector('[data-kob-joy-base="1"]');
         const knob = this.hudEl && this.hudEl.querySelector('[data-kob-joy-knob="1"]');
-        if (knob && knob.style) {
-            knob.style.transform = `translate(${Math.round(this.input.joyX * 30)}px, ${Math.round(this.input.joyY * 30)}px)`;
+        const mc = resolveMobileControls();
+        if (mc && typeof mc.updateJoystickVisuals === 'function') {
+            const st = mc.updateJoystickVisuals(pad, knob, this.input.joyX, this.input.joyY, active, {
+                maxTravel: 40,
+                floatingOffsetX: this.input.joyFloatX || 0,
+                floatingOffsetY: this.input.joyFloatY || 0
+            });
+            if (active && st.isEdge && !this.input.joyWasEdge) {
+                this.input.joyWasEdge = true;
+                if (typeof mc.triggerControlFeedback === 'function') {
+                    mc.triggerControlFeedback('stick_edge', !(this.audio && this.audio.muted));
+                }
+            } else if (!st.isEdge) {
+                this.input.joyWasEdge = false;
+            }
+        } else if (knob && knob.style) {
+            knob.style.transform = `translate(${Math.round(this.input.joyX * 36)}px, ${Math.round(this.input.joyY * 36)}px)`;
         }
     },
 

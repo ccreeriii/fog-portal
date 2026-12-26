@@ -733,31 +733,31 @@ test('v177 All-Season Story Rescue — 3. Node VM Runtime Test Across All 5 Good
     assert.ok(avatarBuilds >= 5 && avatarDisposes >= 5, 'KoinoniaAvatar build & dispose must stay paired');
 });
 
-test('v177 All-Season Story Rescue — 4. SW fog-portal-v184 Precache, SWR Preservation & /faq/ v179 Sync', () => {
+test('v177 All-Season Story Rescue — 4. SW fog-portal-v185 Precache, SWR Preservation & /faq/ v179 Sync', () => {
     const swSrc = fs.readFileSync(path.join(repositoryRoot, 'public', 'sw.js'), 'utf8');
     const indexSrc = fs.readFileSync(path.join(repositoryRoot, 'public', 'index.html'), 'utf8');
     const hubSrc = fs.readFileSync(path.join(repositoryRoot, 'public', 'js', 'ember-haven-3d.js'), 'utf8');
     const cssSrc = fs.readFileSync(path.join(repositoryRoot, 'public', 'css', 'ember-haven-3d.css'), 'utf8');
 
-    assert.ok(swSrc.includes("const CACHE_NAME = 'fog-portal-v184'"));
-    assert.ok(swSrc.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v184'"));
-    assert.ok(swSrc.includes("'/js/koinonia-story-rescue.js?v=184'"));
-    assert.ok(swSrc.includes("'/js/ember-haven-3d.js?v=184'"));
-    assert.ok(swSrc.includes("'/css/ember-haven-3d.css?v=184'"));
+    assert.ok(swSrc.includes("const CACHE_NAME = 'fog-portal-v185'"));
+    assert.ok(swSrc.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v185'"));
+    assert.ok(swSrc.includes("'/js/koinonia-story-rescue.js?v=185'"));
+    assert.ok(swSrc.includes("'/js/ember-haven-3d.js?v=185'"));
+    assert.ok(swSrc.includes("'/css/ember-haven-3d.css?v=185'"));
     assert.ok(swSrc.includes('staleWhileRevalidateStatic'), 'SW must keep staleWhileRevalidateStatic intact');
-    assert.ok(indexSrc.includes('fog_sw_reloaded_v184'));
-    assert.ok(indexSrc.includes('/js/koinonia-story-rescue.js?v=184'));
-    assert.ok(hubSrc.includes("from './koinonia-story-rescue.js?v=184'"));
+    assert.ok(indexSrc.includes('fog_sw_reloaded_v185'));
+    assert.ok(indexSrc.includes('/js/koinonia-story-rescue.js?v=185'));
+    assert.ok(hubSrc.includes("from './koinonia-story-rescue.js?v=185'"));
     assert.match(cssSrc, /\.ksr-overlay\s*\{[^}]*z-index:\s*13300/);
     assert.ok(cssSrc.includes('.eh-hud--map-open'));
 
-    assert.equal(FAQ_ASSET_VERSION, '184');
+    assert.equal(FAQ_ASSET_VERSION, '185');
     const faqHtmlDisk = fs.readFileSync(path.join(repositoryRoot, 'public', 'faq', 'index.html'), 'utf8');
     const faqJsDisk = fs.readFileSync(path.join(repositoryRoot, 'public', 'faq', 'faq.js'), 'utf8');
     assert.equal(faqHtmlDisk, renderFaqPageHtml({ authenticated: false }));
-    assert.ok(faqHtmlDisk.includes('Synced · v184'));
+    assert.ok(faqHtmlDisk.includes('Synced · v185'));
     assert.ok(faqHtmlDisk.includes('Jerusalem Market &amp; Herbalist Shop'));
     assert.ok(faqHtmlDisk.includes('3 Lantern Charges'));
     assert.ok(faqHtmlDisk.includes('Physical Non-Teleport Echo Gates'));
-    assert.ok(faqJsDisk.includes('v184'));
+    assert.ok(faqJsDisk.includes('v185'));
 });

@@ -521,7 +521,7 @@ export function createArchipelagoWorld({ scene, islandGroup, rng, hasScenicHoriz
     const dummy = new THREE.Object3D();
     const S = WORLD_LAYOUT_SPREAD;
 
-    // 1. Expanded shimmering ocean & animated concentric rings
+    // 1. Fallback ocean disc (hidden when v185 Living Ocean Scenic Horizon is mounted; ZERO concentric circle lines!)
     const waterGeo = new THREE.CircleGeometry(180, 48);
     const waterMat = new THREE.MeshStandardMaterial({
         color: 0x1b3656,
@@ -538,22 +538,8 @@ export function createArchipelagoWorld({ scene, islandGroup, rng, hasScenicHoriz
     }
     scene.add(waterPlane);
 
+    // v185: Concentric water ring lines removed — living ocean waves & organic shore foam live in koinonia-scenic-horizon.js
     const waterRings = [];
-    for (let r = 0; r < 5; r += 1) {
-        const innerR = 26.2 + r * 5.2;
-        const ringGeo = new THREE.RingGeometry(innerR, innerR + 0.4, 56);
-        const ringMat = new THREE.MeshBasicMaterial({
-            color: r % 2 === 0 ? 0xfdba74 : 0x7dd3fc,
-            transparent: true,
-            opacity: Math.max(0.06, 0.22 - r * 0.032),
-            side: THREE.DoubleSide
-        });
-        const ringMesh = new THREE.Mesh(ringGeo, ringMat);
-        ringMesh.rotation.x = -Math.PI / 2;
-        ringMesh.position.y = hasScenicHorizon ? (-1.28 + r * 0.01) : (-4.22 + r * 0.01);
-        scene.add(ringMesh);
-        waterRings.push({ mesh: ringMesh, baseScale: 1, phase: r * 1.35 });
-    }
 
     // 2. Sculpted Expanded Main Floating Island (~24.3 radius — ~1.48x more spacious!)
     const rockGeo = new THREE.ConeGeometry(24.3, 9.4, 22, 3);

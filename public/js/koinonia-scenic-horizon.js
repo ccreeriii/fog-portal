@@ -1,5 +1,5 @@
 /* ==========================================================================
-   FOG Portal v183 — Koinonia Reusable Scenic Horizon Template
+   FOG Portal v185 — Koinonia Reusable Scenic Horizon & Living Ocean Template
    public/js/koinonia-scenic-horizon.js
 
    Lightweight zero-dependency ES module (also attaching
@@ -7,29 +7,62 @@
    (/vendor/three/three.module.min.js).
 
    Shared by BOTH the Main Koinonia Island AND Alpha Youth Session
-   Mini-Islands so every 3D world feels framed by a finished horizon:
-   - Wide encircling ocean disc (default radius 340, y = -1.35) with an
-     animated shoreline foam ring hugging opts.islandRadius and subtle shimmer
+   Mini-Islands so every 3D world feels framed by a living, vibrant horizon:
+   - Real Animated Rolling-Wave Ocean Surface (subdivided low-poly PlaneGeometry
+     with deterministic sampleOceanWaveHeight(x, z, elapsed, opts), turquoise-to-
+     cerulean coastal vertex color gradient shifting to moonlit indigo in Starry
+     Rest Mode — ZERO concentric circle RingGeometry lines!)
+   - Organic Scattered Shoreline Foam Clusters (single InstancedMesh of soft
+     irregular low-poly surf puffs bobbing & breathing naturally along the coast)
+   - Swimming & Leaping Coastal Fish Schools (single InstancedMesh of stylized
+     low-poly fish cruising curved coastal arcs with banking, tail wiggle,
+     parabolic leaps above the waves, and pooled sunlit splash droplet bursts)
+   - Rocking Wooden Sailboats (curved timber hull, mast, billowing warm cream/
+     terracotta sails & bow lantern glowing softly in twilight / Starry Rest
+     Mode, riding authentic wave-synced bob, pitch & roll)
    - Static distant low-poly mountain silhouette ring (InstancedMesh, strictly
-     outside walkable bounds at radius ~135..210)
-   - Drifting multi-puff low-poly cloud ring (InstancedMesh, y = 26..52,
-     radius = 85..185)
-   - Layered golden-hour sunset sky dome that smoothly transitions to a calm
-     starry twilight sky & cloud palette in Starry Rest Mode
-   - Eco Graphics friendly (lighter counts/segments), zero per-frame
-     allocations, and full GPU dispose() cleanup.
+     outside walkable bounds) & drifting multi-puff cloud ring (InstancedMesh)
+   - Layered golden-hour sunset sky dome & Starry Rest Mode twilight sky + stars
+   - Eco Graphics friendly (lighter subdivisions/fish/boat counts), zero per-frame
+     object allocations, and full GPU dispose() cleanup.
    ========================================================================== */
 
 import * as DEFAULT_THREE from '/vendor/three/three.module.min.js';
 
-function createSeededRng(seed = 183001) {
-    let s = (Number(seed) || 183001) >>> 0;
+function createSeededRng(seed = 185001) {
+    let s = (Number(seed) || 185001) >>> 0;
     return function nextRand() {
         s = (s + 0x6D2B79F5) >>> 0;
         let t = Math.imul(s ^ (s >>> 15), 1 | s);
         t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
         return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
     };
+}
+
+/**
+ * Deterministic, continuous, zero-allocation wave-height sampler combining
+ * 3 layered directional sine/cosine swells. Shared across the rolling ocean
+ * surface, organic shore foam, leaping fish splashes, rocking sailboats, and
+ * future wave-riding water experiences.
+ *
+ * @param {number} x - World X coordinate
+ * @param {number} z - World Z coordinate
+ * @param {number} elapsed - Elapsed time in seconds
+ * @param {object} [opts] - Optional amplitude/frequency/speed overrides
+ * @returns {number} Vertical wave displacement around oceanY
+ */
+export function sampleOceanWaveHeight(x = 0, z = 0, elapsed = 0, opts = null) {
+    const px = Number(x) || 0;
+    const pz = Number(z) || 0;
+    const t = Number(elapsed) || 0;
+    const amp = (opts && Number.isFinite(Number(opts.amplitude))) ? Number(opts.amplitude) : 0.36;
+    const freq = (opts && Number.isFinite(Number(opts.frequency))) ? Number(opts.frequency) : 0.056;
+    const speed = (opts && Number.isFinite(Number(opts.speed))) ? Number(opts.speed) : 1.08;
+
+    const w1 = Math.sin(px * freq + pz * (freq * 0.64) + t * speed);
+    const w2 = Math.cos(px * (-freq * 0.72) + pz * (freq * 1.15) - t * (speed * 0.84)) * 0.56;
+    const w3 = Math.sin((px - pz) * (freq * 1.62) + t * (speed * 1.38)) * 0.26;
+    return (w1 + w2 + w3) * (amp / 1.82);
 }
 
 function buildLayeredSkyDome(T, radius, palette, segW, segH) {
@@ -46,7 +79,7 @@ function buildLayeredSkyDome(T, radius, palette, segW, segH) {
         const tmp = new T.Color();
 
         for (let i = 0; i < count; i += 1) {
-            const y = (typeof pos.getY === 'function' ? pos.getY(i) : 0) / Math.max(1, radius);
+            const y = (typeof pos.getY === 'function' ? pos.getY(i) : (pos.array ? pos.array[i * 3 + 1] : 0)) / Math.max(1, radius);
             if (y >= 0.42) {
                 const u = Math.min(1, (y - 0.42) / 0.58);
                 tmp.copy(cUpper).lerp(cZenith, u);
@@ -76,6 +109,261 @@ function buildLayeredSkyDome(T, radius, palette, segW, segH) {
     const mesh = new T.Mesh(geom, mat);
     mesh.renderOrder = -20;
     return mesh;
+}
+
+/**
+ * Build a subdivided horizontal XZ ocean plane geometry with vertex colors
+ * (turquoise coastal shallows -> cerulean -> deep sea blue, plus precomputed
+ * Starry Rest Mode moonlit indigo palette). Works in real Three.js and minimal
+ * Node VM test mocks.
+ */
+function buildSubdividedOceanGeometry(T, oceanRadius, segs, islandRadius, initialRestMode) {
+    const size = oceanRadius * 2;
+    let geo = null;
+
+    if (typeof T.PlaneGeometry === 'function') {
+        geo = new T.PlaneGeometry(size, size, segs, segs);
+        if (typeof geo.rotateX === 'function') {
+            geo.rotateX(-Math.PI / 2);
+        } else if (geo.attributes && geo.attributes.position && geo.attributes.position.array) {
+            const arr = geo.attributes.position.array;
+            const cnt = geo.attributes.position.count || Math.floor(arr.length / 3);
+            for (let i = 0; i < cnt; i += 1) {
+                const oldY = arr[i * 3 + 1];
+                const oldZ = arr[i * 3 + 2];
+                arr[i * 3 + 1] = oldZ;
+                arr[i * 3 + 2] = -oldY;
+            }
+        }
+    } else {
+        // Fallback subdivided grid on BufferGeometry for legacy mock harnesses
+        geo = new T.BufferGeometry();
+        const rowLen = segs + 1;
+        const vertCount = rowLen * rowLen;
+        const positions = new Float32Array(vertCount * 3);
+        const half = size * 0.5;
+        let ptr = 0;
+        for (let iz = 0; iz <= segs; iz += 1) {
+            const wz = -half + (iz / segs) * size;
+            for (let ix = 0; ix <= segs; ix += 1) {
+                const wx = -half + (ix / segs) * size;
+                positions[ptr] = wx;
+                positions[ptr + 1] = 0;
+                positions[ptr + 2] = wz;
+                ptr += 3;
+            }
+        }
+        if (typeof geo.setAttribute === 'function' && typeof T.BufferAttribute === 'function') {
+            geo.setAttribute('position', new T.BufferAttribute(positions, 3));
+        }
+        if (typeof geo.setIndex === 'function') {
+            const indices = [];
+            for (let iz = 0; iz < segs; iz += 1) {
+                for (let ix = 0; ix < segs; ix += 1) {
+                    const a = iz * rowLen + ix;
+                    const b = a + 1;
+                    const c = a + rowLen;
+                    const d = c + 1;
+                    indices.push(a, c, b, b, c, d);
+                }
+            }
+            geo.setIndex(indices);
+        }
+    }
+
+    const posAttr = geo.attributes && geo.attributes.position;
+    const posArr = posAttr && posAttr.array ? posAttr.array : new Float32Array(0);
+    const vCount = posAttr ? (posAttr.count || Math.floor(posArr.length / 3)) : 0;
+    const baseXZ = new Float32Array(vCount * 2);
+    const dayColors = new Float32Array(vCount * 3);
+    const restColors = new Float32Array(vCount * 3);
+    const activeColors = new Float32Array(vCount * 3);
+
+    // Day gradient: sunlit coastal turquoise -> vibrant cerulean -> deep ocean blue
+    const dayShallow = [0.22, 0.78, 0.84];
+    const dayMid = [0.11, 0.44, 0.68];
+    const dayDeep = [0.06, 0.19, 0.36];
+
+    // Starry Rest Mode gradient: moonlit silver-teal -> indigo -> midnight ocean
+    const restShallow = [0.16, 0.33, 0.52];
+    const restMid = [0.08, 0.16, 0.32];
+    const restDeep = [0.04, 0.07, 0.16];
+
+    const shallowBand = islandRadius + 24;
+    const deepBand = islandRadius + 115;
+
+    for (let i = 0; i < vCount; i += 1) {
+        const vx = posArr[i * 3] || 0;
+        const vz = posArr[i * 3 + 2] || 0;
+        baseXZ[i * 2] = vx;
+        baseXZ[i * 2 + 1] = vz;
+
+        const dist = Math.hypot(vx, vz);
+        let rD, gD, bD, rR, gR, bR;
+        if (dist <= shallowBand) {
+            const u = Math.max(0, Math.min(1, (dist - islandRadius * 0.65) / Math.max(8, shallowBand - islandRadius * 0.65)));
+            rD = dayShallow[0] + (dayMid[0] - dayShallow[0]) * u * 0.55;
+            gD = dayShallow[1] + (dayMid[1] - dayShallow[1]) * u * 0.55;
+            bD = dayShallow[2] + (dayMid[2] - dayShallow[2]) * u * 0.55;
+
+            rR = restShallow[0] + (restMid[0] - restShallow[0]) * u * 0.55;
+            gR = restShallow[1] + (restMid[1] - restShallow[1]) * u * 0.55;
+            bR = restShallow[2] + (restMid[2] - restShallow[2]) * u * 0.55;
+        } else {
+            const u = Math.max(0, Math.min(1, (dist - shallowBand) / Math.max(20, deepBand - shallowBand)));
+            rD = dayMid[0] + (dayDeep[0] - dayMid[0]) * u;
+            gD = dayMid[1] + (dayDeep[1] - dayMid[1]) * u;
+            bD = dayMid[2] + (dayDeep[2] - dayMid[2]) * u;
+
+            rR = restMid[0] + (restDeep[0] - restMid[0]) * u;
+            gR = restMid[1] + (restDeep[1] - restMid[1]) * u;
+            bR = restMid[2] + (restDeep[2] - restMid[2]) * u;
+        }
+
+        dayColors[i * 3] = rD;
+        dayColors[i * 3 + 1] = gD;
+        dayColors[i * 3 + 2] = bD;
+        restColors[i * 3] = rR;
+        restColors[i * 3 + 1] = gR;
+        restColors[i * 3 + 2] = bR;
+
+        if (initialRestMode) {
+            activeColors[i * 3] = rR;
+            activeColors[i * 3 + 1] = gR;
+            activeColors[i * 3 + 2] = bR;
+        } else {
+            activeColors[i * 3] = rD;
+            activeColors[i * 3 + 1] = gD;
+            activeColors[i * 3 + 2] = bD;
+        }
+    }
+
+    let colorAttr = null;
+    if (typeof geo.setAttribute === 'function' && typeof T.BufferAttribute === 'function' && vCount > 0) {
+        colorAttr = new T.BufferAttribute(activeColors, 3);
+        geo.setAttribute('color', colorAttr);
+    }
+
+    if (typeof geo.computeVertexNormals === 'function') {
+        geo.computeVertexNormals();
+    }
+
+    return { geo, posAttr, posArr, vCount, baseXZ, dayColors, restColors, colorAttr };
+}
+
+/**
+ * Build a stylized low-poly fish geometry (tapered diamond body + flared tail fin)
+ * pointing forward along +Z so heading rotation aligns naturally.
+ */
+function buildLowPolyFishGeometry(T) {
+    const geo = new T.BufferGeometry();
+    // Nose (0, 0, 0.56), Mid top/bottom/sides, Tail pinch (0, 0, -0.34), Tail fin flare (-0.64)
+    const verts = new Float32Array([
+        // Front-upper-right & front-upper-left
+        0, 0, 0.56,   0.18, 0, 0.08,    0, 0.22, 0.05,
+        0, 0, 0.56,   0, 0.22, 0.05,   -0.18, 0, 0.08,
+        // Front-lower-right & front-lower-left
+        0, 0, 0.56,   0, -0.17, 0.05,   0.18, 0, 0.08,
+        0, 0, 0.56,  -0.18, 0, 0.08,    0, -0.17, 0.05,
+        // Rear-upper-right & rear-upper-left
+        0, 0, -0.36,  0, 0.22, 0.05,    0.18, 0, 0.08,
+        0, 0, -0.36, -0.18, 0, 0.08,    0, 0.22, 0.05,
+        // Rear-lower-right & rear-lower-left
+        0, 0, -0.36,  0.18, 0, 0.08,    0, -0.17, 0.05,
+        0, 0, -0.36,  0, -0.17, 0.05,  -0.18, 0, 0.08,
+        // Flared double-sided tail fin
+        0, 0, -0.32,  0.04, 0.26, -0.66,  0.04, -0.24, -0.66,
+        0, 0, -0.32, -0.04, -0.24, -0.66, -0.04, 0.26, -0.66,
+        // Small dorsal fin ridge
+        0, 0.20, 0.12,  0, 0.35, -0.06,  0, 0.12, -0.20
+    ]);
+    if (typeof geo.setAttribute === 'function' && typeof T.BufferAttribute === 'function') {
+        geo.setAttribute('position', new T.BufferAttribute(verts, 3));
+    }
+    if (typeof geo.computeVertexNormals === 'function') {
+        geo.computeVertexNormals();
+    }
+    return geo;
+}
+
+/**
+ * Build a stylized low-poly triangular billowing sail geometry (non-indexed)
+ */
+function buildBillowingSailGeometry(T, width, height, belly = 0.22) {
+    const geo = new T.BufferGeometry();
+    // Split into upper & lower triangles with gentle mid-belly curve for billowing look
+    const midY = height * 0.44;
+    const midZ = width * 0.42;
+    const verts = new Float32Array([
+        0, 0, 0,          0, height, 0,       belly, midY, midZ,
+        0, 0, 0,          belly, midY, midZ,  0, 0.08, width,
+        0, height, 0,     0, 0.08, width,     belly, midY, midZ
+    ]);
+    if (typeof geo.setAttribute === 'function' && typeof T.BufferAttribute === 'function') {
+        geo.setAttribute('position', new T.BufferAttribute(verts, 3));
+    }
+    if (typeof geo.computeVertexNormals === 'function') {
+        geo.computeVertexNormals();
+    }
+    return geo;
+}
+
+function buildWoodenSailboat(T, sharedMats, sailMat, lanternMat, scale = 1.0) {
+    const boat = new T.Group();
+    boat.name = 'ScenicWoodenSailboat';
+    boat.userData.isScenicSailboat = true;
+
+    // Curved low-poly timber hull (main body + pointed bow + keel trim)
+    const hullMain = new T.Mesh(new T.BoxGeometry(1.38, 0.56, 2.75), sharedMats.hullWood);
+    hullMain.position.set(0, 0.08, 0);
+    boat.add(hullMain);
+
+    const bowCone = new T.Mesh(new T.ConeGeometry(0.76, 1.32, 4), sharedMats.hullWood);
+    bowCone.rotation.x = Math.PI / 2;
+    bowCone.rotation.y = Math.PI / 4;
+    bowCone.scale.set(0.95, 1.0, 0.52);
+    bowCone.position.set(0, 0.10, 1.92);
+    boat.add(bowCone);
+
+    const gunwale = new T.Mesh(new T.BoxGeometry(1.48, 0.14, 2.84), sharedMats.hullTrim);
+    gunwale.position.set(0, 0.36, 0);
+    boat.add(gunwale);
+
+    const deck = new T.Mesh(new T.BoxGeometry(1.22, 0.08, 2.52), sharedMats.deckWood);
+    deck.position.set(0, 0.32, 0);
+    boat.add(deck);
+
+    // Timber mast & boom
+    const mast = new T.Mesh(new T.CylinderGeometry(0.06, 0.085, 3.65, 6), sharedMats.hullTrim);
+    mast.position.set(0, 2.08, 0.18);
+    boat.add(mast);
+
+    const boom = new T.Mesh(new T.CylinderGeometry(0.04, 0.045, 2.05, 6), sharedMats.hullTrim);
+    boom.rotation.x = Math.PI / 2;
+    boom.position.set(0, 0.92, -0.82);
+    boat.add(boom);
+
+    // Billowing main sail & front jib sail
+    const mainSail = new T.Mesh(buildBillowingSailGeometry(T, -1.98, 2.85, 0.28), sailMat);
+    mainSail.position.set(0, 0.92, 0.14);
+    boat.add(mainSail);
+
+    const jibSail = new T.Mesh(buildBillowingSailGeometry(T, 1.52, 2.35, 0.18), sharedMats.jibSail);
+    jibSail.position.set(0, 0.78, 0.24);
+    boat.add(jibSail);
+
+    // Warm bow lantern (glows gently in twilight / Starry Rest Mode)
+    const lanternPost = new T.Mesh(new T.CylinderGeometry(0.03, 0.035, 0.56, 5), sharedMats.hullTrim);
+    lanternPost.position.set(0, 0.56, 1.72);
+    boat.add(lanternPost);
+
+    const bowLantern = new T.Mesh(new T.OctahedronGeometry(0.16, 0), lanternMat);
+    bowLantern.name = 'SailboatBowLantern';
+    bowLantern.position.set(0, 0.86, 1.72);
+    boat.add(bowLantern);
+
+    boat.scale.set(scale, scale, scale);
+    return { group: boat, bowLantern };
 }
 
 function disposeTree(root) {
@@ -114,14 +402,15 @@ function disposeTree(root) {
 }
 
 /**
- * Build a reusable scenic ocean + distant mountains + drifting clouds +
- * layered sky backdrop for both the Main Koinonia Island and Alpha Session
+ * Build a reusable scenic living ocean + organic shore foam + swimming/leaping
+ * fish schools + rocking wooden sailboats + distant mountains + drifting clouds +
+ * layered sky backdrop for BOTH the Main Koinonia Island and Alpha Session
  * Mini-Islands.
  *
  * @param {object} threeRef - Three.js namespace (defaults to vendored module)
  * @param {object} scene - THREE.Scene to attach the backdrop group to (optional)
  * @param {object} opts - Configuration options
- * @returns {{ group, oceanMesh, foamRing, mountainInst, cloudInst, update(elapsed, isRestMode), dispose(), meta }}
+ * @returns {object} Horizon handle with update(elapsed, isRestMode), dispose(), meta
  */
 export function buildScenicHorizonBackdrop(threeRef, scene, opts = {}) {
     const T = (threeRef && typeof threeRef.Group === 'function') ? threeRef : DEFAULT_THREE;
@@ -140,7 +429,7 @@ export function buildScenicHorizonBackdrop(threeRef, scene, opts = {}) {
     const cloudMaxY = Number.isFinite(Number(cfg.cloudMaxY)) ? Number(cfg.cloudMaxY) : 52;
     const includeSkyDome = cfg.includeSkyDome !== false;
     const skyRadius = Math.max(mountainMaxRadius + 55, Number(cfg.skyRadius) || 285);
-    const rand = createSeededRng(cfg.seed || 183001);
+    const rand = createSeededRng(cfg.seed || 185001);
 
     const group = new T.Group();
     group.name = 'KoinoniaScenicHorizon';
@@ -182,7 +471,6 @@ export function buildScenicHorizonBackdrop(threeRef, scene, opts = {}) {
         starrySkyDome.visible = initialRestMode;
         group.add(starrySkyDome);
 
-        // Warm golden-hour horizon sun disc + cool twilight moon disc
         const sunGeo = new T.CircleGeometry(14, ecoGraphics ? 16 : 24);
         const sunMat = new T.MeshBasicMaterial({
             color: 0xfef08a,
@@ -211,7 +499,6 @@ export function buildScenicHorizonBackdrop(threeRef, scene, opts = {}) {
         moonHalo.visible = initialRestMode;
         group.add(moonHalo);
 
-        // Starry Rest Mode twinkling starfield
         const starCount = ecoGraphics ? 110 : 220;
         const starPos = new Float32Array(starCount * 3);
         for (let i = 0; i < starCount; i += 1) {
@@ -241,70 +528,234 @@ export function buildScenicHorizonBackdrop(threeRef, scene, opts = {}) {
     }
 
     // ---------------------------------------------------------------------
-    // 2. Wide Encircling Ocean Plane + Shoreline Foam & Wave Shimmer Rings
+    // 2. Living Subdivided Rolling-Wave Ocean Surface (ZERO Circle Lines!)
     // ---------------------------------------------------------------------
-    const oceanGeo = new T.CircleGeometry(oceanRadius, ecoGraphics ? 32 : 52);
-    const oceanMat = new T.MeshStandardMaterial({
-        color: initialRestMode ? 0x10203a : 0x1d4e78,
-        emissive: initialRestMode ? 0x0b1730 : 0x153456,
-        emissiveIntensity: initialRestMode ? 0.38 : 0.48,
-        roughness: 0.24,
-        metalness: 0.32
+    const oceanSegments = ecoGraphics ? 22 : 40;
+    const oceanWaveOpts = Object.freeze({
+        amplitude: 0.36,
+        frequency: 0.056,
+        speed: 1.08
     });
-    const oceanMesh = new T.Mesh(oceanGeo, oceanMat);
-    oceanMesh.name = 'ScenicOceanDisc';
-    oceanMesh.rotation.x = -Math.PI / 2;
+    const oceanData = buildSubdividedOceanGeometry(T, oceanRadius, oceanSegments, islandRadius, initialRestMode);
+    const oceanMat = new T.MeshStandardMaterial({
+        vertexColors: true,
+        color: initialRestMode ? 0x93b4dc : 0xffffff,
+        emissive: initialRestMode ? 0x09162e : 0x0f3252,
+        emissiveIntensity: initialRestMode ? 0.38 : 0.32,
+        roughness: 0.26,
+        metalness: 0.24,
+        flatShading: true
+    });
+    const oceanMesh = new T.Mesh(oceanData.geo, oceanMat);
+    oceanMesh.name = 'ScenicLivingOcean';
     oceanMesh.position.y = oceanY;
     oceanMesh.receiveShadow = true;
     oceanMesh.userData.isScenicOcean = true;
+    oceanMesh.userData.isAnimatedWaveOcean = true;
+    oceanMesh.userData.oceanSegments = oceanSegments;
     group.add(oceanMesh);
 
-    // Shoreline foam ring hugging opts.islandRadius
-    const foamGeo = new T.RingGeometry(
-        Math.max(1.5, islandRadius - 0.55),
-        islandRadius + 2.15,
-        ecoGraphics ? 36 : 56
-    );
-    const foamMat = new T.MeshBasicMaterial({
-        color: initialRestMode ? 0x93c5fd : 0xfef3c7,
+    // ---------------------------------------------------------------------
+    // 3. Organic Scattered Shoreline Foam Clusters (Single InstancedMesh)
+    // ---------------------------------------------------------------------
+    const foamCount = ecoGraphics ? 26 : 54;
+    const foamGeo = new T.DodecahedronGeometry(1, 0);
+    const foamMat = new T.MeshStandardMaterial({
+        color: initialRestMode ? 0x93c5fd : 0xfef9ec,
+        emissive: initialRestMode ? 0x1e3a5f : 0xbae6fd,
+        emissiveIntensity: initialRestMode ? 0.22 : 0.28,
+        roughness: 0.85,
+        metalness: 0.0,
+        flatShading: true,
         transparent: true,
-        opacity: initialRestMode ? 0.22 : 0.34,
-        side: T.DoubleSide,
+        opacity: initialRestMode ? 0.36 : 0.62,
         depthWrite: false
     });
-    const foamRing = new T.Mesh(foamGeo, foamMat);
-    foamRing.name = 'ScenicShorelineFoam';
-    foamRing.rotation.x = -Math.PI / 2;
-    foamRing.position.y = oceanY + 0.05;
-    group.add(foamRing);
+    const shoreFoamInst = new T.InstancedMesh(foamGeo, foamMat, foamCount);
+    shoreFoamInst.name = 'ScenicOrganicShoreFoam';
+    shoreFoamInst.userData.isOrganicShoreFoam = true;
 
-    // Subtle concentric ocean shimmer ripples
-    const shimmerCount = ecoGraphics ? 2 : 4;
-    const shimmerRings = [];
-    for (let i = 0; i < shimmerCount; i += 1) {
-        const innerR = islandRadius + 6.5 + i * 11.5;
-        const ringGeo = new T.RingGeometry(innerR, innerR + 0.45, ecoGraphics ? 36 : 56);
-        const ringMat = new T.MeshBasicMaterial({
-            color: i % 2 === 0 ? 0xfdba74 : 0x7dd3fc,
-            transparent: true,
-            opacity: Math.max(0.06, 0.22 - i * 0.038),
-            side: T.DoubleSide,
-            depthWrite: false
-        });
-        const ringMesh = new T.Mesh(ringGeo, ringMat);
-        ringMesh.rotation.x = -Math.PI / 2;
-        ringMesh.position.y = oceanY + 0.04 + i * 0.01;
-        group.add(ringMesh);
-        shimmerRings.push({
-            mesh: ringMesh,
-            mat: ringMat,
-            baseOpacity: ringMat.opacity,
-            phase: i * 1.4
-        });
+    const foamSpecs = new Array(foamCount);
+    const clusterAnchors = ecoGraphics ? 8 : 14;
+    for (let i = 0; i < foamCount; i += 1) {
+        const anchorIdx = i % clusterAnchors;
+        const anchorAngle = (anchorIdx / clusterAnchors) * Math.PI * 2 + (rand() - 0.5) * 0.28;
+        const ang = anchorAngle + (rand() - 0.5) * 0.22;
+        const rad = islandRadius + 0.55 + rand() * 2.85;
+        const fx = Math.cos(ang) * rad;
+        const fz = Math.sin(ang) * rad;
+        const sx = 0.72 + rand() * 1.18;
+        const sz = 0.58 + rand() * 0.96;
+        const sy = 0.08 + rand() * 0.06;
+        const phase = rand() * Math.PI * 2;
+        const yaw = rand() * Math.PI * 2;
+        foamSpecs[i] = { fx, fz, sx, sy, sz, phase, yaw };
+
+        dummy.position.set(fx, oceanY + 0.07, fz);
+        dummy.rotation.set(0, yaw, 0);
+        dummy.scale.set(sx, sy, sz);
+        dummy.updateMatrix();
+        shoreFoamInst.setMatrixAt(i, dummy.matrix);
     }
+    if (shoreFoamInst.instanceMatrix) shoreFoamInst.instanceMatrix.needsUpdate = true;
+    group.add(shoreFoamInst);
 
     // ---------------------------------------------------------------------
-    // 3. Static Distant Low-Poly Mountain Ring (InstancedMesh, Non-Walkable)
+    // 4. Swimming & Leaping Coastal Fish Schools (InstancedMesh + Splashes)
+    // ---------------------------------------------------------------------
+    const fishCount = ecoGraphics ? 12 : 28;
+    const schoolCount = ecoGraphics ? 2 : 4;
+    const leaperCount = ecoGraphics ? 2 : 3;
+
+    const fishGeo = buildLowPolyFishGeometry(T);
+    const fishMat = new T.MeshStandardMaterial({
+        color: initialRestMode ? 0x93c5fd : 0xffffff,
+        emissive: initialRestMode ? 0x0e2a4d : 0x0c4a6e,
+        emissiveIntensity: initialRestMode ? 0.34 : 0.22,
+        roughness: 0.32,
+        metalness: 0.25,
+        flatShading: true
+    });
+    const fishInst = new T.InstancedMesh(fishGeo, fishMat, fishCount);
+    fishInst.name = 'ScenicCoastalFishSchools';
+    fishInst.userData.isFishSchools = true;
+
+    const fishPalette = [0x38bdf8, 0x2dd4bf, 0xf59e0b, 0x7dd3fc, 0xfb923c];
+    const fishSpecs = new Array(fishCount);
+    const schoolAngles = [];
+    const schoolRadii = [];
+    const schoolSpeeds = [];
+    for (let s = 0; s < schoolCount; s += 1) {
+        schoolAngles.push((s / schoolCount) * Math.PI * 2 + 0.45);
+        schoolRadii.push(islandRadius + 4.8 + s * 2.4);
+        schoolSpeeds.push((s % 2 === 0 ? 1 : -1) * (0.095 + s * 0.015));
+    }
+
+    let leapersAssigned = 0;
+    for (let i = 0; i < fishCount; i += 1) {
+        const sIdx = i % schoolCount;
+        const rankInSchool = Math.floor(i / schoolCount);
+        const isLeaper = (rankInSchool === 0 && leapersAssigned < leaperCount);
+        const leaperSlot = isLeaper ? leapersAssigned : -1;
+        if (isLeaper) leapersAssigned += 1;
+
+        const baseAngle = schoolAngles[sIdx] + (rand() - 0.5) * 0.36;
+        const radius = schoolRadii[sIdx] + (rand() - 0.5) * 2.8;
+        const speed = schoolSpeeds[sIdx] * (0.92 + rand() * 0.16);
+        const depthOffset = -0.22 - rand() * 0.28;
+        const scale = isLeaper ? (0.82 + rand() * 0.18) : (0.58 + rand() * 0.32);
+        const phase = rand() * Math.PI * 2;
+        const leapPeriod = 5.8 + leaperSlot * 1.45;
+        const leapOffset = leaperSlot * 2.1 + 1.0;
+        const leapArcDur = 1.25;
+        const leapHeight = 1.65 + (leaperSlot % 2) * 0.45;
+
+        fishSpecs[i] = {
+            baseAngle,
+            radius,
+            speed,
+            depthOffset,
+            scale,
+            phase,
+            isLeaper,
+            leaperSlot,
+            leapPeriod,
+            leapOffset,
+            leapArcDur,
+            leapHeight,
+            lastY: oceanY + depthOffset
+        };
+
+        if (typeof fishInst.setColorAt === 'function') {
+            tmpColor.setHex(fishPalette[i % fishPalette.length]);
+            fishInst.setColorAt(i, tmpColor);
+        }
+    }
+    if (fishInst.instanceColor) fishInst.instanceColor.needsUpdate = true;
+    group.add(fishInst);
+
+    // Pooled sunlit splash droplets triggered when leaping fish break the water
+    const dropletsPerLeaper = 6;
+    const splashCount = leaperCount * dropletsPerLeaper;
+    const splashGeo = new T.OctahedronGeometry(0.14, 0);
+    const splashMat = new T.MeshBasicMaterial({
+        color: initialRestMode ? 0xbae6fd : 0xfef9c3,
+        transparent: true,
+        opacity: 0.78,
+        depthWrite: false
+    });
+    const splashInst = new T.InstancedMesh(splashGeo, splashMat, splashCount);
+    splashInst.name = 'ScenicFishSplashBursts';
+    splashInst.userData.isFishSplash = true;
+    for (let i = 0; i < splashCount; i += 1) {
+        dummy.position.set(0, oceanY - 5, 0);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.set(0.001, 0.001, 0.001);
+        dummy.updateMatrix();
+        splashInst.setMatrixAt(i, dummy.matrix);
+    }
+    if (splashInst.instanceMatrix) splashInst.instanceMatrix.needsUpdate = true;
+    group.add(splashInst);
+
+    // ---------------------------------------------------------------------
+    // 5. Rocking Wooden Sailboats (Wave-Synced Bob, Pitch, Roll & Bow Glow)
+    // ---------------------------------------------------------------------
+    const boatCount = ecoGraphics ? 2 : 4;
+    const sailboatsGroup = new T.Group();
+    sailboatsGroup.name = 'ScenicWoodenSailboats';
+    sailboatsGroup.userData.isSailboatsGroup = true;
+
+    const sharedBoatMats = {
+        hullWood: new T.MeshStandardMaterial({ color: 0x8b5a2b, roughness: 0.86, flatShading: true }),
+        hullTrim: new T.MeshStandardMaterial({ color: 0x5c3718, roughness: 0.88, flatShading: true }),
+        deckWood: new T.MeshStandardMaterial({ color: 0xc89d6c, roughness: 0.85, flatShading: true }),
+        jibSail: new T.MeshStandardMaterial({
+            color: 0xfff7ed,
+            roughness: 0.78,
+            side: T.DoubleSide,
+            flatShading: true
+        })
+    };
+    const sailColors = [0xfff3db, 0xe07a5f, 0xfef3c7, 0xd97746];
+    const bowLanternMat = new T.MeshStandardMaterial({
+        color: 0xfef3c7,
+        emissive: 0xf59e0b,
+        emissiveIntensity: initialRestMode ? 2.25 : 0.75,
+        roughness: 0.22
+    });
+
+    const boats = [];
+    for (let b = 0; b < boatCount; b += 1) {
+        const sailMat = new T.MeshStandardMaterial({
+            color: sailColors[b % sailColors.length],
+            roughness: 0.76,
+            side: T.DoubleSide,
+            flatShading: true
+        });
+        const scale = 0.92 + (b % 2) * 0.24;
+        const built = buildWoodenSailboat(T, sharedBoatMats, sailMat, bowLanternMat, scale);
+        const angle = (b / boatCount) * Math.PI * 2 + 0.62;
+        const orbitRadius = islandRadius + 18 + b * 6.8;
+        const orbitSpeed = (b % 2 === 0 ? 1 : -1) * (0.018 + (b % 3) * 0.005);
+        const bx = Math.cos(angle) * orbitRadius;
+        const bz = Math.sin(angle) * orbitRadius;
+        const heading = angle + (orbitSpeed >= 0 ? Math.PI * 0.5 : -Math.PI * 0.5);
+        built.group.position.set(bx, oceanY + 0.18, bz);
+        built.group.rotation.y = heading;
+        sailboatsGroup.add(built.group);
+        boats.push({
+            group: built.group,
+            bowLantern: built.bowLantern,
+            baseAngle: angle,
+            orbitRadius,
+            orbitSpeed,
+            scale
+        });
+    }
+    group.add(sailboatsGroup);
+
+    // ---------------------------------------------------------------------
+    // 6. Static Distant Low-Poly Mountain Ring (InstancedMesh, Non-Walkable)
     // ---------------------------------------------------------------------
     const mountainGroup = new T.Group();
     mountainGroup.name = 'ScenicDistantMountains';
@@ -378,7 +829,7 @@ export function buildScenicHorizonBackdrop(threeRef, scene, opts = {}) {
     group.add(mountainGroup);
 
     // ---------------------------------------------------------------------
-    // 4. Drifting Low-Poly Cloud Ring (InstancedMesh Multi-Puff Clusters)
+    // 7. Drifting Low-Poly Cloud Ring (InstancedMesh Multi-Puff Clusters)
     // ---------------------------------------------------------------------
     const cloudRingGroup = new T.Group();
     cloudRingGroup.name = 'ScenicDriftingClouds';
@@ -452,6 +903,7 @@ export function buildScenicHorizonBackdrop(threeRef, scene, opts = {}) {
 
     let lastRestMode = initialRestMode;
     let disposed = false;
+    let frameTick = 0;
 
     function applyAtmosphereMode(isRest) {
         const rest = Boolean(isRest);
@@ -462,16 +914,38 @@ export function buildScenicHorizonBackdrop(threeRef, scene, opts = {}) {
         if (sunHalo) sunHalo.visible = !rest;
         if (moonHalo) moonHalo.visible = rest;
 
+        // Smoothly swap ocean vertex color buffer in-place (zero allocations)
+        if (oceanData.colorAttr && oceanData.colorAttr.array) {
+            const src = rest ? oceanData.restColors : oceanData.dayColors;
+            oceanData.colorAttr.array.set(src);
+            oceanData.colorAttr.needsUpdate = true;
+        }
         if (oceanMat && oceanMat.color && typeof oceanMat.color.setHex === 'function') {
-            oceanMat.color.setHex(rest ? 0x10203a : 0x1d4e78);
+            oceanMat.color.setHex(rest ? 0x93b4dc : 0xffffff);
             if (oceanMat.emissive && typeof oceanMat.emissive.setHex === 'function') {
-                oceanMat.emissive.setHex(rest ? 0x0b1730 : 0x153456);
+                oceanMat.emissive.setHex(rest ? 0x09162e : 0x0f3252);
             }
-            oceanMat.emissiveIntensity = rest ? 0.38 : 0.48;
+            oceanMat.emissiveIntensity = rest ? 0.38 : 0.32;
         }
         if (foamMat && foamMat.color && typeof foamMat.color.setHex === 'function') {
-            foamMat.color.setHex(rest ? 0x93c5fd : 0xfef3c7);
-            foamMat.opacity = rest ? 0.22 : 0.34;
+            foamMat.color.setHex(rest ? 0x93c5fd : 0xfef9ec);
+            if (foamMat.emissive && typeof foamMat.emissive.setHex === 'function') {
+                foamMat.emissive.setHex(rest ? 0x1e3a5f : 0xbae6fd);
+            }
+            foamMat.opacity = rest ? 0.36 : 0.62;
+        }
+        if (fishMat && fishMat.color && typeof fishMat.color.setHex === 'function') {
+            fishMat.color.setHex(rest ? 0x93c5fd : 0xffffff);
+            if (fishMat.emissive && typeof fishMat.emissive.setHex === 'function') {
+                fishMat.emissive.setHex(rest ? 0x0e2a4d : 0x0c4a6e);
+            }
+            fishMat.emissiveIntensity = rest ? 0.34 : 0.22;
+        }
+        if (splashMat && splashMat.color && typeof splashMat.color.setHex === 'function') {
+            splashMat.color.setHex(rest ? 0xbae6fd : 0xfef9c3);
+        }
+        if (bowLanternMat) {
+            bowLanternMat.emissiveIntensity = rest ? 2.25 : 0.75;
         }
         if (mountainMat && mountainMat.color && typeof mountainMat.color.setHex === 'function') {
             mountainMat.color.setHex(rest ? 0x1e2c4a : 0x3b5875);
@@ -491,7 +965,7 @@ export function buildScenicHorizonBackdrop(threeRef, scene, opts = {}) {
     }
 
     /**
-     * Zero-allocation per-frame scenic horizon update.
+     * Zero-allocation per-frame scenic horizon & living ocean update.
      * @param {number} elapsed - Elapsed time in seconds
      * @param {boolean} isRestMode - Whether Starry Rest Mode is active
      */
@@ -503,19 +977,136 @@ export function buildScenicHorizonBackdrop(threeRef, scene, opts = {}) {
             applyAtmosphereMode(rest);
         }
 
-        // Gentle shoreline foam breathing & subtle ocean shimmer
-        const foamWave = 1 + Math.sin(t * 1.1) * 0.018;
-        foamRing.scale.set(foamWave, foamWave, 1);
-        foamMat.opacity = (rest ? 0.20 : 0.32) + Math.sin(t * 1.4) * 0.04;
+        frameTick += 1;
 
-        for (let i = 0; i < shimmerRings.length; i += 1) {
-            const item = shimmerRings[i];
-            const wave = 1 + Math.sin(t * 0.95 + item.phase) * 0.025;
-            item.mesh.scale.set(wave, wave, 1);
-            item.mat.opacity = Math.max(0.03, item.baseOpacity + Math.sin(t * 1.3 + item.phase) * 0.03);
+        // 1. Animate subdivided ocean mesh vertex Y heights in-place (zero allocations)
+        const posArr = oceanData.posArr;
+        const baseXZ = oceanData.baseXZ;
+        const vCount = oceanData.vCount;
+        for (let i = 0; i < vCount; i += 1) {
+            const wx = baseXZ[i * 2];
+            const wz = baseXZ[i * 2 + 1];
+            posArr[i * 3 + 1] = sampleOceanWaveHeight(wx, wz, t, oceanWaveOpts);
+        }
+        if (oceanData.posAttr) {
+            oceanData.posAttr.needsUpdate = true;
+        }
+        // Recompute faceted normals every 2nd frame for crisp sun glints at 60 FPS
+        if ((frameTick & 1) === 0 && typeof oceanData.geo.computeVertexNormals === 'function') {
+            oceanData.geo.computeVertexNormals();
         }
 
-        // Slow majestic cloud drift around the sky ring (O(1) group transform)
+        // 2. Bob & softly breathe organic shoreline foam clusters on wave swells
+        for (let i = 0; i < foamCount; i += 1) {
+            const f = foamSpecs[i];
+            const wh = sampleOceanWaveHeight(f.fx, f.fz, t, oceanWaveOpts);
+            const pulse = 0.88 + Math.sin(t * 1.45 + f.phase) * 0.16;
+            dummy.position.set(f.fx, oceanY + wh + 0.06, f.fz);
+            dummy.rotation.set(0, f.yaw + Math.sin(t * 0.4 + f.phase) * 0.08, 0);
+            dummy.scale.set(f.sx * pulse, f.sy, f.sz * pulse);
+            dummy.updateMatrix();
+            shoreFoamInst.setMatrixAt(i, dummy.matrix);
+        }
+        if (shoreFoamInst.instanceMatrix) shoreFoamInst.instanceMatrix.needsUpdate = true;
+
+        // 3. Cruise & leap coastal fish schools + sunlit splash bursts
+        for (let i = 0; i < fishCount; i += 1) {
+            const f = fishSpecs[i];
+            const ang = f.baseAngle + t * f.speed;
+            const rWobble = f.radius + Math.sin(t * 0.85 + f.phase) * 0.65;
+            const fx = Math.cos(ang) * rWobble;
+            const fz = Math.sin(ang) * rWobble;
+            const wh = sampleOceanWaveHeight(fx, fz, t, oceanWaveOpts);
+            const dirSign = f.speed >= 0 ? 1 : -1;
+            const heading = Math.atan2(Math.cos(ang) * dirSign, -Math.sin(ang) * dirSign);
+
+            let fy = oceanY + wh + f.depthOffset + Math.sin(t * 2.1 + f.phase) * 0.08;
+            let pitch = 0;
+            const bank = dirSign * 0.18 + Math.sin(t * 8.5 + f.phase) * 0.14;
+
+            if (f.isLeaper) {
+                const cycleT = ((t + f.leapOffset) % f.leapPeriod + f.leapPeriod) % f.leapPeriod;
+                if (cycleT < f.leapArcDur) {
+                    const u = cycleT / f.leapArcDur;
+                    const arcY = 4 * u * (1 - u) * f.leapHeight;
+                    fy = oceanY + wh - 0.1 + arcY;
+                    // Nose-up on launch, nose-down cleanly on splashdown
+                    pitch = -(1 - 2 * u) * 0.78;
+                }
+
+                // Trigger sunlit splash spray droplets right at takeoff (0..0.45s) & reentry (arcDur..arcDur+0.5s)
+                let splashAge = -1;
+                if (cycleT < 0.48) {
+                    splashAge = cycleT / 0.48;
+                } else if (cycleT >= f.leapArcDur && cycleT < f.leapArcDur + 0.55) {
+                    splashAge = (cycleT - f.leapArcDur) / 0.55;
+                }
+
+                const baseIdx = f.leaperSlot * dropletsPerLeaper;
+                for (let d = 0; d < dropletsPerLeaper; d += 1) {
+                    const idx = baseIdx + d;
+                    if (splashAge >= 0 && splashAge < 1) {
+                        const dAng = (d / dropletsPerLeaper) * Math.PI * 2 + f.leaperSlot;
+                        const spread = 0.25 + splashAge * 1.15;
+                        const dropY = 4 * splashAge * (1 - splashAge) * 0.62;
+                        const dropScale = Math.max(0.01, (1 - splashAge) * 0.95);
+                        dummy.position.set(
+                            fx + Math.cos(dAng) * spread,
+                            oceanY + wh + 0.08 + dropY,
+                            fz + Math.sin(dAng) * spread
+                        );
+                        dummy.rotation.set(splashAge * 2, dAng, 0);
+                        dummy.scale.set(dropScale, dropScale, dropScale);
+                    } else {
+                        dummy.position.set(0, oceanY - 6, 0);
+                        dummy.rotation.set(0, 0, 0);
+                        dummy.scale.set(0.001, 0.001, 0.001);
+                    }
+                    dummy.updateMatrix();
+                    splashInst.setMatrixAt(idx, dummy.matrix);
+                }
+            }
+
+            f.lastY = fy;
+            dummy.position.set(fx, fy, fz);
+            dummy.rotation.set(pitch, heading, bank);
+            dummy.scale.set(f.scale, f.scale, f.scale);
+            dummy.updateMatrix();
+            fishInst.setMatrixAt(i, dummy.matrix);
+        }
+        if (fishInst.instanceMatrix) fishInst.instanceMatrix.needsUpdate = true;
+        if (splashInst.instanceMatrix) splashInst.instanceMatrix.needsUpdate = true;
+
+        // 4. Rocking wooden sailboats synced to live wave bob, pitch & roll
+        for (let b = 0; b < boats.length; b += 1) {
+            const boat = boats[b];
+            const ang = boat.baseAngle + t * boat.orbitSpeed;
+            const bx = Math.cos(ang) * boat.orbitRadius;
+            const bz = Math.sin(ang) * boat.orbitRadius;
+            const dirSign = boat.orbitSpeed >= 0 ? 1 : -1;
+            const heading = Math.atan2(Math.cos(ang) * dirSign, -Math.sin(ang) * dirSign);
+            const fwdX = Math.sin(heading);
+            const fwdZ = Math.cos(heading);
+            const rightX = fwdZ;
+            const rightZ = -fwdX;
+
+            const hCenter = sampleOceanWaveHeight(bx, bz, t, oceanWaveOpts);
+            const hBow = sampleOceanWaveHeight(bx + fwdX * 1.65, bz + fwdZ * 1.65, t, oceanWaveOpts);
+            const hStern = sampleOceanWaveHeight(bx - fwdX * 1.65, bz - fwdZ * 1.65, t, oceanWaveOpts);
+            const hPort = sampleOceanWaveHeight(bx - rightX * 0.85, bz - rightZ * 0.85, t, oceanWaveOpts);
+            const hStbd = sampleOceanWaveHeight(bx + rightX * 0.85, bz + rightZ * 0.85, t, oceanWaveOpts);
+
+            boat.group.position.set(bx, oceanY + hCenter + 0.18, bz);
+            boat.group.rotation.y = heading;
+            boat.group.rotation.x = Math.atan2(hStern - hBow, 3.3) * 0.9;
+            boat.group.rotation.z = Math.atan2(hPort - hStbd, 1.7) * 0.78;
+        }
+        if (bowLanternMat) {
+            const baseGlow = rest ? 2.25 : 0.75;
+            bowLanternMat.emissiveIntensity = baseGlow + Math.sin(t * 2.8) * 0.14;
+        }
+
+        // 5. Slow majestic cloud drift around the sky ring (O(1) group transform)
         cloudRingGroup.rotation.y = t * 0.014;
         cloudRingGroup.position.y = Math.sin(t * 0.28) * 0.45;
 
@@ -524,6 +1115,9 @@ export function buildScenicHorizonBackdrop(threeRef, scene, opts = {}) {
         }
     }
 
+    // Run initial t=0 layout so fish & boats sit cleanly on the wave surface immediately
+    update(0, initialRestMode);
+
     function dispose() {
         if (disposed) return;
         disposed = true;
@@ -531,14 +1125,24 @@ export function buildScenicHorizonBackdrop(threeRef, scene, opts = {}) {
             group.parent.remove(group);
         }
         disposeTree(group);
-        shimmerRings.length = 0;
+        boats.length = 0;
+        foamSpecs.length = 0;
+        fishSpecs.length = 0;
     }
 
     return {
         group,
         oceanMesh,
-        foamRing,
-        shimmerRings,
+        shoreFoamInst,
+        // Backward-compat alias (organic InstancedMesh foam puffs — ZERO RingGeometry!)
+        foamRing: shoreFoamInst,
+        shimmerRings: [],
+        fishInst,
+        fishSpecs,
+        splashInst,
+        sailboatsGroup,
+        boats,
+        bowLanternMat,
         mountainGroup,
         mountainInst,
         cloudRingGroup,
@@ -550,6 +1154,12 @@ export function buildScenicHorizonBackdrop(threeRef, scene, opts = {}) {
             islandRadius,
             oceanRadius,
             oceanY,
+            oceanSegments,
+            foamCount,
+            fishCount,
+            schoolCount,
+            leaperCount,
+            boatCount,
             mountainMinRadius,
             mountainMaxRadius,
             cloudMinRadius,
@@ -568,6 +1178,7 @@ export function buildScenicHorizonBackdrop(threeRef, scene, opts = {}) {
 }
 
 export const KoinoniaScenicHorizon = Object.freeze({
+    sampleOceanWaveHeight,
     buildScenicHorizonBackdrop
 });
 
