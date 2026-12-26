@@ -27,6 +27,8 @@
         hintMsg: '',
         completed: false,
         completedProfile: null,
+        selectedEvent: null,
+        rsvpDone: false,
         query: {},
         gsiInitialized: false
     };
@@ -41,7 +43,7 @@
     }
 
     function readSafeQuery() {
-        const out = { returnUrl: '/play', join: '', campfire: '', course: '' };
+        const out = { returnUrl: '/play', join: '', campfire: '', course: '', event: '' };
         try {
             const sp = new URLSearchParams(global.location.search || '');
             const ret = String(sp.get('return') || '').trim();
@@ -54,6 +56,8 @@
             if (cf) out.campfire = cf;
             const course = String(sp.get('course') || '').trim().toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 32);
             if (course) out.course = course;
+            const ev = String(sp.get('event') || '').trim().replace(/[^0-9]/g, '').slice(0, 10);
+            if (ev) out.event = ev;
         } catch (_err) {}
         return out;
     }
@@ -66,8 +70,21 @@
         if (state.query.join) params.set('join', state.query.join);
         if (state.query.campfire) params.set('campfire', state.query.campfire);
         if (state.query.course) params.set('course', state.query.course);
+        if (state.query.event) params.set('event', state.query.event);
         const qs = params.toString();
         return qs ? `${base}?${qs}` : base;
+    }
+
+    function renderSelectedEventBanner() {
+        if (!state.query.event && !state.selectedEvent) return '';
+        const ev = state.selectedEvent;
+        const title = ev && ev.title ? ev.title : 'Upcoming Torchbearers Gathering';
+        const meta = ev ? [ev.eventDate, ev.eventTime, ev.locationLabel].filter(Boolean).join(' · ') : 'VIP Check-In Pass';
+        return `
+            <div class="kp-join-preview-chip" role="status" data-kp-join-event-banner="1">
+                <span>🎟️ Saving your Koinonia progress + unlocking your VIP Check-In Pass for <strong>${escapeHtml(title)}</strong>${meta ? ` (${escapeHtml(meta)})` : ''}</span>
+            </div>
+        `;
     }
 
     function renderGuestPreviewChip() {
@@ -118,6 +135,11 @@
             (state.completedProfile && (state.completedProfile.name || state.completedProfile.displayName)) || 'Friend'
         );
         const backUrl = escapeHtml(buildReturnToKoinoniaUrl());
+        const eventRsvpHtml = state.query.event
+            ? (state.rsvpDone
+                ? `<a href="/?event=${encodeURIComponent(state.query.event)}" class="kp-btn kp-btn--primary">✓ RSVP Confirmed — View Check-In QR Pass</a>`
+                : `<button type="button" class="kp-btn kp-btn--primary" data-kp-join-action="rsvp-event">🎟️ Complete Event RSVP &amp; View Check-In QR</button>`)
+            : '';
         stage.innerHTML = `
             <div class="kp-card kp-join-card" data-kp-join-complete="1">
                 <div class="kp-brand-row">
@@ -128,13 +150,15 @@
                     </div>
                 </div>
                 <p class="kp-subtitle">
-                    Welcome, <strong>${memberName}</strong>! Your Koinonia island avatar, Summit Trials &amp; Hoops medals, Builders Bay co-op stats, and Campfires are now safely linked to your account.
+                    Welcome, <strong>${memberName}</strong>! Your Koinonia island avatar, Summit Trials &amp; Sports Fest medals, Builders Bay co-op stats, and Campfires are now safely linked to your account.
                 </p>
+                ${renderSelectedEventBanner()}
                 <div class="kp-join-preview-chip">
                     <span>🌱 Explorer space unlocked · Check-In QR Pass &amp; open gatherings ready anytime!</span>
                 </div>
                 <div class="kp-modal-actions">
-                    <a href="${backUrl}" class="kp-btn kp-btn--primary">🏝️ Return to Koinonia (/play)</a>
+                    ${eventRsvpHtml}
+                    <a href="${backUrl}" class="kp-btn ${eventRsvpHtml ? 'kp-btn--ghost' : 'kp-btn--primary'}">🏝️ Return to Koinonia (/play)</a>
                     <a href="/" class="kp-btn kp-btn--ghost">🌱 Open Fire of God Community Portal (/)</a>
                 </div>
             </div>
@@ -195,6 +219,7 @@
                     Create your free Explorer account in the <strong>Fire of God Ministries Community Portal</strong> — warm, welcoming, and always at your own pace.
                 </p>
 
+                ${renderSelectedEventBanner()}
                 ${previewHtml}
 
                 <ul class="kp-join-benefits" aria-label="Why join Fire Of God Ministries Community Portal">
@@ -383,15 +408,44 @@
         }
     }
 
+    async function completeSelectedEventRsvp() {
+        const eventId = Number(state.query.event);
+        if (!Number.isInteger(eventId) || eventId <= 0) return;
+        try {
+            const res = await fetch(`/api/koinonia/public/live-stage/${eventId}/preregister`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'same-origin',
+                cache: 'no-store',
+                body: JSON.stringify({})
+            });
+            if (res.ok) {
+                state.rsvpDone = true;
+                if (state.completed) renderWelcomeSuccessCard();
+                else renderAlreadySignedInCard();
+            }
+        } catch (_err) {}
+    }
+
     async function boot() {
         state.query = readSafeQuery();
         try {
-            const [cfgRes, sessRes] = await Promise.all([
+            const reqs = [
                 fetch('/api/config/public', { credentials: 'same-origin', cache: 'no-store' }),
                 fetch('/api/koinonia/public/session', { credentials: 'same-origin', cache: 'no-store' })
-            ]);
+            ];
+            if (state.query.event) {
+                reqs.push(fetch('/api/koinonia/public/live-stage', { credentials: 'same-origin', cache: 'no-store' }));
+            }
+            const [cfgRes, sessRes, stageRes] = await Promise.all(reqs);
             state.publicConfig = cfgRes.ok ? await cfgRes.json().catch(() => null) : null;
             state.session = sessRes.ok ? await sessRes.json().catch(() => null) : null;
+            if (stageRes && stageRes.ok) {
+                const stageData = await stageRes.json().catch(() => null);
+                const list = stageData && Array.isArray(stageData.events) ? stageData.events : [];
+                const targetId = Number(state.query.event);
+                state.selectedEvent = list.find((e) => Number(e.id) === targetId) || (stageData && stageData.featuredEvent) || null;
+            }
         } catch (_err) {
             state.publicConfig = { googleSignInEnabled: false, googleOauthClientId: null };
             state.session = { mode: 'none' };
@@ -435,6 +489,8 @@
                 renderJoinForm();
                 const chk = document.getElementById('kpJoinLegalCheck');
                 if (chk && typeof chk.focus === 'function') chk.focus();
+            } else if (action === 'rsvp-event') {
+                void completeSelectedEventRsvp();
             }
         });
 

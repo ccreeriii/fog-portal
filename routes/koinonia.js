@@ -264,7 +264,7 @@ const INNER_CAMPFIRE_SEAT_COUNT = 12;
 const MAX_VISIBLE_PRESENCE = 60;
 const MAX_OUTER_CROWD_DISPLAY = 36; // Members 13–48 rendered in outer meadow crowd ring
 const MAX_LIVE_PRESENCE_ENTRIES = 500;
-const LIVE_PRESENCE_TTL_MS = 55 * 1000;
+const LIVE_PRESENCE_TTL_MS = 45 * 1000;
 const AFFINITY_CACHE_TTL_MS = 60 * 1000;
 const FELLOWSHIP_SPARK_COOLDOWN_MS = 30 * 1000;
 const ALLOWED_PRESENCE_STATES = Object.freeze(new Set(['seated', 'walking', 'standing']));
@@ -1052,8 +1052,15 @@ function mountKoinoniaRoutes(app, deps = {}) {
     const getNowTs = () => (typeof getManilaTime === 'function' ? getManilaTime() : getManilaTimestamp());
     const heartbeatRateBuckets = new Map();
 
-    // v170 — Lightweight In-Memory Live Presence Map & Anti-Spam Cooldowns (ZERO SQLite writes per footstep)
+    // v170 / v191 — Lightweight In-Memory Unified Live Presence Map & Anti-Spam Cooldowns (ZERO SQLite writes per footstep)
     const livePresenceMap = new Map();
+    const unifiedPresenceMap = (app.locals && app.locals.koinoniaUnifiedPresence instanceof Map)
+        ? app.locals.koinoniaUnifiedPresence
+        : new Map();
+    if (app.locals && typeof app.locals === 'object') {
+        app.locals.koinoniaUnifiedPresence = unifiedPresenceMap;
+    }
+    const { deriveOpaqueActorKey: deriveMemberOpaqueKey } = require('../lib/koinonia-guest');
     const affinityCache = new Map(); // youthId -> { groupKeys: Set<string>, cachedAt: number }
     const fellowshipSparkCooldowns = new Map(); // `${fromId}:${toId}` -> lastAwardMs
 
@@ -1061,6 +1068,13 @@ function mountKoinoniaRoutes(app, deps = {}) {
         for (const [id, entry] of livePresenceMap.entries()) {
             if (!entry || nowMs - entry.updatedAt > LIVE_PRESENCE_TTL_MS) {
                 livePresenceMap.delete(id);
+                if (entry && entry.actorKey) unifiedPresenceMap.delete(entry.actorKey);
+            }
+        }
+        for (const [key, entry] of unifiedPresenceMap.entries()) {
+            const seenAt = Number(entry && (entry.lastSeenMs || entry.updatedAt)) || 0;
+            if (!entry || nowMs - seenAt > LIVE_PRESENCE_TTL_MS) {
+                unifiedPresenceMap.delete(key);
             }
         }
         if (livePresenceMap.size > MAX_LIVE_PRESENCE_ENTRIES) {
@@ -1214,16 +1228,56 @@ function mountKoinoniaRoutes(app, deps = {}) {
 
         // Strictly omit ALL incognito members from visible presence & totalOnline count
         const visibleRaw = [];
+        const seenActorKeys = new Set();
         for (const [id, entry] of livePresenceMap.entries()) {
             if (incognitoSet && incognitoSet.has(id)) {
                 livePresenceMap.delete(id);
+                unifiedPresenceMap.delete(deriveMemberOpaqueKey('member', id));
                 continue;
             }
+            const actorKey = entry.actorKey || deriveMemberOpaqueKey('member', id);
+            seenActorKeys.add(actorKey);
             const affinity = id !== viewerYouthId && hasSharedAffinity(viewerAffinitySet, entry.affinityKeys);
             visibleRaw.push({
-                entry,
+                entry: { ...entry, actorKey, badgeKind: 'member' },
                 isSelf: id === viewerYouthId,
                 hasAffinity: affinity
+            });
+        }
+
+        // v191 — Merge active public Guests (and any member who updated via public endpoint) from shared unified map
+        for (const uEntry of unifiedPresenceMap.values()) {
+            if (!uEntry || !uEntry.actorKey || seenActorKeys.has(uEntry.actorKey)) continue;
+            if (uEntry.badgeKind === 'member' && uEntry.youthId && incognitoSet && incognitoSet.has(Number(uEntry.youthId))) {
+                unifiedPresenceMap.delete(uEntry.actorKey);
+                continue;
+            }
+            const seatVal = Number.isInteger(uEntry.seat) ? uEntry.seat : null;
+            const seatCoords = computeDefaultSeatCoords(seatVal !== null ? seatVal : 0);
+            const isGuest = uEntry.badgeKind !== 'member';
+            const parsedYouthId = !isGuest && Number(uEntry.youthId) > 0 ? Number(uEntry.youthId) : null;
+            const isSelfEntry = !isGuest && parsedYouthId !== null && parsedYouthId === viewerYouthId;
+            seenActorKeys.add(uEntry.actorKey);
+            visibleRaw.push({
+                entry: {
+                    actorKey: uEntry.actorKey,
+                    youthId: parsedYouthId,
+                    firstName: formatSafePresenceFirstName(uEntry.displayName || 'Guest'),
+                    displayName: formatSafePresenceFirstName(uEntry.displayName || 'Guest'),
+                    x: Number.isFinite(Number(uEntry.x)) ? Number(uEntry.x) : seatCoords.x,
+                    z: Number.isFinite(Number(uEntry.z)) ? Number(uEntry.z) : seatCoords.z,
+                    facingY: Number.isFinite(Number(uEntry.heading)) ? Number(uEntry.heading) : seatCoords.facingY,
+                    seatIndex: seatVal,
+                    state: uEntry.state || (seatVal !== null ? 'seated' : 'standing'),
+                    colorIndex: Math.abs(parseInt(String(uEntry.actorKey).slice(0, 6), 16) || 1) % INNER_CAMPFIRE_SEAT_COUNT,
+                    lanternLevel: 1,
+                    emote: uEntry.emote || null,
+                    badgeKind: isGuest ? 'guest' : 'member',
+                    avatar: sanitizeAvatarConfig(uEntry.avatar, { strict: false }),
+                    updatedAt: Number(uEntry.lastSeenMs || uEntry.updatedAt) || nowMs
+                },
+                isSelf: isSelfEntry,
+                hasAffinity: false
             });
         }
 
@@ -1243,7 +1297,7 @@ function mountKoinoniaRoutes(app, deps = {}) {
 
         // Allocate up to 12 inner circle slots (0..11), respecting chosen seats first
         const occupiedSeats = new Set();
-        const innerAssigned = new Map(); // youthId -> assignedSeatIndex (0..11)
+        const innerAssigned = new Map(); // actorKey -> assignedSeatIndex (0..11)
         const innerMembers = [];
         const remainingForInner = [];
 
@@ -1253,7 +1307,7 @@ function mountKoinoniaRoutes(app, deps = {}) {
             const reqSeat = item.entry.seatIndex;
             if (Number.isInteger(reqSeat) && reqSeat >= 0 && reqSeat < INNER_CAMPFIRE_SEAT_COUNT && !occupiedSeats.has(reqSeat)) {
                 occupiedSeats.add(reqSeat);
-                innerAssigned.set(item.entry.youthId, reqSeat);
+                innerAssigned.set(item.entry.actorKey, reqSeat);
                 innerMembers.push(item);
             } else {
                 remainingForInner.push(item);
@@ -1276,7 +1330,7 @@ function mountKoinoniaRoutes(app, deps = {}) {
             const item = remainingForInner[i];
             if (innerMembers.length < INNER_CAMPFIRE_SEAT_COUNT) {
                 const freeSeat = claimNextFreeSeat();
-                innerAssigned.set(item.entry.youthId, freeSeat);
+                innerAssigned.set(item.entry.actorKey, freeSeat);
                 innerMembers.push(item);
             } else {
                 overflowItems.push(item);
@@ -1286,21 +1340,28 @@ function mountKoinoniaRoutes(app, deps = {}) {
         const serializeMember = (item, ring) => {
             const e = item.entry;
             const assignedSeat = ring === 'inner'
-                ? (innerAssigned.has(e.youthId) ? innerAssigned.get(e.youthId) : null)
+                ? (innerAssigned.has(e.actorKey) ? innerAssigned.get(e.actorKey) : null)
                 : null;
             return {
-                youthId: e.youthId,
+                actorKey: e.actorKey,
+                youthId: e.youthId != null ? e.youthId : null,
                 firstName: e.firstName,
+                displayName: e.displayName || e.firstName,
                 x: e.x,
                 z: e.z,
                 facingY: e.facingY,
+                heading: e.facingY,
+                seat: e.seatIndex,
                 seatIndex: e.seatIndex,
                 assignedSeatIndex: assignedSeat,
                 state: e.state,
                 colorIndex: e.colorIndex,
                 lanternLevel: e.lanternLevel,
+                emote: e.emote || null,
+                badgeKind: e.badgeKind || 'member',
                 hasAffinity: item.hasAffinity,
                 isSelf: item.isSelf,
+                lastSeenMs: e.updatedAt,
                 ring,
                 avatar: sanitizeAvatarConfig(e.avatar, { strict: false })
             };
@@ -1330,12 +1391,17 @@ function mountKoinoniaRoutes(app, deps = {}) {
     if (app.locals && typeof app.locals === 'object') {
         app.locals.koinoniaPresence = {
             map: livePresenceMap,
+            unifiedMap: unifiedPresenceMap,
             remove(youthId) {
                 const id = Number(youthId);
-                if (Number.isFinite(id)) livePresenceMap.delete(id);
+                if (Number.isFinite(id)) {
+                    livePresenceMap.delete(id);
+                    unifiedPresenceMap.delete(deriveMemberOpaqueKey('member', id));
+                }
             },
             clear() {
                 livePresenceMap.clear();
+                unifiedPresenceMap.clear();
                 affinityCache.clear();
                 fellowshipSparkCooldowns.clear();
             },
@@ -3499,25 +3565,49 @@ function mountKoinoniaRoutes(app, deps = {}) {
             if (viewerIncognito) {
                 // Matthew 6 Privacy: NEVER store or broadcast incognito user's coordinates, seat, or presence
                 livePresenceMap.delete(youthId);
+                unifiedPresenceMap.delete(deriveMemberOpaqueKey('member', youthId));
                 if (app.locals && app.locals.emberHavenCoop && typeof app.locals.emberHavenCoop.removePresence === 'function') {
                     app.locals.emberHavenCoop.removePresence(youthId);
                 }
             } else {
                 const safeFirst = formatSafePresenceFirstName(memberRow.name);
                 const lanternLevel = computeLanternLevel(profRow ? profRow.ember_sparks : 0);
+                const memberActorKey = deriveMemberOpaqueKey('member', youthId);
+                const finalX = seatIndex !== null ? defaultCoords.x : x;
+                const finalZ = seatIndex !== null ? defaultCoords.z : z;
+                const finalFacing = seatIndex !== null ? defaultCoords.facingY : facingY;
+                const nowMs = Date.now();
                 livePresenceMap.set(youthId, {
+                    actorKey: memberActorKey,
                     youthId,
                     firstName: safeFirst,
-                    x: seatIndex !== null ? defaultCoords.x : x,
-                    z: seatIndex !== null ? defaultCoords.z : z,
-                    facingY: seatIndex !== null ? defaultCoords.facingY : facingY,
+                    x: finalX,
+                    z: finalZ,
+                    facingY: finalFacing,
                     seatIndex,
                     state,
                     colorIndex: Math.abs(youthId) % INNER_CAMPFIRE_SEAT_COUNT,
                     lanternLevel,
                     affinityKeys: viewerAffinitySet,
                     avatar: avatarData.avatar,
-                    updatedAt: Date.now()
+                    updatedAt: nowMs
+                });
+                const prevUnified = unifiedPresenceMap.get(memberActorKey);
+                unifiedPresenceMap.set(memberActorKey, {
+                    actorKey: memberActorKey,
+                    youthId,
+                    displayName: safeFirst,
+                    avatar: avatarData.avatar,
+                    seat: seatIndex,
+                    x: finalX,
+                    z: finalZ,
+                    heading: finalFacing,
+                    state,
+                    emote: prevUnified && prevUnified.emote && (nowMs - (prevUnified.emoteAt || 0) < 12000) ? prevUnified.emote : null,
+                    emoteAt: prevUnified ? prevUnified.emoteAt : 0,
+                    badgeKind: 'member',
+                    lastSeenMs: nowMs,
+                    updatedAt: nowMs
                 });
                 if (app.locals && app.locals.emberHavenCoop && typeof app.locals.emberHavenCoop.updatePresence === 'function') {
                     app.locals.emberHavenCoop.updatePresence({
@@ -7401,10 +7491,15 @@ function mountKoinoniaRoutes(app, deps = {}) {
             pruneLivePresence();
             return Array.from(livePresenceMap.values()).map((entry) => ({
                 youthId: entry.youthId,
-                displayName: entry.displayName,
+                actorKey: entry.actorKey || deriveMemberOpaqueKey('member', entry.youthId),
+                displayName: entry.firstName || entry.displayName || 'Friend',
+                firstName: entry.firstName || entry.displayName || 'Friend',
                 avatar: entry.avatar ? { ...entry.avatar } : { ...DEFAULT_AVATAR_CONFIG },
                 seatIndex: entry.seatIndex,
-                state: entry.state || 'standing',
+                x: entry.x,
+                z: entry.z,
+                facingY: entry.facingY,
+                state: entry.state || (entry.seatIndex !== null ? 'seated' : 'standing'),
                 updatedAt: entry.updatedAt
             }));
         }

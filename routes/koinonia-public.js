@@ -49,6 +49,7 @@ const {
 } = require('../lib/koinonia-schema');
 const { getManilaDateKey, getManilaTimestamp } = require('../lib/ember-haven-schema');
 const {
+    SPORTS_FEST_GAMES,
     loadWorldLoopSnapshot,
     claimDailyQuest,
     recordSummitCompletion,
@@ -56,6 +57,11 @@ const {
     getActorBuildersBests,
     recordBuildersCompletion,
     getBuildersLeaderboard,
+    normalizeSportsFestSlug,
+    upsertSportsFestBest,
+    recordSportsFestScore,
+    getSportsFestLeaderboard,
+    getActorSportsFestBests,
     contributeToCommunityGoal,
     grantMasteryBadge
 } = require('../lib/koinonia-world-loop');
@@ -68,12 +74,42 @@ const {
     serializeBuildersRoom
 } = require('../lib/ember-haven-coop');
 
-const PUBLIC_PRESENCE_TTL_MS = 60 * 1000;
+const PUBLIC_PRESENCE_TTL_MS = 45 * 1000;
 const PUBLIC_PRESENCE_MAX_ENTRIES = 300;
 const MAX_PUBLIC_PRESENCE_RETURNED = 48;
+const PUBLIC_ISLAND_COORD_LIMIT = 28;
+const PUBLIC_PRESENCE_ALLOWED_STATES = Object.freeze(new Set(['seated', 'walking', 'standing']));
 const DISALLOWED_FREETEXT_FIELDS = Object.freeze([
     'message', 'text', 'customText', 'custom_text', 'note', 'comment', 'body', 'chat', 'content', 'prompt'
 ]);
+
+function computeDefaultPublicSeatCoords(seatIndex) {
+    const idx = Math.max(0, Math.min(11, Number(seatIndex) || 0));
+    const baseAngle = Math.PI / 2 - Math.PI / 12;
+    const angle = baseAngle + (idx / 12) * Math.PI * 2;
+    const r = 4.45;
+    const x = Math.round(Math.cos(angle) * r * 1000) / 1000;
+    const z = Math.round(Math.sin(angle) * r * 1000) / 1000;
+    const heading = Math.round(Math.atan2(-x, -z) * 1000) / 1000;
+    return { x, z, heading };
+}
+
+function clampPublicCoord(raw, fallback = 0) {
+    if (raw === undefined || raw === null || raw === '') return fallback;
+    const num = Number(raw);
+    if (!Number.isFinite(num)) return null;
+    return Math.round(Math.max(-PUBLIC_ISLAND_COORD_LIMIT, Math.min(PUBLIC_ISLAND_COORD_LIMIT, num)) * 100) / 100;
+}
+
+function normalizePublicHeading(raw, fallback = 0) {
+    if (raw === undefined || raw === null || raw === '') return fallback;
+    const num = Number(raw);
+    if (!Number.isFinite(num)) return null;
+    let a = num;
+    while (a > Math.PI) a -= Math.PI * 2;
+    while (a < -Math.PI) a += Math.PI * 2;
+    return Math.round(a * 1000) / 1000;
+}
 
 function dbGet(db, sql, params = []) {
     return new Promise((resolve, reject) => {
@@ -155,24 +191,120 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
         windowMs: GUEST_PATCH_RATE_WINDOW_MS
     });
 
-    // In-memory public island presence (guests + recent emotes, zero SQLite writes)
-    const publicGuestPresence = new Map(); // actorKey -> { actorKey, displayName, avatar, seat, emote, badgeKind, updatedAt }
+    // v191 — Unified in-memory live presence map shared with routes/koinonia.js (zero per-step SQLite writes, 45s TTL)
+    const publicGuestPresence = (app.locals && app.locals.koinoniaUnifiedPresence instanceof Map)
+        ? app.locals.koinoniaUnifiedPresence
+        : new Map();
+    if (app.locals && typeof app.locals === 'object') {
+        app.locals.koinoniaUnifiedPresence = publicGuestPresence;
+    }
     const cheerCooldowns = new Map(); // actorKey -> lastCheerMs
     const cheerDailyCounts = new Map(); // `${actorKey}:${dateKey}` -> count
 
     function prunePublicPresence(nowMs = Date.now()) {
         for (const [key, entry] of publicGuestPresence.entries()) {
-            if (!entry || (nowMs - entry.updatedAt) > PUBLIC_PRESENCE_TTL_MS) {
+            const seenAt = Number(entry && (entry.lastSeenMs || entry.updatedAt)) || 0;
+            if (!entry || (nowMs - seenAt) > PUBLIC_PRESENCE_TTL_MS) {
                 publicGuestPresence.delete(key);
             }
         }
         if (publicGuestPresence.size > PUBLIC_PRESENCE_MAX_ENTRIES) {
-            const oldest = Array.from(publicGuestPresence.values()).sort((a, b) => a.updatedAt - b.updatedAt);
+            const oldest = Array.from(publicGuestPresence.values()).sort((a, b) => (a.lastSeenMs || a.updatedAt || 0) - (b.lastSeenMs || b.updatedAt || 0));
             const excess = publicGuestPresence.size - PUBLIC_PRESENCE_MAX_ENTRIES;
             for (let i = 0; i < excess; i += 1) {
                 publicGuestPresence.delete(oldest[i].actorKey);
             }
         }
+    }
+
+    async function loadIncognitoYouthSet() {
+        const incognitoRows = await dbAll(
+            db,
+            `SELECT youth_id FROM koinonia_preferences WHERE incognito_mode = 1`
+        ).catch(() => []);
+        return new Set(incognitoRows.map((r) => Number(r.youth_id)));
+    }
+
+    async function buildUnifiedPublicPresenceSnapshot(viewerActorKey = null) {
+        const nowMs = Date.now();
+        prunePublicPresence(nowMs);
+        const incognitoSet = await loadIncognitoYouthSet();
+        const byActorKey = new Map();
+
+        // 1. Safe projection of online non-incognito FOG members from member presence store
+        if (typeof getLiveMemberPresenceEntries === 'function') {
+            const memberEntries = getLiveMemberPresenceEntries() || [];
+            for (let i = 0; i < memberEntries.length; i += 1) {
+                const m = memberEntries[i];
+                if (!m || incognitoSet.has(Number(m.youthId))) continue;
+                const actorKey = m.actorKey || deriveOpaqueActorKey('member', m.youthId);
+                const guestOverlay = publicGuestPresence.get(actorKey);
+                const seatVal = m.seatIndex != null ? Number(m.seatIndex) : null;
+                const fallbackCoords = computeDefaultPublicSeatCoords(seatVal !== null ? seatVal : 0);
+                const lastSeenMs = Math.max(
+                    Number(m.updatedAt) || nowMs,
+                    Number(guestOverlay && (guestOverlay.lastSeenMs || guestOverlay.updatedAt)) || 0
+                );
+                byActorKey.set(actorKey, {
+                    actorKey,
+                    displayName: formatSafeShortFirstName(m.firstName || m.displayName, 'Friend'),
+                    avatar: sanitizeAvatarConfig(m.avatar, { strict: false }),
+                    seat: seatVal,
+                    x: Number.isFinite(Number(m.x)) ? Number(m.x) : fallbackCoords.x,
+                    z: Number.isFinite(Number(m.z)) ? Number(m.z) : fallbackCoords.z,
+                    heading: Number.isFinite(Number(m.facingY)) ? Number(m.facingY) : fallbackCoords.heading,
+                    state: m.state || (seatVal !== null ? 'seated' : 'standing'),
+                    emote: guestOverlay && guestOverlay.emote && (nowMs - (guestOverlay.emoteAt || 0) < 12000) ? guestOverlay.emote : null,
+                    badgeKind: 'member',
+                    isSelf: Boolean(viewerActorKey && actorKey === viewerActorKey),
+                    lastSeenMs
+                });
+            }
+        }
+
+        // 2. Online Guests + Members synced via public presence endpoint
+        for (const item of publicGuestPresence.values()) {
+            if (!item || !item.actorKey) continue;
+            if (item.badgeKind === 'member' && item.youthId && incognitoSet.has(Number(item.youthId))) {
+                publicGuestPresence.delete(item.actorKey);
+                continue;
+            }
+            const itemSeen = Number(item.lastSeenMs || item.updatedAt) || nowMs;
+            const prev = byActorKey.get(item.actorKey);
+            if (prev && prev.lastSeenMs > itemSeen) continue;
+            const seatVal = item.seat != null ? Number(item.seat) : null;
+            const fallbackCoords = computeDefaultPublicSeatCoords(seatVal !== null ? seatVal : 0);
+            byActorKey.set(item.actorKey, {
+                actorKey: item.actorKey,
+                displayName: formatSafeShortFirstName(item.displayName, item.badgeKind === 'member' ? 'Friend' : 'Guest'),
+                avatar: sanitizeAvatarConfig(item.avatar, { strict: false }),
+                seat: seatVal,
+                x: Number.isFinite(Number(item.x)) ? Number(item.x) : fallbackCoords.x,
+                z: Number.isFinite(Number(item.z)) ? Number(item.z) : fallbackCoords.z,
+                heading: Number.isFinite(Number(item.heading)) ? Number(item.heading) : fallbackCoords.heading,
+                state: item.state || (seatVal !== null ? 'seated' : 'standing'),
+                emote: item.emote && (nowMs - (item.emoteAt || 0) < 12000) ? item.emote : null,
+                badgeKind: item.badgeKind === 'member' ? 'member' : 'guest',
+                isSelf: Boolean(viewerActorKey && item.actorKey === viewerActorKey),
+                lastSeenMs: itemSeen
+            });
+        }
+
+        const allEntries = Array.from(byActorKey.values())
+            .sort((a, b) => {
+                if (a.isSelf !== b.isSelf) return a.isSelf ? -1 : 1;
+                return b.lastSeenMs - a.lastSeenMs;
+            });
+        const capped = allEntries.slice(0, MAX_PUBLIC_PRESENCE_RETURNED);
+        const peers = capped.filter((e) => !e.isSelf);
+        return {
+            ok: true,
+            onlineCount: allEntries.length,
+            totalOnline: allEntries.length,
+            peers,
+            visitors: capped,
+            members: capped
+        };
     }
 
     async function loadPublicBetaSettings() {
@@ -495,7 +627,8 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
             if (existingPresence) {
                 existingPresence.displayName = nextName;
                 existingPresence.avatar = { ...nextAvatar };
-                existingPresence.updatedAt = Date.now();
+                existingPresence.lastSeenMs = Date.now();
+                existingPresence.updatedAt = existingPresence.lastSeenMs;
             }
 
             return res.status(200).json({
@@ -555,58 +688,15 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
     app.get('/api/koinonia/public/presence', async (req, res) => {
         setPublicNoStoreHeaders(res);
         try {
-            prunePublicPresence();
-            const entries = [];
-            const seenKeys = new Set();
-
-            // 1. Safe projection of online non-incognito FOG members (if live presence callback wired)
-            if (typeof getLiveMemberPresenceEntries === 'function') {
-                const memberEntries = getLiveMemberPresenceEntries() || [];
-                if (memberEntries.length > 0) {
-                    const incognitoRows = await dbAll(
-                        db,
-                        `SELECT youth_id FROM koinonia_preferences WHERE incognito_mode = 1`
-                    ).catch(() => []);
-                    const incognitoSet = new Set(incognitoRows.map((r) => Number(r.youth_id)));
-
-                    for (let i = 0; i < memberEntries.length; i += 1) {
-                        const m = memberEntries[i];
-                        if (!m || incognitoSet.has(Number(m.youthId))) continue;
-                        const actorKey = deriveOpaqueActorKey('member', m.youthId);
-                        if (seenKeys.has(actorKey)) continue;
-                        seenKeys.add(actorKey);
-                        const guestOverlay = publicGuestPresence.get(actorKey);
-                        entries.push({
-                            actorKey,
-                            displayName: formatSafeShortFirstName(m.displayName, 'Friend'),
-                            avatar: sanitizeAvatarConfig(m.avatar, { strict: false }),
-                            seat: m.seatIndex != null ? Number(m.seatIndex) : null,
-                            emote: guestOverlay && guestOverlay.emote ? guestOverlay.emote : null,
-                            badgeKind: 'member'
-                        });
-                    }
-                }
+            const actor = await resolveKoinoniaActor(req, { db, loadOptionalAuthorizationContext }).catch(() => ({ mode: 'none' }));
+            let viewerActorKey = null;
+            if (actor.mode === 'guest' && actor.guest) {
+                viewerActorKey = actor.guest.actorKey;
+            } else if (actor.mode === 'member' && actor.auth && (actor.auth.youthId || actor.auth.userId)) {
+                viewerActorKey = deriveOpaqueActorKey('member', actor.auth.youthId || actor.auth.userId);
             }
-
-            // 2. Online public guests (and any member who updated via public presence)
-            for (const item of publicGuestPresence.values()) {
-                if (seenKeys.has(item.actorKey)) continue;
-                seenKeys.add(item.actorKey);
-                entries.push({
-                    actorKey: item.actorKey,
-                    displayName: String(item.displayName || 'Guest').slice(0, 8),
-                    avatar: sanitizeAvatarConfig(item.avatar, { strict: false }),
-                    seat: item.seat != null ? Number(item.seat) : null,
-                    emote: item.emote || null,
-                    badgeKind: item.badgeKind === 'member' ? 'member' : 'guest'
-                });
-            }
-
-            return res.status(200).json({
-                ok: true,
-                onlineCount: entries.length,
-                visitors: entries.slice(0, MAX_PUBLIC_PRESENCE_RETURNED)
-            });
+            const snapshot = await buildUnifiedPublicPresenceSnapshot(viewerActorKey);
+            return res.status(200).json(snapshot);
         } catch (err) {
             console.error('[KOINONIA PUBLIC] GET /presence failed:', err && err.message ? err.message : err);
             return res.status(500).json({ ok: false, error: 'Unable to load public presence.' });
@@ -614,7 +704,7 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
     });
 
     // -----------------------------------------------------------------------
-    // POST /api/koinonia/public/presence — In-memory public heartbeat
+    // POST /api/koinonia/public/presence — Unified In-Memory Heartbeat (Guests + Members)
     // -----------------------------------------------------------------------
     app.post('/api/koinonia/public/presence', async (req, res) => {
         setPublicNoStoreHeaders(res);
@@ -625,29 +715,79 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
             }
 
             const body = (req.body && typeof req.body === 'object' && !Array.isArray(req.body)) ? req.body : {};
+            for (let i = 0; i < DISALLOWED_FREETEXT_FIELDS.length; i += 1) {
+                const badKey = DISALLOWED_FREETEXT_FIELDS[i];
+                if (Object.prototype.hasOwnProperty.call(body, badKey) && body[badKey] !== undefined && body[badKey] !== null && String(body[badKey]).trim() !== '') {
+                    return res.status(400).json({
+                        ok: false,
+                        code: 'FREE_TEXT_NOT_ALLOWED',
+                        error: 'Presence heartbeats accept coordinates, seat, and preset emotes only — free text is disabled.'
+                    });
+                }
+            }
+
+            const rawSeat = body.seat !== undefined ? body.seat : body.seatIndex;
             let seat = null;
-            if (body.seat !== undefined && body.seat !== null && body.seat !== '') {
-                const parsed = Number(body.seat);
+            if (rawSeat !== undefined && rawSeat !== null && rawSeat !== '') {
+                const parsed = Number(rawSeat);
                 if (!Number.isInteger(parsed) || parsed < 0 || parsed > 11) {
                     return res.status(400).json({ ok: false, error: 'seat must be an integer 0..11 or null.' });
                 }
                 seat = parsed;
             }
 
+            const fallbackCoords = computeDefaultPublicSeatCoords(seat !== null ? seat : 0);
+            const parsedX = clampPublicCoord(body.x, fallbackCoords.x);
+            const parsedZ = clampPublicCoord(body.z, fallbackCoords.z);
+            if (parsedX === null || parsedZ === null) {
+                return res.status(400).json({ ok: false, error: 'x and z must be finite island coordinates.' });
+            }
+
+            const rawHeading = body.heading !== undefined ? body.heading : (body.facingY !== undefined ? body.facingY : body.angle);
+            const parsedHeading = normalizePublicHeading(rawHeading, fallbackCoords.heading);
+            if (parsedHeading === null) {
+                return res.status(400).json({ ok: false, error: 'heading must be a finite angle.' });
+            }
+
+            let state = seat !== null ? 'seated' : 'standing';
+            if (body.state !== undefined && body.state !== null && body.state !== '') {
+                const cleanState = String(body.state).trim().toLowerCase();
+                if (!PUBLIC_PRESENCE_ALLOWED_STATES.has(cleanState)) {
+                    return res.status(400).json({ ok: false, error: 'state must be seated, walking, or standing.' });
+                }
+                state = cleanState;
+            }
+            if (state === 'walking') seat = null;
+
+            let nextEmote = undefined;
+            if (body.emote !== undefined && body.emote !== null && body.emote !== '') {
+                const cleanEmote = String(body.emote).trim();
+                if (!Object.prototype.hasOwnProperty.call(PUBLIC_CHEER_EMOTES, cleanEmote)) {
+                    return res.status(400).json({ ok: false, code: 'INVALID_EMOTE', error: 'Please select a valid preset emote.' });
+                }
+                nextEmote = cleanEmote;
+            }
+
             let actorKey;
             let displayName;
             let avatar;
             let badgeKind;
+            let memberYouthId = null;
 
             if (actor.mode === 'member') {
                 // Respect Matthew 6 incognito_mode for members
                 const youthId = actor.auth && actor.auth.youthId ? Number(actor.auth.youthId) : null;
+                memberYouthId = youthId;
                 if (youthId) {
                     const pref = await dbGet(db, `SELECT incognito_mode FROM koinonia_preferences WHERE youth_id = ?`, [youthId]).catch(() => null);
                     if (pref && Number(pref.incognito_mode) === 1) {
                         const key = deriveOpaqueActorKey('member', youthId);
                         publicGuestPresence.delete(key);
-                        return res.status(200).json({ ok: true, hiddenByIncognito: true });
+                        if (app.locals && app.locals.koinoniaPresence && typeof app.locals.koinoniaPresence.remove === 'function') {
+                            app.locals.koinoniaPresence.remove(youthId);
+                        }
+                        const snap = await buildUnifiedPublicPresenceSnapshot(key);
+                        return res.status(200).json({ ...snap, hiddenByIncognito: true, incognito: true });
                     }
                 }
                 const profile = await loadSafeMemberPublicProfile(actor.auth);
@@ -662,23 +802,63 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
                 badgeKind = 'guest';
             }
 
+            const nowMs = Date.now();
             const prev = publicGuestPresence.get(actorKey);
+            const finalX = seat !== null ? fallbackCoords.x : parsedX;
+            const finalZ = seat !== null ? fallbackCoords.z : parsedZ;
+            const finalHeading = seat !== null ? fallbackCoords.heading : parsedHeading;
+            const resolvedEmote = nextEmote !== undefined
+                ? nextEmote
+                : (prev && prev.emote && (nowMs - (prev.emoteAt || 0) < 12000) ? prev.emote : null);
+            const resolvedEmoteAt = nextEmote !== undefined ? nowMs : (prev ? prev.emoteAt : 0);
+
             publicGuestPresence.set(actorKey, {
                 actorKey,
+                youthId: memberYouthId,
                 displayName,
                 avatar,
                 seat,
-                emote: prev && prev.emote && (Date.now() - (prev.emoteAt || 0) < 12000) ? prev.emote : null,
-                emoteAt: prev ? prev.emoteAt : 0,
+                x: finalX,
+                z: finalZ,
+                heading: finalHeading,
+                state,
+                emote: resolvedEmote,
+                emoteAt: resolvedEmoteAt,
                 badgeKind,
-                updatedAt: Date.now()
+                lastSeenMs: nowMs,
+                updatedAt: nowMs
             });
-            prunePublicPresence();
 
+            // Keep member livePresenceMap synchronized if member heartbeats via public endpoint
+            if (badgeKind === 'member' && memberYouthId && app.locals && app.locals.koinoniaPresence && app.locals.koinoniaPresence.map) {
+                const mPrev = app.locals.koinoniaPresence.map.get(memberYouthId);
+                app.locals.koinoniaPresence.map.set(memberYouthId, {
+                    actorKey,
+                    youthId: memberYouthId,
+                    firstName: displayName,
+                    x: finalX,
+                    z: finalZ,
+                    facingY: finalHeading,
+                    seatIndex: seat,
+                    state,
+                    colorIndex: Math.abs(memberYouthId) % 12,
+                    lanternLevel: mPrev ? mPrev.lanternLevel : 1,
+                    affinityKeys: mPrev ? mPrev.affinityKeys : new Set(),
+                    avatar,
+                    updatedAt: nowMs
+                });
+            }
+
+            const snap = await buildUnifiedPublicPresenceSnapshot(actorKey);
             return res.status(200).json({
-                ok: true,
+                ...snap,
                 actorKey,
-                seat
+                seat,
+                x: finalX,
+                z: finalZ,
+                heading: finalHeading,
+                state,
+                emote: resolvedEmote
             });
         } catch (err) {
             console.error('[KOINONIA PUBLIC] POST /presence failed:', err && err.message ? err.message : err);
@@ -1019,8 +1199,25 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
     });
 
     // =======================================================================
-    // v188 — Public Free-Throw Hoops Score & Leaderboard (Guests + Members)
+    // v188 / v191 — Public Sports Fest Stadium API (Hoops + Penalty Kick + Volley Rally + Sprint Relay)
     // =======================================================================
+    app.get('/api/koinonia/public/sports/overview', async (req, res) => {
+        setPublicNoStoreHeaders(res);
+        try {
+            const actor = await resolveKoinoniaActor(req, { db, loadOptionalAuthorizationContext });
+            const personalBests = await getActorSportsFestBests(db, actor);
+            return res.status(200).json({
+                ok: true,
+                sports: SPORTS_FEST_GAMES,
+                personalBests,
+                pastoralNote: 'Sports Fest Stadium celebrates fun, teamwork, and sportsmanship — never a holiness score.'
+            });
+        } catch (err) {
+            console.error('[KOINONIA PUBLIC] GET /sports/overview failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to load Sports Fest overview.' });
+        }
+    });
+
     app.post('/api/koinonia/public/sports/score', async (req, res) => {
         setPublicNoStoreHeaders(res);
         try {
@@ -1030,6 +1227,34 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
                 return res.status(401).json({ ok: false, error: 'Active guest or member session required.' });
             }
             const body = (req.body && typeof req.body === 'object' && !Array.isArray(req.body)) ? req.body : {};
+            for (let i = 0; i < DISALLOWED_FREETEXT_FIELDS.length; i += 1) {
+                const badKey = DISALLOWED_FREETEXT_FIELDS[i];
+                if (Object.prototype.hasOwnProperty.call(body, badKey) && body[badKey] !== undefined && body[badKey] !== null && String(body[badKey]).trim() !== '') {
+                    return res.status(400).json({ ok: false, code: 'FREE_TEXT_NOT_ALLOWED', error: 'Free-text fields are not allowed.' });
+                }
+            }
+
+            const rawSport = body.sportSlug !== undefined ? body.sportSlug : (body.sport !== undefined ? body.sport : body.gameSlug);
+            const normalizedSport = rawSport !== undefined && rawSport !== null && String(rawSport).trim() !== ''
+                ? normalizeSportsFestSlug(rawSport)
+                : 'hoops';
+            if (!normalizedSport) {
+                return res.status(400).json({ ok: false, code: 'INVALID_SPORT', error: 'Unknown Sports Fest game.' });
+            }
+
+            // v191 Phase 4A sports: penalty-kick, volley-rally, sprint-relay
+            if (normalizedSport !== 'hoops') {
+                const result = await recordSportsFestScore(db, {
+                    actor,
+                    actorKey: info.actorKey,
+                    sportSlug: normalizedSport,
+                    score: body.score,
+                    elapsedMs: body.elapsedMs !== undefined ? body.elapsedMs : body.elapsed_ms
+                });
+                return res.status(result.status || (result.ok ? 200 : 400)).json(result);
+            }
+
+            // Backward-compatible Free-Throw Hoops validation & persistence
             const shotsMade = Math.floor(Number(body.shotsMade !== undefined ? body.shotsMade : body.shots_made));
             const maxStreak = Math.floor(Number(body.maxStreak !== undefined ? body.maxStreak : (body.max_streak || 0)));
             const score = Math.floor(Number(body.score));
@@ -1086,6 +1311,14 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
                 );
             }
 
+            await upsertSportsFestBest(db, {
+                actor,
+                sportSlug: 'hoops',
+                score: personalBest,
+                elapsedMs: null,
+                medal
+            }).catch(() => {});
+
             await grantMasteryBadge(db, actor, 'hoops-sharp').catch(() => {});
             const communityGoal = await contributeToCommunityGoal(db, {
                 points: 10,
@@ -1094,6 +1327,7 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
 
             return res.status(200).json({
                 ok: true,
+                sportSlug: 'hoops',
                 score,
                 shotsMade,
                 maxStreak,
@@ -1105,13 +1339,26 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
             });
         } catch (err) {
             console.error('[KOINONIA PUBLIC] POST /sports/score failed:', err && err.message ? err.message : err);
-            return res.status(500).json({ ok: false, error: 'Unable to save Hoops score.' });
+            return res.status(500).json({ ok: false, error: 'Unable to save Sports Fest score.' });
         }
     });
 
-    app.get('/api/koinonia/public/sports/leaderboard', async (_req, res) => {
+    app.get('/api/koinonia/public/sports/leaderboard', async (req, res) => {
         setPublicNoStoreHeaders(res);
         try {
+            const rawSport = req.query.sport || req.query.sportSlug || req.query.game;
+            const normalizedSport = rawSport !== undefined && rawSport !== null && String(rawSport).trim() !== ''
+                ? normalizeSportsFestSlug(rawSport)
+                : 'hoops';
+            if (!normalizedSport) {
+                return res.status(400).json({ ok: false, code: 'INVALID_SPORT', error: 'Unknown Sports Fest game.' });
+            }
+
+            if (normalizedSport !== 'hoops') {
+                const board = await getSportsFestLeaderboard(db, { sportSlug: normalizedSport, limit: 15 });
+                return res.status(board.status || (board.ok ? 200 : 400)).json(board);
+            }
+
             const [memberRows, guestRows] = await Promise.all([
                 dbAll(
                     db,
@@ -1169,12 +1416,175 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
 
             return res.status(200).json({
                 ok: true,
+                sportSlug: 'hoops',
                 gameSlug: 'free-throw-hoops',
                 entries
             });
         } catch (err) {
             console.error('[KOINONIA PUBLIC] GET /sports/leaderboard failed:', err && err.message ? err.message : err);
-            return res.status(500).json({ ok: false, error: 'Unable to load public Hoops leaderboard.' });
+            return res.status(500).json({ ok: false, error: 'Unable to load Sports Fest leaderboard.' });
+        }
+    });
+
+    // =======================================================================
+    // v191 — Phase 4B Torchbearers Live Stage & Real-Life VIP Pass Bridge
+    // Strictly safe public event metadata (ZERO attendee lists, ZERO internal notes, ZERO PII)
+    // =======================================================================
+    function computeCountdownSeconds(eventDateStr, timeStartStr) {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(String(eventDateStr || ''))) return 0;
+        let hour = 15;
+        let minute = 0;
+        const m = String(timeStartStr || '').match(/(\d{1,2}):(\d{2})/);
+        if (m) {
+            hour = Math.max(0, Math.min(23, Number(m[1])));
+            minute = Math.max(0, Math.min(59, Number(m[2])));
+        }
+        const isoManila = `${eventDateStr}T${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}:00+08:00`;
+        const targetMs = Date.parse(isoManila);
+        if (!Number.isFinite(targetMs)) return 0;
+        return Math.max(0, Math.floor((targetMs - Date.now()) / 1000));
+    }
+
+    function deriveSafeCategoryTag(titleStr, rawCat) {
+        const cleanCat = String(rawCat || '').trim();
+        if (cleanCat) return cleanCat.slice(0, 32);
+        const low = String(titleStr || '').toLowerCase();
+        if (/sports|hoops|futsal|volley|athletics/.test(low)) return 'Sports Fest';
+        if (/alpha/.test(low)) return 'Alpha Youth';
+        if (/worship|acoustic|concert|jam/.test(low)) return 'Live Music & Fellowship';
+        if (/outreach|serve|mission/.test(low)) return 'Community Outreach';
+        return 'Torchbearers Gathering';
+    }
+
+    app.get('/api/koinonia/public/live-stage', async (req, res) => {
+        setPublicNoStoreHeaders(res);
+        try {
+            const actor = await resolveKoinoniaActor(req, { db, loadOptionalAuthorizationContext }).catch(() => ({ mode: 'none' }));
+            const signedInYouthId = actor.mode === 'member' && actor.auth && actor.auth.youthId
+                ? Number(actor.auth.youthId)
+                : null;
+
+            const today = getManilaDateKey();
+            const cols = await dbAll(db, `PRAGMA table_info(events)`).catch(() => []);
+            const colSet = new Set((cols || []).map((c) => String(c && c.name || '')));
+
+            const selectParts = ['id', 'name', 'event_date'];
+            if (colSet.has('time_start')) selectParts.push('time_start');
+            if (colSet.has('venue')) selectParts.push('venue');
+            if (colSet.has('site_other')) selectParts.push('site_other');
+            if (colSet.has('prereg_title')) selectParts.push('prereg_title');
+            if (colSet.has('prereg_subtitle')) selectParts.push('prereg_subtitle');
+            if (colSet.has('description')) selectParts.push('description');
+            if (colSet.has('category')) selectParts.push('category');
+
+            let rows = [];
+            if (colSet.has('event_date') && colSet.has('name')) {
+                rows = await dbAll(
+                    db,
+                    `SELECT ${selectParts.join(', ')}
+                     FROM events
+                     WHERE event_date >= ?
+                     ORDER BY event_date ASC, id ASC
+                     LIMIT 6`,
+                    [today]
+                ).catch(() => []);
+            }
+
+            let preRegSet = new Set();
+            if (signedInYouthId && rows.length > 0) {
+                const preRegTable = await dbGet(db, `SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'pre_registrations'`).catch(() => null);
+                if (preRegTable) {
+                    const prRows = await dbAll(
+                        db,
+                        `SELECT event_id FROM pre_registrations WHERE youth_id = ?`,
+                        [signedInYouthId]
+                    ).catch(() => []);
+                    preRegSet = new Set((prRows || []).map((r) => Number(r.event_id)));
+                }
+            }
+
+            const events = rows.map((ev, idx) => {
+                const id = Number(ev.id);
+                const title = String(ev.prereg_title || ev.name || 'Torchbearers Gathering').replace(/[<>]/g, '').trim().slice(0, 96);
+                const eventDate = String(ev.event_date || '').trim().slice(0, 24);
+                const eventTime = ev.time_start ? String(ev.time_start).trim().slice(0, 24) : '3:00 PM';
+                const locationLabel = String(ev.venue || ev.site_other || 'Fire Of God Ministries · Cebu City').replace(/[<>]/g, '').trim().slice(0, 80);
+                const rawDesc = String(ev.prereg_subtitle || ev.description || 'Come hang out with real Torchbearers friends — music, games, warm hospitality, and zero pressure!').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim();
+                const descriptionShort = rawDesc.slice(0, 180);
+                const item = {
+                    id,
+                    title,
+                    eventDate,
+                    eventTime,
+                    locationLabel,
+                    categoryTag: deriveSafeCategoryTag(title, ev.category),
+                    descriptionShort,
+                    countdownSeconds: computeCountdownSeconds(eventDate, eventTime),
+                    isFeatured: idx === 0
+                };
+                if (signedInYouthId) {
+                    item.isPreRegistered = preRegSet.has(id);
+                }
+                return item;
+            });
+
+            const hasLiveEvents = events.length > 0;
+            const fallbackCard = {
+                id: null,
+                title: 'Weekly Torchbearers Gathering · Cebu City',
+                eventDate: '',
+                eventTime: 'Saturdays · 3:00 PM',
+                locationLabel: 'Fire Of God Ministries · Cebu City',
+                categoryTag: 'Weekly Gathering',
+                descriptionShort: 'Join Torchbearers in real life for music, fun games, friendship, and warm community — everyone is welcome!',
+                countdownSeconds: 0,
+                isFeatured: true,
+                isFallback: true
+            };
+
+            return res.status(200).json({
+                ok: true,
+                hasUpcomingEvents: hasLiveEvents,
+                featuredEvent: hasLiveEvents ? events[0] : fallbackCard,
+                events: hasLiveEvents ? events : [fallbackCard],
+                viewerMode: actor.mode
+            });
+        } catch (err) {
+            console.error('[KOINONIA PUBLIC] GET /live-stage failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to load Live Stage schedule.' });
+        }
+    });
+
+    app.post('/api/koinonia/public/live-stage/:id/preregister', requireAuth, async (req, res) => {
+        setPublicNoStoreHeaders(res);
+        try {
+            const youthId = req.auth && req.auth.youthId ? Number(req.auth.youthId) : null;
+            if (!youthId) {
+                return res.status(403).json({ ok: false, error: 'A linked member profile is required to RSVP.' });
+            }
+            const eventId = Number(req.params.id);
+            if (!Number.isInteger(eventId) || eventId <= 0) {
+                return res.status(400).json({ ok: false, error: 'Valid event ID required.' });
+            }
+            const eventRow = await dbGet(db, `SELECT id, name FROM events WHERE id = ?`, [eventId]);
+            if (!eventRow) {
+                return res.status(404).json({ ok: false, error: 'Event not found.' });
+            }
+            const youthRow = await dbGet(db, `SELECT id, qr_code, affiliation_type, home_community_name, home_site_id, home_site_other FROM youth WHERE id = ?`, [youthId]).catch(() => null);
+            await dbRun(
+                db,
+                `INSERT OR IGNORE INTO pre_registrations (event_id, youth_id, created_at) VALUES (?, ?, ?)`,
+                [eventId, youthId, getNowTs()]
+            );
+            return res.status(200).json({
+                ok: true,
+                eventId,
+                isPreRegistered: true,
+                qrAvailable: Boolean(youthRow && youthRow.qr_code)
+            });
+        } catch (err) {
+            console.error('[KOINONIA PUBLIC] POST /live-stage/:id/preregister failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to complete event pre-registration.' });
         }
     });
 

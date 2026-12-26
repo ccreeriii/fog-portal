@@ -19,8 +19,8 @@
    ========================================================================== */
 
 import * as DEFAULT_THREE from '/vendor/three/three.module.min.js';
-import { createScenicHorizon, sampleOceanWaveHeight } from './koinonia-scenic-horizon.js?v=190';
-import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=190';
+import { createScenicHorizon, sampleOceanWaveHeight } from './koinonia-scenic-horizon.js?v=191';
+import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=191';
 
 const OVERLAY_ID = 'koinoniaBuildersBayOverlay';
 
@@ -332,7 +332,9 @@ export function createBuildersBayEngine(options = {}) {
     function trackMat(m) { if (m) disposableMats.push(m); return m; }
 
     function initScene(canvasHost) {
-        if (!canvasHost) return false;
+        if (!canvasHost || !T || typeof T.Scene !== 'function' || typeof T.WebGLRenderer !== 'function') {
+            return false;
+        }
         scene = new T.Scene();
         if (typeof T.Color === 'function') {
             scene.background = new T.Color(0x0369A1);
@@ -341,17 +343,22 @@ export function createBuildersBayEngine(options = {}) {
             scene.fog = new T.FogExp2(0x38BDF8, 0.0085);
         }
 
-        const w = Math.max(320, Number(canvasHost.clientWidth) || 640);
-        const h = Math.max(240, Number(canvasHost.clientHeight) || 480);
+        const w = Math.max(320, Number(canvasHost.clientWidth) || (typeof window !== 'undefined' ? window.innerWidth : 640) || 640);
+        const h = Math.max(240, Number(canvasHost.clientHeight) || (typeof window !== 'undefined' ? window.innerHeight : 480) || 480);
         camera = new T.PerspectiveCamera(56, w / h, 0.2, 420);
         camera.position.set(0, 7.6, 9.6);
 
-        renderer = new T.WebGLRenderer({
-            antialias: graphicsMode !== 'eco',
-            alpha: false,
-            powerPreference: graphicsMode === 'eco' ? 'low-power' : 'high-performance',
-            preserveDrawingBuffer: false
-        });
+        try {
+            renderer = new T.WebGLRenderer({
+                antialias: graphicsMode !== 'eco',
+                alpha: false,
+                powerPreference: graphicsMode === 'eco' ? 'low-power' : 'high-performance',
+                preserveDrawingBuffer: false
+            });
+        } catch (_err) {
+            renderer = null;
+            return false;
+        }
         const maxDpr = graphicsMode === 'eco' ? 1.25 : 2;
         const dpr = Math.min(Number((typeof window !== 'undefined' && window.devicePixelRatio) || 1), maxDpr);
         if (typeof renderer.setPixelRatio === 'function') renderer.setPixelRatio(dpr);
@@ -1228,12 +1235,14 @@ const KoinoniaBuildersBay = {
     },
 
     ensureOverlay() {
-        if (this.overlayEl) return;
+        if (this.overlayEl && this.overlayEl.parentNode === document.body) return;
         const existing = document.getElementById(OVERLAY_ID);
         if (existing && existing.parentNode) existing.parentNode.removeChild(existing);
         this.overlayEl = document.createElement('div');
         this.overlayEl.id = OVERLAY_ID;
         this.overlayEl.className = 'kbb-overlay';
+        this.overlayEl.style.display = 'flex';
+        this.overlayEl.style.zIndex = '13375';
         this.overlayEl.setAttribute('role', 'dialog');
         this.overlayEl.setAttribute('aria-modal', 'true');
         this.overlayEl.setAttribute('aria-label', 'Builders Bay 2 to 4 Player Co-Op');
@@ -1265,8 +1274,12 @@ const KoinoniaBuildersBay = {
             }
             const missionBtn = target.closest('[data-kbb-mission]');
             if (missionBtn) {
-                this.uiState.selectedMission = getMissionMeta(missionBtn.getAttribute('data-kbb-mission')).slug;
+                const nextSlug = getMissionMeta(missionBtn.getAttribute('data-kbb-mission')).slug;
+                this.uiState.selectedMission = nextSlug;
                 this.uiState.errorMsg = '';
+                if (this.uiState.room && this.uiState.room.code && this.uiState.room.status === 'lobby') {
+                    void this.postRoomAction(this.uiState.room.code, 'set_mission', { missionSlug: nextSlug });
+                }
                 this.render();
                 void this.fetchLeaderboard();
                 return;
@@ -1464,17 +1477,35 @@ const KoinoniaBuildersBay = {
         if (typeof EventSource !== 'function' || !code) return;
         try {
             const es = new EventSource(`/api/koinonia/public/builders/rooms/${encodeURIComponent(code)}/stream`);
+            const handleRoomLaunchIfActive = (roomObj) => {
+                if (!roomObj) return;
+                this.uiState.room = roomObj;
+                if (roomObj.missionSlug) {
+                    this.uiState.selectedMission = getMissionMeta(roomObj.missionSlug).slug;
+                }
+                const isActive = roomObj.status === 'active' || roomObj.status === 'running';
+                if (isActive && this.uiState.view === 'lobby') {
+                    this.launchPlay('coop');
+                } else if (this.engine) {
+                    this.engine.applyRemoteRoomState(roomObj);
+                } else if (this.uiState.view === 'lobby') {
+                    this.render();
+                }
+            };
+            es.addEventListener('mission_started', (ev) => {
+                try {
+                    const payload = JSON.parse(ev.data);
+                    const roomObj = (payload && payload.room) || this.uiState.room;
+                    if (roomObj) {
+                        if (payload && payload.missionSlug) roomObj.missionSlug = payload.missionSlug;
+                        roomObj.status = (payload && payload.status) || 'active';
+                    }
+                    handleRoomLaunchIfActive(roomObj);
+                } catch (_err) {}
+            });
             es.addEventListener('builders_state', (ev) => {
                 try {
-                    const room = JSON.parse(ev.data);
-                    this.uiState.room = room;
-                    if (room && room.status === 'running' && this.uiState.view === 'lobby') {
-                        this.launchPlay('coop');
-                    } else if (this.engine && room) {
-                        this.engine.applyRemoteRoomState(room);
-                    } else if (this.uiState.view === 'lobby') {
-                        this.render();
-                    }
+                    handleRoomLaunchIfActive(JSON.parse(ev.data));
                 } catch (_err) {}
             });
             es.addEventListener('builders_pose', (ev) => {
@@ -1503,8 +1534,25 @@ const KoinoniaBuildersBay = {
     async startRoomMission() {
         const code = this.uiState.room && this.uiState.room.code;
         if (!code) return;
-        await this.postRoomAction(code, 'start', {});
-        this.launchPlay('coop');
+        this.uiState.errorMsg = '';
+        const res = await this.postRoomAction(code, 'start', {
+            type: 'start',
+            missionSlug: this.uiState.selectedMission
+        });
+        if (!res || !res.ok) {
+            this.uiState.errorMsg = (res && res.error) || 'Could not start the 3D Harbor Mission — only the squad host can start.';
+            this.render();
+            return;
+        }
+        if (res.room) {
+            this.uiState.room = res.room;
+            if (res.room.missionSlug) {
+                this.uiState.selectedMission = getMissionMeta(res.room.missionSlug).slug;
+            }
+        }
+        if (this.uiState.view !== 'playing') {
+            this.launchPlay('coop');
+        }
     },
 
     async postRoomAction(code, action, payload = {}) {
@@ -1515,9 +1563,9 @@ const KoinoniaBuildersBay = {
                 headers: { 'Content-Type': 'application/json' },
                 credentials: 'same-origin',
                 cache: 'no-store',
-                body: JSON.stringify({ action, ...payload })
+                body: JSON.stringify({ action, type: action, ...payload })
             });
-            return res.ok ? await res.json().catch(() => null) : null;
+            return await res.json().catch(() => null);
         } catch (_err) {
             return null;
         }
@@ -1555,13 +1603,23 @@ const KoinoniaBuildersBay = {
             this.engine.dispose();
             this.engine = null;
         }
+        const threeRef = (typeof window !== 'undefined' && window.THREE) || DEFAULT_THREE;
+        if (!threeRef || typeof threeRef.WebGLRenderer !== 'function') {
+            this.uiState.view = 'lobby';
+            this.uiState.errorMsg = '3D Harbor engine is unavailable on this browser (WebGL/Three.js missing).';
+            this.render();
+            return false;
+        }
+
         this.uiState.view = 'playing';
+        this.uiState.errorMsg = '';
         this.uiState.calloutsOpen = false;
         this.render();
 
         const host = this.overlayEl && this.overlayEl.querySelector('[data-kbb-canvas-host]');
         const roomCode = mode === 'coop' && this.uiState.room ? this.uiState.room.code : null;
         this.engine = createBuildersBayEngine({
+            THREE: threeRef,
             missionSlug: this.uiState.selectedMission,
             mode,
             graphicsMode: this.opts.graphicsMode || 'standard',
@@ -1574,9 +1632,52 @@ const KoinoniaBuildersBay = {
             onComplete: (summary) => { void this.handleMissionComplete(summary); }
         });
 
-        this.engine.initScene(host);
+        const mounted = this.engine.initScene(host);
+        if (!mounted) {
+            this.engine.dispose();
+            this.engine = null;
+            this.uiState.view = 'lobby';
+            this.uiState.errorMsg = '3D Harbor WebGL canvas could not initialize on this device. Try Eco mode or refresh the page.';
+            this.render();
+            return false;
+        }
+
+        if (host) {
+            const w = host.clientWidth || (typeof window !== 'undefined' ? window.innerWidth : 640);
+            const h = host.clientHeight || (typeof window !== 'undefined' ? window.innerHeight : 480);
+            this.engine.resize(w, h);
+            if (typeof requestAnimationFrame === 'function') {
+                requestAnimationFrame(() => {
+                    if (this.engine && host) {
+                        this.engine.resize(
+                            host.clientWidth || (typeof window !== 'undefined' ? window.innerWidth : w),
+                            host.clientHeight || (typeof window !== 'undefined' ? window.innerHeight : h)
+                        );
+                    }
+                });
+            }
+        }
+
+        // Hydrate connected co-op teammates immediately so peers appear on the Start Pier right away
+        if (mode === 'coop' && this.uiState.room && Array.isArray(this.uiState.room.players)) {
+            const selfKey = this.opts && this.opts.actorKey ? String(this.opts.actorKey) : '';
+            for (let i = 0; i < this.uiState.room.players.length; i += 1) {
+                const p = this.uiState.room.players[i];
+                if (!p || !p.actorKey || (selfKey && p.actorKey === selfKey)) continue;
+                this.engine.applyRemotePose({
+                    actorKey: p.actorKey,
+                    displayName: p.displayName || 'Friend',
+                    x: Number.isFinite(Number(p.x)) ? Number(p.x) : (i % 2 === 0 ? -1.4 : 1.4),
+                    y: 0.62,
+                    z: Number.isFinite(Number(p.z)) ? Number(p.z) : 1.2,
+                    rotY: 0
+                });
+            }
+        }
+
         this.bindJoystick();
         this.engine.start();
+        return true;
     },
 
     bindJoystick() {
@@ -1812,14 +1913,14 @@ const KoinoniaBuildersBay = {
                         ${(room.players || []).map((p) => `<span class="kcf-member-chip"><strong>${escapeHtml(p.displayName)}</strong><small>${p.isHost ? 'Host' : (p.actorType === 'guest' ? 'Guest' : 'Member')}</small></span>`).join('')}
                     </div>
                     <div class="kst-actions" style="margin-top:10px;margin-bottom:0;">
-                        <button type="button" class="kst-btn kst-btn--primary" data-kbb-start-room="1">🚀 Launch 2–4P Harbor Mission</button>
+                        <button type="button" class="kst-btn kst-btn--primary" data-kbb-start-room="1">🚀 Start 3D Harbor Mission</button>
                     </div>
                 </div>
             `
             : `
                 <div class="kst-actions">
-                    <button type="button" class="kst-btn kst-btn--primary" data-kbb-play-solo="1">🤖 Play Solo + Friendly Bot (Pip)</button>
-                    <button type="button" class="kst-btn kst-btn--secondary" data-kbb-host-room="1">⚓ Host 2–4P Squad</button>
+                    <button type="button" class="kst-btn kst-btn--primary" data-kbb-play-solo="1">🤖 Play Solo + Bot (Pip)</button>
+                    <button type="button" class="kst-btn kst-btn--secondary" data-kbb-host-room="1">🤝 Host 2–4P Squad</button>
                 </div>
                 <div class="eh-pcoop-join-row">
                     <input type="text" class="kp-input" maxlength="4" placeholder="4-letter code (e.g. ABCD)" value="${escapeHtml(this.uiState.joinCodeInput)}" data-kbb-code-input="1">

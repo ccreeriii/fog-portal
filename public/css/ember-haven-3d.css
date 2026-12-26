@@ -8386,6 +8386,109 @@ body.eh-body-locked {
 
 .kbb-overlay[hidden] { display: none !important; }
 
+/* ==========================================================================
+   v191 — Sports Fest Stadium 3D Overlay (.ksf-overlay, z-index 13380) & Live Stage
+   ========================================================================== */
+.ksf-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 13380;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding:
+        max(12px, env(safe-area-inset-top, 12px))
+        max(12px, env(safe-area-inset-right, 12px))
+        max(12px, env(safe-area-inset-bottom, 12px))
+        max(12px, env(safe-area-inset-left, 12px));
+    background: rgba(15, 23, 42, 0.62);
+    overscroll-behavior: contain;
+}
+
+.ksf-overlay[hidden] { display: none !important; }
+
+.ksf-controls-row {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 12px;
+    width: 100%;
+    padding-bottom: max(6px, env(safe-area-inset-bottom, 6px));
+}
+
+.ksf-lane-btns {
+    display: flex;
+    gap: 10px;
+    pointer-events: auto;
+}
+
+.ksf-ctrl-btn {
+    min-width: 78px;
+    min-height: 52px;
+    padding: 10px 14px;
+    border-radius: 16px;
+    border: 1.5px solid rgba(255, 255, 255, 0.42);
+    background: rgba(15, 23, 42, 0.72);
+    color: #FFFFFF;
+    font-weight: 800;
+    font-size: 0.92rem;
+    cursor: pointer;
+    box-shadow: 0 8px 20px rgba(15, 23, 42, 0.32);
+}
+
+.ksf-ctrl-btn:active {
+    transform: scale(0.96);
+    background: rgba(234, 88, 12, 0.92);
+}
+
+.eh-sports-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    width: 100%;
+}
+
+.eh-live-stage-hero {
+    padding: 14px;
+    border-radius: 16px;
+    background: linear-gradient(135deg, #FFF7ED 0%, #FEF3C7 100%);
+    border: 1px solid #FDBA74;
+    margin-bottom: 12px;
+}
+
+.eh-live-stage-hero__top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.eh-live-stage-countdown {
+    display: inline-flex;
+    align-items: center;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: #1C1917;
+    color: #FEF08A;
+    font-size: 0.8rem;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+}
+
+.eh-live-stage-rsvp-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+}
+
+@media (orientation: landscape) and (max-height: 540px) {
+    .ksf-overlay .kbb-card { max-height: 90dvh; }
+    .ksf-ctrl-btn { min-height: 44px; padding: 8px 12px; }
+}
+
 .kbb-card {
     width: 100%;
     max-width: 580px;

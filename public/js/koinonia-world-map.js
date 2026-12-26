@@ -1543,12 +1543,14 @@ function buildAlphaDayAmphitheaterLandmark(place, isUnlocked, animBag) {
     return group;
 }
 
-function buildSaturdayGigPlazaLandmark(place, mirrorData, animBag) {
+function buildSaturdayGigPlazaLandmark(place, mirrorData, animBag, hasUpcomingLiveEvent = false) {
     const group = new THREE.Group();
     const att = (mirrorData && mirrorData.attendance) || {};
     const lushTier = Math.max(1, Math.min(5, Number(att.lushnessTier) || 1));
     const earlyBird = Boolean(att.earlyBirdSeal);
-    const preRegGlow = Boolean(place.upcomingEvent && place.upcomingEvent.isPreRegistered) || earlyBird;
+    const isLiveStage = String(place && place.slug || '') === 'torchbearers-live-stage';
+    const liveEventGlow = Boolean(hasUpcomingLiveEvent) || Boolean(place.upcomingEvent);
+    const preRegGlow = Boolean(place.upcomingEvent && place.upcomingEvent.isPreRegistered) || earlyBird || (isLiveStage && liveEventGlow);
 
     // Warm circular cobblestone courtyard
     const plazaFloor = new THREE.Mesh(
@@ -1606,6 +1608,28 @@ function buildSaturdayGigPlazaLandmark(place, mirrorData, animBag) {
     }
     lampInst.instanceMatrix.needsUpdate = true;
     group.add(lampInst);
+
+    // v191 — Pulsing warm golden festival stage beams on Torchbearers Live Stage when upcoming event exists
+    if (isLiveStage && liveEventGlow && animBag) {
+        const beamMat = new THREE.MeshBasicMaterial({
+            color: 0xfde047,
+            transparent: true,
+            opacity: 0.22,
+            side: THREE.DoubleSide,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false
+        });
+        const beamGeo = new THREE.CylinderGeometry(0.24, 0.92, 6.4, 10, 1, true);
+        const beamL = new THREE.Mesh(beamGeo, beamMat);
+        beamL.position.set(-1.35, 3.6, -1.35);
+        beamL.rotation.z = -0.18;
+        const beamR = new THREE.Mesh(beamGeo, beamMat);
+        beamR.position.set(1.35, 3.6, -1.35);
+        beamR.rotation.z = 0.18;
+        group.add(beamL, beamR);
+        animBag.liveStageBeamMat = beamMat;
+        animBag.liveStageLampMat = lampMat;
+    }
 
     // Early Bird / Ready Seal Golden Pennant & Crest
     if (earlyBird) {
@@ -2224,7 +2248,8 @@ export function syncArchipelagoLandmarks(worldCtx, {
     unlockedRelics = [],
     treeStage = 1,
     worldMode = 'member',
-    communityGoalUnlocked = false
+    communityGoalUnlocked = false,
+    hasUpcomingLiveEvent = false
 } = {}) {
     if (!worldCtx || !worldCtx.landmarkMountGroup) return;
 
@@ -2358,7 +2383,7 @@ export function syncArchipelagoLandmarks(worldCtx, {
         } else if (dtype === 'alpha_day') {
             landmarkGroup = buildAlphaDayAmphitheaterLandmark(place, alphaDayUnlocked, worldCtx.anim);
         } else if (dtype === 'gig_plaza') {
-            landmarkGroup = buildSaturdayGigPlazaLandmark(place, mirrorData, worldCtx.anim);
+            landmarkGroup = buildSaturdayGigPlazaLandmark(place, mirrorData, worldCtx.anim, hasUpcomingLiveEvent);
         } else if (dtype === 'fire_circle') {
             landmarkGroup = buildFireCircleRidgeLandmark(place, mirrorData, worldCtx.anim);
         } else if (dtype === 'hangout_cove') {
@@ -2459,6 +2484,12 @@ export function updateArchipelagoWorld(worldCtx, dt, t, activePlaceSlug = null) 
     }
     if (anim.lighthouseCrystal) {
         anim.lighthouseCrystal.rotation.y += dt * 1.5;
+    }
+    if (anim.liveStageBeamMat) {
+        anim.liveStageBeamMat.opacity = 0.16 + Math.sin(t * 2.6) * 0.08;
+    }
+    if (anim.liveStageLampMat) {
+        anim.liveStageLampMat.emissiveIntensity = 1.45 + Math.sin(t * 3.2) * 0.35;
     }
     if (Array.isArray(anim.banners)) {
         for (let i = 0; i < anim.banners.length; i += 1) {
@@ -4293,8 +4324,10 @@ export function createOuterCrowdManager(parentGroup, threeRef = THREE) {
                 colorTmp.setHex(hoodInt);
                 hoodInst.setColorAt(i, colorTmp);
 
+                const peerKey = String(m.actorKey || m.id || (Number(m.youthId) > 0 ? m.youthId : `outer_${i}`));
                 manager.activeMembers.push({
-                    youthId: Number(m.youthId),
+                    actorKey: peerKey,
+                    youthId: Number(m.youthId) > 0 ? Number(m.youthId) : null,
                     firstName: safeName,
                     x: slot.x,
                     y: slot.y,
@@ -4303,6 +4336,7 @@ export function createOuterCrowdManager(parentGroup, threeRef = THREE) {
                     colorIndex: Number(m.colorIndex) || i,
                     hex: robeHex,
                     avatar: memberAvatar,
+                    badgeKind: m.badgeKind || (Number(m.youthId) > 0 ? 'member' : 'guest'),
                     ring: 'outer',
                     instanceId: i
                 });
@@ -4315,7 +4349,7 @@ export function createOuterCrowdManager(parentGroup, threeRef = THREE) {
             hoodInst.instanceMatrix.needsUpdate = true;
             if (hoodInst.instanceColor) hoodInst.instanceColor.needsUpdate = true;
 
-            if (focusYouthId !== null && !manager.activeMembers.some((item) => item.youthId === focusYouthId)) {
+            if (focusYouthId !== null && !manager.activeMembers.some((item) => item.actorKey === focusYouthId || item.youthId === focusYouthId)) {
                 manager.setFocusMember(null);
             }
         },
@@ -4325,12 +4359,13 @@ export function createOuterCrowdManager(parentGroup, threeRef = THREE) {
                 if (focusNameSprite) focusNameSprite.visible = false;
                 return;
             }
-            if (focusYouthId === memberObj.youthId && focusNameSprite) {
+            const nextKey = memberObj.actorKey || memberObj.youthId;
+            if (focusYouthId === nextKey && focusNameSprite) {
                 focusNameSprite.position.set(memberObj.x, memberObj.y + 2.18, memberObj.z);
                 focusNameSprite.visible = true;
                 return;
             }
-            focusYouthId = memberObj.youthId;
+            focusYouthId = nextKey;
             if (focusNameSprite) {
                 group.remove(focusNameSprite);
                 disposeObjectTree(focusNameSprite);
