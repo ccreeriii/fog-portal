@@ -24,8 +24,18 @@ const {
     getManilaDateKey,
     getManilaTimestamp,
     computeLanternLevel,
-    computeTreeStage
+    computeTreeStage,
+    CHAPTER_COMPLETION_WATER,
+    CHAPTER_COMPLETION_SPARKS,
+    CHAPTER_SPRITE_BONUS_SPARKS,
+    CHAPTER_COMPLETION_LIFE_POINTS
 } = require('../lib/ember-haven-schema');
+
+const {
+    ALPHA_SESSION1_BIG_QUESTIONS,
+    ALPHA_SESSION1_OBBY_TARGETS,
+    getAlphaSession1BigQuestion
+} = require('../lib/alpha-youth-campaign');
 
 const {
     SCREENTIME_MIN_LIMIT,
@@ -6407,6 +6417,614 @@ function mountKoinoniaRoutes(app, deps = {}) {
     app.post('/api/ember-haven/stories/:slug/save-checkpoint', requireAuth, idempotencyGuard, handlePostStorySaveCheckpoint);
     app.post('/api/ember-haven/stories/:slug/levels/:levelNum/complete', requireAuth, idempotencyGuard, handlePostStoryLevelComplete);
     app.post('/api/ember-haven/stories/:slug/complete', requireAuth, idempotencyGuard, handlePostStoryComplete);
+
+    // =========================================================================
+    // v182 — ALPHA YOUTH SESSION 1 3D ACTION-OBBY (CHECKPOINTS, RUNS & STANDINGS)
+    // =========================================================================
+    const ALPHA_OBBY_DISCLAIMER = 'Time-Attack medals and standings celebrate fun, skill, and participation — never a holiness score.';
+    const ALPHA_OBBY_ZERO_PRESSURE_NOTE = 'Nothing is off-limits, and you don’t have to say anything at all.';
+    const ALPHA_OBBY_MIN_COMPLETE_MS = 60000;
+    const ALPHA_OBBY_MAX_MS = 3600000;
+    const ALPHA_OBBY_CHAPTER_LP_GAME = 'Ember Haven Alpha Chapter 1';
+    const MEDAL_RANK_MAP = Object.freeze({ bronze: 1, silver: 2, gold: 3 });
+
+    function computeAlphaObbyMedal(mode, elapsedMs) {
+        const target = ALPHA_SESSION1_OBBY_TARGETS[mode] || ALPHA_SESSION1_OBBY_TARGETS.pre;
+        if (elapsedMs <= target.goldTargetMs) return 'gold';
+        if (elapsedMs <= target.silverTargetMs) return 'silver';
+        return 'bronze';
+    }
+
+    function pickHigherMedal(a, b) {
+        const ra = MEDAL_RANK_MAP[a] || 1;
+        const rb = MEDAL_RANK_MAP[b] || 1;
+        return rb > ra ? b : (a || 'bronze');
+    }
+
+    function serializeObbyCheckpointRow(row) {
+        if (!row) return null;
+        return {
+            sessionNumber: Number(row.session_number) || 1,
+            mode: String(row.mode || 'pre'),
+            actNum: Math.max(1, Math.min(4, Number(row.act_num) || 1)),
+            elapsedMs: Math.max(0, Number(row.elapsed_ms) || 0),
+            fallsCount: Math.max(0, Number(row.falls_count) || 0),
+            spriteFound: Number(row.sprite_found) === 1,
+            chosenQuestionKey: row.chosen_question_key ? String(row.chosen_question_key) : null,
+            updatedAt: row.updated_at || null
+        };
+    }
+
+    function serializeObbyRunRow(row) {
+        if (!row) return null;
+        return {
+            sessionNumber: Number(row.session_number) || 1,
+            mode: String(row.mode || 'pre'),
+            bestMs: Math.max(0, Number(row.best_ms) || 0),
+            bestFalls: Math.max(0, Number(row.best_falls) || 0),
+            zeroFallCleared: Number(row.zero_fall_cleared) === 1,
+            spriteFound: Number(row.sprite_found) === 1,
+            medal: String(row.medal || 'bronze'),
+            chosenQuestionKey: row.chosen_question_key ? String(row.chosen_question_key) : null,
+            completions: Math.max(1, Number(row.completions) || 1),
+            lastPlayedAt: row.last_played_at || null
+        };
+    }
+
+    function parseAndValidateObbyQuestionKey(raw) {
+        if (raw === undefined || raw === null || raw === '') {
+            return { ok: true, value: null };
+        }
+        if (typeof raw !== 'string') {
+            return { ok: false, error: 'Invalid Big Question selection.' };
+        }
+        const trimmed = raw.trim();
+        if (!trimmed) return { ok: true, value: null };
+        const found = getAlphaSession1BigQuestion(trimmed);
+        if (!found) {
+            return { ok: false, error: 'Big Question must be one of the 6 preset sky-pad options (free text is not allowed).' };
+        }
+        return { ok: true, value: found.key };
+    }
+
+    async function loadAlphaObbyLeaderboard(sessionNum, mode, callerYouthId, tableSet) {
+        const hasRuns = tableSet.has('koinonia_alpha_obby_runs');
+        const hasPrefs = tableSet.has('koinonia_preferences');
+        const hasAvatars = tableSet.has('koinonia_avatars');
+        const callerPref = hasPrefs
+            ? await dbGet(db, `SELECT incognito_mode FROM koinonia_preferences WHERE youth_id = ?`, [callerYouthId]).catch(() => null)
+            : null;
+        const callerIncognito = Boolean(callerPref && Number(callerPref.incognito_mode) === 1);
+
+        if (!hasRuns) {
+            return {
+                leaderboard: [],
+                totalPlayers: 0,
+                callerStanding: {
+                    bestMs: null,
+                    bestFalls: null,
+                    zeroFallCleared: false,
+                    medal: null,
+                    rank: null,
+                    isIncognito: callerIncognito,
+                    note: callerIncognito ? 'Hidden from public rankings (Incognito ON)' : null
+                }
+            };
+        }
+
+        const prefJoin = hasPrefs ? `LEFT JOIN koinonia_preferences kp ON kp.youth_id = r.youth_id` : '';
+        const prefFilter = hasPrefs ? `AND COALESCE(kp.incognito_mode, 0) = 0` : '';
+        const avatarJoin = hasAvatars ? `LEFT JOIN koinonia_avatars ka ON ka.youth_id = r.youth_id` : '';
+        const avatarSelect = hasAvatars ? `ka.robe_color AS robe_color` : `NULL AS robe_color`;
+
+        const rankedRows = await dbAll(
+            db,
+            `SELECT r.youth_id, y.name, r.best_ms, r.best_falls, r.zero_fall_cleared, r.sprite_found, r.medal,
+                    ${avatarSelect}
+             FROM koinonia_alpha_obby_runs r
+             JOIN youth y ON y.id = r.youth_id
+             ${prefJoin}
+             ${avatarJoin}
+             WHERE r.session_number = ? AND r.mode = ?
+               ${prefFilter}
+             ORDER BY r.best_ms ASC, r.best_falls ASC, r.youth_id ASC`,
+            [sessionNum, mode]
+        );
+
+        const leaderboard = rankedRows.slice(0, 15).map((row, idx) => ({
+            rank: idx + 1,
+            displayName: formatSafePresenceFirstName(row.name),
+            bestMs: Math.max(0, Number(row.best_ms) || 0),
+            bestFalls: Math.max(0, Number(row.best_falls) || 0),
+            zeroFallCleared: Number(row.zero_fall_cleared) === 1,
+            spriteFound: Number(row.sprite_found) === 1,
+            medal: String(row.medal || 'bronze'),
+            robeColor: row.robe_color ? String(row.robe_color) : null,
+            isSelf: Number(row.youth_id) === callerYouthId
+        }));
+
+        const callerRow = await dbGet(
+            db,
+            `SELECT best_ms, best_falls, zero_fall_cleared, sprite_found, medal, chosen_question_key
+             FROM koinonia_alpha_obby_runs
+             WHERE youth_id = ? AND session_number = ? AND mode = ?`,
+            [callerYouthId, sessionNum, mode]
+        );
+
+        let callerStanding;
+        if (callerIncognito) {
+            callerStanding = {
+                bestMs: callerRow ? Math.max(0, Number(callerRow.best_ms) || 0) : null,
+                bestFalls: callerRow ? Math.max(0, Number(callerRow.best_falls) || 0) : null,
+                zeroFallCleared: Boolean(callerRow && Number(callerRow.zero_fall_cleared) === 1),
+                spriteFound: Boolean(callerRow && Number(callerRow.sprite_found) === 1),
+                medal: callerRow ? String(callerRow.medal || 'bronze') : null,
+                rank: null,
+                isIncognito: true,
+                note: 'Hidden from public rankings (Incognito ON)'
+            };
+        } else {
+            const selfIdx = rankedRows.findIndex((r) => Number(r.youth_id) === callerYouthId);
+            callerStanding = {
+                bestMs: callerRow ? Math.max(0, Number(callerRow.best_ms) || 0) : null,
+                bestFalls: callerRow ? Math.max(0, Number(callerRow.best_falls) || 0) : null,
+                zeroFallCleared: Boolean(callerRow && Number(callerRow.zero_fall_cleared) === 1),
+                spriteFound: Boolean(callerRow && Number(callerRow.sprite_found) === 1),
+                medal: callerRow ? String(callerRow.medal || 'bronze') : null,
+                rank: selfIdx >= 0 ? selfIdx + 1 : null,
+                isIncognito: false,
+                note: null
+            };
+        }
+
+        return {
+            leaderboard,
+            totalPlayers: rankedRows.length,
+            callerStanding
+        };
+    }
+
+    async function awardAlphaChapterLifePointsAtomic(youthId, amount, nowTs, tableSet) {
+        const amt = Math.max(0, Math.floor(Number(amount) || 0));
+        if (amt <= 0) return 0;
+        if (!tableSet.has('point_transactions') || !tableSet.has('gamification_points')) {
+            return amt;
+        }
+        await dbRun(
+            db,
+            `INSERT INTO point_transactions (youth_id, type, game_name, amount, created_at)
+             VALUES (?, 'growth', ?, ?, ?)`,
+            [youthId, ALPHA_OBBY_CHAPTER_LP_GAME, amt, nowTs]
+        );
+        const totals = await dbGet(
+            db,
+            `SELECT
+                COALESCE(SUM(CASE WHEN type = 'arcade' THEN amount ELSE 0 END), 0) AS arc,
+                COALESCE(SUM(CASE WHEN type = 'growth' THEN amount ELSE 0 END), 0) AS gro,
+                COALESCE(SUM(CASE WHEN type = 'event' THEN amount ELSE 0 END), 0) AS eve
+             FROM point_transactions
+             WHERE youth_id = ?`,
+            [youthId]
+        );
+        const arcade = Number(totals && totals.arc) || 0;
+        const growth = Number(totals && totals.gro) || 0;
+        const event = Number(totals && totals.eve) || 0;
+        const overall = arcade + growth + event;
+        await dbRun(
+            db,
+            `INSERT INTO gamification_points (youth_id, arcade_xp, growth_xp, event_xp, points, created_at)
+             VALUES (?, ?, ?, ?, ?, ?)
+             ON CONFLICT(youth_id) DO UPDATE SET
+                arcade_xp = excluded.arcade_xp,
+                growth_xp = excluded.growth_xp,
+                event_xp = excluded.event_xp,
+                points = excluded.points`,
+            [youthId, arcade, growth, event, overall, nowTs]
+        );
+        return amt;
+    }
+
+    async function handleGetAlphaObby(req, res) {
+        setPrivateNoStoreHeaders(res);
+        const youthId = resolveAuthenticatedYouthId(req);
+        if (!youthId) {
+            return res.status(401).json({ ok: false, error: 'Authentication required.' });
+        }
+        const sessionNum = Number(req.params.session);
+        if (!Number.isInteger(sessionNum) || sessionNum !== 1) {
+            return res.status(404).json({ ok: false, code: 'OBBY_SESSION_NOT_FOUND', error: 'Action-Obby is currently available for Alpha Youth Session 1.' });
+        }
+
+        try {
+            const tableSet = await getExistingTableSet(db);
+            const checkpoints = { pre: null, after: null };
+            const personalBest = { pre: null, after: null };
+
+            if (tableSet.has('koinonia_alpha_obby_checkpoints')) {
+                const cpRows = await dbAll(
+                    db,
+                    `SELECT * FROM koinonia_alpha_obby_checkpoints
+                     WHERE youth_id = ? AND session_number = ?`,
+                    [youthId, sessionNum]
+                );
+                for (let i = 0; i < cpRows.length; i += 1) {
+                    const row = cpRows[i];
+                    if (row.mode === 'pre' || row.mode === 'after') {
+                        checkpoints[row.mode] = serializeObbyCheckpointRow(row);
+                    }
+                }
+            }
+
+            if (tableSet.has('koinonia_alpha_obby_runs')) {
+                const runRows = await dbAll(
+                    db,
+                    `SELECT * FROM koinonia_alpha_obby_runs
+                     WHERE youth_id = ? AND session_number = ?`,
+                    [youthId, sessionNum]
+                );
+                for (let i = 0; i < runRows.length; i += 1) {
+                    const row = runRows[i];
+                    if (row.mode === 'pre' || row.mode === 'after') {
+                        personalBest[row.mode] = serializeObbyRunRow(row);
+                    }
+                }
+            }
+
+            const [preBoard, afterBoard] = await Promise.all([
+                loadAlphaObbyLeaderboard(sessionNum, 'pre', youthId, tableSet),
+                loadAlphaObbyLeaderboard(sessionNum, 'after', youthId, tableSet)
+            ]);
+
+            return res.status(200).json({
+                ok: true,
+                sessionNumber: sessionNum,
+                checkpoints,
+                personalBest,
+                leaderboards: {
+                    pre: preBoard.leaderboard,
+                    after: afterBoard.leaderboard
+                },
+                callerStanding: {
+                    pre: preBoard.callerStanding,
+                    after: afterBoard.callerStanding
+                },
+                totalPlayers: {
+                    pre: preBoard.totalPlayers,
+                    after: afterBoard.totalPlayers
+                },
+                bigQuestions: ALPHA_SESSION1_BIG_QUESTIONS,
+                targets: ALPHA_SESSION1_OBBY_TARGETS,
+                disclaimer: ALPHA_OBBY_DISCLAIMER,
+                zeroPressureNote: ALPHA_OBBY_ZERO_PRESSURE_NOTE
+            });
+        } catch (err) {
+            console.error('[KOINONIA] GET /alpha-obby/:session failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to load Session 1 Action-Obby progress.' });
+        }
+    }
+
+    async function handlePostAlphaObbyCheckpoint(req, res) {
+        setPrivateNoStoreHeaders(res);
+        const youthId = resolveAuthenticatedYouthId(req);
+        if (!youthId) {
+            return res.status(401).json({ ok: false, error: 'Authentication required.' });
+        }
+        const sessionNum = Number(req.params.session);
+        if (!Number.isInteger(sessionNum) || sessionNum !== 1) {
+            return res.status(404).json({ ok: false, code: 'OBBY_SESSION_NOT_FOUND', error: 'Action-Obby is currently available for Alpha Youth Session 1.' });
+        }
+
+        const body = (req.body && typeof req.body === 'object' && !Array.isArray(req.body)) ? req.body : {};
+        const mode = typeof body.mode === 'string' ? body.mode.trim().toLowerCase() : '';
+        if (mode !== 'pre' && mode !== 'after') {
+            return res.status(400).json({ ok: false, code: 'INVALID_MODE', error: 'mode must be "pre" or "after".' });
+        }
+        const actNum = parseStrictIntInRange(body.actNum !== undefined ? body.actNum : body.act_num, 1, 4);
+        if (actNum === null) {
+            return res.status(400).json({ ok: false, code: 'INVALID_ACT_NUM', error: 'actNum must be an integer between 1 and 4.' });
+        }
+        const elapsedMs = parseStrictIntInRange(body.elapsedMs !== undefined ? body.elapsedMs : body.elapsed_ms, 0, ALPHA_OBBY_MAX_MS);
+        if (elapsedMs === null) {
+            return res.status(400).json({ ok: false, code: 'INVALID_ELAPSED_MS', error: 'elapsedMs must be between 0 and 3600000.' });
+        }
+        const fallsCount = parseStrictIntInRange(body.fallsCount !== undefined ? body.fallsCount : body.falls_count, 0, 500);
+        if (fallsCount === null) {
+            return res.status(400).json({ ok: false, code: 'INVALID_FALLS_COUNT', error: 'fallsCount must be between 0 and 500.' });
+        }
+        const rawQ = body.chosenQuestionKey !== undefined ? body.chosenQuestionKey : body.chosen_question_key;
+        const parsedQ = parseAndValidateObbyQuestionKey(rawQ);
+        if (!parsedQ.ok) {
+            return res.status(400).json({ ok: false, code: 'INVALID_QUESTION_KEY', error: parsedQ.error });
+        }
+        const spriteFound = Boolean(body.spriteFound !== undefined ? body.spriteFound : body.sprite_found);
+
+        try {
+            const tableSet = await getExistingTableSet(db);
+            if (!tableSet.has('koinonia_alpha_obby_checkpoints')) {
+                return res.status(503).json({ ok: false, error: 'Action-Obby storage is not initialized.' });
+            }
+            const nowTs = getManilaTimestamp();
+            await dbRun(
+                db,
+                `INSERT INTO koinonia_alpha_obby_checkpoints (
+                    youth_id, session_number, mode, act_num, elapsed_ms, falls_count,
+                    sprite_found, chosen_question_key, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(youth_id, session_number, mode) DO UPDATE SET
+                    act_num = excluded.act_num,
+                    elapsed_ms = excluded.elapsed_ms,
+                    falls_count = excluded.falls_count,
+                    sprite_found = MAX(koinonia_alpha_obby_checkpoints.sprite_found, excluded.sprite_found),
+                    chosen_question_key = COALESCE(excluded.chosen_question_key, koinonia_alpha_obby_checkpoints.chosen_question_key),
+                    updated_at = excluded.updated_at`,
+                [youthId, sessionNum, mode, actNum, elapsedMs, fallsCount, spriteFound ? 1 : 0, parsedQ.value, nowTs]
+            );
+            const row = await dbGet(
+                db,
+                `SELECT * FROM koinonia_alpha_obby_checkpoints
+                 WHERE youth_id = ? AND session_number = ? AND mode = ?`,
+                [youthId, sessionNum, mode]
+            );
+            return res.status(200).json({
+                ok: true,
+                checkpoint: serializeObbyCheckpointRow(row)
+            });
+        } catch (err) {
+            console.error('[KOINONIA] POST /alpha-obby/:session/checkpoint failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to save Action-Obby checkpoint.' });
+        }
+    }
+
+    async function handlePostAlphaObbyComplete(req, res) {
+        setPrivateNoStoreHeaders(res);
+        const youthId = resolveAuthenticatedYouthId(req);
+        if (!youthId) {
+            return res.status(401).json({ ok: false, error: 'Authentication required.' });
+        }
+        const sessionNum = Number(req.params.session);
+        if (!Number.isInteger(sessionNum) || sessionNum !== 1) {
+            return res.status(404).json({ ok: false, code: 'OBBY_SESSION_NOT_FOUND', error: 'Action-Obby is currently available for Alpha Youth Session 1.' });
+        }
+
+        const body = (req.body && typeof req.body === 'object' && !Array.isArray(req.body)) ? req.body : {};
+        const mode = typeof body.mode === 'string' ? body.mode.trim().toLowerCase() : '';
+        if (mode !== 'pre' && mode !== 'after') {
+            return res.status(400).json({ ok: false, code: 'INVALID_MODE', error: 'mode must be "pre" or "after".' });
+        }
+        const actsCleared = parseStrictIntInRange(body.actsCleared !== undefined ? body.actsCleared : body.acts_cleared, 1, 4);
+        if (actsCleared !== 4) {
+            return res.status(400).json({ ok: false, code: 'INCOMPLETE_RUN', error: 'All 4 Acts must be cleared to record completion.' });
+        }
+        const rawElapsed = Number(body.elapsedMs !== undefined ? body.elapsedMs : body.elapsed_ms);
+        if (!Number.isFinite(rawElapsed) || !Number.isInteger(rawElapsed) || rawElapsed < ALPHA_OBBY_MIN_COMPLETE_MS || rawElapsed > ALPHA_OBBY_MAX_MS) {
+            return res.status(400).json({
+                ok: false,
+                code: 'INVALID_RUN_DURATION',
+                error: 'Run duration must be between 60000ms (1 minute) and 3600000ms (60 minutes).'
+            });
+        }
+        const elapsedMs = rawElapsed;
+        const fallsCount = parseStrictIntInRange(body.fallsCount !== undefined ? body.fallsCount : body.falls_count, 0, 500);
+        if (fallsCount === null) {
+            return res.status(400).json({ ok: false, code: 'INVALID_FALLS_COUNT', error: 'fallsCount must be between 0 and 500.' });
+        }
+        const rawQ = body.chosenQuestionKey !== undefined ? body.chosenQuestionKey : body.chosen_question_key;
+        const parsedQ = parseAndValidateObbyQuestionKey(rawQ);
+        if (!parsedQ.ok) {
+            return res.status(400).json({ ok: false, code: 'INVALID_QUESTION_KEY', error: parsedQ.error });
+        }
+        const spriteFound = Boolean(body.spriteFound !== undefined ? body.spriteFound : body.sprite_found);
+        const runMedal = computeAlphaObbyMedal(mode, elapsedMs);
+        const zeroFallCleared = fallsCount === 0;
+
+        try {
+            const tableSet = await getExistingTableSet(db);
+            if (!tableSet.has('koinonia_alpha_obby_runs')) {
+                return res.status(503).json({ ok: false, error: 'Action-Obby storage is not initialized.' });
+            }
+            const nowTs = getManilaTimestamp();
+
+            const txResult = await withImmediateTransaction(async () => {
+                const existingRun = await dbGet(
+                    db,
+                    `SELECT * FROM koinonia_alpha_obby_runs
+                     WHERE youth_id = ? AND session_number = ? AND mode = ?`,
+                    [youthId, sessionNum, mode]
+                );
+
+                const nextBestMs = existingRun ? Math.min(Number(existingRun.best_ms) || elapsedMs, elapsedMs) : elapsedMs;
+                const nextBestFalls = existingRun ? Math.min(Number(existingRun.best_falls) || fallsCount, fallsCount) : fallsCount;
+                const nextZeroFall = (existingRun && Number(existingRun.zero_fall_cleared) === 1) || zeroFallCleared ? 1 : 0;
+                const nextSprite = (existingRun && Number(existingRun.sprite_found) === 1) || spriteFound ? 1 : 0;
+                const nextMedal = existingRun ? pickHigherMedal(existingRun.medal, runMedal) : runMedal;
+                const nextQ = parsedQ.value || (existingRun && existingRun.chosen_question_key ? String(existingRun.chosen_question_key) : null);
+                const nextCompletions = existingRun ? (Number(existingRun.completions) || 0) + 1 : 1;
+
+                await dbRun(
+                    db,
+                    `INSERT INTO koinonia_alpha_obby_runs (
+                        youth_id, session_number, mode, best_ms, best_falls, zero_fall_cleared,
+                        sprite_found, medal, chosen_question_key, completions, last_played_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT(youth_id, session_number, mode) DO UPDATE SET
+                        best_ms = excluded.best_ms,
+                        best_falls = excluded.best_falls,
+                        zero_fall_cleared = excluded.zero_fall_cleared,
+                        sprite_found = excluded.sprite_found,
+                        medal = excluded.medal,
+                        chosen_question_key = excluded.chosen_question_key,
+                        completions = excluded.completions,
+                        last_played_at = excluded.last_played_at`,
+                    [
+                        youthId, sessionNum, mode, nextBestMs, nextBestFalls, nextZeroFall,
+                        nextSprite, nextMedal, nextQ, nextCompletions, nowTs
+                    ]
+                );
+
+                // Clear active checkpoint for the finished mode
+                if (tableSet.has('koinonia_alpha_obby_checkpoints')) {
+                    await dbRun(
+                        db,
+                        `DELETE FROM koinonia_alpha_obby_checkpoints
+                         WHERE youth_id = ? AND session_number = ? AND mode = ?`,
+                        [youthId, sessionNum, mode]
+                    );
+                }
+
+                // Sync ember_haven_chapter_progress & strictly once-per-chapter +15 FOG Life Points
+                let lifePointsAwarded = 0;
+                let waterAwarded = 0;
+                let sparksAwarded = 0;
+
+                if (tableSet.has('ember_haven_chapter_progress')) {
+                    const existingCh = await dbGet(
+                        db,
+                        `SELECT * FROM ember_haven_chapter_progress
+                         WHERE youth_id = ? AND session_number = ?`,
+                        [youthId, sessionNum]
+                    );
+                    const playModeLegacy = mode === 'after' ? 'after' : 'before';
+                    const isFirstForThisMode = playModeLegacy === 'before'
+                        ? (!existingCh || Number(existingCh.completed_before) !== 1)
+                        : (!existingCh || Number(existingCh.completed_after) !== 1);
+                    const isNewSprite = spriteFound && (!existingCh || Number(existingCh.sprite_found) !== 1);
+                    const nextCompletedBefore = (existingCh && Number(existingCh.completed_before) ? 1 : 0) || (playModeLegacy === 'before' ? 1 : 0);
+                    const nextCompletedAfter = (existingCh && Number(existingCh.completed_after) ? 1 : 0) || (playModeLegacy === 'after' ? 1 : 0);
+                    const nextChSprite = (existingCh && Number(existingCh.sprite_found) ? 1 : 0) || (spriteFound ? 1 : 0);
+                    const computedScore = Math.max(600, Math.round(1200 - Math.min(elapsedMs / 1000, 600))) + (spriteFound ? 250 : 0) + (zeroFallCleared ? 200 : 0);
+                    const nextBestScore = Math.max(Number(existingCh && existingCh.best_score) || 0, computedScore);
+                    const completedAt = (existingCh && existingCh.completed_at) ? String(existingCh.completed_at) : nowTs;
+
+                    let existingLpTx = null;
+                    if (tableSet.has('point_transactions')) {
+                        existingLpTx = await dbGet(
+                            db,
+                            `SELECT id FROM point_transactions
+                             WHERE youth_id = ? AND game_name = ?
+                             LIMIT 1`,
+                            [youthId, ALPHA_OBBY_CHAPTER_LP_GAME]
+                        );
+                    }
+                    const alreadyAwardedLp = Boolean(
+                        (existingCh && Number(existingCh.life_points_awarded) > 0) || existingLpTx
+                    );
+
+                    if (!alreadyAwardedLp) {
+                        lifePointsAwarded = await awardAlphaChapterLifePointsAtomic(
+                            youthId,
+                            CHAPTER_COMPLETION_LIFE_POINTS,
+                            nowTs,
+                            tableSet
+                        );
+                    }
+                    const totalLpForRow = Math.max(Number(existingCh && existingCh.life_points_awarded) || 0, lifePointsAwarded);
+                    waterAwarded = isFirstForThisMode ? CHAPTER_COMPLETION_WATER : 0;
+                    sparksAwarded = (isFirstForThisMode ? CHAPTER_COMPLETION_SPARKS : 0)
+                        + (isNewSprite ? CHAPTER_SPRITE_BONUS_SPARKS : 0);
+
+                    await dbRun(
+                        db,
+                        `INSERT INTO ember_haven_chapter_progress (
+                            youth_id, session_number, mode_played, completed_before, completed_after,
+                            relic_unlocked, sprite_found, best_score, life_points_awarded,
+                            reflection_note, completed_at, updated_at
+                        ) VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?)
+                        ON CONFLICT(youth_id, session_number) DO UPDATE SET
+                            mode_played = excluded.mode_played,
+                            completed_before = excluded.completed_before,
+                            completed_after = excluded.completed_after,
+                            relic_unlocked = 1,
+                            sprite_found = excluded.sprite_found,
+                            best_score = excluded.best_score,
+                            life_points_awarded = excluded.life_points_awarded,
+                            completed_at = COALESCE(ember_haven_chapter_progress.completed_at, excluded.completed_at),
+                            updated_at = excluded.updated_at`,
+                        [
+                            youthId, sessionNum, playModeLegacy, nextCompletedBefore, nextCompletedAfter,
+                            nextChSprite, nextBestScore, totalLpForRow,
+                            (existingCh && existingCh.reflection_note) || null,
+                            completedAt, nowTs
+                        ]
+                    );
+
+                    if ((waterAwarded > 0 || sparksAwarded > 0) && tableSet.has('ember_haven_profiles')) {
+                        const prof = await ensureEmberHavenProfileRow(db, youthId, nowTs);
+                        const nextWater = (Number(prof && prof.living_water) || 0) + waterAwarded;
+                        const nextSparks = (Number(prof && prof.ember_sparks) || 0) + sparksAwarded;
+                        const nextLevel = computeLanternLevel(nextSparks);
+                        await dbRun(
+                            db,
+                            `UPDATE ember_haven_profiles
+                             SET living_water = ?, ember_sparks = ?, lantern_level = ?, updated_at = ?
+                             WHERE youth_id = ?`,
+                            [nextWater, nextSparks, nextLevel, nowTs, youthId]
+                        );
+                    }
+                }
+
+                const personalRow = await dbGet(
+                    db,
+                    `SELECT * FROM koinonia_alpha_obby_runs
+                     WHERE youth_id = ? AND session_number = ? AND mode = ?`,
+                    [youthId, sessionNum, mode]
+                );
+
+                return {
+                    personalBest: serializeObbyRunRow(personalRow),
+                    lifePointsAwarded,
+                    waterAwarded,
+                    sparksAwarded
+                };
+            });
+
+            if (typeof logActivity === 'function') {
+                try {
+                    logActivity(
+                        youthId,
+                        'KOINONIA_ALPHA_OBBY_COMPLETE',
+                        `Completed Alpha Youth Session ${sessionNum} (${mode}) Action-Obby in ${Math.round(elapsedMs / 1000)}s (${runMedal})`
+                    );
+                } catch (_e) {}
+            }
+
+            const ranking = await loadAlphaObbyLeaderboard(sessionNum, mode, youthId, tableSet);
+
+            return res.status(200).json({
+                ok: true,
+                runResult: {
+                    sessionNumber: sessionNum,
+                    mode,
+                    elapsedMs,
+                    fallsCount,
+                    zeroFallCleared,
+                    spriteFound,
+                    medal: runMedal,
+                    chosenQuestionKey: parsedQ.value
+                },
+                personalBest: txResult.personalBest,
+                leaderboard: ranking.leaderboard,
+                callerStanding: ranking.callerStanding,
+                relicUnlocked: true,
+                lifePointsAwarded: txResult.lifePointsAwarded,
+                waterAwarded: txResult.waterAwarded,
+                sparksAwarded: txResult.sparksAwarded,
+                disclaimer: ALPHA_OBBY_DISCLAIMER,
+                zeroPressureNote: ALPHA_OBBY_ZERO_PRESSURE_NOTE
+            });
+        } catch (err) {
+            console.error('[KOINONIA] POST /alpha-obby/:session/complete failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to record Action-Obby completion.' });
+        }
+    }
+
+    app.get('/api/koinonia/alpha-obby/:session', requireAuth, handleGetAlphaObby);
+    app.post('/api/koinonia/alpha-obby/:session/checkpoint', requireAuth, idempotencyGuard, handlePostAlphaObbyCheckpoint);
+    app.post('/api/koinonia/alpha-obby/:session/complete', requireAuth, idempotencyGuard, handlePostAlphaObbyComplete);
+
+    // Backward-compatible /api/ember-haven/alpha-obby/* aliases
+    app.get('/api/ember-haven/alpha-obby/:session', requireAuth, handleGetAlphaObby);
+    app.post('/api/ember-haven/alpha-obby/:session/checkpoint', requireAuth, idempotencyGuard, handlePostAlphaObbyCheckpoint);
+    app.post('/api/ember-haven/alpha-obby/:session/complete', requireAuth, idempotencyGuard, handlePostAlphaObbyComplete);
 }
 
 module.exports = {

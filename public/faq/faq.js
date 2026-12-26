@@ -1,7 +1,10 @@
 (() => {
     'use strict';
 
-    // Legacy /faq/faq.js shim: the v181 Help Center (Koinonia: Hard-Mode Story Rescue Pilot —
+    // Legacy /faq/faq.js shim: the v182 Help Center (Koinonia: Reusable 3D Action-Obby Core &
+    // Alpha Youth Session 1 Overhaul — 4-Act Pre-Session "The Leaking Bucket" & After-Session
+    // "Life to the Full" with Jump/Air-Dash physics, Act 1–4 Checkpoint Save/Resume, 6 Preset
+    // Big Question Sky-Pads & Time-Attack Standings; Hard-Mode Story Rescue Pilot —
     // The Good Samaritan & The Lost Sheep with 4-Choice Locks, 8-Word Fill-in-the-Blank Locks,
     // Letter-Tile Scripture Ciphers, Study-to-Unlock Story Scroll, 2 Lifelines, Hidden Clue Stones,
     // 4s Anti-Spam Lockout, Tighter Hazards & Scholar Bonus across 35 Unique 3D Diorama Worlds and
@@ -16,8 +19,8 @@
     // Live Online Circle Seating, Animated Walk-to-Landmark Exploration, Minimal vs. Full HUD View Toggle
     // & Collapsible Dock, Real-Life Community Mirror, Shareable Island Postcards, Matthew 6 Incognito
     // Privacy, Youth-Safe Preset Fellowship, Starry Rest Mode, External Activity Log & Alpha Youth
-    // 10-Session Companion) is served by /js/fog-faq.js?v=181. If an outdated cached shell ever executes
-    // this legacy script, reload for v181.
+    // 10-Session Companion) is served by /js/fog-faq.js?v=182. If an outdated cached shell ever executes
+    // this legacy script, reload for v182.
     if (!document.querySelector('[data-faq-section]')) {
         window.location.replace('/faq/');
     }

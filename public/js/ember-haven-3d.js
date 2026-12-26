@@ -32,7 +32,7 @@ import {
     buildSanctuaryRelicsGroup,
     updateSanctuaryRelics,
     createChapterStage
-} from './ember-haven-chapters.js?v=181';
+} from './ember-haven-chapters.js?v=182';
 import {
     DEFAULT_ARCHIPELAGO_PLACES,
     getDistrictChipLabel,
@@ -60,16 +60,23 @@ import {
     stepFreeRoamWalker,
     createOuterCrowdManager,
     updatePlayerWalk
-} from './koinonia-world-map.js?v=181';
+} from './koinonia-world-map.js?v=182';
 import {
     composeKoinoniaPostcard
-} from './koinonia-postcard.js?v=181';
+} from './koinonia-postcard.js?v=182';
 import {
     KoinoniaSports
-} from './koinonia-sports.js?v=181';
+} from './koinonia-sports.js?v=182';
 import {
     KoinoniaStoryRescue
-} from './koinonia-story-rescue.js?v=181';
+} from './koinonia-story-rescue.js?v=182';
+import {
+    KoinoniaObbyCore,
+    formatSpeedrunMs
+} from './koinonia-obby-core.js?v=182';
+import {
+    KoinoniaAlphaSession1
+} from './koinonia-alpha-session1.js?v=182';
 
 const TREE_STAGE_THRESHOLDS = [0, 100, 300, 600, 1000, 1600, 2500];
 const TREE_STAGE_NAMES = [
@@ -691,6 +698,14 @@ const EmberHavenEngine = {
 
     // Scene 3 (Alpha Youth Playable 3D Chapter) references
     chapterCtx: null,
+
+    // v182 — Alpha Youth Session 1 3D Action-Obby State (Pre & After Modes, Checkpoints & Standings)
+    alphaObbyState: {
+        loading: false,
+        session1: null,
+        standingsOpen: false,
+        standingsTab: 'pre'
+    },
 
     // v180 — All-Season Story Rescue & Story Treasury State (Wave 1 & Wave 2 Complete: 7 Playable Stories · 35 Unique Worlds)
     storyState: {
@@ -1392,6 +1407,9 @@ const EmberHavenEngine = {
         }
         if (typeof KoinoniaStoryRescue !== 'undefined' && KoinoniaStoryRescue && typeof KoinoniaStoryRescue.isOpen === 'function' && KoinoniaStoryRescue.isOpen()) {
             KoinoniaStoryRescue.close();
+        }
+        if (typeof KoinoniaObbyCore !== 'undefined' && KoinoniaObbyCore && typeof KoinoniaObbyCore.isOpen === 'function' && KoinoniaObbyCore.isOpen()) {
+            KoinoniaObbyCore.close();
         }
         this.stopPresenceHeartbeat();
         this.stopPlaytimeHeartbeat();
@@ -4680,9 +4698,185 @@ const EmberHavenEngine = {
         this.campaignState.selectedSession = preselectSession ? Number(preselectSession) : null;
         this.campaignState.errorMsg = '';
         this.renderCampaignModal();
-        await this.fetchCampaignData();
+        const jobs = [this.fetchCampaignData()];
+        if (Number(preselectSession) === 1 || this.alphaObbyState.session1 === null) {
+            jobs.push(this.fetchAlphaObbyData(1, { rerenderIfOpen: false }));
+        }
+        await Promise.all(jobs);
         if (this.sheetEl && !this.sheetEl.hidden && this.sheetEl.querySelector('#ehCampaignModal')) {
             this.renderCampaignModal();
+        }
+    },
+
+    async fetchAlphaObbyData(sessionNumber = 1, { rerenderIfOpen = false } = {}) {
+        const num = Number(sessionNumber) || 1;
+        if (num !== 1) return null;
+        this.alphaObbyState.loading = true;
+        try {
+            const res = await fetch('/api/koinonia/alpha-obby/1', { credentials: 'same-origin' });
+            const data = await res.json().catch(() => null);
+            if (res.ok && data && data.ok) {
+                this.alphaObbyState.session1 = data;
+            }
+        } catch (_err) {
+            // Keep graceful offline fallback state
+        } finally {
+            this.alphaObbyState.loading = false;
+            if (rerenderIfOpen && this.sheetEl && !this.sheetEl.hidden && this.sheetEl.querySelector('#ehCampaignModal')) {
+                this.renderCampaignModal();
+            }
+        }
+        return this.alphaObbyState.session1;
+    },
+
+    async saveAlphaObbyCheckpoint(payload) {
+        if (!payload || !payload.mode) return null;
+        try {
+            const res = await fetch('/api/koinonia/alpha-obby/1/checkpoint', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-Idempotency-Key': `fog-obby-cp-1-${payload.mode}-${Date.now()}`
+                },
+                credentials: 'same-origin',
+                body: JSON.stringify({
+                    mode: payload.mode,
+                    actNum: Number(payload.actNum) || 1,
+                    elapsedMs: Math.max(0, Math.round(Number(payload.elapsedMs) || 0)),
+                    fallsCount: Math.max(0, Math.round(Number(payload.fallsCount) || 0)),
+                    spriteFound: Boolean(payload.spriteFound),
+                    chosenQuestionKey: payload.chosenQuestionKey || null
+                })
+            });
+            const data = await res.json().catch(() => null);
+            if (res.ok && data && data.ok && data.checkpoint) {
+                if (!this.alphaObbyState.session1) {
+                    this.alphaObbyState.session1 = { checkpoints: { pre: null, after: null }, personalBest: { pre: null, after: null }, leaderboards: { pre: [], after: [] }, callerStanding: { pre: null, after: null } };
+                }
+                this.alphaObbyState.session1.checkpoints = this.alphaObbyState.session1.checkpoints || { pre: null, after: null };
+                this.alphaObbyState.session1.checkpoints[payload.mode] = data.checkpoint;
+                return data.checkpoint;
+            }
+        } catch (_err) {
+            // Offline outbox queues automatically when offline
+        }
+        return null;
+    },
+
+    async completeAlphaObbyRun(payload) {
+        if (!payload || !payload.mode) return null;
+        try {
+            const res = await fetch('/api/koinonia/alpha-obby/1/complete', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-Idempotency-Key': `fog-obby-done-1-${payload.mode}-${Date.now()}`
+                },
+                credentials: 'same-origin',
+                body: JSON.stringify({
+                    mode: payload.mode,
+                    actsCleared: 4,
+                    elapsedMs: Math.max(60000, Math.round(Number(payload.elapsedMs) || 60000)),
+                    fallsCount: Math.max(0, Math.round(Number(payload.fallsCount) || 0)),
+                    spriteFound: Boolean(payload.spriteFound),
+                    chosenQuestionKey: payload.chosenQuestionKey || null
+                })
+            });
+            const data = await res.json().catch(() => null);
+            if (res.ok && data && data.ok) {
+                if (!this.alphaObbyState.session1) {
+                    this.alphaObbyState.session1 = { checkpoints: { pre: null, after: null }, personalBest: { pre: null, after: null }, leaderboards: { pre: [], after: [] }, callerStanding: { pre: null, after: null } };
+                }
+                if (this.alphaObbyState.session1.checkpoints) {
+                    this.alphaObbyState.session1.checkpoints[payload.mode] = null;
+                }
+                if (this.alphaObbyState.session1.personalBest && data.personalBest) {
+                    this.alphaObbyState.session1.personalBest[payload.mode] = data.personalBest;
+                }
+                if (this.alphaObbyState.session1.leaderboards && Array.isArray(data.leaderboard)) {
+                    this.alphaObbyState.session1.leaderboards[payload.mode] = data.leaderboard;
+                }
+                if (this.alphaObbyState.session1.callerStanding && data.callerStanding) {
+                    this.alphaObbyState.session1.callerStanding[payload.mode] = data.callerStanding;
+                }
+                return data;
+            }
+        } catch (_err) {
+            return { offlineQueued: true };
+        }
+        return null;
+    },
+
+    openAlphaSession1Obby(mode = 'pre') {
+        if (this.isRestModeActive()) {
+            this.showToast('🌙 Starry Rest Mode is active — 3D courses rest until tomorrow’s Manila reset. My Journey & your Island stay open!');
+            return;
+        }
+        if (!this.webglAvailable) {
+            this.showToast('3D Action-Obby courses require WebGL on this device.');
+            return;
+        }
+        const obbyEngine = (typeof KoinoniaObbyCore !== 'undefined' && KoinoniaObbyCore)
+            || (typeof window !== 'undefined' ? window.KoinoniaObbyCore : null);
+        const s1Pack = (typeof KoinoniaAlphaSession1 !== 'undefined' && KoinoniaAlphaSession1)
+            || (typeof window !== 'undefined' ? window.KoinoniaAlphaSession1 : null);
+        if (!obbyEngine || typeof obbyEngine.open !== 'function' || !s1Pack || typeof s1Pack.getCourse !== 'function') {
+            this.showToast('Could not start Session 1 Action-Obby — please refresh and try again.');
+            return;
+        }
+        const cleanMode = mode === 'after' ? 'after' : 'pre';
+        const courseDef = s1Pack.getCourse(cleanMode);
+        const s1Data = this.alphaObbyState && this.alphaObbyState.session1;
+        const checkpoint = s1Data && s1Data.checkpoints ? s1Data.checkpoints[cleanMode] : null;
+        const savedAvatar = this.sanitizeAvatarConfigSafe(this.avatarState && this.avatarState.saved);
+
+        this.audio.playSoftClick();
+        this.closeSheet();
+        this.inputState.keys.clear();
+        this.stopLoop();
+
+        try {
+            const opened = obbyEngine.open(courseDef, {
+                checkpoint,
+                avatarConfig: savedAvatar,
+                graphicsMode: (this.uiPrefs && this.uiPrefs.graphicsMode) || 'standard',
+                muted: Boolean(this.audio && this.audio.muted),
+                onAudioToggle: (muted) => {
+                    if (this.audio && Boolean(this.audio.muted) !== Boolean(muted)) {
+                        this.audio.toggleMute();
+                        this.renderHUD();
+                    }
+                },
+                onActCheckpoint: (cpPayload) => {
+                    void this.saveAlphaObbyCheckpoint(cpPayload);
+                },
+                onSaveExit: async (cpPayload) => {
+                    await this.saveAlphaObbyCheckpoint(cpPayload);
+                    this.showToast(`💾 Progress saved at Act ${cpPayload.actNum}/4!`);
+                },
+                onComplete: async (donePayload) => {
+                    return await this.completeAlphaObbyRun(donePayload);
+                },
+                onSwitchMode: (nextMode) => {
+                    this.openAlphaSession1Obby(nextMode);
+                },
+                onClose: () => {
+                    if (!this.isOpenFlag) return;
+                    if (this.webglAvailable) this.startLoop();
+                    this.renderHUD();
+                    void this.fetchAlphaObbyData(1, { rerenderIfOpen: false });
+                    void this.fetchCampaignData();
+                    void this.fetchState();
+                }
+            });
+            if (!opened) {
+                throw new Error('KoinoniaObbyCore.open returned false');
+            }
+        } catch (err) {
+            console.error('[AlphaObby]', err);
+            try { if (typeof obbyEngine.dispose === 'function') obbyEngine.dispose(); } catch (_e) {}
+            if (this.isOpenFlag && this.webglAvailable) this.startLoop();
+            this.showToast('Could not start Session 1 Action-Obby — please refresh and try again.');
         }
     },
 
@@ -5041,6 +5235,111 @@ const EmberHavenEngine = {
         // Pre-Stage Companion Card View
         if (cs.selectedSession !== null) {
             const ch = chapters.find((item) => Number(item.sessionNumber) === Number(cs.selectedSession));
+            if (ch && Number(ch.sessionNumber) === 1) {
+                const s1 = this.alphaObbyState.session1 || {};
+                const cps = s1.checkpoints || {};
+                const pbs = s1.personalBest || {};
+                const lbs = s1.leaderboards || {};
+                const standings = s1.callerStanding || {};
+                const preCp = cps.pre || null;
+                const afterCp = cps.after || null;
+                const preBest = pbs.pre || null;
+                const afterBest = pbs.after || null;
+                const prog = ch.progress || {};
+                const standingsOpen = Boolean(this.alphaObbyState.standingsOpen);
+                const sTab = this.alphaObbyState.standingsTab === 'after' ? 'after' : 'pre';
+                const activeBoard = Array.isArray(lbs[sTab]) ? lbs[sTab] : [];
+                const activeCallerStanding = standings[sTab] || null;
+                const formatMs = (typeof formatSpeedrunMs === 'function') ? formatSpeedrunMs : ((ms) => `${Math.round((Number(ms) || 0) / 1000)}s`);
+                const medalBadge = (m) => (m === 'gold' ? '🥇 Gold' : (m === 'silver' ? '🥈 Silver' : (m === 'bronze' ? '🥉 Bronze' : '')));
+
+                const preMeta = preBest
+                    ? `Best: ${formatMs(preBest.bestMs)} · ${medalBadge(preBest.medal)}${preBest.zeroFallCleared ? ' · 👑 Zero-Fall' : ''}`
+                    : 'Gold ≤ 07:00.0 · Silver ≤ 09:20.0 · 6 Big Question Sky-Pads';
+                const afterMeta = afterBest
+                    ? `Best: ${formatMs(afterBest.bestMs)} · ${medalBadge(afterBest.medal)}${afterBest.zeroFallCleared ? ' · 👑 Zero-Fall' : ''}`
+                    : 'Gold ≤ 07:30.0 · Silver ≤ 10:00.0 · 3 Truth-Jump Spans + 4 Seekers';
+
+                const standingsPanelHtml = standingsOpen
+                    ? `
+                        <div class="eh-companion-card eh-obby-standings" data-eh-obby-standings-panel="1">
+                            <div class="eh-obby-standings__head">
+                                <span class="eh-companion-card__label">🏆 Session 1 Time-Attack Standings (Top 15)</span>
+                                <div class="eh-obby-standings__tabs">
+                                    <button type="button" class="eh-mode-btn ${sTab === 'pre' ? 'eh-mode-btn--active' : ''}" data-eh-obby-standings-tab="pre">⚡ Pre-Session</button>
+                                    <button type="button" class="eh-mode-btn ${sTab === 'after' ? 'eh-mode-btn--active' : ''}" data-eh-obby-standings-tab="after">🔥 After-Session</button>
+                                </div>
+                            </div>
+                            ${activeCallerStanding && activeCallerStanding.isIncognito
+                                ? `<div class="eh-blessings-note">🔒 ${escapeHtml(activeCallerStanding.note || 'Hidden from public rankings (Incognito ON)')}${activeCallerStanding.bestMs ? ` · Your Private Best: ${formatMs(activeCallerStanding.bestMs)}` : ''}</div>`
+                                : ''}
+                            ${activeBoard.length > 0
+                                ? `<ol class="eh-obby-lb-list">${activeBoard.slice(0, 15).map((r) => (
+                                    `<li class="eh-obby-lb-row ${r.isSelf ? 'eh-obby-lb-row--self' : ''}">
+                                        <span>#${Number(r.rank)} ${escapeHtml(r.displayName)}</span>
+                                        <span>${r.zeroFallCleared ? '👑 ' : ''}${formatMs(r.bestMs)} · ${Number(r.bestFalls)}f</span>
+                                    </li>`
+                                )).join('')}</ol>`
+                                : '<p class="eh-chapter-card__sub">No completed runs recorded yet — set the first time!</p>'}
+                            <p class="eh-chapter-card__sub">Time-Attack medals and standings celebrate fun, skill, and participation — never a holiness score.</p>
+                        </div>
+                    `
+                    : '';
+
+                this.sheetEl.innerHTML = `
+                    <div id="ehCampaignModal" class="eh-sheet eh-sheet--wide" role="dialog" aria-label="Session 1 Action-Obby Companion">
+                        <div class="eh-sheet__head">
+                            <div class="eh-sheet__title-wrap">
+                                <img src="/img/logo.png" alt="FOG Portal" class="eh-brand-logo eh-brand-logo--sm">
+                                <div>
+                                    <div class="eh-brand-pill__micro">FOG PORTAL · SESSION 1 · 3D ACTION-OBBY · ${escapeHtml(ch.weekLabel)}</div>
+                                    <h3>${escapeHtml(ch.title)}</h3>
+                                    <p>4-Act 3D Action-Obby · Relic: ${escapeHtml(ch.relicName)}</p>
+                                </div>
+                            </div>
+                            <button type="button" class="eh-sheet__close" data-ember-haven-action="close-sheet" aria-label="Close">✕</button>
+                        </div>
+                        <div class="eh-sheet__body">
+                            <button type="button" class="eh-coop-link-btn" style="align-self:flex-start;padding-left:0;" data-eh-campaign-back="1">← Back to All 10 Sessions</button>
+
+                            <div class="eh-companion-card">
+                                <span class="eh-companion-card__label">Choose Your 4-Act 3D Action-Obby Mode</span>
+                                <div class="eh-obby-mode-grid">
+                                    <div class="eh-obby-mode-card">
+                                        <div class="eh-obby-mode-card__title">⚡ Pre-Session: The Leaking Bucket (8–10 min)</div>
+                                        <p class="eh-obby-mode-card__desc">Spoiler-free warm-up across Morning Rush, The Hype Tower, The Mask Maze &amp; 24-Hour Summit. Ends on 1 of 6 preset Big Question Sky-Pads.</p>
+                                        <div class="eh-obby-mode-card__meta">${escapeHtml(preMeta)}</div>
+                                        <button type="button" class="eh-btn-primary eh-btn-full" data-eh-obby-play="pre">
+                                            ${preCp && preCp.actNum ? `▶ Resume Act ${Number(preCp.actNum)}/4` : '⚡ Play Pre-Session (Act 1/4)'}
+                                        </button>
+                                    </div>
+                                    <div class="eh-obby-mode-card eh-obby-mode-card--after">
+                                        <div class="eh-obby-mode-card__title">🔥 After-Session: Life to the Full (8–10 min)</div>
+                                        <p class="eh-obby-mode-card__desc">Harder John 10:10 / John 14:6 remix gauntlet: Living Flame Fountain, Valley of Low Views, 3 Truth-Jump Bridges &amp; 4-Seeker Welcome Table.</p>
+                                        <div class="eh-obby-mode-card__meta">${escapeHtml(afterMeta)}</div>
+                                        <button type="button" class="eh-btn-primary eh-btn-full" data-eh-obby-play="after">
+                                            ${afterCp && afterCp.actNum ? `▶ Resume Act ${Number(afterCp.actNum)}/4` : '🔥 Play After-Session (Act 1/4)'}
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="eh-companion-card">
+                                <div class="eh-chapter-card__badges">
+                                    <span class="eh-relic-chip ${prog.relicUnlocked ? 'eh-relic-chip--earned' : ''}">🏆 Relic: ${escapeHtml(ch.relicName)}</span>
+                                    <span class="eh-relic-chip">💧 +20 Water · ✨ +15 Sparks · +15 LP (once)</span>
+                                    <button type="button" class="eh-btn-secondary" data-eh-obby-standings-toggle="1">🏆 Session 1 Standings</button>
+                                </div>
+                            </div>
+
+                            ${standingsPanelHtml}
+
+                            <div class="eh-blessings-note">💛 <strong>Keep In Mind:</strong> Nothing is off-limits, and you don’t have to say anything at all.</div>
+                        </div>
+                    </div>
+                `;
+                return;
+            }
             if (ch) {
                 const activeMode = cs.selectedPlayMode === 'after' ? 'after' : 'before';
                 const activePrompt = activeMode === 'after' ? ch.afterPrompt : ch.beforePrompt;
@@ -9548,7 +9847,33 @@ const EmberHavenEngine = {
                 const selectCard = target.closest('[data-eh-campaign-select]');
                 if (selectCard && !selectCard.disabled) {
                     this.audio.playSoftClick();
-                    this.campaignState.selectedSession = Number(selectCard.getAttribute('data-eh-campaign-select'));
+                    const pickedSession = Number(selectCard.getAttribute('data-eh-campaign-select'));
+                    this.campaignState.selectedSession = pickedSession;
+                    this.renderCampaignModal();
+                    if (pickedSession === 1) {
+                        void this.fetchAlphaObbyData(1, { rerenderIfOpen: true });
+                    }
+                    return;
+                }
+                const obbyPlayBtn = target.closest('[data-eh-obby-play]');
+                if (obbyPlayBtn) {
+                    const obbyMode = obbyPlayBtn.getAttribute('data-eh-obby-play') === 'after' ? 'after' : 'pre';
+                    this.openAlphaSession1Obby(obbyMode);
+                    return;
+                }
+                if (target.closest('[data-eh-obby-standings-toggle]')) {
+                    this.audio.playSoftClick();
+                    this.alphaObbyState.standingsOpen = !this.alphaObbyState.standingsOpen;
+                    this.renderCampaignModal();
+                    if (this.alphaObbyState.standingsOpen) {
+                        void this.fetchAlphaObbyData(1, { rerenderIfOpen: true });
+                    }
+                    return;
+                }
+                const obbyStandingsTab = target.closest('[data-eh-obby-standings-tab]');
+                if (obbyStandingsTab) {
+                    this.audio.playSoftClick();
+                    this.alphaObbyState.standingsTab = obbyStandingsTab.getAttribute('data-eh-obby-standings-tab') === 'after' ? 'after' : 'pre';
                     this.renderCampaignModal();
                     return;
                 }

@@ -101,7 +101,8 @@
     // Parameterized non-PII member-scoped content patterns (non-PII read guides / song setlists)
     const MEMBER_CONTENT_PATTERNS = Object.freeze([
         /^\/api\/worship\/setlists\/([1-9]\d*)\/songs$/i,
-        /^\/api\/equip\/courses\/([1-9]\d*)$/i
+        /^\/api\/equip\/courses\/([1-9]\d*)$/i,
+        /^\/api\/(?:koinonia|ember-haven)\/alpha-obby\/(?:[1-9]|10)$/i
     ]);
 
     // Self-ID member-scoped endpoints (path :id MUST strictly equal currentMemberId)

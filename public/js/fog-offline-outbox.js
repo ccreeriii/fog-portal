@@ -212,6 +212,18 @@
             method: 'POST',
             pattern: /^\/api\/(?:koinonia|ember-haven)\/stories\/[a-z0-9][a-z0-9-]{0,63}\/save-checkpoint$/i,
             getLabel: () => 'Koinonia Story Checkpoint'
+        },
+        {
+            id: 'koinonia-alpha-obby-checkpoint',
+            method: 'POST',
+            pattern: /^\/api\/(?:koinonia|ember-haven)\/alpha-obby\/(?:[1-9]|10)\/checkpoint$/i,
+            getLabel: () => 'Alpha Youth Obby Checkpoint'
+        },
+        {
+            id: 'koinonia-alpha-obby-complete',
+            method: 'POST',
+            pattern: /^\/api\/(?:koinonia|ember-haven)\/alpha-obby\/(?:[1-9]|10)\/complete$/i,
+            getLabel: () => 'Alpha Youth Obby Run'
         }
     ]);
 
