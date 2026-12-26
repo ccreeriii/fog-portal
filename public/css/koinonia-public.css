@@ -377,8 +377,7 @@ body.kp-body {
     position: fixed;
     inset: 0;
     z-index: 14000;
-    background: rgba(15, 23, 42, 0.62);
-    backdrop-filter: blur(6px);
+    background: rgba(15, 23, 42, 0.55);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -387,6 +386,7 @@ body.kp-body {
         max(14px, env(safe-area-inset-right, 14px))
         max(14px, env(safe-area-inset-bottom, 14px))
         max(14px, env(safe-area-inset-left, 14px));
+    overscroll-behavior: contain;
 }
 
 .kp-modal-backdrop[hidden] {
@@ -398,12 +398,19 @@ body.kp-body {
     width: 100%;
     max-width: 420px;
     max-height: 88dvh;
+    display: flex;
+    flex-direction: column;
     overflow-y: auto;
-    background: var(--kp-white);
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-y;
+    overscroll-behavior: contain;
+    background: #FFFFFF;
     border: 1px solid var(--kp-border);
     border-radius: 22px;
-    padding: 22px 20px;
+    padding: 22px 20px calc(20px + env(safe-area-inset-bottom, 0px));
     box-shadow: 0 24px 56px rgba(15, 23, 42, 0.42);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
 }
 
 .kp-modal-close {
@@ -488,7 +495,7 @@ body.kp-body {
 }
 
 /* ==========================================================================
-   v188 — Summit Trials (.kst-overlay, z-index 13370) & Campfires (.kcf-overlay, z-index 13365)
+   v188 / v189 — Summit Trials (.kst-overlay, z-index 13370) & Campfires (.kcf-overlay, z-index 13365)
    ========================================================================== */
 .kst-overlay {
     position: fixed;
@@ -498,8 +505,8 @@ body.kp-body {
     align-items: center;
     justify-content: center;
     padding: max(12px, env(safe-area-inset-top, 12px)) max(12px, env(safe-area-inset-right, 12px)) max(12px, env(safe-area-inset-bottom, 12px)) max(12px, env(safe-area-inset-left, 12px));
-    background: rgba(15, 23, 42, 0.76);
-    backdrop-filter: blur(8px);
+    background: rgba(15, 23, 42, 0.55);
+    overscroll-behavior: contain;
 }
 
 .kst-overlay[hidden] { display: none !important; }
@@ -507,23 +514,41 @@ body.kp-body {
 .kst-card {
     width: 100%;
     max-width: 560px;
-    max-height: 90dvh;
-    overflow-y: auto;
+    max-height: 88dvh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
     background: #FFFFFF;
     border: 1px solid #EAE3DA;
     border-radius: 22px;
-    padding: 18px;
     color: #1C1917;
     box-shadow: 0 24px 60px rgba(15, 23, 42, 0.42);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
 }
 
 .kst-head,
 .kcf-head {
+    flex: 0 0 auto;
     display: flex;
     align-items: flex-start;
     justify-content: space-between;
     gap: 10px;
-    margin-bottom: 10px;
+    padding: 16px 18px 12px;
+    background: #FFFFFF;
+    border-bottom: 1px solid #EAE3DA;
+}
+
+.kst-body,
+.kcf-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-y;
+    overscroll-behavior: contain;
+    padding: 14px 18px calc(20px + env(safe-area-inset-bottom, 0px));
+    background: #FFFFFF;
 }
 
 .kst-eyebrow,
@@ -781,8 +806,8 @@ body.kp-body {
     align-items: flex-end;
     justify-content: center;
     padding: max(10px, env(safe-area-inset-top, 10px)) max(10px, env(safe-area-inset-right, 10px)) max(10px, env(safe-area-inset-bottom, 10px)) max(10px, env(safe-area-inset-left, 10px));
-    background: rgba(15, 23, 42, 0.72);
-    backdrop-filter: blur(8px);
+    background: rgba(15, 23, 42, 0.55);
+    overscroll-behavior: contain;
 }
 
 .kcf-overlay[hidden] { display: none !important; }
@@ -791,20 +816,26 @@ body.kp-body {
     width: 100%;
     max-width: 600px;
     max-height: 88dvh;
-    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
     background: #FFFFFF;
     border: 1px solid #EAE3DA;
     border-radius: 22px 22px 14px 14px;
-    padding: 16px;
     color: #1C1917;
     box-shadow: 0 24px 60px rgba(15, 23, 42, 0.42);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
 }
 
 .kcf-tabs {
+    flex: 0 0 auto;
     display: flex;
     flex-wrap: wrap;
     gap: 6px;
-    margin-bottom: 12px;
+    padding: 10px 18px 8px;
+    background: #FFFFFF;
+    border-bottom: 1px solid #F3EDE4;
 }
 
 .kcf-tab {
@@ -1022,7 +1053,6 @@ body.kp-body {
     .kst-card {
         max-height: 88dvh;
         border-radius: 18px;
-        padding: 12px 16px;
     }
 
     .kst-courses-grid {

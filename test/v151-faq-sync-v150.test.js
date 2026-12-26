@@ -49,14 +49,14 @@ test('v151 (1): All v139–v150 feature entries, release label, and required sea
         'public/faq/index.html must match renderFaqPageHtml({ authenticated: false }) byte-for-byte'
     );
 
-    // Release pill updated to reflect v188 / Current Portal Features
+    // Release pill updated to reflect v189 / Current Portal Features
     assert.ok(
-        renderedGuestHtml.includes('v188 / Current Portal Features'),
-        'Rendered /faq/ HTML must display the updated v188 / Current Portal Features release label'
+        renderedGuestHtml.includes('v189 / Current Portal Features'),
+        'Rendered /faq/ HTML must display the updated v189 / Current Portal Features release label'
     );
     assert.ok(
-        renderedAuthedHtml.includes('v188 / Current Portal Features'),
-        'Authenticated /faq/ HTML must display the updated v188 / Current Portal Features release label'
+        renderedAuthedHtml.includes('v189 / Current Portal Features'),
+        'Authenticated /faq/ HTML must display the updated v189 / Current Portal Features release label'
     );
 
     // Every v139–v150 feature concept and key detail must be documented in rendered /faq/ HTML
@@ -274,8 +274,8 @@ test('v151 (2): Audience filter taxonomy, live search, warm minimalist styling, 
     assert.ok(faqCss.includes('touch-action: pan-y;'), 'fog-faq.css must preserve touch-action: pan-y');
 });
 
-test('v151 (3): fog-portal-v188 Cache-Busting Contract across public/sw.js, public/index.html, and /faq/ assets', async () => {
-    assert.equal(FAQ_ASSET_VERSION, '188', 'FAQ_ASSET_VERSION in lib/help-faq.js must be bumped to 160');
+test('v151 (3): fog-portal-v189 Cache-Busting Contract across public/sw.js, public/index.html, and /faq/ assets', async () => {
+    assert.equal(FAQ_ASSET_VERSION, '189', 'FAQ_ASSET_VERSION in lib/help-faq.js must be bumped to 160');
 
     const sw = await fsp.readFile(path.join(repositoryRoot, 'public', 'sw.js'), 'utf8');
     const indexHtml = await fsp.readFile(path.join(repositoryRoot, 'public', 'index.html'), 'utf8');
@@ -283,17 +283,17 @@ test('v151 (3): fog-portal-v188 Cache-Busting Contract across public/sw.js, publ
     const legacyFaqShim = await fsp.readFile(path.join(repositoryRoot, 'public', 'faq', 'faq.js'), 'utf8');
     const renderedFaqHtml = renderFaqPageHtml({ authenticated: false });
 
-    assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v188'"), 'public/sw.js must bump CACHE_NAME to fog-portal-v188');
-    assert.ok(sw.includes("'/css/fog-faq.css?v=188'"), 'public/sw.js must precache /css/fog-faq.css?v=188');
-    assert.ok(sw.includes("'/js/fog-faq.js?v=188'"), 'public/sw.js must precache /js/fog-faq.js?v=188');
+    assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v189'"), 'public/sw.js must bump CACHE_NAME to fog-portal-v189');
+    assert.ok(sw.includes("'/css/fog-faq.css?v=189'"), 'public/sw.js must precache /css/fog-faq.css?v=189');
+    assert.ok(sw.includes("'/js/fog-faq.js?v=189'"), 'public/sw.js must precache /js/fog-faq.js?v=189');
     assert.ok(!sw.includes('/css/fog-faq.css?v=4c1'), 'public/sw.js must not leave stale /css/fog-faq.css?v=4c1');
     assert.ok(!sw.includes('/js/fog-faq.js?v=4c1'), 'public/sw.js must not leave stale /js/fog-faq.js?v=4c1');
 
-    assert.ok(indexHtml.includes('fog_sw_reloaded_v188'), 'public/index.html must bump reload guard to fog_sw_reloaded_v188');
+    assert.ok(indexHtml.includes('fog_sw_reloaded_v189'), 'public/index.html must bump reload guard to fog_sw_reloaded_v189');
 
-    assert.ok(renderedFaqHtml.includes('/css/fog-faq.css?v=188'), 'Rendered /faq/ HTML must load /css/fog-faq.css?v=188');
-    assert.ok(renderedFaqHtml.includes('/js/fog-faq.js?v=188'), 'Rendered /faq/ HTML must load /js/fog-faq.js?v=188');
-    assert.ok(staticFaqHtml.includes('/css/fog-faq.css?v=188'), 'public/faq/index.html must load /css/fog-faq.css?v=188');
-    assert.ok(staticFaqHtml.includes('/js/fog-faq.js?v=188'), 'public/faq/index.html must load /js/fog-faq.js?v=188');
-    assert.ok(legacyFaqShim.includes('/js/fog-faq.js?v=188'), 'public/faq/faq.js comment must reflect /js/fog-faq.js?v=188');
+    assert.ok(renderedFaqHtml.includes('/css/fog-faq.css?v=189'), 'Rendered /faq/ HTML must load /css/fog-faq.css?v=189');
+    assert.ok(renderedFaqHtml.includes('/js/fog-faq.js?v=189'), 'Rendered /faq/ HTML must load /js/fog-faq.js?v=189');
+    assert.ok(staticFaqHtml.includes('/css/fog-faq.css?v=189'), 'public/faq/index.html must load /css/fog-faq.css?v=189');
+    assert.ok(staticFaqHtml.includes('/js/fog-faq.js?v=189'), 'public/faq/index.html must load /js/fog-faq.js?v=189');
+    assert.ok(legacyFaqShim.includes('/js/fog-faq.js?v=189'), 'public/faq/faq.js comment must reflect /js/fog-faq.js?v=189');
 });

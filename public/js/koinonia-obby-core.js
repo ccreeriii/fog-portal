@@ -21,7 +21,7 @@
    ========================================================================== */
 
 import * as THREE from '/vendor/three/three.module.min.js';
-import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=188';
+import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=189';
 
 function resolveMobileControls() {
     if (typeof KoinoniaMobileControls !== 'undefined' && KoinoniaMobileControls) return KoinoniaMobileControls;
@@ -273,6 +273,8 @@ export const KoinoniaObbyEngine = {
             maskDebuffActive: false,
             combo: 0,
             seekersRescued: 0,
+            checkpointsReached: 0,
+            totalCheckpoints: 0,
             toastText: '',
             toastTimer: 0,
             hudAccum: 0,
@@ -291,7 +293,12 @@ export const KoinoniaObbyEngine = {
         this.isOpenFlag = true;
         this.renderHudStatic();
         this.updateHudDynamic();
-        this.renderBriefingModal();
+        const shouldSkipBriefing = Boolean(this.opts.skipBriefing || courseDef.skipBriefing);
+        if (shouldSkipBriefing) {
+            this.beginPlaying({ fresh: false });
+        } else {
+            this.renderBriefingModal();
+        }
         this.startLoop();
         return true;
     },
@@ -484,9 +491,42 @@ export const KoinoniaObbyEngine = {
 
         const hemi = new THREE.HemisphereLight(act.sunHex || '#FEF3C7', act.fogColor || '#1E293B', 1.15);
         scene.add(hemi);
-        const sun = new THREE.DirectionalLight(act.sunHex || '#FFFBEB', 1.2);
+        const sun = new THREE.DirectionalLight(act.sunHex || '#FFFBEB', 1.25);
         sun.position.set(16, 28, 14);
         scene.add(sun);
+
+        // Scenic coastal ocean & sunlit horizon backdrop for Summit Trials (never an empty dark void)
+        if (this.course && this.course.mode === 'summit') {
+            const oceanMesh = new THREE.Mesh(
+                new THREE.PlaneGeometry(420, 420),
+                new THREE.MeshStandardMaterial({
+                    color: act.oceanColor || '#0284C7',
+                    emissive: act.oceanEmissive || '#0369A1',
+                    emissiveIntensity: 0.35,
+                    roughness: 0.32,
+                    metalness: 0.24
+                })
+            );
+            oceanMesh.rotation.x = -Math.PI * 0.5;
+            oceanMesh.position.set(0, Number(act.fallY || -10) + 1.2, -52);
+            scene.add(oceanMesh);
+
+            // Distant scenic sea-stack islands & sunlit cloud puffs framing the climb
+            const stackMat = new THREE.MeshStandardMaterial({
+                color: act.islandColor || '#1E3A5F',
+                roughness: 0.85
+            });
+            const scenicCoords = [
+                [-38, -22, 11, 14], [42, -32, 13, 18], [-44, -68, 15, 22],
+                [46, -84, 14, 24], [-28, -118, 18, 28], [32, -124, 16, 26]
+            ];
+            for (let si = 0; si < scenicCoords.length; si += 1) {
+                const [sx, sz, sRad, sH] = scenicCoords[si];
+                const stack = new THREE.Mesh(new THREE.ConeGeometry(sRad, sH, 7), stackMat);
+                stack.position.set(sx, (Number(act.fallY || -10) + 1.2) + sH * 0.42, sz);
+                scene.add(stack);
+            }
+        }
 
         // Ambient floating sky motes via InstancedMesh (60 FPS GPU hygiene)
         const isEco = String((this.opts && this.opts.graphicsMode) || 'standard') === 'eco';
@@ -527,7 +567,37 @@ export const KoinoniaObbyEngine = {
         let hiddenSprite = null;
         let goalTable = null;
 
-        const obsList = Array.isArray(act.obstacles) ? act.obstacles : [];
+        // Accept standard act.obstacles OR gracefully combine legacy split arrays (platforms/checkpoints/sweepers/goalTable)
+        const obsList = Array.isArray(act.obstacles) ? [...act.obstacles] : [];
+        if (obsList.length === 0) {
+            if (Array.isArray(act.platforms)) {
+                for (let pi = 0; pi < act.platforms.length; pi += 1) {
+                    const pl = act.platforms[pi];
+                    if (pl) obsList.push({ type: pl.type || 'solid', ...pl });
+                }
+            }
+            if (Array.isArray(act.checkpoints)) {
+                for (let ci = 0; ci < act.checkpoints.length; ci += 1) {
+                    const cp = act.checkpoints[ci];
+                    if (cp) obsList.push({ ...cp, type: 'checkpoint' });
+                }
+            }
+            if (Array.isArray(act.sweepers)) {
+                for (let swi = 0; swi < act.sweepers.length; swi += 1) {
+                    const sw = act.sweepers[swi];
+                    if (sw) obsList.push({ ...sw, type: 'sweeper' });
+                }
+            }
+            if (Array.isArray(act.collectibles)) {
+                for (let coi = 0; coi < act.collectibles.length; coi += 1) {
+                    const co = act.collectibles[coi];
+                    if (co) obsList.push({ type: co.type || 'collectible', ...co });
+                }
+            }
+            if (act.goalTable && typeof act.goalTable === 'object') {
+                obsList.push({ id: 'goal_beacon', seekersRequired: 0, ...act.goalTable, type: 'goal_table' });
+            }
+        }
         for (let i = 0; i < obsList.length; i += 1) {
             const def = obsList[i];
             if (!def || !def.type) continue;
@@ -802,17 +872,46 @@ export const KoinoniaObbyEngine = {
                 const w = Number(def.w) || 3.2;
                 const h = Number(def.h) || 0.7;
                 const d = Number(def.d) || 3.2;
-                const tbl = new THREE.Mesh(
+                const isSummitBeacon = Boolean(this.course && this.course.mode === 'summit');
+                const tbl = new THREE.Group();
+                tbl.position.set(def.x, def.y, def.z);
+                const pedestal = new THREE.Mesh(
                     new THREE.CylinderGeometry(w * 0.55, w * 0.48, h, 14),
                     new THREE.MeshStandardMaterial({
                         color: 0xF59E0B,
                         emissive: 0xD97706,
-                        emissiveIntensity: 0.5
+                        emissiveIntensity: 0.55
                     })
                 );
-                tbl.position.set(def.x, def.y, def.z);
+                tbl.add(pedestal);
+                if (isSummitBeacon) {
+                    const beam = new THREE.Mesh(
+                        new THREE.CylinderGeometry(0.45, 0.78, 12.0, 12, 1, true),
+                        new THREE.MeshBasicMaterial({
+                            color: 0xFDE047,
+                            transparent: true,
+                            opacity: 0.34,
+                            side: THREE.DoubleSide,
+                            depthWrite: false
+                        })
+                    );
+                    beam.position.set(0, 6.2, 0);
+                    const crown = new THREE.Mesh(
+                        new THREE.OctahedronGeometry(0.95, 0),
+                        new THREE.MeshStandardMaterial({
+                            color: 0xFEF08A,
+                            emissive: 0xF59E0B,
+                            emissiveIntensity: 0.85
+                        })
+                    );
+                    crown.position.set(0, 2.3, 0);
+                    tbl.add(beam, crown);
+                }
                 scene.add(tbl);
-                this.addFloatingSign(scene, def.label || 'Welcome Table', def.x, def.y + 2.0, def.z, '#F59E0B', 3.2, 0.88);
+                this.addFloatingSign(scene, def.label || (isSummitBeacon ? 'SUMMIT BEACON' : 'Welcome Table'), def.x, def.y + (isSummitBeacon ? 3.8 : 2.0), def.z, '#F59E0B', 3.4, 0.92);
+                const reqSeekers = def.seekersRequired !== undefined
+                    ? Math.max(0, Number(def.seekersRequired))
+                    : (isSummitBeacon ? 0 : 4);
                 goalTable = {
                     id: def.id,
                     def,
@@ -820,11 +919,14 @@ export const KoinoniaObbyEngine = {
                     x: def.x,
                     y: def.y,
                     z: def.z,
-                    radius: w * 0.72,
-                    seekersRequired: Number(def.seekersRequired) || 4
+                    radius: w * 0.8,
+                    seekersRequired: reqSeekers
                 };
             }
         }
+
+        this.runState.checkpointsReached = 0;
+        this.runState.totalCheckpoints = checkpoints.length;
 
         this.scene = scene;
         this.world = {
@@ -1101,8 +1203,8 @@ export const KoinoniaObbyEngine = {
                     }
                 }
             } else if (p.type === 'vanishing') {
-                const cycle = Number(p.def.cycleSec) || 3.4;
-                const onSec = Number(p.def.onSec) || 2.1;
+                const cycle = Number(p.def.cycleSec || p.def.period) || 3.4;
+                const onSec = Number(p.def.onSec) || Math.max(1.4, cycle * 0.62);
                 const t = (w.simTime + (Number(p.def.phase) || 0)) % cycle;
                 const isOn = t < onSec;
                 p.solid = isOn;
@@ -1200,7 +1302,7 @@ export const KoinoniaObbyEngine = {
 
             // Trigger platform-specific effects on touchdown
             if (landedPlatform.type === 'bounce') {
-                const launchVy = Number(landedPlatform.def.launchVy) || 18.0;
+                const launchVy = Number(landedPlatform.def.launchVy || landedPlatform.def.bounceVy) || 18.0;
                 w.vel.y = launchVy;
                 w.grounded = false;
                 w.standingPlatform = null;
@@ -1366,6 +1468,7 @@ export const KoinoniaObbyEngine = {
             if (cp.triggered) continue;
             if (Math.hypot(pos.x - cp.x, pos.z - cp.z) <= cp.radius && Math.abs(pos.y - cp.y) < 2.2) {
                 cp.triggered = true;
+                rs.checkpointsReached = Math.min(rs.totalCheckpoints || checkpoints.length, (Number(rs.checkpointsReached) || 0) + 1);
                 w.respawnPos.set(cp.x, cp.y + 0.6, cp.z);
                 if (this.audio) this.audio.playChime();
                 if (cp.actFinish && rs.actNum < this.course.acts.length) {
@@ -1376,11 +1479,12 @@ export const KoinoniaObbyEngine = {
                     this.updateHudDynamic();
                     const nextActObj = this.world && this.world.act;
                     if (nextActObj) {
-                        this.showToast(`Act ${nextAct}/4 · ${nextActObj.title}: ${nextActObj.cue}`, 3.6);
+                        this.showToast(`Act ${nextAct}/${this.course.acts.length} · ${nextActObj.title}: ${nextActObj.cue || ''}`, 3.6);
                     }
                     return;
                 }
-                this.showToast(`🚩 Checkpoint Saved (${cp.def.label || 'Safe'})`, 1.8);
+                this.updateHudDynamic();
+                this.showToast(`🚩 Checkpoint Saved (${cp.def.label || `${rs.checkpointsReached}/${rs.totalCheckpoints}`})`, 1.8);
             }
         }
 
@@ -1512,9 +1616,12 @@ export const KoinoniaObbyEngine = {
         rs.summaryData = fallbackSummary;
         this.renderSummaryModal();
 
-        if (this.opts && typeof this.opts.onComplete === 'function') {
+        const completeHandler = this.opts && (typeof this.opts.onComplete === 'function'
+            ? this.opts.onComplete
+            : (typeof this.opts.onFinish === 'function' ? this.opts.onFinish : null));
+        if (completeHandler) {
             try {
-                const serverData = await this.opts.onComplete({
+                const serverData = await completeHandler({
                     sessionNumber: this.course.sessionNumber,
                     mode: this.course.mode,
                     actsCleared: this.course.acts.length,
@@ -1548,9 +1655,22 @@ export const KoinoniaObbyEngine = {
         if (!this.hudEl || !this.course || !this.runState) return;
         const rs = this.runState;
         const totalActs = this.course.acts.length;
+        const isSummit = this.course.mode === 'summit';
         const isPre = this.course.mode === 'pre';
-        const meterIcon = isPre ? '🪣' : '🔥';
+        const meterIcon = isSummit ? '🚩' : (isPre ? '🪣' : '🔥');
         const audioIcon = this.audio && this.audio.muted ? '🔇' : '🔊';
+        const titleBadgeText = isSummit
+            ? `${escapeHtml(this.course.icon || '⛰️')} ${escapeHtml(this.course.title)}`
+            : `Act ${rs.actNum}/${totalActs} · ${escapeHtml(this.course.title)}`;
+        const meterInitialText = isSummit
+            ? `🚩 Checkpoint ${Number(rs.checkpointsReached) || 0}/${Number(rs.totalCheckpoints) || 5}`
+            : `${meterIcon} ${escapeHtml(this.course.meterLabel || 'Flame')} ${Math.round(rs.bucketLevel)}%`;
+        const spriteInitialText = isSummit
+            ? `✨ ${rs.spriteFound ? '1/1' : '0/1'} Bonus Gem`
+            : `✨ ${rs.spriteFound ? '1/1' : '0/1'}`;
+        const saveBtnHtml = isSummit
+            ? ''
+            : '<button type="button" class="kob-icon-btn kob-save-btn" data-kob-action="save-exit" aria-label="Save and Exit">💾 Save &amp; Exit</button>';
 
         const mc = resolveMobileControls();
         const actionPadHtml = (mc && typeof mc.renderProActionButtonsHtml === 'function')
@@ -1588,14 +1708,14 @@ export const KoinoniaObbyEngine = {
         this.hudEl.innerHTML = `
             <div class="kob-topbar">
                 <div class="kob-topbar__left">
-                    <span class="kob-pill kob-pill--act" data-kob-hud-act="1">Act ${rs.actNum}/${totalActs} · ${escapeHtml(this.course.title)}</span>
+                    <span class="kob-pill kob-pill--act" data-kob-hud-act="1">${titleBadgeText}</span>
                     <span class="kob-pill kob-pill--timer" data-kob-hud-timer="1">⏱️ ${formatSpeedrunMs(rs.elapsedMs)}</span>
                     <span class="kob-pill kob-pill--falls" data-kob-hud-falls="1">${rs.fallsCount === 0 ? '👑 Zero-Fall' : `Falls: ${rs.fallsCount}`}</span>
-                    <span class="kob-pill kob-pill--meter" data-kob-hud-meter="1">${meterIcon} ${escapeHtml(this.course.meterLabel)} ${Math.round(rs.bucketLevel)}%</span>
-                    <span class="kob-pill kob-pill--sprite" data-kob-hud-sprite="1">✨ ${rs.spriteFound ? '1/1' : '0/1'}</span>
+                    <span class="kob-pill kob-pill--meter" data-kob-hud-meter="1">${meterInitialText}</span>
+                    <span class="kob-pill kob-pill--sprite" data-kob-hud-sprite="1">${spriteInitialText}</span>
                 </div>
                 <div class="kob-topbar__right">
-                    <button type="button" class="kob-icon-btn kob-save-btn" data-kob-action="save-exit" aria-label="Save and Exit">💾 Save &amp; Exit</button>
+                    ${saveBtnHtml}
                     <button type="button" class="kob-icon-btn" data-kob-action="toggle-audio" aria-label="Toggle Sound">${audioIcon}</button>
                     <button type="button" class="kob-icon-btn kob-icon-btn--close" data-kob-action="close" aria-label="Close">✕</button>
                 </div>
@@ -1627,18 +1747,24 @@ export const KoinoniaObbyEngine = {
         }
         const meterEl = this.hudEl.querySelector('[data-kob-hud-meter="1"]');
         if (meterEl) {
-            if (this.course.meterType === 'leaking_bucket') {
+            if (this.course.mode === 'summit') {
+                const cpDone = Number(rs.checkpointsReached) || 0;
+                const cpTotal = Number(rs.totalCheckpoints) || 5;
+                meterEl.textContent = `🚩 Checkpoint ${cpDone}/${cpTotal}`;
+            } else if (this.course.meterType === 'leaking_bucket') {
                 const maskTag = rs.maskDebuffActive ? ' · 🎭 Masked' : '';
-                meterEl.textContent = `🪣 ${this.course.meterLabel} ${Math.round(rs.bucketLevel)}%${maskTag}`;
+                meterEl.textContent = `🪣 ${this.course.meterLabel || 'Bucket'} ${Math.round(rs.bucketLevel)}%${maskTag}`;
             } else {
                 const seekerTag = (rs.actNum === 4) ? ` · 🏮 ${rs.seekersRescued}/4` : '';
                 const sealTag = rs.steadyLightSealed ? 'Sealed 100%' : 'Seek Fountain';
-                meterEl.textContent = `🔥 ${this.course.meterLabel}: ${sealTag}${seekerTag}`;
+                meterEl.textContent = `🔥 ${this.course.meterLabel || 'Steady Light'}: ${sealTag}${seekerTag}`;
             }
         }
         const spriteEl = this.hudEl.querySelector('[data-kob-hud-sprite="1"]');
         if (spriteEl) {
-            spriteEl.textContent = `✨ ${rs.spriteFound ? '1/1' : '0/1'}`;
+            spriteEl.textContent = this.course.mode === 'summit'
+                ? `✨ ${rs.spriteFound ? '1/1' : '0/1'} Bonus Gem`
+                : `✨ ${rs.spriteFound ? '1/1' : '0/1'}`;
         }
         const dashFillEl = this.hudEl.querySelector('[data-kob-dash-fill="1"]');
         if (this.world) {
@@ -1662,11 +1788,17 @@ export const KoinoniaObbyEngine = {
             `<li class="kob-act-row"><strong>Act ${a.actNum}: ${escapeHtml(a.title)}</strong> <span>${escapeHtml(a.subtitle)}</span></li>`
         )).join('');
 
+        const isSummit = this.course.mode === 'summit';
+        const eyebrowText = isSummit
+            ? `SUMMIT TRIALS · ${escapeHtml(this.course.modeLabel || '3D OBBY')}`
+            : `ALPHA YOUTH SESSION ${Number(this.course.sessionNumber)} · ${escapeHtml(this.course.modeLabel || '')}`;
+        const titleIcon = isSummit ? escapeHtml(this.course.icon || '⛰️') : (this.course.mode === 'pre' ? '⚡' : '🔥');
+
         this.modalEl.hidden = false;
         this.modalEl.innerHTML = `
             <div class="kob-card" role="document">
-                <div class="kob-card__eyebrow">ALPHA YOUTH SESSION ${Number(this.course.sessionNumber)} · ${escapeHtml(this.course.modeLabel)}</div>
-                <h2 class="kob-card__title">${this.course.mode === 'pre' ? '⚡' : '🔥'} ${escapeHtml(this.course.title)}</h2>
+                <div class="kob-card__eyebrow">${eyebrowText}</div>
+                <h2 class="kob-card__title">${titleIcon} ${escapeHtml(this.course.title)}</h2>
                 <p class="kob-card__sub">${escapeHtml(this.course.durationLabel)} · Gold ≤ ${formatSpeedrunMs(this.course.goldTargetMs)} · Silver ≤ ${formatSpeedrunMs(this.course.silverTargetMs)}</p>
                 <p class="kob-card__body">${escapeHtml(this.course.briefingIntro)}</p>
                 <ul class="kob-act-list">${actPreview}</ul>

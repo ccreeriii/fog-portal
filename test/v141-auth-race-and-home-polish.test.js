@@ -414,13 +414,13 @@ test('v141 (3): Home Manila Date Eyebrow, Context-Aware Footer Help & FAQ Link, 
         'fog-home.js must preserve zero inline event handlers'
     );
 
-    // 5. fog-portal-v188 cache-busting alignment across public/sw.js and public/index.html
-    assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v188'"), 'sw.js must bump CACHE_NAME to fog-portal-v188');
+    // 5. fog-portal-v189 cache-busting alignment across public/sw.js and public/index.html
+    assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v189'"), 'sw.js must bump CACHE_NAME to fog-portal-v189');
     assert.ok(sw.includes('/js/app.js?v=13.42'), 'sw.js must precache /js/app.js?v=13.42');
     assert.ok(sw.includes('/js/fog-home.js?v=158'), 'sw.js must precache /js/fog-home.js?v=158');
     assert.ok(sw.includes('/css/fog-home.css?v=156'), 'sw.js must precache /css/fog-home.css?v=156');
 
-    assert.ok(html.includes('fog_sw_reloaded_v188'), 'index.html must bump reload guard to fog_sw_reloaded_v188');
+    assert.ok(html.includes('fog_sw_reloaded_v189'), 'index.html must bump reload guard to fog_sw_reloaded_v189');
     assert.ok(html.includes('/js/app.js?v=13.42'), 'index.html must load /js/app.js?v=13.42');
     assert.ok(html.includes('/js/fog-home.js?v=158'), 'index.html must load /js/fog-home.js?v=158');
     assert.ok(html.includes('/css/fog-home.css?v=156'), 'index.html must link /css/fog-home.css?v=156');

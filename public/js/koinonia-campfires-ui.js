@@ -498,7 +498,7 @@
                     : (state.tab === 'oversight' ? renderOversightTab() : renderMyCampfiresTab())));
 
         overlayEl.innerHTML = `
-            <div class="kcf-sheet">
+            <div class="kcf-sheet kcf-modal">
                 <div class="kcf-head">
                     <div>
                         <span class="kcf-eyebrow">Community-Stewarded Friend Groups</span>
@@ -514,10 +514,11 @@
                     ${state.capabilities.isOversight ? `<button type="button" class="kcf-tab ${state.tab === 'oversight' ? 'is-active' : ''}" data-kcf-tab="oversight">Shepherd Oversight</button>` : ''}
                 </div>
 
-                ${state.errorMsg ? `<div class="kcf-alert kcf-alert--err" role="alert">${escapeHtml(state.errorMsg)}</div>` : ''}
-                ${state.statusMsg ? `<div class="kcf-alert kcf-alert--ok" role="status">${escapeHtml(state.statusMsg)}</div>` : ''}
-
-                <div class="kcf-body">${bodyHtml}</div>
+                <div class="kcf-body" data-scrollable="1">
+                    ${state.errorMsg ? `<div class="kcf-alert kcf-alert--err" role="alert">${escapeHtml(state.errorMsg)}</div>` : ''}
+                    ${state.statusMsg ? `<div class="kcf-alert kcf-alert--ok" role="status">${escapeHtml(state.statusMsg)}</div>` : ''}
+                    ${bodyHtml}
+                </div>
             </div>
         `;
     }
