@@ -693,6 +693,153 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
     });
 
     // -----------------------------------------------------------------------
+    // v195 ? Shared In-Memory Real-Time SSE Presence & Inbox Hub (ZERO SQLite writes)
+    // -----------------------------------------------------------------------
+    function getOrCreatePresenceSseHub() {
+        if (app.locals && app.locals.koinoniaPresenceHub) {
+            return app.locals.koinoniaPresenceHub;
+        }
+        const clients = new Set();
+        const MAX_SSE_CLIENTS = 200;
+
+        function writeSse(res, eventName, payload) {
+            try {
+                if (!res || res.writableEnded || res.destroyed) return false;
+                res.write(`event: ${eventName}\ndata: ${JSON.stringify(payload)}\n\n`);
+                if (typeof res.flush === 'function') res.flush();
+                return true;
+            } catch (_err) {
+                return false;
+            }
+        }
+
+        const hub = {
+            clients,
+            addClient(res, viewerActorKey) {
+                if (clients.size >= MAX_SSE_CLIENTS) {
+                    const oldest = clients.values().next().value;
+                    if (oldest) {
+                        clients.delete(oldest);
+                        try { oldest.res.end(); } catch (_e) {}
+                    }
+                }
+                const entry = { res, actorKey: viewerActorKey || null, connectedAt: Date.now() };
+                clients.add(entry);
+                return entry;
+            },
+            removeClient(entry) {
+                if (entry) clients.delete(entry);
+            },
+            broadcastMove(peerPayload) {
+                if (!peerPayload || !peerPayload.actorKey || clients.size === 0) return;
+                const safePeer = {
+                    actorKey: String(peerPayload.actorKey),
+                    displayName: String(peerPayload.displayName || 'Friend').slice(0, 8),
+                    avatar: peerPayload.avatar || null,
+                    seat: peerPayload.seat !== undefined ? peerPayload.seat : null,
+                    x: Number(peerPayload.x) || 0,
+                    z: Number(peerPayload.z) || 0,
+                    heading: Number(peerPayload.heading) || 0,
+                    state: String(peerPayload.state || 'standing'),
+                    emote: peerPayload.emote || null,
+                    badgeKind: peerPayload.badgeKind === 'member' ? 'member' : 'guest',
+                    lastSeenMs: Number(peerPayload.lastSeenMs) || Date.now()
+                };
+                for (const client of clients) {
+                    if (client.actorKey && client.actorKey === safePeer.actorKey) continue;
+                    if (!writeSse(client.res, 'peer_move', { ok: true, peer: safePeer })) {
+                        clients.delete(client);
+                    }
+                }
+            },
+            broadcastRemove(actorKey) {
+                if (!actorKey || clients.size === 0) return;
+                const cleanKey = String(actorKey);
+                for (const client of clients) {
+                    if (!writeSse(client.res, 'peer_remove', { ok: true, actorKey: cleanKey })) {
+                        clients.delete(client);
+                    }
+                }
+            },
+            pushInboxEvent(targetActorKey, notification, unreadCount) {
+                if (!targetActorKey || !notification || clients.size === 0) return;
+                const cleanTarget = String(targetActorKey);
+                for (const client of clients) {
+                    if (!client.actorKey || client.actorKey !== cleanTarget) continue;
+                    if (!writeSse(client.res, 'inbox_event', {
+                        ok: true,
+                        notification,
+                        unreadNotificationsCount: Number(unreadCount) || 1
+                    })) {
+                        clients.delete(client);
+                    }
+                }
+            }
+        };
+        if (app.locals) {
+            app.locals.koinoniaPresenceHub = hub;
+        }
+        return hub;
+    }
+
+    const presenceSseHub = getOrCreatePresenceSseHub();
+
+    // -----------------------------------------------------------------------
+    // GET /api/koinonia/public/presence/stream ? Live SSE Stream (Cloudflare-Safe, ZERO PII)
+    // -----------------------------------------------------------------------
+    app.get('/api/koinonia/public/presence/stream', async (req, res) => {
+        try {
+            const actor = await resolveKoinoniaActor(req, { db, loadOptionalAuthorizationContext }).catch(() => ({ mode: 'none' }));
+            let viewerActorKey = null;
+            if (actor.mode === 'guest' && actor.guest) {
+                viewerActorKey = actor.guest.actorKey;
+            } else if (actor.mode === 'member' && actor.auth && (actor.auth.youthId || actor.auth.userId)) {
+                viewerActorKey = deriveOpaqueActorKey('member', actor.auth.youthId || actor.auth.userId);
+            }
+
+            res.status(200);
+            res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+            res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate, no-transform');
+            res.setHeader('Connection', 'keep-alive');
+            res.setHeader('X-Accel-Buffering', 'no');
+            if (typeof res.flushHeaders === 'function') res.flushHeaders();
+
+            const clientEntry = presenceSseHub.addClient(res, viewerActorKey);
+            const snapshot = await buildUnifiedPublicPresenceSnapshot(viewerActorKey);
+            if (!res.writableEnded && !res.destroyed) {
+                res.write(`event: snapshot\ndata: ${JSON.stringify(snapshot)}\n\n`);
+                if (typeof res.flush === 'function') res.flush();
+            }
+
+            const keepAlive = setInterval(() => {
+                if (res.writableEnded || res.destroyed) {
+                    clearInterval(keepAlive);
+                    presenceSseHub.removeClient(clientEntry);
+                    return;
+                }
+                try {
+                    res.write(': ping\n\n');
+                    if (typeof res.flush === 'function') res.flush();
+                } catch (_err) {
+                    clearInterval(keepAlive);
+                    presenceSseHub.removeClient(clientEntry);
+                }
+            }, 20000);
+
+            req.on('close', () => {
+                clearInterval(keepAlive);
+                presenceSseHub.removeClient(clientEntry);
+            });
+        } catch (err) {
+            console.error('[KOINONIA PUBLIC] GET /presence/stream failed:', err && err.message ? err.message : err);
+            if (!res.headersSent) {
+                return res.status(500).json({ ok: false, error: 'Unable to open live presence stream.' });
+            }
+            try { res.end(); } catch (_e) {}
+        }
+    });
+
+    // -----------------------------------------------------------------------
     // GET /api/koinonia/public/presence (ZERO raw IDs / ZERO PII / Honors incognito_mode)
     // -----------------------------------------------------------------------
     app.get('/api/koinonia/public/presence', async (req, res) => {
@@ -796,6 +943,7 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
                         if (app.locals && app.locals.koinoniaPresence && typeof app.locals.koinoniaPresence.remove === 'function') {
                             app.locals.koinoniaPresence.remove(youthId);
                         }
+                        presenceSseHub.broadcastRemove(key);
                         const snap = await buildUnifiedPublicPresenceSnapshot(key);
                         return res.status(200).json({ ...snap, hiddenByIncognito: true, incognito: true });
                     }
@@ -858,6 +1006,20 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
                     updatedAt: nowMs
                 });
             }
+
+            presenceSseHub.broadcastMove({
+                actorKey,
+                displayName,
+                avatar,
+                seat,
+                x: finalX,
+                z: finalZ,
+                heading: finalHeading,
+                state,
+                emote: resolvedEmote,
+                badgeKind,
+                lastSeenMs: nowMs
+            });
 
             const snap = await buildUnifiedPublicPresenceSnapshot(actorKey);
             return res.status(200).json({
@@ -926,7 +1088,8 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
             const rawTarget = body.targetActorKey !== undefined && body.targetActorKey !== null
                 ? String(body.targetActorKey).trim()
                 : '';
-            if (rawTarget && !/^[A-Za-z0-9_-]{4,64}$/.test(rawTarget)) {
+            const isBroadcastAll = body.broadcastAll === true || rawTarget === '__ALL__' || rawTarget.toLowerCase() === 'all';
+            if (rawTarget && !isBroadcastAll && !/^[A-Za-z0-9_-]{4,64}$/.test(rawTarget)) {
                 return res.status(400).json({
                     ok: false,
                     code: 'INVALID_TARGET_PEER',
@@ -979,7 +1142,32 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
             }
 
             let deliveredNotification = null;
-            if (rawTarget && rawTarget !== actorKey) {
+            let deliveredCount = 0;
+            if (isBroadcastAll) {
+                const snapForAll = await buildUnifiedPublicPresenceSnapshot(actorKey);
+                const recipients = (Array.isArray(snapForAll.peers) ? snapForAll.peers : [])
+                    .filter((p) => p && p.actorKey && p.actorKey !== actorKey && !p.isSelf)
+                    .slice(0, 40);
+                for (let i = 0; i < recipients.length; i += 1) {
+                    const targetKey = recipients[i].actorKey;
+                    const notif = pushLiveInboxNotification(app.locals, targetKey, {
+                        kind: 'greeting',
+                        fromActorKey: actorKey,
+                        fromName: senderName,
+                        fromAvatar: senderAvatar,
+                        presetCode: calloutKey,
+                        label: PUBLIC_CHEER_CALLOUTS[calloutKey],
+                        emote: emoteKey,
+                        emoteEmoji: PUBLIC_CHEER_EMOTES[emoteKey]
+                    });
+                    if (notif) {
+                        deliveredCount += 1;
+                        if (!deliveredNotification) deliveredNotification = notif;
+                        const inboxSnap = getLiveInboxSnapshot(app.locals, targetKey);
+                        presenceSseHub.pushInboxEvent(targetKey, notif, inboxSnap.unreadNotificationsCount);
+                    }
+                }
+            } else if (rawTarget && rawTarget !== actorKey) {
                 deliveredNotification = pushLiveInboxNotification(app.locals, rawTarget, {
                     kind: 'greeting',
                     fromActorKey: actorKey,
@@ -990,6 +1178,11 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
                     emote: emoteKey,
                     emoteEmoji: PUBLIC_CHEER_EMOTES[emoteKey]
                 });
+                if (deliveredNotification) {
+                    deliveredCount = 1;
+                    const inboxSnap = getLiveInboxSnapshot(app.locals, rawTarget);
+                    presenceSseHub.pushInboxEvent(rawTarget, deliveredNotification, inboxSnap.unreadNotificationsCount);
+                }
             }
 
             return res.status(200).json({
@@ -1000,6 +1193,8 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
                 presetCode: calloutKey,
                 callout: calloutKey,
                 calloutLabel: PUBLIC_CHEER_CALLOUTS[calloutKey],
+                broadcastAll: isBroadcastAll,
+                deliveredCount,
                 deliveredNotification,
                 remainingToday: Math.max(0, PUBLIC_CHEER_DAILY_CAP - (sentToday + 1))
             });
@@ -1031,7 +1226,8 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
             }
 
             const targetActorKey = String(body.targetActorKey || '').trim();
-            if (!/^[A-Za-z0-9_-]{4,64}$/.test(targetActorKey) || targetActorKey === info.actorKey) {
+            const isBroadcastAll = body.broadcastAll === true || targetActorKey === '__ALL__' || targetActorKey.toLowerCase() === 'all';
+            if (!isBroadcastAll && (!/^[A-Za-z0-9_-]{4,64}$/.test(targetActorKey) || targetActorKey === info.actorKey)) {
                 return res.status(400).json({
                     ok: false,
                     code: 'INVALID_TARGET_PEER',
