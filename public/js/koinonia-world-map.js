@@ -23,6 +23,27 @@
 
 import * as THREE from '/vendor/three/three.module.min.js';
 
+export const WORLD_LAYOUT_SPREAD = 1.48;
+
+export function scalePlaceWorldCoords(place) {
+    if (!place) return { x: 0, z: 0 };
+    const dtype = String(place.districtType || place.district_type || '').toLowerCase();
+    const slug = String(place.slug || '').toLowerCase();
+    const rawX = Number.isFinite(Number(place.mapX !== undefined ? place.mapX : place.map_x))
+        ? Number(place.mapX !== undefined ? place.mapX : place.map_x)
+        : 0;
+    const rawZ = Number.isFinite(Number(place.mapZ !== undefined ? place.mapZ : place.map_z))
+        ? Number(place.mapZ !== undefined ? place.mapZ : place.map_z)
+        : 0;
+    if (dtype === 'home' || slug === 'home_sanctuary') {
+        return { x: rawX, z: rawZ };
+    }
+    return {
+        x: Number((rawX * WORLD_LAYOUT_SPREAD).toFixed(3)),
+        z: Number((rawZ * WORLD_LAYOUT_SPREAD).toFixed(3))
+    };
+}
+
 export const DEFAULT_ARCHIPELAGO_PLACES = Object.freeze([
     {
         id: 1,
@@ -493,14 +514,15 @@ function buildWoodenFootbridge(startVec, endVec, width = 1.65) {
 }
 
 // ============================================================================
-// Expanded Open-Map 3D Archipelago Base World Builder (~2.4x Wider)
+// Expanded Open-Map 3D Archipelago Base World Builder (v183 — ~1.48x Spacious Layout)
 // ============================================================================
-export function createArchipelagoWorld({ scene, islandGroup, rng }) {
+export function createArchipelagoWorld({ scene, islandGroup, rng, hasScenicHorizon = false }) {
     const rand = typeof rng === 'function' ? rng : seededRng(167001);
     const dummy = new THREE.Object3D();
+    const S = WORLD_LAYOUT_SPREAD;
 
     // 1. Expanded shimmering ocean & animated concentric rings
-    const waterGeo = new THREE.CircleGeometry(118, 48);
+    const waterGeo = new THREE.CircleGeometry(180, 48);
     const waterMat = new THREE.MeshStandardMaterial({
         color: 0x1b3656,
         emissive: 0x132440,
@@ -511,35 +533,38 @@ export function createArchipelagoWorld({ scene, islandGroup, rng }) {
     const waterPlane = new THREE.Mesh(waterGeo, waterMat);
     waterPlane.rotation.x = -Math.PI / 2;
     waterPlane.position.y = -4.3;
+    if (hasScenicHorizon) {
+        waterPlane.visible = false;
+    }
     scene.add(waterPlane);
 
     const waterRings = [];
     for (let r = 0; r < 5; r += 1) {
-        const innerR = 18.2 + r * 4.4;
-        const ringGeo = new THREE.RingGeometry(innerR, innerR + 0.34, 56);
+        const innerR = 26.2 + r * 5.2;
+        const ringGeo = new THREE.RingGeometry(innerR, innerR + 0.4, 56);
         const ringMat = new THREE.MeshBasicMaterial({
             color: r % 2 === 0 ? 0xfdba74 : 0x7dd3fc,
             transparent: true,
-            opacity: Math.max(0.06, 0.24 - r * 0.036),
+            opacity: Math.max(0.06, 0.22 - r * 0.032),
             side: THREE.DoubleSide
         });
         const ringMesh = new THREE.Mesh(ringGeo, ringMat);
         ringMesh.rotation.x = -Math.PI / 2;
-        ringMesh.position.y = -4.22 + r * 0.01;
+        ringMesh.position.y = hasScenicHorizon ? (-1.28 + r * 0.01) : (-4.22 + r * 0.01);
         scene.add(ringMesh);
         waterRings.push({ mesh: ringMesh, baseScale: 1, phase: r * 1.35 });
     }
 
-    // 2. Sculpted Expanded Main Floating Island (~16.8 radius — ~2.1x-2.4x wider!)
-    const rockGeo = new THREE.ConeGeometry(16.4, 8.2, 18, 3);
+    // 2. Sculpted Expanded Main Floating Island (~24.3 radius — ~1.48x more spacious!)
+    const rockGeo = new THREE.ConeGeometry(24.3, 9.4, 22, 3);
     const rockPos = rockGeo.attributes.position;
     for (let i = 0; i < rockPos.count; i += 1) {
         const vx = rockPos.getX(i);
         const vy = rockPos.getY(i);
         const vz = rockPos.getZ(i);
         const ang = Math.atan2(vz, vx);
-        const organic = 1 + Math.sin(ang * 3 + 0.4) * 0.055 + Math.cos(ang * 5) * 0.035;
-        if (vy < 3.4) {
+        const organic = 1 + Math.sin(ang * 3 + 0.4) * 0.05 + Math.cos(ang * 5) * 0.03;
+        if (vy < 3.8) {
             rockPos.setX(i, vx * organic);
             rockPos.setZ(i, vz * organic);
         }
@@ -552,12 +577,12 @@ export function createArchipelagoWorld({ scene, islandGroup, rng }) {
     });
     const rockBase = new THREE.Mesh(rockGeo, rockMat);
     rockBase.rotation.x = Math.PI;
-    rockBase.position.y = -4.15;
+    rockBase.position.y = -4.75;
     rockBase.receiveShadow = true;
     islandGroup.add(rockBase);
 
     // Coastal sandy shoreline rim
-    const shoreGeo = new THREE.CylinderGeometry(17.15, 16.55, 0.72, 32);
+    const shoreGeo = new THREE.CylinderGeometry(25.2, 24.4, 0.72, 40);
     const shoreMat = new THREE.MeshStandardMaterial({
         color: 0xd9c29c,
         roughness: 0.9,
@@ -569,7 +594,7 @@ export function createArchipelagoWorld({ scene, islandGroup, rng }) {
     islandGroup.add(shoreRim);
 
     // Warm emerald-meadow main island cap
-    const capGeo = new THREE.CylinderGeometry(16.45, 16.05, 0.96, 32);
+    const capGeo = new THREE.CylinderGeometry(24.35, 23.8, 0.96, 40);
     const capMat = new THREE.MeshStandardMaterial({
         color: 0x4c8d56,
         roughness: 0.86,
@@ -581,6 +606,7 @@ export function createArchipelagoWorld({ scene, islandGroup, rng }) {
     islandGroup.add(islandCap);
 
     // Inner raised warm sanctuary terrace around the Burning Bush & 12-seat Apostles Campfire Circle at (0, 0)
+    // Kept comfortable & intimate at r = 4.45 so teammates still feel close around the fire
     const moundGeo = new THREE.CylinderGeometry(5.35, 6.25, 0.56, 32);
     const moundMat = new THREE.MeshStandardMaterial({
         color: 0x5ea363,
@@ -611,62 +637,62 @@ export function createArchipelagoWorld({ scene, islandGroup, rng }) {
         roughness: 0.88,
         flatShading: true
     });
-    const northTerrace = new THREE.Mesh(new THREE.CylinderGeometry(3.6, 4.3, 0.32, 16), ridgeMat);
-    northTerrace.position.set(0, 0.56, -15.5);
+    const northTerrace = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 5.0, 0.32, 16), ridgeMat);
+    northTerrace.position.set(0, 0.56, -15.5 * S);
     northTerrace.receiveShadow = true;
     islandGroup.add(northTerrace);
 
-    const fireTerrace = new THREE.Mesh(new THREE.CylinderGeometry(3.5, 4.2, 0.3, 14), ridgeMat);
-    fireTerrace.position.set(11.5, 0.54, 10.5);
+    const fireTerrace = new THREE.Mesh(new THREE.CylinderGeometry(4.1, 4.9, 0.3, 14), ridgeMat);
+    fireTerrace.position.set(11.5 * S, 0.54, 10.5 * S);
     fireTerrace.receiveShadow = true;
     islandGroup.add(fireTerrace);
 
-    // 3. Coastal Islets & Wooden Footbridges
-    // 3a. Outreach Lighthouse Islet (Far NE at 18.5, -15.5) + Bridge
+    // 3. Coastal Islets & Wooden Footbridges (Scaled by WORLD_LAYOUT_SPREAD = 1.48)
+    // 3a. Outreach Lighthouse Islet (Far NE) + Bridge
     const lighthouseIsletGroup = new THREE.Group();
-    lighthouseIsletGroup.position.set(18.5, 0, -15.5);
-    const lhRock = new THREE.Mesh(new THREE.ConeGeometry(4.1, 4.6, 10), rockMat);
+    lighthouseIsletGroup.position.set(18.5 * S, 0, -15.5 * S);
+    const lhRock = new THREE.Mesh(new THREE.ConeGeometry(4.6, 5.0, 10), rockMat);
     lhRock.rotation.x = Math.PI;
-    lhRock.position.y = -2.35;
-    const lhCap = new THREE.Mesh(new THREE.CylinderGeometry(4.15, 3.85, 0.82, 14), capMat);
+    lhRock.position.y = -2.55;
+    const lhCap = new THREE.Mesh(new THREE.CylinderGeometry(4.65, 4.3, 0.82, 14), capMat);
     lhCap.position.y = 0.04;
     lhCap.receiveShadow = true;
     lighthouseIsletGroup.add(lhRock, lhCap);
     islandGroup.add(lighthouseIsletGroup);
 
     const lighthouseBridge = buildWoodenFootbridge(
-        new THREE.Vector3(11.8, 0.56, -10.8),
-        new THREE.Vector3(15.6, 0.56, -13.5),
-        1.55
+        new THREE.Vector3(11.8 * S, 0.56, -10.8 * S),
+        new THREE.Vector3(16.0 * S, 0.56, -13.7 * S),
+        1.75
     );
     islandGroup.add(lighthouseBridge);
 
-    // 3b. Alpha Youth Pier Deck (NW at -14.5, -11.5) + Bridge
+    // 3b. Alpha Youth Pier Deck (NW) + Bridge
     const alphaBridge = buildWoodenFootbridge(
-        new THREE.Vector3(-10.4, 0.55, -8.3),
-        new THREE.Vector3(-13.4, 0.55, -10.6),
-        1.75
+        new THREE.Vector3(-10.6 * S, 0.55, -8.5 * S),
+        new THREE.Vector3(-13.8 * S, 0.55, -10.9 * S),
+        1.9
     );
     islandGroup.add(alphaBridge);
 
-    // 3c. Youth Hangout Cove Pier (SW at -12.5, 12.5) + Bridge
+    // 3c. Youth Hangout Cove Pier (SW) + Bridge
     const coveBridge = buildWoodenFootbridge(
-        new THREE.Vector3(-9.2, 0.55, 9.2),
-        new THREE.Vector3(-11.7, 0.55, 11.7),
-        1.75
+        new THREE.Vector3(-9.4 * S, 0.55, 9.4 * S),
+        new THREE.Vector3(-12.0 * S, 0.55, 12.0 * S),
+        1.9
     );
     islandGroup.add(coveBridge);
 
     // 4. Glowing Living Water Stream winding from Sanctuary Perimeter toward South-East shore + waterfall
     const streamPoints = [
-        new THREE.Vector3(3.6, 0.54, 5.2),
-        new THREE.Vector3(4.5, 0.53, 6.4),
-        new THREE.Vector3(5.3, 0.52, 8.2),
-        new THREE.Vector3(6.0, 0.51, 11.2),
-        new THREE.Vector3(6.8, 0.5, 14.8)
+        new THREE.Vector3(4.2, 0.54, 6.0),
+        new THREE.Vector3(5.6, 0.53, 8.8),
+        new THREE.Vector3(7.1, 0.52, 12.6),
+        new THREE.Vector3(8.5, 0.51, 17.2),
+        new THREE.Vector3(9.9, 0.5, 22.0)
     ];
     const streamCurve = new THREE.CatmullRomCurve3(streamPoints);
-    const streamGeo = new THREE.TubeGeometry(streamCurve, 28, 0.48, 6, false);
+    const streamGeo = new THREE.TubeGeometry(streamCurve, 32, 0.56, 6, false);
     streamGeo.scale(1, 0.2, 1);
     const streamMat = new THREE.MeshStandardMaterial({
         color: 0x38bdf8,
@@ -679,7 +705,7 @@ export function createArchipelagoWorld({ scene, islandGroup, rng }) {
     streamMesh.position.y = 0.44;
     islandGroup.add(streamMesh);
 
-    const fallGeo = new THREE.CylinderGeometry(0.36, 0.62, 4.9, 7, 1, true);
+    const fallGeo = new THREE.CylinderGeometry(0.4, 0.72, 4.9, 7, 1, true);
     const fallMat = new THREE.MeshBasicMaterial({
         color: 0x7dd3fc,
         transparent: true,
@@ -687,21 +713,21 @@ export function createArchipelagoWorld({ scene, islandGroup, rng }) {
         side: THREE.DoubleSide
     });
     const waterfall = new THREE.Mesh(fallGeo, fallMat);
-    waterfall.position.set(7.1, -1.9, 15.1);
+    waterfall.position.set(10.3, -1.9, 22.4);
     islandGroup.add(waterfall);
 
-    // 5. Instanced Stylized Low-Poly Pines (framed outside every landmark, 12-seat plaza & outer crowd ring!)
+    // 5. Instanced Stylized Low-Poly Pines (framed outside every landmark, 12-seat plaza & expanded outer crowd ring!)
     const landmarkAvoidZones = [
-        [0, 0, 9.2],           // Burning Bush, 12-Seat Campfire Circle, Relics Ring & Outer Crowd Ring
-        [0, -7.2, 2.8],        // Campfire Gate
-        [0, -15.5, 4.4],       // Alpha Youth Day Amphitheater
-        [-14.5, -11.5, 4.5],   // Alpha Youth Pier
-        [13.5, -4.5, 4.6],     // Saturday GiG Plaza
-        [11.5, 10.5, 4.5],     // Fire Circle Ridge
-        [-12.5, 12.5, 4.4],    // Youth Hangout Cove
-        [-14.5, 0.5, 4.6],     // Ministry & Service Harbor
-        [18.5, -15.5, 3.2],    // Outreach Lighthouse
-        [-2.0, 13.2, 4.4]      // Sports Fest Grounds Outdoor Hoops Court
+        [0, 0, 11.4],                    // Burning Bush, 12-Seat Campfire Circle, Relics Ring & Expanded Outer Crowd Ring
+        [0, -7.2, 3.0],                  // Campfire Gate
+        [0, -15.5 * S, 5.2],             // Alpha Youth Day Amphitheater
+        [-14.5 * S, -11.5 * S, 5.2],     // Alpha Youth Pier
+        [13.5 * S, -4.5 * S, 5.4],       // Saturday GiG Plaza
+        [11.5 * S, 10.5 * S, 5.2],       // Fire Circle Ridge
+        [-12.5 * S, 12.5 * S, 5.2],      // Youth Hangout Cove
+        [-14.5 * S, 0.5 * S, 5.4],       // Ministry & Service Harbor
+        [18.5 * S, -15.5 * S, 3.6],      // Outreach Lighthouse
+        [-2.0 * S, 13.2 * S, 5.4]        // Sports Fest Grounds Outdoor Hoops Court
     ];
     const isNearZone = (x, z) => {
         for (let i = 0; i < landmarkAvoidZones.length; i += 1) {
@@ -712,26 +738,30 @@ export function createArchipelagoWorld({ scene, islandGroup, rng }) {
     };
 
     const pineCoords = [];
-    for (let attempt = 0; attempt < 220 && pineCoords.length < 38; attempt += 1) {
+    for (let attempt = 0; attempt < 320 && pineCoords.length < 52; attempt += 1) {
         const ang = rand() * Math.PI * 2;
-        const dist = 5.8 + rand() * 9.5;
+        const dist = 10.8 + rand() * 12.4;
         const px = Math.cos(ang) * dist;
         const pz = Math.sin(ang) * dist;
         if (isNearZone(px, pz)) continue;
         // Keep away from the stream path
-        if (px > 1.2 && px < 8.0 && pz > 2.0 && pz < 15.5 && Math.abs(px - pz * 0.48) < 1.8) continue;
+        if (px > 2.2 && px < 11.8 && pz > 3.5 && pz < 23.0 && Math.abs(px - pz * 0.46) < 2.2) continue;
         let tooClose = false;
         for (let k = 0; k < pineCoords.length; k += 1) {
-            if (Math.hypot(px - pineCoords[k][0], pz - pineCoords[k][1]) < 1.85) {
+            if (Math.hypot(px - pineCoords[k][0], pz - pineCoords[k][1]) < 2.2) {
                 tooClose = true;
                 break;
             }
         }
         if (tooClose) continue;
-        pineCoords.push([px, pz, 0.82 + rand() * 0.45]);
+        pineCoords.push([px, pz, 0.85 + rand() * 0.5]);
     }
     // Add 3 pines on the Outreach Lighthouse Islet edge
-    pineCoords.push([16.3, -17.3, 0.88], [20.4, -17.2, 0.94], [20.6, -13.6, 0.84]);
+    pineCoords.push(
+        [18.5 * S - 2.3, -15.5 * S - 1.9, 0.9],
+        [18.5 * S + 2.0, -15.5 * S - 1.8, 0.96],
+        [18.5 * S + 2.2, -15.5 * S + 1.9, 0.86]
+    );
 
     const pineTrunkGeo = new THREE.CylinderGeometry(0.14, 0.24, 1.25, 6);
     const pineTrunkMat = new THREE.MeshStandardMaterial({ color: 0x6d4c3d, roughness: 0.9, flatShading: true });
@@ -758,14 +788,14 @@ export function createArchipelagoWorld({ scene, islandGroup, rng }) {
     pineCrowns.instanceMatrix.needsUpdate = true;
     islandGroup.add(pineTrunks, pineCrowns);
 
-    // 6. Instanced Grass Tufts (96 tufts across wider meadow)
-    const grassCount = 96;
-    const grassGeo = new THREE.ConeGeometry(0.15, 0.46, 4);
+    // 6. Instanced Grass Tufts (128 tufts across the spacious meadow)
+    const grassCount = 128;
+    const grassGeo = new THREE.ConeGeometry(0.16, 0.48, 4);
     const grassMat = new THREE.MeshStandardMaterial({ color: 0x6fb35b, roughness: 0.88, flatShading: true });
     const grassInst = new THREE.InstancedMesh(grassGeo, grassMat, grassCount);
     for (let i = 0; i < grassCount; i += 1) {
         const ang = rand() * Math.PI * 2;
-        const dist = 4.2 + rand() * 11.4;
+        const dist = 5.6 + rand() * 17.6;
         dummy.position.set(Math.cos(ang) * dist, 0.64, Math.sin(ang) * dist);
         dummy.rotation.set((rand() - 0.5) * 0.25, rand() * Math.PI, (rand() - 0.5) * 0.25);
         const gs = 0.72 + rand() * 0.68;
@@ -778,40 +808,40 @@ export function createArchipelagoWorld({ scene, islandGroup, rng }) {
 
     // 7. Instanced Radial Stepping Stones connecting Home to every District
     const spokeTargets = [
-        [0, -12.5],      // North -> Gate & Alpha Youth Day
-        [10.8, -3.5],    // East -> GiG Plaza
-        [9.0, 8.2],      // SE -> Fire Circle Ridge
-        [-9.2, 8.8],     // SW -> Hangout Cove
-        [-11.2, 0.4],    // West -> Ministry Harbor
-        [-10.2, -8.0],   // NW -> Alpha Youth Pier
-        [-1.8, 10.6]     // South -> Sports Fest Grounds
+        [0, -12.8 * S],      // North -> Gate & Alpha Youth Day
+        [11.0 * S, -3.6 * S], // East -> GiG Plaza
+        [9.2 * S, 8.4 * S],   // SE -> Fire Circle Ridge
+        [-9.4 * S, 9.0 * S],  // SW -> Hangout Cove
+        [-11.5 * S, 0.4 * S], // West -> Ministry Harbor
+        [-10.4 * S, -8.2 * S], // NW -> Alpha Youth Pier
+        [-1.8 * S, 10.8 * S]  // South -> Sports Fest Grounds
     ];
     const stoneEntries = [];
     for (let s = 0; s < spokeTargets.length; s += 1) {
         const [tx, tz] = spokeTargets[s];
-        const steps = 5;
+        const steps = 7;
         for (let k = 1; k <= steps; k += 1) {
-            const frac = 0.34 + (k / (steps + 1)) * 0.64;
-            const jitter = (k % 2 === 0 ? 0.24 : -0.24);
+            const frac = 0.28 + (k / (steps + 1)) * 0.70;
+            const jitter = (k % 2 === 0 ? 0.28 : -0.28);
             stoneEntries.push({
                 x: tx * frac + (tz === 0 ? 0 : jitter * 0.6),
                 z: tz * frac + (tx === 0 ? 0 : jitter * 0.6),
                 flat: true,
-                sc: 0.52 + (k % 3) * 0.06
+                sc: 0.54 + (k % 3) * 0.06
             });
         }
     }
     // Decorative perimeter boulders
     const boulderCoords = [
-        [-6.5, 4.2], [7.2, -9.8], [14.8, 3.4], [-5.4, -12.8],
-        [4.2, 13.6], [-13.5, -5.8], [15.0, -10.2], [-7.5, 13.4]
+        [-6.5 * S, 4.2 * S], [7.2 * S, -9.8 * S], [14.8 * S, 3.4 * S], [-5.4 * S, -12.8 * S],
+        [4.2 * S, 13.6 * S], [-13.5 * S, -5.8 * S], [15.0 * S, -10.2 * S], [-7.5 * S, 13.4 * S]
     ];
     for (let b = 0; b < boulderCoords.length; b += 1) {
         stoneEntries.push({
             x: boulderCoords[b][0],
             z: boulderCoords[b][1],
             flat: false,
-            sc: 0.76 + (b % 3) * 0.14
+            sc: 0.8 + (b % 3) * 0.14
         });
     }
     const stoneGeo = new THREE.DodecahedronGeometry(0.55, 0);
@@ -829,16 +859,16 @@ export function createArchipelagoWorld({ scene, islandGroup, rng }) {
 
     // 8. Instanced Pathway Lanterns linking Home & Districts (20 lanterns)
     const lanternSlots = [
-        [-1.45, 1.4, -4.4], [1.45, 1.4, -4.4],
-        [-1.65, 1.5, -6.5], [1.65, 1.5, -6.5],
-        [-1.9, 1.45, -11.4], [1.9, 1.45, -11.4],
-        [6.2, 1.45, -2.5], [9.8, 1.5, -3.8],
-        [5.8, 1.45, 5.2], [8.6, 1.5, 7.6],
-        [-6.2, 1.45, 5.8], [-8.8, 1.5, 8.6],
-        [-6.4, 1.45, 0.3], [-10.4, 1.5, 0.4],
-        [-6.4, 1.45, -5.2], [-9.4, 1.5, -7.6],
-        [10.2, 1.5, -9.6], [13.8, 1.55, -12.1],
-        [0.0, 1.6, 4.4], [4.2, 1.45, -6.2]
+        [-1.45, 1.4, -4.6], [1.45, 1.4, -4.6],
+        [-1.8, 1.5, -8.8], [1.8, 1.5, -8.8],
+        [-2.0, 1.45, -16.8], [2.0, 1.45, -16.8],
+        [6.2 * S, 1.45, -2.5 * S], [9.8 * S, 1.5, -3.8 * S],
+        [5.8 * S, 1.45, 5.2 * S], [8.6 * S, 1.5, 7.6 * S],
+        [-6.2 * S, 1.45, 5.8 * S], [-8.8 * S, 1.5, 8.6 * S],
+        [-6.4 * S, 1.45, 0.3 * S], [-10.4 * S, 1.5, 0.4 * S],
+        [-6.4 * S, 1.45, -5.2 * S], [-9.4 * S, 1.5, -7.6 * S],
+        [10.2 * S, 1.5, -9.6 * S], [14.0 * S, 1.55, -12.2 * S],
+        [0.0, 1.6, 5.2], [4.4 * S, 1.45, -6.2 * S]
     ];
     const lanternGeo = new THREE.OctahedronGeometry(0.24, 0);
     const lanternMat = new THREE.MeshStandardMaterial({
@@ -2151,7 +2181,7 @@ export function syncArchipelagoLandmarks(worldCtx, {
     const fRng = seededRng(16722);
     for (let i = 0; i < flowerCount; i += 1) {
         const ang = fRng() * Math.PI * 2;
-        const dist = 3.8 + fRng() * 11.4;
+        const dist = 5.4 + fRng() * 17.2;
         fDummy.position.set(Math.cos(ang) * dist, 0.62, Math.sin(ang) * dist);
         const sc = 0.72 + fRng() * 0.65;
         fDummy.scale.set(sc, sc * 0.85, sc);
@@ -2183,12 +2213,9 @@ export function syncArchipelagoLandmarks(worldCtx, {
     for (let i = 0; i < activePlaces.length; i += 1) {
         const place = activePlaces[i];
         const dtype = String(place.districtType || place.district_type || 'custom').toLowerCase();
-        const mapX = Number.isFinite(Number(place.mapX !== undefined ? place.mapX : place.map_x))
-            ? Number(place.mapX !== undefined ? place.mapX : place.map_x)
-            : 0;
-        const mapZ = Number.isFinite(Number(place.mapZ !== undefined ? place.mapZ : place.map_z))
-            ? Number(place.mapZ !== undefined ? place.mapZ : place.map_z)
-            : 0;
+        const worldPos = scalePlaceWorldCoords(place);
+        const mapX = worldPos.x;
+        const mapZ = worldPos.z;
 
         let landmarkGroup;
         const placeSlug = String(place.slug || '').trim().toLowerCase();
@@ -2339,8 +2366,8 @@ export function pickArchipelagoLandmark(raycaster, ndc, camera, worldCtx) {
 // ============================================================================
 // Open-Map Camera Fly-To & Clamped Orbit / Zoom Controller
 // ============================================================================
-export const CAMERA_MIN_RADIUS = 10.5;
-export const CAMERA_MAX_RADIUS = 48.0;
+export const CAMERA_MIN_RADIUS = 11.5;
+export const CAMERA_MAX_RADIUS = 68.0;
 
 export function flyCameraToPlace(orbitState, place = null, { isOverview = false, viewportWidth = 1024 } = {}) {
     if (!orbitState) return;
@@ -2350,23 +2377,20 @@ export function flyCameraToPlace(orbitState, place = null, { isOverview = false,
         orbitState.targetLookX = 0;
         orbitState.targetLookY = 1.6;
         orbitState.targetLookZ = 0;
-        orbitState.targetRadius = isNarrow ? 39.5 : 32.5;
-        orbitState.targetElevation = isNarrow ? 0.56 : 0.48;
+        orbitState.targetRadius = isNarrow ? 54.0 : 44.5;
+        orbitState.targetElevation = isNarrow ? 0.56 : 0.46;
         orbitState.focusSlug = null;
         return;
     }
 
-    const px = Number.isFinite(Number(place.mapX !== undefined ? place.mapX : place.map_x))
-        ? Number(place.mapX !== undefined ? place.mapX : place.map_x)
-        : 0;
-    const pz = Number.isFinite(Number(place.mapZ !== undefined ? place.mapZ : place.map_z))
-        ? Number(place.mapZ !== undefined ? place.mapZ : place.map_z)
-        : 0;
+    const scaled = scalePlaceWorldCoords(place);
+    const px = scaled.x;
+    const pz = scaled.z;
 
     orbitState.targetLookX = px;
     orbitState.targetLookY = 1.75;
     orbitState.targetLookZ = pz;
-    orbitState.targetRadius = isNarrow ? 16.5 : 13.8;
+    orbitState.targetRadius = isNarrow ? 19.0 : 15.8;
     orbitState.targetElevation = 0.42;
     orbitState.focusSlug = String(place.slug || '');
 
@@ -2826,7 +2850,7 @@ export const CAMPFIRE_SEAT_COUNT = 12;
 export const CAMPFIRE_SEAT_RADIUS = 4.45;
 export const CAMPFIRE_SEAT_SURFACE_Y = 0.85;
 export const OUTER_CROWD_MAX = 36;
-export const ISLAND_WALK_RADIUS = 15.6;
+export const ISLAND_WALK_RADIUS = 23.2;
 
 export const AVATAR_CLOAK_PALETTE = Object.freeze([
     { name: 'Flame Gold', cloak: 0xea580c, hood: 0x9a3412, scarf: 0xfde68a, lantern: 0xfef3c7, hex: '#EA580C' },
@@ -3301,14 +3325,14 @@ export function createPilgrimAvatar({
                 nameSprite.position.y = 2.22 + Math.sin(t * 2.1 + phase) * 0.025;
             } else if (poseMode === 'walking') {
                 const stride = Math.sin(t * 14.5 + phase);
-                const bob = Math.abs(stride) * 0.14;
+                const bob = Math.abs(stride) * 0.17;
                 bodyPivot.position.y = bob;
-                bodyPivot.rotation.z = stride * 0.06;
-                leftLeg.rotation.x = stride * 0.62;
-                rightLeg.rotation.x = -stride * 0.62;
-                if (!avatarParts && staffGroup) staffGroup.rotation.x = -stride * 0.36;
-                if (head && head !== bodyPivot) head.rotation.x = 0.04;
-                nameSprite.position.y = 2.3 + bob;
+                bodyPivot.rotation.z = stride * 0.08;
+                leftLeg.rotation.x = stride * 0.72;
+                rightLeg.rotation.x = -stride * 0.72;
+                if (!avatarParts && staffGroup) staffGroup.rotation.x = -stride * 0.42;
+                if (head && head !== bodyPivot) head.rotation.x = 0.05;
+                nameSprite.position.y = 2.32 + bob;
             } else {
                 // standing idle
                 bodyPivot.position.y = Math.sin(t * 2.4 + phase) * 0.03;
@@ -3383,38 +3407,39 @@ export function createPilgrimAvatar({
 }
 
 // ============================================================================
-// v169 — Bridge-Aware Animated Character Walk-to-Landmark Controller
+// v169–v183 — Bridge-Aware Animated Character Walk-to-Landmark Controller
 // ============================================================================
+const S_MAP = WORLD_LAYOUT_SPREAD;
 const ISLET_BRIDGE_ROUTES = Object.freeze({
     alpha_youth_pier: Object.freeze({
-        entry: Object.freeze([-10.0, 0.56, -8.0]),
-        mid: Object.freeze([-11.9, 0.84, -9.45]),
-        exit: Object.freeze([-13.4, 0.62, -10.6]),
-        arrival: Object.freeze([-13.7, 0.62, -10.85]),
-        lookAt: Object.freeze([-14.5, -11.5])
+        entry: Object.freeze([-10.6 * S_MAP, 0.56, -8.5 * S_MAP]),
+        mid: Object.freeze([-12.2 * S_MAP, 0.84, -9.7 * S_MAP]),
+        exit: Object.freeze([-13.8 * S_MAP, 0.62, -10.9 * S_MAP]),
+        arrival: Object.freeze([-14.05 * S_MAP, 0.62, -11.1 * S_MAP]),
+        lookAt: Object.freeze([-14.5 * S_MAP, -11.5 * S_MAP])
     }),
     youth_hangout_cove: Object.freeze({
-        entry: Object.freeze([-8.9, 0.56, 8.9]),
-        mid: Object.freeze([-10.45, 0.84, 10.45]),
-        exit: Object.freeze([-11.7, 0.62, 11.7]),
-        arrival: Object.freeze([-12.0, 0.62, 12.0]),
-        lookAt: Object.freeze([-12.5, 12.5])
+        entry: Object.freeze([-9.4 * S_MAP, 0.56, 9.4 * S_MAP]),
+        mid: Object.freeze([-10.7 * S_MAP, 0.84, 10.7 * S_MAP]),
+        exit: Object.freeze([-12.0 * S_MAP, 0.62, 12.0 * S_MAP]),
+        arrival: Object.freeze([-12.25 * S_MAP, 0.62, 12.25 * S_MAP]),
+        lookAt: Object.freeze([-12.5 * S_MAP, 12.5 * S_MAP])
     }),
     outreach_lighthouse: Object.freeze({
-        entry: Object.freeze([11.5, 0.56, -10.6]),
-        mid: Object.freeze([13.7, 0.86, -12.15]),
-        exit: Object.freeze([15.6, 0.62, -13.5]),
-        arrival: Object.freeze([16.6, 0.56, -14.2]),
-        lookAt: Object.freeze([18.5, -15.5])
+        entry: Object.freeze([11.8 * S_MAP, 0.56, -10.8 * S_MAP]),
+        mid: Object.freeze([13.9 * S_MAP, 0.86, -12.25 * S_MAP]),
+        exit: Object.freeze([16.0 * S_MAP, 0.62, -13.7 * S_MAP]),
+        arrival: Object.freeze([16.9 * S_MAP, 0.56, -14.35 * S_MAP]),
+        lookAt: Object.freeze([18.5 * S_MAP, -15.5 * S_MAP])
     })
 });
 
 const MAIN_LANDMARK_ARRIVALS = Object.freeze({
-    alpha_youth_day: Object.freeze({ arrival: [0, 0.72, -12.6], lookAt: [0, -15.5] }),
-    saturday_gig_plaza: Object.freeze({ arrival: [10.4, 0.56, -3.4], lookAt: [13.5, -4.5] }),
-    fire_circle_ridge: Object.freeze({ arrival: [9.0, 0.70, 8.2], lookAt: [11.5, 10.5] }),
-    ministry_harbor: Object.freeze({ arrival: [-11.3, 0.56, 0.4], lookAt: [-14.5, 0.5] }),
-    'sports-fest-grounds': Object.freeze({ arrival: [-1.6, 0.56, 10.2], lookAt: [-2.0, 13.2] })
+    alpha_youth_day: Object.freeze({ arrival: [0, 0.72, -12.9 * S_MAP], lookAt: [0, -15.5 * S_MAP] }),
+    saturday_gig_plaza: Object.freeze({ arrival: [10.8 * S_MAP, 0.56, -3.5 * S_MAP], lookAt: [13.5 * S_MAP, -4.5 * S_MAP] }),
+    fire_circle_ridge: Object.freeze({ arrival: [9.3 * S_MAP, 0.70, 8.5 * S_MAP], lookAt: [11.5 * S_MAP, 10.5 * S_MAP] }),
+    ministry_harbor: Object.freeze({ arrival: [-11.8 * S_MAP, 0.56, 0.4 * S_MAP], lookAt: [-14.5 * S_MAP, 0.5 * S_MAP] }),
+    'sports-fest-grounds': Object.freeze({ arrival: [-1.7 * S_MAP, 0.56, 10.6 * S_MAP], lookAt: [-2.0 * S_MAP, 13.2 * S_MAP] })
 });
 
 function segmentMinDistToOrigin2D(ax, az, bx, bz) {
@@ -3463,14 +3488,11 @@ export function buildIslandWalkPath(fromPos, fromSlug, targetPlace, seat0) {
             mainDest = [...spec.arrival];
             arrivalFacingY = Math.atan2(spec.lookAt[0] - spec.arrival[0], spec.lookAt[1] - spec.arrival[2]);
         } else {
-            const px = Number.isFinite(Number(targetPlace.mapX !== undefined ? targetPlace.mapX : targetPlace.map_x))
-                ? Number(targetPlace.mapX !== undefined ? targetPlace.mapX : targetPlace.map_x)
-                : 0;
-            const pz = Number.isFinite(Number(targetPlace.mapZ !== undefined ? targetPlace.mapZ : targetPlace.map_z))
-                ? Number(targetPlace.mapZ !== undefined ? targetPlace.mapZ : targetPlace.map_z)
-                : 0;
+            const scaled = scalePlaceWorldCoords(targetPlace);
+            const px = scaled.x;
+            const pz = scaled.z;
             const dist = Math.hypot(px, pz);
-            const standDist = Math.max(0, dist - 2.45);
+            const standDist = Math.max(0, dist - 2.65);
             const ax = dist > 0.1 ? (px / dist) * standDist : 0;
             const az = dist > 0.1 ? (pz / dist) * standDist : 4.8;
             mainDest = [ax, 0.56, az];
@@ -3574,8 +3596,32 @@ export function createPlayerWalkerController({ avatar, seat0, parentGroup }) {
     };
 }
 
-function spawnWalkerSparkle(walkerCtx, x, y, z, { isArrival = false } = {}) {
+function spawnWalkerSparkle(walkerCtx, x, y, z, { isArrival = false, isFootstepRing = false } = {}) {
     if (!walkerCtx || !walkerCtx.sparkleGroup) return;
+    if (isFootstepRing && !isArrival) {
+        const ring = new THREE.Mesh(
+            new THREE.RingGeometry(0.14, 0.28, 16),
+            new THREE.MeshBasicMaterial({
+                color: 0xfde68a,
+                transparent: true,
+                opacity: 0.78,
+                side: THREE.DoubleSide,
+                depthWrite: false
+            })
+        );
+        ring.rotation.x = -Math.PI / 2;
+        ring.position.set(x, y + 0.06, z);
+        walkerCtx.sparkleGroup.add(ring);
+        walkerCtx.sparkles.push({
+            mesh: ring,
+            isRing: true,
+            vx: 0,
+            vy: 0,
+            vz: 0,
+            age: 0,
+            duration: 0.62
+        });
+    }
     const count = isArrival ? 8 : 1;
     for (let i = 0; i < count; i += 1) {
         const ang = (i / count) * Math.PI * 2 + Math.random() * 0.4;
@@ -3593,6 +3639,7 @@ function spawnWalkerSparkle(walkerCtx, x, y, z, { isArrival = false } = {}) {
         walkerCtx.sparkleGroup.add(mesh);
         walkerCtx.sparkles.push({
             mesh,
+            isRing: false,
             vx: isArrival ? Math.cos(ang) * 1.45 : (Math.random() - 0.5) * 0.35,
             vy: isArrival ? 1.55 + (i % 3) * 0.25 : 0.65,
             vz: isArrival ? Math.sin(ang) * 1.45 : (Math.random() - 0.5) * 0.35,
@@ -3674,8 +3721,9 @@ export function startWalkToPlace(walkerCtx, place, { onArrive = null, snapIfSame
         return { mode: 'arrived', duration: 0, waypoints: path.waypoints, usesBridge: path.usesBridge };
     }
 
-    // Tuned snappy 0.85s–1.35s walk duration scaled by distance
-    const duration = Math.max(0.85, Math.min(1.35, 0.76 + totalLength * 0.025));
+    // v183 — Dramatic, readable distance-based walking speed (~5.2 world units/sec, clamped 1.5s..3.8s)
+    const duration = Math.max(1.5, Math.min(3.8, totalLength / 5.2));
+    const settleDuration = path.isReturnHome ? 0 : 0.18;
 
     walkerCtx.state = 'walking';
     walkerCtx.currentSeatIndex = null;
@@ -3689,6 +3737,8 @@ export function startWalkToPlace(walkerCtx, place, { onArrive = null, snapIfSame
         totalLength,
         elapsed: 0,
         duration,
+        settleElapsed: 0,
+        settleDuration,
         arrivalFacingY: path.arrivalFacingY,
         isReturnHome: path.isReturnHome,
         usesBridge: path.usesBridge,
@@ -3697,18 +3747,19 @@ export function startWalkToPlace(walkerCtx, place, { onArrive = null, snapIfSame
     return {
         mode: 'walking',
         duration,
+        settleDuration,
         waypoints: path.waypoints,
         usesBridge: path.usesBridge
     };
 }
 
 // ============================================================================
-// v170 — Walkable Island & Bridge Bounds, Free-Roam, Seat Picking & Outer Crowd
+// v170–v183 — Walkable Island & Bridge Bounds, Free-Roam, Seat Picking & Outer Crowd
 // ============================================================================
 const WALKABLE_BRIDGES = Object.freeze([
-    Object.freeze({ slug: 'alpha_youth_pier', ax: -10.0, az: -8.0, bx: -13.4, bz: -10.6, halfW: 1.15, deckX: -14.5, deckZ: -11.5, deckR: 2.35 }),
-    Object.freeze({ slug: 'youth_hangout_cove', ax: -8.9, az: 8.9, bx: -11.7, bz: 11.7, halfW: 1.15, deckX: -12.5, deckZ: 12.5, deckR: 2.25 }),
-    Object.freeze({ slug: 'outreach_lighthouse', ax: 11.5, az: -10.6, bx: 15.6, bz: -13.5, halfW: 1.05, deckX: 18.5, deckZ: -15.5, deckR: 3.55 })
+    Object.freeze({ slug: 'alpha_youth_pier', ax: -10.6 * S_MAP, az: -8.5 * S_MAP, bx: -13.8 * S_MAP, bz: -10.9 * S_MAP, halfW: 1.35, deckX: -14.5 * S_MAP, deckZ: -11.5 * S_MAP, deckR: 2.85 }),
+    Object.freeze({ slug: 'youth_hangout_cove', ax: -9.4 * S_MAP, az: 9.4 * S_MAP, bx: -12.0 * S_MAP, bz: 12.0 * S_MAP, halfW: 1.35, deckX: -12.5 * S_MAP, deckZ: 12.5 * S_MAP, deckR: 2.75 }),
+    Object.freeze({ slug: 'outreach_lighthouse', ax: 11.8 * S_MAP, az: -10.8 * S_MAP, bx: 16.0 * S_MAP, bz: -13.7 * S_MAP, halfW: 1.25, deckX: 18.5 * S_MAP, deckZ: -15.5 * S_MAP, deckR: 4.1 })
 ]);
 
 function distanceToSegment2D(px, pz, ax, az, bx, bz) {
@@ -3755,7 +3806,7 @@ export function getIslandGroundY(x, z) {
             return 0.56;
         }
     }
-    if (Math.hypot(x, z + 15.5) < 3.6 || Math.hypot(x - 11.5, z - 10.5) < 3.5) {
+    if (Math.hypot(x, z + 15.5 * S_MAP) < 4.2 || Math.hypot(x - 11.5 * S_MAP, z - 10.5 * S_MAP) < 4.1) {
         return 0.7;
     }
     return 0.52;
@@ -3973,8 +4024,8 @@ export function stepFreeRoamWalker(walkerCtx, moveX, moveZ, dt, t, speed = 5.4) 
 export function computeOuterCrowdSlots(count = OUTER_CROWD_MAX) {
     const slots = [];
     const rings = [
-        { radius: 7.25, target: Math.min(18, count), offset: 0.14 },
-        { radius: 8.55, target: Math.max(0, count - 18), offset: 0.31 }
+        { radius: 8.4, target: Math.min(18, count), offset: 0.14 },
+        { radius: 10.2, target: Math.max(0, count - 18), offset: 0.31 }
     ];
     for (let rIdx = 0; rIdx < rings.length; rIdx += 1) {
         const ring = rings[rIdx];
@@ -4175,20 +4226,43 @@ export function updatePlayerWalk(walkerCtx, dt, t) {
             walkerCtx.sparkles.splice(i, 1);
             continue;
         }
-        sp.mesh.position.x += sp.vx * stepDt;
-        sp.mesh.position.y += sp.vy * stepDt;
-        sp.mesh.position.z += sp.vz * stepDt;
-        sp.vy -= 1.8 * stepDt;
-        sp.mesh.rotation.y += stepDt * 6;
-        sp.mesh.material.opacity = (1 - p) * 0.95;
-        const sc = Math.max(0.1, 1 - p * 0.7);
-        sp.mesh.scale.setScalar(sc);
+        if (sp.isRing) {
+            const sc = 1 + p * 2.1;
+            sp.mesh.scale.set(sc, sc, 1);
+            sp.mesh.material.opacity = (1 - p) * 0.72;
+        } else {
+            sp.mesh.position.x += sp.vx * stepDt;
+            sp.mesh.position.y += sp.vy * stepDt;
+            sp.mesh.position.z += sp.vz * stepDt;
+            sp.vy -= 1.8 * stepDt;
+            sp.mesh.rotation.y += stepDt * 6;
+            sp.mesh.material.opacity = (1 - p) * 0.95;
+            const sc = Math.max(0.1, 1 - p * 0.7);
+            sp.mesh.scale.setScalar(sc);
+        }
     }
 
     if (walkerCtx.state === 'walking' && walkerCtx.activeWalk) {
         const walk = walkerCtx.activeWalk;
         walk.elapsed += stepDt;
         const u = Math.min(1, walk.elapsed / Math.max(0.05, walk.duration));
+        if (u >= 1) {
+            const finalPt = walk.waypoints[walk.waypoints.length - 1];
+            if (finalPt) {
+                walkerCtx.avatar.group.position.set(finalPt[0], finalPt[1], finalPt[2]);
+            }
+            walkerCtx.avatar.group.rotation.y = walk.arrivalFacingY;
+            walkerCtx.avatar.setPose(walk.isReturnHome ? 'seated' : 'standing', t, 0);
+            const settleDur = Number(walk.settleDuration) || 0;
+            if (settleDur > 0 && (walk.settleElapsed || 0) < settleDur) {
+                walk.settleElapsed = (walk.settleElapsed || 0) + stepDt;
+                if (walk.settleElapsed < settleDur) {
+                    return;
+                }
+            }
+            completeActiveWalk(walkerCtx);
+            return;
+        }
         // Smooth ease-in-out cubic
         const eased = u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
         const targetDist = eased * walk.totalLength;
@@ -4226,12 +4300,8 @@ export function updatePlayerWalk(walkerCtx, dt, t) {
 
         walkerCtx.footstepCooldown -= stepDt;
         if (walkerCtx.footstepCooldown <= 0) {
-            walkerCtx.footstepCooldown = 0.14;
-            spawnWalkerSparkle(walkerCtx, nx, ny, nz, { isArrival: false });
-        }
-
-        if (u >= 1) {
-            completeActiveWalk(walkerCtx);
+            walkerCtx.footstepCooldown = 0.22;
+            spawnWalkerSparkle(walkerCtx, nx, ny, nz, { isArrival: false, isFootstepRing: true });
         }
         return;
     }

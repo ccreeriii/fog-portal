@@ -34,7 +34,10 @@ const {
 const {
     ALPHA_SESSION1_BIG_QUESTIONS,
     ALPHA_SESSION1_OBBY_TARGETS,
-    getAlphaSession1BigQuestion
+    ALPHA_SESSION1_GATES,
+    ALPHA_SESSION1_OTHER_PRIVACY_NOTE,
+    getAlphaSession1BigQuestion,
+    validateAlphaSession1Response
 } = require('../lib/alpha-youth-campaign');
 
 const {
@@ -396,6 +399,35 @@ function canManageKoinoniaSettings(auth) {
     for (let i = 0; i < LEADER_MANAGEMENT_PERMISSIONS.length; i += 1) {
         if (auth.permissions.includes(LEADER_MANAGEMENT_PERMISSIONS[i])) {
             return true;
+        }
+    }
+    return false;
+}
+
+const ALPHA_INSIGHTS_PERMISSIONS = Object.freeze([
+    ...LEADER_MANAGEMENT_PERMISSIONS,
+    'access_facilitator_care',
+    'access_facilitator_trainee'
+]);
+
+const ALPHA_INSIGHTS_ROLES = new Set([
+    'admin',
+    'superadmin',
+    'facilitator',
+    'shepherd_lead',
+    'alpha_leader'
+]);
+
+function canViewAlphaLeaderInsights(auth) {
+    if (!auth) return false;
+    if (auth.isAdmin === true || auth.isSuperadmin === true) return true;
+    const roleLower = typeof auth.role === 'string' ? auth.role.trim().toLowerCase() : '';
+    if (roleLower && ALPHA_INSIGHTS_ROLES.has(roleLower)) return true;
+    if (Array.isArray(auth.permissions)) {
+        for (let i = 0; i < ALPHA_INSIGHTS_PERMISSIONS.length; i += 1) {
+            if (auth.permissions.includes(ALPHA_INSIGHTS_PERMISSIONS[i])) {
+                return true;
+            }
         }
     }
     return false;
@@ -6443,10 +6475,12 @@ function mountKoinoniaRoutes(app, deps = {}) {
 
     function serializeObbyCheckpointRow(row) {
         if (!row) return null;
+        const stageNum = Math.max(1, Math.min(4, Number(row.act_num) || 1));
         return {
             sessionNumber: Number(row.session_number) || 1,
             mode: String(row.mode || 'pre'),
-            actNum: Math.max(1, Math.min(4, Number(row.act_num) || 1)),
+            actNum: stageNum,
+            stageNum,
             elapsedMs: Math.max(0, Number(row.elapsed_ms) || 0),
             fallsCount: Math.max(0, Number(row.falls_count) || 0),
             spriteFound: Number(row.sprite_found) === 1,
@@ -6675,11 +6709,37 @@ function mountKoinoniaRoutes(app, deps = {}) {
                 loadAlphaObbyLeaderboard(sessionNum, 'after', youthId, tableSet)
             ]);
 
+            // Caller's own private Session 1 Table Card responses ONLY (NEVER other players!)
+            const myResponses = { pre: [], after: [] };
+            if (tableSet.has('koinonia_alpha_session_responses')) {
+                const respRows = await dbAll(
+                    db,
+                    `SELECT mode, question_id, selected_choice_key, custom_answer_text, updated_at
+                     FROM koinonia_alpha_session_responses
+                     WHERE youth_id = ? AND session_number = ?
+                     ORDER BY question_id ASC`,
+                    [youthId, sessionNum]
+                );
+                for (let i = 0; i < respRows.length; i += 1) {
+                    const r = respRows[i];
+                    if (r.mode === 'pre' || r.mode === 'after') {
+                        myResponses[r.mode].push({
+                            questionId: String(r.question_id),
+                            selectedChoiceKey: String(r.selected_choice_key),
+                            customAnswerText: r.custom_answer_text ? String(r.custom_answer_text) : null,
+                            updatedAt: r.updated_at || null
+                        });
+                    }
+                }
+            }
+
             return res.status(200).json({
                 ok: true,
                 sessionNumber: sessionNum,
                 checkpoints,
                 personalBest,
+                myResponses,
+                canViewLeaderInsights: canViewAlphaLeaderInsights(req.auth),
                 leaderboards: {
                     pre: preBoard.leaderboard,
                     after: afterBoard.leaderboard
@@ -6693,7 +6753,9 @@ function mountKoinoniaRoutes(app, deps = {}) {
                     after: afterBoard.totalPlayers
                 },
                 bigQuestions: ALPHA_SESSION1_BIG_QUESTIONS,
+                gates: ALPHA_SESSION1_GATES,
                 targets: ALPHA_SESSION1_OBBY_TARGETS,
+                privacyNote: ALPHA_SESSION1_OTHER_PRIVACY_NOTE,
                 disclaimer: ALPHA_OBBY_DISCLAIMER,
                 zeroPressureNote: ALPHA_OBBY_ZERO_PRESSURE_NOTE
             });
@@ -6719,9 +6781,14 @@ function mountKoinoniaRoutes(app, deps = {}) {
         if (mode !== 'pre' && mode !== 'after') {
             return res.status(400).json({ ok: false, code: 'INVALID_MODE', error: 'mode must be "pre" or "after".' });
         }
-        const actNum = parseStrictIntInRange(body.actNum !== undefined ? body.actNum : body.act_num, 1, 4);
+        const rawStageOrAct = body.stageNum !== undefined
+            ? body.stageNum
+            : (body.stage_num !== undefined
+                ? body.stage_num
+                : (body.actNum !== undefined ? body.actNum : body.act_num));
+        const actNum = parseStrictIntInRange(rawStageOrAct, 1, 4);
         if (actNum === null) {
-            return res.status(400).json({ ok: false, code: 'INVALID_ACT_NUM', error: 'actNum must be an integer between 1 and 4.' });
+            return res.status(400).json({ ok: false, code: 'INVALID_ACT_NUM', error: 'stageNum / actNum must be an integer between 1 and 4.' });
         }
         const elapsedMs = parseStrictIntInRange(body.elapsedMs !== undefined ? body.elapsedMs : body.elapsed_ms, 0, ALPHA_OBBY_MAX_MS);
         if (elapsedMs === null) {
@@ -6791,9 +6858,14 @@ function mountKoinoniaRoutes(app, deps = {}) {
         if (mode !== 'pre' && mode !== 'after') {
             return res.status(400).json({ ok: false, code: 'INVALID_MODE', error: 'mode must be "pre" or "after".' });
         }
-        const actsCleared = parseStrictIntInRange(body.actsCleared !== undefined ? body.actsCleared : body.acts_cleared, 1, 4);
+        const rawCleared = body.stagesCleared !== undefined
+            ? body.stagesCleared
+            : (body.stages_cleared !== undefined
+                ? body.stages_cleared
+                : (body.actsCleared !== undefined ? body.actsCleared : body.acts_cleared));
+        const actsCleared = parseStrictIntInRange(rawCleared, 1, 4);
         if (actsCleared !== 4) {
-            return res.status(400).json({ ok: false, code: 'INCOMPLETE_RUN', error: 'All 4 Acts must be cleared to record completion.' });
+            return res.status(400).json({ ok: false, code: 'INCOMPLETE_RUN', error: 'All 4 Stages must be cleared to record completion.' });
         }
         const rawElapsed = Number(body.elapsedMs !== undefined ? body.elapsedMs : body.elapsed_ms);
         if (!Number.isFinite(rawElapsed) || !Number.isInteger(rawElapsed) || rawElapsed < ALPHA_OBBY_MIN_COMPLETE_MS || rawElapsed > ALPHA_OBBY_MAX_MS) {
@@ -7017,14 +7089,260 @@ function mountKoinoniaRoutes(app, deps = {}) {
         }
     }
 
+    // v183 — Private FOG-Forms-Style Session 1 Survey & Echo Responses (ZERO activity_logs text!)
+    async function handlePostAlphaObbyResponses(req, res) {
+        setPrivateNoStoreHeaders(res);
+        const youthId = resolveAuthenticatedYouthId(req);
+        if (!youthId) {
+            return res.status(401).json({ ok: false, error: 'Authentication required.' });
+        }
+        const sessionNum = Number(req.params.session);
+        if (!Number.isInteger(sessionNum) || sessionNum !== 1) {
+            return res.status(404).json({ ok: false, code: 'OBBY_SESSION_NOT_FOUND', error: 'Session responses are currently available for Alpha Youth Session 1.' });
+        }
+
+        const body = (req.body && typeof req.body === 'object' && !Array.isArray(req.body)) ? req.body : {};
+        const mode = typeof body.mode === 'string' ? body.mode.trim().toLowerCase() : '';
+        if (mode !== 'pre' && mode !== 'after') {
+            return res.status(400).json({ ok: false, code: 'INVALID_MODE', error: 'mode must be "pre" or "after".' });
+        }
+
+        let rawList = [];
+        if (Array.isArray(body.responses)) {
+            rawList = body.responses;
+        } else if (body.questionId || body.question_id) {
+            rawList = [body];
+        }
+        if (rawList.length === 0 || rawList.length > 20) {
+            return res.status(400).json({ ok: false, code: 'INVALID_RESPONSES', error: 'responses must be a non-empty array of up to 20 gate answers.' });
+        }
+
+        const validated = [];
+        for (let i = 0; i < rawList.length; i += 1) {
+            const item = rawList[i] && typeof rawList[i] === 'object' ? rawList[i] : null;
+            if (!item) {
+                return res.status(400).json({ ok: false, code: 'INVALID_RESPONSE_ENTRY', error: 'Each response entry must be an object.' });
+            }
+            const qid = item.questionId !== undefined ? item.questionId : item.question_id;
+            const choiceKey = item.selectedChoiceKey !== undefined ? item.selectedChoiceKey : item.selected_choice_key;
+            const customText = item.customAnswerText !== undefined ? item.customAnswerText : item.custom_answer_text;
+            const check = validateAlphaSession1Response(mode, qid, choiceKey, customText);
+            if (!check.ok) {
+                return res.status(400).json({ ok: false, code: check.code, error: check.error });
+            }
+            validated.push(check);
+        }
+
+        try {
+            const tableSet = await getExistingTableSet(db);
+            if (!tableSet.has('koinonia_alpha_session_responses')) {
+                return res.status(503).json({ ok: false, error: 'Session response storage is not initialized.' });
+            }
+            const nowTs = getManilaTimestamp();
+
+            await withImmediateTransaction(async () => {
+                for (let i = 0; i < validated.length; i += 1) {
+                    const entry = validated[i];
+                    await dbRun(
+                        db,
+                        `INSERT INTO koinonia_alpha_session_responses (
+                            youth_id, session_number, mode, question_id,
+                            selected_choice_key, custom_answer_text, updated_at
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                        ON CONFLICT(youth_id, session_number, mode, question_id) DO UPDATE SET
+                            selected_choice_key = excluded.selected_choice_key,
+                            custom_answer_text = excluded.custom_answer_text,
+                            updated_at = excluded.updated_at`,
+                        [
+                            youthId,
+                            sessionNum,
+                            entry.mode,
+                            entry.questionId,
+                            entry.selectedChoiceKey,
+                            entry.customAnswerText,
+                            nowTs
+                        ]
+                    );
+                }
+            });
+
+            // CRITICAL PRIVACY RULE: NEVER log custom answer text to activity_logs!
+
+            const rows = await dbAll(
+                db,
+                `SELECT question_id, selected_choice_key, custom_answer_text, updated_at
+                 FROM koinonia_alpha_session_responses
+                 WHERE youth_id = ? AND session_number = ? AND mode = ?
+                 ORDER BY question_id ASC`,
+                [youthId, sessionNum, mode]
+            );
+
+            return res.status(200).json({
+                ok: true,
+                sessionNumber: sessionNum,
+                mode,
+                savedCount: validated.length,
+                myResponses: rows.map((r) => ({
+                    questionId: String(r.question_id),
+                    selectedChoiceKey: String(r.selected_choice_key),
+                    customAnswerText: r.custom_answer_text ? String(r.custom_answer_text) : null,
+                    updatedAt: r.updated_at || null
+                }))
+            });
+        } catch (err) {
+            console.error('[KOINONIA] POST /alpha-obby/:session/responses failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to save private Session 1 responses.' });
+        }
+    }
+
+    // v183 — Anonymous Leader Prep Insights (Strict Alpha/Facilitator/Shepherd/Admin RBAC — ZERO youth PII!)
+    async function handleGetAlphaLeaderInsights(req, res) {
+        setPrivateNoStoreHeaders(res);
+        const youthId = resolveAuthenticatedYouthId(req);
+        if (!youthId) {
+            return res.status(401).json({ ok: false, error: 'Authentication required.' });
+        }
+        if (!canViewAlphaLeaderInsights(req.auth)) {
+            return res.status(403).json({
+                ok: false,
+                code: 'FORBIDDEN',
+                error: 'Alpha Leader Prep Insights are restricted to authorized Alpha Leaders, Facilitators, Shepherd Leads, and Admins.'
+            });
+        }
+        const sessionNum = Number(req.params.session);
+        if (!Number.isInteger(sessionNum) || sessionNum !== 1) {
+            return res.status(404).json({ ok: false, code: 'OBBY_SESSION_NOT_FOUND', error: 'Leader Prep Insights are currently available for Alpha Youth Session 1.' });
+        }
+
+        try {
+            const tableSet = await getExistingTableSet(db);
+            const buildModeInsights = async (targetMode) => {
+                const gates = ALPHA_SESSION1_GATES[targetMode] || [];
+                const gatePromptById = new Map(gates.map((g) => [g.questionId, g.prompt]));
+
+                if (!tableSet.has('koinonia_alpha_session_responses')) {
+                    return {
+                        mode: targetMode,
+                        totalRespondents: 0,
+                        questions: gates.map((g) => ({
+                            questionId: g.questionId,
+                            stageNum: g.stageNum,
+                            stageTitle: g.stageTitle,
+                            kind: g.kind,
+                            prompt: g.prompt,
+                            totalAnswers: 0,
+                            choices: g.choices.map((c) => ({ key: c.key, label: c.label, count: 0, percentage: 0 }))
+                        })),
+                        customNotes: []
+                    };
+                }
+
+                const respondentRow = await dbGet(
+                    db,
+                    `SELECT COUNT(DISTINCT youth_id) AS cnt
+                     FROM koinonia_alpha_session_responses
+                     WHERE session_number = ? AND mode = ?`,
+                    [sessionNum, targetMode]
+                );
+                const totalRespondents = Number(respondentRow && respondentRow.cnt) || 0;
+
+                const tallyRows = await dbAll(
+                    db,
+                    `SELECT question_id, selected_choice_key, COUNT(*) AS cnt
+                     FROM koinonia_alpha_session_responses
+                     WHERE session_number = ? AND mode = ?
+                     GROUP BY question_id, selected_choice_key`,
+                    [sessionNum, targetMode]
+                );
+                const countsByQ = new Map();
+                for (let i = 0; i < tallyRows.length; i += 1) {
+                    const row = tallyRows[i];
+                    const qid = String(row.question_id);
+                    if (!countsByQ.has(qid)) countsByQ.set(qid, new Map());
+                    countsByQ.get(qid).set(String(row.selected_choice_key), Number(row.cnt) || 0);
+                }
+
+                const questions = gates.map((g) => {
+                    const qCounts = countsByQ.get(g.questionId) || new Map();
+                    let totalAnswers = 0;
+                    for (let i = 0; i < g.choices.length; i += 1) {
+                        totalAnswers += qCounts.get(g.choices[i].key) || 0;
+                    }
+                    const choices = g.choices.map((c) => {
+                        const count = qCounts.get(c.key) || 0;
+                        const percentage = totalAnswers > 0 ? Math.round((count / totalAnswers) * 100) : 0;
+                        return { key: c.key, label: c.label, count, percentage };
+                    });
+                    return {
+                        questionId: g.questionId,
+                        stageNum: g.stageNum,
+                        stageTitle: g.stageTitle,
+                        kind: g.kind,
+                        prompt: g.prompt,
+                        totalAnswers,
+                        choices
+                    };
+                });
+
+                // Strictly anonymous custom notes: NEVER select or return youth_id, name, or contact PII!
+                const noteRows = await dbAll(
+                    db,
+                    `SELECT question_id, custom_answer_text, updated_at
+                     FROM koinonia_alpha_session_responses
+                     WHERE session_number = ?
+                       AND mode = ?
+                       AND selected_choice_key = 'other'
+                       AND custom_answer_text IS NOT NULL
+                       AND TRIM(custom_answer_text) != ''
+                     ORDER BY updated_at DESC, question_id ASC`,
+                    [sessionNum, targetMode]
+                );
+
+                const customNotes = noteRows.map((nr) => ({
+                    questionId: String(nr.question_id),
+                    questionPrompt: gatePromptById.get(String(nr.question_id)) || String(nr.question_id),
+                    text: String(nr.custom_answer_text),
+                    updatedAt: nr.updated_at || null
+                }));
+
+                return {
+                    mode: targetMode,
+                    totalRespondents,
+                    questions,
+                    customNotes
+                };
+            };
+
+            const [preInsights, afterInsights] = await Promise.all([
+                buildModeInsights('pre'),
+                buildModeInsights('after')
+            ]);
+
+            return res.status(200).json({
+                ok: true,
+                sessionNumber: sessionNum,
+                privacyNotice: 'Anonymous aggregate insights for Alpha Leader session prep — youth names, IDs, and contact details are never included.',
+                pre: preInsights,
+                after: afterInsights
+            });
+        } catch (err) {
+            console.error('[KOINONIA] GET /alpha-obby/:session/leader-insights failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to load anonymous Leader Prep Insights.' });
+        }
+    }
+
     app.get('/api/koinonia/alpha-obby/:session', requireAuth, handleGetAlphaObby);
     app.post('/api/koinonia/alpha-obby/:session/checkpoint', requireAuth, idempotencyGuard, handlePostAlphaObbyCheckpoint);
     app.post('/api/koinonia/alpha-obby/:session/complete', requireAuth, idempotencyGuard, handlePostAlphaObbyComplete);
+    app.post('/api/koinonia/alpha-obby/:session/responses', requireAuth, idempotencyGuard, handlePostAlphaObbyResponses);
+    app.get('/api/koinonia/alpha-obby/:session/leader-insights', requireAuth, handleGetAlphaLeaderInsights);
 
     // Backward-compatible /api/ember-haven/alpha-obby/* aliases
     app.get('/api/ember-haven/alpha-obby/:session', requireAuth, handleGetAlphaObby);
     app.post('/api/ember-haven/alpha-obby/:session/checkpoint', requireAuth, idempotencyGuard, handlePostAlphaObbyCheckpoint);
     app.post('/api/ember-haven/alpha-obby/:session/complete', requireAuth, idempotencyGuard, handlePostAlphaObbyComplete);
+    app.post('/api/ember-haven/alpha-obby/:session/responses', requireAuth, idempotencyGuard, handlePostAlphaObbyResponses);
+    app.get('/api/ember-haven/alpha-obby/:session/leader-insights', requireAuth, handleGetAlphaLeaderInsights);
 }
 
 module.exports = {

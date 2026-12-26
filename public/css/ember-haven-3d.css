@@ -6504,3 +6504,491 @@ body.eh-body-locked {
     display: flex;
     gap: 6px;
 }
+
+/* ==========================================================================
+   FOG Portal v183 — Walk-to-Landmark Status Pill, Session 1 Mini-Island Hub
+   (.kah-overlay z-index: 13360), My Table Card & Anonymous Leader Insights
+   ========================================================================== */
+.eh-walk-status-pill {
+    align-self: center;
+    padding: 6px 14px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.88);
+    border: 1px solid rgba(251, 191, 36, 0.65);
+    color: #FEF3C7;
+    font-size: 0.78rem;
+    font-weight: 700;
+    box-shadow: 0 6px 18px rgba(15, 23, 42, 0.35);
+    pointer-events: none;
+    margin-bottom: 4px;
+}
+
+.eh-walk-status-pill[hidden] {
+    display: none !important;
+}
+
+.kah-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 13360;
+    background: #0F172A;
+    color: #FFFDF9;
+    font-family: inherit;
+    overflow: hidden;
+    touch-action: none;
+}
+
+.kah-overlay[hidden] {
+    display: none !important;
+}
+
+.kah-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+}
+
+.kah-hud {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    padding: max(10px, env(safe-area-inset-top)) 12px 0;
+    pointer-events: none;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    z-index: 5;
+}
+
+.kah-topbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    pointer-events: auto;
+}
+
+.kah-topbar__left,
+.kah-topbar__actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+
+.kah-badge,
+.kah-stat {
+    padding: 5px 10px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.84);
+    border: 1px solid rgba(251, 191, 36, 0.45);
+    font-size: 0.76rem;
+    font-weight: 700;
+    color: #FEF3C7;
+}
+
+.kah-title {
+    font-weight: 800;
+    font-size: 0.86rem;
+    color: #FFFDF9;
+    text-shadow: 0 2px 6px rgba(0, 0, 0, 0.55);
+}
+
+.kah-hud-btn {
+    border: 1px solid rgba(255, 255, 255, 0.28);
+    background: rgba(15, 23, 42, 0.86);
+    color: #FFFDF9;
+    border-radius: 10px;
+    padding: 6px 10px;
+    font-size: 0.78rem;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.kah-hud-btn--close {
+    background: rgba(185, 28, 28, 0.88);
+    border-color: rgba(254, 202, 202, 0.5);
+}
+
+.kah-guide-pill {
+    align-self: center;
+    padding: 6px 14px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.86);
+    border: 1px solid rgba(56, 189, 248, 0.55);
+    color: #E0F2FE;
+    font-size: 0.8rem;
+    font-weight: 700;
+    max-width: 92vw;
+    text-align: center;
+}
+
+.kah-controls {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: max(16px, env(safe-area-inset-bottom));
+    padding: 0 18px;
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    pointer-events: none;
+    z-index: 4;
+}
+
+.kah-joystick {
+    width: 104px;
+    height: 104px;
+    border-radius: 50%;
+    background: rgba(15, 23, 42, 0.48);
+    border: 2px solid rgba(255, 255, 255, 0.35);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: auto;
+    touch-action: none;
+}
+
+.kah-joystick__knob {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    background: rgba(251, 191, 36, 0.85);
+    border: 2px solid #FFFDF9;
+    pointer-events: none;
+}
+
+.kah-action-btns {
+    display: flex;
+    gap: 10px;
+    pointer-events: auto;
+}
+
+.kah-action-btn {
+    min-width: 74px;
+    min-height: 58px;
+    border-radius: 16px;
+    border: 2px solid rgba(255, 255, 255, 0.4);
+    font-weight: 800;
+    font-size: 0.8rem;
+    color: #FFFDF9;
+    cursor: pointer;
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.32);
+}
+
+.kah-action-btn--jump {
+    background: linear-gradient(135deg, #EA580C, #F59E0B);
+}
+
+.kah-action-btn--dash {
+    background: linear-gradient(135deg, #0284C7, #38BDF8);
+}
+
+.kah-modal-backdrop {
+    position: absolute;
+    inset: 0;
+    z-index: 12;
+    background: rgba(2, 6, 23, 0.72);
+    backdrop-filter: blur(5px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 14px;
+    overflow-y: auto;
+}
+
+.kah-modal-backdrop[hidden] {
+    display: none !important;
+}
+
+.kah-modal {
+    width: 100%;
+    max-width: 560px;
+    max-height: 88vh;
+    overflow-y: auto;
+    background: #FFFDF9;
+    color: #1F1208;
+    border-radius: 20px;
+    padding: 20px;
+    box-shadow: 0 24px 60px rgba(2, 6, 23, 0.45);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.kah-modal__micro {
+    font-size: 0.72rem;
+    font-weight: 800;
+    letter-spacing: 0.05em;
+    color: #C2410C;
+    text-transform: uppercase;
+}
+
+.kah-modal__title {
+    margin: 0;
+    font-size: 1.15rem;
+    font-weight: 800;
+    color: #1F1208;
+}
+
+.kah-modal__desc,
+.kah-modal__tip {
+    margin: 0;
+    font-size: 0.84rem;
+    line-height: 1.5;
+    color: #4A3728;
+}
+
+.kah-stage-chips,
+.kah-reward-badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.kah-stage-chip,
+.kah-reward-chip {
+    padding: 5px 10px;
+    border-radius: 999px;
+    background: #FFF7ED;
+    border: 1px solid #FDBA74;
+    font-size: 0.74rem;
+    font-weight: 700;
+    color: #9A3412;
+}
+
+.kah-stage-chip--done {
+    background: #ECFDF5;
+    border-color: #34D399;
+    color: #065F46;
+}
+
+.kah-privacy-note {
+    padding: 9px 12px;
+    border-radius: 12px;
+    background: #F0F9FF;
+    border: 1px solid #BAE6FD;
+    font-size: 0.78rem;
+    line-height: 1.45;
+    color: #0C4A6E;
+    font-weight: 600;
+}
+
+.kah-charges {
+    font-size: 0.82rem;
+    font-weight: 800;
+    color: #9A3412;
+}
+
+.kah-wrong-banner {
+    padding: 9px 12px;
+    border-radius: 12px;
+    background: #FEF2F2;
+    border: 1px solid #FCA5A5;
+    color: #991B1B;
+    font-size: 0.8rem;
+    font-weight: 700;
+}
+
+.kah-choice-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.kah-choice-btn {
+    text-align: left;
+    padding: 11px 14px;
+    border-radius: 12px;
+    border: 1.5px solid #E7DDD1;
+    background: #FFFFFF;
+    color: #1F1208;
+    font-size: 0.85rem;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.kah-choice-btn:hover:not(:disabled) {
+    border-color: #EA580C;
+    background: #FFF7ED;
+}
+
+.kah-choice-btn--other {
+    border-style: dashed;
+    border-color: #0284C7;
+    color: #0369A1;
+}
+
+.kah-wordbank-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+}
+
+.kah-word-chip {
+    padding: 10px 8px;
+    border-radius: 10px;
+    border: 1.5px solid #FDBA74;
+    background: #FFF7ED;
+    color: #9A3412;
+    font-weight: 800;
+    font-size: 0.86rem;
+    cursor: pointer;
+}
+
+.kah-other-box {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px;
+    border-radius: 12px;
+    background: #F8FAFC;
+    border: 1px solid #CBD5E1;
+}
+
+.kah-other-textarea {
+    width: 100%;
+    box-sizing: border-box;
+    border-radius: 10px;
+    border: 1.5px solid #94A3B8;
+    padding: 9px 10px;
+    font-family: inherit;
+    font-size: 0.85rem;
+    resize: vertical;
+}
+
+.kah-other-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.kah-char-count {
+    font-size: 0.74rem;
+    color: #64748B;
+    font-weight: 700;
+}
+
+.kah-spark-box {
+    padding: 14px;
+    border-radius: 14px;
+    background: #FFFBEB;
+    border: 1.5px solid #F59E0B;
+    text-align: center;
+    font-size: 0.9rem;
+    font-weight: 700;
+    color: #78350F;
+}
+
+.kah-modal__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    justify-content: flex-end;
+}
+
+.kah-btn-primary {
+    padding: 10px 16px;
+    border-radius: 12px;
+    border: none;
+    background: linear-gradient(135deg, #EA580C, #F59E0B);
+    color: #FFFFFF;
+    font-weight: 800;
+    font-size: 0.85rem;
+    cursor: pointer;
+}
+
+.kah-btn-secondary {
+    padding: 10px 14px;
+    border-radius: 12px;
+    border: 1.5px solid #CBD5E1;
+    background: #FFFFFF;
+    color: #334155;
+    font-weight: 700;
+    font-size: 0.83rem;
+    cursor: pointer;
+}
+
+.kah-tablecard-list,
+.eh-tablecard-list {
+    margin: 8px 0 0;
+    padding-left: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    max-height: 240px;
+    overflow-y: auto;
+}
+
+.kah-tablecard-item,
+.eh-tablecard-row {
+    font-size: 0.78rem;
+    line-height: 1.4;
+    color: #292524;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.kah-tablecard-q {
+    font-weight: 700;
+}
+
+.kah-tablecard-a,
+.eh-tablecard-row span {
+    color: #9A3412;
+    font-weight: 600;
+}
+
+.eh-insights-questions {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    max-height: 260px;
+    overflow-y: auto;
+}
+
+.eh-insights-q {
+    padding: 8px 10px;
+    border-radius: 10px;
+    background: #FFFDF9;
+    border: 1px solid #E7DDD1;
+}
+
+.eh-insights-q__title {
+    font-size: 0.78rem;
+    font-weight: 800;
+    color: #1F1208;
+    margin-bottom: 4px;
+}
+
+.eh-insights-bar-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 0.75rem;
+    color: #4A3728;
+    padding: 2px 0;
+}
+
+.eh-insights-notes ul {
+    margin: 6px 0 0;
+    padding-left: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-height: 180px;
+    overflow-y: auto;
+}
+
+.eh-insights-notes li p {
+    margin: 2px 0 0;
+    font-size: 0.8rem;
+    color: #0F172A;
+    font-weight: 600;
+}

@@ -32,7 +32,7 @@ import {
     buildSanctuaryRelicsGroup,
     updateSanctuaryRelics,
     createChapterStage
-} from './ember-haven-chapters.js?v=182';
+} from './ember-haven-chapters.js?v=183';
 import {
     DEFAULT_ARCHIPELAGO_PLACES,
     getDistrictChipLabel,
@@ -44,6 +44,7 @@ import {
     updateArchipelagoCamera,
     CAMERA_MIN_RADIUS,
     CAMERA_MAX_RADIUS,
+    ISLAND_WALK_RADIUS,
     formatAvatarFirstName,
     buildBurningBushCenterpiece,
     buildCampfireSeatingCircle,
@@ -60,23 +61,29 @@ import {
     stepFreeRoamWalker,
     createOuterCrowdManager,
     updatePlayerWalk
-} from './koinonia-world-map.js?v=182';
+} from './koinonia-world-map.js?v=183';
 import {
     composeKoinoniaPostcard
-} from './koinonia-postcard.js?v=182';
+} from './koinonia-postcard.js?v=183';
 import {
     KoinoniaSports
-} from './koinonia-sports.js?v=182';
+} from './koinonia-sports.js?v=183';
 import {
     KoinoniaStoryRescue
-} from './koinonia-story-rescue.js?v=182';
+} from './koinonia-story-rescue.js?v=183';
 import {
     KoinoniaObbyCore,
     formatSpeedrunMs
-} from './koinonia-obby-core.js?v=182';
+} from './koinonia-obby-core.js?v=183';
 import {
     KoinoniaAlphaSession1
-} from './koinonia-alpha-session1.js?v=182';
+} from './koinonia-alpha-session1.js?v=183';
+import {
+    buildScenicHorizonBackdrop
+} from './koinonia-scenic-horizon.js?v=183';
+import {
+    KoinoniaAlphaHub
+} from './koinonia-alpha-hub.js?v=183';
 
 const TREE_STAGE_THRESHOLDS = [0, 100, 300, 600, 1000, 1600, 2500];
 const TREE_STAGE_NAMES = [
@@ -699,12 +706,18 @@ const EmberHavenEngine = {
     // Scene 3 (Alpha Youth Playable 3D Chapter) references
     chapterCtx: null,
 
-    // v182 — Alpha Youth Session 1 3D Action-Obby State (Pre & After Modes, Checkpoints & Standings)
+    // v182–v183 — Alpha Youth Session 1 Mini-Island State (Pre & Post Modes, Table Card, Leader Insights & Standings)
     alphaObbyState: {
         loading: false,
         session1: null,
         standingsOpen: false,
-        standingsTab: 'pre'
+        standingsTab: 'pre',
+        tableCardOpen: false,
+        tableCardTab: 'pre',
+        leaderInsightsOpen: false,
+        leaderInsightsTab: 'pre',
+        leaderInsights: null,
+        leaderInsightsLoading: false
     },
 
     // v180 — All-Season Story Rescue & Story Treasury State (Wave 1 & Wave 2 Complete: 7 Playable Stories · 35 Unique Worlds)
@@ -1141,7 +1154,7 @@ const EmberHavenEngine = {
         pointerId: null,
         activePointers: new Map(),
         pinchStartDist: 0,
-        pinchStartRadius: 32.5,
+        pinchStartRadius: 44.5,
         wasPinch: false,
         startX: 0,
         startY: 0,
@@ -1150,10 +1163,10 @@ const EmberHavenEngine = {
         movedDist: 0,
         azimuth: 0.42,
         targetAzimuth: 0.42,
-        elevation: 0.48,
-        targetElevation: 0.48,
-        radius: 32.5,
-        targetRadius: 32.5,
+        elevation: 0.46,
+        targetElevation: 0.46,
+        radius: 44.5,
+        targetRadius: 44.5,
         lookX: 0,
         lookY: 1.6,
         lookZ: 0,
@@ -1164,6 +1177,7 @@ const EmberHavenEngine = {
         avatarPreviewActive: false,
         minRadiusOverride: null
     },
+    walkingStatusLabel: '',
 
     // Rescue input state (Scene 2)
     inputState: {
@@ -1411,6 +1425,9 @@ const EmberHavenEngine = {
         if (typeof KoinoniaObbyCore !== 'undefined' && KoinoniaObbyCore && typeof KoinoniaObbyCore.isOpen === 'function' && KoinoniaObbyCore.isOpen()) {
             KoinoniaObbyCore.close();
         }
+        if (typeof KoinoniaAlphaHub !== 'undefined' && KoinoniaAlphaHub && typeof KoinoniaAlphaHub.isOpen === 'function' && KoinoniaAlphaHub.isOpen()) {
+            KoinoniaAlphaHub.close();
+        }
         this.stopPresenceHeartbeat();
         this.stopPlaytimeHeartbeat();
         this.leaveCoopRoom(true);
@@ -1578,6 +1595,9 @@ const EmberHavenEngine = {
             }
             if (this.sanctuaryCtx.worldCtx && typeof this.sanctuaryCtx.worldCtx.dispose === 'function') {
                 this.sanctuaryCtx.worldCtx.dispose();
+            }
+            if (this.sanctuaryCtx.scenicHorizon && typeof this.sanctuaryCtx.scenicHorizon.dispose === 'function') {
+                this.sanctuaryCtx.scenicHorizon.dispose();
             }
         }
         if (this.rescueCtx && this.rescueCtx.avatarParts) {
@@ -1907,10 +1927,11 @@ const EmberHavenEngine = {
         this.mode = 'sanctuary';
 
         const scene = new THREE.Scene();
-        scene.fog = new THREE.FogExp2(0x2a1f36, 0.0072);
+        scene.fog = new THREE.FogExp2(0x2a1f36, 0.0038);
 
-        const camera = new THREE.PerspectiveCamera(46, window.innerWidth / Math.max(1, window.innerHeight), 0.25, 320);
+        const camera = new THREE.PerspectiveCamera(46, window.innerWidth / Math.max(1, window.innerHeight), 0.25, 480);
         this.placesState.activePlaceSlug = null;
+        this.walkingStatusLabel = '';
         this.orbitState.avatarPreviewActive = false;
         this.orbitState.minRadiusOverride = null;
         this.orbitState.azimuth = 0.42;
@@ -1922,58 +1943,59 @@ const EmberHavenEngine = {
         this.orbitState.lookY = this.orbitState.targetLookY;
         this.orbitState.lookZ = this.orbitState.targetLookZ;
 
-        // Golden-hour gradient sky dome + Starry Rest Mode sky dome & stars (v166–v167)
-        const goldenSkyDome = createGradientSkyDome(0x1b1938, 0xc8643a, 0x3b223d, 168);
-        scene.add(goldenSkyDome);
+        // v183 — Reusable Scenic Horizon Backdrop (Ocean, Distant Mountain Ring, Drifting Clouds & Layered Sunset/Starry Sky)
+        const horizonBuilder = (typeof buildScenicHorizonBackdrop === 'function')
+            ? buildScenicHorizonBackdrop
+            : (typeof window !== 'undefined' && window.KoinoniaScenicHorizon && typeof window.KoinoniaScenicHorizon.buildScenicHorizonBackdrop === 'function'
+                ? window.KoinoniaScenicHorizon.buildScenicHorizonBackdrop
+                : null);
+        const walkRad = (typeof ISLAND_WALK_RADIUS === 'number' && Number.isFinite(ISLAND_WALK_RADIUS))
+            ? ISLAND_WALK_RADIUS
+            : 23.2;
+        const ecoGraphics = Boolean(this.uiPrefs && this.uiPrefs.graphicsMode === 'eco');
+        const initialRest = this.isRestModeActive();
+        let scenicHorizon = null;
+        let goldenSkyDome = null;
+        let starrySkyDome = null;
+        let starField = null;
 
-        const starrySkyDome = createGradientSkyDome(0x070b1e, 0x16224a, 0x1e1b4b, 166);
-        starrySkyDome.visible = false;
-        scene.add(starrySkyDome);
-
-        const starCount = 200;
-        const starPositions = new Float32Array(starCount * 3);
-        const starRng = mulberry32(16601);
-        for (let i = 0; i < starCount; i += 1) {
-            const theta = starRng() * Math.PI * 2;
-            const phi = starRng() * Math.PI * 0.44;
-            const rad = 110 + starRng() * 32;
-            starPositions[i * 3] = Math.sin(phi) * Math.cos(theta) * rad;
-            starPositions[i * 3 + 1] = Math.cos(phi) * rad + 8;
-            starPositions[i * 3 + 2] = Math.sin(phi) * Math.sin(theta) * rad;
+        if (horizonBuilder) {
+            scenicHorizon = horizonBuilder(THREE, scene, {
+                islandRadius: walkRad + 1.5,
+                ecoGraphics,
+                isRestMode: initialRest
+            });
+            goldenSkyDome = scenicHorizon ? scenicHorizon.goldenSkyDome : null;
+            starrySkyDome = scenicHorizon ? scenicHorizon.starrySkyDome : null;
+            starField = scenicHorizon ? scenicHorizon.starField : null;
+        } else {
+            goldenSkyDome = createGradientSkyDome(0x1b1938, 0xc8643a, 0x3b223d, 220);
+            scene.add(goldenSkyDome);
+            starrySkyDome = createGradientSkyDome(0x070b1e, 0x16224a, 0x1e1b4b, 218);
+            starrySkyDome.visible = false;
+            scene.add(starrySkyDome);
         }
-        const starGeo = new THREE.BufferGeometry();
-        starGeo.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
-        const starMat = new THREE.PointsMaterial({
-            color: 0xfef3c7,
-            size: 0.85,
-            transparent: true,
-            opacity: 0.92,
-            depthWrite: false
-        });
-        const starField = new THREE.Points(starGeo, starMat);
-        starField.visible = false;
-        scene.add(starField);
 
-        // Golden-hour lights (expanded shadow frustum across the open-map archipelago)
+        // Golden-hour lights (expanded shadow frustum across the spacious 1.48x open-map archipelago)
         const hemi = new THREE.HemisphereLight(0xffd7a8, 0x2c3448, 0.94);
         scene.add(hemi);
 
         const sun = new THREE.DirectionalLight(0xffc98b, 1.85);
-        sun.position.set(24, 30, 18);
+        sun.position.set(28, 36, 22);
         sun.castShadow = true;
         sun.shadow.mapSize.width = 1024;
         sun.shadow.mapSize.height = 1024;
         sun.shadow.camera.near = 2;
-        sun.shadow.camera.far = 96;
-        sun.shadow.camera.left = -26;
-        sun.shadow.camera.right = 26;
-        sun.shadow.camera.top = 26;
-        sun.shadow.camera.bottom = -26;
+        sun.shadow.camera.far = 128;
+        sun.shadow.camera.left = -38;
+        sun.shadow.camera.right = 38;
+        sun.shadow.camera.top = 38;
+        sun.shadow.camera.bottom = -38;
         sun.shadow.bias = -0.0005;
         scene.add(sun);
 
         const fillLight = new THREE.DirectionalLight(0x88b4ff, 0.44);
-        fillLight.position.set(-22, 14, -18);
+        fillLight.position.set(-28, 16, -24);
         scene.add(fillLight);
 
         // Floating Archipelago Root (gently bobs above the ocean)
@@ -1981,7 +2003,7 @@ const EmberHavenEngine = {
         scene.add(islandGroup);
 
         const rng = mulberry32(42167);
-        const worldCtx = createArchipelagoWorld({ scene, islandGroup, rng });
+        const worldCtx = createArchipelagoWorld({ scene, islandGroup, rng, hasScenicHorizon: Boolean(scenicHorizon) });
 
         // Glowing Campfire Gate Archway on Inner North Path (tappable portal to Scene 2 Daily Rescue!)
         const gateGroup = new THREE.Group();
@@ -2121,6 +2143,7 @@ const EmberHavenEngine = {
             reactionFloats: [],
             relicsMountGroup,
             relicsHandle: null,
+            scenicHorizon,
             goldenSkyDome,
             starrySkyDome,
             starField,
@@ -2157,6 +2180,9 @@ const EmberHavenEngine = {
         const ctx = this.sanctuaryCtx;
         if (!ctx || !this.scene) return;
         ctx.restModeActive = Boolean(isRest);
+        if (ctx.scenicHorizon && typeof ctx.scenicHorizon.update === 'function') {
+            ctx.scenicHorizon.update(this.elapsedTime || 0, ctx.restModeActive);
+        }
         if (ctx.goldenSkyDome) ctx.goldenSkyDome.visible = !ctx.restModeActive;
         if (ctx.starrySkyDome) ctx.starrySkyDome.visible = ctx.restModeActive;
         if (ctx.starField) ctx.starField.visible = ctx.restModeActive;
@@ -2655,6 +2681,7 @@ const EmberHavenEngine = {
                 const worldDz = -inX * sinAz + inZ * cosAz;
                 const moved = stepFreeRoamWalker(ctx.playerWalker, worldDx, worldDz, dt, t);
                 if (moved) {
+                    if (this.walkingStatusLabel) this.setWalkingStatusLabel('');
                     this.presenceDirty = true;
                     this.presenceLastMoving = true;
                     this.selectedSeatIndex = null;
@@ -2680,6 +2707,23 @@ const EmberHavenEngine = {
                     }
                 }
                 updatePlayerWalk(ctx.playerWalker, dt, t);
+                // v183 — Smooth camera follow tracking the avatar while walking to a tapped landmark
+                if (
+                    ctx.playerWalker.state === 'walking'
+                    && ctx.playerWalker.activeWalk
+                    && !ctx.playerWalker.activeWalk.isReturnHome
+                    && ctx.playerWalker.activeWalk.targetSlug
+                    && !this.orbitState.dragging
+                ) {
+                    const pPos = ctx.playerWalker.avatar.group.position;
+                    const isNarrow = typeof window !== 'undefined' && Number(window.innerWidth) < 620;
+                    this.orbitState.targetLookX = pPos.x;
+                    this.orbitState.targetLookY = 1.6;
+                    this.orbitState.targetLookZ = pPos.z;
+                    this.orbitState.targetRadius = isNarrow ? 21.5 : 17.8;
+                    this.orbitState.targetElevation = 0.44;
+                    this.orbitState.focusSlug = '__walk__';
+                }
             }
         }
 
@@ -2833,12 +2877,16 @@ const EmberHavenEngine = {
             updateSanctuaryRelics(ctx.relicsHandle, dt, t);
         }
 
-        // Animate Expanded 3D Archipelago World & District Landmarks (v167)
+        // Animate Reusable Scenic Horizon Backdrop (Ocean shimmer, drifting clouds & stars)
+        if (ctx.scenicHorizon && typeof ctx.scenicHorizon.update === 'function') {
+            ctx.scenicHorizon.update(t, Boolean(ctx.restModeActive));
+        } else if (ctx.starField && ctx.starField.visible) {
+            ctx.starField.rotation.y += dt * 0.015;
+        }
+
+        // Animate Expanded 3D Archipelago World & District Landmarks (v167–v183)
         if (ctx.worldCtx) {
             updateArchipelagoWorld(ctx.worldCtx, dt, t, this.placesState.activePlaceSlug);
-        }
-        if (ctx.starField && ctx.starField.visible) {
-            ctx.starField.rotation.y += dt * 0.015;
         }
 
         this.updateSanctuaryCamera(dt);
@@ -4731,6 +4779,7 @@ const EmberHavenEngine = {
 
     async saveAlphaObbyCheckpoint(payload) {
         if (!payload || !payload.mode) return null;
+        const stageNum = Number(payload.stageNum || payload.actNum) || 1;
         try {
             const res = await fetch('/api/koinonia/alpha-obby/1/checkpoint', {
                 method: 'POST',
@@ -4741,7 +4790,8 @@ const EmberHavenEngine = {
                 credentials: 'same-origin',
                 body: JSON.stringify({
                     mode: payload.mode,
-                    actNum: Number(payload.actNum) || 1,
+                    stageNum,
+                    actNum: stageNum,
                     elapsedMs: Math.max(0, Math.round(Number(payload.elapsedMs) || 0)),
                     fallsCount: Math.max(0, Math.round(Number(payload.fallsCount) || 0)),
                     spriteFound: Boolean(payload.spriteFound),
@@ -4751,7 +4801,7 @@ const EmberHavenEngine = {
             const data = await res.json().catch(() => null);
             if (res.ok && data && data.ok && data.checkpoint) {
                 if (!this.alphaObbyState.session1) {
-                    this.alphaObbyState.session1 = { checkpoints: { pre: null, after: null }, personalBest: { pre: null, after: null }, leaderboards: { pre: [], after: [] }, callerStanding: { pre: null, after: null } };
+                    this.alphaObbyState.session1 = { checkpoints: { pre: null, after: null }, personalBest: { pre: null, after: null }, myResponses: { pre: [], after: [] }, leaderboards: { pre: [], after: [] }, callerStanding: { pre: null, after: null } };
                 }
                 this.alphaObbyState.session1.checkpoints = this.alphaObbyState.session1.checkpoints || { pre: null, after: null };
                 this.alphaObbyState.session1.checkpoints[payload.mode] = data.checkpoint;
@@ -4761,6 +4811,55 @@ const EmberHavenEngine = {
             // Offline outbox queues automatically when offline
         }
         return null;
+    },
+
+    async saveAlphaSessionResponses(payload) {
+        if (!payload || !payload.mode || !Array.isArray(payload.responses) || payload.responses.length === 0) return null;
+        try {
+            const res = await fetch('/api/koinonia/alpha-obby/1/responses', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-Idempotency-Key': `fog-alpha-resp-1-${payload.mode}-${Date.now()}`
+                },
+                credentials: 'same-origin',
+                body: JSON.stringify({
+                    mode: payload.mode,
+                    responses: payload.responses
+                })
+            });
+            const data = await res.json().catch(() => null);
+            if (res.ok && data && data.ok && Array.isArray(data.myResponses)) {
+                if (!this.alphaObbyState.session1) {
+                    this.alphaObbyState.session1 = { checkpoints: { pre: null, after: null }, personalBest: { pre: null, after: null }, myResponses: { pre: [], after: [] }, leaderboards: { pre: [], after: [] }, callerStanding: { pre: null, after: null } };
+                }
+                this.alphaObbyState.session1.myResponses = this.alphaObbyState.session1.myResponses || { pre: [], after: [] };
+                this.alphaObbyState.session1.myResponses[payload.mode] = data.myResponses;
+                return data.myResponses;
+            }
+        } catch (_err) {
+            // Offline outbox queues automatically when offline
+        }
+        return null;
+    },
+
+    async fetchAlphaLeaderInsights({ rerenderIfOpen = true } = {}) {
+        this.alphaObbyState.leaderInsightsLoading = true;
+        try {
+            const res = await fetch('/api/koinonia/alpha-obby/1/leader-insights', { credentials: 'same-origin' });
+            const data = await res.json().catch(() => null);
+            if (res.ok && data && data.ok) {
+                this.alphaObbyState.leaderInsights = data;
+            }
+        } catch (_err) {
+            // Keep existing insights if offline
+        } finally {
+            this.alphaObbyState.leaderInsightsLoading = false;
+            if (rerenderIfOpen && this.sheetEl && !this.sheetEl.hidden && this.sheetEl.querySelector('#ehCampaignModal')) {
+                this.renderCampaignModal();
+            }
+        }
+        return this.alphaObbyState.leaderInsights;
     },
 
     async completeAlphaObbyRun(payload) {
@@ -4775,6 +4874,7 @@ const EmberHavenEngine = {
                 credentials: 'same-origin',
                 body: JSON.stringify({
                     mode: payload.mode,
+                    stagesCleared: 4,
                     actsCleared: 4,
                     elapsedMs: Math.max(60000, Math.round(Number(payload.elapsedMs) || 60000)),
                     fallsCount: Math.max(0, Math.round(Number(payload.fallsCount) || 0)),
@@ -4785,7 +4885,7 @@ const EmberHavenEngine = {
             const data = await res.json().catch(() => null);
             if (res.ok && data && data.ok) {
                 if (!this.alphaObbyState.session1) {
-                    this.alphaObbyState.session1 = { checkpoints: { pre: null, after: null }, personalBest: { pre: null, after: null }, leaderboards: { pre: [], after: [] }, callerStanding: { pre: null, after: null } };
+                    this.alphaObbyState.session1 = { checkpoints: { pre: null, after: null }, personalBest: { pre: null, after: null }, myResponses: { pre: [], after: [] }, leaderboards: { pre: [], after: [] }, callerStanding: { pre: null, after: null } };
                 }
                 if (this.alphaObbyState.session1.checkpoints) {
                     this.alphaObbyState.session1.checkpoints[payload.mode] = null;
@@ -4813,21 +4913,24 @@ const EmberHavenEngine = {
             return;
         }
         if (!this.webglAvailable) {
-            this.showToast('3D Action-Obby courses require WebGL on this device.');
+            this.showToast('3D Alpha Mini-Island requires WebGL on this device.');
             return;
         }
-        const obbyEngine = (typeof KoinoniaObbyCore !== 'undefined' && KoinoniaObbyCore)
-            || (typeof window !== 'undefined' ? window.KoinoniaObbyCore : null);
+        const hubEngine = (typeof KoinoniaAlphaHub !== 'undefined' && KoinoniaAlphaHub)
+            || (typeof window !== 'undefined' ? window.KoinoniaAlphaHub : null);
         const s1Pack = (typeof KoinoniaAlphaSession1 !== 'undefined' && KoinoniaAlphaSession1)
             || (typeof window !== 'undefined' ? window.KoinoniaAlphaSession1 : null);
-        if (!obbyEngine || typeof obbyEngine.open !== 'function' || !s1Pack || typeof s1Pack.getCourse !== 'function') {
-            this.showToast('Could not start Session 1 Action-Obby — please refresh and try again.');
+        if (!hubEngine || typeof hubEngine.open !== 'function' || !s1Pack || typeof s1Pack.getHubCampaign !== 'function') {
+            this.showToast('Could not start Session 1 Mini-Island — please refresh and try again.');
             return;
         }
         const cleanMode = mode === 'after' ? 'after' : 'pre';
-        const courseDef = s1Pack.getCourse(cleanMode);
+        const campaignDef = s1Pack.getHubCampaign(cleanMode);
         const s1Data = this.alphaObbyState && this.alphaObbyState.session1;
         const checkpoint = s1Data && s1Data.checkpoints ? s1Data.checkpoints[cleanMode] : null;
+        const existingResponses = s1Data && s1Data.myResponses && Array.isArray(s1Data.myResponses[cleanMode])
+            ? s1Data.myResponses[cleanMode]
+            : [];
         const savedAvatar = this.sanitizeAvatarConfigSafe(this.avatarState && this.avatarState.saved);
 
         this.audio.playSoftClick();
@@ -4836,10 +4939,12 @@ const EmberHavenEngine = {
         this.stopLoop();
 
         try {
-            const opened = obbyEngine.open(courseDef, {
+            const opened = hubEngine.open(campaignDef, {
                 checkpoint,
+                existingResponses,
                 avatarConfig: savedAvatar,
                 graphicsMode: (this.uiPrefs && this.uiPrefs.graphicsMode) || 'standard',
+                isRestMode: this.isRestModeActive(),
                 muted: Boolean(this.audio && this.audio.muted),
                 onAudioToggle: (muted) => {
                     if (this.audio && Boolean(this.audio.muted) !== Boolean(muted)) {
@@ -4847,12 +4952,16 @@ const EmberHavenEngine = {
                         this.renderHUD();
                     }
                 },
-                onActCheckpoint: (cpPayload) => {
+                onSaveResponses: (respPayload) => {
+                    void this.saveAlphaSessionResponses(respPayload);
+                },
+                onStageCheckpoint: (cpPayload) => {
                     void this.saveAlphaObbyCheckpoint(cpPayload);
                 },
                 onSaveExit: async (cpPayload) => {
                     await this.saveAlphaObbyCheckpoint(cpPayload);
-                    this.showToast(`💾 Progress saved at Act ${cpPayload.actNum}/4!`);
+                    const stNum = Number(cpPayload.stageNum || cpPayload.actNum) || 1;
+                    this.showToast(`💾 Progress saved at Stage ${stNum}/4!`);
                 },
                 onComplete: async (donePayload) => {
                     return await this.completeAlphaObbyRun(donePayload);
@@ -4870,13 +4979,13 @@ const EmberHavenEngine = {
                 }
             });
             if (!opened) {
-                throw new Error('KoinoniaObbyCore.open returned false');
+                throw new Error('KoinoniaAlphaHub.open returned false');
             }
         } catch (err) {
-            console.error('[AlphaObby]', err);
-            try { if (typeof obbyEngine.dispose === 'function') obbyEngine.dispose(); } catch (_e) {}
+            console.error('[AlphaHub]', err);
+            try { if (typeof hubEngine.dispose === 'function') hubEngine.dispose(); } catch (_e) {}
             if (this.isOpenFlag && this.webglAvailable) this.startLoop();
-            this.showToast('Could not start Session 1 Action-Obby — please refresh and try again.');
+            this.showToast('Could not start Session 1 Mini-Island — please refresh and try again.');
         }
     },
 
@@ -5241,8 +5350,15 @@ const EmberHavenEngine = {
                 const pbs = s1.personalBest || {};
                 const lbs = s1.leaderboards || {};
                 const standings = s1.callerStanding || {};
+                const myResponses = s1.myResponses || { pre: [], after: [] };
+                const preResps = Array.isArray(myResponses.pre) ? myResponses.pre : [];
+                const afterResps = Array.isArray(myResponses.after) ? myResponses.after : [];
+                const hasTableCard = preResps.length > 0 || afterResps.length > 0;
+                const canViewInsights = Boolean(s1.canViewLeaderInsights);
                 const preCp = cps.pre || null;
                 const afterCp = cps.after || null;
+                const preCpStage = preCp ? Number(preCp.stageNum || preCp.actNum) || 0 : 0;
+                const afterCpStage = afterCp ? Number(afterCp.stageNum || afterCp.actNum) || 0 : 0;
                 const preBest = pbs.pre || null;
                 const afterBest = pbs.after || null;
                 const prog = ch.progress || {};
@@ -5250,15 +5366,103 @@ const EmberHavenEngine = {
                 const sTab = this.alphaObbyState.standingsTab === 'after' ? 'after' : 'pre';
                 const activeBoard = Array.isArray(lbs[sTab]) ? lbs[sTab] : [];
                 const activeCallerStanding = standings[sTab] || null;
+                const tableCardOpen = Boolean(this.alphaObbyState.tableCardOpen);
+                const tcTab = this.alphaObbyState.tableCardTab === 'after' ? 'after' : 'pre';
+                const leaderInsightsOpen = Boolean(canViewInsights && this.alphaObbyState.leaderInsightsOpen);
+                const liTab = this.alphaObbyState.leaderInsightsTab === 'after' ? 'after' : 'pre';
                 const formatMs = (typeof formatSpeedrunMs === 'function') ? formatSpeedrunMs : ((ms) => `${Math.round((Number(ms) || 0) / 1000)}s`);
                 const medalBadge = (m) => (m === 'gold' ? '🥇 Gold' : (m === 'silver' ? '🥈 Silver' : (m === 'bronze' ? '🥉 Bronze' : '')));
 
                 const preMeta = preBest
                     ? `Best: ${formatMs(preBest.bestMs)} · ${medalBadge(preBest.medal)}${preBest.zeroFallCleared ? ' · 👑 Zero-Fall' : ''}`
-                    : 'Gold ≤ 07:00.0 · Silver ≤ 09:20.0 · 6 Big Question Sky-Pads';
+                    : `4 Stages · 10 Survey Gates · ${preResps.length}/10 answered`;
                 const afterMeta = afterBest
                     ? `Best: ${formatMs(afterBest.bestMs)} · ${medalBadge(afterBest.medal)}${afterBest.zeroFallCleared ? ' · 👑 Zero-Fall' : ''}`
-                    : 'Gold ≤ 07:30.0 · Silver ≤ 10:00.0 · 3 Truth-Jump Spans + 4 Seekers';
+                    : `4 Stages · 6 Mastery Locks + 4 Echo Gates · ${afterResps.length}/10 answered`;
+
+                const s1Pack = (typeof KoinoniaAlphaSession1 !== 'undefined' && KoinoniaAlphaSession1)
+                    || (typeof window !== 'undefined' ? window.KoinoniaAlphaSession1 : null);
+                const gateCatalog = (s1 && s1.gates) || (s1Pack && s1Pack.gates) || { pre: [], after: [] };
+
+                let tableCardPanelHtml = '';
+                if (tableCardOpen && hasTableCard) {
+                    const tcGates = Array.isArray(gateCatalog[tcTab]) ? gateCatalog[tcTab] : [];
+                    const tcList = tcTab === 'after' ? afterResps : preResps;
+                    const tcById = new Map(tcList.map((r) => [r.questionId, r]));
+                    tableCardPanelHtml = `
+                        <div class="eh-companion-card eh-tablecard-panel" data-eh-table-card-panel="1">
+                            <div class="eh-obby-standings__head">
+                                <span class="eh-companion-card__label">📋 My Session 1 Table Card (Private)</span>
+                                <div class="eh-obby-standings__tabs">
+                                    <button type="button" class="eh-mode-btn ${tcTab === 'pre' ? 'eh-mode-btn--active' : ''}" data-eh-table-card-tab="pre">⚡ Pre-Session (${preResps.length}/10)</button>
+                                    <button type="button" class="eh-mode-btn ${tcTab === 'after' ? 'eh-mode-btn--active' : ''}" data-eh-table-card-tab="after">🔥 Post-Session (${afterResps.length}/10)</button>
+                                </div>
+                            </div>
+                            <ol class="eh-tablecard-list">
+                                ${tcGates.map((g, idx) => {
+                                    const ans = tcById.get(g.questionId);
+                                    let label = 'Not answered yet';
+                                    if (ans) {
+                                        if (ans.selectedChoiceKey === 'other' && ans.customAnswerText) {
+                                            label = `My Own Answer: "${ans.customAnswerText}"`;
+                                        } else {
+                                            const chObj = (g.choices || []).find((c) => c.key === ans.selectedChoiceKey);
+                                            label = chObj ? chObj.label : ans.selectedChoiceKey;
+                                        }
+                                    }
+                                    return `<li class="eh-tablecard-row"><strong>Q${idx + 1}. ${escapeHtml(g.prompt)}</strong><span>${escapeHtml(label)}</span></li>`;
+                                }).join('')}
+                            </ol>
+                            <p class="eh-chapter-card__sub">Private to you for Saturday’s Fire Circle — zero pressure to share aloud.</p>
+                        </div>
+                    `;
+                }
+
+                let leaderInsightsPanelHtml = '';
+                if (leaderInsightsOpen) {
+                    const ins = this.alphaObbyState.leaderInsights;
+                    const modeIns = ins && ins[liTab] ? ins[liTab] : null;
+                    leaderInsightsPanelHtml = `
+                        <div class="eh-companion-card eh-leader-insights" data-eh-leader-insights-panel="1">
+                            <div class="eh-obby-standings__head">
+                                <span class="eh-companion-card__label">📊 Leader Prep Insights (Anonymous)</span>
+                                <div class="eh-obby-standings__tabs">
+                                    <button type="button" class="eh-mode-btn ${liTab === 'pre' ? 'eh-mode-btn--active' : ''}" data-eh-leader-insights-tab="pre">⚡ Pre-Session</button>
+                                    <button type="button" class="eh-mode-btn ${liTab === 'after' ? 'eh-mode-btn--active' : ''}" data-eh-leader-insights-tab="after">🔥 Post-Session</button>
+                                </div>
+                            </div>
+                            ${this.alphaObbyState.leaderInsightsLoading
+                                ? '<p class="eh-chapter-card__sub">Loading anonymous group prep insights…</p>'
+                                : (modeIns
+                                    ? `
+                                        <p class="eh-chapter-card__sub">Anonymous respondents: <strong>${Number(modeIns.totalRespondents) || 0}</strong> · Zero youth names or IDs are ever shown.</p>
+                                        <div class="eh-insights-questions">
+                                            ${(modeIns.questions || []).map((q) => (
+                                                `<div class="eh-insights-q">
+                                                    <div class="eh-insights-q__title">Stage ${Number(q.stageNum)} · ${escapeHtml(q.prompt)}</div>
+                                                    <div class="eh-insights-bars">
+                                                        ${(q.choices || []).filter((c) => c.count > 0 || q.totalAnswers === 0).slice(0, 5).map((c) => (
+                                                            `<div class="eh-insights-bar-row"><span>${escapeHtml(c.label)}</span><strong>${Number(c.percentage)}% (${Number(c.count)})</strong></div>`
+                                                        )).join('')}
+                                                    </div>
+                                                </div>`
+                                            )).join('')}
+                                        </div>
+                                        ${Array.isArray(modeIns.customNotes) && modeIns.customNotes.length > 0
+                                            ? `<div class="eh-insights-notes">
+                                                    <span class="eh-companion-card__label">Anonymous Youth Expectations &amp; Own Answers</span>
+                                                    <ul>
+                                                        ${modeIns.customNotes.map((n) => (
+                                                            `<li><small>${escapeHtml(n.questionPrompt)}</small><p>“${escapeHtml(n.text)}”</p></li>`
+                                                        )).join('')}
+                                                    </ul>
+                                               </div>`
+                                            : '<p class="eh-chapter-card__sub">No anonymous custom notes submitted yet.</p>'}
+                                    `
+                                    : '<p class="eh-chapter-card__sub">Unable to load anonymous insights right now.</p>')}
+                        </div>
+                    `;
+                }
 
                 const standingsPanelHtml = standingsOpen
                     ? `
@@ -5267,7 +5471,7 @@ const EmberHavenEngine = {
                                 <span class="eh-companion-card__label">🏆 Session 1 Time-Attack Standings (Top 15)</span>
                                 <div class="eh-obby-standings__tabs">
                                     <button type="button" class="eh-mode-btn ${sTab === 'pre' ? 'eh-mode-btn--active' : ''}" data-eh-obby-standings-tab="pre">⚡ Pre-Session</button>
-                                    <button type="button" class="eh-mode-btn ${sTab === 'after' ? 'eh-mode-btn--active' : ''}" data-eh-obby-standings-tab="after">🔥 After-Session</button>
+                                    <button type="button" class="eh-mode-btn ${sTab === 'after' ? 'eh-mode-btn--active' : ''}" data-eh-obby-standings-tab="after">🔥 Post-Session</button>
                                 </div>
                             </div>
                             ${activeCallerStanding && activeCallerStanding.isIncognito
@@ -5287,14 +5491,14 @@ const EmberHavenEngine = {
                     : '';
 
                 this.sheetEl.innerHTML = `
-                    <div id="ehCampaignModal" class="eh-sheet eh-sheet--wide" role="dialog" aria-label="Session 1 Action-Obby Companion">
+                    <div id="ehCampaignModal" class="eh-sheet eh-sheet--wide" role="dialog" aria-label="Session 1 Mini-Island Companion">
                         <div class="eh-sheet__head">
                             <div class="eh-sheet__title-wrap">
                                 <img src="/img/logo.png" alt="FOG Portal" class="eh-brand-logo eh-brand-logo--sm">
                                 <div>
-                                    <div class="eh-brand-pill__micro">FOG PORTAL · SESSION 1 · 3D ACTION-OBBY · ${escapeHtml(ch.weekLabel)}</div>
+                                    <div class="eh-brand-pill__micro">FOG PORTAL · SESSION 1 · MINI-ISLAND SURVEY-CAMPAIGN · ${escapeHtml(ch.weekLabel)}</div>
                                     <h3>${escapeHtml(ch.title)}</h3>
-                                    <p>4-Act 3D Action-Obby · Relic: ${escapeHtml(ch.relicName)}</p>
+                                    <p>4-Stage Mini-Island · Center Welcome Table · Relic: ${escapeHtml(ch.relicName)}</p>
                                 </div>
                             </div>
                             <button type="button" class="eh-sheet__close" data-ember-haven-action="close-sheet" aria-label="Close">✕</button>
@@ -5303,22 +5507,22 @@ const EmberHavenEngine = {
                             <button type="button" class="eh-coop-link-btn" style="align-self:flex-start;padding-left:0;" data-eh-campaign-back="1">← Back to All 10 Sessions</button>
 
                             <div class="eh-companion-card">
-                                <span class="eh-companion-card__label">Choose Your 4-Act 3D Action-Obby Mode</span>
+                                <span class="eh-companion-card__label">Choose Your 4-Stage Mini-Island Mode</span>
                                 <div class="eh-obby-mode-grid">
                                     <div class="eh-obby-mode-card">
-                                        <div class="eh-obby-mode-card__title">⚡ Pre-Session: The Leaking Bucket (8–10 min)</div>
-                                        <p class="eh-obby-mode-card__desc">Spoiler-free warm-up across Morning Rush, The Hype Tower, The Mask Maze &amp; 24-Hour Summit. Ends on 1 of 6 preset Big Question Sky-Pads.</p>
+                                        <div class="eh-obby-mode-card__title">⚡ Pre-Session: Welcome to the Conversation (4 Stages)</div>
+                                        <p class="eh-obby-mode-card__desc">Spoiler-free warm-up across Morning Rush, The Hype Tower, Masks &amp; 24 Hours &amp; The Open Table. 10 survey gates with private Table Card &amp; auto-pausing timer.</p>
                                         <div class="eh-obby-mode-card__meta">${escapeHtml(preMeta)}</div>
                                         <button type="button" class="eh-btn-primary eh-btn-full" data-eh-obby-play="pre">
-                                            ${preCp && preCp.actNum ? `▶ Resume Act ${Number(preCp.actNum)}/4` : '⚡ Play Pre-Session (Act 1/4)'}
+                                            ${preCpStage ? `▶ Resume Stage ${preCpStage}/4` : '⚡ Play Pre-Session (Stage 1/4)'}
                                         </button>
                                     </div>
                                     <div class="eh-obby-mode-card eh-obby-mode-card--after">
-                                        <div class="eh-obby-mode-card__title">🔥 After-Session: Life to the Full (8–10 min)</div>
-                                        <p class="eh-obby-mode-card__desc">Harder John 10:10 / John 14:6 remix gauntlet: Living Flame Fountain, Valley of Low Views, 3 Truth-Jump Bridges &amp; 4-Seeker Welcome Table.</p>
+                                        <div class="eh-obby-mode-card__title">🔥 Post-Session: Life to the Full (4 Stages)</div>
+                                        <p class="eh-obby-mode-card__desc">Episode 1 Mastery Mini-Island: Beyond the Hype, The Leaking Bucket, Unmasked &amp; Known, and Welcome to the Table (6 Mastery Locks + 4 Personal Echo Gates).</p>
                                         <div class="eh-obby-mode-card__meta">${escapeHtml(afterMeta)}</div>
                                         <button type="button" class="eh-btn-primary eh-btn-full" data-eh-obby-play="after">
-                                            ${afterCp && afterCp.actNum ? `▶ Resume Act ${Number(afterCp.actNum)}/4` : '🔥 Play After-Session (Act 1/4)'}
+                                            ${afterCpStage ? `▶ Resume Stage ${afterCpStage}/4` : '🔥 Play Post-Session (Stage 1/4)'}
                                         </button>
                                     </div>
                                 </div>
@@ -5328,10 +5532,14 @@ const EmberHavenEngine = {
                                 <div class="eh-chapter-card__badges">
                                     <span class="eh-relic-chip ${prog.relicUnlocked ? 'eh-relic-chip--earned' : ''}">🏆 Relic: ${escapeHtml(ch.relicName)}</span>
                                     <span class="eh-relic-chip">💧 +20 Water · ✨ +15 Sparks · +15 LP (once)</span>
+                                    ${hasTableCard ? '<button type="button" class="eh-btn-secondary" data-eh-table-card-toggle="1">📋 My Table Card</button>' : ''}
+                                    ${canViewInsights ? '<button type="button" class="eh-btn-secondary" data-eh-leader-insights-toggle="1">📊 Leader Prep Insights</button>' : ''}
                                     <button type="button" class="eh-btn-secondary" data-eh-obby-standings-toggle="1">🏆 Session 1 Standings</button>
                                 </div>
                             </div>
 
+                            ${tableCardPanelHtml}
+                            ${leaderInsightsPanelHtml}
                             ${standingsPanelHtml}
 
                             <div class="eh-blessings-note">💛 <strong>Keep In Mind:</strong> Nothing is off-limits, and you don’t have to say anything at all.</div>
@@ -6315,6 +6523,7 @@ const EmberHavenEngine = {
 
         const hasNearbyGreet = Boolean(this.greetState.nearbyYouthId && !this.greetState.open && !isModalBlockingRoam);
         const proximityCueHtml = `<button type="button" class="eh-proximity-cue" data-eh-proximity-greet="1" data-eh-greet-youth-id="${Number(this.greetState.nearbyYouthId) || ''}" data-eh-greet-name="${escapeHtml(this.greetState.nearbyName || '')}" data-eh-greet-ring="${escapeHtml(this.greetState.nearbyRing || 'inner')}" ${hasNearbyGreet ? '' : 'hidden'}>👋 Greet ${escapeHtml(this.greetState.nearbyName || '')}</button>`;
+        const walkingPillHtml = `<div class="eh-walk-status-pill" data-eh-walk-status-pill="1" role="status" aria-live="polite" ${this.walkingStatusLabel ? '' : 'hidden'}>🚶 ${escapeHtml(this.walkingStatusLabel || '')}</div>`;
 
         const greetReactions = this.fellowshipState && this.fellowshipState.reactions
             ? Object.entries(this.fellowshipState.reactions)
@@ -6372,6 +6581,7 @@ const EmberHavenEngine = {
             ${roamJoystickHtml}
             ${greetPopoverHtml}
             <div class="eh-sanctuary-dock">
+                ${walkingPillHtml}
                 ${proximityCueHtml}
                 <span class="eh-hint-pill ${showHint ? '' : 'eh-hint-pill--hidden'}" data-eh-hint-pill="1" ${showHint ? '' : 'hidden'}>${isRestMode ? 'Starry Rest Mode · Drag to orbit or tap any landmark to explore' : 'Drag to orbit · Tap any seat, ground, or landmark to walk &amp; explore'}</span>
                 ${mapStripVisible ? `<div class="eh-district-bar" data-eh-district-bar="1" role="navigation" aria-label="Island Districts Quick Jump">${districtChipsHtml}</div>` : ''}
@@ -6983,6 +7193,20 @@ const EmberHavenEngine = {
         }
     },
 
+    setWalkingStatusLabel(label = '') {
+        this.walkingStatusLabel = String(label || '');
+        const pill = this.hudEl && this.hudEl.querySelector('[data-eh-walk-status-pill]');
+        if (pill) {
+            if (this.walkingStatusLabel) {
+                pill.hidden = false;
+                pill.textContent = `🚶 ${this.walkingStatusLabel}`;
+            } else {
+                pill.hidden = true;
+                pill.textContent = '';
+            }
+        }
+    },
+
     walkToDistrictAndInspect(slug) {
         const place = this.findPlaceBySlug(slug);
         if (!place) return;
@@ -6990,22 +7214,34 @@ const EmberHavenEngine = {
         this.dismissSanctuaryHint();
         this.audio.playSoftClick();
         this.placesState.activePlaceSlug = place.slug;
-        flyCameraToPlace(this.orbitState, place, { isOverview: false, viewportWidth: window.innerWidth });
-        this.renderHUD();
 
         if (!this.webglAvailable || !this.sanctuaryCtx || !this.sanctuaryCtx.playerWalker) {
+            this.setWalkingStatusLabel('');
+            flyCameraToPlace(this.orbitState, place, { isOverview: false, viewportWidth: window.innerWidth });
+            this.renderHUD();
             this.renderPlaceModal(place);
             return;
         }
 
-        startWalkToPlace(this.sanctuaryCtx.playerWalker, place, {
+        // Do NOT open #ehPlaceModal yet! Follow the avatar walking across the spacious island first.
+        const walkResult = startWalkToPlace(this.sanctuaryCtx.playerWalker, place, {
             snapIfSameTarget: true,
             onArrive: (arrivedPlace) => {
+                this.setWalkingStatusLabel('');
                 if (!this.isOpenFlag || this.mode !== 'sanctuary') return;
+                const dest = arrivedPlace || place;
+                flyCameraToPlace(this.orbitState, dest, { isOverview: false, viewportWidth: window.innerWidth });
                 this.audio.playArrivalChime();
                 this.renderPlaceModal(arrivedPlace || place);
             }
         });
+
+        if (walkResult && walkResult.mode === 'walking') {
+            this.setWalkingStatusLabel(`Walking to ${place.name}…`);
+        } else {
+            this.setWalkingStatusLabel('');
+        }
+        this.renderHUD();
     },
 
     openPlaceModal(slug) {
@@ -9874,6 +10110,35 @@ const EmberHavenEngine = {
                 if (obbyStandingsTab) {
                     this.audio.playSoftClick();
                     this.alphaObbyState.standingsTab = obbyStandingsTab.getAttribute('data-eh-obby-standings-tab') === 'after' ? 'after' : 'pre';
+                    this.renderCampaignModal();
+                    return;
+                }
+                if (target.closest('[data-eh-table-card-toggle]')) {
+                    this.audio.playSoftClick();
+                    this.alphaObbyState.tableCardOpen = !this.alphaObbyState.tableCardOpen;
+                    this.renderCampaignModal();
+                    return;
+                }
+                const tcTabBtn = target.closest('[data-eh-table-card-tab]');
+                if (tcTabBtn) {
+                    this.audio.playSoftClick();
+                    this.alphaObbyState.tableCardTab = tcTabBtn.getAttribute('data-eh-table-card-tab') === 'after' ? 'after' : 'pre';
+                    this.renderCampaignModal();
+                    return;
+                }
+                if (target.closest('[data-eh-leader-insights-toggle]')) {
+                    this.audio.playSoftClick();
+                    this.alphaObbyState.leaderInsightsOpen = !this.alphaObbyState.leaderInsightsOpen;
+                    this.renderCampaignModal();
+                    if (this.alphaObbyState.leaderInsightsOpen) {
+                        void this.fetchAlphaLeaderInsights({ rerenderIfOpen: true });
+                    }
+                    return;
+                }
+                const liTabBtn = target.closest('[data-eh-leader-insights-tab]');
+                if (liTabBtn) {
+                    this.audio.playSoftClick();
+                    this.alphaObbyState.leaderInsightsTab = liTabBtn.getAttribute('data-eh-leader-insights-tab') === 'after' ? 'after' : 'pre';
                     this.renderCampaignModal();
                     return;
                 }

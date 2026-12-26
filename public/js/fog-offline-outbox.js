@@ -224,6 +224,12 @@
             method: 'POST',
             pattern: /^\/api\/(?:koinonia|ember-haven)\/alpha-obby\/(?:[1-9]|10)\/complete$/i,
             getLabel: () => 'Alpha Youth Obby Run'
+        },
+        {
+            id: 'koinonia-alpha-obby-responses',
+            method: 'POST',
+            pattern: /^\/api\/(?:koinonia|ember-haven)\/alpha-obby\/(?:[1-9]|10)\/responses$/i,
+            getLabel: () => 'Alpha Youth Private Table Card Responses'
         }
     ]);
 
