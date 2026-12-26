@@ -32,7 +32,7 @@ import {
     buildSanctuaryRelicsGroup,
     updateSanctuaryRelics,
     createChapterStage
-} from './ember-haven-chapters.js?v=193';
+} from './ember-haven-chapters.js?v=194';
 import {
     DEFAULT_ARCHIPELAGO_PLACES,
     PUBLIC_GENERAL_DISTRICTS,
@@ -62,34 +62,34 @@ import {
     stepFreeRoamWalker,
     createOuterCrowdManager,
     updatePlayerWalk
-} from './koinonia-world-map.js?v=193';
+} from './koinonia-world-map.js?v=194';
 import {
     composeKoinoniaPostcard
-} from './koinonia-postcard.js?v=193';
+} from './koinonia-postcard.js?v=194';
 import {
     KoinoniaSports
-} from './koinonia-sports.js?v=193';
+} from './koinonia-sports.js?v=194';
 import {
     KoinoniaStoryRescue
-} from './koinonia-story-rescue.js?v=193';
+} from './koinonia-story-rescue.js?v=194';
 import {
     KoinoniaObbyCore,
     formatSpeedrunMs
-} from './koinonia-obby-core.js?v=193';
+} from './koinonia-obby-core.js?v=194';
 import {
     KoinoniaAlphaSession1
-} from './koinonia-alpha-session1.js?v=193';
+} from './koinonia-alpha-session1.js?v=194';
 import {
     KoinoniaAlphaSession2
-} from './koinonia-alpha-session2.js?v=193';
+} from './koinonia-alpha-session2.js?v=194';
 import {
     buildScenicHorizonBackdrop
-} from './koinonia-scenic-horizon.js?v=193';
+} from './koinonia-scenic-horizon.js?v=194';
 import {
     KoinoniaAlphaHub
-} from './koinonia-alpha-hub.js?v=193';
-import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=193';
-import { KoinoniaSummitTrials } from './koinonia-summit-trials.js?v=193';
+} from './koinonia-alpha-hub.js?v=194';
+import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=194';
+import { KoinoniaSummitTrials } from './koinonia-summit-trials.js?v=194';
 
 const TREE_STAGE_THRESHOLDS = [0, 100, 300, 600, 1000, 1600, 2500];
 
@@ -1215,6 +1215,7 @@ const EmberHavenEngine = {
             skinTone: 'tone-3',
             accessory: 'none'
         },
+        config: null,
         draft: {
             robeColor: 'ember-orange',
             hairStyle: 'short',
@@ -1648,9 +1649,15 @@ const EmberHavenEngine = {
                 }
             }
             if (this.publicModeState.profile.avatar) {
-                const mergedAvatar = { ...this.avatarState.config, ...this.publicModeState.profile.avatar };
-                this.avatarState.config = mergedAvatar;
-                this.avatarState.saved = mergedAvatar;
+                const mergedAvatar = this.sanitizeAvatarConfigSafe({
+                    ...(this.avatarState.saved || {}),
+                    ...(this.avatarState.config || {}),
+                    ...this.publicModeState.profile.avatar
+                });
+                this.avatarState.config = { ...mergedAvatar };
+                this.avatarState.saved = { ...mergedAvatar };
+                this.avatarState.draft = { ...mergedAvatar };
+                this.avatarState.loaded = true;
             }
         }
         this.hudState.dockCollapsed = false;
@@ -8244,10 +8251,15 @@ const EmberHavenEngine = {
             || 0
         ) || 0;
 
+        const activeAvatar = this.getActivePlayerAvatarConfig();
+        const displayName = this.getLocalPlayerDisplayName();
         KoinoniaSports.open({
             publicMode: isPublic,
             actorMode: (this.publicModeState && this.publicModeState.actorMode) || 'member',
             graphicsMode: (this.uiPrefs && this.uiPrefs.graphicsMode) || 'standard',
+            avatar: activeAvatar,
+            avatarConfig: activeAvatar,
+            displayName,
             isRestMode,
             muted: Boolean(this.audio && this.audio.muted),
             personalBest,
@@ -9049,11 +9061,15 @@ const EmberHavenEngine = {
         this.closeSheet();
         this.stopLoop();
         const wl = this.publicModeState && this.publicModeState.worldLoop;
+        const activeAvatar = this.getActivePlayerAvatarConfig();
+        const displayName = this.getLocalPlayerDisplayName();
         KoinoniaSummitTrials.open({
             courseSlug: opts.courseSlug || null,
             featuredCourseSlug: (wl && wl.featuredCourseSlug) || 'sky-ridge-run',
             graphicsMode: (this.uiPrefs && this.uiPrefs.graphicsMode) || 'standard',
-            avatarConfig: (this.avatarState && this.avatarState.config) || {},
+            avatar: activeAvatar,
+            avatarConfig: activeAvatar,
+            displayName,
             muted: Boolean(this.audio && this.audio.muted),
             actorMode: (this.publicModeState && this.publicModeState.actorMode) || 'member',
             onRequestUpgrade: (msg) => {
@@ -9100,18 +9116,27 @@ const EmberHavenEngine = {
         const wl = this.publicModeState && this.publicModeState.worldLoop;
         const theme = (wl && wl.theme) || { icon: '🌟', title: 'Everyday Values', tagline: 'Play, encourage, and grow together!' };
         const isMember = !this.isPublicWorldMode();
-        const memberExtrasHtml = isMember
+        const memberFormationHtml = isMember
             ? `
-                    <button type="button" class="eh-public-hub-card" data-ember-haven-action="open-rescue-mode">
-                        <span class="eh-public-hub-card__icon">📖</span>
-                        <strong>Bible Story Rescue</strong>
-                        <small>Play 3D interactive Bible stories &amp; 90s Rescue Run</small>
-                    </button>
-                    <button type="button" class="eh-public-hub-card" data-ember-haven-action="open-campaign">
-                        <span class="eh-public-hub-card__icon">🧭</span>
-                        <strong>Alpha Youth (10 Sessions)</strong>
-                        <small>Action-obby companion chapters &amp; Sanctuary Relics</small>
-                    </button>
+                    <div class="eh-member-formation-strip" data-eh-member-formation="1">
+                        <div class="eh-member-formation-strip__label">Member Formation Adventures</div>
+                        <div class="eh-member-formation-strip__grid">
+                            <button type="button" class="eh-public-hub-card" data-ember-haven-action="open-rescue-mode">
+                                <span class="eh-public-hub-card__head">
+                                    <span class="eh-public-hub-card__icon">📖</span>
+                                    <strong>Bible Story Rescue</strong>
+                                </span>
+                                <small>Interactive 3D Bible stories &amp; 90s Rescue Run</small>
+                            </button>
+                            <button type="button" class="eh-public-hub-card" data-ember-haven-action="open-campaign">
+                                <span class="eh-public-hub-card__head">
+                                    <span class="eh-public-hub-card__icon">🧭</span>
+                                    <strong>Alpha Youth (10 Sessions)</strong>
+                                </span>
+                                <small>Action-obby companion chapters &amp; Relics</small>
+                            </button>
+                        </div>
+                    </div>
               `
             : '';
 
@@ -9125,39 +9150,51 @@ const EmberHavenEngine = {
                     <button type="button" class="eh-sheet__close" data-ember-haven-action="close-sheet" aria-label="Close">✕</button>
                 </div>
                 <div class="eh-sheet__body" data-scrollable="1">
-                    <div class="eh-public-hub-grid">
-                        <button type="button" class="eh-public-hub-card eh-public-hub-card--featured" data-eh-open-sports-hub="1">
-                            <span class="eh-public-hub-card__icon">🏅</span>
-                            <strong>Play Sports</strong>
-                            <small>Free-Throw Hoops · Futsal Penalty Kick · Beach Volley · Sprint Relay</small>
+                    <div class="eh-public-hub-grid" data-eh-play-hub-grid="1">
+                        <button type="button" class="eh-public-hub-card eh-public-hub-card--sports" data-eh-open-sports-hub="1">
+                            <span class="eh-public-hub-card__head">
+                                <span class="eh-public-hub-card__icon">🏅</span>
+                                <strong>Play Sports</strong>
+                            </span>
+                            <small>Hoops, Penalty Kick, Beach Volley &amp; Sprint Relay</small>
                         </button>
                         <button type="button" class="eh-public-hub-card" data-eh-open-public-coop="1">
-                            <span class="eh-public-hub-card__icon">⚓</span>
-                            <strong>Builders Bay (2–4P Co-Op)</strong>
-                            <small>Team up with friends or Pip the Bot — Bridge Crossing, Lantern Relay &amp; Supply Rescue</small>
+                            <span class="eh-public-hub-card__head">
+                                <span class="eh-public-hub-card__icon">⚓</span>
+                                <strong>Builders Bay</strong>
+                            </span>
+                            <small>2–4P harbor co-op with friends or Pip the Bot</small>
                         </button>
                         <button type="button" class="eh-public-hub-card" data-eh-open-summit="1">
-                            <span class="eh-public-hub-card__icon">⛰️</span>
-                            <strong>Summit Trials</strong>
-                            <small>3 distinct 3D worlds — Alpine Cliff Climb, Ocean Sailboat Regatta &amp; Starlight Courtyard</small>
+                            <span class="eh-public-hub-card__head">
+                                <span class="eh-public-hub-card__icon">⛰️</span>
+                                <strong>Summit Trials</strong>
+                            </span>
+                            <small>Alpine Cliff, Sailboat Regatta &amp; Starlight Courtyard</small>
                         </button>
                         <button type="button" class="eh-public-hub-card" data-eh-open-campaigns="1">
-                            <span class="eh-public-hub-card__icon">📖</span>
-                            <strong>Campaigns</strong>
-                            <small>The Harbor Crew Chronicles — 4 story chapters across pier, sea, library &amp; lighthouse</small>
+                            <span class="eh-public-hub-card__head">
+                                <span class="eh-public-hub-card__icon">📖</span>
+                                <strong>Campaigns</strong>
+                            </span>
+                            <small>Harbor Crew Chronicles — 4 island story chapters</small>
                         </button>
                         <button type="button" class="eh-public-hub-card" data-eh-open-world-loop="1">
-                            <span class="eh-public-hub-card__icon">${escapeHtml(theme.icon)}</span>
-                            <strong>Everyday Hero Daily Quests</strong>
-                            <small>Today’s values theme (${escapeHtml(theme.title)}) &amp; island-wide Shared Community Goal</small>
+                            <span class="eh-public-hub-card__head">
+                                <span class="eh-public-hub-card__icon">${escapeHtml(theme.icon)}</span>
+                                <strong>Everyday Hero Quests</strong>
+                            </span>
+                            <small>${escapeHtml(theme.title)} theme &amp; Shared Community Goal</small>
                         </button>
                         <button type="button" class="eh-public-hub-card" data-eh-open-live-stage="1">
-                            <span class="eh-public-hub-card__icon">🎤</span>
-                            <strong>Torchbearers Live Stage</strong>
-                            <small>Meet the real-life community behind Koinonia — no pressure</small>
+                            <span class="eh-public-hub-card__head">
+                                <span class="eh-public-hub-card__icon">🎤</span>
+                                <strong>Torchbearers Live Stage</strong>
+                            </span>
+                            <small>Meet the real-life community behind Koinonia</small>
                         </button>
-                        ${memberExtrasHtml}
                     </div>
+                    ${memberFormationHtml}
                     <div class="eh-blessings-note">💛 Play, teamwork &amp; mastery milestones — never a holiness score.</div>
                 </div>
             </div>
@@ -9516,7 +9553,7 @@ const EmberHavenEngine = {
             : null;
         if (!sfApi) {
             try {
-                const mod = await import('./koinonia-sports-fest.js?v=193');
+                const mod = await import('./koinonia-sports-fest.js?v=194');
                 sfApi = (mod && (mod.default || mod.KoinoniaSportsFest))
                     || (typeof window !== 'undefined' ? window.KoinoniaSportsFest : null);
             } catch (_err) {
@@ -9529,10 +9566,14 @@ const EmberHavenEngine = {
         }
         this.closeSheet();
         this.stopLoop();
+        const activeAvatar = this.getActivePlayerAvatarConfig();
+        const displayName = this.getLocalPlayerDisplayName();
         sfApi.open({
             sportSlug,
             graphicsMode: (this.uiPrefs && this.uiPrefs.graphicsMode) || 'standard',
-            avatarConfig: (this.avatarState && this.avatarState.config) || {},
+            avatar: activeAvatar,
+            avatarConfig: activeAvatar,
+            displayName,
             muted: Boolean(this.audio && this.audio.muted),
             actorMode: (this.publicModeState && this.publicModeState.actorMode) || 'member',
             onSportCompleted: (result) => {
@@ -9758,7 +9799,7 @@ const EmberHavenEngine = {
             : null;
         if (!buildersApi) {
             try {
-                const mod = await import('./koinonia-builders-bay.js?v=193');
+                const mod = await import('./koinonia-builders-bay.js?v=194');
                 buildersApi = (mod && (mod.default || mod.KoinoniaBuildersBay))
                     || (typeof window !== 'undefined' ? window.KoinoniaBuildersBay : null);
             } catch (_err) {
@@ -9771,12 +9812,16 @@ const EmberHavenEngine = {
         }
         this.closeSheet();
         this.stopLoop();
+        const activeAvatar = this.getActivePlayerAvatarConfig();
+        const displayName = this.getLocalPlayerDisplayName();
         buildersApi.open({
             joinCode: prefillJoinCode || (this.publicModeState && this.publicModeState.joinCode) || '',
             room: extraOpts && extraOpts.room ? extraOpts.room : null,
             isHost: Boolean(extraOpts && extraOpts.isHost),
             graphicsMode: (this.uiPrefs && this.uiPrefs.graphicsMode) || 'standard',
-            avatarConfig: (this.avatarState && this.avatarState.config) || {},
+            avatar: activeAvatar,
+            avatarConfig: activeAvatar,
+            displayName,
             muted: Boolean(this.audio && this.audio.muted),
             actorMode: (this.publicModeState && this.publicModeState.actorMode) || 'member',
             actorKey: this.getMyActorKey(),
@@ -9806,7 +9851,7 @@ const EmberHavenEngine = {
             : null;
         if (!campApi) {
             try {
-                const mod = await import('./koinonia-campaigns.js?v=193');
+                const mod = await import('./koinonia-campaigns.js?v=194');
                 campApi = (mod && (mod.default || mod.KoinoniaCampaigns))
                     || (typeof window !== 'undefined' ? window.KoinoniaCampaigns : null);
             } catch (_err) {
@@ -9819,9 +9864,13 @@ const EmberHavenEngine = {
         }
         this.closeSheet();
         this.stopLoop();
+        const activeAvatar = this.getActivePlayerAvatarConfig();
+        const displayName = this.getLocalPlayerDisplayName();
         campApi.open({
             graphicsMode: (this.uiPrefs && this.uiPrefs.graphicsMode) || 'standard',
-            avatarConfig: (this.avatarState && this.avatarState.saved) || (this.avatarState && this.avatarState.config) || {},
+            avatar: activeAvatar,
+            avatarConfig: activeAvatar,
+            displayName,
             muted: Boolean(this.audio && this.audio.muted),
             actorMode: (this.publicModeState && this.publicModeState.actorMode) || 'member',
             onChapterCompleted: (result) => {
@@ -10409,17 +10458,64 @@ const EmberHavenEngine = {
 
     sanitizeAvatarConfigSafe(input) {
         const api = this.getKoinoniaAvatarHelper();
+        if (api && typeof api.normalizeAvatarConfig === 'function') {
+            return api.normalizeAvatarConfig(input);
+        }
         if (api && typeof api.sanitize === 'function') {
             return api.sanitize(input);
         }
         const src = input && typeof input === 'object' ? input : {};
         return {
-            robeColor: typeof src.robeColor === 'string' ? src.robeColor : 'ember-orange',
+            robeColor: typeof src.robeColor === 'string' ? src.robeColor : (typeof src.robe === 'string' ? src.robe : 'ember-orange'),
             hairStyle: typeof src.hairStyle === 'string' ? src.hairStyle : 'short',
             hairColor: typeof src.hairColor === 'string' ? src.hairColor : 'espresso',
             skinTone: typeof src.skinTone === 'string' ? src.skinTone : 'tone-3',
-            accessory: typeof src.accessory === 'string' ? src.accessory : 'none'
+            accessory: typeof src.accessory === 'string' ? src.accessory : (typeof src.prop === 'string' ? src.prop : 'none')
         };
+    },
+
+    getActivePlayerAvatarConfig() {
+        const hasValues = (obj) => Boolean(obj && typeof obj === 'object' && Object.keys(obj).length > 0);
+        const isNonDefault = (obj) => {
+            if (!hasValues(obj)) return false;
+            const norm = this.sanitizeAvatarConfigSafe(obj);
+            return norm.robeColor !== 'ember-orange'
+                || norm.hairStyle !== 'short'
+                || norm.hairColor !== 'espresso'
+                || norm.skinTone !== 'tone-3'
+                || norm.accessory !== 'none';
+        };
+        // Priority 1: Live in-memory customized avatar (state.avatar / publicSession.avatar / state.profile.avatar / active draft / loaded saved)
+        const liveCandidates = [
+            this.state && this.state.avatar,
+            this.publicSession && this.publicSession.avatar,
+            this.avatarState && this.avatarState.dirty && this.avatarState.draft,
+            this.avatarState && this.avatarState.loaded && this.avatarState.saved,
+            this.avatarState && this.avatarState.config,
+            this.publicModeState && this.publicModeState.profile && this.publicModeState.profile.avatar,
+            this.state && this.state.profile && this.state.profile.avatar
+        ];
+        for (let i = 0; i < liveCandidates.length; i += 1) {
+            if (isNonDefault(liveCandidates[i])) {
+                return this.sanitizeAvatarConfigSafe(liveCandidates[i]);
+            }
+        }
+        // Priority 2: Latest saved Guest or Member avatar config
+        const savedCandidates = [
+            this.state && this.state.avatar,
+            this.publicSession && this.publicSession.avatar,
+            this.avatarState && this.avatarState.saved,
+            this.avatarState && this.avatarState.config,
+            this.publicModeState && this.publicModeState.profile && this.publicModeState.profile.avatar,
+            this.state && this.state.profile && this.state.profile.avatar
+        ];
+        for (let i = 0; i < savedCandidates.length; i += 1) {
+            if (hasValues(savedCandidates[i])) {
+                return this.sanitizeAvatarConfigSafe(savedCandidates[i]);
+            }
+        }
+        // Priority 3: Safe default fallback ONLY if truly unset
+        return this.sanitizeAvatarConfigSafe({});
     },
 
     getAvatarCatalogOptions() {
@@ -10510,6 +10606,7 @@ const EmberHavenEngine = {
                 const clean = this.sanitizeAvatarConfigSafe(data.avatar);
                 this.avatarState.loaded = true;
                 this.avatarState.saved = { ...clean };
+                this.avatarState.config = { ...clean };
                 if (!this.avatarState.open || !this.avatarState.dirty) {
                     this.avatarState.draft = { ...clean };
                     if (this.sanctuaryCtx && this.sanctuaryCtx.playerWalker) {
@@ -10742,6 +10839,7 @@ const EmberHavenEngine = {
 
             if (res.status === 202 || (data && (data.queuedOffline || data.offlineQueued))) {
                 this.avatarState.saved = { ...payload };
+                this.avatarState.config = { ...payload };
                 this.avatarState.draft = { ...payload };
                 this.avatarState.loaded = true;
                 this.avatarState.open = false;
@@ -10760,7 +10858,11 @@ const EmberHavenEngine = {
             if (res.ok && data && data.ok && data.avatar) {
                 const savedClean = this.sanitizeAvatarConfigSafe(data.avatar);
                 this.avatarState.saved = { ...savedClean };
+                this.avatarState.config = { ...savedClean };
                 this.avatarState.draft = { ...savedClean };
+                if (this.publicModeState && this.publicModeState.profile) {
+                    this.publicModeState.profile = { ...this.publicModeState.profile, avatar: { ...savedClean } };
+                }
                 this.avatarState.loaded = true;
                 this.avatarState.open = false;
                 this.avatarState.dirty = false;

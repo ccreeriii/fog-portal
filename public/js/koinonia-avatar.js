@@ -123,21 +123,93 @@
             accessory: 'none'
         });
 
+        const ROBE_ALIASES = Object.freeze({
+            orange: 'ember-orange',
+            ember: 'ember-orange',
+            blue: 'sky-blue',
+            sky: 'sky-blue',
+            navy: 'sky-blue',
+            green: 'forest-green',
+            forest: 'forest-green',
+            emerald: 'forest-green',
+            purple: 'royal-purple',
+            royal: 'royal-purple',
+            violet: 'royal-purple',
+            gold: 'sand-gold',
+            sand: 'sand-gold',
+            amber: 'sand-gold',
+            coral: 'coral-rose',
+            rose: 'coral-rose',
+            crimson: 'coral-rose',
+            teal: 'ocean-teal',
+            ocean: 'ocean-teal',
+            slate: 'warm-slate',
+            cream: 'cream-linen',
+            linen: 'cream-linen',
+            olive: 'olive-sage',
+            sage: 'olive-sage'
+        });
+
+        const HAIR_COLOR_ALIASES = Object.freeze({
+            black: 'warm-black',
+            dark: 'warm-black',
+            brown: 'chestnut',
+            blonde: 'golden-brown',
+            gold: 'golden-brown',
+            red: 'auburn',
+            gray: 'silver',
+            grey: 'silver'
+        });
+
+        const SKIN_TONE_ALIASES = Object.freeze({
+            fair: 'tone-1',
+            light: 'tone-2',
+            medium: 'tone-3',
+            warm: 'tone-3',
+            tan: 'tone-4',
+            brown: 'tone-5',
+            deep: 'tone-6',
+            dark: 'tone-6'
+        });
+
+        const ACCESSORY_ALIASES = Object.freeze({
+            staff: 'pilgrim-staff',
+            pin: 'alpha-pin'
+        });
+
+        function resolveAllowedToken(raw, allowedSet, aliasMap, fallback) {
+            if (typeof raw !== 'string') return fallback;
+            const trimmed = raw.trim().toLowerCase();
+            if (!trimmed) return fallback;
+            if (allowedSet.has(trimmed)) return trimmed;
+            if (aliasMap && Object.prototype.hasOwnProperty.call(aliasMap, trimmed)) {
+                const mapped = aliasMap[trimmed];
+                if (allowedSet.has(mapped)) return mapped;
+            }
+            return fallback;
+        }
+
         function sanitize(input) {
             const src = (input && typeof input === 'object' && !Array.isArray(input)) ? input : {};
-            const pick = (camel, snake) => {
-                const raw = src[camel] !== undefined ? src[camel] : (snake ? src[snake] : undefined);
-                return typeof raw === 'string' && ALLOWED_SETS[camel].has(raw)
-                    ? raw
-                    : DEFAULT_AVATAR_CONFIG[camel];
-            };
+            const rawRobe = src.robeColor !== undefined ? src.robeColor
+                : (src.robe_color !== undefined ? src.robe_color : src.robe);
+            const rawHairStyle = src.hairStyle !== undefined ? src.hairStyle : src.hair_style;
+            const rawHairColor = src.hairColor !== undefined ? src.hairColor : src.hair_color;
+            const rawSkinTone = src.skinTone !== undefined ? src.skinTone
+                : (src.skin_tone !== undefined ? src.skin_tone : src.skin);
+            const rawAccessory = src.accessory !== undefined ? src.accessory
+                : (src.prop !== undefined ? src.prop : undefined);
             return {
-                robeColor: pick('robeColor', 'robe_color'),
-                hairStyle: pick('hairStyle', 'hair_style'),
-                hairColor: pick('hairColor', 'hair_color'),
-                skinTone: pick('skinTone', 'skin_tone'),
-                accessory: pick('accessory', null)
+                robeColor: resolveAllowedToken(rawRobe, ALLOWED_SETS.robeColor, ROBE_ALIASES, DEFAULT_AVATAR_CONFIG.robeColor),
+                hairStyle: resolveAllowedToken(rawHairStyle, ALLOWED_SETS.hairStyle, null, DEFAULT_AVATAR_CONFIG.hairStyle),
+                hairColor: resolveAllowedToken(rawHairColor, ALLOWED_SETS.hairColor, HAIR_COLOR_ALIASES, DEFAULT_AVATAR_CONFIG.hairColor),
+                skinTone: resolveAllowedToken(rawSkinTone, ALLOWED_SETS.skinTone, SKIN_TONE_ALIASES, DEFAULT_AVATAR_CONFIG.skinTone),
+                accessory: resolveAllowedToken(rawAccessory, ALLOWED_SETS.accessory, ACCESSORY_ALIASES, DEFAULT_AVATAR_CONFIG.accessory)
             };
+        }
+
+        function normalizeAvatarConfig(input) {
+            return sanitize(input);
         }
 
         function getRobeHex(robeColor) {
@@ -679,10 +751,12 @@
             AVATAR_ACCESSORIES,
             DEFAULT_AVATAR_CONFIG,
             sanitize,
+            normalizeAvatarConfig,
             getRobeHex,
             getHairHex,
             getSkinHex,
             buildAvatarParts,
+            buildAvatarMesh: buildAvatarParts,
             applyAvatarAppearance,
             disposeAvatarParts
         });

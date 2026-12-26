@@ -248,6 +248,9 @@ const KoinoniaSportsEngine = {
     pausedByVisibility: false,
     pausedByGuide: false,
     cameraZoomScale: 1.0,
+    playerAvatarConfig: null,
+    playerAvatarRoot: null,
+    zoomBadgeTimer: null,
 
     audio: new SportsAudio(),
     boundHandlers: null,
@@ -305,12 +308,29 @@ const KoinoniaSportsEngine = {
         return Boolean(this.isOpenFlag);
     },
 
+    resolveAvatarConfig(raw) {
+        const api = (typeof window !== 'undefined' && window.KoinoniaAvatar)
+            || (typeof globalThis !== 'undefined' && globalThis.KoinoniaAvatar)
+            || null;
+        if (api && typeof api.normalizeAvatarConfig === 'function') return api.normalizeAvatarConfig(raw);
+        if (api && typeof api.sanitize === 'function') return api.sanitize(raw);
+        const src = (raw && typeof raw === 'object') ? raw : {};
+        return {
+            robeColor: typeof src.robeColor === 'string' ? src.robeColor : (typeof src.robe === 'string' ? src.robe : 'ember-orange'),
+            hairStyle: typeof src.hairStyle === 'string' ? src.hairStyle : 'short',
+            hairColor: typeof src.hairColor === 'string' ? src.hairColor : 'espresso',
+            skinTone: typeof src.skinTone === 'string' ? src.skinTone : 'tone-3',
+            accessory: typeof src.accessory === 'string' ? src.accessory : (typeof src.prop === 'string' ? src.prop : 'none')
+        };
+    },
+
     open(opts = {}) {
         if (this.isOpenFlag) {
             this.close();
         }
         this.isOpenFlag = true;
         this.options = opts && typeof opts === 'object' ? { ...opts } : {};
+        this.playerAvatarConfig = this.resolveAvatarConfig(this.options.avatar || this.options.avatarConfig || null);
 
         this.audio.syncFromStorage();
         if (typeof this.options.muted === 'boolean') {
@@ -781,6 +801,30 @@ const KoinoniaSportsEngine = {
         );
         scene.add(arcDots);
 
+        // Custom Player Shooter Avatar standing beside the free-throw line (carries custom avatar look!)
+        this.playerAvatarRoot = null;
+        const avatarApi = (typeof window !== 'undefined' && window.KoinoniaAvatar)
+            || (typeof globalThis !== 'undefined' && globalThis.KoinoniaAvatar)
+            || null;
+        const cleanAvatar = this.playerAvatarConfig || this.resolveAvatarConfig(this.options && (this.options.avatar || this.options.avatarConfig));
+        const buildAvatarFn = avatarApi && (typeof avatarApi.buildAvatarParts === 'function'
+            ? avatarApi.buildAvatarParts
+            : (typeof avatarApi.buildAvatarMesh === 'function' ? avatarApi.buildAvatarMesh : null));
+        if (buildAvatarFn) {
+            try {
+                const built = buildAvatarFn(THREE, cleanAvatar, { scale: 1.05, castShadow: !isEco });
+                const avatarRoot = (built && built.root) || built;
+                if (avatarRoot) {
+                    avatarRoot.position.set(-0.92, 0.02, BALL_START.z + 0.55);
+                    avatarRoot.rotation.y = Math.PI - 0.18;
+                    if (!avatarRoot.userData) avatarRoot.userData = {};
+                    avatarRoot.userData.appliedAvatarConfig = { ...cleanAvatar };
+                    scene.add(avatarRoot);
+                    this.playerAvatarRoot = avatarRoot;
+                }
+            } catch (_err) {}
+        }
+
         // Subtle Particle Burst Group for Made Baskets
         const burstGroup = new THREE.Group();
         scene.add(burstGroup);
@@ -796,12 +840,26 @@ const KoinoniaSportsEngine = {
             arcDotCount,
             burstGroup,
             burstParticles: [],
+            playerAvatarRoot: this.playerAvatarRoot,
             isEco
         };
         this.updateAimArcPreview();
     },
 
     teardownScene() {
+        if (this.zoomBadgeTimer) {
+            clearTimeout(this.zoomBadgeTimer);
+            this.zoomBadgeTimer = null;
+        }
+        if (this.playerAvatarRoot) {
+            const avatarApi = (typeof window !== 'undefined' && window.KoinoniaAvatar)
+                || (typeof globalThis !== 'undefined' && globalThis.KoinoniaAvatar)
+                || null;
+            if (avatarApi && typeof avatarApi.disposeAvatarParts === 'function') {
+                try { avatarApi.disposeAvatarParts(this.playerAvatarRoot); } catch (_err) {}
+            }
+            this.playerAvatarRoot = null;
+        }
         if (this.courtCtx && this.courtCtx.burstGroup) {
             while (this.courtCtx.burstGroup.children.length > 0) {
                 const c = this.courtCtx.burstGroup.children[0];
@@ -1281,33 +1339,70 @@ const KoinoniaSportsEngine = {
 
     applyCourtCameraFraming() {
         if (!this.camera) return;
-        const aspect = Math.max(0.4, window.innerWidth / Math.max(1, window.innerHeight));
+        const w = (this.canvasHostEl && this.canvasHostEl.clientWidth) || (typeof window !== 'undefined' && window.innerWidth) || 640;
+        const h = (this.canvasHostEl && this.canvasHostEl.clientHeight) || (typeof window !== 'undefined' && window.innerHeight) || 480;
+        const aspect = Math.max(0.38, w / Math.max(1, h));
         const isPortrait = aspect < 0.85;
-        const zScale = Math.max(0.72, Math.min(1.65, Number(this.cameraZoomScale) || 1.0));
+        const zScale = Math.max(0.60, Math.min(1.85, Number(this.cameraZoomScale) || 1.0));
         this.cameraZoomScale = Math.round(zScale * 100) / 100;
-        this.camera.fov = isPortrait ? Math.min(66, 50 + (0.85 - aspect) * 34) : 48;
+        const vFov = isPortrait ? Math.min(64, 52 + (0.85 - aspect) * 26) : 48;
+        this.camera.fov = vFov;
         this.camera.aspect = aspect;
+        const tanHalfV = Math.tan((vFov * Math.PI / 180) * 0.5);
         const lookY = isPortrait ? 2.45 : 2.65;
         const lookZ = -0.4;
         const baseY = isPortrait ? 2.95 : 2.72;
-        const baseZ = isPortrait ? 9.65 : 8.65;
+        const reqDist = isPortrait ? (2.6 / Math.max(0.22, tanHalfV * aspect)) : 9.05;
+        const baseZ = isPortrait ? Math.max(9.2, Math.min(11.4, -0.4 + reqDist)) : 8.65;
         this.camera.position.set(
             0,
-            lookY + (baseY - lookY) * (0.75 + 0.25 * zScale),
+            lookY + (baseY - lookY) * (0.72 + 0.28 * zScale),
             lookZ + (baseZ - lookZ) * zScale
         );
         this.camera.lookAt(0, lookY, lookZ);
         this.camera.updateProjectionMatrix();
     },
 
+    showZoomFeedback(scale) {
+        const badge = this.hudEl && this.hudEl.querySelector('[data-ks-zoom-badge]');
+        if (!badge) return;
+        const pct = Math.round((1 / Math.max(0.5, Number(scale) || 1.0)) * 100);
+        badge.textContent = `🔍 ${pct}%`;
+        badge.hidden = false;
+        if (this.zoomBadgeTimer) clearTimeout(this.zoomBadgeTimer);
+        this.zoomBadgeTimer = setTimeout(() => {
+            if (badge) badge.hidden = true;
+            this.zoomBadgeTimer = null;
+        }, 1200);
+    },
+
     adjustZoom(delta) {
-        this.cameraZoomScale = Math.max(0.72, Math.min(1.65, (Number(this.cameraZoomScale) || 1.0) + (Number(delta) || 0)));
+        this.cameraZoomScale = Math.max(0.60, Math.min(1.85, (Number(this.cameraZoomScale) || 1.0) + (Number(delta) || 0)));
         this.applyCourtCameraFraming();
+        this.showZoomFeedback(this.cameraZoomScale);
+        return this.cameraZoomScale;
     },
 
     resetCamera() {
         this.cameraZoomScale = 1.0;
         this.applyCourtCameraFraming();
+        this.showZoomFeedback(this.cameraZoomScale);
+        return this.cameraZoomScale;
+    },
+
+    getCameraState() {
+        return {
+            zoomScale: this.cameraZoomScale,
+            fov: this.camera ? this.camera.fov : 48,
+            aspect: this.camera ? this.camera.aspect : 1.33,
+            position: this.camera && this.camera.position
+                ? { x: this.camera.position.x, y: this.camera.position.y, z: this.camera.position.z }
+                : null
+        };
+    },
+
+    getPlayerAvatarConfig() {
+        return this.playerAvatarConfig ? { ...this.playerAvatarConfig } : null;
     },
 
     setGuideOpen(flag) {
@@ -1343,10 +1438,11 @@ const KoinoniaSportsEngine = {
                 </div>
             </div>
 
-            <div class="kbb-zoom-dock ks-zoom-dock" aria-label="Camera Zoom Controls">
+            <div class="kbb-zoom-dock ks-zoom-dock ks-zoom-controls" aria-label="Camera Zoom Controls">
                 <button type="button" class="kbb-zoom-btn" data-ks-action="zoom-out" aria-label="Zoom Out" title="Zoom Out">−</button>
                 <button type="button" class="kbb-zoom-btn" data-ks-action="zoom-in" aria-label="Zoom In" title="Zoom In">+</button>
                 <button type="button" class="kbb-zoom-btn" data-ks-action="zoom-reset" aria-label="Reset Camera" title="Reset Camera">🔭</button>
+                <span class="k-zoom-badge" data-ks-zoom-badge="1" hidden>100%</span>
             </div>
 
             <div class="ks-mid-banners">
@@ -1631,9 +1727,9 @@ const KoinoniaSportsEngine = {
                 } else if (act === 'resume-guide') {
                     this.setGuideOpen(false);
                 } else if (act === 'zoom-out') {
-                    this.adjustZoom(0.14);
+                    this.adjustZoom(0.16);
                 } else if (act === 'zoom-in') {
-                    this.adjustZoom(-0.14);
+                    this.adjustZoom(-0.16);
                 } else if (act === 'zoom-reset') {
                     this.resetCamera();
                 } else if (act === 'toggle-audio') {
@@ -1700,12 +1796,41 @@ const KoinoniaSportsEngine = {
 
         const pinchPointers = new Map();
         let lastPinchDist = null;
+        let lastTouchPinchDist = null;
         let isPinching = false;
 
         const handleWheel = (e) => {
             if (!this.isOpenFlag || this.pausedByGuide) return;
-            e.preventDefault();
-            this.adjustZoom(e.deltaY > 0 ? 0.1 : -0.1);
+            if (typeof e.preventDefault === 'function') e.preventDefault();
+            this.adjustZoom(e.deltaY > 0 ? 0.12 : -0.12);
+        };
+
+        // Dedicated non-passive 2-finger Touch pinch for iOS Safari / Android Chrome / PWA
+        const handleTouchStart = (e) => {
+            if (!e.touches || e.touches.length !== 2) return;
+            if (typeof e.preventDefault === 'function') e.preventDefault();
+            isPinching = true;
+            this.gameState.swipePointerId = null;
+            const t0 = e.touches[0];
+            const t1 = e.touches[1];
+            lastTouchPinchDist = Math.hypot(t0.clientX - t1.clientX, t0.clientY - t1.clientY);
+        };
+        const handleTouchMove = (e) => {
+            if (!e.touches || e.touches.length !== 2 || !this.isOpenFlag || this.pausedByGuide) return;
+            if (typeof e.preventDefault === 'function') e.preventDefault();
+            const t0 = e.touches[0];
+            const t1 = e.touches[1];
+            const dist = Math.hypot(t0.clientX - t1.clientX, t0.clientY - t1.clientY);
+            if (lastTouchPinchDist && Math.abs(dist - lastTouchPinchDist) > 1.5) {
+                this.adjustZoom((lastTouchPinchDist - dist) * 0.0055);
+            }
+            lastTouchPinchDist = dist;
+        };
+        const handleTouchEnd = (e) => {
+            if (!e.touches || e.touches.length < 2) {
+                lastTouchPinchDist = null;
+                if (!e.touches || e.touches.length === 0) isPinching = false;
+            }
         };
 
         const handleCanvasPointerDown = (e) => {
@@ -1729,11 +1854,11 @@ const KoinoniaSportsEngine = {
         const handlePointerMove = (e) => {
             if (pinchPointers.has(e.pointerId)) {
                 pinchPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-                if (pinchPointers.size === 2 && !this.pausedByGuide) {
+                if (pinchPointers.size === 2 && !this.pausedByGuide && lastTouchPinchDist === null) {
                     const pts = Array.from(pinchPointers.values());
                     const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
-                    if (lastPinchDist && Math.abs(dist - lastPinchDist) > 2) {
-                        this.adjustZoom((lastPinchDist - dist) * 0.0045);
+                    if (lastPinchDist && Math.abs(dist - lastPinchDist) > 1.5) {
+                        this.adjustZoom((lastPinchDist - dist) * 0.0055);
                     }
                     lastPinchDist = dist;
                     return;
@@ -1783,9 +1908,14 @@ const KoinoniaSportsEngine = {
 
         if (this.canvasHostEl) {
             this.canvasHostEl.addEventListener('wheel', handleWheel, { passive: false });
+            this.canvasHostEl.addEventListener('touchstart', handleTouchStart, { passive: false });
+            this.canvasHostEl.addEventListener('touchmove', handleTouchMove, { passive: false });
+            this.canvasHostEl.addEventListener('touchend', handleTouchEnd, { passive: true });
+            this.canvasHostEl.addEventListener('touchcancel', handleTouchEnd, { passive: true });
         }
 
         window.addEventListener('resize', handleResize);
+        window.addEventListener('orientationchange', handleResize);
         document.addEventListener('visibilitychange', handleVisibility);
         window.addEventListener('keydown', handleKeyDown);
         window.addEventListener('keyup', handleKeyUp);
@@ -1807,6 +1937,10 @@ const KoinoniaSportsEngine = {
             handleOverlayInput,
             handleOverlayChange,
             handleHoldShootDown,
+            handleWheel,
+            handleTouchStart,
+            handleTouchMove,
+            handleTouchEnd,
             handleCanvasPointerDown,
             handlePointerMove,
             handlePointerUp
@@ -1817,6 +1951,7 @@ const KoinoniaSportsEngine = {
         if (!this.boundHandlers) return;
         const h = this.boundHandlers;
         window.removeEventListener('resize', h.handleResize);
+        window.removeEventListener('orientationchange', h.handleResize);
         document.removeEventListener('visibilitychange', h.handleVisibility);
         window.removeEventListener('keydown', h.handleKeyDown);
         window.removeEventListener('keyup', h.handleKeyUp);
@@ -1826,7 +1961,14 @@ const KoinoniaSportsEngine = {
             this.overlayEl.removeEventListener('change', h.handleOverlayChange);
         }
         if (this.hudEl) this.hudEl.removeEventListener('pointerdown', h.handleHoldShootDown);
-        if (this.canvasHostEl) this.canvasHostEl.removeEventListener('pointerdown', h.handleCanvasPointerDown);
+        if (this.canvasHostEl) {
+            this.canvasHostEl.removeEventListener('wheel', h.handleWheel);
+            this.canvasHostEl.removeEventListener('touchstart', h.handleTouchStart);
+            this.canvasHostEl.removeEventListener('touchmove', h.handleTouchMove);
+            this.canvasHostEl.removeEventListener('touchend', h.handleTouchEnd);
+            this.canvasHostEl.removeEventListener('touchcancel', h.handleTouchEnd);
+            this.canvasHostEl.removeEventListener('pointerdown', h.handleCanvasPointerDown);
+        }
         window.removeEventListener('pointermove', h.handlePointerMove);
         window.removeEventListener('pointerup', h.handlePointerUp);
         window.removeEventListener('pointercancel', h.handlePointerUp);
@@ -1838,6 +1980,10 @@ export const KoinoniaSports = {
     open: (opts) => KoinoniaSportsEngine.open(opts),
     close: () => KoinoniaSportsEngine.close(),
     dispose: () => KoinoniaSportsEngine.dispose(),
+    getCameraState: () => KoinoniaSportsEngine.getCameraState(),
+    getPlayerAvatarConfig: () => KoinoniaSportsEngine.getPlayerAvatarConfig(),
+    adjustZoom: (delta) => KoinoniaSportsEngine.adjustZoom(delta),
+    resetCamera: () => KoinoniaSportsEngine.resetCamera(),
     isOpen: () => KoinoniaSportsEngine.isOpen(),
     PRESET_CHALLENGE_PHRASES
 };

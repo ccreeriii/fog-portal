@@ -18,7 +18,7 @@
  *    full RBAC (401/403/200), Oversight promote-fire-circle & archive, and koinonia.fogmin.site/?campfire= 302.
  * 5. Atomic Guest Merge: Campfires + Summit Trials + Hoops migrate cleanly to youth_id with zero
  *    duplicates, MIN(best_ms) preserved on conflict, and zero point_transactions LP inflation.
- * 6. Parity: fog-portal-v193 SW precache + network-only bypass & /faq/ v188 sync.
+ * 6. Parity: fog-portal-v194 SW precache + network-only bypass & /faq/ v188 sync.
  */
 
 const assert = require('node:assert/strict');
@@ -661,29 +661,29 @@ test('v188 — 5. Atomic guest merge migrates Campfires, Summit scores (MIN best
 });
 
 // =========================================================================
-// 6. PARITY: fog-portal-v193 SW PRECACHE, NETWORK-ONLY BYPASS & /faq/ SYNC
+// 6. PARITY: fog-portal-v194 SW PRECACHE, NETWORK-ONLY BYPASS & /faq/ SYNC
 // =========================================================================
-test('v188 — 6. SW fog-portal-v193 precache, campfires/public bypass & /faq/ v188 sync', () => {
+test('v188 — 6. SW fog-portal-v194 precache, campfires/public bypass & /faq/ v188 sync', () => {
     const sw = fs.readFileSync(path.join(repositoryRoot, 'public', 'sw.js'), 'utf8');
     const indexHtml = fs.readFileSync(path.join(repositoryRoot, 'public', 'index.html'), 'utf8');
     const playHtml = fs.readFileSync(path.join(repositoryRoot, 'public', 'play.html'), 'utf8');
     const faqHtml = fs.readFileSync(path.join(repositoryRoot, 'public', 'faq', 'index.html'), 'utf8');
 
-    assert.ok(sw.includes("const CACHE_NAME = 'fog-portal-v193'"));
-    assert.ok(sw.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v193'"));
-    assert.ok(sw.includes('/js/koinonia-summit-trials.js?v=193'));
-    assert.ok(sw.includes('/js/koinonia-campfires-ui.js?v=193'));
+    assert.ok(sw.includes("const CACHE_NAME = 'fog-portal-v194'"));
+    assert.ok(sw.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v194'"));
+    assert.ok(sw.includes('/js/koinonia-summit-trials.js?v=194'));
+    assert.ok(sw.includes('/js/koinonia-campfires-ui.js?v=194'));
     assert.ok(sw.includes("url.pathname.startsWith('/api/koinonia/public/')"));
     assert.ok(sw.includes("url.pathname.startsWith('/api/koinonia/campfires/')"));
     assert.ok(sw.includes('staleWhileRevalidateStatic'));
 
-    assert.ok(indexHtml.includes('fog_sw_reloaded_v193'));
-    assert.ok(indexHtml.includes('/js/koinonia-summit-trials.js?v=193'));
-    assert.ok(indexHtml.includes('/js/koinonia-campfires-ui.js?v=193'));
-    assert.ok(playHtml.includes('/js/koinonia-summit-trials.js?v=193'));
-    assert.ok(playHtml.includes('/js/koinonia-campfires-ui.js?v=193'));
+    assert.ok(indexHtml.includes('fog_sw_reloaded_v194'));
+    assert.ok(indexHtml.includes('/js/koinonia-summit-trials.js?v=194'));
+    assert.ok(indexHtml.includes('/js/koinonia-campfires-ui.js?v=194'));
+    assert.ok(playHtml.includes('/js/koinonia-summit-trials.js?v=194'));
+    assert.ok(playHtml.includes('/js/koinonia-campfires-ui.js?v=194'));
 
-    assert.equal(FAQ_ASSET_VERSION, '193');
+    assert.equal(FAQ_ASSET_VERSION, '194');
     assert.equal(faqHtml, renderFaqPageHtml({ authenticated: false }));
     assert.ok(faqHtml.includes('Summit Trials') && faqHtml.includes('Campfires'));
 });

@@ -13,7 +13,7 @@
      built-in ❓ Goal guide & − / + / 🔭 zoom via KoinoniaObbyCore, zero free text, zero PII.
    ========================================================================== */
 
-import { KoinoniaObbyEngine, formatSpeedrunMs } from './koinonia-obby-core.js?v=193';
+import { KoinoniaObbyEngine, formatSpeedrunMs } from './koinonia-obby-core.js?v=194';
 
 const OVERLAY_ID = 'koinoniaCampaignsOverlay';
 
@@ -598,9 +598,11 @@ export const KoinoniaCampaigns = {
         this.state.errorMsg = '';
         if (this.overlayEl) this.overlayEl.hidden = true;
 
+        const activeAvatar = (this.opts && (this.opts.avatar || this.opts.avatarConfig)) || {};
         const opened = KoinoniaObbyEngine.open(courseDef, {
             graphicsMode: this.opts.graphicsMode || 'standard',
-            avatarConfig: this.opts.avatarConfig || {},
+            avatar: activeAvatar,
+            avatarConfig: activeAvatar,
             muted: Boolean(this.opts.muted),
             skipBriefing: true,
             onComplete: async (run) => {

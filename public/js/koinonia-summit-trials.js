@@ -16,7 +16,7 @@
      100% delegated data-kst-* listeners, strict escapeHtml(), zero WebGL leaks.
    ========================================================================== */
 
-import { KoinoniaObbyEngine, formatSpeedrunMs } from './koinonia-obby-core.js?v=193';
+import { KoinoniaObbyEngine, formatSpeedrunMs } from './koinonia-obby-core.js?v=194';
 
 const OVERLAY_ID = 'koinoniaSummitTrialsOverlay';
 
@@ -624,9 +624,11 @@ export const KoinoniaSummitTrials = {
 
         if (this.overlayEl) this.overlayEl.hidden = true;
 
+        const activeAvatar = (this.opts && (this.opts.avatar || this.opts.avatarConfig)) || {};
         const opened = KoinoniaObbyEngine.open(courseDef, {
             graphicsMode: (this.opts && this.opts.graphicsMode) || 'standard',
-            avatarConfig: (this.opts && this.opts.avatarConfig) || {},
+            avatar: activeAvatar,
+            avatarConfig: activeAvatar,
             muted: this.opts && typeof this.opts.muted === 'boolean' ? this.opts.muted : undefined,
             skipBriefing: true,
             onComplete: async (runSummary) => {

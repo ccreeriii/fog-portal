@@ -591,8 +591,8 @@ test('v193 — 3. Dark-glass closed callouts, Penalty Kick portrait framing, zoo
     const camPortrait = pkEngine.getCameraState();
     assert.ok(camPortrait.fov > 58 && camPortrait.fov <= 68, `Penalty Kick portrait FOV must compensate cleanly, got ${camPortrait.fov}`);
     assert.ok(camPortrait.position.y >= 5.0 && camPortrait.position.z >= 13.5, 'Penalty Kick portrait camera must pull back & up to frame pitch, ball & goal');
-    assert.equal(pkEngine.setZoomScale(0.5), 0.72, 'Sports Fest zoomScale must clamp lower bound at 0.72');
-    assert.equal(pkEngine.setZoomScale(3.0), 1.65, 'Sports Fest zoomScale must clamp upper bound at 1.65');
+    assert.equal(pkEngine.setZoomScale(0.5), 0.60, 'Sports Fest zoomScale must clamp lower bound at 0.60');
+    assert.equal(pkEngine.setZoomScale(3.0), 1.85, 'Sports Fest zoomScale must clamp upper bound at 1.85');
     assert.equal(pkEngine.resetCamera(), 1.0, 'resetCamera must restore zoomScale to 1.0');
     pkEngine.dispose();
 
@@ -603,8 +603,8 @@ test('v193 — 3. Dark-glass closed callouts, Penalty Kick portrait framing, zoo
     bbEngine.setPaused(true);
     bbEngine.step(0.05);
     assert.equal(bbEngine.getSnapshot().elapsedMs, tBeforePause, 'Pausing Builders Bay for ❓ guide must freeze timer');
-    assert.equal(bbEngine.setZoomScale(0.2), 0.65);
-    assert.equal(bbEngine.setZoomScale(4.0), 1.75);
+    assert.equal(bbEngine.setZoomScale(0.2), 0.60);
+    assert.equal(bbEngine.setZoomScale(4.0), 1.85);
     bbEngine.dispose();
 });
 
@@ -886,23 +886,23 @@ test('v193 — 7. Node VM 3D Runtime Verification for all 4 Campaign Chapters (d
 });
 
 // =========================================================================
-// 8. SW fog-portal-v193 PRECACHE PARITY, HTML & /faq/ v193 VISIBLE SYNC
+// 8. SW fog-portal-v194 PRECACHE PARITY, HTML & /faq/ v193 VISIBLE SYNC
 // =========================================================================
-test('v193 — 8. Service Worker fog-portal-v193 precache parity & /faq/ v193 visible sync', () => {
+test('v193 — 8. Service Worker fog-portal-v194 precache parity & /faq/ v193 visible sync', () => {
     const swSrc = fs.readFileSync(path.join(repoRoot, 'public', 'sw.js'), 'utf8');
     const playHtml = fs.readFileSync(path.join(repoRoot, 'public', 'play.html'), 'utf8');
     const indexHtml = fs.readFileSync(path.join(repoRoot, 'public', 'index.html'), 'utf8');
     const faqHtml = fs.readFileSync(path.join(repoRoot, 'public', 'faq', 'index.html'), 'utf8');
 
-    assert.ok(swSrc.includes("const CACHE_NAME = 'fog-portal-v193';"));
-    assert.ok(swSrc.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v193';"));
-    assert.ok(swSrc.includes("'/js/koinonia-campaigns.js?v=193'"), 'sw.js must precache /js/koinonia-campaigns.js?v=193');
-    assert.ok(playHtml.includes('/js/koinonia-campaigns.js?v=193'), 'play.html must load koinonia-campaigns.js?v=193');
-    assert.ok(indexHtml.includes('/js/koinonia-campaigns.js?v=193'), 'index.html must load koinonia-campaigns.js?v=193');
-    assert.ok(indexHtml.includes('fog_sw_reloaded_v193'));
+    assert.ok(swSrc.includes("const CACHE_NAME = 'fog-portal-v194';"));
+    assert.ok(swSrc.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v194';"));
+    assert.ok(swSrc.includes("'/js/koinonia-campaigns.js?v=194'"), 'sw.js must precache /js/koinonia-campaigns.js?v=194');
+    assert.ok(playHtml.includes('/js/koinonia-campaigns.js?v=194'), 'play.html must load koinonia-campaigns.js?v=194');
+    assert.ok(indexHtml.includes('/js/koinonia-campaigns.js?v=194'), 'index.html must load koinonia-campaigns.js?v=194');
+    assert.ok(indexHtml.includes('fog_sw_reloaded_v194'));
 
-    assert.equal(FAQ_ASSET_VERSION, '193');
-    assert.ok(faqHtml.includes('Synced · v193 / Current Portal Features'));
+    assert.equal(FAQ_ASSET_VERSION, '194');
+    assert.ok(faqHtml.includes('Synced · v194 / Current Portal Features'));
     assert.ok(faqHtml.includes('Harbor Crew Chronicles'));
     const freshHtml = renderFaqPageHtml({ authenticated: false, permissions: [] });
     assert.equal(faqHtml, freshHtml, 'public/faq/index.html must stay 100% synced with lib/help-faq.js');

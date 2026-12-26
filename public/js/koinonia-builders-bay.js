@@ -19,8 +19,8 @@
    ========================================================================== */
 
 import * as DEFAULT_THREE from '/vendor/three/three.module.min.js';
-import { buildScenicHorizonBackdrop, sampleOceanWaveHeight } from './koinonia-scenic-horizon.js?v=193';
-import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=193';
+import { buildScenicHorizonBackdrop, sampleOceanWaveHeight } from './koinonia-scenic-horizon.js?v=194';
+import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=194';
 
 const OVERLAY_ID = 'koinoniaBuildersBayOverlay';
 
@@ -220,26 +220,87 @@ export function buildHarborMissionLayout(missionSlug = 'bridge-crossing') {
     return layout;
 }
 
-function buildStylizedCharacter(T, avatarCfg = {}, fallbackColor = 0xEA580C) {
-    if (typeof window !== 'undefined' && window.KoinoniaAvatar && typeof window.KoinoniaAvatar.buildCharacter === 'function') {
+function getKoinoniaAvatarApi() {
+    if (typeof window !== 'undefined' && window.KoinoniaAvatar && typeof window.KoinoniaAvatar === 'object') {
+        return window.KoinoniaAvatar;
+    }
+    if (typeof globalThis !== 'undefined' && globalThis.KoinoniaAvatar && typeof globalThis.KoinoniaAvatar === 'object') {
+        return globalThis.KoinoniaAvatar;
+    }
+    return null;
+}
+
+function normalizeBuildersAvatarConfig(raw) {
+    const api = getKoinoniaAvatarApi();
+    if (api && typeof api.normalizeAvatarConfig === 'function') {
+        return api.normalizeAvatarConfig(raw);
+    }
+    if (api && typeof api.sanitize === 'function') {
+        return api.sanitize(raw);
+    }
+    const src = (raw && typeof raw === 'object') ? raw : {};
+    return {
+        robeColor: typeof src.robeColor === 'string' ? src.robeColor : (typeof src.robe === 'string' ? src.robe : 'ember-orange'),
+        hairStyle: typeof src.hairStyle === 'string' ? src.hairStyle : 'short',
+        hairColor: typeof src.hairColor === 'string' ? src.hairColor : 'espresso',
+        skinTone: typeof src.skinTone === 'string' ? src.skinTone : 'tone-3',
+        accessory: typeof src.accessory === 'string' ? src.accessory : (typeof src.prop === 'string' ? src.prop : 'none')
+    };
+}
+
+function resolveBuildersRobeHex(cfg, fallbackHex = 0xEA580C) {
+    const api = getKoinoniaAvatarApi();
+    if (api && typeof api.getRobeHex === 'function' && cfg && cfg.robeColor) {
+        const parsed = parseInt(String(api.getRobeHex(cfg.robeColor) || '').replace('#', ''), 16);
+        if (Number.isFinite(parsed)) return parsed;
+    }
+    return fallbackHex;
+}
+
+function resolveBuildersSkinHex(cfg, fallbackHex = 0xF1C29B) {
+    const api = getKoinoniaAvatarApi();
+    if (api && typeof api.getSkinHex === 'function' && cfg && cfg.skinTone) {
+        const parsed = parseInt(String(api.getSkinHex(cfg.skinTone) || '').replace('#', ''), 16);
+        if (Number.isFinite(parsed)) return parsed;
+    }
+    return fallbackHex;
+}
+
+function buildStylizedCharacter(T, avatarCfg = {}, fallbackColor = 0xEA580C, trackedAvatarNodes = null) {
+    const clean = normalizeBuildersAvatarConfig(avatarCfg);
+    const api = getKoinoniaAvatarApi();
+    const buildFn = api && (typeof api.buildAvatarParts === 'function'
+        ? api.buildAvatarParts
+        : (typeof api.buildAvatarMesh === 'function' ? api.buildAvatarMesh : null));
+    if (buildFn) {
         try {
-            const built = window.KoinoniaAvatar.buildCharacter(T, avatarCfg, { scale: 0.92 });
-            if (built && built.root) return built.root;
+            const built = buildFn(T, clean, { scale: 1.0 });
+            const root = (built && built.root) || built;
+            if (root) {
+                if (!root.userData) root.userData = {};
+                root.userData.appliedAvatarConfig = { ...clean };
+                if (Array.isArray(trackedAvatarNodes)) trackedAvatarNodes.push(root);
+                return root;
+            }
         } catch (_err) {}
     }
     const g = new T.Group();
+    const robeHex = avatarCfg && Object.keys(avatarCfg).length > 0 ? resolveBuildersRobeHex(clean, fallbackColor) : fallbackColor;
+    const skinHex = resolveBuildersSkinHex(clean, 0xF1C29B);
     const body = new T.Mesh(
         new T.CylinderGeometry(0.32, 0.42, 1.15, 8),
-        new T.MeshStandardMaterial({ color: fallbackColor, roughness: 0.72 })
+        new T.MeshStandardMaterial({ color: robeHex, roughness: 0.72 })
     );
     body.position.y = 0.62;
     g.add(body);
     const head = new T.Mesh(
         new T.SphereGeometry(0.28, 10, 8),
-        new T.MeshStandardMaterial({ color: 0xF1C29B, roughness: 0.75 })
+        new T.MeshStandardMaterial({ color: skinHex, roughness: 0.75 })
     );
     head.position.y = 1.4;
     g.add(head);
+    if (!g.userData) g.userData = {};
+    g.userData.appliedAvatarConfig = { ...clean };
     return g;
 }
 
@@ -248,12 +309,14 @@ function buildStylizedCharacter(T, avatarCfg = {}, fallbackColor = 0xEA580C) {
  * Accepts optional `threeLib` override for deterministic Node VM physics tests.
  */
 export function createBuildersBayEngine(options = {}) {
-    const T = options.threeLib || DEFAULT_THREE;
+    const T = options.threeLib || options.THREE || DEFAULT_THREE;
     const missionSlug = getMissionMeta(options.missionSlug).slug;
     const mode = options.mode === 'coop' ? 'coop' : 'solo_bot';
     const graphicsMode = options.graphicsMode === 'eco' ? 'eco' : 'standard';
     const audioEnabled = options.muted !== true;
     const layout = buildHarborMissionLayout(missionSlug);
+    const playerAvatarConfig = normalizeBuildersAvatarConfig(options.avatar || options.avatarConfig || null);
+    const trackedAvatarNodes = [];
 
     const state = {
         missionSlug,
@@ -375,7 +438,13 @@ export function createBuildersBayEngine(options = {}) {
         const maxDpr = graphicsMode === 'eco' ? 1.25 : 2;
         const dpr = Math.min(Number((typeof window !== 'undefined' && window.devicePixelRatio) || 1), maxDpr);
         if (typeof renderer.setPixelRatio === 'function') renderer.setPixelRatio(dpr);
-        if (typeof renderer.setSize === 'function') renderer.setSize(w, h, false);
+        if (typeof renderer.setSize === 'function') renderer.setSize(w, h, true);
+        if (renderer.domElement && renderer.domElement.style) {
+            renderer.domElement.style.display = 'block';
+            renderer.domElement.style.width = '100%';
+            renderer.domElement.style.height = '100%';
+            renderer.domElement.style.touchAction = 'none';
+        }
         if (renderer.domElement && typeof canvasHost.appendChild === 'function') {
             canvasHost.innerHTML = '';
             canvasHost.appendChild(renderer.domElement);
@@ -552,8 +621,8 @@ export function createBuildersBayEngine(options = {}) {
             }
         }
 
-        // Local Player Mesh + Carried Lantern + Splash Bubble
-        playerMesh = buildStylizedCharacter(T, options.avatarConfig || {}, 0xEA580C);
+        // Local Player Mesh + Carried Lantern + Splash Bubble (carries custom avatar look!)
+        playerMesh = buildStylizedCharacter(T, playerAvatarConfig, 0xEA580C, trackedAvatarNodes);
         playerMesh.position.set(state.player.x, state.player.y, state.player.z);
         scene.add(playerMesh);
 
@@ -573,7 +642,7 @@ export function createBuildersBayEngine(options = {}) {
 
         // Friendly Harbor Bot ("Pip") in Solo Practice Mode
         if (state.bot.active) {
-            botMesh = buildStylizedCharacter(T, { robeColor: 'sky-blue', accessory: 'lantern' }, 0x0284C7);
+            botMesh = buildStylizedCharacter(T, { robeColor: 'sky-blue', hairStyle: 'cap', accessory: 'lantern' }, 0x0284C7, trackedAvatarNodes);
             botMesh.position.set(state.bot.x, state.bot.y, state.bot.z);
             scene.add(botMesh);
         }
@@ -980,21 +1049,7 @@ export function createBuildersBayEngine(options = {}) {
             }
         }
         if (camera) {
-            const isPortrait = camState.aspect < 0.85;
-            const baseDist = isPortrait ? 13.5 : 10.5;
-            const baseHeight = 7.8;
-            const dist = baseDist * camState.zoomScale;
-            const height = baseHeight * (0.72 + 0.28 * camState.zoomScale);
-            const desiredX = pl.x + Math.sin(camState.yawOffset) * dist;
-            const desiredY = pl.y + height;
-            const desiredZ = pl.z + Math.cos(camState.yawOffset) * dist;
-            const lerpF = Math.min(1, dt * 6.5);
-            camera.position.x += (desiredX - camera.position.x) * lerpF;
-            camera.position.y += (desiredY - camera.position.y) * lerpF;
-            camera.position.z += (desiredZ - camera.position.z) * lerpF;
-            if (typeof camera.lookAt === 'function') {
-                camera.lookAt(pl.x, pl.y + 1.1, pl.z - 2.4);
-            }
+            applyCameraTarget(dt, false);
         }
         if (horizon && typeof horizon.update === 'function') {
             horizon.update(state.elapsedMs * 0.001, false);
@@ -1005,7 +1060,7 @@ export function createBuildersBayEngine(options = {}) {
             poseSyncAcc += dt;
             if (poseSyncAcc >= 0.14) {
                 poseSyncAcc = 0;
-                emitNetworkAction('move', { x: pl.x, y: pl.y, z: pl.z, rotY: pl.rotY });
+                emitNetworkAction('move', { x: pl.x, y: pl.y, z: pl.z, rotY: pl.rotY, avatar: playerAvatarConfig });
             }
         }
 
@@ -1014,8 +1069,57 @@ export function createBuildersBayEngine(options = {}) {
         }
     }
 
+    function applyCameraTarget(dt = 0.016, immediate = false) {
+        if (!camera) return;
+        const pl = state.player;
+        const aspect = Math.max(0.38, camState.aspect || 1.33);
+        const isPortrait = aspect < 0.85;
+        const zScale = Math.max(0.60, Math.min(1.85, Number(camState.zoomScale) || 1.0));
+        camState.zoomScale = Math.round(zScale * 100) / 100;
+        const vFov = isPortrait ? Math.min(66, 54 + (0.85 - aspect) * 28) : 54;
+        camera.fov = vFov;
+        camera.aspect = aspect;
+        const baseDist = isPortrait ? 13.4 : 10.5;
+        const baseHeight = isPortrait ? 8.2 : 7.8;
+        const dist = baseDist * zScale;
+        const height = baseHeight * (0.72 + 0.28 * zScale);
+        const desiredX = pl.x + Math.sin(camState.yawOffset) * dist;
+        const desiredY = pl.y + height;
+        const desiredZ = pl.z + Math.cos(camState.yawOffset) * dist;
+        const lerpF = immediate ? 1 : Math.min(1, dt * 8.5);
+        camera.position.x += (desiredX - camera.position.x) * lerpF;
+        camera.position.y += (desiredY - camera.position.y) * lerpF;
+        camera.position.z += (desiredZ - camera.position.z) * lerpF;
+        if (typeof camera.lookAt === 'function') {
+            camera.lookAt(pl.x, pl.y + 1.1, pl.z - 2.4);
+        }
+        if (typeof camera.updateProjectionMatrix === 'function') {
+            camera.updateProjectionMatrix();
+        }
+    }
+
     function applyRemoteRoomState(room) {
-        if (!room || !room.buildersState) return;
+        if (!room) return;
+        if (Array.isArray(room.players)) {
+            const selfKey = options && options.actorKey ? String(options.actorKey) : '';
+            for (let i = 0; i < room.players.length; i += 1) {
+                const p = room.players[i];
+                if (!p || !p.actorKey || (selfKey && String(p.actorKey) === selfKey)) continue;
+                const peerAvatar = p.avatar || p.avatarConfig || null;
+                if (peerAvatar || !state.peers.has(p.actorKey)) {
+                    applyRemotePose({
+                        actorKey: p.actorKey,
+                        displayName: p.displayName || 'Friend',
+                        x: Number.isFinite(Number(p.x)) ? Number(p.x) : (i % 2 === 0 ? -1.4 : 1.4),
+                        y: Number.isFinite(Number(p.y)) ? Number(p.y) : 0.62,
+                        z: Number.isFinite(Number(p.z)) ? Number(p.z) : 1.2,
+                        rotY: Number(p.rotY) || 0,
+                        avatar: peerAvatar
+                    });
+                }
+            }
+        }
+        if (!room.buildersState) return;
         const bs = room.buildersState;
         if (Array.isArray(bs.bridges)) {
             for (let i = 0; i < bs.bridges.length; i += 1) {
@@ -1051,12 +1155,40 @@ export function createBuildersBayEngine(options = {}) {
 
     function applyRemotePose(pose) {
         if (!pose || !pose.actorKey) return;
+        const incomingAvatarRaw = pose.avatar || pose.avatarConfig || null;
+        const incomingAvatar = incomingAvatarRaw ? normalizeBuildersAvatarConfig(incomingAvatarRaw) : null;
         let peer = state.peers.get(pose.actorKey);
         if (!peer) {
-            const mesh = scene ? buildStylizedCharacter(T, {}, 0x0EA5E9) : null;
+            const initialCfg = incomingAvatar || { robeColor: 'ocean-teal', hairStyle: 'short', hairColor: 'espresso', skinTone: 'tone-3', accessory: 'none' };
+            const mesh = scene ? buildStylizedCharacter(T, initialCfg, 0x0EA5E9, trackedAvatarNodes) : null;
             if (mesh && scene) scene.add(mesh);
-            peer = { actorKey: pose.actorKey, displayName: pose.displayName || 'Friend', x: 0, y: 0.62, z: 0, rotY: 0, mesh };
+            peer = {
+                actorKey: pose.actorKey,
+                displayName: pose.displayName || 'Friend',
+                avatar: { ...initialCfg },
+                x: 0,
+                y: 0.62,
+                z: 0,
+                rotY: 0,
+                mesh
+            };
             state.peers.set(pose.actorKey, peer);
+        } else if (incomingAvatar) {
+            const changed = !peer.avatar
+                || peer.avatar.robeColor !== incomingAvatar.robeColor
+                || peer.avatar.hairStyle !== incomingAvatar.hairStyle
+                || peer.avatar.hairColor !== incomingAvatar.hairColor
+                || peer.avatar.skinTone !== incomingAvatar.skinTone
+                || peer.avatar.accessory !== incomingAvatar.accessory;
+            peer.avatar = { ...incomingAvatar };
+            if (changed && peer.mesh) {
+                const api = getKoinoniaAvatarApi();
+                if (api && typeof api.applyAvatarAppearance === 'function' && peer.mesh.userData && peer.mesh.userData.koinoniaAvatar) {
+                    api.applyAvatarAppearance(peer.mesh, T, incomingAvatar);
+                }
+                if (!peer.mesh.userData) peer.mesh.userData = {};
+                peer.mesh.userData.appliedAvatarConfig = { ...incomingAvatar };
+            }
         }
         peer.x = Number(pose.x) || 0;
         peer.y = Number(pose.y) || 0.62;
@@ -1094,16 +1226,18 @@ export function createBuildersBayEngine(options = {}) {
         const w = Math.max(320, Number(width) || 640);
         const h = Math.max(240, Number(height) || 480);
         camState.aspect = w / h;
-        const isPortrait = camState.aspect < 0.85;
-        camera.fov = isPortrait ? Math.min(66, 54 + (0.85 - camState.aspect) * 32) : 54;
-        camera.aspect = camState.aspect;
-        if (typeof camera.updateProjectionMatrix === 'function') camera.updateProjectionMatrix();
-        if (typeof renderer.setSize === 'function') renderer.setSize(w, h, false);
+        applyCameraTarget(0.016, true);
+        if (typeof renderer.setSize === 'function') renderer.setSize(w, h, true);
+        if (renderer.domElement && renderer.domElement.style) {
+            renderer.domElement.style.width = '100%';
+            renderer.domElement.style.height = '100%';
+        }
     }
 
     function setZoomScale(nextScale) {
-        const clamped = Math.max(0.65, Math.min(1.75, Number(nextScale) || 1.0));
+        const clamped = Math.max(0.60, Math.min(1.85, Number(nextScale) || 1.0));
         camState.zoomScale = Math.round(clamped * 100) / 100;
+        applyCameraTarget(0.016, true);
         return camState.zoomScale;
     }
 
@@ -1113,12 +1247,14 @@ export function createBuildersBayEngine(options = {}) {
 
     function addCameraYaw(deltaRad) {
         camState.yawOffset = Math.max(-1.25, Math.min(1.25, camState.yawOffset + (Number(deltaRad) || 0)));
+        applyCameraTarget(0.016, true);
         return camState.yawOffset;
     }
 
     function resetCamera() {
         camState.zoomScale = 1.0;
         camState.yawOffset = 0;
+        applyCameraTarget(0.016, true);
         return camState.zoomScale;
     }
 
@@ -1141,6 +1277,13 @@ export function createBuildersBayEngine(options = {}) {
             try { horizon.dispose(); } catch (_err) {}
             horizon = null;
         }
+        const avatarApi = getKoinoniaAvatarApi();
+        if (avatarApi && typeof avatarApi.disposeAvatarParts === 'function') {
+            for (let i = 0; i < trackedAvatarNodes.length; i += 1) {
+                try { avatarApi.disposeAvatarParts(trackedAvatarNodes[i]); } catch (_err) {}
+            }
+        }
+        trackedAvatarNodes.length = 0;
         for (let i = 0; i < disposableGeos.length; i += 1) {
             if (disposableGeos[i] && typeof disposableGeos[i].dispose === 'function') {
                 try { disposableGeos[i].dispose(); } catch (_err) {}
@@ -1202,7 +1345,21 @@ export function createBuildersBayEngine(options = {}) {
         addCameraYaw,
         resetCamera,
         setPaused,
-        getCameraState() { return { ...camState }; },
+        getPlayerAvatarConfig() { return { ...playerAvatarConfig }; },
+        getPeerAvatarConfigs() {
+            const out = {};
+            for (const [k, p] of state.peers.entries()) {
+                out[k] = p && p.avatar ? { ...p.avatar } : null;
+            }
+            return out;
+        },
+        getCameraState() {
+            return {
+                ...camState,
+                fov: camera ? camera.fov : 54,
+                position: camera && camera.position ? { x: camera.position.x, y: camera.position.y, z: camera.position.z } : null
+            };
+        },
         setPlayerSpawn(x, y, z) {
             if (Number.isFinite(Number(x))) { state.player.x = Number(x); state.player.lastSafeX = Number(x); }
             if (Number.isFinite(Number(y))) { state.player.y = Number(y); state.player.lastSafeY = Number(y); }
@@ -1345,6 +1502,16 @@ const KoinoniaBuildersBay = {
     },
 
     teardownEngineAndStream() {
+        if (this.zoomBadgeTimer) {
+            clearTimeout(this.zoomBadgeTimer);
+            this.zoomBadgeTimer = null;
+        }
+        if (Array.isArray(this.stageCleanupFns)) {
+            while (this.stageCleanupFns.length > 0) {
+                const fn = this.stageCleanupFns.pop();
+                try { if (typeof fn === 'function') fn(); } catch (_err) {}
+            }
+        }
         if (this.sseSource) {
             try { this.sseSource.close(); } catch (_err) {}
             this.sseSource = null;
@@ -1353,6 +1520,19 @@ const KoinoniaBuildersBay = {
             this.engine.dispose();
             this.engine = null;
         }
+    },
+
+    showZoomFeedback(scale) {
+        const badge = this.overlayEl && this.overlayEl.querySelector('[data-kbb-zoom-badge]');
+        if (!badge) return;
+        const pct = Math.round((1 / Math.max(0.5, Number(scale) || 1.0)) * 100);
+        badge.textContent = `🔍 ${pct}%`;
+        badge.hidden = false;
+        if (this.zoomBadgeTimer) clearTimeout(this.zoomBadgeTimer);
+        this.zoomBadgeTimer = setTimeout(() => {
+            if (badge) badge.hidden = true;
+            this.zoomBadgeTimer = null;
+        }, 1200);
     },
 
     ensureOverlay() {
@@ -1383,7 +1563,10 @@ const KoinoniaBuildersBay = {
         }
         if (this.boundKeyDown) window.removeEventListener('keydown', this.boundKeyDown);
         if (this.boundKeyUp) window.removeEventListener('keyup', this.boundKeyUp);
-        if (this.boundResize) window.removeEventListener('resize', this.boundResize);
+        if (this.boundResize) {
+            window.removeEventListener('resize', this.boundResize);
+            window.removeEventListener('orientationchange', this.boundResize);
+        }
         this.boundClick = null;
         this.boundKeyDown = null;
         this.boundKeyUp = null;
@@ -1454,15 +1637,15 @@ const KoinoniaBuildersBay = {
                 return;
             }
             if (target.closest('[data-kbb-zoom-out]')) {
-                if (this.engine) this.engine.adjustZoom(0.16);
+                if (this.engine) this.showZoomFeedback(this.engine.adjustZoom(0.16));
                 return;
             }
             if (target.closest('[data-kbb-zoom-in]')) {
-                if (this.engine) this.engine.adjustZoom(-0.16);
+                if (this.engine) this.showZoomFeedback(this.engine.adjustZoom(-0.16));
                 return;
             }
             if (target.closest('[data-kbb-zoom-reset]')) {
-                if (this.engine) this.engine.resetCamera();
+                if (this.engine) this.showZoomFeedback(this.engine.resetCamera());
                 return;
             }
             const copyBtn = target.closest('[data-kbb-copy-code]');
@@ -1559,6 +1742,7 @@ const KoinoniaBuildersBay = {
         window.addEventListener('keydown', this.boundKeyDown);
         window.addEventListener('keyup', this.boundKeyUp);
         window.addEventListener('resize', this.boundResize);
+        window.addEventListener('orientationchange', this.boundResize);
     },
 
     async fetchMissionsAndBoard() {
@@ -1599,7 +1783,10 @@ const KoinoniaBuildersBay = {
                 headers: { 'Content-Type': 'application/json' },
                 credentials: 'same-origin',
                 cache: 'no-store',
-                body: JSON.stringify({ missionSlug: this.uiState.selectedMission })
+                body: JSON.stringify({
+                    missionSlug: this.uiState.selectedMission,
+                    avatar: normalizeBuildersAvatarConfig(this.opts.avatar || this.opts.avatarConfig || null)
+                })
             });
             const data = await res.json().catch(() => null);
             if (!res.ok || !data || !data.ok || !data.room) {
@@ -1693,7 +1880,9 @@ const KoinoniaBuildersBay = {
                 headers: { 'Content-Type': 'application/json' },
                 credentials: 'same-origin',
                 cache: 'no-store',
-                body: JSON.stringify({})
+                body: JSON.stringify({
+                    avatar: normalizeBuildersAvatarConfig(this.opts.avatar || this.opts.avatarConfig || null)
+                })
             });
             const data = await res.json().catch(() => null);
             if (!res.ok || !data || !data.ok || !data.room) {
@@ -1761,9 +1950,13 @@ const KoinoniaBuildersBay = {
                         this.showCalloutToast(`⚓ ${payload.displayName} joined the squad!`);
                     }
                     if (this.engine && payload && payload.actorKey) {
+                        const joinedPlayer = payload.room && Array.isArray(payload.room.players)
+                            ? payload.room.players.find((p) => p && String(p.actorKey) === String(payload.actorKey))
+                            : null;
                         this.engine.applyRemotePose({
                             actorKey: payload.actorKey,
                             displayName: payload.displayName || 'Friend',
+                            avatar: payload.avatar || (joinedPlayer && (joinedPlayer.avatar || joinedPlayer.avatarConfig)) || null,
                             x: payload.spawn ? payload.spawn.x : 0,
                             y: payload.spawn ? payload.spawn.y : 0.62,
                             z: payload.spawn ? payload.spawn.z : 1.0,
@@ -1914,12 +2107,16 @@ const KoinoniaBuildersBay = {
 
         const host = this.overlayEl && this.overlayEl.querySelector('[data-kbb-canvas-host]');
         const roomCode = mode === 'coop' && this.uiState.room ? this.uiState.room.code : null;
+        const resolvedAvatar = normalizeBuildersAvatarConfig(this.opts.avatar || this.opts.avatarConfig || null);
         this.engine = createBuildersBayEngine({
             THREE: threeRef,
+            threeLib: this.opts.threeLib || threeRef,
             missionSlug: this.uiState.selectedMission,
             mode,
             graphicsMode: this.opts.graphicsMode || 'standard',
-            avatarConfig: this.opts.avatarConfig || {},
+            avatar: resolvedAvatar,
+            avatarConfig: resolvedAvatar,
+            actorKey: this.opts && this.opts.actorKey ? String(this.opts.actorKey) : '',
             muted: Boolean(this.opts.muted),
             onAction: (action, payload) => {
                 if (roomCode) void this.postRoomAction(roomCode, action, payload);
@@ -1963,6 +2160,7 @@ const KoinoniaBuildersBay = {
                 this.engine.applyRemotePose({
                     actorKey: p.actorKey,
                     displayName: p.displayName || 'Friend',
+                    avatar: p.avatar || p.avatarConfig || null,
                     x: Number.isFinite(Number(p.x)) ? Number(p.x) : (i % 2 === 0 ? -1.4 : 1.4),
                     y: 0.62,
                     z: Number.isFinite(Number(p.z)) ? Number(p.z) : 1.2,
@@ -1989,18 +2187,52 @@ const KoinoniaBuildersBay = {
 
     bindCameraGestures(host) {
         if (!host) return;
+        if (!Array.isArray(this.stageCleanupFns)) this.stageCleanupFns = [];
         const activePointers = new Map();
         let lastPinchDist = null;
+        let lastTouchPinchDist = null;
         let orbitPointerId = null;
         let lastOrbitX = 0;
 
-        host.addEventListener('wheel', (ev) => {
-            if (!this.engine || this.uiState.guideOpen) return;
-            ev.preventDefault();
-            this.engine.adjustZoom(ev.deltaY > 0 ? 0.1 : -0.1);
-        }, { passive: false });
+        const addStageListener = (target, evt, fn, opts) => {
+            if (!target || typeof target.addEventListener !== 'function') return;
+            target.addEventListener(evt, fn, opts);
+            this.stageCleanupFns.push(() => {
+                try { target.removeEventListener(evt, fn, opts); } catch (_err) {}
+            });
+        };
 
-        host.addEventListener('pointerdown', (ev) => {
+        const onWheel = (ev) => {
+            if (!this.engine || this.uiState.guideOpen) return;
+            if (typeof ev.preventDefault === 'function') ev.preventDefault();
+            this.showZoomFeedback(this.engine.adjustZoom(ev.deltaY > 0 ? 0.12 : -0.12));
+        };
+
+        // Dedicated non-passive 2-finger Touch pinch for iOS Safari / Android Chrome / PWA
+        const onTouchStart = (ev) => {
+            if (!ev.touches || ev.touches.length !== 2) return;
+            if (typeof ev.preventDefault === 'function') ev.preventDefault();
+            orbitPointerId = null;
+            const t0 = ev.touches[0];
+            const t1 = ev.touches[1];
+            lastTouchPinchDist = Math.hypot(t0.clientX - t1.clientX, t0.clientY - t1.clientY);
+        };
+        const onTouchMove = (ev) => {
+            if (!ev.touches || ev.touches.length !== 2 || !this.engine || this.uiState.guideOpen) return;
+            if (typeof ev.preventDefault === 'function') ev.preventDefault();
+            const t0 = ev.touches[0];
+            const t1 = ev.touches[1];
+            const dist = Math.hypot(t0.clientX - t1.clientX, t0.clientY - t1.clientY);
+            if (lastTouchPinchDist && Math.abs(dist - lastTouchPinchDist) > 1.5) {
+                this.showZoomFeedback(this.engine.adjustZoom((lastTouchPinchDist - dist) * 0.0055));
+            }
+            lastTouchPinchDist = dist;
+        };
+        const onTouchEnd = (ev) => {
+            if (!ev.touches || ev.touches.length < 2) lastTouchPinchDist = null;
+        };
+
+        const onPtrDown = (ev) => {
             activePointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
             if (activePointers.size === 1) {
                 orbitPointerId = ev.pointerId;
@@ -2011,32 +2243,41 @@ const KoinoniaBuildersBay = {
                 const pts = Array.from(activePointers.values());
                 lastPinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
             }
-        });
-        host.addEventListener('pointermove', (ev) => {
+        };
+        const onPtrMove = (ev) => {
             if (!activePointers.has(ev.pointerId) || !this.engine || this.uiState.guideOpen) return;
             activePointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
-            if (activePointers.size === 2) {
+            if (activePointers.size === 2 && lastTouchPinchDist === null) {
                 const pts = Array.from(activePointers.values());
                 const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
-                if (lastPinchDist && Math.abs(dist - lastPinchDist) > 2) {
-                    this.engine.adjustZoom((lastPinchDist - dist) * 0.0045);
+                if (lastPinchDist && Math.abs(dist - lastPinchDist) > 1.5) {
+                    this.showZoomFeedback(this.engine.adjustZoom((lastPinchDist - dist) * 0.0055));
                 }
                 lastPinchDist = dist;
-            } else if (activePointers.size === 1 && orbitPointerId === ev.pointerId) {
+            } else if (activePointers.size === 1 && orbitPointerId === ev.pointerId && lastTouchPinchDist === null) {
                 const dx = ev.clientX - lastOrbitX;
                 lastOrbitX = ev.clientX;
                 if (Math.abs(dx) > 1) {
                     this.engine.addCameraYaw(-dx * 0.006);
                 }
             }
-        });
+        };
         const releasePtr = (ev) => {
+            if (!activePointers.has(ev.pointerId)) return;
             activePointers.delete(ev.pointerId);
             if (orbitPointerId === ev.pointerId) orbitPointerId = null;
             if (activePointers.size < 2) lastPinchDist = null;
         };
-        host.addEventListener('pointerup', releasePtr);
-        host.addEventListener('pointercancel', releasePtr);
+
+        addStageListener(host, 'wheel', onWheel, { passive: false });
+        addStageListener(host, 'touchstart', onTouchStart, { passive: false });
+        addStageListener(host, 'touchmove', onTouchMove, { passive: false });
+        addStageListener(host, 'touchend', onTouchEnd, { passive: true });
+        addStageListener(host, 'touchcancel', onTouchEnd, { passive: true });
+        addStageListener(host, 'pointerdown', onPtrDown);
+        addStageListener(typeof window !== 'undefined' ? window : host, 'pointermove', onPtrMove);
+        addStageListener(typeof window !== 'undefined' ? window : host, 'pointerup', releasePtr);
+        addStageListener(typeof window !== 'undefined' ? window : host, 'pointercancel', releasePtr);
     },
 
     bindJoystick() {
@@ -2194,10 +2435,11 @@ const KoinoniaBuildersBay = {
                             </div>
                         </div>
                         <div class="kbb-prompt-bar" data-kbb-prompt="1">Work together to complete ${escapeHtml(mission.shortTitle)}!</div>
-                        <div class="kbb-zoom-dock" aria-label="Camera Zoom Controls">
+                        <div class="kbb-zoom-dock kbb-zoom-controls" aria-label="Camera Zoom Controls">
                             <button type="button" class="kbb-zoom-btn" data-kbb-zoom-out="1" aria-label="Zoom Out" title="Zoom Out">−</button>
                             <button type="button" class="kbb-zoom-btn" data-kbb-zoom-in="1" aria-label="Zoom In" title="Zoom In">+</button>
                             <button type="button" class="kbb-zoom-btn" data-kbb-zoom-reset="1" aria-label="Reset Camera" title="Reset Camera">🔭</button>
+                            <span class="k-zoom-badge" data-kbb-zoom-badge="1" hidden>100%</span>
                         </div>
                         <div class="kbb-callout-banner" data-kbb-callout-banner="1" hidden></div>
                         <div class="kbb-callout-tray" data-kbb-callout-tray="1" hidden>

@@ -17,8 +17,8 @@
    ========================================================================== */
 
 import * as DEFAULT_THREE from '/vendor/three/three.module.min.js';
-import { buildScenicHorizonBackdrop } from './koinonia-scenic-horizon.js?v=193';
-import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=193';
+import { buildScenicHorizonBackdrop } from './koinonia-scenic-horizon.js?v=194';
+import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=194';
 
 const OVERLAY_ID = 'koinoniaSportsFestOverlay';
 
@@ -89,8 +89,36 @@ function getSportMeta(slug) {
     return SPORTS_FEST_CATALOG.find((s) => s.slug === clean) || SPORTS_FEST_CATALOG[0];
 }
 
+function getKoinoniaAvatarApi() {
+    if (typeof window !== 'undefined' && window.KoinoniaAvatar && typeof window.KoinoniaAvatar === 'object') {
+        return window.KoinoniaAvatar;
+    }
+    if (typeof globalThis !== 'undefined' && globalThis.KoinoniaAvatar && typeof globalThis.KoinoniaAvatar === 'object') {
+        return globalThis.KoinoniaAvatar;
+    }
+    return null;
+}
+
+function normalizeSportsAvatarConfig(raw) {
+    const api = getKoinoniaAvatarApi();
+    if (api && typeof api.normalizeAvatarConfig === 'function') {
+        return api.normalizeAvatarConfig(raw);
+    }
+    if (api && typeof api.sanitize === 'function') {
+        return api.sanitize(raw);
+    }
+    const src = (raw && typeof raw === 'object') ? raw : {};
+    return {
+        robeColor: typeof src.robeColor === 'string' ? src.robeColor : (typeof src.robe === 'string' ? src.robe : 'ember-orange'),
+        hairStyle: typeof src.hairStyle === 'string' ? src.hairStyle : 'short',
+        hairColor: typeof src.hairColor === 'string' ? src.hairColor : 'espresso',
+        skinTone: typeof src.skinTone === 'string' ? src.skinTone : 'tone-3',
+        accessory: typeof src.accessory === 'string' ? src.accessory : (typeof src.prop === 'string' ? src.prop : 'none')
+    };
+}
+
 function resolveAvatarHex(avatarConfig, fallbackHex = 0xEA580C) {
-    const api = (typeof window !== 'undefined' && window.KoinoniaAvatar) ? window.KoinoniaAvatar : null;
+    const api = getKoinoniaAvatarApi();
     if (api && typeof api.getRobeHex === 'function' && avatarConfig && avatarConfig.robeColor) {
         const str = String(api.getRobeHex(avatarConfig.robeColor) || '').replace('#', '');
         const parsed = parseInt(str, 16);
@@ -99,7 +127,27 @@ function resolveAvatarHex(avatarConfig, fallbackHex = 0xEA580C) {
     return fallbackHex;
 }
 
-function buildStylizedAthlete(T, robeHex = 0xEA580C, skinHex = 0xD99B6C, trackGeo, trackMat) {
+function resolveSkinHex(avatarConfig, fallbackHex = 0xD99B6C) {
+    const api = getKoinoniaAvatarApi();
+    if (api && typeof api.getSkinHex === 'function' && avatarConfig && avatarConfig.skinTone) {
+        const str = String(api.getSkinHex(avatarConfig.skinTone) || '').replace('#', '');
+        const parsed = parseInt(str, 16);
+        if (Number.isFinite(parsed)) return parsed;
+    }
+    return fallbackHex;
+}
+
+function resolveHairHex(avatarConfig, fallbackHex = 0x3B2314) {
+    const api = getKoinoniaAvatarApi();
+    if (api && typeof api.getHairHex === 'function' && avatarConfig && avatarConfig.hairColor) {
+        const str = String(api.getHairHex(avatarConfig.hairColor) || '').replace('#', '');
+        const parsed = parseInt(str, 16);
+        if (Number.isFinite(parsed)) return parsed;
+    }
+    return fallbackHex;
+}
+
+function buildStylizedAthlete(T, robeHex = 0xEA580C, skinHex = 0xD99B6C, trackGeo, trackMat, hairHex = 0xFFFFFF) {
     const group = new T.Group();
     const body = new T.Mesh(
         trackGeo(new T.CylinderGeometry(0.32, 0.38, 1.05, 8)),
@@ -113,11 +161,42 @@ function buildStylizedAthlete(T, robeHex = 0xEA580C, skinHex = 0xD99B6C, trackGe
     head.position.y = 1.42;
     const cap = new T.Mesh(
         trackGeo(new T.CylinderGeometry(0.26, 0.3, 0.16, 8)),
-        trackMat(new T.MeshStandardMaterial({ color: 0xFFFFFF, roughness: 0.5 }))
+        trackMat(new T.MeshStandardMaterial({ color: hairHex, roughness: 0.5 }))
     );
     cap.position.y = 1.62;
     group.add(body, head, cap);
     return group;
+}
+
+function buildCustomPlayerAthlete(T, avatarConfig, trackGeo, trackMat, trackedAvatarNodes) {
+    const clean = normalizeSportsAvatarConfig(avatarConfig);
+    const api = getKoinoniaAvatarApi();
+    const buildFn = api && (typeof api.buildAvatarParts === 'function'
+        ? api.buildAvatarParts
+        : (typeof api.buildAvatarMesh === 'function' ? api.buildAvatarMesh : null));
+    if (buildFn) {
+        try {
+            const built = buildFn(T, clean, { scale: 1.15 });
+            const root = (built && built.root) || built;
+            if (root) {
+                if (!root.userData) root.userData = {};
+                root.userData.appliedAvatarConfig = { ...clean };
+                if (Array.isArray(trackedAvatarNodes)) trackedAvatarNodes.push(root);
+                return root;
+            }
+        } catch (_err) {}
+    }
+    const fallback = buildStylizedAthlete(
+        T,
+        resolveAvatarHex(clean, 0xEA580C),
+        resolveSkinHex(clean, 0xD99B6C),
+        trackGeo,
+        trackMat,
+        resolveHairHex(clean, 0x3B2314)
+    );
+    if (!fallback.userData) fallback.userData = {};
+    fallback.userData.appliedAvatarConfig = { ...clean };
+    return fallback;
 }
 
 /**
@@ -130,7 +209,9 @@ export function createSportsFestEngine(options = {}) {
     const sportSlug = sportMeta.slug;
     const graphicsMode = options.graphicsMode === 'eco' ? 'eco' : 'standard';
     const audioEnabled = !options.muted;
-    const playerHex = resolveAvatarHex(options.avatarConfig, 0xEA580C);
+    const playerAvatarConfig = normalizeSportsAvatarConfig(options.avatar || options.avatarConfig || null);
+    const playerHex = resolveAvatarHex(playerAvatarConfig, 0xEA580C);
+    const trackedAvatarNodes = [];
 
     const geometries = [];
     const materials = [];
@@ -366,7 +447,13 @@ export function createSportsFestEngine(options = {}) {
         const maxDpr = graphicsMode === 'eco' ? 1.25 : 2;
         const dpr = Math.min(Number((typeof window !== 'undefined' && window.devicePixelRatio) || 1), maxDpr);
         if (typeof renderer.setPixelRatio === 'function') renderer.setPixelRatio(dpr);
-        if (typeof renderer.setSize === 'function') renderer.setSize(w, h, false);
+        if (typeof renderer.setSize === 'function') renderer.setSize(w, h, true);
+        if (renderer.domElement && renderer.domElement.style) {
+            renderer.domElement.style.display = 'block';
+            renderer.domElement.style.width = '100%';
+            renderer.domElement.style.height = '100%';
+            renderer.domElement.style.touchAction = 'none';
+        }
         if (renderer.domElement && typeof canvasHost.appendChild === 'function') {
             canvasHost.innerHTML = '';
             canvasHost.appendChild(renderer.domElement);
@@ -427,40 +514,51 @@ export function createSportsFestEngine(options = {}) {
         if (!camera) return;
         const aspect = Math.max(0.38, camState.aspect || 1.33);
         const isPortrait = aspect < 0.85;
-        const zScale = camState.zoomScale;
+        const zScale = Math.max(0.60, Math.min(1.85, Number(camState.zoomScale) || 1.0));
+        camState.zoomScale = Math.round(zScale * 100) / 100;
         camera.aspect = aspect;
         if (sportSlug === 'penalty-kick') {
-            camera.fov = isPortrait ? Math.min(68, 52 + (0.85 - aspect) * 38) : 52;
+            // Aspect-aware horizontal frustum fit so goal (6.4m + dive margin) & foreground striker/ball frame cleanly
+            const vFov = isPortrait
+                ? Math.min(64, Math.max(58.5, 58.5 + (0.85 - aspect) * 5.2))
+                : 52;
+            camera.fov = vFov;
+            const tanHalfV = Math.tan((vFov * Math.PI / 180) * 0.5);
             const lookX = 0;
-            const lookY = 0.95;
-            const lookZ = -2.2;
+            const lookY = isPortrait ? 0.92 : 0.98;
+            const lookZ = isPortrait ? 0.15 : -0.8;
             const baseX = 0;
-            const baseY = isPortrait ? 5.4 : 4.4;
-            const baseZ = isPortrait ? 14.2 : 12.6;
+            const baseY = isPortrait ? 5.05 : 4.45;
+            const reqDistToGoal = isPortrait ? (5.25 / Math.max(0.22, tanHalfV * aspect)) : 19.4;
+            const baseZ = isPortrait ? Math.max(13.6, Math.min(15.2, -6.2 + reqDistToGoal)) : 13.0;
             camera.position.set(
                 lookX + (baseX - lookX) * zScale,
-                lookY + (baseY - lookY) * (0.76 + 0.24 * zScale),
+                lookY + (baseY - lookY) * (0.72 + 0.28 * zScale),
                 lookZ + (baseZ - lookZ) * zScale
             );
             if (typeof camera.lookAt === 'function') camera.lookAt(lookX, lookY, lookZ);
         } else if (sportSlug === 'volley-rally') {
-            camera.fov = isPortrait ? Math.min(68, 52 + (0.85 - aspect) * 36) : 52;
+            const vFov = isPortrait ? Math.min(66, 54 + (0.85 - aspect) * 28) : 52;
+            camera.fov = vFov;
+            const tanHalfV = Math.tan((vFov * Math.PI / 180) * 0.5);
             const lookX = 0;
             const lookY = 1.0;
-            const lookZ = 0.4;
-            const baseY = isPortrait ? 8.6 : 7.2;
-            const baseZ = isPortrait ? 15.2 : 13.0;
+            const lookZ = 0.45;
+            const baseY = isPortrait ? 8.2 : 7.2;
+            const reqZ = isPortrait ? (5.8 / Math.max(0.24, tanHalfV * aspect)) : 13.0;
+            const baseZ = isPortrait ? Math.max(13.6, Math.min(16.6, reqZ)) : 13.0;
             camera.position.set(
                 0,
-                lookY + (baseY - lookY) * (0.76 + 0.24 * zScale),
+                lookY + (baseY - lookY) * (0.72 + 0.28 * zScale),
                 lookZ + (baseZ - lookZ) * zScale
             );
             if (typeof camera.lookAt === 'function') camera.lookAt(lookX, lookY, lookZ);
         } else {
-            camera.fov = isPortrait ? Math.min(66, 54 + (0.85 - aspect) * 30) : 54;
+            const vFov = isPortrait ? Math.min(65, 54 + (0.85 - aspect) * 24) : 54;
+            camera.fov = vFov;
             const sr = state.sr;
-            const baseY = (isPortrait ? 5.6 : 4.8) * (0.78 + 0.22 * zScale);
-            const baseZ = (isPortrait ? 9.4 : 7.8) * zScale;
+            const baseY = (isPortrait ? 5.5 : 4.8) * (0.74 + 0.26 * zScale);
+            const baseZ = (isPortrait ? 9.2 : 7.8) * zScale;
             camera.position.set(sr.laneX * 0.45, baseY + sr.playerY * 0.35, -sr.distance + baseZ);
             if (typeof camera.lookAt === 'function') {
                 camera.lookAt(sr.laneX * 0.35, 1.05, -sr.distance - 10);
@@ -470,7 +568,7 @@ export function createSportsFestEngine(options = {}) {
     }
 
     function setZoomScale(nextScale) {
-        const clamped = Math.max(0.72, Math.min(1.65, Number(nextScale) || 1.0));
+        const clamped = Math.max(0.60, Math.min(1.85, Number(nextScale) || 1.0));
         camState.zoomScale = Math.round(clamped * 100) / 100;
         applyCameraFraming();
         return camState.zoomScale;
@@ -541,8 +639,8 @@ export function createSportsFestEngine(options = {}) {
         partnerMesh.position.set(0, 0, -5.65);
         scene.add(partnerMesh);
 
-        // Striker Player Avatar behind the ball
-        playerMesh = buildStylizedAthlete(T, playerHex, 0xD99B6C, trackGeo, trackMat);
+        // Striker Player Avatar behind the ball (carries custom avatar look!)
+        playerMesh = buildCustomPlayerAthlete(T, playerAvatarConfig, trackGeo, trackMat, trackedAvatarNodes);
         playerMesh.position.set(-0.85, 0, 7.6);
         playerMesh.rotation.y = Math.PI;
         scene.add(playerMesh);
@@ -598,8 +696,8 @@ export function createSportsFestEngine(options = {}) {
         landingRingMesh.position.set(0, 0.06, 4.2);
         scene.add(landingRingMesh);
 
-        // Player & Seaside Partner Avatars
-        playerMesh = buildStylizedAthlete(T, playerHex, 0xD99B6C, trackGeo, trackMat);
+        // Player & Seaside Partner Avatars (carries custom avatar look!)
+        playerMesh = buildCustomPlayerAthlete(T, playerAvatarConfig, trackGeo, trackMat, trackedAvatarNodes);
         playerMesh.position.set(0, 0, 4.5);
         playerMesh.rotation.y = Math.PI;
         scene.add(playerMesh);
@@ -685,8 +783,8 @@ export function createSportsFestEngine(options = {}) {
         finishGateMesh.position.set(0, 3.6, -state.sr.totalDistance);
         scene.add(finishGateMesh);
 
-        // Sprinter Avatar
-        playerMesh = buildStylizedAthlete(T, playerHex, 0xD99B6C, trackGeo, trackMat);
+        // Sprinter Avatar (carries custom avatar look!)
+        playerMesh = buildCustomPlayerAthlete(T, playerAvatarConfig, trackGeo, trackMat, trackedAvatarNodes);
         playerMesh.position.set(0, 0, 0);
         playerMesh.rotation.y = Math.PI;
         scene.add(playerMesh);
@@ -1050,6 +1148,11 @@ export function createSportsFestEngine(options = {}) {
             horizon.update(state.elapsedMs * 0.001, false);
         }
 
+        // Keep zoomScale actively applied on every frame (never overwritten)
+        if (camera) {
+            applyCameraFraming();
+        }
+
         if (typeof options.onHudTick === 'function') {
             options.onHudTick(getSnapshot());
         }
@@ -1103,7 +1206,11 @@ export function createSportsFestEngine(options = {}) {
         camState.aspect = w / h;
         applyCameraFraming();
         if (renderer && typeof renderer.setSize === 'function') {
-            renderer.setSize(w, h, false);
+            renderer.setSize(w, h, true);
+        }
+        if (renderer && renderer.domElement && renderer.domElement.style) {
+            renderer.domElement.style.width = '100%';
+            renderer.domElement.style.height = '100%';
         }
     }
 
@@ -1119,6 +1226,13 @@ export function createSportsFestEngine(options = {}) {
             try { horizon.dispose(); } catch (_err) {}
             horizon = null;
         }
+        const avatarApi = getKoinoniaAvatarApi();
+        if (avatarApi && typeof avatarApi.disposeAvatarParts === 'function') {
+            for (let i = 0; i < trackedAvatarNodes.length; i += 1) {
+                try { avatarApi.disposeAvatarParts(trackedAvatarNodes[i]); } catch (_err) {}
+            }
+        }
+        trackedAvatarNodes.length = 0;
         for (let i = 0; i < geometries.length; i += 1) {
             try { if (geometries[i] && typeof geometries[i].dispose === 'function') geometries[i].dispose(); } catch (_err) {}
         }
@@ -1151,6 +1265,12 @@ export function createSportsFestEngine(options = {}) {
         adjustZoom,
         resetCamera,
         setPaused,
+        getPlayerAvatarConfig() {
+            return { ...playerAvatarConfig };
+        },
+        getPlayerMesh() {
+            return playerMesh;
+        },
         getCameraState() {
             return {
                 ...camState,
@@ -1179,6 +1299,8 @@ const KoinoniaSportsFest = {
     boundKeyDown: null,
     boundKeyUp: null,
     boundResize: null,
+    stageCleanupFns: [],
+    zoomBadgeTimer: null,
     joyState: { active: false, pointerId: null },
     swipeStart: null,
     uiState: {
@@ -1269,10 +1391,33 @@ const KoinoniaSportsFest = {
     },
 
     teardownEngine() {
+        if (this.zoomBadgeTimer) {
+            clearTimeout(this.zoomBadgeTimer);
+            this.zoomBadgeTimer = null;
+        }
+        if (Array.isArray(this.stageCleanupFns)) {
+            while (this.stageCleanupFns.length > 0) {
+                const fn = this.stageCleanupFns.pop();
+                try { if (typeof fn === 'function') fn(); } catch (_err) {}
+            }
+        }
         if (this.engine) {
             this.engine.dispose();
             this.engine = null;
         }
+    },
+
+    showZoomFeedback(scale) {
+        const badge = this.overlayEl && this.overlayEl.querySelector('[data-ksf-zoom-badge]');
+        if (!badge) return;
+        const pct = Math.round((1 / Math.max(0.5, Number(scale) || 1.0)) * 100);
+        badge.textContent = `🔍 ${pct}%`;
+        badge.hidden = false;
+        if (this.zoomBadgeTimer) clearTimeout(this.zoomBadgeTimer);
+        this.zoomBadgeTimer = setTimeout(() => {
+            if (badge) badge.hidden = true;
+            this.zoomBadgeTimer = null;
+        }, 1200);
     },
 
     ensureOverlay() {
@@ -1303,7 +1448,10 @@ const KoinoniaSportsFest = {
         }
         if (this.boundKeyDown) window.removeEventListener('keydown', this.boundKeyDown);
         if (this.boundKeyUp) window.removeEventListener('keyup', this.boundKeyUp);
-        if (this.boundResize) window.removeEventListener('resize', this.boundResize);
+        if (this.boundResize) {
+            window.removeEventListener('resize', this.boundResize);
+            window.removeEventListener('orientationchange', this.boundResize);
+        }
         this.boundClick = null;
         this.boundKeyDown = null;
         this.boundKeyUp = null;
@@ -1328,15 +1476,15 @@ const KoinoniaSportsFest = {
                 return;
             }
             if (target.closest('[data-ksf-zoom-out]')) {
-                if (this.engine) this.engine.adjustZoom(0.14);
+                if (this.engine) this.showZoomFeedback(this.engine.adjustZoom(0.16));
                 return;
             }
             if (target.closest('[data-ksf-zoom-in]')) {
-                if (this.engine) this.engine.adjustZoom(-0.14);
+                if (this.engine) this.showZoomFeedback(this.engine.adjustZoom(-0.16));
                 return;
             }
             if (target.closest('[data-ksf-zoom-reset]')) {
-                if (this.engine) this.engine.resetCamera();
+                if (this.engine) this.showZoomFeedback(this.engine.resetCamera());
                 return;
             }
             const switchBtn = target.closest('[data-ksf-switch-sport]');
@@ -1417,6 +1565,7 @@ const KoinoniaSportsFest = {
         window.addEventListener('keydown', this.boundKeyDown);
         window.addEventListener('keyup', this.boundKeyUp);
         window.addEventListener('resize', this.boundResize);
+        window.addEventListener('orientationchange', this.boundResize);
     },
 
     launchSport(sportSlug) {
@@ -1431,11 +1580,13 @@ const KoinoniaSportsFest = {
         this.render();
 
         const host = this.overlayEl && this.overlayEl.querySelector('[data-ksf-canvas-host]');
+        const resolvedAvatar = normalizeSportsAvatarConfig(this.opts.avatar || this.opts.avatarConfig || null);
         this.engine = createSportsFestEngine({
             THREE: this.opts.THREE || (typeof window !== 'undefined' && window.THREE) || DEFAULT_THREE,
             sportSlug: meta.slug,
             graphicsMode: this.opts.graphicsMode || 'standard',
-            avatarConfig: this.opts.avatarConfig || {},
+            avatar: resolvedAvatar,
+            avatarConfig: resolvedAvatar,
             muted: Boolean(this.opts.muted),
             onHudTick: (snap) => this.updateHud(snap),
             onComplete: (summary) => { void this.handleMatchComplete(summary); }
@@ -1473,15 +1624,52 @@ const KoinoniaSportsFest = {
         if (!host) return;
         const activePointers = new Map();
         let lastPinchDist = null;
+        let lastTouchPinchDist = null;
         let wasPinching = false;
 
-        host.addEventListener('wheel', (ev) => {
-            if (!this.engine || this.uiState.guideOpen) return;
-            ev.preventDefault();
-            this.engine.adjustZoom(ev.deltaY > 0 ? 0.1 : -0.1);
-        }, { passive: false });
+        const addStageListener = (target, evt, fn, opts) => {
+            if (!target || typeof target.addEventListener !== 'function') return;
+            target.addEventListener(evt, fn, opts);
+            this.stageCleanupFns.push(() => {
+                try { target.removeEventListener(evt, fn, opts); } catch (_err) {}
+            });
+        };
 
-        host.addEventListener('pointerdown', (ev) => {
+        const onWheel = (ev) => {
+            if (!this.engine || this.uiState.guideOpen) return;
+            if (typeof ev.preventDefault === 'function') ev.preventDefault();
+            this.showZoomFeedback(this.engine.adjustZoom(ev.deltaY > 0 ? 0.12 : -0.12));
+        };
+
+        // Dedicated non-passive 2-finger Touch pinch for iOS Safari / Android Chrome / PWA
+        const onTouchStart = (ev) => {
+            if (!ev.touches || ev.touches.length !== 2) return;
+            if (typeof ev.preventDefault === 'function') ev.preventDefault();
+            wasPinching = true;
+            this.swipeStart = null;
+            const t0 = ev.touches[0];
+            const t1 = ev.touches[1];
+            lastTouchPinchDist = Math.hypot(t0.clientX - t1.clientX, t0.clientY - t1.clientY);
+        };
+        const onTouchMove = (ev) => {
+            if (!ev.touches || ev.touches.length !== 2 || !this.engine || this.uiState.guideOpen) return;
+            if (typeof ev.preventDefault === 'function') ev.preventDefault();
+            const t0 = ev.touches[0];
+            const t1 = ev.touches[1];
+            const dist = Math.hypot(t0.clientX - t1.clientX, t0.clientY - t1.clientY);
+            if (lastTouchPinchDist && Math.abs(dist - lastTouchPinchDist) > 1.5) {
+                this.showZoomFeedback(this.engine.adjustZoom((lastTouchPinchDist - dist) * 0.0055));
+            }
+            lastTouchPinchDist = dist;
+        };
+        const onTouchEnd = (ev) => {
+            if (!ev.touches || ev.touches.length < 2) {
+                lastTouchPinchDist = null;
+                if (!ev.touches || ev.touches.length === 0) wasPinching = false;
+            }
+        };
+
+        const onPtrDown = (ev) => {
             activePointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
             if (activePointers.size === 2) {
                 wasPinching = true;
@@ -1494,20 +1682,21 @@ const KoinoniaSportsFest = {
                 wasPinching = false;
                 this.swipeStart = { x: ev.clientX, y: ev.clientY, t: Date.now() };
             }
-        });
-        host.addEventListener('pointermove', (ev) => {
+        };
+        const onPtrMove = (ev) => {
             if (!activePointers.has(ev.pointerId)) return;
             activePointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
-            if (activePointers.size === 2 && this.engine && !this.uiState.guideOpen) {
+            if (activePointers.size === 2 && this.engine && !this.uiState.guideOpen && lastTouchPinchDist === null) {
                 const pts = Array.from(activePointers.values());
                 const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
-                if (lastPinchDist && Math.abs(dist - lastPinchDist) > 2) {
-                    this.engine.adjustZoom((lastPinchDist - dist) * 0.0045);
+                if (lastPinchDist && Math.abs(dist - lastPinchDist) > 1.5) {
+                    this.showZoomFeedback(this.engine.adjustZoom((lastPinchDist - dist) * 0.0055));
                 }
                 lastPinchDist = dist;
             }
-        });
+        };
         const finishPtr = (ev) => {
+            if (!activePointers.has(ev.pointerId)) return;
             activePointers.delete(ev.pointerId);
             if (activePointers.size < 2) lastPinchDist = null;
             if (wasPinching || this.uiState.guideOpen) {
@@ -1531,8 +1720,16 @@ const KoinoniaSportsFest = {
                 }
             }
         };
-        host.addEventListener('pointerup', finishPtr);
-        host.addEventListener('pointercancel', finishPtr);
+
+        addStageListener(host, 'wheel', onWheel, { passive: false });
+        addStageListener(host, 'touchstart', onTouchStart, { passive: false });
+        addStageListener(host, 'touchmove', onTouchMove, { passive: false });
+        addStageListener(host, 'touchend', onTouchEnd, { passive: true });
+        addStageListener(host, 'touchcancel', onTouchEnd, { passive: true });
+        addStageListener(host, 'pointerdown', onPtrDown);
+        addStageListener(typeof window !== 'undefined' ? window : host, 'pointermove', onPtrMove);
+        addStageListener(typeof window !== 'undefined' ? window : host, 'pointerup', finishPtr);
+        addStageListener(typeof window !== 'undefined' ? window : host, 'pointercancel', finishPtr);
     },
 
     bindVolleyJoystick() {
@@ -1777,10 +1974,11 @@ const KoinoniaSportsFest = {
                         </div>
                     </div>
                     <div class="kbb-prompt-bar" data-ksf-prompt="1">${escapeHtml(meta.controlsHint)}</div>
-                    <div class="kbb-zoom-dock" aria-label="Camera Zoom Controls">
+                    <div class="kbb-zoom-dock ksf-zoom-controls" aria-label="Camera Zoom Controls">
                         <button type="button" class="kbb-zoom-btn" data-ksf-zoom-out="1" aria-label="Zoom Out" title="Zoom Out">−</button>
                         <button type="button" class="kbb-zoom-btn" data-ksf-zoom-in="1" aria-label="Zoom In" title="Zoom In">+</button>
                         <button type="button" class="kbb-zoom-btn" data-ksf-zoom-reset="1" aria-label="Reset Camera" title="Reset Camera">🔭</button>
+                        <span class="k-zoom-badge" data-ksf-zoom-badge="1" hidden>100%</span>
                     </div>
                     ${this.uiState.errorMsg ? `<div class="kcf-alert kcf-alert--err" style="margin:8px 14px;">${escapeHtml(this.uiState.errorMsg)}</div>` : ''}
                     <div class="kbb-callout-banner" data-ksf-feedback="1" hidden></div>

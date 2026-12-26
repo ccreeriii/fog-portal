@@ -21,7 +21,7 @@
    ========================================================================== */
 
 import * as THREE from '/vendor/three/three.module.min.js';
-import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=193';
+import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=194';
 
 function safeSampleOceanWaveHeight(x = 0, z = 0, elapsed = 0, opts = null) {
     if (typeof window !== 'undefined' && window.KoinoniaScenicHorizon && typeof window.KoinoniaScenicHorizon.sampleOceanWaveHeight === 'function') {
@@ -427,16 +427,23 @@ export const KoinoniaObbyEngine = {
     buildPlayerRig() {
         const group = new THREE.Group();
         let avatarParts = null;
-        const avatarApi = (typeof window !== 'undefined' && window.KoinoniaAvatar) || null;
+        const avatarApi = (typeof window !== 'undefined' && window.KoinoniaAvatar)
+            || (typeof globalThis !== 'undefined' && globalThis.KoinoniaAvatar)
+            || null;
         if (avatarApi && typeof avatarApi.buildAvatarParts === 'function') {
             try {
-                const cfg = (this.opts && this.opts.avatarConfig) || {};
+                const rawCfg = (this.opts && (this.opts.avatar || this.opts.avatarConfig)) || {};
+                const cfg = typeof avatarApi.normalizeAvatarConfig === 'function'
+                    ? avatarApi.normalizeAvatarConfig(rawCfg)
+                    : (typeof avatarApi.sanitize === 'function' ? avatarApi.sanitize(rawCfg) : rawCfg);
                 avatarParts = avatarApi.buildAvatarParts(THREE, cfg, {
                     castShadow: true,
                     receiveShadow: false
                 });
                 const builtRoot = (avatarParts && avatarParts.root) || avatarParts;
                 if (builtRoot) {
+                    if (!builtRoot.userData) builtRoot.userData = {};
+                    builtRoot.userData.appliedAvatarConfig = { ...cfg };
                     group.add(builtRoot);
                 }
             } catch (_e) {
@@ -2005,15 +2012,8 @@ export const KoinoniaObbyEngine = {
             this.respawnAtCheckpoint(true, 'Respawned at last checkpoint');
         }
 
-        // 12. Smooth angled follow-camera with zoomScale (zero per-frame allocations)
-        const zScale = clamp(Number(this.cameraZoomScale) || 1.0, 0.65, 1.75);
-        const camOffY = (isSailRegatta ? 8.2 : (w.summitFormat === 'courtyard-explorer' ? 8.6 : 6.4)) * (0.75 + 0.25 * zScale);
-        const camOffZ = (isSailRegatta ? 12.6 : (w.summitFormat === 'courtyard-explorer' ? 11.4 : 9.2)) * zScale;
-        SCRATCH_CAM_TARGET.set(pos.x, pos.y + camOffY, pos.z + camOffZ);
-        SCRATCH_CAM_DESIRED.copy(this.camera.position).lerp(SCRATCH_CAM_TARGET, Math.min(1, dt * 6.5));
-        this.camera.position.copy(SCRATCH_CAM_DESIRED);
-        SCRATCH_LOOK.set(pos.x, pos.y + 1.25, pos.z - 2.4);
-        this.camera.lookAt(SCRATCH_LOOK.x, SCRATCH_LOOK.y, SCRATCH_LOOK.z);
+        // 12. Smooth angled follow-camera with portrait compensation + zoomScale (zero per-frame allocations)
+        this.applyFollowCamera(dt, false);
 
         // Throttled live HUD update (~15 Hz for crisp tenths-of-second timer)
         rs.hudAccum += dt;
@@ -2273,10 +2273,11 @@ export const KoinoniaObbyEngine = {
                     <button type="button" class="kob-icon-btn kob-icon-btn--close" data-kob-action="close" aria-label="Close">✕</button>
                 </div>
             </div>
-            <div class="kbb-zoom-dock kob-zoom-dock" aria-label="Camera Zoom Controls">
+            <div class="kbb-zoom-dock kob-zoom-dock kob-zoom-controls" aria-label="Camera Zoom Controls">
                 <button type="button" class="kbb-zoom-btn" data-kob-action="zoom-out" aria-label="Zoom Out" title="Zoom Out">−</button>
                 <button type="button" class="kbb-zoom-btn" data-kob-action="zoom-in" aria-label="Zoom In" title="Zoom In">+</button>
                 <button type="button" class="kbb-zoom-btn" data-kob-action="zoom-reset" aria-label="Reset Camera" title="Reset Camera">🔭</button>
+                <span class="k-zoom-badge" data-kob-zoom-badge="1" hidden>100%</span>
             </div>
             <div class="kob-controls">
                 <div class="kob-joy-zone kmc-joy-zone" data-kob-joy-zone="1" aria-label="Movement Joystick">
@@ -2452,14 +2453,69 @@ export const KoinoniaObbyEngine = {
         `;
     },
 
+    applyFollowCamera(dt = 0.016, immediate = false) {
+        if (!this.camera) return;
+        const w = this.world || {};
+        const pos = (this.player && this.player.pos) || { x: 0, y: 1, z: 0 };
+        const isSailRegatta = Boolean(w.isSailRegatta || w.summitFormat === 'sail-regatta');
+        const vw = (this.canvasHostEl && this.canvasHostEl.clientWidth) || (typeof window !== 'undefined' && window.innerWidth) || 390;
+        const vh = Math.max(1, (this.canvasHostEl && this.canvasHostEl.clientHeight) || (typeof window !== 'undefined' && window.innerHeight) || 844);
+        const aspect = Math.max(0.38, vw / vh);
+        const isPortrait = aspect < 0.85;
+        const zScale = clamp(Number(this.cameraZoomScale) || 1.0, 0.60, 1.85);
+        this.cameraZoomScale = Math.round(zScale * 100) / 100;
+        const portraitDistMult = isPortrait ? Math.min(1.28, 1 + (0.85 - aspect) * 0.68) : 1.0;
+        const baseY = isSailRegatta ? 8.2 : (w.summitFormat === 'courtyard-explorer' ? 8.6 : 6.4);
+        const baseZ = (isSailRegatta ? 12.6 : (w.summitFormat === 'courtyard-explorer' ? 11.4 : 9.2)) * portraitDistMult;
+        const camOffY = baseY * (0.72 + 0.28 * zScale);
+        const camOffZ = baseZ * zScale;
+        SCRATCH_CAM_TARGET.set(pos.x, pos.y + camOffY, pos.z + camOffZ);
+        if (immediate) {
+            this.camera.position.copy(SCRATCH_CAM_TARGET);
+        } else {
+            SCRATCH_CAM_DESIRED.copy(this.camera.position).lerp(SCRATCH_CAM_TARGET, Math.min(1, dt * 7.5));
+            this.camera.position.copy(SCRATCH_CAM_DESIRED);
+        }
+        SCRATCH_LOOK.set(pos.x, pos.y + 1.25, pos.z - 2.4);
+        this.camera.lookAt(SCRATCH_LOOK.x, SCRATCH_LOOK.y, SCRATCH_LOOK.z);
+    },
+
+    showZoomFeedback(scale) {
+        const badge = this.hudEl && this.hudEl.querySelector('[data-kob-zoom-badge]');
+        if (!badge) return;
+        const pct = Math.round((1 / Math.max(0.5, Number(scale) || 1.0)) * 100);
+        badge.textContent = `🔍 ${pct}%`;
+        badge.hidden = false;
+        if (this.zoomBadgeTimer) clearTimeout(this.zoomBadgeTimer);
+        this.zoomBadgeTimer = setTimeout(() => {
+            if (badge) badge.hidden = true;
+            this.zoomBadgeTimer = null;
+        }, 1200);
+    },
+
     adjustZoom(delta) {
-        this.cameraZoomScale = clamp(Math.round(((Number(this.cameraZoomScale) || 1.0) + (Number(delta) || 0)) * 100) / 100, 0.65, 1.75);
+        this.cameraZoomScale = clamp(Math.round(((Number(this.cameraZoomScale) || 1.0) + (Number(delta) || 0)) * 100) / 100, 0.60, 1.85);
+        this.applyFollowCamera(0.016, true);
+        this.showZoomFeedback(this.cameraZoomScale);
         return this.cameraZoomScale;
     },
 
     resetCameraZoom() {
         this.cameraZoomScale = 1.0;
+        this.applyFollowCamera(0.016, true);
+        this.showZoomFeedback(this.cameraZoomScale);
         return this.cameraZoomScale;
+    },
+
+    getCameraState() {
+        return {
+            zoomScale: this.cameraZoomScale,
+            fov: this.camera ? this.camera.fov : 58,
+            aspect: this.camera ? this.camera.aspect : 1.33,
+            position: this.camera && this.camera.position
+                ? { x: this.camera.position.x, y: this.camera.position.y, z: this.camera.position.z }
+                : null
+        };
     },
 
     getGuideContent() {
@@ -2682,21 +2738,44 @@ export const KoinoniaObbyEngine = {
 
         const onResize = () => {
             if (!this.renderer || !this.camera || typeof window === 'undefined') return;
-            const w = window.innerWidth || 390;
-            const h = Math.max(1, window.innerHeight || 844);
+            const w = (this.canvasHostEl && this.canvasHostEl.clientWidth) || window.innerWidth || 390;
+            const h = Math.max(1, (this.canvasHostEl && this.canvasHostEl.clientHeight) || window.innerHeight || 844);
             const aspect = w / h;
-            this.camera.fov = aspect < 0.85 ? Math.min(68, 56 + (0.85 - aspect) * 28) : 58;
+            this.camera.fov = aspect < 0.85 ? Math.min(68, 56 + (0.85 - aspect) * 26) : 58;
             this.camera.aspect = aspect;
             this.camera.updateProjectionMatrix();
             this.renderer.setSize(w, h);
+            this.applyFollowCamera(0.016, true);
         };
 
         const pinchPointers = new Map();
         let lastPinchDist = null;
+        let lastTouchPinchDist = null;
         const onCanvasWheel = (e) => {
             if (!this.isOpenFlag || (this.runState && this.runState.pausedByGuide)) return;
             if (typeof e.preventDefault === 'function') e.preventDefault();
-            this.adjustZoom(e.deltaY > 0 ? 0.1 : -0.1);
+            this.adjustZoom(e.deltaY > 0 ? 0.12 : -0.12);
+        };
+        const onCanvasTouchStart = (e) => {
+            if (!e.touches || e.touches.length !== 2) return;
+            if (typeof e.preventDefault === 'function') e.preventDefault();
+            const t0 = e.touches[0];
+            const t1 = e.touches[1];
+            lastTouchPinchDist = Math.hypot(t0.clientX - t1.clientX, t0.clientY - t1.clientY);
+        };
+        const onCanvasTouchMove = (e) => {
+            if (!e.touches || e.touches.length !== 2 || (this.runState && this.runState.pausedByGuide)) return;
+            if (typeof e.preventDefault === 'function') e.preventDefault();
+            const t0 = e.touches[0];
+            const t1 = e.touches[1];
+            const dist = Math.hypot(t0.clientX - t1.clientX, t0.clientY - t1.clientY);
+            if (lastTouchPinchDist && Math.abs(dist - lastTouchPinchDist) > 1.5) {
+                this.adjustZoom((lastTouchPinchDist - dist) * 0.0055);
+            }
+            lastTouchPinchDist = dist;
+        };
+        const onCanvasTouchEnd = (e) => {
+            if (!e.touches || e.touches.length < 2) lastTouchPinchDist = null;
         };
         const onCanvasPtrDown = (e) => {
             pinchPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -2708,11 +2787,11 @@ export const KoinoniaObbyEngine = {
         const onCanvasPtrMove = (e) => {
             if (!pinchPointers.has(e.pointerId)) return;
             pinchPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-            if (pinchPointers.size === 2 && !(this.runState && this.runState.pausedByGuide)) {
+            if (pinchPointers.size === 2 && lastTouchPinchDist === null && !(this.runState && this.runState.pausedByGuide)) {
                 const pts = Array.from(pinchPointers.values());
                 const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
-                if (lastPinchDist && Math.abs(dist - lastPinchDist) > 2) {
-                    this.adjustZoom((lastPinchDist - dist) * 0.0045);
+                if (lastPinchDist && Math.abs(dist - lastPinchDist) > 1.5) {
+                    this.adjustZoom((lastPinchDist - dist) * 0.0055);
                 }
                 lastPinchDist = dist;
             }
@@ -2723,6 +2802,10 @@ export const KoinoniaObbyEngine = {
         };
 
         addListener(this.canvasHostEl, 'wheel', onCanvasWheel, { passive: false });
+        addListener(this.canvasHostEl, 'touchstart', onCanvasTouchStart, { passive: false });
+        addListener(this.canvasHostEl, 'touchmove', onCanvasTouchMove, { passive: false });
+        addListener(this.canvasHostEl, 'touchend', onCanvasTouchEnd, { passive: true });
+        addListener(this.canvasHostEl, 'touchcancel', onCanvasTouchEnd, { passive: true });
         addListener(this.canvasHostEl, 'pointerdown', onCanvasPtrDown);
         addListener(typeof window !== 'undefined' ? window : null, 'pointermove', onCanvasPtrMove);
         addListener(typeof window !== 'undefined' ? window : null, 'pointerup', onCanvasPtrUp);
@@ -2735,6 +2818,7 @@ export const KoinoniaObbyEngine = {
         addListener(typeof window !== 'undefined' ? window : null, 'keydown', onKeyDown);
         addListener(typeof window !== 'undefined' ? window : null, 'keyup', onKeyUp);
         addListener(typeof window !== 'undefined' ? window : null, 'resize', onResize);
+        addListener(typeof window !== 'undefined' ? window : null, 'orientationchange', onResize);
     },
 
     updateJoystickFromPoint(clientX, clientY) {
@@ -2813,6 +2897,10 @@ export const KoinoniaObbyEngine = {
     dispose() {
         this.disposed = true;
         this.isOpenFlag = false;
+        if (this.zoomBadgeTimer) {
+            clearTimeout(this.zoomBadgeTimer);
+            this.zoomBadgeTimer = null;
+        }
         if (this.rafId !== null && typeof window !== 'undefined' && typeof window.cancelAnimationFrame === 'function') {
             window.cancelAnimationFrame(this.rafId);
         }
@@ -2852,6 +2940,9 @@ export const KoinoniaObbyCore = Object.freeze({
     close: () => KoinoniaObbyEngine.close(),
     dispose: () => KoinoniaObbyEngine.dispose(),
     isOpen: () => KoinoniaObbyEngine.isOpen(),
+    adjustZoom: (delta) => KoinoniaObbyEngine.adjustZoom(delta),
+    resetCameraZoom: () => KoinoniaObbyEngine.resetCameraZoom(),
+    getCameraState: () => KoinoniaObbyEngine.getCameraState(),
     formatSpeedrunMs
 });
 

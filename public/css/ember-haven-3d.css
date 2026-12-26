@@ -7997,19 +7997,22 @@ body.eh-body-locked {
     }
 }
 
-/* v188 — Public Open-World Hub, Daily Goals Bar, Quests & Shared Campfire/Summit Modals */
+/* v188–v194 — Symmetrical 2x3 Play Hub Grid, Daily Goals Bar, Quests & Shared Campfire/Summit Modals */
 .eh-public-hub-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
+    align-items: stretch;
     margin: 10px 0 12px 0;
 }
 
 .eh-public-hub-card {
     display: flex;
     flex-direction: column;
+    justify-content: space-between;
     align-items: flex-start;
-    gap: 4px;
+    gap: 6px;
+    height: 100%;
     padding: 12px;
     border-radius: 14px;
     border: 1.5px solid #EAE3DA;
@@ -8017,6 +8020,15 @@ body.eh-body-locked {
     color: #1C1917;
     text-align: left;
     cursor: pointer;
+    box-sizing: border-box;
+}
+
+.eh-public-hub-card__head {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+    width: 100%;
 }
 
 .eh-public-hub-card:hover {
@@ -8024,8 +8036,31 @@ body.eh-body-locked {
     background: #FFF7ED;
 }
 
-.eh-public-hub-card__icon { font-size: 1.35rem; }
-.eh-public-hub-card small { font-size: 0.76rem; color: #57534E; line-height: 1.35; }
+.eh-public-hub-card__icon { font-size: 1.35rem; line-height: 1.1; }
+.eh-public-hub-card strong { font-size: 0.88rem; line-height: 1.25; }
+.eh-public-hub-card small { font-size: 0.74rem; color: #57534E; line-height: 1.34; }
+
+.eh-member-formation-strip {
+    margin: 2px 0 12px 0;
+    padding-top: 10px;
+    border-top: 1px solid #EAE3DA;
+}
+
+.eh-member-formation-strip__label {
+    font-size: 0.7rem;
+    font-weight: 800;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: #78716C;
+    margin-bottom: 8px;
+}
+
+.eh-member-formation-strip__grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    align-items: stretch;
+}
 
 .eh-goal-banner {
     padding: 12px;
@@ -8484,9 +8519,8 @@ body.eh-body-locked {
     width: 100%;
 }
 
-/* v192 — Play Sports Hub, Parent-Friendly Live Stage & Top-Layer Toast */
-.eh-public-hub-card--featured {
-    grid-column: 1 / -1;
+/* v192–v194 — Play Sports Hub, Parent-Friendly Live Stage & Top-Layer Toast */
+.eh-public-hub-card--sports {
     background: linear-gradient(135deg, #FFF7ED 0%, #FEF3C7 100%);
     border-color: #FDBA74;
 }
@@ -8716,6 +8750,14 @@ body.eh-body-locked {
     width: 100%;
     height: 100%;
     touch-action: none;
+    overflow: hidden;
+}
+
+.kbb-canvas-host canvas {
+    display: block;
+    width: 100% !important;
+    height: 100% !important;
+    touch-action: none;
 }
 
 .kbb-hud {
@@ -8869,16 +8911,22 @@ body.eh-body-locked {
     white-space: nowrap;
 }
 
-/* Compact Camera Zoom Dock (− / + / 🔭) Across All 3D Mini-Games */
-.kbb-zoom-dock {
+/* Compact Camera Zoom Dock (− / + / 🔭) Across All 3D Mini-Games (v194 mobile-hardened) */
+.kbb-zoom-dock,
+.ksf-zoom-controls,
+.kbb-zoom-controls,
+.kob-zoom-controls,
+.ks-zoom-controls {
     position: absolute;
     right: 12px;
     top: 112px;
     display: flex;
     flex-direction: column;
+    align-items: center;
     gap: 6px;
     pointer-events: auto;
-    z-index: 6;
+    touch-action: manipulation;
+    z-index: 25;
 }
 
 .ks-zoom-dock,
@@ -8887,24 +8935,51 @@ body.eh-body-locked {
 }
 
 .kbb-zoom-btn {
-    width: 36px;
-    height: 36px;
+    width: 38px;
+    height: 38px;
     border-radius: 10px;
-    border: 1px solid rgba(255, 255, 255, 0.24);
-    background: rgba(15, 23, 42, 0.84);
+    border: 1px solid rgba(255, 255, 255, 0.28);
+    background: rgba(15, 23, 42, 0.86);
     color: #F8FAFC;
-    font-size: 0.95rem;
+    font-size: 1rem;
     font-weight: 800;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     cursor: pointer;
-    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.28);
+    pointer-events: auto;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.30);
 }
 
 .kbb-zoom-btn:active {
     background: #EA580C;
     border-color: #FDBA74;
+    transform: scale(0.95);
+}
+
+.k-zoom-badge {
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.88);
+    border: 1px solid rgba(251, 191, 36, 0.45);
+    color: #FEF08A;
+    font-size: 0.7rem;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    pointer-events: none;
+    white-space: nowrap;
+}
+
+.k-zoom-badge[hidden] {
+    display: none !important;
+}
+
+.kob-hud .kbb-zoom-dock,
+.kob-hud .kbb-zoom-btn {
+    pointer-events: auto;
+    touch-action: manipulation;
 }
 
 /* Universal 🎯 Goal & How-to-Play Solid-White iOS-Scrollable Modal (Zero Blur) */
