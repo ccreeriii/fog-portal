@@ -50,7 +50,7 @@
         const out = {};
         try {
             const sp = new URLSearchParams(global.location.search || '');
-            ['join', 'ref', 'mode', 'utm_source'].forEach((k) => {
+            ['join', 'ref', 'campfire', 'course', 'mode', 'utm_source'].forEach((k) => {
                 const v = sp.get(k);
                 if (v) out[k] = String(v).trim().slice(0, 64);
             });
@@ -214,7 +214,7 @@
                         <h1 class="kp-title">Enter Koinonia</h1>
                     </div>
                 </div>
-                <p class="kp-subtitle">Pick a quick nickname and look — zero login needed to explore, shoot hoops, and play Bible stories.</p>
+                <p class="kp-subtitle">Pick a quick nickname and look — zero login needed to climb Summit Trials, shoot Hoops, team up in Builders Bay, and join Campfires.</p>
                 ${unlimited ? '<div class="kp-beta-pill">✨ Unlimited-Time Public Beta · Free to Explore</div>' : ''}
 
                 <form id="kpGuestForm" class="kp-form" data-kp-guest-form="1" novalidate>
@@ -334,17 +334,21 @@
         }
         await engine.open({
             publicMode: true,
+            worldMode: 'public',
             actorMode: session.mode,
             profile: session.profile,
             unlimitedBeta: session.unlimitedBeta !== false,
             publicTimeLimitEnabled: Boolean(session.publicTimeLimitEnabled),
             joinCode: state.queryParams.join || null,
+            campfireCode: state.queryParams.campfire || null,
+            courseSlug: state.queryParams.course || null,
+            featuredEvent: state.config && state.config.featuredEvent ? state.config.featuredEvent : null,
             onRequestUpgrade: () => openUpgradePrompt(),
             onPublicGameCompleted: (summary) => {
                 if (session.mode === 'guest') {
                     void syncGuestProgress(summary);
                     if (shouldShowGentleUpgradePrompt()) {
-                        openUpgradePrompt('Awesome round! Sign in with Google or your FOG Pass to save your high score, outfit, and badges forever.');
+                        openUpgradePrompt('Awesome round! Sign in with Google or your FOG Pass to save your medals, outfit, and badges forever.');
                     }
                 }
             }

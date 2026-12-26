@@ -896,7 +896,7 @@ test('v160 (3): In-App /faq/ syncs Offline Mode, Sync Queue & Offline Check-In P
         assert.equal(res.text, renderedGuestHtml, 'GET /faq/ must match renderFaqPageHtml({ authenticated: false })');
         assert.equal(staticFaqHtml, renderedGuestHtml, 'public/faq/index.html must match renderFaqPageHtml byte-for-byte');
 
-        assert.equal(FAQ_ASSET_VERSION, '187', 'FAQ_ASSET_VERSION must be 160');
+        assert.equal(FAQ_ASSET_VERSION, '188', 'FAQ_ASSET_VERSION must be 160');
         assert.equal(FAQ_SECTIONS.length, 10, 'All 10 canonical FAQ sections must remain intact');
         assert.deepEqual(
             FAQ_AUDIENCE_TABS.map((t) => t.id),
@@ -904,7 +904,7 @@ test('v160 (3): In-App /faq/ syncs Offline Mode, Sync Queue & Offline Check-In P
         );
 
         const requiredV160Phrases = [
-            'v187 / Current Portal Features',
+            'v188 / Current Portal Features',
             // Guide 1: Using the Portal Offline
             'Using the Portal Offline',
             'Offline-Ready Screens',
@@ -982,19 +982,19 @@ test('v160 (4): 100% index.html -> sw.js precache parity, v160 cache-busting, wa
     ]);
 
     // 1. Version bumps & precache parity
-    assert.ok(swSource.includes("const CACHE_NAME = 'fog-portal-v187';"));
-    assert.ok(swSource.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v187';"));
+    assert.ok(swSource.includes("const CACHE_NAME = 'fog-portal-v188';"));
+    assert.ok(swSource.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v188';"));
     assert.ok(swSource.includes("'/js/fog-offline-checkin.js?v=160'"));
     assert.ok(swSource.includes("'/js/app.js?v=13.42'"));
     assert.ok(swSource.includes("'/css/fog-theme-unified.css?v=160'"));
-    assert.ok(swSource.includes("'/css/fog-faq.css?v=187'"));
-    assert.ok(swSource.includes("'/js/fog-faq.js?v=187'"));
+    assert.ok(swSource.includes("'/css/fog-faq.css?v=188'"));
+    assert.ok(swSource.includes("'/js/fog-faq.js?v=188'"));
 
-    assert.ok(indexHtml.includes('fog_sw_reloaded_v187'));
+    assert.ok(indexHtml.includes('fog_sw_reloaded_v188'));
     assert.ok(indexHtml.includes('/js/fog-offline-checkin.js?v=160'));
     assert.ok(indexHtml.includes('/js/app.js?v=13.42'));
     assert.ok(indexHtml.includes('/css/fog-theme-unified.css?v=160'));
-    assert.ok(faqShim.includes('/js/fog-faq.js?v=187'));
+    assert.ok(faqShim.includes('/js/fog-faq.js?v=188'));
 
     assert.ok(
         indexHtml.indexOf('/js/fog-offline-checkin.js?v=160') < indexHtml.indexOf('/js/app.js?v=13.42'),

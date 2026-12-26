@@ -37,7 +37,7 @@ const DEFAULT_LOGO_SRC = '/img/logo.png';
  * Defaults to https://koinonia.fogmin.site/?ref=postcard and appends
  * ?join=CODE when sharing from a Co-Op squad context.
  */
-export function buildPostcardInviteUrl({ baseUrl = '', joinCode = '', ref = 'postcard' } = {}) {
+export function buildPostcardInviteUrl({ baseUrl = '', joinCode = '', campfireCode = '', courseSlug = '', ref = 'postcard' } = {}) {
     const cleanBase = String(baseUrl || '').trim().replace(/\/+$/, '');
     const origin = /^https?:\/\/[A-Za-z0-9.-]+(?::\d+)?(?:\/play)?$/i.test(cleanBase)
         ? cleanBase
@@ -47,6 +47,10 @@ export function buildPostcardInviteUrl({ baseUrl = '', joinCode = '', ref = 'pos
     if (safeRef) params.set('ref', safeRef);
     const safeJoin = String(joinCode || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 16);
     if (safeJoin) params.set('join', safeJoin);
+    const safeCampfire = String(campfireCode || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+    if (safeCampfire) params.set('campfire', safeCampfire);
+    const safeCourse = String(courseSlug || '').trim().toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 32);
+    if (safeCourse) params.set('course', safeCourse);
     const qs = params.toString();
     return qs ? `${origin}/?${qs}` : `${origin}/`;
 }

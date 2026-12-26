@@ -1,5 +1,5 @@
-const CACHE_NAME = 'fog-portal-v187';
-const MEDIA_CACHE_NAME = 'fog-portal-media-v187';
+const CACHE_NAME = 'fog-portal-v188';
+const MEDIA_CACHE_NAME = 'fog-portal-media-v188';
 const MEDIA_CACHE_MAX_ENTRIES = 40;
 const SHELL_FALLBACK_URL = '/index.html';
 const FAQ_FALLBACK_URL = '/faq/index.html';
@@ -11,8 +11,8 @@ const ESSENTIAL_SHELL_ASSETS = [
     '/play-manifest.json',
     '/faq/',
     '/faq/index.html',
-    '/css/fog-faq.css?v=187',
-    '/js/fog-faq.js?v=187',
+    '/css/fog-faq.css?v=188',
+    '/js/fog-faq.js?v=188',
     '/faq/faq.js',
     '/css/styles.css?v=157',
     '/css/v2-styles.css?v=12.2',
@@ -51,15 +51,15 @@ const ESSENTIAL_SHELL_ASSETS = [
     '/css/fog-home-spotlight.css?v=148',
     '/css/fog-event-details.css?v=150',
     '/css/fog-sites.css?v=155',
-    '/css/ember-haven-3d.css?v=187',
-    '/css/koinonia-public.css?v=187',
+    '/css/ember-haven-3d.css?v=188',
+    '/css/koinonia-public.css?v=188',
     '/js/offline-data.js?v=12.2',
-    '/js/fog-offline-cache.js?v=187',
-    '/js/fog-offline-outbox.js?v=187',
+    '/js/fog-offline-cache.js?v=188',
+    '/js/fog-offline-outbox.js?v=188',
     '/js/fog-offline-checkin.js?v=160',
     '/js/legal-acceptance.js?v=1',
     '/js/app.js?v=13.42',
-    '/js/fog-explorer-view.js?v=187',
+    '/js/fog-explorer-view.js?v=188',
     '/js/fog-event-media.js?v=158',
     '/js/fog-sites.js?v=155',
     '/js/fog-calendar.js?v=155',
@@ -105,23 +105,25 @@ const ESSENTIAL_SHELL_ASSETS = [
     '/js/fog-equip.js?v=158',
     '/js/silas-ai.js?v=158',
     '/js/facilitator-hub.js?v=165',
-    '/js/koinonia-avatar.js?v=187',
-    '/js/koinonia-mobile-controls.js?v=187',
-    '/js/koinonia-scenic-horizon.js?v=187',
-    '/js/ember-haven-3d.js?v=187',
-    '/js/ember-haven-chapters.js?v=187',
-    '/js/koinonia-obby-core.js?v=187',
-    '/js/koinonia-alpha-session1.js?v=187',
-    '/js/koinonia-alpha-session2.js?v=187',
-    '/js/koinonia-alpha-hub.js?v=187',
-    '/js/koinonia-world-map.js?v=187',
-    '/js/koinonia-postcard.js?v=187',
-    '/js/koinonia-sports.js?v=187',
-    '/js/koinonia-story-dioramas-w1b.js?v=187',
-    '/js/koinonia-story-dioramas-w2a.js?v=187',
-    '/js/koinonia-story-dioramas-w2b.js?v=187',
-    '/js/koinonia-story-rescue.js?v=187',
-    '/js/koinonia-public-entry.js?v=187',
+    '/js/koinonia-avatar.js?v=188',
+    '/js/koinonia-mobile-controls.js?v=188',
+    '/js/koinonia-scenic-horizon.js?v=188',
+    '/js/ember-haven-3d.js?v=188',
+    '/js/ember-haven-chapters.js?v=188',
+    '/js/koinonia-obby-core.js?v=188',
+    '/js/koinonia-summit-trials.js?v=188',
+    '/js/koinonia-campfires-ui.js?v=188',
+    '/js/koinonia-alpha-session1.js?v=188',
+    '/js/koinonia-alpha-session2.js?v=188',
+    '/js/koinonia-alpha-hub.js?v=188',
+    '/js/koinonia-world-map.js?v=188',
+    '/js/koinonia-postcard.js?v=188',
+    '/js/koinonia-sports.js?v=188',
+    '/js/koinonia-story-dioramas-w1b.js?v=188',
+    '/js/koinonia-story-dioramas-w2a.js?v=188',
+    '/js/koinonia-story-dioramas-w2b.js?v=188',
+    '/js/koinonia-story-rescue.js?v=188',
+    '/js/koinonia-public-entry.js?v=188',
     '/vendor/three/three.module.min.js',
     '/vendor/three/three.core.min.js',
     '/js/member-transition-intake.js?v=8',
@@ -380,9 +382,10 @@ self.addEventListener('fetch', (event) => {
     if (request.method !== 'GET') return;
 
     const url = new URL(request.url);
-    // Strictly keep cross-origin, /api/* (including /api/koinonia/public/*), /play HTML, and /socket.io/* out of SW CacheStorage.
+    // Strictly keep cross-origin, /api/* (including /api/koinonia/public/* and /api/koinonia/campfires/*), /play HTML, and /socket.io/* out of SW CacheStorage.
     if (url.origin !== self.location.origin) return;
     if (url.pathname.startsWith('/api/koinonia/public/')) return;
+    if (url.pathname.startsWith('/api/koinonia/campfires/')) return;
     if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/socket.io/')) return;
     if (url.pathname === '/play' || url.pathname === '/play/' || url.pathname === '/play.html') return;
     if (url.pathname === '/pass' || url.pathname.startsWith('/pass/')) return;

@@ -183,7 +183,7 @@ const app = express();
 // =========================================================================
 const KOINONIA_SOCIAL_CRAWLER_RE = /facebookexternalhit|Facebot|Twitterbot|Instagram|TikTok|Bytespider|Discordbot|Slackbot|WhatsApp|TelegramBot|LinkedInBot|Messenger|Pinterest/i;
 const KOINONIA_ALLOWED_REDIRECT_PARAMS = Object.freeze([
-    'join', 'ref', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'mode'
+    'join', 'ref', 'campfire', 'course', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'mode'
 ]);
 
 function getKoinoniaPublicTargetOrigin() {
@@ -298,6 +298,7 @@ const PORTAL_PERMISSION_NAMES = Object.freeze([
     'access_ministry_care',
     'access_facilitator_care',
     'access_facilitator_trainee',
+    'koinonia_group_steward',
     'add_entries',
     'edit_entries',
     'delete_entries'
@@ -24776,7 +24777,7 @@ if (fs.existsSync(koinoniaRoutePath)) {
     });
 }
 
-// Koinonia Public Open-World Phase 1 — Guest Mode, Privacy Firewall & Atomic Merge (v187)
+// Koinonia Public Open-World Phase 1 & v188 General Open-World + Campfires
 const koinoniaPublicRoutePath = path.join(__dirname, 'routes', 'koinonia-public.js');
 if (fs.existsSync(koinoniaPublicRoutePath)) {
     const { mountKoinoniaPublicRoutes } = require(koinoniaPublicRoutePath);
@@ -24786,7 +24787,22 @@ if (fs.existsSync(koinoniaPublicRoutePath)) {
         loadOptionalAuthorizationContext,
         getManilaTime,
         logActivity,
-        getLiveMemberPresenceEntries: koinoniaRoutesHandle && koinoniaRoutesHandle.getLiveMemberPresenceEntries
+        getLiveMemberPresenceEntries: koinoniaRoutesHandle && koinoniaRoutesHandle.getLiveMemberPresenceEntries,
+        coopManager: app.locals.emberHavenCoop || null
+    });
+}
+
+// Koinonia v188 — Community-Stewarded Campfires (Transferable to Official Fire Circles)
+const koinoniaCampfireRoutePath = path.join(__dirname, 'routes', 'koinonia-campfires.js');
+if (fs.existsSync(koinoniaCampfireRoutePath)) {
+    const { mountKoinoniaCampfireRoutes } = require(koinoniaCampfireRoutePath);
+    mountKoinoniaCampfireRoutes(app, {
+        db,
+        requireAuth,
+        requireNonExplorer,
+        loadOptionalAuthorizationContext,
+        getManilaTime,
+        logActivity
     });
 }
 

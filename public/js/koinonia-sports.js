@@ -1131,7 +1131,21 @@ const KoinoniaSportsEngine = {
     },
 
     async refreshOverviewSilent() {
+        const isPublic = Boolean(this.options && (this.options.publicMode || this.options.actorMode === 'guest'));
         try {
+            if (isPublic) {
+                const res = await fetch('/api/koinonia/public/sports/leaderboard', { credentials: 'same-origin', cache: 'no-store' });
+                const data = await res.json().catch(() => null);
+                if (res.ok && data && data.ok) {
+                    this.gameState.overviewData = {
+                        publicMode: true,
+                        leaderboard: Array.isArray(data.entries) ? data.entries : [],
+                        personalBest: { bestScore: this.gameState.personalBest }
+                    };
+                    if (this.gameState.phase === 'finished') this.renderSummarySheet();
+                }
+                return;
+            }
             const res = await fetch('/api/koinonia/sports/overview', { credentials: 'same-origin' });
             const data = await res.json().catch(() => null);
             if (res.ok && data && data.ok) {
@@ -1157,10 +1171,13 @@ const KoinoniaSportsEngine = {
         gs.submitError = '';
         this.renderSummarySheet();
 
-        const isChallenge = Boolean(gs.challengeContext && gs.challengeContext.id);
-        const url = isChallenge
-            ? `/api/koinonia/sports/challenges/${Number(gs.challengeContext.id)}/submit`
-            : '/api/koinonia/sports/scores';
+        const isPublic = Boolean(this.options && (this.options.publicMode || this.options.actorMode === 'guest'));
+        const isChallenge = !isPublic && Boolean(gs.challengeContext && gs.challengeContext.id);
+        const url = isPublic
+            ? '/api/koinonia/public/sports/score'
+            : (isChallenge
+                ? `/api/koinonia/sports/challenges/${Number(gs.challengeContext.id)}/submit`
+                : '/api/koinonia/sports/scores');
 
         const payload = {
             gameSlug: 'free-throw-hoops',
@@ -1179,13 +1196,20 @@ const KoinoniaSportsEngine = {
                     'X-Idempotency-Key': generateIdempotencyKey(isChallenge ? 'hoops-ch' : 'hoops-score')
                 },
                 credentials: 'same-origin',
+                cache: 'no-store',
                 body: JSON.stringify(payload)
             });
             const data = await res.json().catch(() => ({}));
             if (res.ok && data && data.ok) {
                 gs.submitResult = data;
-                if (data.personalBest && Number(data.personalBest.bestScore) > gs.personalBest) {
-                    gs.personalBest = Number(data.personalBest.bestScore);
+                const reportedBest = typeof data.personalBest === 'number'
+                    ? data.personalBest
+                    : Number(data.personalBest && data.personalBest.bestScore) || 0;
+                if (reportedBest > gs.personalBest) {
+                    gs.personalBest = reportedBest;
+                }
+                if (isPublic && this.options && typeof this.options.onPublicRoundComplete === 'function') {
+                    this.options.onPublicRoundComplete(data);
                 }
                 await this.refreshOverviewSilent();
             } else {

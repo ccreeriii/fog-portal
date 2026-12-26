@@ -12,6 +12,7 @@
  * - Does NOT weaken `requireAuth` on any existing Portal endpoint
  */
 
+const crypto = require('crypto');
 const {
     GUEST_CREATE_RATE_LIMIT,
     GUEST_CREATE_RATE_WINDOW_MS,
@@ -40,8 +41,25 @@ const {
     resolveKoinoniaActor,
     mergeGuestIntoMember
 } = require('../lib/koinonia-guest');
-const { sanitizeAvatarConfig } = require('../lib/koinonia-schema');
+const {
+    sanitizeAvatarConfig,
+    SPORTS_SHOTS_PER_ROUND,
+    computeMinPlausibleHoopsScore,
+    computeMaxPlausibleHoopsScore
+} = require('../lib/koinonia-schema');
 const { getManilaDateKey, getManilaTimestamp } = require('../lib/ember-haven-schema');
+const {
+    loadWorldLoopSnapshot,
+    claimDailyQuest,
+    recordSummitCompletion,
+    getSummitLeaderboard,
+    contributeToCommunityGoal,
+    grantMasteryBadge
+} = require('../lib/koinonia-world-loop');
+const {
+    PUBLIC_COOP_CALLOUTS,
+    serializePublicRoom
+} = require('../lib/ember-haven-coop');
 
 const PUBLIC_PRESENCE_TTL_MS = 60 * 1000;
 const PUBLIC_PRESENCE_MAX_ENTRIES = 300;
@@ -111,7 +129,8 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
         loadOptionalAuthorizationContext,
         getManilaTime,
         logActivity,
-        getLiveMemberPresenceEntries
+        getLiveMemberPresenceEntries,
+        coopManager
     } = deps;
 
     if (!app || !db || typeof requireAuth !== 'function') {
@@ -868,12 +887,500 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
                 bestRescueScore: result.bestRescueScore || 0,
                 storiesMerged: result.storiesMerged || [],
                 badges: result.badges || [],
+                campfiresMigrated: result.campfiresMigrated || 0,
+                summitScoresMigrated: result.summitScoresMigrated || 0,
                 isExploring: Boolean(result.isExploring),
                 welcomeSent: Boolean(result.welcomeSent)
             });
         } catch (err) {
             console.error('[KOINONIA PUBLIC] POST /merge failed:', err && err.message ? err.message : err);
             return res.status(500).json({ ok: false, error: 'Unable to merge guest progress right now.' });
+        }
+    });
+
+    // =======================================================================
+    // v188 — Daily Values Theme, Quests & Shared Community Goal Bar
+    // =======================================================================
+    function resolveActorKeyAndNumericCoopId(actor) {
+        if (actor && actor.mode === 'member' && actor.auth && (actor.auth.youthId || actor.auth.userId)) {
+            const rawId = Number(actor.auth.youthId || actor.auth.userId);
+            return {
+                actorKey: deriveOpaqueActorKey('member', rawId),
+                actorType: 'member',
+                coopId: rawId,
+                displayName: formatSafeShortFirstName(
+                    (actor.auth.member && actor.auth.member.name) || actor.auth.username || 'Friend',
+                    'Friend'
+                )
+            };
+        }
+        if (actor && actor.mode === 'guest' && actor.guest) {
+            const digest = crypto.createHash('sha256').update(String(actor.guest.id)).digest('hex').slice(0, 9);
+            const negId = -1 * (parseInt(digest, 16) + 1);
+            return {
+                actorKey: actor.guest.actorKey,
+                actorType: 'guest',
+                coopId: negId,
+                displayName: formatSafeShortFirstName(actor.guest.displayName, 'Guest')
+            };
+        }
+        return null;
+    }
+
+    app.get('/api/koinonia/public/world-loop', async (req, res) => {
+        setPublicNoStoreHeaders(res);
+        try {
+            const actor = await resolveKoinoniaActor(req, { db, loadOptionalAuthorizationContext });
+            const info = resolveActorKeyAndNumericCoopId(actor);
+            const snapshot = await loadWorldLoopSnapshot(db, {
+                actor: actor.mode === 'none' ? null : actor,
+                actorKey: info ? info.actorKey : null
+            });
+            return res.status(200).json(snapshot);
+        } catch (err) {
+            console.error('[KOINONIA PUBLIC] GET /world-loop failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to load daily world loop.' });
+        }
+    });
+
+    app.post('/api/koinonia/public/world-loop/quest-claim', async (req, res) => {
+        setPublicNoStoreHeaders(res);
+        try {
+            const actor = await resolveKoinoniaActor(req, { db, loadOptionalAuthorizationContext });
+            const info = resolveActorKeyAndNumericCoopId(actor);
+            if (!info) {
+                return res.status(401).json({ ok: false, error: 'Active guest or member session required.' });
+            }
+            const body = (req.body && typeof req.body === 'object' && !Array.isArray(req.body)) ? req.body : {};
+            for (let i = 0; i < DISALLOWED_FREETEXT_FIELDS.length; i += 1) {
+                const k = DISALLOWED_FREETEXT_FIELDS[i];
+                if (Object.prototype.hasOwnProperty.call(body, k) && body[k] !== undefined && body[k] !== null && String(body[k]).trim() !== '') {
+                    return res.status(400).json({ ok: false, code: 'FREE_TEXT_NOT_ALLOWED', error: 'Free-text fields are not allowed.' });
+                }
+            }
+            const result = await claimDailyQuest(db, {
+                actor,
+                actorKey: info.actorKey,
+                questId: body.questId || body.quest_id,
+                choiceKey: body.choiceKey || body.choice_key || null
+            });
+            return res.status(result.status || (result.ok ? 200 : 400)).json(result);
+        } catch (err) {
+            console.error('[KOINONIA PUBLIC] POST /world-loop/quest-claim failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to claim daily quest.' });
+        }
+    });
+
+    // =======================================================================
+    // v188 — Summit Trials 3D Speedrun Completion & Leaderboard
+    // =======================================================================
+    app.post('/api/koinonia/public/summit/complete', async (req, res) => {
+        setPublicNoStoreHeaders(res);
+        try {
+            const actor = await resolveKoinoniaActor(req, { db, loadOptionalAuthorizationContext });
+            const info = resolveActorKeyAndNumericCoopId(actor);
+            if (!info) {
+                return res.status(401).json({ ok: false, error: 'Active guest or member session required.' });
+            }
+            const body = (req.body && typeof req.body === 'object' && !Array.isArray(req.body)) ? req.body : {};
+            const result = await recordSummitCompletion(db, {
+                actor,
+                actorKey: info.actorKey,
+                courseSlug: body.courseSlug || body.course_slug || body.course,
+                tier: body.tier || 'casual',
+                elapsedMs: body.elapsedMs !== undefined ? body.elapsedMs : body.elapsed_ms,
+                falls: body.falls !== undefined ? body.falls : (body.fallsCount || 0)
+            });
+            return res.status(result.status || (result.ok ? 200 : 400)).json(result);
+        } catch (err) {
+            console.error('[KOINONIA PUBLIC] POST /summit/complete failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to save Summit Trials run.' });
+        }
+    });
+
+    app.get('/api/koinonia/public/summit/leaderboard', async (req, res) => {
+        setPublicNoStoreHeaders(res);
+        try {
+            const courseSlug = String(req.query.course || req.query.courseSlug || 'sky-ridge-run').trim();
+            const tier = String(req.query.tier || 'casual').trim().toLowerCase();
+            const result = await getSummitLeaderboard(db, { courseSlug, tier, limit: 15 });
+            return res.status(result.status || (result.ok ? 200 : 400)).json(result);
+        } catch (err) {
+            console.error('[KOINONIA PUBLIC] GET /summit/leaderboard failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to load Summit Trials leaderboard.' });
+        }
+    });
+
+    // =======================================================================
+    // v188 — Public Free-Throw Hoops Score & Leaderboard (Guests + Members)
+    // =======================================================================
+    app.post('/api/koinonia/public/sports/score', async (req, res) => {
+        setPublicNoStoreHeaders(res);
+        try {
+            const actor = await resolveKoinoniaActor(req, { db, loadOptionalAuthorizationContext });
+            const info = resolveActorKeyAndNumericCoopId(actor);
+            if (!info) {
+                return res.status(401).json({ ok: false, error: 'Active guest or member session required.' });
+            }
+            const body = (req.body && typeof req.body === 'object' && !Array.isArray(req.body)) ? req.body : {};
+            const shotsMade = Math.floor(Number(body.shotsMade !== undefined ? body.shotsMade : body.shots_made));
+            const maxStreak = Math.floor(Number(body.maxStreak !== undefined ? body.maxStreak : (body.max_streak || 0)));
+            const score = Math.floor(Number(body.score));
+
+            if (!Number.isInteger(shotsMade) || shotsMade < 0 || shotsMade > SPORTS_SHOTS_PER_ROUND) {
+                return res.status(400).json({ ok: false, code: 'INVALID_SHOTS', error: 'shotsMade must be 0..10.' });
+            }
+            if (!Number.isInteger(maxStreak) || maxStreak < 0 || maxStreak > shotsMade) {
+                return res.status(400).json({ ok: false, code: 'INVALID_STREAK', error: 'maxStreak is out of range.' });
+            }
+            const minScore = computeMinPlausibleHoopsScore(shotsMade);
+            const maxScore = computeMaxPlausibleHoopsScore(shotsMade, maxStreak);
+            if (!Number.isInteger(score) || score < minScore || score > maxScore) {
+                return res.status(400).json({
+                    ok: false,
+                    code: 'IMPLAUSIBLE_SCORE',
+                    error: `Score must be within plausible bounds (${minScore}..${maxScore}).`
+                });
+            }
+
+            const medal = score >= 120 ? 'gold' : (score >= 80 ? 'silver' : 'bronze');
+            const nowTs = getNowTs();
+            const todayKey = getManilaDateKey();
+            let personalBest = score;
+
+            if (actor.mode === 'member' && actor.auth && actor.auth.youthId) {
+                const youthId = Number(actor.auth.youthId);
+                await dbRun(
+                    db,
+                    `INSERT INTO koinonia_sports_scores (
+                        youth_id, game_slug, mode, score, shots_made, shots_total,
+                        max_streak, challenge_id, play_date, sparks_awarded, created_at
+                    ) VALUES (?, 'free-throw-hoops', 'solo', ?, ?, 10, ?, NULL, ?, 0, ?)`,
+                    [youthId, score, shotsMade, maxStreak, todayKey, nowTs]
+                );
+                const bestRow = await dbGet(
+                    db,
+                    `SELECT COALESCE(MAX(score), 0) AS best FROM koinonia_sports_scores WHERE youth_id = ? AND game_slug = 'free-throw-hoops'`,
+                    [youthId]
+                );
+                personalBest = Math.max(score, Number(bestRow && bestRow.best) || 0);
+            } else if (actor.mode === 'guest' && actor.guest) {
+                const nextProg = {
+                    ...actor.guest.progress,
+                    hoopsBestScore: Math.max(actor.guest.progress.hoopsBestScore || 0, score),
+                    hoopsRoundsPlayed: Math.min(5000, (actor.guest.progress.hoopsRoundsPlayed || 0) + 1),
+                    gamesCompleted: Math.min(5000, (actor.guest.progress.gamesCompleted || 0) + 1)
+                };
+                personalBest = nextProg.hoopsBestScore;
+                await dbRun(
+                    db,
+                    `UPDATE koinonia_guests SET progress_json = ?, last_seen_at = ? WHERE id = ?`,
+                    [JSON.stringify(nextProg), new Date().toISOString(), actor.guest.id]
+                );
+            }
+
+            await grantMasteryBadge(db, actor, 'hoops-sharp').catch(() => {});
+            const communityGoal = await contributeToCommunityGoal(db, {
+                points: 10,
+                actorKey: info.actorKey
+            });
+
+            return res.status(200).json({
+                ok: true,
+                score,
+                shotsMade,
+                maxStreak,
+                medal,
+                personalBest,
+                lanternsAdded: 10,
+                communityGoal,
+                pastoralNote: 'Hoops medals celebrate fun and friendship — never a holiness score.'
+            });
+        } catch (err) {
+            console.error('[KOINONIA PUBLIC] POST /sports/score failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to save Hoops score.' });
+        }
+    });
+
+    app.get('/api/koinonia/public/sports/leaderboard', async (_req, res) => {
+        setPublicNoStoreHeaders(res);
+        try {
+            const [memberRows, guestRows] = await Promise.all([
+                dbAll(
+                    db,
+                    `SELECT s.youth_id, MAX(s.score) AS best_score, y.name AS member_name
+                     FROM koinonia_sports_scores s
+                     JOIN youth y ON y.id = s.youth_id
+                     LEFT JOIN koinonia_preferences p ON p.youth_id = s.youth_id
+                     WHERE s.game_slug = 'free-throw-hoops'
+                       AND COALESCE(p.incognito_mode, 0) = 0
+                     GROUP BY s.youth_id
+                     ORDER BY best_score DESC
+                     LIMIT 25`
+                ).catch(() => []),
+                dbAll(
+                    db,
+                    `SELECT id, display_name, progress_json
+                     FROM koinonia_guests
+                     WHERE is_active = 1 AND merged_to_youth_id IS NULL
+                     ORDER BY last_seen_at DESC
+                     LIMIT 100`
+                ).catch(() => [])
+            ]);
+
+            const combined = [];
+            for (let i = 0; i < memberRows.length; i += 1) {
+                const r = memberRows[i];
+                const best = Number(r.best_score) || 0;
+                if (best <= 0) continue;
+                combined.push({
+                    actorKey: deriveOpaqueActorKey('member', r.youth_id),
+                    actorType: 'member',
+                    displayName: formatSafeShortFirstName(r.member_name, 'Friend'),
+                    bestScore: best,
+                    medal: best >= 120 ? 'gold' : (best >= 80 ? 'silver' : 'bronze')
+                });
+            }
+            for (let i = 0; i < guestRows.length; i += 1) {
+                const g = guestRows[i];
+                const prog = parseSafeProgressJson(g.progress_json);
+                if (prog.hoopsBestScore <= 0) continue;
+                combined.push({
+                    actorKey: deriveOpaqueActorKey('guest', g.id),
+                    actorType: 'guest',
+                    displayName: formatSafeShortFirstName(g.display_name, 'Guest'),
+                    bestScore: prog.hoopsBestScore,
+                    medal: prog.hoopsBestScore >= 120 ? 'gold' : (prog.hoopsBestScore >= 80 ? 'silver' : 'bronze')
+                });
+            }
+
+            combined.sort((a, b) => b.bestScore - a.bestScore);
+            const entries = combined.slice(0, 15).map((item, idx) => ({
+                rank: idx + 1,
+                ...item
+            }));
+
+            return res.status(200).json({
+                ok: true,
+                gameSlug: 'free-throw-hoops',
+                entries
+            });
+        } catch (err) {
+            console.error('[KOINONIA PUBLIC] GET /sports/leaderboard failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to load public Hoops leaderboard.' });
+        }
+    });
+
+    // =======================================================================
+    // v188 — Public Builders Bay 2–4P Co-Op Squad Routes (Guests + Members)
+    // =======================================================================
+    app.get('/api/koinonia/public/coop/callouts', (_req, res) => {
+        setPublicNoStoreHeaders(res);
+        return res.status(200).json({ ok: true, callouts: PUBLIC_COOP_CALLOUTS });
+    });
+
+    app.post('/api/koinonia/public/coop/rooms', async (req, res) => {
+        setPublicNoStoreHeaders(res);
+        try {
+            if (!coopManager) {
+                return res.status(503).json({ ok: false, error: 'Builders Bay Co-Op is temporarily unavailable.' });
+            }
+            const actor = await resolveKoinoniaActor(req, { db, loadOptionalAuthorizationContext });
+            const info = resolveActorKeyAndNumericCoopId(actor);
+            if (!info) {
+                return res.status(401).json({ ok: false, error: 'Active guest or member session required.' });
+            }
+            const created = coopManager.createRoom({
+                youthId: info.coopId,
+                displayName: info.displayName,
+                firstName: info.displayName,
+                lanternLevel: 1,
+                dateKey: getManilaDateKey(),
+                actorKey: info.actorKey,
+                actorType: info.actorType,
+                publicBuildersMode: true
+            });
+            if (!created.ok) {
+                return res.status(created.status || 400).json({ ok: false, code: created.code, error: created.error });
+            }
+            const rawRoom = coopManager.getRoom(created.code);
+            return res.status(201).json({
+                ok: true,
+                code: created.code,
+                shareUrl: `https://koinonia.fogmin.site/?join=${created.code}`,
+                room: serializePublicRoom(rawRoom)
+            });
+        } catch (err) {
+            console.error('[KOINONIA PUBLIC] POST /coop/rooms failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to create Builders Bay room.' });
+        }
+    });
+
+    app.post('/api/koinonia/public/coop/rooms/:code/join', async (req, res) => {
+        setPublicNoStoreHeaders(res);
+        try {
+            if (!coopManager) {
+                return res.status(503).json({ ok: false, error: 'Builders Bay Co-Op is temporarily unavailable.' });
+            }
+            const actor = await resolveKoinoniaActor(req, { db, loadOptionalAuthorizationContext });
+            const info = resolveActorKeyAndNumericCoopId(actor);
+            if (!info) {
+                return res.status(401).json({ ok: false, error: 'Active guest or member session required.' });
+            }
+            const joined = coopManager.joinRoom({
+                code: req.params.code,
+                youthId: info.coopId,
+                displayName: info.displayName,
+                firstName: info.displayName,
+                lanternLevel: 1,
+                actorKey: info.actorKey,
+                actorType: info.actorType
+            });
+            if (!joined.ok) {
+                return res.status(joined.status || 400).json({ ok: false, code: joined.code, error: joined.error });
+            }
+            const rawRoom = coopManager.getRoom(req.params.code);
+            return res.status(200).json({
+                ok: true,
+                alreadyJoined: Boolean(joined.alreadyJoined),
+                room: serializePublicRoom(rawRoom)
+            });
+        } catch (err) {
+            console.error('[KOINONIA PUBLIC] POST /coop/rooms/:code/join failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to join Builders Bay room.' });
+        }
+    });
+
+    app.post('/api/koinonia/public/coop/rooms/:code/leave', async (req, res) => {
+        setPublicNoStoreHeaders(res);
+        try {
+            if (!coopManager) return res.status(503).json({ ok: false, error: 'Builders Bay Co-Op unavailable.' });
+            const actor = await resolveKoinoniaActor(req, { db, loadOptionalAuthorizationContext });
+            const info = resolveActorKeyAndNumericCoopId(actor);
+            if (!info) return res.status(401).json({ ok: false, error: 'Active session required.' });
+            const left = coopManager.leaveRoom({ code: req.params.code, youthId: info.coopId });
+            return res.status(left.status || (left.ok ? 200 : 400)).json({
+                ok: Boolean(left.ok),
+                closed: Boolean(left.closed)
+            });
+        } catch (err) {
+            return res.status(500).json({ ok: false, error: 'Unable to leave Builders Bay room.' });
+        }
+    });
+
+    app.post('/api/koinonia/public/coop/rooms/:code/start', async (req, res) => {
+        setPublicNoStoreHeaders(res);
+        try {
+            if (!coopManager) return res.status(503).json({ ok: false, error: 'Builders Bay Co-Op unavailable.' });
+            const actor = await resolveKoinoniaActor(req, { db, loadOptionalAuthorizationContext });
+            const info = resolveActorKeyAndNumericCoopId(actor);
+            if (!info) return res.status(401).json({ ok: false, error: 'Active session required.' });
+            const started = coopManager.startRoom({ code: req.params.code, youthId: info.coopId });
+            if (!started.ok) {
+                return res.status(started.status || 400).json({ ok: false, code: started.code, error: started.error });
+            }
+            const rawRoom = coopManager.getRoom(req.params.code);
+            return res.status(200).json({ ok: true, room: serializePublicRoom(rawRoom) });
+        } catch (err) {
+            return res.status(500).json({ ok: false, error: 'Unable to start Builders Bay room.' });
+        }
+    });
+
+    app.get('/api/koinonia/public/coop/rooms/:code/stream', async (req, res) => {
+        try {
+            if (!coopManager) {
+                setPublicNoStoreHeaders(res);
+                return res.status(503).json({ ok: false, error: 'Builders Bay Co-Op unavailable.' });
+            }
+            const actor = await resolveKoinoniaActor(req, { db, loadOptionalAuthorizationContext });
+            const info = resolveActorKeyAndNumericCoopId(actor);
+            if (!info) {
+                setPublicNoStoreHeaders(res);
+                return res.status(401).json({ ok: false, error: 'Active session required.' });
+            }
+            const attached = coopManager.attachStream({
+                code: req.params.code,
+                youthId: info.coopId,
+                req,
+                res
+            });
+            if (!attached.ok) {
+                setPublicNoStoreHeaders(res);
+                return res.status(attached.status || 403).json({ ok: false, code: attached.code, error: attached.error });
+            }
+            return undefined;
+        } catch (err) {
+            if (!res.headersSent) {
+                setPublicNoStoreHeaders(res);
+                return res.status(500).json({ ok: false, error: 'Unable to open Builders Bay live stream.' });
+            }
+            return undefined;
+        }
+    });
+
+    app.post('/api/koinonia/public/coop/rooms/:code/callout', async (req, res) => {
+        setPublicNoStoreHeaders(res);
+        try {
+            if (!coopManager) return res.status(503).json({ ok: false, error: 'Builders Bay Co-Op unavailable.' });
+            const actor = await resolveKoinoniaActor(req, { db, loadOptionalAuthorizationContext });
+            const info = resolveActorKeyAndNumericCoopId(actor);
+            if (!info) return res.status(401).json({ ok: false, error: 'Active session required.' });
+
+            const body = (req.body && typeof req.body === 'object' && !Array.isArray(req.body)) ? req.body : {};
+            for (let i = 0; i < DISALLOWED_FREETEXT_FIELDS.length; i += 1) {
+                const badKey = DISALLOWED_FREETEXT_FIELDS[i];
+                if (Object.prototype.hasOwnProperty.call(body, badKey) && body[badKey] !== undefined && body[badKey] !== null && String(body[badKey]).trim() !== '') {
+                    return res.status(400).json({
+                        ok: false,
+                        code: 'FREE_TEXT_NOT_ALLOWED',
+                        error: 'Builders Bay squads use safe preset callouts only — free-text chat is disabled.'
+                    });
+                }
+            }
+
+            const calloutKey = body.calloutKey !== undefined ? body.calloutKey : (body.callout || body.preset);
+            const sent = coopManager.sendPublicCallout({
+                code: req.params.code,
+                youthId: info.coopId,
+                calloutKey
+            });
+            if (!sent.ok) {
+                return res.status(sent.status || 400).json({ ok: false, code: sent.code, error: sent.error });
+            }
+            return res.status(200).json(sent);
+        } catch (err) {
+            return res.status(500).json({ ok: false, error: 'Unable to send Builders Bay callout.' });
+        }
+    });
+
+    app.post('/api/koinonia/public/coop/rooms/:code/complete', async (req, res) => {
+        setPublicNoStoreHeaders(res);
+        try {
+            if (!coopManager) return res.status(503).json({ ok: false, error: 'Builders Bay Co-Op unavailable.' });
+            const actor = await resolveKoinoniaActor(req, { db, loadOptionalAuthorizationContext });
+            const info = resolveActorKeyAndNumericCoopId(actor);
+            if (!info) return res.status(401).json({ ok: false, error: 'Active session required.' });
+
+            const room = coopManager.getRoom(req.params.code);
+            if (!room || !room.players.has(info.coopId)) {
+                return res.status(403).json({ ok: false, code: 'NOT_ROOM_MEMBER', error: 'Join this Builders Bay room first.' });
+            }
+            coopManager.markRoomFinished(room);
+            await grantMasteryBadge(db, actor, 'harbor-builder').catch(() => {});
+            const communityGoal = await contributeToCommunityGoal(db, {
+                points: 15,
+                actorKey: info.actorKey
+            });
+
+            return res.status(200).json({
+                ok: true,
+                badgeUnlocked: 'harbor-builder',
+                lanternsAdded: 15,
+                communityGoal,
+                room: serializePublicRoom(room)
+            });
+        } catch (err) {
+            return res.status(500).json({ ok: false, error: 'Unable to complete Builders Bay run.' });
         }
     });
 

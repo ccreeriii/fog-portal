@@ -32,9 +32,10 @@ import {
     buildSanctuaryRelicsGroup,
     updateSanctuaryRelics,
     createChapterStage
-} from './ember-haven-chapters.js?v=187';
+} from './ember-haven-chapters.js?v=188';
 import {
     DEFAULT_ARCHIPELAGO_PLACES,
+    PUBLIC_GENERAL_DISTRICTS,
     getDistrictChipLabel,
     createArchipelagoWorld,
     syncArchipelagoLandmarks,
@@ -61,33 +62,34 @@ import {
     stepFreeRoamWalker,
     createOuterCrowdManager,
     updatePlayerWalk
-} from './koinonia-world-map.js?v=187';
+} from './koinonia-world-map.js?v=188';
 import {
     composeKoinoniaPostcard
-} from './koinonia-postcard.js?v=187';
+} from './koinonia-postcard.js?v=188';
 import {
     KoinoniaSports
-} from './koinonia-sports.js?v=187';
+} from './koinonia-sports.js?v=188';
 import {
     KoinoniaStoryRescue
-} from './koinonia-story-rescue.js?v=187';
+} from './koinonia-story-rescue.js?v=188';
 import {
     KoinoniaObbyCore,
     formatSpeedrunMs
-} from './koinonia-obby-core.js?v=187';
+} from './koinonia-obby-core.js?v=188';
 import {
     KoinoniaAlphaSession1
-} from './koinonia-alpha-session1.js?v=187';
+} from './koinonia-alpha-session1.js?v=188';
 import {
     KoinoniaAlphaSession2
-} from './koinonia-alpha-session2.js?v=187';
+} from './koinonia-alpha-session2.js?v=188';
 import {
     buildScenicHorizonBackdrop
-} from './koinonia-scenic-horizon.js?v=187';
+} from './koinonia-scenic-horizon.js?v=188';
 import {
     KoinoniaAlphaHub
-} from './koinonia-alpha-hub.js?v=187';
-import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=187';
+} from './koinonia-alpha-hub.js?v=188';
+import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=188';
+import { KoinoniaSummitTrials } from './koinonia-summit-trials.js?v=188';
 
 const TREE_STAGE_THRESHOLDS = [0, 100, 300, 600, 1000, 1600, 2500];
 
@@ -999,16 +1001,27 @@ const EmberHavenEngine = {
         graphicsMode: 'standard' // 'standard' | 'eco'
     },
 
-    // Public Open-World Phase 1 State (v187 — Guest & Unlimited-Time Beta Mode)
+    // Public Open-World State (v187–v188 — Strict Public Mode vs Member Portal Mode)
     publicModeState: {
         active: false,
+        worldMode: 'member', // 'public' | 'member'
         actorMode: 'member', // 'member' | 'guest'
         unlimitedBeta: false,
         publicTimeLimitEnabled: false,
         profile: null,
         joinCode: null,
+        campfireCode: null,
+        courseSlug: null,
+        featuredEvent: null,
+        worldLoop: null,
+        publicCoopRoom: null,
+        publicCoopCallouts: null,
         onRequestUpgrade: null,
         onPublicGameCompleted: null
+    },
+
+    isPublicWorldMode() {
+        return Boolean(this.publicModeState && this.publicModeState.worldMode === 'public');
     },
     viewportResizeObserver: null,
     viewportResizeTimer: null,
@@ -1407,13 +1420,25 @@ const EmberHavenEngine = {
         this.loadHudModePreference();
 
         const opts = (options && typeof options === 'object') ? options : {};
+        const resolvedActorMode = opts.actorMode === 'guest' ? 'guest' : 'member';
+        const isExplorerProfile = Boolean(opts.profile && opts.profile.isExploring);
+        const resolvedWorldMode = (opts.worldMode === 'public' || opts.publicMode === true || resolvedActorMode === 'guest' || isExplorerProfile)
+            ? 'public'
+            : 'member';
         this.publicModeState = {
-            active: Boolean(opts.publicMode),
-            actorMode: opts.actorMode === 'guest' ? 'guest' : 'member',
+            active: Boolean(opts.publicMode || resolvedWorldMode === 'public'),
+            worldMode: resolvedWorldMode,
+            actorMode: resolvedActorMode,
             unlimitedBeta: Boolean(opts.unlimitedBeta),
             publicTimeLimitEnabled: Boolean(opts.publicTimeLimitEnabled),
             profile: opts.profile || null,
             joinCode: opts.joinCode || null,
+            campfireCode: opts.campfireCode || null,
+            courseSlug: opts.courseSlug || null,
+            featuredEvent: opts.featuredEvent || null,
+            worldLoop: null,
+            publicCoopRoom: null,
+            publicCoopCallouts: null,
             onRequestUpgrade: typeof opts.onRequestUpgrade === 'function' ? opts.onRequestUpgrade : null,
             onPublicGameCompleted: typeof opts.onPublicGameCompleted === 'function' ? opts.onPublicGameCompleted : null
         };
@@ -1440,22 +1465,26 @@ const EmberHavenEngine = {
             this.startPresenceHeartbeat();
         }
 
-        if (this.publicModeState.actorMode === 'guest') {
+        if (this.isPublicWorldMode()) {
+            this.placesState.places = [...PUBLIC_GENERAL_DISTRICTS];
+            this.syncSanctuaryMirrorVisuals();
             this.renderHUD();
-            try {
-                const placesRes = await fetch('/api/koinonia/public/places', { credentials: 'same-origin', cache: 'no-store' });
-                if (placesRes.ok) {
-                    const pData = await placesRes.json().catch(() => null);
-                    if (pData && Array.isArray(pData.places) && pData.places.length > 0) {
-                        this.placesState.places = pData.places;
-                        this.renderHUD();
-                    }
-                }
-            } catch (_err) {}
-            return;
+            await this.fetchPublicWorldLoop();
+            if (this.publicModeState.campfireCode) {
+                this.openCampfiresUI({ campfireCode: this.publicModeState.campfireCode });
+            } else if (this.publicModeState.courseSlug) {
+                this.openSummitTrials({ courseSlug: this.publicModeState.courseSlug });
+            } else if (this.publicModeState.joinCode) {
+                this.openPublicBuildersCoopModal(this.publicModeState.joinCode);
+            }
+            if (this.publicModeState.actorMode === 'guest') {
+                return;
+            }
         }
 
-        this.maybeShowFirstLaunchBriefing();
+        if (!this.isPublicWorldMode()) {
+            this.maybeShowFirstLaunchBriefing();
+        }
         await Promise.all([
             this.fetchState(),
             this.fetchMirrorData(),
@@ -1488,6 +1517,12 @@ const EmberHavenEngine = {
         }
         if (typeof KoinoniaAlphaHub !== 'undefined' && KoinoniaAlphaHub && typeof KoinoniaAlphaHub.isOpen === 'function' && KoinoniaAlphaHub.isOpen()) {
             KoinoniaAlphaHub.close();
+        }
+        if (typeof KoinoniaSummitTrials !== 'undefined' && KoinoniaSummitTrials && typeof KoinoniaSummitTrials.isOpen === 'function' && KoinoniaSummitTrials.isOpen()) {
+            KoinoniaSummitTrials.close();
+        }
+        if (typeof window !== 'undefined' && window.KoinoniaCampfiresUI && typeof window.KoinoniaCampfiresUI.isOpen === 'function' && window.KoinoniaCampfiresUI.isOpen()) {
+            window.KoinoniaCampfiresUI.close();
         }
         this.stopPresenceHeartbeat();
         this.stopPlaytimeHeartbeat();
@@ -2263,14 +2298,23 @@ const EmberHavenEngine = {
     syncSanctuaryMirrorVisuals() {
         const ctx = this.sanctuaryCtx;
         if (!ctx || !ctx.worldCtx) return;
+        const isPublic = this.isPublicWorldMode();
         const relicsList = Array.isArray(this.state && this.state.unlockedRelics)
             ? this.state.unlockedRelics
             : (Array.isArray(this.campaignState.unlockedRelics) ? this.campaignState.unlockedRelics : []);
+        const goalUnlocked = Boolean(
+            this.publicModeState
+            && this.publicModeState.worldLoop
+            && this.publicModeState.worldLoop.communityGoal
+            && this.publicModeState.worldLoop.communityGoal.unlocked
+        );
         syncArchipelagoLandmarks(ctx.worldCtx, {
-            places: this.placesState.places,
-            mirrorData: this.mirrorState && this.mirrorState.data,
-            unlockedRelics: relicsList,
-            treeStage: ctx.treeStage || 1
+            places: isPublic ? PUBLIC_GENERAL_DISTRICTS : this.placesState.places,
+            mirrorData: isPublic ? null : (this.mirrorState && this.mirrorState.data),
+            unlockedRelics: isPublic ? [] : relicsList,
+            treeStage: ctx.treeStage || 1,
+            worldMode: isPublic ? 'public' : 'member',
+            communityGoalUnlocked: goalUnlocked
         });
     },
 
@@ -6473,9 +6517,12 @@ const EmberHavenEngine = {
                </div>`
             : '';
 
-        const activePlaces = Array.isArray(this.placesState.places) && this.placesState.places.length > 0
-            ? this.placesState.places.filter((p) => p && p.isActive !== false && p.is_active !== 0)
-            : DEFAULT_ARCHIPELAGO_PLACES;
+        const isPublicWorld = this.isPublicWorldMode();
+        const activePlaces = isPublicWorld
+            ? PUBLIC_GENERAL_DISTRICTS
+            : (Array.isArray(this.placesState.places) && this.placesState.places.length > 0
+                ? this.placesState.places.filter((p) => p && p.isActive !== false && p.is_active !== 0)
+                : DEFAULT_ARCHIPELAGO_PLACES);
         const activeSlug = this.placesState.activePlaceSlug;
         const districtChipsHtml = [
             `<button type="button" class="eh-district-chip ${!activeSlug ? 'eh-district-chip--active' : ''}" data-eh-district-overview="1">🗺️ Overview</button>`,
@@ -6578,7 +6625,7 @@ const EmberHavenEngine = {
                </div>`
             : '';
 
-        const actionsPopoverHtml = actionsOpen
+        const actionsPopoverHtml = (!isPublicWorld && actionsOpen)
             ? `<div id="ehActionsPopover" class="eh-actions-popover" role="menu" aria-label="Quick Actions">
                     <button type="button" class="eh-dock-btn ${wateredToday ? 'eh-dock-btn--done' : ''}" data-ember-haven-action="water">
                         <span class="eh-dock-btn__icon" aria-hidden="true">${wateredToday ? '✅' : '💧'}</span>
@@ -6601,6 +6648,20 @@ const EmberHavenEngine = {
                             <span class="eh-dock-btn__sub">${isRestMode ? 'Resting' : '+20% Team Bonus'}</span>
                         </span>
                     </button>
+                    <button type="button" class="eh-dock-btn" data-eh-open-campfires="1">
+                        <span class="eh-dock-btn__icon" aria-hidden="true">🔥</span>
+                        <span class="eh-actions-popover__copy">
+                            <span class="eh-dock-btn__label">Campfires</span>
+                            <span class="eh-dock-btn__sub">Friend Groups &amp; Queue</span>
+                        </span>
+                    </button>
+                    <button type="button" class="eh-dock-btn" data-eh-open-summit="1">
+                        <span class="eh-dock-btn__icon" aria-hidden="true">⛰️</span>
+                        <span class="eh-actions-popover__copy">
+                            <span class="eh-dock-btn__label">Summit Trials</span>
+                            <span class="eh-dock-btn__sub">3 Courses × 3 Tiers</span>
+                        </span>
+                    </button>
                     <button type="button" class="eh-dock-btn" data-ember-haven-action="open-fellowship">
                         <span class="eh-dock-btn__icon" aria-hidden="true">✨</span>
                         <span class="eh-actions-popover__copy">
@@ -6611,7 +6672,24 @@ const EmberHavenEngine = {
                </div>`
             : '';
 
-        const dockBodyHtml = dockExpanded
+        const publicGoalData = this.publicModeState && this.publicModeState.worldLoop && this.publicModeState.worldLoop.communityGoal;
+        const publicGoalPct = publicGoalData ? Number(publicGoalData.percent) || 0 : 0;
+        const dockBodyHtml = isPublicWorld
+            ? `<div class="eh-dock-slim eh-dock-slim--public" data-eh-dock-public="1" role="toolbar" aria-label="Koinonia Public Open-World Controls">
+                    <button type="button" class="eh-dock-slim-btn" data-eh-open-campfires="1" title="Community-Stewarded Campfires">
+                        <span aria-hidden="true">🔥</span><span>Campfires</span>
+                    </button>
+                    <button type="button" class="eh-dock-slim-btn" data-eh-open-public-play="1" title="Play Summit Trials, Hoops &amp; Co-Op">
+                        <span aria-hidden="true">🎮</span><span>Play</span>
+                    </button>
+                    <button type="button" class="eh-dock-slim-btn ${mapStripVisible ? 'eh-dock-slim-btn--active' : ''}" data-eh-toggle-map="1" aria-pressed="${mapStripVisible ? 'true' : 'false'}" title="6 General Open-World Districts">
+                        <span aria-hidden="true">🗺️</span><span>Districts</span>
+                    </button>
+                    <button type="button" class="eh-dock-slim-btn" data-eh-open-world-loop="1" title="Daily Values Theme &amp; Shared Community Goal (${publicGoalPct}%)">
+                        <span aria-hidden="true">🌟</span><span>Goals</span>
+                    </button>
+               </div>`
+            : (dockExpanded
             ? `<div class="eh-dock-grid eh-dock-grid--six" data-eh-dock-expanded="1">
                     <button type="button" class="eh-dock-btn eh-dock-btn--mirror" data-ember-haven-action="open-mirror">
                         <span class="eh-dock-btn__icon" aria-hidden="true">🌿</span>
@@ -6657,7 +6735,7 @@ const EmberHavenEngine = {
                     <button type="button" class="eh-dock-slim-btn ${mapStripVisible ? 'eh-dock-slim-btn--active' : ''}" data-eh-toggle-map="1" aria-pressed="${mapStripVisible ? 'true' : 'false'}" title="Island Places Map">
                         <span aria-hidden="true">🗺️</span><span>Map</span>
                     </button>
-               </div>`;
+               </div>`);
 
         const isModalBlockingRoam = Boolean((this.sheetEl && !this.sheetEl.hidden) || (this.briefingEl && !this.briefingEl.hidden) || (this.avatarState && this.avatarState.open));
         const showRoamJoystick = Boolean(this.uiPrefs && this.uiPrefs.joystick && !dockExpanded && !isModalBlockingRoam && !this.greetState.open);
@@ -7310,6 +7388,9 @@ const EmberHavenEngine = {
     findPlaceBySlug(slug) {
         const key = String(slug || '').trim();
         if (!key) return null;
+        if (this.isPublicWorldMode()) {
+            return PUBLIC_GENERAL_DISTRICTS.find((p) => p && p.slug === key) || null;
+        }
         const list = Array.isArray(this.placesState.places) && this.placesState.places.length > 0
             ? this.placesState.places
             : DEFAULT_ARCHIPELAGO_PLACES;
@@ -7435,18 +7516,35 @@ const EmberHavenEngine = {
         this.audio.playSoftClick();
         this.closeSheet();
         this.stopLoop();
+        const isPublic = this.isPublicWorldMode();
         const mirrorData = this.mirrorState && this.mirrorState.data;
-        const isRestMode = Boolean(mirrorData && mirrorData.screenTime && mirrorData.screenTime.isRestMode);
+        const isRestMode = !isPublic && Boolean(mirrorData && mirrorData.screenTime && mirrorData.screenTime.isRestMode);
         const overview = this.sportsState && this.sportsState.overview;
-        const personalBest = Number(overview && overview.personalBest && overview.personalBest.bestScore) || 0;
+        const personalBest = Number(
+            (isPublic && this.publicModeState && this.publicModeState.profile && this.publicModeState.profile.progress && this.publicModeState.profile.progress.hoopsBestScore)
+            || (overview && overview.personalBest && overview.personalBest.bestScore)
+            || 0
+        ) || 0;
 
         KoinoniaSports.open({
+            publicMode: isPublic,
+            actorMode: (this.publicModeState && this.publicModeState.actorMode) || 'member',
             graphicsMode: (this.uiPrefs && this.uiPrefs.graphicsMode) || 'standard',
             isRestMode,
             muted: Boolean(this.audio && this.audio.muted),
             personalBest,
-            challenge: challenge || null,
-            overviewData: overview || null,
+            challenge: isPublic ? null : (challenge || null),
+            overviewData: isPublic ? null : (overview || null),
+            onPublicRoundComplete: (data) => {
+                if (data && data.communityGoal && this.publicModeState && this.publicModeState.worldLoop) {
+                    this.publicModeState.worldLoop.communityGoal = data.communityGoal;
+                    this.syncSanctuaryMirrorVisuals();
+                    this.renderHUD();
+                }
+                if (this.publicModeState && typeof this.publicModeState.onPublicGameCompleted === 'function') {
+                    this.publicModeState.onPublicGameCompleted({ hoopsBestScore: data && data.personalBest ? data.personalBest : 0 });
+                }
+            },
             onAudioToggle: (muted) => {
                 if (this.audio && Boolean(this.audio.muted) !== Boolean(muted)) {
                     this.audio.toggleMute();
@@ -7456,8 +7554,12 @@ const EmberHavenEngine = {
             onClose: () => {
                 if (!this.isOpenFlag) return;
                 this.startLoop();
-                void this.fetchSportsOverview({ rerenderIfOpen: false });
-                void this.fetchPlacesData();
+                if (isPublic) {
+                    void this.fetchPublicWorldLoop();
+                } else {
+                    void this.fetchSportsOverview({ rerenderIfOpen: false });
+                    void this.fetchPlacesData();
+                }
             }
         });
     },
@@ -7909,7 +8011,11 @@ const EmberHavenEngine = {
             && KoinoniaStoryRescue
             && typeof KoinoniaStoryRescue.isOpen === 'function'
             && KoinoniaStoryRescue.isOpen();
-        return Boolean(sportsOpen || storyOpen);
+        const summitOpen = typeof KoinoniaSummitTrials !== 'undefined'
+            && KoinoniaSummitTrials
+            && typeof KoinoniaSummitTrials.isOpen === 'function'
+            && KoinoniaSummitTrials.isOpen();
+        return Boolean(sportsOpen || storyOpen || summitOpen);
     },
 
     launchStoryRescue(slug, levelNum = null) {
@@ -8166,8 +8272,468 @@ const EmberHavenEngine = {
         return `${tabsHtml}${tabContentHtml}${errHtml}<div class="eh-blessings-note">💛 ${escapeHtml(place.pastoralNote || 'Sports points celebrate fun, fellowship & participation — separate from Faith Quest & Growth Journey, and never a holiness score.')}</div>`;
     },
 
+    // ========================================================================
+    // v188 — Public Open-World Loop, Summit Trials, Campfires & Builders Bay Co-Op
+    // ========================================================================
+    async fetchPublicWorldLoop() {
+        try {
+            const res = await fetch('/api/koinonia/public/world-loop', {
+                credentials: 'same-origin',
+                cache: 'no-store'
+            });
+            const data = await res.json().catch(() => null);
+            if (res.ok && data && data.ok) {
+                this.publicModeState.worldLoop = data;
+                this.syncSanctuaryMirrorVisuals();
+                this.renderHUD();
+            }
+            return data;
+        } catch (_err) {
+            return null;
+        }
+    },
+
+    openCampfiresUI(opts = {}) {
+        const api = typeof window !== 'undefined' ? window.KoinoniaCampfiresUI : null;
+        if (!api || typeof api.open !== 'function') {
+            this.showToast('Campfires is loading — try again in a moment.');
+            return;
+        }
+        this.closeSheet();
+        api.open({
+            campfireCode: opts.campfireCode || '',
+            onGoalUpdated: (goal) => {
+                if (this.publicModeState && this.publicModeState.worldLoop) {
+                    this.publicModeState.worldLoop.communityGoal = goal;
+                    this.syncSanctuaryMirrorVisuals();
+                    this.renderHUD();
+                }
+            },
+            onLaunchCoop: () => {
+                if (this.isPublicWorldMode()) {
+                    this.openPublicBuildersCoopModal();
+                } else {
+                    this.openCoopModal();
+                }
+            }
+        });
+    },
+
+    openSummitTrials(opts = {}) {
+        this.closeSheet();
+        this.stopLoop();
+        const wl = this.publicModeState && this.publicModeState.worldLoop;
+        KoinoniaSummitTrials.open({
+            courseSlug: opts.courseSlug || null,
+            featuredCourseSlug: (wl && wl.featuredCourseSlug) || 'sky-ridge-run',
+            graphicsMode: (this.uiPrefs && this.uiPrefs.graphicsMode) || 'standard',
+            avatarConfig: (this.avatarState && this.avatarState.config) || {},
+            muted: Boolean(this.audio && this.audio.muted),
+            actorMode: (this.publicModeState && this.publicModeState.actorMode) || 'member',
+            onRequestUpgrade: (msg) => {
+                if (this.publicModeState && typeof this.publicModeState.onRequestUpgrade === 'function') {
+                    this.publicModeState.onRequestUpgrade(msg);
+                }
+            },
+            onRunCompleted: (result) => {
+                if (result && result.communityGoal && this.publicModeState && this.publicModeState.worldLoop) {
+                    this.publicModeState.worldLoop.communityGoal = result.communityGoal;
+                    this.syncSanctuaryMirrorVisuals();
+                    this.renderHUD();
+                }
+                if (this.publicModeState && typeof this.publicModeState.onPublicGameCompleted === 'function') {
+                    this.publicModeState.onPublicGameCompleted({ gamesCompleted: 1 });
+                }
+            },
+            onClose: () => {
+                if (!this.isOpenFlag) return;
+                this.startLoop();
+                if (this.isPublicWorldMode()) {
+                    void this.fetchPublicWorldLoop();
+                }
+            }
+        });
+    },
+
+    openPublicPlayHub() {
+        if (!this.sheetEl) return;
+        this.sheetEl.className = 'eh-sheet-backdrop eh-sheet-backdrop--center';
+        this.sheetEl.hidden = false;
+        const wl = this.publicModeState && this.publicModeState.worldLoop;
+        const theme = (wl && wl.theme) || { icon: '🌟', title: 'Everyday Values', tagline: 'Play, encourage, and grow together!' };
+
+        this.sheetEl.innerHTML = `
+            <div class="eh-sheet eh-sheet--mirror eh-public-modal" role="dialog" aria-modal="true" aria-label="Play Hub">
+                <div class="eh-sheet__head">
+                    <div>
+                        <span class="eh-eyebrow">Koinonia Open-World Play</span>
+                        <h3>🎮 General Game Hub</h3>
+                    </div>
+                    <button type="button" class="eh-sheet__close" data-ember-haven-action="close-sheet" aria-label="Close">✕</button>
+                </div>
+                <div class="eh-public-hub-grid">
+                    <button type="button" class="eh-public-hub-card" data-eh-open-summit="1">
+                        <span class="eh-public-hub-card__icon">⛰️</span>
+                        <strong>Summit Trials</strong>
+                        <small>3 Rotating 3D Courses × Bronze, Silver &amp; Gold Master tiers</small>
+                    </button>
+                    <button type="button" class="eh-public-hub-card" data-eh-launch-hoops="1">
+                        <span class="eh-public-hub-card__icon">🏀</span>
+                        <strong>Sports Fest Hoops</strong>
+                        <small>10-shot 3D Free-Throw Hoops &amp; Public Leaderboard</small>
+                    </button>
+                    <button type="button" class="eh-public-hub-card" data-eh-open-public-coop="1">
+                        <span class="eh-public-hub-card__icon">⚓</span>
+                        <strong>Builders Bay 2–4P Co-Op</strong>
+                        <small>Team up via 4-letter squad code &amp; safe preset callouts</small>
+                    </button>
+                    <button type="button" class="eh-public-hub-card" data-eh-open-world-loop="1">
+                        <span class="eh-public-hub-card__icon">${escapeHtml(theme.icon)}</span>
+                        <strong>Everyday Hero Daily Quests</strong>
+                        <small>Today: ${escapeHtml(theme.title)} — boost the Island Goal Bar</small>
+                    </button>
+                </div>
+                <div class="eh-blessings-note">💛 Play, teamwork &amp; mastery milestones — never a holiness score.</div>
+            </div>
+        `;
+    },
+
+    async openWorldLoopDrawer() {
+        if (!this.sheetEl) return;
+        this.sheetEl.className = 'eh-sheet-backdrop eh-sheet-backdrop--center';
+        this.sheetEl.hidden = false;
+        const wl = (await this.fetchPublicWorldLoop()) || this.publicModeState.worldLoop;
+        if (!wl) {
+            this.sheetEl.innerHTML = `<div class="eh-sheet eh-public-modal"><div class="eh-sheet__head"><h3>🌟 Daily Goals</h3><button type="button" class="eh-sheet__close" data-ember-haven-action="close-sheet">✕</button></div><p>Could not load today’s goals right now.</p></div>`;
+            return;
+        }
+        const theme = wl.theme || {};
+        const goal = wl.communityGoal || { currentPoints: 0, targetPoints: 250, percent: 0, contributorsCount: 0, unlocked: false };
+        const quests = Array.isArray(wl.dailyQuests) ? wl.dailyQuests : [];
+        const titles = Array.isArray(wl.masteryTitles) ? wl.masteryTitles : [];
+
+        const questsHtml = quests.map((q) => {
+            let actionHtml = q.claimed
+                ? '<span class="eh-mirror-pill eh-mirror-pill--verified">✓ Completed</span>'
+                : (q.kind === 'summit'
+                    ? `<button type="button" class="eh-btn-primary eh-btn-sm" data-eh-open-summit="1">Play Summit</button>`
+                    : (q.kind === 'hoops'
+                        ? `<button type="button" class="eh-btn-primary eh-btn-sm" data-eh-launch-hoops="1">Play Hoops</button>`
+                        : `<div class="eh-cove-choices">${(theme.coveChoices || []).map((c) => `
+                            <button type="button" class="eh-cove-choice-btn" data-eh-claim-quest="${escapeHtml(q.id)}" data-eh-choice-key="${escapeHtml(c.key)}">${escapeHtml(c.label)}</button>
+                        `).join('')}</div>`));
+            return `
+                <div class="eh-quest-card">
+                    <div class="eh-quest-card__top">
+                        <strong>${escapeHtml(q.icon)} ${escapeHtml(q.title)}</strong>
+                        <span class="eh-mirror-pill">+${Number(q.lanternPoints) || 10} 🏮</span>
+                    </div>
+                    <p class="eh-quest-card__desc">${escapeHtml(q.description)}</p>
+                    <div class="eh-quest-card__act">${actionHtml}</div>
+                </div>
+            `;
+        }).join('');
+
+        const titlesHtml = titles.map((t) => `
+            <span class="eh-mastery-chip ${t.unlocked ? 'is-unlocked' : ''}" title="${escapeHtml(t.desc)}">
+                ${escapeHtml(t.icon)} ${escapeHtml(t.label)}
+            </span>
+        `).join('');
+
+        this.sheetEl.innerHTML = `
+            <div class="eh-sheet eh-sheet--mirror eh-public-modal" role="dialog" aria-modal="true" aria-label="Daily Values & Community Goal">
+                <div class="eh-sheet__head">
+                    <div>
+                        <span class="eh-eyebrow">${escapeHtml(theme.dayName || 'Today')}’s Values Theme</span>
+                        <h3>${escapeHtml(theme.icon || '🌟')} ${escapeHtml(theme.title || 'Community Goals')}</h3>
+                    </div>
+                    <button type="button" class="eh-sheet__close" data-ember-haven-action="close-sheet" aria-label="Close">✕</button>
+                </div>
+                <p class="eh-place-desc">${escapeHtml(theme.tagline || '')}</p>
+
+                <div class="eh-goal-banner ${goal.unlocked ? 'is-unlocked' : ''}">
+                    <div class="eh-goal-banner__head">
+                        <strong>🏮 Shared Community Goal Bar</strong>
+                        <span>${Number(goal.currentPoints)} / ${Number(goal.targetPoints)} (${Number(goal.percent)}%)</span>
+                    </div>
+                    <div class="eh-progress-track">
+                        <div class="eh-progress-fill" style="width:${Math.max(3, Math.min(100, Number(goal.percent) || 0))}%"></div>
+                    </div>
+                    <small>${goal.unlocked ? '🎆 100% Unlocked! Golden Sunset Celebration Lanterns are shining across Koinonia Island!' : `${Number(goal.contributorsCount) || 0} players contributing today — reach 100% to light Sunset Celebration Lanterns!`}</small>
+                </div>
+
+                <div class="eh-section-stack">
+                    <h4>🎯 Today’s 3 Cross-District Quests</h4>
+                    ${questsHtml}
+                </div>
+
+                <div class="eh-section-stack">
+                    <h4>🏅 Personal Mastery Titles &amp; Unlocks</h4>
+                    <div class="eh-mastery-wrap">${titlesHtml}</div>
+                </div>
+                <div class="eh-blessings-note">💛 ${escapeHtml(wl.pastoralNote || 'Celebrates fun, teamwork, and everyday growth — never a holiness score.')}</div>
+            </div>
+        `;
+    },
+
+    async claimWorldLoopQuest(questId, choiceKey = null) {
+        try {
+            const res = await fetch('/api/koinonia/public/world-loop/quest-claim', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'same-origin',
+                cache: 'no-store',
+                body: JSON.stringify({ questId, choiceKey })
+            });
+            const data = await res.json().catch(() => null);
+            if (res.ok && data && data.ok) {
+                this.showToast(data.alreadyClaimed ? 'Already completed today!' : `🌟 Quest complete! +${Number(data.lanternsAdded) || 8} lanterns to today’s Goal Bar!`);
+                await this.openWorldLoopDrawer();
+            } else {
+                this.showToast((data && data.error) || 'Could not claim quest.');
+            }
+        } catch (_err) {
+            this.showToast('Unable to reach server right now.');
+        }
+    },
+
+    renderPublicDistrictModal(place) {
+        if (!this.sheetEl || !place) return;
+        this.sheetEl.className = 'eh-sheet-backdrop eh-sheet-backdrop--center';
+        this.sheetEl.hidden = false;
+
+        const slug = String(place.slug || '');
+        let actionRowHtml = '';
+        let extraBodyHtml = '';
+
+        if (slug === 'campfire-commons') {
+            actionRowHtml = `
+                <button type="button" class="eh-btn-primary" data-eh-open-campfires="1">🔥 Open Campfires</button>
+                <button type="button" class="eh-btn-secondary" data-eh-open-avatar="1">👕 Customize Avatar</button>
+            `;
+        } else if (slug === 'sports-fest-grounds') {
+            actionRowHtml = `
+                <button type="button" class="eh-btn-primary" data-eh-launch-hoops="1">🏀 Play 3D Free-Throw Hoops</button>
+            `;
+            extraBodyHtml = `
+                <div class="eh-mirror-card eh-mirror-card--soft">
+                    <h4>🏟️ Coming in Phase 4 Stadium Events</h4>
+                    <div class="eh-mastery-wrap">
+                        <span class="eh-mastery-chip">⚽ Penalty Kick</span>
+                        <span class="eh-mastery-chip">🏐 Volley Rally</span>
+                        <span class="eh-mastery-chip">🏃 Sprint Relay</span>
+                    </div>
+                </div>
+            `;
+        } else if (slug === 'summit-trials') {
+            actionRowHtml = `
+                <button type="button" class="eh-btn-primary" data-eh-open-summit="1">⛰️ Launch Summit Trials</button>
+            `;
+        } else if (slug === 'builders-bay') {
+            actionRowHtml = `
+                <button type="button" class="eh-btn-primary" data-eh-open-public-coop="1">⚓ Launch 2–4P Builders Co-Op</button>
+            `;
+        } else if (slug === 'adventure-values-cove') {
+            actionRowHtml = `
+                <button type="button" class="eh-btn-primary" data-eh-open-world-loop="1">🧭 Open Today’s Values &amp; Quests</button>
+            `;
+        } else if (slug === 'torchbearers-live-stage') {
+            const ev = this.publicModeState && this.publicModeState.featuredEvent;
+            extraBodyHtml = ev ? `
+                <div class="eh-place-event-card">
+                    <strong>📅 ${escapeHtml(ev.title)}</strong>
+                    <div class="eh-place-event-card__meta">${escapeHtml(ev.date || 'Upcoming')} · ${escapeHtml(ev.locationLabel || 'Cebu / Torchbearers')}</div>
+                </div>
+            ` : '';
+            actionRowHtml = `
+                <a href="${escapeHtml((ev && ev.preregUrl) || '/?return=/play')}" class="eh-btn-primary" style="text-decoration:none;text-align:center;">🎟️ Join Us in Real Life (Free VIP Pass)</a>
+            `;
+        }
+
+        this.sheetEl.innerHTML = `
+            <div class="eh-sheet eh-sheet--mirror eh-public-modal" role="dialog" aria-modal="true" aria-label="${escapeHtml(place.name)}">
+                <div class="eh-sheet__head">
+                    <div>
+                        <span class="eh-eyebrow">Koinonia Open-World District</span>
+                        <h3>${escapeHtml(place.icon || '🏝️')} ${escapeHtml(place.name)}</h3>
+                    </div>
+                    <button type="button" class="eh-sheet__close" data-ember-haven-action="close-sheet" aria-label="Close">✕</button>
+                </div>
+                <p class="eh-place-desc">${escapeHtml(place.description || '')}</p>
+                ${extraBodyHtml}
+                <div class="eh-place-tip">${escapeHtml(place.unlockHint || '')}</div>
+                <div class="eh-public-modal-actions">${actionRowHtml}</div>
+            </div>
+        `;
+    },
+
+    async openPublicBuildersCoopModal(prefillJoinCode = '') {
+        if (!this.sheetEl) return;
+        this.sheetEl.className = 'eh-sheet-backdrop eh-sheet-backdrop--center';
+        this.sheetEl.hidden = false;
+        if (!this.publicModeState.publicCoopCallouts) {
+            try {
+                const res = await fetch('/api/koinonia/public/coop/callouts', { credentials: 'same-origin', cache: 'no-store' });
+                const data = await res.json().catch(() => null);
+                if (res.ok && data && data.callouts) this.publicModeState.publicCoopCallouts = data.callouts;
+            } catch (_err) {}
+        }
+        if (prefillJoinCode && !this.publicModeState.publicCoopRoom) {
+            await this.joinPublicCoopRoom(prefillJoinCode);
+            return;
+        }
+        this.renderPublicBuildersCoopModal();
+    },
+
+    renderPublicBuildersCoopModal(errorMsg = '') {
+        if (!this.sheetEl) return;
+        const room = this.publicModeState.publicCoopRoom;
+        const callouts = this.publicModeState.publicCoopCallouts || {
+            ready: '🎮 Ready to build!',
+            help_here: '⚓ Need a hand over here!',
+            on_my_way: '🏃 On my way!',
+            great_team: '🤝 Awesome teamwork!'
+        };
+
+        const bodyHtml = !room
+            ? `
+                <p class="eh-place-desc">Team up with 2–4 friends (guests &amp; Torchbearers members together!) using a 4-letter squad code.</p>
+                ${errorMsg ? `<div class="kcf-alert kcf-alert--err">${escapeHtml(errorMsg)}</div>` : ''}
+                <div class="eh-public-modal-actions">
+                    <button type="button" class="eh-btn-primary" data-eh-pcoop-create="1">⚓ Create New Squad Room</button>
+                </div>
+                <div class="eh-pcoop-join-row">
+                    <input type="text" class="kp-input" maxlength="4" placeholder="4-letter code (e.g. ABCD)" data-eh-pcoop-code-input="1">
+                    <button type="button" class="eh-btn-secondary" data-eh-pcoop-join-submit="1">Join</button>
+                </div>
+            `
+            : `
+                <div class="eh-goal-banner">
+                    <div class="eh-goal-banner__head">
+                        <strong>Squad Code: ${escapeHtml(room.code)}</strong>
+                        <button type="button" class="eh-btn-sm" data-eh-pcoop-copy="${escapeHtml(room.code)}">🔗 Copy ?join=${escapeHtml(room.code)}</button>
+                    </div>
+                    <small>${Number(room.playerCount)} / ${Number(room.maxPlayers)} Builders in Squad · Status: ${escapeHtml(room.status)}</small>
+                </div>
+                <div class="kcf-members-row">
+                    ${(room.players || []).map((p) => `<span class="kcf-member-chip"><strong>${escapeHtml(p.displayName)}</strong><small>${p.isHost ? 'Host' : (p.actorType === 'guest' ? 'Guest' : 'Member')}</small></span>`).join('')}
+                </div>
+                <div class="eh-section-stack">
+                    <h4>Safe Preset Team Callouts</h4>
+                    <div class="kcf-cheers-grid">
+                        ${Object.entries(callouts).map(([k, lbl]) => `<button type="button" class="kcf-cheer-btn" data-eh-pcoop-callout="${escapeHtml(k)}">${escapeHtml(lbl)}</button>`).join('')}
+                    </div>
+                </div>
+                ${(room.callouts && room.callouts.length > 0) ? `
+                    <div class="kcf-feed">${room.callouts.slice(-5).map((c) => `<div class="kcf-feed-row"><strong>${escapeHtml(c.displayName)}</strong>: ${escapeHtml(c.label)}</div>`).join('')}</div>
+                ` : ''}
+                <div class="eh-public-modal-actions">
+                    <button type="button" class="eh-btn-primary" data-eh-pcoop-complete="1">🔥 Complete Harbor Teamwork Run (+15 🏮)</button>
+                </div>
+            `;
+
+        this.sheetEl.innerHTML = `
+            <div class="eh-sheet eh-sheet--mirror eh-public-modal" role="dialog" aria-modal="true" aria-label="Builders Bay 2-4P Co-Op">
+                <div class="eh-sheet__head">
+                    <div>
+                        <span class="eh-eyebrow">Builders Bay · 2–4P Co-Op Squads</span>
+                        <h3>⚓ Harbor Teamwork</h3>
+                    </div>
+                    <button type="button" class="eh-sheet__close" data-ember-haven-action="close-sheet" aria-label="Close">✕</button>
+                </div>
+                ${bodyHtml}
+            </div>
+        `;
+    },
+
+    async createPublicCoopRoom() {
+        const res = await fetch('/api/koinonia/public/coop/rooms', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'same-origin',
+            cache: 'no-store',
+            body: JSON.stringify({})
+        });
+        const data = await res.json().catch(() => null);
+        if (res.ok && data && data.ok && data.room) {
+            this.publicModeState.publicCoopRoom = data.room;
+            this.renderPublicBuildersCoopModal();
+        } else {
+            this.renderPublicBuildersCoopModal((data && data.error) || 'Could not create squad room.');
+        }
+    },
+
+    async joinPublicCoopRoom(codeRaw) {
+        const code = String(codeRaw || '').trim().toUpperCase();
+        if (!code) {
+            this.renderPublicBuildersCoopModal('Enter a 4-letter squad code.');
+            return;
+        }
+        const res = await fetch(`/api/koinonia/public/coop/rooms/${encodeURIComponent(code)}/join`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'same-origin',
+            cache: 'no-store',
+            body: JSON.stringify({})
+        });
+        const data = await res.json().catch(() => null);
+        if (res.ok && data && data.ok && data.room) {
+            this.publicModeState.publicCoopRoom = data.room;
+            this.renderPublicBuildersCoopModal();
+        } else {
+            this.renderPublicBuildersCoopModal((data && data.error) || 'Could not join squad room.');
+        }
+    },
+
+    async sendPublicCoopCallout(calloutKey) {
+        const room = this.publicModeState.publicCoopRoom;
+        if (!room || !room.code) return;
+        const res = await fetch(`/api/koinonia/public/coop/rooms/${encodeURIComponent(room.code)}/callout`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'same-origin',
+            cache: 'no-store',
+            body: JSON.stringify({ calloutKey })
+        });
+        const data = await res.json().catch(() => null);
+        if (res.ok && data && data.ok && data.room) {
+            this.publicModeState.publicCoopRoom = data.room;
+            this.renderPublicBuildersCoopModal();
+        }
+    },
+
+    async completePublicCoopRun() {
+        const room = this.publicModeState.publicCoopRoom;
+        if (!room || !room.code) return;
+        const res = await fetch(`/api/koinonia/public/coop/rooms/${encodeURIComponent(room.code)}/complete`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'same-origin',
+            cache: 'no-store',
+            body: JSON.stringify({})
+        });
+        const data = await res.json().catch(() => null);
+        if (res.ok && data && data.ok) {
+            this.publicModeState.publicCoopRoom = data.room || null;
+            if (data.communityGoal && this.publicModeState.worldLoop) {
+                this.publicModeState.worldLoop.communityGoal = data.communityGoal;
+                this.syncSanctuaryMirrorVisuals();
+                this.renderHUD();
+            }
+            this.showToast('⚓ Harbor Teamwork complete! +15 lanterns to today’s Shared Community Goal!');
+            this.closeSheet();
+            if (typeof this.publicModeState.onPublicGameCompleted === 'function') {
+                this.publicModeState.onPublicGameCompleted({ gamesCompleted: 1 });
+            }
+        }
+    },
+
     renderPlaceModal(place, { skipAutoFetch = false } = {}) {
         if (!this.sheetEl || !place) return;
+        if (this.isPublicWorldMode()) {
+            this.renderPublicDistrictModal(place);
+            return;
+        }
         this.sheetEl.className = 'eh-sheet-backdrop eh-sheet-backdrop--center';
         this.sheetEl.hidden = false;
 
@@ -10543,6 +11109,78 @@ const EmberHavenEngine = {
                     } else if (typeof window !== 'undefined' && window.KoinoniaPublicEntry && typeof window.KoinoniaPublicEntry.openUpgradePrompt === 'function') {
                         window.KoinoniaPublicEntry.openUpgradePrompt();
                     }
+                    return;
+                }
+                if (target.closest('[data-eh-open-campfires]')) {
+                    this.audio.playSoftClick();
+                    this.closeHudPopovers(false);
+                    this.openCampfiresUI();
+                    return;
+                }
+                if (target.closest('[data-eh-open-summit]')) {
+                    this.audio.playSoftClick();
+                    this.closeHudPopovers(false);
+                    const btn = target.closest('[data-eh-open-summit]');
+                    const slug = btn.getAttribute('data-eh-summit-course') || null;
+                    this.openSummitTrials({ courseSlug: slug });
+                    return;
+                }
+                if (target.closest('[data-eh-open-public-play]')) {
+                    this.audio.playSoftClick();
+                    this.closeHudPopovers(false);
+                    this.openPublicPlayHub();
+                    return;
+                }
+                if (target.closest('[data-eh-open-world-loop]')) {
+                    this.audio.playSoftClick();
+                    this.closeHudPopovers(false);
+                    void this.openWorldLoopDrawer();
+                    return;
+                }
+                if (target.closest('[data-eh-open-public-coop]')) {
+                    this.audio.playSoftClick();
+                    this.closeHudPopovers(false);
+                    this.openPublicBuildersCoopModal();
+                    return;
+                }
+                const claimBtn = target.closest('[data-eh-claim-quest]');
+                if (claimBtn) {
+                    this.audio.playSoftClick();
+                    void this.claimWorldLoopQuest(
+                        claimBtn.getAttribute('data-eh-claim-quest'),
+                        claimBtn.getAttribute('data-eh-choice-key') || null
+                    );
+                    return;
+                }
+                if (target.closest('[data-eh-pcoop-create]')) {
+                    this.audio.playSoftClick();
+                    void this.createPublicCoopRoom();
+                    return;
+                }
+                if (target.closest('[data-eh-pcoop-join-submit]')) {
+                    this.audio.playSoftClick();
+                    const inp = this.sheetEl && this.sheetEl.querySelector('[data-eh-pcoop-code-input]');
+                    void this.joinPublicCoopRoom(inp ? inp.value : '');
+                    return;
+                }
+                const pCoopCallout = target.closest('[data-eh-pcoop-callout]');
+                if (pCoopCallout) {
+                    this.audio.playSoftClick();
+                    void this.sendPublicCoopCallout(pCoopCallout.getAttribute('data-eh-pcoop-callout'));
+                    return;
+                }
+                if (target.closest('[data-eh-pcoop-complete]')) {
+                    this.audio.playSoftClick();
+                    void this.completePublicCoopRun();
+                    return;
+                }
+                if (target.closest('[data-eh-pcoop-copy]')) {
+                    const code = target.closest('[data-eh-pcoop-copy]').getAttribute('data-eh-pcoop-copy');
+                    const url = `https://koinonia.fogmin.site/?join=${encodeURIComponent(code || '')}`;
+                    if (navigator.clipboard && navigator.clipboard.writeText) {
+                        navigator.clipboard.writeText(url).catch(() => {});
+                    }
+                    this.showToast(`🔗 Squad link copied: ${url}`);
                     return;
                 }
                 if (target.closest('[data-eh-open-leader-screentime]')) {

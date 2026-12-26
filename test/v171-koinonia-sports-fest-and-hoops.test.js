@@ -888,7 +888,7 @@ test('v171 — Koinonia Sports Fest Grounds District, Portal Event Sync & 3D Fre
         assert.equal(dbRow.status, 'declined');
     });
 
-    await t.test('4. public/js/koinonia-sports.js Asset Hygiene, SW Precache Parity (fog-portal-v187) & /faq/ v171 Sync', async () => {
+    await t.test('4. public/js/koinonia-sports.js Asset Hygiene, SW Precache Parity (fog-portal-v188) & /faq/ v171 Sync', async () => {
         const [sportsJs, engineJs, swSource, indexHtml, staticFaqHtml, faqShim] = await Promise.all([
             fsp.readFile(path.join(repositoryRoot, 'public', 'js', 'koinonia-sports.js'), 'utf8'),
             fsp.readFile(path.join(repositoryRoot, 'public', 'js', 'ember-haven-3d.js'), 'utf8'),
@@ -909,12 +909,12 @@ test('v171 — Koinonia Sports Fest Grounds District, Portal Event Sync & 3D Fre
         assert.ok(sportsJs.includes('escapeHtml('), 'koinonia-sports.js must escape dynamic HTML');
 
         // SW & index.html v171 parity
-        assert.ok(swSource.includes("const CACHE_NAME = 'fog-portal-v187';"));
-        assert.ok(swSource.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v187';"));
-        assert.ok(swSource.includes("'/js/koinonia-sports.js?v=187'"), 'sw.js must precache /js/koinonia-sports.js?v=187');
-        assert.ok(indexHtml.includes('fog_sw_reloaded_v187'), 'index.html must bump reload guard to v171');
-        assert.ok(indexHtml.includes('<script type="module" src="/js/koinonia-sports.js?v=187"></script>'), 'index.html must link koinonia-sports.js?v=187');
-        assert.ok(engineJs.includes("from './koinonia-sports.js?v=187'"), 'ember-haven-3d.js must import koinonia-sports.js?v=187');
+        assert.ok(swSource.includes("const CACHE_NAME = 'fog-portal-v188';"));
+        assert.ok(swSource.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v188';"));
+        assert.ok(swSource.includes("'/js/koinonia-sports.js?v=188'"), 'sw.js must precache /js/koinonia-sports.js?v=188');
+        assert.ok(indexHtml.includes('fog_sw_reloaded_v188'), 'index.html must bump reload guard to v171');
+        assert.ok(indexHtml.includes('<script type="module" src="/js/koinonia-sports.js?v=188"></script>'), 'index.html must link koinonia-sports.js?v=188');
+        assert.ok(engineJs.includes("from './koinonia-sports.js?v=188'"), 'ember-haven-3d.js must import koinonia-sports.js?v=188');
 
         const indexAssets = extractIndexLocalAssets(indexHtml);
         for (const asset of indexAssets) {
@@ -922,17 +922,17 @@ test('v171 — Koinonia Sports Fest Grounds District, Portal Event Sync & 3D Fre
         }
 
         // FAQ v171 sync
-        assert.equal(FAQ_ASSET_VERSION, '187');
+        assert.equal(FAQ_ASSET_VERSION, '188');
         const renderedFaq = renderFaqPageHtml({ authenticated: false });
         assert.equal(staticFaqHtml, renderedFaq, 'public/faq/index.html must stay 100% synced with lib/help-faq.js');
-        assert.ok(staticFaqHtml.includes('v187 / Current Portal Features'));
+        assert.ok(staticFaqHtml.includes('v188 / Current Portal Features'));
         assert.ok(staticFaqHtml.includes('Sports Fest Grounds'));
         assert.ok(staticFaqHtml.includes('Free-Throw Hoops'));
         assert.ok(staticFaqHtml.includes('Real-Life Activity Bonus'));
-        assert.ok(faqShim.includes('/js/fog-faq.js?v=187'));
+        assert.ok(faqShim.includes('/js/fog-faq.js?v=188'));
 
         // HTTP 200 static serving check for /js/koinonia-sports.js
-        const sportsRes = await sandbox.request('/js/koinonia-sports.js?v=187');
+        const sportsRes = await sandbox.request('/js/koinonia-sports.js?v=188');
         assert.equal(sportsRes.status, 200);
     });
 });

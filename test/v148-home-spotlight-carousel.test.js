@@ -874,15 +874,15 @@ test('v148 (3): Frontend Carousel Placement, Zero-Flicker Signature Diff, Auto-A
     Spotlight.stopAutoAdvance();
 });
 
-test('v148 (4): fog-portal-v187 Cache-Busting Contract & Static Assets HTTP 200', async () => {
+test('v148 (4): fog-portal-v188 Cache-Busting Contract & Static Assets HTTP 200', async () => {
     const html = await fsp.readFile(path.join(repositoryRoot, 'public', 'index.html'), 'utf8');
     const sw = await fsp.readFile(path.join(repositoryRoot, 'public', 'sw.js'), 'utf8');
 
-    assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v187'"), 'public/sw.js must bump CACHE_NAME to fog-portal-v187');
+    assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v188'"), 'public/sw.js must bump CACHE_NAME to fog-portal-v188');
     assert.ok(sw.includes("'/css/fog-home-spotlight.css?v=148'"), 'public/sw.js must precache /css/fog-home-spotlight.css?v=148');
     assert.ok(sw.includes("'/js/fog-home-spotlight.js?v=158'"), 'public/sw.js must precache /js/fog-home-spotlight.js?v=158');
 
-    assert.ok(html.includes('fog_sw_reloaded_v187'), 'public/index.html must bump reload guard to fog_sw_reloaded_v187');
+    assert.ok(html.includes('fog_sw_reloaded_v188'), 'public/index.html must bump reload guard to fog_sw_reloaded_v188');
     assert.ok(html.includes('/css/fog-home-spotlight.css?v=148'), 'public/index.html must link /css/fog-home-spotlight.css?v=148');
     assert.ok(html.includes('/js/fog-home-spotlight.js?v=158'), 'public/index.html must load /js/fog-home-spotlight.js?v=158');
 

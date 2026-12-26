@@ -238,6 +238,101 @@ export const DEFAULT_ARCHIPELAGO_PLACES = Object.freeze([
     }
 ]);
 
+export const PUBLIC_GENERAL_DISTRICTS = Object.freeze([
+    {
+        id: 101,
+        slug: 'campfire-commons',
+        name: 'Campfire Commons',
+        districtType: 'home',
+        icon: '🔥',
+        description: 'The sunlit central plaza of Koinonia Island — gather around the 12-seat campfire circle, customize your island avatar, and team up on the squad board.',
+        unlockHint: 'Customize your look, send safe preset cheers around the campfire, or start a Campfire with friends.',
+        portalTarget: 'sanctuary',
+        mapX: 0,
+        mapZ: 0,
+        accentColor: '#EA580C',
+        status: 'active',
+        statusLabel: 'Central Plaza'
+    },
+    {
+        id: 102,
+        slug: 'sports-fest-grounds',
+        name: 'Sports Fest Stadium',
+        chipLabel: 'Stadium',
+        signLabel: 'Sports Stadium',
+        districtType: 'custom',
+        icon: '🏀',
+        description: 'Play 10-shot 3D Free-Throw Hoops solo or alongside friends, climb the public Hoops leaderboard, and preview upcoming Stadium events (Penalty Kick, Volley Rally, Sprint Relay).',
+        unlockHint: 'Play a round of Free-Throw Hoops to earn Bronze, Silver, or Gold medals and boost today’s Shared Community Goal.',
+        portalTarget: 'events',
+        mapX: -2.0,
+        mapZ: 13.2,
+        accentColor: '#F97316',
+        status: 'active',
+        statusLabel: 'Playable 3D'
+    },
+    {
+        id: 103,
+        slug: 'summit-trials',
+        name: 'Summit Trials',
+        districtType: 'fire_circle',
+        icon: '⛰️',
+        description: 'Race across 3 rotating 3D obstacle courses — Sky Ridge Run, Harbor Crane Gauntlet, and Starlight Spire Climb — across Bronze, Silver, and Gold Master tiers!',
+        unlockHint: 'Clear Gold Master with zero falls to earn the Gold Master Crown and climb the Top-15 speedrun board.',
+        portalTarget: 'sanctuary',
+        mapX: 11.5,
+        mapZ: 10.5,
+        accentColor: '#D97706',
+        status: 'active',
+        statusLabel: '3 Courses × 3 Tiers'
+    },
+    {
+        id: 104,
+        slug: 'builders-bay',
+        name: 'Builders Bay',
+        districtType: 'ministry_harbor',
+        icon: '⚓',
+        description: 'Team up in 2–4P Co-Op Harbor Teamwork Squads! Share a 4-letter invite code so friends can jump straight into your squad and light harbor beacons together.',
+        unlockHint: 'Complete a Builders Bay Co-Op run with your squad to unlock the Harbor Builder title and add +15 lanterns to today’s Community Goal.',
+        portalTarget: 'sanctuary',
+        mapX: -14.5,
+        mapZ: 0.5,
+        accentColor: '#0284C7',
+        status: 'active',
+        statusLabel: '2–4P Co-Op'
+    },
+    {
+        id: 105,
+        slug: 'adventure-values-cove',
+        name: 'Adventure & Values Cove',
+        districtType: 'hangout_cove',
+        icon: '🧭',
+        description: 'A cozy coastal cove celebrating today’s everyday values theme — courage, kindness, teamwork, gratitude, and perseverance — with wholesome daily quests.',
+        unlockHint: 'Complete today’s quick cove check-in and cross-district quests to brighten the whole island together.',
+        portalTarget: 'sanctuary',
+        mapX: -12.5,
+        mapZ: 12.5,
+        accentColor: '#0D9488',
+        status: 'active',
+        statusLabel: 'Daily Quests'
+    },
+    {
+        id: 106,
+        slug: 'torchbearers-live-stage',
+        name: 'Torchbearers Live Stage',
+        districtType: 'gig_plaza',
+        icon: '🎤',
+        description: 'See upcoming public Torchbearers & Cebu youth gatherings, acoustic nights, and real-life sports fests — tap once to grab a free VIP Pass and join us in real life!',
+        unlockHint: 'Check out the next live gathering and invite your Campfire friends to hang out in person.',
+        portalTarget: 'events',
+        mapX: 13.5,
+        mapZ: -4.5,
+        accentColor: '#EA580C',
+        status: 'active',
+        statusLabel: 'Real-Life Events'
+    }
+]);
+
 const SHORT_CHIP_LABELS = Object.freeze({
     home_sanctuary: 'Home',
     alpha_youth_pier: 'Alpha',
@@ -247,7 +342,12 @@ const SHORT_CHIP_LABELS = Object.freeze({
     youth_hangout_cove: 'Hangouts',
     ministry_harbor: 'Service',
     outreach_lighthouse: 'Outreach',
-    'sports-fest-grounds': 'Sports Fest'
+    'sports-fest-grounds': 'Sports Fest',
+    'campfire-commons': 'Commons',
+    'summit-trials': 'Summit',
+    'builders-bay': 'Builders',
+    'adventure-values-cove': 'Cove',
+    'torchbearers-live-stage': 'Live Stage'
 });
 
 const SHORT_SIGN_LABELS = Object.freeze({
@@ -259,11 +359,17 @@ const SHORT_SIGN_LABELS = Object.freeze({
     youth_hangout_cove: 'Youth Cove',
     ministry_harbor: 'Service Harbor',
     outreach_lighthouse: 'Lighthouse',
-    'sports-fest-grounds': 'Sports Fest'
+    'sports-fest-grounds': 'Sports Fest',
+    'campfire-commons': 'Campfire Commons',
+    'summit-trials': 'Summit Trials',
+    'builders-bay': 'Builders Bay',
+    'adventure-values-cove': 'Values Cove',
+    'torchbearers-live-stage': 'Live Stage'
 });
 
 export function getDistrictChipLabel(place) {
     if (!place) return 'District';
+    if (place.chipLabel) return String(place.chipLabel);
     const slug = String(place.slug || '').trim();
     if (SHORT_CHIP_LABELS[slug]) return SHORT_CHIP_LABELS[slug];
     const rawName = String(place.name || 'Landmark').trim();
@@ -273,6 +379,7 @@ export function getDistrictChipLabel(place) {
 
 export function getLandmarkSignLabel(place) {
     if (!place) return 'Landmark';
+    if (place.signLabel) return String(place.signLabel);
     const slug = String(place.slug || '').trim();
     if (SHORT_SIGN_LABELS[slug]) return SHORT_SIGN_LABELS[slug];
     const rawName = String(place.name || 'Landmark').trim();
@@ -2109,11 +2216,15 @@ export function buildSportsFestGroundsLandmark(place, _mirrorData, animBag) {
 // ============================================================================
 // Sync Dynamic Landmarks & Meadow Lushness to World
 // ============================================================================
+const CELEBRATION_DUMMY = new THREE.Object3D();
+
 export function syncArchipelagoLandmarks(worldCtx, {
     places = [],
     mirrorData = null,
     unlockedRelics = [],
-    treeStage = 1
+    treeStage = 1,
+    worldMode = 'member',
+    communityGoalUnlocked = false
 } = {}) {
     if (!worldCtx || !worldCtx.landmarkMountGroup) return;
 
@@ -2142,6 +2253,8 @@ export function syncArchipelagoLandmarks(worldCtx, {
         coveBoat: null,
         lighthouseBeamPivot: null,
         lighthouseCrystal: null,
+        celebrationLanterns: null,
+        celebrationSeeds: [],
         banners: [],
         customFinials: []
     };
@@ -2185,10 +2298,41 @@ export function syncArchipelagoLandmarks(worldCtx, {
         worldCtx.lanternMat.emissiveIntensity = 1.35 + lushTier * 0.2;
     }
 
-    // 2. Build Each Active Place Landmark
-    const activePlaces = Array.isArray(places) && places.length > 0
-        ? places.filter((p) => p && p.isActive !== false && p.is_active !== 0)
-        : DEFAULT_ARCHIPELAGO_PLACES;
+    // 2. Build Each Active Place Landmark (Strict Public-Mode Isolation vs Member Mode)
+    const activePlaces = worldMode === 'public'
+        ? PUBLIC_GENERAL_DISTRICTS
+        : (Array.isArray(places) && places.length > 0
+            ? places.filter((p) => p && p.isActive !== false && p.is_active !== 0)
+            : DEFAULT_ARCHIPELAGO_PLACES);
+
+    // Optional Golden Sunset Celebration Lanterns (single InstancedMesh when Shared Community Goal >= 100%)
+    if (communityGoalUnlocked) {
+        const celCount = 18;
+        const celGeo = new THREE.OctahedronGeometry(0.32, 0);
+        const celMat = new THREE.MeshBasicMaterial({ color: 0xFDE047, transparent: true, opacity: 0.9 });
+        const celInst = new THREE.InstancedMesh(celGeo, celMat, celCount);
+        const celSeeds = [];
+        const celRng = seededRng(18801);
+        for (let i = 0; i < celCount; i += 1) {
+            const ang = (i / celCount) * Math.PI * 2 + celRng() * 0.25;
+            const rad = 5.5 + celRng() * 14.5;
+            celSeeds.push({
+                angle: ang,
+                radius: rad,
+                baseY: 2.5 + celRng() * 8.5,
+                speed: 0.45 + celRng() * 0.45,
+                phase: celRng() * Math.PI * 2
+            });
+            CELEBRATION_DUMMY.position.set(Math.cos(ang) * rad, 4 + (i % 5), Math.sin(ang) * rad);
+            CELEBRATION_DUMMY.scale.setScalar(1);
+            CELEBRATION_DUMMY.updateMatrix();
+            celInst.setMatrixAt(i, CELEBRATION_DUMMY.matrix);
+        }
+        celInst.instanceMatrix.needsUpdate = true;
+        worldCtx.lushnessMountGroup.add(celInst);
+        worldCtx.anim.celebrationLanterns = celInst;
+        worldCtx.anim.celebrationSeeds = celSeeds;
+    }
 
     const relicList = Array.isArray(unlockedRelics) ? unlockedRelics : [];
     const relicKeys = new Set(relicList.map((r) => String(typeof r === 'string' ? r : (r && r.relicKey) || '')));
@@ -2269,6 +2413,24 @@ export function updateArchipelagoWorld(worldCtx, dt, t, activePlaceSlug = null) 
         );
     }
     posAttr.needsUpdate = true;
+
+    // Golden Sunset Celebration Lanterns (when Shared Community Goal reaches 100%, zero per-frame allocations)
+    if (worldCtx.anim && worldCtx.anim.celebrationLanterns && Array.isArray(worldCtx.anim.celebrationSeeds)) {
+        const inst = worldCtx.anim.celebrationLanterns;
+        const seeds = worldCtx.anim.celebrationSeeds;
+        for (let i = 0; i < seeds.length; i += 1) {
+            const s = seeds[i];
+            const ang = s.angle + t * 0.12;
+            const y = 2.2 + ((s.baseY + t * s.speed) % 12.0);
+            CELEBRATION_DUMMY.position.set(Math.cos(ang) * s.radius, y, Math.sin(ang) * s.radius);
+            CELEBRATION_DUMMY.rotation.set(0, t * 0.9 + s.phase, 0);
+            const pulse = 0.85 + Math.sin(t * 2.4 + s.phase) * 0.2;
+            CELEBRATION_DUMMY.scale.setScalar(pulse);
+            CELEBRATION_DUMMY.updateMatrix();
+            inst.setMatrixAt(i, CELEBRATION_DUMMY.matrix);
+        }
+        inst.instanceMatrix.needsUpdate = true;
+    }
 
     const anim = worldCtx.anim || {};
     if (anim.homeCrown) {

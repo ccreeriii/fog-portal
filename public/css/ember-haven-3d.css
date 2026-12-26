@@ -7802,3 +7802,145 @@ body.eh-body-locked {
         overflow-y: auto;
     }
 }
+
+/* v188 — Public Open-World Hub, Daily Goals Bar, Quests & Shared Campfire/Summit Modals */
+.eh-public-hub-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    margin: 10px 0 12px 0;
+}
+
+.eh-public-hub-card {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+    padding: 12px;
+    border-radius: 14px;
+    border: 1.5px solid #EAE3DA;
+    background: #FAF8F5;
+    color: #1C1917;
+    text-align: left;
+    cursor: pointer;
+}
+
+.eh-public-hub-card:hover {
+    border-color: #EA580C;
+    background: #FFF7ED;
+}
+
+.eh-public-hub-card__icon { font-size: 1.35rem; }
+.eh-public-hub-card small { font-size: 0.76rem; color: #57534E; line-height: 1.35; }
+
+.eh-goal-banner {
+    padding: 12px;
+    border-radius: 14px;
+    background: #FFF7ED;
+    border: 1.5px solid #FDBA74;
+    margin: 8px 0 12px 0;
+}
+
+.eh-goal-banner.is-unlocked {
+    background: linear-gradient(135deg, #FFF7ED 0%, #FEF3C7 100%);
+    border-color: #EA580C;
+}
+
+.eh-goal-banner__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 0.86rem;
+    margin-bottom: 6px;
+}
+
+.eh-quest-card {
+    padding: 10px 12px;
+    border-radius: 12px;
+    border: 1px solid #EAE3DA;
+    background: #FAF8F5;
+    margin-bottom: 8px;
+}
+
+.eh-quest-card__top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 0.86rem;
+}
+
+.eh-quest-card__desc {
+    margin: 4px 0 8px 0;
+    font-size: 0.8rem;
+    color: #57534E;
+}
+
+.eh-cove-choices {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.eh-cove-choice-btn {
+    padding: 6px 10px;
+    border-radius: 10px;
+    border: 1px solid #FDBA74;
+    background: #FFFFFF;
+    color: #9A3412;
+    font-size: 0.78rem;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.eh-mastery-wrap {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.eh-mastery-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 5px 10px;
+    border-radius: 999px;
+    border: 1px solid #EAE3DA;
+    background: #FAF8F5;
+    color: #78716C;
+    font-size: 0.76rem;
+    font-weight: 700;
+}
+
+.eh-mastery-chip.is-unlocked {
+    border-color: #EA580C;
+    background: #FFF7ED;
+    color: #C2410C;
+}
+
+.eh-public-modal-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 12px;
+}
+
+.eh-pcoop-join-row {
+    display: flex;
+    gap: 8px;
+    margin-top: 10px;
+}
+
+.eh-btn-sm {
+    padding: 6px 10px;
+    border-radius: 9px;
+    font-size: 0.78rem;
+    font-weight: 700;
+}
+
+@media (orientation: landscape) and (max-height: 540px) {
+    .eh-public-modal {
+        max-height: 88dvh;
+    }
+}
