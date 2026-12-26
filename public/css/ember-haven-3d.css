@@ -7723,3 +7723,82 @@ body.eh-body-locked {
         bottom: calc(114px + env(safe-area-inset-bottom, 0px));
     }
 }
+
+/* ==========================================================================
+   v187 — Full Portrait & Landscape Responsive Polish (100dvh + Safe Areas)
+   3D ocean & sky bleed edge-to-edge; env(safe-area-inset-*) applied strictly
+   to HUD containers & modals so controls never collide with notches/bars.
+   ========================================================================== */
+.eh-overlay {
+    height: 100vh;
+    height: 100dvh;
+    min-height: 100vh;
+    min-height: 100dvh;
+}
+
+.eh-canvas-host {
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: 100vh;
+    height: 100dvh;
+}
+
+.eh-stat-chip--upgrade {
+    background: linear-gradient(135deg, #EA580C 0%, #D97706 100%);
+    color: #FFFFFF;
+    border-color: rgba(255, 255, 255, 0.35);
+    cursor: pointer;
+    font-weight: 800;
+}
+
+@media (orientation: landscape) and (max-height: 540px) {
+    .eh-topbar {
+        min-height: 38px;
+        max-height: 42px;
+        padding:
+            max(4px, env(safe-area-inset-top, 4px))
+            max(12px, env(safe-area-inset-right, 12px))
+            4px
+            max(12px, env(safe-area-inset-left, 12px));
+        background: rgba(250, 248, 245, 0.76);
+        backdrop-filter: blur(10px);
+    }
+
+    .eh-sanctuary-dock {
+        align-items: flex-end;
+        padding-right: max(12px, env(safe-area-inset-right, 12px));
+        padding-bottom: max(8px, env(safe-area-inset-bottom, 8px));
+    }
+
+    .eh-dock-shell {
+        max-width: 340px;
+        margin-left: auto;
+    }
+
+    .eh-roam-joystick,
+    .eh-joystick-zone,
+    .kah-joystick {
+        width: clamp(96px, 24dvh, 128px);
+        height: clamp(96px, 24dvh, 128px);
+        left: max(14px, env(safe-area-inset-left, 14px));
+        bottom: max(12px, env(safe-area-inset-bottom, 12px));
+    }
+
+    .eh-sheet-backdrop {
+        align-items: center;
+        justify-content: center;
+        padding:
+            max(10px, env(safe-area-inset-top, 10px))
+            max(14px, env(safe-area-inset-right, 14px))
+            max(10px, env(safe-area-inset-bottom, 10px))
+            max(14px, env(safe-area-inset-left, 14px));
+    }
+
+    .eh-sheet {
+        max-height: 88dvh;
+        width: min(92vw, 560px);
+        border-radius: 20px;
+        overflow-y: auto;
+    }
+}

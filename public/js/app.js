@@ -2155,6 +2155,9 @@ window.buildNav = function() {
         sidebar.innerHTML = '';
         bottomNav.innerHTML = bottomHtml;
     }
+    if (window.FogExplorerView && typeof window.FogExplorerView.sync === 'function') {
+        window.FogExplorerView.sync();
+    }
 };
 
 window.canCreateDirectoryMember = function() {

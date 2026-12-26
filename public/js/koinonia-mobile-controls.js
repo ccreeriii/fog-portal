@@ -380,12 +380,63 @@ export function resetControlFeedbackStateForTest() {
     }
 }
 
+/**
+ * Aspect-compensated vertical FOV & camera pullback for portrait/landscape
+ * Three.js cameras (v187):
+ * - Holds baseline vertical FOV (~54 deg) in landscape (aspect >= 1.15)
+ * - Smoothly widens vertical FOV (capped at 70 deg) + gentle pullback in narrow portrait
+ * Zero object allocations when caller reads returned numbers directly.
+ */
+export function computeAspectCompensatedCamera(width, height, opts = {}) {
+    const w = Math.max(1, Number(width) || 1);
+    const h = Math.max(1, Number(height) || 1);
+    const aspect = w / h;
+    const baseFov = Number.isFinite(Number(opts.baseFov)) ? Number(opts.baseFov) : 54;
+    const maxPortraitFov = Number.isFinite(Number(opts.maxPortraitFov)) ? Number(opts.maxPortraitFov) : 70;
+    const refAspect = Number.isFinite(Number(opts.referenceAspect)) ? Number(opts.referenceAspect) : 1.15;
+
+    let fov = baseFov;
+    let pullbackScale = 1;
+    if (aspect < refAspect) {
+        const deficit = Math.min(1, (refAspect - aspect) / 0.65);
+        fov = Number(Math.min(maxPortraitFov, baseFov + deficit * (maxPortraitFov - baseFov)).toFixed(2));
+        pullbackScale = Number((1 + deficit * 0.16).toFixed(3));
+    }
+    return {
+        aspect,
+        fov,
+        pullbackScale,
+        isPortrait: aspect < 1
+    };
+}
+
+/**
+ * Safely zeroes active joystick visual & input state on orientationchange
+ * so avatars never get stuck walking sideways during rotation.
+ */
+export function bindOrientationJoystickReset(onReset) {
+    if (typeof window === 'undefined' || typeof onReset !== 'function') {
+        return () => {};
+    }
+    const handler = () => {
+        try {
+            onReset();
+        } catch (_err) {}
+    };
+    window.addEventListener('orientationchange', handler);
+    return () => {
+        window.removeEventListener('orientationchange', handler);
+    };
+}
+
 export const KoinoniaMobileControls = Object.freeze({
     DASH_RING_CIRCUMFERENCE,
     triggerControlFeedback,
     updateJoystickVisuals,
     renderProActionButtonsHtml,
     updateDashCooldownRing,
+    computeAspectCompensatedCamera,
+    bindOrientationJoystickReset,
     resetControlFeedbackStateForTest
 });
 

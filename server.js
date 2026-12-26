@@ -168,8 +168,104 @@ const {
 const {
     initKoinoniaSchema
 } = require('./lib/koinonia-schema');
+const {
+    GUEST_COOKIE_NAME,
+    getGuestCookieToken,
+    clearGuestSessionCookie,
+    mergeGuestIntoMember
+} = require('./lib/koinonia-guest');
 let passFormsMasterSecret = '';
 const app = express();
+
+// =========================================================================
+// v187 — Koinonia Vanity Subdomain OG/302 Middleware (koinonia.fogmin.site)
+// Registered FIRST before static assets & auth gates.
+// =========================================================================
+const KOINONIA_SOCIAL_CRAWLER_RE = /facebookexternalhit|Facebot|Twitterbot|Instagram|TikTok|Bytespider|Discordbot|Slackbot|WhatsApp|TelegramBot|LinkedInBot|Messenger|Pinterest/i;
+const KOINONIA_ALLOWED_REDIRECT_PARAMS = Object.freeze([
+    'join', 'ref', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'mode'
+]);
+
+function getKoinoniaPublicTargetOrigin() {
+    const configured = typeof process.env.KOINONIA_PUBLIC_ORIGIN === 'string'
+        ? process.env.KOINONIA_PUBLIC_ORIGIN.trim()
+        : '';
+    if (configured) {
+        const valid = validatePublicOrigin(configured);
+        if (valid) return valid;
+    }
+    return 'https://fogmin.site';
+}
+
+function buildKoinoniaPlayRedirectUrl(req) {
+    const origin = getKoinoniaPublicTargetOrigin();
+    const params = new URLSearchParams();
+    const q = (req && req.query && typeof req.query === 'object') ? req.query : {};
+    for (let i = 0; i < KOINONIA_ALLOWED_REDIRECT_PARAMS.length; i += 1) {
+        const key = KOINONIA_ALLOWED_REDIRECT_PARAMS[i];
+        const raw = q[key];
+        if (typeof raw !== 'string') continue;
+        const clean = raw.trim().replace(/[^A-Za-z0-9_.:-]/g, '').slice(0, 64);
+        if (clean) params.set(key, clean);
+    }
+    const qs = params.toString();
+    return qs ? `${origin}/play?${qs}` : `${origin}/play`;
+}
+
+function escapeHtmlMetaValue(value) {
+    return String(value == null ? '' : value)
+        .replace(/&/g, '&amp;')
+        .replace(/"/g, '&quot;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+}
+
+function buildKoinoniaOpenGraphMetaHtml({ canonicalUrl, imageUrl }) {
+    const title = 'Koinonia — Play Together · Living Community Island';
+    const description = 'Step onto the sunset island with friends, explore 3D Bible stories, shoot Free-Throw Hoops, and join Torchbearers — zero login required to start playing!';
+    const escTitle = escapeHtmlMetaValue(title);
+    const escDesc = escapeHtmlMetaValue(description);
+    const escUrl = escapeHtmlMetaValue(canonicalUrl);
+    const escImg = escapeHtmlMetaValue(imageUrl);
+    return [
+        `<meta property="og:title" content="${escTitle}">`,
+        `<meta property="og:description" content="${escDesc}">`,
+        `<meta property="og:url" content="${escUrl}">`,
+        `<meta property="og:type" content="website">`,
+        `<meta property="og:image" content="${escImg}">`,
+        `<meta name="twitter:card" content="summary_large_image">`,
+        `<meta name="twitter:title" content="${escTitle}">`,
+        `<meta name="twitter:description" content="${escDesc}">`,
+        `<meta name="twitter:image" content="${escImg}">`
+    ].join('\n');
+}
+
+app.use((req, res, next) => {
+    const rawHost = String((req.headers && req.headers.host) || req.hostname || '').trim().toLowerCase();
+    const hostWithoutPort = rawHost.replace(/:\d+$/, '');
+    if (hostWithoutPort !== 'koinonia.fogmin.site') return next();
+    if (req.method !== 'GET' && req.method !== 'HEAD') return next();
+    if (req.path.startsWith('/api/') || req.path.startsWith('/socket.io/')) return next();
+    if (req.path !== '/' && req.path !== '/play' && req.path !== '/play/') return next();
+
+    const targetUrl = buildKoinoniaPlayRedirectUrl(req);
+    const origin = getKoinoniaPublicTargetOrigin();
+    const ua = String((req.headers && req.headers['user-agent']) || '');
+    const forceOg = String((req.query && req.query.__og) || '') === '1';
+
+    res.setHeader('Cache-Control', 'no-store');
+    if (forceOg || KOINONIA_SOCIAL_CRAWLER_RE.test(ua)) {
+        const ogTags = buildKoinoniaOpenGraphMetaHtml({
+            canonicalUrl: targetUrl,
+            imageUrl: `${origin}/img/logo.png`
+        });
+        const safeHref = escapeHtmlMetaValue(targetUrl);
+        return res.status(200).type('html').send(
+            `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Koinonia — Play Together</title>${ogTags}<meta http-equiv="refresh" content="0;url=${safeHref}"></head><body><p>Opening Koinonia... <a href="${safeHref}">Enter Koinonia</a></p></body></html>`
+        );
+    }
+    return res.redirect(302, targetUrl);
+});
 const offlineIdempotencyMiddleware = createIdempotencyMiddleware(() => db, { ttlDays: 7 });
 
 const currentLegalPolicies = createCurrentPolicyEvidence({
@@ -1841,6 +1937,57 @@ async function enforceCurrentLegalAcceptance(req, res, next) {
         return sendAuthorizationUnavailable(res);
     }
 }
+
+function isScopedExplorerAuth(auth) {
+    if (!auth || !auth.member) return false;
+    const affil = String(auth.member.affiliation_type || '').trim().toLowerCase();
+    if (affil !== 'exploring') return false;
+    if (Array.isArray(auth.permissions) && auth.permissions.length > 0) return false;
+    if (typeof isStrongAdmin === 'function' && isStrongAdmin(auth)) return false;
+    return true;
+}
+
+function sendExplorerRestricted(res) {
+    res.setHeader('Cache-Control', 'no-store');
+    return res.status(403).json({
+        success: false,
+        error: 'explorer_restricted',
+        message: 'Join a Torchbearers gathering or connect with a leader to unlock full community features.'
+    });
+}
+
+function requireNonExplorer(req, res, next) {
+    return authorizeRequest(req, res, () => {
+        if (isScopedExplorerAuth(req.auth)) {
+            return sendExplorerRestricted(res);
+        }
+        return next();
+    });
+}
+
+// =========================================================================
+// v187 — Koinonia Public Guest Allowlist Privacy Firewall
+// Any request carrying `koinonia_guest_sid` WITHOUT a valid FOG member
+// session is strictly restricted to the explicit public allowlist on /api/*.
+// =========================================================================
+function isGuestAllowedApiPath(pathname) {
+    if (pathname.startsWith('/api/koinonia/public/')) return true;
+    if (pathname.startsWith('/api/auth/')) return true;
+    if (pathname === '/api/login' || pathname === '/api/logout') return true;
+    if (pathname === '/api/config/public' || pathname === '/api/help/faq') return true;
+    if (pathname === '/api/public/register-wanderer') return true;
+    return false;
+}
+
+app.use((req, res, next) => {
+    if (!req.path || !req.path.startsWith('/api/')) return next();
+    const guestToken = getGuestCookieToken(req);
+    if (!guestToken) return next();
+    if (getValidSession(req)) return next();
+    if (isGuestAllowedApiPath(req.path)) return next();
+    res.setHeader('Cache-Control', 'no-store');
+    return sendAuthenticationRequired(res);
+});
 
 // Register before every API route, including legacy early routes, so active sessions cannot bypass the gate.
 app.use(enforceCurrentLegalAcceptance);
@@ -4543,6 +4690,24 @@ app.get('/', (req, res, next) => {
     });
 });
 
+app.get(['/play', '/play/'], (req, res) => {
+    const filePath = path.join(__dirname, 'public', 'play.html');
+    fs.readFile(filePath, 'utf8', (err, html) => {
+        if (err) {
+            return res.status(500).type('text/plain').send('Koinonia public shell unavailable.');
+        }
+        const origin = getPublicPortalOrigin();
+        const ogTags = buildKoinoniaOpenGraphMetaHtml({
+            canonicalUrl: `${origin}/play`,
+            imageUrl: `${origin}/img/logo.png`
+        });
+        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+        res.setHeader('Vary', 'Cookie');
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        return res.status(200).type('html').send(html.replace('</head>', `${ogTags}\n</head>`));
+    });
+});
+
 app.get('/reset-password', (req, res) => {
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
     res.setHeader('Pragma', 'no-cache');
@@ -5939,6 +6104,11 @@ app.post('/api/auth/google/complete-signup', async (req, res) => {
     }
 
     const identity = pendingState.pending.identity;
+    const rawGuestTokenForSignup = getGuestCookieToken(req);
+    const isFromKoinoniaPublic = Boolean(
+        rawGuestTokenForSignup || (req.body && req.body.from_koinonia_public === true)
+    );
+    const initialAffiliationType = isFromKoinoniaPublic ? 'exploring' : null;
     try {
         const accepted = await legalAcceptanceStore.createAcceptedAccount({
             accepted: true,
@@ -5961,13 +6131,14 @@ app.post('/api/auth/google/complete-signup', async (req, res) => {
                 const memberInsert = await transaction.run(
                     `INSERT INTO youth
                         (name, email, profile_picture, google_id, account_tier, qr_code,
-                         email_verified, email_verified_at, created_at)
-                     VALUES (?, ?, ?, ?, 'New Member', NULL, 1, ?, ?)`,
+                         affiliation_type, email_verified, email_verified_at, created_at)
+                     VALUES (?, ?, ?, ?, 'New Member', NULL, ?, 1, ?, ?)`,
                     [
                         identity.name,
                         identity.normalizedEmail,
                         identity.picture,
                         identity.googleId,
+                        initialAffiliationType,
                         Date.now(),
                         getManilaTime()
                     ]
@@ -6053,6 +6224,19 @@ app.post('/api/auth/google/complete-signup', async (req, res) => {
         }
 
         clearPendingGoogleSignup(req, res);
+        if (rawGuestTokenForSignup) {
+            try {
+                await mergeGuestIntoMember(db, {
+                    rawGuestToken: rawGuestTokenForSignup,
+                    youthId: created.youthId,
+                    keepGuestOutfit: true,
+                    getManilaTime,
+                    logActivity,
+                    actorUsername: created.username
+                });
+                clearGuestSessionCookie(req, res);
+            } catch (_mergeErr) {}
+        }
         await recordLegalAcceptanceActivity(await legalAcceptanceStore.getCurrentAcceptance(created.userId));
         logActivity('System', 'NEW_MEMBER_CREATED', 'Auto-provisioned a new member via Google');
         return sendAuthenticatedLogin(
@@ -11253,6 +11437,7 @@ app.delete('/api/events/:event_id/preregs/:youth_id', requireAllPermissions(['ac
 
 app.get('/api/ministries', async (req, res) => {
     const auth = await loadOptionalAuthorizationContext(req);
+    if (isScopedExplorerAuth(auth)) return sendExplorerRestricted(res);
     const canViewRestrictedNotes = authorizationHasPermission(auth, 'edit_entries');
     const sql = canViewRestrictedNotes
         ? `SELECT m.id, m.name, m.description, m.restricted_notes, m.logo, (SELECT COUNT(*) FROM ministry_members WHERE ministry_id = m.id) as member_count FROM ministries m ORDER BY m.name ASC`
@@ -11266,7 +11451,7 @@ app.get('/api/ministries', async (req, res) => {
 app.post('/api/ministries', requireAllPermissions(['access_ministries', 'add_entries']), (req, res) => { db.run(`INSERT INTO ministries (name, description, logo, created_at) VALUES (?, ?, ?, ?)`, [req.body.name, req.body.description, req.body.logo, getManilaTime()], function(err) { res.json({ success: true, id: this.lastID }); }); });
 app.put('/api/ministries/:id', requireAllPermissions(['access_ministries', 'edit_entries']), (req, res) => { let sql = `UPDATE ministries SET name = ?, description = ?, restricted_notes = ? WHERE id = ?`; let params = [req.body.name, req.body.description, req.body.restricted_notes, req.params.id]; if (req.body.logo !== undefined) { sql = `UPDATE ministries SET name = ?, description = ?, restricted_notes = ?, logo = ? WHERE id = ?`; params = [req.body.name, req.body.description, req.body.restricted_notes, req.body.logo, req.params.id]; } db.run(sql, params, function(err) { res.json({ success: true }); }); });
 app.delete('/api/ministries/:id', requireAllPermissions(['access_ministries', 'delete_entries']), (req, res) => { db.run(`DELETE FROM ministries WHERE id = ?`, [req.params.id], function(err) { db.run(`DELETE FROM ministry_members WHERE ministry_id = ?`, [req.params.id]); res.json({ success: true }); }); });
-app.get('/api/ministries/:id/members', requireAuth, (req, res) => { db.all(`SELECT mm.id as mapping_id, mm.role, mm.sub_role, mm.assigned_at, y.id, y.name, y.profile_picture FROM ministry_members mm JOIN youth y ON mm.youth_id = y.id WHERE mm.ministry_id = ? ORDER BY mm.assigned_at DESC`, [req.params.id], (err, rows) => { res.json(rows); }); });
+app.get('/api/ministries/:id/members', requireAuth, requireNonExplorer, (req, res) => { db.all(`SELECT mm.id as mapping_id, mm.role, mm.sub_role, mm.assigned_at, y.id, y.name, y.profile_picture FROM ministry_members mm JOIN youth y ON mm.youth_id = y.id WHERE mm.ministry_id = ? ORDER BY mm.assigned_at DESC`, [req.params.id], (err, rows) => { res.json(rows); }); });
 app.post('/api/ministries/:id/members', requireAllPermissions(['access_ministries', 'add_entries']), (req, res) => {
     const ministryId = normalizeCanonicalId(req.params.id);
     const youthId = normalizeCanonicalId(req.body && req.body.youth_id);
@@ -11362,7 +11547,7 @@ app.delete('/api/ministries/:ministry_id/members/:mapping_id', requireMinistryMe
 });
 app.get('/api/youth/:id/ministries', (req, res) => { db.all(`SELECT mm.id as mapping_id, m.name as ministry_name, mm.role, mm.sub_role, mm.assigned_at, mm.is_priority FROM ministry_members mm JOIN ministries m ON mm.ministry_id = m.id WHERE mm.youth_id = ? ORDER BY mm.assigned_at DESC`, [req.params.id], (err, rows) => { res.json(rows); }); });
 
-app.get('/api/events/:id/roles', requireAuth, (req, res) => { db.all(`SELECT er.id as mapping_id, er.role_name, er.sub_role, er.assigned_at, er.status, y.id, y.name, y.profile_picture FROM event_roles er JOIN youth y ON er.youth_id = y.id WHERE er.event_id = ? ORDER BY er.assigned_at DESC`, [req.params.id], (err, rows) => { res.json(rows); }); });
+app.get('/api/events/:id/roles', requireAuth, requireNonExplorer, (req, res) => { db.all(`SELECT er.id as mapping_id, er.role_name, er.sub_role, er.assigned_at, er.status, y.id, y.name, y.profile_picture FROM event_roles er JOIN youth y ON er.youth_id = y.id WHERE er.event_id = ? ORDER BY er.assigned_at DESC`, [req.params.id], (err, rows) => { res.json(rows); }); });
 app.post('/api/events/:id/roles', requireAllPermissions(['access_events', 'add_entries']), (req, res) => {
     const eventId = req.params.id; const { youth_id, role_name, sub_role, actor } = req.body;
     db.get(`SELECT name, event_date FROM events WHERE id = ?`, [eventId], (err, evt) => {
@@ -14177,6 +14362,7 @@ app.delete(
 // NEW PRAYER API (WITH DAILY POINTS)
 app.get('/api/prayers', async (req, res) => {
     const auth = await loadOptionalAuthorizationContext(req);
+    if (isScopedExplorerAuth(auth)) return sendExplorerRestricted(res);
     const youthId = normalizeCanonicalId(auth && auth.youthId);
     db.all(
         `SELECT p.id, p.title, p.request, p.is_anonymous, p.created_at,
@@ -14196,7 +14382,7 @@ app.get('/api/prayers', async (req, res) => {
         }
     );
 });
-app.post('/api/prayers', requireAuth, offlineIdempotencyMiddleware, (req, res) => {
+app.post('/api/prayers', requireAuth, requireNonExplorer, offlineIdempotencyMiddleware, (req, res) => {
     const youthId = normalizeCanonicalId(req.auth && req.auth.youthId);
     if (!youthId) return sendForbidden(res);
     db.run(`INSERT INTO prayer_requests (youth_id, title, request, is_anonymous, created_at) VALUES (?, ?, ?, ?, ?)`, [youthId, req.body.title, req.body.request, req.body.is_anonymous ? 1 : 0, getManilaTime()], function(err) {
@@ -14214,7 +14400,7 @@ app.post('/api/prayers', requireAuth, offlineIdempotencyMiddleware, (req, res) =
     });
 });
 app.put('/api/prayers/:id', requireResourceOwnerOrAllPermissions('prayer', ['edit_entries']), (req, res) => { db.run(`UPDATE prayer_requests SET title = ?, request = ?, is_anonymous = ? WHERE id = ?`, [req.body.title, req.body.request, req.body.is_anonymous ? 1 : 0, req.params.id], function(err) { if (err) return res.status(500).json({ error: 'Unable to update prayer request.' }); res.json({ success: true }); }); });
-app.post('/api/prayers/:id/intercede', requireAuth, offlineIdempotencyMiddleware, (req, res) => {
+app.post('/api/prayers/:id/intercede', requireAuth, requireNonExplorer, offlineIdempotencyMiddleware, (req, res) => {
     const youthId = normalizeCanonicalId(req.auth && req.auth.youthId);
     if (!youthId) return sendForbidden(res);
     db.run(`INSERT OR IGNORE INTO prayer_intercessions (prayer_id, youth_id, prayed_at) VALUES (?, ?, ?)`, [req.params.id, youthId, getManilaTime()], function(err) {
@@ -14433,6 +14619,7 @@ function sendCampfireChallengeError(res, error) {
 
 app.get('/api/small-groups', async (req, res) => {
     const auth = await loadOptionalAuthorizationContext(req);
+    if (isScopedExplorerAuth(auth)) return sendExplorerRestricted(res);
     const youthId = normalizeCanonicalId(auth && auth.youthId);
     const canManage = auth && authorizationHasPermission(auth, 'access_discipleship') ? 1 : 0;
     db.all(`SELECT g.*, y.name as leader_name,
@@ -15430,7 +15617,7 @@ app.delete(
 );
 
 
-app.post('/api/small-groups/:id/join', requireAuth, (req, res) => {
+app.post('/api/small-groups/:id/join', requireAuth, requireNonExplorer, (req, res) => {
     const youth_id = normalizeCanonicalId(req.auth && req.auth.youthId);
     if (!youth_id) return sendForbidden(res);
     db.get(`SELECT privacy_level, points FROM small_groups WHERE id = ?`, [req.params.id], (err, grp) => {
@@ -24053,7 +24240,7 @@ app.post(
     handleMinistryPriority
 );
 
-app.post('/api/ministries/:id/apply', requireAuth, (req, res) => {
+app.post('/api/ministries/:id/apply', requireAuth, requireNonExplorer, (req, res) => {
     const youthId = normalizeCanonicalId(req.body && req.body.youth_id);
     const authenticatedYouthId = normalizeCanonicalId(req.auth && req.auth.youthId);
     const ministryId = normalizeCanonicalId(req.params.id);
@@ -24172,6 +24359,11 @@ app.post('/api/public/register-wanderer', async (req, res) => {
         return res.status(500).json({ error: "Unable to create the account." });
     }
 
+    const rawGuestTokenForWanderer = getGuestCookieToken(req);
+    const wandererAffiliationType = (rawGuestTokenForWanderer || (req.body && req.body.from_koinonia_public === true))
+        ? 'exploring'
+        : null;
+
     try {
         const accepted = await legalAcceptanceStore.createAcceptedAccount({
             accepted: true,
@@ -24188,12 +24380,13 @@ app.post('/api/public/register-wanderer', async (req, res) => {
                 }
                 const memberInsert = await transaction.run(
                     `INSERT INTO youth
-                        (name, email, password, qr_code, email_verified, email_verified_at, created_at)
-                     VALUES (?, ?, ?, NULL, 0, NULL, ?)`,
+                        (name, email, password, qr_code, affiliation_type, email_verified, email_verified_at, created_at)
+                     VALUES (?, ?, ?, NULL, ?, 0, NULL, ?)`,
                     [
                         normalizedName,
                         normalizedEmail,
                         encodedPassword,
+                        wandererAffiliationType,
                         getManilaTime()
                     ]
                 );
@@ -24289,6 +24482,20 @@ app.post('/api/public/register-wanderer', async (req, res) => {
             console.warn(`[EMAIL] Wanderer verification queue failed code=${getSafeEmailRecoveryErrorCode(error, 'EMAIL_VERIFICATION_REQUEST_FAILED')}`);
         }
 
+        if (rawGuestTokenForWanderer) {
+            try {
+                await mergeGuestIntoMember(db, {
+                    rawGuestToken: rawGuestTokenForWanderer,
+                    youthId: created.youthId,
+                    keepGuestOutfit: true,
+                    getManilaTime,
+                    logActivity,
+                    actorUsername: created.username
+                });
+                clearGuestSessionCookie(req, res);
+            } catch (_mergeErr) {}
+        }
+
         return sendAuthenticatedLogin(
             req,
             res,
@@ -24315,7 +24522,7 @@ app.post('/api/public/register-wanderer', async (req, res) => {
 });
 
 // [KOINONIA PATCH] LIVE SEARCH FOR CAMPFIRE INVITES
-app.get('/api/admin/users/search', requireAuth, (req, res) => {
+app.get('/api/admin/users/search', requireAuth, requireNonExplorer, (req, res) => {
     if (typeof db !== 'undefined') {
         const q = '%' + (req.query.q || '') + '%';
         // Securely search users by name limit to 10 results
@@ -24556,15 +24763,30 @@ if (fs.existsSync(emberHavenRoutePath)) {
 }
 
 // Koinonia 3D — Real-Life Community Mirror Engine, Screen-Time Guardrails & Dynamic Activity Log (v166)
+let koinoniaRoutesHandle = null;
 const koinoniaRoutePath = path.join(__dirname, 'routes', 'koinonia.js');
 if (fs.existsSync(koinoniaRoutePath)) {
     const { mountKoinoniaRoutes } = require(koinoniaRoutePath);
-    mountKoinoniaRoutes(app, {
+    koinoniaRoutesHandle = mountKoinoniaRoutes(app, {
         db,
         requireAuth,
         offlineIdempotencyMiddleware,
         getManilaTime,
         logActivity
+    });
+}
+
+// Koinonia Public Open-World Phase 1 — Guest Mode, Privacy Firewall & Atomic Merge (v187)
+const koinoniaPublicRoutePath = path.join(__dirname, 'routes', 'koinonia-public.js');
+if (fs.existsSync(koinoniaPublicRoutePath)) {
+    const { mountKoinoniaPublicRoutes } = require(koinoniaPublicRoutePath);
+    mountKoinoniaPublicRoutes(app, {
+        db,
+        requireAuth,
+        loadOptionalAuthorizationContext,
+        getManilaTime,
+        logActivity,
+        getLiveMemberPresenceEntries: koinoniaRoutesHandle && koinoniaRoutesHandle.getLiveMemberPresenceEntries
     });
 }
 

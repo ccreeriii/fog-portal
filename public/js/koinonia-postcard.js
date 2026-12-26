@@ -29,8 +29,27 @@ export const POSTCARD_FORMATS = Object.freeze({
     })
 });
 
-const DEFAULT_INVITE_URL = 'https://fogmin.site';
+const DEFAULT_INVITE_URL = 'https://koinonia.fogmin.site/?ref=postcard';
 const DEFAULT_LOGO_SRC = '/img/logo.png';
+
+/**
+ * Builds a clean zero-PII deep-link invite URL for Koinonia postcards.
+ * Defaults to https://koinonia.fogmin.site/?ref=postcard and appends
+ * ?join=CODE when sharing from a Co-Op squad context.
+ */
+export function buildPostcardInviteUrl({ baseUrl = '', joinCode = '', ref = 'postcard' } = {}) {
+    const cleanBase = String(baseUrl || '').trim().replace(/\/+$/, '');
+    const origin = /^https?:\/\/[A-Za-z0-9.-]+(?::\d+)?(?:\/play)?$/i.test(cleanBase)
+        ? cleanBase
+        : 'https://koinonia.fogmin.site';
+    const params = new URLSearchParams();
+    const safeRef = String(ref || 'postcard').trim().replace(/[^A-Za-z0-9_-]/g, '').slice(0, 32);
+    if (safeRef) params.set('ref', safeRef);
+    const safeJoin = String(joinCode || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 16);
+    if (safeJoin) params.set('join', safeJoin);
+    const qs = params.toString();
+    return qs ? `${origin}/?${qs}` : `${origin}/`;
+}
 
 const TOKENS = Object.freeze({
     creamBg: '#FAF8F5',
@@ -142,7 +161,7 @@ export function resolvePostcardAccentPalette(avatar = null) {
  * Strips any PII-looking tokens (emails, phone/pass digits, URLs, HTML) and
  * returns strictly a safe first name (when shareFirstNameOnly is true) or safe short display name.
  */
-export function sanitizePostcardFirstName(rawName, shareFirstNameOnly = true) {
+export function sanitizePostcardFirstName(rawName, shareFirstNameOnly = true, maxLength = 8) {
     const cleaned = String(rawName == null ? '' : rawName)
         .replace(/[<>]/g, '')
         .replace(/\S+@\S+\.\S+/g, '')
@@ -152,12 +171,13 @@ export function sanitizePostcardFirstName(rawName, shareFirstNameOnly = true) {
         .replace(/\s+/g, ' ')
         .trim();
 
-    if (!cleaned) return 'Guardian';
+    const safeCap = Math.max(2, Math.min(24, Number(maxLength) || 8));
+    if (!cleaned) return 'Friend';
     if (shareFirstNameOnly) {
-        const firstToken = cleaned.split(/\s+/)[0] || 'Guardian';
-        return firstToken.slice(0, 24);
+        const firstToken = cleaned.split(/\s+/)[0] || 'Friend';
+        return firstToken.slice(0, safeCap);
     }
-    return cleaned.slice(0, 38);
+    return cleaned.slice(0, safeCap);
 }
 
 function sanitizePostcardLine(raw, maxLen = 72) {
@@ -400,12 +420,13 @@ export async function composeKoinoniaPostcard({
     snapshotDataUrl = '',
     format = 'story',
     logoSrc = DEFAULT_LOGO_SRC,
-    firstName = 'Guardian',
+    firstName = 'Friend',
     shareFirstNameOnly = true,
     milestoneLabel = 'Phase 1 · Encounter',
     statsLines = [],
     unlockedHighlights = [],
     inviteUrl = DEFAULT_INVITE_URL,
+    joinCode = '',
     inviteEventTitle = '',
     avatar = null
 } = {}) {
@@ -427,10 +448,13 @@ export async function composeKoinoniaPostcard({
         throw new Error('Unable to acquire 2D canvas context for Koinonia Postcard.');
     }
 
-    const safeName = sanitizePostcardFirstName(firstName, shareFirstNameOnly !== false);
+    const safeName = sanitizePostcardFirstName(firstName, shareFirstNameOnly !== false, 8);
     const safeMilestone = sanitizePostcardLine(milestoneLabel || 'Phase 1 · Encounter', 48);
-    const safeInviteUrl = sanitizePostcardLine(inviteUrl || DEFAULT_INVITE_URL, 64) || DEFAULT_INVITE_URL;
-    const safeInviteDisplay = safeInviteUrl.replace(/^https?:\/\//i, '').replace(/\/+$/, '') || 'fogmin.site';
+    const resolvedInvite = joinCode
+        ? buildPostcardInviteUrl({ baseUrl: inviteUrl === DEFAULT_INVITE_URL ? '' : inviteUrl, joinCode, ref: 'postcard' })
+        : (inviteUrl || DEFAULT_INVITE_URL);
+    const safeInviteUrl = sanitizePostcardLine(resolvedInvite, 96) || DEFAULT_INVITE_URL;
+    const safeInviteDisplay = safeInviteUrl.replace(/^https?:\/\//i, '').replace(/\/+$/, '') || 'koinonia.fogmin.site';
     const safeEventTitle = sanitizePostcardLine(inviteEventTitle, 52);
 
     const rawHighlights = [

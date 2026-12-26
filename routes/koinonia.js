@@ -886,6 +886,12 @@ function serializeExternalActivityRow(row) {
 
 function serializeScreenTimeSettingsRow(row) {
     const enabled = row && row.enabled !== undefined ? Boolean(Number(row.enabled)) : true;
+    const publicTimeLimitEnabled = row && row.public_time_limit_enabled !== undefined
+        ? Boolean(Number(row.public_time_limit_enabled))
+        : false;
+    const guestModeEnabled = row && row.guest_mode_enabled !== undefined
+        ? Boolean(Number(row.guest_mode_enabled))
+        : true;
     const weekdayLimitMin = Number(row && row.weekday_limit_min) || 60;
     const weekendLimitMin = Number(row && row.weekend_limit_min) || 75;
     const specialBoostMin = Number(row && row.special_boost_min) || 0;
@@ -894,6 +900,10 @@ function serializeScreenTimeSettingsRow(row) {
     const scheduleMode = String((row && row.schedule_mode) || 'daily');
     return {
         enabled,
+        publicTimeLimitEnabled,
+        public_time_limit_enabled: publicTimeLimitEnabled ? 1 : 0,
+        guestModeEnabled,
+        guest_mode_enabled: guestModeEnabled ? 1 : 0,
         weekdayLimitMin,
         weekday_limit_min: weekdayLimitMin,
         weekendLimitMin,
@@ -2796,11 +2806,41 @@ function mountKoinoniaRoutes(app, deps = {}) {
                 nextScheduleMode = cleanMode;
             }
 
+            let nextPublicTimeLimit = current.publicTimeLimitEnabled;
+            const rawPublicLimit = body.publicTimeLimitEnabled !== undefined
+                ? body.publicTimeLimitEnabled
+                : body.public_time_limit_enabled;
+            if (rawPublicLimit !== undefined) {
+                if (typeof rawPublicLimit === 'boolean') {
+                    nextPublicTimeLimit = rawPublicLimit;
+                } else if (rawPublicLimit === 0 || rawPublicLimit === 1 || rawPublicLimit === '0' || rawPublicLimit === '1') {
+                    nextPublicTimeLimit = Number(rawPublicLimit) === 1;
+                } else {
+                    return res.status(400).json({ ok: false, error: 'public_time_limit_enabled must be a boolean or 0/1.' });
+                }
+            }
+
+            let nextGuestMode = current.guestModeEnabled;
+            const rawGuestMode = body.guestModeEnabled !== undefined
+                ? body.guestModeEnabled
+                : body.guest_mode_enabled;
+            if (rawGuestMode !== undefined) {
+                if (typeof rawGuestMode === 'boolean') {
+                    nextGuestMode = rawGuestMode;
+                } else if (rawGuestMode === 0 || rawGuestMode === 1 || rawGuestMode === '0' || rawGuestMode === '1') {
+                    nextGuestMode = Number(rawGuestMode) === 1;
+                } else {
+                    return res.status(400).json({ ok: false, error: 'guest_mode_enabled must be a boolean or 0/1.' });
+                }
+            }
+
             const updatedBy = parsePositiveInt(req.auth && (req.auth.userId || req.auth.youthId));
             await dbRun(
                 db,
                 `UPDATE koinonia_screentime_settings
                  SET enabled = ?,
+                     public_time_limit_enabled = ?,
+                     guest_mode_enabled = ?,
                      weekday_limit_min = ?,
                      weekend_limit_min = ?,
                      special_boost_min = ?,
@@ -2812,6 +2852,8 @@ function mountKoinoniaRoutes(app, deps = {}) {
                  WHERE id = 1`,
                 [
                     nextEnabled ? 1 : 0,
+                    nextPublicTimeLimit ? 1 : 0,
+                    nextGuestMode ? 1 : 0,
                     nextWeekdayMin,
                     nextWeekendMin,
                     nextBoostMin,
@@ -7353,6 +7395,20 @@ function mountKoinoniaRoutes(app, deps = {}) {
     app.post('/api/ember-haven/alpha-obby/:session/complete', requireAuth, idempotencyGuard, handlePostAlphaObbyComplete);
     app.post('/api/ember-haven/alpha-obby/:session/responses', requireAuth, idempotencyGuard, handlePostAlphaObbyResponses);
     app.get('/api/ember-haven/alpha-obby/:session/leader-insights', requireAuth, handleGetAlphaLeaderInsights);
+
+    return {
+        getLiveMemberPresenceEntries() {
+            pruneLivePresence();
+            return Array.from(livePresenceMap.values()).map((entry) => ({
+                youthId: entry.youthId,
+                displayName: entry.displayName,
+                avatar: entry.avatar ? { ...entry.avatar } : { ...DEFAULT_AVATAR_CONFIG },
+                seatIndex: entry.seatIndex,
+                state: entry.state || 'standing',
+                updatedAt: entry.updatedAt
+            }));
+        }
+    };
 }
 
 module.exports = {

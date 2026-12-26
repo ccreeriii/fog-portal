@@ -420,16 +420,16 @@ test('v146 (3): Events Nearest-First Sorting, Collapsible Past Events (Closed by
     assert.equal(calendarRenderCount, 1);
 });
 
-test('v146 (4): fog-portal-v186 Cache-Busting Contract across public/sw.js and public/index.html', async () => {
+test('v146 (4): fog-portal-v187 Cache-Busting Contract across public/sw.js and public/index.html', async () => {
     const sw = await fsp.readFile(path.join(repositoryRoot, 'public', 'sw.js'), 'utf8');
     const html = await fsp.readFile(path.join(repositoryRoot, 'public', 'index.html'), 'utf8');
 
-    assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v186'"), 'public/sw.js must bump CACHE_NAME to fog-portal-v186');
+    assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v187'"), 'public/sw.js must bump CACHE_NAME to fog-portal-v187');
     assert.ok(sw.includes('/css/fog-home.css?v=156'), 'public/sw.js must precache /css/fog-home.css?v=156');
     assert.ok(sw.includes('/css/fog-theme-unified.css?v=160'), 'public/sw.js must precache /css/fog-theme-unified.css?v=160');
     assert.ok(sw.includes('/js/app.js?v=13.42'), 'public/sw.js must precache /js/app.js?v=13.42');
 
-    assert.ok(html.includes('fog_sw_reloaded_v186'), 'public/index.html must bump reload guard to fog_sw_reloaded_v186');
+    assert.ok(html.includes('fog_sw_reloaded_v187'), 'public/index.html must bump reload guard to fog_sw_reloaded_v187');
     assert.ok(html.includes('/css/fog-home.css?v=156'), 'public/index.html must link /css/fog-home.css?v=156');
     assert.ok(html.includes('/css/fog-theme-unified.css?v=160'), 'public/index.html must link /css/fog-theme-unified.css?v=160');
     assert.ok(html.includes('/js/app.js?v=13.42'), 'public/index.html must load /js/app.js?v=13.42');

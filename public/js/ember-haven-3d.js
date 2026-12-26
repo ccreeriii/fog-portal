@@ -32,7 +32,7 @@ import {
     buildSanctuaryRelicsGroup,
     updateSanctuaryRelics,
     createChapterStage
-} from './ember-haven-chapters.js?v=186';
+} from './ember-haven-chapters.js?v=187';
 import {
     DEFAULT_ARCHIPELAGO_PLACES,
     getDistrictChipLabel,
@@ -61,33 +61,33 @@ import {
     stepFreeRoamWalker,
     createOuterCrowdManager,
     updatePlayerWalk
-} from './koinonia-world-map.js?v=186';
+} from './koinonia-world-map.js?v=187';
 import {
     composeKoinoniaPostcard
-} from './koinonia-postcard.js?v=186';
+} from './koinonia-postcard.js?v=187';
 import {
     KoinoniaSports
-} from './koinonia-sports.js?v=186';
+} from './koinonia-sports.js?v=187';
 import {
     KoinoniaStoryRescue
-} from './koinonia-story-rescue.js?v=186';
+} from './koinonia-story-rescue.js?v=187';
 import {
     KoinoniaObbyCore,
     formatSpeedrunMs
-} from './koinonia-obby-core.js?v=186';
+} from './koinonia-obby-core.js?v=187';
 import {
     KoinoniaAlphaSession1
-} from './koinonia-alpha-session1.js?v=186';
+} from './koinonia-alpha-session1.js?v=187';
 import {
     KoinoniaAlphaSession2
-} from './koinonia-alpha-session2.js?v=186';
+} from './koinonia-alpha-session2.js?v=187';
 import {
     buildScenicHorizonBackdrop
-} from './koinonia-scenic-horizon.js?v=186';
+} from './koinonia-scenic-horizon.js?v=187';
 import {
     KoinoniaAlphaHub
-} from './koinonia-alpha-hub.js?v=186';
-import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=186';
+} from './koinonia-alpha-hub.js?v=187';
+import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=187';
 
 const TREE_STAGE_THRESHOLDS = [0, 100, 300, 600, 1000, 1600, 2500];
 
@@ -999,6 +999,21 @@ const EmberHavenEngine = {
         graphicsMode: 'standard' // 'standard' | 'eco'
     },
 
+    // Public Open-World Phase 1 State (v187 — Guest & Unlimited-Time Beta Mode)
+    publicModeState: {
+        active: false,
+        actorMode: 'member', // 'member' | 'guest'
+        unlimitedBeta: false,
+        publicTimeLimitEnabled: false,
+        profile: null,
+        joinCode: null,
+        onRequestUpgrade: null,
+        onPublicGameCompleted: null
+    },
+    viewportResizeObserver: null,
+    viewportResizeTimer: null,
+    orientationResetUnbind: null,
+
     // Proximity & Tap-to-Greet Safe Fellowship Popover State (v170)
     greetState: {
         open: false,
@@ -1384,12 +1399,27 @@ const EmberHavenEngine = {
         }
     },
 
-    async open() {
+    async open(options = {}) {
         if (this.isOpenFlag) return;
         this.isOpenFlag = true;
         this.mode = 'sanctuary';
         this.state = createOfflineDefaultState();
         this.loadHudModePreference();
+
+        const opts = (options && typeof options === 'object') ? options : {};
+        this.publicModeState = {
+            active: Boolean(opts.publicMode),
+            actorMode: opts.actorMode === 'guest' ? 'guest' : 'member',
+            unlimitedBeta: Boolean(opts.unlimitedBeta),
+            publicTimeLimitEnabled: Boolean(opts.publicTimeLimitEnabled),
+            profile: opts.profile || null,
+            joinCode: opts.joinCode || null,
+            onRequestUpgrade: typeof opts.onRequestUpgrade === 'function' ? opts.onRequestUpgrade : null,
+            onPublicGameCompleted: typeof opts.onPublicGameCompleted === 'function' ? opts.onPublicGameCompleted : null
+        };
+        if (this.publicModeState.profile && this.publicModeState.profile.avatar) {
+            this.avatarState.config = { ...this.avatarState.config, ...this.publicModeState.profile.avatar };
+        }
 
         this.ensureOverlayDOM();
         this.overlayEl.hidden = false;
@@ -1403,10 +1433,26 @@ const EmberHavenEngine = {
 
         if (this.webglAvailable) {
             this.buildSanctuaryScene();
+            this.applyAspectCompensatedViewport();
             this.startLoop();
         } else {
             this.renderWebGLFallback();
             this.startPresenceHeartbeat();
+        }
+
+        if (this.publicModeState.actorMode === 'guest') {
+            this.renderHUD();
+            try {
+                const placesRes = await fetch('/api/koinonia/public/places', { credentials: 'same-origin', cache: 'no-store' });
+                if (placesRes.ok) {
+                    const pData = await placesRes.json().catch(() => null);
+                    if (pData && Array.isArray(pData.places) && pData.places.length > 0) {
+                        this.placesState.places = pData.places;
+                        this.renderHUD();
+                    }
+                }
+            } catch (_err) {}
+            return;
         }
 
         this.maybeShowFirstLaunchBriefing();
@@ -1416,7 +1462,9 @@ const EmberHavenEngine = {
             this.fetchAvatarConfig(),
             this.fetchStoriesData({ rerenderIfOpen: false })
         ]);
-        this.startPlaytimeHeartbeat();
+        if (!this.publicModeState.unlimitedBeta) {
+            this.startPlaytimeHeartbeat();
+        }
     },
 
     close() {
@@ -5712,6 +5760,10 @@ const EmberHavenEngine = {
             }).join('');
 
             const stEnabled = stInfo ? Boolean(stInfo.enabled) : true;
+            const stPublicLimitEnabled = stInfo ? Boolean(stInfo.publicTimeLimitEnabled || stInfo.public_time_limit_enabled) : false;
+            const stGuestModeEnabled = stInfo && stInfo.guestModeEnabled !== undefined
+                ? Boolean(stInfo.guestModeEnabled)
+                : true;
             const stWeekday = stInfo ? Number(stInfo.weekdayLimitMin || 60) : 60;
             const stWeekend = stInfo ? Number(stInfo.weekendLimitMin || 75) : 75;
             const stBoostMin = stInfo ? Number(stInfo.specialBoostMin || 0) : 0;
@@ -5734,6 +5786,18 @@ const EmberHavenEngine = {
                             <label class="eh-leader-check">
                                 <input type="checkbox" name="enabled" ${stEnabled ? 'checked' : ''}>
                                 <span>Enable Daily Screen-Time &amp; Starry Rest Mode</span>
+                            </label>
+                        </div>
+                        <div class="eh-leader-form__row">
+                            <label class="eh-leader-check">
+                                <input type="checkbox" name="public_time_limit_enabled" ${stPublicLimitEnabled ? 'checked' : ''}>
+                                <span>Enforce Time Limit on Public Open-World Beta (/play)</span>
+                            </label>
+                        </div>
+                        <div class="eh-leader-form__row">
+                            <label class="eh-leader-check">
+                                <input type="checkbox" name="guest_mode_enabled" ${stGuestModeEnabled ? 'checked' : ''}>
+                                <span>Enable Public Zero-Login Guest Mode (/play Kill-Switch)</span>
                             </label>
                         </div>
                         <div class="eh-leader-form__grid">
@@ -6369,10 +6433,15 @@ const EmberHavenEngine = {
             : (Number(this.campaignState.completedCount) || 0);
         const mirrorData = this.mirrorState && this.mirrorState.data;
         const st = mirrorData && mirrorData.screenTime;
-        const isRestMode = Boolean(st && st.enabled && st.isRestMode);
-        const phaseLabel = mirrorData && mirrorData.growthJourney
-            ? `Phase ${Number(mirrorData.growthJourney.phaseNumber) || 1} · ${mirrorData.growthJourney.phaseName || 'Encounter'}`
-            : 'Real-Life Mirror';
+        const isUnlimitedPublicBeta = Boolean(
+            this.publicModeState && this.publicModeState.active && !this.publicModeState.publicTimeLimitEnabled
+        );
+        const isRestMode = Boolean(!isUnlimitedPublicBeta && st && st.enabled && st.isRestMode);
+        const phaseLabel = this.publicModeState && this.publicModeState.actorMode === 'guest'
+            ? `Guest · ${(this.publicModeState.profile && this.publicModeState.profile.displayName) || 'Explorer'}`
+            : (mirrorData && mirrorData.growthJourney
+                ? `Phase ${Number(mirrorData.growthJourney.phaseNumber) || 1} · ${mirrorData.growthJourney.phaseName || 'Encounter'}`
+                : 'Real-Life Mirror');
 
         const isFullView = this.hudState.mode === 'full';
         const statusOpen = Boolean(this.hudState.statusPopoverOpen);
@@ -6384,7 +6453,10 @@ const EmberHavenEngine = {
 
         let screenTimeChipHtml = '';
         let screenTimePopoverChipHtml = '';
-        if (st && st.enabled) {
+        if (this.publicModeState && this.publicModeState.actorMode === 'guest') {
+            screenTimeChipHtml = '<button type="button" class="eh-stat-chip eh-stat-chip--upgrade" data-eh-public-upgrade="1">✨ Save Progress</button>';
+            screenTimePopoverChipHtml = '<button type="button" class="eh-status-popover__chip" data-eh-public-upgrade="1">✨ Save Progress &amp; Join</button>';
+        } else if (!isUnlimitedPublicBeta && st && st.enabled) {
             if (st.isRestMode) {
                 screenTimeChipHtml = '<span class="eh-stat-chip eh-stat-chip--rest" data-eh-screentime-pill="1">🌙 Rest Mode</span>';
                 screenTimePopoverChipHtml = '<span class="eh-status-popover__chip" data-eh-screentime-pill="1">🌙 Starry Rest Mode</span>';
@@ -7118,6 +7190,8 @@ const EmberHavenEngine = {
         const fd = new FormData(formEl);
         const payload = {
             enabled: Boolean(formEl.querySelector('input[name="enabled"]') && formEl.querySelector('input[name="enabled"]').checked),
+            public_time_limit_enabled: Boolean(formEl.querySelector('input[name="public_time_limit_enabled"]') && formEl.querySelector('input[name="public_time_limit_enabled"]').checked),
+            guest_mode_enabled: Boolean(formEl.querySelector('input[name="guest_mode_enabled"]') && formEl.querySelector('input[name="guest_mode_enabled"]').checked),
             weekday_limit_min: Number(fd.get('weekday_limit_min') || 60),
             weekend_limit_min: Number(fd.get('weekend_limit_min') || 75),
             special_boost_min: Number(fd.get('special_boost_min') || 0),
@@ -10024,6 +10098,41 @@ const EmberHavenEngine = {
         }
     },
 
+    applyAspectCompensatedViewport() {
+        if (!this.renderer || !this.camera) return;
+        const vv = typeof window !== 'undefined' && window.visualViewport ? window.visualViewport : null;
+        const w = Math.max(1, Math.round((vv && vv.width) || window.innerWidth || 1));
+        const h = Math.max(1, Math.round((vv && vv.height) || window.innerHeight || 1));
+        const mc = resolveMobileControls();
+        const camMetrics = mc && typeof mc.computeAspectCompensatedCamera === 'function'
+            ? mc.computeAspectCompensatedCamera(w, h, { baseFov: 54, maxPortraitFov: 70 })
+            : { aspect: w / h, fov: (w / h) < 1 ? 68 : 54, pullbackScale: (w / h) < 1 ? 1.12 : 1 };
+
+        this.camera.aspect = camMetrics.aspect;
+        this.camera.fov = camMetrics.fov;
+        this.camera.updateProjectionMatrix();
+        if (this.orbitState) {
+            this.orbitState.portraitPullbackScale = camMetrics.pullbackScale;
+        }
+        const dprCap = (this.uiPrefs && this.uiPrefs.graphicsMode === 'eco') ? 1.25 : 2;
+        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, dprCap));
+        this.renderer.setSize(w, h, false);
+    },
+
+    resetJoystickOnOrientationChange() {
+        this.inputState.joyPointerId = null;
+        this.inputState.joyX = 0;
+        this.inputState.joyY = 0;
+        this.inputState.joyWasEdge = false;
+        this.inputState.keys.clear();
+        const mc = resolveMobileControls();
+        const padEl = this.hudEl ? this.hudEl.querySelector('[data-eh-joystick], [data-eh-roam-joystick]') : null;
+        const knobEl = padEl ? padEl.querySelector('.eh-joystick-knob, .eh-roam-joystick__knob') : null;
+        if (mc && typeof mc.updateJoystickVisuals === 'function' && padEl) {
+            mc.updateJoystickVisuals(padEl, knobEl, 0, 0, false, { centerTransform: true });
+        }
+    },
+
     // ========================================================================
     // 100% Delegated Input & Lifecycle Listeners
     // ========================================================================
@@ -10031,13 +10140,15 @@ const EmberHavenEngine = {
         this.unbindGlobalListeners();
 
         const handleResize = () => {
-            if (!this.renderer || !this.camera) return;
-            const w = window.innerWidth;
-            const h = Math.max(1, window.innerHeight);
-            this.camera.aspect = w / h;
-            this.camera.updateProjectionMatrix();
-            this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-            this.renderer.setSize(w, h);
+            if (this.viewportResizeTimer) {
+                clearTimeout(this.viewportResizeTimer);
+            }
+            this.applyAspectCompensatedViewport();
+            // Handle iOS ~250ms rotation animation without stale canvas size or context rebuild
+            this.viewportResizeTimer = setTimeout(() => {
+                this.viewportResizeTimer = null;
+                this.applyAspectCompensatedViewport();
+            }, 260);
         };
 
         const handleVisibilityChange = () => {
@@ -10423,6 +10534,14 @@ const EmberHavenEngine = {
                     const slug = districtChip.getAttribute('data-eh-district-chip');
                     if (slug) {
                         this.walkToDistrictAndInspect(slug);
+                    }
+                    return;
+                }
+                if (target.closest('[data-eh-public-upgrade]')) {
+                    if (this.publicModeState && typeof this.publicModeState.onRequestUpgrade === 'function') {
+                        this.publicModeState.onRequestUpgrade();
+                    } else if (typeof window !== 'undefined' && window.KoinoniaPublicEntry && typeof window.KoinoniaPublicEntry.openUpgradePrompt === 'function') {
+                        window.KoinoniaPublicEntry.openUpgradePrompt();
                     }
                     return;
                 }
@@ -11002,6 +11121,31 @@ const EmberHavenEngine = {
         };
 
         window.addEventListener('resize', handleResize);
+        if (typeof window.visualViewport !== 'undefined' && window.visualViewport) {
+            window.visualViewport.addEventListener('resize', handleResize);
+        }
+        if (typeof ResizeObserver === 'function' && this.canvasHostEl) {
+            try {
+                this.viewportResizeObserver = new ResizeObserver(() => handleResize());
+                this.viewportResizeObserver.observe(this.canvasHostEl);
+            } catch (_err) {
+                this.viewportResizeObserver = null;
+            }
+        }
+        const mcForOrient = resolveMobileControls();
+        if (mcForOrient && typeof mcForOrient.bindOrientationJoystickReset === 'function') {
+            this.orientationResetUnbind = mcForOrient.bindOrientationJoystickReset(() => {
+                this.resetJoystickOnOrientationChange();
+                handleResize();
+            });
+        } else {
+            const onOrient = () => {
+                this.resetJoystickOnOrientationChange();
+                handleResize();
+            };
+            window.addEventListener('orientationchange', onOrient);
+            this.orientationResetUnbind = () => window.removeEventListener('orientationchange', onOrient);
+        }
         document.addEventListener('visibilitychange', handleVisibilityChange);
         window.addEventListener('focus', handleWindowFocus);
         window.addEventListener('keydown', handleKeyDown);
@@ -11034,9 +11178,24 @@ const EmberHavenEngine = {
     },
 
     unbindGlobalListeners() {
+        if (this.viewportResizeTimer) {
+            clearTimeout(this.viewportResizeTimer);
+            this.viewportResizeTimer = null;
+        }
+        if (this.viewportResizeObserver) {
+            try { this.viewportResizeObserver.disconnect(); } catch (_err) {}
+            this.viewportResizeObserver = null;
+        }
+        if (typeof this.orientationResetUnbind === 'function') {
+            try { this.orientationResetUnbind(); } catch (_err) {}
+            this.orientationResetUnbind = null;
+        }
         if (!this.boundHandlers) return;
         const h = this.boundHandlers;
         window.removeEventListener('resize', h.handleResize);
+        if (typeof window.visualViewport !== 'undefined' && window.visualViewport) {
+            window.visualViewport.removeEventListener('resize', h.handleResize);
+        }
         document.removeEventListener('visibilitychange', h.handleVisibilityChange);
         window.removeEventListener('focus', h.handleWindowFocus);
         window.removeEventListener('keydown', h.handleKeyDown);
@@ -11060,7 +11219,7 @@ const EmberHavenEngine = {
 
 // Public API on window (Triple alias for zero-downtime backward compatibility)
 const KoinoniaPublicApi = {
-    open: () => EmberHavenEngine.open(),
+    open: (options) => EmberHavenEngine.open(options),
     close: () => EmberHavenEngine.close(),
     isOpen: () => EmberHavenEngine.isOpen()
 };

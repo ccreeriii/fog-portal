@@ -1,0 +1,488 @@
+/* ==========================================================================
+   FOG Portal v187 — Koinonia Public Front Door (/play) & Responsive Polish
+   public/css/koinonia-public.css
+
+   Full-bleed viewport-fit=cover, 100dvh (100vh fallback), safe-area padding
+   strictly on HUD/cards so the sunset ocean & 3D canvas bleed edge-to-edge.
+   Warm minimalist palette: #FAF8F5, #FFFFFF, #EAE3DA, #EA580C, #FFF7ED.
+   ========================================================================== */
+
+:root {
+    --kp-cream: #FAF8F5;
+    --kp-white: #FFFFFF;
+    --kp-border: #EAE3DA;
+    --kp-accent: #EA580C;
+    --kp-accent-dark: #C2410C;
+    --kp-tint: #FFF7ED;
+    --kp-ink: #1C1917;
+    --kp-muted: #57534E;
+}
+
+*,
+*::before,
+*::after {
+    box-sizing: border-box;
+}
+
+html,
+body.kp-body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    min-height: 100vh;
+    min-height: 100dvh;
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: #0F172A;
+    color: var(--kp-ink);
+    -webkit-text-size-adjust: 100%;
+    overflow-x: hidden;
+}
+
+.kp-shell {
+    position: relative;
+    width: 100%;
+    min-height: 100vh;
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding:
+        max(16px, env(safe-area-inset-top, 16px))
+        max(16px, env(safe-area-inset-right, 16px))
+        max(20px, env(safe-area-inset-bottom, 20px))
+        max(16px, env(safe-area-inset-left, 16px));
+    overflow: hidden;
+}
+
+/* Full-bleed sunset ocean backdrop (bleeds edge-to-edge behind notches) */
+.kp-ocean-bg {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    background: linear-gradient(180deg, #1E1B4B 0%, #7C2D12 34%, #EA580C 58%, #FDBA74 72%, #0284C7 74%, #0369A1 100%);
+    pointer-events: none;
+}
+
+.kp-sun {
+    position: absolute;
+    left: 50%;
+    top: 58%;
+    width: min(56vw, 320px);
+    height: min(56vw, 320px);
+    transform: translate(-50%, -50%);
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(255, 247, 237, 0.95) 0%, rgba(253, 186, 116, 0.65) 45%, rgba(234, 88, 12, 0) 74%);
+}
+
+.kp-wave {
+    position: absolute;
+    left: -10%;
+    right: -10%;
+    height: 18%;
+    bottom: 0;
+    background: rgba(255, 255, 255, 0.08);
+    border-radius: 50% 50% 0 0 / 100% 100% 0 0;
+}
+
+.kp-wave--2 {
+    height: 11%;
+    background: rgba(255, 247, 237, 0.12);
+}
+
+.kp-inapp-slot {
+    position: fixed;
+    top: max(10px, env(safe-area-inset-top, 10px));
+    left: max(12px, env(safe-area-inset-left, 12px));
+    right: max(12px, env(safe-area-inset-right, 12px));
+    z-index: 15;
+    display: flex;
+    justify-content: center;
+    pointer-events: none;
+}
+
+.kp-inapp-chip {
+    pointer-events: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 12px;
+    border-radius: 999px;
+    background: rgba(28, 25, 23, 0.86);
+    color: #FFF7ED;
+    border: 1px solid rgba(253, 186, 116, 0.45);
+    font-size: 0.78rem;
+    font-weight: 600;
+    backdrop-filter: blur(8px);
+}
+
+.kp-inapp-chip__close {
+    background: transparent;
+    border: 0;
+    color: #FDBA74;
+    font-size: 0.9rem;
+    cursor: pointer;
+    padding: 2px 4px;
+}
+
+.kp-stage {
+    position: relative;
+    z-index: 5;
+    width: 100%;
+    max-width: 470px;
+}
+
+.kp-card {
+    background: rgba(255, 255, 255, 0.96);
+    border: 1px solid var(--kp-border);
+    border-radius: 24px;
+    padding: 22px 20px;
+    box-shadow: 0 22px 50px rgba(15, 23, 42, 0.34);
+    backdrop-filter: blur(14px);
+}
+
+.kp-brand-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 10px;
+}
+
+.kp-brand-logo {
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+    object-fit: cover;
+    border: 1px solid var(--kp-border);
+    flex-shrink: 0;
+}
+
+.kp-eyebrow {
+    display: block;
+    font-size: 0.72rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--kp-accent-dark);
+}
+
+.kp-title {
+    margin: 0;
+    font-size: 1.42rem;
+    font-weight: 800;
+    line-height: 1.15;
+    color: var(--kp-ink);
+}
+
+.kp-subtitle {
+    margin: 0 0 14px 0;
+    font-size: 0.9rem;
+    line-height: 1.45;
+    color: var(--kp-muted);
+}
+
+.kp-beta-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: var(--kp-tint);
+    border: 1px solid #FDBA74;
+    color: var(--kp-accent-dark);
+    font-size: 0.76rem;
+    font-weight: 700;
+    margin-bottom: 14px;
+}
+
+.kp-form {
+    display: flex;
+    flex-direction: column;
+    gap: 13px;
+}
+
+.kp-field label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.82rem;
+    font-weight: 700;
+    color: var(--kp-ink);
+    margin-bottom: 6px;
+}
+
+.kp-field-hint {
+    font-weight: 500;
+    color: var(--kp-muted);
+    font-size: 0.76rem;
+}
+
+.kp-input {
+    width: 100%;
+    padding: 11px 14px;
+    border-radius: 12px;
+    border: 1.5px solid var(--kp-border);
+    background: var(--kp-cream);
+    color: var(--kp-ink);
+    font-size: 1rem;
+    font-weight: 700;
+    outline: none;
+}
+
+.kp-input:focus {
+    border-color: var(--kp-accent);
+    background: var(--kp-white);
+}
+
+.kp-picker-group {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.kp-picker-label {
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: var(--kp-ink);
+}
+
+.kp-swatches {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+}
+
+.kp-swatch {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    border: 2px solid transparent;
+    cursor: pointer;
+    padding: 0;
+    box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.14);
+    transition: transform 0.12s ease, border-color 0.12s ease;
+}
+
+.kp-swatch.is-selected {
+    border-color: var(--kp-ink);
+    transform: scale(1.14);
+    box-shadow: 0 0 0 2px var(--kp-white), 0 0 0 4px var(--kp-accent);
+}
+
+.kp-chip-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.kp-chip-btn {
+    padding: 6px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--kp-border);
+    background: var(--kp-cream);
+    color: var(--kp-ink);
+    font-size: 0.78rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.kp-chip-btn.is-selected {
+    background: var(--kp-tint);
+    border-color: var(--kp-accent);
+    color: var(--kp-accent-dark);
+    font-weight: 700;
+}
+
+.kp-error {
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: #FEF2F2;
+    border: 1px solid #FECACA;
+    color: #991B1B;
+    font-size: 0.83rem;
+    font-weight: 600;
+}
+
+.kp-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    width: 100%;
+    padding: 13px 16px;
+    border-radius: 14px;
+    border: 0;
+    font-size: 0.98rem;
+    font-weight: 800;
+    cursor: pointer;
+    text-decoration: none;
+    transition: transform 0.12s ease, opacity 0.12s ease;
+}
+
+.kp-btn:active {
+    transform: scale(0.985);
+}
+
+.kp-btn--primary {
+    background: linear-gradient(135deg, #EA580C 0%, #D97706 100%);
+    color: #FFFFFF;
+    box-shadow: 0 10px 24px rgba(234, 88, 12, 0.34);
+}
+
+.kp-btn--ghost {
+    background: var(--kp-cream);
+    border: 1px solid var(--kp-border);
+    color: var(--kp-ink);
+}
+
+.kp-footer-links {
+    margin-top: 12px;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.82rem;
+    color: var(--kp-muted);
+}
+
+.kp-footer-links a {
+    color: var(--kp-accent-dark);
+    font-weight: 700;
+    text-decoration: none;
+}
+
+.kp-event-strip {
+    margin-top: 12px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: var(--kp-tint);
+    border: 1px solid #FDBA74;
+    font-size: 0.8rem;
+    color: var(--kp-ink);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+}
+
+.kp-event-strip a {
+    color: var(--kp-accent-dark);
+    font-weight: 700;
+    text-decoration: none;
+    white-space: nowrap;
+}
+
+/* Soft Upgrade Modal */
+.kp-modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 14000;
+    background: rgba(15, 23, 42, 0.62);
+    backdrop-filter: blur(6px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding:
+        max(14px, env(safe-area-inset-top, 14px))
+        max(14px, env(safe-area-inset-right, 14px))
+        max(14px, env(safe-area-inset-bottom, 14px))
+        max(14px, env(safe-area-inset-left, 14px));
+}
+
+.kp-modal-backdrop[hidden] {
+    display: none;
+}
+
+.kp-modal-card {
+    position: relative;
+    width: 100%;
+    max-width: 420px;
+    max-height: 88dvh;
+    overflow-y: auto;
+    background: var(--kp-white);
+    border: 1px solid var(--kp-border);
+    border-radius: 22px;
+    padding: 22px 20px;
+    box-shadow: 0 24px 56px rgba(15, 23, 42, 0.42);
+}
+
+.kp-modal-close {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    border: 1px solid var(--kp-border);
+    background: var(--kp-cream);
+    color: var(--kp-ink);
+    cursor: pointer;
+    font-weight: 700;
+}
+
+.kp-modal-badge {
+    display: inline-block;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: var(--kp-tint);
+    border: 1px solid #FDBA74;
+    color: var(--kp-accent-dark);
+    font-size: 0.75rem;
+    font-weight: 800;
+    margin-bottom: 10px;
+}
+
+.kp-modal-title {
+    margin: 0 0 8px 0;
+    font-size: 1.2rem;
+    color: var(--kp-ink);
+}
+
+.kp-modal-copy {
+    margin: 0 0 16px 0;
+    font-size: 0.9rem;
+    line-height: 1.5;
+    color: var(--kp-muted);
+}
+
+.kp-modal-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+/* Landscape Compact Phone Layout */
+@media (orientation: landscape) and (max-height: 540px) {
+    .kp-shell {
+        justify-content: flex-start;
+        overflow-y: auto;
+        padding-top: max(10px, env(safe-area-inset-top, 10px));
+        padding-bottom: max(10px, env(safe-area-inset-bottom, 10px));
+    }
+
+    .kp-stage {
+        max-width: 640px;
+    }
+
+    .kp-card {
+        padding: 14px 16px;
+        border-radius: 18px;
+    }
+
+    .kp-form {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px 14px;
+        align-items: start;
+    }
+
+    .kp-form .kp-btn--primary,
+    .kp-form .kp-error {
+        grid-column: 1 / -1;
+    }
+
+    .kp-modal-card {
+        max-height: 88dvh;
+        padding: 16px 18px;
+    }
+}

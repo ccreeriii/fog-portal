@@ -446,7 +446,7 @@ test('v144 (3): Top Brown/Photo Hero Banner Protection — all 6 tab banners pre
     }
 });
 
-test('v144 (4): fog-portal-v186 Cache-Busting Contract across public/sw.js and public/index.html', async t => {
+test('v144 (4): fog-portal-v187 Cache-Busting Contract across public/sw.js and public/index.html', async t => {
     const isolated = await createIsolatedApplication();
     t.after(() => isolated.cleanup());
 
@@ -456,11 +456,11 @@ test('v144 (4): fog-portal-v186 Cache-Busting Contract across public/sw.js and p
     assert.equal(swRes.status, 200, '/sw.js must return HTTP 200');
     assert.equal(htmlRes.status, 200, '/index.html must return HTTP 200');
 
-    assert.ok(swRes.text.includes("CACHE_NAME = 'fog-portal-v186'"), 'sw.js must bump CACHE_NAME to fog-portal-v186');
+    assert.ok(swRes.text.includes("CACHE_NAME = 'fog-portal-v187'"), 'sw.js must bump CACHE_NAME to fog-portal-v187');
     assert.ok(swRes.text.includes('/css/fog-theme-unified.css?v=160'), 'sw.js must precache /css/fog-theme-unified.css?v=160');
     assert.ok(swRes.text.includes('/css/fog-home.css?v=156'), 'sw.js must precache /css/fog-home.css?v=156');
     assert.ok(swRes.text.includes('/css/fog-profile.css?v=157'), 'sw.js must retain /css/fog-profile.css?v=157 precache');
 
-    assert.ok(htmlRes.text.includes('fog_sw_reloaded_v186'), 'index.html must bump reload guard to fog_sw_reloaded_v186');
+    assert.ok(htmlRes.text.includes('fog_sw_reloaded_v187'), 'index.html must bump reload guard to fog_sw_reloaded_v187');
     assert.ok(htmlRes.text.includes('/css/fog-theme-unified.css?v=160'), 'index.html must link /css/fog-theme-unified.css?v=160');
 });

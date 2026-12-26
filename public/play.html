@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#EA580C">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <title>Koinonia — Play Together</title>
+    <link rel="manifest" href="/play-manifest.json">
+    <link rel="icon" href="/img/logo.png" type="image/png">
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+    <link rel="stylesheet" href="/css/ember-haven-3d.css?v=187">
+    <link rel="stylesheet" href="/css/koinonia-public.css?v=187">
+</head>
+<body class="kp-body">
+    <main id="koinoniaPublicRoot" class="kp-shell" aria-live="polite">
+        <div class="kp-ocean-bg" aria-hidden="true">
+            <div class="kp-sun"></div>
+            <div class="kp-wave kp-wave--1"></div>
+            <div class="kp-wave kp-wave--2"></div>
+        </div>
+        <div id="kpInAppHintSlot" class="kp-inapp-slot"></div>
+        <section id="kpStage" class="kp-stage" aria-label="Koinonia Public Entry">
+            <div class="kp-card kp-card--loading">
+                <div class="kp-brand-row">
+                    <img src="/img/logo.png" alt="Fire Of God Ministries" class="kp-brand-logo" width="44" height="44">
+                    <div>
+                        <span class="kp-eyebrow">Fire Of God Ministries</span>
+                        <h1 class="kp-title">Koinonia</h1>
+                    </div>
+                </div>
+                <p class="kp-subtitle">Preparing the sunset island…</p>
+            </div>
+        </section>
+    </main>
+
+    <div id="kpUpgradeBackdrop" class="kp-modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="kpUpgradeTitle">
+        <div class="kp-modal-card">
+            <button type="button" class="kp-modal-close" data-kp-action="close-upgrade" aria-label="Close">✕</button>
+            <div class="kp-modal-badge">🔥 Save Progress &amp; Join Torchbearers</div>
+            <h2 id="kpUpgradeTitle" class="kp-modal-title">Keep your island look &amp; high scores</h2>
+            <p id="kpUpgradeBody" class="kp-modal-copy">
+                Sign in with Google or your FOG Portal pass to save your avatar, high scores, and badges — and get your Check-In QR Pass for upcoming Torchbearers gatherings!
+            </p>
+            <div class="kp-modal-actions">
+                <a href="/?return=/play" class="kp-btn kp-btn--primary" data-kp-action="go-signin">✨ Sign in &amp; Save Progress</a>
+                <button type="button" class="kp-btn kp-btn--ghost" data-kp-action="close-upgrade">Keep Playing as Guest</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="/js/koinonia-avatar.js?v=187"></script>
+    <script type="module" src="/js/koinonia-mobile-controls.js?v=187"></script>
+    <script type="module" src="/js/koinonia-scenic-horizon.js?v=187"></script>
+    <script type="module" src="/js/koinonia-obby-core.js?v=187"></script>
+    <script type="module" src="/js/koinonia-alpha-session1.js?v=187"></script>
+    <script type="module" src="/js/koinonia-alpha-session2.js?v=187"></script>
+    <script type="module" src="/js/koinonia-alpha-hub.js?v=187"></script>
+    <script type="module" src="/js/koinonia-world-map.js?v=187"></script>
+    <script type="module" src="/js/ember-haven-3d.js?v=187"></script>
+    <script type="module" src="/js/koinonia-sports.js?v=187"></script>
+    <script type="module" src="/js/koinonia-story-dioramas-w1b.js?v=187"></script>
+    <script type="module" src="/js/koinonia-story-dioramas-w2a.js?v=187"></script>
+    <script type="module" src="/js/koinonia-story-dioramas-w2b.js?v=187"></script>
+    <script type="module" src="/js/koinonia-story-rescue.js?v=187"></script>
+    <script src="/js/koinonia-public-entry.js?v=187" defer></script>
+</body>
+</html>
