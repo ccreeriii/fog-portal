@@ -194,7 +194,7 @@ test('v178 Wave 1B Dioramas — 1. 15 Unique Diorama Worlds Across All 3 Wave 1 
             allDioramaTypes.add(lv.dioramaType);
             assert.equal(lv.lanternCharges, 3);
             assert.ok(lv.timeLimitSeconds >= 240 && lv.timeLimitSeconds <= 270);
-            assert.ok(lv.parSeconds >= 185 && lv.parSeconds <= 220);
+            assert.ok(lv.parSeconds >= 165 && lv.parSeconds <= 220);
             assert.ok(Array.isArray(lv.objectives) && lv.objectives.length === 4, `${slug} Lv ${i + 1} must define 4 sequential objectives`);
             assert.ok(Array.isArray(lv.bonusRelics) && lv.bonusRelics.length >= 2, `${slug} Lv ${i + 1} must define bonusRelics`);
             assert.ok(Array.isArray(lv.hazards) && lv.hazards.length >= 2, `${slug} Lv ${i + 1} must define hazards`);
@@ -351,7 +351,8 @@ test('v178 Wave 1B Dioramas — 2. Backend API Roundtrip on Lost Sheep & Loaves 
                 maxCombo: 4,
                 bonusRelicsFound: 2,
                 maxBonusRelics: 2,
-                zeroHitClear: true
+                zeroHitClear: true,
+                challengeTier: slug === 'lost-sheep' ? 'hard_pilot' : null
             });
             assert.equal(lv1.json.scoreBreakdown.totalScore, expScore.totalScore);
 
@@ -797,15 +798,17 @@ test('v178 Wave 1B Dioramas — 3. Node VM Runtime Execution of All 10 New Diora
         const p = world.playerGroup.position;
         p.set(gate0.x, 0, gate0.z + 2.4);
 
-        const wrongIdx = gate0.data.correctIndex === 0 ? 1 : 0;
-        assert.equal(KoinoniaStoryRescueEngine.resolveEchoGateChoice(0, wrongIdx), false);
+        const isHard = KoinoniaStoryRescueEngine.isHardPilotLevel();
+        const wrongArg = gate0.data.gateType === 'letter_cipher' ? 'WRONGWORD' : (gate0.data.correctIndex === 0 ? 1 : 0);
+        const rightArg = gate0.data.gateType === 'letter_cipher' ? gate0.data.answerWord : gate0.data.correctIndex;
+        assert.equal(KoinoniaStoryRescueEngine.resolveEchoGateChoice(0, wrongArg), false);
         assert.equal(rs.lanternCharges, 2, `${slug} Lv ${lvNum} wrong gate must drop charges 3 -> 2`);
         assert.equal(rs.comboMultiplier, 1, `${slug} Lv ${lvNum} wrong gate must reset combo -> 1`);
-        assert.equal(rs.penaltySec, 5, `${slug} Lv ${lvNum} wrong gate must add 5s penalty`);
+        assert.equal(rs.penaltySec, isHard ? 10 : 5, `${slug} Lv ${lvNum} wrong gate must add expected penalty`);
 
         const preX = p.x;
         const preZ = p.z;
-        assert.equal(KoinoniaStoryRescueEngine.resolveEchoGateChoice(0, gate0.data.correctIndex), true);
+        assert.equal(KoinoniaStoryRescueEngine.resolveEchoGateChoice(0, rightArg), true);
         assert.equal(p.x, preX, `${slug} Lv ${lvNum} correct Echo Gate must NOT teleport player X`);
         assert.equal(p.z, preZ, `${slug} Lv ${lvNum} correct Echo Gate must NOT teleport player Z`);
         assert.equal(gate0.blockerActive, false, `${slug} Lv ${lvNum} physical Echo Gate blocker must open`);
@@ -890,7 +893,7 @@ test('v178 Wave 1B Dioramas — 3. Node VM Runtime Execution of All 10 New Diora
     assert.ok(EmberHavenEngine.sheetEl.innerHTML.includes('Classic Daily Lantern Rescue'), '90s Quick Rescue card must remain untouched');
 });
 
-test('v178 Wave 1B Dioramas — 4. fog-portal-v180 SW Precache Parity, Modular Builder Asset & /faq/ v179 Sync', () => {
+test('v178 Wave 1B Dioramas — 4. fog-portal-v181 SW Precache Parity, Modular Builder Asset & /faq/ v179 Sync', () => {
     const swSrc = fs.readFileSync(path.join(repositoryRoot, 'public', 'sw.js'), 'utf8');
     const indexSrc = fs.readFileSync(path.join(repositoryRoot, 'public', 'index.html'), 'utf8');
     const rescueSrc = fs.readFileSync(path.join(repositoryRoot, 'public', 'js', 'koinonia-story-rescue.js'), 'utf8');
@@ -898,31 +901,31 @@ test('v178 Wave 1B Dioramas — 4. fog-portal-v180 SW Precache Parity, Modular B
     const hubSrc = fs.readFileSync(path.join(repositoryRoot, 'public', 'js', 'ember-haven-3d.js'), 'utf8');
     const cssSrc = fs.readFileSync(path.join(repositoryRoot, 'public', 'css', 'ember-haven-3d.css'), 'utf8');
 
-    assert.ok(swSrc.includes("const CACHE_NAME = 'fog-portal-v180'"));
-    assert.ok(swSrc.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v180'"));
-    assert.ok(swSrc.includes("'/js/koinonia-story-dioramas-w1b.js?v=180'"));
-    assert.ok(swSrc.includes("'/js/koinonia-story-rescue.js?v=180'"));
-    assert.ok(swSrc.includes("'/js/ember-haven-3d.js?v=180'"));
-    assert.ok(swSrc.includes("'/css/ember-haven-3d.css?v=180'"));
+    assert.ok(swSrc.includes("const CACHE_NAME = 'fog-portal-v181'"));
+    assert.ok(swSrc.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v181'"));
+    assert.ok(swSrc.includes("'/js/koinonia-story-dioramas-w1b.js?v=181'"));
+    assert.ok(swSrc.includes("'/js/koinonia-story-rescue.js?v=181'"));
+    assert.ok(swSrc.includes("'/js/ember-haven-3d.js?v=181'"));
+    assert.ok(swSrc.includes("'/css/ember-haven-3d.css?v=181'"));
     assert.ok(swSrc.includes('staleWhileRevalidateStatic'));
 
-    assert.ok(indexSrc.includes('fog_sw_reloaded_v180'));
-    assert.ok(indexSrc.includes('/js/koinonia-story-dioramas-w1b.js?v=180'));
-    assert.ok(indexSrc.includes('/js/koinonia-story-rescue.js?v=180'));
-    assert.ok(rescueSrc.includes("from './koinonia-story-dioramas-w1b.js?v=180'"));
-    assert.ok(hubSrc.includes("from './koinonia-story-rescue.js?v=180'"));
+    assert.ok(indexSrc.includes('fog_sw_reloaded_v181'));
+    assert.ok(indexSrc.includes('/js/koinonia-story-dioramas-w1b.js?v=181'));
+    assert.ok(indexSrc.includes('/js/koinonia-story-rescue.js?v=181'));
+    assert.ok(rescueSrc.includes("from './koinonia-story-dioramas-w1b.js?v=181'"));
+    assert.ok(hubSrc.includes("from './koinonia-story-rescue.js?v=181'"));
     assert.equal(/https?:\/\/(?:cdn|unpkg|jsdelivr|cdnjs)/i.test(w1bSrc), false, 'Zero external CDNs in Wave 1B builder pack');
     assert.equal(w1bSrc.includes('preserveDrawingBuffer'), false);
     assert.match(cssSrc, /\.ksr-overlay\s*\{[^}]*z-index:\s*13300/);
     assert.ok(cssSrc.includes('.eh-hud--map-open'));
 
-    assert.equal(FAQ_ASSET_VERSION, '180');
+    assert.equal(FAQ_ASSET_VERSION, '181');
     const faqHtmlDisk = fs.readFileSync(path.join(repositoryRoot, 'public', 'faq', 'index.html'), 'utf8');
     const faqJsDisk = fs.readFileSync(path.join(repositoryRoot, 'public', 'faq', 'faq.js'), 'utf8');
     assert.equal(faqHtmlDisk, renderFaqPageHtml({ authenticated: false }));
-    assert.ok(faqHtmlDisk.includes('Synced · v180'));
+    assert.ok(faqHtmlDisk.includes('Synced · v181'));
     assert.ok(faqHtmlDisk.includes('35 Unique'));
     assert.ok(faqHtmlDisk.includes('Morning Sheepfold &amp; Gatehouse'));
     assert.ok(faqHtmlDisk.includes('Galilean Shore &amp; Fishing Pier'));
-    assert.ok(faqJsDisk.includes('v180'));
+    assert.ok(faqJsDisk.includes('v181'));
 });

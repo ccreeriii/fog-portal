@@ -5602,3 +5602,408 @@ body.eh-body-locked {
     opacity: 0.82;
     font-size: 0.64rem;
 }
+
+/* ==========================================================================
+   v181 — Hard-Mode Story Rescue Pilot (Gate Modal, Cipher, Word Bank, Scroll,
+   Lifelines, Clue Stones, Lockout & Hub Challenge Badges)
+   ========================================================================== */
+.eh-mirror-pill--challenge,
+.ksr-challenge-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 0.68rem;
+    font-weight: 900;
+    background: linear-gradient(135deg, #FEF3C7, #FDE68A);
+    color: #92400E;
+    border: 1px solid #F59E0B;
+}
+
+.ksr-clue-pill,
+.ksr-lifeline-pill {
+    background: rgba(15, 23, 42, 0.82);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    border-radius: 999px;
+    padding: 5px 9px;
+    font-size: 0.72rem;
+    font-weight: 800;
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+}
+
+.ksr-clue-pill {
+    border: 1px solid rgba(56, 189, 248, 0.62);
+    color: #BAE6FD;
+}
+
+.ksr-lifeline-pill {
+    border: 1px solid rgba(253, 224, 71, 0.62);
+    color: #FEF08A;
+}
+
+.ksr-echo-gate-banner--hard {
+    border-color: rgba(245, 158, 11, 0.85);
+}
+
+.ksr-echo-hard-row {
+    display: flex;
+    justify-content: center;
+    padding-top: 2px;
+}
+
+.ksr-echo-open-btn {
+    padding: 7px 14px;
+    font-size: 0.78rem;
+}
+
+.ksr-gate-backdrop {
+    position: absolute;
+    inset: 0;
+    z-index: 6;
+    background: rgba(15, 23, 42, 0.72);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom));
+    overflow-y: auto;
+}
+
+.ksr-gate-backdrop[hidden] {
+    display: none;
+}
+
+.ksr-gate-card {
+    width: min(94vw, 520px);
+    max-height: min(88dvh, 680px);
+    background: #FFFDF9;
+    color: #1F1610;
+    border: 2px solid #F59E0B;
+    border-radius: 20px;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.ksr-gate-card__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 12px 14px;
+    background: linear-gradient(135deg, #FFF7ED, #FEF3C7);
+    border-bottom: 1px solid #F3CFA0;
+    flex-shrink: 0;
+}
+
+.ksr-gate-card__badges {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+
+.ksr-gate-stepback {
+    font-size: 0.76rem;
+    padding: 5px 10px;
+    white-space: nowrap;
+}
+
+.ksr-gate-card__body {
+    padding: 14px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+    -webkit-overflow-scrolling: touch;
+}
+
+.ksr-gate-clue-banner {
+    background: linear-gradient(135deg, #EFF6FF, #E0F2FE);
+    border: 1.5px solid #38BDF8;
+    border-radius: 12px;
+    padding: 9px 11px;
+    color: #0C4A6E;
+    font-size: 0.78rem;
+}
+
+.ksr-gate-clue-banner__title {
+    font-weight: 900;
+    font-size: 0.74rem;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    margin-bottom: 4px;
+}
+
+.ksr-gate-clue-banner__gate {
+    margin: 0 0 4px;
+    font-weight: 700;
+}
+
+.ksr-gate-clue-banner__list {
+    margin: 0;
+    padding-left: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.ksr-gate-prompt {
+    margin: 0;
+    font-size: 0.96rem;
+    font-weight: 800;
+    line-height: 1.38;
+    color: #1F1610;
+    text-align: center;
+}
+
+.ksr-gate-passage-card {
+    background: #FFF7ED;
+    border: 1.5px solid #F3CFA0;
+    border-radius: 12px;
+    padding: 11px 13px;
+    font-size: 0.94rem;
+    font-weight: 700;
+    line-height: 1.45;
+    color: #2A1E15;
+    text-align: center;
+}
+
+.ksr-gate-choice-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 8px;
+}
+
+.ksr-gate-choice-btn {
+    width: 100%;
+    padding: 11px 13px;
+    border-radius: 12px;
+    border: 1.5px solid #E2D5C3;
+    background: #FFFFFF;
+    color: #1F1610;
+    font-size: 0.86rem;
+    font-weight: 700;
+    text-align: left;
+    cursor: pointer;
+    transition: transform 0.12s ease, border-color 0.12s ease, background 0.12s ease;
+}
+
+.ksr-gate-choice-btn:hover:not(:disabled) {
+    border-color: #EA580C;
+    background: #FFF7ED;
+    transform: translateY(-1px);
+}
+
+.ksr-gate-choice-btn--eliminated,
+.ksr-gate-word-chip--eliminated {
+    opacity: 0.36;
+    text-decoration: line-through;
+    background: #F1F5F9;
+    border-color: #CBD5E1;
+    cursor: not-allowed;
+}
+
+.ksr-gate-word-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+}
+
+.ksr-gate-word-chip {
+    padding: 10px 10px;
+    border-radius: 11px;
+    border: 1.5px solid #D6C7B2;
+    background: #FFFFFF;
+    color: #1F1610;
+    font-size: 0.86rem;
+    font-weight: 800;
+    cursor: pointer;
+    text-align: center;
+}
+
+.ksr-gate-word-chip:hover:not(:disabled) {
+    border-color: #D97706;
+    background: #FEF3C7;
+}
+
+.ksr-cipher-slots {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 6px;
+    padding: 6px 0;
+}
+
+.ksr-cipher-slot {
+    width: 34px;
+    height: 40px;
+    border-radius: 9px;
+    border: 2px dashed #CBD5E1;
+    background: #F8FAFC;
+    color: #64748B;
+    font-size: 1.05rem;
+    font-weight: 900;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.ksr-cipher-slot--filled {
+    border-style: solid;
+    border-color: #0284C7;
+    background: #EFF6FF;
+    color: #0F172A;
+}
+
+.ksr-cipher-slot--locked {
+    border-style: solid;
+    border-color: #D97706;
+    background: linear-gradient(135deg, #FEF3C7, #FDE047);
+    color: #78350F;
+    box-shadow: 0 2px 8px rgba(217, 119, 6, 0.25);
+}
+
+.ksr-cipher-tiles {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 7px;
+}
+
+.ksr-cipher-tile {
+    min-width: 40px;
+    height: 40px;
+    padding: 0 8px;
+    border-radius: 10px;
+    border: 1.5px solid #D97706;
+    background: #FFFBEB;
+    color: #2A1E15;
+    font-size: 0.98rem;
+    font-weight: 900;
+    cursor: pointer;
+    box-shadow: 0 2px 0 #D97706;
+}
+
+.ksr-cipher-tile--used {
+    opacity: 0.28;
+    box-shadow: none;
+    cursor: not-allowed;
+}
+
+.ksr-cipher-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+    margin-top: 2px;
+}
+
+.ksr-cipher-ctrl {
+    padding: 8px 12px;
+    font-size: 0.8rem;
+}
+
+.ksr-cipher-submit {
+    padding: 8px 16px;
+    font-size: 0.84rem;
+}
+
+.ksr-gate-lockout {
+    background: #FFF1F2;
+    border: 1.5px solid #F43F5E;
+    color: #9F1239;
+    border-radius: 11px;
+    padding: 9px 11px;
+    font-size: 0.8rem;
+    font-weight: 800;
+    text-align: center;
+}
+
+.ksr-gate-feedback {
+    border-radius: 10px;
+    padding: 8px 10px;
+    font-size: 0.78rem;
+    font-weight: 700;
+    text-align: center;
+}
+
+.ksr-gate-feedback--warn {
+    background: #FFF1F2;
+    border: 1px solid #FDA4AF;
+    color: #9F1239;
+}
+
+.ksr-gate-feedback--info {
+    background: #EFF6FF;
+    border: 1px solid #93C5FD;
+    color: #1E40AF;
+}
+
+.ksr-gate-tools {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    padding-top: 4px;
+    border-top: 1px solid #F1E5D6;
+}
+
+.ksr-gate-tool-btn {
+    padding: 9px 10px;
+    border-radius: 11px;
+    border: 1.5px solid #D6C7B2;
+    background: #FFFBF4;
+    color: #2A1E15;
+    font-size: 0.78rem;
+    font-weight: 800;
+    cursor: pointer;
+}
+
+.ksr-gate-tool-btn--scroll {
+    border-color: #93C5FD;
+    background: #EFF6FF;
+    color: #1E3A8A;
+}
+
+.ksr-gate-tool-btn--lifeline {
+    border-color: #FCD34D;
+    background: #FFFBEB;
+    color: #92400E;
+}
+
+.ksr-gate-tool-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+.ksr-story-scroll-panel {
+    background: #FFFBEB;
+    border: 1.5px solid #D97706;
+    border-radius: 12px;
+    padding: 10px 12px;
+    max-height: 185px;
+    overflow-y: auto;
+    color: #2A1E15;
+}
+
+.ksr-story-scroll-panel__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 6px;
+    font-size: 0.8rem;
+}
+
+.ksr-story-scroll-panel__text {
+    margin: 0;
+    font-size: 0.84rem;
+    line-height: 1.55;
+    color: #3B2A1A;
+}

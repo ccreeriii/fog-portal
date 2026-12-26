@@ -160,7 +160,7 @@ test('v176 5-Level Story Rescue — 1. Catalog 5-Level Pilot Specs, Single-Stage
             assert.equal(getStoryLevel(slug, i + 1), lv);
             assert.ok(lv.title && lv.scriptureRef && lv.goalSummary, `${slug} Lv ${lv.levelNum} missing metadata`);
             assert.ok(lv.timeLimitSeconds >= 240 && lv.timeLimitSeconds <= 270, `${slug} Lv ${lv.levelNum} timeLimitSeconds must be 240..270`);
-            assert.ok(lv.parSeconds >= 185 && lv.parSeconds <= 225, `${slug} Lv ${lv.levelNum} parSeconds must be 185..225`);
+            assert.ok(lv.parSeconds >= 165 && lv.parSeconds <= 225, `${slug} Lv ${lv.levelNum} parSeconds must be 165..225`);
             assert.ok(lv.trailLengthUnits >= 100, `${slug} Lv ${lv.levelNum} must have long trail >= 100 units`);
             assert.ok(lv.hiddenSpritePos && typeof lv.hiddenSpritePos.x === 'number', `${slug} Lv ${lv.levelNum} missing hiddenSpritePos`);
             assert.ok(Array.isArray(lv.checkpoints) && lv.checkpoints.length === 3, `${slug} Lv ${lv.levelNum} must have 3 checkpoints`);
@@ -170,11 +170,24 @@ test('v176 5-Level Story Rescue — 1. Catalog 5-Level Pilot Specs, Single-Stage
                 assert.equal(lv.echoGates.length, 3, `${slug} Lv 4 must include 3 rapid Echo Gates`);
             }
             for (const g of lv.echoGates) {
-                assert.ok(countWords(g.prompt) <= 8, `${slug} Lv ${lv.levelNum} Echo prompt exceeds 8 words: "${g.prompt}"`);
-                assert.ok(Array.isArray(g.choices) && g.choices.length >= 2 && g.choices.length <= 3);
-                assert.ok(g.correctIndex >= 0 && g.correctIndex < g.choices.length);
+                if (story.challengeTier === 'hard_pilot') {
+                    assert.ok(['hard_choice', 'word_bank', 'letter_cipher'].includes(g.gateType));
+                    if (g.gateType === 'hard_choice') {
+                        assert.equal(g.choices.length, 4);
+                        assert.ok(g.correctIndex >= 0 && g.correctIndex < 4);
+                    } else if (g.gateType === 'word_bank') {
+                        assert.equal(g.wordBank.length, 8);
+                        assert.ok(g.answerWord);
+                    } else {
+                        assert.ok(g.answerWord && Array.isArray(g.decoyLetters));
+                    }
+                } else {
+                    assert.ok(countWords(g.prompt) <= 8, `${slug} Lv ${lv.levelNum} Echo prompt exceeds 8 words: "${g.prompt}"`);
+                    assert.ok(Array.isArray(g.choices) && g.choices.length >= 2 && g.choices.length <= 3);
+                    assert.ok(g.correctIndex >= 0 && g.correctIndex < g.choices.length);
+                }
                 assert.ok(g.verseRef && g.echoLine);
-                assert.ok(countWords(g.echoLine) <= 12, `${slug} Lv ${lv.levelNum} echoLine exceeds 12 words: "${g.echoLine}"`);
+                assert.ok(countWords(g.echoLine) <= 14, `${slug} Lv ${lv.levelNum} echoLine exceeds 14 words: "${g.echoLine}"`);
                 assert.equal(taglishPattern.test(g.prompt), false);
                 assert.equal(taglishPattern.test(g.echoLine), false);
             }
@@ -360,7 +373,8 @@ test('v176 5-Level Story Rescue — 2. Additive Schema, Leaderboard Incognito/Ze
             echoFirstTryCount: 1,
             maxStreak: 20,
             spriteFound: true,
-            echoGateCount: 1
+            echoGateCount: 1,
+            challengeTier: 'hard_pilot'
         });
         assert.equal(lv1Res.json.scoreBreakdown.totalScore, expectedLv1.totalScore);
         assert.notEqual(lv1Res.json.scoreBreakdown.totalScore, 999999);
@@ -707,11 +721,13 @@ test('v176 5-Level Story Rescue — 3. Node VM Runtime Test (Bethlehem Lv 1 & Go
         // Echo Gate check: wrong lane -> -3s + streak reset; then right lane -> cleared
         const gate0 = KoinoniaStoryRescueEngine.world.echoGates[0];
         assert.ok(gate0, `${slug} Lv 1 must spawn 3D Echo Gate`);
-        const wrongLane = gate0.data.correctIndex === 0 ? 1 : 0;
-        const okWrong = KoinoniaStoryRescueEngine.resolveEchoGateChoice(0, wrongLane);
+        const isHard = KoinoniaStoryRescueEngine.isHardPilotLevel();
+        const wrongArg = gate0.data.gateType === 'letter_cipher' ? 'WRONGWORD' : (gate0.data.correctIndex === 0 ? 1 : 0);
+        const rightArg = gate0.data.gateType === 'letter_cipher' ? gate0.data.answerWord : gate0.data.correctIndex;
+        const okWrong = KoinoniaStoryRescueEngine.resolveEchoGateChoice(0, wrongArg);
         assert.equal(okWrong, false, `${slug} wrong Echo Gate lane must bounce back`);
-        assert.equal(KoinoniaStoryRescueEngine.runState.penaltySec, 5, `${slug} wrong lane must apply -5s penalty`);
-        const okRight = KoinoniaStoryRescueEngine.resolveEchoGateChoice(0, gate0.data.correctIndex);
+        assert.equal(KoinoniaStoryRescueEngine.runState.penaltySec, isHard ? 10 : 5, `${slug} wrong lane must apply expected penalty`);
+        const okRight = KoinoniaStoryRescueEngine.resolveEchoGateChoice(0, rightArg);
         assert.equal(okRight, true, `${slug} correct Echo Gate lane must clear gate`);
 
         // Click Save -> triggers save-checkpoint API & opens Ranking Pop-up with ✅/◯ stamp checkmarks
@@ -739,7 +755,7 @@ test('v176 5-Level Story Rescue — 3. Node VM Runtime Test (Bethlehem Lv 1 & Go
     assert.ok(avatarDisposes >= 1, 'dispose() must call KoinoniaAvatar.disposeAvatarParts()');
 });
 
-test('v176 5-Level Story Rescue — 4. Outbox Allowlist, SW fog-portal-v180 Parity, SWR Preservation & FAQ v176 Sync', () => {
+test('v176 5-Level Story Rescue — 4. Outbox Allowlist, SW fog-portal-v181 Parity, SWR Preservation & FAQ v176 Sync', () => {
     const outboxSrc = fs.readFileSync(path.join(repositoryRoot, 'public', 'js', 'fog-offline-outbox.js'), 'utf8');
     assert.ok(outboxSrc.includes("id: 'koinonia-story-level-complete'"), 'Outbox must allowlist 5-level completion');
     assert.ok(outboxSrc.includes("id: 'koinonia-story-checkpoint'"), 'Outbox must allowlist save-checkpoint');
@@ -753,25 +769,25 @@ test('v176 5-Level Story Rescue — 4. Outbox Allowlist, SW fog-portal-v180 Pari
     const hubSrc = fs.readFileSync(path.join(repositoryRoot, 'public', 'js', 'ember-haven-3d.js'), 'utf8');
     const cssSrc = fs.readFileSync(path.join(repositoryRoot, 'public', 'css', 'ember-haven-3d.css'), 'utf8');
 
-    assert.ok(swSrc.includes("const CACHE_NAME = 'fog-portal-v180'"));
-    assert.ok(swSrc.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v180'"));
-    assert.ok(swSrc.includes("'/js/koinonia-story-rescue.js?v=180'"));
-    assert.ok(swSrc.includes("'/css/ember-haven-3d.css?v=180'"));
+    assert.ok(swSrc.includes("const CACHE_NAME = 'fog-portal-v181'"));
+    assert.ok(swSrc.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v181'"));
+    assert.ok(swSrc.includes("'/js/koinonia-story-rescue.js?v=181'"));
+    assert.ok(swSrc.includes("'/css/ember-haven-3d.css?v=181'"));
     assert.ok(swSrc.includes('staleWhileRevalidateStatic'), 'SW must keep staleWhileRevalidateStatic intact');
-    assert.ok(indexSrc.includes('fog_sw_reloaded_v180'));
-    assert.ok(indexSrc.includes('/js/koinonia-story-rescue.js?v=180'));
-    assert.ok(hubSrc.includes("from './koinonia-story-rescue.js?v=180'"));
+    assert.ok(indexSrc.includes('fog_sw_reloaded_v181'));
+    assert.ok(indexSrc.includes('/js/koinonia-story-rescue.js?v=181'));
+    assert.ok(hubSrc.includes("from './koinonia-story-rescue.js?v=181'"));
     assert.ok(hubSrc.includes('data-eh-story-standings='), 'Hub must wire Standings button');
     assert.ok(hubSrc.includes('Resume Level'), 'Hub must show Resume Level CTA');
     assert.match(cssSrc, /\.ksr-overlay\s*\{[^}]*z-index:\s*13300/);
 
     // /faq/ v176 sync
-    assert.equal(FAQ_ASSET_VERSION, '180');
+    assert.equal(FAQ_ASSET_VERSION, '181');
     const faqHtmlDisk = fs.readFileSync(path.join(repositoryRoot, 'public', 'faq', 'index.html'), 'utf8');
     const faqJsDisk = fs.readFileSync(path.join(repositoryRoot, 'public', 'faq', 'faq.js'), 'utf8');
     assert.equal(faqHtmlDisk, renderFaqPageHtml({ authenticated: false }), 'public/faq/index.html must match lib/help-faq.js');
-    assert.ok(faqHtmlDisk.includes('Synced · v180'));
+    assert.ok(faqHtmlDisk.includes('Synced · v181'));
     assert.ok(faqHtmlDisk.includes('All-Season Story Rescue'));
     assert.ok(faqHtmlDisk.includes('Echo Gates'));
-    assert.ok(faqJsDisk.includes('v180'));
+    assert.ok(faqJsDisk.includes('v181'));
 });

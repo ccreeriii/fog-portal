@@ -1,8 +1,9 @@
 /* ==========================================================================
-   FOG Portal v180 — Koinonia Story Rescue Engine (All-Season 35-World Wave 1 +
-   Wave 2 Complete Dioramas: Good Samaritan, The Lost Sheep, Loaves & Fishes,
-   Road to Emmaus, Parable of the Sower, Daniel's Steady Light & David & the
-   Smooth Stones + Physical Echo Gates + 3 Lantern Charges & Combo)
+   FOG Portal v181 — Koinonia Story Rescue Engine (Hard-Mode Story Rescue Pilot:
+   Good Samaritan & The Lost Sheep with 4-Choice, 8-Word Fill-in-the-Blank &
+   Letter-Tile Cipher Locks, Study-to-Unlock Story Scroll, 2 Lifelines, Hidden
+   Clue Stones, 4s Anti-Spam Lockout & Tighter Hazards + All-Season 35-World
+   Wave 1 & Wave 2 Dioramas)
    public/js/koinonia-story-rescue.js
 
    Self-contained, mobile-first stylized 3D Bible & Catechism Story Engine:
@@ -43,9 +44,9 @@
    ========================================================================== */
 
 import * as THREE from '/vendor/three/three.module.min.js';
-import { buildWave1BDiorama as importedBuildWave1BDiorama } from './koinonia-story-dioramas-w1b.js?v=180';
-import { buildWave2ADiorama as importedBuildWave2ADiorama } from './koinonia-story-dioramas-w2a.js?v=180';
-import { buildWave2BDiorama as importedBuildWave2BDiorama } from './koinonia-story-dioramas-w2b.js?v=180';
+import { buildWave1BDiorama as importedBuildWave1BDiorama } from './koinonia-story-dioramas-w1b.js?v=181';
+import { buildWave2ADiorama as importedBuildWave2ADiorama } from './koinonia-story-dioramas-w2a.js?v=181';
+import { buildWave2BDiorama as importedBuildWave2BDiorama } from './koinonia-story-dioramas-w2b.js?v=181';
 
 const STORY_OVERLAY_ID = 'koinoniaStoryRescueOverlay';
 const MUTE_STORAGE_KEY = 'fog_ember_haven_muted';
@@ -73,11 +74,18 @@ const FALLBACK_SAMARITAN_LEVELS = Object.freeze([
         "zoneBadge": "Market & Shop",
         "dioramaType": "market_shop_interior",
         "scriptureRef": "Luke 10:30a",
-        "goalSummary": "Explore the market stalls and herbalist shop to gather oil, bandages, and water, then open the City Gate.",
+        "challengeTier": "hard_pilot",
+        "lifelinesPerLevel": 2,
+        "wrongGatePenaltySeconds": 10,
+        "wrongGateLockoutMs": 4000,
+        "scrollPeekPenaltySeconds": 10,
+        "hazardSpeedScale": 1.28,
+        "hitInvulnSeconds": 0.85,
+        "goalSummary": "Explore the market stalls and herbalist shop to gather oil, bandages, and water, find hidden Clue Stones, and unlock the City Gate Cipher.",
         "lanternCharges": 3,
         "timeLimitSeconds": 240,
-        "parSeconds": 185,
-        "goldTargetScore": 760,
+        "parSeconds": 165,
+        "goldTargetScore": 860,
         "trailLengthUnits": 112,
         "hazardsCount": 2,
         "hazardTypes": [
@@ -140,7 +148,7 @@ const FALLBACK_SAMARITAN_LEVELS = Object.freeze([
             },
             {
                 "id": "gate1",
-                "label": "Open Jerusalem Gate Echo Door",
+                "label": "Unlock Jerusalem Gate Letter Cipher",
                 "targetType": "gate",
                 "gateIndex": 0
             },
@@ -162,6 +170,27 @@ const FALLBACK_SAMARITAN_LEVELS = Object.freeze([
                 "label": "Merchant Coin",
                 "x": -6,
                 "z": -56
+            }
+        ],
+        "storyScroll": {
+            "ref": "Luke 10:25–30a",
+            "title": "The Steep Road Down from Jerusalem",
+            "excerpt": "One day an expert in the law stood up to test Jesus and asked what he must do to inherit eternal life. Jesus pointed him to the greatest command: love God with all your heart and love your neighbor as yourself. Wanting to clarify his duty, the man asked who his neighbor really was. In reply, Jesus began a story about a traveler walking down the steep desert road from Jerusalem to Jericho."
+        },
+        "clueStones": [
+            {
+                "id": "sam1-cs1",
+                "x": -7.8,
+                "z": -28.5,
+                "label": "Market Milestone",
+                "hint": "The traveler walked steeply downhill from Jerusalem toward an ancient oasis city."
+            },
+            {
+                "id": "sam1-cs2",
+                "x": 8.2,
+                "z": -59,
+                "label": "Gatekeeper Tablet",
+                "hint": "This seven-letter Judean city begins with J and ends with O."
             }
         ],
         "hasDetourCoins": false,
@@ -204,16 +233,22 @@ const FALLBACK_SAMARITAN_LEVELS = Object.freeze([
         "echoGates": [
             {
                 "id": "sam-1-1",
+                "gateType": "letter_cipher",
                 "progressFrac": 0.72,
                 "gateStyle": "hinged_door",
-                "prompt": "Where was the wounded traveler walking?",
-                "choices": [
-                    "From Jerusalem to Jericho",
-                    "Across Lake Galilee"
+                "prompt": "Spell the downhill city from Jerusalem.",
+                "cluePrompt": "Spell the downhill desert city the traveler was walking toward from Jerusalem.",
+                "answerWord": "JERICHO",
+                "decoyLetters": [
+                    "A",
+                    "L",
+                    "M",
+                    "S",
+                    "T"
                 ],
-                "correctIndex": 0,
                 "verseRef": "Luke 10:30a",
-                "echoLine": "The steep Jericho road was lonely and full of hidden hazards."
+                "echoLine": "The steep Jericho road was lonely and full of hidden hazards.",
+                "clueHint": "Starts with J — the oasis city seventeen miles downhill from Jerusalem."
             }
         ],
         "skyStart": {
@@ -235,12 +270,19 @@ const FALLBACK_SAMARITAN_LEVELS = Object.freeze([
         "locationName": "Jericho Rocky Ravine",
         "zoneBadge": "Rocky Ravine",
         "dioramaType": "canyon_ambush",
-        "scriptureRef": "Luke 10:30b",
-        "goalSummary": "Navigate terraced canyon switchbacks, skip tempting decoy coins, brave dust gusts, and open 2 Echo Gates.",
+        "scriptureRef": "Luke 10:30b–32",
+        "challengeTier": "hard_pilot",
+        "lifelinesPerLevel": 2,
+        "wrongGatePenaltySeconds": 10,
+        "wrongGateLockoutMs": 4000,
+        "scrollPeekPenaltySeconds": 10,
+        "hazardSpeedScale": 1.28,
+        "hitInvulnSeconds": 0.85,
+        "goalSummary": "Navigate terraced canyon switchbacks, skip tempting decoy coins, brave brisk dust gusts, and crack 2 Hard-Mode Echo Gates.",
         "lanternCharges": 3,
         "timeLimitSeconds": 245,
-        "parSeconds": 195,
-        "goldTargetScore": 980,
+        "parSeconds": 175,
+        "goldTargetScore": 1080,
         "trailLengthUnits": 126,
         "hazardsCount": 3,
         "hazardTypes": [
@@ -281,7 +323,7 @@ const FALLBACK_SAMARITAN_LEVELS = Object.freeze([
         "objectives": [
             {
                 "id": "ravine1",
-                "label": "Pass the First Canyon Arch Gate",
+                "label": "Crack First Canyon Arch 4-Choice Lock",
                 "targetType": "gate",
                 "gateIndex": 0
             },
@@ -292,7 +334,7 @@ const FALLBACK_SAMARITAN_LEVELS = Object.freeze([
             },
             {
                 "id": "ravine2",
-                "label": "Open the High Ravine Echo Gate",
+                "label": "Unlock High Ravine 8-Word Lock",
                 "targetType": "gate",
                 "gateIndex": 1
             },
@@ -320,6 +362,27 @@ const FALLBACK_SAMARITAN_LEVELS = Object.freeze([
                 "label": "Pilgrim Token",
                 "x": 5.8,
                 "z": -88
+            }
+        ],
+        "storyScroll": {
+            "ref": "Luke 10:30b–32",
+            "title": "Robbers & Two Passersby in the Ravine",
+            "excerpt": "Along the narrow ravine, robbers ambushed the traveler. They stripped off his clothes, beat him, and went away leaving him half dead beside the path. A temple priest happened to be going down that same road, saw the man, and crossed to the other side. Soon afterward, a Levite assistant arrived at the place, looked at him, and also passed by on the far side."
+        },
+        "clueStones": [
+            {
+                "id": "sam2-cs1",
+                "x": -8.2,
+                "z": -30.5,
+                "label": "Ravine Ledger Stone",
+                "hint": "A priest walked past first; a temple assistant from the tribe of Levi walked past second."
+            },
+            {
+                "id": "sam2-cs2",
+                "x": 8,
+                "z": -66,
+                "label": "Canyon Echo Marker",
+                "hint": "Luke 10:30 describes the beaten traveler as left half dead beside the rocky road."
             }
         ],
         "hasDetourCoins": true,
@@ -362,30 +425,49 @@ const FALLBACK_SAMARITAN_LEVELS = Object.freeze([
         "echoGates": [
             {
                 "id": "sam-2-1",
+                "gateType": "hard_choice",
                 "progressFrac": 0.4,
                 "gateStyle": "stone_arch",
-                "prompt": "What did the first two passersby do?",
+                "prompt": "Who walked past the wounded traveler second?",
                 "choices": [
-                    "Stopped right away",
-                    "Passed on the other side"
+                    "A temple priest",
+                    "A Levite assistant",
+                    "A Roman tax collector",
+                    "A village innkeeper"
                 ],
                 "correctIndex": 1,
                 "verseRef": "Luke 10:31–32",
-                "echoLine": "Being busy can make us miss someone hurting right beside us."
+                "echoLine": "Both the priest and the Levite hurried past the wounded man.",
+                "clueHint": "First came the priest, then came the temple assistant who served alongside priests."
             },
             {
                 "id": "sam-2-2",
+                "gateType": "word_bank",
                 "progressFrac": 0.76,
                 "gateStyle": "stone_arch",
-                "prompt": "What turns noticing into real mercy?",
-                "choices": [
-                    "Walking faster",
-                    "Stopping to help",
-                    "Looking away"
+                "prompt": "Complete Luke 10:30b from the word bank.",
+                "blankSentence": "Robbers stripped the traveler, beat him, and went away leaving him half _____.",
+                "wordBank": [
+                    "dead",
+                    "asleep",
+                    "hidden",
+                    "silent",
+                    "trapped",
+                    "blinded",
+                    "waiting",
+                    "bound"
                 ],
-                "correctIndex": 1,
-                "verseRef": "Luke 10:31–33",
-                "echoLine": "Mercy begins the moment we pause and step closer."
+                "answerWord": "dead",
+                "correctIndex": 0,
+                "decoyEliminateIndices": [
+                    1,
+                    2,
+                    4,
+                    6
+                ],
+                "verseRef": "Luke 10:30b",
+                "echoLine": "Noticing someone in deep distress calls us to pause and care.",
+                "clueHint": "A four-letter word showing how dangerously injured the traveler was."
             }
         ],
         "skyStart": {
@@ -407,12 +489,19 @@ const FALLBACK_SAMARITAN_LEVELS = Object.freeze([
         "locationName": "Briar Forest & Broken Bridge",
         "zoneBadge": "Briar Bridge",
         "dioramaType": "forest_bridge",
-        "scriptureRef": "Luke 10:31–34",
-        "goalSummary": "Escort the wounded traveler through misty woods, pull 2 bridge levers to lower planks, and open 2 Echo Gates.",
+        "scriptureRef": "Luke 10:33–34",
+        "challengeTier": "hard_pilot",
+        "lifelinesPerLevel": 2,
+        "wrongGatePenaltySeconds": 10,
+        "wrongGateLockoutMs": 4000,
+        "scrollPeekPenaltySeconds": 10,
+        "hazardSpeedScale": 1.28,
+        "hitInvulnSeconds": 0.85,
+        "goalSummary": "Escort the wounded traveler through misty woods, pull 2 bridge levers, and solve a Word-Bank Lock and Letter Cipher.",
         "lanternCharges": 3,
         "timeLimitSeconds": 255,
-        "parSeconds": 205,
-        "goldTargetScore": 1120,
+        "parSeconds": 185,
+        "goldTargetScore": 1220,
         "trailLengthUnits": 138,
         "hazardsCount": 3,
         "hazardTypes": [
@@ -477,7 +566,7 @@ const FALLBACK_SAMARITAN_LEVELS = Object.freeze([
             },
             {
                 "id": "gate1",
-                "label": "Open Briar Clearing Echo Gate",
+                "label": "Unlock Briar Clearing 8-Word Lock",
                 "targetType": "gate",
                 "gateIndex": 0
             },
@@ -489,7 +578,7 @@ const FALLBACK_SAMARITAN_LEVELS = Object.freeze([
             },
             {
                 "id": "oasis",
-                "label": "Open Pine Gate & reach forest camp",
+                "label": "Solve Pine Gate Cipher & reach camp",
                 "targetType": "goal"
             }
         ],
@@ -511,6 +600,27 @@ const FALLBACK_SAMARITAN_LEVELS = Object.freeze([
                 "label": "Mossy Signet",
                 "x": 6.2,
                 "z": -104
+            }
+        ],
+        "storyScroll": {
+            "ref": "Luke 10:33–34",
+            "title": "Compassion & Hands-On Care",
+            "excerpt": "Then a Samaritan traveling down the road came to where the injured man lay. When he saw him, he felt deep compassion and stopped right away. He knelt beside the stranger and bandaged his wounds, pouring on olive oil and wine to soothe and cleanse them. Afterward he lifted the man onto his own donkey and brought him safely toward an inn."
+        },
+        "clueStones": [
+            {
+                "id": "sam3-cs1",
+                "x": -7.6,
+                "z": -44,
+                "label": "Apothecary Bark Stone",
+                "hint": "Along with olive oil, ancient travelers poured a fermented grape liquid to cleanse wounds."
+            },
+            {
+                "id": "sam3-cs2",
+                "x": 7.8,
+                "z": -98,
+                "label": "Cedar Heart Tablet",
+                "hint": "A ten-letter virtue beginning with C meaning deep, active pity for someone hurting."
             }
         ],
         "hasDetourCoins": false,
@@ -553,30 +663,50 @@ const FALLBACK_SAMARITAN_LEVELS = Object.freeze([
         "echoGates": [
             {
                 "id": "sam-3-1",
+                "gateType": "word_bank",
                 "progressFrac": 0.44,
                 "gateStyle": "timber_gate",
-                "prompt": "How did the Samaritan tend the wounds?",
-                "choices": [
-                    "With oil, wine, and bandages",
-                    "With hurried words only"
+                "prompt": "Complete Luke 10:34 from the word bank.",
+                "blankSentence": "He bandaged the wounds, pouring on olive oil and _____.",
+                "wordBank": [
+                    "wine",
+                    "water",
+                    "honey",
+                    "vinegar",
+                    "myrrh",
+                    "milk",
+                    "balm",
+                    "salt"
                 ],
+                "answerWord": "wine",
                 "correctIndex": 0,
-                "verseRef": "Luke 10:34",
-                "echoLine": "Compassion shows up with practical, hands-on kindness."
+                "decoyEliminateIndices": [
+                    2,
+                    4,
+                    5,
+                    7
+                ],
+                "verseRef": "Luke 10:34a",
+                "echoLine": "Mercy shows up with practical, hands-on healing and care.",
+                "clueHint": "Paired with olive oil in Luke 10:34 to cleanse open wounds."
             },
             {
                 "id": "sam-3-2",
+                "gateType": "letter_cipher",
                 "progressFrac": 0.8,
                 "gateStyle": "timber_gate",
-                "prompt": "How did the traveler ride to safety?",
-                "choices": [
-                    "Walked alone behind",
-                    "On the Samaritan’s donkey",
-                    "Left by the road"
+                "prompt": "Spell what moved the Samaritan.",
+                "cluePrompt": "Spell the deep feeling that moved the Samaritan the moment he saw the wounded man.",
+                "answerWord": "COMPASSION",
+                "decoyLetters": [
+                    "E",
+                    "T",
+                    "R",
+                    "U"
                 ],
-                "correctIndex": 1,
-                "verseRef": "Luke 10:34",
-                "echoLine": "True care shares our own strength to carry someone forward."
+                "verseRef": "Luke 10:33",
+                "echoLine": "Deep compassion turns noticing a stranger into courageous action.",
+                "clueHint": "Starts with COMP — literally meaning to suffer with another person."
             }
         ],
         "skyStart": {
@@ -598,12 +728,19 @@ const FALLBACK_SAMARITAN_LEVELS = Object.freeze([
         "locationName": "Crossroads Courtyard",
         "zoneBadge": "Courtyard Wings",
         "dioramaType": "courtyard_wings",
-        "scriptureRef": "Luke 10:29, 36–37a",
-        "goalSummary": "Explore 3 courtyard mini-wings past rotating watch-lantern beams and swing open all 3 physical Echo Gates.",
+        "scriptureRef": "Luke 10:29, 32, 36–37a",
+        "challengeTier": "hard_pilot",
+        "lifelinesPerLevel": 2,
+        "wrongGatePenaltySeconds": 10,
+        "wrongGateLockoutMs": 4000,
+        "scrollPeekPenaltySeconds": 10,
+        "hazardSpeedScale": 1.28,
+        "hitInvulnSeconds": 0.85,
+        "goalSummary": "Explore 3 courtyard wings past brisk watch-lantern beams and solve a 4-Choice Lock, an 8-Word Lock, and a Letter Cipher.",
         "lanternCharges": 3,
         "timeLimitSeconds": 260,
-        "parSeconds": 210,
-        "goldTargetScore": 1320,
+        "parSeconds": 195,
+        "goldTargetScore": 1420,
         "trailLengthUnits": 144,
         "hazardsCount": 4,
         "hazardTypes": [
@@ -654,19 +791,19 @@ const FALLBACK_SAMARITAN_LEVELS = Object.freeze([
         "objectives": [
             {
                 "id": "wing1",
-                "label": "Open School Bench Wing Gate",
+                "label": "Solve School Wing 4-Choice Gate",
                 "targetType": "gate",
                 "gateIndex": 0
             },
             {
                 "id": "wing2",
-                "label": "Open Neighborhood Timber Wing Gate",
+                "label": "Unlock Timber Wing 8-Word Gate",
                 "targetType": "gate",
                 "gateIndex": 1
             },
             {
                 "id": "wing3",
-                "label": "Open Market Lane Wing Gate",
+                "label": "Crack Market Wing Letter Cipher",
                 "targetType": "gate",
                 "gateIndex": 2
             },
@@ -694,6 +831,27 @@ const FALLBACK_SAMARITAN_LEVELS = Object.freeze([
                 "label": "Lantern Crest",
                 "x": -6.8,
                 "z": -112
+            }
+        ],
+        "storyScroll": {
+            "ref": "Luke 10:29, 32, 36–37a",
+            "title": "Who Proved to Be a Neighbor?",
+            "excerpt": "Earlier in the conversation, the legal expert wanted to justify himself, so he asked Jesus, \"And who is my neighbor?\" After telling how the priest and the Levite both passed by while the Samaritan stopped to care, Jesus turned the question around. He asked which of the three proved to be a neighbor to the man who fell into the hands of robbers. The expert answered, \"The one who had mercy on him.\""
+        },
+        "clueStones": [
+            {
+                "id": "sam4-cs1",
+                "x": -8.6,
+                "z": -54,
+                "label": "Courtyard Bench Plaque",
+                "hint": "Luke 10:29 notes the legal expert asked his question because he wanted to justify himself."
+            },
+            {
+                "id": "sam4-cs2",
+                "x": 8.6,
+                "z": -102,
+                "label": "Temple Pillar Relief",
+                "hint": "The second passerby belonged to the tribe of Levi — six letters starting with L."
             }
         ],
         "hasDetourCoins": false,
@@ -736,44 +894,68 @@ const FALLBACK_SAMARITAN_LEVELS = Object.freeze([
         "echoGates": [
             {
                 "id": "sam-4-1",
+                "gateType": "hard_choice",
                 "progressFrac": 0.28,
                 "gateStyle": "drawbridge",
-                "prompt": "A classmate sits left out at lunch.",
+                "prompt": "Why did the expert ask about neighbors?",
                 "choices": [
-                    "Walk past quietly",
-                    "Invite them to sit",
-                    "Wait for others"
+                    "To justify himself before Jesus",
+                    "To ask for directions to Jericho",
+                    "To invite Jesus to a feast",
+                    "To learn temple travel rules"
                 ],
-                "correctIndex": 1,
-                "verseRef": "Luke 10:36–37a",
-                "echoLine": "Making space at the table is everyday neighborly love."
+                "correctIndex": 0,
+                "verseRef": "Luke 10:29",
+                "echoLine": "Mercy looks for who needs help instead of drawing limits.",
+                "clueHint": "Luke 10:29 says he hoped to show he was already doing enough."
             },
             {
                 "id": "sam-4-2",
+                "gateType": "word_bank",
                 "progressFrac": 0.56,
                 "gateStyle": "hinged_door",
-                "prompt": "A newcomer looks lost at youth night.",
-                "choices": [
-                    "Greet and guide them",
-                    "Stay only with friends"
+                "prompt": "Complete Luke 10:36 from the word bank.",
+                "blankSentence": "Which of these three proved to be a _____ to the man attacked by robbers?",
+                "wordBank": [
+                    "neighbor",
+                    "guardian",
+                    "merchant",
+                    "messenger",
+                    "teacher",
+                    "soldier",
+                    "traveler",
+                    "witness"
                 ],
+                "answerWord": "neighbor",
                 "correctIndex": 0,
-                "verseRef": "Luke 10:29, 36",
-                "echoLine": "Welcoming newcomers reflects the heart of the Good Samaritan."
+                "decoyEliminateIndices": [
+                    2,
+                    3,
+                    5,
+                    7
+                ],
+                "verseRef": "Luke 10:36",
+                "echoLine": "Being a true neighbor crosses barriers with everyday kindness.",
+                "clueHint": "The exact word from the legal expert’s opening question in Luke 10:29."
             },
             {
                 "id": "sam-4-3",
+                "gateType": "letter_cipher",
                 "progressFrac": 0.82,
                 "gateStyle": "drawbridge",
-                "prompt": "Even a rival drops everything and trips.",
-                "choices": [
-                    "Laugh and keep going",
-                    "Pause and help pick up",
-                    "Pretend not to see"
+                "prompt": "Spell the second passerby’s title.",
+                "cluePrompt": "Spell the six-letter title of the second temple helper who looked at the wounded man and passed by.",
+                "answerWord": "LEVITE",
+                "decoyLetters": [
+                    "A",
+                    "R",
+                    "S",
+                    "O",
+                    "N"
                 ],
-                "correctIndex": 1,
-                "verseRef": "Luke 10:36–37a",
-                "echoLine": "Mercy crosses barriers and chooses kindness even for rivals."
+                "verseRef": "Luke 10:32",
+                "echoLine": "Knowing Scripture matters most when we live out its mercy.",
+                "clueHint": "A member of the tribe of Levi who assisted priests in worship."
             }
         ],
         "skyStart": {
@@ -795,12 +977,19 @@ const FALLBACK_SAMARITAN_LEVELS = Object.freeze([
         "locationName": "The Roadside Inn",
         "zoneBadge": "Roadside Inn",
         "dioramaType": "inn_interior_finale",
-        "scriptureRef": "Luke 10:34–37b",
-        "goalSummary": "Brave outer gusts into the timber-framed Inn interior, complete 4 care stations, and open the final Sunrise Gate.",
+        "scriptureRef": "Luke 10:35–37b",
+        "challengeTier": "hard_pilot",
+        "lifelinesPerLevel": 2,
+        "wrongGatePenaltySeconds": 10,
+        "wrongGateLockoutMs": 4000,
+        "scrollPeekPenaltySeconds": 10,
+        "hazardSpeedScale": 1.28,
+        "hitInvulnSeconds": 0.85,
+        "goalSummary": "Brave brisk outer gusts into the timber-framed Inn, complete 4 care stations, and crack 2 tough Letter Ciphers plus a 4-Choice Lock.",
         "lanternCharges": 3,
         "timeLimitSeconds": 270,
-        "parSeconds": 220,
-        "goldTargetScore": 1480,
+        "parSeconds": 205,
+        "goldTargetScore": 1580,
         "trailLengthUnits": 152,
         "hazardsCount": 4,
         "hazardTypes": [
@@ -877,7 +1066,7 @@ const FALLBACK_SAMARITAN_LEVELS = Object.freeze([
         "objectives": [
             {
                 "id": "approach",
-                "label": "Cross outer yard & open Inn Doors",
+                "label": "Crack Outer Cipher & open Inn Doors",
                 "targetType": "gate",
                 "gateIndex": 1
             },
@@ -895,7 +1084,7 @@ const FALLBACK_SAMARITAN_LEVELS = Object.freeze([
             },
             {
                 "id": "sunrise",
-                "label": "Open Sunrise Gate & finish journey",
+                "label": "Solve Sunrise Cipher & finish journey",
                 "targetType": "goal"
             }
         ],
@@ -917,6 +1106,27 @@ const FALLBACK_SAMARITAN_LEVELS = Object.freeze([
                 "label": "Silver Denarius",
                 "x": 6.2,
                 "z": -72
+            }
+        ],
+        "storyScroll": {
+            "ref": "Luke 10:35–37b",
+            "title": "Two Silver Coins & Faithful Care",
+            "excerpt": "The next morning the Samaritan took out two silver denarii and gave them to the innkeeper. \"Look after him,\" he said, \"and when I return, I will repay any extra expense you may have.\" Jesus concluded the parable by asking who acted as a true neighbor to the wounded man. When the legal expert replied, \"The one who had mercy on him,\" Jesus said, \"Go and do likewise.\""
+        },
+        "clueStones": [
+            {
+                "id": "sam5-cs1",
+                "x": -7.8,
+                "z": -24,
+                "label": "Roman Coin Ledger",
+                "hint": "Each Roman silver day-wage coin was a denarius — the plural ends in double I."
+            },
+            {
+                "id": "sam5-cs2",
+                "x": 8.2,
+                "z": -112,
+                "label": "Guest Registry Plaque",
+                "hint": "Nine letters: the person who keeps the roadside inn and cared for the guest."
             }
         ],
         "hasDetourCoins": false,
@@ -960,43 +1170,57 @@ const FALLBACK_SAMARITAN_LEVELS = Object.freeze([
         "echoGates": [
             {
                 "id": "sam-5-1",
+                "gateType": "letter_cipher",
                 "progressFrac": 0.26,
                 "gateStyle": "stone_arch",
-                "prompt": "Who proved to be a true neighbor?",
-                "choices": [
-                    "The one who showed mercy",
-                    "The fastest traveler"
+                "prompt": "Spell the two silver coins paid.",
+                "cluePrompt": "Spell the plural name of the two Roman silver coins given for the traveler’s care.",
+                "answerWord": "DENARII",
+                "decoyLetters": [
+                    "S",
+                    "O",
+                    "T",
+                    "L",
+                    "M"
                 ],
-                "correctIndex": 0,
-                "verseRef": "Luke 10:36–37",
-                "echoLine": "Being a neighbor is measured by compassion in action."
+                "verseRef": "Luke 10:35a",
+                "echoLine": "Generous love gives willingly without keeping score of the cost.",
+                "clueHint": "Plural of denarius — seven letters ending with II."
             },
             {
                 "id": "sam-5-2",
+                "gateType": "hard_choice",
                 "progressFrac": 0.64,
                 "gateStyle": "inn_arch",
-                "prompt": "How did the Samaritan ensure ongoing care?",
+                "prompt": "What did the Samaritan promise the host?",
                 "choices": [
-                    "Paid the innkeeper kindly",
-                    "Left at the doorstep",
-                    "Asked for a reward"
+                    "To repay any extra expense on his return",
+                    "To stay at the inn for seven full days",
+                    "To send a temple priest back with silver",
+                    "To ask the wounded man to repay him later"
                 ],
                 "correctIndex": 0,
-                "verseRef": "Luke 10:35",
-                "echoLine": "Generous care stays faithful even after the first moment."
+                "verseRef": "Luke 10:35b",
+                "echoLine": "Faithful mercy stays committed beyond the first moment of help.",
+                "clueHint": "He promised to settle any additional care costs when he passed back through."
             },
             {
                 "id": "sam-5-3",
+                "gateType": "letter_cipher",
                 "progressFrac": 0.9,
                 "gateStyle": "hinged_door",
-                "prompt": "What was Jesus’ closing invitation?",
-                "choices": [
-                    "Keep the story private",
-                    "Go and do likewise"
+                "prompt": "Spell who cared for the guest.",
+                "cluePrompt": "Spell the nine-letter title of the host entrusted with two silver coins to look after the traveler.",
+                "answerWord": "INNKEEPER",
+                "decoyLetters": [
+                    "A",
+                    "S",
+                    "T",
+                    "O"
                 ],
-                "correctIndex": 1,
-                "verseRef": "Luke 10:37b",
-                "echoLine": "Go and do likewise—bring mercy into every day."
+                "verseRef": "Luke 10:35",
+                "echoLine": "Go and do likewise—bring steady mercy into every day.",
+                "clueHint": "Compound word combining INN + KEEPER."
             }
         ],
         "skyStart": {
@@ -1022,11 +1246,18 @@ const FALLBACK_LOST_SHEEP_LEVELS = Object.freeze([
         "zoneBadge": "Sheepfold Yard",
         "dioramaType": "sheepfold_yard",
         "scriptureRef": "Luke 15:1–3",
-        "goalSummary": "Gather your shepherd staff, counting bell, and lantern oil in the walled sheepfold, then open the Gatehouse Echo Door.",
+        "challengeTier": "hard_pilot",
+        "lifelinesPerLevel": 2,
+        "wrongGatePenaltySeconds": 10,
+        "wrongGateLockoutMs": 4000,
+        "scrollPeekPenaltySeconds": 10,
+        "hazardSpeedScale": 1.28,
+        "hitInvulnSeconds": 0.85,
+        "goalSummary": "Gather your shepherd staff, counting bell, and lantern oil in the walled sheepfold, find hidden Clue Stones, and unlock the 8-Word Gatehouse Lock.",
         "lanternCharges": 3,
         "timeLimitSeconds": 240,
-        "parSeconds": 185,
-        "goldTargetScore": 760,
+        "parSeconds": 165,
+        "goldTargetScore": 860,
         "trailLengthUnits": 112,
         "hazardsCount": 2,
         "hazardTypes": [
@@ -1089,7 +1320,7 @@ const FALLBACK_LOST_SHEEP_LEVELS = Object.freeze([
             },
             {
                 "id": "gate1",
-                "label": "Open Sheepfold Gatehouse Echo Door",
+                "label": "Unlock Gatehouse 8-Word Lock",
                 "targetType": "gate",
                 "gateIndex": 0
             },
@@ -1111,6 +1342,27 @@ const FALLBACK_LOST_SHEEP_LEVELS = Object.freeze([
                 "label": "Pasture Whistle",
                 "x": -6.2,
                 "z": -60
+            }
+        ],
+        "storyScroll": {
+            "ref": "Luke 15:1–3",
+            "title": "A Welcoming Table & a Parable",
+            "excerpt": "Crowds of tax collectors and sinners were gathering close around Jesus to hear his teaching. Seeing this, the Pharisees and the teachers of the law began to mutter in disapproval. \"This man welcomes sinners and eats with them,\" they complained. In answer to their grumbling, Jesus told them a gentle parable about a shepherd and a missing lamb."
+        },
+        "clueStones": [
+            {
+                "id": "sheep1-cs1",
+                "x": -8,
+                "z": -28,
+                "label": "Gatehouse Hearth Stone",
+                "hint": "Critics grumbled because Jesus shared everyday meals at the table with outsiders."
+            },
+            {
+                "id": "sheep1-cs2",
+                "x": 8,
+                "z": -58,
+                "label": "Table Fellowship Marker",
+                "hint": "A four-letter present-tense verb from Luke 15:2: he welcomes sinners and ____ with them."
             }
         ],
         "hasDetourCoins": false,
@@ -1153,16 +1405,32 @@ const FALLBACK_LOST_SHEEP_LEVELS = Object.freeze([
         "echoGates": [
             {
                 "id": "sheep-1-1",
+                "gateType": "word_bank",
                 "progressFrac": 0.72,
                 "gateStyle": "hinged_door",
-                "prompt": "How many sheep were in the flock?",
-                "choices": [
-                    "One hundred sheep",
-                    "Twelve sheep"
+                "prompt": "Complete Luke 15:2 from the word bank.",
+                "blankSentence": "Critics muttered that Jesus welcomes sinners and _____ with them.",
+                "wordBank": [
+                    "eats",
+                    "travels",
+                    "prays",
+                    "sings",
+                    "walks",
+                    "argues",
+                    "hides",
+                    "trades"
                 ],
+                "answerWord": "eats",
                 "correctIndex": 0,
-                "verseRef": "Luke 15:4a",
-                "echoLine": "Every single sheep is known and counted with care."
+                "decoyEliminateIndices": [
+                    2,
+                    3,
+                    6,
+                    7
+                ],
+                "verseRef": "Luke 15:1–2",
+                "echoLine": "Jesus warmly welcomes everyone who comes close to listen.",
+                "clueHint": "Sharing food at a table was the strongest sign of friendship in Jesus’ day."
             }
         ],
         "skyStart": {
@@ -1184,12 +1452,19 @@ const FALLBACK_LOST_SHEEP_LEVELS = Object.freeze([
         "locationName": "Windy Ridge & Stone Trails",
         "zoneBadge": "Windy Ridge",
         "dioramaType": "hillside_terraces",
-        "scriptureRef": "Luke 15:4a",
-        "goalSummary": "Climb stepped hillside terraces past cairns, trace hoofprint clues, skip shiny decoy bells, pull the pasture lever, and open 2 Echo Gates.",
+        "scriptureRef": "Luke 15:2–4a",
+        "challengeTier": "hard_pilot",
+        "lifelinesPerLevel": 2,
+        "wrongGatePenaltySeconds": 10,
+        "wrongGateLockoutMs": 4000,
+        "scrollPeekPenaltySeconds": 10,
+        "hazardSpeedScale": 1.28,
+        "hitInvulnSeconds": 0.85,
+        "goalSummary": "Climb stepped hillside terraces, skip shiny decoy bells, pull the pasture lever, and crack a 4-Choice Lock and Letter Cipher.",
         "lanternCharges": 3,
         "timeLimitSeconds": 245,
-        "parSeconds": 195,
-        "goldTargetScore": 980,
+        "parSeconds": 175,
+        "goldTargetScore": 1080,
         "trailLengthUnits": 126,
         "hazardsCount": 3,
         "hazardTypes": [
@@ -1266,7 +1541,7 @@ const FALLBACK_LOST_SHEEP_LEVELS = Object.freeze([
         "objectives": [
             {
                 "id": "gate1",
-                "label": "Open Lower Terrace Stone Arch",
+                "label": "Solve Lower Terrace 4-Choice Lock",
                 "targetType": "gate",
                 "gateIndex": 0
             },
@@ -1278,7 +1553,7 @@ const FALLBACK_LOST_SHEEP_LEVELS = Object.freeze([
             },
             {
                 "id": "gate2",
-                "label": "Open High Cairn Echo Gate",
+                "label": "Crack High Cairn Letter Cipher",
                 "targetType": "gate",
                 "gateIndex": 1
             },
@@ -1306,6 +1581,27 @@ const FALLBACK_LOST_SHEEP_LEVELS = Object.freeze([
                 "label": "Ridge Horn Token",
                 "x": 6,
                 "z": -96
+            }
+        ],
+        "storyScroll": {
+            "ref": "Luke 15:2–4a",
+            "title": "Counting Every One of the Hundred",
+            "excerpt": "When the Pharisees and teachers of the law complained about the people listening to Jesus, he asked them to picture a faithful shepherd watching over one hundred sheep. Even with ninety-nine accounted for, he immediately noticed that one small sheep had wandered off. Not willing to lose even a single member of the flock, he set out at once to search."
+        },
+        "clueStones": [
+            {
+                "id": "sheep2-cs1",
+                "x": -8,
+                "z": -30,
+                "label": "Ridge Watch Stone",
+                "hint": "Luke 15:2 names two religious groups who grumbled: the Pharisees and the teachers of the law."
+            },
+            {
+                "id": "sheep2-cs2",
+                "x": 8.2,
+                "z": -74,
+                "label": "Flock Cairn Tablet",
+                "hint": "Eight letters beginning with SH — the caretaker who guards and guides the flock."
             }
         ],
         "hasDetourCoins": true,
@@ -1348,30 +1644,39 @@ const FALLBACK_LOST_SHEEP_LEVELS = Object.freeze([
         "echoGates": [
             {
                 "id": "sheep-2-1",
+                "gateType": "hard_choice",
                 "progressFrac": 0.36,
                 "gateStyle": "stone_arch",
-                "prompt": "How many sheep rested safely behind?",
+                "prompt": "Who muttered when sinners gathered near Jesus?",
                 "choices": [
-                    "Fifty sheep",
-                    "Ninety-nine sheep"
+                    "The Pharisees and teachers of the law",
+                    "The fishermen along Lake Galilee",
+                    "The shepherds guarding the village pen",
+                    "The Roman guards at the city gate"
                 ],
-                "correctIndex": 1,
-                "verseRef": "Luke 15:4a",
-                "echoLine": "The shepherd leaves ninety-nine safe to seek the lost one."
+                "correctIndex": 0,
+                "verseRef": "Luke 15:2",
+                "echoLine": "Jesus told this parable to reveal God’s welcoming heart.",
+                "clueHint": "Religious leaders and Scripture scholars who questioned Jesus’ hospitality."
             },
             {
                 "id": "sheep-2-2",
+                "gateType": "letter_cipher",
                 "progressFrac": 0.78,
                 "gateStyle": "stone_arch",
-                "prompt": "How long does the shepherd keep searching?",
-                "choices": [
-                    "Until sunset only",
-                    "Until he finds it",
-                    "Only nearby"
+                "prompt": "Spell the caretaker of the flock.",
+                "cluePrompt": "Spell the eight-letter title of the caretaker who notices one missing lamb out of a hundred.",
+                "answerWord": "SHEPHERD",
+                "decoyLetters": [
+                    "A",
+                    "I",
+                    "L",
+                    "T",
+                    "N"
                 ],
-                "correctIndex": 1,
-                "verseRef": "Luke 15:4b",
-                "echoLine": "Patient love keeps searching until the lost one is found."
+                "verseRef": "Luke 15:4",
+                "echoLine": "Every single person is known by the Good Shepherd.",
+                "clueHint": "Starts with SHEP and ends with HERD."
             }
         ],
         "skyStart": {
@@ -1393,12 +1698,19 @@ const FALLBACK_LOST_SHEEP_LEVELS = Object.freeze([
         "locationName": "Misty Thicket & Bramble Maze",
         "zoneBadge": "Misty Thicket",
         "dioramaType": "misty_thicket_search",
-        "scriptureRef": "Luke 15:4b",
-        "goalSummary": "Navigate the misty woodland maze by lantern posts, follow soft golden bleat rings to wool-tuft clues in side alcoves, and open 2 Echo Gates.",
+        "scriptureRef": "Luke 15:4",
+        "challengeTier": "hard_pilot",
+        "lifelinesPerLevel": 2,
+        "wrongGatePenaltySeconds": 10,
+        "wrongGateLockoutMs": 4000,
+        "scrollPeekPenaltySeconds": 10,
+        "hazardSpeedScale": 1.28,
+        "hitInvulnSeconds": 0.85,
+        "goalSummary": "Navigate the misty woodland maze by lantern posts, follow golden bleat rings to wool clues, and unlock an 8-Word Lock and Letter Cipher.",
         "lanternCharges": 3,
         "timeLimitSeconds": 255,
-        "parSeconds": 205,
-        "goldTargetScore": 1120,
+        "parSeconds": 185,
+        "goldTargetScore": 1220,
         "trailLengthUnits": 138,
         "hazardsCount": 3,
         "hazardTypes": [
@@ -1471,7 +1783,7 @@ const FALLBACK_LOST_SHEEP_LEVELS = Object.freeze([
             },
             {
                 "id": "gate1",
-                "label": "Open Bramble Clearing Timber Gate",
+                "label": "Unlock Bramble Clearing 8-Word Lock",
                 "targetType": "gate",
                 "gateIndex": 0
             },
@@ -1483,7 +1795,7 @@ const FALLBACK_LOST_SHEEP_LEVELS = Object.freeze([
             },
             {
                 "id": "cave",
-                "label": "Open Hollow Gate & enter Echo Caves",
+                "label": "Solve Hollow Gate Cipher & enter Caves",
                 "targetType": "goal"
             }
         ],
@@ -1505,6 +1817,27 @@ const FALLBACK_LOST_SHEEP_LEVELS = Object.freeze([
                 "label": "Cedar Shepherd Ring",
                 "x": 6.8,
                 "z": -106
+            }
+        ],
+        "storyScroll": {
+            "ref": "Luke 15:4",
+            "title": "Leaving the Ninety-Nine to Search",
+            "excerpt": "Jesus asked, \"Suppose one of you has a hundred sheep and loses one of them. Doesn’t he leave the ninety-nine in the open country and rugged wilderness to go after the lost sheep until he finds it?\" Through chilly mist, thick brambles, and tangled hills, the shepherd listens closely for one faint bleat calling out from the shadows."
+        },
+        "clueStones": [
+            {
+                "id": "sheep3-cs1",
+                "x": -8.2,
+                "z": -40,
+                "label": "Bramble Trail Stone",
+                "hint": "Luke 15:4 says the ninety-nine rest safely in the open country while the search begins."
+            },
+            {
+                "id": "sheep3-cs2",
+                "x": 8.2,
+                "z": -94,
+                "label": "Misty Cedar Tablet",
+                "hint": "Ten letters starting with WILD — untamed hills outside the village walls."
             }
         ],
         "hasBleatBeacon": true,
@@ -1548,30 +1881,50 @@ const FALLBACK_LOST_SHEEP_LEVELS = Object.freeze([
         "echoGates": [
             {
                 "id": "sheep-3-1",
+                "gateType": "word_bank",
                 "progressFrac": 0.44,
                 "gateStyle": "timber_gate",
-                "prompt": "Why did Jesus tell this shepherd parable?",
-                "choices": [
-                    "To show God welcomes seekers",
-                    "To teach sheep farming"
+                "prompt": "Complete Luke 15:4 from the word bank.",
+                "blankSentence": "He leaves the ninety-nine in the open _____ and goes after the lost sheep.",
+                "wordBank": [
+                    "country",
+                    "market",
+                    "harbor",
+                    "courtyard",
+                    "vineyard",
+                    "temple",
+                    "valley",
+                    "orchard"
                 ],
+                "answerWord": "country",
                 "correctIndex": 0,
-                "verseRef": "Luke 15:1–3",
-                "echoLine": "Jesus welcomes everyone who feels lost or far from home."
+                "decoyEliminateIndices": [
+                    1,
+                    2,
+                    5,
+                    7
+                ],
+                "verseRef": "Luke 15:4a",
+                "echoLine": "Patient love leaves comfort behind to seek one lost lamb.",
+                "clueHint": "Paired with \"open\" in Luke 15:4 to describe the pastureland."
             },
             {
                 "id": "sheep-3-2",
+                "gateType": "letter_cipher",
                 "progressFrac": 0.8,
                 "gateStyle": "timber_gate",
-                "prompt": "What guides a shepherd through thick mist?",
-                "choices": [
-                    "Rushing blindly",
-                    "Listening with patient care",
-                    "Turning back early"
+                "prompt": "Spell the untamed open hills.",
+                "cluePrompt": "Spell the ten-letter word for the untamed open land where the ninety-nine remain.",
+                "answerWord": "WILDERNESS",
+                "decoyLetters": [
+                    "A",
+                    "O",
+                    "T",
+                    "M"
                 ],
-                "correctIndex": 1,
-                "verseRef": "Luke 15:4b",
-                "echoLine": "Steady patience listens closely for one quiet voice calling out."
+                "verseRef": "Luke 15:4",
+                "echoLine": "Steady patience searches through rough hills until the lamb is safe.",
+                "clueHint": "Begins with WILD and ends with NESS."
             }
         ],
         "skyStart": {
@@ -1593,12 +1946,19 @@ const FALLBACK_LOST_SHEEP_LEVELS = Object.freeze([
         "locationName": "Echo Caves & Ledge Bridges",
         "zoneBadge": "Echo Caves",
         "dioramaType": "cliff_cave_alcoves",
-        "scriptureRef": "Luke 15:5",
-        "goalSummary": "Cross terraced stone cavern ledges through drifting mist, open 3 physical Echo Gates into the 3 cave alcoves, and comfort the lost lamb.",
+        "scriptureRef": "Luke 15:4b–6a",
+        "challengeTier": "hard_pilot",
+        "lifelinesPerLevel": 2,
+        "wrongGatePenaltySeconds": 10,
+        "wrongGateLockoutMs": 4000,
+        "scrollPeekPenaltySeconds": 10,
+        "hazardSpeedScale": 1.28,
+        "hitInvulnSeconds": 0.85,
+        "goalSummary": "Cross cavern ledges past brisk hazards, solve a 4-Choice Lock, Letter Cipher, and 8-Word Lock, and comfort the lost lamb.",
         "lanternCharges": 3,
         "timeLimitSeconds": 260,
-        "parSeconds": 210,
-        "goldTargetScore": 1320,
+        "parSeconds": 195,
+        "goldTargetScore": 1420,
         "trailLengthUnits": 144,
         "hazardsCount": 4,
         "hazardTypes": [
@@ -1657,19 +2017,19 @@ const FALLBACK_LOST_SHEEP_LEVELS = Object.freeze([
         "objectives": [
             {
                 "id": "cave1",
-                "label": "Open First Cavern Alcove Gate",
+                "label": "Solve First Cavern 4-Choice Gate",
                 "targetType": "gate",
                 "gateIndex": 0
             },
             {
                 "id": "cave2",
-                "label": "Lower Ledge Bridge Echo Gate",
+                "label": "Crack Ledge Bridge Letter Cipher",
                 "targetType": "gate",
                 "gateIndex": 1
             },
             {
                 "id": "cave3",
-                "label": "Open Inner Grotto Gate & comfort lamb",
+                "label": "Unlock Inner Grotto 8-Word Lock & lift lamb",
                 "targetType": "station",
                 "stationIndex": 0
             },
@@ -1697,6 +2057,27 @@ const FALLBACK_LOST_SHEEP_LEVELS = Object.freeze([
                 "label": "Grotto Lantern Gem",
                 "x": -6.8,
                 "z": -112
+            }
+        ],
+        "storyScroll": {
+            "ref": "Luke 15:4b–6a",
+            "title": "Found & Lifted with Joy",
+            "excerpt": "The determined shepherd refuses to turn back early; he keeps searching until he finds it. The moment he spots the frightened lamb tucked inside the rocky cleft, he does not scold or hurry it along. Instead, he joyfully lifts the sheep onto his shoulders and carries it safely all the way home."
+        },
+        "clueStones": [
+            {
+                "id": "sheep4-cs1",
+                "x": -8.6,
+                "z": -56,
+                "label": "Cavern Arch Carving",
+                "hint": "Nine letters: the sturdy part of the body where the shepherd carries the tired lamb."
+            },
+            {
+                "id": "sheep4-cs2",
+                "x": 8.6,
+                "z": -98,
+                "label": "Grotto Waystone",
+                "hint": "After lifting the lamb joyfully, the shepherd heads straight back home."
             }
         ],
         "hasBleatBeacon": true,
@@ -1740,44 +2121,67 @@ const FALLBACK_LOST_SHEEP_LEVELS = Object.freeze([
         "echoGates": [
             {
                 "id": "sheep-4-1",
+                "gateType": "hard_choice",
                 "progressFrac": 0.28,
                 "gateStyle": "stone_arch",
-                "prompt": "How does the shepherd react upon finding it?",
+                "prompt": "How long does the shepherd keep searching?",
                 "choices": [
-                    "Scolds the lamb",
-                    "Rejoices with gladness",
-                    "Walks away"
+                    "Until he finds it",
+                    "Until evening shadows fall",
+                    "Until he reaches the ridge",
+                    "Until neighbors come to help"
                 ],
-                "correctIndex": 1,
-                "verseRef": "Luke 15:5",
-                "echoLine": "Finding the lost lamb fills the shepherd with pure joy."
+                "correctIndex": 0,
+                "verseRef": "Luke 15:4b",
+                "echoLine": "God’s mercy never gives up searching until the lost is found.",
+                "clueHint": "Luke 15:4 sets no time limit — only one clear goal."
             },
             {
                 "id": "sheep-4-2",
+                "gateType": "letter_cipher",
                 "progressFrac": 0.56,
                 "gateStyle": "drawbridge",
-                "prompt": "Where does the shepherd place the tired sheep?",
-                "choices": [
-                    "On his shoulders",
-                    "Behind the flock"
+                "prompt": "Spell where he carries the lamb.",
+                "cluePrompt": "Spell where the joyful shepherd lifts the tired sheep to carry it safely back.",
+                "answerWord": "SHOULDERS",
+                "decoyLetters": [
+                    "A",
+                    "N",
+                    "T",
+                    "I"
                 ],
-                "correctIndex": 0,
                 "verseRef": "Luke 15:5",
-                "echoLine": "He lifts the weary lamb gently onto his own shoulders."
+                "echoLine": "He joyfully lifts the weary lamb onto his own shoulders.",
+                "clueHint": "Nine letters starting with SH — plural."
             },
             {
                 "id": "sheep-4-3",
+                "gateType": "word_bank",
                 "progressFrac": 0.8,
                 "gateStyle": "hinged_door",
-                "prompt": "What if a friend drifts away quietly?",
-                "choices": [
-                    "Forget about them",
-                    "Reach out with kindness",
-                    "Wait for others"
+                "prompt": "Complete Luke 15:5–6 from the word bank.",
+                "blankSentence": "He joyfully puts the found sheep on his shoulders and goes _____.",
+                "wordBank": [
+                    "home",
+                    "west",
+                    "south",
+                    "alone",
+                    "quietly",
+                    "back",
+                    "down",
+                    "away"
                 ],
-                "correctIndex": 1,
-                "verseRef": "Luke 15:4–5",
-                "echoLine": "Checking in kindly helps a lonely friend feel remembered."
+                "answerWord": "home",
+                "correctIndex": 0,
+                "decoyEliminateIndices": [
+                    1,
+                    2,
+                    4,
+                    7
+                ],
+                "verseRef": "Luke 15:5–6",
+                "echoLine": "Being found brings gentle strength for the whole journey home.",
+                "clueHint": "Where his friends and neighbors wait to celebrate."
             }
         ],
         "skyStart": {
@@ -1800,11 +2204,18 @@ const FALLBACK_LOST_SHEEP_LEVELS = Object.freeze([
         "zoneBadge": "Village Hall",
         "dioramaType": "village_feast_return",
         "scriptureRef": "Luke 15:6–7",
-        "goalSummary": "Escort the rescued lamb along the garlanded village lane into the timber-framed Celebration Hall, light 3 joy braziers, and open the Final Rejoice Gate.",
+        "challengeTier": "hard_pilot",
+        "lifelinesPerLevel": 2,
+        "wrongGatePenaltySeconds": 10,
+        "wrongGateLockoutMs": 4000,
+        "scrollPeekPenaltySeconds": 10,
+        "hazardSpeedScale": 1.28,
+        "hitInvulnSeconds": 0.85,
+        "goalSummary": "Escort the rescued lamb into the Celebration Hall, light 3 joy braziers, and solve 2 finale Letter Ciphers.",
         "lanternCharges": 3,
         "timeLimitSeconds": 270,
-        "parSeconds": 220,
-        "goldTargetScore": 1480,
+        "parSeconds": 205,
+        "goldTargetScore": 1580,
         "trailLengthUnits": 152,
         "hazardsCount": 4,
         "hazardTypes": [
@@ -1875,9 +2286,9 @@ const FALLBACK_LOST_SHEEP_LEVELS = Object.freeze([
         "objectives": [
             {
                 "id": "escort",
-                "label": "Guide the rescued lamb down village lane",
-                "targetType": "supply",
-                "supplyIndex": 0
+                "label": "Crack Village Lane Cipher with lamb",
+                "targetType": "gate",
+                "gateIndex": 0
             },
             {
                 "id": "brazier1",
@@ -1893,7 +2304,7 @@ const FALLBACK_LOST_SHEEP_LEVELS = Object.freeze([
             },
             {
                 "id": "rejoice",
-                "label": "Open Final Rejoice Gate & celebrate home",
+                "label": "Solve Final Rejoice Cipher & celebrate",
                 "targetType": "goal"
             }
         ],
@@ -1915,6 +2326,27 @@ const FALLBACK_LOST_SHEEP_LEVELS = Object.freeze([
                 "label": "Homecoming Bell",
                 "x": 6.2,
                 "z": -76
+            }
+        ],
+        "storyScroll": {
+            "ref": "Luke 15:6–7",
+            "title": "Heaven’s Joy Over One Found Soul",
+            "excerpt": "When the shepherd arrives home, he calls his friends and neighbors together to share the good news. \"Rejoice with me,\" he says, \"for I have found my lost sheep!\" Jesus told the crowd that in the same way there is greater joy in heaven over one sinner who turns back to God than over ninety-nine righteous people who do not need to repent."
+        },
+        "clueStones": [
+            {
+                "id": "sheep5-cs1",
+                "x": -8,
+                "z": -50,
+                "label": "Village Welcome Arch",
+                "hint": "Nine letters: the people who live nearby, invited together with the shepherd’s friends."
+            },
+            {
+                "id": "sheep5-cs2",
+                "x": 8.2,
+                "z": -112,
+                "label": "Banquet Song Tablet",
+                "hint": "Seven letters starting with REJ — a joyful celebration word spoken in Luke 15:6."
             }
         ],
         "hasCompanionLamb": true,
@@ -1959,16 +2391,40 @@ const FALLBACK_LOST_SHEEP_LEVELS = Object.freeze([
         "echoGates": [
             {
                 "id": "sheep-5-1",
+                "gateType": "letter_cipher",
+                "progressFrac": 0.56,
+                "gateStyle": "stone_arch",
+                "prompt": "Spell who is invited with friends.",
+                "cluePrompt": "Spell the people the shepherd calls together with his friends upon arriving home.",
+                "answerWord": "NEIGHBORS",
+                "decoyLetters": [
+                    "A",
+                    "T",
+                    "L",
+                    "M"
+                ],
+                "verseRef": "Luke 15:6a",
+                "echoLine": "Returning home calls friends and neighbors together in joyful celebration.",
+                "clueHint": "Nine letters, plural — people living right next door."
+            },
+            {
+                "id": "sheep-5-2",
+                "gateType": "letter_cipher",
                 "progressFrac": 0.9,
                 "gateStyle": "hinged_door",
-                "prompt": "Who rejoices when one lost soul returns?",
-                "choices": [
-                    "All heaven and neighbors",
-                    "Nobody notices"
+                "prompt": "Spell the joyful invitation word.",
+                "cluePrompt": "Spell what the shepherd invites everyone to do when the lost lamb is found.",
+                "answerWord": "REJOICE",
+                "decoyLetters": [
+                    "A",
+                    "S",
+                    "T",
+                    "N",
+                    "L"
                 ],
-                "correctIndex": 0,
                 "verseRef": "Luke 15:6–7",
-                "echoLine": "Heaven rejoices with great joy whenever anyone comes home."
+                "echoLine": "Heaven rejoices with great joy whenever one lost person returns.",
+                "clueHint": "Seven letters meaning to celebrate with deep gladness."
             }
         ],
         "skyStart": {
@@ -7003,9 +7459,16 @@ const FALLBACK_STORIES = Object.freeze({
         archived: false,
         mode: 'five_level',
         levelCount: 5,
+        challengeTier: 'hard_pilot',
+        lifelinesPerLevel: 2,
+        wrongGatePenaltySeconds: 10,
+        wrongGateLockoutMs: 4000,
+        scrollPeekPenaltySeconds: 10,
+        hazardSpeedScale: 1.28,
+        hitInvulnSeconds: 0.85,
         levels: FALLBACK_SAMARITAN_LEVELS,
         template: 'escort_mercy',
-        parSeconds: 195,
+        parSeconds: 185,
         requiredBeats: 3,
         sparkHook: 'On the Jericho road, mercy slows down to help a hurting neighbor.',
         goalSummary: 'Help the wounded neighbor across 5 unique worlds to the Roadside Inn',
@@ -7058,9 +7521,16 @@ const FALLBACK_STORIES = Object.freeze({
         archived: false,
         mode: 'five_level',
         levelCount: 5,
+        challengeTier: 'hard_pilot',
+        lifelinesPerLevel: 2,
+        wrongGatePenaltySeconds: 10,
+        wrongGateLockoutMs: 4000,
+        scrollPeekPenaltySeconds: 10,
+        hazardSpeedScale: 1.28,
+        hitInvulnSeconds: 0.85,
         levels: FALLBACK_LOST_SHEEP_LEVELS,
         template: 'search_shepherd',
-        parSeconds: 195,
+        parSeconds: 185,
         requiredBeats: 3,
         sparkHook: 'Ninety-nine rest safely, while one lost sheep calls from misty hills.',
         goalSummary: 'Follow the golden chime to find the 100th sheep & bring it home · 3 Checkpoints',
@@ -7336,6 +7806,37 @@ function getTrailCenterX(z, trailLen, curveSeed = 0) {
     return Math.sin(frac * Math.PI * 3.0 + curveSeed) * 8.5 * envelope;
 }
 
+function hashStringSeed(str) {
+    const s = String(str || 'ksr');
+    let h = 2166136261;
+    for (let i = 0; i < s.length; i += 1) {
+        h ^= s.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+    }
+    return (h >>> 0) || 1;
+}
+
+function deterministicShuffleArray(items, seedInt, prevKey = '') {
+    const arr = items.slice();
+    if (arr.length <= 1) return arr;
+    let state = ((Number(seedInt) || 1) >>> 0) || 1;
+    const nextRand = () => {
+        state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+        return state / 4294967296;
+    };
+    for (let i = arr.length - 1; i > 0; i -= 1) {
+        const j = Math.floor(nextRand() * (i + 1));
+        const tmp = arr[i];
+        arr[i] = arr[j];
+        arr[j] = tmp;
+    }
+    if (prevKey && arr.join(',') === prevKey) {
+        const first = arr.shift();
+        arr.push(first);
+    }
+    return arr;
+}
+
 function computeClientLevelScore({
     levelNum = 1,
     timeLimitSeconds = 240,
@@ -7347,17 +7848,27 @@ function computeClientLevelScore({
     maxCombo = 1,
     bonusRelicsFound = 0,
     maxBonusRelics = 3,
-    zeroHitClear = false
+    zeroHitClear = false,
+    challengeTier = null,
+    lifelinesUsed = 0,
+    scrollPeeks = 0,
+    clueStonesFound = 0
 } = {}) {
     const lv = Math.max(1, Math.min(5, Math.floor(Number(levelNum) || 1)));
     const limit = Math.max(60, Math.floor(Number(timeLimitSeconds) || 240));
     const dur = Math.max(0, Math.floor(Number(durationSeconds) || 0));
-    const echoCount = Math.max(0, Math.min(Math.max(0, echoGateCount), Math.floor(Number(echoFirstTryCount) || 0)));
+    const maxGates = Math.max(0, Math.floor(Number(echoGateCount) || 0));
+    const echoCount = Math.max(0, Math.min(maxGates, Math.floor(Number(echoFirstTryCount) || 0)));
     const streak = Math.max(0, Math.min(20, Math.floor(Number(maxStreak) || 0)));
     const clampedCombo = Math.max(1, Math.min(4, Math.floor(Number(maxCombo) || 1)));
     const relicCap = Math.max(0, Math.min(10, Math.floor(Number(maxBonusRelics) || 0)));
     const clampedRelics = Math.max(0, Math.min(relicCap, Math.floor(Number(bonusRelicsFound) || 0)));
     const isZeroHit = Boolean(zeroHitClear);
+    const clampedLifelines = Math.max(0, Math.min(2, Math.floor(Number(lifelinesUsed) || 0)));
+    const clampedScrollPeeks = Math.max(0, Math.min(10, Math.floor(Number(scrollPeeks) || 0)));
+    const clampedClueStones = Math.max(0, Math.min(2, Math.floor(Number(clueStonesFound) || 0)));
+    const isHardPilot = challengeTier === 'hard_pilot';
+
     const baseScore = 300 + lv * 100;
     const remainingSeconds = Math.max(0, limit - dur);
     const timeBonus = remainingSeconds * 2;
@@ -7367,6 +7878,10 @@ function computeClientLevelScore({
     const relicBonus = clampedRelics * 60;
     const zeroHitBonus = isZeroHit ? 100 : 0;
     const spriteBonus = spriteFound ? 200 : 0;
+    const clueStoneBonus = clampedClueStones * 35;
+    const scholarBonus = (isHardPilot && maxGates > 0 && clampedLifelines === 0 && clampedScrollPeeks === 0 && echoCount >= maxGates)
+        ? 150
+        : 0;
     return {
         baseScore,
         timeBonus,
@@ -7380,7 +7895,12 @@ function computeClientLevelScore({
         zeroHitClear: isZeroHit,
         zeroHitBonus,
         spriteBonus,
-        totalScore: baseScore + timeBonus + echoBonus + streakBonus + comboBonus + relicBonus + zeroHitBonus + spriteBonus
+        lifelinesUsed: clampedLifelines,
+        scrollPeeks: clampedScrollPeeks,
+        clueStonesFound: clampedClueStones,
+        clueStoneBonus,
+        scholarBonus,
+        totalScore: baseScore + timeBonus + echoBonus + streakBonus + comboBonus + relicBonus + zeroHitBonus + spriteBonus + clueStoneBonus + scholarBonus
     };
 }
 
@@ -7607,6 +8127,7 @@ const KoinoniaStoryRescueEngine = {
     canvasHostEl: null,
     hudEl: null,
     sparkEl: null,
+    gateModalEl: null,
     cardEl: null,
 
     renderer: null,
@@ -7687,7 +8208,16 @@ const KoinoniaStoryRescueEngine = {
         rankingOfflineNote: '',
         storyCardOpen: false,
         fullStoryExpanded: false,
-        lastHudSecond: -1
+        lastHudSecond: -1,
+        lifelinesRemaining: 0,
+        maxLifelines: 0,
+        lifelinesUsed: 0,
+        scrollPeeks: 0,
+        clueStonesFound: 0,
+        totalClueStones: 0,
+        collectedClueHints: [],
+        gateModalOpen: false,
+        gateModal: null
     },
 
     isOpen() {
@@ -7696,6 +8226,13 @@ const KoinoniaStoryRescueEngine = {
 
     isFiveLevelMode() {
         return Boolean(this.story && this.story.mode === 'five_level' && this.activeLevel);
+    },
+
+    isHardPilotLevel() {
+        return Boolean(
+            (this.story && this.story.challengeTier === 'hard_pilot')
+            || (this.activeLevel && this.activeLevel.challengeTier === 'hard_pilot')
+        );
     },
 
     resolveStory(slug, providedStory) {
@@ -7863,6 +8400,7 @@ const KoinoniaStoryRescueEngine = {
             if (this.canvasHostEl) this.canvasHostEl.innerHTML = '';
             if (this.hudEl) this.hudEl.innerHTML = '';
             if (this.sparkEl) this.sparkEl.innerHTML = '';
+            if (this.gateModalEl) this.gateModalEl.innerHTML = '';
             if (this.cardEl) this.cardEl.innerHTML = '';
             if (this.overlayEl.parentNode) {
                 this.overlayEl.parentNode.removeChild(this.overlayEl);
@@ -7871,6 +8409,7 @@ const KoinoniaStoryRescueEngine = {
             this.canvasHostEl = null;
             this.hudEl = null;
             this.sparkEl = null;
+            this.gateModalEl = null;
             this.cardEl = null;
         }
         this.options = {};
@@ -7975,6 +8514,19 @@ const KoinoniaStoryRescueEngine = {
         rs.storyCardOpen = false;
         rs.fullStoryExpanded = false;
         rs.lastHudSecond = -1;
+        const isHard = Boolean((s && s.challengeTier === 'hard_pilot') || (lv && lv.challengeTier === 'hard_pilot'));
+        const maxLife = isHard
+            ? Math.max(0, Math.min(2, Number((lv && lv.lifelinesPerLevel) || (s && s.lifelinesPerLevel) || 2)))
+            : 0;
+        rs.maxLifelines = maxLife;
+        rs.lifelinesRemaining = maxLife;
+        rs.lifelinesUsed = 0;
+        rs.scrollPeeks = 0;
+        rs.clueStonesFound = 0;
+        rs.totalClueStones = lv && Array.isArray(lv.clueStones) ? lv.clueStones.length : 0;
+        rs.collectedClueHints = [];
+        rs.gateModalOpen = false;
+        rs.gateModal = null;
     },
 
     ensureOverlayDOM() {
@@ -7990,6 +8542,7 @@ const KoinoniaStoryRescueEngine = {
                 <div class="ksr-canvas-host" data-ksr-canvas-host="1"></div>
                 <div class="ksr-hud" data-ksr-hud="1"></div>
                 <div class="ksr-spark-backdrop" data-ksr-spark="1"></div>
+                <div class="ksr-gate-backdrop" data-ksr-gate-modal="1" hidden></div>
                 <div class="ksr-card-backdrop" data-ksr-card="1" hidden></div>
             `;
             document.body.appendChild(el);
@@ -8002,6 +8555,7 @@ const KoinoniaStoryRescueEngine = {
         this.canvasHostEl = el.querySelector('[data-ksr-canvas-host]');
         this.hudEl = el.querySelector('[data-ksr-hud]');
         this.sparkEl = el.querySelector('[data-ksr-spark]');
+        this.gateModalEl = el.querySelector('[data-ksr-gate-modal]');
         this.cardEl = el.querySelector('[data-ksr-card]');
     },
 
@@ -8412,6 +8966,7 @@ const KoinoniaStoryRescueEngine = {
             fearShadowShatterAge: 99,
             detourGems: [],
             hazards: [],
+            clueStones: [],
             echoGates: [],
             checkpointArches: [],
             sheepInstanced: null,
@@ -8525,7 +9080,55 @@ const KoinoniaStoryRescueEngine = {
             break;
         }
         }
+        this.buildDioramaClueStones(scene, world, lv);
         this.updateActiveObjectiveTarget(world);
+    },
+
+    buildDioramaClueStones(scene, world, lv) {
+        const stones = Array.isArray(lv && lv.clueStones) ? lv.clueStones : [];
+        if (stones.length === 0) return;
+        const plinthMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.78 });
+        const crystalMat = new THREE.MeshStandardMaterial({
+            color: 0x38bdf8,
+            emissive: 0xf59e0b,
+            emissiveIntensity: 0.58,
+            roughness: 0.25,
+            metalness: 0.35
+        });
+        const haloMat = new THREE.MeshBasicMaterial({
+            color: 0x38bdf8,
+            transparent: true,
+            opacity: 0.65,
+            side: THREE.DoubleSide,
+            depthWrite: false
+        });
+        for (let i = 0; i < stones.length; i += 1) {
+            const cs = stones[i];
+            const grp = new THREE.Group();
+            grp.name = `diorama-clue-stone-${i}`;
+            const plinth = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.58, 0.72, 7), plinthMat);
+            plinth.position.y = 0.36;
+            const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.42, 0), crystalMat);
+            crystal.position.y = 1.24;
+            crystal.scale.set(0.82, 1.38, 0.82);
+            const ring = new THREE.Mesh(new THREE.RingGeometry(0.68, 0.96, 20), haloMat);
+            ring.rotation.x = -Math.PI / 2;
+            ring.position.y = 0.1;
+            grp.add(plinth, crystal, ring);
+            grp.position.set(cs.x, 0, cs.z);
+            scene.add(grp);
+            world.clueStones.push({
+                id: cs.id || `clue-${i}`,
+                label: cs.label || `Clue Stone ${i + 1}`,
+                hint: cs.hint || '',
+                group: grp,
+                crystal,
+                ring,
+                collected: false,
+                x: cs.x,
+                z: cs.z
+            });
+        }
     },
 
     buildDioramaCompanion(scene, world, x, z) {
@@ -8752,7 +9355,8 @@ const KoinoniaStoryRescueEngine = {
                 opening: false,
                 openProgress: 0,
                 cleared: false,
-                hadWrongAttempt: false
+                hadWrongAttempt: false,
+                modalDismissCooldown: 0
             });
         }
     },
@@ -8847,13 +9451,17 @@ const KoinoniaStoryRescueEngine = {
 
             hGroup.position.set(cx, 0, z);
             scene.add(hGroup);
+            const speedScale = Number(lv && lv.hazardSpeedScale)
+                || Number(this.story && this.story.hazardSpeedScale)
+                || 1.0;
+            const baseSpeed = (spec && Number(spec.speed)) || (1.2 + (lv ? lv.levelNum : 1) * 0.14);
             world.hazards.push({
                 type: hType,
                 group: hGroup,
                 baseX: cx,
                 z,
                 amp: (spec && Number(spec.amp)) || (hType === 'watch_beam' ? 3.2 : 4.2),
-                speed: (spec && Number(spec.speed)) || (1.2 + (lv ? lv.levelNum : 1) * 0.14),
+                speed: baseSpeed * speedScale,
                 phase: i * 1.6,
                 radius,
                 freezeTimer: 0,
@@ -10119,22 +10727,29 @@ const KoinoniaStoryRescueEngine = {
         rs.currentScore += Math.round(pointsBase * rs.comboMultiplier);
     },
 
-    applyLanternHit(reasonText, pushX = 0, pushZ = 1.15) {
+    applyLanternHit(reasonText, pushX = 0, pushZ = 1.15, opts = null) {
         const world = this.world;
         const rs = this.runState;
         if (!world || !world.isFiveLevel) return false;
 
+        const penaltyDelta = (opts && Number.isFinite(Number(opts.penaltySec)))
+            ? Math.max(1, Number(opts.penaltySec))
+            : 5;
+        const invulnSec = (this.isHardPilotLevel() && Number(this.activeLevel && this.activeLevel.hitInvulnSeconds))
+            || (this.isHardPilotLevel() && Number(this.story && this.story.hitInvulnSeconds))
+            || 1.2;
+
         rs.hitsTaken += 1;
         rs.lanternCharges = Math.max(0, rs.lanternCharges - 1);
-        rs.penaltySec += 5;
+        rs.penaltySec += penaltyDelta;
         rs.comboMultiplier = 1;
         rs.currentStreak = 0;
-        rs.invulnTimer = 1.2;
-        rs.hazardCooldown = 1.2;
+        rs.invulnTimer = invulnSec;
+        rs.hazardCooldown = invulnSec;
         this.audio.playGentleBounce();
 
         // Gentle local pushback only (clamped <= 1.35 units, never teleporting across zones)
-        if (world.playerGroup && rs.lanternCharges > 0) {
+        if (world.playerGroup && rs.lanternCharges > 0 && !(opts && opts.skipPushback)) {
             const clampedPx = Math.max(-1.3, Math.min(1.3, pushX));
             const clampedPz = Math.max(-1.3, Math.min(1.3, pushZ));
             world.playerGroup.position.x = Math.max(world.bounds.minX, Math.min(world.bounds.maxX, world.playerGroup.position.x + clampedPx));
@@ -10143,19 +10758,22 @@ const KoinoniaStoryRescueEngine = {
 
         if (rs.lanternCharges <= 0) {
             // Restart cleanly at latest in-level checkpoint with 3 charges restored; elapsed clock keeps running!
+            if (rs.gateModalOpen) {
+                this.closeGateChallengeModal(false);
+            }
             rs.lanternCharges = rs.maxLanternCharges || 3;
             rs.comboMultiplier = 1;
-            rs.invulnTimer = 1.2;
+            rs.invulnTimer = invulnSec;
             if (world.playerGroup && world.lastCheckpointPos) {
                 world.playerGroup.position.set(world.lastCheckpointPos.x, 0, world.lastCheckpointPos.z);
             }
             rs.echoFeedbackKind = 'warn';
-            rs.echoFeedbackText = '🔥 0 Charges! Relit at latest checkpoint (3 🔥 restored · -5s · ×1)';
+            rs.echoFeedbackText = `🔥 0 Charges! Relit at latest checkpoint (3 🔥 restored · -${penaltyDelta}s · ×1)`;
             rs.echoFeedbackTimer = 3.4;
             this.setMicroCue('Lantern relit at checkpoint! Keep going!');
         } else {
             rs.echoFeedbackKind = 'warn';
-            rs.echoFeedbackText = `${reasonText} · -1 🔥 (${rs.lanternCharges}/${rs.maxLanternCharges}) · -5s · ×1`;
+            rs.echoFeedbackText = `${reasonText} · -1 🔥 (${rs.lanternCharges}/${rs.maxLanternCharges}) · -${penaltyDelta}s · ×1`;
             rs.echoFeedbackTimer = 3.2;
         }
         this.updateHudDynamic();
@@ -10311,6 +10929,15 @@ const KoinoniaStoryRescueEngine = {
         const p = world.playerGroup.position;
 
         if (world.isFiveLevel) {
+            if (this.isHardPilotLevel() && !this.runState.gateModalOpen && Array.isArray(world.echoGates)) {
+                for (let i = 0; i < world.echoGates.length; i += 1) {
+                    const g = world.echoGates[i];
+                    if (!g.cleared && Math.abs(p.x - g.x) <= g.halfWidth + 2.5 && Math.abs(p.z - g.z) <= 5.5) {
+                        this.openGateChallengeModal(i);
+                        return;
+                    }
+                }
+            }
             for (let i = 0; i < world.bridgeLevers.length; i += 1) {
                 const lvItem = world.bridgeLevers[i];
                 if (!lvItem.pulled && Math.hypot(p.x - lvItem.leverX, p.z - lvItem.leverZ) <= 3.6) {
@@ -10507,6 +11134,9 @@ const KoinoniaStoryRescueEngine = {
 
     handleTimeUp() {
         if (this.runState.phase !== 'playing') return;
+        if (this.runState.gateModalOpen) {
+            this.closeGateChallengeModal(false);
+        }
         this.runState.phase = 'summary';
         this.runState.summaryReason = 'time_up';
         this.runState.remainingSec = 0;
@@ -10645,6 +11275,11 @@ const KoinoniaStoryRescueEngine = {
             zeroHitClear: rs.hitsTaken === 0,
             completedBeatCount: 3
         };
+        if (this.isHardPilotLevel()) {
+            payload.lifelinesUsed = Math.max(0, Math.min(2, Math.floor(rs.lifelinesUsed || 0)));
+            payload.scrollPeeks = Math.max(0, Math.min(20, Math.floor(rs.scrollPeeks || 0)));
+            payload.clueStonesFound = Math.max(0, Math.min(2, Math.floor(rs.clueStonesFound || 0)));
+        }
 
         rs.submitting = true;
         rs.rankingLoading = true;
@@ -10729,7 +11364,11 @@ const KoinoniaStoryRescueEngine = {
             maxCombo: payload.maxCombo || 1,
             bonusRelicsFound: payload.bonusRelicsFound || 0,
             maxBonusRelics: maxRelics,
-            zeroHitClear: Boolean(payload.zeroHitClear)
+            zeroHitClear: Boolean(payload.zeroHitClear),
+            challengeTier: story.challengeTier || lv.challengeTier || null,
+            lifelinesUsed: payload.lifelinesUsed || 0,
+            scrollPeeks: payload.scrollPeeks || 0,
+            clueStonesFound: payload.clueStonesFound || 0
         });
         const gold = (payload.durationSeconds <= lv.parSeconds) || (scoreBreakdown.totalScore >= lv.goldTargetScore);
         const prevCampaign = this.checkpointState ? Math.max(0, Number(this.checkpointState.campaignScore) || 0) : 0;
@@ -11041,6 +11680,26 @@ const KoinoniaStoryRescueEngine = {
             this.updateHudTimer();
         }
 
+        // While a Hard-Mode Gate Challenge Modal is open, keep countdown ticking & tick lockout cooldown,
+        // while pausing player movement & hazard hits so players can read the Story Scroll fairly!
+        if (world.isFiveLevel && rs.gateModalOpen && rs.gateModal) {
+            const gm = rs.gateModal;
+            if (gm.lockoutMs > 0) {
+                const prevSec = Math.ceil(gm.lockoutMs / 1000);
+                gm.lockoutMs = Math.max(0, gm.lockoutMs - dt * 1000);
+                const nextSec = Math.ceil(gm.lockoutMs / 1000);
+                if (gm.lockoutMs === 0) {
+                    gm.feedbackText = 'Seal ready — try again with fresh order!';
+                    gm.feedbackKind = 'info';
+                    this.reshuffleActiveGateModal();
+                    this.renderGateChallengeModal();
+                } else if (nextSec !== prevSec) {
+                    this.renderGateChallengeModal();
+                }
+            }
+            return;
+        }
+
         // Player movement from keyboard + virtual thumbstick (briefly paused during 0.25s hitstop pulse)
         let mx = this.input.joyX;
         let mz = this.input.joyY;
@@ -11211,6 +11870,34 @@ const KoinoniaStoryRescueEngine = {
                 this.audio.playSpriteFound();
                 this.setMicroCue(`◆ ${r.label} found! +60 ×${rs.comboMultiplier}`);
                 this.updateHudDynamic();
+            }
+        }
+
+        // 1b2. Hidden Clue Stones (🔍) off-path near hazards on Hard-Mode Pilot levels
+        if (Array.isArray(world.clueStones) && world.clueStones.length > 0) {
+            for (let i = 0; i < world.clueStones.length; i += 1) {
+                const cs = world.clueStones[i];
+                if (cs.collected) continue;
+                if (cs.crystal) {
+                    cs.crystal.rotation.y = tSec * 2.6 + i;
+                    cs.crystal.position.y = 1.24 + Math.sin(tSec * 3.5 + i) * 0.14;
+                }
+                if (cs.ring) {
+                    const pulse = 1 + Math.sin(tSec * 4.0 + i) * 0.12;
+                    cs.ring.scale.set(pulse, pulse, 1);
+                }
+                if (Math.hypot(p.x - cs.x, p.z - cs.z) < 2.3) {
+                    cs.collected = true;
+                    if (cs.group) cs.group.visible = false;
+                    rs.clueStonesFound = Math.min(2, (rs.clueStonesFound || 0) + 1);
+                    if (Array.isArray(rs.collectedClueHints)) {
+                        rs.collectedClueHints.push({ id: cs.id, label: cs.label, hint: cs.hint });
+                    }
+                    rs.currentScore += 35;
+                    this.audio.playSpriteFound();
+                    this.setMicroCue(`🔍 Clue Stone ${rs.clueStonesFound}/${rs.totalClueStones}: ${cs.label} (+35)`);
+                    this.updateHudDynamic();
+                }
             }
         }
 
@@ -11452,12 +12139,20 @@ const KoinoniaStoryRescueEngine = {
             }
             if (g.cleared) continue;
 
+            if (g.modalDismissCooldown > 0) {
+                g.modalDismissCooldown = Math.max(0, g.modalDismissCooldown - dt);
+            }
+
             const dzToGate = p.z - g.z;
             if (dzToGate <= 22 && dzToGate >= -2 && nearGateIdx === -1) {
                 nearGateIdx = i;
             }
-            // Stepping onto a choice pad right in front of the closed physical door
-            if (p.z <= g.z + 1.95 && p.z >= g.z + 0.55 && Math.abs(p.x - g.x) <= g.halfWidth && rs.invulnTimer <= 0) {
+            // Stepping onto a choice pad / approaching closed gate
+            if (this.isHardPilotLevel()) {
+                if (p.z <= g.z + 2.15 && p.z >= g.z + 0.55 && Math.abs(p.x - g.x) <= g.halfWidth + 0.8 && rs.invulnTimer <= 0 && !rs.gateModalOpen && g.modalDismissCooldown <= 0) {
+                    this.openGateChallengeModal(i);
+                }
+            } else if (p.z <= g.z + 1.95 && p.z >= g.z + 0.55 && Math.abs(p.x - g.x) <= g.halfWidth && rs.invulnTimer <= 0) {
                 const totalW = g.choiceCount * g.laneWidth;
                 const relX = p.x - (g.x - totalW / 2);
                 const chosenLane = Math.max(0, Math.min(g.choiceCount - 1, Math.floor(relX / g.laneWidth)));
@@ -11501,8 +12196,25 @@ const KoinoniaStoryRescueEngine = {
         const g = world.echoGates[gateIndex];
         if (!g || g.cleared) return false;
 
-        const isCorrect = Number(chosenLane) === Number(g.data.correctIndex);
+        const gType = g.data && g.data.gateType ? String(g.data.gateType) : 'standard';
+        let isCorrect = false;
+        if (gType === 'letter_cipher') {
+            isCorrect = typeof chosenLane === 'string'
+                && chosenLane.trim().toUpperCase() === String(g.data.answerWord || '').trim().toUpperCase();
+        } else if (gType === 'word_bank') {
+            if (typeof chosenLane === 'string') {
+                isCorrect = chosenLane.trim().toLowerCase() === String(g.data.answerWord || '').trim().toLowerCase();
+            } else {
+                isCorrect = Number(chosenLane) === Number(g.data.correctIndex);
+            }
+        } else {
+            isCorrect = Number(chosenLane) === Number(g.data.correctIndex);
+        }
+
         if (isCorrect) {
+            if (rs.gateModalOpen) {
+                this.closeGateChallengeModal(false);
+            }
             g.cleared = true;
             g.blockerActive = false;
             g.opening = true;
@@ -11535,7 +12247,7 @@ const KoinoniaStoryRescueEngine = {
             for (let j = 0; j < g.laneMeshes.length; j += 1) {
                 const lm = g.laneMeshes[j];
                 if (lm.lMat && lm.lMat.color && typeof lm.lMat.color.setHex === 'function') {
-                    lm.lMat.color.setHex(j === chosenLane ? 0x4ade80 : 0x64748b);
+                    lm.lMat.color.setHex(j === Number(chosenLane) || gType !== 'standard' ? 0x4ade80 : 0x64748b);
                 }
             }
             // Light stepping stones forward so player walks through naturally (ZERO teleport!)
@@ -11559,11 +12271,512 @@ const KoinoniaStoryRescueEngine = {
             return true;
         }
 
-        // Wrong gate -> gentle local pushback (never teleport across zones), -1 Lantern Charge, -5s, Combo -> x1!
+        // Wrong gate -> gentle local pushback (never teleport across zones), -1 Lantern Charge, -10s (hard) / -5s (standard), Combo -> x1!
         g.hadWrongAttempt = true;
-        const rightChoice = g.data.choices && g.data.choices[g.data.correctIndex] ? g.data.choices[g.data.correctIndex] : '';
-        this.applyLanternHit(`Not quite! Hint (${g.data.verseRef}): "${rightChoice.slice(0, 24)}"`, 0, 1.25);
+        const isHard = this.isHardPilotLevel();
+        const wrongPen = isHard
+            ? (Number(this.activeLevel && this.activeLevel.wrongGatePenaltySeconds)
+                || Number(this.story && this.story.wrongGatePenaltySeconds)
+                || 10)
+            : 5;
+        if (isHard) {
+            this.applyLanternHit(`Seal resisted (${g.data.verseRef})! Read the Story Scroll or use a Clue Stone.`, 0, 1.25, { penaltySec: wrongPen });
+        } else {
+            const rightChoice = g.data.choices && g.data.choices[g.data.correctIndex] ? g.data.choices[g.data.correctIndex] : '';
+            this.applyLanternHit(`Not quite! Hint (${g.data.verseRef}): "${rightChoice.slice(0, 24)}"`, 0, 1.25, { penaltySec: wrongPen });
+        }
         return false;
+    },
+
+    buildCipherTilePool(answerWord, decoyLetters, seedInt, lockedSlots, prevKey = '') {
+        const word = String(answerWord || '').trim().toUpperCase();
+        const lockedMap = lockedSlots || {};
+        const letters = [];
+        for (let i = 0; i < word.length; i += 1) {
+            if (!lockedMap[i]) {
+                letters.push({ tileId: `a-${i}-${seedInt}`, letter: word[i], used: false });
+            }
+        }
+        const decoys = Array.isArray(decoyLetters) ? decoyLetters : [];
+        for (let d = 0; d < decoys.length; d += 1) {
+            letters.push({ tileId: `d-${d}-${seedInt}`, letter: String(decoys[d] || '').toUpperCase(), used: false });
+        }
+        const indices = letters.map((_, idx) => idx);
+        const shuffledIdx = deterministicShuffleArray(indices, seedInt, prevKey);
+        return shuffledIdx.map((idx) => letters[idx]);
+    },
+
+    openGateChallengeModal(gateIndex) {
+        const world = this.world;
+        const rs = this.runState;
+        if (!world || !Array.isArray(world.echoGates)) return false;
+        const g = world.echoGates[gateIndex];
+        if (!g || g.cleared || !g.data) return false;
+
+        this.input.keys.clear();
+        this.input.joyPointerId = null;
+        this.input.joyX = 0;
+        this.input.joyY = 0;
+
+        const gType = g.data.gateType || 'hard_choice';
+        const baseSeed = hashStringSeed(`${this.story && this.story.slug}-${this.levelNum}-${g.data.id || gateIndex}`);
+        const gm = {
+            gateIndex,
+            gateId: g.data.id || `gate-${gateIndex}`,
+            gateType: gType,
+            attemptSeed: 1,
+            baseSeed,
+            choiceOrder: [],
+            eliminatedIndices: new Set(),
+            lockedSlots: {},
+            typedSlots: [],
+            tilePool: [],
+            scrollOpen: false,
+            scrollPeekedThisGate: false,
+            lifelineUsedCountThisGate: 0,
+            lockoutMs: 0,
+            feedbackText: '',
+            feedbackKind: 'info'
+        };
+
+        if (gType === 'hard_choice') {
+            const len = Array.isArray(g.data.choices) ? g.data.choices.length : 4;
+            gm.choiceOrder = deterministicShuffleArray(Array.from({ length: len }, (_, i) => i), baseSeed + 1);
+        } else if (gType === 'word_bank') {
+            const len = Array.isArray(g.data.wordBank) ? g.data.wordBank.length : 8;
+            gm.choiceOrder = deterministicShuffleArray(Array.from({ length: len }, (_, i) => i), baseSeed + 1);
+        } else if (gType === 'letter_cipher') {
+            const word = String(g.data.answerWord || '').trim().toUpperCase();
+            gm.typedSlots = Array.from({ length: word.length }, () => null);
+            gm.tilePool = this.buildCipherTilePool(word, g.data.decoyLetters, baseSeed + 1, gm.lockedSlots);
+        }
+
+        rs.gateModalOpen = true;
+        rs.gateModal = gm;
+        this.audio.playSoftClick();
+        this.renderGateChallengeModal();
+        return true;
+    },
+
+    closeGateChallengeModal(stepBack = false) {
+        const rs = this.runState;
+        const gm = rs.gateModal;
+        const world = this.world;
+        if (stepBack && gm && world && world.echoGates && world.echoGates[gm.gateIndex]) {
+            const g = world.echoGates[gm.gateIndex];
+            g.modalDismissCooldown = 1.6;
+            if (world.playerGroup) {
+                world.playerGroup.position.z = Math.min(world.bounds.maxZ, g.z + 3.4);
+            }
+        }
+        rs.gateModalOpen = false;
+        rs.gateModal = null;
+        if (this.gateModalEl) {
+            this.gateModalEl.hidden = true;
+            this.gateModalEl.innerHTML = '';
+        }
+    },
+
+    reshuffleActiveGateModal() {
+        const rs = this.runState;
+        const gm = rs.gateModal;
+        if (!gm || !this.world || !this.world.echoGates) return;
+        const g = this.world.echoGates[gm.gateIndex];
+        if (!g || !g.data) return;
+
+        gm.attemptSeed += 1;
+        const seed = gm.baseSeed + gm.attemptSeed * 97;
+        if (gm.gateType === 'hard_choice' || gm.gateType === 'word_bank') {
+            const prevKey = gm.choiceOrder.join(',');
+            gm.choiceOrder = deterministicShuffleArray(gm.choiceOrder, seed, prevKey);
+        } else if (gm.gateType === 'letter_cipher') {
+            const word = String(g.data.answerWord || '').trim().toUpperCase();
+            const prevKey = gm.tilePool.map((t) => t.letter).join(',');
+            gm.typedSlots = Array.from({ length: word.length }, (_, idx) => (
+                gm.lockedSlots[idx] ? { letter: gm.lockedSlots[idx], locked: true, tileId: null } : null
+            ));
+            gm.tilePool = this.buildCipherTilePool(word, g.data.decoyLetters, seed, gm.lockedSlots, prevKey);
+        }
+    },
+
+    handleGateWrongAttempt(g, gm, reasonLabel) {
+        const rs = this.runState;
+        const lv = this.activeLevel;
+        g.hadWrongAttempt = true;
+        const wrongPen = Number(lv && lv.wrongGatePenaltySeconds)
+            || Number(this.story && this.story.wrongGatePenaltySeconds)
+            || 10;
+        const lockoutMs = Number(lv && lv.wrongGateLockoutMs)
+            || Number(this.story && this.story.wrongGateLockoutMs)
+            || 4000;
+
+        this.applyLanternHit(reasonLabel, 0, 0, { penaltySec: wrongPen, skipPushback: true });
+        // If Lantern Charges hit 0, applyLanternHit already closed modal & relit at latest checkpoint!
+        if (!rs.gateModalOpen || !rs.gateModal) {
+            return false;
+        }
+        gm.lockoutMs = lockoutMs;
+        if (gm.gateType === 'letter_cipher') {
+            const word = String(g.data.answerWord || '').trim().toUpperCase();
+            gm.typedSlots = Array.from({ length: word.length }, (_, idx) => (
+                gm.lockedSlots[idx] ? { letter: gm.lockedSlots[idx], locked: true, tileId: null } : null
+            ));
+            for (let i = 0; i < gm.tilePool.length; i += 1) {
+                gm.tilePool[i].used = false;
+            }
+        }
+        const lockSec = Math.max(1, Math.ceil(gm.lockoutMs / 1000));
+        gm.feedbackKind = 'warn';
+        gm.feedbackText = `Seal cooling… ${lockSec}s — read the Story Scroll or check a Clue Stone! (-1 🔥, -${wrongPen}s, ×1)`;
+        this.renderGateChallengeModal();
+        return false;
+    },
+
+    handleGateHardChoice(origIdx) {
+        const rs = this.runState;
+        const gm = rs.gateModal;
+        if (!rs.gateModalOpen || !gm || gm.gateType !== 'hard_choice' || gm.lockoutMs > 0) return false;
+        if (gm.eliminatedIndices.has(origIdx)) return false;
+        const g = this.world && this.world.echoGates && this.world.echoGates[gm.gateIndex];
+        if (!g || g.cleared) return false;
+
+        if (Number(origIdx) === Number(g.data.correctIndex)) {
+            return this.resolveEchoGateChoice(gm.gateIndex, origIdx);
+        }
+        return this.handleGateWrongAttempt(g, gm, 'Not quite — check the passage carefully!');
+    },
+
+    handleGateWordBank(origIdx) {
+        const rs = this.runState;
+        const gm = rs.gateModal;
+        if (!rs.gateModalOpen || !gm || gm.gateType !== 'word_bank' || gm.lockoutMs > 0) return false;
+        if (gm.eliminatedIndices.has(origIdx)) return false;
+        const g = this.world && this.world.echoGates && this.world.echoGates[gm.gateIndex];
+        if (!g || g.cleared) return false;
+
+        const chosenWord = Array.isArray(g.data.wordBank) ? g.data.wordBank[origIdx] : '';
+        if (String(chosenWord).trim().toLowerCase() === String(g.data.answerWord || '').trim().toLowerCase()) {
+            return this.resolveEchoGateChoice(gm.gateIndex, chosenWord);
+        }
+        return this.handleGateWrongAttempt(g, gm, `"${chosenWord}" does not fit ${g.data.verseRef}.`);
+    },
+
+    handleCipherTileTap(tileId) {
+        const rs = this.runState;
+        const gm = rs.gateModal;
+        if (!rs.gateModalOpen || !gm || gm.gateType !== 'letter_cipher' || gm.lockoutMs > 0) return false;
+        const tile = gm.tilePool.find((t) => t.tileId === tileId);
+        if (!tile || tile.used) return false;
+        const emptyIdx = gm.typedSlots.findIndex((s) => s === null);
+        if (emptyIdx < 0) return false;
+        tile.used = true;
+        gm.typedSlots[emptyIdx] = { letter: tile.letter, locked: false, tileId: tile.tileId };
+        this.audio.playSoftClick();
+        this.renderGateChallengeModal();
+        return true;
+    },
+
+    handleCipherBackspace() {
+        const rs = this.runState;
+        const gm = rs.gateModal;
+        if (!rs.gateModalOpen || !gm || gm.gateType !== 'letter_cipher' || gm.lockoutMs > 0) return false;
+        for (let i = gm.typedSlots.length - 1; i >= 0; i -= 1) {
+            const slot = gm.typedSlots[i];
+            if (slot && !slot.locked) {
+                const tile = gm.tilePool.find((t) => t.tileId === slot.tileId);
+                if (tile) tile.used = false;
+                gm.typedSlots[i] = null;
+                this.audio.playSoftClick();
+                this.renderGateChallengeModal();
+                return true;
+            }
+        }
+        return false;
+    },
+
+    handleCipherClear() {
+        const rs = this.runState;
+        const gm = rs.gateModal;
+        if (!rs.gateModalOpen || !gm || gm.gateType !== 'letter_cipher' || gm.lockoutMs > 0) return false;
+        for (let i = 0; i < gm.typedSlots.length; i += 1) {
+            const slot = gm.typedSlots[i];
+            if (slot && !slot.locked) {
+                const tile = gm.tilePool.find((t) => t.tileId === slot.tileId);
+                if (tile) tile.used = false;
+                gm.typedSlots[i] = null;
+            }
+        }
+        this.audio.playSoftClick();
+        this.renderGateChallengeModal();
+        return true;
+    },
+
+    handleCipherSubmit() {
+        const rs = this.runState;
+        const gm = rs.gateModal;
+        if (!rs.gateModalOpen || !gm || gm.gateType !== 'letter_cipher' || gm.lockoutMs > 0) return false;
+        const g = this.world && this.world.echoGates && this.world.echoGates[gm.gateIndex];
+        if (!g || g.cleared) return false;
+        if (gm.typedSlots.some((s) => s === null)) {
+            gm.feedbackKind = 'warn';
+            gm.feedbackText = 'Fill every blank letter tile before unlocking the gate.';
+            this.renderGateChallengeModal();
+            return false;
+        }
+        const assembled = gm.typedSlots.map((s) => s.letter).join('');
+        if (assembled.toUpperCase() === String(g.data.answerWord || '').trim().toUpperCase()) {
+            return this.resolveEchoGateChoice(gm.gateIndex, assembled);
+        }
+        return this.handleGateWrongAttempt(g, gm, `"${assembled}" did not unlock the Scripture seal.`);
+    },
+
+    toggleGateStoryScroll() {
+        const rs = this.runState;
+        const gm = rs.gateModal;
+        if (!rs.gateModalOpen || !gm) return false;
+        const g = this.world && this.world.echoGates && this.world.echoGates[gm.gateIndex];
+        gm.scrollOpen = !gm.scrollOpen;
+        if (gm.scrollOpen && !gm.scrollPeekedThisGate) {
+            const peekPen = Number(this.activeLevel && this.activeLevel.scrollPeekPenaltySeconds)
+                || Number(this.story && this.story.scrollPeekPenaltySeconds)
+                || 10;
+            gm.scrollPeekedThisGate = true;
+            rs.scrollPeeks = (rs.scrollPeeks || 0) + 1;
+            rs.penaltySec += peekPen;
+            rs.remainingSec = Math.max(0, rs.timeLimitSec - rs.elapsedSec - rs.penaltySec);
+            if (g) g.hadWrongAttempt = true; // Forfeits First-Try bonus on this gate
+            gm.feedbackKind = 'info';
+            gm.feedbackText = `📖 Story Scroll opened (-${peekPen}s). Read closely to find the exact detail!`;
+            this.updateHudTimer();
+            this.updateHudDynamic();
+        }
+        this.audio.playSoftClick();
+        this.renderGateChallengeModal();
+        return true;
+    },
+
+    useGateLifeline() {
+        const rs = this.runState;
+        const gm = rs.gateModal;
+        if (!rs.gateModalOpen || !gm || rs.lifelinesRemaining <= 0) return false;
+        const g = this.world && this.world.echoGates && this.world.echoGates[gm.gateIndex];
+        if (!g || !g.data) return false;
+
+        if (gm.gateType === 'hard_choice') {
+            if (gm.eliminatedIndices.size >= 2) return false;
+            const wrongIndices = gm.choiceOrder.filter((idx) => idx !== Number(g.data.correctIndex) && !gm.eliminatedIndices.has(idx));
+            const toCut = wrongIndices.slice(0, 2);
+            if (toCut.length === 0) return false;
+            toCut.forEach((idx) => gm.eliminatedIndices.add(idx));
+            gm.feedbackKind = 'info';
+            gm.feedbackText = '💡 Lifeline used: 2 wrong choices eliminated (50/50)!';
+        } else if (gm.gateType === 'word_bank') {
+            if (gm.eliminatedIndices.size >= 4) return false;
+            const preferred = Array.isArray(g.data.decoyEliminateIndices)
+                ? g.data.decoyEliminateIndices.filter((idx) => idx !== Number(g.data.correctIndex) && !gm.eliminatedIndices.has(idx))
+                : [];
+            const fallbackWrong = gm.choiceOrder.filter((idx) => idx !== Number(g.data.correctIndex) && !gm.eliminatedIndices.has(idx) && !preferred.includes(idx));
+            const toCut = [...preferred, ...fallbackWrong].slice(0, 4);
+            if (toCut.length === 0) return false;
+            toCut.forEach((idx) => gm.eliminatedIndices.add(idx));
+            gm.feedbackKind = 'info';
+            gm.feedbackText = '💡 Lifeline used: 4 decoy words eliminated — 4 remain!';
+        } else if (gm.gateType === 'letter_cipher') {
+            const word = String(g.data.answerWord || '').trim().toUpperCase();
+            const unrevealed = [];
+            for (let i = 0; i < word.length; i += 1) {
+                if (!gm.lockedSlots[i]) unrevealed.push(i);
+            }
+            if (unrevealed.length === 0) return false;
+            // Lock 2 unrevealed exact letters (first unrevealed + last unrevealed for crisp clues)
+            const picks = unrevealed.length === 1
+                ? [unrevealed[0]]
+                : [unrevealed[0], unrevealed[unrevealed.length - 1]];
+            for (let pIdx = 0; pIdx < picks.length; pIdx += 1) {
+                const slotPos = picks[pIdx];
+                gm.lockedSlots[slotPos] = word[slotPos];
+            }
+            // Rebuild unlocked tile pool cleanly while preserving locked gold letters in place
+            gm.typedSlots = Array.from({ length: word.length }, (_, idx) => (
+                gm.lockedSlots[idx] ? { letter: gm.lockedSlots[idx], locked: true, tileId: null } : null
+            ));
+            gm.tilePool = this.buildCipherTilePool(word, g.data.decoyLetters, gm.baseSeed + gm.attemptSeed * 97 + Object.keys(gm.lockedSlots).length * 13, gm.lockedSlots);
+            gm.feedbackKind = 'info';
+            gm.feedbackText = `💡 Lifeline used: ${picks.length} exact letters locked in gold!`;
+        } else {
+            return false;
+        }
+
+        rs.lifelinesRemaining = Math.max(0, rs.lifelinesRemaining - 1);
+        rs.lifelinesUsed = Math.min(2, (rs.lifelinesUsed || 0) + 1);
+        gm.lifelineUsedCountThisGate += 1;
+        this.audio.playPickup();
+        this.updateHudDynamic();
+        this.renderGateChallengeModal();
+        return true;
+    },
+
+    renderGateChallengeModal() {
+        if (!this.gateModalEl) return;
+        const rs = this.runState;
+        const gm = rs.gateModal;
+        const lv = this.activeLevel;
+        if (!rs.gateModalOpen || !gm || !this.world || !this.world.echoGates) {
+            this.gateModalEl.hidden = true;
+            this.gateModalEl.innerHTML = '';
+            return;
+        }
+        const g = this.world.echoGates[gm.gateIndex];
+        if (!g || !g.data) {
+            this.gateModalEl.hidden = true;
+            this.gateModalEl.innerHTML = '';
+            return;
+        }
+
+        const isLockedOut = gm.lockoutMs > 0;
+        const lockSec = Math.max(1, Math.ceil(gm.lockoutMs / 1000));
+        const typeLabelMap = {
+            hard_choice: '🧠 4-Choice Lock',
+            word_bank: '📝 8-Word Fill-in-the-Blank',
+            letter_cipher: '🔤 Letter-Tile Scripture Cipher'
+        };
+        const typeLabel = typeLabelMap[gm.gateType] || '🚪 Hard Echo Gate';
+        const peekPen = Number(lv && lv.scrollPeekPenaltySeconds) || 10;
+
+        // Clue Stone banner (free automatic hint if player found Clue Stones in the 3D diorama!)
+        let clueBannerHtml = '';
+        if (rs.clueStonesFound > 0) {
+            const clueHintText = g.data.clueHint
+                || (rs.collectedClueHints[rs.collectedClueHints.length - 1] && rs.collectedClueHints[rs.collectedClueHints.length - 1].hint)
+                || '';
+            const stoneHintsList = rs.collectedClueHints
+                .map((c) => `<li><strong>${escapeHtml(c.label)}:</strong> ${escapeHtml(c.hint)}</li>`)
+                .join('');
+            clueBannerHtml = `
+                <div class="ksr-gate-clue-banner" data-ksr-gate-clue-banner="1">
+                    <div class="ksr-gate-clue-banner__title">🔍 Clue Stone Insight (${rs.clueStonesFound}/${rs.totalClueStones} collected · Free)</div>
+                    ${clueHintText ? `<p class="ksr-gate-clue-banner__gate">${escapeHtml(clueHintText)}</p>` : ''}
+                    ${stoneHintsList ? `<ul class="ksr-gate-clue-banner__list">${stoneHintsList}</ul>` : ''}
+                </div>
+            `;
+        }
+
+        // Inline Story Scroll panel (plain text, ZERO answer highlighting!)
+        let scrollPanelHtml = '';
+        if (gm.scrollOpen && lv && lv.storyScroll) {
+            scrollPanelHtml = `
+                <div class="ksr-story-scroll-panel" data-ksr-story-scroll-panel="1">
+                    <div class="ksr-story-scroll-panel__head">
+                        <strong>📖 ${escapeHtml(lv.storyScroll.title || 'Story Scroll')}</strong>
+                        <span class="ksr-scripture-pill">${escapeHtml(lv.storyScroll.ref || lv.scriptureRef || '')}</span>
+                    </div>
+                    <p class="ksr-story-scroll-panel__text">${escapeHtml(lv.storyScroll.excerpt || '')}</p>
+                </div>
+            `;
+        }
+
+        // Body by gateType (100% delegated button taps, zero free-text inputs)
+        let bodyHtml = '';
+        if (gm.gateType === 'hard_choice') {
+            const choices = Array.isArray(g.data.choices) ? g.data.choices : [];
+            const btnsHtml = gm.choiceOrder.map((origIdx) => {
+                const eliminated = gm.eliminatedIndices.has(origIdx);
+                const disabledAttr = (eliminated || isLockedOut) ? 'disabled' : '';
+                return `
+                    <button type="button"
+                        class="ksr-gate-choice-btn ${eliminated ? 'ksr-gate-choice-btn--eliminated' : ''}"
+                        data-ksr-gate-choice="${origIdx}"
+                        ${disabledAttr}>
+                        ${escapeHtml(choices[origIdx] || '')}
+                    </button>
+                `;
+            }).join('');
+            bodyHtml = `
+                <p class="ksr-gate-prompt">${escapeHtml(g.data.prompt || '')}</p>
+                <div class="ksr-gate-choice-grid" data-ksr-hard-choice-grid="1">${btnsHtml}</div>
+            `;
+        } else if (gm.gateType === 'word_bank') {
+            const words = Array.isArray(g.data.wordBank) ? g.data.wordBank : [];
+            const chipsHtml = gm.choiceOrder.map((origIdx) => {
+                const eliminated = gm.eliminatedIndices.has(origIdx);
+                const disabledAttr = (eliminated || isLockedOut) ? 'disabled' : '';
+                return `
+                    <button type="button"
+                        class="ksr-gate-word-chip ${eliminated ? 'ksr-gate-word-chip--eliminated' : ''}"
+                        data-ksr-gate-word="${origIdx}"
+                        ${disabledAttr}>
+                        ${escapeHtml(words[origIdx] || '')}
+                    </button>
+                `;
+            }).join('');
+            bodyHtml = `
+                <div class="ksr-gate-passage-card">${escapeHtml(g.data.blankSentence || g.data.prompt || '')}</div>
+                <div class="ksr-gate-word-grid" data-ksr-word-bank-grid="1">${chipsHtml}</div>
+            `;
+        } else if (gm.gateType === 'letter_cipher') {
+            const slotsHtml = gm.typedSlots.map((slot, idx) => {
+                const cls = slot
+                    ? (slot.locked ? 'ksr-cipher-slot ksr-cipher-slot--locked' : 'ksr-cipher-slot ksr-cipher-slot--filled')
+                    : 'ksr-cipher-slot';
+                return `<span class="${cls}" data-ksr-cipher-slot="${idx}">${slot ? escapeHtml(slot.letter) : '_'}</span>`;
+            }).join('');
+            const tilesHtml = gm.tilePool.map((t) => `
+                <button type="button"
+                    class="ksr-cipher-tile ${t.used ? 'ksr-cipher-tile--used' : ''}"
+                    data-ksr-cipher-tile="${escapeHtml(t.tileId)}"
+                    ${(t.used || isLockedOut) ? 'disabled' : ''}>
+                    ${escapeHtml(t.letter)}
+                </button>
+            `).join('');
+            const allFilled = gm.typedSlots.length > 0 && gm.typedSlots.every((s) => s !== null);
+            bodyHtml = `
+                <p class="ksr-gate-prompt">${escapeHtml(g.data.cluePrompt || g.data.prompt || '')}</p>
+                <div class="ksr-cipher-slots" data-ksr-cipher-slots="1" aria-label="Letter slots">${slotsHtml}</div>
+                <div class="ksr-cipher-tiles" data-ksr-cipher-tiles="1" aria-label="Letter tiles">${tilesHtml}</div>
+                <div class="ksr-cipher-actions">
+                    <button type="button" class="eh-btn-secondary ksr-cipher-ctrl" data-ksr-cipher-back="1" ${isLockedOut ? 'disabled' : ''}>⌫ Back</button>
+                    <button type="button" class="eh-btn-secondary ksr-cipher-ctrl" data-ksr-cipher-clear="1" ${isLockedOut ? 'disabled' : ''}>↺ Clear</button>
+                    <button type="button" class="eh-btn-primary ksr-cipher-submit" data-ksr-cipher-submit="1" ${(!allFilled || isLockedOut) ? 'disabled' : ''}>Unlock Gate →</button>
+                </div>
+            `;
+        }
+
+        const lifelineDisabled = rs.lifelinesRemaining <= 0
+            || (gm.gateType === 'hard_choice' && gm.eliminatedIndices.size >= 2)
+            || (gm.gateType === 'word_bank' && gm.eliminatedIndices.size >= 4);
+
+        const lockoutBannerHtml = isLockedOut
+            ? `<div class="ksr-gate-lockout" data-ksr-gate-lockout="1" role="alert">⏳ Seal cooling… ${lockSec}s — read the Story Scroll or check a Clue Stone!</div>`
+            : (gm.feedbackText
+                ? `<div class="ksr-gate-feedback ksr-gate-feedback--${gm.feedbackKind === 'warn' ? 'warn' : 'info'}" role="status">${escapeHtml(gm.feedbackText)}</div>`
+                : '');
+
+        this.gateModalEl.hidden = false;
+        this.gateModalEl.innerHTML = `
+            <div class="ksr-gate-card" data-ksr-gate-card="${escapeHtml(gm.gateId)}" data-ksr-gate-type="${escapeHtml(gm.gateType)}" role="dialog" aria-modal="true" aria-label="Echo Gate Challenge">
+                <div class="ksr-gate-card__head">
+                    <div class="ksr-gate-card__badges">
+                        <span class="ksr-spark-badge">${escapeHtml(typeLabel)}</span>
+                        <span class="ksr-scripture-pill">${escapeHtml(g.data.verseRef || lv.scriptureRef || '')}</span>
+                    </div>
+                    <button type="button" class="eh-btn-ghost ksr-gate-stepback" data-ksr-gate-stepback="1" aria-label="Step Back">← Step Back</button>
+                </div>
+                <div class="ksr-gate-card__body">
+                    ${clueBannerHtml}
+                    ${bodyHtml}
+                    ${lockoutBannerHtml}
+                    <div class="ksr-gate-tools">
+                        <button type="button" class="ksr-gate-tool-btn ksr-gate-tool-btn--scroll" data-ksr-gate-scroll="1" aria-expanded="${gm.scrollOpen ? 'true' : 'false'}">
+                            📖 Story Scroll ${gm.scrollPeekedThisGate ? '(Open)' : `(-${peekPen}s)`}
+                        </button>
+                        <button type="button" class="ksr-gate-tool-btn ksr-gate-tool-btn--lifeline" data-ksr-gate-lifeline="1" ${lifelineDisabled ? 'disabled' : ''}>
+                            💡 Lifeline (${rs.lifelinesRemaining}/${rs.maxLifelines} left)
+                        </button>
+                    </div>
+                    ${scrollPanelHtml}
+                </div>
+            </div>
+        `;
     },
 
     stepEscortMercy(dt, tSec, world) {
@@ -11762,12 +12975,17 @@ const KoinoniaStoryRescueEngine = {
             const objectives = Array.isArray(lv.objectives) ? lv.objectives : [];
             const maxCharges = Number(lv.lanternCharges) || 3;
             const locationName = lv.locationName || lv.title;
+            const isHard = this.isHardPilotLevel();
+            const wrongPen = isHard ? (Number(lv.wrongGatePenaltySeconds) || 10) : 5;
+            const clueCount = Array.isArray(lv.clueStones) ? lv.clueStones.length : 0;
+            const maxLifelines = isHard ? (Number(lv.lifelinesPerLevel) || 2) : 0;
             this.sparkEl.hidden = false;
             this.sparkEl.innerHTML = `
                 <div class="ksr-spark-card ksr-spark-card--five" role="document">
                     <button type="button" class="ksr-close-x ksr-spark-card__close" data-ksr-close="1" aria-label="Close Story Rescue">✕</button>
                     <div class="ksr-spark-head-row">
                         <span class="ksr-spark-badge">📖 ${escapeHtml(s.icon)} Lv ${lv.levelNum}/5</span>
+                        ${isHard ? '<span class="ksr-challenge-badge" data-ksr-hard-badge="1">🧠 Hard Challenge</span>' : ''}
                         <span class="ksr-diorama-chip">🗺️ ${escapeHtml(locationName)}</span>
                         <span class="ksr-scripture-pill">${escapeHtml(lv.scriptureRef)}</span>
                     </div>
@@ -11784,8 +13002,10 @@ const KoinoniaStoryRescueEngine = {
                         <div class="ksr-goal-grid">
                             <div class="ksr-goal-item"><span>⏳ Time Limit</span><strong>${escapeHtml(formatClock(lv.timeLimitSeconds))}</strong></div>
                             <div class="ksr-goal-item"><span>🥇 Gold Par Target</span><strong>≤ ${escapeHtml(formatClock(lv.parSeconds))} or ${lv.goldTargetScore} pts</strong></div>
-                            <div class="ksr-goal-item"><span>🔥 Lantern Charges</span><strong>${maxCharges} Charges (-1 🔥, -5s &amp; ×1 on hit)</strong></div>
+                            <div class="ksr-goal-item"><span>🔥 Lantern Charges</span><strong>${maxCharges} Charges (-1 🔥, -${wrongPen}s wrong gate &amp; ×1)</strong></div>
                             <div class="ksr-goal-item"><span>🚪 Physical Echo Gates</span><strong>${escapeHtml(gateWord)} · ◆ ${Array.isArray(lv.bonusRelics) ? lv.bonusRelics.length : 0} Relics</strong></div>
+                            ${isHard ? `<div class="ksr-goal-item"><span>💡 Lifelines &amp; Scroll</span><strong>${maxLifelines} Lifelines · 📖 Story Scroll (-10s)</strong></div>` : ''}
+                            ${isHard ? `<div class="ksr-goal-item"><span>🔍 Clue Stones &amp; Scholar</span><strong>${clueCount} Hidden Clues (+35) · 📜 Scholar Bonus (+150)</strong></div>` : ''}
                         </div>
                         <p class="ksr-goal-box__sprite">✨ <strong>Bonus (Silver):</strong> Find the Hidden Ember Sprite — <span>${escapeHtml(lv.spriteHint || 'Search the side room or alcove.')}</span></p>
                         <p class="ksr-goal-box__controls">🧭 Move with thumbstick or WASD/Arrows · Open Echo Gates &amp; walk through naturally · 0 🔥 restarts at latest checkpoint</p>
@@ -11874,6 +13094,8 @@ const KoinoniaStoryRescueEngine = {
                         <span class="ksr-gold-pill" data-ksr-gold-split="1">Gold ≤ ${escapeHtml(formatClock(lv.parSeconds))}</span>
                         ${leaderBestHtml}
                         ${rs.totalBonusRelics > 0 ? `<span class="ksr-relic-pill" data-ksr-relics="1">◆ ${rs.bonusRelicsFound}/${rs.totalBonusRelics}</span>` : ''}
+                        ${rs.totalClueStones > 0 ? `<span class="ksr-clue-pill" data-ksr-clue-stones="1" title="Hidden Clue Stones">🔍 ${rs.clueStonesFound}/${rs.totalClueStones}</span>` : ''}
+                        ${rs.maxLifelines > 0 ? `<span class="ksr-lifeline-pill" data-ksr-lifelines="1" title="Gate Lifelines">💡 ${rs.lifelinesRemaining}/${rs.maxLifelines}</span>` : ''}
                         ${rs.hasTwelveBasketsCounter
                             ? `<span class="ksr-relic-pill" data-ksr-twelve-baskets="1">🧺 ${rs.leftoverBasketsCount || 0}/12</span>`
                             : (rs.hasBasketCarry
@@ -11979,24 +13201,43 @@ const KoinoniaStoryRescueEngine = {
         if (world && Array.isArray(world.echoGates) && rs.activeEchoGateIndex >= 0) {
             const g = world.echoGates[rs.activeEchoGateIndex];
             if (g && !g.cleared && g.data) {
-                const laneTags = g.choiceCount === 2 ? ['Left', 'Right'] : ['Left', 'Center', 'Right'];
-                const laneClasses = ['ksr-echo-lane--a', 'ksr-echo-lane--b', 'ksr-echo-lane--c'];
-                const choicesHtml = (g.data.choices || []).map((ch, idx) => `
-                    <button type="button" class="ksr-echo-lane-chip ${laneClasses[idx % 3]}" data-ksr-echo-choice="${g.index}:${idx}">
-                        <span class="ksr-echo-lane-tag">${laneTags[idx] || String(idx + 1)}</span>
-                        <span>${escapeHtml(ch)}</span>
-                    </button>
-                `).join('');
-                parts.push(`
-                    <div class="ksr-echo-gate-banner" data-ksr-echo-gate-id="${escapeHtml(g.data.id || '')}">
-                        <div class="ksr-echo-gate-banner__head">
-                            <span class="ksr-echo-gate-label">🚪 Echo Gate ${g.index + 1}/${world.echoGates.length}</span>
-                            <span class="ksr-scripture-pill">${escapeHtml(g.data.verseRef || '')}</span>
+                if (this.isHardPilotLevel()) {
+                    const gType = g.data.gateType || 'hard_choice';
+                    const typeTag = gType === 'letter_cipher'
+                        ? '🔤 Letter Cipher'
+                        : (gType === 'word_bank' ? '📝 8-Word Lock' : '🧠 4-Choice Lock');
+                    parts.push(`
+                        <div class="ksr-echo-gate-banner ksr-echo-gate-banner--hard" data-ksr-echo-gate-id="${escapeHtml(g.data.id || '')}">
+                            <div class="ksr-echo-gate-banner__head">
+                                <span class="ksr-echo-gate-label">🚪 Echo Gate ${g.index + 1}/${world.echoGates.length} · ${escapeHtml(typeTag)}</span>
+                                <span class="ksr-scripture-pill">${escapeHtml(g.data.verseRef || '')}</span>
+                            </div>
+                            <div class="ksr-echo-gate-prompt">${escapeHtml(g.data.cluePrompt || g.data.prompt || '')}</div>
+                            <div class="ksr-echo-hard-row">
+                                <button type="button" class="eh-btn-primary ksr-echo-open-btn" data-ksr-open-gate-modal="${g.index}">🔓 Open Gate Lock</button>
+                            </div>
                         </div>
-                        <div class="ksr-echo-gate-prompt">${escapeHtml(g.data.prompt || '')}</div>
-                        <div class="ksr-echo-lane-row">${choicesHtml}</div>
-                    </div>
-                `);
+                    `);
+                } else {
+                    const laneTags = g.choiceCount === 2 ? ['Left', 'Right'] : ['Left', 'Center', 'Right'];
+                    const laneClasses = ['ksr-echo-lane--a', 'ksr-echo-lane--b', 'ksr-echo-lane--c'];
+                    const choicesHtml = (g.data.choices || []).map((ch, idx) => `
+                        <button type="button" class="ksr-echo-lane-chip ${laneClasses[idx % 3]}" data-ksr-echo-choice="${g.index}:${idx}">
+                            <span class="ksr-echo-lane-tag">${laneTags[idx] || String(idx + 1)}</span>
+                            <span>${escapeHtml(ch)}</span>
+                        </button>
+                    `).join('');
+                    parts.push(`
+                        <div class="ksr-echo-gate-banner" data-ksr-echo-gate-id="${escapeHtml(g.data.id || '')}">
+                            <div class="ksr-echo-gate-banner__head">
+                                <span class="ksr-echo-gate-label">🚪 Echo Gate ${g.index + 1}/${world.echoGates.length}</span>
+                                <span class="ksr-scripture-pill">${escapeHtml(g.data.verseRef || '')}</span>
+                            </div>
+                            <div class="ksr-echo-gate-prompt">${escapeHtml(g.data.prompt || '')}</div>
+                            <div class="ksr-echo-lane-row">${choicesHtml}</div>
+                        </div>
+                    `);
+                }
             }
         }
         return parts.join('');
@@ -12046,6 +13287,14 @@ const KoinoniaStoryRescueEngine = {
             const relicsEl = this.hudEl && this.hudEl.querySelector('[data-ksr-relics]');
             if (relicsEl) {
                 relicsEl.textContent = `◆ ${this.runState.bonusRelicsFound}/${this.runState.totalBonusRelics}`;
+            }
+            const cluesEl = this.hudEl && this.hudEl.querySelector('[data-ksr-clue-stones]');
+            if (cluesEl) {
+                cluesEl.textContent = `🔍 ${this.runState.clueStonesFound}/${this.runState.totalClueStones}`;
+            }
+            const lifeEl = this.hudEl && this.hudEl.querySelector('[data-ksr-lifelines]');
+            if (lifeEl) {
+                lifeEl.textContent = `💡 ${this.runState.lifelinesRemaining}/${this.runState.maxLifelines}`;
             }
             const twelveEl = this.hudEl && this.hudEl.querySelector('[data-ksr-twelve-baskets]');
             if (twelveEl) {
@@ -12195,7 +13444,10 @@ const KoinoniaStoryRescueEngine = {
                 maxStreak: rs.maxStreak,
                 maxCombo: rs.maxCombo,
                 bonusRelicsFound: rs.bonusRelicsFound,
-                zeroHitClear: rs.hitsTaken === 0
+                zeroHitClear: rs.hitsTaken === 0,
+                lifelinesUsed: rs.lifelinesUsed || 0,
+                scrollPeeks: rs.scrollPeeks || 0,
+                clueStonesFound: rs.clueStonesFound || 0
             }) : null);
 
             const lvlRes = res && res.levelResult ? res.levelResult : null;
@@ -12262,6 +13514,7 @@ const KoinoniaStoryRescueEngine = {
                         <div>
                             <div class="ksr-spark-head-row ksr-spark-head-row--left">
                                 <span class="ksr-spark-badge">${escapeHtml(s.icon)} ${escapeHtml(headingText)}</span>
+                                ${this.isHardPilotLevel() ? '<span class="ksr-challenge-badge" data-ksr-hard-badge="1">🧠 Hard Challenge</span>' : ''}
                                 <span class="ksr-scripture-pill">${escapeHtml(lv.scriptureRef)}</span>
                             </div>
                             <h3 class="ksr-story-card__title">${escapeHtml(s.title)} · Lv ${lv.levelNum}: ${escapeHtml(lv.title)}</h3>
@@ -12289,6 +13542,9 @@ const KoinoniaStoryRescueEngine = {
                                     <span>Echo Gates (1st try)</span><strong>+${breakdown.echoBonus}</strong>
                                     <span>Max Combo (×${breakdown.maxCombo || rs.maxCombo || 1})</span><strong>+${(breakdown.comboBonus || 0) + (breakdown.streakBonus || 0)}</strong>
                                     <span>Bonus Relics (◆ ${breakdown.bonusRelicsFound || 0})</span><strong>+${breakdown.relicBonus || 0}</strong>
+                                    ${this.isHardPilotLevel() ? `<span>🔍 Clue Stones (${breakdown.clueStonesFound || 0}/${rs.totalClueStones || 2})</span><strong>+${breakdown.clueStoneBonus || 0}</strong>` : ''}
+                                    ${this.isHardPilotLevel() ? `<span>💡 Lifelines Used</span><strong>${breakdown.lifelinesUsed || 0}/${rs.maxLifelines || 2}</strong>` : ''}
+                                    ${this.isHardPilotLevel() ? `<span>📜 Scholar Bonus</span><strong>+${breakdown.scholarBonus || 0}</strong>` : ''}
                                     ${breakdown.zeroHitBonus > 0 ? `<span>Zero-Hit Clear 🔥</span><strong>+${breakdown.zeroHitBonus}</strong>` : ''}
                                     <span>Hidden Ember Sprite</span><strong>+${breakdown.spriteBonus}</strong>
                                 </div>
@@ -12427,7 +13683,14 @@ const KoinoniaStoryRescueEngine = {
             if (!this.isOpenFlag) return;
             if (e.code === 'Escape') {
                 e.preventDefault();
+                if (this.runState.gateModalOpen) {
+                    this.closeGateChallengeModal(true);
+                    return;
+                }
                 this.close();
+                return;
+            }
+            if (this.runState.gateModalOpen) {
                 return;
             }
             if (this.runState.phase === 'spark' && (e.code === 'Space' || e.code === 'Enter')) {
@@ -12498,6 +13761,63 @@ const KoinoniaStoryRescueEngine = {
                 this.audio.playSoftClick();
                 this.runState.storyCardOpen = !this.runState.storyCardOpen;
                 this.renderSummaryCard();
+                return;
+            }
+            const openGateModalBtn = target.closest('[data-ksr-open-gate-modal]');
+            if (openGateModalBtn && this.runState.phase === 'playing') {
+                const idx = Number(openGateModalBtn.getAttribute('data-ksr-open-gate-modal'));
+                if (Number.isInteger(idx)) {
+                    this.openGateChallengeModal(idx);
+                }
+                return;
+            }
+            if (target.closest('[data-ksr-gate-stepback]')) {
+                this.audio.playSoftClick();
+                this.closeGateChallengeModal(true);
+                return;
+            }
+            if (target.closest('[data-ksr-gate-scroll]')) {
+                this.toggleGateStoryScroll();
+                return;
+            }
+            if (target.closest('[data-ksr-gate-lifeline]')) {
+                this.useGateLifeline();
+                return;
+            }
+            const hardChoiceBtn = target.closest('[data-ksr-gate-choice]');
+            if (hardChoiceBtn) {
+                const origIdx = Number(hardChoiceBtn.getAttribute('data-ksr-gate-choice'));
+                if (Number.isInteger(origIdx)) {
+                    this.handleGateHardChoice(origIdx);
+                }
+                return;
+            }
+            const wordBankBtn = target.closest('[data-ksr-gate-word]');
+            if (wordBankBtn) {
+                const origIdx = Number(wordBankBtn.getAttribute('data-ksr-gate-word'));
+                if (Number.isInteger(origIdx)) {
+                    this.handleGateWordBank(origIdx);
+                }
+                return;
+            }
+            const cipherTileBtn = target.closest('[data-ksr-cipher-tile]');
+            if (cipherTileBtn) {
+                const tileId = String(cipherTileBtn.getAttribute('data-ksr-cipher-tile') || '');
+                if (tileId) {
+                    this.handleCipherTileTap(tileId);
+                }
+                return;
+            }
+            if (target.closest('[data-ksr-cipher-back]')) {
+                this.handleCipherBackspace();
+                return;
+            }
+            if (target.closest('[data-ksr-cipher-clear]')) {
+                this.handleCipherClear();
+                return;
+            }
+            if (target.closest('[data-ksr-cipher-submit]')) {
+                this.handleCipherSubmit();
                 return;
             }
             const echoBtn = target.closest('[data-ksr-echo-choice]');

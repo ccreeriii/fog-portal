@@ -32,7 +32,7 @@ import {
     buildSanctuaryRelicsGroup,
     updateSanctuaryRelics,
     createChapterStage
-} from './ember-haven-chapters.js?v=180';
+} from './ember-haven-chapters.js?v=181';
 import {
     DEFAULT_ARCHIPELAGO_PLACES,
     getDistrictChipLabel,
@@ -60,16 +60,16 @@ import {
     stepFreeRoamWalker,
     createOuterCrowdManager,
     updatePlayerWalk
-} from './koinonia-world-map.js?v=180';
+} from './koinonia-world-map.js?v=181';
 import {
     composeKoinoniaPostcard
-} from './koinonia-postcard.js?v=180';
+} from './koinonia-postcard.js?v=181';
 import {
     KoinoniaSports
-} from './koinonia-sports.js?v=180';
+} from './koinonia-sports.js?v=181';
 import {
     KoinoniaStoryRescue
-} from './koinonia-story-rescue.js?v=180';
+} from './koinonia-story-rescue.js?v=181';
 
 const TREE_STAGE_THRESHOLDS = [0, 100, 300, 600, 1000, 1600, 2500];
 const TREE_STAGE_NAMES = [
@@ -712,6 +712,8 @@ const EmberHavenEngine = {
                 comingInWave2: false,
                 mode: 'five_level',
                 levelCount: 5,
+                challengeTier: 'hard_pilot',
+                lifelinesPerLevel: 2,
                 levels: [
                     { levelNum: 1, title: 'Jerusalem Market & Herbalist Shop', zoneBadge: 'Market & Shop', dioramaType: 'market_shop_interior' },
                     { levelNum: 2, title: 'Jericho Rocky Ravine', zoneBadge: 'Rocky Ravine', dioramaType: 'canyon_ambush' },
@@ -743,6 +745,8 @@ const EmberHavenEngine = {
                 comingInWave2: false,
                 mode: 'five_level',
                 levelCount: 5,
+                challengeTier: 'hard_pilot',
+                lifelinesPerLevel: 2,
                 levels: [
                     { levelNum: 1, title: 'Morning Sheepfold & Gatehouse', zoneBadge: 'Sheepfold Yard', dioramaType: 'sheepfold_yard' },
                     { levelNum: 2, title: 'Windy Ridge & Stone Trails', zoneBadge: 'Windy Ridge', dioramaType: 'hillside_terraces' },
@@ -7036,7 +7040,7 @@ const EmberHavenEngine = {
                             <p class="eh-mirror-muted">Explore 35 unique 3D diorama worlds across 7 playable 5-level stories — The Good Samaritan, The Lost Sheep, Loaves &amp; Fishes, Road to Emmaus, Parable of the Sower, Daniel’s Steady Light &amp; David &amp; the Smooth Stones — with 3 Lantern Charges, ×1–×4 Combo, physical Echo Gates, Bonus Relics, Save/Resume &amp; Standings year-round.</p>
                             ${spotlight ? `
                                 <div class="eh-story-spotlight-pill">
-                                    <span>${escapeHtml(spotlight.icon || '🫒')} <strong>All-Season Spotlight:</strong> ${escapeHtml(spotlight.title)} <small>(${escapeHtml(spotlight.scriptureRef || '')})</small></span>
+                                    <span>${escapeHtml(spotlight.icon || '🫒')} <strong>All-Season Spotlight:</strong> ${escapeHtml(spotlight.title)} <small>(${escapeHtml(spotlight.scriptureRef || '')})</small>${spotlight.challengeTier === 'hard_pilot' ? ' <span class="eh-mirror-pill eh-mirror-pill--challenge" data-eh-hard-challenge-badge="1">🧠 Hard Challenge</span>' : ''}</span>
                                 </div>
                                 ${isFiveSpotlight ? this.renderFiveLevelCardBlock(spotlight, isRestMode) : ''}
                             ` : ''}
@@ -7159,6 +7163,7 @@ const EmberHavenEngine = {
                                         <div class="eh-story-card__badges">
                                             <span class="eh-mirror-pill">${escapeHtml(s.scriptureRef || '')}</span>
                                             ${isFive ? '<span class="eh-mirror-pill eh-mirror-pill--accent">5 Levels</span>' : ''}
+                                            ${s.challengeTier === 'hard_pilot' ? '<span class="eh-mirror-pill eh-mirror-pill--challenge" data-eh-hard-challenge-badge="1">🧠 Hard Challenge</span>' : ''}
                                             ${isSpot ? '<span class="eh-mirror-pill eh-mirror-pill--accent">✨ Spotlight</span>' : ''}
                                         </div>
                                     </div>

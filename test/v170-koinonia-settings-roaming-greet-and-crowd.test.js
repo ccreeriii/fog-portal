@@ -977,21 +977,21 @@ test('v170 — Koinonia Upgrade: 12-Seat Apostles Circle, Settings Hub, Free-Roa
         );
     });
 
-    await t.test('6. fog-portal-v180 Service Worker Precache Parity & /faq/ v170 Sync', async () => {
-        assert.equal(FAQ_ASSET_VERSION, '180', 'FAQ_ASSET_VERSION must be 170');
-        assert.ok(swSource.includes("const CACHE_NAME = 'fog-portal-v180';"));
-        assert.ok(swSource.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v180';"));
+    await t.test('6. fog-portal-v181 Service Worker Precache Parity & /faq/ v170 Sync', async () => {
+        assert.equal(FAQ_ASSET_VERSION, '181', 'FAQ_ASSET_VERSION must be 170');
+        assert.ok(swSource.includes("const CACHE_NAME = 'fog-portal-v181';"));
+        assert.ok(swSource.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v181';"));
 
         for (const asset of [
-            '/css/ember-haven-3d.css?v=180',
-            '/js/ember-haven-3d.js?v=180',
-            '/js/ember-haven-chapters.js?v=180',
-            '/js/koinonia-world-map.js?v=180',
-            '/js/koinonia-postcard.js?v=180',
-            '/css/fog-faq.css?v=180',
-            '/js/fog-faq.js?v=180',
-            '/js/fog-offline-cache.js?v=180',
-            '/js/fog-offline-outbox.js?v=180'
+            '/css/ember-haven-3d.css?v=181',
+            '/js/ember-haven-3d.js?v=181',
+            '/js/ember-haven-chapters.js?v=181',
+            '/js/koinonia-world-map.js?v=181',
+            '/js/koinonia-postcard.js?v=181',
+            '/css/fog-faq.css?v=181',
+            '/js/fog-faq.js?v=181',
+            '/js/fog-offline-cache.js?v=181',
+            '/js/fog-offline-outbox.js?v=181'
         ]) {
             assert.ok(swSource.includes(`'${asset}'`), `sw.js must precache ${asset}`);
         }
@@ -1002,7 +1002,7 @@ test('v170 — Koinonia Upgrade: 12-Seat Apostles Circle, Settings Hub, Free-Roa
 
         const faqRes = await sandbox.request('/faq/');
         assert.equal(faqRes.status, 200);
-        assert.ok(faqRes.text.includes('v180 / Current Portal Features'));
+        assert.ok(faqRes.text.includes('v181 / Current Portal Features'));
         for (const phrase of [
             '12-seat',
             '12 Apostles',
@@ -1025,6 +1025,6 @@ test('v170 — Koinonia Upgrade: 12-Seat Apostles Circle, Settings Hub, Free-Roa
             renderFaqPageHtml({ authenticated: false }),
             'public/faq/index.html must match renderFaqPageHtml({ authenticated: false }) byte-for-byte'
         );
-        assert.ok(faqShim.includes('/js/fog-faq.js?v=180'), 'public/faq/faq.js must reference /js/fog-faq.js?v=180');
+        assert.ok(faqShim.includes('/js/fog-faq.js?v=181'), 'public/faq/faq.js must reference /js/fog-faq.js?v=181');
     });
 });

@@ -360,7 +360,7 @@ test('PWA service worker (/sw.js), root HTML (/ & /index.html), and /manifest.js
         const swRes = await isolated.request('/sw.js');
         assert.equal(swRes.status, 200);
         assert.match(swRes.cacheControl, /no-cache/i);
-        assert.ok(swRes.text.includes('fog-portal-v180'), 'sw.js must bump CACHE_NAME to fog-portal-v180');
+        assert.ok(swRes.text.includes('fog-portal-v181'), 'sw.js must bump CACHE_NAME to fog-portal-v181');
         assert.ok(swRes.text.includes('/js/app.js?v=13.42'), 'sw.js must precache app.js?v=13.42');
         assert.ok(swRes.text.includes('/css/fog-calendar.css?v=154'), 'sw.js must precache fog-calendar.css?v=154');
         assert.ok(swRes.text.includes('/js/fog-calendar.js?v=155'), 'sw.js must precache fog-calendar.js?v=155');

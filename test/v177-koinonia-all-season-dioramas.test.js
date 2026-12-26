@@ -339,7 +339,8 @@ test('v177 All-Season Story Rescue — 2. Backend 403 STORY_ARCHIVED, SQLite His
             maxCombo: 4,
             bonusRelicsFound: 2,
             maxBonusRelics: 2,
-            zeroHitClear: true
+            zeroHitClear: true,
+            challengeTier: 'hard_pilot'
         });
         assert.equal(lv1Res.json.scoreBreakdown.maxCombo, 4);
         assert.equal(lv1Res.json.scoreBreakdown.comboBonus, 225);
@@ -679,17 +680,18 @@ test('v177 All-Season Story Rescue — 3. Node VM Runtime Test Across All 5 Good
         const p = KoinoniaStoryRescueEngine.world.playerGroup.position;
         p.set(gate0.x, 0, gate0.z + 2.5);
 
-        const wrongLane = gate0.data.correctIndex === 0 ? 1 : 0;
-        const wrongOk = KoinoniaStoryRescueEngine.resolveEchoGateChoice(0, wrongLane);
+        const wrongArg = gate0.data.gateType === 'letter_cipher' ? 'WRONGWORD' : (gate0.data.correctIndex === 0 ? 1 : 0);
+        const rightArg = gate0.data.gateType === 'letter_cipher' ? gate0.data.answerWord : gate0.data.correctIndex;
+        const wrongOk = KoinoniaStoryRescueEngine.resolveEchoGateChoice(0, wrongArg);
         assert.equal(wrongOk, false);
         assert.equal(rs.lanternCharges, 2, `Lv ${lvNum} wrong gate must decrement Lantern Charges 3 -> 2`);
         assert.equal(rs.comboMultiplier, 1, `Lv ${lvNum} wrong gate must reset Combo -> 1`);
-        assert.equal(rs.penaltySec, 5, `Lv ${lvNum} wrong gate must apply -5s penalty`);
+        assert.equal(rs.penaltySec, 10, `Lv ${lvNum} wrong gate must apply -10s Hard-Mode penalty`);
 
         // Test CORRECT Echo Gate -> ZERO player position snap/teleport! Gate physically opens instead!
         const beforeX = p.x;
         const beforeZ = p.z;
-        const rightOk = KoinoniaStoryRescueEngine.resolveEchoGateChoice(0, gate0.data.correctIndex);
+        const rightOk = KoinoniaStoryRescueEngine.resolveEchoGateChoice(0, rightArg);
         assert.equal(rightOk, true);
         assert.equal(p.x, beforeX, `Lv ${lvNum} correct Echo Gate must NOT teleport player X`);
         assert.equal(p.z, beforeZ, `Lv ${lvNum} correct Echo Gate must NOT teleport player Z`);
@@ -731,31 +733,31 @@ test('v177 All-Season Story Rescue — 3. Node VM Runtime Test Across All 5 Good
     assert.ok(avatarBuilds >= 5 && avatarDisposes >= 5, 'KoinoniaAvatar build & dispose must stay paired');
 });
 
-test('v177 All-Season Story Rescue — 4. SW fog-portal-v180 Precache, SWR Preservation & /faq/ v179 Sync', () => {
+test('v177 All-Season Story Rescue — 4. SW fog-portal-v181 Precache, SWR Preservation & /faq/ v179 Sync', () => {
     const swSrc = fs.readFileSync(path.join(repositoryRoot, 'public', 'sw.js'), 'utf8');
     const indexSrc = fs.readFileSync(path.join(repositoryRoot, 'public', 'index.html'), 'utf8');
     const hubSrc = fs.readFileSync(path.join(repositoryRoot, 'public', 'js', 'ember-haven-3d.js'), 'utf8');
     const cssSrc = fs.readFileSync(path.join(repositoryRoot, 'public', 'css', 'ember-haven-3d.css'), 'utf8');
 
-    assert.ok(swSrc.includes("const CACHE_NAME = 'fog-portal-v180'"));
-    assert.ok(swSrc.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v180'"));
-    assert.ok(swSrc.includes("'/js/koinonia-story-rescue.js?v=180'"));
-    assert.ok(swSrc.includes("'/js/ember-haven-3d.js?v=180'"));
-    assert.ok(swSrc.includes("'/css/ember-haven-3d.css?v=180'"));
+    assert.ok(swSrc.includes("const CACHE_NAME = 'fog-portal-v181'"));
+    assert.ok(swSrc.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v181'"));
+    assert.ok(swSrc.includes("'/js/koinonia-story-rescue.js?v=181'"));
+    assert.ok(swSrc.includes("'/js/ember-haven-3d.js?v=181'"));
+    assert.ok(swSrc.includes("'/css/ember-haven-3d.css?v=181'"));
     assert.ok(swSrc.includes('staleWhileRevalidateStatic'), 'SW must keep staleWhileRevalidateStatic intact');
-    assert.ok(indexSrc.includes('fog_sw_reloaded_v180'));
-    assert.ok(indexSrc.includes('/js/koinonia-story-rescue.js?v=180'));
-    assert.ok(hubSrc.includes("from './koinonia-story-rescue.js?v=180'"));
+    assert.ok(indexSrc.includes('fog_sw_reloaded_v181'));
+    assert.ok(indexSrc.includes('/js/koinonia-story-rescue.js?v=181'));
+    assert.ok(hubSrc.includes("from './koinonia-story-rescue.js?v=181'"));
     assert.match(cssSrc, /\.ksr-overlay\s*\{[^}]*z-index:\s*13300/);
     assert.ok(cssSrc.includes('.eh-hud--map-open'));
 
-    assert.equal(FAQ_ASSET_VERSION, '180');
+    assert.equal(FAQ_ASSET_VERSION, '181');
     const faqHtmlDisk = fs.readFileSync(path.join(repositoryRoot, 'public', 'faq', 'index.html'), 'utf8');
     const faqJsDisk = fs.readFileSync(path.join(repositoryRoot, 'public', 'faq', 'faq.js'), 'utf8');
     assert.equal(faqHtmlDisk, renderFaqPageHtml({ authenticated: false }));
-    assert.ok(faqHtmlDisk.includes('Synced · v180'));
+    assert.ok(faqHtmlDisk.includes('Synced · v181'));
     assert.ok(faqHtmlDisk.includes('Jerusalem Market &amp; Herbalist Shop'));
     assert.ok(faqHtmlDisk.includes('3 Lantern Charges'));
     assert.ok(faqHtmlDisk.includes('Physical Non-Teleport Echo Gates'));
-    assert.ok(faqJsDisk.includes('v180'));
+    assert.ok(faqJsDisk.includes('v181'));
 });

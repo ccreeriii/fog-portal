@@ -112,6 +112,12 @@ const ALLOWED_STORY_LEVEL_COMPLETE_KEYS = Object.freeze(new Set([
     'hits_taken',
     'zeroHitClear',
     'zero_hit_clear',
+    'lifelinesUsed',
+    'lifelines_used',
+    'scrollPeeks',
+    'scroll_peeks',
+    'clueStonesFound',
+    'clue_stones_found',
     'completedBeatCount',
     'completed_beat_count',
     'score'
@@ -5254,6 +5260,8 @@ function mountKoinoniaRoutes(app, deps = {}) {
                             dioramaType: lvObj.dioramaType || null,
                             objectives: Array.isArray(lvObj.objectives) ? lvObj.objectives : [],
                             lanternCharges: Number(lvObj.lanternCharges) || 3,
+                            storyScroll: lvObj.storyScroll || null,
+                            clueStones: Array.isArray(lvObj.clueStones) ? lvObj.clueStones : [],
                             bestSeconds: leaderBest !== undefined ? leaderBest : null
                         };
                     });
@@ -5264,6 +5272,8 @@ function mountKoinoniaRoutes(app, deps = {}) {
                     levels: enrichedLevels,
                     mode: story.mode || 'single',
                     levelCount: story.levelCount || 1,
+                    challengeTier: story.challengeTier || null,
+                    lifelinesPerLevel: Number(story.lifelinesPerLevel) || 0,
                     isFeaturedSpotlight: story.slug === featuredStorySlug,
                     isSeasonalSpotlight: story.slug === seasonalSpotlightSlug,
                     progress: prog,
@@ -5639,6 +5649,36 @@ function mountKoinoniaRoutes(app, deps = {}) {
             }
             const zeroHitClear = hitsTaken !== null ? hitsTaken === 0 : explicitZeroHit;
 
+            let lifelinesUsed = 0;
+            if (Object.prototype.hasOwnProperty.call(body, 'lifelinesUsed') || Object.prototype.hasOwnProperty.call(body, 'lifelines_used')) {
+                const rawLife = Object.prototype.hasOwnProperty.call(body, 'lifelinesUsed') ? body.lifelinesUsed : body.lifelines_used;
+                if (typeof rawLife !== 'number' || !Number.isFinite(rawLife) || rawLife < 0) {
+                    return res.status(400).json({ ok: false, error: 'INVALID_STORY_PAYLOAD', field: 'lifelinesUsed', message: 'lifelinesUsed must be a non-negative number.' });
+                }
+                lifelinesUsed = Math.max(0, Math.min(2, Math.floor(rawLife)));
+            }
+
+            let scrollPeeks = 0;
+            if (Object.prototype.hasOwnProperty.call(body, 'scrollPeeks') || Object.prototype.hasOwnProperty.call(body, 'scroll_peeks')) {
+                const rawPeeks = Object.prototype.hasOwnProperty.call(body, 'scrollPeeks') ? body.scrollPeeks : body.scroll_peeks;
+                if (typeof rawPeeks !== 'number' || !Number.isFinite(rawPeeks) || rawPeeks < 0) {
+                    return res.status(400).json({ ok: false, error: 'INVALID_STORY_PAYLOAD', field: 'scrollPeeks', message: 'scrollPeeks must be a non-negative number.' });
+                }
+                scrollPeeks = Math.max(0, Math.min(20, Math.floor(rawPeeks)));
+            }
+
+            const maxClueStones = (story.challengeTier === 'hard_pilot' && Array.isArray(level.clueStones))
+                ? Math.min(2, level.clueStones.length)
+                : 0;
+            let clueStonesFound = 0;
+            if (Object.prototype.hasOwnProperty.call(body, 'clueStonesFound') || Object.prototype.hasOwnProperty.call(body, 'clue_stones_found')) {
+                const rawClues = Object.prototype.hasOwnProperty.call(body, 'clueStonesFound') ? body.clueStonesFound : body.clue_stones_found;
+                if (typeof rawClues !== 'number' || !Number.isFinite(rawClues) || rawClues < 0) {
+                    return res.status(400).json({ ok: false, error: 'INVALID_STORY_PAYLOAD', field: 'clueStonesFound', message: 'clueStonesFound must be a non-negative number.' });
+                }
+                clueStonesFound = Math.max(0, Math.min(maxClueStones, Math.floor(rawClues)));
+            }
+
             const nowTs = getNowTs();
             const todayKey = getManilaDateKey();
             const tableSet = await getExistingTableSet(db);
@@ -5654,7 +5694,11 @@ function mountKoinoniaRoutes(app, deps = {}) {
                 maxCombo,
                 bonusRelicsFound,
                 maxBonusRelics,
-                zeroHitClear
+                zeroHitClear,
+                challengeTier: story.challengeTier || null,
+                lifelinesUsed,
+                scrollPeeks,
+                clueStonesFound
             });
 
             const txResult = await withImmediateTransaction(async () => {
