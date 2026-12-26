@@ -1,37 +1,39 @@
 /* ==========================================================================
-   FOG Portal v183 — Koinonia Reusable Alpha Youth Hub-and-Spoke Mini-Island
-   Survey-Campaign Engine (Stages 1–4, Center Welcome Table Turn-In Loop)
+   FOG Portal v184 — Koinonia Reusable Alpha Youth Hub-and-Spoke Mini-Island
+   Survey-Campaign Engine (Sessions 1–10 Reusable Lush Stylized-Realism Template)
    public/js/koinonia-alpha-hub.js
 
    Zero-dependency ES module (also attaching window.KoinoniaAlphaHub) built on
    vendored Three.js (/vendor/three/three.module.min.js) + reusable Scenic
-   Horizon Template (./koinonia-scenic-horizon.js?v=183).
+   Horizon Template (./koinonia-scenic-horizon.js?v=184).
 
-   - Overlay #koinoniaAlphaHubOverlay (.kah-overlay, z-index: 13360).
-   - Spatial Layout:
-     * Center Hub (x: 0, z: 0): Glowing timber Welcome Table, 4 seat lanterns
-       that physically light up per returned Stage Spark, pulsing return ring,
-       and floating signpost.
-     * 4 Radial Stage Districts (Stages 1–4, N / E / S / W) each linked by a
-       fun ~75% difficulty 3D obstacle bridge (moving platforms, 1.6s crumbling
-       tiles, bounce pads, rotating sweeper bars) + optional Hidden Ember Sprite
-       on a skill-jump side rock.
-     * Return-to-Center Turn-In Loop: Stage Key & Guide -> cross active bridge
-       -> answer Stage Conversation / Mastery Gates (timer auto-pauses!) ->
-       carry lit Stage Spark back to Center Welcome Table -> deposit to save
-       checkpoint & illuminate/unlock the next Stage bridge!
-   - Privacy: Private FOG-Forms-style "Other (My Own Answer)" box (max 240 chars)
-     with explicit privacy notice; zero peer-to-peer chat, zero exposure to
-     other players.
-   - Cleanly structured with coopHooks/remotePeers scaffold for future 2–4P Co-Op.
-   - Eco Graphics DPR <= 1.25, Standard DPR <= 2, InstancedMesh, zero per-frame
-     allocations, default WebGL backbuffer (NO preserveDrawingBuffer: true),
-     KoinoniaAvatar reuse, 100% delegated data-kah-* listeners, escapeHtml(),
-     and full GPU/rAF/listener dispose() with forceContextLoss().
+   v184 Upgrades & Bugfixes:
+   - Unified completeGateAnswer(gate, choiceKey, customText) for BOTH preset
+     choices AND custom "Other (My Own Answer)" ([data-kah-submit-other]):
+     validates >= 2 trimmed chars, saves privately, shows brief 1-line spark
+     feedback, and immediately advances to the next gate or ignites the Stage
+     Spark & closes the modal cleanly!
+   - Eliminates iOS Safari stuck auto-zoom & clipped HUD: blurs activeElement,
+     calls window.scrollTo(0, 0) + handleResize() on modal close, and pairs
+     with 16px inputs/textareas + 100dvh safe-area HUD layout.
+   - Interactive 3D Camera Zoom & Orbit: 2-finger pinch-to-zoom, mouse-wheel
+     zoom, 1-finger canvas drag orbit, compact HUD (− / + / 🔭) buttons, and
+     wider scenic 3/4 framing (defaultDist 17.5, [9.5..36], overview 30).
+   - Unclipped Dynamic 3D Signboards: measures full text width dynamically via
+     ctx.measureText with generous padding (>= 64px) and dynamic sprite aspect.
+   - Lush Stylized-Realism Template: sculpted terraced islands, shoreline foam,
+     cobble stepping stones, timber bridges with railings & lanterns, reversing
+     golden wayfinding chevrons, InstancedMesh multi-tier pine/olive trees,
+     flowering bushes, wildflower tufts, mossy boulders & drifting fireflies,
+     plus distinct crafted 3D landmark builders for Session 1 & Session 2!
+   - Eco Graphics DPR <= 1.25, Standard DPR <= 2, zero per-frame allocations,
+     default WebGL backbuffer (NO preserveDrawingBuffer: true), KoinoniaAvatar
+     reuse, 100% delegated data-kah-* listeners, escapeHtml(), and full
+     GPU/rAF/listener dispose() with forceContextLoss().
    ========================================================================== */
 
 import * as THREE from '/vendor/three/three.module.min.js';
-import { buildScenicHorizonBackdrop } from './koinonia-scenic-horizon.js?v=183';
+import { buildScenicHorizonBackdrop } from './koinonia-scenic-horizon.js?v=184';
 
 const HUB_OVERLAY_ID = 'koinoniaAlphaHubOverlay';
 const MUTE_STORAGE_KEY = 'fog_ember_haven_muted';
@@ -56,8 +58,19 @@ const MASTERY_MAX_CHARGES = 3;
 const MASTERY_COOLDOWN_SEC = 3.0;
 const CENTER_HUB_RADIUS = 8.6;
 const STAGE_ISLAND_DIST = 34.0;
-const STAGE_ISLAND_RADIUS = 6.2;
+const STAGE_ISLAND_RADIUS = 6.4;
 const WELCOME_TABLE_TURNIN_RADIUS = 3.8;
+
+// Interactive Camera Framing Constants
+const CAM_DEFAULT_DIST = 17.5;
+const CAM_MIN_DIST = 9.5;
+const CAM_MAX_DIST = 36.0;
+const CAM_OVERVIEW_DIST = 30.0;
+const CAM_DEFAULT_PITCH = 0.46;
+const CAM_OVERVIEW_PITCH = 0.56;
+const CAM_MIN_PITCH = 0.26;
+const CAM_MAX_PITCH = 0.92;
+const SIGNBOARD_MIN_PAD_X = 36; // 72px total horizontal padding (>= 48px)
 
 function escapeHtml(value) {
     return String(value == null ? '' : value)
@@ -109,27 +122,101 @@ function shuffleChoices(list, salt = 1) {
     return arr;
 }
 
-function makeSignTexture(text, accentHex = '#F59E0B') {
-    if (typeof document === 'undefined' || !document.createElement) return null;
+function drawRoundedRectPath(ctx, x, y, w, h, r) {
+    const rad = Math.min(r, w * 0.5, h * 0.5);
+    if (typeof ctx.beginPath !== 'function') return;
+    ctx.beginPath();
+    if (typeof ctx.roundRect === 'function') {
+        ctx.roundRect(x, y, w, h, rad);
+        return;
+    }
+    if (typeof ctx.moveTo === 'function' && typeof ctx.quadraticCurveTo === 'function') {
+        ctx.moveTo(x + rad, y);
+        ctx.lineTo(x + w - rad, y);
+        ctx.quadraticCurveTo(x + w, y, x + w, y + rad);
+        ctx.lineTo(x + w, y + h - rad);
+        ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+        ctx.lineTo(x + rad, y + h);
+        ctx.quadraticCurveTo(x, y + h, x, y + h - rad);
+        ctx.lineTo(x, y + rad);
+        ctx.quadraticCurveTo(x, y, x + rad, y);
+        ctx.closePath();
+    }
+}
+
+export function buildDynamicSignboardSprite(text, accentHex = '#F59E0B') {
+    const label = String(text || '').trim();
+    if (!label || typeof document === 'undefined' || !document.createElement) return null;
     const canvas = document.createElement('canvas');
     if (!canvas || typeof canvas.getContext !== 'function') return null;
-    canvas.width = 256;
-    canvas.height = 84;
     const ctx = canvas.getContext('2d');
     if (!ctx) return null;
-    ctx.fillStyle = '#0F172A';
-    ctx.fillRect(0, 0, 256, 84);
-    ctx.strokeStyle = accentHex;
-    ctx.lineWidth = 6;
-    ctx.strokeRect(4, 4, 248, 76);
-    ctx.fillStyle = '#FFFDF9';
-    ctx.font = 'bold 23px system-ui, -apple-system, sans-serif';
+
+    const fontSpec = '700 28px system-ui, -apple-system, sans-serif';
+    ctx.font = fontSpec;
+    const measuredWidth = typeof ctx.measureText === 'function'
+        ? Math.ceil(Number(ctx.measureText(label).width) || (label.length * 16))
+        : Math.ceil(label.length * 16);
+
+    const padTotal = SIGNBOARD_MIN_PAD_X * 2;
+    const canvasW = Math.max(280, Math.ceil(measuredWidth + padTotal));
+    const canvasH = 92;
+    canvas.width = canvasW;
+    canvas.height = canvasH;
+
+    // Re-apply font & text alignment after canvas resize (canvas spec resets context state)
+    ctx.font = fontSpec;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(String(text || '').slice(0, 22), 128, 42, 234);
+    if (typeof ctx.clearRect === 'function') ctx.clearRect(0, 0, canvasW, canvasH);
+
+    // Subtle outer glow pill
+    drawRoundedRectPath(ctx, 4, 6, canvasW - 8, canvasH - 12, 24);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+    if (typeof ctx.fill === 'function') ctx.fill();
+    else if (typeof ctx.fillRect === 'function') ctx.fillRect(4, 6, canvasW - 8, canvasH - 12);
+
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = accentHex;
+    if (typeof ctx.stroke === 'function') ctx.stroke();
+    else if (typeof ctx.strokeRect === 'function') ctx.strokeRect(4, 6, canvasW - 8, canvasH - 12);
+
+    // Inner subtle highlight border
+    drawRoundedRectPath(ctx, 10, 12, canvasW - 20, canvasH - 24, 18);
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = 'rgba(255, 253, 249, 0.22)';
+    if (typeof ctx.stroke === 'function') ctx.stroke();
+
+    // Unclipped full label text (NEVER slice/truncate!)
+    ctx.fillStyle = '#FFFDF9';
+    ctx.fillText(label, canvasW * 0.5, canvasH * 0.5 + 1);
+
     const tex = new THREE.CanvasTexture(canvas);
     if ('colorSpace' in tex && THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
-    return tex;
+
+    const spriteH = 1.22;
+    const spriteW = clamp(spriteH * (canvasW / canvasH), 3.0, 7.6);
+    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: tex,
+        transparent: true,
+        depthWrite: false
+    }));
+    sprite.scale.set(spriteW, spriteH, 1);
+    sprite.userData.signboardLabel = label;
+    sprite.userData.canvasWidth = canvasW;
+    sprite.userData.canvasHeight = canvasH;
+
+    return {
+        sprite,
+        texture: tex,
+        label,
+        measuredWidth,
+        paddingTotal: canvasW - measuredWidth,
+        canvasWidth: canvasW,
+        canvasHeight: canvasH,
+        spriteWidth: spriteW,
+        spriteHeight: spriteH
+    };
 }
 
 function createAudioHelper(initialMuted) {
@@ -244,6 +331,654 @@ function resolveAvatarApi() {
     return null;
 }
 
+function createTerracedIsland(radius, mats, eco) {
+    const grp = new THREE.Group();
+    const segs = eco ? 14 : 22;
+
+    // Deep tapered sea cliff skirt
+    const cliff = new THREE.Mesh(
+        new THREE.CylinderGeometry(radius + 0.55, Math.max(1.8, radius * 0.52), 4.6, segs),
+        mats.rock
+    );
+    cliff.position.y = -2.6;
+    grp.add(cliff);
+
+    // Shoreline foam ring hugging cliff edge at water level
+    const foam = new THREE.Mesh(
+        new THREE.RingGeometry(radius + 0.35, radius + 1.45, eco ? 20 : 32),
+        mats.foam
+    );
+    foam.rotation.x = -Math.PI / 2;
+    foam.position.y = -2.12;
+    grp.add(foam);
+
+    // Sandy beach rim terrace
+    const shore = new THREE.Mesh(
+        new THREE.CylinderGeometry(radius + 0.45, radius + 0.72, 0.58, segs),
+        mats.sand
+    );
+    shore.position.y = -0.36;
+    grp.add(shore);
+
+    // Lower rich emerald turf bevel
+    const turfBase = new THREE.Mesh(
+        new THREE.CylinderGeometry(radius, radius + 0.25, 0.42, segs),
+        mats.grassDark
+    );
+    turfBase.position.y = -0.02;
+    turfBase.receiveShadow = true;
+    grp.add(turfBase);
+
+    // Upper sunlit grass meadow cap
+    const turfCap = new THREE.Mesh(
+        new THREE.CylinderGeometry(radius - 0.32, radius - 0.05, 0.32, segs),
+        mats.grass
+    );
+    turfCap.position.y = 0.15;
+    turfCap.receiveShadow = true;
+    grp.add(turfCap);
+
+    return { group: grp, foam };
+}
+
+function buildCenterHubLandmark(campaign, mats, eco) {
+    const tableGroup = new THREE.Group();
+    tableGroup.name = 'CenterHubPergolaTable';
+    tableGroup.userData.landmarkStyle = 'center_pergola_table';
+    tableGroup.position.set(0, 0.3, 0);
+
+    // Cobble stone patio under Center Table
+    const patio = new THREE.Mesh(
+        new THREE.CylinderGeometry(4.1, 4.3, 0.1, eco ? 14 : 20),
+        mats.stone
+    );
+    patio.position.y = 0.05;
+    patio.receiveShadow = true;
+    tableGroup.add(patio);
+
+    // Timber Pergola (4 corner columns + overhead pergola beams + warm lantern garlands)
+    const postOffsets = [[-3.1, -3.1], [3.1, -3.1], [3.1, 3.1], [-3.1, 3.1]];
+    const postGeo = new THREE.CylinderGeometry(0.16, 0.2, 3.85, 8);
+    for (let i = 0; i < postOffsets.length; i += 1) {
+        const post = new THREE.Mesh(postGeo, mats.woodDark);
+        post.position.set(postOffsets[i][0], 1.92, postOffsets[i][1]);
+        post.castShadow = !eco;
+        tableGroup.add(post);
+
+        // Warm hanging lantern at each pergola corner
+        const lantern = new THREE.Mesh(new THREE.OctahedronGeometry(0.18, 0), mats.lanternGlow);
+        lantern.position.set(postOffsets[i][0] * 0.88, 3.35, postOffsets[i][1] * 0.88);
+        tableGroup.add(lantern);
+    }
+
+    // Perimeter top roof beams + slatted pergola rafters
+    const beamH = 3.85;
+    const beamSideGeo = new THREE.BoxGeometry(6.6, 0.2, 0.22);
+    const beamN = new THREE.Mesh(beamSideGeo, mats.woodDark);
+    beamN.position.set(0, beamH, -3.1);
+    const beamS = new THREE.Mesh(beamSideGeo, mats.woodDark);
+    beamS.position.set(0, beamH, 3.1);
+    const beamEWGeo = new THREE.BoxGeometry(0.22, 0.2, 6.6);
+    const beamE = new THREE.Mesh(beamEWGeo, mats.woodDark);
+    beamE.position.set(3.1, beamH, 0);
+    const beamW = new THREE.Mesh(beamEWGeo, mats.woodDark);
+    beamW.position.set(-3.1, beamH, 0);
+    tableGroup.add(beamN, beamS, beamE, beamW);
+
+    const rafterCount = eco ? 3 : 5;
+    for (let r = 0; r < rafterCount; r += 1) {
+        const zOff = -2.2 + (r / Math.max(1, rafterCount - 1)) * 4.4;
+        const rafter = new THREE.Mesh(new THREE.BoxGeometry(6.5, 0.12, 0.14), mats.wood);
+        rafter.position.set(0, beamH + 0.15, zOff);
+        tableGroup.add(rafter);
+    }
+
+    // Lantern garland bulbs strung across pergola edges
+    const garlandSpots = [
+        [-1.4, 3.55, -3.05], [0, 3.45, -3.05], [1.4, 3.55, -3.05],
+        [-1.4, 3.55, 3.05], [0, 3.45, 3.05], [1.4, 3.55, 3.05],
+        [-3.05, 3.55, -1.4], [-3.05, 3.45, 0], [-3.05, 3.55, 1.4],
+        [3.05, 3.55, -1.4], [3.05, 3.45, 0], [3.05, 3.55, 1.4]
+    ];
+    const bulbGeo = new THREE.OctahedronGeometry(0.11, 0);
+    for (let g = 0; g < garlandSpots.length; g += 1) {
+        if (eco && g % 2 === 1) continue;
+        const b = new THREE.Mesh(bulbGeo, mats.lanternGlow);
+        b.position.set(garlandSpots[g][0], garlandSpots[g][1], garlandSpots[g][2]);
+        tableGroup.add(b);
+    }
+
+    // Carved Oak Center Table + 4 Wooden Benches
+    const tableTop = new THREE.Mesh(new THREE.CylinderGeometry(2.05, 1.95, 0.24, 16), mats.wood);
+    tableTop.position.y = 0.92;
+    tableTop.castShadow = !eco;
+    const tableRim = new THREE.Mesh(new THREE.TorusGeometry(2.0, 0.07, 6, 18), mats.goldTrim);
+    tableRim.rotation.x = Math.PI / 2;
+    tableRim.position.y = 0.95;
+    const tableBase = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.98, 0.88, 10), mats.woodDark);
+    tableBase.position.y = 0.45;
+    tableGroup.add(tableTop, tableRim, tableBase);
+
+    const benchAngles = [Math.PI * 0.25, Math.PI * 0.75, Math.PI * 1.25, Math.PI * 1.75];
+    for (let b = 0; b < benchAngles.length; b += 1) {
+        const ang = benchAngles[b];
+        const bench = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.16, 0.48), mats.wood);
+        bench.position.set(Math.cos(ang) * 2.7, 0.46, Math.sin(ang) * 2.7);
+        bench.rotation.y = -ang + Math.PI / 2;
+        tableGroup.add(bench);
+    }
+
+    // Center Flame Crystal Lantern
+    const centerLantern = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.36, 0),
+        new THREE.MeshStandardMaterial({
+            color: 0xfef3c7,
+            emissive: 0xf59e0b,
+            emissiveIntensity: 1.9,
+            roughness: 0.2
+        })
+    );
+    centerLantern.position.y = 1.45;
+    const tableLight = new THREE.PointLight(0xfbbf24, 2.3, 18);
+    tableLight.position.set(0, 2.5, 0);
+
+    const turnInRingMat = new THREE.MeshBasicMaterial({
+        color: 0xfbbf24,
+        transparent: true,
+        opacity: 0.56,
+        side: THREE.DoubleSide,
+        depthWrite: false
+    });
+    const turnInRing = new THREE.Mesh(new THREE.RingGeometry(2.95, 3.45, 32), turnInRingMat);
+    turnInRing.rotation.x = -Math.PI / 2;
+    turnInRing.position.y = 0.12;
+
+    // 4 Stage Lantern Pedestals (N, E, S, W) that ignite with rising golden sparks as Stages 1–4 are returned!
+    const seatLanterns = [];
+    const seatDirs = [[0, -2.55], [2.55, 0], [0, 2.55], [-2.55, 0]];
+    for (let i = 0; i < 4; i += 1) {
+        const pedCol = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.3, 0.88, 8), mats.stone);
+        pedCol.position.set(seatDirs[i][0], 0.44, seatDirs[i][1]);
+        tableGroup.add(pedCol);
+
+        const sMat = new THREE.MeshStandardMaterial({
+            color: 0x475569,
+            emissive: 0x0f172a,
+            emissiveIntensity: 0.15,
+            roughness: 0.35
+        });
+        const orb = new THREE.Mesh(new THREE.OctahedronGeometry(0.25, 0), sMat);
+        orb.position.set(seatDirs[i][0], 1.18, seatDirs[i][1]);
+        tableGroup.add(orb);
+
+        const sparkMat = new THREE.MeshBasicMaterial({
+            color: 0xfde047,
+            transparent: true,
+            opacity: 0.0,
+            depthWrite: false
+        });
+        const sparkCone = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.85, 6), sparkMat);
+        sparkCone.position.set(seatDirs[i][0], 1.72, seatDirs[i][1]);
+        sparkCone.visible = false;
+        tableGroup.add(sparkCone);
+
+        seatLanterns.push({ mesh: orb, mat: sMat, sparkCone, sparkMat, lit: false });
+    }
+
+    const hubLabel = (campaign && campaign.hubTitle) || 'Welcome Table';
+    const hubSign = buildDynamicSignboardSprite(hubLabel, '#F59E0B');
+    if (hubSign) {
+        hubSign.sprite.position.set(0, 4.95, 0);
+        tableGroup.add(hubSign.sprite);
+    }
+
+    tableGroup.add(centerLantern, tableLight, turnInRing);
+    return {
+        tableGroup,
+        centerLantern,
+        turnInRing,
+        turnInRingMat,
+        seatLanterns,
+        hubSign
+    };
+}
+
+function buildStageLandmark(landmarkStyle, accentInt, mats, eco) {
+    const grp = new THREE.Group();
+    const style = String(landmarkStyle || 'archway_courtyard');
+    grp.name = `StageLandmark_${style}`;
+    grp.userData.landmarkStyle = style;
+
+    const accentMat = new THREE.MeshStandardMaterial({
+        color: accentInt,
+        emissive: accentInt,
+        emissiveIntensity: 0.42,
+        roughness: 0.4,
+        flatShading: true
+    });
+    const waterMat = new THREE.MeshStandardMaterial({
+        color: 0x38bdf8,
+        emissive: 0x0284c7,
+        emissiveIntensity: 0.55,
+        roughness: 0.2
+    });
+    const sailMat = new THREE.MeshStandardMaterial({
+        color: 0xfef3c7,
+        emissive: 0xf59e0b,
+        emissiveIntensity: 0.15,
+        roughness: 0.7,
+        side: THREE.DoubleSide
+    });
+    const creamStoneMat = new THREE.MeshStandardMaterial({
+        color: 0xe7e0d2,
+        roughness: 0.82,
+        flatShading: true
+    });
+
+    if (style === 'archway_courtyard') {
+        // Session 1 Stage 1: Twin stone-and-timber courtyard pillars with sculpted arch & hanging lantern
+        const dais = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.9, 0.28, 12), mats.stone);
+        dais.position.y = 0.14;
+        const pL = new THREE.Mesh(new THREE.BoxGeometry(0.55, 3.2, 0.55), creamStoneMat);
+        pL.position.set(-1.55, 1.7, 0);
+        const pR = new THREE.Mesh(new THREE.BoxGeometry(0.55, 3.2, 0.55), creamStoneMat);
+        pR.position.set(1.55, 1.7, 0);
+        const header = new THREE.Mesh(new THREE.BoxGeometry(3.9, 0.46, 0.72), mats.woodDark);
+        header.position.set(0, 3.45, 0);
+        const archTrim = new THREE.Mesh(new THREE.TorusGeometry(1.4, 0.14, 6, 14, Math.PI), accentMat);
+        archTrim.position.set(0, 2.35, 0);
+        const lantern = new THREE.Mesh(new THREE.OctahedronGeometry(0.28, 0), mats.lanternGlow);
+        lantern.position.set(0, 2.9, 0);
+        grp.add(dais, pL, pR, header, archTrim, lantern);
+    } else if (style === 'hype_tower_fountain') {
+        // Session 1 Stage 2: Multi-tier stone & brass fountain tower with cascading blue-gold tiers
+        const basin = new THREE.Mesh(new THREE.CylinderGeometry(2.5, 2.75, 0.45, 14), mats.stone);
+        basin.position.y = 0.22;
+        const pool = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.2, 0.18, 14), waterMat);
+        pool.position.y = 0.44;
+        const tier1 = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.45, 1.3, 10), creamStoneMat);
+        tier1.position.y = 1.05;
+        const tier2 = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.95, 1.1, 10), accentMat);
+        tier2.position.y = 2.15;
+        const spireRing = new THREE.Mesh(new THREE.TorusGeometry(1.15, 0.08, 6, 16), mats.goldTrim);
+        spireRing.rotation.x = Math.PI / 2;
+        spireRing.position.y = 1.65;
+        const crown = new THREE.Mesh(new THREE.OctahedronGeometry(0.42, 0), mats.lanternGlow);
+        crown.position.y = 3.1;
+        grp.add(basin, pool, tier1, tier2, spireRing, crown);
+    } else if (style === 'clock_rooftop_pergola') {
+        // Session 1 Stage 3: Elevated rooftop timber pergola with golden 24-hour clock dial
+        const deck = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.3, 3.6), mats.woodDark);
+        deck.position.y = 0.15;
+        const colCoords = [[-1.7, -1.4], [1.7, -1.4], [1.7, 1.4], [-1.7, 1.4]];
+        for (let i = 0; i < colCoords.length; i += 1) {
+            const col = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 2.9, 8), mats.wood);
+            col.position.set(colCoords[i][0], 1.6, colCoords[i][1]);
+            grp.add(col);
+        }
+        const roof = new THREE.Mesh(new THREE.BoxGeometry(4.3, 0.2, 3.5), mats.woodDark);
+        roof.position.y = 3.1;
+        const clockDial = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 0.18, 16), creamStoneMat);
+        clockDial.rotation.x = Math.PI / 2;
+        clockDial.position.set(0, 3.75, 0);
+        const clockRim = new THREE.Mesh(new THREE.TorusGeometry(0.96, 0.1, 6, 18), mats.goldTrim);
+        clockRim.position.set(0, 3.75, 0);
+        const handA = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.65, 0.12), accentMat);
+        handA.position.set(0, 3.95, 0.12);
+        const handB = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.08, 0.12), accentMat);
+        handB.position.set(0.22, 3.75, 0.12);
+        grp.add(deck, roof, clockDial, clockRim, handA, handB);
+    } else if (style === 'starlight_amphitheater') {
+        // Session 1 Stage 4: Stepped semi-circular stone amphitheater benches & starlight lantern arch
+        const baseStep = new THREE.Mesh(new THREE.CylinderGeometry(2.9, 3.1, 0.25, 16), mats.stone);
+        baseStep.position.y = 0.12;
+        const bench1 = new THREE.Mesh(new THREE.TorusGeometry(2.2, 0.22, 6, 16, Math.PI * 1.15), creamStoneMat);
+        bench1.rotation.x = Math.PI / 2;
+        bench1.position.y = 0.45;
+        const bench2 = new THREE.Mesh(new THREE.TorusGeometry(2.75, 0.24, 6, 16, Math.PI * 1.15), creamStoneMat);
+        bench2.rotation.x = Math.PI / 2;
+        bench2.position.y = 0.88;
+        const starPillar = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.42, 2.4, 8), accentMat);
+        starPillar.position.set(0, 1.3, 0);
+        const starOrb = new THREE.Mesh(new THREE.OctahedronGeometry(0.45, 0), mats.lanternGlow);
+        starOrb.position.set(0, 2.85, 0);
+        grp.add(baseStep, bench1, bench2, starPillar, starOrb);
+    } else if (style === 'fame_stage_plaza') {
+        // Session 2 Pre Stage 1: Hall of Fame Plaza — raised spotlight stage with golden arch trusses & star emblem
+        const stageDeck = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.42, 3.4), mats.stone);
+        stageDeck.position.y = 0.21;
+        const carpet = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.08, 2.6), accentMat);
+        carpet.position.y = 0.44;
+        const trussL = new THREE.Mesh(new THREE.BoxGeometry(0.28, 3.3, 0.28), mats.goldTrim);
+        trussL.position.set(-1.9, 1.95, -0.7);
+        const trussR = new THREE.Mesh(new THREE.BoxGeometry(0.28, 3.3, 0.28), mats.goldTrim);
+        trussR.position.set(1.9, 1.95, -0.7);
+        const trussTop = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.3, 0.34), mats.goldTrim);
+        trussTop.position.set(0, 3.55, -0.7);
+        const starBadge = new THREE.Mesh(new THREE.OctahedronGeometry(0.46, 0), mats.lanternGlow);
+        starBadge.position.set(0, 3.0, -0.7);
+        grp.add(stageDeck, carpet, trussL, trussR, trussTop, starBadge);
+    } else if (style === 'harbor_compass_pier') {
+        // Session 2 Pre Stage 2: Fact-Check Harbor — timber pier with Mariner's Compass dial & lighthouse bollard
+        const pierDeck = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.32, 3.8), mats.wood);
+        pierDeck.position.y = 0.16;
+        const compassBase = new THREE.Mesh(new THREE.CylinderGeometry(1.55, 1.75, 0.22, 16), mats.goldTrim);
+        compassBase.position.y = 0.42;
+        const needleN = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.14, 2.3), accentMat);
+        needleN.position.y = 0.56;
+        const needleE = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.14, 0.22), creamStoneMat);
+        needleE.position.y = 0.56;
+        const beaconPost = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.42, 2.8, 10), creamStoneMat);
+        beaconPost.position.set(-1.6, 1.55, -1.1);
+        const beaconLight = new THREE.Mesh(new THREE.OctahedronGeometry(0.36, 0), mats.lanternGlow);
+        beaconLight.position.set(-1.6, 3.15, -1.1);
+        grp.add(pierDeck, compassBase, needleN, needleE, beaconPost, beaconLight);
+    } else if (style === 'pressure_hoop_court') {
+        // Session 2 Pre S3 / Post S2: Stylized mini hardwood basketball court with backboard & orange rim
+        const courtFloor = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.22, 3.8), mats.wood);
+        courtFloor.position.y = 0.11;
+        const keyPaint = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.06, 2.0), accentMat);
+        keyPaint.position.set(0, 0.24, -0.4);
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 3.4, 8), mats.stone);
+        pole.position.set(0, 1.75, -1.45);
+        const board = new THREE.Mesh(new THREE.BoxGeometry(1.75, 1.15, 0.12), creamStoneMat);
+        board.position.set(0, 3.0, -1.2);
+        const rim = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.06, 6, 14), mats.lanternGlow);
+        rim.rotation.x = Math.PI / 2;
+        rim.position.set(0, 2.68, -0.78);
+        const bench = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.26, 0.42), mats.woodDark);
+        bench.position.set(1.55, 0.35, 1.1);
+        grp.add(courtFloor, keyPaint, pole, board, rim, bench);
+    } else if (style === 'galilee_storm_boat') {
+        // Session 2 Pre S4 / Post S3: Crafted low-poly Galilean fishing boat with mast, sail & wave-crest halo
+        const hull = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.75, 4.1), mats.woodDark);
+        hull.position.set(0, 0.55, 0);
+        const bow = new THREE.Mesh(new THREE.ConeGeometry(1.1, 1.4, 4), mats.wood);
+        bow.rotation.x = -Math.PI / 2;
+        bow.rotation.y = Math.PI / 4;
+        bow.position.set(0, 0.62, -2.5);
+        const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.13, 3.5, 8), mats.wood);
+        mast.position.set(0, 2.35, -0.2);
+        const sail = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.85, 0.1), sailMat);
+        sail.position.set(0, 2.75, 0.05);
+        sail.rotation.y = 0.22;
+        const calmRing = new THREE.Mesh(new THREE.TorusGeometry(2.6, 0.1, 6, 20), waterMat);
+        calmRing.rotation.x = Math.PI / 2;
+        calmRing.position.y = 0.22;
+        const mastLantern = new THREE.Mesh(new THREE.OctahedronGeometry(0.28, 0), mats.lanternGlow);
+        mastLantern.position.set(0, 4.2, -0.2);
+        grp.add(hull, bow, mast, sail, calmRing, mastLantern);
+    } else if (style === 'scroll_archives_colonnade') {
+        // Session 2 Post Stage 1: Classical limestone colonnade arch & illuminated parchment scroll lectern
+        const plinth = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.34, 3.2), creamStoneMat);
+        plinth.position.y = 0.17;
+        const colX = [-1.85, -0.75, 0.75, 1.85];
+        for (let i = 0; i < colX.length; i += 1) {
+            const col = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.24, 2.8, 10), creamStoneMat);
+            col.position.set(colX[i], 1.65, -0.85);
+            grp.add(col);
+        }
+        const lintel = new THREE.Mesh(new THREE.BoxGeometry(4.5, 0.36, 0.9), creamStoneMat);
+        lintel.position.set(0, 3.18, -0.85);
+        const lectern = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.45, 1.15, 8), mats.woodDark);
+        lectern.position.set(0, 0.85, 0.45);
+        const scrollMesh = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.16, 0.75), sailMat);
+        scrollMesh.position.set(0, 1.52, 0.45);
+        scrollMesh.rotation.x = 0.25;
+        const lamp = new THREE.Mesh(new THREE.OctahedronGeometry(0.24, 0), mats.lanternGlow);
+        lamp.position.set(0, 2.15, 0.45);
+        grp.add(plinth, lintel, lectern, scrollMesh, lamp);
+    } else if (style === 'true_friend_beach_cove') {
+        // Session 2 Post Stage 4: Warm shoreline driftwood arch & campfire cove with glowing dawn hearth
+        const sandPad = new THREE.Mesh(new THREE.CylinderGeometry(2.8, 3.0, 0.22, 14), mats.sand);
+        sandPad.position.y = 0.11;
+        const driftL = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.28, 3.1, 8), mats.wood);
+        driftL.position.set(-1.4, 1.45, -0.6);
+        driftL.rotation.z = -0.25;
+        const driftR = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.28, 3.1, 8), mats.wood);
+        driftR.position.set(1.4, 1.45, -0.6);
+        driftR.rotation.z = 0.25;
+        const driftTop = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 3.2, 8), mats.woodDark);
+        driftTop.rotation.z = Math.PI / 2;
+        driftTop.position.set(0, 2.95, -0.6);
+        const hearthRing = new THREE.Mesh(new THREE.TorusGeometry(0.85, 0.18, 6, 12), mats.stone);
+        hearthRing.rotation.x = Math.PI / 2;
+        hearthRing.position.set(0, 0.34, 0.45);
+        const campfire = new THREE.Mesh(new THREE.OctahedronGeometry(0.42, 0), mats.lanternGlow);
+        campfire.position.set(0, 0.78, 0.45);
+        const banner = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.65, 0.08), accentMat);
+        banner.position.set(0, 2.45, -0.6);
+        grp.add(sandPad, driftL, driftR, driftTop, hearthRing, campfire, banner);
+    } else {
+        // Graceful fallback crafted pavilion (never a bare cone!)
+        const base = new THREE.Mesh(new THREE.CylinderGeometry(2.3, 2.6, 0.3, 12), mats.stone);
+        base.position.y = 0.15;
+        const arch = new THREE.Mesh(new THREE.TorusGeometry(1.6, 0.18, 6, 16, Math.PI), accentMat);
+        arch.position.y = 1.4;
+        const orb = new THREE.Mesh(new THREE.OctahedronGeometry(0.38, 0), mats.lanternGlow);
+        orb.position.y = 2.1;
+        grp.add(base, arch, orb);
+    }
+
+    if (!eco) {
+        grp.traverse((node) => {
+            if (node && node.isMesh) {
+                node.castShadow = true;
+                node.receiveShadow = true;
+            }
+        });
+    }
+    return grp;
+}
+
+function populateLushInstancedNature(root, stageCenters, eco) {
+    const natureGroup = new THREE.Group();
+    natureGroup.name = 'MiniIslandLushNature';
+    const natureSwayGroup = new THREE.Group();
+    natureSwayGroup.name = 'MiniIslandNatureSway';
+    natureGroup.add(natureSwayGroup);
+    root.add(natureGroup);
+
+    // Collect tree, bush, flower, and boulder placements safely around island perimeters
+    const treePlacements = [];
+    const bushPlacements = [];
+    const flowerPlacements = [];
+    const boulderPlacements = [];
+
+    // Center Hub perimeter trees (placed at diagonals NE, SE, SW, NW — away from N/E/S/W bridges!)
+    const centerTreeAngles = [0.68, 0.92, 2.25, 2.48, 3.82, 4.08, 5.42, 5.65];
+    for (let i = 0; i < centerTreeAngles.length; i += 1) {
+        if (eco && i % 2 === 1) continue;
+        const ang = centerTreeAngles[i];
+        const r = 6.2 + (i % 2) * 0.9;
+        treePlacements.push({
+            x: Math.cos(ang) * r,
+            z: Math.sin(ang) * r,
+            scale: 0.92 + (i % 3) * 0.18,
+            kind: i % 2 === 0 ? 'pine' : 'olive'
+        });
+    }
+
+    // Center Hub perimeter bushes, wildflowers & shoreline boulders
+    for (let i = 0; i < (eco ? 8 : 16); i += 1) {
+        const ang = 0.35 + (i / (eco ? 8 : 16)) * Math.PI * 2;
+        if (Math.abs(Math.sin(ang * 2)) < 0.32) continue; // keep bridge approaches wide open
+        bushPlacements.push({ x: Math.cos(ang) * 5.6, z: Math.sin(ang) * 5.6, scale: 0.55 + (i % 3) * 0.16 });
+        flowerPlacements.push({ x: Math.cos(ang + 0.12) * 5.1, z: Math.sin(ang + 0.12) * 5.1, colorIdx: i % 4 });
+        boulderPlacements.push({ x: Math.cos(ang - 0.1) * 7.6, z: Math.sin(ang - 0.1) * 7.6, scale: 0.48 + (i % 3) * 0.22 });
+    }
+
+    // Each Stage Island perimeter nature (3–5 trees, bushes, wildflowers, mossy boulders)
+    for (let s = 0; s < stageCenters.length; s += 1) {
+        const sc = stageCenters[s];
+        const backAng = Math.atan2(sc.dz, sc.dx); // away from bridge entrance
+        const offsets = eco ? [-0.95, 0.0, 0.95] : [-1.25, -0.62, 0.0, 0.62, 1.25];
+        for (let k = 0; k < offsets.length; k += 1) {
+            const a = backAng + offsets[k];
+            const rad = STAGE_ISLAND_RADIUS - 1.25;
+            treePlacements.push({
+                x: sc.ix + Math.cos(a) * rad,
+                z: sc.iz + Math.sin(a) * rad,
+                scale: 0.85 + ((s + k) % 3) * 0.16,
+                kind: (s + k) % 2 === 0 ? 'pine' : 'olive'
+            });
+            bushPlacements.push({
+                x: sc.ix + Math.cos(a + 0.22) * (rad - 0.5),
+                z: sc.iz + Math.sin(a + 0.22) * (rad - 0.5),
+                scale: 0.48 + (k % 2) * 0.18
+            });
+            flowerPlacements.push({
+                x: sc.ix + Math.cos(a - 0.18) * (rad - 0.8),
+                z: sc.iz + Math.sin(a - 0.18) * (rad - 0.8),
+                colorIdx: (s + k) % 4
+            });
+            boulderPlacements.push({
+                x: sc.ix + Math.cos(a + 0.1) * (STAGE_ISLAND_RADIUS - 0.55),
+                z: sc.iz + Math.sin(a + 0.1) * (STAGE_ISLAND_RADIUS - 0.55),
+                scale: 0.42 + ((s + k) % 3) * 0.18
+            });
+        }
+    }
+
+    const dummy = new THREE.Object3D();
+    const tmpColor = new THREE.Color();
+
+    // 1. Stylized Multi-Tier Trees (InstancedMesh trunks + lower canopy + upper canopy)
+    const treeCount = Math.max(1, treePlacements.length);
+    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x6d4c2f, roughness: 0.9, flatShading: true });
+    const canopyLowMat = new THREE.MeshStandardMaterial({ color: 0x2f7a47, roughness: 0.82, flatShading: true });
+    const canopyHighMat = new THREE.MeshStandardMaterial({ color: 0x4ca662, roughness: 0.78, flatShading: true });
+
+    const treeTrunksInst = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.14, 0.24, 1.3, 6), trunkMat, treeCount);
+    const treeCanopyLowInst = new THREE.InstancedMesh(new THREE.ConeGeometry(0.95, 1.65, 7), canopyLowMat, treeCount);
+    const treeCanopyHighInst = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.72, 0), canopyHighMat, treeCount);
+    treeTrunksInst.name = 'MiniIslandTreeTrunks';
+    treeCanopyLowInst.name = 'MiniIslandTreeCanopyLow';
+    treeCanopyHighInst.name = 'MiniIslandTreeCanopyHigh';
+
+    const canopyTints = [0x2e7d4a, 0x3b8c52, 0x568a44, 0x2a6f4c];
+    for (let i = 0; i < treePlacements.length; i += 1) {
+        const tp = treePlacements[i];
+        dummy.position.set(tp.x, 0.3 + 0.62 * tp.scale, tp.z);
+        dummy.rotation.set(0, i * 0.85, 0);
+        dummy.scale.set(tp.scale, tp.scale, tp.scale);
+        dummy.updateMatrix();
+        treeTrunksInst.setMatrixAt(i, dummy.matrix);
+
+        dummy.position.set(tp.x, 0.3 + 1.75 * tp.scale, tp.z);
+        dummy.scale.set(tp.scale * (tp.kind === 'olive' ? 1.1 : 1.0), tp.scale * (tp.kind === 'olive' ? 0.82 : 1.05), tp.scale);
+        dummy.updateMatrix();
+        treeCanopyLowInst.setMatrixAt(i, dummy.matrix);
+        if (typeof treeCanopyLowInst.setColorAt === 'function') {
+            tmpColor.setHex(canopyTints[i % canopyTints.length]);
+            treeCanopyLowInst.setColorAt(i, tmpColor);
+        }
+
+        dummy.position.set(tp.x, 0.3 + 2.55 * tp.scale, tp.z);
+        dummy.scale.set(tp.scale * 0.9, tp.scale * 0.85, tp.scale * 0.9);
+        dummy.updateMatrix();
+        treeCanopyHighInst.setMatrixAt(i, dummy.matrix);
+    }
+    if (treeTrunksInst.instanceMatrix) treeTrunksInst.instanceMatrix.needsUpdate = true;
+    if (treeCanopyLowInst.instanceMatrix) treeCanopyLowInst.instanceMatrix.needsUpdate = true;
+    if (treeCanopyLowInst.instanceColor) treeCanopyLowInst.instanceColor.needsUpdate = true;
+    if (treeCanopyHighInst.instanceMatrix) treeCanopyHighInst.instanceMatrix.needsUpdate = true;
+    natureGroup.add(treeTrunksInst);
+    natureSwayGroup.add(treeCanopyLowInst, treeCanopyHighInst);
+
+    // 2. Flowering Bushes (InstancedMesh)
+    const bushCount = Math.max(1, bushPlacements.length);
+    const bushMat = new THREE.MeshStandardMaterial({ color: 0x3f8f54, roughness: 0.84, flatShading: true });
+    const bushesInst = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.65, 0), bushMat, bushCount);
+    bushesInst.name = 'MiniIslandBushes';
+    for (let i = 0; i < bushPlacements.length; i += 1) {
+        const bp = bushPlacements[i];
+        dummy.position.set(bp.x, 0.3 + 0.32 * bp.scale, bp.z);
+        dummy.rotation.set(0.1 * i, i * 1.1, 0);
+        dummy.scale.set(bp.scale * 1.15, bp.scale * 0.78, bp.scale);
+        dummy.updateMatrix();
+        bushesInst.setMatrixAt(i, dummy.matrix);
+    }
+    if (bushesInst.instanceMatrix) bushesInst.instanceMatrix.needsUpdate = true;
+    natureSwayGroup.add(bushesInst);
+
+    // 3. Wildflower Tufts (InstancedMesh with colorful blooms)
+    const flowerCount = Math.max(1, flowerPlacements.length);
+    const flowerMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0x451a03, emissiveIntensity: 0.18, roughness: 0.6, flatShading: true });
+    const flowersInst = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.19, 0), flowerMat, flowerCount);
+    flowersInst.name = 'MiniIslandWildflowers';
+    const bloomPalette = [0xfbbf24, 0xfb7185, 0xc084fc, 0xfef3c7];
+    for (let i = 0; i < flowerPlacements.length; i += 1) {
+        const fp = flowerPlacements[i];
+        dummy.position.set(fp.x, 0.44, fp.z);
+        dummy.rotation.set(0, i * 0.7, 0);
+        dummy.scale.set(1, 0.85, 1);
+        dummy.updateMatrix();
+        flowersInst.setMatrixAt(i, dummy.matrix);
+        if (typeof flowersInst.setColorAt === 'function') {
+            tmpColor.setHex(bloomPalette[fp.colorIdx % bloomPalette.length]);
+            flowersInst.setColorAt(i, tmpColor);
+        }
+    }
+    if (flowersInst.instanceMatrix) flowersInst.instanceMatrix.needsUpdate = true;
+    if (flowersInst.instanceColor) flowersInst.instanceColor.needsUpdate = true;
+    natureSwayGroup.add(flowersInst);
+
+    // 4. Mossy Shoreline Boulders (InstancedMesh)
+    const boulderCount = Math.max(1, boulderPlacements.length);
+    const boulderMat = new THREE.MeshStandardMaterial({ color: 0x7c746b, roughness: 0.94, flatShading: true });
+    const bouldersInst = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.55, 0), boulderMat, boulderCount);
+    bouldersInst.name = 'MiniIslandBoulders';
+    for (let i = 0; i < boulderPlacements.length; i += 1) {
+        const rp = boulderPlacements[i];
+        dummy.position.set(rp.x, 0.18, rp.z);
+        dummy.rotation.set(i * 0.4, i * 0.9, i * 0.2);
+        dummy.scale.set(rp.scale * 1.25, rp.scale * 0.72, rp.scale);
+        dummy.updateMatrix();
+        bouldersInst.setMatrixAt(i, dummy.matrix);
+    }
+    if (bouldersInst.instanceMatrix) bouldersInst.instanceMatrix.needsUpdate = true;
+    natureGroup.add(bouldersInst);
+
+    // 5. Drifting Golden Firefly / Ember Motes (InstancedMesh)
+    const fireflyCount = eco ? 18 : 38;
+    const ffGeo = new THREE.OctahedronGeometry(0.1, 0);
+    const ffMat = new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.86 });
+    const fireflyInst = new THREE.InstancedMesh(ffGeo, ffMat, fireflyCount);
+    fireflyInst.name = 'MiniIslandFireflies';
+    for (let i = 0; i < fireflyCount; i += 1) {
+        const ang = (i / fireflyCount) * Math.PI * 2;
+        const rad = 4.4 + (i % 8) * 3.2;
+        dummy.position.set(Math.cos(ang) * rad, 1.35 + (i % 5) * 0.55, Math.sin(ang) * rad);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        fireflyInst.setMatrixAt(i, dummy.matrix);
+    }
+    if (fireflyInst.instanceMatrix) fireflyInst.instanceMatrix.needsUpdate = true;
+    root.add(fireflyInst);
+
+    return {
+        natureGroup,
+        natureSwayGroup,
+        treeTrunksInst,
+        treeCanopyLowInst,
+        treeCanopyHighInst,
+        bushesInst,
+        flowersInst,
+        bouldersInst,
+        fireflyInst,
+        natureStats: {
+            treeCount: treePlacements.length,
+            bushCount: bushPlacements.length,
+            flowerCount: flowerPlacements.length,
+            boulderCount: boulderPlacements.length,
+            fireflyCount,
+            ecoGraphics: eco
+        }
+    };
+}
+
 function buildMiniIslandGeometry(scene, campaign, opts) {
     const eco = Boolean(opts && opts.ecoGraphics);
     const isRestMode = Boolean(opts && opts.isRestMode);
@@ -251,106 +986,86 @@ function buildMiniIslandGeometry(scene, campaign, opts) {
     root.name = 'AlphaMiniIslandRoot';
     scene.add(root);
 
-    // 1. Mount shared Reusable Scenic Horizon Template (Ocean, Mountains, Drifting Clouds & Sky Dome)
+    // 1. Mount shared Reusable Scenic Horizon Template (closer visible mountains & clouds!)
     const horizonBuilder = resolveHorizonBuilder();
     const scenicHorizon = horizonBuilder
         ? horizonBuilder(THREE, scene, {
             islandRadius: 42,
             oceanRadius: 340,
             oceanY: -2.2,
-            mountainMinRadius: 140,
-            mountainMaxRadius: 215,
-            cloudMinRadius: 90,
-            cloudMaxRadius: 185,
+            mountainMinRadius: 98,
+            mountainMaxRadius: 144,
+            cloudMinRadius: 74,
+            cloudMaxRadius: 142,
+            cloudMinY: 18,
+            cloudMaxY: 36,
             ecoGraphics: eco,
             isRestMode,
-            seed: 183101 + (Number(campaign && campaign.sessionNumber) || 1)
+            seed: 184101 + (Number(campaign && campaign.sessionNumber) || 1) * 17
         })
         : null;
 
-    // 2. Center Hub Island (x: 0, z: 0)
-    const rockMat = new THREE.MeshStandardMaterial({ color: 0x6b5647, roughness: 0.92, flatShading: true });
-    const grassMat = new THREE.MeshStandardMaterial({ color: 0x4c8d56, roughness: 0.85, flatShading: true });
-    const sandMat = new THREE.MeshStandardMaterial({ color: 0xd9c29c, roughness: 0.9, flatShading: true });
-    const woodMat = new THREE.MeshStandardMaterial({ color: 0x8b5a2b, roughness: 0.85, flatShading: true });
+    // Shared stylized-realism PBR material palette
+    const mats = {
+        rock: new THREE.MeshStandardMaterial({ color: 0x6b5849, roughness: 0.93, flatShading: true }),
+        grass: new THREE.MeshStandardMaterial({ color: 0x4f9858, roughness: 0.84, flatShading: true }),
+        grassDark: new THREE.MeshStandardMaterial({ color: 0x3b7b48, roughness: 0.88, flatShading: true }),
+        sand: new THREE.MeshStandardMaterial({ color: 0xdfc79f, roughness: 0.9, flatShading: true }),
+        stone: new THREE.MeshStandardMaterial({ color: 0x9b9286, roughness: 0.88, flatShading: true }),
+        wood: new THREE.MeshStandardMaterial({ color: 0x9a6432, roughness: 0.82, flatShading: true }),
+        woodDark: new THREE.MeshStandardMaterial({ color: 0x6b411e, roughness: 0.88, flatShading: true }),
+        goldTrim: new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0x92400e, emissiveIntensity: 0.35, roughness: 0.35, metalness: 0.35 }),
+        lanternGlow: new THREE.MeshStandardMaterial({ color: 0xfef3c7, emissive: 0xf59e0b, emissiveIntensity: 1.75, roughness: 0.2 }),
+        foam: new THREE.MeshBasicMaterial({ color: isRestMode ? 0x93c5fd : 0xfef3c7, transparent: true, opacity: 0.34, side: THREE.DoubleSide, depthWrite: false })
+    };
 
-    const centerRock = new THREE.Mesh(new THREE.ConeGeometry(CENTER_HUB_RADIUS + 0.5, 5.4, 16), rockMat);
-    centerRock.rotation.x = Math.PI;
-    centerRock.position.y = -3.1;
-    const centerShore = new THREE.Mesh(new THREE.CylinderGeometry(CENTER_HUB_RADIUS + 0.65, CENTER_HUB_RADIUS + 0.25, 0.55, 24), sandMat);
-    centerShore.position.y = -0.35;
-    const centerCap = new THREE.Mesh(new THREE.CylinderGeometry(CENTER_HUB_RADIUS, CENTER_HUB_RADIUS - 0.3, 0.72, 24), grassMat);
-    centerCap.position.y = -0.06;
-    centerCap.receiveShadow = true;
-    root.add(centerRock, centerShore, centerCap);
+    const islandFoams = [];
+    const signboards = [];
+    const craftedLandmarks = [];
 
-    // Center Welcome Table + 4 Stage Seat Lanterns + Pulsing Turn-In Ring
-    const tableGroup = new THREE.Group();
-    tableGroup.name = 'CenterWelcomeTable';
-    tableGroup.position.set(0, 0.3, 0);
-    const tableTop = new THREE.Mesh(new THREE.CylinderGeometry(2.15, 2.05, 0.24, 14), woodMat);
-    tableTop.position.y = 0.88;
-    tableTop.castShadow = true;
-    const tableBase = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.95, 0.86, 10), woodMat);
-    tableBase.position.y = 0.43;
-    const centerLantern = new THREE.Mesh(
-        new THREE.OctahedronGeometry(0.36, 0),
-        new THREE.MeshStandardMaterial({
-            color: 0xfef3c7,
-            emissive: 0xf59e0b,
-            emissiveIntensity: 1.8,
-            roughness: 0.2
-        })
-    );
-    centerLantern.position.y = 1.38;
-    const tableLight = new THREE.PointLight(0xfbbf24, 2.2, 16);
-    tableLight.position.set(0, 2.2, 0);
+    // 2. Sculpted Terraced Center Hub Island (x: 0, z: 0)
+    const centerTerrace = createTerracedIsland(CENTER_HUB_RADIUS, mats, eco);
+    root.add(centerTerrace.group);
+    islandFoams.push(centerTerrace.foam);
 
-    const turnInRingMat = new THREE.MeshBasicMaterial({
-        color: 0xfbbf24,
-        transparent: true,
-        opacity: 0.58,
-        side: THREE.DoubleSide,
-        depthWrite: false
-    });
-    const turnInRing = new THREE.Mesh(new THREE.RingGeometry(2.85, 3.35, 32), turnInRingMat);
-    turnInRing.rotation.x = -Math.PI / 2;
-    turnInRing.position.y = 0.05;
-
-    // 4 seat lanterns around the table (one per Stage 1–4!)
-    const seatLanterns = [];
-    const seatDirs = [[0, -2.4], [2.4, 0], [0, 2.4], [-2.4, 0]];
-    for (let i = 0; i < 4; i += 1) {
-        const sMat = new THREE.MeshStandardMaterial({
-            color: 0x475569,
-            emissive: 0x0f172a,
-            emissiveIntensity: 0.15,
-            roughness: 0.4
-        });
-        const orb = new THREE.Mesh(new THREE.OctahedronGeometry(0.24, 0), sMat);
-        orb.position.set(seatDirs[i][0], 1.16, seatDirs[i][1]);
-        tableGroup.add(orb);
-        seatLanterns.push({ mesh: orb, mat: sMat, lit: false });
+    // Cobble stepping stones radiating from Center Pergola toward N/E/S/W bridge heads
+    const radialDirs = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+    for (let d = 0; d < radialDirs.length; d += 1) {
+        const rdx = radialDirs[d][0];
+        const rdz = radialDirs[d][1];
+        for (let step = 0; step < 3; step += 1) {
+            const sd = 4.6 + step * 1.25;
+            const stone = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.62, 0.08, 8), mats.stone);
+            stone.position.set(rdx * sd, 0.31, rdz * sd);
+            root.add(stone);
+        }
+        // Warm bridge-head timber lantern posts framing each spoke entrance
+        const px = -rdz;
+        const pz = rdx;
+        for (let side = -1; side <= 1; side += 2) {
+            const lx = rdx * (CENTER_HUB_RADIUS - 0.55) + px * side * 1.95;
+            const lz = rdz * (CENTER_HUB_RADIUS - 0.55) + pz * side * 1.95;
+            const post = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.12, 1.75, 6), mats.woodDark);
+            post.position.set(lx, 1.15, lz);
+            const lamp = new THREE.Mesh(new THREE.OctahedronGeometry(0.18, 0), mats.lanternGlow);
+            lamp.position.set(lx, 2.1, lz);
+            root.add(post, lamp);
+        }
     }
 
-    const tableTex = makeSignTexture('Welcome Table', '#F59E0B');
-    if (tableTex) {
-        const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tableTex, transparent: true }));
-        sprite.position.set(0, 2.95, 0);
-        sprite.scale.set(3.4, 1.15, 1);
-        tableGroup.add(sprite);
-    }
+    // Crafted Center Hub Pergola & Table
+    const hubBuilt = buildCenterHubLandmark(campaign, mats, eco);
+    root.add(hubBuilt.tableGroup);
+    if (hubBuilt.hubSign) signboards.push(hubBuilt.hubSign);
+    craftedLandmarks.push({ stageNum: 0, style: 'center_pergola_table', group: hubBuilt.tableGroup });
 
-    tableGroup.add(tableTop, tableBase, centerLantern, tableLight, turnInRing);
-    root.add(tableGroup);
-
-    // 3. Build 4 Radial Stage Districts (N, E, S, W) + Obstacle Bridges + Return Bridges
+    // 3. Build 4 Radial Stage Districts (N, E, S, W) + Timber Obstacle Bridges + Return Boardwalk
     const platforms = [];
     const sweepers = [];
     const stageNodes = new Map();
+    const stageCenters = [];
     let hiddenSpriteObj = null;
 
-    // Add solid center hub platform collision entry (circular disc modeled via AABB + radial helper)
     platforms.push({
         id: 'center-hub',
         kind: 'cylinder',
@@ -364,28 +1079,38 @@ function buildMiniIslandGeometry(scene, campaign, opts) {
         active: true
     });
 
+    const defaultSession1Styles = ['archway_courtyard', 'hype_tower_fountain', 'clock_rooftop_pergola', 'starlight_amphitheater'];
     const stageDefs = Array.isArray(campaign && campaign.stages) ? campaign.stages : [];
     for (let sIdx = 0; sIdx < stageDefs.length; sIdx += 1) {
         const st = stageDefs[sIdx];
         const stageNum = Number(st.stageNum) || (sIdx + 1);
         const dx = Number(st.dirVec && st.dirVec.x) || 0;
         const dz = Number(st.dirVec && st.dirVec.z) || 0;
-        const px = -dz; // perpendicular right vector
+        const px = -dz;
         const pz = dx;
         const accentHex = st.accent || '#F59E0B';
         const accentInt = parseInt(String(accentHex).replace('#', ''), 16) || 0xf59e0b;
 
         const ix = dx * STAGE_ISLAND_DIST;
         const iz = dz * STAGE_ISLAND_DIST;
+        stageCenters.push({ ix, iz, dx, dz });
 
-        // Stage District Island
-        const stRock = new THREE.Mesh(new THREE.ConeGeometry(STAGE_ISLAND_RADIUS + 0.4, 4.6, 12), rockMat);
-        stRock.rotation.x = Math.PI;
-        stRock.position.set(ix, -2.5, iz);
-        const stCap = new THREE.Mesh(new THREE.CylinderGeometry(STAGE_ISLAND_RADIUS, STAGE_ISLAND_RADIUS - 0.3, 0.72, 18), grassMat);
-        stCap.position.set(ix, -0.06, iz);
-        stCap.receiveShadow = true;
-        root.add(stRock, stCap);
+        // Sculpted Terraced Stage District Island
+        const stTerrace = createTerracedIsland(STAGE_ISLAND_RADIUS, mats, eco);
+        stTerrace.group.position.set(ix, 0, iz);
+        root.add(stTerrace.group);
+        islandFoams.push(stTerrace.foam);
+
+        // Stage landing lantern posts
+        for (let side = -1; side <= 1; side += 2) {
+            const lx = ix - dx * (STAGE_ISLAND_RADIUS - 0.6) + px * side * 1.9;
+            const lz = iz - dz * (STAGE_ISLAND_RADIUS - 0.6) + pz * side * 1.9;
+            const post = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.12, 1.7, 6), mats.woodDark);
+            post.position.set(lx, 1.12, lz);
+            const lamp = new THREE.Mesh(new THREE.OctahedronGeometry(0.17, 0), mats.lanternGlow);
+            lamp.position.set(lx, 2.04, lz);
+            root.add(post, lamp);
+        }
 
         platforms.push({
             id: `stage-${stageNum}-island`,
@@ -400,37 +1125,49 @@ function buildMiniIslandGeometry(scene, campaign, opts) {
             active: true
         });
 
-        // Glowing Conversation / Mastery Gate Pedestal on Stage Island
+        // Distinct Crafted 3D Landmark Monument seated behind the Stage Gate Pedestal
+        const landmarkStyle = st.landmarkStyle || defaultSession1Styles[(stageNum - 1) % defaultSession1Styles.length];
+        const landmarkGrp = buildStageLandmark(landmarkStyle, accentInt, mats, eco);
+        landmarkGrp.position.set(ix + dx * 2.1, 0.3, iz + dz * 2.1);
+        landmarkGrp.rotation.y = Math.atan2(-dx, -dz);
+        root.add(landmarkGrp);
+        craftedLandmarks.push({ stageNum, style: landmarkStyle, group: landmarkGrp });
+
+        // Glowing Conversation / Mastery Gate Pedestal in front of the Landmark
         const pedMat = new THREE.MeshStandardMaterial({
             color: accentInt,
             emissive: accentInt,
             emissiveIntensity: 0.9,
             roughness: 0.25
         });
-        const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.35, 0.5, 12), pedMat);
-        pedestal.position.set(ix + dx * 0.8, 0.55, iz + dz * 0.8);
-        const pedCrystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.52, 0), pedMat);
-        pedCrystal.position.set(ix + dx * 0.8, 1.65, iz + dz * 0.8);
+        const pedX = ix - dx * 0.9;
+        const pedZ = iz - dz * 0.9;
+        const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.3, 0.48, 12), mats.stone);
+        pedestal.position.set(pedX, 0.54, pedZ);
+        const pedCrystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.48, 0), pedMat);
+        pedCrystal.position.set(pedX, 1.68, pedZ);
         const pedRing = new THREE.Mesh(
-            new THREE.RingGeometry(1.5, 1.9, 24),
-            new THREE.MeshBasicMaterial({ color: accentInt, transparent: true, opacity: 0.75, side: THREE.DoubleSide, depthWrite: false })
+            new THREE.RingGeometry(1.42, 1.82, 24),
+            new THREE.MeshBasicMaterial({ color: accentInt, transparent: true, opacity: 0.78, side: THREE.DoubleSide, depthWrite: false })
         );
         pedRing.rotation.x = -Math.PI / 2;
-        pedRing.position.set(ix + dx * 0.8, 0.35, iz + dz * 0.8);
+        pedRing.position.set(pedX, 0.35, pedZ);
         root.add(pedestal, pedCrystal, pedRing);
 
-        const stTex = makeSignTexture(`Stage ${stageNum}: ${st.title}`, accentHex);
-        if (stTex) {
-            const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: stTex, transparent: true }));
-            sp.position.set(ix + dx * 0.8, 3.25, iz + dz * 0.8);
-            sp.scale.set(3.8, 1.25, 1);
-            root.add(sp);
+        // Unclipped Dynamic 3D Floating Signboard
+        const stSign = buildDynamicSignboardSprite(`Stage ${stageNum}: ${st.title}`, accentHex);
+        if (stSign) {
+            stSign.sprite.position.set(ix + dx * 0.4, 4.55, iz + dz * 0.4);
+            root.add(stSign.sprite);
+            signboards.push(stSign);
         }
 
-        // Glowing directional trail chevrons from Center Hub toward active bridge
+        // Animated Golden Wayfinding Chevrons (pulse outward toward active Stage, reverse inward when carrying Stage Spark!)
         const chevronMeshes = [];
-        for (let c = 0; c < 3; c += 1) {
-            const cDist = 4.6 + c * 1.45;
+        const chevYawOut = Math.atan2(-dx, -dz);
+        const chevYawIn = Math.atan2(dx, dz);
+        for (let c = 0; c < 4; c += 1) {
+            const cDist = 4.4 + c * 1.4;
             const cMat = new THREE.MeshBasicMaterial({
                 color: accentInt,
                 transparent: true,
@@ -438,29 +1175,51 @@ function buildMiniIslandGeometry(scene, campaign, opts) {
                 side: THREE.DoubleSide,
                 depthWrite: false
             });
-            const chev = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.62, 3), cMat);
+            const chev = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.66, 3), cMat);
             chev.rotation.x = Math.PI / 2;
-            chev.rotation.z = Math.atan2(-dx, -dz);
-            chev.position.set(dx * cDist, 0.42, dz * cDist);
+            chev.rotation.z = chevYawOut;
+            chev.position.set(dx * cDist, 0.44, dz * cDist);
             root.add(chev);
-            chevronMeshes.push({ mesh: chev, mat: cMat });
+            chevronMeshes.push({ mesh: chev, mat: cMat, phase: c * 0.65, yawOut: chevYawOut, yawIn: chevYawIn, accentInt });
         }
 
-        // Obstacle Bridge Platforms between Center Hub (dist ~9) and Stage Island (dist ~28)
+        // Timber Obstacle Bridge Platforms between Center Hub (dist ~9) and Stage Island (dist ~28)
         const bridgePlatforms = [];
         const addBoxPlat = (cfg) => {
             const mat = new THREE.MeshStandardMaterial({
                 color: cfg.color || accentInt,
                 emissive: cfg.emissive || 0x1e293b,
-                emissiveIntensity: 0.3,
-                roughness: 0.55,
+                emissiveIntensity: 0.28,
+                roughness: 0.62,
                 transparent: true,
-                opacity: 0.96
+                opacity: 0.96,
+                flatShading: true
             });
             const mesh = new THREE.Mesh(new THREE.BoxGeometry(cfg.w, cfg.h, cfg.d), mat);
             mesh.position.set(cfg.x, cfg.y, cfg.z);
             mesh.castShadow = !eco;
             mesh.receiveShadow = true;
+
+            // Add subtle timber deck rails on solid/moving platforms so bridges look crafted
+            if (cfg.type === 'solid' || cfg.type === 'moving') {
+                const railMat = mats.woodDark;
+                const railLen = dx === 0 ? cfg.d * 0.85 : cfg.w * 0.85;
+                const rGeo = dx === 0
+                    ? new THREE.BoxGeometry(0.14, 0.34, railLen)
+                    : new THREE.BoxGeometry(railLen, 0.34, 0.14);
+                const r1 = new THREE.Mesh(rGeo, railMat);
+                const r2 = new THREE.Mesh(rGeo, railMat);
+                const off = (dx === 0 ? cfg.w : cfg.d) * 0.46;
+                if (dx === 0) {
+                    r1.position.set(-off, cfg.h * 0.5 + 0.16, 0);
+                    r2.position.set(off, cfg.h * 0.5 + 0.16, 0);
+                } else {
+                    r1.position.set(0, cfg.h * 0.5 + 0.16, -off);
+                    r2.position.set(0, cfg.h * 0.5 + 0.16, off);
+                }
+                mesh.add(r1, r2);
+            }
+
             root.add(mesh);
             const pObj = {
                 id: cfg.id,
@@ -506,20 +1265,20 @@ function buildMiniIslandGeometry(scene, campaign, opts) {
             let amp = 0;
             let speed = 0;
             let launchVy = 0;
-            let color = accentInt;
+            let color = 0x9a6432; // warm timber plank base
 
             if (stageNum === 1) {
-                if (b === 1) { pType = 'moving'; axis = dx === 0 ? 'x' : 'z'; amp = 1.9; speed = 1.15; }
+                if (b === 1) { pType = 'moving'; axis = dx === 0 ? 'x' : 'z'; amp = 1.9; speed = 1.15; color = accentInt; }
                 if (b === 2) { pType = 'bounce'; launchVy = 14.5; color = 0x22c55e; }
             } else if (stageNum === 2) {
                 if (b === 1 || b === 2) { pType = 'crumbling'; color = 0xec4899; }
-                if (b === 3) { pType = 'moving'; axis = dx === 0 ? 'x' : 'z'; amp = 2.0; speed = 1.25; }
+                if (b === 3) { pType = 'moving'; axis = dx === 0 ? 'x' : 'z'; amp = 2.0; speed = 1.25; color = accentInt; }
             } else if (stageNum === 3) {
-                if (b === 1) { pType = 'moving'; axis = dx === 0 ? 'x' : 'z'; amp = 2.1; speed = 1.3; }
-                if (b === 2) { pType = 'solid'; color = 0x334155; }
+                if (b === 1) { pType = 'moving'; axis = dx === 0 ? 'x' : 'z'; amp = 2.1; speed = 1.3; color = accentInt; }
+                if (b === 2) { pType = 'solid'; color = 0x7c5330; }
                 if (b === 3) { pType = 'crumbling'; color = 0x8b5cf6; }
             } else {
-                if (b === 0) { pType = 'moving'; axis = dx === 0 ? 'x' : 'z'; amp = 2.0; speed = 1.35; }
+                if (b === 0) { pType = 'moving'; axis = dx === 0 ? 'x' : 'z'; amp = 2.0; speed = 1.35; color = accentInt; }
                 if (b === 1) { pType = 'bounce'; launchVy = 15.0; color = 0x22c55e; }
                 if (b === 2) { pType = 'crumbling'; color = 0xf59e0b; }
             }
@@ -531,7 +1290,7 @@ function buildMiniIslandGeometry(scene, campaign, opts) {
                 y: 0.05 + b * 0.14,
                 z: bz,
                 w: dx === 0 ? 3.8 : 3.6,
-                h: 0.65,
+                h: 0.62,
                 d: dz === 0 ? 3.8 : 3.6,
                 axis,
                 amp,
@@ -567,7 +1326,7 @@ function buildMiniIslandGeometry(scene, campaign, opts) {
             });
         }
 
-        // Optional Hidden Ember Sprite on a side-rock off Stage 2's East Bridge!
+        // Optional Hidden Ember Sprite on a scenic side-rock off Stage 2's East Bridge!
         if (st.hasHiddenSprite) {
             const sideX = dx * 16.5 + px * 6.4;
             const sideZ = dz * 16.5 + pz * 6.4;
@@ -577,15 +1336,15 @@ function buildMiniIslandGeometry(scene, campaign, opts) {
                 x: sideX,
                 y: 0.4,
                 z: sideZ,
-                w: 3.0,
-                h: 0.7,
-                d: 3.0,
+                w: 3.1,
+                h: 0.72,
+                d: 3.1,
                 color: 0x78350f
             });
             const spriteMat = new THREE.MeshStandardMaterial({
                 color: 0xfde047,
                 emissive: 0xf59e0b,
-                emissiveIntensity: 1.8,
+                emissiveIntensity: 1.85,
                 roughness: 0.15
             });
             const spriteMesh = new THREE.Mesh(new THREE.OctahedronGeometry(0.42, 0), spriteMat);
@@ -600,22 +1359,31 @@ function buildMiniIslandGeometry(scene, campaign, opts) {
             };
         }
 
-        // Golden Express Return Bridge (appears when Stage gates are complete so return-to-center feels awesome!)
+        // Golden Express Return Timber Boardwalk with glowing lantern posts!
         const retMat = new THREE.MeshStandardMaterial({
             color: 0xfde68a,
             emissive: 0xf59e0b,
             emissiveIntensity: 0.65,
             transparent: true,
-            opacity: 0.85
+            opacity: 0.92
         });
-        const retLen = STAGE_ISLAND_DIST - CENTER_HUB_RADIUS - STAGE_ISLAND_RADIUS + 2.0;
-        const retW = dx === 0 ? 2.6 : retLen;
-        const retD = dz === 0 ? 2.6 : retLen;
-        const retX = dx * ((CENTER_HUB_RADIUS + STAGE_ISLAND_DIST - STAGE_ISLAND_RADIUS) * 0.5) + px * 3.4;
-        const retZ = dz * ((CENTER_HUB_RADIUS + STAGE_ISLAND_DIST - STAGE_ISLAND_RADIUS) * 0.5) + pz * 3.4;
+        const retLen = STAGE_ISLAND_DIST - CENTER_HUB_RADIUS - STAGE_ISLAND_RADIUS + 2.2;
+        const retW = dx === 0 ? 2.65 : retLen;
+        const retD = dz === 0 ? 2.65 : retLen;
+        const retX = dx * ((CENTER_HUB_RADIUS + STAGE_ISLAND_DIST - STAGE_ISLAND_RADIUS) * 0.5) + px * 3.45;
+        const retZ = dz * ((CENTER_HUB_RADIUS + STAGE_ISLAND_DIST - STAGE_ISLAND_RADIUS) * 0.5) + pz * 3.45;
         const retMesh = new THREE.Mesh(new THREE.BoxGeometry(retW, 0.34, retD), retMat);
         retMesh.position.set(retX, 0.14, retZ);
         retMesh.visible = false;
+
+        // Glowing return beacons along the express boardwalk
+        for (let rb = -1; rb <= 1; rb += 1) {
+            const beacon = new THREE.Mesh(new THREE.OctahedronGeometry(0.22, 0), mats.lanternGlow);
+            if (dx === 0) beacon.position.set(0, 0.85, rb * (retLen * 0.3));
+            else beacon.position.set(rb * (retLen * 0.3), 0.85, 0);
+            retMesh.add(beacon);
+        }
+
         root.add(retMesh);
         const returnBridgePlat = {
             id: `s${stageNum}-return-bridge`,
@@ -644,10 +1412,12 @@ function buildMiniIslandGeometry(scene, campaign, opts) {
         stageNodes.set(stageNum, {
             stageNum,
             def: st,
+            landmarkStyle,
+            landmarkGrp,
             islandX: ix,
             islandZ: iz,
-            pedestalX: ix + dx * 0.8,
-            pedestalZ: iz + dz * 0.8,
+            pedestalX: pedX,
+            pedestalZ: pedZ,
             bridgeStartX: dx * (CENTER_HUB_RADIUS - 0.8),
             bridgeStartZ: dz * (CENTER_HUB_RADIUS - 0.8),
             pedCrystal,
@@ -659,35 +1429,34 @@ function buildMiniIslandGeometry(scene, campaign, opts) {
         });
     }
 
-    // 4. Instanced Ambient Fireflies around the Center Hub (zero per-frame allocations)
-    const fireflyCount = eco ? 18 : 34;
-    const ffGeo = new THREE.OctahedronGeometry(0.09, 0);
-    const ffMat = new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.82 });
-    const fireflyInst = new THREE.InstancedMesh(ffGeo, ffMat, fireflyCount);
-    const ffDummy = new THREE.Object3D();
-    for (let i = 0; i < fireflyCount; i += 1) {
-        const ang = (i / fireflyCount) * Math.PI * 2;
-        const rad = 4.2 + (i % 7) * 2.1;
-        ffDummy.position.set(Math.cos(ang) * rad, 1.3 + (i % 5) * 0.45, Math.sin(ang) * rad);
-        ffDummy.updateMatrix();
-        fireflyInst.setMatrixAt(i, ffDummy.matrix);
-    }
-    if (fireflyInst.instanceMatrix) fireflyInst.instanceMatrix.needsUpdate = true;
-    root.add(fireflyInst);
+    // 4. Lush InstancedMesh Nature (Trees, Bushes, Wildflowers, Boulders & Fireflies)
+    const nature = populateLushInstancedNature(root, stageCenters, eco);
 
     return {
         root,
         scenicHorizon,
-        tableGroup,
-        centerLantern,
-        turnInRing,
-        turnInRingMat,
-        seatLanterns,
+        tableGroup: hubBuilt.tableGroup,
+        centerLantern: hubBuilt.centerLantern,
+        turnInRing: hubBuilt.turnInRing,
+        turnInRingMat: hubBuilt.turnInRingMat,
+        seatLanterns: hubBuilt.seatLanterns,
         platforms,
         sweepers,
         stageNodes,
         hiddenSpriteObj,
-        fireflyInst,
+        islandFoams,
+        signboards,
+        craftedLandmarks,
+        natureGroup: nature.natureGroup,
+        natureSwayGroup: nature.natureSwayGroup,
+        treeTrunksInst: nature.treeTrunksInst,
+        treeCanopyLowInst: nature.treeCanopyLowInst,
+        treeCanopyHighInst: nature.treeCanopyHighInst,
+        bushesInst: nature.bushesInst,
+        flowersInst: nature.flowersInst,
+        bouldersInst: nature.bouldersInst,
+        fireflyInst: nature.fireflyInst,
+        natureStats: nature.natureStats,
         dispose() {
             if (scenicHorizon && typeof scenicHorizon.dispose === 'function') {
                 scenicHorizon.dispose();
@@ -726,13 +1495,13 @@ function buildPlayerAvatarGroup(avatarConfig) {
         group.add(cloak, head);
     }
 
-    // Orbiting carried Stage Spark orb (visible when carrying a completed Stage Spark back to the Center Welcome Table!)
+    // Orbiting carried Stage Spark orb (visible when carrying a completed Stage Spark back to the Center Hub!)
     const sparkOrb = new THREE.Mesh(
-        new THREE.OctahedronGeometry(0.26, 0),
+        new THREE.OctahedronGeometry(0.28, 0),
         new THREE.MeshStandardMaterial({
             color: 0xfef08a,
             emissive: 0xf59e0b,
-            emissiveIntensity: 2.0
+            emissiveIntensity: 2.1
         })
     );
     sparkOrb.position.set(0.65, 1.65, 0);
@@ -782,9 +1551,22 @@ export const KoinoniaAlphaHubEngine = {
     _boundVisChange: null,
     _boundClick: null,
     _boundInput: null,
+    _boundWheel: null,
     _boundPointerDown: null,
     _boundPointerMove: null,
     _boundPointerUp: null,
+    cameraState: {
+        dist: CAM_DEFAULT_DIST,
+        defaultDist: CAM_DEFAULT_DIST,
+        minDist: CAM_MIN_DIST,
+        maxDist: CAM_MAX_DIST,
+        overviewDist: CAM_OVERVIEW_DIST,
+        overviewActive: false,
+        yaw: 0,
+        pitch: CAM_DEFAULT_PITCH,
+        minPitch: CAM_MIN_PITCH,
+        maxPitch: CAM_MAX_PITCH
+    },
     input: {
         keys: new Set(),
         joyActive: false,
@@ -792,7 +1574,9 @@ export const KoinoniaAlphaHubEngine = {
         joyOriginX: 0,
         joyOriginY: 0,
         joyX: 0,
-        joyY: 0
+        joyY: 0,
+        camPointers: new Map(),
+        lastPinchDist: null
     },
     // Future 2–4P Co-Op scaffold
     coopHooks: {
@@ -804,11 +1588,16 @@ export const KoinoniaAlphaHubEngine = {
         activeStageNum: 1,
         completedStages: new Set(),
         carryingSparkStage: null,
+        stageSparkReady: false,
         activeGateStageNum: null,
         activeGateIndex: 0,
         gateOtherOpen: false,
         gateOtherDraft: '',
+        gateOtherError: '',
         gateSparkFeedback: '',
+        gateSparkPendingAdvance: false,
+        hudSparkToast: '',
+        hudSparkToastTimer: 0,
         gateWrongFeedback: '',
         gateShuffleSalt: 1,
         lanternCharges: MASTERY_MAX_CHARGES,
@@ -851,11 +1640,27 @@ export const KoinoniaAlphaHubEngine = {
 
         this._vel = new THREE.Vector3(0, 0, 0);
         this._moveVec = new THREE.Vector3(0, 0, 0);
-        this._camTarget = new THREE.Vector3(0, 12, 16);
+        this._camTarget = new THREE.Vector3(0, 10, 17);
+        this.cameraState = {
+            dist: CAM_DEFAULT_DIST,
+            defaultDist: CAM_DEFAULT_DIST,
+            minDist: CAM_MIN_DIST,
+            maxDist: CAM_MAX_DIST,
+            overviewDist: CAM_OVERVIEW_DIST,
+            overviewActive: false,
+            yaw: 0,
+            pitch: CAM_DEFAULT_PITCH,
+            minPitch: CAM_MIN_PITCH,
+            maxPitch: CAM_MAX_PITCH
+        };
+
         this.input.keys.clear();
         this.input.joyActive = false;
+        this.input.joyPointerId = null;
         this.input.joyX = 0;
         this.input.joyY = 0;
+        this.input.camPointers.clear();
+        this.input.lastPinchDist = null;
 
         // Hydrate checkpoint & prior private responses
         const cp = this.options.checkpoint || null;
@@ -883,11 +1688,16 @@ export const KoinoniaAlphaHubEngine = {
             activeStageNum: startStage,
             completedStages: completedSet,
             carryingSparkStage: null,
+            stageSparkReady: false,
             activeGateStageNum: null,
             activeGateIndex: 0,
             gateOtherOpen: false,
             gateOtherDraft: '',
+            gateOtherError: '',
             gateSparkFeedback: '',
+            gateSparkPendingAdvance: false,
+            hudSparkToast: '',
+            hudSparkToastTimer: 0,
             gateWrongFeedback: '',
             gateShuffleSalt: 1,
             lanternCharges: MASTERY_MAX_CHARGES,
@@ -978,22 +1788,24 @@ export const KoinoniaAlphaHubEngine = {
         }
 
         const scene = new THREE.Scene();
-        scene.fog = new THREE.FogExp2(isRestMode ? 0x111833 : 0x26203b, 0.0036);
+        scene.fog = new THREE.FogExp2(isRestMode ? 0x111833 : 0x2a2442, 0.0022);
         this.scene = scene;
 
         const camera = new THREE.PerspectiveCamera(
-            52,
+            54,
             (window.innerWidth || 1024) / Math.max(1, window.innerHeight || 768),
             0.25,
-            460
+            480
         );
-        camera.position.set(0, 13.5, 16.5);
-        camera.lookAt(0, 1.0, 0);
+        const horiz = this.cameraState.dist * Math.cos(this.cameraState.pitch);
+        const elev = this.cameraState.dist * Math.sin(this.cameraState.pitch);
+        camera.position.set(0, 1.4 + elev, 4.6 + horiz);
+        camera.lookAt(0, 1.4, 4.6);
         this.camera = camera;
 
-        const hemi = new THREE.HemisphereLight(isRestMode ? 0x93c5fd : 0xffdfba, 0x2a3248, isRestMode ? 0.65 : 0.95);
-        const sun = new THREE.DirectionalLight(isRestMode ? 0xbfdbfe : 0xffd093, isRestMode ? 0.85 : 1.7);
-        sun.position.set(24, 34, 18);
+        const hemi = new THREE.HemisphereLight(isRestMode ? 0x93c5fd : 0xffe4c4, 0x2c3c4c, isRestMode ? 0.7 : 1.05);
+        const sun = new THREE.DirectionalLight(isRestMode ? 0xbfdbfe : 0xffd59e, isRestMode ? 0.9 : 1.75);
+        sun.position.set(28, 38, 22);
         if (!eco) {
             sun.castShadow = true;
             if (sun.shadow && sun.shadow.mapSize) {
@@ -1014,6 +1826,74 @@ export const KoinoniaAlphaHubEngine = {
         return true;
     },
 
+    handleResize() {
+        if (!this.renderer || !this.camera) return;
+        const vv = typeof window !== 'undefined' ? window.visualViewport : null;
+        const w = (vv && Number(vv.width) > 0 ? Math.round(vv.width) : (window.innerWidth || 1024));
+        const h = Math.max(1, (vv && Number(vv.height) > 0 ? Math.round(vv.height) : (window.innerHeight || 768)));
+        this.camera.aspect = w / h;
+        this.camera.updateProjectionMatrix();
+        this.renderer.setSize(w, h, false);
+    },
+
+    closeModalCleanly() {
+        if (typeof document !== 'undefined' && document.activeElement && typeof document.activeElement.blur === 'function') {
+            try { document.activeElement.blur(); } catch (_e) {}
+        }
+        if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+            try { window.scrollTo(0, 0); } catch (_e) {}
+        }
+        if (this.modalEl) {
+            this.modalEl.hidden = true;
+            this.modalEl.innerHTML = '';
+        }
+        this.handleResize();
+    },
+
+    setCameraDistance(nextDist) {
+        const cs = this.cameraState;
+        cs.dist = clamp(Number(nextDist) || cs.defaultDist, cs.minDist, cs.maxDist);
+        if (Math.abs(cs.dist - cs.overviewDist) > 1.0) {
+            cs.overviewActive = false;
+        }
+        return cs.dist;
+    },
+
+    adjustCameraZoom(delta) {
+        const cs = this.cameraState;
+        cs.overviewActive = false;
+        cs.dist = clamp(cs.dist + (Number(delta) || 0), cs.minDist, cs.maxDist);
+        return cs.dist;
+    },
+
+    toggleCameraOverview() {
+        const cs = this.cameraState;
+        cs.overviewActive = !cs.overviewActive;
+        if (cs.overviewActive) {
+            cs.dist = cs.overviewDist;
+            cs.pitch = CAM_OVERVIEW_PITCH;
+        } else {
+            cs.dist = cs.defaultDist;
+            cs.pitch = CAM_DEFAULT_PITCH;
+        }
+        this.renderHud();
+        return cs.overviewActive;
+    },
+
+    orbitCamera(deltaYaw, deltaPitch = 0) {
+        const cs = this.cameraState;
+        cs.yaw += Number(deltaYaw) || 0;
+        cs.pitch = clamp(cs.pitch + (Number(deltaPitch) || 0), cs.minPitch, cs.maxPitch);
+    },
+
+    handlePinchZoom(prevDist, nextDist) {
+        const p = Number(prevDist) || 0;
+        const n = Number(nextDist) || 0;
+        if (p <= 0 || n <= 0) return this.cameraState.dist;
+        const delta = (p - n) * 0.06;
+        return this.adjustCameraZoom(delta);
+    },
+
     getActiveStageDef() {
         if (!this.campaign || !Array.isArray(this.campaign.stages)) return null;
         return this.campaign.stages.find((s) => Number(s.stageNum) === Number(this.runState.activeStageNum))
@@ -1025,7 +1905,7 @@ export const KoinoniaAlphaHubEngine = {
         if (!this.world) return;
         const rs = this.runState;
 
-        // Light up Welcome Table seat lanterns for completed stages
+        // Light up Center Hub Stage Lantern Pedestals + rising golden sparks for completed stages
         for (let i = 0; i < this.world.seatLanterns.length; i += 1) {
             const seat = this.world.seatLanterns[i];
             const isLit = rs.completedStages.has(i + 1);
@@ -1035,11 +1915,15 @@ export const KoinoniaAlphaHubEngine = {
                 if (seat.mat.emissive && typeof seat.mat.emissive.setHex === 'function') {
                     seat.mat.emissive.setHex(isLit ? 0xf59e0b : 0x0f172a);
                 }
-                seat.mat.emissiveIntensity = isLit ? 1.85 : 0.15;
+                seat.mat.emissiveIntensity = isLit ? 1.95 : 0.15;
+            }
+            if (seat.sparkCone) {
+                seat.sparkCone.visible = isLit;
+                if (seat.sparkMat) seat.sparkMat.opacity = isLit ? 0.65 : 0.0;
             }
         }
 
-        // Illuminate active stage bridge & chevrons; show golden return bridge when carrying spark
+        // Illuminate active stage bridge & chevrons; reverse chevrons to gold & show express return boardwalk when carrying spark
         for (const [stageNum, node] of this.world.stageNodes.entries()) {
             const isUnlocked = stageNum <= rs.activeStageNum || rs.completedStages.has(stageNum);
             const isCurrent = stageNum === rs.activeStageNum && !rs.carryingSparkStage;
@@ -1050,12 +1934,21 @@ export const KoinoniaAlphaHubEngine = {
                 bp.unlocked = isUnlocked;
                 bp.solid = isUnlocked && bp.crumbleState !== 'dropped';
                 if (bp.mat) {
-                    bp.mat.opacity = isUnlocked ? 0.96 : 0.28;
-                    bp.mat.emissiveIntensity = isCurrent ? 0.52 : (isUnlocked ? 0.25 : 0.05);
+                    bp.mat.opacity = isUnlocked ? 0.96 : 0.3;
+                    bp.mat.emissiveIntensity = isCurrent ? 0.5 : (isUnlocked ? 0.24 : 0.05);
                 }
             }
             for (let c = 0; c < node.chevronMeshes.length; c += 1) {
-                node.chevronMeshes[c].mat.opacity = isCurrent ? 0.88 : 0.12;
+                const ch = node.chevronMeshes[c];
+                if (isCarryingThis) {
+                    ch.mesh.rotation.z = ch.yawIn;
+                    if (ch.mat.color && typeof ch.mat.color.setHex === 'function') ch.mat.color.setHex(0xfde047);
+                    ch.mat.opacity = 0.92;
+                } else {
+                    ch.mesh.rotation.z = ch.yawOut;
+                    if (ch.mat.color && typeof ch.mat.color.setHex === 'function') ch.mat.color.setHex(ch.accentInt);
+                    ch.mat.opacity = isCurrent ? 0.88 : 0.12;
+                }
             }
             if (node.returnBridgePlat) {
                 const showRet = isCarryingThis || rs.completedStages.has(stageNum);
@@ -1077,10 +1970,7 @@ export const KoinoniaAlphaHubEngine = {
     beginPlaying() {
         this.runState.phase = 'playing';
         this.runState.timerPaused = false;
-        if (this.modalEl) {
-            this.modalEl.hidden = true;
-            this.modalEl.innerHTML = '';
-        }
+        this.closeModalCleanly();
         this.syncStageVisualStates();
         this.renderHud();
     },
@@ -1102,7 +1992,6 @@ export const KoinoniaAlphaHubEngine = {
         const node = this.world && this.world.stageNodes.get(stageNum);
         if (!node || !node.def || !Array.isArray(node.def.gates)) return;
         const gates = node.def.gates;
-        // Find first unanswered gate (or start at 0 if all answered)
         let firstIdx = 0;
         for (let i = 0; i < gates.length; i += 1) {
             if (!this.runState.responsesByQuestionId.has(gates[i].questionId)) {
@@ -1118,7 +2007,9 @@ export const KoinoniaAlphaHubEngine = {
         this.runState.activeGateIndex = firstIdx;
         this.runState.gateOtherOpen = false;
         this.runState.gateOtherDraft = '';
+        this.runState.gateOtherError = '';
         this.runState.gateSparkFeedback = '';
+        this.runState.gateSparkPendingAdvance = false;
         this.runState.gateWrongFeedback = '';
         this.runState.lanternCharges = MASTERY_MAX_CHARGES;
         this.runState.masteryLockoutSec = 0;
@@ -1137,21 +2028,98 @@ export const KoinoniaAlphaHubEngine = {
         return node.def.gates[rs.activeGateIndex] || null;
     },
 
+    // Unified single gate completion path for BOTH preset choices AND custom "Other" answers!
+    completeGateAnswer(gate, choiceKey, customText = null) {
+        const rs = this.runState;
+        if (rs.phase !== 'gate' || !gate) return false;
+
+        let cleanCustom = null;
+        if (choiceKey === 'other') {
+            if (!gate.allowOther) return false;
+            cleanCustom = String(customText == null ? '' : customText)
+                .replace(/[<>]/g, '')
+                .replace(/[\u0000-\u001F\u007F]/g, ' ')
+                .replace(/\s+/g, ' ')
+                .trim()
+                .slice(0, 240);
+            if (cleanCustom.length < 2) {
+                rs.gateOtherOpen = true;
+                rs.gateOtherError = 'Please write at least 2 characters for your own answer.';
+                this.renderActiveGateModal();
+                return false;
+            }
+        }
+
+        const answerRecord = {
+            questionId: gate.questionId,
+            selectedChoiceKey: choiceKey,
+            customAnswerText: cleanCustom
+        };
+        rs.responsesByQuestionId.set(gate.questionId, answerRecord);
+        rs.gateOtherOpen = false;
+        rs.gateOtherDraft = '';
+        rs.gateOtherError = '';
+        rs.gateWrongFeedback = '';
+        rs.gateSparkPendingAdvance = false;
+
+        const sessNum = Number(this.campaign && this.campaign.sessionNumber) || 1;
+        const sparkMsg = gate.spark || `Response saved privately to your Session ${sessNum} Table Card!`;
+        rs.gateSparkFeedback = sparkMsg;
+        rs.hudSparkToast = sparkMsg;
+        rs.hudSparkToastTimer = 4.5;
+        if (this.audio) this.audio.playCorrect();
+
+        // Dispatch/queue private response asynchronously (never blocks progression offline/pending!)
+        if (typeof this.options.onSaveResponses === 'function') {
+            try {
+                void this.options.onSaveResponses({
+                    sessionNumber: sessNum,
+                    mode: this.campaign.mode,
+                    responses: [answerRecord]
+                });
+            } catch (_e) {}
+        }
+
+        // Immediately advance to the next gate in this Stage, OR ignite Stage Spark & return to Center!
+        const stageNum = rs.activeGateStageNum;
+        const node = this.world && this.world.stageNodes.get(stageNum);
+        const gates = (node && node.def && Array.isArray(node.def.gates)) ? node.def.gates : [];
+
+        if (rs.activeGateIndex + 1 < gates.length) {
+            rs.activeGateIndex += 1;
+            this.renderHud();
+            this.renderActiveGateModal();
+            return true;
+        }
+
+        // Final gate in this Stage cleared -> ignite Stage Spark, close modal cleanly & light return beacons!
+        rs.carryingSparkStage = stageNum;
+        rs.stageSparkReady = true;
+        rs.activeGateStageNum = null;
+        rs.phase = 'playing';
+        rs.timerPaused = false;
+        this.closeModalCleanly();
+        this.syncStageVisualStates();
+        this.renderHud();
+        return true;
+    },
+
     async handleGateChoice(choiceKey, customText = null) {
         const rs = this.runState;
-        if (rs.phase !== 'gate') return;
+        if (rs.phase !== 'gate') return false;
         const gate = this.getCurrentGateObject();
-        if (!gate) return;
+        if (!gate) return false;
 
         // Cooldown lockout check for Mastery Locks
-        if (rs.masteryLockoutSec > 0) return;
+        if (rs.masteryLockoutSec > 0) return false;
 
-        // If user clicked "Other (My Own Answer)" button -> reveal private textarea first
+        // If user tapped "Other (My Own Answer)" option -> select "Other" & reveal private textarea
         if (choiceKey === 'other' && gate.allowOther && customText === null) {
             rs.gateOtherOpen = true;
+            rs.gateOtherError = '';
             rs.gateWrongFeedback = '';
             this.renderActiveGateModal();
-            return;
+            return true;
         }
 
         // Mastery Lock check (Post-Session M1–M6)
@@ -1175,61 +2143,29 @@ export const KoinoniaAlphaHubEngine = {
                         this.player.group.position.set(stNode.bridgeStartX, 0.45, stNode.bridgeStartZ);
                         this._vel.set(0, 0, 0);
                     }
-                    if (this.modalEl) {
-                        this.modalEl.hidden = true;
-                        this.modalEl.innerHTML = '';
-                    }
+                    this.closeModalCleanly();
                     this.renderHud();
-                    return;
+                    return false;
                 }
 
                 rs.masteryLockoutSec = MASTERY_COOLDOWN_SEC;
                 rs.gateWrongFeedback = `Not quite — -1 Lantern Charge (${rs.lanternCharges}/${MASTERY_MAX_CHARGES} left). Choices reshuffled after 3s cooldown!`;
                 this.renderActiveGateModal();
-                return;
+                return false;
             }
         }
 
-        // Accepted answer! Sanitize optional custom text for 'other'
-        let cleanCustom = null;
-        if (choiceKey === 'other' && gate.allowOther) {
-            cleanCustom = String(customText || '')
-                .replace(/[<>]/g, '')
-                .replace(/[\u0000-\u001F\u007F]/g, ' ')
-                .replace(/\s+/g, ' ')
-                .trim()
-                .slice(0, 240) || null;
-        }
-
-        const answerRecord = {
-            questionId: gate.questionId,
-            selectedChoiceKey: choiceKey,
-            customAnswerText: cleanCustom
-        };
-        rs.responsesByQuestionId.set(gate.questionId, answerRecord);
-        rs.gateOtherOpen = false;
-        rs.gateOtherDraft = '';
-        rs.gateWrongFeedback = '';
-        rs.gateSparkFeedback = gate.spark || 'Response saved privately to your Session 1 Table Card!';
-        if (this.audio) this.audio.playCorrect();
-
-        if (typeof this.options.onSaveResponses === 'function') {
-            try {
-                void this.options.onSaveResponses({
-                    mode: this.campaign.mode,
-                    responses: [answerRecord]
-                });
-            } catch (_e) {}
-        }
-
-        this.renderActiveGateModal();
+        return this.completeGateAnswer(gate, choiceKey, customText);
     },
 
+    // Kept for backward compatibility with callers that explicitly call advanceAfterGateSpark()
     advanceAfterGateSpark() {
         const rs = this.runState;
+        if (!rs.gateSparkPendingAdvance) return;
         const node = this.world && this.world.stageNodes.get(rs.activeGateStageNum);
         if (!node || !node.def) return;
         const gates = node.def.gates || [];
+        rs.gateSparkPendingAdvance = false;
 
         if (rs.activeGateIndex + 1 < gates.length) {
             rs.activeGateIndex += 1;
@@ -1237,20 +2173,18 @@ export const KoinoniaAlphaHubEngine = {
             rs.gateWrongFeedback = '';
             rs.gateOtherOpen = false;
             rs.gateOtherDraft = '';
+            rs.gateOtherError = '';
             this.renderActiveGateModal();
             return;
         }
 
-        // All gates on this Stage Island are complete -> award lit Stage Spark & guide player back to Center Welcome Table!
         rs.carryingSparkStage = rs.activeGateStageNum;
+        rs.stageSparkReady = true;
         rs.activeGateStageNum = null;
         rs.gateSparkFeedback = '';
         rs.phase = 'playing';
         rs.timerPaused = false;
-        if (this.modalEl) {
-            this.modalEl.hidden = true;
-            this.modalEl.innerHTML = '';
-        }
+        this.closeModalCleanly();
         this.syncStageVisualStates();
         this.renderHud();
     },
@@ -1262,7 +2196,10 @@ export const KoinoniaAlphaHubEngine = {
 
         rs.completedStages.add(turnedInStage);
         rs.carryingSparkStage = null;
+        rs.stageSparkReady = false;
         if (this.audio) this.audio.playTurnIn();
+
+        const sessNum = Number(this.campaign && this.campaign.sessionNumber) || 1;
 
         // Check if all 4 Stages are complete!
         if (rs.completedStages.size >= 4) {
@@ -1272,6 +2209,7 @@ export const KoinoniaAlphaHubEngine = {
             this.renderHud();
 
             const finalPayload = {
+                sessionNumber: sessNum,
                 mode: this.campaign.mode,
                 stagesCleared: 4,
                 actsCleared: 4,
@@ -1299,6 +2237,7 @@ export const KoinoniaAlphaHubEngine = {
         if (typeof this.options.onStageCheckpoint === 'function') {
             try {
                 void this.options.onStageCheckpoint({
+                    sessionNumber: sessNum,
                     mode: this.campaign.mode,
                     stageNum: nextStage,
                     actNum: nextStage,
@@ -1313,9 +2252,11 @@ export const KoinoniaAlphaHubEngine = {
     async handleSaveAndExit() {
         const rs = this.runState;
         const saveStage = rs.activeStageNum || 1;
+        const sessNum = Number(this.campaign && this.campaign.sessionNumber) || 1;
         if (typeof this.options.onSaveExit === 'function') {
             try {
                 await this.options.onSaveExit({
+                    sessionNumber: sessNum,
                     mode: this.campaign.mode,
                     stageNum: saveStage,
                     actNum: saveStage,
@@ -1333,7 +2274,7 @@ export const KoinoniaAlphaHubEngine = {
         this.elapsedTotal += stepDt;
         const rs = this.runState;
 
-        // Update scenic horizon clouds/ocean continuously
+        // Update scenic horizon clouds/ocean continuously (zero per-frame allocations)
         if (this.world && this.world.scenicHorizon && typeof this.world.scenicHorizon.update === 'function') {
             this.world.scenicHorizon.update(this.elapsedTotal, Boolean(this.options && this.options.isRestMode));
         }
@@ -1348,15 +2289,49 @@ export const KoinoniaAlphaHubEngine = {
             }
         }
 
-        // Rotate centerpiece & pedestals visually
+        // Fade out brief HUD spark toast cleanly
+        if (rs.hudSparkToastTimer > 0) {
+            rs.hudSparkToastTimer = Math.max(0, rs.hudSparkToastTimer - stepDt);
+            if (rs.hudSparkToastTimer === 0 && rs.hudSparkToast) {
+                rs.hudSparkToast = '';
+                const toastEl = this.hudEl && this.hudEl.querySelector('[data-kah-spark-toast]');
+                if (toastEl) toastEl.hidden = true;
+            }
+        }
+
+        // Animate centerpiece, gentle tree wind sway, shoreline foams, pedestals & wayfinding chevrons (O(1) zero alloc)
         if (this.world) {
             this.world.centerLantern.rotation.y += stepDt * 0.9;
             this.world.turnInRing.scale.setScalar(1 + Math.sin(this.elapsedTotal * 3.4) * 0.05);
             this.world.fireflyInst.rotation.y += stepDt * 0.14;
+            if (this.world.natureSwayGroup) {
+                this.world.natureSwayGroup.rotation.z = Math.sin(this.elapsedTotal * 1.15) * 0.008;
+            }
+            if (Array.isArray(this.world.islandFoams)) {
+                const fScale = 1 + Math.sin(this.elapsedTotal * 1.35) * 0.022;
+                for (let i = 0; i < this.world.islandFoams.length; i += 1) {
+                    this.world.islandFoams[i].scale.set(fScale, fScale, 1);
+                }
+            }
+            for (let i = 0; i < this.world.seatLanterns.length; i += 1) {
+                const seat = this.world.seatLanterns[i];
+                if (seat.lit && seat.sparkCone) {
+                    seat.sparkCone.position.y = 1.72 + Math.sin(this.elapsedTotal * 4.2 + i) * 0.12;
+                }
+            }
             for (const node of this.world.stageNodes.values()) {
                 if (node.pedCrystal) {
                     node.pedCrystal.rotation.y += stepDt * 1.4;
-                    node.pedCrystal.position.y = 1.65 + Math.sin(this.elapsedTotal * 2.5 + node.stageNum) * 0.14;
+                    node.pedCrystal.position.y = 1.68 + Math.sin(this.elapsedTotal * 2.5 + node.stageNum) * 0.14;
+                }
+                const activeChev = (node.stageNum === rs.activeStageNum && !rs.carryingSparkStage)
+                    || (rs.carryingSparkStage === node.stageNum);
+                if (activeChev && node.chevronMeshes) {
+                    const pulseDir = rs.carryingSparkStage === node.stageNum ? 1 : -1;
+                    for (let c = 0; c < node.chevronMeshes.length; c += 1) {
+                        const ch = node.chevronMeshes[c];
+                        ch.mat.opacity = 0.48 + 0.45 * (0.5 + 0.5 * Math.sin(this.elapsedTotal * 5.0 + pulseDir * ch.phase));
+                    }
                 }
             }
             if (this.world.hiddenSpriteObj && !this.world.hiddenSpriteObj.collected && this.world.hiddenSpriteObj.mesh) {
@@ -1426,22 +2401,25 @@ export const KoinoniaAlphaHubEngine = {
         if (rs.invulnTimer > 0) rs.invulnTimer = Math.max(0, rs.invulnTimer - stepDt);
         if (rs.jumpBufferTimer > 0) rs.jumpBufferTimer = Math.max(0, rs.jumpBufferTimer - stepDt);
 
-        // Compute horizontal input (zero per-frame allocations)
-        let ix = this.input.joyX;
-        let iz = this.input.joyY;
-        if (this.input.keys.has('KeyA') || this.input.keys.has('ArrowLeft')) ix -= 1;
-        if (this.input.keys.has('KeyD') || this.input.keys.has('ArrowRight')) ix += 1;
-        if (this.input.keys.has('KeyW') || this.input.keys.has('ArrowUp')) iz -= 1;
-        if (this.input.keys.has('KeyS') || this.input.keys.has('ArrowDown')) iz += 1;
-        const mag = Math.hypot(ix, iz);
+        // Compute horizontal input rotated cleanly by camera orbit yaw (zero per-frame allocations)
+        let rawIx = this.input.joyX;
+        let rawIz = this.input.joyY;
+        if (this.input.keys.has('KeyA') || this.input.keys.has('ArrowLeft')) rawIx -= 1;
+        if (this.input.keys.has('KeyD') || this.input.keys.has('ArrowRight')) rawIx += 1;
+        if (this.input.keys.has('KeyW') || this.input.keys.has('ArrowUp')) rawIz -= 1;
+        if (this.input.keys.has('KeyS') || this.input.keys.has('ArrowDown')) rawIz += 1;
+        const mag = Math.hypot(rawIx, rawIz);
+        let ix = 0;
+        let iz = 0;
         if (mag > 0.05) {
             const norm = mag > 1 ? 1 / mag : 1;
-            ix *= norm;
-            iz *= norm;
+            const lx = rawIx * norm;
+            const lz = rawIz * norm;
+            const cosY = Math.cos(this.cameraState.yaw);
+            const sinY = Math.sin(this.cameraState.yaw);
+            ix = lx * cosY + lz * sinY;
+            iz = -lx * sinY + lz * cosY;
             rs.facingYaw = Math.atan2(ix, iz);
-        } else {
-            ix = 0;
-            iz = 0;
         }
 
         // Air-Dash vs standard movement
@@ -1560,7 +2538,7 @@ export const KoinoniaAlphaHubEngine = {
             }
         }
 
-        // Fall into sea -> respawn cleanly at Center Hub (or active bridge rim)
+        // Fall into sea -> respawn cleanly at Center Hub
         if (pPos.y < -6.0) {
             rs.fallsCount += 1;
             if (this.audio) this.audio.playFall();
@@ -1586,14 +2564,14 @@ export const KoinoniaAlphaHubEngine = {
         if (!rs.carryingSparkStage) {
             const activeNode = this.world.stageNodes.get(rs.activeStageNum);
             if (activeNode && !rs.completedStages.has(rs.activeStageNum)) {
-                if (Math.hypot(pPos.x - activeNode.pedestalX, pPos.z - activeNode.pedestalZ) <= 2.3) {
+                if (Math.hypot(pPos.x - activeNode.pedestalX, pPos.z - activeNode.pedestalZ) <= 2.4) {
                     this.openStageGateModal(rs.activeStageNum);
                     return;
                 }
             }
         }
 
-        // Check Return-to-Center Welcome Table Turn-In!
+        // Check Return-to-Center Hub Turn-In!
         if (rs.carryingSparkStage && Math.hypot(pPos.x, pPos.z) <= WELCOME_TABLE_TURNIN_RADIUS) {
             void this.depositStageSparkAtWelcomeTable();
             return;
@@ -1608,12 +2586,19 @@ export const KoinoniaAlphaHubEngine = {
             );
         }
 
-        // Smooth camera follow (zero per-frame allocations)
+        // Smooth interactive orbit & zoom camera follow (zero per-frame allocations)
         if (this.camera) {
-            this._camTarget.set(pPos.x, pPos.y + 11.5, pPos.z + 14.5);
-            const lerp = 1 - Math.exp(-stepDt * 6.5);
+            const cs = this.cameraState;
+            const horiz = cs.dist * Math.cos(cs.pitch);
+            const elev = cs.dist * Math.sin(cs.pitch);
+            this._camTarget.set(
+                pPos.x + Math.sin(cs.yaw) * horiz,
+                pPos.y + 1.4 + elev,
+                pPos.z + Math.cos(cs.yaw) * horiz
+            );
+            const lerp = 1 - Math.exp(-stepDt * 7.2);
             this.camera.position.lerp(this._camTarget, lerp);
-            this.camera.lookAt(pPos.x, pPos.y + 1.0, pPos.z);
+            this.camera.lookAt(pPos.x, pPos.y + 1.35, pPos.z);
         }
 
         // Update HUD timer text smoothly without rebuilding DOM
@@ -1627,12 +2612,16 @@ export const KoinoniaAlphaHubEngine = {
         if (!this.hudEl || !this.campaign) return;
         const rs = this.runState;
         const stDef = this.getActiveStageDef();
+        const hubName = this.campaign.hubTitle || 'Center Welcome Table';
         const guideText = rs.carryingSparkStage
-            ? (stDef ? stDef.returnText : 'Return your Stage Spark to the Center Welcome Table!')
+            ? (stDef && stDef.returnText
+                ? stDef.returnText
+                : `Carry the Stage ${rs.carryingSparkStage} Spark back to the Center ${hubName}!`)
             : (stDef ? stDef.guideText : 'Cross the lit bridge to begin!');
         const answeredCount = rs.responsesByQuestionId.size;
         const totalGates = Number(this.campaign.totalGates) || 10;
         const muteIcon = this.audio && this.audio.muted ? '🔇' : '🔊';
+        const overviewActive = Boolean(this.cameraState && this.cameraState.overviewActive);
 
         this.hudEl.innerHTML = `
             <div class="kah-topbar">
@@ -1645,27 +2634,37 @@ export const KoinoniaAlphaHubEngine = {
                     ${rs.spriteFound ? '<span class="kah-stat kah-stat--sprite">✨ Sprite</span>' : ''}
                 </div>
                 <div class="kah-topbar__actions">
-                    <button type="button" class="kah-hud-btn" data-kah-save-exit="1">💾 Save &amp; Exit</button>
+                    <div class="kah-cam-group" role="group" aria-label="Camera Zoom Controls">
+                        <button type="button" class="kah-hud-btn kah-cam-btn" data-kah-cam-zoom-out="1" aria-label="Zoom Out">−</button>
+                        <button type="button" class="kah-hud-btn kah-cam-btn" data-kah-cam-zoom-in="1" aria-label="Zoom In">+</button>
+                        <button type="button" class="kah-hud-btn kah-cam-btn ${overviewActive ? 'kah-cam-btn--active' : ''}" data-kah-cam-overview="1" aria-label="Island Overview">🔭</button>
+                    </div>
+                    <button type="button" class="kah-hud-btn" data-kah-save-exit="1">💾 Save</button>
                     <button type="button" class="kah-hud-btn" data-kah-audio="1" aria-label="Toggle Audio">${muteIcon}</button>
                     <button type="button" class="kah-hud-btn kah-hud-btn--close" data-kah-close="1" aria-label="Close">✕</button>
                 </div>
             </div>
-            <div class="kah-guide-pill" data-kah-guide="1">
+            <div class="kah-guide-pill ${rs.carryingSparkStage ? 'kah-guide-pill--spark' : ''}" data-kah-guide="1">
                 ${rs.carryingSparkStage ? '🔥' : '🔑'} ${escapeHtml(guideText)}
             </div>
+            ${rs.hudSparkToast && rs.hudSparkToastTimer > 0
+                ? `<div class="kah-spark-toast" data-kah-spark-toast="1">✨ ${escapeHtml(rs.hudSparkToast)}</div>`
+                : ''}
         `;
     },
 
     renderBriefingModal() {
         if (!this.modalEl || !this.campaign) return;
         const rs = this.runState;
+        const sessNum = Number(this.campaign.sessionNumber) || 1;
+        const hubName = this.campaign.hubTitle || 'Welcome Table';
         const resumeLabel = rs.activeStageNum > 1
             ? `▶ Resume Stage ${rs.activeStageNum}/4`
-            : '🚀 Begin Stage 1/4 at Welcome Table';
+            : `🚀 Begin Stage 1/4 at ${hubName}`;
         this.modalEl.hidden = false;
         this.modalEl.innerHTML = `
             <div class="kah-modal" role="dialog" aria-label="${escapeHtml(this.campaign.title)} Briefing">
-                <div class="kah-modal__micro">ALPHA YOUTH SESSION 1 · ${escapeHtml(this.campaign.modeLabel)}</div>
+                <div class="kah-modal__micro">ALPHA YOUTH SESSION ${sessNum} · ${escapeHtml(this.campaign.modeLabel)}</div>
                 <h3 class="kah-modal__title">${escapeHtml(this.campaign.title)}</h3>
                 <p class="kah-modal__desc">${escapeHtml(this.campaign.briefingIntro)}</p>
                 <div class="kah-stage-chips">
@@ -1703,43 +2702,23 @@ export const KoinoniaAlphaHubEngine = {
             ? `<div class="kah-charges" data-kah-charges="1">🏮 Lantern Charges: ${'🔥'.repeat(rs.lanternCharges)}${'⚫'.repeat(Math.max(0, MASTERY_MAX_CHARGES - rs.lanternCharges))} (${rs.lanternCharges}/${MASTERY_MAX_CHARGES})</div>`
             : '';
 
+        const prevSparkBannerHtml = rs.gateSparkFeedback
+            ? `<div class="kah-spark-inline" data-kah-spark="1">✨ ${escapeHtml(rs.gateSparkFeedback)}</div>`
+            : '';
+
         const otherBoxHtml = rs.gateOtherOpen && gate.allowOther
             ? `
                 <div class="kah-other-box" data-kah-other-box="1">
                     <div class="kah-privacy-note" data-kah-privacy-note="1">🔒 ${escapeHtml(this.campaign.privacyNote || PRIVACY_NOTE_DEFAULT)}</div>
-                    <textarea class="kah-other-textarea" data-kah-other-input="1" maxlength="240" rows="3" placeholder="Write your honest thought in your own words (max 240 chars)...">${escapeHtml(rs.gateOtherDraft)}</textarea>
+                    <textarea class="kah-other-textarea" data-kah-other-input="1" maxlength="240" rows="3" placeholder="Write your honest thought in your own words (min 2 chars, max 240)...">${escapeHtml(rs.gateOtherDraft)}</textarea>
+                    ${rs.gateOtherError ? `<div class="kah-wrong-banner" data-kah-other-error="1">⚠️ ${escapeHtml(rs.gateOtherError)}</div>` : ''}
                     <div class="kah-other-footer">
                         <span class="kah-char-count">${rs.gateOtherDraft.length}/240</span>
-                        <button type="button" class="kah-btn-primary" data-kah-other-submit="1">Save Private Answer</button>
+                        <button type="button" class="kah-btn-primary kah-btn-submit-other" data-kah-submit-other="1" data-kah-other-submit="1">Save &amp; Continue →</button>
                     </div>
                 </div>
             `
             : '';
-
-        const bodyHtml = rs.gateSparkFeedback
-            ? `
-                <div class="kah-spark-box" data-kah-spark="1">
-                    <div class="kah-spark-box__icon">✨</div>
-                    <p>${escapeHtml(rs.gateSparkFeedback)}</p>
-                </div>
-                <div class="kah-modal__actions">
-                    <button type="button" class="kah-btn-primary" data-kah-gate-continue="1">
-                        ${rs.activeGateIndex + 1 < stageGates.length ? 'Next Gate →' : `Take Stage ${rs.activeGateStageNum} Spark to Welcome Table 🔥`}
-                    </button>
-                </div>
-            `
-            : `
-                ${chargesHtml}
-                ${rs.gateWrongFeedback ? `<div class="kah-wrong-banner" data-kah-wrong="1">⚠️ ${escapeHtml(rs.gateWrongFeedback)}${lockoutSec > 0 ? ` (${lockoutSec}s)` : ''}</div>` : ''}
-                <div class="${isWordBank ? 'kah-wordbank-grid' : 'kah-choice-list'}" role="group" aria-label="Gate choices">
-                    ${displayChoices.map((ch) => (
-                        `<button type="button" class="${isWordBank ? 'kah-word-chip' : 'kah-choice-btn'} ${ch.key === 'other' ? 'kah-choice-btn--other' : ''}" data-kah-choice="${escapeHtml(ch.key)}" ${lockoutSec > 0 ? 'disabled' : ''}>
-                            ${escapeHtml(ch.label)}
-                        </button>`
-                    )).join('')}
-                </div>
-                ${otherBoxHtml}
-            `;
 
         this.modalEl.hidden = false;
         this.modalEl.innerHTML = `
@@ -1747,8 +2726,19 @@ export const KoinoniaAlphaHubEngine = {
                 <div class="kah-modal__micro">
                     STAGE ${rs.activeGateStageNum}/4 · ${escapeHtml(node.def.title)} · GATE ${rs.activeGateIndex + 1}/${stageGates.length} · ⏸ TIMER PAUSED
                 </div>
+                ${prevSparkBannerHtml}
                 <h3 class="kah-modal__title">${escapeHtml(gate.prompt)}</h3>
-                ${bodyHtml}
+                ${chargesHtml}
+                ${rs.gateWrongFeedback ? `<div class="kah-wrong-banner" data-kah-wrong="1">⚠️ ${escapeHtml(rs.gateWrongFeedback)}${lockoutSec > 0 ? ` (${lockoutSec}s)` : ''}</div>` : ''}
+                <div class="${isWordBank ? 'kah-wordbank-grid' : 'kah-choice-list'}" role="group" aria-label="Gate choices">
+                    ${displayChoices.map((ch) => {
+                        const isOtherSelected = ch.key === 'other' && rs.gateOtherOpen;
+                        return `<button type="button" class="${isWordBank ? 'kah-word-chip' : 'kah-choice-btn'} ${ch.key === 'other' ? 'kah-choice-btn--other' : ''} ${isOtherSelected ? 'kah-choice-btn--selected' : ''}" data-kah-choice="${escapeHtml(ch.key)}" ${lockoutSec > 0 ? 'disabled' : ''}>
+                            ${escapeHtml(ch.label)}
+                        </button>`;
+                    }).join('')}
+                </div>
+                ${otherBoxHtml}
             </div>
         `;
     },
@@ -1756,6 +2746,7 @@ export const KoinoniaAlphaHubEngine = {
     renderCompletionModal() {
         if (!this.modalEl || !this.campaign) return;
         const rs = this.runState;
+        const sessNum = Number(this.campaign.sessionNumber) || 1;
         const medal = computeLocalMedal(rs.elapsedMs, this.campaign);
         const mDisp = medalDisplay(medal);
         const zeroFall = rs.fallsCount === 0;
@@ -1763,7 +2754,7 @@ export const KoinoniaAlphaHubEngine = {
         const lb = Array.isArray(serverRes.leaderboard) ? serverRes.leaderboard : [];
         const callerStanding = serverRes.callerStanding || null;
 
-        // Build private My Session 1 Table Card (player's own 10 answers ONLY!)
+        // Build private My Session Table Card (player's own 10 answers ONLY!)
         const tableCardRows = (this.campaign.gates || []).map((g, idx) => {
             const ans = rs.responsesByQuestionId.get(g.questionId);
             let answerText = 'Not answered yet';
@@ -1784,12 +2775,13 @@ export const KoinoniaAlphaHubEngine = {
         }).join('');
 
         const otherMode = this.campaign.mode === 'pre' ? 'after' : 'pre';
-        const otherLabel = otherMode === 'after' ? '🔥 Play Post-Session: Life to the Full' : '⚡ Play Pre-Session: Welcome to the Conversation';
+        const otherLabel = this.campaign.otherModeButtonLabel
+            || (otherMode === 'after' ? `🔥 Play Session ${sessNum} Post-Session` : `⚡ Play Session ${sessNum} Pre-Session`);
 
         this.modalEl.hidden = false;
         this.modalEl.innerHTML = `
-            <div class="kah-modal kah-modal--complete" role="dialog" aria-label="Session 1 Complete">
-                <div class="kah-modal__micro">SESSION 1 MINI-ISLAND COMPLETE · ALL 4 STAGES LIT</div>
+            <div class="kah-modal kah-modal--complete" role="dialog" aria-label="Session ${sessNum} Complete">
+                <div class="kah-modal__micro">SESSION ${sessNum} MINI-ISLAND COMPLETE · ALL 4 STAGES LIT</div>
                 <h3 class="kah-modal__title">${mDisp.icon} ${escapeHtml(this.campaign.title)} Cleared!</h3>
                 <div class="kah-reward-badges">
                     <span class="kah-reward-chip">${mDisp.icon} ${escapeHtml(mDisp.label)} · ${formatHubMs(rs.elapsedMs)}</span>
@@ -1798,7 +2790,7 @@ export const KoinoniaAlphaHubEngine = {
                     ${this.campaign.unlocksRelic ? `<span class="kah-reward-chip">🏆 Relic: ${escapeHtml(this.campaign.relicName)}</span>` : ''}
                 </div>
                 <div class="kah-tablecard-section">
-                    <h4>📋 My Session 1 Table Card (Private — For Your Fire Circle)</h4>
+                    <h4>📋 My Session ${sessNum} Table Card (Private — For Your Fire Circle)</h4>
                     <p class="kah-modal__tip">${escapeHtml(ZERO_PRESSURE_NOTE)}</p>
                     <ol class="kah-tablecard-list">${tableCardRows}</ol>
                 </div>
@@ -1838,18 +2830,21 @@ export const KoinoniaAlphaHubEngine = {
                 this.requestDash();
                 return;
             }
+            if (code === 'Equal' || code === 'NumpadAdd') {
+                this.adjustCameraZoom(-2.5);
+                return;
+            }
+            if (code === 'Minus' || code === 'NumpadSubtract') {
+                this.adjustCameraZoom(2.5);
+                return;
+            }
             this.input.keys.add(code);
         };
         this._boundKeyUp = (e) => {
             this.input.keys.delete(e.code || '');
         };
         this._boundResize = () => {
-            if (!this.renderer || !this.camera) return;
-            const w = window.innerWidth || 1024;
-            const h = Math.max(1, window.innerHeight || 768);
-            this.camera.aspect = w / h;
-            this.camera.updateProjectionMatrix();
-            this.renderer.setSize(w, h, false);
+            this.handleResize();
         };
         this._boundVisChange = () => {
             if (document.hidden) {
@@ -1857,6 +2852,13 @@ export const KoinoniaAlphaHubEngine = {
             } else if (this.isOpenFlag) {
                 this.startLoop();
             }
+        };
+        this._boundWheel = (e) => {
+            if (!this.isOpenFlag || this.runState.phase !== 'playing') return;
+            if (e && e.target && typeof e.target.closest === 'function' && e.target.closest('[data-kah-modal]')) return;
+            if (e && typeof e.preventDefault === 'function') e.preventDefault();
+            const dy = Number(e && e.deltaY) || 0;
+            this.adjustCameraZoom(dy > 0 ? 2.2 : (dy < 0 ? -2.2 : 0));
         };
         this._boundClick = (e) => {
             const target = e && e.target;
@@ -1881,6 +2883,18 @@ export const KoinoniaAlphaHubEngine = {
                 }
                 return;
             }
+            if (target.closest('[data-kah-cam-zoom-in]')) {
+                this.adjustCameraZoom(-3.2);
+                return;
+            }
+            if (target.closest('[data-kah-cam-zoom-out]')) {
+                this.adjustCameraZoom(3.2);
+                return;
+            }
+            if (target.closest('[data-kah-cam-overview]')) {
+                this.toggleCameraOverview();
+                return;
+            }
             if (target.closest('[data-kah-jump]')) {
                 this.requestJump();
                 return;
@@ -1895,7 +2909,7 @@ export const KoinoniaAlphaHubEngine = {
                 void this.handleGateChoice(key, null);
                 return;
             }
-            if (target.closest('[data-kah-other-submit]')) {
+            if (target.closest('[data-kah-submit-other]') || target.closest('[data-kah-other-submit]')) {
                 const ta = this.modalEl && this.modalEl.querySelector('[data-kah-other-input]');
                 const val = ta ? ta.value : this.runState.gateOtherDraft;
                 void this.handleGateChoice('other', val);
@@ -1917,53 +2931,106 @@ export const KoinoniaAlphaHubEngine = {
             const target = e && e.target;
             if (target && target.matches && target.matches('[data-kah-other-input]')) {
                 this.runState.gateOtherDraft = String(target.value || '').slice(0, 240);
+                if (this.runState.gateOtherError && this.runState.gateOtherDraft.trim().length >= 2) {
+                    this.runState.gateOtherError = '';
+                    const errEl = this.modalEl && this.modalEl.querySelector('[data-kah-other-error]');
+                    if (errEl) errEl.hidden = true;
+                }
                 const cnt = this.modalEl && this.modalEl.querySelector('.kah-char-count');
                 if (cnt) cnt.textContent = `${this.runState.gateOtherDraft.length}/240`;
             }
         };
         this._boundPointerDown = (e) => {
-            const joy = e && e.target && e.target.closest ? e.target.closest('[data-kah-joystick]') : null;
-            if (!joy) return;
-            const rect = joy.getBoundingClientRect ? joy.getBoundingClientRect() : { left: 0, top: 0, width: 100, height: 100 };
-            this.input.joyActive = true;
-            this.input.joyPointerId = e.pointerId;
-            this.input.joyOriginX = rect.left + rect.width * 0.5;
-            this.input.joyOriginY = rect.top + rect.height * 0.5;
+            const target = e && e.target;
+            const joy = target && target.closest ? target.closest('[data-kah-joystick]') : null;
+            if (joy) {
+                const rect = joy.getBoundingClientRect ? joy.getBoundingClientRect() : { left: 0, top: 0, width: 100, height: 100 };
+                this.input.joyActive = true;
+                this.input.joyPointerId = e.pointerId;
+                this.input.joyOriginX = rect.left + rect.width * 0.5;
+                this.input.joyOriginY = rect.top + rect.height * 0.5;
+                return;
+            }
+            // Ignore HUD buttons, action buttons & modals for canvas orbit/pinch
+            if (target && target.closest && (
+                target.closest('[data-kah-modal]')
+                || target.closest('[data-kah-hud]')
+                || target.closest('[data-kah-controls]')
+            )) {
+                return;
+            }
+            if (this.runState.phase !== 'playing') return;
+            this.input.camPointers.set(e.pointerId, { x: Number(e.clientX) || 0, y: Number(e.clientY) || 0 });
+            if (this.input.camPointers.size === 2) {
+                const pts = Array.from(this.input.camPointers.values());
+                this.input.lastPinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+            }
         };
         this._boundPointerMove = (e) => {
-            if (!this.input.joyActive || e.pointerId !== this.input.joyPointerId) return;
-            const dx = (e.clientX || 0) - this.input.joyOriginX;
-            const dy = (e.clientY || 0) - this.input.joyOriginY;
-            const maxR = 44;
-            const dist = Math.hypot(dx, dy);
-            const cl = Math.min(dist, maxR);
-            const nx = dist > 1 ? (dx / dist) * (cl / maxR) : 0;
-            const ny = dist > 1 ? (dy / dist) * (cl / maxR) : 0;
-            this.input.joyX = nx;
-            this.input.joyY = ny;
-            const knob = this.overlayEl && this.overlayEl.querySelector('[data-kah-joystick-knob]');
-            if (knob && knob.style) {
-                knob.style.transform = `translate(${Math.round(nx * maxR)}px, ${Math.round(ny * maxR)}px)`;
+            if (this.input.joyActive && e.pointerId === this.input.joyPointerId) {
+                const dx = (e.clientX || 0) - this.input.joyOriginX;
+                const dy = (e.clientY || 0) - this.input.joyOriginY;
+                const maxR = 44;
+                const dist = Math.hypot(dx, dy);
+                const cl = Math.min(dist, maxR);
+                const nx = dist > 1 ? (dx / dist) * (cl / maxR) : 0;
+                const ny = dist > 1 ? (dy / dist) * (cl / maxR) : 0;
+                this.input.joyX = nx;
+                this.input.joyY = ny;
+                const knob = this.overlayEl && this.overlayEl.querySelector('[data-kah-joystick-knob]');
+                if (knob && knob.style) {
+                    knob.style.transform = `translate(${Math.round(nx * maxR)}px, ${Math.round(ny * maxR)}px)`;
+                }
+                return;
+            }
+            if (!this.input.camPointers.has(e.pointerId)) return;
+            const prev = this.input.camPointers.get(e.pointerId);
+            const curX = Number(e.clientX) || 0;
+            const curY = Number(e.clientY) || 0;
+            this.input.camPointers.set(e.pointerId, { x: curX, y: curY });
+
+            if (this.input.camPointers.size === 1) {
+                const dx = curX - prev.x;
+                const dy = curY - prev.y;
+                this.orbitCamera(-dx * 0.0065, dy * 0.0045);
+            } else if (this.input.camPointers.size >= 2) {
+                const pts = Array.from(this.input.camPointers.values());
+                const nextDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+                if (this.input.lastPinchDist !== null) {
+                    this.handlePinchZoom(this.input.lastPinchDist, nextDist);
+                }
+                this.input.lastPinchDist = nextDist;
             }
         };
         this._boundPointerUp = (e) => {
-            if (!this.input.joyActive || e.pointerId !== this.input.joyPointerId) return;
-            this.input.joyActive = false;
-            this.input.joyPointerId = null;
-            this.input.joyX = 0;
-            this.input.joyY = 0;
-            const knob = this.overlayEl && this.overlayEl.querySelector('[data-kah-joystick-knob]');
-            if (knob && knob.style) knob.style.transform = 'translate(0px, 0px)';
+            if (this.input.joyActive && e.pointerId === this.input.joyPointerId) {
+                this.input.joyActive = false;
+                this.input.joyPointerId = null;
+                this.input.joyX = 0;
+                this.input.joyY = 0;
+                const knob = this.overlayEl && this.overlayEl.querySelector('[data-kah-joystick-knob]');
+                if (knob && knob.style) knob.style.transform = 'translate(0px, 0px)';
+            }
+            if (this.input.camPointers.has(e.pointerId)) {
+                this.input.camPointers.delete(e.pointerId);
+                if (this.input.camPointers.size < 2) {
+                    this.input.lastPinchDist = null;
+                }
+            }
         };
 
         window.addEventListener('keydown', this._boundKeyDown);
         window.addEventListener('keyup', this._boundKeyUp);
         window.addEventListener('resize', this._boundResize);
+        if (window.visualViewport && typeof window.visualViewport.addEventListener === 'function') {
+            window.visualViewport.addEventListener('resize', this._boundResize);
+        }
         document.addEventListener('visibilitychange', this._boundVisChange);
         if (this.overlayEl) {
             this.overlayEl.addEventListener('click', this._boundClick);
             this.overlayEl.addEventListener('input', this._boundInput);
             this.overlayEl.addEventListener('pointerdown', this._boundPointerDown);
+            this.overlayEl.addEventListener('wheel', this._boundWheel, { passive: false });
         }
         window.addEventListener('pointermove', this._boundPointerMove);
         window.addEventListener('pointerup', this._boundPointerUp);
@@ -1973,12 +3040,18 @@ export const KoinoniaAlphaHubEngine = {
     unbindEvents() {
         if (this._boundKeyDown) window.removeEventListener('keydown', this._boundKeyDown);
         if (this._boundKeyUp) window.removeEventListener('keyup', this._boundKeyUp);
-        if (this._boundResize) window.removeEventListener('resize', this._boundResize);
+        if (this._boundResize) {
+            window.removeEventListener('resize', this._boundResize);
+            if (window.visualViewport && typeof window.visualViewport.removeEventListener === 'function') {
+                window.visualViewport.removeEventListener('resize', this._boundResize);
+            }
+        }
         if (this._boundVisChange) document.removeEventListener('visibilitychange', this._boundVisChange);
         if (this.overlayEl) {
             if (this._boundClick) this.overlayEl.removeEventListener('click', this._boundClick);
             if (this._boundInput) this.overlayEl.removeEventListener('input', this._boundInput);
             if (this._boundPointerDown) this.overlayEl.removeEventListener('pointerdown', this._boundPointerDown);
+            if (this._boundWheel) this.overlayEl.removeEventListener('wheel', this._boundWheel);
         }
         if (this._boundPointerMove) window.removeEventListener('pointermove', this._boundPointerMove);
         if (this._boundPointerUp) {
@@ -1991,6 +3064,7 @@ export const KoinoniaAlphaHubEngine = {
         this._boundVisChange = null;
         this._boundClick = null;
         this._boundInput = null;
+        this._boundWheel = null;
         this._boundPointerDown = null;
         this._boundPointerMove = null;
         this._boundPointerUp = null;
@@ -2024,6 +3098,7 @@ export const KoinoniaAlphaHubEngine = {
 
     close({ silentCloseCallback = false } = {}) {
         const onCloseCb = !silentCloseCallback && this.options ? this.options.onClose : null;
+        this.closeModalCleanly();
         this.dispose();
         if (typeof onCloseCb === 'function') {
             try { onCloseCb(); } catch (_e) {}
@@ -2035,6 +3110,8 @@ export const KoinoniaAlphaHubEngine = {
         this.stopLoop();
         this.unbindEvents();
         this.input.keys.clear();
+        this.input.camPointers.clear();
+        this.input.lastPinchDist = null;
 
         if (this.player) {
             const api = resolveAvatarApi();
@@ -2082,7 +3159,8 @@ export const KoinoniaAlphaHub = Object.freeze({
     close: () => KoinoniaAlphaHubEngine.close(),
     isOpen: () => KoinoniaAlphaHubEngine.isOpen(),
     dispose: () => KoinoniaAlphaHubEngine.dispose(),
-    formatHubMs
+    formatHubMs,
+    buildDynamicSignboardSprite
 });
 
 if (typeof window !== 'undefined') {

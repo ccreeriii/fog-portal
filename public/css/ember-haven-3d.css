@@ -6530,12 +6530,26 @@ body.eh-body-locked {
 .kah-overlay {
     position: fixed;
     inset: 0;
+    width: 100%;
+    height: 100dvh;
     z-index: 13360;
     background: #0F172A;
     color: #FFFDF9;
     font-family: inherit;
     overflow: hidden;
     touch-action: none;
+}
+
+.kah-overlay textarea,
+.kah-overlay input,
+.ksr-overlay textarea,
+.ksr-overlay input,
+.kob-overlay textarea,
+.kob-overlay input,
+#emberHavenOverlay textarea,
+#emberHavenOverlay input {
+    font-size: 16px !important;
+    line-height: 1.4;
 }
 
 .kah-overlay[hidden] {
@@ -6555,7 +6569,8 @@ body.eh-body-locked {
     top: 0;
     left: 0;
     right: 0;
-    padding: max(10px, env(safe-area-inset-top)) 12px 0;
+    padding: max(10px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 0 max(12px, env(safe-area-inset-left));
+    box-sizing: border-box;
     pointer-events: none;
     display: flex;
     flex-direction: column;
@@ -6614,6 +6629,25 @@ body.eh-body-locked {
     border-color: rgba(254, 202, 202, 0.5);
 }
 
+.kah-cam-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.kah-cam-btn {
+    min-width: 32px;
+    padding: 5px 8px;
+    font-size: 0.84rem;
+    line-height: 1.1;
+}
+
+.kah-cam-btn--active {
+    background: rgba(234, 88, 12, 0.92);
+    border-color: #FDE68A;
+    color: #FFFBEB;
+}
+
 .kah-guide-pill {
     align-self: center;
     padding: 6px 14px;
@@ -6627,12 +6661,32 @@ body.eh-body-locked {
     text-align: center;
 }
 
+.kah-guide-pill--spark {
+    border-color: rgba(251, 191, 36, 0.9);
+    background: rgba(120, 53, 15, 0.92);
+    color: #FEF3C7;
+}
+
+.kah-spark-toast {
+    align-self: center;
+    padding: 5px 12px;
+    border-radius: 999px;
+    background: rgba(254, 243, 199, 0.94);
+    border: 1px solid #F59E0B;
+    color: #78350F;
+    font-size: 0.76rem;
+    font-weight: 700;
+    max-width: 90vw;
+    text-align: center;
+}
+
 .kah-controls {
     position: absolute;
     left: 0;
     right: 0;
-    bottom: max(16px, env(safe-area-inset-bottom));
-    padding: 0 18px;
+    bottom: max(12px, env(safe-area-inset-bottom));
+    padding: 0 max(12px, env(safe-area-inset-right)) 0 max(12px, env(safe-area-inset-left));
+    box-sizing: border-box;
     display: flex;
     align-items: flex-end;
     justify-content: space-between;
@@ -6697,8 +6751,10 @@ body.eh-body-locked {
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: 14px;
+    padding: max(14px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
     overflow-y: auto;
+    touch-action: pan-y;
+    -webkit-overflow-scrolling: touch;
 }
 
 .kah-modal-backdrop[hidden] {
@@ -6708,8 +6764,10 @@ body.eh-body-locked {
 .kah-modal {
     width: 100%;
     max-width: 560px;
-    max-height: 88vh;
+    max-height: 86dvh;
     overflow-y: auto;
+    touch-action: pan-y;
+    -webkit-overflow-scrolling: touch;
     background: #FFFDF9;
     color: #1F1208;
     border-radius: 20px;
@@ -6823,6 +6881,25 @@ body.eh-body-locked {
     color: #0369A1;
 }
 
+.kah-choice-btn--selected {
+    border-style: solid;
+    border-color: #EA580C;
+    background: #FFF7ED;
+    color: #9A3412;
+    box-shadow: 0 0 0 2px rgba(234, 88, 12, 0.18);
+}
+
+.kah-spark-inline {
+    padding: 8px 12px;
+    border-radius: 10px;
+    background: #FFFBEB;
+    border: 1px solid #F59E0B;
+    color: #78350F;
+    font-size: 0.78rem;
+    font-weight: 700;
+    line-height: 1.4;
+}
+
 .kah-wordbank-grid {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -6857,8 +6934,36 @@ body.eh-body-locked {
     border: 1.5px solid #94A3B8;
     padding: 9px 10px;
     font-family: inherit;
-    font-size: 0.85rem;
+    font-size: 16px !important;
+    line-height: 1.4;
     resize: vertical;
+}
+
+@media (max-width: 480px) {
+    .kah-topbar {
+        gap: 6px;
+    }
+    .kah-title {
+        display: none;
+    }
+    .kah-badge,
+    .kah-stat,
+    .kah-hud-btn {
+        font-size: 0.72rem;
+        padding: 4px 8px;
+    }
+    .kah-joystick {
+        width: 90px;
+        height: 90px;
+    }
+    .kah-action-btns {
+        gap: 8px;
+    }
+    .kah-action-btn {
+        min-width: 66px;
+        min-height: 52px;
+        font-size: 0.75rem;
+    }
 }
 
 .kah-other-footer {

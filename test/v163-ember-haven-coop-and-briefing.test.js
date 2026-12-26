@@ -826,14 +826,14 @@ test('v163 — Ember Haven 3D Part 2: Live 2–4P Co-Op Rooms, Presence, Brandin
     });
 
     await t.test('3. In-App /faq/ v163 Sync Preserves FlameKeep, Sites, Offline Mode & Wave 1 Contact Support Security', async () => {
-        assert.equal(FAQ_ASSET_VERSION, '183', 'FAQ_ASSET_VERSION must be 163');
+        assert.equal(FAQ_ASSET_VERSION, '184', 'FAQ_ASSET_VERSION must be 163');
         assert.equal(FAQ_SECTIONS.length, 10, 'All 10 canonical FAQ sections must remain intact');
 
         const faqRes = await sandbox.request('/faq/', { cookie: alice.cookie });
         assert.equal(faqRes.status, 200);
-        assert.ok(faqRes.text.includes('v183 / Current Portal Features'), '/faq/ must display v163 release pill');
-        assert.ok(faqRes.text.includes('/css/fog-faq.css?v=183'), '/faq/ must load fog-faq.css?v=163');
-        assert.ok(faqRes.text.includes('/js/fog-faq.js?v=183'), '/faq/ must load fog-faq.js?v=163');
+        assert.ok(faqRes.text.includes('v184 / Current Portal Features'), '/faq/ must display v163 release pill');
+        assert.ok(faqRes.text.includes('/css/fog-faq.css?v=184'), '/faq/ must load fog-faq.css?v=163');
+        assert.ok(faqRes.text.includes('/js/fog-faq.js?v=184'), '/faq/ must load fog-faq.js?v=163');
 
         const requiredPhrases = [
             'Ember Haven 3D',
@@ -929,19 +929,19 @@ test('v163 — Ember Haven 3D Part 2: Live 2–4P Co-Op Rooms, Presence, Brandin
         assert.ok(engineCss.includes('overscroll-behavior: contain'), 'Modals must contain scroll bounce');
 
         // v163 Cache-Busting & 100% index.html -> sw.js Precache Parity
-        assert.ok(swSource.includes("const CACHE_NAME = 'fog-portal-v183';"));
-        assert.ok(swSource.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v183';"));
-        assert.ok(swSource.includes("'/css/ember-haven-3d.css?v=183'"));
-        assert.ok(swSource.includes("'/js/ember-haven-3d.js?v=183'"));
-        assert.ok(swSource.includes("'/css/fog-faq.css?v=183'"));
-        assert.ok(swSource.includes("'/js/fog-faq.js?v=183'"));
-        assert.ok(indexHtml.includes('fog_sw_reloaded_v183'));
-        assert.ok(indexHtml.includes('/css/ember-haven-3d.css?v=183'));
-        assert.ok(indexHtml.includes('<script type="module" src="/js/ember-haven-3d.js?v=183"></script>'));
-        assert.ok(staticFaqHtml.includes('/css/fog-faq.css?v=183'));
-        assert.ok(staticFaqHtml.includes('/js/fog-faq.js?v=183'));
-        assert.ok(staticFaqHtml.includes('v183 / Current Portal Features'));
-        assert.ok(faqShim.includes('/js/fog-faq.js?v=183'));
+        assert.ok(swSource.includes("const CACHE_NAME = 'fog-portal-v184';"));
+        assert.ok(swSource.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v184';"));
+        assert.ok(swSource.includes("'/css/ember-haven-3d.css?v=184'"));
+        assert.ok(swSource.includes("'/js/ember-haven-3d.js?v=184'"));
+        assert.ok(swSource.includes("'/css/fog-faq.css?v=184'"));
+        assert.ok(swSource.includes("'/js/fog-faq.js?v=184'"));
+        assert.ok(indexHtml.includes('fog_sw_reloaded_v184'));
+        assert.ok(indexHtml.includes('/css/ember-haven-3d.css?v=184'));
+        assert.ok(indexHtml.includes('<script type="module" src="/js/ember-haven-3d.js?v=184"></script>'));
+        assert.ok(staticFaqHtml.includes('/css/fog-faq.css?v=184'));
+        assert.ok(staticFaqHtml.includes('/js/fog-faq.js?v=184'));
+        assert.ok(staticFaqHtml.includes('v184 / Current Portal Features'));
+        assert.ok(faqShim.includes('/js/fog-faq.js?v=184'));
 
         const indexAssets = extractIndexLocalAssets(indexHtml);
         const missingFromSw = indexAssets.filter((url) => !swSource.includes(`'${url}'`));

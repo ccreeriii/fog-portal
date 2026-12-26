@@ -32,7 +32,7 @@ import {
     buildSanctuaryRelicsGroup,
     updateSanctuaryRelics,
     createChapterStage
-} from './ember-haven-chapters.js?v=183';
+} from './ember-haven-chapters.js?v=184';
 import {
     DEFAULT_ARCHIPELAGO_PLACES,
     getDistrictChipLabel,
@@ -61,29 +61,32 @@ import {
     stepFreeRoamWalker,
     createOuterCrowdManager,
     updatePlayerWalk
-} from './koinonia-world-map.js?v=183';
+} from './koinonia-world-map.js?v=184';
 import {
     composeKoinoniaPostcard
-} from './koinonia-postcard.js?v=183';
+} from './koinonia-postcard.js?v=184';
 import {
     KoinoniaSports
-} from './koinonia-sports.js?v=183';
+} from './koinonia-sports.js?v=184';
 import {
     KoinoniaStoryRescue
-} from './koinonia-story-rescue.js?v=183';
+} from './koinonia-story-rescue.js?v=184';
 import {
     KoinoniaObbyCore,
     formatSpeedrunMs
-} from './koinonia-obby-core.js?v=183';
+} from './koinonia-obby-core.js?v=184';
 import {
     KoinoniaAlphaSession1
-} from './koinonia-alpha-session1.js?v=183';
+} from './koinonia-alpha-session1.js?v=184';
+import {
+    KoinoniaAlphaSession2
+} from './koinonia-alpha-session2.js?v=184';
 import {
     buildScenicHorizonBackdrop
-} from './koinonia-scenic-horizon.js?v=183';
+} from './koinonia-scenic-horizon.js?v=184';
 import {
     KoinoniaAlphaHub
-} from './koinonia-alpha-hub.js?v=183';
+} from './koinonia-alpha-hub.js?v=184';
 
 const TREE_STAGE_THRESHOLDS = [0, 100, 300, 600, 1000, 1600, 2500];
 const TREE_STAGE_NAMES = [
@@ -706,10 +709,12 @@ const EmberHavenEngine = {
     // Scene 3 (Alpha Youth Playable 3D Chapter) references
     chapterCtx: null,
 
-    // v182–v183 — Alpha Youth Session 1 Mini-Island State (Pre & Post Modes, Table Card, Leader Insights & Standings)
+    // v182–v184 — Alpha Youth Mini-Island State (Sessions 1 & 2 Pre/Post Modes, Table Card, Leader Insights & Standings)
     alphaObbyState: {
         loading: false,
         session1: null,
+        session2: null,
+        bySession: { 1: null, 2: null },
         standingsOpen: false,
         standingsTab: 'pre',
         tableCardOpen: false,
@@ -717,6 +722,7 @@ const EmberHavenEngine = {
         leaderInsightsOpen: false,
         leaderInsightsTab: 'pre',
         leaderInsights: null,
+        leaderInsightsBySession: { 1: null, 2: null },
         leaderInsightsLoading: false
     },
 
@@ -4747,8 +4753,12 @@ const EmberHavenEngine = {
         this.campaignState.errorMsg = '';
         this.renderCampaignModal();
         const jobs = [this.fetchCampaignData()];
-        if (Number(preselectSession) === 1 || this.alphaObbyState.session1 === null) {
-            jobs.push(this.fetchAlphaObbyData(1, { rerenderIfOpen: false }));
+        const selNum = Number(preselectSession);
+        if (selNum === 1 || selNum === 2) {
+            jobs.push(this.fetchAlphaObbyData(selNum, { rerenderIfOpen: false }));
+        } else {
+            if (!this.alphaObbyState.bySession[1]) jobs.push(this.fetchAlphaObbyData(1, { rerenderIfOpen: false }));
+            if (!this.alphaObbyState.bySession[2]) jobs.push(this.fetchAlphaObbyData(2, { rerenderIfOpen: false }));
         }
         await Promise.all(jobs);
         if (this.sheetEl && !this.sheetEl.hidden && this.sheetEl.querySelector('#ehCampaignModal')) {
@@ -4756,15 +4766,44 @@ const EmberHavenEngine = {
         }
     },
 
+    getAlphaSessionData(sessionNumber = 1) {
+        const num = Number(sessionNumber) === 2 ? 2 : 1;
+        this.alphaObbyState.bySession = this.alphaObbyState.bySession || { 1: this.alphaObbyState.session1, 2: this.alphaObbyState.session2 };
+        return this.alphaObbyState.bySession[num] || (num === 1 ? this.alphaObbyState.session1 : this.alphaObbyState.session2) || null;
+    },
+
+    setAlphaSessionData(sessionNumber, data) {
+        const num = Number(sessionNumber) === 2 ? 2 : 1;
+        this.alphaObbyState.bySession = this.alphaObbyState.bySession || { 1: null, 2: null };
+        this.alphaObbyState.bySession[num] = data;
+        if (num === 1) this.alphaObbyState.session1 = data;
+        if (num === 2) this.alphaObbyState.session2 = data;
+    },
+
+    ensureAlphaSessionBucket(sessionNumber = 1) {
+        let bucket = this.getAlphaSessionData(sessionNumber);
+        if (!bucket) {
+            bucket = {
+                checkpoints: { pre: null, after: null },
+                personalBest: { pre: null, after: null },
+                myResponses: { pre: [], after: [] },
+                leaderboards: { pre: [], after: [] },
+                callerStanding: { pre: null, after: null }
+            };
+            this.setAlphaSessionData(sessionNumber, bucket);
+        }
+        return bucket;
+    },
+
     async fetchAlphaObbyData(sessionNumber = 1, { rerenderIfOpen = false } = {}) {
         const num = Number(sessionNumber) || 1;
-        if (num !== 1) return null;
+        if (num !== 1 && num !== 2) return null;
         this.alphaObbyState.loading = true;
         try {
-            const res = await fetch('/api/koinonia/alpha-obby/1', { credentials: 'same-origin' });
+            const res = await fetch(`/api/koinonia/alpha-obby/${num}`, { credentials: 'same-origin' });
             const data = await res.json().catch(() => null);
             if (res.ok && data && data.ok) {
-                this.alphaObbyState.session1 = data;
+                this.setAlphaSessionData(num, data);
             }
         } catch (_err) {
             // Keep graceful offline fallback state
@@ -4774,18 +4813,19 @@ const EmberHavenEngine = {
                 this.renderCampaignModal();
             }
         }
-        return this.alphaObbyState.session1;
+        return this.getAlphaSessionData(num);
     },
 
-    async saveAlphaObbyCheckpoint(payload) {
+    async saveAlphaObbyCheckpoint(payload, sessionNumber = null) {
         if (!payload || !payload.mode) return null;
+        const num = Number(sessionNumber || payload.sessionNumber) === 2 ? 2 : 1;
         const stageNum = Number(payload.stageNum || payload.actNum) || 1;
         try {
-            const res = await fetch('/api/koinonia/alpha-obby/1/checkpoint', {
+            const res = await fetch(`/api/koinonia/alpha-obby/${num}/checkpoint`, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
-                    'X-Idempotency-Key': `fog-obby-cp-1-${payload.mode}-${Date.now()}`
+                    'X-Idempotency-Key': `fog-obby-cp-${num}-${payload.mode}-${Date.now()}`
                 },
                 credentials: 'same-origin',
                 body: JSON.stringify({
@@ -4800,11 +4840,9 @@ const EmberHavenEngine = {
             });
             const data = await res.json().catch(() => null);
             if (res.ok && data && data.ok && data.checkpoint) {
-                if (!this.alphaObbyState.session1) {
-                    this.alphaObbyState.session1 = { checkpoints: { pre: null, after: null }, personalBest: { pre: null, after: null }, myResponses: { pre: [], after: [] }, leaderboards: { pre: [], after: [] }, callerStanding: { pre: null, after: null } };
-                }
-                this.alphaObbyState.session1.checkpoints = this.alphaObbyState.session1.checkpoints || { pre: null, after: null };
-                this.alphaObbyState.session1.checkpoints[payload.mode] = data.checkpoint;
+                const bucket = this.ensureAlphaSessionBucket(num);
+                bucket.checkpoints = bucket.checkpoints || { pre: null, after: null };
+                bucket.checkpoints[payload.mode] = data.checkpoint;
                 return data.checkpoint;
             }
         } catch (_err) {
@@ -4813,14 +4851,15 @@ const EmberHavenEngine = {
         return null;
     },
 
-    async saveAlphaSessionResponses(payload) {
+    async saveAlphaSessionResponses(payload, sessionNumber = null) {
         if (!payload || !payload.mode || !Array.isArray(payload.responses) || payload.responses.length === 0) return null;
+        const num = Number(sessionNumber || payload.sessionNumber) === 2 ? 2 : 1;
         try {
-            const res = await fetch('/api/koinonia/alpha-obby/1/responses', {
+            const res = await fetch(`/api/koinonia/alpha-obby/${num}/responses`, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
-                    'X-Idempotency-Key': `fog-alpha-resp-1-${payload.mode}-${Date.now()}`
+                    'X-Idempotency-Key': `fog-alpha-resp-${num}-${payload.mode}-${Date.now()}`
                 },
                 credentials: 'same-origin',
                 body: JSON.stringify({
@@ -4830,11 +4869,9 @@ const EmberHavenEngine = {
             });
             const data = await res.json().catch(() => null);
             if (res.ok && data && data.ok && Array.isArray(data.myResponses)) {
-                if (!this.alphaObbyState.session1) {
-                    this.alphaObbyState.session1 = { checkpoints: { pre: null, after: null }, personalBest: { pre: null, after: null }, myResponses: { pre: [], after: [] }, leaderboards: { pre: [], after: [] }, callerStanding: { pre: null, after: null } };
-                }
-                this.alphaObbyState.session1.myResponses = this.alphaObbyState.session1.myResponses || { pre: [], after: [] };
-                this.alphaObbyState.session1.myResponses[payload.mode] = data.myResponses;
+                const bucket = this.ensureAlphaSessionBucket(num);
+                bucket.myResponses = bucket.myResponses || { pre: [], after: [] };
+                bucket.myResponses[payload.mode] = data.myResponses;
                 return data.myResponses;
             }
         } catch (_err) {
@@ -4843,33 +4880,42 @@ const EmberHavenEngine = {
         return null;
     },
 
-    async fetchAlphaLeaderInsights({ rerenderIfOpen = true } = {}) {
+    async fetchAlphaLeaderInsights(sessionNumber = 1, { rerenderIfOpen = true } = {}) {
+        const num = typeof sessionNumber === 'object'
+            ? (Number(this.campaignState && this.campaignState.selectedSession) === 2 ? 2 : 1)
+            : (Number(sessionNumber) === 2 ? 2 : 1);
+        const shouldRerender = typeof sessionNumber === 'object'
+            ? (sessionNumber.rerenderIfOpen !== false)
+            : rerenderIfOpen;
         this.alphaObbyState.leaderInsightsLoading = true;
         try {
-            const res = await fetch('/api/koinonia/alpha-obby/1/leader-insights', { credentials: 'same-origin' });
+            const res = await fetch(`/api/koinonia/alpha-obby/${num}/leader-insights`, { credentials: 'same-origin' });
             const data = await res.json().catch(() => null);
             if (res.ok && data && data.ok) {
-                this.alphaObbyState.leaderInsights = data;
+                this.alphaObbyState.leaderInsightsBySession = this.alphaObbyState.leaderInsightsBySession || { 1: null, 2: null };
+                this.alphaObbyState.leaderInsightsBySession[num] = data;
+                if (num === 1) this.alphaObbyState.leaderInsights = data;
             }
         } catch (_err) {
             // Keep existing insights if offline
         } finally {
             this.alphaObbyState.leaderInsightsLoading = false;
-            if (rerenderIfOpen && this.sheetEl && !this.sheetEl.hidden && this.sheetEl.querySelector('#ehCampaignModal')) {
+            if (shouldRerender && this.sheetEl && !this.sheetEl.hidden && this.sheetEl.querySelector('#ehCampaignModal')) {
                 this.renderCampaignModal();
             }
         }
-        return this.alphaObbyState.leaderInsights;
+        return (this.alphaObbyState.leaderInsightsBySession && this.alphaObbyState.leaderInsightsBySession[num]) || null;
     },
 
-    async completeAlphaObbyRun(payload) {
+    async completeAlphaObbyRun(payload, sessionNumber = null) {
         if (!payload || !payload.mode) return null;
+        const num = Number(sessionNumber || payload.sessionNumber) === 2 ? 2 : 1;
         try {
-            const res = await fetch('/api/koinonia/alpha-obby/1/complete', {
+            const res = await fetch(`/api/koinonia/alpha-obby/${num}/complete`, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
-                    'X-Idempotency-Key': `fog-obby-done-1-${payload.mode}-${Date.now()}`
+                    'X-Idempotency-Key': `fog-obby-done-${num}-${payload.mode}-${Date.now()}`
                 },
                 credentials: 'same-origin',
                 body: JSON.stringify({
@@ -4884,21 +4930,11 @@ const EmberHavenEngine = {
             });
             const data = await res.json().catch(() => null);
             if (res.ok && data && data.ok) {
-                if (!this.alphaObbyState.session1) {
-                    this.alphaObbyState.session1 = { checkpoints: { pre: null, after: null }, personalBest: { pre: null, after: null }, myResponses: { pre: [], after: [] }, leaderboards: { pre: [], after: [] }, callerStanding: { pre: null, after: null } };
-                }
-                if (this.alphaObbyState.session1.checkpoints) {
-                    this.alphaObbyState.session1.checkpoints[payload.mode] = null;
-                }
-                if (this.alphaObbyState.session1.personalBest && data.personalBest) {
-                    this.alphaObbyState.session1.personalBest[payload.mode] = data.personalBest;
-                }
-                if (this.alphaObbyState.session1.leaderboards && Array.isArray(data.leaderboard)) {
-                    this.alphaObbyState.session1.leaderboards[payload.mode] = data.leaderboard;
-                }
-                if (this.alphaObbyState.session1.callerStanding && data.callerStanding) {
-                    this.alphaObbyState.session1.callerStanding[payload.mode] = data.callerStanding;
-                }
+                const bucket = this.ensureAlphaSessionBucket(num);
+                if (bucket.checkpoints) bucket.checkpoints[payload.mode] = null;
+                if (bucket.personalBest && data.personalBest) bucket.personalBest[payload.mode] = data.personalBest;
+                if (bucket.leaderboards && Array.isArray(data.leaderboard)) bucket.leaderboards[payload.mode] = data.leaderboard;
+                if (bucket.callerStanding && data.callerStanding) bucket.callerStanding[payload.mode] = data.callerStanding;
                 return data;
             }
         } catch (_err) {
@@ -4908,6 +4944,11 @@ const EmberHavenEngine = {
     },
 
     openAlphaSession1Obby(mode = 'pre') {
+        return this.openAlphaMiniIsland(1, mode);
+    },
+
+    openAlphaMiniIsland(sessionNumber = 1, mode = 'pre') {
+        const num = Number(sessionNumber) === 2 ? 2 : 1;
         if (this.isRestModeActive()) {
             this.showToast('🌙 Starry Rest Mode is active — 3D courses rest until tomorrow’s Manila reset. My Journey & your Island stay open!');
             return;
@@ -4918,18 +4959,21 @@ const EmberHavenEngine = {
         }
         const hubEngine = (typeof KoinoniaAlphaHub !== 'undefined' && KoinoniaAlphaHub)
             || (typeof window !== 'undefined' ? window.KoinoniaAlphaHub : null);
-        const s1Pack = (typeof KoinoniaAlphaSession1 !== 'undefined' && KoinoniaAlphaSession1)
-            || (typeof window !== 'undefined' ? window.KoinoniaAlphaSession1 : null);
-        if (!hubEngine || typeof hubEngine.open !== 'function' || !s1Pack || typeof s1Pack.getHubCampaign !== 'function') {
-            this.showToast('Could not start Session 1 Mini-Island — please refresh and try again.');
+        const pack = num === 2
+            ? ((typeof KoinoniaAlphaSession2 !== 'undefined' && KoinoniaAlphaSession2)
+                || (typeof window !== 'undefined' ? window.KoinoniaAlphaSession2 : null))
+            : ((typeof KoinoniaAlphaSession1 !== 'undefined' && KoinoniaAlphaSession1)
+                || (typeof window !== 'undefined' ? window.KoinoniaAlphaSession1 : null));
+        if (!hubEngine || typeof hubEngine.open !== 'function' || !pack || typeof pack.getHubCampaign !== 'function') {
+            this.showToast(`Could not start Session ${num} Mini-Island — please refresh and try again.`);
             return;
         }
         const cleanMode = mode === 'after' ? 'after' : 'pre';
-        const campaignDef = s1Pack.getHubCampaign(cleanMode);
-        const s1Data = this.alphaObbyState && this.alphaObbyState.session1;
-        const checkpoint = s1Data && s1Data.checkpoints ? s1Data.checkpoints[cleanMode] : null;
-        const existingResponses = s1Data && s1Data.myResponses && Array.isArray(s1Data.myResponses[cleanMode])
-            ? s1Data.myResponses[cleanMode]
+        const campaignDef = pack.getHubCampaign(cleanMode);
+        const sessData = this.getAlphaSessionData(num);
+        const checkpoint = sessData && sessData.checkpoints ? sessData.checkpoints[cleanMode] : null;
+        const existingResponses = sessData && sessData.myResponses && Array.isArray(sessData.myResponses[cleanMode])
+            ? sessData.myResponses[cleanMode]
             : [];
         const savedAvatar = this.sanitizeAvatarConfigSafe(this.avatarState && this.avatarState.saved);
 
@@ -4953,27 +4997,27 @@ const EmberHavenEngine = {
                     }
                 },
                 onSaveResponses: (respPayload) => {
-                    void this.saveAlphaSessionResponses(respPayload);
+                    void this.saveAlphaSessionResponses(respPayload, num);
                 },
                 onStageCheckpoint: (cpPayload) => {
-                    void this.saveAlphaObbyCheckpoint(cpPayload);
+                    void this.saveAlphaObbyCheckpoint(cpPayload, num);
                 },
                 onSaveExit: async (cpPayload) => {
-                    await this.saveAlphaObbyCheckpoint(cpPayload);
+                    await this.saveAlphaObbyCheckpoint(cpPayload, num);
                     const stNum = Number(cpPayload.stageNum || cpPayload.actNum) || 1;
-                    this.showToast(`💾 Progress saved at Stage ${stNum}/4!`);
+                    this.showToast(`💾 Session ${num} progress saved at Stage ${stNum}/4!`);
                 },
                 onComplete: async (donePayload) => {
-                    return await this.completeAlphaObbyRun(donePayload);
+                    return await this.completeAlphaObbyRun(donePayload, num);
                 },
                 onSwitchMode: (nextMode) => {
-                    this.openAlphaSession1Obby(nextMode);
+                    this.openAlphaMiniIsland(num, nextMode);
                 },
                 onClose: () => {
                     if (!this.isOpenFlag) return;
                     if (this.webglAvailable) this.startLoop();
                     this.renderHUD();
-                    void this.fetchAlphaObbyData(1, { rerenderIfOpen: false });
+                    void this.fetchAlphaObbyData(num, { rerenderIfOpen: false });
                     void this.fetchCampaignData();
                     void this.fetchState();
                 }
@@ -4985,7 +5029,7 @@ const EmberHavenEngine = {
             console.error('[AlphaHub]', err);
             try { if (typeof hubEngine.dispose === 'function') hubEngine.dispose(); } catch (_e) {}
             if (this.isOpenFlag && this.webglAvailable) this.startLoop();
-            this.showToast('Could not start Session 1 Mini-Island — please refresh and try again.');
+            this.showToast(`Could not start Session ${num} Mini-Island — please refresh and try again.`);
         }
     },
 
@@ -5344,17 +5388,18 @@ const EmberHavenEngine = {
         // Pre-Stage Companion Card View
         if (cs.selectedSession !== null) {
             const ch = chapters.find((item) => Number(item.sessionNumber) === Number(cs.selectedSession));
-            if (ch && Number(ch.sessionNumber) === 1) {
-                const s1 = this.alphaObbyState.session1 || {};
-                const cps = s1.checkpoints || {};
-                const pbs = s1.personalBest || {};
-                const lbs = s1.leaderboards || {};
-                const standings = s1.callerStanding || {};
-                const myResponses = s1.myResponses || { pre: [], after: [] };
+            const sessNum = ch ? Number(ch.sessionNumber) : 0;
+            if (ch && (sessNum === 1 || sessNum === 2)) {
+                const sessData = this.getAlphaSessionData(sessNum) || {};
+                const cps = sessData.checkpoints || {};
+                const pbs = sessData.personalBest || {};
+                const lbs = sessData.leaderboards || {};
+                const standings = sessData.callerStanding || {};
+                const myResponses = sessData.myResponses || { pre: [], after: [] };
                 const preResps = Array.isArray(myResponses.pre) ? myResponses.pre : [];
                 const afterResps = Array.isArray(myResponses.after) ? myResponses.after : [];
                 const hasTableCard = preResps.length > 0 || afterResps.length > 0;
-                const canViewInsights = Boolean(s1.canViewLeaderInsights);
+                const canViewInsights = Boolean(sessData.canViewLeaderInsights);
                 const preCp = cps.pre || null;
                 const afterCp = cps.after || null;
                 const preCpStage = preCp ? Number(preCp.stageNum || preCp.actNum) || 0 : 0;
@@ -5380,9 +5425,28 @@ const EmberHavenEngine = {
                     ? `Best: ${formatMs(afterBest.bestMs)} · ${medalBadge(afterBest.medal)}${afterBest.zeroFallCleared ? ' · 👑 Zero-Fall' : ''}`
                     : `4 Stages · 6 Mastery Locks + 4 Echo Gates · ${afterResps.length}/10 answered`;
 
-                const s1Pack = (typeof KoinoniaAlphaSession1 !== 'undefined' && KoinoniaAlphaSession1)
-                    || (typeof window !== 'undefined' ? window.KoinoniaAlphaSession1 : null);
-                const gateCatalog = (s1 && s1.gates) || (s1Pack && s1Pack.gates) || { pre: [], after: [] };
+                const sessPack = sessNum === 2
+                    ? ((typeof KoinoniaAlphaSession2 !== 'undefined' && KoinoniaAlphaSession2)
+                        || (typeof window !== 'undefined' ? window.KoinoniaAlphaSession2 : null))
+                    : ((typeof KoinoniaAlphaSession1 !== 'undefined' && KoinoniaAlphaSession1)
+                        || (typeof window !== 'undefined' ? window.KoinoniaAlphaSession1 : null));
+                const gateCatalog = (sessData && sessData.gates) || (sessPack && sessPack.gates) || { pre: [], after: [] };
+
+                const hubCopy = sessNum === 2
+                    ? {
+                        hubLabel: 'Center Galilean Harbor Table',
+                        preTitle: '⚡ Pre-Session: Who Is He? (4 Stages)',
+                        preDesc: 'Spoiler-free warm-up across Hall of Fame Plaza, Fact-Check Harbor, Pressure Court & The Storm Boat Deck. 10 reflection gates with private Table Card & auto-pausing timer.',
+                        afterTitle: '🔥 Post-Session: More Than a Man (4 Stages)',
+                        afterDesc: 'Episode 2 Mastery Mini-Island: Historical Archives, Unconditional Court, Storm of Galilee & True Friend Cove (6 Mastery Locks including Romans 8:28 + 4 Personal Echo Gates).'
+                    }
+                    : {
+                        hubLabel: 'Center Welcome Table',
+                        preTitle: '⚡ Pre-Session: Welcome to the Conversation (4 Stages)',
+                        preDesc: 'Spoiler-free warm-up across Morning Rush, The Hype Tower, Masks & 24 Hours & The Open Table. 10 survey gates with private Table Card & auto-pausing timer.',
+                        afterTitle: '🔥 Post-Session: Life to the Full (4 Stages)',
+                        afterDesc: 'Episode 1 Mastery Mini-Island: Beyond the Hype, The Leaking Bucket, Unmasked & Known, and Welcome to the Table (6 Mastery Locks + 4 Personal Echo Gates).'
+                    };
 
                 let tableCardPanelHtml = '';
                 if (tableCardOpen && hasTableCard) {
@@ -5392,7 +5456,7 @@ const EmberHavenEngine = {
                     tableCardPanelHtml = `
                         <div class="eh-companion-card eh-tablecard-panel" data-eh-table-card-panel="1">
                             <div class="eh-obby-standings__head">
-                                <span class="eh-companion-card__label">📋 My Session 1 Table Card (Private)</span>
+                                <span class="eh-companion-card__label">📋 My Session ${sessNum} Table Card (Private)</span>
                                 <div class="eh-obby-standings__tabs">
                                     <button type="button" class="eh-mode-btn ${tcTab === 'pre' ? 'eh-mode-btn--active' : ''}" data-eh-table-card-tab="pre">⚡ Pre-Session (${preResps.length}/10)</button>
                                     <button type="button" class="eh-mode-btn ${tcTab === 'after' ? 'eh-mode-btn--active' : ''}" data-eh-table-card-tab="after">🔥 Post-Session (${afterResps.length}/10)</button>
@@ -5420,12 +5484,13 @@ const EmberHavenEngine = {
 
                 let leaderInsightsPanelHtml = '';
                 if (leaderInsightsOpen) {
-                    const ins = this.alphaObbyState.leaderInsights;
+                    const insMap = this.alphaObbyState.leaderInsightsBySession || {};
+                    const ins = insMap[sessNum] || (sessNum === 1 ? this.alphaObbyState.leaderInsights : null);
                     const modeIns = ins && ins[liTab] ? ins[liTab] : null;
                     leaderInsightsPanelHtml = `
                         <div class="eh-companion-card eh-leader-insights" data-eh-leader-insights-panel="1">
                             <div class="eh-obby-standings__head">
-                                <span class="eh-companion-card__label">📊 Leader Prep Insights (Anonymous)</span>
+                                <span class="eh-companion-card__label">📊 Session ${sessNum} Leader Prep Insights (Anonymous)</span>
                                 <div class="eh-obby-standings__tabs">
                                     <button type="button" class="eh-mode-btn ${liTab === 'pre' ? 'eh-mode-btn--active' : ''}" data-eh-leader-insights-tab="pre">⚡ Pre-Session</button>
                                     <button type="button" class="eh-mode-btn ${liTab === 'after' ? 'eh-mode-btn--active' : ''}" data-eh-leader-insights-tab="after">🔥 Post-Session</button>
@@ -5468,7 +5533,7 @@ const EmberHavenEngine = {
                     ? `
                         <div class="eh-companion-card eh-obby-standings" data-eh-obby-standings-panel="1">
                             <div class="eh-obby-standings__head">
-                                <span class="eh-companion-card__label">🏆 Session 1 Time-Attack Standings (Top 15)</span>
+                                <span class="eh-companion-card__label">🏆 Session ${sessNum} Time-Attack Standings (Top 15)</span>
                                 <div class="eh-obby-standings__tabs">
                                     <button type="button" class="eh-mode-btn ${sTab === 'pre' ? 'eh-mode-btn--active' : ''}" data-eh-obby-standings-tab="pre">⚡ Pre-Session</button>
                                     <button type="button" class="eh-mode-btn ${sTab === 'after' ? 'eh-mode-btn--active' : ''}" data-eh-obby-standings-tab="after">🔥 Post-Session</button>
@@ -5491,14 +5556,14 @@ const EmberHavenEngine = {
                     : '';
 
                 this.sheetEl.innerHTML = `
-                    <div id="ehCampaignModal" class="eh-sheet eh-sheet--wide" role="dialog" aria-label="Session 1 Mini-Island Companion">
+                    <div id="ehCampaignModal" class="eh-sheet eh-sheet--wide" role="dialog" aria-label="Session ${sessNum} Mini-Island Companion">
                         <div class="eh-sheet__head">
                             <div class="eh-sheet__title-wrap">
                                 <img src="/img/logo.png" alt="FOG Portal" class="eh-brand-logo eh-brand-logo--sm">
                                 <div>
-                                    <div class="eh-brand-pill__micro">FOG PORTAL · SESSION 1 · MINI-ISLAND SURVEY-CAMPAIGN · ${escapeHtml(ch.weekLabel)}</div>
+                                    <div class="eh-brand-pill__micro">FOG PORTAL · SESSION ${sessNum} · MINI-ISLAND SURVEY-CAMPAIGN · ${escapeHtml(ch.weekLabel)}</div>
                                     <h3>${escapeHtml(ch.title)}</h3>
-                                    <p>4-Stage Mini-Island · Center Welcome Table · Relic: ${escapeHtml(ch.relicName)}</p>
+                                    <p>4-Stage Mini-Island · ${escapeHtml(hubCopy.hubLabel)} · Relic: ${escapeHtml(ch.relicName)}</p>
                                 </div>
                             </div>
                             <button type="button" class="eh-sheet__close" data-ember-haven-action="close-sheet" aria-label="Close">✕</button>
@@ -5510,18 +5575,18 @@ const EmberHavenEngine = {
                                 <span class="eh-companion-card__label">Choose Your 4-Stage Mini-Island Mode</span>
                                 <div class="eh-obby-mode-grid">
                                     <div class="eh-obby-mode-card">
-                                        <div class="eh-obby-mode-card__title">⚡ Pre-Session: Welcome to the Conversation (4 Stages)</div>
-                                        <p class="eh-obby-mode-card__desc">Spoiler-free warm-up across Morning Rush, The Hype Tower, Masks &amp; 24 Hours &amp; The Open Table. 10 survey gates with private Table Card &amp; auto-pausing timer.</p>
+                                        <div class="eh-obby-mode-card__title">${escapeHtml(hubCopy.preTitle)}</div>
+                                        <p class="eh-obby-mode-card__desc">${escapeHtml(hubCopy.preDesc)}</p>
                                         <div class="eh-obby-mode-card__meta">${escapeHtml(preMeta)}</div>
-                                        <button type="button" class="eh-btn-primary eh-btn-full" data-eh-obby-play="pre">
+                                        <button type="button" class="eh-btn-primary eh-btn-full" data-eh-obby-play="pre" data-eh-obby-session="${sessNum}">
                                             ${preCpStage ? `▶ Resume Stage ${preCpStage}/4` : '⚡ Play Pre-Session (Stage 1/4)'}
                                         </button>
                                     </div>
                                     <div class="eh-obby-mode-card eh-obby-mode-card--after">
-                                        <div class="eh-obby-mode-card__title">🔥 Post-Session: Life to the Full (4 Stages)</div>
-                                        <p class="eh-obby-mode-card__desc">Episode 1 Mastery Mini-Island: Beyond the Hype, The Leaking Bucket, Unmasked &amp; Known, and Welcome to the Table (6 Mastery Locks + 4 Personal Echo Gates).</p>
+                                        <div class="eh-obby-mode-card__title">${escapeHtml(hubCopy.afterTitle)}</div>
+                                        <p class="eh-obby-mode-card__desc">${escapeHtml(hubCopy.afterDesc)}</p>
                                         <div class="eh-obby-mode-card__meta">${escapeHtml(afterMeta)}</div>
-                                        <button type="button" class="eh-btn-primary eh-btn-full" data-eh-obby-play="after">
+                                        <button type="button" class="eh-btn-primary eh-btn-full" data-eh-obby-play="after" data-eh-obby-session="${sessNum}">
                                             ${afterCpStage ? `▶ Resume Stage ${afterCpStage}/4` : '🔥 Play Post-Session (Stage 1/4)'}
                                         </button>
                                     </div>
@@ -5534,7 +5599,7 @@ const EmberHavenEngine = {
                                     <span class="eh-relic-chip">💧 +20 Water · ✨ +15 Sparks · +15 LP (once)</span>
                                     ${hasTableCard ? '<button type="button" class="eh-btn-secondary" data-eh-table-card-toggle="1">📋 My Table Card</button>' : ''}
                                     ${canViewInsights ? '<button type="button" class="eh-btn-secondary" data-eh-leader-insights-toggle="1">📊 Leader Prep Insights</button>' : ''}
-                                    <button type="button" class="eh-btn-secondary" data-eh-obby-standings-toggle="1">🏆 Session 1 Standings</button>
+                                    <button type="button" class="eh-btn-secondary" data-eh-obby-standings-toggle="1">🏆 Session ${sessNum} Standings</button>
                                 </div>
                             </div>
 
@@ -10085,24 +10150,29 @@ const EmberHavenEngine = {
                     this.audio.playSoftClick();
                     const pickedSession = Number(selectCard.getAttribute('data-eh-campaign-select'));
                     this.campaignState.selectedSession = pickedSession;
+                    this.alphaObbyState.standingsOpen = false;
+                    this.alphaObbyState.tableCardOpen = false;
+                    this.alphaObbyState.leaderInsightsOpen = false;
                     this.renderCampaignModal();
-                    if (pickedSession === 1) {
-                        void this.fetchAlphaObbyData(1, { rerenderIfOpen: true });
+                    if (pickedSession === 1 || pickedSession === 2) {
+                        void this.fetchAlphaObbyData(pickedSession, { rerenderIfOpen: true });
                     }
                     return;
                 }
                 const obbyPlayBtn = target.closest('[data-eh-obby-play]');
                 if (obbyPlayBtn) {
                     const obbyMode = obbyPlayBtn.getAttribute('data-eh-obby-play') === 'after' ? 'after' : 'pre';
-                    this.openAlphaSession1Obby(obbyMode);
+                    const obbySess = Number(obbyPlayBtn.getAttribute('data-eh-obby-session') || this.campaignState.selectedSession) === 2 ? 2 : 1;
+                    this.openAlphaMiniIsland(obbySess, obbyMode);
                     return;
                 }
                 if (target.closest('[data-eh-obby-standings-toggle]')) {
                     this.audio.playSoftClick();
                     this.alphaObbyState.standingsOpen = !this.alphaObbyState.standingsOpen;
+                    const activeSess = Number(this.campaignState.selectedSession) === 2 ? 2 : 1;
                     this.renderCampaignModal();
                     if (this.alphaObbyState.standingsOpen) {
-                        void this.fetchAlphaObbyData(1, { rerenderIfOpen: true });
+                        void this.fetchAlphaObbyData(activeSess, { rerenderIfOpen: true });
                     }
                     return;
                 }
@@ -10129,9 +10199,10 @@ const EmberHavenEngine = {
                 if (target.closest('[data-eh-leader-insights-toggle]')) {
                     this.audio.playSoftClick();
                     this.alphaObbyState.leaderInsightsOpen = !this.alphaObbyState.leaderInsightsOpen;
+                    const activeSess = Number(this.campaignState.selectedSession) === 2 ? 2 : 1;
                     this.renderCampaignModal();
                     if (this.alphaObbyState.leaderInsightsOpen) {
-                        void this.fetchAlphaLeaderInsights({ rerenderIfOpen: true });
+                        void this.fetchAlphaLeaderInsights(activeSess, { rerenderIfOpen: true });
                     }
                     return;
                 }

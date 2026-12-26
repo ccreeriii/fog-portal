@@ -32,12 +32,16 @@ const {
 } = require('../lib/ember-haven-schema');
 
 const {
+    ALPHA_MINI_ISLAND_SESSIONS,
     ALPHA_SESSION1_BIG_QUESTIONS,
     ALPHA_SESSION1_OBBY_TARGETS,
     ALPHA_SESSION1_GATES,
     ALPHA_SESSION1_OTHER_PRIVACY_NOTE,
-    getAlphaSession1BigQuestion,
-    validateAlphaSession1Response
+    isAlphaMiniIslandSession,
+    getAlphaSessionGates,
+    getAlphaSessionTargets,
+    validateAlphaSessionResponse,
+    getAlphaSession1BigQuestion
 } = require('../lib/alpha-youth-campaign');
 
 const {
@@ -6451,17 +6455,21 @@ function mountKoinoniaRoutes(app, deps = {}) {
     app.post('/api/ember-haven/stories/:slug/complete', requireAuth, idempotencyGuard, handlePostStoryComplete);
 
     // =========================================================================
-    // v182 — ALPHA YOUTH SESSION 1 3D ACTION-OBBY (CHECKPOINTS, RUNS & STANDINGS)
+    // v182–v184 — ALPHA YOUTH MINI-ISLAND HUB CAMPAIGNS (SESSIONS 1 & 2)
     // =========================================================================
     const ALPHA_OBBY_DISCLAIMER = 'Time-Attack medals and standings celebrate fun, skill, and participation — never a holiness score.';
     const ALPHA_OBBY_ZERO_PRESSURE_NOTE = 'Nothing is off-limits, and you don’t have to say anything at all.';
     const ALPHA_OBBY_MIN_COMPLETE_MS = 60000;
     const ALPHA_OBBY_MAX_MS = 3600000;
-    const ALPHA_OBBY_CHAPTER_LP_GAME = 'Ember Haven Alpha Chapter 1';
     const MEDAL_RANK_MAP = Object.freeze({ bronze: 1, silver: 2, gold: 3 });
 
-    function computeAlphaObbyMedal(mode, elapsedMs) {
-        const target = ALPHA_SESSION1_OBBY_TARGETS[mode] || ALPHA_SESSION1_OBBY_TARGETS.pre;
+    function getAlphaObbyChapterLpGame(sessionNum) {
+        return `Ember Haven Alpha Chapter ${Number(sessionNum) || 1}`;
+    }
+
+    function computeAlphaObbyMedal(sessionNum, mode, elapsedMs) {
+        const targets = getAlphaSessionTargets(sessionNum) || ALPHA_SESSION1_OBBY_TARGETS;
+        const target = targets[mode] || targets.pre;
         if (elapsedMs <= target.goldTargetMs) return 'gold';
         if (elapsedMs <= target.silverTargetMs) return 'silver';
         return 'bronze';
@@ -6618,7 +6626,7 @@ function mountKoinoniaRoutes(app, deps = {}) {
         };
     }
 
-    async function awardAlphaChapterLifePointsAtomic(youthId, amount, nowTs, tableSet) {
+    async function awardAlphaChapterLifePointsAtomic(youthId, sessionNum, amount, nowTs, tableSet) {
         const amt = Math.max(0, Math.floor(Number(amount) || 0));
         if (amt <= 0) return 0;
         if (!tableSet.has('point_transactions') || !tableSet.has('gamification_points')) {
@@ -6628,7 +6636,7 @@ function mountKoinoniaRoutes(app, deps = {}) {
             db,
             `INSERT INTO point_transactions (youth_id, type, game_name, amount, created_at)
              VALUES (?, 'growth', ?, ?, ?)`,
-            [youthId, ALPHA_OBBY_CHAPTER_LP_GAME, amt, nowTs]
+            [youthId, getAlphaObbyChapterLpGame(sessionNum), amt, nowTs]
         );
         const totals = await dbGet(
             db,
@@ -6665,8 +6673,8 @@ function mountKoinoniaRoutes(app, deps = {}) {
             return res.status(401).json({ ok: false, error: 'Authentication required.' });
         }
         const sessionNum = Number(req.params.session);
-        if (!Number.isInteger(sessionNum) || sessionNum !== 1) {
-            return res.status(404).json({ ok: false, code: 'OBBY_SESSION_NOT_FOUND', error: 'Action-Obby is currently available for Alpha Youth Session 1.' });
+        if (!isAlphaMiniIslandSession(sessionNum)) {
+            return res.status(404).json({ ok: false, code: 'OBBY_SESSION_NOT_FOUND', error: `Mini-Island Campaign is currently available for Alpha Youth Sessions ${ALPHA_MINI_ISLAND_SESSIONS.join(' & ')}.` });
         }
 
         try {
@@ -6752,16 +6760,16 @@ function mountKoinoniaRoutes(app, deps = {}) {
                     pre: preBoard.totalPlayers,
                     after: afterBoard.totalPlayers
                 },
-                bigQuestions: ALPHA_SESSION1_BIG_QUESTIONS,
-                gates: ALPHA_SESSION1_GATES,
-                targets: ALPHA_SESSION1_OBBY_TARGETS,
+                bigQuestions: sessionNum === 1 ? ALPHA_SESSION1_BIG_QUESTIONS : [],
+                gates: getAlphaSessionGates(sessionNum) || ALPHA_SESSION1_GATES,
+                targets: getAlphaSessionTargets(sessionNum) || ALPHA_SESSION1_OBBY_TARGETS,
                 privacyNote: ALPHA_SESSION1_OTHER_PRIVACY_NOTE,
                 disclaimer: ALPHA_OBBY_DISCLAIMER,
                 zeroPressureNote: ALPHA_OBBY_ZERO_PRESSURE_NOTE
             });
         } catch (err) {
             console.error('[KOINONIA] GET /alpha-obby/:session failed:', err && err.message ? err.message : err);
-            return res.status(500).json({ ok: false, error: 'Unable to load Session 1 Action-Obby progress.' });
+            return res.status(500).json({ ok: false, error: `Unable to load Session ${sessionNum} Mini-Island progress.` });
         }
     }
 
@@ -6772,8 +6780,8 @@ function mountKoinoniaRoutes(app, deps = {}) {
             return res.status(401).json({ ok: false, error: 'Authentication required.' });
         }
         const sessionNum = Number(req.params.session);
-        if (!Number.isInteger(sessionNum) || sessionNum !== 1) {
-            return res.status(404).json({ ok: false, code: 'OBBY_SESSION_NOT_FOUND', error: 'Action-Obby is currently available for Alpha Youth Session 1.' });
+        if (!isAlphaMiniIslandSession(sessionNum)) {
+            return res.status(404).json({ ok: false, code: 'OBBY_SESSION_NOT_FOUND', error: `Mini-Island Campaign is currently available for Alpha Youth Sessions ${ALPHA_MINI_ISLAND_SESSIONS.join(' & ')}.` });
         }
 
         const body = (req.body && typeof req.body === 'object' && !Array.isArray(req.body)) ? req.body : {};
@@ -6849,8 +6857,8 @@ function mountKoinoniaRoutes(app, deps = {}) {
             return res.status(401).json({ ok: false, error: 'Authentication required.' });
         }
         const sessionNum = Number(req.params.session);
-        if (!Number.isInteger(sessionNum) || sessionNum !== 1) {
-            return res.status(404).json({ ok: false, code: 'OBBY_SESSION_NOT_FOUND', error: 'Action-Obby is currently available for Alpha Youth Session 1.' });
+        if (!isAlphaMiniIslandSession(sessionNum)) {
+            return res.status(404).json({ ok: false, code: 'OBBY_SESSION_NOT_FOUND', error: `Mini-Island Campaign is currently available for Alpha Youth Sessions ${ALPHA_MINI_ISLAND_SESSIONS.join(' & ')}.` });
         }
 
         const body = (req.body && typeof req.body === 'object' && !Array.isArray(req.body)) ? req.body : {};
@@ -6886,7 +6894,7 @@ function mountKoinoniaRoutes(app, deps = {}) {
             return res.status(400).json({ ok: false, code: 'INVALID_QUESTION_KEY', error: parsedQ.error });
         }
         const spriteFound = Boolean(body.spriteFound !== undefined ? body.spriteFound : body.sprite_found);
-        const runMedal = computeAlphaObbyMedal(mode, elapsedMs);
+        const runMedal = computeAlphaObbyMedal(sessionNum, mode, elapsedMs);
         const zeroFallCleared = fallsCount === 0;
 
         try {
@@ -6974,7 +6982,7 @@ function mountKoinoniaRoutes(app, deps = {}) {
                             `SELECT id FROM point_transactions
                              WHERE youth_id = ? AND game_name = ?
                              LIMIT 1`,
-                            [youthId, ALPHA_OBBY_CHAPTER_LP_GAME]
+                            [youthId, getAlphaObbyChapterLpGame(sessionNum)]
                         );
                     }
                     const alreadyAwardedLp = Boolean(
@@ -6984,6 +6992,7 @@ function mountKoinoniaRoutes(app, deps = {}) {
                     if (!alreadyAwardedLp) {
                         lifePointsAwarded = await awardAlphaChapterLifePointsAtomic(
                             youthId,
+                            sessionNum,
                             CHAPTER_COMPLETION_LIFE_POINTS,
                             nowTs,
                             tableSet
@@ -7097,8 +7106,8 @@ function mountKoinoniaRoutes(app, deps = {}) {
             return res.status(401).json({ ok: false, error: 'Authentication required.' });
         }
         const sessionNum = Number(req.params.session);
-        if (!Number.isInteger(sessionNum) || sessionNum !== 1) {
-            return res.status(404).json({ ok: false, code: 'OBBY_SESSION_NOT_FOUND', error: 'Session responses are currently available for Alpha Youth Session 1.' });
+        if (!isAlphaMiniIslandSession(sessionNum)) {
+            return res.status(404).json({ ok: false, code: 'OBBY_SESSION_NOT_FOUND', error: `Session responses are currently available for Alpha Youth Sessions ${ALPHA_MINI_ISLAND_SESSIONS.join(' & ')}.` });
         }
 
         const body = (req.body && typeof req.body === 'object' && !Array.isArray(req.body)) ? req.body : {};
@@ -7126,7 +7135,7 @@ function mountKoinoniaRoutes(app, deps = {}) {
             const qid = item.questionId !== undefined ? item.questionId : item.question_id;
             const choiceKey = item.selectedChoiceKey !== undefined ? item.selectedChoiceKey : item.selected_choice_key;
             const customText = item.customAnswerText !== undefined ? item.customAnswerText : item.custom_answer_text;
-            const check = validateAlphaSession1Response(mode, qid, choiceKey, customText);
+            const check = validateAlphaSessionResponse(sessionNum, mode, qid, choiceKey, customText);
             if (!check.ok) {
                 return res.status(400).json({ ok: false, code: check.code, error: check.error });
             }
@@ -7210,14 +7219,15 @@ function mountKoinoniaRoutes(app, deps = {}) {
             });
         }
         const sessionNum = Number(req.params.session);
-        if (!Number.isInteger(sessionNum) || sessionNum !== 1) {
-            return res.status(404).json({ ok: false, code: 'OBBY_SESSION_NOT_FOUND', error: 'Leader Prep Insights are currently available for Alpha Youth Session 1.' });
+        if (!isAlphaMiniIslandSession(sessionNum)) {
+            return res.status(404).json({ ok: false, code: 'OBBY_SESSION_NOT_FOUND', error: `Leader Prep Insights are currently available for Alpha Youth Sessions ${ALPHA_MINI_ISLAND_SESSIONS.join(' & ')}.` });
         }
 
         try {
             const tableSet = await getExistingTableSet(db);
+            const sessionGates = getAlphaSessionGates(sessionNum) || ALPHA_SESSION1_GATES;
             const buildModeInsights = async (targetMode) => {
-                const gates = ALPHA_SESSION1_GATES[targetMode] || [];
+                const gates = sessionGates[targetMode] || [];
                 const gatePromptById = new Map(gates.map((g) => [g.questionId, g.prompt]));
 
                 if (!tableSet.has('koinonia_alpha_session_responses')) {

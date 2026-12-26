@@ -829,6 +829,7 @@ function buildHubCampaign(mode) {
             stageNum: 1,
             direction: 'North',
             dirVec: Object.freeze({ x: 0, z: -1 }),
+            landmarkStyle: 'archway_courtyard',
             title: isAfter ? 'Beyond the Hype' : 'Morning Rush',
             subtitle: isAfter ? 'North Bridge · Mastery + Echo' : 'North Bridge · Questions 1–2',
             accent: '#38BDF8',
@@ -843,6 +844,7 @@ function buildHubCampaign(mode) {
             stageNum: 2,
             direction: 'East',
             dirVec: Object.freeze({ x: 1, z: 0 }),
+            landmarkStyle: 'hype_tower_fountain',
             title: isAfter ? 'The Leaking Bucket' : 'The Hype Tower',
             subtitle: isAfter ? 'East Bridge · Bread of Life & Anchor' : 'East Bridge · Questions 3–5',
             accent: '#F59E0B',
@@ -858,6 +860,7 @@ function buildHubCampaign(mode) {
             stageNum: 3,
             direction: 'South',
             dirVec: Object.freeze({ x: 0, z: 1 }),
+            landmarkStyle: 'clock_rooftop_pergola',
             title: isAfter ? 'Unmasked & Known' : 'Masks & 24 Hours',
             subtitle: isAfter ? 'South Bridge · Loved & Liked' : 'South Bridge · Questions 6–8',
             accent: '#A78BFA',
@@ -872,13 +875,14 @@ function buildHubCampaign(mode) {
             stageNum: 4,
             direction: 'West',
             dirVec: Object.freeze({ x: -1, z: 0 }),
+            landmarkStyle: 'starlight_amphitheater',
             title: isAfter ? 'Welcome to the Table' : 'The Open Table',
             subtitle: isAfter ? 'West Bridge · John 10:10 Finale' : 'West Bridge · Questions 9–10',
             accent: '#34D399',
             guideText: isAfter
                 ? 'Cross West Bridge to Stage 4 · Welcome to the Table'
                 : 'Cross West Bridge to Stage 4 · The Open Table',
-            returnText: 'Bring the Final Stage 4 Spark home to the Center Welcome Table!',
+            returnText: 'Carry the Stage 4 Spark back to the Center Welcome Table!',
             bridgePreset: 'gauntlet_finale',
             gates: Object.freeze(allGates.filter((g) => g.stageNum === 4))
         }
@@ -888,7 +892,11 @@ function buildHubCampaign(mode) {
         campaignId: isAfter ? 'alpha-session-1-hub-after' : 'alpha-session-1-hub-pre',
         sessionNumber: 1,
         mode: isAfter ? 'after' : 'pre',
+        hubTitle: 'Welcome Table',
         title: isAfter ? 'Life to the Full' : 'Welcome to the Conversation',
+        otherModeButtonLabel: isAfter
+            ? '⚡ Play Pre-Session: Welcome to the Conversation'
+            : '🔥 Play Post-Session: Life to the Full',
         modeLabel: isAfter
             ? 'Post-Session · 4-Stage Mini-Island Mastery'
             : 'Pre-Session · 4-Stage Spoiler-Free Mini-Island',
