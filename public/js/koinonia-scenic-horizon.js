@@ -1247,9 +1247,29 @@ export function buildScenicHorizonBackdrop(threeRef, scene, opts = {}) {
     };
 }
 
+export function createScenicHorizon(opts = {}) {
+    const cfg = opts && typeof opts === 'object' ? opts : {};
+    const handle = buildScenicHorizonBackdrop(cfg.THREE, cfg.scene, {
+        ...cfg,
+        ecoGraphics: Boolean(cfg.ecoGraphics || cfg.ecoMode)
+    });
+    const origUpdate = handle && typeof handle.update === 'function' ? handle.update : null;
+    if (origUpdate) {
+        handle.update = (arg1, arg2, arg3) => {
+            // Support both (elapsed, isRestMode) and legacy (dt, elapsed, isRestMode)
+            if (typeof arg2 === 'number') {
+                return origUpdate(arg2, Boolean(arg3));
+            }
+            return origUpdate(Number(arg1) || 0, Boolean(arg2));
+        };
+    }
+    return handle;
+}
+
 export const KoinoniaScenicHorizon = Object.freeze({
     sampleOceanWaveHeight,
-    buildScenicHorizonBackdrop
+    buildScenicHorizonBackdrop,
+    createScenicHorizon
 });
 
 if (typeof window !== 'undefined') {

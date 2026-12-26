@@ -1001,7 +1001,7 @@ test('v179 Wave 2A Dioramas — 3. Node VM Runtime Verification of All 10 Modula
     assert.ok(EmberHavenEngine.sheetEl.innerHTML.includes('Classic Daily Lantern Rescue'), '90s Quick Rescue card must remain untouched');
 });
 
-test('v179 Wave 2A Dioramas — 4. fog-portal-v191 SW Precache Parity, Modular Builder Asset & /faq/ v180 Sync', () => {
+test('v179 Wave 2A Dioramas — 4. fog-portal-v192 SW Precache Parity, Modular Builder Asset & /faq/ v180 Sync', () => {
     const swSrc = fs.readFileSync(path.join(repositoryRoot, 'public', 'sw.js'), 'utf8');
     const indexSrc = fs.readFileSync(path.join(repositoryRoot, 'public', 'index.html'), 'utf8');
     const rescueSrc = fs.readFileSync(path.join(repositoryRoot, 'public', 'js', 'koinonia-story-rescue.js'), 'utf8');
@@ -1009,34 +1009,34 @@ test('v179 Wave 2A Dioramas — 4. fog-portal-v191 SW Precache Parity, Modular B
     const hubSrc = fs.readFileSync(path.join(repositoryRoot, 'public', 'js', 'ember-haven-3d.js'), 'utf8');
     const cssSrc = fs.readFileSync(path.join(repositoryRoot, 'public', 'css', 'ember-haven-3d.css'), 'utf8');
 
-    assert.ok(swSrc.includes("const CACHE_NAME = 'fog-portal-v191'"));
-    assert.ok(swSrc.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v191'"));
-    assert.ok(swSrc.includes("'/js/koinonia-story-dioramas-w1b.js?v=191'"));
-    assert.ok(swSrc.includes("'/js/koinonia-story-dioramas-w2a.js?v=191'"));
-    assert.ok(swSrc.includes("'/js/koinonia-story-rescue.js?v=191'"));
-    assert.ok(swSrc.includes("'/js/ember-haven-3d.js?v=191'"));
-    assert.ok(swSrc.includes("'/css/ember-haven-3d.css?v=191'"));
+    assert.ok(swSrc.includes("const CACHE_NAME = 'fog-portal-v192'"));
+    assert.ok(swSrc.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v192'"));
+    assert.ok(swSrc.includes("'/js/koinonia-story-dioramas-w1b.js?v=192'"));
+    assert.ok(swSrc.includes("'/js/koinonia-story-dioramas-w2a.js?v=192'"));
+    assert.ok(swSrc.includes("'/js/koinonia-story-rescue.js?v=192'"));
+    assert.ok(swSrc.includes("'/js/ember-haven-3d.js?v=192'"));
+    assert.ok(swSrc.includes("'/css/ember-haven-3d.css?v=192'"));
     assert.ok(swSrc.includes('staleWhileRevalidateStatic'));
 
-    assert.ok(indexSrc.includes('fog_sw_reloaded_v191'));
-    assert.ok(indexSrc.includes('/js/koinonia-story-dioramas-w1b.js?v=191'));
-    assert.ok(indexSrc.includes('/js/koinonia-story-dioramas-w2a.js?v=191'));
-    assert.ok(indexSrc.includes('/js/koinonia-story-rescue.js?v=191'));
-    assert.ok(rescueSrc.includes("from './koinonia-story-dioramas-w1b.js?v=191'"));
-    assert.ok(rescueSrc.includes("from './koinonia-story-dioramas-w2a.js?v=191'"));
-    assert.ok(hubSrc.includes("from './koinonia-story-rescue.js?v=191'"));
+    assert.ok(indexSrc.includes('fog_sw_reloaded_v192'));
+    assert.ok(indexSrc.includes('/js/koinonia-story-dioramas-w1b.js?v=192'));
+    assert.ok(indexSrc.includes('/js/koinonia-story-dioramas-w2a.js?v=192'));
+    assert.ok(indexSrc.includes('/js/koinonia-story-rescue.js?v=192'));
+    assert.ok(rescueSrc.includes("from './koinonia-story-dioramas-w1b.js?v=192'"));
+    assert.ok(rescueSrc.includes("from './koinonia-story-dioramas-w2a.js?v=192'"));
+    assert.ok(hubSrc.includes("from './koinonia-story-rescue.js?v=192'"));
     assert.equal(/https?:\/\/(?:cdn|unpkg|jsdelivr|cdnjs)/i.test(w2aSrc), false, 'Zero external CDNs in Wave 2A builder pack');
     assert.equal(w2aSrc.includes('preserveDrawingBuffer'), false);
     assert.match(cssSrc, /\.ksr-overlay\s*\{[^}]*z-index:\s*13300/);
     assert.ok(cssSrc.includes('.eh-hud--map-open'));
 
-    assert.equal(FAQ_ASSET_VERSION, '191');
+    assert.equal(FAQ_ASSET_VERSION, '192');
     const faqHtmlDisk = fs.readFileSync(path.join(repositoryRoot, 'public', 'faq', 'index.html'), 'utf8');
     const faqJsDisk = fs.readFileSync(path.join(repositoryRoot, 'public', 'faq', 'faq.js'), 'utf8');
     assert.equal(faqHtmlDisk, renderFaqPageHtml({ authenticated: false }));
-    assert.ok(faqHtmlDisk.includes('Synced · v191'));
+    assert.ok(faqHtmlDisk.includes('Synced · v192'));
     assert.ok(faqHtmlDisk.includes('35 Unique'));
     assert.ok(faqHtmlDisk.includes('Jerusalem Outer Gate'));
     assert.ok(faqHtmlDisk.includes('The Lakeside Field Shed'));
-    assert.ok(faqJsDisk.includes('v191'));
+    assert.ok(faqJsDisk.includes('v192'));
 });

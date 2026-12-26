@@ -19,8 +19,8 @@
    ========================================================================== */
 
 import * as DEFAULT_THREE from '/vendor/three/three.module.min.js';
-import { createScenicHorizon, sampleOceanWaveHeight } from './koinonia-scenic-horizon.js?v=191';
-import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=191';
+import { buildScenicHorizonBackdrop, sampleOceanWaveHeight } from './koinonia-scenic-horizon.js?v=192';
+import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=192';
 
 const OVERLAY_ID = 'koinoniaBuildersBayOverlay';
 
@@ -380,12 +380,10 @@ export function createBuildersBayEngine(options = {}) {
 
         // Scenic Living Ocean & Horizon
         try {
-            horizon = createScenicHorizon({
-                THREE: T,
-                scene,
+            horizon = buildScenicHorizonBackdrop(T, scene, {
                 islandRadius: 30,
                 oceanY: -1.15,
-                ecoMode: graphicsMode === 'eco',
+                ecoGraphics: graphicsMode === 'eco',
                 seed: 19001
             });
         } catch (_err) {
@@ -977,7 +975,7 @@ export function createBuildersBayEngine(options = {}) {
             }
         }
         if (horizon && typeof horizon.update === 'function') {
-            horizon.update(dt, state.elapsedMs * 0.001, false);
+            horizon.update(state.elapsedMs * 0.001, false);
         }
 
         // Periodic live pose broadcast in 2–4P Co-Op
@@ -1235,12 +1233,18 @@ const KoinoniaBuildersBay = {
     },
 
     ensureOverlay() {
-        if (this.overlayEl && this.overlayEl.parentNode === document.body) return;
+        if (this.overlayEl && this.overlayEl.parentNode === document.body) {
+            this.overlayEl.hidden = false;
+            this.overlayEl.style.display = 'flex';
+            this.overlayEl.style.zIndex = '13375';
+            return;
+        }
         const existing = document.getElementById(OVERLAY_ID);
         if (existing && existing.parentNode) existing.parentNode.removeChild(existing);
         this.overlayEl = document.createElement('div');
         this.overlayEl.id = OVERLAY_ID;
         this.overlayEl.className = 'kbb-overlay';
+        this.overlayEl.hidden = false;
         this.overlayEl.style.display = 'flex';
         this.overlayEl.style.zIndex = '13375';
         this.overlayEl.setAttribute('role', 'dialog');

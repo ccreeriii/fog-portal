@@ -32,7 +32,7 @@ import {
     buildSanctuaryRelicsGroup,
     updateSanctuaryRelics,
     createChapterStage
-} from './ember-haven-chapters.js?v=191';
+} from './ember-haven-chapters.js?v=192';
 import {
     DEFAULT_ARCHIPELAGO_PLACES,
     PUBLIC_GENERAL_DISTRICTS,
@@ -62,34 +62,34 @@ import {
     stepFreeRoamWalker,
     createOuterCrowdManager,
     updatePlayerWalk
-} from './koinonia-world-map.js?v=191';
+} from './koinonia-world-map.js?v=192';
 import {
     composeKoinoniaPostcard
-} from './koinonia-postcard.js?v=191';
+} from './koinonia-postcard.js?v=192';
 import {
     KoinoniaSports
-} from './koinonia-sports.js?v=191';
+} from './koinonia-sports.js?v=192';
 import {
     KoinoniaStoryRescue
-} from './koinonia-story-rescue.js?v=191';
+} from './koinonia-story-rescue.js?v=192';
 import {
     KoinoniaObbyCore,
     formatSpeedrunMs
-} from './koinonia-obby-core.js?v=191';
+} from './koinonia-obby-core.js?v=192';
 import {
     KoinoniaAlphaSession1
-} from './koinonia-alpha-session1.js?v=191';
+} from './koinonia-alpha-session1.js?v=192';
 import {
     KoinoniaAlphaSession2
-} from './koinonia-alpha-session2.js?v=191';
+} from './koinonia-alpha-session2.js?v=192';
 import {
     buildScenicHorizonBackdrop
-} from './koinonia-scenic-horizon.js?v=191';
+} from './koinonia-scenic-horizon.js?v=192';
 import {
     KoinoniaAlphaHub
-} from './koinonia-alpha-hub.js?v=191';
-import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=191';
-import { KoinoniaSummitTrials } from './koinonia-summit-trials.js?v=191';
+} from './koinonia-alpha-hub.js?v=192';
+import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=192';
+import { KoinoniaSummitTrials } from './koinonia-summit-trials.js?v=192';
 
 const TREE_STAGE_THRESHOLDS = [0, 100, 300, 600, 1000, 1600, 2500];
 
@@ -1139,6 +1139,14 @@ const EmberHavenEngine = {
         decliningId: null,
         errorMsg: '',
         overview: null
+    },
+
+    sportsHubState: {
+        tab: 'sports', // 'sports' | 'leaderboard'
+        boardSport: 'hoops', // 'hoops' | 'penalty-kick' | 'volley-rally' | 'sprint-relay'
+        personalBests: {},
+        leaderboard: [],
+        loading: false
     },
 
     // Matthew 6 Privacy & Humility Preferences State (v168)
@@ -8691,55 +8699,232 @@ const EmberHavenEngine = {
                 <div class="eh-sheet__head">
                     <div>
                         <span class="eh-eyebrow">${isMember ? 'Koinonia Unified Play Hub' : 'Koinonia Open-World Play'}</span>
-                        <h3>🎮 ${isMember ? 'Play &amp; Adventures' : 'General Game Hub'}</h3>
+                        <h3>🎮 ${isMember ? 'Play &amp; Adventures' : 'Play Hub'}</h3>
                     </div>
                     <button type="button" class="eh-sheet__close" data-ember-haven-action="close-sheet" aria-label="Close">✕</button>
                 </div>
                 <div class="eh-sheet__body" data-scrollable="1">
                     <div class="eh-public-hub-grid">
-                        <button type="button" class="eh-public-hub-card" data-eh-open-summit="1">
-                            <span class="eh-public-hub-card__icon">⛰️</span>
-                            <strong>Summit Trials</strong>
-                            <small>3 Rotating 3D Courses × Bronze, Silver &amp; Gold Master tiers</small>
-                        </button>
-                        <button type="button" class="eh-public-hub-card" data-eh-launch-hoops="1">
-                            <span class="eh-public-hub-card__icon">🏀</span>
-                            <strong>Free-Throw Hoops</strong>
-                            <small>10-shot 3D Hoops &amp; Public Leaderboard</small>
-                        </button>
-                        <button type="button" class="eh-public-hub-card" data-eh-launch-sport="penalty-kick">
-                            <span class="eh-public-hub-card__icon">⚽</span>
-                            <strong>Futsal Penalty Kick</strong>
-                            <small>10 coastal penalties vs. a diving keeper</small>
-                        </button>
-                        <button type="button" class="eh-public-hub-card" data-eh-launch-sport="volley-rally">
-                            <span class="eh-public-hub-card__icon">🏐</span>
-                            <strong>Beach Volley Rally</strong>
-                            <small>Seaside sand rally with golden timing rings</small>
-                        </button>
-                        <button type="button" class="eh-public-hub-card" data-eh-launch-sport="sprint-relay">
-                            <span class="eh-public-hub-card__icon">🏃</span>
-                            <strong>Sprint Relay Dash</strong>
-                            <small>3-lane track · hurdles, turbo pads &amp; baton handoffs</small>
+                        <button type="button" class="eh-public-hub-card eh-public-hub-card--featured" data-eh-open-sports-hub="1">
+                            <span class="eh-public-hub-card__icon">🏅</span>
+                            <strong>Play Sports</strong>
+                            <small>Free-Throw Hoops · Futsal Penalty Kick · Beach Volley · Sprint Relay</small>
                         </button>
                         <button type="button" class="eh-public-hub-card" data-eh-open-public-coop="1">
                             <span class="eh-public-hub-card__icon">⚓</span>
-                            <strong>Builders Bay 2–4P Co-Op</strong>
-                            <small>Playable 3D harbor missions (Solo+Pip or 2–4P squad)</small>
+                            <strong>Builders Bay (2–4P Co-Op)</strong>
+                            <small>Team up with friends or Pip the Bot — Bridge Crossing, Lantern Relay &amp; Supply Rescue</small>
                         </button>
-                        <button type="button" class="eh-public-hub-card" data-eh-open-live-stage="1">
-                            <span class="eh-public-hub-card__icon">🎤</span>
-                            <strong>Torchbearers Live Stage</strong>
-                            <small>Upcoming real-life gatherings &amp; free VIP Pass</small>
+                        <button type="button" class="eh-public-hub-card" data-eh-open-summit="1">
+                            <span class="eh-public-hub-card__icon">⛰️</span>
+                            <strong>Summit Trials</strong>
+                            <small>3 distinct 3D worlds — Alpine Cliff Climb, Ocean Sailboat Regatta &amp; Starlight Courtyard</small>
                         </button>
                         <button type="button" class="eh-public-hub-card" data-eh-open-world-loop="1">
                             <span class="eh-public-hub-card__icon">${escapeHtml(theme.icon)}</span>
                             <strong>Everyday Hero Daily Quests</strong>
-                            <small>Today: ${escapeHtml(theme.title)} — boost the Island Goal Bar</small>
+                            <small>Today’s values theme (${escapeHtml(theme.title)}) &amp; island-wide Shared Community Goal</small>
+                        </button>
+                        <button type="button" class="eh-public-hub-card" data-eh-open-live-stage="1">
+                            <span class="eh-public-hub-card__icon">🎤</span>
+                            <strong>Torchbearers Live Stage</strong>
+                            <small>Meet the real-life community behind Koinonia — no pressure</small>
                         </button>
                         ${memberExtrasHtml}
                     </div>
                     <div class="eh-blessings-note">💛 Play, teamwork &amp; mastery milestones — never a holiness score.</div>
+                </div>
+            </div>
+        `;
+    },
+
+    getSportsFestHubCatalog() {
+        return [
+            {
+                slug: 'hoops',
+                icon: '🏀',
+                title: 'Free-Throw Hoops',
+                subtitle: '10-shot sunset court arc challenge with swish streaks & live standings.',
+                launchAttr: 'data-eh-launch-hoops="1"',
+                silverScore: 80,
+                goldScore: 120,
+                timed: false
+            },
+            {
+                slug: 'penalty-kick',
+                icon: '⚽',
+                title: 'Futsal Penalty Kick',
+                subtitle: '10 floodlit coastal kicks — bend it past the diving keeper into the top bins.',
+                launchAttr: 'data-eh-launch-sport="penalty-kick"',
+                silverScore: 80,
+                goldScore: 130,
+                timed: false
+            },
+            {
+                slug: 'volley-rally',
+                icon: '🏐',
+                title: 'Beach Volley Rally',
+                subtitle: 'Step into the glowing golden sand ring and keep the seaside rally flying.',
+                launchAttr: 'data-eh-launch-sport="volley-rally"',
+                silverScore: 90,
+                goldScore: 160,
+                timed: false
+            },
+            {
+                slug: 'sprint-relay',
+                icon: '🏃',
+                title: 'Sprint Relay Dash',
+                subtitle: '3-lane coastal track — leap hurdles, hit turbo pads & nail 2 baton handoffs.',
+                launchAttr: 'data-eh-launch-sport="sprint-relay"',
+                silverScore: 110,
+                goldScore: 170,
+                timed: true
+            }
+        ];
+    },
+
+    formatSportsHubTimeMs(ms) {
+        const safe = Math.max(0, Math.round(Number(ms) || 0));
+        if (!safe) return '';
+        const totalSec = Math.floor(safe / 1000);
+        const mins = Math.floor(totalSec / 60);
+        const secs = totalSec % 60;
+        const tenths = Math.floor((safe % 1000) / 100);
+        return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}.${tenths}`;
+    },
+
+    openSportsFestHub({ tab = 'sports', boardSport = null } = {}) {
+        if (!this.sheetEl) return;
+        this.sportsHubState.tab = tab === 'leaderboard' ? 'leaderboard' : 'sports';
+        if (boardSport) this.sportsHubState.boardSport = boardSport;
+        this.sheetEl.className = 'eh-sheet-backdrop eh-sheet-backdrop--center';
+        this.sheetEl.hidden = false;
+        this.renderSportsFestHubModal();
+        void this.fetchSportsFestHubData();
+    },
+
+    async fetchSportsFestHubData() {
+        this.sportsHubState.loading = true;
+        try {
+            const boardSport = this.sportsHubState.boardSport || 'hoops';
+            const [ovRes, lbRes] = await Promise.all([
+                fetch('/api/koinonia/public/sports/overview', { credentials: 'same-origin', cache: 'no-store' }),
+                fetch(`/api/koinonia/public/sports/leaderboard?sport=${encodeURIComponent(boardSport)}`, { credentials: 'same-origin', cache: 'no-store' })
+            ]);
+            const ovData = ovRes.ok ? await ovRes.json().catch(() => null) : null;
+            const lbData = lbRes.ok ? await lbRes.json().catch(() => null) : null;
+            if (ovData && ovData.ok && ovData.personalBests && typeof ovData.personalBests === 'object') {
+                this.sportsHubState.personalBests = ovData.personalBests;
+            }
+            if (lbData && lbData.ok && Array.isArray(lbData.entries)) {
+                this.sportsHubState.leaderboard = lbData.entries;
+            } else {
+                this.sportsHubState.leaderboard = [];
+            }
+        } catch (_err) {
+            // Keep existing personalBests/leaderboard gracefully when offline
+        } finally {
+            this.sportsHubState.loading = false;
+            if (this.sheetEl && !this.sheetEl.hidden && this.sheetEl.querySelector('[data-eh-sports-hub-modal="1"]')) {
+                this.renderSportsFestHubModal();
+            }
+        }
+    },
+
+    renderSportsFestHubModal() {
+        if (!this.sheetEl) return;
+        const catalog = this.getSportsFestHubCatalog();
+        const tab = this.sportsHubState.tab === 'leaderboard' ? 'leaderboard' : 'sports';
+        const boardSport = this.sportsHubState.boardSport || 'hoops';
+        const bests = this.sportsHubState.personalBests || {};
+        const guestHoopsBest = Number(
+            (this.publicModeState && this.publicModeState.profile && this.publicModeState.profile.progress && this.publicModeState.profile.progress.hoopsBestScore)
+            || (this.sportsState && this.sportsState.overview && this.sportsState.overview.personalBest && this.sportsState.overview.personalBest.bestScore)
+            || 0
+        ) || 0;
+
+        const medalFor = (bestObj, sport) => {
+            const score = Number(bestObj && bestObj.bestScore) || 0;
+            const explicit = bestObj && bestObj.medal ? String(bestObj.medal).toLowerCase() : '';
+            if (explicit === 'gold' || score >= sport.goldScore) return { icon: '🥇', label: 'Gold' };
+            if (explicit === 'silver' || score >= sport.silverScore) return { icon: '🥈', label: 'Silver' };
+            if (score > 0 || explicit === 'bronze') return { icon: '🥉', label: 'Bronze' };
+            return { icon: '🏅', label: 'Unplayed' };
+        };
+
+        const sportsListHtml = catalog.map((sport) => {
+            const rawBest = bests[sport.slug] || (sport.slug === 'hoops' && guestHoopsBest > 0 ? { bestScore: guestHoopsBest } : null);
+            const score = Number(rawBest && rawBest.bestScore) || 0;
+            const timeStr = sport.timed && rawBest && rawBest.bestMs ? ` · ${this.formatSportsHubTimeMs(rawBest.bestMs)}` : '';
+            const medal = medalFor(rawBest, sport);
+            const bestLabel = score > 0
+                ? `${medal.icon} ${medal.label} · Best ${score} pts${timeStr}`
+                : '🥉 Ready for your first match';
+            return `
+                <div class="eh-sports-hub-card">
+                    <div class="eh-sports-hub-card__info">
+                        <div class="eh-sports-hub-card__head">
+                            <strong>${escapeHtml(sport.icon)} ${escapeHtml(sport.title)}</strong>
+                            <span class="eh-mirror-pill ${score >= sport.goldScore ? 'eh-mirror-pill--gold' : (score > 0 ? 'eh-mirror-pill--verified' : '')}">${escapeHtml(bestLabel)}</span>
+                        </div>
+                        <p class="eh-sports-hub-card__sub">${escapeHtml(sport.subtitle)}</p>
+                    </div>
+                    <button type="button" class="eh-btn-primary eh-sports-hub-card__play" ${sport.launchAttr}>▶ Play ${escapeHtml(sport.icon)}</button>
+                </div>
+            `;
+        }).join('');
+
+        const boardPillsHtml = catalog.map((sport) => `
+            <button type="button" class="eh-sports-board-pill ${boardSport === sport.slug ? 'is-active' : ''}" data-eh-sports-hub-board="${escapeHtml(sport.slug)}">
+                ${escapeHtml(sport.icon)} ${escapeHtml(sport.title.split(' ')[0])}
+            </button>
+        `).join('');
+
+        const entries = Array.isArray(this.sportsHubState.leaderboard) ? this.sportsHubState.leaderboard : [];
+        const activeSportMeta = catalog.find((s) => s.slug === boardSport) || catalog[0];
+        const boardRowsHtml = entries.length > 0
+            ? entries.map((row) => `
+                <div class="kst-board-row">
+                    <strong>#${Number(row.rank)}</strong>
+                    <span>${escapeHtml(row.displayName)}</span>
+                    <span>${Number(row.bestScore)} pts${row.bestMs ? ` · ${escapeHtml(this.formatSportsHubTimeMs(row.bestMs))}` : ''}</span>
+                    <span>${row.medal === 'gold' ? '🥇' : (row.medal === 'silver' ? '🥈' : '🥉')}</span>
+                </div>
+            `).join('')
+            : `<div class="kst-note">${this.sportsHubState.loading ? 'Loading Stadium Top-15 standings…' : `No scores yet for ${escapeHtml(activeSportMeta.title)} — be the first on today’s board!`}</div>`;
+
+        const contentHtml = tab === 'leaderboard'
+            ? `
+                <div class="eh-sports-board-pills">${boardPillsHtml}</div>
+                <div class="kst-board" style="margin-top:8px;">
+                    <div class="kst-board__head">🏆 Top-15 Standings — ${escapeHtml(activeSportMeta.icon)} ${escapeHtml(activeSportMeta.title)}</div>
+                    <div class="kst-board__list">${boardRowsHtml}</div>
+                </div>
+                <div class="eh-public-modal-actions" style="margin-top:12px;">
+                    <button type="button" class="eh-btn-primary" ${activeSportMeta.launchAttr}>▶ Play ${escapeHtml(activeSportMeta.title)}</button>
+                </div>
+            `
+            : `
+                <div class="eh-sports-hub-list">${sportsListHtml}</div>
+            `;
+
+        this.sheetEl.innerHTML = `
+            <div class="eh-sheet eh-sheet--mirror eh-public-modal kpub-modal" data-eh-sports-hub-modal="1" role="dialog" aria-modal="true" aria-label="Sports Fest Hub">
+                <div class="eh-sheet__head">
+                    <div>
+                        <button type="button" class="eh-back-link" data-eh-open-public-play="1">← Back to Play</button>
+                        <span class="eh-eyebrow">Sports Fest Stadium · 4 Playable 3D Events</span>
+                        <h3>🏅 Play Sports</h3>
+                    </div>
+                    <button type="button" class="eh-sheet__close" data-ember-haven-action="close-sheet" aria-label="Close">✕</button>
+                </div>
+                <div class="eh-sheet__body" data-scrollable="1">
+                    <div class="ks-modal-tabs" role="tablist" aria-label="Sports Fest Hub tabs">
+                        <button type="button" class="ks-modal-tab ${tab === 'sports' ? 'ks-modal-tab--active' : ''}" data-eh-sports-hub-tab="sports" role="tab" aria-selected="${tab === 'sports' ? 'true' : 'false'}">🏅 All 4 Sports</button>
+                        <button type="button" class="ks-modal-tab ${tab === 'leaderboard' ? 'ks-modal-tab--active' : ''}" data-eh-sports-hub-tab="leaderboard" role="tab" aria-selected="${tab === 'leaderboard' ? 'true' : 'false'}">🏆 Top-15 Standings</button>
+                    </div>
+                    ${contentHtml}
+                    <div class="eh-blessings-note">💛 Every match adds +10 🏮 to today’s Shared Community Goal · Bronze, Silver &amp; Gold medals celebrate fun &amp; sportsmanship — never a holiness score.</div>
                 </div>
             </div>
         `;
@@ -8861,20 +9046,8 @@ const EmberHavenEngine = {
                 <button type="button" class="eh-btn-secondary" data-eh-open-avatar="1">👕 Customize Avatar</button>
             `;
         } else if (slug === 'sports-fest-grounds') {
-            actionRowHtml = `
-                <div class="eh-sports-grid">
-                    <button type="button" class="eh-btn-primary" data-eh-launch-hoops="1">🏀 Free-Throw Hoops</button>
-                    <button type="button" class="eh-btn-primary" data-eh-launch-sport="penalty-kick">⚽ Penalty Kick</button>
-                    <button type="button" class="eh-btn-primary" data-eh-launch-sport="volley-rally">🏐 Volley Rally</button>
-                    <button type="button" class="eh-btn-primary" data-eh-launch-sport="sprint-relay">🏃 Sprint Relay</button>
-                </div>
-            `;
-            extraBodyHtml = `
-                <div class="eh-mirror-card eh-mirror-card--soft">
-                    <h4>🏟️ All 4 Coastal Sports Fest Events Live!</h4>
-                    <p class="eh-place-tip" style="margin:4px 0 0;">Earn Bronze, Silver &amp; Gold medals across Hoops, Futsal Penalties, Beach Volley, and Sprint Relay — every match adds +10 🏮 to today’s Shared Community Goal!</p>
-                </div>
-            `;
+            this.openSportsFestHub({ tab: 'sports' });
+            return;
         } else if (slug === 'summit-trials') {
             actionRowHtml = `
                 <button type="button" class="eh-btn-primary" data-eh-open-summit="1">⛰️ Launch Summit Trials</button>
@@ -8917,7 +9090,7 @@ const EmberHavenEngine = {
             : null;
         if (!sfApi) {
             try {
-                const mod = await import('./koinonia-sports-fest.js?v=191');
+                const mod = await import('./koinonia-sports-fest.js?v=192');
                 sfApi = (mod && (mod.default || mod.KoinoniaSportsFest))
                     || (typeof window !== 'undefined' ? window.KoinoniaSportsFest : null);
             } catch (_err) {
@@ -9009,9 +9182,9 @@ const EmberHavenEngine = {
                 title: 'Weekly Torchbearers Gathering · Cebu City',
                 eventDate: '',
                 eventTime: 'Saturdays · 3:00 PM',
-                locationLabel: 'Fire Of God Ministries · Cebu City',
+                locationLabel: 'Fire of God Ministries · Cebu City',
                 categoryTag: 'Weekly Gathering',
-                descriptionShort: 'Come hang out with real Torchbearers friends for music, games, and warm community!',
+                descriptionShort: 'Fun group games, acoustic music, snacks, and real friendships — friendly for newcomers with zero pressure.',
                 countdownSeconds: 0,
                 isFallback: true
             },
@@ -9023,30 +9196,35 @@ const EmberHavenEngine = {
         const elapsedSinceFetch = data.fetchedAtMs ? Math.floor((Date.now() - data.fetchedAtMs) / 1000) : 0;
         const remainSec = Math.max(0, (Number(feat.countdownSeconds) || 0) - elapsedSinceFetch);
 
-        const vipHref = feat.id
+        const joinHref = feat.id
             ? `/play/join?return=/play&event=${encodeURIComponent(String(feat.id))}`
             : '/play/join?return=/play';
 
         let ctaHtml = '';
         if (isGuest) {
-            ctaHtml = `<a href="${escapeHtml(vipHref)}" class="eh-btn-primary" style="text-decoration:none;text-align:center;">🎟️ Join Us in Real Life — Get Your VIP Pass</a>`;
+            ctaHtml = `
+                <div class="eh-live-optional-cta">
+                    <a href="${escapeHtml(joinHref)}" class="eh-btn-primary eh-btn-full" style="text-decoration:none;text-align:center;">🌱 Interested? Learn How to Join &amp; Save Progress (Optional)</a>
+                    <small class="eh-live-optional-note">Free · Optional · Bring a friend or parent</small>
+                </div>
+            `;
         } else if (feat.id) {
             ctaHtml = feat.isPreRegistered
                 ? `<div class="eh-live-stage-rsvp-row">
                        <span class="eh-mirror-pill eh-mirror-pill--verified">✓ Pre-Registered</span>
-                       <button type="button" class="eh-btn-primary" data-eh-portal-jump="events">🎟️ View My Check-In QR Pass</button>
+                       <button type="button" class="eh-btn-primary" data-eh-portal-jump="events">🎟️ View My Check-In QR</button>
                    </div>`
                 : `<div class="eh-live-stage-rsvp-row">
-                       <button type="button" class="eh-btn-primary" data-eh-live-stage-rsvp="${Number(feat.id)}">🎟️ Pre-Register Now</button>
-                       <button type="button" class="eh-btn-secondary" data-eh-portal-jump="events">View Check-In QR Pass</button>
+                       <button type="button" class="eh-btn-primary" data-eh-live-stage-rsvp="${Number(feat.id)}">📅 Optional Pre-Register</button>
+                       <button type="button" class="eh-btn-secondary" data-eh-portal-jump="events">View Check-In QR</button>
                    </div>`;
         } else {
-            ctaHtml = `<button type="button" class="eh-btn-primary" data-eh-portal-jump="events">📅 View Upcoming Gatherings &amp; QR Pass</button>`;
+            ctaHtml = `<button type="button" class="eh-btn-primary" data-eh-portal-jump="events">📅 View Upcoming Gatherings &amp; Check-In QR</button>`;
         }
 
         const scheduleRowsHtml = events.length > 1
             ? `<div class="eh-section-stack">
-                   <h4>📅 Upcoming Schedule</h4>
+                   <h4>📅 More Upcoming Gatherings</h4>
                    ${events.slice(1).map((ev) => `
                        <div class="eh-place-event-card">
                            <div class="eh-place-event-card__head">
@@ -9060,26 +9238,49 @@ const EmberHavenEngine = {
             : '';
 
         this.sheetEl.innerHTML = `
-            <div class="eh-sheet eh-sheet--mirror eh-public-modal kpub-modal" role="dialog" aria-modal="true" aria-label="Torchbearers Live Stage">
+            <div class="eh-sheet eh-sheet--mirror eh-public-modal kpub-modal" data-eh-live-stage-modal="1" role="dialog" aria-modal="true" aria-label="Torchbearers Live Stage">
                 <div class="eh-sheet__head">
                     <div>
-                        <span class="eh-eyebrow">Torchbearers Live Stage · Real-Life VIP Pass</span>
-                        <h3>🎤 ${escapeHtml(feat.title || 'Torchbearers Gathering')}</h3>
+                        <span class="eh-eyebrow">Torchbearers Live Stage · Real-Life Community</span>
+                        <h3>🎤 Meet Torchbearers Youth</h3>
                     </div>
                     <button type="button" class="eh-sheet__close" data-ember-haven-action="close-sheet" aria-label="Close">✕</button>
                 </div>
                 <div class="eh-sheet__body" data-scrollable="1">
+                    <p class="eh-live-intro">Many Koinonia players also hang out together in real life with Torchbearers Youth. Curious what we’re about? Look around at your own pace — no pressure.</p>
+
+                    <div class="eh-live-about-card" data-eh-about-torchbearers="1">
+                        <div class="eh-live-about-card__head">
+                            <h4>🌱 About Torchbearers &amp; Parent Info</h4>
+                            <span class="eh-mirror-pill eh-mirror-pill--verified">Safe · Youth-First</span>
+                        </div>
+                        <div class="eh-live-about-item">
+                            <strong>Who We Are</strong>
+                            <p>Torchbearers Youth of <strong>Fire of God Ministries</strong> (Cebu City, Philippines &amp; partner communities) — a positive Christian youth community built around real friendships, teamwork, sports, music, and practical life values.</p>
+                        </div>
+                        <div class="eh-live-about-item">
+                            <strong>What Happens at Gatherings</strong>
+                            <p>Fun group games, acoustic/live music, snacks, honest conversations, and mentored small groups — friendly for newcomers and zero pressure to speak or join anything right away.</p>
+                        </div>
+                        <div class="eh-live-about-item">
+                            <strong>For Parents &amp; Guardians</strong>
+                            <p>Supervised community gatherings, safe youth-first standards (no stranger free-text chat online, approved community companions in Campfires), and parents/guardians are always welcome to visit or ask questions.</p>
+                        </div>
+                    </div>
+
                     <div class="eh-live-stage-hero">
                         <div class="eh-live-stage-hero__top">
-                            <span class="eh-mirror-pill eh-mirror-pill--gold">${escapeHtml(feat.categoryTag || 'Torchbearers Gathering')}</span>
+                            <span class="eh-mirror-pill eh-mirror-pill--gold">${escapeHtml(feat.categoryTag || 'Upcoming Gathering')}</span>
                             ${remainSec > 0 ? `<span class="eh-live-stage-countdown" data-eh-live-countdown="1">⏳ ${escapeHtml(this.formatLiveStageCountdown(remainSec))}</span>` : ''}
                         </div>
-                        <p class="eh-place-desc" style="margin:8px 0;">${escapeHtml(feat.descriptionShort || '')}</p>
+                        <h4 style="margin:8px 0 4px;">${escapeHtml(feat.title || 'Torchbearers Gathering')}</h4>
+                        <p class="eh-place-desc" style="margin:4px 0 8px;">${escapeHtml(feat.descriptionShort || '')}</p>
                         <div class="eh-place-event-card__meta">📅 ${escapeHtml(feat.eventDate || 'Weekly')} · 🕒 ${escapeHtml(feat.eventTime || '3:00 PM')} · 📍 ${escapeHtml(feat.locationLabel || 'Cebu City')}</div>
                     </div>
+
                     <div class="eh-public-modal-actions">${ctaHtml}</div>
                     ${scheduleRowsHtml}
-                    <div class="eh-blessings-note">🔥 Real friendship goes beyond the screen — bring your VIP Check-In Pass and say hi in person!</div>
+                    <div class="eh-blessings-note">💛 Explore online or visit in person whenever you’re ready — everyone is welcome, with zero obligation.</div>
                 </div>
             </div>
         `;
@@ -9130,7 +9331,7 @@ const EmberHavenEngine = {
             : null;
         if (!buildersApi) {
             try {
-                const mod = await import('./koinonia-builders-bay.js?v=191');
+                const mod = await import('./koinonia-builders-bay.js?v=192');
                 buildersApi = (mod && (mod.default || mod.KoinoniaBuildersBay))
                     || (typeof window !== 'undefined' ? window.KoinoniaBuildersBay : null);
             } catch (_err) {
@@ -11091,13 +11292,28 @@ const EmberHavenEngine = {
     },
 
     showToast(message, dark = false) {
-        if (!this.hudEl) return;
-        const region = this.hudEl.querySelector('[data-eh-toast-region]');
-        if (!region) return;
-        region.innerHTML = `<div class="eh-toast ${dark ? 'eh-toast--dark' : ''}">${escapeHtml(message)}</div>`;
+        const html = `<div class="eh-toast ${dark ? 'eh-toast--dark' : ''}">${escapeHtml(message)}</div>`;
+        const region = this.hudEl && this.hudEl.querySelector('[data-eh-toast-region]');
+        if (region) {
+            region.innerHTML = html;
+        }
+        // Also mirror into a top-layer toast slot on overlayEl so messages are NEVER hidden behind open modals
+        let topSlot = this.overlayEl && this.overlayEl.querySelector('[data-eh-top-toast]');
+        if (!topSlot && this.overlayEl && typeof document !== 'undefined' && typeof document.createElement === 'function') {
+            topSlot = document.createElement('div');
+            topSlot.className = 'eh-top-toast-layer';
+            topSlot.setAttribute('data-eh-top-toast', '1');
+            this.overlayEl.appendChild(topSlot);
+        }
+        if (topSlot && this.sheetEl && !this.sheetEl.hidden) {
+            topSlot.innerHTML = html;
+        } else if (topSlot) {
+            topSlot.innerHTML = '';
+        }
         if (this.toastTimer) clearTimeout(this.toastTimer);
         this.toastTimer = setTimeout(() => {
             if (region) region.innerHTML = '';
+            if (topSlot) topSlot.innerHTML = '';
             this.toastTimer = null;
         }, 3600);
     },
@@ -11614,6 +11830,31 @@ const EmberHavenEngine = {
                     this.audio.playSoftClick();
                     this.closeHudPopovers(false);
                     this.openPublicPlayHub();
+                    return;
+                }
+                if (target.closest('[data-eh-open-sports-hub]')) {
+                    this.audio.playSoftClick();
+                    this.closeHudPopovers(false);
+                    this.openSportsFestHub({ tab: 'sports' });
+                    return;
+                }
+                const sportsHubTabBtn = target.closest('[data-eh-sports-hub-tab]');
+                if (sportsHubTabBtn) {
+                    this.audio.playSoftClick();
+                    const nextTab = sportsHubTabBtn.getAttribute('data-eh-sports-hub-tab') === 'leaderboard' ? 'leaderboard' : 'sports';
+                    this.sportsHubState.tab = nextTab;
+                    this.renderSportsFestHubModal();
+                    if (nextTab === 'leaderboard') void this.fetchSportsFestHubData();
+                    return;
+                }
+                const sportsHubBoardBtn = target.closest('[data-eh-sports-hub-board]');
+                if (sportsHubBoardBtn) {
+                    this.audio.playSoftClick();
+                    const nextSport = sportsHubBoardBtn.getAttribute('data-eh-sports-hub-board') || 'hoops';
+                    this.sportsHubState.boardSport = nextSport;
+                    this.sportsHubState.tab = 'leaderboard';
+                    this.renderSportsFestHubModal();
+                    void this.fetchSportsFestHubData();
                     return;
                 }
                 if (target.closest('[data-eh-open-world-loop]')) {

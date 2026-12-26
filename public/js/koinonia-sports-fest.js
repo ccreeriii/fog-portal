@@ -17,8 +17,8 @@
    ========================================================================== */
 
 import * as DEFAULT_THREE from '/vendor/three/three.module.min.js';
-import { createScenicHorizon } from './koinonia-scenic-horizon.js?v=191';
-import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=191';
+import { buildScenicHorizonBackdrop } from './koinonia-scenic-horizon.js?v=192';
+import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=192';
 
 const OVERLAY_ID = 'koinoniaSportsFestOverlay';
 
@@ -381,12 +381,10 @@ export function createSportsFestEngine(options = {}) {
         }
 
         try {
-            horizon = createScenicHorizon({
-                THREE: T,
-                scene,
+            horizon = buildScenicHorizonBackdrop(T, scene, {
                 islandRadius: 34,
                 oceanY: -1.45,
-                ecoMode: graphicsMode === 'eco',
+                ecoGraphics: graphicsMode === 'eco',
                 seed: 19101
             });
         } catch (_err) {
@@ -976,7 +974,7 @@ export function createSportsFestEngine(options = {}) {
         }
 
         if (horizon && typeof horizon.update === 'function') {
-            horizon.update(dt, state.elapsedMs * 0.001, false);
+            horizon.update(state.elapsedMs * 0.001, false);
         }
 
         if (typeof options.onHudTick === 'function') {
@@ -1149,12 +1147,18 @@ const KoinoniaSportsFest = {
     },
 
     ensureOverlay() {
-        if (this.overlayEl && this.overlayEl.parentNode === document.body) return;
+        if (this.overlayEl && this.overlayEl.parentNode === document.body) {
+            this.overlayEl.hidden = false;
+            this.overlayEl.style.display = 'flex';
+            this.overlayEl.style.zIndex = '13380';
+            return;
+        }
         const existing = document.getElementById(OVERLAY_ID);
         if (existing && existing.parentNode) existing.parentNode.removeChild(existing);
         this.overlayEl = document.createElement('div');
         this.overlayEl.id = OVERLAY_ID;
         this.overlayEl.className = 'ksf-overlay';
+        this.overlayEl.hidden = false;
         this.overlayEl.style.display = 'flex';
         this.overlayEl.style.zIndex = '13380';
         this.overlayEl.setAttribute('role', 'dialog');
@@ -1291,7 +1295,19 @@ const KoinoniaSportsFest = {
             return false;
         }
         if (host) {
-            this.engine.resize(host.clientWidth || 640, host.clientHeight || 480);
+            const w = host.clientWidth || (typeof window !== 'undefined' && window.innerWidth) || 640;
+            const h = host.clientHeight || (typeof window !== 'undefined' && window.innerHeight) || 480;
+            this.engine.resize(w, h);
+            if (typeof requestAnimationFrame === 'function') {
+                requestAnimationFrame(() => {
+                    if (this.engine && host) {
+                        this.engine.resize(
+                            host.clientWidth || (typeof window !== 'undefined' && window.innerWidth) || w,
+                            host.clientHeight || (typeof window !== 'undefined' && window.innerHeight) || h
+                        );
+                    }
+                });
+            }
         }
         this.bindStageGestures(host);
         if (meta.slug === 'volley-rally') this.bindVolleyJoystick();

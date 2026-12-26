@@ -1534,9 +1534,9 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
                 title: 'Weekly Torchbearers Gathering · Cebu City',
                 eventDate: '',
                 eventTime: 'Saturdays · 3:00 PM',
-                locationLabel: 'Fire Of God Ministries · Cebu City',
+                locationLabel: 'Fire of God Ministries · Cebu City',
                 categoryTag: 'Weekly Gathering',
-                descriptionShort: 'Join Torchbearers in real life for music, fun games, friendship, and warm community — everyone is welcome!',
+                descriptionShort: 'Fun group games, acoustic/live music, snacks, and real friendships — friendly for newcomers and parents, with zero pressure.',
                 countdownSeconds: 0,
                 isFeatured: true,
                 isFallback: true

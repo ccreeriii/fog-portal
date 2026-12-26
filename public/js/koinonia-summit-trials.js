@@ -16,17 +16,18 @@
      100% delegated data-kst-* listeners, strict escapeHtml(), zero WebGL leaks.
    ========================================================================== */
 
-import { KoinoniaObbyEngine, formatSpeedrunMs } from './koinonia-obby-core.js?v=191';
+import { KoinoniaObbyEngine, formatSpeedrunMs } from './koinonia-obby-core.js?v=192';
 
 const OVERLAY_ID = 'koinoniaSummitTrialsOverlay';
 
 export const SUMMIT_TRIALS_COURSES = Object.freeze([
     {
         slug: 'sky-ridge-run',
+        summitFormat: 'alpine-zigzag',
         title: 'Sky Ridge Run',
         icon: '⛰️',
-        shortTag: 'Alpine Bridges & Bounce Ascent',
-        description: 'Cascading alpine cliffs, alternating moving bridges, wind-gust straights, and a sunlit bounce-pad climb.',
+        shortTag: 'Alpine Cliff Zig-Zag · Wind Gusts & Geysers',
+        description: 'Ascend zig-zagging alpine mountain switchbacks around rocky crags, pine spires, and waterfall mist — ride Geyser Bounce Pads and lean into Wind Gust Corridors to reach the snowy Summit Flag!',
         skyTop: '#0369A1',
         fogColor: '#38BDF8',
         oceanColor: '#0284C7',
@@ -38,14 +39,15 @@ export const SUMMIT_TRIALS_COURSES = Object.freeze([
     },
     {
         slug: 'harbor-crane-gauntlet',
-        title: 'Harbor Crane Gauntlet',
-        icon: '🏗️',
-        shortTag: 'Timber Cranes & Sweeper Beams',
-        description: 'Coastal timber cranes, rotating sweeper beams, and crumbling dock planks suspended above live rolling waves.',
+        summitFormat: 'sail-regatta',
+        title: 'Harbor Wave Regatta',
+        icon: '⛵',
+        shortTag: 'Playable Sailboat · 6 Buoy Gates & Live Ocean',
+        description: 'Board a wooden sailboat and steer across live rolling ocean waves! Sail a sweeping figure-8 through 6 glowing Coastal Buoy Gates, hit Golden Wind Rings for speed bursts, Wave-Hop drift logs, and dock at the Harbor Lighthouse!',
         skyTop: '#0C4A6E',
         fogColor: '#0EA5E9',
-        oceanColor: '#0369A1',
-        oceanEmissive: '#0C4A6E',
+        oceanColor: '#0284C7',
+        oceanEmissive: '#0369A1',
         islandColor: '#334155',
         sunHex: '#FDBA74',
         accentHex: '#0284C7',
@@ -53,10 +55,11 @@ export const SUMMIT_TRIALS_COURSES = Object.freeze([
     },
     {
         slug: 'starlight-spire-climb',
-        title: 'Starlight Spire Climb',
-        icon: '🌟',
-        shortTag: 'Vertical Spiral & Shimmer Tiles',
-        description: 'Vertical multi-tier spiral ascent with vanishing shimmer tiles, double air-dash gaps, and the golden summit beacon.',
+        summitFormat: 'courtyard-explorer',
+        title: 'Starlight Courtyard',
+        icon: '🏮',
+        shortTag: 'Open-Map Plaza · Light 3 Sky Lanterns Any Order',
+        description: 'Roam a wide Mediterranean twilight plaza in any order! Scale the West Garden Terrace, East Bell Tower Roofs, and North Archway Bridge via Jump Awnings & shortcuts to light all 3 Sky Lantern Switches and raise the Starlight Spire Skybridge!',
         skyTop: '#1E1B4B',
         fogColor: '#4338CA',
         oceanColor: '#1E3A8A',
@@ -156,138 +159,250 @@ export function buildSummitObbyCourseDef(courseSlug, tierKey = 'casual') {
     addPlatform({ id: 'start', type: 'solid', x: 0, y: 0, z: 0, w: 6.4, h: 1.0, d: 6.4, color: pal.solid, label: 'START' });
 
     let goalPad = null;
+    let actExtra = {};
 
     if (course.slug === 'sky-ridge-run') {
-        // Segment 1 -> Checkpoint 1 (alpine stepping stones + moving bridge)
-        addPlatform({ id: 'sr1', type: 'solid', x: 0, y: 0.4, z: -(6.8 + gapExtra * 0.4), w: 3.8 * ws, h: 0.7, d: 3.8, color: pal.solid });
-        addPlatform({ id: 'sr2', type: 'moving', x: 0, y: 0.8, z: -(13.4 + gapExtra * 0.8), w: 3.4 * ws, h: 0.7, d: 3.6, color: pal.moving, axis: 'x', amp: 2.8, speed: 1.3 * sp });
-        addPlatform({ id: 'cp1_pad', type: 'solid', x: 0, y: 1.2, z: -20.2, w: 4.8, h: 0.8, d: 4.8, color: '#F59E0B' });
-        addCheckpoint({ id: 'cp1', x: 0, y: 1.6, z: -20.2, label: 'CP 1/5' });
+        // =====================================================================
+        // WORLD 1: ⛰️ SKY RIDGE RUN — Vertical Alpine Cliff Zig-Zag Switchbacks
+        // Turns East (+X) -> North (-Z) -> West (-X) -> North (-Z) -> East (+X)
+        // =====================================================================
+        actExtra = { summitFormat: 'alpine-zigzag' };
 
-        // Segment 2 -> Checkpoint 2 (staggered wind ridge + optional side gem)
-        addPlatform({ id: 'sr3', type: 'solid', x: -2.2, y: 1.6, z: -26.8, w: 3.2 * ws, h: 0.7, d: 3.8, color: pal.solid });
-        addPlatform({ id: 'sr_gem_pad', type: 'solid', x: -6.4, y: 1.9, z: -29.8, w: 2.8, h: 0.6, d: 2.8, color: '#FDE047' });
-        obstacles.push({ id: 'sr_bonus_gem', type: 'hidden_sprite', x: -6.4, y: 3.1, z: -29.8 });
-        addPlatform({ id: 'sr4', type: 'moving', x: 2.0, y: 2.0, z: -33.2, w: 3.2 * ws, h: 0.7, d: 3.6, color: pal.moving, axis: 'x', amp: 2.4, speed: 1.45 * sp });
-        addPlatform({ id: 'cp2_pad', type: 'solid', x: 0, y: 2.4, z: -40.0, w: 4.8, h: 0.8, d: 4.8, color: '#F59E0B' });
-        addCheckpoint({ id: 'cp2', x: 0, y: 2.8, z: -40.0, label: 'CP 2/5' });
+        // Scenic Alpine Crags, Pine Spires & Waterfall Mist
+        obstacles.push(
+            { id: 'sc_pine1', type: 'scenic_prop', propKind: 'pine', x: -5.8, y: 0.4, z: -7.5 },
+            { id: 'sc_crag1', type: 'scenic_prop', propKind: 'crag', x: 5.4, y: -1.0, z: -22.5, radius: 3.4, h: 10.5, color: '#475569' },
+            { id: 'sc_wf1', type: 'scenic_prop', propKind: 'waterfall', x: 20.5, y: -4.0, z: -26.0, w: 3.2, h: 16.0 },
+            { id: 'sc_pine2', type: 'scenic_prop', propKind: 'pine', x: -16.5, y: 4.5, z: -42.0 },
+            { id: 'sc_wf2', type: 'scenic_prop', propKind: 'waterfall', x: -16.0, y: 1.5, z: -56.0, w: 3.0, h: 15.0 }
+        );
 
-        // Segment 3 -> Checkpoint 3 (sunlit bounce-pad ridge climb)
-        addPlatform({ id: 'sr5', type: 'bounce', x: 0, y: 2.5, z: -46.2, w: 3.4 * ws, h: 0.7, d: 3.4, color: pal.bounce, launchVy: 16.5, label: 'BOUNCE' });
-        addPlatform({ id: 'sr6', type: tier.enableVanish ? 'vanishing' : 'solid', x: 0, y: 5.5, z: -53.2, w: 3.6 * ws, h: 0.7, d: 4.0, color: tier.enableVanish ? pal.vanish : pal.solid, cycleSec: 3.6, onSec: 2.4 });
-        addPlatform({ id: 'cp3_pad', type: 'solid', x: 0, y: 6.0, z: -60.2, w: 4.8, h: 0.8, d: 4.8, color: '#F59E0B' });
-        addCheckpoint({ id: 'cp3', x: 0, y: 6.4, z: -60.2, label: 'CP 3/5' });
+        // Switchback Leg 1 (North -> East around Rocky Crag) -> CP 1
+        addPlatform({ id: 'sr1', type: 'solid', x: 0, y: 0.5, z: -(6.6 + gapExtra * 0.4), w: 3.8 * ws, h: 0.7, d: 3.8, color: pal.solid });
+        addPlatform({ id: 'sr2', type: 'solid', x: 5.4, y: 1.1, z: -12.2, w: 3.8 * ws, h: 0.7, d: 3.8, color: pal.solid });
+        addPlatform({ id: 'sr3', type: 'moving', x: 11.2, y: 1.6, z: -15.4, w: 3.4 * ws, h: 0.7, d: 3.6, color: pal.moving, axis: 'z', amp: 2.2, speed: 1.3 * sp });
+        addPlatform({ id: 'cp1_pad', type: 'solid', x: 15.0, y: 2.1, z: -19.5, w: 5.0, h: 0.8, d: 5.0, color: '#F59E0B' });
+        addCheckpoint({ id: 'cp1', x: 15.0, y: 2.5, z: -19.5, label: 'CP 1/5' });
 
-        // Segment 4 -> Checkpoint 4 (crumbling alpine plank + sweeper deck)
-        addPlatform({ id: 'sr7', type: 'crumbling', x: -1.6, y: 6.3, z: -66.8, w: 3.2 * ws, h: 0.7, d: 3.6, color: pal.crumble });
-        addPlatform({ id: 'sr8', type: 'solid', x: 1.2, y: 6.7, z: -73.4, w: 3.8 * ws, h: 0.7, d: 4.6, color: pal.solid });
+        // Switchback Leg 2 (East Ridge Wind Gust Corridor heading North) -> CP 2
+        obstacles.push({ id: 'sr_wind1', type: 'wind_zone', x: 15.0, y: 2.6, z: -28.0, w: 8.5, d: 13.0, forceX: -2.4 * sp, forceZ: 0, label: 'WIND GUST' });
+        addPlatform({ id: 'sr4', type: 'solid', x: 15.0, y: 2.6, z: -26.2, w: 3.6 * ws, h: 0.7, d: 4.0, color: pal.solid });
+        addPlatform({ id: 'sr5', type: 'crumbling', x: 15.0, y: 3.1, z: -32.6, w: 3.4 * ws, h: 0.7, d: 3.8, color: pal.crumble });
+        addPlatform({ id: 'cp2_pad', type: 'solid', x: 13.5, y: 3.6, z: -39.2, w: 5.0, h: 0.8, d: 5.0, color: '#F59E0B' });
+        addCheckpoint({ id: 'cp2', x: 13.5, y: 4.0, z: -39.2, label: 'CP 2/5' });
+
+        // Switchback Leg 3 (Turn West across Alpine Chasm + Side Bonus Gem) -> CP 3
+        addPlatform({ id: 'sr6', type: 'moving', x: 6.4, y: 4.1, z: -40.6, w: 3.4 * ws, h: 0.7, d: 3.6, color: pal.moving, axis: 'x', amp: 2.2, speed: 1.4 * sp });
+        addPlatform({ id: 'sr_gem_pad', type: 'solid', x: 0.0, y: 4.5, z: -46.4, w: 3.0, h: 0.6, d: 3.0, color: '#FDE047' });
+        obstacles.push({ id: 'sr_bonus_gem', type: 'hidden_sprite', x: 0.0, y: 5.7, z: -46.4 });
+        addPlatform({ id: 'sr7', type: tier.enableVanish ? 'vanishing' : 'crumbling', x: -1.2, y: 4.6, z: -40.8, w: 3.4 * ws, h: 0.7, d: 3.8, color: tier.enableVanish ? pal.vanish : pal.crumble, cycleSec: 3.6, onSec: 2.4 });
+        addPlatform({ id: 'sr8', type: 'solid', x: -7.8, y: 5.1, z: -41.4, w: 3.6 * ws, h: 0.7, d: 3.8, color: pal.solid });
+        addPlatform({ id: 'cp3_pad', type: 'solid', x: -13.6, y: 5.6, z: -42.5, w: 5.0, h: 0.8, d: 5.0, color: '#F59E0B' });
+        addCheckpoint({ id: 'cp3', x: -13.6, y: 6.0, z: -42.5, label: 'CP 3/5' });
+
+        // Switchback Leg 4 (Geyser Bounce Ascent heading North + Sweeper Crag) -> CP 4
+        addPlatform({ id: 'sr9', type: 'bounce', x: -13.6, y: 5.8, z: -49.0, w: 3.6 * ws, h: 0.7, d: 3.6, color: pal.bounce, launchVy: 16.5, label: 'GEYSER' });
+        addPlatform({ id: 'sr10', type: 'solid', x: -12.0, y: 8.8, z: -56.0, w: 4.0 * ws, h: 0.7, d: 4.6, color: pal.solid });
         if (tier.enableSweepers) {
-            addSweeper({ id: 'sw1', x: 1.2, y: 7.75, z: -73.4, length: 3.8, speed: 1.75 * sp });
+            addSweeper({ id: 'sw1', x: -12.0, y: 9.85, z: -56.0, length: 3.8, speed: 1.75 * sp });
         }
-        addPlatform({ id: 'cp4_pad', type: 'solid', x: 0, y: 7.2, z: -80.4, w: 4.8, h: 0.8, d: 4.8, color: '#F59E0B' });
-        addCheckpoint({ id: 'cp4', x: 0, y: 7.6, z: -80.4, label: 'CP 4/5' });
+        addPlatform({ id: 'cp4_pad', type: 'solid', x: -10.0, y: 9.3, z: -63.0, w: 5.0, h: 0.8, d: 5.0, color: '#F59E0B' });
+        addCheckpoint({ id: 'cp4', x: -10.0, y: 9.7, z: -63.0, label: 'CP 4/5' });
 
-        // Final Summit Bounce -> Checkpoint 5 & Golden Summit Beacon
-        addPlatform({ id: 'sr9', type: 'bounce', x: 0, y: 7.4, z: -86.6, w: 3.4 * ws, h: 0.7, d: 3.4, color: pal.bounce, launchVy: 16.5, label: 'SUMMIT JUMP' });
-        goalPad = { id: 'goal_pad', type: 'solid', x: 0, y: 10.4, z: -95.2, w: 6.8, h: 1.0, d: 6.8, color: '#FBBF24' };
+        // Final Switchback Leg 5 (Turn East through Summit Wind + Final Geyser -> Snowy Summit Flag)
+        obstacles.push({ id: 'sr_wind2', type: 'wind_zone', x: -2.0, y: 9.8, z: -64.5, w: 12.0, d: 7.5, forceX: 0, forceZ: 2.2 * sp, label: 'SUMMIT WIND' });
+        addPlatform({ id: 'sr11', type: 'crumbling', x: -3.2, y: 9.8, z: -64.5, w: 3.4 * ws, h: 0.7, d: 3.6, color: pal.crumble });
+        addPlatform({ id: 'sr12', type: 'bounce', x: 3.2, y: 10.1, z: -65.2, w: 3.6 * ws, h: 0.7, d: 3.6, color: pal.bounce, launchVy: 16.5, label: 'SUMMIT GEYSER' });
+        goalPad = { id: 'goal_pad', type: 'solid', x: 10.6, y: 13.0, z: -66.5, w: 7.0, h: 1.0, d: 7.0, color: '#F8FAFC' };
         addPlatform(goalPad);
-        addCheckpoint({ id: 'cp5', x: 0, y: 10.9, z: -92.8, label: 'CP 5/5' });
+        addCheckpoint({ id: 'cp5', x: 8.4, y: 13.5, z: -66.5, label: 'CP 5/5' });
     } else if (course.slug === 'harbor-crane-gauntlet') {
-        // Segment 1 -> Checkpoint 1 (crumbling pier + crane deck)
-        addPlatform({ id: 'hc1', type: 'crumbling', x: 0, y: 0.2, z: -(6.8 + gapExtra * 0.4), w: 3.6 * ws, h: 0.7, d: 3.8, color: pal.crumble });
-        addPlatform({ id: 'hc2', type: 'solid', x: 0, y: 0.5, z: -13.4, w: 4.0 * ws, h: 0.7, d: 4.6, color: pal.solid });
-        if (tier.enableSweepers) {
-            addSweeper({ id: 'hc_sw1', x: 0, y: 1.55, z: -13.4, length: 3.8, speed: 1.65 * sp });
+        // =====================================================================
+        // WORLD 2: ⛵ HARBOR WAVE REGATTA — Playable Wooden Sailboat Over Ocean
+        // Sweeping figure-8 through 6 Glowing Coastal Buoy Gates + Wind Rings
+        // =====================================================================
+        const gateWidth = tier.key === 'master' ? 7.2 : (tier.key === 'skilled' ? 8.6 : 10.2);
+        const waveAmp = tier.key === 'master' ? 0.50 : (tier.key === 'skilled' ? 0.38 : 0.26);
+        actExtra = {
+            summitFormat: 'sail-regatta',
+            waterBaseY: 0.50,
+            waveAmplitude: waveAmp
+        };
+
+        // Scenic coastal archipelago islands, rock arches, harbor cranes & sea stacks (also solid dock markers)
+        const coastalIslands = [
+            { id: 'hc_pier_e', x: 9.5, y: -0.2, z: -6.0, w: 4.5, h: 1.4, d: 6.5, color: '#92400E' },
+            { id: 'hc_stack_1', x: 26.0, y: 0.4, z: -22.0, w: 5.5, h: 3.0, d: 5.5, color: '#475569' },
+            { id: 'hc_stack_2', x: -16.0, y: 0.5, z: -26.0, w: 6.0, h: 3.2, d: 6.0, color: '#475569' },
+            { id: 'hc_arch_l', x: 16.0, y: 0.4, z: -42.0, w: 3.2, h: 3.5, d: 3.5, color: '#64748B' },
+            { id: 'hc_arch_r', x: 32.0, y: 0.4, z: -42.0, w: 3.2, h: 3.5, d: 3.5, color: '#64748B' },
+            { id: 'hc_crane_dock_1', x: -12.0, y: 0.0, z: -52.0, w: 5.0, h: 1.6, d: 5.0, color: '#B45309' },
+            { id: 'hc_crane_dock_2', x: 12.0, y: 0.0, z: -52.0, w: 5.0, h: 1.6, d: 5.0, color: '#B45309' },
+            { id: 'hc_stack_3', x: -34.0, y: 0.6, z: -66.0, w: 5.8, h: 3.6, d: 5.8, color: '#475569' },
+            { id: 'hc_stack_4', x: 20.0, y: 0.5, z: -78.0, w: 5.4, h: 3.2, d: 5.4, color: '#475569' }
+        ];
+        for (let ci = 0; ci < coastalIslands.length; ci += 1) {
+            addPlatform({ type: 'solid', ...coastalIslands[ci] });
         }
-        addPlatform({ id: 'cp1_pad', type: 'solid', x: 0, y: 0.8, z: -20.4, w: 4.8, h: 0.8, d: 4.8, color: '#F59E0B' });
-        addCheckpoint({ id: 'cp1', x: 0, y: 1.2, z: -20.4, label: 'CP 1/5' });
+        obstacles.push(
+            { id: 'sc_arch', type: 'scenic_prop', propKind: 'rock_arch', x: 24.0, y: 0.2, z: -42.0 },
+            { id: 'sc_crane_1', type: 'scenic_prop', propKind: 'harbor_crane', x: -12.0, y: 0.6, z: -52.0 },
+            { id: 'sc_crane_2', type: 'scenic_prop', propKind: 'harbor_crane', x: 12.0, y: 0.6, z: -52.0 }
+        );
 
-        // Segment 2 -> Checkpoint 2 (swinging crane trolley + crumbling dock + side gem)
-        addPlatform({ id: 'hc3', type: 'moving', x: 0, y: 1.2, z: -27.2, w: 3.2 * ws, h: 0.7, d: 3.8, color: pal.moving, axis: 'x', amp: 3.2, speed: 1.45 * sp });
-        addPlatform({ id: 'hc_gem_pad', type: 'solid', x: 6.0, y: 1.6, z: -30.6, w: 2.8, h: 0.6, d: 2.8, color: '#FDE047' });
-        obstacles.push({ id: 'hc_bonus_gem', type: 'hidden_sprite', x: 6.0, y: 2.8, z: -30.6 });
-        addPlatform({ id: 'hc4', type: 'crumbling', x: 0, y: 1.6, z: -34.0, w: 3.2 * ws, h: 0.7, d: 3.6, color: pal.crumble });
-        addPlatform({ id: 'cp2_pad', type: 'solid', x: 0, y: 2.0, z: -40.8, w: 4.8, h: 0.8, d: 4.8, color: '#F59E0B' });
-        addCheckpoint({ id: 'cp2', x: 0, y: 2.4, z: -40.8, label: 'CP 2/5' });
-
-        // Segment 3 -> Checkpoint 3 (double crane boom + vanishing/crumbling plank)
-        addPlatform({ id: 'hc5', type: 'solid', x: -2.0, y: 2.4, z: -47.6, w: 3.6 * ws, h: 0.7, d: 4.4, color: pal.solid });
-        if (tier.enableSweepers) {
-            addSweeper({ id: 'hc_sw2', x: -2.0, y: 3.45, z: -47.6, length: 3.6, speed: -1.9 * sp });
+        // 6 Glowing Coastal Buoy Gates in a sweeping figure-8 + 5 Checkpoint Beacons
+        const gateSpecs = [
+            { id: 'bg1', cpId: 'cp1', x: 12.0, z: -18.0, rotY: -0.35, label: 'GATE 1/6' },
+            { id: 'bg2', cpId: 'cp2', x: 24.0, z: -42.0, rotY: 0.0, label: 'GATE 2/6' },
+            { id: 'bg3', cpId: 'cp3', x: 0.0, z: -52.0, rotY: 0.55, label: 'GATE 3/6' },
+            { id: 'bg4', cpId: 'cp4', x: -22.0, z: -66.0, rotY: -0.25, label: 'GATE 4/6' },
+            { id: 'bg5', cpId: 'cp5', x: -12.0, z: -88.0, rotY: -0.45, label: 'GATE 5/6' },
+            { id: 'bg6', cpId: null, x: 4.0, z: -96.0, rotY: 0.2, label: 'GATE 6/6' }
+        ];
+        for (let gi = 0; gi < gateSpecs.length; gi += 1) {
+            const gs = gateSpecs[gi];
+            obstacles.push({
+                id: gs.id,
+                type: 'buoy_gate',
+                x: gs.x,
+                y: 0.5,
+                z: gs.z,
+                width: gateWidth,
+                rotY: gs.rotY,
+                label: gs.label
+            });
+            if (gs.cpId) {
+                addCheckpoint({ id: gs.cpId, x: gs.x, y: 0.6, z: gs.z, label: `CP ${gi + 1}/5` });
+            }
         }
-        addPlatform({ id: 'hc6', type: tier.enableVanish ? 'vanishing' : 'crumbling', x: 2.0, y: 2.8, z: -54.4, w: 3.2 * ws, h: 0.7, d: 3.6, color: tier.enableVanish ? pal.vanish : pal.crumble, cycleSec: 3.4, onSec: 2.2 });
-        addPlatform({ id: 'cp3_pad', type: 'solid', x: 0, y: 3.2, z: -61.2, w: 4.8, h: 0.8, d: 4.8, color: '#F59E0B' });
-        addCheckpoint({ id: 'cp3', x: 0, y: 3.6, z: -61.2, label: 'CP 3/5' });
 
-        // Segment 4 -> Checkpoint 4 (vertical crane lift + timber plank)
-        addPlatform({ id: 'hc7', type: 'moving', x: 0, y: 4.0, z: -68.2, w: 3.2 * ws, h: 0.7, d: 3.6, color: pal.moving, axis: 'y', amp: 1.2, speed: 1.35 * sp });
-        addPlatform({ id: 'hc8', type: 'crumbling', x: 0, y: 4.8, z: -75.0, w: 3.1 * ws, h: 0.7, d: 3.6, color: pal.crumble });
-        addPlatform({ id: 'cp4_pad', type: 'solid', x: 0, y: 5.2, z: -81.8, w: 4.8, h: 0.8, d: 4.8, color: '#F59E0B' });
-        addCheckpoint({ id: 'cp4', x: 0, y: 5.6, z: -81.8, label: 'CP 4/5' });
+        // Golden Wind Rings for speed bursts along the figure-8
+        obstacles.push(
+            { id: 'wr1', type: 'wind_ring', x: 6.0, y: 0.5, z: -10.0, rotY: -0.35 },
+            { id: 'wr2', type: 'wind_ring', x: 18.0, y: 0.5, z: -30.0, rotY: -0.2 },
+            { id: 'wr3', type: 'wind_ring', x: -12.0, y: 0.5, z: -58.0, rotY: 0.45 },
+            { id: 'wr4', type: 'wind_ring', x: -4.0, y: 0.5, z: -92.0, rotY: -0.35 }
+        );
 
-        // Final Harbor Bounce -> Checkpoint 5 & Beacon
-        addPlatform({ id: 'hc9', type: 'bounce', x: 0, y: 5.4, z: -88.0, w: 3.4 * ws, h: 0.7, d: 3.4, color: pal.bounce, launchVy: 16.0, label: 'BOUNCE' });
-        goalPad = { id: 'goal_pad', type: 'solid', x: 0, y: 8.2, z: -96.2, w: 6.8, h: 1.0, d: 6.8, color: '#38BDF8' };
+        // Reef Rocks, Floating Drift Logs & Whirlpools (scaled by Bronze / Silver / Gold tier)
+        obstacles.push(
+            { id: 'rf_log1', type: 'reef_hazard', hazardKind: 'log', x: 16.0, y: 0.5, z: -26.0, radius: 1.5 },
+            { id: 'rf_rock1', type: 'reef_hazard', hazardKind: 'reef', x: -6.0, y: 0.5, z: -60.0, radius: 1.6 }
+        );
+        if (tier.key === 'skilled' || tier.key === 'master') {
+            obstacles.push(
+                { id: 'rf_log2', type: 'reef_hazard', hazardKind: 'log', x: 12.0, y: 0.5, z: -48.0, radius: 1.6 },
+                { id: 'rf_whirl1', type: 'reef_hazard', hazardKind: 'whirlpool', x: -18.0, y: 0.5, z: -76.0, radius: 2.0 }
+            );
+        }
+        if (tier.key === 'master') {
+            obstacles.push(
+                { id: 'rf_rock2', type: 'reef_hazard', hazardKind: 'reef', x: 0.0, y: 0.5, z: -84.0, radius: 1.75 },
+                { id: 'rf_whirl2', type: 'reef_hazard', hazardKind: 'whirlpool', x: 8.0, y: 0.5, z: -90.0, radius: 2.0 }
+            );
+        }
+
+        // Bonus Gem tucked beside the Rock Arch
+        obstacles.push({ id: 'hc_bonus_gem', type: 'hidden_sprite', x: 28.0, y: 1.8, z: -34.0 });
+
+        // Glowing Harbor Lighthouse Finish Arch
+        goalPad = { id: 'goal_pad', type: 'solid', x: 0, y: 0.2, z: -108.0, w: 8.6, h: 1.2, d: 7.4, color: '#38BDF8', label: 'LIGHTHOUSE' };
         addPlatform(goalPad);
-        addCheckpoint({ id: 'cp5', x: 0, y: 8.7, z: -93.8, label: 'CP 5/5' });
     } else {
-        // Starlight Spire Climb: vertical spiral ascent + vanishing shimmer tiles + golden summit beacon
-        addPlatform({ id: 'ss1', type: tier.enableVanish ? 'vanishing' : 'solid', x: 2.2, y: 0.9, z: -6.4, w: 3.4 * ws, h: 0.7, d: 3.6, color: pal.vanish, cycleSec: 3.6, onSec: 2.4 });
-        addPlatform({ id: 'ss2', type: 'solid', x: 4.0, y: 1.9, z: -12.8, w: 3.4 * ws, h: 0.7, d: 3.6, color: pal.solid });
-        addPlatform({ id: 'cp1_pad', type: 'solid', x: 2.0, y: 2.9, z: -19.4, w: 4.8, h: 0.8, d: 4.8, color: '#F59E0B' });
-        addCheckpoint({ id: 'cp1', x: 2.0, y: 3.3, z: -19.4, label: 'CP 1/5' });
+        // =====================================================================
+        // WORLD 3: 🏮 STARLIGHT COURTYARD — Open-Map Multi-Route Twilight Plaza
+        // Explore in ANY order to light 3 Sky Lantern Switches -> Spire Skybridge!
+        // =====================================================================
+        actExtra = { summitFormat: 'courtyard-explorer' };
 
-        addPlatform({ id: 'ss3', type: 'moving', x: -1.6, y: 3.8, z: -26.0, w: 3.2 * ws, h: 0.7, d: 3.6, color: pal.moving, axis: 'x', amp: 2.5, speed: 1.45 * sp });
-        addPlatform({ id: 'ss4', type: 'bounce', x: -3.6, y: 4.6, z: -32.4, w: 3.4 * ws, h: 0.7, d: 3.4, color: pal.bounce, launchVy: 16.6, label: 'STAR JUMP' });
-        addPlatform({ id: 'cp2_pad', type: 'solid', x: -1.8, y: 7.6, z: -39.6, w: 4.8, h: 0.8, d: 4.8, color: '#F59E0B' });
-        addCheckpoint({ id: 'cp2', x: -1.8, y: 8.0, z: -39.6, label: 'CP 2/5' });
+        // Replace small start with wide Mediterranean Starlight Fountain Plaza (topY = 0.50)
+        obstacles[0] = { id: 'start', type: 'solid', x: 0, y: 0, z: 0, w: 16.0, h: 1.0, d: 16.0, color: '#4338CA', label: 'FOUNTAIN PLAZA' };
+        obstacles.push({ id: 'sc_fountain', type: 'scenic_prop', propKind: 'fountain', x: 0, y: 0.5, z: -4.2 });
 
-        addPlatform({ id: 'ss5', type: tier.enableVanish ? 'vanishing' : 'crumbling', x: 1.4, y: 8.5, z: -46.4, w: 3.2 * ws, h: 0.7, d: 3.6, color: pal.vanish, cycleSec: 3.4, onSec: 2.2 });
-        addPlatform({ id: 'ss_gem_pad', type: 'solid', x: 6.2, y: 9.0, z: -50.2, w: 2.8, h: 0.6, d: 2.8, color: '#FDE047' });
-        obstacles.push({ id: 'ss_bonus_gem', type: 'hidden_sprite', x: 6.2, y: 10.2, z: -50.2 });
-        addPlatform({ id: 'ss6', type: 'solid', x: 3.2, y: 9.4, z: -53.2, w: 3.6 * ws, h: 0.7, d: 4.2, color: pal.solid });
+        // --- COURTYARD 1: WEST GARDEN TERRACE (Lantern Switch #1) ---
+        addPlatform({ id: 'sc_w1', type: 'solid', x: -11.4, y: 0.6, z: -2.0, w: 4.8 * ws, h: 0.8, d: 5.0, color: pal.solid });
+        addPlatform({ id: 'sc_w_awn', type: 'bounce', x: -11.4, y: 0.8, z: -7.5, w: 3.4 * ws, h: 0.6, d: 3.4, color: pal.bounce, launchVy: 14.5, label: 'JUMP AWNING' });
+        addPlatform({ id: 'sc_w2', type: 'solid', x: -17.6, y: 1.4, z: -4.0, w: 5.2 * ws, h: 0.8, d: 5.2, color: '#6366F1' });
+        addCheckpoint({ id: 'cp1', x: -17.6, y: 1.8, z: -4.0, label: 'CP 1/5' });
+        addPlatform({ id: 'sc_w3', type: 'solid', x: -22.5, y: 2.2, z: -10.5, w: 6.4, h: 0.9, d: 6.4, color: '#7C3AED', label: 'WEST GARDEN' });
+        obstacles.push({ id: 'lantern_west', type: 'lantern_switch', x: -22.5, y: 2.65, z: -10.5, label: 'WEST LANTERN' });
+        addCheckpoint({ id: 'cp2', x: -22.5, y: 2.65, z: -8.2, label: 'CP 2/5' });
+
+        // --- COURTYARD 2: EAST BELL TOWER ROOFS (Lantern Switch #2) ---
+        addPlatform({ id: 'sc_e1', type: 'solid', x: 11.4, y: 0.8, z: -2.0, w: 4.6 * ws, h: 0.8, d: 4.8, color: pal.solid });
+        addPlatform({
+            id: 'sc_e2',
+            type: tier.key === 'casual' ? 'solid' : 'moving',
+            x: 17.6, y: 1.8, z: -4.8,
+            w: 4.2 * ws, h: 0.7, d: 4.2,
+            color: pal.moving, axis: 'z', amp: 2.0, speed: 1.35 * sp
+        });
+        addPlatform({ id: 'sc_e3', type: 'solid', x: 22.5, y: 2.8, z: -10.5, w: 6.6, h: 0.9, d: 6.6, color: '#9333EA', label: 'BELL TOWER' });
         if (tier.enableSweepers) {
-            addSweeper({ id: 'ss_sw1', x: 3.2, y: 10.45, z: -53.2, length: 3.6, speed: 1.95 * sp });
+            addSweeper({ id: 'ss_sw1', x: 22.5, y: 3.9, z: -10.5, length: 4.4, speed: 1.85 * sp });
         }
-        addPlatform({ id: 'cp3_pad', type: 'solid', x: 0, y: 10.2, z: -60.2, w: 4.8, h: 0.8, d: 4.8, color: '#F59E0B' });
-        addCheckpoint({ id: 'cp3', x: 0, y: 10.6, z: -60.2, label: 'CP 3/5' });
+        obstacles.push({ id: 'lantern_east', type: 'lantern_switch', x: 22.5, y: 3.25, z: -10.5, label: 'EAST LANTERN' });
+        addCheckpoint({ id: 'cp3', x: 22.5, y: 3.25, z: -8.2, label: 'CP 3/5' });
 
-        addPlatform({ id: 'ss7', type: 'moving', x: 0, y: 11.1, z: -67.2, w: 3.2 * ws, h: 0.7, d: 3.6, color: pal.moving, axis: 'y', amp: 1.2, speed: 1.45 * sp });
-        addPlatform({ id: 'ss8', type: tier.enableVanish ? 'vanishing' : 'solid', x: -2.0, y: 12.2, z: -74.0, w: 3.1 * ws, h: 0.7, d: 3.6, color: pal.vanish, cycleSec: 3.2, onSec: 2.1 });
-        addPlatform({ id: 'cp4_pad', type: 'solid', x: 0, y: 13.0, z: -81.0, w: 4.8, h: 0.8, d: 4.8, color: '#F59E0B' });
-        addCheckpoint({ id: 'cp4', x: 0, y: 13.4, z: -81.0, label: 'CP 4/5' });
+        // --- COURTYARD 3: NORTH ARCHWAY BRIDGE (Lantern Switch #3) ---
+        addPlatform({
+            id: 'sc_n1',
+            type: tier.enableVanish ? 'vanishing' : 'solid',
+            x: 0, y: 1.1, z: -12.8,
+            w: 4.4 * ws, h: 0.7, d: 4.8,
+            color: tier.enableVanish ? pal.vanish : pal.solid, cycleSec: 3.6, onSec: 2.4
+        });
+        addPlatform({ id: 'sc_n2', type: 'bounce', x: 0, y: 1.5, z: -19.0, w: 3.8 * ws, h: 0.7, d: 3.8, color: pal.bounce, launchVy: 15.2, label: 'SKY AWNING' });
+        // Hidden shortcut bridges linking West/East roofs straight to North Archway!
+        addPlatform({ id: 'sc_short_w', type: 'solid', x: -11.5, y: 2.7, z: -18.5, w: 3.6, h: 0.6, d: 3.6, color: '#14B8A6' });
+        addPlatform({ id: 'sc_short_e', type: 'solid', x: 11.5, y: 3.1, z: -18.5, w: 3.6, h: 0.6, d: 3.6, color: '#14B8A6' });
+        addPlatform({ id: 'sc_n3', type: 'solid', x: 0, y: 3.6, z: -26.2, w: 6.8, h: 0.9, d: 6.4, color: '#6D28D9', label: 'NORTH ARCHWAY' });
+        obstacles.push({ id: 'lantern_north', type: 'lantern_switch', x: 0, y: 4.05, z: -26.2, label: 'NORTH LANTERN' });
+        addCheckpoint({ id: 'cp4', x: 0, y: 4.05, z: -24.0, label: 'CP 4/5' });
 
-        addPlatform({ id: 'ss9', type: 'bounce', x: 0, y: 13.2, z: -87.4, w: 3.4 * ws, h: 0.7, d: 3.4, color: pal.bounce, launchVy: 16.8, label: 'SPIRE LAUNCH' });
-        goalPad = { id: 'goal_pad', type: 'solid', x: 0, y: 16.4, z: -95.8, w: 6.8, h: 1.0, d: 6.8, color: '#FDE047' };
+        // Hidden Bonus Starlight Gem on East Rooftop Overlook
+        addPlatform({ id: 'ss_gem_pad', type: 'solid', x: 15.2, y: 3.4, z: -24.5, w: 3.0, h: 0.6, d: 3.0, color: '#FDE047' });
+        obstacles.push({ id: 'ss_bonus_gem', type: 'hidden_sprite', x: 15.2, y: 4.6, z: -24.5 });
+
+        // --- STARLIGHT SPIRE SKYBRIDGE (Raises & Solidifies when all 3 Lanterns are lit!) ---
+        addPlatform({ id: 'spire_br_1', type: 'solid', isSpireBridge: true, x: 0, y: 4.6, z: -32.6, w: 4.2, h: 0.65, d: 4.6, color: '#FDE047' });
+        addPlatform({ id: 'spire_br_2', type: 'solid', isSpireBridge: true, x: 0, y: 5.8, z: -38.4, w: 4.2, h: 0.65, d: 4.6, color: '#FBBF24' });
+        goalPad = { id: 'goal_pad', type: 'solid', x: 0, y: 7.0, z: -45.4, w: 7.2, h: 1.0, d: 7.2, color: '#FDE047' };
         addPlatform(goalPad);
-        addCheckpoint({ id: 'cp5', x: 0, y: 16.9, z: -93.4, label: 'CP 5/5' });
+        addCheckpoint({ id: 'cp5', x: 0, y: 7.5, z: -43.0, label: 'CP 5/5' });
     }
 
     const goalZ = goalPad.z - 0.9;
     const goalY = goalPad.y + 0.85;
+    const goalLabel = course.slug === 'harbor-crane-gauntlet'
+        ? 'LIGHTHOUSE FINISH'
+        : (course.slug === 'starlight-spire-climb' ? 'SPIRE BEACON' : 'SUMMIT FLAG');
     obstacles.push({
         id: 'summit_goal_beacon',
         type: 'goal_table',
         x: goalPad.x,
         y: goalY,
         z: goalZ,
-        w: 3.4,
+        w: 3.8,
         h: 0.75,
-        d: 3.4,
+        d: 3.8,
         seekersRequired: 0,
-        label: 'SUMMIT BEACON'
+        label: goalLabel
     });
 
     return {
         id: `summit-${course.slug}-${tier.key}`,
         courseSlug: course.slug,
+        summitFormat: course.summitFormat,
         tier: tier.key,
         icon: course.icon,
         title: `${course.title} · ${tier.shortLabel}`,
         subtitle: tier.subtitle,
         modeLabel: tier.label,
-        meterLabel: 'Checkpoints',
-        durationLabel: '5 Checkpoints · Speedrun',
+        meterLabel: course.slug === 'harbor-crane-gauntlet' ? 'Buoys' : (course.slug === 'starlight-spire-climb' ? 'Lanterns' : 'Checkpoints'),
+        durationLabel: course.slug === 'harbor-crane-gauntlet'
+            ? '6 Buoy Gates · Sailboat Regatta'
+            : (course.slug === 'starlight-spire-climb' ? '3 Sky Lanterns · Open Plaza' : '5 Checkpoints · Alpine Zig-Zag'),
         briefingIntro: course.description,
         briefingTip: tier.subtitle,
         sessionNumber: 0,
@@ -299,11 +414,16 @@ export function buildSummitObbyCourseDef(courseSlug, tierKey = 'casual') {
         acts: [
             {
                 actNum: 1,
+                ...actExtra,
                 title: `${course.title} (${tier.label})`,
                 subtitle: tier.subtitle,
-                objective: tier.key === 'master'
-                    ? 'Reach the Golden Summit Beacon with 0 falls for the Gold Master Crown!'
-                    : 'Climb all 5 checkpoints and reach the Golden Summit Beacon!',
+                objective: course.slug === 'harbor-crane-gauntlet'
+                    ? 'Sail through all 6 Coastal Buoy Gates and dock at the Harbor Lighthouse!'
+                    : (course.slug === 'starlight-spire-climb'
+                        ? 'Light all 3 Sky Lantern Switches in any order to raise the Starlight Spire Skybridge!'
+                        : (tier.key === 'master'
+                            ? 'Climb the alpine switchbacks with 0 falls for the Gold Master Crown!'
+                            : 'Climb the zig-zag mountain switchbacks to the snowy Summit Flag!')),
                 skyTop: course.skyTop,
                 fogColor: course.fogColor,
                 fogDensity: 0.0042,
@@ -394,6 +514,9 @@ export const KoinoniaSummitTrials = {
         const root = document.createElement('div');
         root.id = OVERLAY_ID;
         root.className = 'kst-overlay';
+        root.hidden = false;
+        root.style.display = 'flex';
+        root.style.zIndex = '13370';
         root.setAttribute('role', 'dialog');
         root.setAttribute('aria-modal', 'true');
         root.setAttribute('aria-label', 'Summit Trials 3D Courses');

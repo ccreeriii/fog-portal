@@ -21,7 +21,23 @@
    ========================================================================== */
 
 import * as THREE from '/vendor/three/three.module.min.js';
-import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=191';
+import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=192';
+
+function safeSampleOceanWaveHeight(x = 0, z = 0, elapsed = 0, opts = null) {
+    if (typeof window !== 'undefined' && window.KoinoniaScenicHorizon && typeof window.KoinoniaScenicHorizon.sampleOceanWaveHeight === 'function') {
+        return window.KoinoniaScenicHorizon.sampleOceanWaveHeight(x, z, elapsed, opts);
+    }
+    const px = Number(x) || 0;
+    const pz = Number(z) || 0;
+    const t = Number(elapsed) || 0;
+    const amp = (opts && Number.isFinite(Number(opts.amplitude))) ? Number(opts.amplitude) : 0.36;
+    const freq = (opts && Number.isFinite(Number(opts.frequency))) ? Number(opts.frequency) : 0.056;
+    const speed = (opts && Number.isFinite(Number(opts.speed))) ? Number(opts.speed) : 1.08;
+    const w1 = Math.sin(px * freq + pz * (freq * 0.64) + t * speed);
+    const w2 = Math.cos(px * (-freq * 0.72) + pz * (freq * 1.15) - t * (speed * 0.84)) * 0.56;
+    const w3 = Math.sin((px - pz) * (freq * 1.62) + t * (speed * 1.38)) * 0.26;
+    return (w1 + w2 + w3) * (amp / 1.82);
+}
 
 function resolveMobileControls() {
     if (typeof KoinoniaMobileControls !== 'undefined' && KoinoniaMobileControls) return KoinoniaMobileControls;
@@ -275,6 +291,10 @@ export const KoinoniaObbyEngine = {
             seekersRescued: 0,
             checkpointsReached: 0,
             totalCheckpoints: 0,
+            buoyGatesPassed: 0,
+            totalBuoyGates: 0,
+            lanternsLit: 0,
+            totalLanterns: 0,
             toastText: '',
             toastTimer: 0,
             hudAccum: 0,
@@ -496,29 +516,55 @@ export const KoinoniaObbyEngine = {
         scene.add(sun);
 
         // Scenic coastal ocean & sunlit horizon backdrop for Summit Trials (never an empty dark void)
-        if (this.course && this.course.mode === 'summit') {
-            const oceanMesh = new THREE.Mesh(
-                new THREE.PlaneGeometry(420, 420),
-                new THREE.MeshStandardMaterial({
-                    color: act.oceanColor || '#0284C7',
-                    emissive: act.oceanEmissive || '#0369A1',
-                    emissiveIntensity: 0.35,
-                    roughness: 0.32,
-                    metalness: 0.24
-                })
-            );
-            oceanMesh.rotation.x = -Math.PI * 0.5;
-            oceanMesh.position.set(0, Number(act.fallY || -10) + 1.2, -52);
-            scene.add(oceanMesh);
+        const isEco = String((this.opts && this.opts.graphicsMode) || 'standard') === 'eco';
+        let regattaOceanMesh = null;
+        let regattaOceanBaseY = 0.25;
+        let regattaWaveAmp = Number(act.waveAmplitude) || 0.34;
+        const summitFormat = String(act.summitFormat || (this.course && this.course.summitFormat) || '');
 
-            // Distant scenic sea-stack islands & sunlit cloud puffs framing the climb
+        if (this.course && this.course.mode === 'summit') {
+            if (summitFormat === 'sail-regatta') {
+                const segs = isEco ? 16 : 26;
+                const oceanGeo = new THREE.PlaneGeometry(240, 240, segs, segs);
+                regattaOceanMesh = new THREE.Mesh(
+                    oceanGeo,
+                    new THREE.MeshStandardMaterial({
+                        color: act.oceanColor || '#0284C7',
+                        emissive: act.oceanEmissive || '#0369A1',
+                        emissiveIntensity: 0.32,
+                        roughness: 0.28,
+                        metalness: 0.26,
+                        flatShading: true
+                    })
+                );
+                regattaOceanMesh.rotation.x = -Math.PI * 0.5;
+                regattaOceanBaseY = Number.isFinite(Number(act.waterBaseY)) ? Number(act.waterBaseY) - 0.14 : 0.36;
+                regattaOceanMesh.position.set(0, regattaOceanBaseY, -54);
+                scene.add(regattaOceanMesh);
+            } else {
+                const oceanMesh = new THREE.Mesh(
+                    new THREE.PlaneGeometry(420, 420),
+                    new THREE.MeshStandardMaterial({
+                        color: act.oceanColor || '#0284C7',
+                        emissive: act.oceanEmissive || '#0369A1',
+                        emissiveIntensity: 0.35,
+                        roughness: 0.32,
+                        metalness: 0.24
+                    })
+                );
+                oceanMesh.rotation.x = -Math.PI * 0.5;
+                oceanMesh.position.set(0, Number(act.fallY || -10) + 1.2, -52);
+                scene.add(oceanMesh);
+            }
+
+            // Distant scenic sea-stack islands & sunlit peaks framing the world
             const stackMat = new THREE.MeshStandardMaterial({
                 color: act.islandColor || '#1E3A5F',
                 roughness: 0.85
             });
             const scenicCoords = [
-                [-38, -22, 11, 14], [42, -32, 13, 18], [-44, -68, 15, 22],
-                [46, -84, 14, 24], [-28, -118, 18, 28], [32, -124, 16, 26]
+                [-46, -22, 11, 14], [48, -32, 13, 18], [-50, -68, 15, 22],
+                [52, -84, 14, 24], [-34, -124, 18, 28], [36, -128, 16, 26]
             ];
             for (let si = 0; si < scenicCoords.length; si += 1) {
                 const [sx, sz, sRad, sH] = scenicCoords[si];
@@ -529,7 +575,6 @@ export const KoinoniaObbyEngine = {
         }
 
         // Ambient floating sky motes via InstancedMesh (60 FPS GPU hygiene)
-        const isEco = String((this.opts && this.opts.graphicsMode) || 'standard') === 'eco';
         const moteCount = isEco ? 24 : 52;
         const moteMesh = new THREE.InstancedMesh(
             new THREE.OctahedronGeometry(0.16, 0),
@@ -553,6 +598,51 @@ export const KoinoniaObbyEngine = {
         const rig = this.buildPlayerRig();
         const spawn = act.spawn || { x: 0, y: 1.0, z: 0 };
         rig.group.position.set(spawn.x, spawn.y, spawn.z);
+
+        // Build charming low-poly Wooden Sailboat for Harbor Wave Regatta (avatar stands at the helm!)
+        let sailboatGroup = null;
+        let sailboatMainSail = null;
+        if (summitFormat === 'sail-regatta') {
+            sailboatGroup = new THREE.Group();
+            sailboatGroup.name = 'RegattaWoodenSailboat';
+            const hullMat = new THREE.MeshStandardMaterial({ color: 0x9A3412, roughness: 0.72 });
+            const trimMat = new THREE.MeshStandardMaterial({ color: 0xF59E0B, roughness: 0.55 });
+            const deckMat = new THREE.MeshStandardMaterial({ color: 0xD97706, roughness: 0.75 });
+            const sailMat = new THREE.MeshStandardMaterial({ color: 0xFFFBEB, roughness: 0.48, side: THREE.DoubleSide });
+            const jibMat = new THREE.MeshStandardMaterial({ color: 0xFDBA74, roughness: 0.52, side: THREE.DoubleSide });
+            const lanternMat = new THREE.MeshStandardMaterial({ color: 0xFEF08A, emissive: 0xF59E0B, emissiveIntensity: 0.75 });
+
+            const hull = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.52, 2.95), hullMat);
+            hull.position.set(0, 0.14, 0);
+            const bow = new THREE.Mesh(new THREE.ConeGeometry(0.78, 1.35, 4), hullMat);
+            bow.rotation.x = Math.PI * 0.5;
+            bow.rotation.y = Math.PI * 0.25;
+            bow.position.set(0, 0.18, 1.95);
+            const deck = new THREE.Mesh(new THREE.BoxGeometry(1.28, 0.12, 2.65), deckMat);
+            deck.position.set(0, 0.38, 0);
+            const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 3.6, 6), trimMat);
+            mast.position.set(0, 2.05, 0.35);
+            sailboatMainSail = new THREE.Mesh(new THREE.PlaneGeometry(1.85, 2.55), sailMat);
+            sailboatMainSail.position.set(0.14, 2.15, -0.52);
+            sailboatMainSail.rotation.y = Math.PI * 0.42;
+            const jibSail = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.85), jibMat);
+            jibSail.position.set(-0.08, 1.82, 1.02);
+            jibSail.rotation.y = Math.PI * 0.5;
+            const bowLantern = new THREE.Mesh(new THREE.OctahedronGeometry(0.18, 0), lanternMat);
+            bowLantern.position.set(0, 0.78, 1.82);
+
+            sailboatGroup.add(hull, bow, deck, mast, sailboatMainSail, jibSail, bowLantern);
+            // Position avatar proudly at the helm deck
+            for (let ci = 0; ci < rig.group.children.length; ci += 1) {
+                const ch = rig.group.children[ci];
+                if (ch && ch.position) {
+                    ch.position.y += 0.36;
+                    ch.position.z -= 0.62;
+                }
+            }
+            rig.group.add(sailboatGroup);
+        }
+
         scene.add(rig.group);
         scene.add(rig.shadowBlob);
 
@@ -564,6 +654,11 @@ export const KoinoniaObbyEngine = {
         const collectibles = [];
         const questionPads = [];
         const truthLanes = [];
+        const windZones = [];
+        const buoyGates = [];
+        const windRings = [];
+        const reefHazards = [];
+        const lanternSwitches = [];
         let hiddenSprite = null;
         let goalTable = null;
 
@@ -645,8 +740,221 @@ export const KoinoniaObbyEngine = {
                     // Vanish state
                     vanishWarning: false,
                     // Bounce burst
-                    bounceAnim: 0
+                    bounceAnim: 0,
+                    isSpireBridge: Boolean(def.isSpireBridge)
                 });
+                if (def.isSpireBridge) {
+                    const lastP = platforms[platforms.length - 1];
+                    lastP.solid = false;
+                    lastP.mesh.visible = false;
+                }
+            } else if (def.type === 'wind_zone') {
+                const w = Number(def.w) || 7.0;
+                const d = Number(def.d) || 10.0;
+                const windGroup = new THREE.Group();
+                windGroup.position.set(def.x, def.y, def.z);
+                const streakMat = new THREE.MeshBasicMaterial({
+                    color: def.color || '#BAE6FD',
+                    transparent: true,
+                    opacity: 0.42,
+                    depthWrite: false
+                });
+                const streaks = [];
+                for (let si = 0; si < 4; si += 1) {
+                    const st = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.12, 0.16), streakMat);
+                    st.position.set(-w * 0.35 + si * (w * 0.22), 0.9 + (si % 2) * 0.7, -d * 0.35 + si * (d * 0.22));
+                    windGroup.add(st);
+                    streaks.push(st);
+                }
+                scene.add(windGroup);
+                if (def.label) {
+                    this.addFloatingSign(scene, def.label, def.x, def.y + 2.8, def.z, '#38BDF8', 2.8, 0.76);
+                }
+                windZones.push({
+                    id: def.id,
+                    def,
+                    group: windGroup,
+                    streaks,
+                    x: def.x,
+                    y: def.y,
+                    z: def.z,
+                    w,
+                    d,
+                    forceX: Number(def.forceX) || 3.4,
+                    forceZ: Number(def.forceZ) || 0,
+                    warned: false
+                });
+            } else if (def.type === 'buoy_gate') {
+                const gateGroup = new THREE.Group();
+                gateGroup.position.set(def.x, def.y, def.z);
+                const gateW = Number(def.width) || 8.0;
+                const yaw = Number(def.rotY) || 0;
+                gateGroup.rotation.y = yaw;
+                const buoyMat = new THREE.MeshStandardMaterial({ color: 0xEF4444, emissive: 0xEA580C, emissiveIntensity: 0.35, roughness: 0.4 });
+                const ribbonMat = new THREE.MeshStandardMaterial({ color: 0xFBBF24, emissive: 0xF59E0B, emissiveIntensity: 0.65, roughness: 0.3 });
+                const leftB = new THREE.Mesh(new THREE.ConeGeometry(0.65, 2.2, 8), buoyMat);
+                leftB.position.set(-gateW * 0.5, 1.0, 0);
+                const rightB = new THREE.Mesh(new THREE.ConeGeometry(0.65, 2.2, 8), buoyMat);
+                rightB.position.set(gateW * 0.5, 1.0, 0);
+                const ribbon = new THREE.Mesh(new THREE.BoxGeometry(gateW, 0.34, 0.34), ribbonMat);
+                ribbon.position.set(0, 2.35, 0);
+                gateGroup.add(leftB, rightB, ribbon);
+                scene.add(gateGroup);
+                if (def.label) {
+                    this.addFloatingSign(scene, def.label, def.x, def.y + 3.6, def.z, '#F59E0B', 2.9, 0.8);
+                }
+                buoyGates.push({
+                    id: def.id,
+                    def,
+                    group: gateGroup,
+                    ribbonMat,
+                    x: def.x,
+                    y: def.y,
+                    z: def.z,
+                    radius: Math.max(3.6, gateW * 0.58),
+                    passed: false
+                });
+            } else if (def.type === 'wind_ring') {
+                const ringMesh = new THREE.Mesh(
+                    new THREE.TorusGeometry(1.75, 0.22, 8, 18),
+                    new THREE.MeshStandardMaterial({ color: 0xFDE047, emissive: 0xF59E0B, emissiveIntensity: 0.72, roughness: 0.25 })
+                );
+                ringMesh.position.set(def.x, def.y + 1.55, def.z);
+                ringMesh.rotation.y = Number(def.rotY) || 0;
+                scene.add(ringMesh);
+                windRings.push({
+                    id: def.id,
+                    mesh: ringMesh,
+                    x: def.x,
+                    y: def.y,
+                    z: def.z,
+                    radius: 2.8,
+                    cooldown: 0
+                });
+            } else if (def.type === 'reef_hazard') {
+                const rad = Number(def.radius) || 1.65;
+                const kind = String(def.hazardKind || 'reef');
+                let mesh;
+                if (kind === 'log') {
+                    mesh = new THREE.Mesh(
+                        new THREE.CylinderGeometry(0.42, 0.42, rad * 2.2, 8),
+                        new THREE.MeshStandardMaterial({ color: 0x78350F, roughness: 0.85 })
+                    );
+                    mesh.rotation.z = Math.PI * 0.5;
+                    mesh.rotation.y = Number(def.rotY) || 0;
+                } else if (kind === 'whirlpool') {
+                    mesh = new THREE.Mesh(
+                        new THREE.TorusGeometry(rad * 0.85, 0.28, 8, 16),
+                        new THREE.MeshStandardMaterial({ color: 0x38BDF8, emissive: 0x0EA5E9, emissiveIntensity: 0.5 })
+                    );
+                    mesh.rotation.x = Math.PI * 0.5;
+                } else {
+                    mesh = new THREE.Mesh(
+                        new THREE.ConeGeometry(rad, 1.8, 6),
+                        new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.9 })
+                    );
+                }
+                mesh.position.set(def.x, def.y + 0.35, def.z);
+                scene.add(mesh);
+                reefHazards.push({
+                    id: def.id,
+                    kind,
+                    mesh,
+                    x: def.x,
+                    y: def.y,
+                    z: def.z,
+                    radius: rad,
+                    hopClearY: Number(def.hopClearY) || 1.35
+                });
+            } else if (def.type === 'lantern_switch') {
+                const swGroup = new THREE.Group();
+                swGroup.position.set(def.x, def.y, def.z);
+                const base = new THREE.Mesh(
+                    new THREE.CylinderGeometry(0.9, 1.05, 0.55, 10),
+                    new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.6 })
+                );
+                base.position.set(0, 0.28, 0);
+                const lanternMat = new THREE.MeshStandardMaterial({
+                    color: 0x94A3B8,
+                    emissive: 0x38BDF8,
+                    emissiveIntensity: 0.35,
+                    roughness: 0.3
+                });
+                const globe = new THREE.Mesh(new THREE.OctahedronGeometry(0.68, 1), lanternMat);
+                globe.position.set(0, 1.55, 0);
+                swGroup.add(base, globe);
+                scene.add(swGroup);
+                if (def.label) {
+                    this.addFloatingSign(scene, def.label, def.x, def.y + 2.85, def.z, '#F59E0B', 3.0, 0.82);
+                }
+                lanternSwitches.push({
+                    id: def.id,
+                    label: def.label || 'Sky Lantern',
+                    group: swGroup,
+                    globe,
+                    lanternMat,
+                    x: def.x,
+                    y: def.y,
+                    z: def.z,
+                    radius: 2.35,
+                    lit: false
+                });
+            } else if (def.type === 'scenic_prop') {
+                const propGroup = new THREE.Group();
+                propGroup.position.set(def.x, def.y, def.z);
+                const kind = String(def.propKind || 'pine');
+                if (kind === 'pine') {
+                    const trunk = new THREE.Mesh(
+                        new THREE.CylinderGeometry(0.28, 0.38, 1.8, 6),
+                        new THREE.MeshStandardMaterial({ color: 0x78350F, roughness: 0.85 })
+                    );
+                    trunk.position.set(0, 0.9, 0);
+                    const foliage = new THREE.Mesh(
+                        new THREE.ConeGeometry(1.65, 4.4, 7),
+                        new THREE.MeshStandardMaterial({ color: 0x15803D, roughness: 0.78 })
+                    );
+                    foliage.position.set(0, 3.3, 0);
+                    propGroup.add(trunk, foliage);
+                } else if (kind === 'waterfall') {
+                    const mist = new THREE.Mesh(
+                        new THREE.BoxGeometry(Number(def.w) || 2.8, Number(def.h) || 14.0, 0.9),
+                        new THREE.MeshBasicMaterial({ color: 0x7DD3FC, transparent: true, opacity: 0.55 })
+                    );
+                    mist.position.set(0, (Number(def.h) || 14.0) * 0.5, 0);
+                    propGroup.add(mist);
+                } else if (kind === 'rock_arch') {
+                    const archMat = new THREE.MeshStandardMaterial({ color: 0x64748B, roughness: 0.88 });
+                    const pL = new THREE.Mesh(new THREE.BoxGeometry(2.6, 8.5, 2.8), archMat);
+                    pL.position.set(-5.8, 4.2, 0);
+                    const pR = new THREE.Mesh(new THREE.BoxGeometry(2.6, 8.5, 2.8), archMat);
+                    pR.position.set(5.8, 4.2, 0);
+                    const top = new THREE.Mesh(new THREE.BoxGeometry(14.6, 2.2, 3.0), archMat);
+                    top.position.set(0, 8.4, 0);
+                    propGroup.add(pL, pR, top);
+                } else if (kind === 'harbor_crane') {
+                    const woodMat = new THREE.MeshStandardMaterial({ color: 0xB45309, roughness: 0.75 });
+                    const tower = new THREE.Mesh(new THREE.BoxGeometry(1.4, 9.0, 1.4), woodMat);
+                    tower.position.set(0, 4.5, 0);
+                    const boom = new THREE.Mesh(new THREE.BoxGeometry(8.2, 0.8, 0.8), woodMat);
+                    boom.position.set(3.2, 8.6, 0);
+                    propGroup.add(tower, boom);
+                } else if (kind === 'fountain') {
+                    const stoneMat = new THREE.MeshStandardMaterial({ color: 0xE2E8F0, roughness: 0.5 });
+                    const waterMat = new THREE.MeshStandardMaterial({ color: 0x38BDF8, emissive: 0x0EA5E9, emissiveIntensity: 0.55 });
+                    const basin = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 2.7, 0.75, 14), stoneMat);
+                    basin.position.set(0, 0.38, 0);
+                    const jet = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.9, 2.6, 10), waterMat);
+                    jet.position.set(0, 1.6, 0);
+                    propGroup.add(basin, jet);
+                } else {
+                    const spire = new THREE.Mesh(
+                        new THREE.ConeGeometry(Number(def.radius) || 2.6, Number(def.h) || 8.0, 6),
+                        new THREE.MeshStandardMaterial({ color: def.color || '#64748B', roughness: 0.85 })
+                    );
+                    spire.position.set(0, (Number(def.h) || 8.0) * 0.5, 0);
+                    propGroup.add(spire);
+                }
+                scene.add(propGroup);
             } else if (def.type === 'sweeper') {
                 const pivot = new THREE.Group();
                 pivot.position.set(def.x, def.y, def.z);
@@ -927,10 +1235,20 @@ export const KoinoniaObbyEngine = {
 
         this.runState.checkpointsReached = 0;
         this.runState.totalCheckpoints = checkpoints.length;
+        this.runState.buoyGatesPassed = 0;
+        this.runState.totalBuoyGates = buoyGates.length;
+        this.runState.lanternsLit = 0;
+        this.runState.totalLanterns = lanternSwitches.length;
 
         this.scene = scene;
         this.world = {
             act,
+            summitFormat,
+            regattaOceanMesh,
+            regattaOceanBaseY,
+            regattaWaveAmp,
+            sailboatGroup,
+            sailboatMainSail,
             moteMesh,
             moteSeeds,
             playerGroup: rig.group,
@@ -948,6 +1266,7 @@ export const KoinoniaObbyEngine = {
             dashCooldown: 0,
             dashDirX: 0,
             dashDirZ: -1,
+            windBoostTimer: 0,
             invulnTimer: 0,
             simTime: 0,
             platforms,
@@ -958,12 +1277,19 @@ export const KoinoniaObbyEngine = {
             collectibles,
             questionPads,
             truthLanes,
+            windZones,
+            buoyGates,
+            windRings,
+            reefHazards,
+            lanternSwitches,
             hiddenSprite,
             goalTable
         };
 
-        // Snap camera immediately behind player
-        this.camera.position.set(spawn.x, spawn.y + 6.4, spawn.z + 9.2);
+        // Snap camera immediately behind player (wider ocean vista for sailboat regatta)
+        const camY = summitFormat === 'sail-regatta' ? 8.2 : (summitFormat === 'courtyard-explorer' ? 8.6 : 6.4);
+        const camZ = summitFormat === 'sail-regatta' ? 12.6 : (summitFormat === 'courtyard-explorer' ? 11.4 : 9.2);
+        this.camera.position.set(spawn.x, spawn.y + camY, spawn.z + camZ);
         this.camera.lookAt(spawn.x, spawn.y + 1.2, spawn.z - 2.4);
     },
 
@@ -1144,8 +1470,28 @@ export const KoinoniaObbyEngine = {
 
         // Update timers
         if (w.dashCooldown > 0) w.dashCooldown = Math.max(0, w.dashCooldown - dt);
+        if (w.windBoostTimer > 0) w.windBoostTimer = Math.max(0, w.windBoostTimer - dt);
         if (w.invulnTimer > 0) w.invulnTimer = Math.max(0, w.invulnTimer - dt);
         if (w.jumpBufferTimer > 0) w.jumpBufferTimer = Math.max(0, w.jumpBufferTimer - dt);
+
+        // Animate live ocean swells in Harbor Wave Regatta
+        if (w.summitFormat === 'sail-regatta' && w.regattaOceanMesh && w.regattaOceanMesh.geometry
+            && w.regattaOceanMesh.geometry.attributes && w.regattaOceanMesh.geometry.attributes.position) {
+            const pAttr = w.regattaOceanMesh.geometry.attributes.position;
+            if (typeof pAttr.getX === 'function' && typeof pAttr.setZ === 'function') {
+                const ox = w.regattaOceanMesh.position.x;
+                const oz = w.regattaOceanMesh.position.z;
+                for (let vi = 0; vi < pAttr.count; vi += 1) {
+                    const lx = pAttr.getX(vi);
+                    const ly = pAttr.getY(vi);
+                    const wx = ox + lx;
+                    const wz = oz - ly;
+                    const h = safeSampleOceanWaveHeight(wx, wz, w.simTime, { amplitude: w.regattaWaveAmp });
+                    pAttr.setZ(vi, h);
+                }
+                pAttr.needsUpdate = true;
+            }
+        }
 
         // 1. Update all platforms (moving, crumbling, vanishing, bounce, truth_lane)
         for (let i = 0; i < w.platforms.length; i += 1) {
@@ -1230,29 +1576,62 @@ export const KoinoniaObbyEngine = {
             w.playerGroup.position.z += dz;
         }
 
-        // 2. Player horizontal movement + Air-Dash
+        // 2. Player horizontal movement + Air-Dash (or Sailboat Steering & Wind-Gust Boost)
         const pos = w.playerGroup.position;
         const prevY = pos.y;
+        const isSailRegatta = w.summitFormat === 'sail-regatta';
 
         if (w.dashTimer > 0) {
             w.dashTimer = Math.max(0, w.dashTimer - dt);
-            w.vel.x = w.dashDirX * DASH_SPEED;
-            w.vel.z = w.dashDirZ * DASH_SPEED;
+            const dashSpd = isSailRegatta ? 18.2 : DASH_SPEED;
+            w.vel.x = w.dashDirX * dashSpd;
+            w.vel.z = w.dashDirZ * dashSpd;
         } else {
             const inX = this.getMoveInputX();
             const inZ = this.getMoveInputZ();
             const mag = Math.hypot(inX, inZ);
-            const speed = rs.maskDebuffActive ? MASK_DEBUFF_MOVE_SPEED : BASE_MOVE_SPEED;
+            const sailBoost = (isSailRegatta && w.windBoostTimer > 0) ? 1.48 : 1.0;
+            const speed = isSailRegatta
+                ? (11.2 * sailBoost)
+                : (rs.maskDebuffActive ? MASK_DEBUFF_MOVE_SPEED : BASE_MOVE_SPEED);
             if (mag > 0.05) {
                 const nx = inX / Math.max(1, mag);
                 const nz = inZ / Math.max(1, mag);
-                w.vel.x = nx * speed;
-                w.vel.z = nz * speed;
+                if (isSailRegatta) {
+                    w.vel.x += (nx * speed - w.vel.x) * Math.min(1, dt * 4.5);
+                    w.vel.z += (nz * speed - w.vel.z) * Math.min(1, dt * 4.5);
+                } else {
+                    w.vel.x = nx * speed;
+                    w.vel.z = nz * speed;
+                }
                 w.facingYaw = Math.atan2(nx, nz);
                 w.playerGroup.rotation.y = w.facingYaw;
             } else {
-                w.vel.x *= Math.max(0, 1 - dt * 14);
-                w.vel.z *= Math.max(0, 1 - dt * 14);
+                const drag = isSailRegatta ? 2.4 : 14;
+                w.vel.x *= Math.max(0, 1 - dt * drag);
+                w.vel.z *= Math.max(0, 1 - dt * drag);
+            }
+        }
+
+        // Alpine Wind Gust Corridors (gentle lateral breeze in Sky Ridge Run)
+        if (w.windZones && w.windZones.length > 0) {
+            for (let i = 0; i < w.windZones.length; i += 1) {
+                const wz = w.windZones[i];
+                for (let si = 0; si < wz.streaks.length; si += 1) {
+                    const st = wz.streaks[si];
+                    const dir = wz.forceX >= 0 ? 1 : -1;
+                    st.position.x += dir * dt * 4.5;
+                    if (st.position.x > wz.w * 0.45) st.position.x = -wz.w * 0.45;
+                    if (st.position.x < -wz.w * 0.45) st.position.x = wz.w * 0.45;
+                }
+                if (Math.abs(pos.x - wz.x) <= wz.w * 0.5 && Math.abs(pos.z - wz.z) <= wz.d * 0.5 && Math.abs(pos.y - wz.y) < 3.2) {
+                    pos.x += wz.forceX * dt;
+                    pos.z += wz.forceZ * dt;
+                    if (!wz.warned) {
+                        wz.warned = true;
+                        this.showToast('🌬️ Alpine Wind Gust — lean into the breeze!', 1.8);
+                    }
+                }
             }
         }
 
@@ -1270,75 +1649,112 @@ export const KoinoniaObbyEngine = {
         pos.y += w.vel.y * dt;
         pos.z += w.vel.z * dt;
 
-        // 3. Platform landing & ground projection for drop-shadow blob
+        // 3. Landing: Live Rolling Ocean Surface (Sailboat Regatta) vs Platform Collisions
         let landedPlatform = null;
         let highestSupportY = -999;
 
-        for (let i = 0; i < w.platforms.length; i += 1) {
-            const p = w.platforms[i];
-            if (!p.solid) continue;
-            const halfW = p.w * 0.5 + PLAYER_RADIUS * 0.72;
-            const halfD = p.d * 0.5 + PLAYER_RADIUS * 0.72;
-            if (Math.abs(pos.x - p.x) <= halfW && Math.abs(pos.z - p.z) <= halfD) {
-                const topY = p.y + p.h * 0.5;
-                if (topY <= pos.y + 0.35 && topY > highestSupportY) {
-                    highestSupportY = topY;
-                }
-                if (w.vel.y <= 0 && prevY >= topY - 0.45 && pos.y <= topY + 0.14) {
-                    if (!landedPlatform || topY > (landedPlatform.y + landedPlatform.h * 0.5)) {
-                        landedPlatform = p;
-                    }
-                }
-            }
-        }
+        if (isSailRegatta) {
+            const waterBaseY = Number.isFinite(Number(w.act && w.act.waterBaseY)) ? Number(w.act.waterBaseY) : 0.5;
+            // Sheltered harbor mooring near (0,0) eases smoothly into live open-bay swells
+            const bayFactor = Math.min(1, Math.hypot(pos.x, pos.z) / 8.0);
+            const waveH = safeSampleOceanWaveHeight(pos.x, pos.z, w.simTime, { amplitude: w.regattaWaveAmp }) * bayFactor;
+            const waterY = waterBaseY + waveH;
+            highestSupportY = waterY;
 
-        if (landedPlatform) {
-            const topY = landedPlatform.y + landedPlatform.h * 0.5;
-            pos.y = topY;
-            w.vel.y = 0;
-            w.grounded = true;
-            w.standingPlatform = landedPlatform;
-            w.coyoteTimer = COYOTE_TIME_SEC;
+            // Keep sailboat inside wide coastal bay bounds
+            pos.x = clamp(pos.x, -46, 46);
+            pos.z = clamp(pos.z, -120, 14);
 
-            // Trigger platform-specific effects on touchdown
-            if (landedPlatform.type === 'bounce') {
-                const launchVy = Number(landedPlatform.def.launchVy || landedPlatform.def.bounceVy) || 18.0;
-                w.vel.y = launchVy;
+            if (pos.y <= waterY + 0.04 && w.vel.y <= 0) {
+                pos.y = waterY;
+                w.vel.y = 0;
+                w.grounded = true;
+                w.standingPlatform = null;
+                w.coyoteTimer = COYOTE_TIME_SEC;
+                this.tryConsumeJump();
+            } else {
                 w.grounded = false;
                 w.standingPlatform = null;
-                landedPlatform.bounceAnim = 1;
-                if (this.audio) this.audio.playBounce();
-                if (landedPlatform.def.isAnchorPad) {
-                    this.showToast('⚓ Anchor Pad Launch — Steady Light holds firm!', 1.8);
-                }
-            } else if (landedPlatform.type === 'crumbling' && landedPlatform.crumbleState === 'idle') {
-                landedPlatform.crumbleState = 'shaking';
-                landedPlatform.crumbleTimer = 0;
-            } else if (landedPlatform.type === 'truth_lane') {
-                if (landedPlatform.isTruth) {
-                    if (!landedPlatform.locked) {
-                        landedPlatform.locked = true;
-                        rs.combo += 1;
-                        if (landedPlatform.mesh.material && landedPlatform.mesh.material.color) {
-                            landedPlatform.mesh.material.color.setHex(0x10B981);
-                        }
-                        if (this.audio) this.audio.playChime();
-                        this.showToast(`✨ Truth Bridge Locked! (x${rs.combo} Combo)`, 1.8);
-                    }
-                } else if (landedPlatform.crumbleState === 'idle') {
-                    landedPlatform.crumbleState = 'shaking';
-                    landedPlatform.crumbleTimer = 0;
-                    if (landedPlatform.mesh.material && landedPlatform.mesh.material.color) {
-                        landedPlatform.mesh.material.color.setHex(0xEF4444);
-                    }
-                    if (this.audio) this.audio.playMaskHit();
+            }
+
+            // Authentic wave pitch/roll + fluttering sail on boat mesh
+            if (w.sailboatGroup) {
+                const waveFwd = safeSampleOceanWaveHeight(pos.x, pos.z - 1.2, w.simTime, { amplitude: w.regattaWaveAmp }) * bayFactor;
+                const waveSide = safeSampleOceanWaveHeight(pos.x + 1.2, pos.z, w.simTime, { amplitude: w.regattaWaveAmp }) * bayFactor;
+                w.sailboatGroup.rotation.x = clamp((waveFwd - waveH) * 0.45, -0.18, 0.18);
+                w.sailboatGroup.rotation.z = clamp((waveH - waveSide) * 0.45, -0.22, 0.22);
+                if (w.sailboatMainSail) {
+                    const boostFlutter = (w.dashTimer > 0 || w.windBoostTimer > 0) ? 0.22 : 0.08;
+                    w.sailboatMainSail.rotation.y = Math.PI * 0.42 + Math.sin(w.simTime * 5.2) * boostFlutter;
                 }
             }
-            // Instant jump-buffer execution upon touchdown
-            this.tryConsumeJump();
         } else {
-            w.grounded = false;
-            w.standingPlatform = null;
+            for (let i = 0; i < w.platforms.length; i += 1) {
+                const p = w.platforms[i];
+                if (!p.solid) continue;
+                const halfW = p.w * 0.5 + PLAYER_RADIUS * 0.72;
+                const halfD = p.d * 0.5 + PLAYER_RADIUS * 0.72;
+                if (Math.abs(pos.x - p.x) <= halfW && Math.abs(pos.z - p.z) <= halfD) {
+                    const topY = p.y + p.h * 0.5;
+                    if (topY <= pos.y + 0.35 && topY > highestSupportY) {
+                        highestSupportY = topY;
+                    }
+                    if (w.vel.y <= 0 && prevY >= topY - 0.45 && pos.y <= topY + 0.14) {
+                        if (!landedPlatform || topY > (landedPlatform.y + landedPlatform.h * 0.5)) {
+                            landedPlatform = p;
+                        }
+                    }
+                }
+            }
+
+            if (landedPlatform) {
+                const topY = landedPlatform.y + landedPlatform.h * 0.5;
+                pos.y = topY;
+                w.vel.y = 0;
+                w.grounded = true;
+                w.standingPlatform = landedPlatform;
+                w.coyoteTimer = COYOTE_TIME_SEC;
+
+                // Trigger platform-specific effects on touchdown
+                if (landedPlatform.type === 'bounce') {
+                    const launchVy = Number(landedPlatform.def.launchVy || landedPlatform.def.bounceVy) || 18.0;
+                    w.vel.y = launchVy;
+                    w.grounded = false;
+                    w.standingPlatform = null;
+                    landedPlatform.bounceAnim = 1;
+                    if (this.audio) this.audio.playBounce();
+                    if (landedPlatform.def.isAnchorPad) {
+                        this.showToast('⚓ Anchor Pad Launch — Steady Light holds firm!', 1.8);
+                    }
+                } else if (landedPlatform.type === 'crumbling' && landedPlatform.crumbleState === 'idle') {
+                    landedPlatform.crumbleState = 'shaking';
+                    landedPlatform.crumbleTimer = 0;
+                } else if (landedPlatform.type === 'truth_lane') {
+                    if (landedPlatform.isTruth) {
+                        if (!landedPlatform.locked) {
+                            landedPlatform.locked = true;
+                            rs.combo += 1;
+                            if (landedPlatform.mesh.material && landedPlatform.mesh.material.color) {
+                                landedPlatform.mesh.material.color.setHex(0x10B981);
+                            }
+                            if (this.audio) this.audio.playChime();
+                            this.showToast(`✨ Truth Bridge Locked! (x${rs.combo} Combo)`, 1.8);
+                        }
+                    } else if (landedPlatform.crumbleState === 'idle') {
+                        landedPlatform.crumbleState = 'shaking';
+                        landedPlatform.crumbleTimer = 0;
+                        if (landedPlatform.mesh.material && landedPlatform.mesh.material.color) {
+                            landedPlatform.mesh.material.color.setHex(0xEF4444);
+                        }
+                        if (this.audio) this.audio.playMaskHit();
+                    }
+                }
+                // Instant jump-buffer execution upon touchdown
+                this.tryConsumeJump();
+            } else {
+                w.grounded = false;
+                w.standingPlatform = null;
+            }
         }
 
         // Update drop-shadow blob directly under avatar feet
@@ -1488,6 +1904,67 @@ export const KoinoniaObbyEngine = {
             }
         }
 
+        // 8B. Harbor Wave Regatta — Coastal Buoy Gates, Golden Wind Rings & Reef/Log Hazards
+        if (w.buoyGates && w.buoyGates.length > 0) {
+            for (let i = 0; i < w.buoyGates.length; i += 1) {
+                const bg = w.buoyGates[i];
+                const bob = safeSampleOceanWaveHeight(bg.x, bg.z, w.simTime, { amplitude: w.regattaWaveAmp });
+                bg.group.position.y = bg.y + bob;
+                if (!bg.passed && Math.hypot(pos.x - bg.x, pos.z - bg.z) <= bg.radius) {
+                    bg.passed = true;
+                    rs.buoyGatesPassed += 1;
+                    if (bg.ribbonMat && bg.ribbonMat.color && typeof bg.ribbonMat.color.setHex === 'function') {
+                        bg.ribbonMat.color.setHex(0x22C55E);
+                    }
+                    if (this.audio) this.audio.playChime();
+                    this.showToast(`⛵ Buoy Gate ${rs.buoyGatesPassed}/${w.buoyGates.length} Cleared!`, 1.8);
+                    this.updateHudDynamic();
+                }
+            }
+        }
+        if (w.windRings && w.windRings.length > 0) {
+            for (let i = 0; i < w.windRings.length; i += 1) {
+                const wr = w.windRings[i];
+                wr.mesh.rotation.z += dt * 1.8;
+                if (wr.cooldown > 0) wr.cooldown = Math.max(0, wr.cooldown - dt);
+                if (wr.cooldown <= 0 && Math.hypot(pos.x - wr.x, pos.z - wr.z) <= wr.radius) {
+                    wr.cooldown = 3.0;
+                    w.windBoostTimer = 1.8;
+                    if (this.audio) this.audio.playDash();
+                    this.showToast('💨 Golden Wind Ring — Sail Surge!', 1.6);
+                }
+            }
+        }
+        if (w.reefHazards && w.reefHazards.length > 0) {
+            for (let i = 0; i < w.reefHazards.length; i += 1) {
+                const rh = w.reefHazards[i];
+                if (rh.kind === 'whirlpool') {
+                    rh.mesh.rotation.z += dt * 2.8;
+                }
+                const dist = Math.hypot(pos.x - rh.x, pos.z - rh.z);
+                if (w.invulnTimer <= 0 && dist <= rh.radius + 0.55 && pos.y < rh.y + rh.hopClearY) {
+                    w.invulnTimer = 0.9;
+                    rs.fallsCount += 1;
+                    w.vel.x *= -0.35;
+                    w.vel.z *= -0.35;
+                    if (this.audio) this.audio.playMaskHit();
+                    this.showToast(rh.kind === 'log' ? '🪵 Drift log bump — tap WAVE-HOP to leap over!' : '🌊 Reef bump — steer clear or Wave-Hop!', 1.8);
+                    this.updateHudDynamic();
+                }
+            }
+        }
+
+        // 8C. Starlight Courtyard — Open-Map 3 Sky Lantern Switches (Any Order) -> Raises Spire Skybridge!
+        if (w.lanternSwitches && w.lanternSwitches.length > 0) {
+            for (let i = 0; i < w.lanternSwitches.length; i += 1) {
+                const sw = w.lanternSwitches[i];
+                sw.globe.rotation.y += dt * (sw.lit ? 3.2 : 1.2);
+                if (!sw.lit && Math.hypot(pos.x - sw.x, pos.z - sw.z) <= sw.radius && Math.abs(pos.y - sw.y) < 2.4) {
+                    this.activateLanternSwitch(sw);
+                }
+            }
+        }
+
         // 9. Pre-Session Act 4 Big Question Sky-Pads (Finish trigger)
         for (let i = 0; i < w.questionPads.length; i += 1) {
             const qp = w.questionPads[i];
@@ -1498,26 +1975,35 @@ export const KoinoniaObbyEngine = {
             }
         }
 
-        // 10. After-Session Act 4 Welcome Table Goal (Finish trigger once 4 Seekers rescued)
+        // 10. Goal Table / Summit Finish Beacon / Harbor Lighthouse Arch / Golden Spire Beacon
         if (w.goalTable) {
             const gt = w.goalTable;
             const dist = Math.hypot(pos.x - gt.x, pos.z - gt.z);
-            if (dist <= gt.radius && Math.abs(pos.y - gt.y) < 1.8) {
-                if (rs.seekersRescued >= gt.seekersRequired) {
+            const finishRad = isSailRegatta ? Math.max(gt.radius, 4.4) : gt.radius;
+            if (dist <= finishRad && Math.abs(pos.y - gt.y) < 2.6) {
+                const needsLanterns = w.lanternSwitches && w.lanternSwitches.length > 0 && rs.lanternsLit < w.lanternSwitches.length;
+                const needsBuoys = w.buoyGates && w.buoyGates.length > 0 && rs.buoyGatesPassed < w.buoyGates.length;
+                if (needsLanterns) {
+                    this.showToast(`🏮 Light all ${w.lanternSwitches.length} Sky Lanterns first (${rs.lanternsLit}/${w.lanternSwitches.length})!`, 2.0);
+                } else if (needsBuoys) {
+                    this.showToast(`⛵ Sail through all ${w.buoyGates.length} Buoy Gates first (${rs.buoyGatesPassed}/${w.buoyGates.length})!`, 2.0);
+                } else if (rs.seekersRescued >= gt.seekersRequired) {
                     this.completeCourse();
                     return;
                 }
             }
         }
 
-        // 11. Fall detection
+        // 11. Fall detection (Sailboat Regatta stays safely afloat on live waves — zero void falls!)
         const fallY = Number(w.act && w.act.fallY) || -10;
-        if (pos.y < fallY) {
+        if (!isSailRegatta && pos.y < fallY) {
             this.respawnAtCheckpoint(true, 'Respawned at last checkpoint');
         }
 
         // 12. Smooth angled follow-camera (zero per-frame allocations)
-        SCRATCH_CAM_TARGET.set(pos.x, pos.y + 6.4, pos.z + 9.2);
+        const camOffY = isSailRegatta ? 8.2 : (w.summitFormat === 'courtyard-explorer' ? 8.6 : 6.4);
+        const camOffZ = isSailRegatta ? 12.6 : (w.summitFormat === 'courtyard-explorer' ? 11.4 : 9.2);
+        SCRATCH_CAM_TARGET.set(pos.x, pos.y + camOffY, pos.z + camOffZ);
         SCRATCH_CAM_DESIRED.copy(this.camera.position).lerp(SCRATCH_CAM_TARGET, Math.min(1, dt * 6.5));
         this.camera.position.copy(SCRATCH_CAM_DESIRED);
         SCRATCH_LOOK.set(pos.x, pos.y + 1.25, pos.z - 2.4);
@@ -1529,6 +2015,48 @@ export const KoinoniaObbyEngine = {
             rs.hudAccum = 0;
             this.updateHudDynamic();
         }
+    },
+
+    activateLanternSwitch(sw) {
+        if (!sw || sw.lit || !this.world || !this.runState) return false;
+        sw.lit = true;
+        this.runState.lanternsLit = Math.min(
+            this.world.lanternSwitches.length,
+            (Number(this.runState.lanternsLit) || 0) + 1
+        );
+        if (sw.lanternMat && sw.lanternMat.color && typeof sw.lanternMat.color.setHex === 'function') {
+            sw.lanternMat.color.setHex(0xFDE047);
+            sw.lanternMat.emissiveIntensity = 0.95;
+        }
+        // Beam golden light toward central Starlight Fountain
+        if (this.scene) {
+            const dist = Math.max(2, Math.hypot(sw.x, sw.z));
+            const beam = new THREE.Mesh(
+                new THREE.BoxGeometry(0.28, 0.28, dist),
+                new THREE.MeshBasicMaterial({ color: 0xFDE047, transparent: true, opacity: 0.72 })
+            );
+            beam.position.set(sw.x * 0.5, sw.y + 1.5, sw.z * 0.5);
+            beam.rotation.y = Math.atan2(sw.x, sw.z);
+            this.scene.add(beam);
+        }
+        if (this.audio) this.audio.playChime();
+        const total = this.world.lanternSwitches.length;
+        if (this.runState.lanternsLit >= total) {
+            // Raise the Starlight Spire Skybridge!
+            for (let i = 0; i < this.world.platforms.length; i += 1) {
+                const p = this.world.platforms[i];
+                if (p.isSpireBridge) {
+                    p.solid = true;
+                    p.mesh.visible = true;
+                }
+            }
+            if (this.audio) this.audio.playWin();
+            this.showToast(`✨ All ${total}/${total} Sky Lanterns Lit — Starlight Spire Skybridge Raised!`, 3.0);
+        } else {
+            this.showToast(`🏮 ${sw.label || 'Sky Lantern'} Lit (${this.runState.lanternsLit}/${total})!`, 2.2);
+        }
+        this.updateHudDynamic();
+        return true;
     },
 
     spawnGoldenSeekerBridge(seekerCollectible) {
@@ -1656,14 +2184,21 @@ export const KoinoniaObbyEngine = {
         const rs = this.runState;
         const totalActs = this.course.acts.length;
         const isSummit = this.course.mode === 'summit';
+        const summitFmt = String((this.world && this.world.summitFormat) || (this.course && this.course.summitFormat) || '');
+        const isSailRegatta = isSummit && summitFmt === 'sail-regatta';
+        const isCourtyard = isSummit && summitFmt === 'courtyard-explorer';
         const isPre = this.course.mode === 'pre';
-        const meterIcon = isSummit ? '🚩' : (isPre ? '🪣' : '🔥');
+        const meterIcon = isSummit ? (isSailRegatta ? '⛵' : (isCourtyard ? '🏮' : '🚩')) : (isPre ? '🪣' : '🔥');
         const audioIcon = this.audio && this.audio.muted ? '🔇' : '🔊';
         const titleBadgeText = isSummit
             ? `${escapeHtml(this.course.icon || '⛰️')} ${escapeHtml(this.course.title)}`
             : `Act ${rs.actNum}/${totalActs} · ${escapeHtml(this.course.title)}`;
         const meterInitialText = isSummit
-            ? `🚩 Checkpoint ${Number(rs.checkpointsReached) || 0}/${Number(rs.totalCheckpoints) || 5}`
+            ? (isSailRegatta
+                ? `⛵ Buoys ${Number(rs.buoyGatesPassed) || 0}/${Number(rs.totalBuoyGates) || 6} · Checkpoint ${Number(rs.checkpointsReached) || 0}/${Number(rs.totalCheckpoints) || 5}`
+                : (isCourtyard
+                    ? `🏮 ${Number(rs.lanternsLit) || 0}/${Number(rs.totalLanterns) || 3} · Checkpoint ${Number(rs.checkpointsReached) || 0}/${Number(rs.totalCheckpoints) || 5}`
+                    : `🚩 Checkpoint ${Number(rs.checkpointsReached) || 0}/${Number(rs.totalCheckpoints) || 5}`))
             : `${meterIcon} ${escapeHtml(this.course.meterLabel || 'Flame')} ${Math.round(rs.bucketLevel)}%`;
         const spriteInitialText = isSummit
             ? `✨ ${rs.spriteFound ? '1/1' : '0/1'} Bonus Gem`
@@ -1672,6 +2207,8 @@ export const KoinoniaObbyEngine = {
             ? ''
             : '<button type="button" class="kob-icon-btn kob-save-btn" data-kob-action="save-exit" aria-label="Save and Exit">💾 Save &amp; Exit</button>';
 
+        const jumpLabelText = isSailRegatta ? 'HOP' : 'JUMP';
+        const dashLabelText = isSailRegatta ? 'GUST' : 'DASH';
         const mc = resolveMobileControls();
         const actionPadHtml = (mc && typeof mc.renderProActionButtonsHtml === 'function')
             ? mc.renderProActionButtonsHtml({
@@ -1680,10 +2217,12 @@ export const KoinoniaObbyEngine = {
                 dashAttr: 'data-kob-action="dash"',
                 jumpClass: 'kob-btn-jump',
                 dashClass: 'kob-btn-dash',
+                jumpLabel: jumpLabelText,
+                dashLabel: dashLabelText,
                 dashFillBarAttr: 'data-kob-dash-fill="1"'
             })
             : `<div class="kob-action-pad kmc-action-arc">
-                    <button type="button" class="kmc-btn kmc-btn--dash is-ready kob-btn-dash" data-kob-action="dash" aria-label="Air Dash">
+                    <button type="button" class="kmc-btn kmc-btn--dash is-ready kob-btn-dash" data-kob-action="dash" aria-label="${dashLabelText}">
                         <svg class="kmc-cooldown-svg" viewBox="0 0 100 100" aria-hidden="true">
                             <circle class="kmc-cooldown-svg__track" cx="50" cy="50" r="45"></circle>
                             <circle class="kmc-cooldown-svg__arc" data-kmc-dash-ring="1" cx="50" cy="50" r="45" stroke-dasharray="282.74" stroke-dashoffset="0"></circle>
@@ -1692,25 +2231,29 @@ export const KoinoniaObbyEngine = {
                             <path d="M5 12.5H19.5M3 18.5H24.5M7 24.5H17.5" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" opacity="0.72"></path>
                             <path d="M18.5 8.5L31 18.5L18.5 28.5L22.2 18.5L18.5 8.5Z" fill="currentColor" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"></path>
                         </svg>
-                        <span class="kmc-btn__caption">DASH</span>
+                        <span class="kmc-btn__caption">${dashLabelText}</span>
                         <span class="kmc-sr-bar" aria-hidden="true"><span data-kob-dash-fill="1" style="width:100%"></span></span>
                     </button>
-                    <button type="button" class="kmc-btn kmc-btn--jump kob-btn-jump" data-kob-action="jump" aria-label="Jump">
+                    <button type="button" class="kmc-btn kmc-btn--jump kob-btn-jump" data-kob-action="jump" aria-label="${jumpLabelText}">
                         <svg class="kmc-icon kmc-icon--jump" viewBox="0 0 36 36" fill="none" aria-hidden="true">
                             <path d="M10.5 17.5L18 9.5L25.5 17.5" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"></path>
                             <path d="M12.5 24.5L18 18.5L23.5 24.5" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" opacity="0.82"></path>
                             <path d="M13 28.5H23" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" opacity="0.55"></path>
                         </svg>
-                        <span class="kmc-btn__caption">JUMP</span>
+                        <span class="kmc-btn__caption">${jumpLabelText}</span>
                     </button>
                 </div>`;
+
+        const fallsBadgeInitial = isSailRegatta
+            ? (rs.fallsCount === 0 ? '👑 Zero-Bump' : `Bumps: ${rs.fallsCount}`)
+            : (rs.fallsCount === 0 ? '👑 Zero-Fall' : `Falls: ${rs.fallsCount}`);
 
         this.hudEl.innerHTML = `
             <div class="kob-topbar">
                 <div class="kob-topbar__left">
                     <span class="kob-pill kob-pill--act" data-kob-hud-act="1">${titleBadgeText}</span>
                     <span class="kob-pill kob-pill--timer" data-kob-hud-timer="1">⏱️ ${formatSpeedrunMs(rs.elapsedMs)}</span>
-                    <span class="kob-pill kob-pill--falls" data-kob-hud-falls="1">${rs.fallsCount === 0 ? '👑 Zero-Fall' : `Falls: ${rs.fallsCount}`}</span>
+                    <span class="kob-pill kob-pill--falls" data-kob-hud-falls="1">${fallsBadgeInitial}</span>
                     <span class="kob-pill kob-pill--meter" data-kob-hud-meter="1">${meterInitialText}</span>
                     <span class="kob-pill kob-pill--sprite" data-kob-hud-sprite="1">${spriteInitialText}</span>
                 </div>
@@ -1741,16 +2284,29 @@ export const KoinoniaObbyEngine = {
                 : '';
             timerEl.textContent = `⏱️ ${formatSpeedrunMs(rs.elapsedMs)}${clockSuffix}`;
         }
+        const summitFmt = String((this.world && this.world.summitFormat) || (this.course && this.course.summitFormat) || '');
         const fallsEl = this.hudEl.querySelector('[data-kob-hud-falls="1"]');
         if (fallsEl) {
-            fallsEl.textContent = rs.fallsCount === 0 ? '👑 Zero-Fall' : `Falls: ${rs.fallsCount}`;
+            fallsEl.textContent = summitFmt === 'sail-regatta'
+                ? (rs.fallsCount === 0 ? '👑 Zero-Bump' : `Bumps: ${rs.fallsCount}`)
+                : (rs.fallsCount === 0 ? '👑 Zero-Fall' : `Falls: ${rs.fallsCount}`);
         }
         const meterEl = this.hudEl.querySelector('[data-kob-hud-meter="1"]');
         if (meterEl) {
             if (this.course.mode === 'summit') {
                 const cpDone = Number(rs.checkpointsReached) || 0;
                 const cpTotal = Number(rs.totalCheckpoints) || 5;
-                meterEl.textContent = `🚩 Checkpoint ${cpDone}/${cpTotal}`;
+                if (summitFmt === 'sail-regatta') {
+                    const bgDone = Number(rs.buoyGatesPassed) || 0;
+                    const bgTotal = Number(rs.totalBuoyGates) || 6;
+                    meterEl.textContent = `⛵ Buoys ${bgDone}/${bgTotal} · Checkpoint ${cpDone}/${cpTotal}`;
+                } else if (summitFmt === 'courtyard-explorer') {
+                    const ltDone = Number(rs.lanternsLit) || 0;
+                    const ltTotal = Number(rs.totalLanterns) || 3;
+                    meterEl.textContent = `🏮 ${ltDone}/${ltTotal}${ltDone >= ltTotal ? ' ✨' : ''} · Checkpoint ${cpDone}/${cpTotal}`;
+                } else {
+                    meterEl.textContent = `🚩 Checkpoint ${cpDone}/${cpTotal}`;
+                }
             } else if (this.course.meterType === 'leaking_bucket') {
                 const maskTag = rs.maskDebuffActive ? ' · 🎭 Masked' : '';
                 meterEl.textContent = `🪣 ${this.course.meterLabel || 'Bucket'} ${Math.round(rs.bucketLevel)}%${maskTag}`;

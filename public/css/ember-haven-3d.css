@@ -8484,6 +8484,180 @@ body.eh-body-locked {
     width: 100%;
 }
 
+/* v192 — Play Sports Hub, Parent-Friendly Live Stage & Top-Layer Toast */
+.eh-public-hub-card--featured {
+    grid-column: 1 / -1;
+    background: linear-gradient(135deg, #FFF7ED 0%, #FEF3C7 100%);
+    border-color: #FDBA74;
+}
+
+.eh-back-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 0 0 4px 0;
+    margin: 0;
+    border: 0;
+    background: transparent;
+    color: #EA580C;
+    font-size: 0.82rem;
+    font-weight: 800;
+    cursor: pointer;
+}
+
+.eh-sports-hub-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-top: 8px;
+}
+
+.eh-sports-hub-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 14px;
+    border-radius: 16px;
+    background: #FFFBF7;
+    border: 1.5px solid #E7E0D8;
+}
+
+.eh-sports-hub-card__info {
+    min-width: 0;
+    flex: 1 1 auto;
+}
+
+.eh-sports-hub-card__head {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 4px;
+}
+
+.eh-sports-hub-card__sub {
+    margin: 0;
+    font-size: 0.79rem;
+    color: #57534E;
+    line-height: 1.38;
+}
+
+.eh-sports-hub-card__play {
+    flex: 0 0 auto;
+    white-space: nowrap;
+}
+
+.eh-sports-board-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 8px;
+}
+
+.eh-sports-board-pill {
+    padding: 6px 11px;
+    border-radius: 999px;
+    border: 1.5px solid #E7E0D8;
+    background: #FFFFFF;
+    color: #44403C;
+    font-size: 0.78rem;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.eh-sports-board-pill.is-active {
+    background: #EA580C;
+    border-color: #EA580C;
+    color: #FFFFFF;
+}
+
+.eh-live-intro {
+    margin: 0 0 12px;
+    font-size: 0.9rem;
+    color: #44403C;
+    line-height: 1.5;
+}
+
+.eh-live-about-card {
+    padding: 14px;
+    border-radius: 16px;
+    background: #F8FAFC;
+    border: 1.5px solid #E2E8F0;
+    margin-bottom: 12px;
+}
+
+.eh-live-about-card__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 10px;
+}
+
+.eh-live-about-card__head h4 {
+    margin: 0;
+    font-size: 0.94rem;
+    color: #0F172A;
+}
+
+.eh-live-about-item {
+    margin-bottom: 10px;
+}
+
+.eh-live-about-item:last-child {
+    margin-bottom: 0;
+}
+
+.eh-live-about-item strong {
+    display: block;
+    font-size: 0.82rem;
+    color: #0F172A;
+    margin-bottom: 2px;
+}
+
+.eh-live-about-item p {
+    margin: 0;
+    font-size: 0.82rem;
+    color: #475569;
+    line-height: 1.45;
+}
+
+.eh-live-optional-cta {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+}
+
+.eh-live-optional-note {
+    font-size: 0.76rem;
+    color: #57534E;
+    font-weight: 600;
+}
+
+.eh-top-toast-layer {
+    position: fixed;
+    top: max(14px, env(safe-area-inset-top, 14px));
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 13420;
+    pointer-events: none;
+    max-width: min(92vw, 440px);
+}
+
+@media (max-width: 480px) {
+    .eh-sports-hub-card {
+        flex-direction: column;
+        align-items: stretch;
+    }
+    .eh-sports-hub-card__play {
+        width: 100%;
+    }
+}
+
 @media (orientation: landscape) and (max-height: 540px) {
     .ksf-overlay .kbb-card { max-height: 90dvh; }
     .ksf-ctrl-btn { min-height: 44px; padding: 8px 12px; }
