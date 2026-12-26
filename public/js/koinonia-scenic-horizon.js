@@ -58,11 +58,12 @@ export function sampleOceanWaveHeight(x = 0, z = 0, elapsed = 0, opts = null) {
     const amp = (opts && Number.isFinite(Number(opts.amplitude))) ? Number(opts.amplitude) : 0.36;
     const freq = (opts && Number.isFinite(Number(opts.frequency))) ? Number(opts.frequency) : 0.056;
     const speed = (opts && Number.isFinite(Number(opts.speed))) ? Number(opts.speed) : 1.08;
+    const waveScale = (opts && Number.isFinite(Number(opts.waveScale))) ? Number(opts.waveScale) : 1.0;
 
     const w1 = Math.sin(px * freq + pz * (freq * 0.64) + t * speed);
     const w2 = Math.cos(px * (-freq * 0.72) + pz * (freq * 1.15) - t * (speed * 0.84)) * 0.56;
     const w3 = Math.sin((px - pz) * (freq * 1.62) + t * (speed * 1.38)) * 0.26;
-    return (w1 + w2 + w3) * (amp / 1.82);
+    return (w1 + w2 + w3) * (amp / 1.82) * waveScale;
 }
 
 function buildLayeredSkyDome(T, radius, palette, segW, segH) {
@@ -450,12 +451,13 @@ export function buildScenicHorizonBackdrop(threeRef, scene, opts = {}) {
     if (includeSkyDome) {
         const skySegW = ecoGraphics ? 18 : 28;
         const skySegH = ecoGraphics ? 12 : 18;
+        const customGolden = cfg.skyPalette && typeof cfg.skyPalette === 'object' ? cfg.skyPalette : null;
         goldenSkyDome = buildLayeredSkyDome(T, skyRadius, {
-            zenith: 0x1b2b59,
-            upper: 0x4b3d75,
-            mid: 0xd9734a,
-            horizon: 0xfad28e,
-            below: 0x193757
+            zenith: (customGolden && Number.isFinite(customGolden.zenith)) ? customGolden.zenith : 0x1b2b59,
+            upper: (customGolden && Number.isFinite(customGolden.upper)) ? customGolden.upper : 0x4b3d75,
+            mid: (customGolden && Number.isFinite(customGolden.mid)) ? customGolden.mid : 0xd9734a,
+            horizon: (customGolden && Number.isFinite(customGolden.horizon)) ? customGolden.horizon : 0xfad28e,
+            below: (customGolden && Number.isFinite(customGolden.below)) ? customGolden.below : 0x193757
         }, skySegW, skySegH);
         goldenSkyDome.name = 'ScenicGoldenSkyDome';
         group.add(goldenSkyDome);
@@ -531,11 +533,19 @@ export function buildScenicHorizonBackdrop(threeRef, scene, opts = {}) {
     // 2. Living Subdivided Rolling-Wave Ocean Surface (ZERO Circle Lines!)
     // ---------------------------------------------------------------------
     const oceanSegments = ecoGraphics ? 22 : 40;
-    const oceanWaveOpts = Object.freeze({
+    const initialWaveScale = Number.isFinite(Number(cfg.waveScale))
+        ? Math.max(0.02, Math.min(2.5, Number(cfg.waveScale)))
+        : 1.0;
+    let currentWaveScale = initialWaveScale;
+    let targetWaveScale = initialWaveScale;
+    let lastUpdateElapsed = 0;
+    let hasUpdatedOnce = false;
+    const oceanWaveOpts = {
         amplitude: 0.36,
         frequency: 0.056,
-        speed: 1.08
-    });
+        speed: 1.08,
+        waveScale: currentWaveScale
+    };
     const oceanData = buildSubdividedOceanGeometry(T, oceanRadius, oceanSegments, islandRadius, initialRestMode);
     const oceanMat = new T.MeshStandardMaterial({
         vertexColors: true,
@@ -964,6 +974,30 @@ export function buildScenicHorizonBackdrop(threeRef, scene, opts = {}) {
         }
     }
 
+    function setWaveScale(scale, immediate = false) {
+        const clamped = Number.isFinite(Number(scale))
+            ? Math.max(0.02, Math.min(2.5, Number(scale)))
+            : 1.0;
+        targetWaveScale = clamped;
+        if (immediate) {
+            currentWaveScale = clamped;
+            oceanWaveOpts.waveScale = currentWaveScale;
+        }
+        return targetWaveScale;
+    }
+
+    function getWaveScale() {
+        return currentWaveScale;
+    }
+
+    function getTargetWaveScale() {
+        return targetWaveScale;
+    }
+
+    function sampleWaveHeight(x = 0, z = 0, elapsed = lastUpdateElapsed, extraOpts = null) {
+        return sampleOceanWaveHeight(x, z, elapsed, extraOpts || oceanWaveOpts);
+    }
+
     /**
      * Zero-allocation per-frame scenic horizon & living ocean update.
      * @param {number} elapsed - Elapsed time in seconds
@@ -975,6 +1009,38 @@ export function buildScenicHorizonBackdrop(threeRef, scene, opts = {}) {
         const rest = Boolean(isRestMode);
         if (rest !== lastRestMode) {
             applyAtmosphereMode(rest);
+        }
+
+        // Smoothly lerp dynamic wave amplitude scale toward targetWaveScale (zero allocations)
+        const dt = hasUpdatedOnce
+            ? Math.max(0.008, Math.min(0.1, Math.abs(t - lastUpdateElapsed) || 0.016))
+            : 0.016;
+        lastUpdateElapsed = t;
+        hasUpdatedOnce = true;
+        if (Math.abs(targetWaveScale - currentWaveScale) > 0.0005) {
+            const alpha = 1 - Math.exp(-dt * 3.4);
+            currentWaveScale += (targetWaveScale - currentWaveScale) * alpha;
+            if (Math.abs(targetWaveScale - currentWaveScale) <= 0.001) {
+                currentWaveScale = targetWaveScale;
+            }
+        }
+        oceanWaveOpts.waveScale = currentWaveScale;
+
+        // Reflect storminess vs glassy calm softly in cloud tint & roughness (zero allocations)
+        if (cloudMat && cloudMat.color && typeof cloudMat.color.setHex === 'function' && !rest) {
+            if (currentWaveScale >= 1.2) {
+                cloudMat.color.setHex(0x64748b);
+                cloudMat.opacity = 0.92;
+            } else if (currentWaveScale <= 0.35) {
+                cloudMat.color.setHex(0xfffbeb);
+                cloudMat.opacity = 0.72;
+            } else {
+                cloudMat.color.setHex(0xfff3e0);
+                cloudMat.opacity = 0.88;
+            }
+        }
+        if (oceanMat) {
+            oceanMat.roughness = currentWaveScale <= 0.35 ? 0.12 : (currentWaveScale >= 1.2 ? 0.38 : 0.26);
         }
 
         frameTick += 1;
@@ -1172,6 +1238,10 @@ export function buildScenicHorizonBackdrop(threeRef, scene, opts = {}) {
             totalPuffs,
             ecoGraphics
         }),
+        setWaveScale,
+        getWaveScale,
+        getTargetWaveScale,
+        sampleWaveHeight,
         update,
         dispose
     };

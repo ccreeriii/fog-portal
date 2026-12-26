@@ -707,7 +707,7 @@ test('v167 — Koinonia 3D Phase 2: Open-Map 3D Archipelago, Dynamic koinonia_pl
         assert.equal(showRes.json.place.isActive, true);
     });
 
-    await t.test('4. Static Assets (/js/koinonia-world-map.js HTTP 200), fog-portal-v185 Precache Parity, Offline Allowlist & 60 FPS WebGL / Security Hygiene', async () => {
+    await t.test('4. Static Assets (/js/koinonia-world-map.js HTTP 200), fog-portal-v186 Precache Parity, Offline Allowlist & 60 FPS WebGL / Security Hygiene', async () => {
         // Legacy backward compatibility preserved
         const legacyState = await sandbox.request('/api/ember-haven/state', { cookie: member.cookie });
         assert.equal(legacyState.status, 200);
@@ -739,20 +739,20 @@ test('v167 — Koinonia 3D Phase 2: Open-Map 3D Archipelago, Dynamic koinonia_pl
             fsp.readFile(path.join(repositoryRoot, 'public', 'css', 'ember-haven-3d.css'), 'utf8')
         ]);
 
-        // fog-portal-v185 cache-busting & 100% index.html -> sw.js precache parity
-        assert.ok(swSource.includes("const CACHE_NAME = 'fog-portal-v185';"));
-        assert.ok(swSource.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v185';"));
-        assert.ok(swSource.includes("'/js/koinonia-world-map.js?v=185'"));
-        assert.ok(swSource.includes("'/js/ember-haven-chapters.js?v=185'"));
-        assert.ok(swSource.includes("'/js/ember-haven-3d.js?v=185'"));
-        assert.ok(swSource.includes("'/css/ember-haven-3d.css?v=185'"));
-        assert.ok(swSource.includes("'/js/fog-offline-cache.js?v=185'"));
-        assert.ok(indexHtml.includes('fog_sw_reloaded_v185'));
-        assert.ok(indexHtml.includes('/css/ember-haven-3d.css?v=185'));
-        assert.ok(indexHtml.includes('/js/fog-offline-cache.js?v=185'));
-        assert.ok(indexHtml.includes('<script type="module" src="/js/ember-haven-3d.js?v=185"></script>'));
-        assert.ok(engineJs.includes("from './ember-haven-chapters.js?v=185'"));
-        assert.ok(engineJs.includes("from './koinonia-world-map.js?v=185'"));
+        // fog-portal-v186 cache-busting & 100% index.html -> sw.js precache parity
+        assert.ok(swSource.includes("const CACHE_NAME = 'fog-portal-v186';"));
+        assert.ok(swSource.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v186';"));
+        assert.ok(swSource.includes("'/js/koinonia-world-map.js?v=186'"));
+        assert.ok(swSource.includes("'/js/ember-haven-chapters.js?v=186'"));
+        assert.ok(swSource.includes("'/js/ember-haven-3d.js?v=186'"));
+        assert.ok(swSource.includes("'/css/ember-haven-3d.css?v=186'"));
+        assert.ok(swSource.includes("'/js/fog-offline-cache.js?v=186'"));
+        assert.ok(indexHtml.includes('fog_sw_reloaded_v186'));
+        assert.ok(indexHtml.includes('/css/ember-haven-3d.css?v=186'));
+        assert.ok(indexHtml.includes('/js/fog-offline-cache.js?v=186'));
+        assert.ok(indexHtml.includes('<script type="module" src="/js/ember-haven-3d.js?v=186"></script>'));
+        assert.ok(engineJs.includes("from './ember-haven-chapters.js?v=186'"));
+        assert.ok(engineJs.includes("from './koinonia-world-map.js?v=186'"));
 
         const indexAssets = extractIndexLocalAssets(indexHtml);
         const missingFromSw = indexAssets.filter((url) => !swSource.includes(`'${url}'`));

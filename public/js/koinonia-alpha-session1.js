@@ -827,62 +827,104 @@ function buildHubCampaign(mode) {
     const stages = [
         {
             stageNum: 1,
-            direction: 'North',
-            dirVec: Object.freeze({ x: 0, z: -1 }),
+            direction: 'NNW Terrace',
+            dirVec: Object.freeze({ x: -0.307, z: -0.952 }),
+            pos: Object.freeze({ x: -10, z: -31, y: 0.4 }),
+            bridgeStyle: 'crosswalk_terrace',
+            mechanicType: 'decision_crosswalk',
+            mechanicConfig: Object.freeze({
+                choiceLabels: Object.freeze(['Music', 'Style', 'Snacks', 'Sleep']),
+                shortcutCrumbleSec: isAfter ? 1.1 : 1.6
+            }),
             landmarkStyle: 'archway_courtyard',
             title: isAfter ? 'Beyond the Hype' : 'Morning Rush',
-            subtitle: isAfter ? 'North Bridge · Mastery + Echo' : 'North Bridge · Questions 1–2',
+            subtitle: isAfter ? 'NNW Terrace · Mastery + Echo' : 'NNW Terrace · Questions 1–2',
             accent: '#38BDF8',
             guideText: isAfter
-                ? 'Cross North Bridge to Stage 1 · Beyond the Hype'
-                : 'Cross North Bridge to Stage 1 · Morning Rush',
+                ? 'Cross the NNW Decision Crosswalk (watch crumbling shortcuts!) to Stage 1 · Beyond the Hype'
+                : 'Hop the NNW Decision Crosswalk (Music / Style / Snacks / Sleep) to Stage 1 · Morning Rush',
             returnText: 'Carry the Stage 1 Spark back to the Center Welcome Table!',
+            storyLinkNote: isAfter
+                ? 'Flashy shortcut ledges crumbled in a second while the steadier path held — let’s unpack why hype fades even at 10 million subscribers.'
+                : 'Just like choosing between Music, Style, Snacks, and Sleep on the moving crosswalk, our everyday choices add up to bigger life questions.',
             bridgePreset: 'moving_and_bounce',
             gates: Object.freeze(allGates.filter((g) => g.stageNum === 1))
         },
         {
             stageNum: 2,
-            direction: 'East',
-            dirVec: Object.freeze({ x: 1, z: 0 }),
+            direction: 'ENE Rooftop',
+            dirVec: Object.freeze({ x: 0.894, z: -0.447 }),
+            pos: Object.freeze({ x: 30, z: -15, y: 1.4 }),
+            bridgeStyle: 'hype_tower_ascent',
+            mechanicType: 'leaking_bucket',
+            mechanicConfig: Object.freeze({
+                orbCategories: Object.freeze(['likes', 'clout', 'trophy']),
+                shatterOrbs: isAfter,
+                requiresFountainSeal: isAfter
+            }),
             landmarkStyle: 'hype_tower_fountain',
             title: isAfter ? 'The Leaking Bucket' : 'The Hype Tower',
-            subtitle: isAfter ? 'East Bridge · Bread of Life & Anchor' : 'East Bridge · Questions 3–5',
+            subtitle: isAfter ? 'ENE Rooftop · Living Flame Fountain' : 'ENE Rooftop · Questions 3–5',
             accent: '#F59E0B',
             guideText: isAfter
-                ? 'Cross East Bridge to Stage 2 · The Leaking Bucket'
-                : 'Cross East Bridge to Stage 2 · The Hype Tower',
+                ? 'Climb ENE Rooftop & seal Steady Light at the Living Flame Fountain to open Stage 2 · The Leaking Bucket'
+                : 'Grab Hype Orbs up the ENE Rooftop (watch your Bucket Meter leak!) to Stage 2 · The Hype Tower',
             returnText: 'Carry the Stage 2 Spark back to the Center Welcome Table!',
+            storyLinkNote: isAfter
+                ? 'Hype Orbs shattered on touch until the Living Flame Fountain sealed your Steady Light for good — that is what John 6:35 means by lasting fullness.'
+                : 'Notice how every Hype Orb spiked your Bucket Meter neon bright — then leaked right back out? Let’s talk about what actually lasts.',
             bridgePreset: 'crumble_and_sprite',
             hasHiddenSprite: true,
             gates: Object.freeze(allGates.filter((g) => g.stageNum === 2))
         },
         {
             stageNum: 3,
-            direction: 'South',
-            dirVec: Object.freeze({ x: 0, z: 1 }),
+            direction: 'SSE Rooftop',
+            dirVec: Object.freeze({ x: 0.514, z: 0.857 }),
+            pos: Object.freeze({ x: 18, z: 30, y: 2.0 }),
+            bridgeStyle: 'rooftop_spotlight_alley',
+            mechanicType: 'mask_spotlight',
+            mechanicConfig: Object.freeze({
+                jumpMultiplier: 0.72,
+                speedMultiplier: 0.75,
+                revealTruthStones: isAfter
+            }),
             landmarkStyle: 'clock_rooftop_pergola',
             title: isAfter ? 'Unmasked & Known' : 'Masks & 24 Hours',
-            subtitle: isAfter ? 'South Bridge · Loved & Liked' : 'South Bridge · Questions 6–8',
+            subtitle: isAfter ? 'SSE Rooftop · Shatter the Mask' : 'SSE Rooftop · Questions 6–8',
             accent: '#A78BFA',
             guideText: isAfter
-                ? 'Cross South Bridge to Stage 3 · Unmasked & Known'
-                : 'Cross South Bridge to Stage 3 · Masks & 24 Hours',
+                ? 'Dash through the "Be Yourself" Arch on SSE Rooftop to reveal golden truth stones for Stage 3 · Unmasked & Known'
+                : 'Dodge crowd spotlights & dash through the "Be Yourself" Arch on SSE Rooftop to Stage 3 · Masks & 24 Hours',
             returnText: 'Carry the Stage 3 Spark back to the Center Welcome Table!',
+            storyLinkNote: isAfter
+                ? 'Shattering the Fit-In Mask unlocked golden truth stones across the gap — just like discovering you are both loved and liked as you really are.'
+                : 'Carrying the crowd’s Fit-In Mask made every jump heavier until you dashed through the "Be Yourself" Arch — where do you feel that weight?',
             bridgePreset: 'sweeper_and_moving',
             gates: Object.freeze(allGates.filter((g) => g.stageNum === 3))
         },
         {
             stageNum: 4,
-            direction: 'West',
-            dirVec: Object.freeze({ x: -1, z: 0 }),
+            direction: 'WSW Summit',
+            dirVec: Object.freeze({ x: -0.916, z: 0.401 }),
+            pos: Object.freeze({ x: -32, z: 14, y: 2.4 }),
+            bridgeStyle: 'clock_dial_summit',
+            mechanicType: 'clock_hand_bridge',
+            mechanicConfig: Object.freeze({
+                clockHours: 24,
+                lightFourWelcomeSeats: isAfter
+            }),
             landmarkStyle: 'starlight_amphitheater',
             title: isAfter ? 'Welcome to the Table' : 'The Open Table',
-            subtitle: isAfter ? 'West Bridge · John 10:10 Finale' : 'West Bridge · Questions 9–10',
+            subtitle: isAfter ? 'WSW Summit · John 10:10 Finale' : 'WSW Summit · Questions 9–10',
             accent: '#34D399',
             guideText: isAfter
-                ? 'Cross West Bridge to Stage 4 · Welcome to the Table'
-                : 'Cross West Bridge to Stage 4 · The Open Table',
+                ? 'Leap the sweeping 24-Hour Clock Hand on WSW Summit to light 4 Welcome Seats at Stage 4 · Welcome to the Table'
+                : 'Time your jump over the 24-Hour Clock Hand on WSW Summit to reach Stage 4 · The Open Table',
             returnText: 'Carry the Stage 4 Spark back to the Center Welcome Table!',
+            storyLinkNote: isAfter
+                ? 'Leaping past the 24-Hour Clock Hand lit four golden welcome seats at the Open Table — step into John 10:10’s promise of life to the full.'
+                : 'You just raced a sweeping 24-Hour Clock Hand to reach the starry Open Table — if time were wide open, what big question would you bring?',
             bridgePreset: 'gauntlet_finale',
             gates: Object.freeze(allGates.filter((g) => g.stageNum === 4))
         }
@@ -892,6 +934,8 @@ function buildHubCampaign(mode) {
         campaignId: isAfter ? 'alpha-session-1-hub-after' : 'alpha-session-1-hub-pre',
         sessionNumber: 1,
         mode: isAfter ? 'after' : 'pre',
+        layoutType: 'festival_plaza',
+        layoutTitle: 'Sunset Festival Plaza',
         hubTitle: 'Welcome Table',
         title: isAfter ? 'Life to the Full' : 'Welcome to the Conversation',
         otherModeButtonLabel: isAfter

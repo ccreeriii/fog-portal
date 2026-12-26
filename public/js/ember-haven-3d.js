@@ -32,7 +32,7 @@ import {
     buildSanctuaryRelicsGroup,
     updateSanctuaryRelics,
     createChapterStage
-} from './ember-haven-chapters.js?v=185';
+} from './ember-haven-chapters.js?v=186';
 import {
     DEFAULT_ARCHIPELAGO_PLACES,
     getDistrictChipLabel,
@@ -61,33 +61,33 @@ import {
     stepFreeRoamWalker,
     createOuterCrowdManager,
     updatePlayerWalk
-} from './koinonia-world-map.js?v=185';
+} from './koinonia-world-map.js?v=186';
 import {
     composeKoinoniaPostcard
-} from './koinonia-postcard.js?v=185';
+} from './koinonia-postcard.js?v=186';
 import {
     KoinoniaSports
-} from './koinonia-sports.js?v=185';
+} from './koinonia-sports.js?v=186';
 import {
     KoinoniaStoryRescue
-} from './koinonia-story-rescue.js?v=185';
+} from './koinonia-story-rescue.js?v=186';
 import {
     KoinoniaObbyCore,
     formatSpeedrunMs
-} from './koinonia-obby-core.js?v=185';
+} from './koinonia-obby-core.js?v=186';
 import {
     KoinoniaAlphaSession1
-} from './koinonia-alpha-session1.js?v=185';
+} from './koinonia-alpha-session1.js?v=186';
 import {
     KoinoniaAlphaSession2
-} from './koinonia-alpha-session2.js?v=185';
+} from './koinonia-alpha-session2.js?v=186';
 import {
     buildScenicHorizonBackdrop
-} from './koinonia-scenic-horizon.js?v=185';
+} from './koinonia-scenic-horizon.js?v=186';
 import {
     KoinoniaAlphaHub
-} from './koinonia-alpha-hub.js?v=185';
-import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=185';
+} from './koinonia-alpha-hub.js?v=186';
+import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=186';
 
 const TREE_STAGE_THRESHOLDS = [0, 100, 300, 600, 1000, 1600, 2500];
 

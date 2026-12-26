@@ -21,7 +21,7 @@
    ========================================================================== */
 
 import * as THREE from '/vendor/three/three.module.min.js';
-import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=185';
+import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=186';
 
 function resolveMobileControls() {
     if (typeof KoinoniaMobileControls !== 'undefined' && KoinoniaMobileControls) return KoinoniaMobileControls;

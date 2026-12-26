@@ -6900,6 +6900,108 @@ body.eh-body-locked {
     line-height: 1.4;
 }
 
+/* v186 Story-Driven HUD Meters, Mask Debuff Pill & Gate Story-Link Banner */
+.kah-story-meter {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    align-self: flex-start;
+    padding: 5px 11px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.86);
+    border: 1.5px solid rgba(251, 191, 36, 0.55);
+    color: #FEF3C7;
+    font-size: 0.76rem;
+    font-weight: 800;
+    pointer-events: auto;
+    box-shadow: 0 6px 16px rgba(15, 23, 42, 0.28);
+}
+
+.kah-story-meter--neon {
+    border-color: rgba(244, 63, 94, 0.78);
+    background: rgba(49, 16, 78, 0.88);
+    color: #FCE7F3;
+}
+
+.kah-story-meter--gold {
+    border-color: rgba(251, 191, 36, 0.92);
+    background: linear-gradient(135deg, rgba(120, 53, 15, 0.92), rgba(180, 83, 9, 0.88));
+    color: #FEF9C3;
+}
+
+.kah-story-meter--pressure {
+    border-color: rgba(248, 113, 113, 0.82);
+    background: rgba(30, 41, 59, 0.92);
+    color: #FECACA;
+}
+
+.kah-story-meter--clock {
+    border-color: rgba(56, 189, 248, 0.82);
+    background: rgba(15, 23, 42, 0.9);
+    color: #E0F2FE;
+}
+
+.kah-story-meter__bar {
+    display: inline-block;
+    width: 84px;
+    height: 8px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.2);
+    overflow: hidden;
+}
+
+.kah-story-meter__fill {
+    display: block;
+    height: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #F43F5E, #F59E0B, #FDE047);
+    transition: width 120ms linear;
+}
+
+.kah-story-meter--gold .kah-story-meter__fill {
+    background: linear-gradient(90deg, #F59E0B, #FDE047, #FEF9C3);
+}
+
+.kah-story-meter__val {
+    font-variant-numeric: tabular-nums;
+    font-size: 0.72rem;
+    opacity: 0.94;
+}
+
+.kah-hud-btn--shoot {
+    padding: 3px 9px;
+    font-size: 0.72rem;
+    border-color: rgba(251, 146, 60, 0.85);
+    background: rgba(234, 88, 12, 0.85);
+    color: #FFF7ED;
+}
+
+.kah-mask-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    align-self: flex-start;
+    padding: 5px 12px;
+    border-radius: 999px;
+    background: rgba(112, 26, 117, 0.9);
+    border: 1.5px solid rgba(232, 121, 249, 0.88);
+    color: #FAE8FF;
+    font-size: 0.76rem;
+    font-weight: 800;
+    box-shadow: 0 6px 16px rgba(112, 26, 117, 0.35);
+}
+
+.kah-story-link-banner {
+    padding: 9px 12px;
+    border-radius: 10px;
+    background: linear-gradient(135deg, #EFF6FF, #FFFBEB);
+    border: 1.5px solid #93C5FD;
+    color: #1E3A8A;
+    font-size: 0.8rem;
+    font-weight: 700;
+    line-height: 1.42;
+}
+
 .kah-wordbank-grid {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));

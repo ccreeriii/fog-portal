@@ -370,62 +370,110 @@ function buildSession2HubCampaign(mode) {
     const stages = [
         {
             stageNum: 1,
-            direction: 'North',
-            dirVec: Object.freeze({ x: 0, z: -1 }),
+            direction: 'NW Marble Quay',
+            dirVec: Object.freeze({ x: -0.737, z: -0.676 }),
+            pos: Object.freeze({ x: -24, z: -22, y: 0.6 }),
+            bridgeStyle: 'marble_colonnade_pier',
+            mechanicType: 'fame_bc_ad_pier',
+            mechanicConfig: Object.freeze({
+                milestoneArch: 'BC | AD',
+                scrollCount: isAfter ? 3 : 0,
+                villagerLanternRequired: isAfter
+            }),
             landmarkStyle: isAfter ? 'scroll_archives_colonnade' : 'fame_stage_plaza',
             title: isAfter ? 'Historical Archives' : 'Hall of Fame Plaza',
-            subtitle: isAfter ? 'North Bridge · Eyewitnesses & Character' : 'North Bridge · Questions 1–2',
+            subtitle: isAfter ? 'NW Quay · 3 Scrolls & Villager Lantern' : 'NW Quay · Questions 1–2',
             accent: '#38BDF8',
             guideText: isAfter
-                ? 'Cross North Bridge to Stage 1 · Historical Archives'
-                : 'Cross North Bridge to Stage 1 · Hall of Fame Plaza',
+                ? 'Gather 3 Eyewitness Scrolls & light the Overlooked Villager Lantern on NW Quay for Stage 1 · Historical Archives'
+                : 'Cross the NW Marble Quay through the glowing BC | AD Arch to Stage 1 · Hall of Fame Plaza',
             returnText: 'Carry the Stage 1 Spark back to the Center Galilean Harbor Table!',
+            storyLinkNote: isAfter
+                ? 'You gathered all 3 Eyewitness Scrolls and paused to light the Overlooked Villager’s Lantern — history and compassion meet in Jesus.'
+                : 'You walked past fading fame pedestals right through the glowing BC | AD Arch — why does one life still split history in two?',
             bridgePreset: 'moving_and_bounce',
             gates: Object.freeze(allGates.filter((g) => g.stageNum === 1))
         },
         {
             stageNum: 2,
-            direction: 'East',
-            dirVec: Object.freeze({ x: 1, z: 0 }),
+            direction: 'NE Harbor Pier',
+            dirVec: Object.freeze({ x: 0.646, z: -0.763 }),
+            pos: Object.freeze({ x: 22, z: -26, y: 0.4 }),
+            bridgeStyle: isAfter ? 'coastal_half_court' : 'lighthouse_timber_pier',
+            mechanicType: isAfter ? 'unconditional_court' : 'lighthouse_fact_check',
+            mechanicConfig: Object.freeze(isAfter
+                ? {
+                    courtName: 'Jeremy Lin’s Unconditional Court',
+                    beaconRequired: true
+                }
+                : {
+                    mirageDropSec: 0.45,
+                    lighthouseReveal: true
+                }),
             landmarkStyle: isAfter ? 'pressure_hoop_court' : 'harbor_compass_pier',
             title: isAfter ? 'Unconditional Court' : 'Fact-Check Harbor',
-            subtitle: isAfter ? 'East Bridge · Unconditional Love' : 'East Bridge · Questions 3–4',
+            subtitle: isAfter ? 'NE Pier · Unconditional Rim Beacon' : 'NE Pier · Lighthouse Fact-Check',
             accent: '#F59E0B',
             guideText: isAfter
-                ? 'Cross East Bridge to Stage 2 · Unconditional Court'
-                : 'Cross East Bridge to Stage 2 · Fact-Check Harbor',
+                ? 'Cross NE Pier to Jeremy Lin’s Court — shoot & touch the Unconditional Rim Beacon for Stage 2 · Unconditional Court'
+                : 'Watch the sweeping Lighthouse Beam reveal real gold planks vs mirage planks on NE Pier to Stage 2 · Fact-Check Harbor',
             returnText: 'Carry the Stage 2 Spark back to the Center Galilean Harbor Table!',
+            storyLinkNote: isAfter
+                ? 'The Performance Meter flickered dim until the Unconditional Rim Beacon turned the whole court gold — loved win or lose, already enough.'
+                : 'The sweeping harbor Lighthouse exposed shimmering Mirage Rumor Planks from Verified Truth Planks — how do you test what is real?',
             bridgePreset: 'crumble_and_sprite',
             hasHiddenSprite: true,
             gates: Object.freeze(allGates.filter((g) => g.stageNum === 2))
         },
         {
             stageNum: 3,
-            direction: 'South',
-            dirVec: Object.freeze({ x: 0, z: 1 }),
+            direction: 'ESE Boat Lane',
+            dirVec: Object.freeze({ x: 0.962, z: 0.275 }),
+            pos: Object.freeze({ x: 35, z: 10, y: 0.0 }),
+            bridgeStyle: 'open_water_boat_lane',
+            mechanicType: 'storm_boats_be_still',
+            mechanicConfig: Object.freeze({
+                boatCount: 5,
+                stormWaveScale: isAfter ? 1.48 : 1.05,
+                calmWaveScale: 0.18,
+                beStillBeacon: isAfter
+            }),
             landmarkStyle: isAfter ? 'galilee_storm_boat' : 'pressure_hoop_court',
             title: isAfter ? 'Storm of Galilee' : 'Pressure Court',
-            subtitle: isAfter ? 'South Bridge · Trilemma & Empty Tomb' : 'South Bridge · Questions 5–7',
+            subtitle: isAfter ? 'ESE Open Water · "Be Still!" Wave Calmer' : 'ESE Open Water · Questions 5–7',
             accent: '#A78BFA',
             guideText: isAfter
-                ? 'Cross South Bridge to Stage 3 · Storm of Galilee'
-                : 'Cross South Bridge to Stage 3 · Pressure Court',
+                ? 'Hop the bobbing storm boats to the mid-sea "Be Still!" Beacon to flatten the waves for Stage 3 · Storm of Galilee'
+                : 'Hop boat-to-boat across lively ESE swells & crosswinds to reach Stage 3 · Pressure Court',
             returnText: 'Carry the Stage 3 Spark back to the Center Galilean Harbor Table!',
+            storyLinkNote: isAfter
+                ? 'Triggering the "Be Still!" Beacon visibly flattened the stormy swells into starry glass — who could command wind and waves like that?'
+                : 'Balancing across rocking open-water boats while crosswinds pushed sideways feels a lot like keeping your footing under everyday pressure.',
             bridgePreset: 'sweeper_and_moving',
             gates: Object.freeze(allGates.filter((g) => g.stageNum === 3))
         },
         {
             stageNum: 4,
-            direction: 'West',
-            dirVec: Object.freeze({ x: -1, z: 0 }),
+            direction: 'SW Beach Cove',
+            dirVec: Object.freeze({ x: -0.459, z: 0.889 }),
+            pos: Object.freeze({ x: -16, z: 31, y: -0.2 }),
+            bridgeStyle: 'judge_to_campfire_slope',
+            mechanicType: 'judge_to_campfire_cove',
+            mechanicConfig: Object.freeze({
+                judgePillarShadow: true,
+                emptyTombFlame: isAfter
+            }),
             landmarkStyle: isAfter ? 'true_friend_beach_cove' : 'galilee_storm_boat',
             title: isAfter ? 'True Friend Cove' : 'The Storm Boat Deck',
-            subtitle: isAfter ? 'West Bridge · Romans 8:28 Finale' : 'West Bridge · Questions 8–10',
+            subtitle: isAfter ? 'SW Cove · Romans 8:28 Campfire' : 'SW Cove · Questions 8–10',
             accent: '#34D399',
             guideText: isAfter
-                ? 'Cross West Bridge to Stage 4 · True Friend Cove'
-                : 'Cross West Bridge to Stage 4 · The Storm Boat Deck',
+                ? 'Carry the Empty Tomb Flame past the Stone Judge Pillar down to Kenya’s Beach Campfire at Stage 4 · True Friend Cove'
+                : 'Walk out of the tall Stone Judge Pillar’s shadow down to the sunset Beach Campfire at Stage 4 · The Storm Boat Deck',
             returnText: 'Carry the Stage 4 Spark back to the Center Galilean Harbor Table!',
+            storyLinkNote: isAfter
+                ? 'You carried the Empty Tomb Arch flame past the Stone Judge Pillar to light Kenya’s beach campfire — shifting from distant judge to true friend.'
+                : 'You crossed out of the tall Stone Judge Pillar’s cool shadow down to a warm sunset Beach Campfire — what first image comes to mind when you hear "God"?',
             bridgePreset: 'gauntlet_finale',
             gates: Object.freeze(allGates.filter((g) => g.stageNum === 4))
         }
@@ -435,6 +483,8 @@ function buildSession2HubCampaign(mode) {
         campaignId: isAfter ? 'alpha-session-2-hub-after' : 'alpha-session-2-hub-pre',
         sessionNumber: 2,
         mode: isAfter ? 'after' : 'pre',
+        layoutType: 'galilee_harbor',
+        layoutTitle: 'Sea of Galilee Crescent Harbor',
         hubTitle: 'Galilean Harbor Table',
         title: isAfter ? 'More Than a Man' : 'Who Is He?',
         otherModeButtonLabel: isAfter
