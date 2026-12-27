@@ -29,9 +29,9 @@
    ========================================================================== */
 
 import * as DEFAULT_THREE from '/vendor/three/three.module.min.js';
-import { buildScenicHorizonBackdrop, sampleOceanWaveHeight } from './koinonia-scenic-horizon.js?v=203';
-import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=203';
-import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere, buildMainMapScenicBase, stepAvatarHeading } from './koinonia-main-map-rig.js?v=203';
+import { buildScenicHorizonBackdrop, sampleOceanWaveHeight } from './koinonia-scenic-horizon.js?v=204';
+import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=204';
+import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere, buildMainMapScenicBase, stepAvatarHeading } from './koinonia-main-map-rig.js?v=204';
 
 const OVERLAY_ID = 'koinoniaDawnbreakOverlay';
 const SEASON_SLUG = 'jan-2027-dawnbreak';
@@ -2482,6 +2482,8 @@ export class DawnbreakMissionEngine {
         if (abEl) abEl.textContent = this.roleAbilityActive === this.activeRole ? '✨ Active!' : activeMeta.abilityLabel;
         const trigEl = this.overlayEl.querySelector('[data-kdb-role-trigger="1"]');
         if (trigEl && trigEl.classList) trigEl.classList.toggle('is-active', this.roleAbilityActive === this.activeRole);
+        const rDraw = this.overlayEl.querySelector('[data-kdb-role-drawer="1"]');
+        if (rDraw) rDraw.hidden = !this.roleDrawerOpen;
         const rTog = this.overlayEl.querySelector('[data-kdb-role-toggle="1"]');
         if (rTog) { rTog.textContent = this.roleDrawerOpen ? '▴' : '▾'; rTog.setAttribute('aria-expanded', this.roleDrawerOpen ? 'true' : 'false'); }
         this.overlayEl.querySelectorAll('[data-kdb-role]').forEach((btn) => {

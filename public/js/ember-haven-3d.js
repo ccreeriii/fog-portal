@@ -32,7 +32,7 @@ import {
     buildSanctuaryRelicsGroup,
     updateSanctuaryRelics,
     createChapterStage
-} from './ember-haven-chapters.js?v=203';
+} from './ember-haven-chapters.js?v=204';
 import {
     DEFAULT_ARCHIPELAGO_PLACES,
     PUBLIC_GENERAL_DISTRICTS,
@@ -62,35 +62,35 @@ import {
     stepFreeRoamWalker,
     createOuterCrowdManager,
     updatePlayerWalk
-} from './koinonia-world-map.js?v=203';
+} from './koinonia-world-map.js?v=204';
 import {
     composeKoinoniaPostcard
-} from './koinonia-postcard.js?v=203';
+} from './koinonia-postcard.js?v=204';
 import {
     KoinoniaSports
-} from './koinonia-sports.js?v=203';
+} from './koinonia-sports.js?v=204';
 import {
     KoinoniaStoryRescue
-} from './koinonia-story-rescue.js?v=203';
+} from './koinonia-story-rescue.js?v=204';
 import {
     KoinoniaObbyCore,
     formatSpeedrunMs
-} from './koinonia-obby-core.js?v=203';
+} from './koinonia-obby-core.js?v=204';
 import {
     KoinoniaAlphaSession1
-} from './koinonia-alpha-session1.js?v=203';
+} from './koinonia-alpha-session1.js?v=204';
 import {
     KoinoniaAlphaSession2
-} from './koinonia-alpha-session2.js?v=203';
+} from './koinonia-alpha-session2.js?v=204';
 import {
     buildScenicHorizonBackdrop
-} from './koinonia-scenic-horizon.js?v=203';
+} from './koinonia-scenic-horizon.js?v=204';
 import {
     KoinoniaAlphaHub
-} from './koinonia-alpha-hub.js?v=203';
-import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=203';
-import { KoinoniaSummitTrials } from './koinonia-summit-trials.js?v=203';
-import { createMainMapCameraRig, stepAvatarHeading } from './koinonia-main-map-rig.js?v=203';
+} from './koinonia-alpha-hub.js?v=204';
+import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=204';
+import { KoinoniaSummitTrials } from './koinonia-summit-trials.js?v=204';
+import { createMainMapCameraRig, stepAvatarHeading } from './koinonia-main-map-rig.js?v=204';
 
 const TREE_STAGE_THRESHOLDS = [0, 100, 300, 600, 1000, 1600, 2500];
 
@@ -10011,7 +10011,7 @@ const EmberHavenEngine = {
             : null;
         if (!sfApi) {
             try {
-                const mod = await import('./koinonia-sports-fest.js?v=203');
+                const mod = await import('./koinonia-sports-fest.js?v=204');
                 sfApi = (mod && (mod.default || mod.KoinoniaSportsFest))
                     || (typeof window !== 'undefined' ? window.KoinoniaSportsFest : null);
             } catch (_err) {
@@ -10257,7 +10257,7 @@ const EmberHavenEngine = {
             : null;
         if (!buildersApi) {
             try {
-                const mod = await import('./koinonia-builders-bay.js?v=203');
+                const mod = await import('./koinonia-builders-bay.js?v=204');
                 buildersApi = (mod && (mod.default || mod.KoinoniaBuildersBay))
                     || (typeof window !== 'undefined' ? window.KoinoniaBuildersBay : null);
             } catch (_err) {
@@ -10340,18 +10340,15 @@ const EmberHavenEngine = {
         const currentNextDay = Math.min(30, highest + 1);
         const st = this.dawnbreakState || {};
         const focusedRegion = st.focusedRegion || null;
+        const focusedDay = Number(st.focusedDay) || null;
 
         const REGIONS = [
-            { key: "harbor_port", icon: "\u2693", label: "Harbor Port", weekTag: "Wk 1", viewBox: "185 205 260 190", cx: 315, cy: 300, days: [1, 2, 3, 4, 5, 6] },
-            { key: "open_sea_voyage", icon: "\u26F5", label: "Sea Channel", weekTag: "Wk 2", viewBox: "375 185 265 205", cx: 515, cy: 292, days: [7, 11, 12, 13, 14] },
-            { key: "mountain_ridge", icon: "\u26F0\uFE0F", label: "Highland Ridge", weekTag: "Wk 2-3", viewBox: "40 25 275 215", cx: 175, cy: 132, days: [8, 9, 10, 15, 16, 17, 18, 21] },
-            { key: "coral_lagoon", icon: "\u{1FAB8}", label: "Coral Lagoon", weekTag: "Wk 3-4", viewBox: "25 245 245 195", cx: 145, cy: 344, days: [19, 20, 22, 23, 24, 25] },
-            { key: "spire_terraces", icon: "\u{1F305}", label: "Sunspire Town", weekTag: "Wk 4", viewBox: "310 15 290 195", cx: 455, cy: 112, days: [26, 27, 28, 29, 30] }
+            { key: "harbor_port", icon: "\u2693", label: "Harbor Port", weekTag: "Wk 1", viewBox: "185 205 260 190", days: [1, 2, 3, 4, 5, 6] },
+            { key: "open_sea_voyage", icon: "\u26F5", label: "Sea Channel", weekTag: "Wk 2", viewBox: "375 185 265 205", days: [7, 11, 12, 13, 14] },
+            { key: "mountain_ridge", icon: "\u26F0\uFE0F", label: "Highland Ridge", weekTag: "Wk 2-3", viewBox: "40 25 275 215", days: [8, 9, 10, 15, 16, 17, 18, 21] },
+            { key: "coral_lagoon", icon: "\u{1FAB8}", label: "Coral Lagoon", weekTag: "Wk 3-4", viewBox: "25 245 245 195", days: [19, 20, 22, 23, 24, 25] },
+            { key: "spire_terraces", icon: "\u{1F305}", label: "Sunspire Town", weekTag: "Wk 4", viewBox: "310 15 290 195", days: [26, 27, 28, 29, 30] }
         ];
-        const activeRegionObj = focusedRegion ? REGIONS.find((r) => r.key === focusedRegion) || null : null;
-        const activeViewBox = activeRegionObj ? activeRegionObj.viewBox : "0 0 640 460";
-        const isZoomed = Boolean(activeRegionObj);
-
         const NODE_POS = {
             1: [256, 312], 2: [294, 336], 3: [338, 332], 4: [364, 298], 5: [332, 266], 6: [284, 274],
             7: [426, 304], 11: [472, 336], 12: [528, 322], 13: [576, 276], 14: [552, 226],
@@ -10360,6 +10357,23 @@ const EmberHavenEngine = {
             26: [368, 160], 27: [420, 134], 28: [478, 124], 29: [524, 92], 30: [460, 62]
         };
 
+        const activeRegionObj = focusedRegion ? REGIONS.find((r) => r.key === focusedRegion) || null : null;
+        const focusedDayPos = focusedDay && NODE_POS[focusedDay] ? NODE_POS[focusedDay] : null;
+        const focusedDayObj = focusedDay ? (dayByNum[focusedDay] || null) : null;
+        const zoomLevel = (activeRegionObj && focusedDayPos) ? 3 : (activeRegionObj ? 2 : 1);
+        const isZoomed = zoomLevel >= 2;
+
+        let activeViewBox = "0 0 640 460";
+        if (zoomLevel === 3 && focusedDayPos) {
+            const vw = 166;
+            const vh = 120;
+            const vx = Math.max(0, Math.min(640 - vw, Math.round(focusedDayPos[0] - vw / 2)));
+            const vy = Math.max(0, Math.min(460 - vh, Math.round(focusedDayPos[1] - vh / 2)));
+            activeViewBox = vx + " " + vy + " " + vw + " " + vh;
+        } else if (zoomLevel === 2 && activeRegionObj) {
+            activeViewBox = activeRegionObj.viewBox;
+        }
+
         const routePts = (nums) => nums.map((n) => (NODE_POS[n] ? NODE_POS[n][0] + "," + NODE_POS[n][1] : "")).filter(Boolean).join(" ");
         const nodesSvg = [];
         for (let dayNum = 1; dayNum <= 30; dayNum += 1) {
@@ -10367,8 +10381,9 @@ const EmberHavenEngine = {
             if (!pos) continue;
             const d = dayByNum[dayNum] || { day: dayNum, completed: false, unlocked: false, mode: "solo", title: "Day " + dayNum, region: "harbor_port" };
             const isSelected = Number(selectedDayNum) === dayNum;
+            const isFocusedDay = zoomLevel === 3 && focusedDay === dayNum;
             const isCurrent = d.unlocked && !d.completed && dayNum === currentNextDay;
-            const inFocus = !isZoomed || (activeRegionObj && activeRegionObj.days.includes(dayNum));
+            const inFocus = zoomLevel === 1 || (zoomLevel === 2 && activeRegionObj && activeRegionObj.days.includes(dayNum)) || isFocusedDay;
             let fill = "#475569";
             let stroke = "#94A3B8";
             let stateClass = "is-locked";
@@ -10376,9 +10391,21 @@ const EmberHavenEngine = {
             else if (isCurrent) { fill = "#D97706"; stroke = "#FEF08A"; stateClass = "is-current"; }
             else if (d.unlocked) { fill = "#0284C7"; stroke = "#E0F2FE"; stateClass = "is-unlocked"; }
             const r = d.mode === 'coop' ? 15 : 13.5;
-            const shortTitle = String(d.title || "").length > 18 ? String(d.title).slice(0, 17) + "\u2026" : String(d.title || "");
-            const zoomedCaption = (isZoomed && inFocus) ? `<rect x="${pos[0] - 42}" y="${pos[1] + r + 3}" width="84" height="14" rx="5" fill="rgba(24,18,14,0.86)" stroke="rgba(253,230,138,0.45)" stroke-width="0.7" pointer-events="none"></rect><text x="${pos[0]}" y="${pos[1] + r + 12.5}" text-anchor="middle" fill="#FFFBEB" font-size="7.5" font-weight="700" pointer-events="none">${escapeHtml(shortTitle)}</text>` : "";
-            nodesSvg.push(`<g class="eh-db-map-node ${stateClass}${isSelected ? " is-selected" : ""}" data-eh-dawnbreak-select-day="${dayNum}" data-eh-db-node-region="${escapeHtml(d.region || "harbor_port")}" opacity="${inFocus ? "1" : "0.28"}" role="button" tabindex="0" aria-label="Day ${dayNum}: ${escapeHtml(d.title || "")}">${isCurrent ? `<circle class="eh-db-node-pulse" cx="${pos[0]}" cy="${pos[1]}" r="${r + 5}" fill="none" stroke="#FDE047" stroke-width="2.2"></circle>` : ""}<circle class="eh-db-node-ring" cx="${pos[0]}" cy="${pos[1]}" r="${r}" fill="${fill}" stroke="${stroke}" stroke-width="${isSelected ? "3" : "1.8"}"></circle><text x="${pos[0]}" y="${pos[1] + 3.5}" text-anchor="middle" fill="#FFFFFF" font-size="${isZoomed ? "9.5" : "9"}" font-weight="800" pointer-events="none">${dayNum}</text>${zoomedCaption}</g>`);
+            const shortTitle = String(d.title || "").length > 20 ? String(d.title).slice(0, 19) + "\u2026" : String(d.title || "");
+            let captionSvg = "";
+            if (isFocusedDay) {
+                const actionLabel = d.unlocked ? (d.completed ? "\u25B6 TAP TO REPLAY DAY " + dayNum : "\u25B6 TAP TO PLAY DAY " + dayNum) : "\u{1F512} DAY " + dayNum + " LOCKED";
+                const pillFill = d.unlocked ? "#D97706" : "#475569";
+                captionSvg = `<circle cx="${pos[0]}" cy="${pos[1]}" r="${r + 7}" fill="none" stroke="#FDE047" stroke-width="2.2" stroke-dasharray="4 3" pointer-events="none"></circle>`
+                    + `<rect x="${pos[0] - 58}" y="${pos[1] - r - 18}" width="116" height="14" rx="6" fill="rgba(24,18,14,0.92)" stroke="rgba(253,230,138,0.65)" stroke-width="0.9" pointer-events="none"></rect>`
+                    + `<text x="${pos[0]}" y="${pos[1] - r - 8.5}" text-anchor="middle" fill="#FFFBEB" font-size="7.2" font-weight="800" pointer-events="none">${escapeHtml(shortTitle)}</text>`
+                    + `<rect x="${pos[0] - 52}" y="${pos[1] + r + 4}" width="104" height="15" rx="7.5" fill="${pillFill}" stroke="#FEF08A" stroke-width="1" pointer-events="none"></rect>`
+                    + `<text x="${pos[0]}" y="${pos[1] + r + 14}" text-anchor="middle" fill="#FFFFFF" font-size="6.8" font-weight="900" pointer-events="none">${actionLabel}</text>`;
+            } else if (zoomLevel === 2 && inFocus) {
+                captionSvg = `<rect x="${pos[0] - 42}" y="${pos[1] + r + 3}" width="84" height="13" rx="5" fill="rgba(24,18,14,0.86)" stroke="rgba(253,230,138,0.45)" stroke-width="0.7" pointer-events="none"></rect>`
+                    + `<text x="${pos[0]}" y="${pos[1] + r + 12}" text-anchor="middle" fill="#FFFBEB" font-size="7" font-weight="700" pointer-events="none">${escapeHtml(shortTitle)}</text>`;
+            }
+            nodesSvg.push(`<g class="eh-db-map-node ${stateClass}${isSelected ? " is-selected" : ""}${isFocusedDay ? " is-day-focused" : ""}" data-eh-dawnbreak-select-day="${dayNum}" data-eh-db-node-region="${escapeHtml(d.region || "harbor_port")}" opacity="${inFocus ? "1" : (zoomLevel === 3 ? "0.22" : "0.28")}" role="button" tabindex="0" aria-label="Day ${dayNum}: ${escapeHtml(d.title || "")}">${isCurrent ? `<circle class="eh-db-node-pulse" cx="${pos[0]}" cy="${pos[1]}" r="${r + 5}" fill="none" stroke="#FDE047" stroke-width="2.2"></circle>` : ""}<circle class="eh-db-node-ring" cx="${pos[0]}" cy="${pos[1]}" r="${r}" fill="${fill}" stroke="${stroke}" stroke-width="${isSelected || isFocusedDay ? "3" : "1.8"}"></circle><text x="${pos[0]}" y="${pos[1] + 4}" text-anchor="middle" fill="#FFFFFF" font-size="${isFocusedDay ? "11.5" : "9.5"}" font-weight="800" pointer-events="none">${dayNum}</text>${captionSvg}</g>`);
         }
 
         const regionChipsHtml = REGIONS.map((reg) => {
@@ -10387,17 +10414,20 @@ const EmberHavenEngine = {
             return `<button type="button" class="eh-db-reg-chip${isAct ? " is-active" : ""}" data-eh-dawnbreak-region="${reg.key}">${reg.icon} ${escapeHtml(reg.label)} <span>${doneInReg}/${reg.days.length}</span></button>`;
         }).join("");
 
-        const mapHeaderOverlay = isZoomed
-            ? `<div class="eh-db-map-hud-bar"><button type="button" class="eh-db-zoom-back-btn" data-eh-dawnbreak-zoom-out="1">\u2190 Full Map</button><span class="eh-db-zoom-title">${activeRegionObj.icon} ${escapeHtml(activeRegionObj.label)} \u00B7 Tap an unlocked day to play</span></div>`
-            : `<div class="eh-db-map-hud-bar"><span class="eh-db-zoom-title">\u{1F9ED} Tap any Island Region to zoom in</span></div>`;
+        let mapNavBarHtml = `<div class="eh-db-map-nav-bar" data-eh-db-zoom-level="1"><span class="eh-db-zoom-title">\u{1F9ED} Step 1 of 3 \u00B7 Tap any Region to zoom in</span></div>`;
+        if (zoomLevel === 2 && activeRegionObj) {
+            mapNavBarHtml = `<div class="eh-db-map-nav-bar" data-eh-db-zoom-level="2"><button type="button" class="eh-db-zoom-back-btn" data-eh-dawnbreak-zoom-out="1">\u2190 Full Map</button><span class="eh-db-zoom-title">${activeRegionObj.icon} ${escapeHtml(activeRegionObj.label)} \u00B7 Tap a Day to zoom closer</span></div>`;
+        } else if (zoomLevel === 3 && activeRegionObj && focusedDayObj) {
+            mapNavBarHtml = `<div class="eh-db-map-nav-bar" data-eh-db-zoom-level="3"><div class="eh-db-zoom-crumbs"><button type="button" class="eh-db-zoom-back-btn" data-eh-dawnbreak-zoom-out="1">\u2190 Full Map</button><button type="button" class="eh-db-zoom-back-btn" data-eh-dawnbreak-region="${activeRegionObj.key}">\u2190 ${escapeHtml(activeRegionObj.label)}</button></div><span class="eh-db-zoom-title">Day ${focusedDay}: ${focusedDayObj.unlocked ? "Tap Day " + focusedDay + " to Play!" : "Locked"}</span></div>`;
+        }
 
         return `
             <div class="eh-db-reg-strip" role="tablist" aria-label="Zoom to Region">
                 <button type="button" class="eh-db-reg-chip${!isZoomed ? " is-active" : ""}" data-eh-dawnbreak-zoom-out="1">\u{1F5FA}\uFE0F All</button>
                 ${regionChipsHtml}
             </div>
-            <div class="eh-db-overworld-wrap kdb-map-canvas kdb-overworld-map${isZoomed ? " is-zoomed" : ""}" data-eh-db-overworld="1">
-                ${mapHeaderOverlay}
+            ${mapNavBarHtml}
+            <div class="eh-db-overworld-wrap kdb-map-canvas kdb-overworld-map${isZoomed ? " is-zoomed" : ""}${zoomLevel === 3 ? " is-day-zoomed" : ""}" data-eh-db-overworld="1" data-eh-db-zoom="${zoomLevel}">
                 <svg class="eh-db-overworld-svg" width="100%" height="100%" viewBox="${activeViewBox}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Dawnbreak 30-Day Archipelago Overworld Map">
                     <defs>
                         <linearGradient id="dbSeaGrad" x1="0" y1="0" x2="0.4" y2="1">
@@ -10419,7 +10449,6 @@ const EmberHavenEngine = {
                     </defs>
                     <rect x="0" y="0" width="640" height="460" fill="url(#dbSeaGrad)"></rect>
                     <rect x="0" y="0" width="640" height="460" fill="url(#dbChartGrid)"></rect>
-                    <!-- Bathymetric depth rings & compass rose -->
                     <path d="M22,228 Q160,210 310,232 T620,214" fill="none" stroke="rgba(186,230,253,0.09)" stroke-width="1.2"></path>
                     <path d="M18,424 Q200,404 390,428 T624,408" fill="none" stroke="rgba(186,230,253,0.09)" stroke-width="1.2"></path>
                     <g opacity="0.85">
@@ -10646,7 +10675,7 @@ const EmberHavenEngine = {
             : null;
         if (!dbApi) {
             try {
-                const mod = await import('./koinonia-dawnbreak-3d.js?v=203');
+                const mod = await import('./koinonia-dawnbreak-3d.js?v=204');
                 dbApi = (mod && (mod.default || mod.KoinoniaDawnbreak3D))
                     || (typeof window !== 'undefined' ? window.KoinoniaDawnbreak3D : null);
             } catch (_err) {
@@ -10690,7 +10719,7 @@ const EmberHavenEngine = {
             : null;
         if (!campApi) {
             try {
-                const mod = await import('./koinonia-campaigns.js?v=203');
+                const mod = await import('./koinonia-campaigns.js?v=204');
                 campApi = (mod && (mod.default || mod.KoinoniaCampaigns))
                     || (typeof window !== 'undefined' ? window.KoinoniaCampaigns : null);
             } catch (_err) {
@@ -13340,8 +13369,9 @@ const EmberHavenEngine = {
                 }
                 const dbZoomOutBtn = target.closest('[data-eh-dawnbreak-zoom-out]');
                 if (dbZoomOutBtn) {
-                    if (!this.dawnbreakState) this.dawnbreakState = { loading: false, data: null, selectedWeek: 1, selectedDay: 1, viewMode: "map", focusedRegion: null, errorMsg: "" };
+                    if (!this.dawnbreakState) this.dawnbreakState = { loading: false, data: null, selectedWeek: 1, selectedDay: 1, viewMode: "map", focusedRegion: null, focusedDay: null, errorMsg: "" };
                     this.dawnbreakState.focusedRegion = null;
+                    this.dawnbreakState.focusedDay = null;
                     this.renderDawnbreakChapterModal();
                     return;
                 }
@@ -13350,17 +13380,26 @@ const EmberHavenEngine = {
                     const dayNum = Number(dbSelectNode.getAttribute('data-eh-dawnbreak-select-day'));
                     const nodeReg = dbSelectNode.getAttribute('data-eh-db-node-region') || null;
                     if (dayNum >= 1 && dayNum <= 30) {
-                        if (!this.dawnbreakState) this.dawnbreakState = { loading: false, data: null, selectedWeek: 1, selectedDay: dayNum, viewMode: "map", focusedRegion: null, errorMsg: "" };
-                        const wasZoomed = Boolean(this.dawnbreakState.focusedRegion);
+                        if (!this.dawnbreakState) this.dawnbreakState = { loading: false, data: null, selectedWeek: 1, selectedDay: dayNum, viewMode: "map", focusedRegion: null, focusedDay: null, errorMsg: "" };
                         const daysArr = (this.dawnbreakState.data && Array.isArray(this.dawnbreakState.data.days)) ? this.dawnbreakState.data.days : [];
                         const dayObj = daysArr.find((dd) => Number(dd.day) === dayNum) || null;
+                        const curRegion = this.dawnbreakState.focusedRegion || null;
+                        const wasZoomed = Boolean(curRegion && Number(this.dawnbreakState.focusedDay) === dayNum);
                         this.dawnbreakState.selectedDay = dayNum;
                         if (dayObj && dayObj.week) this.dawnbreakState.selectedWeek = dayObj.week;
                         if (wasZoomed && dayObj && dayObj.unlocked) {
                             void this.launchDawnbreakMission(dayNum);
                             return;
                         }
-                        if (!wasZoomed && nodeReg) this.dawnbreakState.focusedRegion = nodeReg;
+                        if (!curRegion) {
+                            // Level 1 -> Level 2 (Region zoom)
+                            this.dawnbreakState.focusedRegion = nodeReg || (dayObj && dayObj.region) || "harbor_port";
+                            this.dawnbreakState.focusedDay = null;
+                        } else {
+                            // Level 2 -> Level 3 (Day Focus zoom)
+                            this.dawnbreakState.focusedRegion = nodeReg || curRegion;
+                            this.dawnbreakState.focusedDay = dayNum;
+                        }
                         this.renderDawnbreakChapterModal();
                     }
                     return;
@@ -13369,8 +13408,9 @@ const EmberHavenEngine = {
                 if (dbRegionBtn) {
                     const regKey = dbRegionBtn.getAttribute('data-eh-dawnbreak-region') || null;
                     if (regKey) {
-                        if (!this.dawnbreakState) this.dawnbreakState = { loading: false, data: null, selectedWeek: 1, selectedDay: 1, viewMode: "map", focusedRegion: null, errorMsg: "" };
+                        if (!this.dawnbreakState) this.dawnbreakState = { loading: false, data: null, selectedWeek: 1, selectedDay: 1, viewMode: "map", focusedRegion: null, focusedDay: null, errorMsg: "" };
                         this.dawnbreakState.focusedRegion = regKey;
+                        this.dawnbreakState.focusedDay = null;
                         const daysArr = (this.dawnbreakState.data && Array.isArray(this.dawnbreakState.data.days)) ? this.dawnbreakState.data.days : [];
                         const regDays = daysArr.filter((dd) => dd.region === regKey);
                         const pick = regDays.find((dd) => dd.unlocked && !dd.completed) || regDays.find((dd) => dd.unlocked) || regDays[0];
