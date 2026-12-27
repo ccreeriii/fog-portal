@@ -967,11 +967,24 @@ async function ensureKoinoniaPreferencesRow(db, youthId, nowTs) {
     );
     return dbGet(
         db,
-        `SELECT youth_id, incognito_mode, share_first_name_only, updated_at
+        `SELECT youth_id, incognito_mode, share_first_name_only, koinonia_alias, updated_at
          FROM koinonia_preferences
          WHERE youth_id = ?`,
         [youthId]
     );
+}
+
+function sanitizeKoinoniaAlias(raw) {
+    const str = String(raw == null ? '' : raw).trim();
+    if (!str) return { ok: false, code: 'ALIAS_REQUIRED', error: 'Please enter a Koinonia nickname (2-8 characters).' };
+    if (/\S+@\S+\.\S+|https?:\/\/|www\.|\d{4,}/i.test(str)) {
+        return { ok: false, code: 'ALIAS_PII_FORBIDDEN', error: 'Please use a fun nickname without emails, links, or phone numbers.' };
+    }
+    const cleaned = str.replace(/[^A-Za-z0-9\u00C0-\u024F'\-_ ]/g, '').replace(/\s+/g, '').slice(0, 8);
+    if (cleaned.length < 2) {
+        return { ok: false, code: 'ALIAS_TOO_SHORT', error: 'Nickname must be 2 to 8 letters or numbers.' };
+    }
+    return { ok: true, alias: cleaned };
 }
 
 function serializePreferencesRow(row, youthId) {
@@ -979,12 +992,17 @@ function serializePreferencesRow(row, youthId) {
     const firstNameOnly = row && row.share_first_name_only !== undefined
         ? Boolean(Number(row.share_first_name_only) === 1)
         : true;
+    const rawAlias = row && row.koinonia_alias ? String(row.koinonia_alias).trim() : '';
+    const safeAlias = rawAlias ? rawAlias.slice(0, 8) : null;
     return {
         youth_id: Number(row && row.youth_id) || Number(youthId) || 0,
         incognito_mode: incognito ? 1 : 0,
         incognitoMode: incognito,
         share_first_name_only: firstNameOnly ? 1 : 0,
         shareFirstNameOnly: firstNameOnly,
+        koinonia_alias: safeAlias,
+        koinoniaAlias: safeAlias,
+        needsAlias: !safeAlias,
         updated_at: row && row.updated_at ? String(row.updated_at) : null
     };
 }
@@ -3434,7 +3452,7 @@ function mountKoinoniaRoutes(app, deps = {}) {
 
             const updatedRow = await dbGet(
                 db,
-                `SELECT youth_id, incognito_mode, share_first_name_only, updated_at
+                `SELECT youth_id, incognito_mode, share_first_name_only, koinonia_alias, updated_at
                  FROM koinonia_preferences
                  WHERE youth_id = ?`,
                 [youthId]
@@ -3447,6 +3465,40 @@ function mountKoinoniaRoutes(app, deps = {}) {
         } catch (err) {
             console.error('[KOINONIA] PUT /preferences failed:', err && err.message ? err.message : err);
             return res.status(500).json({ ok: false, error: 'Unable to save Koinonia preferences.' });
+        }
+    });
+
+    // v196 — PUT /api/koinonia/alias (Self-Scoped Koinonia IGN / Nickname Privacy)
+    app.put('/api/koinonia/alias', requireAuth, async (req, res) => {
+        setPrivateNoStoreHeaders(res);
+        try {
+            const youthId = resolveAuthenticatedYouthId(req);
+            if (!youthId) return res.status(403).json({ ok: false, error: 'A linked FOG member profile is required.' });
+            const memberRow = await dbGet(db, `SELECT id FROM youth WHERE id = ?`, [youthId]);
+            if (!memberRow) return res.status(404).json({ ok: false, error: 'Member profile not found.' });
+            const body = (req.body && typeof req.body === 'object') ? req.body : {};
+            const rawAlias = body.alias !== undefined ? body.alias : (body.koinonia_alias !== undefined ? body.koinonia_alias : body.displayName);
+            const check = sanitizeKoinoniaAlias(rawAlias);
+            if (!check.ok) return res.status(400).json({ ok: false, code: check.code, error: check.error });
+            const nowTs = getNowTs();
+            await ensureKoinoniaPreferencesRow(db, youthId, nowTs);
+            await dbRun(db, `UPDATE koinonia_preferences SET koinonia_alias = ?, updated_at = ? WHERE youth_id = ?`, [check.alias, nowTs, youthId]);
+            const memberActorKey = deriveMemberOpaqueKey('member', youthId);
+            const liveEntry = livePresenceMap.get(youthId);
+            if (liveEntry) { liveEntry.firstName = check.alias; liveEntry.updatedAt = Date.now(); }
+            const uEntry = unifiedPresenceMap.get(memberActorKey);
+            if (uEntry) {
+                uEntry.displayName = check.alias;
+                uEntry.updatedAt = Date.now();
+                if (app.locals && app.locals.koinoniaPresenceHub && typeof app.locals.koinoniaPresenceHub.broadcastMove === 'function') {
+                    app.locals.koinoniaPresenceHub.broadcastMove(uEntry);
+                }
+            }
+            const updatedRow = await dbGet(db, `SELECT youth_id, incognito_mode, share_first_name_only, koinonia_alias, updated_at FROM koinonia_preferences WHERE youth_id = ?`, [youthId]);
+            return res.status(200).json({ ok: true, alias: check.alias, preferences: serializePreferencesRow(updatedRow, youthId) });
+        } catch (err) {
+            console.error('[KOINONIA] PUT /alias failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to save Koinonia nickname.' });
         }
     });
 
@@ -3579,7 +3631,8 @@ function mountKoinoniaRoutes(app, deps = {}) {
                 if (app.locals && app.locals.koinoniaPresenceHub && typeof app.locals.koinoniaPresenceHub.broadcastRemove === 'function') app.locals.koinoniaPresenceHub.broadcastRemove(incogKey);
                 if (app.locals && app.locals.emberHavenCoop && typeof app.locals.emberHavenCoop.removePresence === 'function') app.locals.emberHavenCoop.removePresence(youthId);
             } else {
-                const safeFirst = formatSafePresenceFirstName(memberRow.name);
+                const aliasPref = await dbGet(db, `SELECT koinonia_alias FROM koinonia_preferences WHERE youth_id = ?`, [youthId]).catch(() => null);
+                const safeFirst = formatSafePresenceFirstName((aliasPref && aliasPref.koinonia_alias) || memberRow.name);
                 const lanternLevel = computeLanternLevel(profRow ? profRow.ember_sparks : 0);
                 const memberActorKey = deriveMemberOpaqueKey('member', youthId);
                 const finalX = seatIndex !== null ? defaultCoords.x : x;

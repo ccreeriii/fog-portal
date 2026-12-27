@@ -384,7 +384,7 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
         if (youthId) {
             const [avatarRow, prefRow, hoopsRow, ehRow, storyRows] = await Promise.all([
                 dbGet(db, `SELECT robe_color, hair_style, hair_color, skin_tone, accessory FROM koinonia_avatars WHERE youth_id = ?`, [youthId]).catch(() => null),
-                dbGet(db, `SELECT public_badges_json FROM koinonia_preferences WHERE youth_id = ?`, [youthId]).catch(() => null),
+                dbGet(db, `SELECT public_badges_json, koinonia_alias FROM koinonia_preferences WHERE youth_id = ?`, [youthId]).catch(() => null),
                 dbGet(db, `SELECT COALESCE(MAX(score), 0) AS best_score FROM koinonia_sports_scores WHERE youth_id = ? AND game_slug = 'free-throw-hoops'`, [youthId]).catch(() => null),
                 dbGet(db, `SELECT best_rescue_score FROM ember_haven_profiles WHERE youth_id = ?`, [youthId]).catch(() => null),
                 dbAll(db, `SELECT story_slug FROM koinonia_story_progress WHERE youth_id = ? AND completions > 0`, [youthId]).catch(() => [])
@@ -403,8 +403,13 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
             storiesCompleted = (storyRows || []).map((r) => String(r.story_slug || '')).filter(Boolean);
         }
 
+        let storedAlias = null;
+        if (youthId) {
+            const aRow = await dbGet(db, `SELECT koinonia_alias FROM koinonia_preferences WHERE youth_id = ?`, [youthId]).catch(() => null);
+            if (aRow && aRow.koinonia_alias && String(aRow.koinonia_alias).trim()) storedAlias = String(aRow.koinonia_alias).trim().slice(0, 8);
+        }
         const displayName = formatSafeShortFirstName(
-            (member && member.name) || (auth && auth.username) || 'Friend',
+            storedAlias || (member && member.name) || (auth && auth.username) || 'Friend',
             'Friend'
         );
         const actorKey = deriveOpaqueActorKey('member', youthId || (auth && auth.userId) || 'staff');
@@ -412,6 +417,8 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
         return {
             actorKey,
             displayName,
+            koinoniaAlias: storedAlias,
+            needsAlias: Boolean(youthId && !storedAlias),
             avatar,
             isExploring,
             affiliationType: member && member.affiliation_type ? String(member.affiliation_type) : null,

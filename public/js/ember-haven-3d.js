@@ -32,7 +32,7 @@ import {
     buildSanctuaryRelicsGroup,
     updateSanctuaryRelics,
     createChapterStage
-} from './ember-haven-chapters.js?v=195';
+} from './ember-haven-chapters.js?v=196';
 import {
     DEFAULT_ARCHIPELAGO_PLACES,
     PUBLIC_GENERAL_DISTRICTS,
@@ -62,34 +62,34 @@ import {
     stepFreeRoamWalker,
     createOuterCrowdManager,
     updatePlayerWalk
-} from './koinonia-world-map.js?v=195';
+} from './koinonia-world-map.js?v=196';
 import {
     composeKoinoniaPostcard
-} from './koinonia-postcard.js?v=195';
+} from './koinonia-postcard.js?v=196';
 import {
     KoinoniaSports
-} from './koinonia-sports.js?v=195';
+} from './koinonia-sports.js?v=196';
 import {
     KoinoniaStoryRescue
-} from './koinonia-story-rescue.js?v=195';
+} from './koinonia-story-rescue.js?v=196';
 import {
     KoinoniaObbyCore,
     formatSpeedrunMs
-} from './koinonia-obby-core.js?v=195';
+} from './koinonia-obby-core.js?v=196';
 import {
     KoinoniaAlphaSession1
-} from './koinonia-alpha-session1.js?v=195';
+} from './koinonia-alpha-session1.js?v=196';
 import {
     KoinoniaAlphaSession2
-} from './koinonia-alpha-session2.js?v=195';
+} from './koinonia-alpha-session2.js?v=196';
 import {
     buildScenicHorizonBackdrop
-} from './koinonia-scenic-horizon.js?v=195';
+} from './koinonia-scenic-horizon.js?v=196';
 import {
     KoinoniaAlphaHub
-} from './koinonia-alpha-hub.js?v=195';
-import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=195';
-import { KoinoniaSummitTrials } from './koinonia-summit-trials.js?v=195';
+} from './koinonia-alpha-hub.js?v=196';
+import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=196';
+import { KoinoniaSummitTrials } from './koinonia-summit-trials.js?v=196';
 
 const TREE_STAGE_THRESHOLDS = [0, 100, 300, 600, 1000, 1600, 2500];
 
@@ -1069,7 +1069,13 @@ const EmberHavenEngine = {
     },
 
     getLocalPlayerDisplayName() {
+        if (this.preferencesState && this.preferencesState.koinonia_alias) {
+            return formatAvatarFirstName(this.preferencesState.koinonia_alias);
+        }
         const pubProfile = this.publicModeState && this.publicModeState.profile;
+        if (pubProfile && pubProfile.koinoniaAlias) {
+            return formatAvatarFirstName(pubProfile.koinoniaAlias);
+        }
         if (pubProfile && pubProfile.displayName) {
             return formatAvatarFirstName(pubProfile.displayName);
         }
@@ -1707,11 +1713,13 @@ const EmberHavenEngine = {
         }
         await Promise.all([
             this.fetchState(),
+            this.fetchPreferences(),
             this.fetchMirrorData(),
             this.fetchAvatarConfig(),
             this.fetchStoriesData({ rerenderIfOpen: false }),
             this.fetchPublicWorldLoop()
         ]);
+        this.maybePromptMemberAlias();
         if (!this.publicModeState.unlimitedBeta) {
             this.startPlaytimeHeartbeat();
         }
@@ -9713,7 +9721,7 @@ const EmberHavenEngine = {
             : null;
         if (!sfApi) {
             try {
-                const mod = await import('./koinonia-sports-fest.js?v=195');
+                const mod = await import('./koinonia-sports-fest.js?v=196');
                 sfApi = (mod && (mod.default || mod.KoinoniaSportsFest))
                     || (typeof window !== 'undefined' ? window.KoinoniaSportsFest : null);
             } catch (_err) {
@@ -9959,7 +9967,7 @@ const EmberHavenEngine = {
             : null;
         if (!buildersApi) {
             try {
-                const mod = await import('./koinonia-builders-bay.js?v=195');
+                const mod = await import('./koinonia-builders-bay.js?v=196');
                 buildersApi = (mod && (mod.default || mod.KoinoniaBuildersBay))
                     || (typeof window !== 'undefined' ? window.KoinoniaBuildersBay : null);
             } catch (_err) {
@@ -10011,7 +10019,7 @@ const EmberHavenEngine = {
             : null;
         if (!campApi) {
             try {
-                const mod = await import('./koinonia-campaigns.js?v=195');
+                const mod = await import('./koinonia-campaigns.js?v=196');
                 campApi = (mod && (mod.default || mod.KoinoniaCampaigns))
                     || (typeof window !== 'undefined' ? window.KoinoniaCampaigns : null);
             } catch (_err) {
@@ -10450,7 +10458,20 @@ const EmberHavenEngine = {
                         </form>
                     </div>
               `
-            : '';
+            : `
+                    <div class="eh-mirror-card" data-eh-settings-member-alias="1">
+                        <div class="eh-mirror-card__head">
+                            <h4>🏷️ Koinonia Alias / IGN</h4>
+                            <span class="eh-mirror-pill">Privacy Shield</span>
+                        </div>
+                        <p class="eh-mirror-muted">Your in-game nickname shown on the island, Co-Op, and leaderboards instead of your real Portal name (2–8 characters).</p>
+                        <form class="eh-guest-rename-form" data-eh-member-alias-form="1">
+                            <input type="text" class="eh-guest-rename-input" name="alias" maxlength="8" minlength="2" autocomplete="off" spellcheck="false" value="${escapeHtml(this.preferencesState.koinonia_alias || '')}" placeholder="e.g. Blaze7" required>
+                            <button type="button" class="eh-btn-secondary eh-btn-sm" data-eh-randomize-alias="1" title="Randomize IGN">🎲</button>
+                            <button type="submit" class="eh-btn-primary eh-btn-sm">Save</button>
+                        </form>
+                    </div>
+              `;
         const prefErr = this.preferencesState.errorMsg
             ? `<div class="eh-coop-error" role="alert">${escapeHtml(this.preferencesState.errorMsg)}</div>`
             : '';
@@ -11330,6 +11351,9 @@ const EmberHavenEngine = {
                 this.preferencesState.loaded = true;
                 this.preferencesState.incognito_mode = Number(data.preferences.incognito_mode) === 1 ? 1 : 0;
                 this.preferencesState.share_first_name_only = Number(data.preferences.share_first_name_only) === 0 ? 0 : 1;
+                this.preferencesState.koinonia_alias = data.preferences.koinonia_alias ? String(data.preferences.koinonia_alias).trim() : '';
+                this.preferencesState.aliasLoaded = true;
+                if (this.preferencesState.koinonia_alias) this.updateLocalPlayerName(this.preferencesState.koinonia_alias);
                 this.preferencesState.errorMsg = '';
             }
         } catch (_err) {
@@ -12022,8 +12046,12 @@ const EmberHavenEngine = {
         `;
     },
 
-    closeSheet() {
+    closeSheet(force = false) {
         if (!this.sheetEl) return;
+        if (!force && this.aliasGateActive && this.sheetEl.querySelector('#ehMemberAliasModal')) {
+            this.showToast('Please choose a Koinonia nickname first to protect your real name.');
+            return;
+        }
         const wasCoopLobby = Boolean(this.sheetEl.querySelector('#ehCoopModal'));
         const wasAvatarModal = Boolean(this.sheetEl.querySelector('#ehAvatarModal') || (this.avatarState && this.avatarState.open));
         if (wasAvatarModal) {
@@ -12622,6 +12650,19 @@ const EmberHavenEngine = {
                     this.audio.playSoftClick();
                     this.closeHudPopovers(false);
                     void this.openCampaignsHub();
+                    return;
+                }
+                const randAliasBtn = target.closest('[data-eh-randomize-alias]');
+                if (randAliasBtn) {
+                    const form = randAliasBtn.closest('form') || (this.sheetEl && this.sheetEl.querySelector('[data-eh-member-alias-form]'));
+                    const inp = form && form.querySelector('input[name="alias"]');
+                    if (inp) { inp.value = this.generateRandomKoinoniaAlias(); inp.focus(); }
+                    return;
+                }
+                if (target.closest('[data-eh-alias-exit]')) {
+                    this.aliasGateActive = false;
+                    this.closeSheet(true);
+                    this.close();
                     return;
                 }
                 if (target.closest('[data-eh-open-quick-actions]')) { this.openQuickActionsModal('greetings'); return; }
@@ -13424,7 +13465,16 @@ const EmberHavenEngine = {
         window.addEventListener('keyup', handleKeyUp);
         this.overlayEl.addEventListener('click', handleOverlayClick);
         this.overlayEl.addEventListener('change', handleOverlayChange);
-        this.overlayEl.addEventListener('submit', handleOverlaySubmit);
+        this.overlayEl.addEventListener('submit', (ev) => {
+            const aliasForm = ev.target && ev.target.closest ? ev.target.closest('[data-eh-member-alias-form]') : null;
+            if (aliasForm) {
+                ev.preventDefault();
+                const inp = aliasForm.querySelector('input[name="alias"]');
+                void this.submitMemberAliasUpdate(inp ? inp.value : '');
+                return;
+            }
+            handleOverlaySubmit(ev);
+        });
         this.overlayEl.addEventListener('touchmove', handleOverlayTouchMove, { passive: true });
         this.canvasHostEl.addEventListener('pointerdown', handleCanvasPointerDown);
         this.canvasHostEl.addEventListener('wheel', handleCanvasWheel, { passive: false });
@@ -13449,6 +13499,101 @@ const EmberHavenEngine = {
             handlePointerMove,
             handlePointerUp
         };
+    },
+
+    generateRandomKoinoniaAlias() {
+        const words = ['Blaze', 'Spark', 'Torch', 'Beacon', 'Harbor', 'Cedar', 'Nova', 'Sol', 'Ember', 'Crest', 'Lumen', 'Wave'];
+        const word = words[Math.floor(Math.random() * words.length)];
+        const num = Math.floor(10 + Math.random() * 89);
+        return (word.slice(0, 6) + num).slice(0, 8);
+    },
+
+    maybePromptMemberAlias() {
+        const isGuest = Boolean(this.publicModeState && this.publicModeState.actorMode === 'guest');
+        if (isGuest || !this.isOpenFlag) return;
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+        if (typeof window !== 'undefined' && window.koinoniaAuthStatus === 'offline-readonly') return;
+        const pubNeeds = Boolean(this.publicModeState && this.publicModeState.profile && this.publicModeState.profile.needsAlias);
+        const prefLoaded = Boolean(this.preferencesState && this.preferencesState.aliasLoaded);
+        const hasAlias = Boolean(this.preferencesState && this.preferencesState.koinonia_alias);
+        if ((prefLoaded && !hasAlias) || (pubNeeds && !hasAlias)) {
+            this.openMemberAliasModal({ required: true });
+        }
+    },
+
+    openMemberAliasModal({ required = true, errorMsg = '' } = {}) {
+        if (!this.sheetEl) return;
+        this.aliasGateActive = Boolean(required);
+        const currentVal = (this.preferencesState && this.preferencesState.koinonia_alias) || '';
+        const errHtml = errorMsg ? `<div class="eh-coop-error" role="alert">${escapeHtml(errorMsg)}</div>` : '';
+        this.sheetEl.className = 'eh-sheet-backdrop eh-sheet-backdrop--center';
+        this.sheetEl.hidden = false;
+        this.sheetEl.innerHTML = `
+            <div id="ehMemberAliasModal" class="eh-sheet eh-sheet--mirror eh-public-modal kpub-modal" role="dialog" aria-modal="true" aria-label="Choose Your Koinonia Nickname">
+                <div class="eh-sheet__head">
+                    <div>
+                        <span class="eh-eyebrow">🛡️ Youth Privacy Shield</span>
+                        <h3>🏷️ Choose Your Koinonia IGN</h3>
+                    </div>
+                    ${required ? '' : '<button type="button" class="eh-sheet__close" data-ember-haven-action="close-sheet" aria-label="Close">✕</button>'}
+                </div>
+                <div class="eh-sheet__body" data-scrollable="1">
+                    <p class="eh-alias-intro">For your safety and privacy, Koinonia uses a fun <strong>in-game nickname (IGN)</strong> instead of your real Portal name on the island, Co-Op rooms, and leaderboards.</p>
+                    ${errHtml}
+                    <form id="ehMemberAliasForm" class="eh-alias-form" data-eh-member-alias-form="1">
+                        <label class="eh-alias-label" for="ehMemberAliasInput">Your In-Game Nickname (2–8 letters/numbers)</label>
+                        <div class="eh-alias-input-row">
+                            <input id="ehMemberAliasInput" type="text" name="alias" class="eh-guest-rename-input" maxlength="8" minlength="2" autocomplete="off" spellcheck="false" value="${escapeHtml(currentVal)}" placeholder="e.g. Blaze7" required>
+                            <button type="button" class="eh-btn-secondary" data-eh-randomize-alias="1" title="Generate a fun nickname">🎲 Random</button>
+                        </div>
+                        <button type="submit" class="eh-btn-primary eh-qa-submit-btn">✅ Save IGN &amp; Enter Koinonia</button>
+                    </form>
+                    <div class="eh-blessings-note">🔒 Avoid real full names, emails, or phone numbers. You can change your IGN anytime in ⚙️ Settings.</div>
+                    ${required ? '<div class="eh-alias-exit-wrap"><button type="button" class="eh-link-btn" data-eh-alias-exit="1">Exit Koinonia for now</button></div>' : ''}
+                </div>
+            </div>
+        `;
+    },
+
+    async submitMemberAliasUpdate(rawAlias) {
+        const cleaned = String(rawAlias || '').trim();
+        if (cleaned.length < 2) {
+            if (this.aliasGateActive) this.openMemberAliasModal({ required: true, errorMsg: 'Please enter 2 to 8 letters or numbers.' });
+            else this.showToast('Nickname must be 2 to 8 letters or numbers.');
+            return;
+        }
+        try {
+            const res = await fetch('/api/koinonia/alias', {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'same-origin',
+                cache: 'no-store',
+                body: JSON.stringify({ alias: cleaned })
+            });
+            const data = await res.json().catch(() => null);
+            if (!res.ok || !data || !data.ok) {
+                const msg = (data && data.error) || 'Could not save nickname right now.';
+                if (this.aliasGateActive) this.openMemberAliasModal({ required: true, errorMsg: msg });
+                else this.showToast(msg);
+                return;
+            }
+            this.preferencesState.koinonia_alias = data.alias;
+            this.preferencesState.aliasLoaded = true;
+            if (this.publicModeState && this.publicModeState.profile) {
+                this.publicModeState.profile.koinoniaAlias = data.alias;
+                this.publicModeState.profile.needsAlias = false;
+            }
+            this.aliasGateActive = false;
+            this.updateLocalPlayerName(data.alias);
+            this.showToast(`🏷️ Welcome to Koinonia, ${data.alias}!`);
+            if (this.sheetEl && this.sheetEl.querySelector('#ehMemberAliasModal')) {
+                this.closeSheet(true);
+            } else if (this.sheetEl && this.sheetEl.querySelector('#ehSettingsModal')) {
+                this.renderSettingsModal();
+            }
+        } catch (_err) {
+            this.showToast('Network error saving nickname.');
+        }
     },
 
     async submitGuestNicknameUpdate(rawName) {
