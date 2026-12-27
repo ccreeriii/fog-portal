@@ -29,9 +29,9 @@
    ========================================================================== */
 
 import * as DEFAULT_THREE from '/vendor/three/three.module.min.js';
-import { buildScenicHorizonBackdrop, sampleOceanWaveHeight } from './koinonia-scenic-horizon.js?v=202';
-import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=202';
-import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere, buildMainMapScenicBase, stepAvatarHeading } from './koinonia-main-map-rig.js?v=202';
+import { buildScenicHorizonBackdrop, sampleOceanWaveHeight } from './koinonia-scenic-horizon.js?v=203';
+import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=203';
+import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere, buildMainMapScenicBase, stepAvatarHeading } from './koinonia-main-map-rig.js?v=203';
 
 const OVERLAY_ID = 'koinoniaDawnbreakOverlay';
 const SEASON_SLUG = 'jan-2027-dawnbreak';
@@ -2426,17 +2426,17 @@ export class DawnbreakMissionEngine {
                             <small data-kdb-role-ability="1">${escapeHtml(activeRoleMeta.abilityLabel)}</small>
                         </span>
                     </button>
-                    <button type="button" class="kdb-role-switch-btn" data-kdb-role-toggle="1" aria-label="Switch Crew Role" title="Switch Crew Role">⇄</button>
+                    <button type="button" class="kdb-role-switch-btn" data-kdb-role-toggle="1" aria-expanded="false" aria-label="Expand Crew Roles" title="Switch Crew Role">▾</button>
                 </div>
                 <div class="kdb-role-drawer" data-kdb-role-drawer="1" hidden>${roleDrawerItemsHtml}</div>
             </div>
             <div class="kdb-controls-bottom">
                 <div class="kdb-joy-pad" data-kdb-joy="1" data-no-orbit="1" style="touch-action:none;" role="application" aria-label="Movement joystick"><div class="kdb-joy-knob" data-kdb-joy-knob="1"></div></div>
                 <div class="kdb-action-cluster" data-no-orbit="1" style="touch-action:none;">
-                    <button type="button" class="kdb-pray-btn" data-kdb-open-prayer="1">✨ Pause &amp; Center</button>
+                    <button type="button" class="kdb-pray-btn" data-kdb-open-prayer="1" title="Pause & Center (Moment of Peace)"><span>✨</span><small>Peace</small></button>
                     <div class="kdb-action-row">
-                        <button type="button" class="kdb-dash-btn" data-kdb-dash="1" style="touch-action:none;">${this.isBoatMode ? '⚡ BOOST' : '⚡ DASH'}</button>
-                        ${this.isBoatMode ? '' : '<button type="button" class="kdb-jump-btn" data-kdb-jump="1" style="touch-action:none;">⬆ JUMP</button>'}
+                        <button type="button" class="kdb-dash-btn" data-kdb-dash="1" style="touch-action:none;"><span>⚡</span><small>${this.isBoatMode ? 'BOOST' : 'DASH'}</small></button>
+                        ${this.isBoatMode ? '' : '<button type="button" class="kdb-jump-btn" data-kdb-jump="1" style="touch-action:none;"><span>⬆</span><small>JUMP</small></button>'}
                     </div>
                 </div>
             </div>
@@ -2482,6 +2482,8 @@ export class DawnbreakMissionEngine {
         if (abEl) abEl.textContent = this.roleAbilityActive === this.activeRole ? '✨ Active!' : activeMeta.abilityLabel;
         const trigEl = this.overlayEl.querySelector('[data-kdb-role-trigger="1"]');
         if (trigEl && trigEl.classList) trigEl.classList.toggle('is-active', this.roleAbilityActive === this.activeRole);
+        const rTog = this.overlayEl.querySelector('[data-kdb-role-toggle="1"]');
+        if (rTog) { rTog.textContent = this.roleDrawerOpen ? '▴' : '▾'; rTog.setAttribute('aria-expanded', this.roleDrawerOpen ? 'true' : 'false'); }
         this.overlayEl.querySelectorAll('[data-kdb-role]').forEach((btn) => {
             btn.classList.toggle('is-active', btn.getAttribute('data-kdb-role') === this.activeRole);
         });
@@ -2595,6 +2597,8 @@ export class DawnbreakMissionEngine {
             }
             if (target.closest('[data-kdb-role-toggle]')) {
                 this.roleDrawerOpen = !this.roleDrawerOpen;
+                    const _rt = this.overlayEl && this.overlayEl.querySelector('[data-kdb-role-toggle="1"]');
+                    if (_rt) { _rt.textContent = this.roleDrawerOpen ? '▴' : '▾'; _rt.setAttribute('aria-expanded', this.roleDrawerOpen ? 'true' : 'false'); }
                 const dr = this.overlayEl.querySelector('[data-kdb-role-drawer="1"]');
                 if (dr) dr.hidden = !this.roleDrawerOpen;
                 return;

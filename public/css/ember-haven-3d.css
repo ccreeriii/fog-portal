@@ -10229,3 +10229,286 @@ body.eh-body-locked {
     border-color: #FEF08A;
     color: #0F172A;
 }
+
+/* ============================================================================
+   v203 — Pro Topographic Zoomable Map, Perfect-Circle Joystick,
+          Stacked Circular DASH/JUMP, Compact Peace Pill & Top-Right Role Pill
+   ============================================================================ */
+.eh-db-reg-strip {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    overflow-x: auto;
+    padding: 2px 1px 6px;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+}
+.eh-db-reg-strip::-webkit-scrollbar { display: none; }
+.eh-db-reg-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    flex-shrink: 0;
+    padding: 5px 10px;
+    border-radius: 999px;
+    border: 1px solid #D6CFC7;
+    background: #FAF8F5;
+    color: #2C1810;
+    font-size: 11px;
+    font-weight: 800;
+    cursor: pointer;
+    white-space: nowrap;
+}
+.eh-db-reg-chip span {
+    font-size: 10px;
+    font-weight: 700;
+    color: #92400E;
+    background: #FEF3C7;
+    padding: 1px 6px;
+    border-radius: 999px;
+}
+.eh-db-reg-chip.is-active {
+    background: #2C1810;
+    color: #FEF3C7;
+    border-color: #D97706;
+}
+.eh-db-reg-chip.is-active span {
+    background: rgba(245, 158, 11, 0.25);
+    color: #FDE68A;
+}
+.eh-db-overworld-wrap,
+.kdb-map-canvas,
+.kdb-overworld-map {
+    min-height: 260px;
+    height: auto;
+    aspect-ratio: 640 / 460;
+    border: 1.5px solid #D6C7B5;
+    background: linear-gradient(180deg, #0C243B 0%, #123A58 52%, #0E4B5A 100%);
+    box-shadow: 0 8px 22px rgba(15, 23, 42, 0.22), inset 0 0 24px rgba(4, 16, 28, 0.42);
+}
+.eh-db-map-hud-bar {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    right: 8px;
+    z-index: 4;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    pointer-events: none;
+}
+.eh-db-zoom-back-btn {
+    pointer-events: auto;
+    padding: 5px 10px;
+    border-radius: 999px;
+    border: 1px solid rgba(253, 224, 71, 0.72);
+    background: rgba(28, 22, 18, 0.9);
+    color: #FEF3C7;
+    font-size: 11px;
+    font-weight: 800;
+    cursor: pointer;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+}
+.eh-db-zoom-title {
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: rgba(28, 22, 18, 0.78);
+    border: 1px solid rgba(254, 243, 199, 0.25);
+    color: #FFFBEB;
+    font-size: 10.5px;
+    font-weight: 700;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.eh-db-region-hit {
+    cursor: pointer;
+    transition: opacity 0.16s ease;
+}
+.eh-db-region-hit:hover {
+    opacity: 0.94;
+}
+
+/* Main-Map Consistent Warm Espresso & Amber HUD Styling */
+.kdb-hud-title {
+    background: rgba(28, 22, 18, 0.86);
+    border: 1px solid rgba(253, 224, 71, 0.42);
+    box-shadow: 0 8px 22px rgba(15, 10, 6, 0.35);
+}
+.kdb-icon-btn {
+    background: rgba(28, 22, 18, 0.86);
+    border: 1px solid rgba(254, 243, 199, 0.28);
+    color: #FFFBEB;
+}
+.kdb-icon-btn--close {
+    background: #DC2626;
+    border-color: rgba(254, 202, 202, 0.45);
+}
+
+/* Collapsible Top-Right Role Pill (Moved out of middle-right so it never blocks gameplay) */
+.kdb-role-pill-wrap {
+    top: calc(max(10px, env(safe-area-inset-top, 10px)) + 42px);
+    right: 10px;
+    transform: none;
+    z-index: 24;
+}
+.kdb-role-pill {
+    background: rgba(28, 22, 18, 0.88);
+    border: 1.5px solid rgba(245, 158, 11, 0.65);
+    box-shadow: 0 6px 16px rgba(15, 10, 6, 0.38);
+}
+.kdb-role-trigger {
+    padding: 5px 9px;
+    gap: 6px;
+}
+.kdb-role-trigger__icon {
+    font-size: 15px;
+}
+.kdb-role-trigger__copy strong {
+    font-size: 11px;
+    color: #FDE68A;
+}
+.kdb-role-trigger__copy small {
+    font-size: 9.5px;
+    color: #E7E5E4;
+}
+.kdb-role-switch-btn {
+    padding: 0 9px;
+    font-size: 12px;
+    color: #FDE68A;
+    background: rgba(245, 158, 11, 0.14);
+}
+.kdb-role-drawer {
+    background: rgba(28, 22, 18, 0.95);
+    border: 1px solid rgba(245, 158, 11, 0.55);
+    min-width: 168px;
+}
+.kdb-minimap-wrap {
+    top: calc(max(10px, env(safe-area-inset-top, 10px)) + 86px);
+    right: 10px;
+    background: rgba(28, 22, 18, 0.88);
+    border-color: rgba(245, 158, 11, 0.72);
+}
+
+/* Bottom Controls: Guaranteed Perfect-Circle Joystick + Stacked Circular DASH/JUMP + Compact Peace Pill */
+.kdb-controls-bottom {
+    left: 14px;
+    right: 14px;
+    bottom: max(14px, env(safe-area-inset-bottom, 14px));
+    gap: 12px;
+    align-items: flex-end;
+}
+.kdb-joy-pad {
+    width: 108px;
+    height: 108px;
+    min-width: 108px;
+    min-height: 108px;
+    aspect-ratio: 1 / 1;
+    flex: 0 0 108px;
+    box-sizing: border-box;
+    background: radial-gradient(circle at 50% 50%, rgba(28, 22, 18, 0.28) 0%, rgba(28, 22, 18, 0.64) 100%);
+    border: 2px solid rgba(254, 243, 199, 0.5);
+}
+.kdb-joy-knob {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
+    flex: 0 0 44px;
+    aspect-ratio: 1 / 1;
+}
+.kdb-action-cluster {
+    display: flex;
+    flex-direction: row;
+    align-items: flex-end;
+    gap: 10px;
+    flex-shrink: 0;
+}
+.kdb-pray-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    height: 36px;
+    padding: 0 11px;
+    border-radius: 999px;
+    border: 1.5px solid rgba(253, 224, 71, 0.72);
+    background: linear-gradient(135deg, rgba(180, 83, 9, 0.92) 0%, rgba(217, 119, 6, 0.92) 100%);
+    color: #FFFBEB;
+    font-size: 11px;
+    font-weight: 800;
+    line-height: 1;
+    white-space: nowrap;
+    box-shadow: 0 5px 14px rgba(15, 10, 6, 0.36);
+    margin-bottom: 4px;
+}
+.kdb-pray-btn small {
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.01em;
+}
+.kdb-action-row {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+}
+.kdb-dash-btn,
+.kdb-jump-btn {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1px;
+    border-radius: 50%;
+    padding: 0;
+    aspect-ratio: 1 / 1;
+    flex-shrink: 0;
+    line-height: 1;
+    box-sizing: border-box;
+}
+.kdb-dash-btn {
+    width: 54px;
+    height: 54px;
+    border: 2px solid rgba(224, 242, 254, 0.88);
+    background: linear-gradient(145deg, #0369A1 0%, #0EA5E9 100%);
+    color: #FFFFFF;
+    font-size: 14px;
+    box-shadow: 0 6px 14px rgba(2, 132, 199, 0.42);
+}
+.kdb-dash-btn small {
+    font-size: 9px;
+    font-weight: 900;
+    letter-spacing: 0.04em;
+}
+.kdb-jump-btn {
+    width: 62px;
+    height: 62px;
+    border: 2px solid rgba(254, 240, 138, 0.92);
+    background: linear-gradient(145deg, #D97706 0%, #F59E0B 100%);
+    color: #FFFBEB;
+    font-size: 15px;
+    box-shadow: 0 7px 16px rgba(180, 83, 9, 0.45);
+}
+.kdb-jump-btn small {
+    font-size: 9.5px;
+    font-weight: 900;
+    letter-spacing: 0.04em;
+}
+@media (max-width: 560px) {
+    .kdb-role-pill-wrap {
+        top: calc(max(10px, env(safe-area-inset-top, 10px)) + 36px);
+    }
+    .kdb-minimap-wrap {
+        top: calc(max(10px, env(safe-area-inset-top, 10px)) + 78px);
+    }
+    .kdb-joy-pad {
+        width: 100px;
+        height: 100px;
+        min-width: 100px;
+        min-height: 100px;
+        flex: 0 0 100px;
+    }
+}

@@ -32,7 +32,7 @@ import {
     buildSanctuaryRelicsGroup,
     updateSanctuaryRelics,
     createChapterStage
-} from './ember-haven-chapters.js?v=202';
+} from './ember-haven-chapters.js?v=203';
 import {
     DEFAULT_ARCHIPELAGO_PLACES,
     PUBLIC_GENERAL_DISTRICTS,
@@ -62,35 +62,35 @@ import {
     stepFreeRoamWalker,
     createOuterCrowdManager,
     updatePlayerWalk
-} from './koinonia-world-map.js?v=202';
+} from './koinonia-world-map.js?v=203';
 import {
     composeKoinoniaPostcard
-} from './koinonia-postcard.js?v=202';
+} from './koinonia-postcard.js?v=203';
 import {
     KoinoniaSports
-} from './koinonia-sports.js?v=202';
+} from './koinonia-sports.js?v=203';
 import {
     KoinoniaStoryRescue
-} from './koinonia-story-rescue.js?v=202';
+} from './koinonia-story-rescue.js?v=203';
 import {
     KoinoniaObbyCore,
     formatSpeedrunMs
-} from './koinonia-obby-core.js?v=202';
+} from './koinonia-obby-core.js?v=203';
 import {
     KoinoniaAlphaSession1
-} from './koinonia-alpha-session1.js?v=202';
+} from './koinonia-alpha-session1.js?v=203';
 import {
     KoinoniaAlphaSession2
-} from './koinonia-alpha-session2.js?v=202';
+} from './koinonia-alpha-session2.js?v=203';
 import {
     buildScenicHorizonBackdrop
-} from './koinonia-scenic-horizon.js?v=202';
+} from './koinonia-scenic-horizon.js?v=203';
 import {
     KoinoniaAlphaHub
-} from './koinonia-alpha-hub.js?v=202';
-import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=202';
-import { KoinoniaSummitTrials } from './koinonia-summit-trials.js?v=202';
-import { createMainMapCameraRig, stepAvatarHeading } from './koinonia-main-map-rig.js?v=202';
+} from './koinonia-alpha-hub.js?v=203';
+import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=203';
+import { KoinoniaSummitTrials } from './koinonia-summit-trials.js?v=203';
+import { createMainMapCameraRig, stepAvatarHeading } from './koinonia-main-map-rig.js?v=203';
 
 const TREE_STAGE_THRESHOLDS = [0, 100, 300, 600, 1000, 1600, 2500];
 
@@ -10011,7 +10011,7 @@ const EmberHavenEngine = {
             : null;
         if (!sfApi) {
             try {
-                const mod = await import('./koinonia-sports-fest.js?v=202');
+                const mod = await import('./koinonia-sports-fest.js?v=203');
                 sfApi = (mod && (mod.default || mod.KoinoniaSportsFest))
                     || (typeof window !== 'undefined' ? window.KoinoniaSportsFest : null);
             } catch (_err) {
@@ -10257,7 +10257,7 @@ const EmberHavenEngine = {
             : null;
         if (!buildersApi) {
             try {
-                const mod = await import('./koinonia-builders-bay.js?v=202');
+                const mod = await import('./koinonia-builders-bay.js?v=203');
                 buildersApi = (mod && (mod.default || mod.KoinoniaBuildersBay))
                     || (typeof window !== 'undefined' ? window.KoinoniaBuildersBay : null);
             } catch (_err) {
@@ -10338,116 +10338,157 @@ const EmberHavenEngine = {
         for (let i = 0; i < days.length; i += 1) dayByNum[days[i].day] = days[i];
         const highest = (data && data.progress && Number(data.progress.highestCompletedDay)) || 0;
         const currentNextDay = Math.min(30, highest + 1);
+        const st = this.dawnbreakState || {};
+        const focusedRegion = st.focusedRegion || null;
 
-        // 30 deterministic coordinates across 5 visually distinct archipelago islands
+        const REGIONS = [
+            { key: "harbor_port", icon: "\u2693", label: "Harbor Port", weekTag: "Wk 1", viewBox: "185 205 260 190", cx: 315, cy: 300, days: [1, 2, 3, 4, 5, 6] },
+            { key: "open_sea_voyage", icon: "\u26F5", label: "Sea Channel", weekTag: "Wk 2", viewBox: "375 185 265 205", cx: 515, cy: 292, days: [7, 11, 12, 13, 14] },
+            { key: "mountain_ridge", icon: "\u26F0\uFE0F", label: "Highland Ridge", weekTag: "Wk 2-3", viewBox: "40 25 275 215", cx: 175, cy: 132, days: [8, 9, 10, 15, 16, 17, 18, 21] },
+            { key: "coral_lagoon", icon: "\u{1FAB8}", label: "Coral Lagoon", weekTag: "Wk 3-4", viewBox: "25 245 245 195", cx: 145, cy: 344, days: [19, 20, 22, 23, 24, 25] },
+            { key: "spire_terraces", icon: "\u{1F305}", label: "Sunspire Town", weekTag: "Wk 4", viewBox: "310 15 290 195", cx: 455, cy: 112, days: [26, 27, 28, 29, 30] }
+        ];
+        const activeRegionObj = focusedRegion ? REGIONS.find((r) => r.key === focusedRegion) || null : null;
+        const activeViewBox = activeRegionObj ? activeRegionObj.viewBox : "0 0 640 460";
+        const isZoomed = Boolean(activeRegionObj);
+
         const NODE_POS = {
-            // 1. Harbor Port & Docks (Center-South Hub: Days 1-6)
-            1: [330, 326], 2: [365, 344], 3: [406, 340], 4: [428, 308], 5: [392, 282], 6: [348, 290],
-            // 2. Open Sea & Lighthouse Channel (East/SE Boat Voyage: Days 7, 11-14)
-            7: [484, 318], 11: [534, 348], 12: [596, 330], 13: [646, 286], 14: [626, 232],
-            // 3. Highland Switchback Ridge (Northwest Mountain Climb: Days 8-10, 15-18, 21)
-            8: [248, 224], 9: [194, 198], 10: [244, 166], 15: [170, 146], 16: [222, 114], 17: [152, 96], 18: [212, 74], 21: [274, 92],
-            // 4. Crystal Coral Reef Lagoon (Southwest Lagoon: Days 19-20, 22-25)
-            19: [192, 286], 20: [144, 318], 22: [104, 356], 23: [154, 378], 24: [212, 368], 25: [256, 336],
-            // 5. Sunspire Terraced Town (Northeast Plaza & Finale: Days 26-30)
-            26: [434, 174], 27: [488, 148], 28: [544, 134], 29: [586, 102], 30: [528, 72]
+            1: [256, 312], 2: [294, 336], 3: [338, 332], 4: [364, 298], 5: [332, 266], 6: [284, 274],
+            7: [426, 304], 11: [472, 336], 12: [528, 322], 13: [576, 276], 14: [552, 226],
+            8: [212, 198], 9: [152, 184], 10: [204, 150], 15: [128, 138], 16: [184, 108], 17: [110, 94], 18: [164, 68], 21: [232, 82],
+            19: [176, 290], 20: [122, 314], 22: [80, 356], 23: [132, 386], 24: [186, 376], 25: [218, 340],
+            26: [368, 160], 27: [420, 134], 28: [478, 124], 29: [524, 92], 30: [460, 62]
         };
 
-        const routePts = (nums) => nums.map((n) => (NODE_POS[n] ? `${NODE_POS[n][0]},${NODE_POS[n][1]}` : '')).filter(Boolean).join(' ');
+        const routePts = (nums) => nums.map((n) => (NODE_POS[n] ? NODE_POS[n][0] + "," + NODE_POS[n][1] : "")).filter(Boolean).join(" ");
         const nodesSvg = [];
         for (let dayNum = 1; dayNum <= 30; dayNum += 1) {
             const pos = NODE_POS[dayNum];
             if (!pos) continue;
-            const d = dayByNum[dayNum] || { day: dayNum, completed: false, unlocked: false, mode: 'solo', title: `Day ${dayNum}` };
+            const d = dayByNum[dayNum] || { day: dayNum, completed: false, unlocked: false, mode: "solo", title: "Day " + dayNum, region: "harbor_port" };
             const isSelected = Number(selectedDayNum) === dayNum;
             const isCurrent = d.unlocked && !d.completed && dayNum === currentNextDay;
-            let fill = '#64748B';
-            let stroke = '#CBD5E1';
-            let stateClass = 'is-locked';
-            if (d.completed) {
-                fill = '#10B981';
-                stroke = '#FEF08A';
-                stateClass = 'is-done';
-            } else if (isCurrent) {
-                fill = '#F59E0B';
-                stroke = '#FEF08A';
-                stateClass = 'is-current';
-            } else if (d.unlocked) {
-                fill = '#0284C7';
-                stroke = '#BAE6FD';
-                stateClass = 'is-unlocked';
-            }
-            const labelText = String(dayNum);
-            const r = d.mode === 'coop' ? 15 : 13.5;
-            nodesSvg.push(`
-                <g class="eh-db-map-node ${stateClass}${isSelected ? ' is-selected' : ''}" data-eh-dawnbreak-select-day="${dayNum}" role="button" tabindex="0" aria-label="Day ${dayNum}: ${escapeHtml(d.title || '')}">
-                    ${isCurrent ? `<circle class="eh-db-node-pulse" cx="${pos[0]}" cy="${pos[1]}" r="18" fill="none" stroke="#FDE047" stroke-width="2.6"></circle>` : ''}
-                    <circle class="eh-db-node-ring" cx="${pos[0]}" cy="${pos[1]}" r="${r}" fill="${fill}" stroke="${stroke}" stroke-width="${isSelected ? '3.5' : '2.2'}"></circle>
-                    <text x="${pos[0]}" y="${pos[1] + 4}" text-anchor="middle" fill="#FFFFFF" font-size="10.5" font-weight="800" pointer-events="none">${labelText}</text>
-                </g>
-            `);
+            const inFocus = !isZoomed || (activeRegionObj && activeRegionObj.days.includes(dayNum));
+            let fill = "#475569";
+            let stroke = "#94A3B8";
+            let stateClass = "is-locked";
+            if (d.completed) { fill = "#059669"; stroke = "#FDE68A"; stateClass = "is-done"; }
+            else if (isCurrent) { fill = "#D97706"; stroke = "#FEF08A"; stateClass = "is-current"; }
+            else if (d.unlocked) { fill = "#0284C7"; stroke = "#E0F2FE"; stateClass = "is-unlocked"; }
+            const r = isZoomed ? (d.mode === "coop" ? 13 : 11.5) : (d.mode === "coop" ? 12.5 : 11);
+            const shortTitle = String(d.title || "").length > 18 ? String(d.title).slice(0, 17) + "\u2026" : String(d.title || "");
+            const zoomedCaption = (isZoomed && inFocus) ? `<rect x="${pos[0] - 42}" y="${pos[1] + r + 3}" width="84" height="14" rx="5" fill="rgba(24,18,14,0.86)" stroke="rgba(253,230,138,0.45)" stroke-width="0.7" pointer-events="none"></rect><text x="${pos[0]}" y="${pos[1] + r + 12.5}" text-anchor="middle" fill="#FFFBEB" font-size="7.5" font-weight="700" pointer-events="none">${escapeHtml(shortTitle)}</text>` : "";
+            nodesSvg.push(`<g class="eh-db-map-node ${stateClass}${isSelected ? " is-selected" : ""}" data-eh-dawnbreak-select-day="${dayNum}" data-eh-db-node-region="${escapeHtml(d.region || "harbor_port")}" opacity="${inFocus ? "1" : "0.28"}" role="button" tabindex="0" aria-label="Day ${dayNum}: ${escapeHtml(d.title || "")}">${isCurrent ? `<circle class="eh-db-node-pulse" cx="${pos[0]}" cy="${pos[1]}" r="${r + 5}" fill="none" stroke="#FDE047" stroke-width="2.2"></circle>` : ""}<circle class="eh-db-node-ring" cx="${pos[0]}" cy="${pos[1]}" r="${r}" fill="${fill}" stroke="${stroke}" stroke-width="${isSelected ? "3" : "1.8"}"></circle><text x="${pos[0]}" y="${pos[1] + 3.5}" text-anchor="middle" fill="#FFFFFF" font-size="${isZoomed ? "9.5" : "9"}" font-weight="800" pointer-events="none">${dayNum}</text>${zoomedCaption}</g>`);
         }
 
+        const regionChipsHtml = REGIONS.map((reg) => {
+            const doneInReg = reg.days.filter((dn) => dayByNum[dn] && dayByNum[dn].completed).length;
+            const isAct = focusedRegion === reg.key;
+            return `<button type="button" class="eh-db-reg-chip${isAct ? " is-active" : ""}" data-eh-dawnbreak-region="${reg.key}">${reg.icon} ${escapeHtml(reg.label)} <span>${doneInReg}/${reg.days.length}</span></button>`;
+        }).join("");
+
+        const mapHeaderOverlay = isZoomed
+            ? `<div class="eh-db-map-hud-bar"><button type="button" class="eh-db-zoom-back-btn" data-eh-dawnbreak-zoom-out="1">\u2190 Full Map</button><span class="eh-db-zoom-title">${activeRegionObj.icon} ${escapeHtml(activeRegionObj.label)} \u00B7 Tap an unlocked day to play</span></div>`
+            : `<div class="eh-db-map-hud-bar"><span class="eh-db-zoom-title">\u{1F9ED} Tap any Island Region to zoom in</span></div>`;
+
         return `
-            <div class="eh-db-overworld-wrap kdb-map-canvas kdb-overworld-map" data-eh-db-overworld="1">
-                <svg class="eh-db-overworld-svg" width="100%" height="100%" viewBox="0 0 760 430" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Dawnbreak 30-Day Archipelago Overworld Map">
+            <div class="eh-db-reg-strip" role="tablist" aria-label="Zoom to Region">
+                <button type="button" class="eh-db-reg-chip${!isZoomed ? " is-active" : ""}" data-eh-dawnbreak-zoom-out="1">\u{1F5FA}\uFE0F All</button>
+                ${regionChipsHtml}
+            </div>
+            <div class="eh-db-overworld-wrap kdb-map-canvas kdb-overworld-map${isZoomed ? " is-zoomed" : ""}" data-eh-db-overworld="1">
+                ${mapHeaderOverlay}
+                <svg class="eh-db-overworld-svg" width="100%" height="100%" viewBox="${activeViewBox}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Dawnbreak 30-Day Archipelago Overworld Map">
                     <defs>
-                        <linearGradient id="dbSeaGrad" x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="0%" stop-color="#0369A1"></stop>
-                            <stop offset="55%" stop-color="#0284C7"></stop>
-                            <stop offset="100%" stop-color="#0E7490"></stop>
+                        <linearGradient id="dbSeaGrad" x1="0" y1="0" x2="0.4" y2="1">
+                            <stop offset="0%" stop-color="#0C243B"></stop>
+                            <stop offset="50%" stop-color="#123A58"></stop>
+                            <stop offset="100%" stop-color="#0E4B5A"></stop>
                         </linearGradient>
                         <radialGradient id="dbReefGlow" cx="50%" cy="50%" r="50%">
-                            <stop offset="0%" stop-color="#2DD4BF" stop-opacity="0.72"></stop>
-                            <stop offset="100%" stop-color="#0E7490" stop-opacity="0"></stop>
+                            <stop offset="0%" stop-color="#2DD4BF" stop-opacity="0.58"></stop>
+                            <stop offset="65%" stop-color="#0D9488" stop-opacity="0.22"></stop>
+                            <stop offset="100%" stop-color="#0E4B5A" stop-opacity="0"></stop>
                         </radialGradient>
+                        <pattern id="dbChartGrid" width="40" height="40" patternUnits="userSpaceOnUse">
+                            <path d="M 40 0 L 0 0 0 40" fill="none" stroke="rgba(254,243,199,0.06)" stroke-width="0.8"></path>
+                        </pattern>
+                        <filter id="dbLandShadow" x="-10%" y="-10%" width="120%" height="120%">
+                            <feDropShadow dx="0" dy="4" stdDeviation="4" flood-color="#04101C" flood-opacity="0.55"></feDropShadow>
+                        </filter>
                     </defs>
-                    <rect x="0" y="0" width="760" height="430" fill="url(#dbSeaGrad)"></rect>
-                    <!-- Decorative ocean ripples & compass -->
-                    <path d="M40 245 Q90 235 140 245 T240 245" fill="none" stroke="rgba(255,255,255,0.16)" stroke-width="2"></path>
-                    <path d="M470 392 Q530 382 590 392 T710 392" fill="none" stroke="rgba(255,255,255,0.16)" stroke-width="2"></path>
-                    <circle cx="708" cy="54" r="24" fill="rgba(15,23,42,0.35)" stroke="rgba(254,240,138,0.65)" stroke-width="1.5"></circle>
-                    <text x="708" y="42" text-anchor="middle" fill="#FEF08A" font-size="10" font-weight="800">N</text>
-                    <polygon points="708,45 713,58 708,55 703,58" fill="#FEF08A"></polygon>
+                    <rect x="0" y="0" width="640" height="460" fill="url(#dbSeaGrad)"></rect>
+                    <rect x="0" y="0" width="640" height="460" fill="url(#dbChartGrid)"></rect>
+                    <!-- Bathymetric depth rings & compass rose -->
+                    <path d="M22,228 Q160,210 310,232 T620,214" fill="none" stroke="rgba(186,230,253,0.09)" stroke-width="1.2"></path>
+                    <path d="M18,424 Q200,404 390,428 T624,408" fill="none" stroke="rgba(186,230,253,0.09)" stroke-width="1.2"></path>
+                    <g opacity="0.85">
+                        <circle cx="598" cy="48" r="22" fill="rgba(24,18,14,0.62)" stroke="rgba(253,230,138,0.55)" stroke-width="1.2"></circle>
+                        <circle cx="598" cy="48" r="16" fill="none" stroke="rgba(253,230,138,0.22)" stroke-width="0.8" stroke-dasharray="2 3"></circle>
+                        <polygon points="598,32 602,48 598,44 594,48" fill="#F59E0B"></polygon>
+                        <polygon points="598,64 602,48 598,52 594,48" fill="#CBD5E1" opacity="0.7"></polygon>
+                        <text x="598" y="23" text-anchor="middle" fill="#FEF3C7" font-size="8.5" font-weight="800">N</text>
+                    </g>
 
-                    <!-- Region 4: Crystal Coral Reef Lagoon (SW) -->
-                    <ellipse cx="178" cy="340" rx="115" ry="72" fill="url(#dbReefGlow)"></ellipse>
-                    <path d="M84,344 C92,294 164,264 236,288 C286,306 286,368 232,394 C166,416 78,392 84,344 Z" fill="#14B8A6" fill-opacity="0.55" stroke="#5EEAD4" stroke-width="2.5"></path>
-                    <text x="176" y="414" text-anchor="middle" fill="#CCFBF1" font-size="11.5" font-weight="800">🪸 Crystal Coral Reef Lagoon</text>
+                    <!-- REGION 4: Crystal Coral Reef Lagoon (SW) -->
+                    <g class="eh-db-region-hit" data-eh-dawnbreak-region="coral_lagoon" role="button" tabindex="0" aria-label="Zoom to Coral Lagoon">
+                        <ellipse cx="148" cy="346" rx="108" ry="68" fill="url(#dbReefGlow)"></ellipse>
+                        <path d="M58,348 L74,306 L114,276 L176,272 L222,298 L236,342 L212,388 L156,412 L94,404 L58,374 Z" fill="#134E4A" fill-opacity="0.78" stroke="#5EEAD4" stroke-width="2" filter="url(#dbLandShadow)"></path>
+                        <path d="M84,344 L106,304 L164,296 L204,322 L198,366 L152,388 L100,378 Z" fill="#0F766E" fill-opacity="0.65" stroke="#99F6E4" stroke-width="1" stroke-dasharray="3 3"></path>
+                        <rect x="64" y="416" width="144" height="19" rx="9" fill="rgba(24,18,14,0.8)" stroke="rgba(94,234,212,0.5)" stroke-width="1"></rect>
+                        <text x="136" y="429" text-anchor="middle" fill="#CCFBF1" font-size="9.5" font-weight="800">\u{1FAB8} CORAL LAGOON \u00B7 WK 3-4</text>
+                    </g>
 
-                    <!-- Region 3: Highland Switchback Ridge (NW) -->
-                    <path d="M108,162 C112,92 178,44 268,54 C334,62 346,136 312,196 C276,248 164,254 118,214 Z" fill="#15803D" stroke="#86EFAC" stroke-width="2.5"></path>
-                    <polygon points="154,118 192,62 230,118" fill="#166534" opacity="0.65"></polygon>
-                    <polygon points="222,126 266,68 308,126" fill="#166534" opacity="0.65"></polygon>
-                    <text x="214" y="38" text-anchor="middle" fill="#DCFCE7" font-size="11.5" font-weight="800">⛰️ Highland Switchback Ridge</text>
+                    <!-- REGION 3: Highland Switchback Ridge (NW) -->
+                    <g class="eh-db-region-hit" data-eh-dawnbreak-region="mountain_ridge" role="button" tabindex="0" aria-label="Zoom to Highland Ridge">
+                        <path d="M68,166 L82,102 L126,56 L192,46 L252,66 L278,122 L262,188 L216,224 L138,224 L84,202 Z" fill="#14532D" stroke="#D6C7B5" stroke-width="2.2" filter="url(#dbLandShadow)"></path>
+                        <path d="M96,156 L112,104 L162,72 L226,82 L248,136 L220,186 L146,196 Z" fill="#166534" stroke="rgba(187,247,208,0.35)" stroke-width="1.2"></path>
+                        <path d="M124,142 L154,94 L208,104 L216,152 L162,168 Z" fill="#15803D" stroke="rgba(254,243,199,0.28)" stroke-width="1"></path>
+                        <polygon points="150,92 172,58 194,92" fill="#334155" stroke="#CBD5E1" stroke-width="1"></polygon>
+                        <polygon points="164,72 172,58 180,72" fill="#F8FAFC"></polygon>
+                        <rect x="82" y="20" width="166" height="19" rx="9" fill="rgba(24,18,14,0.8)" stroke="rgba(134,239,172,0.5)" stroke-width="1"></rect>
+                        <text x="165" y="33" text-anchor="middle" fill="#DCFCE7" font-size="9.5" font-weight="800">\u26F0\uFE0F HIGHLAND RIDGE \u00B7 WK 2-3</text>
+                    </g>
 
-                    <!-- Region 1: Harbor Port & Docks (Center-South Hub) -->
-                    <path d="M304,268 L442,264 L456,336 L416,366 L320,362 L296,312 Z" fill="#D97706" fill-opacity="0.28" stroke="#FDE68A" stroke-width="2.5"></path>
-                    <rect x="314" y="274" width="124" height="82" rx="14" fill="#65A30D" stroke="#FEF08A" stroke-width="2"></rect>
-                    <rect x="412" y="316" width="52" height="16" rx="4" fill="#92400E" stroke="#FDE68A" stroke-width="1.5"></rect>
-                    <text x="376" y="384" text-anchor="middle" fill="#FEF9C3" font-size="11.5" font-weight="800">⚓ Harbor Port &amp; Docks</text>
+                    <!-- REGION 1: Harbor Port & Docks (Center Hub) -->
+                    <g class="eh-db-region-hit" data-eh-dawnbreak-region="harbor_port" role="button" tabindex="0" aria-label="Zoom to Harbor Port">
+                        <path d="M232,272 L280,248 L362,250 L392,286 L384,344 L334,364 L256,356 L226,316 Z" fill="#C29B6B" stroke="#FEF3C7" stroke-width="2" filter="url(#dbLandShadow)"></path>
+                        <path d="M244,278 L286,258 L354,260 L376,292 L368,334 L326,350 L264,344 L240,312 Z" fill="#3F6212" stroke="rgba(254,243,199,0.45)" stroke-width="1.2"></path>
+                        <rect x="358" y="302" width="46" height="13" rx="3" fill="#78350F" stroke="#FDE68A" stroke-width="1.2"></rect>
+                        <rect x="382" y="280" width="11" height="35" rx="2" fill="#92400E" stroke="#FDE68A" stroke-width="1"></rect>
+                        <rect x="236" y="370" width="150" height="19" rx="9" fill="rgba(24,18,14,0.85)" stroke="rgba(251,191,36,0.75)" stroke-width="1.1"></rect>
+                        <text x="311" y="383" text-anchor="middle" fill="#FEF3C7" font-size="9.5" font-weight="800">\u2693 HARBOR PORT \u00B7 WK 1</text>
+                    </g>
 
-                    <!-- Region 2: Open Sea & Lighthouse Channel (East/SE) -->
-                    <path d="M472,298 C518,248 614,202 678,224 C716,238 712,334 654,368 C584,404 494,382 472,298 Z" fill="#0369A1" fill-opacity="0.48" stroke="#7DD3FC" stroke-width="2" stroke-dasharray="6 5"></path>
-                    <ellipse cx="634" cy="236" rx="34" ry="22" fill="#E2E8F0" stroke="#FDE047" stroke-width="2"></ellipse>
-                    <text x="588" y="392" text-anchor="middle" fill="#E0F2FE" font-size="11.5" font-weight="800">⛵ Open Sea &amp; Lighthouse Channel</text>
+                    <!-- REGION 2: Open Sea & Lighthouse Channel (East/SE) -->
+                    <g class="eh-db-region-hit" data-eh-dawnbreak-region="open_sea_voyage" role="button" tabindex="0" aria-label="Zoom to Sea Channel">
+                        <path d="M406,298 L452,244 L538,204 L604,220 L616,286 L576,354 L494,370 L422,342 Z" fill="rgba(14,116,144,0.34)" stroke="#7DD3FC" stroke-width="1.5" stroke-dasharray="5 4"></path>
+                        <polygon points="532,226 558,208 584,224 574,248 538,246" fill="#94A3B8" stroke="#FEF08A" stroke-width="1.6" filter="url(#dbLandShadow)"></polygon>
+                        <polygon points="484,322 504,312 518,330 494,342" fill="#475569" stroke="#CBD5E1" stroke-width="1.1"></polygon>
+                        <path d="M556,222 L614,194 L614,244 Z" fill="rgba(254,240,138,0.16)"></path>
+                        <rect x="424" y="374" width="166" height="19" rx="9" fill="rgba(24,18,14,0.8)" stroke="rgba(125,211,252,0.55)" stroke-width="1"></rect>
+                        <text x="507" y="387" text-anchor="middle" fill="#E0F2FE" font-size="9.5" font-weight="800">\u26F5 SEA CHANNEL \u00B7 WK 2</text>
+                    </g>
 
-                    <!-- Region 5: Sunspire Terraced Town (NE Finale) -->
-                    <path d="M398,164 C412,92 496,40 598,54 C658,64 666,136 618,182 C562,216 426,216 398,164 Z" fill="#EA580C" fill-opacity="0.34" stroke="#FDE68A" stroke-width="2.5"></path>
-                    <rect x="424" y="138" width="166" height="44" rx="12" fill="#F59E0B" fill-opacity="0.72" stroke="#FEF08A" stroke-width="1.8"></rect>
-                    <rect x="466" y="92" width="134" height="48" rx="12" fill="#FB923C" fill-opacity="0.82" stroke="#FEF08A" stroke-width="1.8"></rect>
-                    <rect x="502" y="58" width="60" height="32" rx="10" fill="#FDE047" stroke="#FFFFFF" stroke-width="1.8"></rect>
-                    <text x="528" y="38" text-anchor="middle" fill="#FEF3C7" font-size="11.5" font-weight="800">🌅 Sunspire Terraced Town</text>
+                    <!-- REGION 5: Sunspire Terraced Town (NE Finale) -->
+                    <g class="eh-db-region-hit" data-eh-dawnbreak-region="spire_terraces" role="button" tabindex="0" aria-label="Zoom to Sunspire Town">
+                        <path d="M336,154 L362,88 L434,42 L526,48 L568,94 L548,158 L478,188 L376,184 Z" fill="#9A3412" stroke="#FDE68A" stroke-width="2" filter="url(#dbLandShadow)"></path>
+                        <path d="M364,148 L392,94 L456,64 L528,76 L532,138 L466,166 L388,164 Z" fill="#C2410C" stroke="rgba(254,243,199,0.45)" stroke-width="1.2"></path>
+                        <path d="M402,126 L434,76 L496,74 L504,118 L452,136 Z" fill="#D97706" stroke="rgba(254,240,138,0.65)" stroke-width="1.2"></path>
+                        <circle cx="460" cy="62" r="20" fill="rgba(253,224,71,0.22)"></circle>
+                        <rect x="366" y="18" width="174" height="19" rx="9" fill="rgba(24,18,14,0.85)" stroke="rgba(253,224,71,0.75)" stroke-width="1.1"></rect>
+                        <text x="453" y="31" text-anchor="middle" fill="#FEF3C7" font-size="9.5" font-weight="800">\u{1F305} SUNSPIRE TOWN \u00B7 WK 4</text>
+                    </g>
 
-                    <!-- Dotted Sea Routes, Bridges & Mountain Trails -->
-                    <polyline points="${routePts([1, 2, 3, 4, 5, 6, 7, 11, 12, 13, 14])}" fill="none" stroke="rgba(255,255,255,0.75)" stroke-width="2.6" stroke-dasharray="5 5" stroke-linecap="round"></polyline>
-                    <polyline points="${routePts([6, 8, 9, 10, 15, 16, 17, 18, 21])}" fill="none" stroke="rgba(254,240,138,0.85)" stroke-width="2.6" stroke-dasharray="5 4" stroke-linecap="round"></polyline>
-                    <polyline points="${routePts([8, 19, 20, 22, 23, 24, 25, 1])}" fill="none" stroke="rgba(153,246,228,0.85)" stroke-width="2.6" stroke-dasharray="4 5" stroke-linecap="round"></polyline>
-                    <polyline points="${routePts([21, 26, 27, 28, 29, 30])}" fill="none" stroke="rgba(253,224,71,0.92)" stroke-width="3" stroke-dasharray="6 4" stroke-linecap="round"></polyline>
-                    <line x1="626" y1="232" x2="544" y2="134" stroke="rgba(255,255,255,0.55)" stroke-width="2" stroke-dasharray="4 6"></line>
+                    <!-- Tactical Dotted Route Network -->
+                    <polyline points="${routePts([1, 2, 3, 4, 5, 6, 7, 11, 12, 13, 14])}" fill="none" stroke="rgba(255,251,235,0.72)" stroke-width="2" stroke-dasharray="4 4" stroke-linecap="round"></polyline>
+                    <polyline points="${routePts([6, 8, 9, 10, 15, 16, 17, 18, 21])}" fill="none" stroke="rgba(253,224,71,0.78)" stroke-width="2" stroke-dasharray="4 4" stroke-linecap="round"></polyline>
+                    <polyline points="${routePts([8, 19, 20, 22, 23, 24, 25, 1])}" fill="none" stroke="rgba(153,246,228,0.78)" stroke-width="2" stroke-dasharray="4 4" stroke-linecap="round"></polyline>
+                    <polyline points="${routePts([21, 26, 27, 28, 29, 30])}" fill="none" stroke="rgba(251,191,36,0.9)" stroke-width="2.4" stroke-dasharray="5 3" stroke-linecap="round"></polyline>
+                    <line x1="552" y1="226" x2="478" y2="124" stroke="rgba(255,251,235,0.45)" stroke-width="1.6" stroke-dasharray="3 5"></line>
 
                     <!-- 30 Interactive Day Nodes -->
-                    ${nodesSvg.join('')}
+                    ${nodesSvg.join("")}
                 </svg>
             </div>
         `;
@@ -10605,7 +10646,7 @@ const EmberHavenEngine = {
             : null;
         if (!dbApi) {
             try {
-                const mod = await import('./koinonia-dawnbreak-3d.js?v=202');
+                const mod = await import('./koinonia-dawnbreak-3d.js?v=203');
                 dbApi = (mod && (mod.default || mod.KoinoniaDawnbreak3D))
                     || (typeof window !== 'undefined' ? window.KoinoniaDawnbreak3D : null);
             } catch (_err) {
@@ -10649,7 +10690,7 @@ const EmberHavenEngine = {
             : null;
         if (!campApi) {
             try {
-                const mod = await import('./koinonia-campaigns.js?v=202');
+                const mod = await import('./koinonia-campaigns.js?v=203');
                 campApi = (mod && (mod.default || mod.KoinoniaCampaigns))
                     || (typeof window !== 'undefined' ? window.KoinoniaCampaigns : null);
             } catch (_err) {
@@ -13297,14 +13338,48 @@ const EmberHavenEngine = {
                     this.renderDawnbreakChapterModal();
                     return;
                 }
+                const dbZoomOutBtn = target.closest('[data-eh-dawnbreak-zoom-out]');
+                if (dbZoomOutBtn) {
+                    if (!this.dawnbreakState) this.dawnbreakState = { loading: false, data: null, selectedWeek: 1, selectedDay: 1, viewMode: "map", focusedRegion: null, errorMsg: "" };
+                    this.dawnbreakState.focusedRegion = null;
+                    this.renderDawnbreakChapterModal();
+                    return;
+                }
                 const dbSelectNode = target.closest('[data-eh-dawnbreak-select-day]');
                 if (dbSelectNode) {
-                    this.audio.playSoftClick();
-                    if (!this.dawnbreakState) this.dawnbreakState = { loading: false, data: null, selectedWeek: 1, selectedDay: 1, viewMode: 'map', errorMsg: '' };
-                    const sel = Number(dbSelectNode.getAttribute('data-eh-dawnbreak-select-day')) || 1;
-                    this.dawnbreakState.selectedDay = sel;
-                    this.dawnbreakState.selectedWeek = sel <= 7 ? 1 : (sel <= 14 ? 2 : (sel <= 21 ? 3 : 4));
-                    this.renderDawnbreakChapterModal();
+                    const dayNum = Number(dbSelectNode.getAttribute('data-eh-dawnbreak-select-day'));
+                    const nodeReg = dbSelectNode.getAttribute('data-eh-db-node-region') || null;
+                    if (dayNum >= 1 && dayNum <= 30) {
+                        if (!this.dawnbreakState) this.dawnbreakState = { loading: false, data: null, selectedWeek: 1, selectedDay: dayNum, viewMode: "map", focusedRegion: null, errorMsg: "" };
+                        const wasZoomed = Boolean(this.dawnbreakState.focusedRegion);
+                        const daysArr = (this.dawnbreakState.data && Array.isArray(this.dawnbreakState.data.days)) ? this.dawnbreakState.data.days : [];
+                        const dayObj = daysArr.find((dd) => Number(dd.day) === dayNum) || null;
+                        this.dawnbreakState.selectedDay = dayNum;
+                        if (dayObj && dayObj.week) this.dawnbreakState.selectedWeek = dayObj.week;
+                        if (wasZoomed && dayObj && dayObj.unlocked) {
+                            void this.launchDawnbreakMission(dayNum);
+                            return;
+                        }
+                        if (!wasZoomed && nodeReg) this.dawnbreakState.focusedRegion = nodeReg;
+                        this.renderDawnbreakChapterModal();
+                    }
+                    return;
+                }
+                const dbRegionBtn = target.closest('[data-eh-dawnbreak-region]');
+                if (dbRegionBtn) {
+                    const regKey = dbRegionBtn.getAttribute('data-eh-dawnbreak-region') || null;
+                    if (regKey) {
+                        if (!this.dawnbreakState) this.dawnbreakState = { loading: false, data: null, selectedWeek: 1, selectedDay: 1, viewMode: "map", focusedRegion: null, errorMsg: "" };
+                        this.dawnbreakState.focusedRegion = regKey;
+                        const daysArr = (this.dawnbreakState.data && Array.isArray(this.dawnbreakState.data.days)) ? this.dawnbreakState.data.days : [];
+                        const regDays = daysArr.filter((dd) => dd.region === regKey);
+                        const pick = regDays.find((dd) => dd.unlocked && !dd.completed) || regDays.find((dd) => dd.unlocked) || regDays[0];
+                        if (pick) {
+                            this.dawnbreakState.selectedDay = pick.day;
+                            if (pick.week) this.dawnbreakState.selectedWeek = pick.week;
+                        }
+                        this.renderDawnbreakChapterModal();
+                    }
                     return;
                 }
                 const dbWeekBtn = target.closest('[data-eh-dawnbreak-week]');
