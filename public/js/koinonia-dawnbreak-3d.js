@@ -29,9 +29,9 @@
    ========================================================================== */
 
 import * as DEFAULT_THREE from '/vendor/three/three.module.min.js';
-import { buildScenicHorizonBackdrop, sampleOceanWaveHeight } from './koinonia-scenic-horizon.js?v=201';
-import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=201';
-import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere, buildMainMapScenicBase, stepAvatarHeading } from './koinonia-main-map-rig.js?v=201';
+import { buildScenicHorizonBackdrop, sampleOceanWaveHeight } from './koinonia-scenic-horizon.js?v=202';
+import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=202';
+import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere, buildMainMapScenicBase, stepAvatarHeading } from './koinonia-main-map-rig.js?v=202';
 
 const OVERLAY_ID = 'koinoniaDawnbreakOverlay';
 const SEASON_SLUG = 'jan-2027-dawnbreak';
@@ -158,10 +158,10 @@ export const SKY_PHASE_PALETTES = Object.freeze({
 });
 
 export const SERVANT_ROLE_META = Object.freeze({
-    navigator: Object.freeze({ key: 'navigator', label: 'Navigator', icon: '🧭', accent: '#0284C7', boost: 'Spots route markers farther' }),
-    builder: Object.freeze({ key: 'builder', label: 'Builder', icon: '🔨', accent: '#D97706', boost: 'Faster crate & dock work' }),
-    light_bearer: Object.freeze({ key: 'light_bearer', label: 'Light-Bearer', icon: '🏮', accent: '#EA580C', boost: 'Bright lantern boost' }),
-    peacemaker: Object.freeze({ key: 'peacemaker', label: 'Peacemaker', icon: '🕊️', accent: '#0D9488', boost: 'Wider crew teamwork aura' })
+    navigator: Object.freeze({ key: 'navigator', label: 'Navigator', icon: '🧭', accent: '#0284C7', abilityLabel: 'Wayfinder Trail', unlockWeek: 1, boost: 'Lights a 6s golden breadcrumb trail to your next goal' }),
+    builder: Object.freeze({ key: 'builder', label: 'Builder', icon: '🔨', accent: '#D97706', abilityLabel: 'Crew Lift', unlockWeek: 2, boost: '+25% carry speed & wider reach for 8s' }),
+    light_bearer: Object.freeze({ key: 'light_bearer', label: 'Light-Bearer', icon: '🏮', accent: '#EA580C', abilityLabel: 'Clarity Glow', unlockWeek: 3, boost: 'Clears mist & highlights all targets for 8s' }),
+    peacemaker: Object.freeze({ key: 'peacemaker', label: 'Peacemaker', icon: '🕊️', accent: '#0D9488', abilityLabel: 'Team Rally', unlockWeek: 4, boost: 'Rallies Pip + sprint boost for 8s' })
 });
 
 const DEFAULT_PEACE_PROMPTS = Object.freeze([
@@ -481,11 +481,36 @@ export class DawnbreakMissionEngine {
 
         // Player & Pip the Bot kinematics
         this.playerPos = { x: this.layout.spawn.x, y: this.layout.spawn.y, z: this.layout.spawn.z };
+        this.playerVelX = 0;
         this.playerVelY = 0;
+        this.playerVelZ = 0;
         this.playerHeading = Math.PI;
+        this.lastSafePos = { x: this.layout.spawn.x, y: this.layout.spawn.y, z: this.layout.spawn.z };
+        this.waterLevel = this.region === 'coral_lagoon' ? -0.35 : -0.25;
+        this.splashTimer = 0;
+        this.splashToastText = '';
+        this.splashToastTimer = 0;
+        this.dashTimer = 0;
+        this.dashCooldown = 0;
+        this.dashDirX = 0;
+        this.dashDirZ = 1;
         this.botPos = { x: this.layout.botSpawn.x, y: this.layout.botSpawn.y, z: this.layout.botSpawn.z };
         this.input = { moveX: 0, moveZ: 0, jump: false, action: false };
         this.zoomScale = 1.0;
+
+        // Solid obstacle AABB colliders & explicit walkable surface zones
+        this.solidColliders = [];
+        this.walkableZones = [];
+
+        // Active Crew Role ability state & Mini-Map state
+        this.roleAbilityActive = null;
+        this.roleAbilityTimer = 0;
+        this.roleAbilityCooldown = 0;
+        this.roleDrawerOpen = false;
+        this.miniMapOpen = false;
+        this._miniMapCanvas = null;
+        this._lastJumpPtrAt = 0;
+        this._lastDashPtrAt = 0;
 
         // Joystick lifecycle state
         this.joyActivePointerId = null;
@@ -509,8 +534,16 @@ export class DawnbreakMissionEngine {
         this.botGroup = null;
         this.anchorRingMesh = null;
         this.rippleMesh = null;
+        this.splashRingMesh = null;
+        this.roleAuraMesh = null;
+        this.wayfinderArrowGroup = null;
+        this.wayfinderTrailMeshes = [];
         this.linkBeamMesh = null;
         this.targetMeshes = [];
+        this.targetBeacons = [];
+        this.targetRings = [];
+        this.supplyBeaconMesh = null;
+        this.supplyRingMesh = null;
         this.stoneMeshes = [];
         this.bannerMeshes = [];
         this.palmTrunksMesh = null;
@@ -538,7 +571,327 @@ export class DawnbreakMissionEngine {
         this.boundKeyUp = null;
         this.boundResize = null;
         this.boundClick = null;
+        this.boundActionPtrDown = null;
         this.keysDown = new Set();
+    }
+
+    _registerSolidCollider(minX, maxX, minZ, maxZ, maxY = 10, label = '') {
+        this.solidColliders.push({
+            minX: Math.min(minX, maxX),
+            maxX: Math.max(minX, maxX),
+            minZ: Math.min(minZ, maxZ),
+            maxZ: Math.max(minZ, maxZ),
+            maxY: Number.isFinite(Number(maxY)) ? Number(maxY) : 10,
+            label: String(label || '')
+        });
+    }
+
+    _registerBoxCollider(cx, cz, w, d, maxY = 10, label = '') {
+        this._registerSolidCollider(cx - w * 0.5, cx + w * 0.5, cz - d * 0.5, cz + d * 0.5, maxY, label);
+    }
+
+    _registerWalkableZone(minX, maxX, minZ, maxZ, y = 0.65, label = '') {
+        this.walkableZones.push({
+            minX: Math.min(minX, maxX),
+            maxX: Math.max(minX, maxX),
+            minZ: Math.min(minZ, maxZ),
+            maxZ: Math.max(minZ, maxZ),
+            y: Number.isFinite(Number(y)) ? Number(y) : 0.65,
+            label: String(label || '')
+        });
+    }
+
+    isOnWalkableSurface(x, z, margin = 0.12) {
+        if (this.isBoatMode) return true;
+        for (let i = 0; i < this.walkableZones.length; i += 1) {
+            const zBox = this.walkableZones[i];
+            if (x >= zBox.minX - margin && x <= zBox.maxX + margin && z >= zBox.minZ - margin && z <= zBox.maxZ + margin) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    _resolveSolidCollision(curX, curZ, nextX, nextZ, playerY = 0) {
+        const radius = this.isBoatMode ? 1.15 : 0.48;
+        let rx = nextX;
+        let rz = nextZ;
+        // Resolve X axis first against solid AABBs (smooth wall sliding)
+        for (let i = 0; i < this.solidColliders.length; i += 1) {
+            const c = this.solidColliders[i];
+            if (playerY >= c.maxY) continue;
+            if (curZ + radius > c.minZ && curZ - radius < c.maxZ) {
+                if (rx + radius > c.minX && rx - radius < c.maxX) {
+                    if (curX <= c.minX) {
+                        rx = Math.min(rx, c.minX - radius);
+                    } else if (curX >= c.maxX) {
+                        rx = Math.max(rx, c.maxX + radius);
+                    } else {
+                        const distLeft = Math.abs(rx - (c.minX - radius));
+                        const distRight = Math.abs(rx - (c.maxX + radius));
+                        rx = distLeft <= distRight ? (c.minX - radius) : (c.maxX + radius);
+                    }
+                }
+            }
+        }
+        // Resolve Z axis second using resolved rx
+        for (let i = 0; i < this.solidColliders.length; i += 1) {
+            const c = this.solidColliders[i];
+            if (playerY >= c.maxY) continue;
+            if (rx + radius > c.minX && rx - radius < c.maxX) {
+                if (rz + radius > c.minZ && rz - radius < c.maxZ) {
+                    if (curZ <= c.minZ) {
+                        rz = Math.min(rz, c.minZ - radius);
+                    } else if (curZ >= c.maxZ) {
+                        rz = Math.max(rz, c.maxZ + radius);
+                    } else {
+                        const distTop = Math.abs(rz - (c.minZ - radius));
+                        const distBot = Math.abs(rz - (c.maxZ + radius));
+                        rz = distTop <= distBot ? (c.minZ - radius) : (c.maxZ + radius);
+                    }
+                }
+            }
+        }
+        return { x: rx, z: rz };
+    }
+
+    getNearestObjectivePoint() {
+        if (this.completed) return null;
+        if (this.layout.objectiveType === 'repair_supplies' && !this.carryingSupply) {
+            return {
+                x: this.layout.dockSupplyPos.x,
+                y: this.layout.dockSupplyPos.y || 0.65,
+                z: this.layout.dockSupplyPos.z,
+                kind: 'supply'
+            };
+        }
+        let best = null;
+        let bestDist = Infinity;
+        for (let i = 0; i < this.layout.targets.length; i += 1) {
+            const t = this.layout.targets[i];
+            if (t.completed) continue;
+            const d = Math.hypot(t.x - this.playerPos.x, t.z - this.playerPos.z);
+            if (d < bestDist) {
+                bestDist = d;
+                best = { x: t.x, y: t.y || 0.65, z: t.z, kind: this.carryingSupply ? 'dropoff' : 'target' };
+            }
+        }
+        return best;
+    }
+
+    getLiveStepPrompt() {
+        const doneCount = this.layout.targets.filter((t) => t.completed).length;
+        const total = this.layout.targets.length;
+        if (this.completed || doneCount >= total) {
+            return '🎉 All Goals Complete! Great teamwork!';
+        }
+        if (this.layout.objectiveType === 'repair_supplies') {
+            if (!this.carryingSupply) {
+                return `Step 1: Walk to the glowing Crate at the Crane Yard (${doneCount}/${total})`;
+            }
+            return `Step 2: Carry Crate to a glowing Green Dock Drop-Off! (${doneCount}/${total})`;
+        }
+        if (this.isBoatMode) {
+            return `Step 1: Sail to the glowing Channel Buoy (${doneCount}/${total})`;
+        }
+        return `Step 1: Follow the Golden Arrow to the glowing Goal (${doneCount}/${total})`;
+    }
+
+    showToast(msg, durationSec = 2.4) {
+        this.splashToastText = String(msg || '');
+        this.splashToastTimer = Math.max(0.5, Number(durationSec) || 2.4);
+        if (this.overlayEl) {
+            const toastEl = this.overlayEl.querySelector('[data-kdb-toast="1"]');
+            if (toastEl) {
+                toastEl.textContent = this.splashToastText;
+                toastEl.hidden = !this.splashToastText;
+            }
+        }
+    }
+
+    triggerJump() {
+        if (this.isBoatMode || this.splashTimer > 0) return false;
+        this.input.jump = true;
+        const onWalkable = this.isOnWalkableSurface(this.playerPos.x, this.playerPos.z);
+        const groundY = sampleBiomeGroundY(this.region, this.playerPos.x, this.playerPos.z);
+        if (onWalkable && this.playerPos.y <= groundY + 0.14) {
+            this.playerVelY = 8.8;
+            this.input.jump = false;
+            if (typeof triggerControlFeedback === 'function') triggerControlFeedback('jump');
+            return true;
+        }
+        return false;
+    }
+
+    triggerDash() {
+        if (this.splashTimer > 0 || this.dashCooldown > 0) return false;
+        const relMove = this.cameraRig
+            ? this.cameraRig.getCameraRelativeMove(this.input.moveX, this.input.moveZ, this._moveScratch)
+            : { x: this.input.moveX, z: this.input.moveZ };
+        const mag = Math.hypot(relMove.x, relMove.z);
+        let dx = Math.sin(this.playerHeading);
+        let dz = Math.cos(this.playerHeading);
+        if (mag > 0.08) {
+            dx = relMove.x / mag;
+            dz = relMove.z / mag;
+            this.playerHeading = Math.atan2(dx, dz);
+            if (this.boatGroup) this.boatGroup.rotation.y = this.playerHeading;
+            else if (this.playerGroup) this.playerGroup.rotation.y = this.playerHeading;
+        }
+        this.dashDirX = dx;
+        this.dashDirZ = dz;
+        this.dashTimer = 0.24;
+        this.dashCooldown = 1.15;
+        const dashSpeed = this.isBoatMode ? 18.0 : 15.8;
+        this.playerVelX = dx * dashSpeed;
+        this.playerVelZ = dz * dashSpeed;
+        if (typeof triggerControlFeedback === 'function') triggerControlFeedback('dash');
+        return true;
+    }
+
+    activateRoleAbility() {
+        if (this.roleAbilityCooldown > 0) return { ok: false, reason: 'cooldown' };
+        const role = this.activeRole;
+        const meta = SERVANT_ROLE_META[role] || SERVANT_ROLE_META.navigator;
+        this.roleAbilityActive = role;
+        if (role === 'navigator') {
+            this.roleAbilityTimer = 6.0;
+            this.roleAbilityCooldown = 7.5;
+            this._updateWayfinderTrail();
+            this.showToast('🧭 Golden Wayfinder Trail lit toward your next goal!', 2.6);
+        } else if (role === 'builder') {
+            this.roleAbilityTimer = 8.0;
+            this.roleAbilityCooldown = 10.0;
+            if (this.roleAuraMesh) this.roleAuraMesh.visible = true;
+            this.showToast('🔨 Crew Lift active! +25% carry speed & wider reach!', 2.6);
+        } else if (role === 'light_bearer') {
+            this.roleAbilityTimer = 8.0;
+            this.roleAbilityCooldown = 10.0;
+            if (this.scene && this.scene.fog) this.scene.fog.density = 0.0018;
+            for (let i = 0; i < this.targetMeshes.length; i += 1) {
+                const m = this.targetMeshes[i];
+                if (m && m.material && !this.layout.targets[i].completed) {
+                    m.material.emissiveIntensity = 2.2;
+                }
+            }
+            this.showToast('🏮 Clarity Glow! Mist cleared & targets highlighted!', 2.6);
+        } else {
+            this.roleAbilityTimer = 8.0;
+            this.roleAbilityCooldown = 10.0;
+            if (this.roleAuraMesh) this.roleAuraMesh.visible = true;
+            this.showToast('🕊️ Team Rally! Pip hustles & crew sprint boosted!', 2.6);
+        }
+        if (typeof triggerControlFeedback === 'function') triggerControlFeedback('interact');
+        this._refreshHudDom();
+        return { ok: true, role, ability: meta.abilityLabel, durationSec: this.roleAbilityTimer };
+    }
+
+    toggleMiniMap(forceState) {
+        this.miniMapOpen = typeof forceState === 'boolean' ? forceState : !this.miniMapOpen;
+        if (this.overlayEl) {
+            const wrap = this.overlayEl.querySelector('[data-kdb-minimap-wrap="1"]');
+            if (wrap) wrap.hidden = !this.miniMapOpen;
+            const btn = this.overlayEl.querySelector('[data-kdb-minimap-toggle="1"]');
+            if (btn && btn.classList) btn.classList.toggle('is-active', this.miniMapOpen);
+        }
+        if (this.miniMapOpen) this._renderMiniMap();
+        return this.miniMapOpen;
+    }
+
+    _updateWayfinderTrail() {
+        const goal = this.getNearestObjectivePoint();
+        const active = this.roleAbilityActive === 'navigator' && this.roleAbilityTimer > 0 && Boolean(goal);
+        for (let i = 0; i < this.wayfinderTrailMeshes.length; i += 1) {
+            const dot = this.wayfinderTrailMeshes[i];
+            if (!dot) continue;
+            if (!active) {
+                dot.visible = false;
+                continue;
+            }
+            const frac = (i + 1) / (this.wayfinderTrailMeshes.length + 1);
+            const tx = this.playerPos.x + (goal.x - this.playerPos.x) * frac;
+            const tz = this.playerPos.z + (goal.z - this.playerPos.z) * frac;
+            const ty = sampleBiomeGroundY(this.region, tx, tz) + 0.18 + Math.sin(this.elapsedSec * 5.0 - i * 0.6) * 0.08;
+            dot.position.set(tx, ty, tz);
+            dot.visible = true;
+        }
+    }
+
+    _renderMiniMap() {
+        if (!this.miniMapOpen || !this._miniMapCanvas || typeof this._miniMapCanvas.getContext !== 'function') return;
+        const ctx = this._miniMapCanvas.getContext('2d');
+        if (!ctx) return;
+        const w = this._miniMapCanvas.width || 144;
+        const h = this._miniMapCanvas.height || 144;
+        const b = this.layout.bounds;
+        const spanX = Math.max(1, b.maxX - b.minX);
+        const spanZ = Math.max(1, b.maxZ - b.minZ);
+        const pad = 10;
+        const toX = (wx) => pad + ((wx - b.minX) / spanX) * (w - pad * 2);
+        const toY = (wz) => pad + ((wz - b.minZ) / spanZ) * (h - pad * 2);
+
+        // Turquoise sea background
+        ctx.fillStyle = '#0369A1';
+        ctx.fillRect(0, 0, w, h);
+
+        // Walkable terrain / piers
+        ctx.fillStyle = this.region === 'coral_lagoon' ? '#2DD4BF' : '#65A30D';
+        for (let i = 0; i < this.walkableZones.length; i += 1) {
+            const z = this.walkableZones[i];
+            const x0 = toX(z.minX);
+            const y0 = toY(z.minZ);
+            const x1 = toX(z.maxX);
+            const y1 = toY(z.maxZ);
+            ctx.fillRect(x0, y0, Math.max(2, x1 - x0), Math.max(2, y1 - y0));
+        }
+
+        // Solid buildings / obstacles
+        ctx.fillStyle = '#334155';
+        for (let i = 0; i < this.solidColliders.length; i += 1) {
+            const c = this.solidColliders[i];
+            const x0 = toX(c.minX);
+            const y0 = toY(c.minZ);
+            const x1 = toX(c.maxX);
+            const y1 = toY(c.maxZ);
+            ctx.fillRect(x0, y0, Math.max(3, x1 - x0), Math.max(3, y1 - y0));
+        }
+
+        // Supply crate dot (if repair_supplies and not carrying)
+        if (this.layout.objectiveType === 'repair_supplies' && !this.carryingSupply) {
+            ctx.fillStyle = '#F59E0B';
+            ctx.beginPath();
+            ctx.arc(toX(this.layout.dockSupplyPos.x), toY(this.layout.dockSupplyPos.z), 4.5, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        // Objective dots
+        const pulse = 3.6 + Math.sin(this.elapsedSec * 5.0) * 1.1;
+        for (let i = 0; i < this.layout.targets.length; i += 1) {
+            const t = this.layout.targets[i];
+            ctx.fillStyle = t.completed ? '#10B981' : (this.carryingSupply ? '#22C55E' : '#38BDF8');
+            ctx.beginPath();
+            ctx.arc(toX(t.x), toY(t.z), t.completed ? 3 : pulse, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        // Player facing arrow
+        const px = toX(this.playerPos.x);
+        const py = toY(this.playerPos.z);
+        ctx.save();
+        ctx.translate(px, py);
+        ctx.rotate(Math.atan2(Math.sin(this.playerHeading), -Math.cos(this.playerHeading)));
+        ctx.fillStyle = '#FEF08A';
+        ctx.strokeStyle = '#0F172A';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(0, -6);
+        ctx.lineTo(4.5, 5);
+        ctx.lineTo(0, 2.5);
+        ctx.lineTo(-4.5, 5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
     }
 
     initScene({ canvas = null, width = 960, height = 540 } = {}) {
@@ -692,11 +1045,13 @@ export class DawnbreakMissionEngine {
         westQuay.position.set(-8.0, -0.04, -1.0);
         westQuay.receiveShadow = true;
         this.scene.add(westQuay);
+        this._registerWalkableZone(-16.0, 0.0, -14.0, 12.0, 0.65, 'west_quay');
 
         const northQuay = new T.Mesh(new T.BoxGeometry(18.0, 1.35, 11.0), quayStone);
         northQuay.position.set(7.5, -0.04, -8.5);
         northQuay.receiveShadow = true;
         this.scene.add(northQuay);
+        this._registerWalkableZone(-1.5, 16.5, -14.0, -3.0, 0.65, 'north_quay');
 
         // Stone seawall trim
         const seaTrim = new T.Mesh(new T.BoxGeometry(16.4, 0.45, 26.4), quayWall);
@@ -708,11 +1063,13 @@ export class DawnbreakMissionEngine {
         pierSouthArm.position.set(7.2, 0.44, 8.2);
         pierSouthArm.receiveShadow = true;
         this.scene.add(pierSouthArm);
+        this._registerWalkableZone(-1.05, 15.45, 5.6, 10.8, 0.66, 'pier_south');
 
         const pierEastArm = new T.Mesh(new T.BoxGeometry(5.2, 0.44, 15.0), pierWood);
         pierEastArm.position.set(12.8, 0.44, 1.0);
         pierEastArm.receiveShadow = true;
         this.scene.add(pierEastArm);
+        this._registerWalkableZone(10.2, 15.4, -6.5, 8.5, 0.66, 'pier_east');
 
         // Pilings & mooring bollards along the L-pier
         const bollardMat = new T.MeshStandardMaterial({ color: 0x475569, roughness: 0.8 });
@@ -737,6 +1094,7 @@ export class DawnbreakMissionEngine {
         whRoof.rotation.y = Math.PI / 4;
         wh.add(whWalls, whRoof);
         this.scene.add(wh);
+        this._registerBoxCollider(-11.5, 3.0, 5.8, 7.6, 5.5, 'warehouse');
 
         // Dock Cargo Crane
         const cranePost = new T.Mesh(new T.BoxGeometry(0.55, 5.2, 0.55), new T.MeshStandardMaterial({ color: 0xD97706, roughness: 0.6 }));
@@ -744,6 +1102,7 @@ export class DawnbreakMissionEngine {
         const craneJib = new T.Mesh(new T.BoxGeometry(4.6, 0.4, 0.4), new T.MeshStandardMaterial({ color: 0xF59E0B, roughness: 0.6 }));
         craneJib.position.set(-1.2, 5.5, 8.8);
         this.scene.add(cranePost, craneJib);
+        this._registerBoxCollider(-3.2, 8.8, 0.9, 0.9, 6.0, 'crane');
 
         // Stacked Wooden Crates
         const crateMat = new T.MeshStandardMaterial({ color: 0xB45309, roughness: 0.82 });
@@ -753,6 +1112,7 @@ export class DawnbreakMissionEngine {
             const cr = new T.Mesh(new T.BoxGeometry(1.1, 1.0, 1.1), crateMat);
             cr.position.set(cx, 0.65 + cy, cz);
             this.scene.add(cr);
+            if (cy < 1.0) this._registerBoxCollider(cx, cz, 1.15, 1.15, 2.6, 'crate_stack');
         }
 
         // Moored Sailboat bobbing beside the L-pier
@@ -765,6 +1125,7 @@ export class DawnbreakMissionEngine {
         sail.position.set(0, 2.4, 0.35);
         mooredBoat.add(hull, mast, sail);
         this.scene.add(mooredBoat);
+        this._registerBoxCollider(5.5, 0.5, 2.4, 4.5, 4.0, 'moored_boat');
 
         // Cozy Lakeside Pavilion / Lighthouse Chapel at NW corner
         this._buildBeaconPavilion(this.layout.chapelPos.x, 0.65, this.layout.chapelPos.z);
@@ -783,14 +1144,17 @@ export class DawnbreakMissionEngine {
         const startDock = new T.Mesh(new T.BoxGeometry(9.0, 0.55, 4.5), pierMat);
         startDock.position.set(0, 0.25, 20.5);
         this.scene.add(startDock);
+        this._registerBoxCollider(0, 20.5, 9.0, 4.5, 4.0, 'start_dock');
 
         // North Lighthouse Islet & Dock
         const lhIsland = new T.Mesh(new T.BoxGeometry(11.5, 1.4, 8.0), sandMat);
         lhIsland.position.set(0, 0.0, -21.5);
         this.scene.add(lhIsland);
+        this._registerBoxCollider(0, -21.5, 11.5, 8.0, 8.0, 'lighthouse_islet');
         const lhDock = new T.Mesh(new T.BoxGeometry(5.5, 0.5, 4.2), pierMat);
         lhDock.position.set(0, 0.22, -16.8);
         this.scene.add(lhDock);
+        this._registerBoxCollider(0, -16.8, 5.5, 4.2, 4.0, 'lighthouse_dock');
         this._buildBeaconPavilion(0, 0.7, -21.8);
 
         // Elongated rocky sea-stacks framing the navigable sea channel
@@ -807,6 +1171,7 @@ export class DawnbreakMissionEngine {
             const sandBar = new T.Mesh(new T.BoxGeometry(rad * 1.4, 0.65, rad * 1.1), sandMat);
             sandBar.position.set(sx, -0.15, sz);
             this.scene.add(sandBar);
+            this._registerBoxCollider(sx, sz, rad * 1.3, rad * 1.05, h + 1, `sea_stack_${i}`);
         }
 
         // Floating Channel Buoys lining the sea route
@@ -837,12 +1202,14 @@ export class DawnbreakMissionEngine {
         const tier1 = new T.Mesh(new T.BoxGeometry(24.0, 1.4, 11.5), grassMat);
         tier1.position.set(0, -0.05, 10.2);
         this.scene.add(tier1);
+        this._registerWalkableZone(-12.0, 12.0, 4.45, 16.0, 0.65, 'ridge_t1');
 
         // Stone Ramp 1 -> 2 (East side switchback)
         const ramp1 = new T.Mesh(new T.BoxGeometry(5.8, 0.6, 5.2), pathMat);
         ramp1.position.set(4.5, 1.75, 3.5);
         ramp1.rotation.x = 0.48;
         this.scene.add(ramp1);
+        this._registerWalkableZone(1.6, 7.4, 0.9, 6.1, 1.8, 'ridge_ramp1');
 
         // Tier 2 (Mid Canyon Split Ledges + Wooden Suspension Bridge, y = 3.0)
         const tier2West = new T.Mesh(new T.BoxGeometry(10.0, 3.6, 9.5), cliffMat);
@@ -854,11 +1221,14 @@ export class DawnbreakMissionEngine {
         const tier2TopE = new T.Mesh(new T.BoxGeometry(10.2, 0.45, 9.6), grassMat);
         tier2TopE.position.set(7.5, 2.85, -3.0);
         this.scene.add(tier2West, tier2East, tier2TopW, tier2TopE);
+        this._registerWalkableZone(-12.6, -2.4, -7.8, 1.8, 3.0, 'ridge_t2_west');
+        this._registerWalkableZone(2.4, 12.6, -7.8, 1.8, 3.0, 'ridge_t2_east');
 
         // Wooden Suspension Bridge spanning the mid canyon gap
         const bridgeDeck = new T.Mesh(new T.BoxGeometry(6.8, 0.35, 3.8), bridgeWood);
         bridgeDeck.position.set(0, 2.86, -3.0);
         this.scene.add(bridgeDeck);
+        this._registerWalkableZone(-3.4, 3.4, -4.9, -1.1, 3.0, 'ridge_bridge');
         for (const bx of [-2.8, 2.8]) {
             for (const bz of [-4.7, -1.3]) {
                 const post = new T.Mesh(new T.CylinderGeometry(0.12, 0.14, 1.8, 6), bridgeWood);
@@ -872,6 +1242,7 @@ export class DawnbreakMissionEngine {
         ramp2.position.set(-4.5, 4.1, -9.5);
         ramp2.rotation.x = 0.48;
         this.scene.add(ramp2);
+        this._registerWalkableZone(-7.4, -1.6, -12.1, -6.9, 4.2, 'ridge_ramp2');
 
         // Tier 3 (Highland Summit Lookout, y = 5.4)
         const tier3 = new T.Mesh(new T.BoxGeometry(22.0, 6.0, 10.5), cliffMat);
@@ -879,6 +1250,7 @@ export class DawnbreakMissionEngine {
         const tier3Top = new T.Mesh(new T.BoxGeometry(22.2, 0.5, 10.6), grassMat);
         tier3Top.position.set(0, 5.22, -16.2);
         this.scene.add(tier3, tier3Top);
+        this._registerWalkableZone(-11.1, 11.1, -21.5, -10.9, 5.4, 'ridge_t3');
 
         // Cascading Animated Blue Waterfall pouring down the canyon face
         const wfMat = new T.MeshStandardMaterial({
@@ -891,6 +1263,7 @@ export class DawnbreakMissionEngine {
         this.waterfallMesh = new T.Mesh(new T.BoxGeometry(3.2, 6.4, 0.45), wfMat);
         this.waterfallMesh.position.set(0, 2.6, -10.8);
         this.scene.add(this.waterfallMesh);
+        this._registerBoxCollider(0, -10.8, 3.4, 1.0, 5.0, 'waterfall_cliff');
 
         // Summit Lookout Pavilion
         this._buildBeaconPavilion(0, 5.4, -18.0);
@@ -932,7 +1305,9 @@ export class DawnbreakMissionEngine {
             const seg = new T.Mesh(new T.BoxGeometry(cw, 0.55, cd), stoneStepMat);
             seg.position.set(cx, 0.18, cz);
             this.scene.add(seg);
+            this._registerWalkableZone(cx - cw * 0.5, cx + cw * 0.5, cz - cd * 0.5, cz + cd * 0.5, 0.45, `reef_causeway_${i}`);
         }
+        this._registerWalkableZone(-4.0, 4.0, -17.5, -12.0, 0.45, 'reef_pavilion_pad');
 
         // Curved Coral Arches spanning the lagoon walkways
         const archColors = [0xFB7185, 0xF59E0B, 0xA78BFA];
@@ -1005,6 +1380,9 @@ export class DawnbreakMissionEngine {
         const t3 = new T.Mesh(new T.BoxGeometry(22.0, 4.8, 10.5), stoneMat);
         t3.position.set(0, 1.8, -13.0);
         this.scene.add(t1, t2, t3);
+        this._registerWalkableZone(-14.0, 14.0, 3.5, 14.5, 0.65, 'terrace_1');
+        this._registerWalkableZone(-13.0, 13.0, -6.75, 3.75, 2.4, 'terrace_2');
+        this._registerWalkableZone(-11.0, 11.0, -18.25, -7.75, 4.2, 'terrace_3');
 
         // Stone Staircase Ramps between terraces
         const stair1 = new T.Mesh(new T.BoxGeometry(5.6, 0.55, 4.2), plasterMat);
@@ -1014,6 +1392,8 @@ export class DawnbreakMissionEngine {
         stair2.position.set(0, 3.25, -7.8);
         stair2.rotation.x = 0.42;
         this.scene.add(stair1, stair2);
+        this._registerWalkableZone(-2.8, 2.8, 1.1, 5.3, 1.5, 'stair_1');
+        this._registerWalkableZone(-2.8, 2.8, -9.9, -5.7, 3.3, 'stair_2');
 
         // Colorful Market Awnings on Terrace 1 & 2
         const awningColors = [0xEA580C, 0x0284C7, 0x10B981, 0xF59E0B];
@@ -1025,6 +1405,7 @@ export class DawnbreakMissionEngine {
             const canopy = new T.Mesh(new T.BoxGeometry(4.0, 0.35, 2.8), new T.MeshStandardMaterial({ color: awningColors[i % awningColors.length], roughness: 0.65 }));
             canopy.position.set(sx, sy + 2.4, sz);
             this.scene.add(counter, canopy);
+            this._registerBoxCollider(sx, sz, 3.6, 2.2, sy + 3.0, `market_stall_${i}`);
         }
 
         // Amphitheater curved seating steps on Terrace 2
@@ -1078,6 +1459,7 @@ export class DawnbreakMissionEngine {
         this.crossBeaconMesh = beaconGroup;
 
         this.scene.add(pav);
+        this._registerBoxCollider(x, z, 5.4, 4.6, baseY + 6.5, 'beacon_pavilion');
     }
 
     _buildInstancedFlora() {
@@ -1249,26 +1631,117 @@ export class DawnbreakMissionEngine {
             );
             crate.position.set(this.layout.dockSupplyPos.x, this.layout.dockSupplyPos.y + 0.5, this.layout.dockSupplyPos.z);
             this.scene.add(crate);
+
+            this.supplyBeaconMesh = new T.Mesh(
+                new T.CylinderGeometry(0.28, 0.55, 10.5, 10, 1, true),
+                new T.MeshStandardMaterial({ color: 0xFDE047, emissive: 0xF59E0B, emissiveIntensity: 1.4, transparent: true, opacity: 0.34, side: T.DoubleSide })
+            );
+            this.supplyBeaconMesh.position.set(this.layout.dockSupplyPos.x, this.layout.dockSupplyPos.y + 5.2, this.layout.dockSupplyPos.z);
+            this.scene.add(this.supplyBeaconMesh);
+
+            this.supplyRingMesh = new T.Mesh(
+                new T.TorusGeometry(1.45, 0.1, 8, 24),
+                new T.MeshStandardMaterial({ color: 0xFDE047, emissive: 0xF59E0B, emissiveIntensity: 1.6, transparent: true, opacity: 0.85 })
+            );
+            this.supplyRingMesh.rotation.x = Math.PI / 2;
+            this.supplyRingMesh.position.set(this.layout.dockSupplyPos.x, this.layout.dockSupplyPos.y + 0.14, this.layout.dockSupplyPos.z);
+            this.scene.add(this.supplyRingMesh);
         }
 
-        // Objective target markers (always reachable without any mandatory gate!)
+        // Objective target markers + Tall Glowing Vertical Beacon Beams & Pulsing Ground Rings
         this.targetMeshes = [];
+        this.targetBeacons = [];
+        this.targetRings = [];
         for (let i = 0; i < this.layout.targets.length; i += 1) {
             const t = this.layout.targets[i];
+            const ty = t.y || 0.65;
+            const isDrop = Boolean(t.requiresCarry);
             const mesh = new T.Mesh(
                 new T.CylinderGeometry(0.82, 0.92, 1.25, 10),
                 new T.MeshStandardMaterial({
-                    color: 0x38BDF8,
-                    emissive: 0x0284C7,
+                    color: isDrop ? 0x22C55E : 0x38BDF8,
+                    emissive: isDrop ? 0x16A34A : 0x0284C7,
                     emissiveIntensity: 0.95,
                     transparent: true,
                     opacity: 0.95
                 })
             );
-            mesh.position.set(t.x, (t.y || 0.65) + 0.65, t.z);
+            mesh.position.set(t.x, ty + 0.65, t.z);
             this.scene.add(mesh);
             this.targetMeshes.push(mesh);
+
+            const beacon = new T.Mesh(
+                new T.CylinderGeometry(0.24, 0.52, 11.0, 10, 1, true),
+                new T.MeshStandardMaterial({
+                    color: isDrop ? 0x4ADE80 : 0x38BDF8,
+                    emissive: isDrop ? 0x22C55E : 0x0284C7,
+                    emissiveIntensity: 1.35,
+                    transparent: true,
+                    opacity: 0.3,
+                    side: T.DoubleSide
+                })
+            );
+            beacon.position.set(t.x, ty + 5.5, t.z);
+            this.scene.add(beacon);
+            this.targetBeacons.push(beacon);
+
+            const ring = new T.Mesh(
+                new T.TorusGeometry(1.4, 0.09, 8, 24),
+                new T.MeshStandardMaterial({
+                    color: isDrop ? 0x86EFAC : 0x7DD3FC,
+                    emissive: isDrop ? 0x22C55E : 0x0284C7,
+                    emissiveIntensity: 1.4,
+                    transparent: true,
+                    opacity: 0.8
+                })
+            );
+            ring.rotation.x = Math.PI / 2;
+            ring.position.set(t.x, ty + 0.14, t.z);
+            this.scene.add(ring);
+            this.targetRings.push(ring);
         }
+
+        // White water splash ring (shown on water fall respawn)
+        this.splashRingMesh = new T.Mesh(
+            new T.TorusGeometry(0.75, 0.14, 8, 24),
+            new T.MeshStandardMaterial({ color: 0xFFFFFF, emissive: 0xE0F2FE, emissiveIntensity: 1.2, transparent: true, opacity: 0 })
+        );
+        this.splashRingMesh.rotation.x = Math.PI / 2;
+        this.splashRingMesh.visible = false;
+        this.scene.add(this.splashRingMesh);
+
+        // 3D Golden Wayfinder Compass Arrow floating near the avatar
+        const wfGroup = new T.Group();
+        const wfMat = new T.MeshStandardMaterial({ color: 0xFEF08A, emissive: 0xF59E0B, emissiveIntensity: 1.6, roughness: 0.25 });
+        const wfHead = new T.Mesh(new T.ConeGeometry(0.28, 0.72, 6), wfMat);
+        wfHead.rotation.x = Math.PI / 2;
+        wfHead.position.set(0, 0, 0.42);
+        const wfShaft = new T.Mesh(new T.BoxGeometry(0.14, 0.1, 0.56), wfMat);
+        wfShaft.position.set(0, 0, -0.14);
+        wfGroup.add(wfHead, wfShaft);
+        wfGroup.position.set(this.playerPos.x, this.playerPos.y + 2.4, this.playerPos.z);
+        this.wayfinderArrowGroup = wfGroup;
+        this.scene.add(wfGroup);
+
+        // Golden Wayfinder Trail breadcrumbs (Navigator role ability)
+        this.wayfinderTrailMeshes = [];
+        const crumbGeom = new T.SphereGeometry(0.26, 8, 8);
+        const crumbMat = new T.MeshStandardMaterial({ color: 0xFEF08A, emissive: 0xF59E0B, emissiveIntensity: 1.9, transparent: true, opacity: 0.92 });
+        for (let i = 0; i < 8; i += 1) {
+            const dot = new T.Mesh(crumbGeom, crumbMat);
+            dot.visible = false;
+            this.scene.add(dot);
+            this.wayfinderTrailMeshes.push(dot);
+        }
+
+        // Golden Aura Ring (Builder Crew Lift / Peacemaker Team Rally)
+        this.roleAuraMesh = new T.Mesh(
+            new T.TorusGeometry(1.15, 0.08, 8, 24),
+            new T.MeshStandardMaterial({ color: 0xFDE047, emissive: 0xF59E0B, emissiveIntensity: 1.8, transparent: true, opacity: 0.85 })
+        );
+        this.roleAuraMesh.rotation.x = Math.PI / 2;
+        this.roleAuraMesh.visible = false;
+        this.scene.add(this.roleAuraMesh);
     }
 
     _buildActors() {
@@ -1467,28 +1940,107 @@ export class DawnbreakMissionEngine {
         const dt = Math.min(0.05, Math.max(0.001, Number(dtSec) || 0.016));
         this.elapsedSec += dt;
 
-        // 1. Zero-drift camera-relative movement (character stands completely still when untouched!)
+        // 1. Timers: toast, dash cooldown, role ability duration
+        if (this.splashToastTimer > 0) {
+            this.splashToastTimer = Math.max(0, this.splashToastTimer - dt);
+            if (this.splashToastTimer <= 0 && this.overlayEl) {
+                const toastEl = this.overlayEl.querySelector('[data-kdb-toast="1"]');
+                if (toastEl) toastEl.hidden = true;
+            }
+        }
+        if (this.dashCooldown > 0) this.dashCooldown = Math.max(0, this.dashCooldown - dt);
+        if (this.roleAbilityCooldown > 0) this.roleAbilityCooldown = Math.max(0, this.roleAbilityCooldown - dt);
+        if (this.roleAbilityTimer > 0) {
+            this.roleAbilityTimer = Math.max(0, this.roleAbilityTimer - dt);
+            if (this.roleAbilityTimer <= 0) {
+                const prevRole = this.roleAbilityActive;
+                this.roleAbilityActive = null;
+                if (this.roleAuraMesh) this.roleAuraMesh.visible = false;
+                if (prevRole === 'navigator') this._updateWayfinderTrail();
+                if (prevRole === 'light_bearer' && this.scene && this.scene.fog) {
+                    this.scene.fog.density = this.anchorPrayerUsed
+                        ? Math.max(0.0035, this.palette.fogDensity * 0.55)
+                        : this.palette.fogDensity;
+                }
+                this._refreshHudDom();
+            }
+        }
+
+        // Handle active water splash respawn countdown
+        if (this.splashTimer > 0) {
+            this.splashTimer = Math.max(0, this.splashTimer - dt);
+            if (this.splashRingMesh) {
+                const p = 1 - (this.splashTimer / 0.55);
+                const s = 1 + p * 3.4;
+                this.splashRingMesh.scale.set(s, s, 1);
+                if (this.splashRingMesh.material) this.splashRingMesh.material.opacity = Math.max(0, 0.92 * (1 - p));
+            }
+            if (this.splashTimer <= 0) {
+                this.playerPos.x = this.lastSafePos.x;
+                this.playerPos.y = this.lastSafePos.y;
+                this.playerPos.z = this.lastSafePos.z;
+                this.playerVelX = 0;
+                this.playerVelY = 0;
+                this.playerVelZ = 0;
+                if (this.splashRingMesh) this.splashRingMesh.visible = false;
+                if (this.playerGroup) {
+                    this.playerGroup.position.set(this.playerPos.x, this.playerPos.y, this.playerPos.z);
+                }
+            }
+            if (this.cameraRig && this.camera) this.cameraRig.update(this.camera, dt, this.playerPos);
+            if (this.renderer && this.scene && this.camera && typeof this.renderer.render === 'function') {
+                this.renderer.render(this.scene, this.camera);
+            }
+            return;
+        }
+
+        // 2. Zero-drift camera-relative movement + Directional Jump & Directional Dash
         const peaceSpeedBoost = this.anchorPrayerUsed ? 1.12 : 1.0;
-        const baseSpeed = (this.isBoatMode ? 9.4 : (this.activeRole === 'builder' && this.carryingSupply ? 8.2 : 7.6)) * peaceSpeedBoost;
+        const builderCarryBoost = (this.roleAbilityActive === 'builder' && this.carryingSupply) ? 1.25 : 1.0;
+        const peacemakerSprint = this.roleAbilityActive === 'peacemaker' ? 1.18 : 1.0;
+        const baseSpeed = (this.isBoatMode ? 9.4 : (this.activeRole === 'builder' && this.carryingSupply ? 8.2 : 7.6)) * peaceSpeedBoost * builderCarryBoost * peacemakerSprint;
         const relMove = this.cameraRig
             ? this.cameraRig.getCameraRelativeMove(this.input.moveX, this.input.moveZ, this._moveScratch)
             : { x: this.input.moveX, z: this.input.moveZ };
         const moveMag = Math.hypot(relMove.x, relMove.z);
         const normDiv = moveMag > 1 ? moveMag : 1;
-        const vx = moveMag > 0.01 ? (relMove.x / normDiv) * baseSpeed : 0;
-        const vz = moveMag > 0.01 ? (relMove.z / normDiv) * baseSpeed : 0;
+
+        let vx = 0;
+        let vz = 0;
+        if (this.dashTimer > 0) {
+            this.dashTimer = Math.max(0, this.dashTimer - dt);
+            const dashSpd = this.isBoatMode ? 18.0 : 15.8;
+            vx = this.dashDirX * dashSpd;
+            vz = this.dashDirZ * dashSpd;
+            this.playerVelX = vx;
+            this.playerVelZ = vz;
+        } else if (moveMag > 0.01) {
+            vx = (relMove.x / normDiv) * baseSpeed;
+            vz = (relMove.z / normDiv) * baseSpeed;
+            this.playerVelX = vx;
+            this.playerVelZ = vz;
+        } else {
+            // Preserve momentum briefly in mid-air if jumping, crisp stop on ground
+            const onGroundNow = this.isBoatMode || (this.isOnWalkableSurface(this.playerPos.x, this.playerPos.z) && this.playerPos.y <= sampleBiomeGroundY(this.region, this.playerPos.x, this.playerPos.z) + 0.12);
+            const drag = onGroundNow ? 1.0 : Math.min(1, dt * 2.2);
+            this.playerVelX *= (1 - drag);
+            this.playerVelZ *= (1 - drag);
+            vx = this.playerVelX;
+            vz = this.playerVelZ;
+        }
 
         if (this.anchorPrayerUsed) {
             this.resolveLevel = Math.min(100, this.resolveLevel + dt * 6.0);
         }
 
         const b = this.layout.bounds;
-        const nextX = Math.max(b.minX, Math.min(b.maxX, this.playerPos.x + vx * dt));
-        const nextZ = Math.max(b.minZ, Math.min(b.maxZ, this.playerPos.z + vz * dt));
-        this.playerPos.x = nextX;
-        this.playerPos.z = nextZ;
+        const rawNextX = Math.max(b.minX, Math.min(b.maxX, this.playerPos.x + vx * dt));
+        const rawNextZ = Math.max(b.minZ, Math.min(b.maxZ, this.playerPos.z + vz * dt));
+        const resolved = this._resolveSolidCollision(this.playerPos.x, this.playerPos.z, rawNextX, rawNextZ, this.playerPos.y);
+        this.playerPos.x = resolved.x;
+        this.playerPos.z = resolved.z;
 
-        if (moveMag > 0.08) {
+        if (moveMag > 0.08 && this.dashTimer <= 0) {
             this.playerHeading = typeof stepAvatarHeading === 'function'
                 ? stepAvatarHeading(this.playerHeading, relMove.x, relMove.z, dt, this.isBoatMode ? 7.5 : 14)
                 : Math.atan2(relMove.x, relMove.z);
@@ -1512,31 +2064,89 @@ export class DawnbreakMissionEngine {
                 this.boatSailMesh.rotation.y = Math.sin(this.elapsedSec * 2.8) * 0.16;
             }
             if (this.boatWakeMesh && this.boatWakeMesh.material) {
-                this.boatWakeMesh.material.opacity = moveMag > 0.08 ? 0.65 : 0.22;
+                this.boatWakeMesh.material.opacity = (moveMag > 0.08 || this.dashTimer > 0) ? 0.68 : 0.22;
             }
             if (this.playerAvatar && typeof this.playerAvatar.setPose === 'function') {
                 this.playerAvatar.setPose('idle', this.elapsedSec);
             }
         } else {
-            if (this.input.jump && this.playerPos.y <= groundY + 0.05) {
-                this.playerVelY = 8.4;
+            const onWalkable = this.isOnWalkableSurface(this.playerPos.x, this.playerPos.z);
+            if (this.input.jump && onWalkable && this.playerPos.y <= groundY + 0.14) {
+                this.playerVelY = 8.8;
+                this.input.jump = false;
+            } else {
                 this.input.jump = false;
             }
             this.playerVelY -= 22.0 * dt;
             this.playerPos.y += this.playerVelY * dt;
-            if (this.playerPos.y < groundY) {
+
+            if (onWalkable && this.playerPos.y <= groundY && this.playerVelY <= 0) {
                 this.playerPos.y = groundY;
                 this.playerVelY = 0;
+                if (this.isOnWalkableSurface(this.playerPos.x, this.playerPos.z, -0.35)) {
+                    this.lastSafePos.x = this.playerPos.x;
+                    this.lastSafePos.y = groundY;
+                    this.lastSafePos.z = this.playerPos.z;
+                }
+            } else if (!onWalkable && this.playerPos.y < this.waterLevel) {
+                // True water fall & splash respawn!
+                this.splashTimer = 0.55;
+                this.playerVelY = 0;
+                if (this.splashRingMesh) {
+                    this.splashRingMesh.position.set(this.playerPos.x, this.waterLevel + 0.18, this.playerPos.z);
+                    this.splashRingMesh.scale.set(1, 1, 1);
+                    if (this.splashRingMesh.material) this.splashRingMesh.material.opacity = 0.92;
+                    this.splashRingMesh.visible = true;
+                }
+                if (typeof triggerControlFeedback === 'function') triggerControlFeedback('interact');
+                this.showToast('💦 Splashed into the harbor! Back on the dock.', 2.2);
             }
+
             if (this.playerGroup) {
                 this.playerGroup.position.set(this.playerPos.x, this.playerPos.y, this.playerPos.z);
                 this.playerGroup.rotation.y = this.playerHeading;
             }
             if (this.playerAvatar && typeof this.playerAvatar.setPose === 'function') {
-                const pose = this.playerPos.y > groundY + 0.12 ? 'jumping' : (moveMag > 0.08 ? 'walking' : 'idle');
+                const pose = (!onWalkable || this.playerPos.y > groundY + 0.12) ? 'jumping' : (moveMag > 0.08 ? 'walking' : 'idle');
                 this.playerAvatar.setPose(pose, this.elapsedSec);
             }
         }
+
+        // Update 3D Golden Wayfinder Arrow & Role Aura & Breadcrumb Trail
+        if (this.wayfinderArrowGroup) {
+            const goal = this.getNearestObjectivePoint();
+            if (goal) {
+                this.wayfinderArrowGroup.visible = true;
+                const bobY = this.playerPos.y + (this.isBoatMode ? 3.2 : 2.35) + Math.sin(this.elapsedSec * 3.8) * 0.12;
+                this.wayfinderArrowGroup.position.set(this.playerPos.x, bobY, this.playerPos.z);
+                this.wayfinderArrowGroup.rotation.y = Math.atan2(goal.x - this.playerPos.x, goal.z - this.playerPos.z);
+            } else {
+                this.wayfinderArrowGroup.visible = false;
+            }
+        }
+        if (this.roleAuraMesh && this.roleAuraMesh.visible) {
+            this.roleAuraMesh.position.set(this.playerPos.x, this.playerPos.y + 0.16, this.playerPos.z);
+            this.roleAuraMesh.rotation.z = this.elapsedSec * 2.4;
+        }
+        if (this.roleAbilityActive === 'navigator' && this.roleAbilityTimer > 0) {
+            this._updateWayfinderTrail();
+        }
+        // Pulse target beacons & ground rings
+        const ringPulse = 1.0 + Math.sin(this.elapsedSec * 4.2) * 0.14;
+        if (this.supplyBeaconMesh) this.supplyBeaconMesh.visible = !this.carryingSupply && !this.completed;
+        if (this.supplyRingMesh) {
+            this.supplyRingMesh.visible = !this.carryingSupply && !this.completed;
+            this.supplyRingMesh.scale.set(ringPulse, ringPulse, 1);
+        }
+        for (let i = 0; i < this.targetRings.length; i += 1) {
+            const done = Boolean(this.layout.targets[i] && this.layout.targets[i].completed);
+            if (this.targetBeacons[i]) this.targetBeacons[i].visible = !done;
+            if (this.targetRings[i]) {
+                this.targetRings[i].visible = !done;
+                this.targetRings[i].scale.set(ringPulse, ringPulse, 1);
+            }
+        }
+        if (this.miniMapOpen) this._renderMiniMap();
 
         // 2. Pip the Bot AI on Co-Op days
         if (this.layout.isCoop && this.botGroup) {
@@ -1548,7 +2158,8 @@ export class DawnbreakMissionEngine {
             const bdz = destZ - this.botPos.z;
             const bDist = Math.hypot(bdx, bdz);
             if (bDist > 0.5) {
-                const stepDist = Math.min(bDist, (this.anchorPrayerUsed ? 6.2 : 4.6) * dt);
+                const botSpeed = this.roleAbilityActive === 'peacemaker' ? 9.2 : (this.anchorPrayerUsed ? 6.2 : 4.6);
+                const stepDist = Math.min(bDist, botSpeed * dt);
                 this.botPos.x += (bdx / bDist) * stepDist;
                 this.botPos.z += (bdz / bDist) * stepDist;
             }
@@ -1645,16 +2256,17 @@ export class DawnbreakMissionEngine {
     _checkObjectives() {
         if (this.completed) return;
 
+        const builderReachBonus = this.roleAbilityActive === 'builder' ? 1.4 : 0;
         if (this.layout.objectiveType === 'repair_supplies' && !this.carryingSupply) {
             const dDock = Math.hypot(this.playerPos.x - this.layout.dockSupplyPos.x, this.playerPos.z - this.layout.dockSupplyPos.z);
-            if (dDock <= (this.isBoatMode ? 3.8 : 2.8)) {
+            if (dDock <= (this.isBoatMode ? 3.8 : 2.8) + builderReachBonus) {
                 this.carryingSupply = true;
                 if (this.carryCrateMesh) this.carryCrateMesh.visible = true;
                 this._refreshHudDom();
             }
         }
 
-        const interactRadius = (this.isBoatMode ? 3.6 : 2.35) + (this.activeRole === 'peacemaker' ? 0.65 : 0);
+        const interactRadius = (this.isBoatMode ? 3.6 : 2.35) + (this.activeRole === 'peacemaker' ? 0.65 : 0) + builderReachBonus;
         let doneCount = 0;
         for (let i = 0; i < this.layout.targets.length; i += 1) {
             const t = this.layout.targets[i];
@@ -1766,11 +2378,15 @@ export class DawnbreakMissionEngine {
         overlay.setAttribute('aria-modal', 'true');
         overlay.setAttribute('aria-label', `Dawnbreak Day ${this.layout.day}: ${this.dayDef.title}`);
 
-        const roleButtonsHtml = Object.keys(SERVANT_ROLE_META).map((rk) => {
+        const activeRoleMeta = SERVANT_ROLE_META[this.activeRole] || SERVANT_ROLE_META.navigator;
+        const roleDrawerItemsHtml = Object.keys(SERVANT_ROLE_META).map((rk) => {
             const rm = SERVANT_ROLE_META[rk];
             const unlocked = this.unlockedRoles.includes(rk);
             const active = this.activeRole === rk;
-            return `<button type="button" class="kdb-role-btn${active ? ' is-active' : ''}${unlocked ? '' : ' is-locked'}" data-kdb-role="${rk}" ${unlocked ? '' : 'disabled'}><span>${rm.icon}</span><small>${escapeHtml(rm.label)}</small></button>`;
+            return `<button type="button" class="kdb-role-drawer-btn${active ? ' is-active' : ''}${unlocked ? '' : ' is-locked'}" data-kdb-role="${rk}" ${unlocked ? '' : 'disabled'}>
+                <span>${rm.icon} <strong>${escapeHtml(rm.label)}</strong></span>
+                <small>${unlocked ? escapeHtml(rm.abilityLabel) : `🔒 Unlocks Wk ${rm.unlockWeek}`}</small>
+            </button>`;
         }).join('');
 
         overlay.innerHTML = `
@@ -1781,7 +2397,7 @@ export class DawnbreakMissionEngine {
                 <div class="kdb-hud-title" data-no-orbit="1">
                     <span class="kdb-pill">Day ${this.layout.day} · ${escapeHtml(this.layout.biomeIcon)} ${escapeHtml(this.layout.biomeLabel)}</span>
                     <strong>${escapeHtml(this.dayDef.title)}</strong>
-                    <small data-kdb-objective="1">${escapeHtml(this.dayDef.objectiveLabel)}</small>
+                    <div class="kdb-step-banner" data-kdb-step-banner="1">${escapeHtml(this.getLiveStepPrompt())}</div>
                     <div class="kdb-hud-stats kdb-resolve-bar">
                         <span class="kdb-stat-chip">🏮 <strong data-kdb-resolve-val="1">100%</strong></span>
                         <span class="kdb-stat-chip" data-kdb-progress-val="1">0/${this.layout.targets.length} Goals</span>
@@ -1792,16 +2408,36 @@ export class DawnbreakMissionEngine {
                     <button type="button" class="kdb-icon-btn" data-kdb-zoom="-0.15" aria-label="Zoom In">＋</button>
                     <button type="button" class="kdb-icon-btn" data-kdb-zoom="0.15" aria-label="Zoom Out">−</button>
                     <button type="button" class="kdb-icon-btn" data-kdb-zoom-reset="1" aria-label="Reset Camera">🔭</button>
+                    <button type="button" class="kdb-icon-btn" data-kdb-minimap-toggle="1" aria-label="Toggle Mini-Map Radar">🗺️</button>
                     <button type="button" class="kdb-icon-btn" data-kdb-guide="1" aria-label="How to Play">❓</button>
                     <button type="button" class="kdb-icon-btn kdb-icon-btn--close" data-kdb-exit="1" aria-label="Exit Mission">✕</button>
                 </div>
             </div>
-            <div class="kdb-role-wheel" data-no-orbit="1" aria-label="Crew Roles">${roleButtonsHtml}</div>
+            <div class="kdb-minimap-wrap" data-kdb-minimap-wrap="1" data-no-orbit="1" hidden>
+                <canvas class="kdb-minimap-canvas" data-kdb-minimap-canvas="1" width="144" height="144" aria-label="Mini-Map Radar"></canvas>
+            </div>
+            <div class="kdb-toast" data-kdb-toast="1" role="status" aria-live="polite" hidden></div>
+            <div class="kdb-role-pill-wrap" data-no-orbit="1" aria-label="Active Crew Role">
+                <div class="kdb-role-pill">
+                    <button type="button" class="kdb-role-trigger" data-kdb-role-trigger="1" style="touch-action:manipulation;">
+                        <span class="kdb-role-trigger__icon" data-kdb-role-icon="1">${activeRoleMeta.icon}</span>
+                        <span class="kdb-role-trigger__copy">
+                            <strong data-kdb-role-name="1">${escapeHtml(activeRoleMeta.label)}</strong>
+                            <small data-kdb-role-ability="1">${escapeHtml(activeRoleMeta.abilityLabel)}</small>
+                        </span>
+                    </button>
+                    <button type="button" class="kdb-role-switch-btn" data-kdb-role-toggle="1" aria-label="Switch Crew Role" title="Switch Crew Role">⇄</button>
+                </div>
+                <div class="kdb-role-drawer" data-kdb-role-drawer="1" hidden>${roleDrawerItemsHtml}</div>
+            </div>
             <div class="kdb-controls-bottom">
-                <div class="kdb-joy-pad" data-kdb-joy="1" data-no-orbit="1" role="application" aria-label="Movement joystick"><div class="kdb-joy-knob" data-kdb-joy-knob="1"></div></div>
-                <div class="kdb-action-cluster" data-no-orbit="1">
+                <div class="kdb-joy-pad" data-kdb-joy="1" data-no-orbit="1" style="touch-action:none;" role="application" aria-label="Movement joystick"><div class="kdb-joy-knob" data-kdb-joy-knob="1"></div></div>
+                <div class="kdb-action-cluster" data-no-orbit="1" style="touch-action:none;">
                     <button type="button" class="kdb-pray-btn" data-kdb-open-prayer="1">✨ Pause &amp; Center</button>
-                    ${this.isBoatMode ? '' : '<button type="button" class="kdb-jump-btn" data-kdb-jump="1">⬆ JUMP</button>'}
+                    <div class="kdb-action-row">
+                        <button type="button" class="kdb-dash-btn" data-kdb-dash="1" style="touch-action:none;">${this.isBoatMode ? '⚡ BOOST' : '⚡ DASH'}</button>
+                        ${this.isBoatMode ? '' : '<button type="button" class="kdb-jump-btn" data-kdb-jump="1" style="touch-action:none;">⬆ JUMP</button>'}
+                    </div>
                 </div>
             </div>
             <div class="kdb-modal-slot" data-kdb-modal-slot="1" hidden></div>
@@ -1810,6 +2446,7 @@ export class DawnbreakMissionEngine {
         document.body.appendChild(overlay);
         this.overlayEl = overlay;
         this.canvasWrapEl = overlay.querySelector('[data-kdb-canvas-wrap="1"]');
+        this._miniMapCanvas = overlay.querySelector('[data-kdb-minimap-canvas="1"]');
         const canvas = overlay.querySelector('[data-kdb-canvas="1"]');
         this.initScene({
             canvas,
@@ -1834,6 +2471,17 @@ export class DawnbreakMissionEngine {
             anchorEl.textContent = this.anchorPrayerUsed ? '💛 Peace Glow On' : '✨ Peace Boost Ready';
             if (anchorEl.classList) anchorEl.classList.toggle('is-active', Boolean(this.anchorPrayerUsed));
         }
+        const stepEl = this.overlayEl.querySelector('[data-kdb-step-banner="1"]');
+        if (stepEl) stepEl.textContent = this.getLiveStepPrompt();
+        const activeMeta = SERVANT_ROLE_META[this.activeRole] || SERVANT_ROLE_META.navigator;
+        const iconEl = this.overlayEl.querySelector('[data-kdb-role-icon="1"]');
+        const nameEl = this.overlayEl.querySelector('[data-kdb-role-name="1"]');
+        const abEl = this.overlayEl.querySelector('[data-kdb-role-ability="1"]');
+        if (iconEl) iconEl.textContent = activeMeta.icon;
+        if (nameEl) nameEl.textContent = activeMeta.label;
+        if (abEl) abEl.textContent = this.roleAbilityActive === this.activeRole ? '✨ Active!' : activeMeta.abilityLabel;
+        const trigEl = this.overlayEl.querySelector('[data-kdb-role-trigger="1"]');
+        if (trigEl && trigEl.classList) trigEl.classList.toggle('is-active', this.roleAbilityActive === this.activeRole);
         this.overlayEl.querySelectorAll('[data-kdb-role]').forEach((btn) => {
             btn.classList.toggle('is-active', btn.getAttribute('data-kdb-role') === this.activeRole);
         });
@@ -1936,6 +2584,23 @@ export class DawnbreakMissionEngine {
             const roleBtn = target.closest('[data-kdb-role]');
             if (roleBtn) {
                 this.switchRole(roleBtn.getAttribute('data-kdb-role'));
+                this.roleDrawerOpen = false;
+                const dr = this.overlayEl.querySelector('[data-kdb-role-drawer="1"]');
+                if (dr) dr.hidden = true;
+                return;
+            }
+            if (target.closest('[data-kdb-role-trigger]')) {
+                this.activateRoleAbility();
+                return;
+            }
+            if (target.closest('[data-kdb-role-toggle]')) {
+                this.roleDrawerOpen = !this.roleDrawerOpen;
+                const dr = this.overlayEl.querySelector('[data-kdb-role-drawer="1"]');
+                if (dr) dr.hidden = !this.roleDrawerOpen;
+                return;
+            }
+            if (target.closest('[data-kdb-minimap-toggle]')) {
+                this.toggleMiniMap();
                 return;
             }
             const zoomBtn = target.closest('[data-kdb-zoom]');
@@ -1948,11 +2613,36 @@ export class DawnbreakMissionEngine {
                 return;
             }
             if (target.closest('[data-kdb-jump]')) {
-                this.input.jump = true;
-                if (typeof triggerControlFeedback === 'function') triggerControlFeedback('jump');
+                if ((Date.now() - this._lastJumpPtrAt) < 450) return;
+                this.triggerJump();
+                return;
+            }
+            if (target.closest('[data-kdb-dash]')) {
+                if ((Date.now() - this._lastDashPtrAt) < 450) return;
+                this.triggerDash();
             }
         };
         this.overlayEl.addEventListener('click', this.boundClick);
+
+        // Immediate multi-touch pointerdown for JUMP & DASH (never blocked by held joystick)
+        this.boundActionPtrDown = (e) => {
+            const target = e && e.target && typeof e.target.closest === 'function' ? e.target : null;
+            if (!target) return;
+            if (target.closest('[data-kdb-jump]')) {
+                if (typeof e.preventDefault === 'function') e.preventDefault();
+                if (typeof e.stopPropagation === 'function') e.stopPropagation();
+                this._lastJumpPtrAt = Date.now();
+                this.triggerJump();
+                return;
+            }
+            if (target.closest('[data-kdb-dash]')) {
+                if (typeof e.preventDefault === 'function') e.preventDefault();
+                if (typeof e.stopPropagation === 'function') e.stopPropagation();
+                this._lastDashPtrAt = Date.now();
+                this.triggerDash();
+            }
+        };
+        this.overlayEl.addEventListener('pointerdown', this.boundActionPtrDown);
 
         // Bulletproof Virtual Joystick pointer lifecycle (matches Main Island smooth idle-center)
         const joyEl = this.overlayEl.querySelector('[data-kdb-joy="1"]');
@@ -1983,9 +2673,6 @@ export class DawnbreakMissionEngine {
                 if (typeof e.preventDefault === 'function') e.preventDefault();
                 if (typeof e.stopPropagation === 'function') e.stopPropagation();
                 this.joyActivePointerId = e.pointerId !== undefined ? e.pointerId : 1;
-                if (typeof joyEl.setPointerCapture === 'function' && e.pointerId !== undefined) {
-                    try { joyEl.setPointerCapture(e.pointerId); } catch (_err) {}
-                }
                 updateJoy(Number(e.clientX) || 0, Number(e.clientY) || 0);
             };
             const onJoyMove = (e) => {
@@ -2044,9 +2731,12 @@ export class DawnbreakMissionEngine {
 
         this.boundKeyDown = (e) => {
             this.keysDown.add(e.code);
-            if (e.code === 'Space') this.input.jump = true;
-            if (e.code === 'KeyE') this._openPrayerPicker();
             syncKeys();
+            if (e.code === 'Space') this.triggerJump();
+            if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') this.triggerDash();
+            if (e.code === 'KeyE') this._openPrayerPicker();
+            if (e.code === 'KeyM') this.toggleMiniMap();
+            if (e.code === 'KeyR') this.activateRoleAbility();
         };
         this.boundKeyUp = (e) => {
             this.keysDown.delete(e.code);
@@ -2129,9 +2819,11 @@ export class DawnbreakMissionEngine {
         }
         if (this.overlayEl) {
             if (this.boundClick) this.overlayEl.removeEventListener('click', this.boundClick);
+            if (this.boundActionPtrDown) this.overlayEl.removeEventListener('pointerdown', this.boundActionPtrDown);
             this.overlayEl.remove();
             this.overlayEl = null;
         }
+        this._miniMapCanvas = null;
         if (this.scene && typeof this.scene.traverse === 'function') {
             this.scene.traverse((obj) => {
                 if (obj && obj.geometry && typeof obj.geometry.dispose === 'function') obj.geometry.dispose();

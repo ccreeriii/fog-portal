@@ -33,8 +33,8 @@
    ========================================================================== */
 
 import * as THREE from '/vendor/three/three.module.min.js';
-import { buildScenicHorizonBackdrop } from './koinonia-scenic-horizon.js?v=201';
-import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere } from './koinonia-main-map-rig.js?v=201';
+import { buildScenicHorizonBackdrop } from './koinonia-scenic-horizon.js?v=202';
+import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere } from './koinonia-main-map-rig.js?v=202';
 
 const HUB_OVERLAY_ID = 'koinoniaAlphaHubOverlay';
 const MUTE_STORAGE_KEY = 'fog_ember_haven_muted';
@@ -3207,9 +3207,37 @@ export const KoinoniaAlphaHubEngine = {
     requestDash() {
         if (this.runState.phase !== 'playing') return;
         if (this.runState.dashCooldown > 0) return;
+        // Directional dash: orient immediately along camera-relative joystick/key vector
+        let rawIx = this.input.joyX || 0;
+        let rawIz = this.input.joyY || 0;
+        if (this.input.keys.has('KeyA') || this.input.keys.has('ArrowLeft')) rawIx -= 1;
+        if (this.input.keys.has('KeyD') || this.input.keys.has('ArrowRight')) rawIx += 1;
+        if (this.input.keys.has('KeyW') || this.input.keys.has('ArrowUp')) rawIz -= 1;
+        if (this.input.keys.has('KeyS') || this.input.keys.has('ArrowDown')) rawIz += 1;
+        const mag = Math.hypot(rawIx, rawIz);
+        let dx = Math.sin(this.runState.facingYaw || 0);
+        let dz = Math.cos(this.runState.facingYaw || 0);
+        if (mag > 0.1) {
+            const norm = 1 / mag;
+            const lx = rawIx * norm;
+            const lz = rawIz * norm;
+            const yaw = (this.cameraState && Number(this.cameraState.yaw)) || 0;
+            const cosY = Math.cos(yaw);
+            const sinY = Math.sin(yaw);
+            dx = lx * cosY + lz * sinY;
+            dz = -lx * sinY + lz * cosY;
+            this.runState.facingYaw = Math.atan2(dx, dz);
+            if (this.player && this.player.group) this.player.group.rotation.y = this.runState.facingYaw;
+        }
+        this.runState.dashDirX = dx;
+        this.runState.dashDirZ = dz;
         this.runState.dashTimer = DASH_DURATION_SEC;
         this.runState.dashCooldown = DASH_COOLDOWN_SEC;
         this.runState._dashRingCooling = true;
+        if (this._vel) {
+            this._vel.x = dx * DASH_SPEED;
+            this._vel.z = dz * DASH_SPEED;
+        }
         if (this.audio) this.audio.playDash();
         const mc = resolveMobileControls();
         if (mc && typeof mc.triggerControlFeedback === 'function') {
@@ -3745,8 +3773,8 @@ export const KoinoniaAlphaHubEngine = {
         // Air-Dash vs standard movement
         if (rs.dashTimer > 0) {
             rs.dashTimer = Math.max(0, rs.dashTimer - stepDt);
-            const dx = mag > 0.05 ? ix : Math.sin(rs.facingYaw);
-            const dz = mag > 0.05 ? iz : Math.cos(rs.facingYaw);
+            const dx = mag > 0.05 ? ix : (Number.isFinite(rs.dashDirX) ? rs.dashDirX : Math.sin(rs.facingYaw));
+            const dz = mag > 0.05 ? iz : (Number.isFinite(rs.dashDirZ) ? rs.dashDirZ : Math.cos(rs.facingYaw));
             this._vel.x = dx * DASH_SPEED;
             this._vel.z = dz * DASH_SPEED;
             this._vel.y = Math.max(0, this._vel.y);
@@ -4526,10 +4554,12 @@ export const KoinoniaAlphaHubEngine = {
                 return;
             }
             if (target.closest('[data-kah-jump]')) {
+                if ((Date.now() - (this._lastJumpPtrAt || 0)) < 450) return;
                 this.requestJump();
                 return;
             }
             if (target.closest('[data-kah-dash]')) {
+                if ((Date.now() - (this._lastDashPtrAt || 0)) < 450) return;
                 this.requestDash();
                 return;
             }
@@ -4576,8 +4606,27 @@ export const KoinoniaAlphaHubEngine = {
         };
         this._boundPointerDown = (e) => {
             const target = e && e.target;
+            if (target && typeof target.closest === 'function') {
+                if (target.closest('[data-kah-jump]')) {
+                    if (typeof e.preventDefault === 'function') e.preventDefault();
+                    if (typeof e.stopPropagation === 'function') e.stopPropagation();
+                    this._lastJumpPtrAt = Date.now();
+                    this.requestJump();
+                    return;
+                }
+                if (target.closest('[data-kah-dash]')) {
+                    if (typeof e.preventDefault === 'function') e.preventDefault();
+                    if (typeof e.stopPropagation === 'function') e.stopPropagation();
+                    this._lastDashPtrAt = Date.now();
+                    this.requestDash();
+                    return;
+                }
+            }
             const joyZone = target && target.closest ? target.closest('[data-kah-joy-zone], [data-kah-joystick]') : null;
             if (joyZone) {
+                if (this.input.joyActive && this.input.joyPointerId !== null && e.pointerId !== this.input.joyPointerId) return;
+                if (typeof e.preventDefault === 'function') e.preventDefault();
+                if (typeof e.stopPropagation === 'function') e.stopPropagation();
                 const padEl = (this.overlayEl && this.overlayEl.querySelector('[data-kah-joystick]')) || joyZone;
                 const knobEl = this.overlayEl && this.overlayEl.querySelector('[data-kah-joystick-knob]');
                 const zoneRect = joyZone.getBoundingClientRect ? joyZone.getBoundingClientRect() : { left: 0, top: 0, width: 176, height: 176 };

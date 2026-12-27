@@ -192,7 +192,26 @@ const FORBIDDEN_FREE_TEXT_KEYS = Object.freeze(new Set([
     'emoji'
 ]));
 
-const { KOINONIA_FEATURE_CATALOG, validateFeatureFlagsInput, hasFeatureAdminPermission, hasFeaturePreviewPermission, canAccessFeature, loadFeatureFlagsFromDb, invalidateFeatureFlagsCache } = require('../lib/koinonia-features');
+const {
+    KOINONIA_FEATURE_CATALOG,
+    KOINONIA_TESTER_SCOPES,
+    TESTER_FEEDBACK_AREAS,
+    TESTER_FEEDBACK_AREA_SET,
+    TESTER_FEEDBACK_CATEGORIES,
+    TESTER_FEEDBACK_CATEGORY_SET,
+    sanitizeTesterNote,
+    sanitizeTesterFeedbackMessage,
+    parseUserAccessScopes,
+    validateUserAccessScopesInput,
+    loadUserAccessScopesFromDb,
+    invalidateUserAccessCache,
+    validateFeatureFlagsInput,
+    hasFeatureAdminPermission,
+    hasFeaturePreviewPermission,
+    canAccessFeature,
+    loadFeatureFlagsFromDb,
+    invalidateFeatureFlagsCache
+} = require('../lib/koinonia-features');
 const { isModeratedLovedName, isIgnBlocked, hasIgnModerationPermission, allocateNextLovedAlias } = require('../lib/koinonia-ign-moderation');
 const { deriveOpaqueActorKey: deriveGuestOrMemberOpaqueKey } = require('../lib/koinonia-guest');
 
@@ -3524,7 +3543,10 @@ function mountKoinoniaRoutes(app, deps = {}) {
                 const flags = await loadFeatureFlagsFromDb(db);
                 const entry = flags[featureKey] || { state: 'live', note: '' };
                 if (entry.state === 'live') return next();
-                if (canAccessFeature(flags, featureKey, { isLeaderPreview: hasFeaturePreviewPermission(req.auth) })) return next();
+                const userScopes = req.auth && req.auth.youthId
+                    ? await loadUserAccessScopesFromDb(db, req.auth.youthId)
+                    : null;
+                if (canAccessFeature(flags, featureKey, { isLeaderPreview: hasFeaturePreviewPermission(req.auth), userScopes })) return next();
                 return res.status(403).json({ ok: false, code: 'FEATURE_UNAVAILABLE', feature: featureKey, state: entry.state, note: entry.note || '', error: entry.state === 'coming_soon' ? (entry.note || 'This Koinonia feature is coming soon!') : 'This Koinonia feature is currently unavailable.' });
             } catch (_err) { return next(); }
         };
@@ -3534,7 +3556,22 @@ function mountKoinoniaRoutes(app, deps = {}) {
         setPrivateNoStoreHeaders(res);
         try {
             const features = await loadFeatureFlagsFromDb(db, { bypassCache: true });
-            return res.status(200).json({ ok: true, features, catalog: KOINONIA_FEATURE_CATALOG, canManageFeatures: hasFeatureAdminPermission(req.auth), canPreviewFeatures: hasFeaturePreviewPermission(req.auth), canModerateIgns: hasIgnModerationPermission(req.auth) });
+            const myTesterScopes = req.auth && req.auth.youthId
+                ? await loadUserAccessScopesFromDb(db, req.auth.youthId, { bypassCache: true })
+                : {};
+            const canManageFeatures = hasFeatureAdminPermission(req.auth);
+            const canSubmitFeedback = Boolean(canManageFeatures || (myTesterScopes && myTesterScopes.can_submit_feedback));
+            return res.status(200).json({
+                ok: true,
+                features,
+                catalog: KOINONIA_FEATURE_CATALOG,
+                testerScopesCatalog: KOINONIA_TESTER_SCOPES,
+                canManageFeatures,
+                canPreviewFeatures: hasFeaturePreviewPermission(req.auth),
+                canModerateIgns: hasIgnModerationPermission(req.auth),
+                myTesterScopes,
+                canSubmitFeedback
+            });
         } catch (err) { return res.status(500).json({ ok: false, error: 'Unable to load feature access settings.' }); }
     });
 
@@ -3554,6 +3591,254 @@ function mountKoinoniaRoutes(app, deps = {}) {
             if (typeof logActivity === 'function') { try { logActivity(req, 'KOINONIA_FEATURES_UPDATED', Object.entries(check.flags).map(([k, v]) => k + ':' + v.state).join(',').slice(0, 220)); } catch (_e) {} }
             return res.status(200).json({ ok: true, features: check.flags, catalog: KOINONIA_FEATURE_CATALOG });
         } catch (err) { return res.status(500).json({ ok: false, error: 'Unable to save feature access settings.' }); }
+    });
+
+    // v202 — Per-User "Game Test / Dev Crew" Access Controls & Feedback Inbox (ZERO PII)
+    const testerFeedbackRateMap = new Map();
+    const TESTER_FEEDBACK_WINDOW_MS = 10 * 60 * 1000;
+    const TESTER_FEEDBACK_MAX_PER_WINDOW = 5;
+
+    async function querySafeYouthRows(sqlWithAff, sqlFallback, params) {
+        try {
+            return await dbAll(db, sqlWithAff, params);
+        } catch (_err) {
+            return dbAll(db, sqlFallback, params);
+        }
+    }
+
+    app.get('/api/koinonia/moderation/testers', requireAuth, async (req, res) => {
+        setPrivateNoStoreHeaders(res);
+        try {
+            if (!hasFeatureAdminPermission(req.auth)) {
+                return res.status(403).json({ ok: false, code: 'FORBIDDEN', error: 'Koinonia Feature Access permission required.' });
+            }
+            const rawQ = String((req.query && req.query.q) || '').trim().slice(0, 60);
+            const activeRows = await querySafeYouthRows(
+                `SELECT a.youth_id, a.scopes_json, a.note, a.updated_by_user_id, a.updated_at, y.name, y.affiliation_type
+                 FROM koinonia_user_access a
+                 INNER JOIN youth y ON y.id = a.youth_id
+                 ORDER BY a.updated_at DESC, a.youth_id ASC
+                 LIMIT 100`,
+                `SELECT a.youth_id, a.scopes_json, a.note, a.updated_by_user_id, a.updated_at, y.name, NULL AS affiliation_type
+                 FROM koinonia_user_access a
+                 INNER JOIN youth y ON y.id = a.youth_id
+                 ORDER BY a.updated_at DESC, a.youth_id ASC
+                 LIMIT 100`,
+                []
+            );
+            const testers = activeRows.map((r) => ({
+                youthId: Number(r.youth_id),
+                name: String(r.name || ''),
+                affiliationType: r.affiliation_type ? String(r.affiliation_type) : null,
+                scopes: parseUserAccessScopes(r.scopes_json),
+                note: r.note ? String(r.note) : '',
+                updatedAt: r.updated_at || null
+            }));
+
+            let candidates = [];
+            if (rawQ.length > 0) {
+                const like = `%${rawQ}%`;
+                const found = await querySafeYouthRows(
+                    `SELECT id, name, affiliation_type FROM youth WHERE LOWER(name) LIKE LOWER(?) ORDER BY name ASC LIMIT 20`,
+                    `SELECT id, name, NULL AS affiliation_type FROM youth WHERE LOWER(name) LIKE LOWER(?) ORDER BY name ASC LIMIT 20`,
+                    [like]
+                );
+                candidates = found.map((y) => ({
+                    youthId: Number(y.id),
+                    name: String(y.name || ''),
+                    affiliationType: y.affiliation_type ? String(y.affiliation_type) : null
+                }));
+            }
+
+            return res.status(200).json({
+                ok: true,
+                scopesCatalog: KOINONIA_TESTER_SCOPES,
+                testers,
+                candidates
+            });
+        } catch (err) {
+            console.error('[KOINONIA] GET /moderation/testers failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to load Test Crew list.' });
+        }
+    });
+
+    app.put('/api/koinonia/moderation/testers/:youthId', requireAuth, async (req, res) => {
+        setPrivateNoStoreHeaders(res);
+        try {
+            if (!hasFeatureAdminPermission(req.auth)) {
+                return res.status(403).json({ ok: false, code: 'FORBIDDEN', error: 'Koinonia Feature Access permission required.' });
+            }
+            const youthId = Math.floor(Number(req.params.youthId));
+            if (!Number.isInteger(youthId) || youthId <= 0) {
+                return res.status(400).json({ ok: false, error: 'Valid youthId is required.' });
+            }
+            const member = await dbGet(db, 'SELECT id, name FROM youth WHERE id = ? LIMIT 1', [youthId]);
+            if (!member) {
+                return res.status(404).json({ ok: false, error: 'Member not found.' });
+            }
+            const body = (req.body && typeof req.body === 'object') ? req.body : {};
+            const check = validateUserAccessScopesInput(body.scopes !== undefined ? body.scopes : body);
+            if (!check.ok) {
+                return res.status(400).json({ ok: false, error: check.error });
+            }
+            const note = sanitizeTesterNote(body.note || '');
+            const nowTs = getNowTs();
+            const updatedBy = req.auth && req.auth.userId ? Number(req.auth.userId) : null;
+            await dbRun(
+                db,
+                `INSERT INTO koinonia_user_access (youth_id, scopes_json, note, updated_by_user_id, updated_at)
+                 VALUES (?, ?, ?, ?, ?)
+                 ON CONFLICT(youth_id) DO UPDATE SET
+                   scopes_json = excluded.scopes_json,
+                   note = excluded.note,
+                   updated_by_user_id = excluded.updated_by_user_id,
+                   updated_at = excluded.updated_at`,
+                [youthId, JSON.stringify(check.scopes), note, updatedBy, nowTs]
+            );
+            invalidateUserAccessCache(db, youthId);
+            return res.status(200).json({
+                ok: true,
+                youthId,
+                name: String(member.name || ''),
+                scopes: check.scopes,
+                note,
+                updatedAt: nowTs
+            });
+        } catch (err) {
+            console.error('[KOINONIA] PUT /moderation/testers failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to update tester scopes.' });
+        }
+    });
+
+    app.delete('/api/koinonia/moderation/testers/:youthId', requireAuth, async (req, res) => {
+        setPrivateNoStoreHeaders(res);
+        try {
+            if (!hasFeatureAdminPermission(req.auth)) {
+                return res.status(403).json({ ok: false, code: 'FORBIDDEN', error: 'Koinonia Feature Access permission required.' });
+            }
+            const youthId = Math.floor(Number(req.params.youthId));
+            if (!Number.isInteger(youthId) || youthId <= 0) {
+                return res.status(400).json({ ok: false, error: 'Valid youthId is required.' });
+            }
+            await dbRun(db, 'DELETE FROM koinonia_user_access WHERE youth_id = ?', [youthId]);
+            invalidateUserAccessCache(db, youthId);
+            return res.status(200).json({ ok: true, youthId, revoked: true });
+        } catch (err) {
+            console.error('[KOINONIA] DELETE /moderation/testers failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to revoke tester access.' });
+        }
+    });
+
+    app.get('/api/koinonia/moderation/tester-feedback', requireAuth, async (req, res) => {
+        setPrivateNoStoreHeaders(res);
+        try {
+            if (!hasFeatureAdminPermission(req.auth)) {
+                return res.status(403).json({ ok: false, code: 'FORBIDDEN', error: 'Koinonia Feature Access permission required.' });
+            }
+            const statusFilter = String((req.query && req.query.status) || 'all').trim().toLowerCase();
+            const whereSql = (statusFilter === 'open' || statusFilter === 'resolved') ? 'WHERE f.status = ?' : '';
+            const params = (statusFilter === 'open' || statusFilter === 'resolved') ? [statusFilter] : [];
+            const rows = await dbAll(
+                db,
+                `SELECT f.id, f.youth_id, f.area, f.category, f.message, f.status, f.created_at, y.name
+                 FROM koinonia_tester_feedback f
+                 INNER JOIN youth y ON y.id = f.youth_id
+                 ${whereSql}
+                 ORDER BY CASE WHEN f.status = 'open' THEN 0 ELSE 1 END, f.created_at DESC, f.id DESC
+                 LIMIT 100`,
+                params
+            );
+            const items = rows.map((r) => ({
+                id: Number(r.id),
+                youthId: Number(r.youth_id),
+                name: String(r.name || ''),
+                area: String(r.area || ''),
+                category: String(r.category || ''),
+                message: String(r.message || ''),
+                status: String(r.status || 'open'),
+                createdAt: r.created_at || null
+            }));
+            return res.status(200).json({ ok: true, items, areas: TESTER_FEEDBACK_AREAS, categories: TESTER_FEEDBACK_CATEGORIES });
+        } catch (err) {
+            console.error('[KOINONIA] GET /moderation/tester-feedback failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to load tester feedback.' });
+        }
+    });
+
+    app.post('/api/koinonia/moderation/tester-feedback/:id/resolve', requireAuth, async (req, res) => {
+        setPrivateNoStoreHeaders(res);
+        try {
+            if (!hasFeatureAdminPermission(req.auth)) {
+                return res.status(403).json({ ok: false, code: 'FORBIDDEN', error: 'Koinonia Feature Access permission required.' });
+            }
+            const id = Math.floor(Number(req.params.id));
+            if (!Number.isInteger(id) || id <= 0) {
+                return res.status(400).json({ ok: false, error: 'Valid feedback id is required.' });
+            }
+            const row = await dbGet(db, 'SELECT id FROM koinonia_tester_feedback WHERE id = ? LIMIT 1', [id]);
+            if (!row) {
+                return res.status(404).json({ ok: false, error: 'Feedback entry not found.' });
+            }
+            await dbRun(db, "UPDATE koinonia_tester_feedback SET status = 'resolved' WHERE id = ?", [id]);
+            return res.status(200).json({ ok: true, id, status: 'resolved' });
+        } catch (err) {
+            console.error('[KOINONIA] POST /moderation/tester-feedback/resolve failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to resolve tester feedback.' });
+        }
+    });
+
+    app.post('/api/koinonia/tester-feedback', requireAuth, async (req, res) => {
+        setPrivateNoStoreHeaders(res);
+        try {
+            const youthId = req.auth && req.auth.youthId ? Number(req.auth.youthId) : 0;
+            if (!Number.isInteger(youthId) || youthId <= 0) {
+                return res.status(403).json({ ok: false, code: 'FORBIDDEN', error: 'Linked member profile required.' });
+            }
+            const isLeader = hasFeatureAdminPermission(req.auth);
+            const scopes = await loadUserAccessScopesFromDb(db, youthId, { bypassCache: true });
+            if (!isLeader && !(scopes && scopes.can_submit_feedback)) {
+                return res.status(403).json({ ok: false, code: 'FORBIDDEN', error: 'Tester feedback scope required.' });
+            }
+            const nowMs = Date.now();
+            const recent = (testerFeedbackRateMap.get(youthId) || []).filter((ts) => (nowMs - ts) < TESTER_FEEDBACK_WINDOW_MS);
+            if (recent.length >= TESTER_FEEDBACK_MAX_PER_WINDOW) {
+                return res.status(429).json({ ok: false, code: 'RATE_LIMITED', error: 'Please wait a few minutes before sending more tester notes.' });
+            }
+            const body = (req.body && typeof req.body === 'object') ? req.body : {};
+            const area = String(body.area || '').trim().toLowerCase();
+            const category = String(body.category || '').trim().toLowerCase();
+            if (!TESTER_FEEDBACK_AREA_SET.has(area)) {
+                return res.status(400).json({ ok: false, error: 'Invalid feedback area.' });
+            }
+            if (!TESTER_FEEDBACK_CATEGORY_SET.has(category)) {
+                return res.status(400).json({ ok: false, error: 'Invalid feedback category.' });
+            }
+            const cleanMsg = sanitizeTesterFeedbackMessage(body.message);
+            if (cleanMsg.length < 3 || cleanMsg.length > 400) {
+                return res.status(400).json({ ok: false, error: 'Feedback message must be between 3 and 400 characters.' });
+            }
+            const createdAt = getNowTs();
+            const insertRes = await dbRun(
+                db,
+                `INSERT INTO koinonia_tester_feedback (youth_id, area, category, message, status, created_at)
+                 VALUES (?, ?, ?, ?, 'open', ?)`,
+                [youthId, area, category, cleanMsg, createdAt]
+            );
+            recent.push(nowMs);
+            testerFeedbackRateMap.set(youthId, recent);
+            return res.status(201).json({
+                ok: true,
+                id: Number(insertRes && insertRes.lastID) || 0,
+                area,
+                category,
+                message: cleanMsg,
+                status: 'open',
+                createdAt
+            });
+        } catch (err) {
+            console.error('[KOINONIA] POST /tester-feedback failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to submit tester feedback.' });
+        }
     });
 
     // v198 — Koinonia IGN Moderation ('I Am Loved' Anti-Troll Shield)

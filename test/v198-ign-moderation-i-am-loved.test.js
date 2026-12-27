@@ -41,7 +41,7 @@ test('v198 - I Am Loved IGN Moderation, Auto-Numbering, Profanity Shield & 24h L
         await t.test('1. Additive alias_locked_until columns keep exactly 27 koinonia_* tables', async () => {
             assert.ok((await dbAll(db, 'PRAGMA table_info(koinonia_preferences)')).some((c) => c.name === 'alias_locked_until'));
             assert.ok((await dbAll(db, 'PRAGMA table_info(koinonia_guests)')).some((c) => c.name === 'alias_locked_until'));
-            assert.equal((await dbAll(db, "SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'koinonia_%'")).length, 28);
+            assert.equal((await dbAll(db, "SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'koinonia_%'")).length, 30);
         });
         await t.test('2. Automatic profanity/Tagalog/Cebuano filter blocks bad IGNs & allows clean IGNs', async () => {
             assert.equal((await fetch(baseUrl + '/api/koinonia/alias', { method: 'PUT', headers: { 'Content-Type': 'application/json', 'x-role': 'youth', 'x-yid': String(y1) }, body: JSON.stringify({ alias: 'yawa12' }) })).status, 400);
@@ -67,12 +67,12 @@ test('v198 - I Am Loved IGN Moderation, Auto-Numbering, Profanity Shield & 24h L
             assert.equal((await fetch(baseUrl + '/api/koinonia/moderation/igns/unlock', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-role': 'mod' }, body: JSON.stringify({ actorType: 'member', targetId: String(y1) }) })).status, 200);
             assert.equal((await fetch(baseUrl + '/api/koinonia/alias', { method: 'PUT', headers: { 'Content-Type': 'application/json', 'x-role': 'youth', 'x-yid': String(y1) }, body: JSON.stringify({ alias: 'Grace8' }) })).status, 200);
         });
-        await t.test('4. Portal RBAC, Leader IGN Shield UI, 3D nameplate preservation & fog-portal-v201 parity', () => {
+        await t.test('4. Portal RBAC, Leader IGN Shield UI, 3D nameplate preservation & fog-portal-v202 parity', () => {
             const root = path.resolve(__dirname, '..');
             assert.ok(fs.readFileSync(path.join(root, 'server.js'), 'utf8').includes("'moderate_koinonia_igns'"));
             assert.ok(fs.readFileSync(path.join(root, 'public/js/ember-haven-3d.js'), 'utf8').includes('data-eh-leader-tab="moderation"'));
             assert.ok(fs.readFileSync(path.join(root, 'public/js/koinonia-world-map.js'), 'utf8').includes('I Am Loved'));
-            assert.ok(fs.readFileSync(path.join(root, 'public/sw.js'), 'utf8').includes("CACHE_NAME = 'fog-portal-v201'"));
+            assert.ok(fs.readFileSync(path.join(root, 'public/sw.js'), 'utf8').includes("CACHE_NAME = 'fog-portal-v202'"));
         });
     } finally { if (coopManager && coopManager.dispose) coopManager.dispose(); await new Promise((r) => server.close(r)); await new Promise((r) => db.close(r)); }
 });

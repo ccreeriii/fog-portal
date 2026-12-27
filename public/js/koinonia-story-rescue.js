@@ -44,11 +44,11 @@
    ========================================================================== */
 
 import * as THREE from '/vendor/three/three.module.min.js';
-import { buildWave1BDiorama as importedBuildWave1BDiorama } from './koinonia-story-dioramas-w1b.js?v=201';
-import { buildWave2ADiorama as importedBuildWave2ADiorama } from './koinonia-story-dioramas-w2a.js?v=201';
-import { buildWave2BDiorama as importedBuildWave2BDiorama } from './koinonia-story-dioramas-w2b.js?v=201';
-import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=201';
-import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere, stepAvatarHeading } from './koinonia-main-map-rig.js?v=201';
+import { buildWave1BDiorama as importedBuildWave1BDiorama } from './koinonia-story-dioramas-w1b.js?v=202';
+import { buildWave2ADiorama as importedBuildWave2ADiorama } from './koinonia-story-dioramas-w2a.js?v=202';
+import { buildWave2BDiorama as importedBuildWave2BDiorama } from './koinonia-story-dioramas-w2b.js?v=202';
+import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=202';
+import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere, stepAvatarHeading } from './koinonia-main-map-rig.js?v=202';
 
 const STORY_OVERLAY_ID = 'koinoniaStoryRescueOverlay';
 
@@ -13950,8 +13950,11 @@ const KoinoniaStoryRescueEngine = {
                 ? e.target.closest('[data-ksr-joystick]')
                 : null;
             if (!joy || this.runState.phase !== 'playing') return;
+            if (this.input.joyPointerId !== null && e.pointerId !== this.input.joyPointerId) return;
+            if (typeof e.preventDefault === 'function') e.preventDefault();
+            if (typeof e.stopPropagation === 'function') e.stopPropagation();
             const rect = joy.getBoundingClientRect();
-            this.input.joyPointerId = e.pointerId;
+            this.input.joyPointerId = e.pointerId !== undefined ? e.pointerId : 1;
             this.input.joyOriginX = rect.left + rect.width / 2;
             this.input.joyOriginY = rect.top + rect.height / 2;
             this.input.joyWasEdge = false;

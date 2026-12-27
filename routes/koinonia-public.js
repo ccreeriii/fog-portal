@@ -340,7 +340,7 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
         };
     }
 
-    const { loadFeatureFlagsFromDb, hasFeaturePreviewPermission, canAccessFeature } = require('../lib/koinonia-features');
+    const { loadFeatureFlagsFromDb, loadUserAccessScopesFromDb, hasFeaturePreviewPermission, canAccessFeature } = require('../lib/koinonia-features');
     function requirePublicFeature(featureKey) {
         return async (req, res, next) => {
             try {
@@ -349,7 +349,10 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
                 if (entry.state === 'live') return next();
                 const actor = await resolveKoinoniaActor(req, { db, loadOptionalAuthorizationContext });
                 const isLeaderPreview = Boolean(actor && actor.mode === 'member' && hasFeaturePreviewPermission(actor.auth));
-                if (canAccessFeature(flags, featureKey, { isLeaderPreview })) return next();
+                const userScopes = (actor && actor.mode === 'member' && actor.auth && actor.auth.youthId)
+                    ? await loadUserAccessScopesFromDb(db, actor.auth.youthId)
+                    : null;
+                if (canAccessFeature(flags, featureKey, { isLeaderPreview, userScopes })) return next();
                 return res.status(403).json({ ok: false, code: 'FEATURE_UNAVAILABLE', feature: featureKey, state: entry.state, note: entry.note || '', error: entry.state === 'coming_soon' ? (entry.note || 'This Koinonia feature is coming soon!') : 'This Koinonia feature is currently unavailable.' });
             } catch (_err) { return next(); }
         };
@@ -2482,7 +2485,13 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
             const actor = await resolveKoinoniaActor(req, { db, loadOptionalAuthorizationContext }).catch(() => ({ mode: 'none' }));
             const flags = await loadFeatureFlagsFromDb(db);
             const isLeaderPreview = Boolean(actor && actor.mode === 'member' && hasFeaturePreviewPermission(actor.auth));
-            const playtestUnlockAll = Boolean(flags && flags.campaigns && flags.campaigns.playtestUnlockAll);
+            const userScopes = (actor && actor.mode === 'member' && actor.auth && actor.auth.youthId)
+                ? await loadUserAccessScopesFromDb(db, actor.auth.youthId)
+                : null;
+            const playtestUnlockAll = Boolean(
+                (flags && flags.campaigns && flags.campaigns.playtestUnlockAll)
+                || (userScopes && userScopes.playtest_all_days)
+            );
             const todayDateKey = getManilaDateKey();
             const row = await loadSeasonProgressRow(actor);
 
@@ -2605,7 +2614,13 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
             }
 
             const flags = await loadFeatureFlagsFromDb(db);
-            const playtestUnlockAll = Boolean(flags && flags.campaigns && flags.campaigns.playtestUnlockAll);
+            const userScopes = (actor && actor.mode === 'member' && actor.auth && actor.auth.youthId)
+                ? await loadUserAccessScopesFromDb(db, actor.auth.youthId)
+                : null;
+            const playtestUnlockAll = Boolean(
+                (flags && flags.campaigns && flags.campaigns.playtestUnlockAll)
+                || (userScopes && userScopes.playtest_all_days)
+            );
             const todayDateKey = getManilaDateKey();
             const nowTs = getNowTs();
             const existing = await loadSeasonProgressRow(actor);

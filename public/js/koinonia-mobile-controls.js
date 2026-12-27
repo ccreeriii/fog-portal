@@ -321,7 +321,7 @@ export function renderProActionButtonsHtml(opts = {}) {
     const dashFillBarAttr = cfg.dashFillBarAttr ? String(cfg.dashFillBarAttr) : '';
 
     const dashButtonHtml = includeDash ? `
-        <button type="button" class="kmc-btn kmc-btn--dash is-ready ${dashExtraClass}" ${dashAttr} aria-label="${dashAria}">
+        <button type="button" class="kmc-btn kmc-btn--dash is-ready ${dashExtraClass}" ${dashAttr} style="touch-action:none;" aria-label="${dashAria}">
             <svg class="kmc-cooldown-svg" viewBox="0 0 100 100" aria-hidden="true">
                 <circle class="kmc-cooldown-svg__track" cx="50" cy="50" r="${DASH_RING_RADIUS}"></circle>
                 <circle class="kmc-cooldown-svg__arc" ${dashRingAttr} cx="50" cy="50" r="${DASH_RING_RADIUS}" stroke-dasharray="${DASH_RING_CIRCUMFERENCE}" stroke-dashoffset="0"></circle>
@@ -335,7 +335,7 @@ export function renderProActionButtonsHtml(opts = {}) {
         </button>` : '';
 
     const jumpButtonHtml = includeJump ? `
-        <button type="button" class="kmc-btn kmc-btn--jump ${jumpExtraClass}" ${jumpAttr} aria-label="${jumpAria}">
+        <button type="button" class="kmc-btn kmc-btn--jump ${jumpExtraClass}" ${jumpAttr} style="touch-action:none;" aria-label="${jumpAria}">
             <svg class="kmc-icon kmc-icon--jump" viewBox="0 0 36 36" fill="none" aria-hidden="true">
                 <path d="M10.5 17.5L18 9.5L25.5 17.5" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"></path>
                 <path d="M12.5 24.5L18 18.5L23.5 24.5" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" opacity="0.82"></path>
@@ -344,7 +344,7 @@ export function renderProActionButtonsHtml(opts = {}) {
             <span class="kmc-btn__caption">${jumpLabel}</span>
         </button>` : '';
 
-    return `<div class="${wrapperClass}" data-kmc-action-arc="1">${dashButtonHtml}${jumpButtonHtml}</div>`;
+    return `<div class="${wrapperClass}" data-kmc-action-arc="1" style="touch-action:none;">${dashButtonHtml}${jumpButtonHtml}</div>`;
 }
 
 /**

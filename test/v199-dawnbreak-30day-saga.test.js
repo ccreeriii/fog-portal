@@ -216,7 +216,7 @@ test('v199 — Season 1: Dawnbreak ("Abide & Rebuild") 30-Day Saga', async (t) =
 
         await t.test('2. Additive schema (28 koinonia_* tables) + atomic Guest->Member merge without LP inflation', async () => {
             const tables = (await dbAll(db, "SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'koinonia_%' ORDER BY name ASC")).map((r) => r.name);
-            assert.equal(tables.length, 28, `Expected 28 koinonia_* tables, got ${tables.length}`);
+            assert.equal(tables.length, 30, `Expected 28 koinonia_* tables, got ${tables.length}`);
             assert.ok(tables.includes('koinonia_season_progress'));
 
             const guestSession = await createGuestSession(db, { displayName: 'DawnGst' });
@@ -370,14 +370,14 @@ test('v199 — Season 1: Dawnbreak ("Abide & Rebuild") 30-Day Saga', async (t) =
         await t.test('5. v199 SW precache, HTML scripts, Play Hub UI & FAQ parity', () => {
             const root = path.resolve(__dirname, '..');
             const sw = fs.readFileSync(path.join(root, 'public/sw.js'), 'utf8');
-            assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v201'"));
-            assert.ok(sw.includes("'/js/koinonia-dawnbreak-3d.js?v=201'"));
+            assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v202'"));
+            assert.ok(sw.includes("'/js/koinonia-dawnbreak-3d.js?v=202'"));
             assert.ok(sw.includes('staleWhileRevalidateStatic'));
 
             const indexHtml = fs.readFileSync(path.join(root, 'public/index.html'), 'utf8');
             const playHtml = fs.readFileSync(path.join(root, 'public/play.html'), 'utf8');
-            assert.ok(indexHtml.includes('/js/koinonia-dawnbreak-3d.js?v=201'));
-            assert.ok(playHtml.includes('/js/koinonia-dawnbreak-3d.js?v=201'));
+            assert.ok(indexHtml.includes('/js/koinonia-dawnbreak-3d.js?v=202'));
+            assert.ok(playHtml.includes('/js/koinonia-dawnbreak-3d.js?v=202'));
 
             const eh = fs.readFileSync(path.join(root, 'public/js/ember-haven-3d.js'), 'utf8');
             assert.ok(eh.includes('data-eh-open-dawnbreak="1"'));

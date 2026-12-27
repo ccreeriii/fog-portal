@@ -19,9 +19,9 @@
    ========================================================================== */
 
 import * as DEFAULT_THREE from '/vendor/three/three.module.min.js';
-import { buildScenicHorizonBackdrop, sampleOceanWaveHeight } from './koinonia-scenic-horizon.js?v=201';
-import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=201';
-import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere, stepAvatarHeading } from './koinonia-main-map-rig.js?v=201';
+import { buildScenicHorizonBackdrop, sampleOceanWaveHeight } from './koinonia-scenic-horizon.js?v=202';
+import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=202';
+import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere, stepAvatarHeading } from './koinonia-main-map-rig.js?v=202';
 
 const OVERLAY_ID = 'koinoniaBuildersBayOverlay';
 
@@ -1654,6 +1654,7 @@ const KoinoniaBuildersBay = {
     unbindListeners() {
         if (this.overlayEl && this.boundClick) {
             this.overlayEl.removeEventListener('click', this.boundClick);
+            if (this.boundActionPointerDown) this.overlayEl.removeEventListener('pointerdown', this.boundActionPointerDown);
         }
         if (this.boundKeyDown) window.removeEventListener('keydown', this.boundKeyDown);
         if (this.boundKeyUp) window.removeEventListener('keyup', this.boundKeyUp);
@@ -1771,10 +1772,12 @@ const KoinoniaBuildersBay = {
                 this.syncCalloutTray();
             }
             if (target.closest('[data-kbb-jump]')) {
+                if ((Date.now() - (this._lastJumpPtrAt || 0)) < 450) return;
                 if (this.engine) this.engine.queueJump();
                 return;
             }
             if (target.closest('[data-kbb-action]')) {
+                if ((Date.now() - (this._lastActionPtrAt || 0)) < 450) return;
                 if (this.engine) this.engine.queueAction();
                 return;
             }
@@ -1800,6 +1803,24 @@ const KoinoniaBuildersBay = {
             }
         };
         this.overlayEl.addEventListener('click', this.boundClick);
+        this.boundActionPointerDown = (e) => {
+            const target = e && e.target && typeof e.target.closest === 'function' ? e.target : null;
+            if (!target) return;
+            if (target.closest('[data-kbb-jump]')) {
+                if (typeof e.preventDefault === 'function') e.preventDefault();
+                if (typeof e.stopPropagation === 'function') e.stopPropagation();
+                this._lastJumpPtrAt = Date.now();
+                if (this.engine) this.engine.queueJump();
+                return;
+            }
+            if (target.closest('[data-kbb-action]')) {
+                if (typeof e.preventDefault === 'function') e.preventDefault();
+                if (typeof e.stopPropagation === 'function') e.stopPropagation();
+                this._lastActionPtrAt = Date.now();
+                if (this.engine) this.engine.queueAction();
+            }
+        };
+        this.overlayEl.addEventListener('pointerdown', this.boundActionPointerDown);
 
         this.boundKeyDown = (e) => {
             if (!this.isOpenFlag) return;
@@ -2383,10 +2404,7 @@ const KoinoniaBuildersBay = {
             if (typeof ev.preventDefault === 'function') ev.preventDefault();
             if (typeof ev.stopPropagation === 'function') ev.stopPropagation();
             this.joyState.active = true;
-            this.joyState.pointerId = ev.pointerId;
-            if (typeof pad.setPointerCapture === 'function') {
-                try { pad.setPointerCapture(ev.pointerId); } catch (_err) {}
-            }
+            this.joyState.pointerId = ev.pointerId !== undefined ? ev.pointerId : 1;
             this.handleJoystickMove(pad, knob, ev.clientX, ev.clientY);
         };
         const onMove = (ev) => {

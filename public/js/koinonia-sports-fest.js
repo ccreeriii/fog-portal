@@ -17,9 +17,9 @@
    ========================================================================== */
 
 import * as DEFAULT_THREE from '/vendor/three/three.module.min.js';
-import { buildScenicHorizonBackdrop } from './koinonia-scenic-horizon.js?v=201';
-import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=201';
-import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere } from './koinonia-main-map-rig.js?v=201';
+import { buildScenicHorizonBackdrop } from './koinonia-scenic-horizon.js?v=202';
+import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=202';
+import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere } from './koinonia-main-map-rig.js?v=202';
 
 const OVERLAY_ID = 'koinoniaSportsFestOverlay';
 
@@ -1518,6 +1518,7 @@ const KoinoniaSportsFest = {
     unbindListeners() {
         if (this.overlayEl && this.boundClick) {
             this.overlayEl.removeEventListener('click', this.boundClick);
+            if (this.boundActionPointerDown) this.overlayEl.removeEventListener('pointerdown', this.boundActionPointerDown);
         }
         if (this.boundKeyDown) window.removeEventListener('keydown', this.boundKeyDown);
         if (this.boundKeyUp) window.removeEventListener('keyup', this.boundKeyUp);
@@ -1570,6 +1571,7 @@ const KoinoniaSportsFest = {
                 return;
             }
             if (target.closest('[data-ksf-action]')) {
+                if ((Date.now() - (this._lastActionPtrAt || 0)) < 450) return;
                 if (this.engine) this.engine.queueAction();
                 return;
             }
@@ -1605,6 +1607,17 @@ const KoinoniaSportsFest = {
             }
         };
         this.overlayEl.addEventListener('click', this.boundClick);
+        this.boundActionPointerDown = (e) => {
+            const target = e && e.target && typeof e.target.closest === 'function' ? e.target : null;
+            if (!target) return;
+            if (target.closest('[data-ksf-action]')) {
+                if (typeof e.preventDefault === 'function') e.preventDefault();
+                if (typeof e.stopPropagation === 'function') e.stopPropagation();
+                this._lastActionPtrAt = Date.now();
+                if (this.engine) this.engine.queueAction();
+            }
+        };
+        this.overlayEl.addEventListener('pointerdown', this.boundActionPointerDown);
 
         this.boundKeyDown = (e) => {
             if (!this.isOpenFlag) return;
@@ -1824,10 +1837,7 @@ const KoinoniaSportsFest = {
             if (typeof ev.preventDefault === 'function') ev.preventDefault();
             if (typeof ev.stopPropagation === 'function') ev.stopPropagation();
             this.joyState.active = true;
-            this.joyState.pointerId = ev.pointerId;
-            if (typeof pad.setPointerCapture === 'function') {
-                try { pad.setPointerCapture(ev.pointerId); } catch (_err) {}
-            }
+            this.joyState.pointerId = ev.pointerId !== undefined ? ev.pointerId : 1;
             onMove(ev);
         };
         const resetJoy = () => {

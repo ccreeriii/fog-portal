@@ -38,7 +38,7 @@ test('v197 - Koinonia Feature Access & 4-State Rollout Controls', async (t) => {
     try {
         await t.test('1. Additive feature_flags_json keeps exactly 27 koinonia_* tables', async () => {
             assert.ok((await dbAll(db, 'PRAGMA table_info(koinonia_screentime_settings)')).some((c) => c.name === 'feature_flags_json'));
-            assert.equal((await dbAll(db, "SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'koinonia_%'")).length, 28);
+            assert.equal((await dbAll(db, "SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'koinonia_%'")).length, 30);
         });
         await t.test('2. Strict RBAC & 4-state server enforcement (live/coming_soon/leaders_only/hidden)', async () => {
             const payload = { features: { alpha_youth: { state: 'coming_soon', note: 'Launching June 2027' }, builders_bay: { state: 'leaders_only', note: 'Rehearsal' }, campaigns: { state: 'hidden', note: '' }, sports_fest: { state: 'live', note: '' } } };
@@ -55,13 +55,13 @@ test('v197 - Koinonia Feature Access & 4-State Rollout Controls', async (t) => {
             assert.equal((await fetch(baseUrl + '/api/koinonia/public/campaigns', { headers: { 'x-test-role': 'shepherd' } })).status, 403);
             assert.equal((await fetch(baseUrl + '/api/koinonia/public/sports/leaderboard?sport=penalty-kick', { headers: { 'x-test-role': 'guest' } })).status, 200);
         });
-        await t.test('3. Portal RBAC, Leader Controls tab & fog-portal-v201 parity', () => {
+        await t.test('3. Portal RBAC, Leader Controls tab & fog-portal-v202 parity', () => {
             const root = path.resolve(__dirname, '..');
             assert.ok(fs.readFileSync(path.join(root, 'server.js'), 'utf8').includes("'manage_koinonia_features'"));
             assert.ok(fs.readFileSync(path.join(root, 'public/js/app.js'), 'utf8').includes('manage_koinonia_features:'));
             const eh = fs.readFileSync(path.join(root, 'public/js/ember-haven-3d.js'), 'utf8');
             assert.ok(eh.includes('data-eh-leader-tab="features"') && eh.includes('data-eh-feature-access-form="1"') && eh.includes('renderFeatureCardHtml('));
-            assert.ok(fs.readFileSync(path.join(root, 'public/sw.js'), 'utf8').includes("CACHE_NAME = 'fog-portal-v201'"));
+            assert.ok(fs.readFileSync(path.join(root, 'public/sw.js'), 'utf8').includes("CACHE_NAME = 'fog-portal-v202'"));
             assert.ok(fs.readFileSync(path.join(root, 'public/faq/index.html'), 'utf8').includes('v199'));
         });
     } finally { if (coopManager && coopManager.dispose) coopManager.dispose(); await new Promise((r) => server.close(r)); await new Promise((r) => db.close(r)); }

@@ -32,7 +32,7 @@ import {
     buildSanctuaryRelicsGroup,
     updateSanctuaryRelics,
     createChapterStage
-} from './ember-haven-chapters.js?v=201';
+} from './ember-haven-chapters.js?v=202';
 import {
     DEFAULT_ARCHIPELAGO_PLACES,
     PUBLIC_GENERAL_DISTRICTS,
@@ -62,35 +62,35 @@ import {
     stepFreeRoamWalker,
     createOuterCrowdManager,
     updatePlayerWalk
-} from './koinonia-world-map.js?v=201';
+} from './koinonia-world-map.js?v=202';
 import {
     composeKoinoniaPostcard
-} from './koinonia-postcard.js?v=201';
+} from './koinonia-postcard.js?v=202';
 import {
     KoinoniaSports
-} from './koinonia-sports.js?v=201';
+} from './koinonia-sports.js?v=202';
 import {
     KoinoniaStoryRescue
-} from './koinonia-story-rescue.js?v=201';
+} from './koinonia-story-rescue.js?v=202';
 import {
     KoinoniaObbyCore,
     formatSpeedrunMs
-} from './koinonia-obby-core.js?v=201';
+} from './koinonia-obby-core.js?v=202';
 import {
     KoinoniaAlphaSession1
-} from './koinonia-alpha-session1.js?v=201';
+} from './koinonia-alpha-session1.js?v=202';
 import {
     KoinoniaAlphaSession2
-} from './koinonia-alpha-session2.js?v=201';
+} from './koinonia-alpha-session2.js?v=202';
 import {
     buildScenicHorizonBackdrop
-} from './koinonia-scenic-horizon.js?v=201';
+} from './koinonia-scenic-horizon.js?v=202';
 import {
     KoinoniaAlphaHub
-} from './koinonia-alpha-hub.js?v=201';
-import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=201';
-import { KoinoniaSummitTrials } from './koinonia-summit-trials.js?v=201';
-import { createMainMapCameraRig, stepAvatarHeading } from './koinonia-main-map-rig.js?v=201';
+} from './koinonia-alpha-hub.js?v=202';
+import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=202';
+import { KoinoniaSummitTrials } from './koinonia-summit-trials.js?v=202';
+import { createMainMapCameraRig, stepAvatarHeading } from './koinonia-main-map-rig.js?v=202';
 
 const TREE_STAGE_THRESHOLDS = [0, 100, 300, 600, 1000, 1600, 2500];
 
@@ -1455,10 +1455,17 @@ const EmberHavenEngine = {
         const state = String(entry.state || 'live');
         const note = String(entry.note || '').trim();
         const isLeader = Boolean((this.featureAccessState && this.featureAccessState.canPreviewFeatures) || this.canManageAnyLeaderControl());
+        const sc = (this.featureAccessState && this.featureAccessState.myTesterScopes) || {};
+        const isTesterPreview = Boolean(
+            sc.preview_coming_soon
+            || (featureKey === 'alpha_youth' && sc.test_alpha_youth)
+            || (featureKey === 'campaigns' && sc.test_dawnbreak)
+            || ((featureKey === 'builders_bay' || featureKey === 'summit_trials' || featureKey === 'sports_fest') && sc.test_sports_builders)
+        );
         if (state === 'live') return { state, note, visible: true, playable: true, badge: '' };
         if (state === 'hidden') return { state, note, visible: false, playable: false, badge: 'Hidden' };
-        if (state === 'leaders_only') return isLeader ? { state, note, visible: true, playable: true, badge: 'Leaders Only' } : { state, note, visible: false, playable: false, badge: '' };
-        if (state === 'coming_soon') return isLeader ? { state, note, visible: true, playable: true, badge: 'Leader Preview' } : { state, note, visible: true, playable: false, badge: note || 'Coming Soon' };
+        if (state === 'leaders_only') return (isLeader || isTesterPreview) ? { state, note, visible: true, playable: true, badge: isLeader ? 'Leaders Only' : 'Test Crew' } : { state, note, visible: false, playable: false, badge: '' };
+        if (state === 'coming_soon') return (isLeader || isTesterPreview) ? { state, note, visible: true, playable: true, badge: isLeader ? 'Leader Preview' : 'Test Crew' } : { state, note, visible: true, playable: false, badge: note || 'Coming Soon' };
         return { state: 'live', note: '', visible: true, playable: true, badge: '' };
     },
     renderFeatureCardHtml(featureKey, cardHtml) {
@@ -1480,6 +1487,8 @@ const EmberHavenEngine = {
                 if (typeof data.canManageFeatures === 'boolean') this.featureAccessState.canManageFeatures = data.canManageFeatures;
                 if (typeof data.canPreviewFeatures === 'boolean') this.featureAccessState.canPreviewFeatures = data.canPreviewFeatures;
                 if (typeof data.canModerateIgns === 'boolean') this.featureAccessState.canModerateIgns = data.canModerateIgns;
+                if (data.myTesterScopes && typeof data.myTesterScopes === 'object') this.featureAccessState.myTesterScopes = data.myTesterScopes;
+                if (typeof data.canSubmitFeedback === 'boolean') this.featureAccessState.canSubmitFeedback = data.canSubmitFeedback;
                 this.featureAccessState.loaded = true;
                 if (this.isOpenFlag) this.renderHUD();
             }
@@ -1550,6 +1559,145 @@ const EmberHavenEngine = {
             const res = await fetch('/api/koinonia/moderation/igns/unlock', { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', cache: 'no-store', body: JSON.stringify({ actorType, targetId }) });
             if (res.ok) { this.showToast('🔓 Player nickname unlocked.'); void this.fetchIgnModerationList(); }
         } catch (_e) {}
+    },
+    canManageTestCrew() { return Boolean(this.featureAccessState && this.featureAccessState.canManageFeatures); },
+    canSubmitTesterNote() { return Boolean(this.featureAccessState && this.featureAccessState.canSubmitFeedback); },
+    async fetchTestCrewData(query = '') {
+        if (!this.testCrewState) this.testCrewState = { loading: false, query: '', testers: [], candidates: [], feedback: [], errorMsg: '' };
+        this.testCrewState.loading = true;
+        this.testCrewState.errorMsg = '';
+        if (typeof query === 'string') this.testCrewState.query = query.trim();
+        try {
+            const qParam = this.testCrewState.query ? `?q=${encodeURIComponent(this.testCrewState.query)}` : '';
+            const [tRes, fRes] = await Promise.all([
+                fetch(`/api/koinonia/moderation/testers${qParam}`, { credentials: 'same-origin', cache: 'no-store' }),
+                fetch('/api/koinonia/moderation/tester-feedback', { credentials: 'same-origin', cache: 'no-store' })
+            ]);
+            const tData = await tRes.json().catch(() => null);
+            const fData = await fRes.json().catch(() => null);
+            if (tRes.ok && tData && tData.ok) {
+                this.testCrewState.testers = Array.isArray(tData.testers) ? tData.testers : [];
+                this.testCrewState.candidates = Array.isArray(tData.candidates) ? tData.candidates : [];
+            } else {
+                this.testCrewState.errorMsg = (tData && tData.error) || 'Unable to load Test Crew.';
+            }
+            if (fRes.ok && fData && fData.ok) {
+                this.testCrewState.feedback = Array.isArray(fData.items) ? fData.items : [];
+            }
+        } catch (_err) {
+            this.testCrewState.errorMsg = 'Network error loading Test Crew.';
+        } finally {
+            this.testCrewState.loading = false;
+            if (this.sheetEl && this.sheetEl.querySelector('#ehCampaignModal')) this.renderCampaignModal();
+        }
+    },
+    async saveTestCrewScopes(youthId, scopes, note = '') {
+        try {
+            const res = await fetch(`/api/koinonia/moderation/testers/${encodeURIComponent(youthId)}`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'same-origin',
+                cache: 'no-store',
+                body: JSON.stringify({ scopes, note })
+            });
+            const data = await res.json().catch(() => null);
+            if (!res.ok || !data || !data.ok) { this.showToast((data && data.error) || 'Could not save tester scopes.'); return; }
+            this.showToast('🧪 Test Crew scopes saved!');
+            void this.fetchTestCrewData(this.testCrewState ? this.testCrewState.query : '');
+        } catch (_err) {
+            this.showToast('Network error saving tester scopes.');
+        }
+    },
+    async revokeTestCrew(youthId) {
+        try {
+            const res = await fetch(`/api/koinonia/moderation/testers/${encodeURIComponent(youthId)}`, {
+                method: 'DELETE',
+                credentials: 'same-origin',
+                cache: 'no-store'
+            });
+            if (res.ok) {
+                this.showToast('🧪 Tester access revoked.');
+                void this.fetchTestCrewData(this.testCrewState ? this.testCrewState.query : '');
+            }
+        } catch (_err) {}
+    },
+    async resolveTesterFeedback(id) {
+        try {
+            const res = await fetch(`/api/koinonia/moderation/tester-feedback/${encodeURIComponent(id)}/resolve`, {
+                method: 'POST',
+                credentials: 'same-origin',
+                cache: 'no-store'
+            });
+            if (res.ok) {
+                this.showToast('✅ Tester note marked resolved.');
+                void this.fetchTestCrewData(this.testCrewState ? this.testCrewState.query : '');
+            }
+        } catch (_err) {}
+    },
+    openTesterNoteModal() {
+        if (!this.sheetEl) return;
+        this.sheetEl.className = 'eh-sheet-backdrop eh-sheet-backdrop--center';
+        this.sheetEl.hidden = false;
+        this.sheetEl.innerHTML = `
+            <div class="eh-sheet eh-sheet--mirror eh-public-modal kpub-modal" id="ehTesterNoteModal" role="dialog" aria-modal="true" aria-label="Submit Tester Note">
+                <div class="eh-sheet__head">
+                    <div><span class="eh-eyebrow">🧪 Test Crew Feedback</span><h3>💡 Send a Tester Note</h3></div>
+                    <button type="button" class="eh-sheet__close" data-ember-haven-action="close-sheet" aria-label="Close">✕</button>
+                </div>
+                <div class="eh-sheet__body">
+                    <form class="eh-leader-form" data-eh-tester-note-form="1">
+                        <label style="display:flex;flex-direction:column;gap:4px;font-size:12.5px;font-weight:700;">Area
+                            <select name="area">
+                                <option value="dawnbreak">Dawnbreak 3D</option>
+                                <option value="overworld_map">Overworld Map</option>
+                                <option value="controls_camera">Controls / Camera</option>
+                                <option value="alpha_youth">Alpha Youth</option>
+                                <option value="builders_bay">Builders Bay</option>
+                                <option value="summit_trials">Summit Trials</option>
+                                <option value="sports_fest">Sports Fest</option>
+                                <option value="general">General</option>
+                            </select>
+                        </label>
+                        <label style="display:flex;flex-direction:column;gap:4px;font-size:12.5px;font-weight:700;">Category
+                            <select name="category">
+                                <option value="bug">🐞 Bug</option>
+                                <option value="controls">🎮 Controls</option>
+                                <option value="ui_mobile">📱 Mobile UI</option>
+                                <option value="gameplay">⭐ Gameplay</option>
+                                <option value="idea">💡 Idea</option>
+                            </select>
+                        </label>
+                        <label style="display:flex;flex-direction:column;gap:4px;font-size:12.5px;font-weight:700;">Message (max 400 chars)
+                            <textarea name="message" rows="4" maxlength="400" required placeholder="What happened or what felt awesome?"></textarea>
+                        </label>
+                        <button type="submit" class="eh-btn-primary">📨 Send Tester Note</button>
+                    </form>
+                </div>
+            </div>
+        `;
+    },
+    async submitTesterFeedbackForm(formEl) {
+        const area = formEl.querySelector('[name="area"]')?.value || 'general';
+        const category = formEl.querySelector('[name="category"]')?.value || 'bug';
+        const message = formEl.querySelector('[name="message"]')?.value || '';
+        try {
+            const res = await fetch('/api/koinonia/tester-feedback', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'same-origin',
+                cache: 'no-store',
+                body: JSON.stringify({ area, category, message })
+            });
+            const data = await res.json().catch(() => null);
+            if (!res.ok || !data || !data.ok) {
+                this.showToast((data && data.error) || 'Could not send tester note.');
+                return;
+            }
+            this.showToast('💡 Tester note sent! Thank you for helping test Koinonia!');
+            this.closeSheet(true);
+        } catch (_err) {
+            this.showToast('Network error sending tester note.');
+        }
     },
 
     toggleHudViewMode() {
@@ -6804,7 +6952,7 @@ const EmberHavenEngine = {
         const canManageAnyLeaderControl = Boolean(
             cs.canManagePacing || (stInfo && stInfo.canManageSettings) || this.placesState.canManagePlaces || (this.featureAccessState && this.featureAccessState.canManageFeatures)
         );
-        const activeLeaderTab = ['pacing', 'screentime', 'categories', 'places', 'features', 'moderation'].includes(this.leaderTab)
+        const activeLeaderTab = ['pacing', 'screentime', 'categories', 'places', 'features', 'moderation', 'testers'].includes(this.leaderTab)
             ? this.leaderTab
             : 'pacing';
 
@@ -6953,6 +7101,45 @@ const EmberHavenEngine = {
                 const mErr = mSt.errorMsg ? `<div class="eh-coop-error">${escapeHtml(mSt.errorMsg)}</div>` : '';
                 const rowsHtml = mSt.players.map((p) => `<div class="eh-feature-row"><div class="eh-feature-row__meta"><strong>${p.online ? '🟢 ' : '⚪ '}${escapeHtml(p.displayName)}</strong><small>${p.actorType === 'guest' ? 'Guest' : 'Member'}${p.isLocked ? ' · Shielded 24h' : ''}</small></div><div class="eh-feature-row__controls">${p.isModerated ? '' : `<button type="button" class="eh-btn-secondary eh-btn-sm" data-eh-censor-ign="1" data-eh-actor-key="${escapeHtml(p.actorKey)}" data-eh-actor-type="${escapeHtml(p.actorType)}" data-eh-target-id="${escapeHtml(p.targetId)}">💛 I Am Loved</button>`}${p.isLocked ? `<button type="button" class="eh-btn-secondary eh-btn-sm" data-eh-unlock-ign="1" data-eh-actor-type="${escapeHtml(p.actorType)}" data-eh-target-id="${escapeHtml(p.targetId)}">🔓 Unlock</button>` : ''}</div></div>`).join('');
                 leaderBodyHtml = `${mErr}<p class="eh-chapter-card__sub" style="margin-bottom:10px;">Gently replace any unpleasant IGN with <strong>"I Am Loved"</strong> (auto-numbered 1, 2, 3...) and apply a 24-hour nickname shield.</p><div style="margin-bottom:8px;"><button type="button" class="eh-btn-secondary eh-btn-sm" data-eh-refresh-igns="1">🔄 Refresh Player List</button></div><div class="eh-feature-list">${mSt.loading ? '<p class="eh-chapter-card__sub">Loading active IGNs…</p>' : (rowsHtml || '<p class="eh-chapter-card__sub">No active player IGNs found yet.</p>')}</div>`;
+            } else if (activeLeaderTab === 'testers') {
+                const tc = this.testCrewState || (this.testCrewState = { loading: false, query: '', testers: [], candidates: [], feedback: [], errorMsg: '' });
+                if (!tc.loading && !tc._fetchedOnce) { tc._fetchedOnce = true; void this.fetchTestCrewData(''); }
+                const tcErr = tc.errorMsg ? `<div class="eh-coop-error">${escapeHtml(tc.errorMsg)}</div>` : '';
+                const scopeDefs = [
+                    ['playtest_all_days', 'Days 1–30'],
+                    ['preview_coming_soon', 'Preview Soon'],
+                    ['test_alpha_youth', 'Alpha'],
+                    ['test_dawnbreak', 'Dawnbreak'],
+                    ['test_sports_builders', 'Sports/Bay'],
+                    ['can_submit_feedback', 'Feedback']
+                ];
+                const candHtml = tc.candidates.length > 0
+                    ? `<div class="eh-feature-list" style="margin-bottom:10px;">${tc.candidates.map((c) => `<div class="eh-feature-row"><div class="eh-feature-row__meta"><strong>${escapeHtml(c.name)}</strong><small>${escapeHtml(c.affiliationType || 'Member')}</small></div><button type="button" class="eh-btn-secondary eh-btn-sm" data-eh-add-tester="${Number(c.youthId)}">＋ Add Tester</button></div>`).join('')}</div>`
+                    : '';
+                const testersHtml = tc.testers.map((t) => {
+                    const checks = scopeDefs.map(([sk, sl]) => `<label style="display:inline-flex;align-items:center;gap:4px;font-size:11.5px;margin-right:8px;"><input type="checkbox" name="scope_${sk}" ${t.scopes && t.scopes[sk] ? 'checked' : ''}>${sl}</label>`).join('');
+                    return `<form class="eh-feature-row" data-eh-tester-row-form="${Number(t.youthId)}" style="flex-direction:column;align-items:stretch;gap:6px;">
+                        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                            <strong>🧪 ${escapeHtml(t.name)} <small style="font-weight:500;color:#64748B;">(${escapeHtml(t.affiliationType || 'Member')})</small></strong>
+                            <div style="display:flex;gap:6px;">
+                                <button type="submit" class="eh-btn-primary eh-btn-sm">Save</button>
+                                <button type="button" class="eh-btn-secondary eh-btn-sm" data-eh-revoke-tester="${Number(t.youthId)}">Revoke</button>
+                            </div>
+                        </div>
+                        <div style="display:flex;flex-wrap:wrap;gap:4px;">${checks}</div>
+                    </form>`;
+                }).join('');
+                const fbHtml = tc.feedback.map((f) => `<div class="eh-feature-row"><div class="eh-feature-row__meta"><strong>${f.status === 'resolved' ? '✅' : '💡'} ${escapeHtml(f.name)} · ${escapeHtml(f.area)} (${escapeHtml(f.category)})</strong><small>${escapeHtml(f.message)}</small></div>${f.status === 'open' ? `<button type="button" class="eh-btn-secondary eh-btn-sm" data-eh-resolve-feedback="${Number(f.id)}">✓ Resolve</button>` : '<small style="color:#10B981;font-weight:700;">Resolved</small>'}</div>`).join('');
+                leaderBodyHtml = `${tcErr}
+                    <p class="eh-chapter-card__sub" style="margin-bottom:8px;">Grant per-user Test Crew scopes without giving Admin access, and review tester feedback notes.</p>
+                    <form data-eh-tester-search-form="1" style="display:flex;gap:6px;margin-bottom:10px;">
+                        <input type="text" name="q" value="${escapeHtml(tc.query || '')}" placeholder="Search member by name…" style="flex:1;padding:6px 10px;border-radius:8px;border:1px solid #CBD5E1;">
+                        <button type="submit" class="eh-btn-secondary eh-btn-sm">🔍 Search</button>
+                    </form>
+                    ${candHtml}
+                    <div class="eh-feature-list" style="margin-bottom:12px;">${tc.loading ? '<p class="eh-chapter-card__sub">Loading Test Crew…</p>' : (testersHtml || '<p class="eh-chapter-card__sub">No Test Crew members added yet.</p>')}</div>
+                    <strong style="display:block;font-size:12.5px;margin-bottom:6px;">📥 Tester Feedback Inbox (${tc.feedback.length})</strong>
+                    <div class="eh-feature-list">${fbHtml || '<p class="eh-chapter-card__sub">No tester notes yet.</p>'}</div>`;
             } else if (activeLeaderTab === 'places') {
                 const placeErr = this.placesState.errorMsg
                     ? `<div class="eh-coop-error">${escapeHtml(this.placesState.errorMsg)}</div>`
@@ -7064,6 +7251,7 @@ const EmberHavenEngine = {
                         <button type="button" class="eh-leader-tab ${activeLeaderTab === 'places' ? 'eh-leader-tab--active' : ''}" data-eh-leader-tab="places">🗺️ Island Places</button>
                         <button type="button" class="eh-leader-tab ${activeLeaderTab === 'features' ? 'eh-leader-tab--active' : ''}" data-eh-leader-tab="features">🎛️ Feature Access</button>
                         ${this.canModeratePlayerIgns() ? `<button type="button" class="eh-leader-tab ${activeLeaderTab === 'moderation' ? 'eh-leader-tab--active' : ''}" data-eh-leader-tab="moderation">🛡️ IGN Shield</button>` : ''}
+                        ${this.canManageTestCrew() ? `<button type="button" class="eh-leader-tab ${activeLeaderTab === 'testers' ? 'eh-leader-tab--active' : ''}" data-eh-leader-tab="testers">🧪 Test Crew</button>` : ''}
                     </div>
                     ${leaderBodyHtml}
                 </div>
@@ -9823,7 +10011,7 @@ const EmberHavenEngine = {
             : null;
         if (!sfApi) {
             try {
-                const mod = await import('./koinonia-sports-fest.js?v=201');
+                const mod = await import('./koinonia-sports-fest.js?v=202');
                 sfApi = (mod && (mod.default || mod.KoinoniaSportsFest))
                     || (typeof window !== 'undefined' ? window.KoinoniaSportsFest : null);
             } catch (_err) {
@@ -10069,7 +10257,7 @@ const EmberHavenEngine = {
             : null;
         if (!buildersApi) {
             try {
-                const mod = await import('./koinonia-builders-bay.js?v=201');
+                const mod = await import('./koinonia-builders-bay.js?v=202');
                 buildersApi = (mod && (mod.default || mod.KoinoniaBuildersBay))
                     || (typeof window !== 'undefined' ? window.KoinoniaBuildersBay : null);
             } catch (_err) {
@@ -10189,20 +10377,20 @@ const EmberHavenEngine = {
                 stroke = '#BAE6FD';
                 stateClass = 'is-unlocked';
             }
-            const labelText = d.completed ? '✓' : String(dayNum);
-            const r = d.mode === 'coop' ? 13.5 : 11.5;
+            const labelText = String(dayNum);
+            const r = d.mode === 'coop' ? 15 : 13.5;
             nodesSvg.push(`
                 <g class="eh-db-map-node ${stateClass}${isSelected ? ' is-selected' : ''}" data-eh-dawnbreak-select-day="${dayNum}" role="button" tabindex="0" aria-label="Day ${dayNum}: ${escapeHtml(d.title || '')}">
-                    ${isCurrent ? `<circle class="eh-db-node-pulse" cx="${pos[0]}" cy="${pos[1]}" r="16" fill="none" stroke="#FDE047" stroke-width="2.5"></circle>` : ''}
-                    <circle class="eh-db-node-ring" cx="${pos[0]}" cy="${pos[1]}" r="${r}" fill="${fill}" stroke="${stroke}" stroke-width="${isSelected ? '3.5' : '2'}"></circle>
-                    <text x="${pos[0]}" y="${pos[1] + 4}" text-anchor="middle" fill="#FFFFFF" font-size="${d.completed ? '11' : '9.5'}" font-weight="800" pointer-events="none">${labelText}</text>
+                    ${isCurrent ? `<circle class="eh-db-node-pulse" cx="${pos[0]}" cy="${pos[1]}" r="18" fill="none" stroke="#FDE047" stroke-width="2.6"></circle>` : ''}
+                    <circle class="eh-db-node-ring" cx="${pos[0]}" cy="${pos[1]}" r="${r}" fill="${fill}" stroke="${stroke}" stroke-width="${isSelected ? '3.5' : '2.2'}"></circle>
+                    <text x="${pos[0]}" y="${pos[1] + 4}" text-anchor="middle" fill="#FFFFFF" font-size="10.5" font-weight="800" pointer-events="none">${labelText}</text>
                 </g>
             `);
         }
 
         return `
-            <div class="eh-db-overworld-wrap" data-eh-db-overworld="1">
-                <svg class="eh-db-overworld-svg" viewBox="0 0 760 430" role="img" aria-label="Dawnbreak 30-Day Archipelago Overworld Map">
+            <div class="eh-db-overworld-wrap kdb-map-canvas kdb-overworld-map" data-eh-db-overworld="1">
+                <svg class="eh-db-overworld-svg" width="100%" height="100%" viewBox="0 0 760 430" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Dawnbreak 30-Day Archipelago Overworld Map">
                     <defs>
                         <linearGradient id="dbSeaGrad" x1="0" y1="0" x2="0" y2="1">
                             <stop offset="0%" stop-color="#0369A1"></stop>
@@ -10347,10 +10535,10 @@ const EmberHavenEngine = {
         const keepsake = data.keepsake || {};
         const keepsakeHtml = keepsake.unlocked
             ? `<div class="eh-db-keepsake eh-db-keepsake--unlocked">
-                <div><strong>🏆 ${escapeHtml(keepsake.title)}</strong><p>${escapeHtml(keepsake.scriptureLine || '')} (${escapeHtml(keepsake.scriptureRef || '')})</p></div>
+                <div><div class="eh-db-keepsake__title">🏆 ${escapeHtml(keepsake.title)}</div><p>${escapeHtml(keepsake.scriptureLine || '')} (${escapeHtml(keepsake.scriptureRef || '')})</p></div>
                 <button type="button" class="eh-btn-primary eh-btn-sm" data-eh-print-keepsake="1">🖨️ Print / Share Keepsake</button>
             </div>`
-            : `<div class="eh-db-keepsake"><strong>🌅 Day-30 Dawnbreak Keepsake Card</strong><small>Complete Day 30: Light the Sunspire to unlock your printable January Keepsake Card (${completedCount}/30 days).</small></div>`;
+            : `<div class="eh-db-keepsake"><div class="eh-db-keepsake__title">🌅 Day-30 Dawnbreak Keepsake Card</div><small class="eh-db-keepsake__sub">Complete Day 30: Light the Sunspire to unlock your printable January Keepsake Card (${completedCount}/30 days).</small></div>`;
 
         const mainViewHtml = viewMode === 'map'
             ? `
@@ -10417,7 +10605,7 @@ const EmberHavenEngine = {
             : null;
         if (!dbApi) {
             try {
-                const mod = await import('./koinonia-dawnbreak-3d.js?v=201');
+                const mod = await import('./koinonia-dawnbreak-3d.js?v=202');
                 dbApi = (mod && (mod.default || mod.KoinoniaDawnbreak3D))
                     || (typeof window !== 'undefined' ? window.KoinoniaDawnbreak3D : null);
             } catch (_err) {
@@ -10461,7 +10649,7 @@ const EmberHavenEngine = {
             : null;
         if (!campApi) {
             try {
-                const mod = await import('./koinonia-campaigns.js?v=201');
+                const mod = await import('./koinonia-campaigns.js?v=202');
                 campApi = (mod && (mod.default || mod.KoinoniaCampaigns))
                     || (typeof window !== 'undefined' ? window.KoinoniaCampaigns : null);
             } catch (_err) {
@@ -10936,6 +11124,7 @@ const EmberHavenEngine = {
                 <div class="eh-sheet__body" data-scrollable="1">
                     ${prefErr}
                     ${guestNicknameCardHtml}
+                    ${this.canSubmitTesterNote() ? `<div class="eh-mirror-card" data-eh-settings-tester="1"><div class="eh-privacy-toggle-row"><span class="eh-privacy-toggle-row__text"><strong>🧪 Test Crew Feedback</strong><small>Spot a bug or mobile controls issue? Send a quick note to the dev crew.</small></span><button type="button" class="eh-btn-primary eh-btn-sm" data-eh-open-tester-note="1">💡 Tester Note</button></div></div>` : ''}
                     <div class="eh-mirror-card eh-avatar-settings-card" data-eh-settings-avatar="1">
                         <div class="eh-mirror-card__head">
                             <h4>👕 Island Avatar</h4>
@@ -13155,6 +13344,25 @@ const EmberHavenEngine = {
                 const unlockBtn = target.closest('[data-eh-unlock-ign]');
                 if (unlockBtn) { void this.unlockPlayerIgn(unlockBtn.getAttribute('data-eh-actor-type') || '', unlockBtn.getAttribute('data-eh-target-id') || ''); return; }
                 if (target.closest('[data-eh-refresh-igns]')) { void this.fetchIgnModerationList(); return; }
+                if (target.closest('[data-eh-open-tester-note]')) { this.openTesterNoteModal(); return; }
+                const addTesterBtn = target.closest('[data-eh-add-tester]');
+                if (addTesterBtn) {
+                    const yid = Number(addTesterBtn.getAttribute('data-eh-add-tester'));
+                    if (yid > 0) void this.saveTestCrewScopes(yid, { playtest_all_days: true, preview_coming_soon: true, can_submit_feedback: true });
+                    return;
+                }
+                const revokeTesterBtn = target.closest('[data-eh-revoke-tester]');
+                if (revokeTesterBtn) {
+                    const yid = Number(revokeTesterBtn.getAttribute('data-eh-revoke-tester'));
+                    if (yid > 0) void this.revokeTestCrew(yid);
+                    return;
+                }
+                const resolveFbBtn = target.closest('[data-eh-resolve-feedback]');
+                if (resolveFbBtn) {
+                    const fid = Number(resolveFbBtn.getAttribute('data-eh-resolve-feedback'));
+                    if (fid > 0) void this.resolveTesterFeedback(fid);
+                    return;
+                }
                 if (target.closest('[data-eh-open-quick-actions]')) { this.openQuickActionsModal('greetings'); return; }
                 const qaTabBtn = target.closest('[data-eh-qa-tab]');
                 if (qaTabBtn) { this.openQuickActionsModal(qaTabBtn.getAttribute('data-eh-qa-tab') || 'greetings'); return; }
@@ -13960,6 +14168,22 @@ const EmberHavenEngine = {
             if (aliasForm) { ev.preventDefault(); const inp = aliasForm.querySelector('input[name="alias"]'); void this.submitMemberAliasUpdate(inp ? inp.value : ''); return; }
             const featForm = ev.target && ev.target.closest ? ev.target.closest('[data-eh-feature-access-form]') : null;
             if (featForm) { ev.preventDefault(); void this.saveFeatureAccessForm(featForm); return; }
+            const tSearchForm = ev.target && ev.target.closest ? ev.target.closest('[data-eh-tester-search-form]') : null;
+            if (tSearchForm) { ev.preventDefault(); const q = tSearchForm.querySelector('[name="q"]')?.value || ''; void this.fetchTestCrewData(q); return; }
+            const tRowForm = ev.target && ev.target.closest ? ev.target.closest('[data-eh-tester-row-form]') : null;
+            if (tRowForm) {
+                ev.preventDefault();
+                const yid = Number(tRowForm.getAttribute('data-eh-tester-row-form'));
+                const scopes = {};
+                for (const sk of ['playtest_all_days', 'preview_coming_soon', 'test_alpha_youth', 'test_dawnbreak', 'test_sports_builders', 'can_submit_feedback']) {
+                    const cb = tRowForm.querySelector(`[name="scope_${sk}"]`);
+                    scopes[sk] = Boolean(cb && cb.checked);
+                }
+                if (yid > 0) void this.saveTestCrewScopes(yid, scopes);
+                return;
+            }
+            const tNoteForm = ev.target && ev.target.closest ? ev.target.closest('[data-eh-tester-note-form]') : null;
+            if (tNoteForm) { ev.preventDefault(); void this.submitTesterFeedbackForm(tNoteForm); return; }
             handleOverlaySubmit(ev);
         });
         this.overlayEl.addEventListener('touchmove', handleOverlayTouchMove, { passive: true });

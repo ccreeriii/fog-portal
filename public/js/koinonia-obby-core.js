@@ -21,8 +21,8 @@
    ========================================================================== */
 
 import * as THREE from '/vendor/three/three.module.min.js';
-import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=201';
-import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere } from './koinonia-main-map-rig.js?v=201';
+import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=202';
+import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere } from './koinonia-main-map-rig.js?v=202';
 
 function safeSampleOceanWaveHeight(x = 0, z = 0, elapsed = 0, opts = null) {
     if (typeof window !== 'undefined' && window.KoinoniaScenicHorizon && typeof window.KoinoniaScenicHorizon.sampleOceanWaveHeight === 'function') {
@@ -1391,12 +1391,21 @@ export const KoinoniaObbyEngine = {
         if (!w || !this.runState || this.runState.phase !== 'playing') return false;
         if (w.dashCooldown > 0 || w.dashTimer > 0) return false;
 
-        let dx = this.getMoveInputX();
-        let dz = this.getMoveInputZ();
+        let rawX = this.getMoveInputX();
+        let rawZ = this.getMoveInputZ();
+        let dx = rawX;
+        let dz = rawZ;
+        if (this.cameraRig && typeof this.cameraRig.getCameraRelativeMove === 'function' && Math.abs(this.cameraRig.state.azimuth) > 0.01) {
+            const mv = this.cameraRig.getCameraRelativeMove(rawX, rawZ);
+            dx = mv.x;
+            dz = mv.z;
+        }
         const len = Math.hypot(dx, dz);
         if (len > 0.15) {
             dx /= len;
             dz /= len;
+            w.facingYaw = Math.atan2(dx, dz);
+            if (w.playerGroup) w.playerGroup.rotation.y = w.facingYaw;
         } else {
             dx = Math.sin(w.facingYaw);
             dz = Math.cos(w.facingYaw);
@@ -1405,6 +1414,9 @@ export const KoinoniaObbyEngine = {
         w.dashDirZ = dz;
         w.dashTimer = DASH_DURATION_SEC;
         w.dashCooldown = DASH_COOLDOWN_SEC;
+        const dashSpd = w.summitFormat === 'sail-regatta' ? 18.2 : DASH_SPEED;
+        w.vel.x = dx * dashSpd;
+        w.vel.z = dz * dashSpd;
         if (w.vel.y < 1.2) w.vel.y = 1.6; // crisp air-dash suspension
         if (this.audio) this.audio.playDash();
         const mc = resolveMobileControls();
@@ -1627,8 +1639,15 @@ export const KoinoniaObbyEngine = {
             w.vel.x = w.dashDirX * dashSpd;
             w.vel.z = w.dashDirZ * dashSpd;
         } else {
-            const inX = this.getMoveInputX();
-            const inZ = this.getMoveInputZ();
+            const rawInX = this.getMoveInputX();
+            const rawInZ = this.getMoveInputZ();
+            let inX = rawInX;
+            let inZ = rawInZ;
+            if (this.cameraRig && typeof this.cameraRig.getCameraRelativeMove === 'function' && Math.abs(this.cameraRig.state.azimuth) > 0.01) {
+                const mv = this.cameraRig.getCameraRelativeMove(rawInX, rawInZ);
+                inX = mv.x;
+                inZ = mv.z;
+            }
             const mag = Math.hypot(inX, inZ);
             const sailBoost = (isSailRegatta && w.windBoostTimer > 0) ? 1.48 : 1.0;
             const speed = isSailRegatta
@@ -2684,8 +2703,10 @@ export const KoinoniaObbyEngine = {
             } else if (action === 'start-fresh' || action === 'play-again') {
                 this.beginPlaying({ fresh: true });
             } else if (action === 'jump') {
+                if ((Date.now() - (this._lastJumpPtrAt || 0)) < 450) return;
                 this.requestJump();
             } else if (action === 'dash') {
+                if ((Date.now() - (this._lastDashPtrAt || 0)) < 450) return;
                 this.requestDash();
             } else if (action === 'switch-mode') {
                 const nextMode = btn.getAttribute('data-kob-next-mode') === 'after' ? 'after' : 'pre';
@@ -2701,16 +2722,24 @@ export const KoinoniaObbyEngine = {
             if (actionBtn) {
                 const act = actionBtn.getAttribute('data-kob-action');
                 if (act === 'jump') {
+                    if (typeof e.preventDefault === 'function') e.preventDefault();
+                    if (typeof e.stopPropagation === 'function') e.stopPropagation();
+                    this._lastJumpPtrAt = Date.now();
                     this.requestJump();
                     return;
                 }
                 if (act === 'dash') {
+                    if (typeof e.preventDefault === 'function') e.preventDefault();
+                    if (typeof e.stopPropagation === 'function') e.stopPropagation();
+                    this._lastDashPtrAt = Date.now();
                     this.requestDash();
                     return;
                 }
             }
             const joyZone = e.target.closest('[data-kob-joy-zone="1"]');
             if (joyZone && this.input.joyPointerId === null) {
+                if (typeof e.preventDefault === 'function') e.preventDefault();
+                if (typeof e.stopPropagation === 'function') e.stopPropagation();
                 this.input.joyPointerId = e.pointerId !== undefined ? e.pointerId : 1;
                 const rect = typeof joyZone.getBoundingClientRect === 'function'
                     ? joyZone.getBoundingClientRect()
