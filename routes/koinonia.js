@@ -192,12 +192,15 @@ const FORBIDDEN_FREE_TEXT_KEYS = Object.freeze(new Set([
     'emoji'
 ]));
 
+const { KOINONIA_FEATURE_CATALOG, validateFeatureFlagsInput, hasFeatureAdminPermission, hasFeaturePreviewPermission, canAccessFeature, loadFeatureFlagsFromDb, invalidateFeatureFlagsCache } = require('../lib/koinonia-features');
+
 const LEADER_MANAGEMENT_PERMISSIONS = Object.freeze([
     'access_shepherd_lead',
     'access_events',
     'edit_entries',
     'access_embercare',
-    'access_permissions'
+    'access_permissions',
+    'manage_koinonia_features'
 ]);
 
 const GROWTH_PHASES = Object.freeze([
@@ -3502,6 +3505,44 @@ function mountKoinoniaRoutes(app, deps = {}) {
         }
     });
 
+    function requireKoinoniaFeature(featureKey) {
+        return async (req, res, next) => {
+            try {
+                const flags = await loadFeatureFlagsFromDb(db);
+                const entry = flags[featureKey] || { state: 'live', note: '' };
+                if (entry.state === 'live') return next();
+                if (canAccessFeature(flags, featureKey, { isLeaderPreview: hasFeaturePreviewPermission(req.auth) })) return next();
+                return res.status(403).json({ ok: false, code: 'FEATURE_UNAVAILABLE', feature: featureKey, state: entry.state, note: entry.note || '', error: entry.state === 'coming_soon' ? (entry.note || 'This Koinonia feature is coming soon!') : 'This Koinonia feature is currently unavailable.' });
+            } catch (_err) { return next(); }
+        };
+    }
+
+    app.get('/api/koinonia/settings/features', requireAuth, async (req, res) => {
+        setPrivateNoStoreHeaders(res);
+        try {
+            const features = await loadFeatureFlagsFromDb(db, { bypassCache: true });
+            return res.status(200).json({ ok: true, features, catalog: KOINONIA_FEATURE_CATALOG, canManageFeatures: hasFeatureAdminPermission(req.auth), canPreviewFeatures: hasFeaturePreviewPermission(req.auth) });
+        } catch (err) { return res.status(500).json({ ok: false, error: 'Unable to load feature access settings.' }); }
+    });
+
+    app.put('/api/koinonia/settings/features', requireAuth, idempotencyGuard, async (req, res) => {
+        setPrivateNoStoreHeaders(res);
+        try {
+            if (!hasFeatureAdminPermission(req.auth)) return res.status(403).json({ ok: false, code: 'FORBIDDEN', error: 'Koinonia Feature Access permission required.' });
+            const body = (req.body && typeof req.body === 'object') ? req.body : {};
+            const rawFeatures = body.features !== undefined ? body.features : body;
+            const existing = await loadFeatureFlagsFromDb(db, { bypassCache: true });
+            const check = validateFeatureFlagsInput(rawFeatures, existing);
+            if (!check.ok) return res.status(400).json({ ok: false, error: check.error });
+            const nowTs = getNowTs();
+            await dbRun(db, 'INSERT OR IGNORE INTO koinonia_screentime_settings (id) VALUES (1)', []);
+            await dbRun(db, 'UPDATE koinonia_screentime_settings SET feature_flags_json = ?, updated_at = ? WHERE id = 1', [JSON.stringify(check.flags), nowTs]);
+            invalidateFeatureFlagsCache(db);
+            if (typeof logActivity === 'function') { try { logActivity(req, 'KOINONIA_FEATURES_UPDATED', Object.entries(check.flags).map(([k, v]) => k + ':' + v.state).join(',').slice(0, 220)); } catch (_e) {} }
+            return res.status(200).json({ ok: true, features: check.flags, catalog: KOINONIA_FEATURE_CATALOG });
+        } catch (err) { return res.status(500).json({ ok: false, error: 'Unable to save feature access settings.' }); }
+    });
+
     // -----------------------------------------------------------------------
     // GET /api/koinonia/presence — Live 12-Seat + 40+ Crowd Presence Snapshot (In-Memory, no-store, ZERO PII)
     // -----------------------------------------------------------------------
@@ -4873,8 +4914,8 @@ function mountKoinoniaRoutes(app, deps = {}) {
         }
     }
 
-    app.get('/api/koinonia/sports/overview', requireAuth, handleGetSportsOverview);
-    app.post('/api/koinonia/sports/scores', requireAuth, idempotencyGuard, handlePostSportsScore);
+    app.get('/api/koinonia/sports/overview', requireAuth, requireKoinoniaFeature('sports_fest'), handleGetSportsOverview);
+    app.post('/api/koinonia/sports/scores', requireAuth, requireKoinoniaFeature('sports_fest'), idempotencyGuard, handlePostSportsScore);
     app.post('/api/koinonia/sports/challenges', requireAuth, idempotencyGuard, handleCreateSportsChallenge);
     app.post('/api/koinonia/sports/challenges/:id/submit', requireAuth, idempotencyGuard, handleSubmitSportsChallenge);
     app.post('/api/koinonia/sports/challenges/:id/decline', requireAuth, idempotencyGuard, handleDeclineSportsChallenge);
@@ -6622,11 +6663,11 @@ function mountKoinoniaRoutes(app, deps = {}) {
         }
     }
 
-    app.get('/api/koinonia/stories', requireAuth, handleGetStories);
+    app.get('/api/koinonia/stories', requireAuth, requireKoinoniaFeature('story_rescue'), handleGetStories);
     app.get('/api/koinonia/stories/:slug/leaderboard', requireAuth, handleGetStoryLeaderboard);
     app.post('/api/koinonia/stories/:slug/save-checkpoint', requireAuth, idempotencyGuard, handlePostStorySaveCheckpoint);
     app.post('/api/koinonia/stories/:slug/levels/:levelNum/complete', requireAuth, idempotencyGuard, handlePostStoryLevelComplete);
-    app.post('/api/koinonia/stories/:slug/complete', requireAuth, idempotencyGuard, handlePostStoryComplete);
+    app.post('/api/koinonia/stories/:slug/complete', requireAuth, requireKoinoniaFeature('story_rescue'), idempotencyGuard, handlePostStoryComplete);
 
     // Backward-compatible /api/ember-haven/stories* aliases
     app.get('/api/ember-haven/stories', requireAuth, handleGetStories);
@@ -7522,14 +7563,14 @@ function mountKoinoniaRoutes(app, deps = {}) {
         }
     }
 
-    app.get('/api/koinonia/alpha-obby/:session', requireAuth, handleGetAlphaObby);
+    app.get('/api/koinonia/alpha-obby/:session', requireAuth, requireKoinoniaFeature('alpha_youth'), handleGetAlphaObby);
     app.post('/api/koinonia/alpha-obby/:session/checkpoint', requireAuth, idempotencyGuard, handlePostAlphaObbyCheckpoint);
-    app.post('/api/koinonia/alpha-obby/:session/complete', requireAuth, idempotencyGuard, handlePostAlphaObbyComplete);
+    app.post('/api/koinonia/alpha-obby/:session/complete', requireAuth, requireKoinoniaFeature('alpha_youth'), idempotencyGuard, handlePostAlphaObbyComplete);
     app.post('/api/koinonia/alpha-obby/:session/responses', requireAuth, idempotencyGuard, handlePostAlphaObbyResponses);
     app.get('/api/koinonia/alpha-obby/:session/leader-insights', requireAuth, handleGetAlphaLeaderInsights);
 
     // Backward-compatible /api/ember-haven/alpha-obby/* aliases
-    app.get('/api/ember-haven/alpha-obby/:session', requireAuth, handleGetAlphaObby);
+    app.get('/api/ember-haven/alpha-obby/:session', requireAuth, requireKoinoniaFeature('alpha_youth'), handleGetAlphaObby);
     app.post('/api/ember-haven/alpha-obby/:session/checkpoint', requireAuth, idempotencyGuard, handlePostAlphaObbyCheckpoint);
     app.post('/api/ember-haven/alpha-obby/:session/complete', requireAuth, idempotencyGuard, handlePostAlphaObbyComplete);
     app.post('/api/ember-haven/alpha-obby/:session/responses', requireAuth, idempotencyGuard, handlePostAlphaObbyResponses);

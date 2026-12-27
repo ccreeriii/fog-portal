@@ -32,7 +32,7 @@ import {
     buildSanctuaryRelicsGroup,
     updateSanctuaryRelics,
     createChapterStage
-} from './ember-haven-chapters.js?v=196';
+} from './ember-haven-chapters.js?v=197';
 import {
     DEFAULT_ARCHIPELAGO_PLACES,
     PUBLIC_GENERAL_DISTRICTS,
@@ -62,34 +62,34 @@ import {
     stepFreeRoamWalker,
     createOuterCrowdManager,
     updatePlayerWalk
-} from './koinonia-world-map.js?v=196';
+} from './koinonia-world-map.js?v=197';
 import {
     composeKoinoniaPostcard
-} from './koinonia-postcard.js?v=196';
+} from './koinonia-postcard.js?v=197';
 import {
     KoinoniaSports
-} from './koinonia-sports.js?v=196';
+} from './koinonia-sports.js?v=197';
 import {
     KoinoniaStoryRescue
-} from './koinonia-story-rescue.js?v=196';
+} from './koinonia-story-rescue.js?v=197';
 import {
     KoinoniaObbyCore,
     formatSpeedrunMs
-} from './koinonia-obby-core.js?v=196';
+} from './koinonia-obby-core.js?v=197';
 import {
     KoinoniaAlphaSession1
-} from './koinonia-alpha-session1.js?v=196';
+} from './koinonia-alpha-session1.js?v=197';
 import {
     KoinoniaAlphaSession2
-} from './koinonia-alpha-session2.js?v=196';
+} from './koinonia-alpha-session2.js?v=197';
 import {
     buildScenicHorizonBackdrop
-} from './koinonia-scenic-horizon.js?v=196';
+} from './koinonia-scenic-horizon.js?v=197';
 import {
     KoinoniaAlphaHub
-} from './koinonia-alpha-hub.js?v=196';
-import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=196';
-import { KoinoniaSummitTrials } from './koinonia-summit-trials.js?v=196';
+} from './koinonia-alpha-hub.js?v=197';
+import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=197';
+import { KoinoniaSummitTrials } from './koinonia-summit-trials.js?v=197';
 
 const TREE_STAGE_THRESHOLDS = [0, 100, 300, 600, 1000, 1600, 2500];
 
@@ -1435,6 +1435,74 @@ const EmberHavenEngine = {
         }
     },
 
+    getFeatureAccessCatalog() {
+        if (this.featureAccessState && Array.isArray(this.featureAccessState.catalog) && this.featureAccessState.catalog.length > 0) return this.featureAccessState.catalog;
+        return [
+            { key: 'alpha_youth', label: 'Alpha Youth Companion', group: 'Core Hubs', icon: '🧭', defaultNote: 'Launching June 2027' },
+            { key: 'story_rescue', label: 'Bible Story Rescue', group: 'Core Hubs', icon: '📖', defaultNote: 'Coming Soon' },
+            { key: 'campaigns', label: 'Harbor Crew Campaigns', group: 'Core Hubs', icon: '🗺️', defaultNote: 'Coming Soon' },
+            { key: 'campfires', label: 'Community Campfires', group: 'Core Hubs', icon: '🔥', defaultNote: 'Coming Soon' },
+            { key: 'live_stage', label: 'Torchbearers Live Stage', group: 'Core Hubs', icon: '🎤', defaultNote: 'Coming Soon' },
+            { key: 'builders_bay', label: 'Builders Bay Co-Op', group: 'Play Hub Games', icon: '⚓', defaultNote: 'Coming Soon' },
+            { key: 'summit_trials', label: 'Summit Trials Parkour', group: 'Play Hub Games', icon: '⛰️', defaultNote: 'Coming Soon' },
+            { key: 'sports_fest', label: 'Sports Fest Stadium', group: 'Play Hub Games', icon: '🏅', defaultNote: 'Coming Soon' }
+        ];
+    },
+    getFeatureAccessState(featureKey) {
+        const flags = (this.featureAccessState && this.featureAccessState.flags) || {};
+        const entry = flags[featureKey] || { state: 'live', note: '' };
+        const state = String(entry.state || 'live');
+        const note = String(entry.note || '').trim();
+        const isLeader = Boolean((this.featureAccessState && this.featureAccessState.canPreviewFeatures) || this.canManageAnyLeaderControl());
+        if (state === 'live') return { state, note, visible: true, playable: true, badge: '' };
+        if (state === 'hidden') return { state, note, visible: false, playable: false, badge: 'Hidden' };
+        if (state === 'leaders_only') return isLeader ? { state, note, visible: true, playable: true, badge: 'Leaders Only' } : { state, note, visible: false, playable: false, badge: '' };
+        if (state === 'coming_soon') return isLeader ? { state, note, visible: true, playable: true, badge: 'Leader Preview' } : { state, note, visible: true, playable: false, badge: note || 'Coming Soon' };
+        return { state: 'live', note: '', visible: true, playable: true, badge: '' };
+    },
+    renderFeatureCardHtml(featureKey, cardHtml) {
+        const vis = this.getFeatureAccessState(featureKey);
+        if (vis.state === 'live') return cardHtml;
+        if (!vis.visible) return '';
+        if (!vis.playable) return cardHtml.replace('<button type="button" class="', '<button type="button" disabled aria-disabled="true" class="eh-public-hub-card--locked ').replace('</button>', '<span class="eh-feature-pill eh-feature-pill--soon">🔒 ' + escapeHtml(vis.badge) + '</span></button>');
+        return cardHtml.replace('</button>', '<span class="eh-feature-pill eh-feature-pill--preview">👑 ' + escapeHtml(vis.badge) + '</span></button>');
+    },
+    async fetchFeatureAccessConfig() {
+        if (!this.featureAccessState) this.featureAccessState = { loaded: false, saving: false, errorMsg: '', flags: {}, catalog: [], canManageFeatures: false, canPreviewFeatures: false };
+        const isGuest = Boolean(this.publicModeState && this.publicModeState.actorMode === 'guest');
+        try {
+            const res = await fetch(isGuest ? '/api/koinonia/public/config' : '/api/koinonia/settings/features', { credentials: 'same-origin', cache: 'no-store' });
+            const data = await res.json().catch(() => null);
+            if (res.ok && data && data.ok) {
+                this.featureAccessState.flags = (data.features && typeof data.features === 'object') ? data.features : {};
+                if (Array.isArray(data.catalog)) this.featureAccessState.catalog = data.catalog;
+                if (typeof data.canManageFeatures === 'boolean') this.featureAccessState.canManageFeatures = data.canManageFeatures;
+                if (typeof data.canPreviewFeatures === 'boolean') this.featureAccessState.canPreviewFeatures = data.canPreviewFeatures;
+                this.featureAccessState.loaded = true;
+                if (this.isOpenFlag) this.renderHUD();
+            }
+        } catch (_err) {}
+        return this.featureAccessState;
+    },
+    async saveFeatureAccessForm(formEl) {
+        if (!this.featureAccessState) this.featureAccessState = { loaded: true, saving: false, errorMsg: '', flags: {}, catalog: [], canManageFeatures: true, canPreviewFeatures: true };
+        if (this.featureAccessState.saving) return;
+        this.featureAccessState.saving = true;
+        this.featureAccessState.errorMsg = '';
+        const features = {};
+        for (const item of this.getFeatureAccessCatalog()) {
+            const stEl = formEl.querySelector('[name="state_' + item.key + '"]');
+            const noteEl = formEl.querySelector('[name="note_' + item.key + '"]');
+            features[item.key] = { state: stEl ? String(stEl.value || 'live') : 'live', note: noteEl ? String(noteEl.value || '').trim().slice(0, 60) : '' };
+        }
+        try {
+            const res = await fetch('/api/koinonia/settings/features', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', cache: 'no-store', body: JSON.stringify({ features }) });
+            const data = await res.json().catch(() => null);
+            if (!res.ok || !data || !data.ok) { this.featureAccessState.errorMsg = (data && data.error) || 'Could not save feature access.'; this.showToast(this.featureAccessState.errorMsg); }
+            else { this.featureAccessState.flags = data.features || features; this.showToast('🎛️ Koinonia Feature Access saved!'); this.renderHUD(); }
+        } catch (_err) { this.featureAccessState.errorMsg = 'Network error saving feature access.'; this.showToast(this.featureAccessState.errorMsg); }
+        finally { this.featureAccessState.saving = false; if (this.sheetEl && this.sheetEl.querySelector('#ehCampaignModal')) this.renderCampaignModal(); }
+    },
     canManageAnyLeaderControl() {
         const mirrorData = this.mirrorState && this.mirrorState.data;
         const stInfo = (mirrorData && mirrorData.screenTime) || null;
@@ -1442,6 +1510,7 @@ const EmberHavenEngine = {
             (this.campaignState && this.campaignState.canManagePacing)
             || (stInfo && stInfo.canManageSettings)
             || (this.placesState && this.placesState.canManagePlaces)
+            || (this.featureAccessState && this.featureAccessState.canManageFeatures)
         );
     },
 
@@ -1695,6 +1764,7 @@ const EmberHavenEngine = {
             this.syncSanctuaryMirrorVisuals();
             this.renderHUD();
             await this.fetchPublicWorldLoop();
+            void this.fetchFeatureAccessConfig();
             void this.fetchLiveStageData();
             if (this.publicModeState.campfireCode) {
                 this.openCampfiresUI({ campfireCode: this.publicModeState.campfireCode });
@@ -1714,6 +1784,7 @@ const EmberHavenEngine = {
         await Promise.all([
             this.fetchState(),
             this.fetchPreferences(),
+            this.fetchFeatureAccessConfig(),
             this.fetchMirrorData(),
             this.fetchAvatarConfig(),
             this.fetchStoriesData({ rerenderIfOpen: false }),
@@ -6662,9 +6733,9 @@ const EmberHavenEngine = {
         const mirrorData = this.mirrorState && this.mirrorState.data;
         const stInfo = (mirrorData && mirrorData.screenTime) || null;
         const canManageAnyLeaderControl = Boolean(
-            cs.canManagePacing || (stInfo && stInfo.canManageSettings) || this.placesState.canManagePlaces
+            cs.canManagePacing || (stInfo && stInfo.canManageSettings) || this.placesState.canManagePlaces || (this.featureAccessState && this.featureAccessState.canManageFeatures)
         );
-        const activeLeaderTab = ['pacing', 'screentime', 'categories', 'places'].includes(this.leaderTab)
+        const activeLeaderTab = ['pacing', 'screentime', 'categories', 'places', 'features'].includes(this.leaderTab)
             ? this.leaderTab
             : 'pacing';
 
@@ -6793,6 +6864,17 @@ const EmberHavenEngine = {
                         </button>
                     </form>
                 `;
+            } else if (activeLeaderTab === 'features') {
+                const fState = this.featureAccessState || { flags: {}, canManageFeatures: false, saving: false, errorMsg: '' };
+                const canEditFeat = Boolean(fState.canManageFeatures);
+                const fErr = fState.errorMsg ? `<div class="eh-coop-error">${escapeHtml(fState.errorMsg)}</div>` : '';
+                const featRowsHtml = this.getFeatureAccessCatalog().map((item) => {
+                    const cur = (fState.flags && fState.flags[item.key]) || { state: 'live', note: '' };
+                    const st = String(cur.state || 'live');
+                    const dis = canEditFeat ? '' : 'disabled';
+                    return `<div class="eh-feature-row" data-eh-feature-row="${escapeHtml(item.key)}"><div class="eh-feature-row__meta"><strong>${escapeHtml(item.icon)} ${escapeHtml(item.label)}</strong><small>${escapeHtml(item.group)}</small></div><div class="eh-feature-row__controls"><select name="state_${escapeHtml(item.key)}" ${dis}><option value="live" ${st === 'live' ? 'selected' : ''}>🟢 Live</option><option value="coming_soon" ${st === 'coming_soon' ? 'selected' : ''}>🔒 Coming Soon</option><option value="leaders_only" ${st === 'leaders_only' ? 'selected' : ''}>👑 Leaders Only</option><option value="hidden" ${st === 'hidden' ? 'selected' : ''}>🙈 Hidden</option></select><input type="text" name="note_${escapeHtml(item.key)}" maxlength="60" value="${escapeHtml(cur.note || '')}" placeholder="${escapeHtml(item.defaultNote || 'Optional note')}" ${dis}></div></div>`;
+                }).join('');
+                leaderBodyHtml = `${fErr}<p class="eh-chapter-card__sub" style="margin-bottom:10px;">Control which Koinonia modules and games are Live, Coming Soon, Leaders Only (for rehearsals), or Hidden.</p><form id="ehFeatureAccessForm" class="eh-leader-form" data-eh-feature-access-form="1"><div class="eh-feature-list">${featRowsHtml}</div>${canEditFeat ? `<button type="submit" class="eh-btn-primary" ${fState.saving ? 'disabled' : ''}>${fState.saving ? 'Saving…' : '💾 Save Feature Access'}</button>` : '<div class="eh-blessings-note">🔒 View-only. Ask a Superadmin to grant Koinonia Feature Access permission.</div>'}</form>`;
             } else if (activeLeaderTab === 'places') {
                 const placeErr = this.placesState.errorMsg
                     ? `<div class="eh-coop-error">${escapeHtml(this.placesState.errorMsg)}</div>`
@@ -6902,6 +6984,7 @@ const EmberHavenEngine = {
                         <button type="button" class="eh-leader-tab ${activeLeaderTab === 'screentime' ? 'eh-leader-tab--active' : ''}" data-eh-leader-tab="screentime">⏱️ Screen-Time Policy</button>
                         <button type="button" class="eh-leader-tab ${activeLeaderTab === 'categories' ? 'eh-leader-tab--active' : ''}" data-eh-leader-tab="categories">🏷️ Activity Categories</button>
                         <button type="button" class="eh-leader-tab ${activeLeaderTab === 'places' ? 'eh-leader-tab--active' : ''}" data-eh-leader-tab="places">🗺️ Island Places</button>
+                        <button type="button" class="eh-leader-tab ${activeLeaderTab === 'features' ? 'eh-leader-tab--active' : ''}" data-eh-leader-tab="features">🎛️ Feature Access</button>
                     </div>
                     ${leaderBodyHtml}
                 </div>
@@ -7509,20 +7592,8 @@ const EmberHavenEngine = {
                             <span class="eh-dock-btn__sub">${escapeHtml(phaseLabel)}</span>
                         </span>
                     </button>
-                    <button type="button" class="eh-dock-btn eh-dock-btn--journey" data-ember-haven-action="open-campaign">
-                        <span class="eh-dock-btn__icon" aria-hidden="true">🧭</span>
-                        <span class="eh-actions-popover__copy">
-                            <span class="eh-dock-btn__label">Alpha Youth</span>
-                            <span class="eh-dock-btn__sub">${unlockedRelicsCount} / 10 Sessions</span>
-                        </span>
-                    </button>
-                    <button type="button" class="eh-dock-btn eh-dock-btn--primary ${isRestMode ? 'eh-dock-btn--resting' : ''}" data-ember-haven-action="open-rescue-mode">
-                        <span class="eh-dock-btn__icon" aria-hidden="true">${isRestMode ? '🌙' : '📖'}</span>
-                        <span class="eh-actions-popover__copy">
-                            <span class="eh-dock-btn__label">Story &amp; Rescue</span>
-                            <span class="eh-dock-btn__sub">${isRestMode ? 'Resting' : 'Stories · 90s Run'}</span>
-                        </span>
-                    </button>
+                    ${(() => { const v = this.getFeatureAccessState('alpha_youth'); if (!v.visible) return ''; return `<button type="button" class="eh-dock-btn eh-dock-btn--journey ${v.playable ? '' : 'eh-dock-btn--resting'}" ${v.playable ? 'data-ember-haven-action="open-campaign"' : 'disabled'}><span class="eh-dock-btn__icon" aria-hidden="true">${v.playable ? '🧭' : '🔒'}</span><span class="eh-actions-popover__copy"><span class="eh-dock-btn__label">Alpha Youth</span><span class="eh-dock-btn__sub">${v.badge ? escapeHtml(v.badge) : `${unlockedRelicsCount} / 10 Sessions`}</span></span></button>`; })()}
+                    ${(() => { const v = this.getFeatureAccessState('story_rescue'); if (!v.visible) return ''; return `<button type="button" class="eh-dock-btn eh-dock-btn--primary ${(isRestMode || !v.playable) ? 'eh-dock-btn--resting' : ''}" ${v.playable ? 'data-ember-haven-action="open-rescue-mode"' : 'disabled'}><span class="eh-dock-btn__icon" aria-hidden="true">${!v.playable ? '🔒' : (isRestMode ? '🌙' : '📖')}</span><span class="eh-actions-popover__copy"><span class="eh-dock-btn__label">Story &amp; Rescue</span><span class="eh-dock-btn__sub">${v.badge ? escapeHtml(v.badge) : (isRestMode ? 'Resting' : 'Stories · 90s Run')}</span></span></button>`; })()}
                     <button type="button" class="eh-dock-btn ${wateredToday ? 'eh-dock-btn--done' : ''}" data-ember-haven-action="water">
                         <span class="eh-dock-btn__icon" aria-hidden="true">${wateredToday ? '✅' : '💧'}</span>
                         <span class="eh-actions-popover__copy">
@@ -9200,6 +9271,8 @@ const EmberHavenEngine = {
     },
 
     openCampfiresUI(opts = {}) {
+        const cfVis = this.getFeatureAccessState('campfires');
+        if (!cfVis.playable) { this.showToast(cfVis.badge ? '🔒 Campfires: ' + cfVis.badge : 'Campfires is currently unavailable.'); return; }
         const api = typeof window !== 'undefined' ? window.KoinoniaCampfiresUI : null;
         if (!api || typeof api.open !== 'function') {
             this.showToast('Campfires is loading — try again in a moment.');
@@ -9284,29 +9357,11 @@ const EmberHavenEngine = {
         const wl = this.publicModeState && this.publicModeState.worldLoop;
         const theme = (wl && wl.theme) || { icon: '🌟', title: 'Everyday Values', tagline: 'Play, encourage, and grow together!' };
         const isMember = !this.isPublicWorldMode();
-        const memberFormationHtml = isMember
-            ? `
-                    <div class="eh-member-formation-strip" data-eh-member-formation="1">
-                        <div class="eh-member-formation-strip__label">Member Formation Adventures</div>
-                        <div class="eh-member-formation-strip__grid">
-                            <button type="button" class="eh-public-hub-card" data-ember-haven-action="open-rescue-mode">
-                                <span class="eh-public-hub-card__head">
-                                    <span class="eh-public-hub-card__icon">📖</span>
-                                    <strong>Bible Story Rescue</strong>
-                                </span>
-                                <small>Interactive 3D Bible stories &amp; 90s Rescue Run</small>
-                            </button>
-                            <button type="button" class="eh-public-hub-card" data-ember-haven-action="open-campaign">
-                                <span class="eh-public-hub-card__head">
-                                    <span class="eh-public-hub-card__icon">🧭</span>
-                                    <strong>Alpha Youth (10 Sessions)</strong>
-                                </span>
-                                <small>Action-obby companion chapters &amp; Relics</small>
-                            </button>
-                        </div>
-                    </div>
-              `
-            : '';
+        const formationCards = isMember ? [
+            this.renderFeatureCardHtml('story_rescue', `<button type="button" class="eh-public-hub-card" data-ember-haven-action="open-rescue-mode"><span class="eh-public-hub-card__head"><span class="eh-public-hub-card__icon">📖</span><strong>Bible Story Rescue</strong></span><small>Interactive 3D Bible stories &amp; 90s Rescue Run</small></button>`),
+            this.renderFeatureCardHtml('alpha_youth', `<button type="button" class="eh-public-hub-card" data-ember-haven-action="open-campaign"><span class="eh-public-hub-card__head"><span class="eh-public-hub-card__icon">🧭</span><strong>Alpha Youth (10 Sessions)</strong></span><small>Action-obby companion chapters &amp; Relics</small></button>`)
+        ].filter(Boolean).join('') : '';
+        const memberFormationHtml = formationCards ? `<div class="eh-member-formation-strip" data-eh-member-formation="1"><div class="eh-member-formation-strip__label">Member Formation Adventures</div><div class="eh-member-formation-strip__grid">${formationCards}</div></div>` : '';
 
         this.sheetEl.innerHTML = `
             <div class="eh-sheet eh-sheet--mirror eh-public-modal kpub-modal" role="dialog" aria-modal="true" aria-label="Play Hub">
@@ -9319,48 +9374,12 @@ const EmberHavenEngine = {
                 </div>
                 <div class="eh-sheet__body" data-scrollable="1">
                     <div class="eh-public-hub-grid" data-eh-play-hub-grid="1">
-                        <button type="button" class="eh-public-hub-card eh-public-hub-card--sports" data-eh-open-sports-hub="1">
-                            <span class="eh-public-hub-card__head">
-                                <span class="eh-public-hub-card__icon">🏅</span>
-                                <strong>Play Sports</strong>
-                            </span>
-                            <small>Hoops, Penalty Kick, Beach Volley &amp; Sprint Relay</small>
-                        </button>
-                        <button type="button" class="eh-public-hub-card" data-eh-open-public-coop="1">
-                            <span class="eh-public-hub-card__head">
-                                <span class="eh-public-hub-card__icon">⚓</span>
-                                <strong>Builders Bay</strong>
-                            </span>
-                            <small>2–4P harbor co-op with friends or Pip the Bot</small>
-                        </button>
-                        <button type="button" class="eh-public-hub-card" data-eh-open-summit="1">
-                            <span class="eh-public-hub-card__head">
-                                <span class="eh-public-hub-card__icon">⛰️</span>
-                                <strong>Summit Trials</strong>
-                            </span>
-                            <small>Alpine Cliff, Sailboat Regatta &amp; Starlight Courtyard</small>
-                        </button>
-                        <button type="button" class="eh-public-hub-card" data-eh-open-campaigns="1">
-                            <span class="eh-public-hub-card__head">
-                                <span class="eh-public-hub-card__icon">📖</span>
-                                <strong>Campaigns</strong>
-                            </span>
-                            <small>Harbor Crew Chronicles — 4 island story chapters</small>
-                        </button>
-                        <button type="button" class="eh-public-hub-card" data-eh-open-world-loop="1">
-                            <span class="eh-public-hub-card__head">
-                                <span class="eh-public-hub-card__icon">${escapeHtml(theme.icon)}</span>
-                                <strong>Everyday Hero Quests</strong>
-                            </span>
-                            <small>${escapeHtml(theme.title)} theme &amp; Shared Community Goal</small>
-                        </button>
-                        <button type="button" class="eh-public-hub-card" data-eh-open-live-stage="1">
-                            <span class="eh-public-hub-card__head">
-                                <span class="eh-public-hub-card__icon">🎤</span>
-                                <strong>Torchbearers Live Stage</strong>
-                            </span>
-                            <small>Meet the real-life community behind Koinonia</small>
-                        </button>
+                        ${this.renderFeatureCardHtml('sports_fest', `<button type="button" class="eh-public-hub-card eh-public-hub-card--sports" data-eh-open-sports-hub="1"><span class="eh-public-hub-card__head"><span class="eh-public-hub-card__icon">🏅</span><strong>Play Sports</strong></span><small>Hoops, Penalty Kick, Beach Volley &amp; Sprint Relay</small></button>`)}
+                        ${this.renderFeatureCardHtml('builders_bay', `<button type="button" class="eh-public-hub-card" data-eh-open-public-coop="1"><span class="eh-public-hub-card__head"><span class="eh-public-hub-card__icon">⚓</span><strong>Builders Bay</strong></span><small>2–4P harbor co-op with friends or Pip the Bot</small></button>`)}
+                        ${this.renderFeatureCardHtml('summit_trials', `<button type="button" class="eh-public-hub-card" data-eh-open-summit="1"><span class="eh-public-hub-card__head"><span class="eh-public-hub-card__icon">⛰️</span><strong>Summit Trials</strong></span><small>Alpine Cliff, Sailboat Regatta &amp; Starlight Courtyard</small></button>`)}
+                        ${this.renderFeatureCardHtml('campaigns', `<button type="button" class="eh-public-hub-card" data-eh-open-campaigns="1"><span class="eh-public-hub-card__head"><span class="eh-public-hub-card__icon">📖</span><strong>Campaigns</strong></span><small>Harbor Crew Chronicles — 4 island story chapters</small></button>`)}
+                        <button type="button" class="eh-public-hub-card" data-eh-open-world-loop="1"><span class="eh-public-hub-card__head"><span class="eh-public-hub-card__icon">${escapeHtml(theme.icon)}</span><strong>Everyday Hero Quests</strong></span><small>${escapeHtml(theme.title)} theme &amp; Shared Community Goal</small></button>
+                        ${this.renderFeatureCardHtml('live_stage', `<button type="button" class="eh-public-hub-card" data-eh-open-live-stage="1"><span class="eh-public-hub-card__head"><span class="eh-public-hub-card__icon">🎤</span><strong>Torchbearers Live Stage</strong></span><small>Meet the real-life community behind Koinonia</small></button>`)}
                     </div>
                     ${memberFormationHtml}
                     <div class="eh-blessings-note">💛 Play, teamwork &amp; mastery milestones — never a holiness score.</div>
@@ -9721,7 +9740,7 @@ const EmberHavenEngine = {
             : null;
         if (!sfApi) {
             try {
-                const mod = await import('./koinonia-sports-fest.js?v=196');
+                const mod = await import('./koinonia-sports-fest.js?v=197');
                 sfApi = (mod && (mod.default || mod.KoinoniaSportsFest))
                     || (typeof window !== 'undefined' ? window.KoinoniaSportsFest : null);
             } catch (_err) {
@@ -9967,7 +9986,7 @@ const EmberHavenEngine = {
             : null;
         if (!buildersApi) {
             try {
-                const mod = await import('./koinonia-builders-bay.js?v=196');
+                const mod = await import('./koinonia-builders-bay.js?v=197');
                 buildersApi = (mod && (mod.default || mod.KoinoniaBuildersBay))
                     || (typeof window !== 'undefined' ? window.KoinoniaBuildersBay : null);
             } catch (_err) {
@@ -10019,7 +10038,7 @@ const EmberHavenEngine = {
             : null;
         if (!campApi) {
             try {
-                const mod = await import('./koinonia-campaigns.js?v=196');
+                const mod = await import('./koinonia-campaigns.js?v=197');
                 campApi = (mod && (mod.default || mod.KoinoniaCampaigns))
                     || (typeof window !== 'undefined' ? window.KoinoniaCampaigns : null);
             } catch (_err) {
@@ -13467,12 +13486,9 @@ const EmberHavenEngine = {
         this.overlayEl.addEventListener('change', handleOverlayChange);
         this.overlayEl.addEventListener('submit', (ev) => {
             const aliasForm = ev.target && ev.target.closest ? ev.target.closest('[data-eh-member-alias-form]') : null;
-            if (aliasForm) {
-                ev.preventDefault();
-                const inp = aliasForm.querySelector('input[name="alias"]');
-                void this.submitMemberAliasUpdate(inp ? inp.value : '');
-                return;
-            }
+            if (aliasForm) { ev.preventDefault(); const inp = aliasForm.querySelector('input[name="alias"]'); void this.submitMemberAliasUpdate(inp ? inp.value : ''); return; }
+            const featForm = ev.target && ev.target.closest ? ev.target.closest('[data-eh-feature-access-form]') : null;
+            if (featForm) { ev.preventDefault(); void this.saveFeatureAccessForm(featForm); return; }
             handleOverlaySubmit(ev);
         });
         this.overlayEl.addEventListener('touchmove', handleOverlayTouchMove, { passive: true });

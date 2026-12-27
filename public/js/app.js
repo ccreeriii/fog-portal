@@ -2223,6 +2223,7 @@ const PERMISSION_DISPLAY_LABELS = Object.freeze({
     access_ministry_care: 'FlameKeep: Ministry Head — Scoped to Own Ministry',
     access_facilitator_care: 'FlameKeep: Facilitator Care — Assigned Fire Circle',
     access_facilitator_trainee: 'Facilitator Trainee — Training Only',
+    manage_koinonia_features: 'Koinonia: Feature Access & Rollout Controls',
     add_entries: 'Add Entries',
     edit_entries: 'Edit Entries',
     delete_entries: 'Delete Entries'

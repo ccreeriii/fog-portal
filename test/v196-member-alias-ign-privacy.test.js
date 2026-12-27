@@ -99,7 +99,7 @@ test('v196 - Required Member Alias / IGN Privacy Shield & Real-Name Protection',
             assert.ok(!lb.entries.some((e) => e.displayName === 'Juan'));
         });
 
-        await t.test('3. Frontend required Alias modal, Settings IGN editor & fog-portal-v196 parity', () => {
+        await t.test('3. Frontend required Alias modal, Settings IGN editor & fog-portal-v197 parity', () => {
             const root = path.resolve(__dirname, '..');
             const ehJs = fs.readFileSync(path.join(root, 'public/js/ember-haven-3d.js'), 'utf8');
             const swJs = fs.readFileSync(path.join(root, 'public/sw.js'), 'utf8');
@@ -109,8 +109,8 @@ test('v196 - Required Member Alias / IGN Privacy Shield & Real-Name Protection',
             assert.ok(ehJs.includes('data-eh-member-alias-form="1"'));
             assert.ok(ehJs.includes('data-eh-randomize-alias="1"'));
             assert.ok(ehJs.includes('this.aliasGateActive'));
-            assert.ok(swJs.includes("CACHE_NAME = 'fog-portal-v196'"));
-            assert.ok(faqHtml.includes('v196'));
+            assert.ok(swJs.includes("CACHE_NAME = 'fog-portal-v197'"));
+            assert.ok(faqHtml.includes('v197'));
         });
     } finally {
         if (coopManager && typeof coopManager.dispose === 'function') coopManager.dispose();
