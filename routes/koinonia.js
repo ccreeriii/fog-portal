@@ -193,6 +193,8 @@ const FORBIDDEN_FREE_TEXT_KEYS = Object.freeze(new Set([
 ]));
 
 const { KOINONIA_FEATURE_CATALOG, validateFeatureFlagsInput, hasFeatureAdminPermission, hasFeaturePreviewPermission, canAccessFeature, loadFeatureFlagsFromDb, invalidateFeatureFlagsCache } = require('../lib/koinonia-features');
+const { isModeratedLovedName, isIgnBlocked, hasIgnModerationPermission, allocateNextLovedAlias } = require('../lib/koinonia-ign-moderation');
+const { deriveOpaqueActorKey: deriveGuestOrMemberOpaqueKey } = require('../lib/koinonia-guest');
 
 const LEADER_MANAGEMENT_PERMISSIONS = Object.freeze([
     'access_shepherd_lead',
@@ -200,7 +202,9 @@ const LEADER_MANAGEMENT_PERMISSIONS = Object.freeze([
     'edit_entries',
     'access_embercare',
     'access_permissions',
-    'manage_koinonia_features'
+    'manage_koinonia_features',
+    'moderate_koinonia_igns',
+    'koinonia_group_steward'
 ]);
 
 const GROWTH_PHASES = Object.freeze([
@@ -274,7 +278,9 @@ const ALLOWED_PRESENCE_STATES = Object.freeze(new Set(['seated', 'walking', 'sta
 const PRESENCE_WORLD_BOUND = 24;
 
 function formatSafePresenceFirstName(rawName) {
-    const cleaned = String(rawName == null ? '' : rawName)
+    const rawTrim = String(rawName == null ? '' : rawName).trim();
+    if (isModeratedLovedName(rawTrim)) return rawTrim;
+    const cleaned = rawTrim
         .replace(/[<>]/g, '')
         .replace(/\S+@\S+\.\S+/g, '')
         .replace(/https?:\/\/\S+/gi, '')
@@ -987,6 +993,9 @@ function sanitizeKoinoniaAlias(raw) {
     if (cleaned.length < 2) {
         return { ok: false, code: 'ALIAS_TOO_SHORT', error: 'Nickname must be 2 to 8 letters or numbers.' };
     }
+    if (isIgnBlocked(str) || isIgnBlocked(cleaned)) {
+        return { ok: false, code: 'ALIAS_INAPPROPRIATE', error: 'Please choose a kind, family-friendly nickname for Koinonia.' };
+    }
     return { ok: true, alias: cleaned };
 }
 
@@ -996,7 +1005,7 @@ function serializePreferencesRow(row, youthId) {
         ? Boolean(Number(row.share_first_name_only) === 1)
         : true;
     const rawAlias = row && row.koinonia_alias ? String(row.koinonia_alias).trim() : '';
-    const safeAlias = rawAlias ? rawAlias.slice(0, 8) : null;
+    const safeAlias = rawAlias ? (isModeratedLovedName(rawAlias) ? rawAlias : rawAlias.slice(0, 8)) : null;
     return {
         youth_id: Number(row && row.youth_id) || Number(youthId) || 0,
         incognito_mode: incognito ? 1 : 0,
@@ -3480,6 +3489,10 @@ function mountKoinoniaRoutes(app, deps = {}) {
             const memberRow = await dbGet(db, `SELECT id FROM youth WHERE id = ?`, [youthId]);
             if (!memberRow) return res.status(404).json({ ok: false, error: 'Member profile not found.' });
             const body = (req.body && typeof req.body === 'object') ? req.body : {};
+            const lockRow = await dbGet(db, 'SELECT alias_locked_until FROM koinonia_preferences WHERE youth_id = ?', [youthId]).catch(() => null);
+            if (lockRow && lockRow.alias_locked_until && Date.parse(lockRow.alias_locked_until) > Date.now()) {
+                return res.status(403).json({ ok: false, code: 'ALIAS_LOCKED', lockedUntil: lockRow.alias_locked_until, error: 'Your nickname was updated to keep Koinonia welcoming for everyone. Please try again later or ask a leader.' });
+            }
             const rawAlias = body.alias !== undefined ? body.alias : (body.koinonia_alias !== undefined ? body.koinonia_alias : body.displayName);
             const check = sanitizeKoinoniaAlias(rawAlias);
             if (!check.ok) return res.status(400).json({ ok: false, code: check.code, error: check.error });
@@ -3521,7 +3534,7 @@ function mountKoinoniaRoutes(app, deps = {}) {
         setPrivateNoStoreHeaders(res);
         try {
             const features = await loadFeatureFlagsFromDb(db, { bypassCache: true });
-            return res.status(200).json({ ok: true, features, catalog: KOINONIA_FEATURE_CATALOG, canManageFeatures: hasFeatureAdminPermission(req.auth), canPreviewFeatures: hasFeaturePreviewPermission(req.auth) });
+            return res.status(200).json({ ok: true, features, catalog: KOINONIA_FEATURE_CATALOG, canManageFeatures: hasFeatureAdminPermission(req.auth), canPreviewFeatures: hasFeaturePreviewPermission(req.auth), canModerateIgns: hasIgnModerationPermission(req.auth) });
         } catch (err) { return res.status(500).json({ ok: false, error: 'Unable to load feature access settings.' }); }
     });
 
@@ -3541,6 +3554,95 @@ function mountKoinoniaRoutes(app, deps = {}) {
             if (typeof logActivity === 'function') { try { logActivity(req, 'KOINONIA_FEATURES_UPDATED', Object.entries(check.flags).map(([k, v]) => k + ':' + v.state).join(',').slice(0, 220)); } catch (_e) {} }
             return res.status(200).json({ ok: true, features: check.flags, catalog: KOINONIA_FEATURE_CATALOG });
         } catch (err) { return res.status(500).json({ ok: false, error: 'Unable to save feature access settings.' }); }
+    });
+
+    // v198 — Koinonia IGN Moderation ('I Am Loved' Anti-Troll Shield)
+    app.get('/api/koinonia/moderation/igns', requireAuth, async (req, res) => {
+        setPrivateNoStoreHeaders(res);
+        try {
+            if (!hasIgnModerationPermission(req.auth)) return res.status(403).json({ ok: false, code: 'FORBIDDEN', error: 'IGN moderation permission required.' });
+            const [memberRows, guestRows] = await Promise.all([
+                dbAll(db, "SELECT p.youth_id, p.koinonia_alias, p.alias_locked_until, p.updated_at FROM koinonia_preferences p WHERE p.koinonia_alias IS NOT NULL AND TRIM(p.koinonia_alias) != '' ORDER BY p.updated_at DESC LIMIT 60"),
+                dbAll(db, "SELECT id, display_name, alias_locked_until, last_seen_at FROM koinonia_guests WHERE is_active = 1 ORDER BY last_seen_at DESC LIMIT 60")
+            ]);
+            const nowMs = Date.now();
+            const items = [];
+            for (const m of memberRows) {
+                const ak = deriveGuestOrMemberOpaqueKey('member', m.youth_id);
+                const online = Boolean(livePresenceMap.has(Number(m.youth_id)) || unifiedPresenceMap.has(ak));
+                items.push({ actorKey: ak, actorType: 'member', targetId: String(m.youth_id), displayName: String(m.koinonia_alias || ''), isModerated: isModeratedLovedName(m.koinonia_alias), lockedUntil: m.alias_locked_until || null, isLocked: Boolean(m.alias_locked_until && Date.parse(m.alias_locked_until) > nowMs), online });
+            }
+            for (const g of guestRows) {
+                const ak = deriveGuestOrMemberOpaqueKey('guest', g.id);
+                const online = Boolean(unifiedPresenceMap.has(ak));
+                items.push({ actorKey: ak, actorType: 'guest', targetId: String(g.id), displayName: String(g.display_name || ''), isModerated: isModeratedLovedName(g.display_name), lockedUntil: g.alias_locked_until || null, isLocked: Boolean(g.alias_locked_until && Date.parse(g.alias_locked_until) > nowMs), online });
+            }
+            items.sort((a, b) => (b.online ? 1 : 0) - (a.online ? 1 : 0));
+            return res.status(200).json({ ok: true, players: items });
+        } catch (err) { return res.status(500).json({ ok: false, error: 'Unable to load Koinonia IGN list.' }); }
+    });
+
+    app.post('/api/koinonia/moderation/igns/censor', requireAuth, async (req, res) => {
+        setPrivateNoStoreHeaders(res);
+        try {
+            if (!hasIgnModerationPermission(req.auth)) return res.status(403).json({ ok: false, code: 'FORBIDDEN', error: 'IGN moderation permission required.' });
+            const body = (req.body && typeof req.body === 'object') ? req.body : {};
+            let actorType = String(body.actorType || '').trim().toLowerCase();
+            let targetId = body.targetId != null ? String(body.targetId).trim() : '';
+            let actorKey = String(body.actorKey || '').trim();
+            const lockHours = Math.max(0, Math.min(720, Number(body.lockHours !== undefined ? body.lockHours : 24) || 24));
+            const lockedUntil = lockHours > 0 ? new Date(Date.now() + lockHours * 3600000).toISOString() : null;
+            if ((!actorType || !targetId) && actorKey) {
+                const guests = await dbAll(db, 'SELECT id FROM koinonia_guests WHERE is_active = 1');
+                const gHit = guests.find((g) => deriveGuestOrMemberOpaqueKey('guest', g.id) === actorKey);
+                if (gHit) { actorType = 'guest'; targetId = String(gHit.id); }
+                else {
+                    const mems = await dbAll(db, 'SELECT id FROM youth');
+                    const mHit = mems.find((m) => deriveGuestOrMemberOpaqueKey('member', m.id) === actorKey);
+                    if (mHit) { actorType = 'member'; targetId = String(mHit.id); }
+                }
+            }
+            if (!actorType || !targetId) return res.status(404).json({ ok: false, error: 'Target player not found.' });
+            const assignedAlias = await allocateNextLovedAlias(db);
+            const nowTs = getNowTs();
+            if (actorType === 'guest') {
+                const gRow = await dbGet(db, 'SELECT id FROM koinonia_guests WHERE id = ?', [targetId]);
+                if (!gRow) return res.status(404).json({ ok: false, error: 'Guest not found.' });
+                await dbRun(db, 'UPDATE koinonia_guests SET display_name = ?, alias_locked_until = ? WHERE id = ?', [assignedAlias, lockedUntil, targetId]);
+                actorKey = actorKey || deriveGuestOrMemberOpaqueKey('guest', targetId);
+            } else if (actorType === 'member') {
+                const yId = Number(targetId);
+                const mRow = await dbGet(db, 'SELECT id FROM youth WHERE id = ?', [yId]);
+                if (!mRow) return res.status(404).json({ ok: false, error: 'Member not found.' });
+                await ensureKoinoniaPreferencesRow(db, yId, nowTs);
+                await dbRun(db, 'UPDATE koinonia_preferences SET koinonia_alias = ?, alias_locked_until = ?, updated_at = ? WHERE youth_id = ?', [assignedAlias, lockedUntil, nowTs, yId]);
+                const lEntry = livePresenceMap.get(yId);
+                if (lEntry) { lEntry.firstName = assignedAlias; lEntry.updatedAt = Date.now(); }
+                actorKey = actorKey || deriveGuestOrMemberOpaqueKey('member', yId);
+            } else return res.status(400).json({ ok: false, error: 'Invalid actorType.' });
+            const uEntry = unifiedPresenceMap.get(actorKey);
+            if (uEntry) {
+                uEntry.displayName = assignedAlias;
+                uEntry.updatedAt = Date.now();
+                if (app.locals && app.locals.koinoniaPresenceHub && typeof app.locals.koinoniaPresenceHub.broadcastMove === 'function') app.locals.koinoniaPresenceHub.broadcastMove(uEntry);
+            }
+            if (typeof logActivity === 'function') { try { logActivity(req, 'KOINONIA_IGN_MODERATED', actorType + ' -> ' + assignedAlias); } catch (_e) {} }
+            return res.status(200).json({ ok: true, assignedAlias, lockedUntil, actorKey, actorType });
+        } catch (err) { console.error('[KOINONIA] IGN censor failed:', err && err.message ? err.message : err); return res.status(500).json({ ok: false, error: 'Unable to update player nickname.' }); }
+    });
+
+    app.post('/api/koinonia/moderation/igns/unlock', requireAuth, async (req, res) => {
+        setPrivateNoStoreHeaders(res);
+        try {
+            if (!hasIgnModerationPermission(req.auth)) return res.status(403).json({ ok: false, code: 'FORBIDDEN', error: 'IGN moderation permission required.' });
+            const body = (req.body && typeof req.body === 'object') ? req.body : {};
+            const actorType = String(body.actorType || '').trim().toLowerCase();
+            const targetId = body.targetId != null ? String(body.targetId).trim() : '';
+            if (actorType === 'guest') await dbRun(db, 'UPDATE koinonia_guests SET alias_locked_until = NULL WHERE id = ?', [targetId]);
+            else if (actorType === 'member') await dbRun(db, 'UPDATE koinonia_preferences SET alias_locked_until = NULL WHERE youth_id = ?', [Number(targetId)]);
+            else return res.status(400).json({ ok: false, error: 'Invalid target.' });
+            return res.status(200).json({ ok: true });
+        } catch (err) { return res.status(500).json({ ok: false, error: 'Unable to unlock nickname.' }); }
     });
 
     // -----------------------------------------------------------------------

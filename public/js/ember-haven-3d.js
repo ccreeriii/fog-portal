@@ -32,7 +32,7 @@ import {
     buildSanctuaryRelicsGroup,
     updateSanctuaryRelics,
     createChapterStage
-} from './ember-haven-chapters.js?v=197';
+} from './ember-haven-chapters.js?v=198';
 import {
     DEFAULT_ARCHIPELAGO_PLACES,
     PUBLIC_GENERAL_DISTRICTS,
@@ -62,34 +62,34 @@ import {
     stepFreeRoamWalker,
     createOuterCrowdManager,
     updatePlayerWalk
-} from './koinonia-world-map.js?v=197';
+} from './koinonia-world-map.js?v=198';
 import {
     composeKoinoniaPostcard
-} from './koinonia-postcard.js?v=197';
+} from './koinonia-postcard.js?v=198';
 import {
     KoinoniaSports
-} from './koinonia-sports.js?v=197';
+} from './koinonia-sports.js?v=198';
 import {
     KoinoniaStoryRescue
-} from './koinonia-story-rescue.js?v=197';
+} from './koinonia-story-rescue.js?v=198';
 import {
     KoinoniaObbyCore,
     formatSpeedrunMs
-} from './koinonia-obby-core.js?v=197';
+} from './koinonia-obby-core.js?v=198';
 import {
     KoinoniaAlphaSession1
-} from './koinonia-alpha-session1.js?v=197';
+} from './koinonia-alpha-session1.js?v=198';
 import {
     KoinoniaAlphaSession2
-} from './koinonia-alpha-session2.js?v=197';
+} from './koinonia-alpha-session2.js?v=198';
 import {
     buildScenicHorizonBackdrop
-} from './koinonia-scenic-horizon.js?v=197';
+} from './koinonia-scenic-horizon.js?v=198';
 import {
     KoinoniaAlphaHub
-} from './koinonia-alpha-hub.js?v=197';
-import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=197';
-import { KoinoniaSummitTrials } from './koinonia-summit-trials.js?v=197';
+} from './koinonia-alpha-hub.js?v=198';
+import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=198';
+import { KoinoniaSummitTrials } from './koinonia-summit-trials.js?v=198';
 
 const TREE_STAGE_THRESHOLDS = [0, 100, 300, 600, 1000, 1600, 2500];
 
@@ -1478,6 +1478,7 @@ const EmberHavenEngine = {
                 if (Array.isArray(data.catalog)) this.featureAccessState.catalog = data.catalog;
                 if (typeof data.canManageFeatures === 'boolean') this.featureAccessState.canManageFeatures = data.canManageFeatures;
                 if (typeof data.canPreviewFeatures === 'boolean') this.featureAccessState.canPreviewFeatures = data.canPreviewFeatures;
+                if (typeof data.canModerateIgns === 'boolean') this.featureAccessState.canModerateIgns = data.canModerateIgns;
                 this.featureAccessState.loaded = true;
                 if (this.isOpenFlag) this.renderHUD();
             }
@@ -1510,8 +1511,39 @@ const EmberHavenEngine = {
             (this.campaignState && this.campaignState.canManagePacing)
             || (stInfo && stInfo.canManageSettings)
             || (this.placesState && this.placesState.canManagePlaces)
-            || (this.featureAccessState && this.featureAccessState.canManageFeatures)
+            || (this.featureAccessState && (this.featureAccessState.canManageFeatures || this.featureAccessState.canModerateIgns))
         );
+    },
+    canModeratePlayerIgns() { return Boolean(this.featureAccessState && this.featureAccessState.canModerateIgns); },
+    async fetchIgnModerationList() {
+        if (!this.ignModState) this.ignModState = { loading: false, busyKey: '', players: [], errorMsg: '' };
+        this.ignModState.loading = true; this.ignModState.errorMsg = '';
+        try {
+            const res = await fetch('/api/koinonia/moderation/igns', { credentials: 'same-origin', cache: 'no-store' });
+            const data = await res.json().catch(() => null);
+            if (res.ok && data && data.ok) this.ignModState.players = Array.isArray(data.players) ? data.players : [];
+            else this.ignModState.errorMsg = (data && data.error) || 'Unable to load player IGNs.';
+        } catch (_e) { this.ignModState.errorMsg = 'Network error loading player IGNs.'; }
+        finally { this.ignModState.loading = false; if (this.sheetEl && this.sheetEl.querySelector('#ehCampaignModal')) this.renderCampaignModal(); }
+    },
+    async censorPlayerIgn({ actorKey = '', actorType = '', targetId = '' } = {}) {
+        if (!this.ignModState) this.ignModState = { loading: false, busyKey: '', players: [], errorMsg: '' };
+        this.ignModState.busyKey = actorKey || targetId;
+        try {
+            const res = await fetch('/api/koinonia/moderation/igns/censor', { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', cache: 'no-store', body: JSON.stringify({ actorKey, actorType, targetId, lockHours: 24 }) });
+            const data = await res.json().catch(() => null);
+            if (!res.ok || !data || !data.ok) { this.showToast((data && data.error) || 'Could not update nickname.'); return; }
+            this.showToast('💛 Renamed to "' + data.assignedAlias + '" (24h shield active).');
+            if (this.sheetEl && this.sheetEl.querySelector('#ehCampaignModal')) void this.fetchIgnModerationList();
+            else if (this.sheetEl && this.sheetEl.querySelector('#ehQuickActionsModal')) void this.pollPresenceSnapshot().then(() => this.renderQuickActionsModal());
+        } catch (_e) { this.showToast('Network error moderating nickname.'); }
+        finally { this.ignModState.busyKey = ''; }
+    },
+    async unlockPlayerIgn(actorType, targetId) {
+        try {
+            const res = await fetch('/api/koinonia/moderation/igns/unlock', { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', cache: 'no-store', body: JSON.stringify({ actorType, targetId }) });
+            if (res.ok) { this.showToast('🔓 Player nickname unlocked.'); void this.fetchIgnModerationList(); }
+        } catch (_e) {}
     },
 
     toggleHudViewMode() {
@@ -2998,7 +3030,8 @@ const EmberHavenEngine = {
             { slug: 'supply-rescue', icon: '📦', title: 'Village Supply Rescue' }
         ];
         const recipientChipsHtml = `<button type="button" class="eh-qa-target-chip ${st.targetKey === '__ALL__' ? 'eh-qa-target-chip--active' : ''}" data-eh-qa-target="__ALL__" aria-pressed="${st.targetKey === '__ALL__' ? 'true' : 'false'}"><span aria-hidden="true">🌟</span> <strong>Everyone Online</strong> <span class="eh-qa-count">${peers.length}</span></button>` + peers.map((p) => `<button type="button" class="eh-qa-target-chip ${st.targetKey === p.actorKey ? 'eh-qa-target-chip--active' : ''}" data-eh-qa-target="${escapeHtml(p.actorKey)}" aria-pressed="${st.targetKey === p.actorKey ? 'true' : 'false'}"><span class="eh-avatar-dot" style="background:${escapeHtml(this.getAvatarRobeHex(p.avatar && p.avatar.robeColor))}" aria-hidden="true"></span><span>${escapeHtml(p.displayName)}</span></button>`).join('');
-        const emptyNoteHtml = peers.length === 0 ? '<p class="eh-qa-empty-note">No other visible players are on the island right now (incognito members stay private). You can still host a Co-Op Squad and share your 4-letter code!</p>' : '';
+        const modPeerHtml = (selectedPeer && this.canModeratePlayerIgns() && !/^I Am Loved(?: \d+)?$/.test(selectedPeer.displayName || '')) ? `<div style="margin-top:8px;"><button type="button" class="eh-btn-secondary eh-btn-sm" data-eh-censor-ign="1" data-eh-actor-key="${escapeHtml(selectedPeer.actorKey)}">🛡️ Rename ${escapeHtml(selectedPeer.displayName)} → "I Am Loved"</button></div>` : '';
+        const emptyNoteHtml = (peers.length === 0 ? '<p class="eh-qa-empty-note">No other visible players are on the island right now (incognito members stay private). You can still host a Co-Op Squad and share your 4-letter code!</p>' : '') + modPeerHtml;
         const tabBodyHtml = st.tab === 'coop'
             ? `<div class="eh-mirror-card"><div class="eh-mirror-card__head"><h4>1. Choose a Builders Bay Mission</h4><span class="eh-mirror-pill">2–4P Co-Op</span></div><div class="eh-qa-mission-grid">${missions.map((m) => `<button type="button" class="eh-qa-mission-btn ${st.missionSlug === m.slug ? 'eh-qa-mission-btn--active' : ''}" data-eh-qa-mission="${escapeHtml(m.slug)}" aria-pressed="${st.missionSlug === m.slug ? 'true' : 'false'}"><span aria-hidden="true">${m.icon}</span> <span>${escapeHtml(m.title)}</span></button>`).join('')}</div></div><div class="eh-mirror-card eh-mirror-card--highlight"><div class="eh-mirror-card__head"><h4>2. Who Should We Invite?</h4><span class="eh-mirror-pill eh-mirror-pill--verified">${peers.length} Online</span></div><div class="eh-qa-target-list" role="group" aria-label="Select Co-Op invite recipient">${recipientChipsHtml}</div>${emptyNoteHtml}<button type="button" class="eh-btn-primary eh-qa-submit-btn" data-eh-qa-send-coop="1" ${st.sending ? 'disabled' : ''}>🚀 Invite ${escapeHtml(targetLabel)} &amp; Open Squad Lobby</button></div>`
             : `<div class="eh-mirror-card"><div class="eh-mirror-card__head"><h4>1. Send To</h4><span class="eh-mirror-pill eh-mirror-pill--verified">${peers.length} Online</span></div><div class="eh-qa-target-list" role="group" aria-label="Select greeting recipient">${recipientChipsHtml}</div>${emptyNoteHtml}</div><div class="eh-mirror-card"><div class="eh-mirror-card__head"><h4>2. Pick Emote &amp; Preset Greeting</h4><span class="eh-mirror-pill">Safe Presets Only</span></div><div class="eh-peer-emotes" role="group" aria-label="Choose emote">${emotes.map(([k, emo]) => `<button type="button" class="eh-greet-emote-btn ${st.emote === k ? 'eh-greet-emote-btn--active' : ''}" data-eh-qa-emote="${escapeHtml(k)}" aria-pressed="${st.emote === k ? 'true' : 'false'}">${emo}</button>`).join('')}</div><div class="eh-peer-preset-grid">${presets.map((p) => `<button type="button" class="eh-greet-phrase-btn" data-eh-qa-send-greeting="${escapeHtml(p.code)}" ${st.sending || peers.length === 0 ? 'disabled' : ''}>${escapeHtml(p.label)}</button>`).join('')}</div></div>`;
@@ -6735,7 +6768,7 @@ const EmberHavenEngine = {
         const canManageAnyLeaderControl = Boolean(
             cs.canManagePacing || (stInfo && stInfo.canManageSettings) || this.placesState.canManagePlaces || (this.featureAccessState && this.featureAccessState.canManageFeatures)
         );
-        const activeLeaderTab = ['pacing', 'screentime', 'categories', 'places', 'features'].includes(this.leaderTab)
+        const activeLeaderTab = ['pacing', 'screentime', 'categories', 'places', 'features', 'moderation'].includes(this.leaderTab)
             ? this.leaderTab
             : 'pacing';
 
@@ -6875,6 +6908,12 @@ const EmberHavenEngine = {
                     return `<div class="eh-feature-row" data-eh-feature-row="${escapeHtml(item.key)}"><div class="eh-feature-row__meta"><strong>${escapeHtml(item.icon)} ${escapeHtml(item.label)}</strong><small>${escapeHtml(item.group)}</small></div><div class="eh-feature-row__controls"><select name="state_${escapeHtml(item.key)}" ${dis}><option value="live" ${st === 'live' ? 'selected' : ''}>🟢 Live</option><option value="coming_soon" ${st === 'coming_soon' ? 'selected' : ''}>🔒 Coming Soon</option><option value="leaders_only" ${st === 'leaders_only' ? 'selected' : ''}>👑 Leaders Only</option><option value="hidden" ${st === 'hidden' ? 'selected' : ''}>🙈 Hidden</option></select><input type="text" name="note_${escapeHtml(item.key)}" maxlength="60" value="${escapeHtml(cur.note || '')}" placeholder="${escapeHtml(item.defaultNote || 'Optional note')}" ${dis}></div></div>`;
                 }).join('');
                 leaderBodyHtml = `${fErr}<p class="eh-chapter-card__sub" style="margin-bottom:10px;">Control which Koinonia modules and games are Live, Coming Soon, Leaders Only (for rehearsals), or Hidden.</p><form id="ehFeatureAccessForm" class="eh-leader-form" data-eh-feature-access-form="1"><div class="eh-feature-list">${featRowsHtml}</div>${canEditFeat ? `<button type="submit" class="eh-btn-primary" ${fState.saving ? 'disabled' : ''}>${fState.saving ? 'Saving…' : '💾 Save Feature Access'}</button>` : '<div class="eh-blessings-note">🔒 View-only. Ask a Superadmin to grant Koinonia Feature Access permission.</div>'}</form>`;
+            } else if (activeLeaderTab === 'moderation') {
+                const mSt = this.ignModState || (this.ignModState = { loading: false, busyKey: '', players: [], errorMsg: '' });
+                if (!mSt.loading && mSt.players.length === 0 && !mSt._fetchedOnce) { mSt._fetchedOnce = true; void this.fetchIgnModerationList(); }
+                const mErr = mSt.errorMsg ? `<div class="eh-coop-error">${escapeHtml(mSt.errorMsg)}</div>` : '';
+                const rowsHtml = mSt.players.map((p) => `<div class="eh-feature-row"><div class="eh-feature-row__meta"><strong>${p.online ? '🟢 ' : '⚪ '}${escapeHtml(p.displayName)}</strong><small>${p.actorType === 'guest' ? 'Guest' : 'Member'}${p.isLocked ? ' · Shielded 24h' : ''}</small></div><div class="eh-feature-row__controls">${p.isModerated ? '' : `<button type="button" class="eh-btn-secondary eh-btn-sm" data-eh-censor-ign="1" data-eh-actor-key="${escapeHtml(p.actorKey)}" data-eh-actor-type="${escapeHtml(p.actorType)}" data-eh-target-id="${escapeHtml(p.targetId)}">💛 I Am Loved</button>`}${p.isLocked ? `<button type="button" class="eh-btn-secondary eh-btn-sm" data-eh-unlock-ign="1" data-eh-actor-type="${escapeHtml(p.actorType)}" data-eh-target-id="${escapeHtml(p.targetId)}">🔓 Unlock</button>` : ''}</div></div>`).join('');
+                leaderBodyHtml = `${mErr}<p class="eh-chapter-card__sub" style="margin-bottom:10px;">Gently replace any unpleasant IGN with <strong>"I Am Loved"</strong> (auto-numbered 1, 2, 3...) and apply a 24-hour nickname shield.</p><div style="margin-bottom:8px;"><button type="button" class="eh-btn-secondary eh-btn-sm" data-eh-refresh-igns="1">🔄 Refresh Player List</button></div><div class="eh-feature-list">${mSt.loading ? '<p class="eh-chapter-card__sub">Loading active IGNs…</p>' : (rowsHtml || '<p class="eh-chapter-card__sub">No active player IGNs found yet.</p>')}</div>`;
             } else if (activeLeaderTab === 'places') {
                 const placeErr = this.placesState.errorMsg
                     ? `<div class="eh-coop-error">${escapeHtml(this.placesState.errorMsg)}</div>`
@@ -6985,6 +7024,7 @@ const EmberHavenEngine = {
                         <button type="button" class="eh-leader-tab ${activeLeaderTab === 'categories' ? 'eh-leader-tab--active' : ''}" data-eh-leader-tab="categories">🏷️ Activity Categories</button>
                         <button type="button" class="eh-leader-tab ${activeLeaderTab === 'places' ? 'eh-leader-tab--active' : ''}" data-eh-leader-tab="places">🗺️ Island Places</button>
                         <button type="button" class="eh-leader-tab ${activeLeaderTab === 'features' ? 'eh-leader-tab--active' : ''}" data-eh-leader-tab="features">🎛️ Feature Access</button>
+                        ${this.canModeratePlayerIgns() ? `<button type="button" class="eh-leader-tab ${activeLeaderTab === 'moderation' ? 'eh-leader-tab--active' : ''}" data-eh-leader-tab="moderation">🛡️ IGN Shield</button>` : ''}
                     </div>
                     ${leaderBodyHtml}
                 </div>
@@ -9740,7 +9780,7 @@ const EmberHavenEngine = {
             : null;
         if (!sfApi) {
             try {
-                const mod = await import('./koinonia-sports-fest.js?v=197');
+                const mod = await import('./koinonia-sports-fest.js?v=198');
                 sfApi = (mod && (mod.default || mod.KoinoniaSportsFest))
                     || (typeof window !== 'undefined' ? window.KoinoniaSportsFest : null);
             } catch (_err) {
@@ -9986,7 +10026,7 @@ const EmberHavenEngine = {
             : null;
         if (!buildersApi) {
             try {
-                const mod = await import('./koinonia-builders-bay.js?v=197');
+                const mod = await import('./koinonia-builders-bay.js?v=198');
                 buildersApi = (mod && (mod.default || mod.KoinoniaBuildersBay))
                     || (typeof window !== 'undefined' ? window.KoinoniaBuildersBay : null);
             } catch (_err) {
@@ -10038,7 +10078,7 @@ const EmberHavenEngine = {
             : null;
         if (!campApi) {
             try {
-                const mod = await import('./koinonia-campaigns.js?v=197');
+                const mod = await import('./koinonia-campaigns.js?v=198');
                 campApi = (mod && (mod.default || mod.KoinoniaCampaigns))
                     || (typeof window !== 'undefined' ? window.KoinoniaCampaigns : null);
             } catch (_err) {
@@ -12684,6 +12724,11 @@ const EmberHavenEngine = {
                     this.close();
                     return;
                 }
+                const censorBtn = target.closest('[data-eh-censor-ign]');
+                if (censorBtn) { void this.censorPlayerIgn({ actorKey: censorBtn.getAttribute('data-eh-actor-key') || '', actorType: censorBtn.getAttribute('data-eh-actor-type') || '', targetId: censorBtn.getAttribute('data-eh-target-id') || '' }); return; }
+                const unlockBtn = target.closest('[data-eh-unlock-ign]');
+                if (unlockBtn) { void this.unlockPlayerIgn(unlockBtn.getAttribute('data-eh-actor-type') || '', unlockBtn.getAttribute('data-eh-target-id') || ''); return; }
+                if (target.closest('[data-eh-refresh-igns]')) { void this.fetchIgnModerationList(); return; }
                 if (target.closest('[data-eh-open-quick-actions]')) { this.openQuickActionsModal('greetings'); return; }
                 const qaTabBtn = target.closest('[data-eh-qa-tab]');
                 if (qaTabBtn) { this.openQuickActionsModal(qaTabBtn.getAttribute('data-eh-qa-tab') || 'greetings'); return; }

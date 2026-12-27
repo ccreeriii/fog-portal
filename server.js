@@ -300,6 +300,7 @@ const PORTAL_PERMISSION_NAMES = Object.freeze([
     'access_facilitator_trainee',
     'koinonia_group_steward',
     'manage_koinonia_features',
+    'moderate_koinonia_igns',
     'add_entries',
     'edit_entries',
     'delete_entries'

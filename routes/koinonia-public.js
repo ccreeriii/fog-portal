@@ -159,7 +159,9 @@ function getClientIpKey(req) {
 }
 
 function formatSafeShortFirstName(rawName, fallback = 'Friend') {
-    const cleaned = String(rawName == null ? '' : rawName)
+    const rawTrim = String(rawName == null ? '' : rawName).trim();
+    if (/^I Am Loved(?: \d+)?$/.test(rawTrim)) return rawTrim;
+    const cleaned = rawTrim
         .replace(/[<>]/g, '')
         .replace(/\S+@\S+\.\S+/g, '')
         .replace(/\b\d{3,}\b/g, '')
@@ -407,7 +409,7 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
         let storedAlias = null;
         if (youthId) {
             const aRow = await dbGet(db, `SELECT koinonia_alias FROM koinonia_preferences WHERE youth_id = ?`, [youthId]).catch(() => null);
-            if (aRow && aRow.koinonia_alias && String(aRow.koinonia_alias).trim()) storedAlias = String(aRow.koinonia_alias).trim().slice(0, 8);
+            if (aRow && aRow.koinonia_alias && String(aRow.koinonia_alias).trim()) { const _a = String(aRow.koinonia_alias).trim(); storedAlias = /^I Am Loved(?: \d+)?$/.test(_a) ? _a : _a.slice(0, 8); }
         }
         const displayName = formatSafeShortFirstName(
             storedAlias || (member && member.name) || (auth && auth.username) || 'Friend',
@@ -620,6 +622,10 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
 
             const rawName = body.displayName !== undefined ? body.displayName : body.display_name;
             if (rawName !== undefined) {
+                const lockRow = await dbGet(db, 'SELECT alias_locked_until FROM koinonia_guests WHERE id = ?', [guest.id]).catch(() => null);
+                if (lockRow && lockRow.alias_locked_until && Date.parse(lockRow.alias_locked_until) > Date.now()) {
+                    return res.status(403).json({ ok: false, code: 'ALIAS_LOCKED', lockedUntil: lockRow.alias_locked_until, error: 'Your nickname was updated to keep Koinonia welcoming for everyone. Please try again later or ask a leader.' });
+                }
                 const nameCheck = sanitizeGuestDisplayName(rawName);
                 if (!nameCheck.ok) {
                     return res.status(400).json({ ok: false, code: nameCheck.code, error: nameCheck.message });

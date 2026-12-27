@@ -2224,6 +2224,7 @@ const PERMISSION_DISPLAY_LABELS = Object.freeze({
     access_facilitator_care: 'FlameKeep: Facilitator Care — Assigned Fire Circle',
     access_facilitator_trainee: 'Facilitator Trainee — Training Only',
     manage_koinonia_features: 'Koinonia: Feature Access & Rollout Controls',
+    moderate_koinonia_igns: 'Koinonia: Moderate Player IGNs (I Am Loved Shield)',
     add_entries: 'Add Entries',
     edit_entries: 'Edit Entries',
     delete_entries: 'Delete Entries'

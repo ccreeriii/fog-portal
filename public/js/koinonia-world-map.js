@@ -2630,6 +2630,8 @@ export function updateArchipelagoCamera(camera, orbitState, dt) {
 // v169 — Safe Avatar First-Name Formatter (Zero PII, Max 8 Chars)
 // ============================================================================
 export function formatAvatarFirstName(rawName) {
+    const _rawLoved = String(rawName == null ? '' : rawName).trim();
+    if (/^I Am Loved(?: \d+)?$/.test(_rawLoved)) return _rawLoved;
     const cleaned = String(rawName == null ? '' : rawName)
         .replace(/[<>]/g, '')
         .replace(/\S+@\S+\.\S+/g, '')
