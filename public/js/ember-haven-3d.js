@@ -32,7 +32,7 @@ import {
     buildSanctuaryRelicsGroup,
     updateSanctuaryRelics,
     createChapterStage
-} from './ember-haven-chapters.js?v=200';
+} from './ember-haven-chapters.js?v=201';
 import {
     DEFAULT_ARCHIPELAGO_PLACES,
     PUBLIC_GENERAL_DISTRICTS,
@@ -62,35 +62,35 @@ import {
     stepFreeRoamWalker,
     createOuterCrowdManager,
     updatePlayerWalk
-} from './koinonia-world-map.js?v=200';
+} from './koinonia-world-map.js?v=201';
 import {
     composeKoinoniaPostcard
-} from './koinonia-postcard.js?v=200';
+} from './koinonia-postcard.js?v=201';
 import {
     KoinoniaSports
-} from './koinonia-sports.js?v=200';
+} from './koinonia-sports.js?v=201';
 import {
     KoinoniaStoryRescue
-} from './koinonia-story-rescue.js?v=200';
+} from './koinonia-story-rescue.js?v=201';
 import {
     KoinoniaObbyCore,
     formatSpeedrunMs
-} from './koinonia-obby-core.js?v=200';
+} from './koinonia-obby-core.js?v=201';
 import {
     KoinoniaAlphaSession1
-} from './koinonia-alpha-session1.js?v=200';
+} from './koinonia-alpha-session1.js?v=201';
 import {
     KoinoniaAlphaSession2
-} from './koinonia-alpha-session2.js?v=200';
+} from './koinonia-alpha-session2.js?v=201';
 import {
     buildScenicHorizonBackdrop
-} from './koinonia-scenic-horizon.js?v=200';
+} from './koinonia-scenic-horizon.js?v=201';
 import {
     KoinoniaAlphaHub
-} from './koinonia-alpha-hub.js?v=200';
-import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=200';
-import { KoinoniaSummitTrials } from './koinonia-summit-trials.js?v=200';
-import { createMainMapCameraRig, stepAvatarHeading } from './koinonia-main-map-rig.js?v=200';
+} from './koinonia-alpha-hub.js?v=201';
+import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=201';
+import { KoinoniaSummitTrials } from './koinonia-summit-trials.js?v=201';
+import { createMainMapCameraRig, stepAvatarHeading } from './koinonia-main-map-rig.js?v=201';
 
 const TREE_STAGE_THRESHOLDS = [0, 100, 300, 600, 1000, 1600, 2500];
 
@@ -9455,7 +9455,7 @@ const EmberHavenEngine = {
                     <button type="button" class="eh-sheet__close" data-ember-haven-action="close-sheet" aria-label="Close">✕</button>
                 </div>
                 <div class="eh-sheet__body" data-scrollable="1">
-                    ${this.renderFeatureCardHtml('campaigns', `<button type="button" class="eh-public-hub-card eh-public-hub-card--dawnbreak" data-eh-open-dawnbreak="1"><span class="eh-public-hub-card__head"><span class="eh-public-hub-card__icon">🌅</span><strong>Season 1: Dawnbreak (30-Day Saga)</strong></span><small>Jan 2027 · Abide &amp; Rebuild · 4 Servant Roles &amp; Weekend Co-Op</small></button>`)}
+                    ${this.renderFeatureCardHtml('campaigns', `<button type="button" class="eh-public-hub-card eh-public-hub-card--dawnbreak" data-eh-open-dawnbreak="1"><span class="eh-public-hub-card__head"><span class="eh-public-hub-card__icon">🌅</span><strong>Season 1: Dawnbreak (30-Day Adventure)</strong></span><small>Jan 2027 · Harbor Crew · 5 Island Biomes &amp; Weekend Co-Op</small></button>`)}
                     <div class="eh-public-hub-grid" data-eh-play-hub-grid="1">
                         ${this.renderFeatureCardHtml('sports_fest', `<button type="button" class="eh-public-hub-card eh-public-hub-card--sports" data-eh-open-sports-hub="1"><span class="eh-public-hub-card__head"><span class="eh-public-hub-card__icon">🏅</span><strong>Play Sports</strong></span><small>Hoops, Penalty Kick, Beach Volley &amp; Sprint Relay</small></button>`)}
                         ${this.renderFeatureCardHtml('builders_bay', `<button type="button" class="eh-public-hub-card" data-eh-open-public-coop="1"><span class="eh-public-hub-card__head"><span class="eh-public-hub-card__icon">⚓</span><strong>Builders Bay</strong></span><small>2–4P harbor co-op with friends or Pip the Bot</small></button>`)}
@@ -9823,7 +9823,7 @@ const EmberHavenEngine = {
             : null;
         if (!sfApi) {
             try {
-                const mod = await import('./koinonia-sports-fest.js?v=200');
+                const mod = await import('./koinonia-sports-fest.js?v=201');
                 sfApi = (mod && (mod.default || mod.KoinoniaSportsFest))
                     || (typeof window !== 'undefined' ? window.KoinoniaSportsFest : null);
             } catch (_err) {
@@ -10069,7 +10069,7 @@ const EmberHavenEngine = {
             : null;
         if (!buildersApi) {
             try {
-                const mod = await import('./koinonia-builders-bay.js?v=200');
+                const mod = await import('./koinonia-builders-bay.js?v=201');
                 buildersApi = (mod && (mod.default || mod.KoinoniaBuildersBay))
                     || (typeof window !== 'undefined' ? window.KoinoniaBuildersBay : null);
             } catch (_err) {
@@ -10118,7 +10118,7 @@ const EmberHavenEngine = {
     async openDawnbreakHub() {
         if (!this.sheetEl) return;
         if (!this.dawnbreakState) {
-            this.dawnbreakState = { loading: false, data: null, selectedWeek: 1, errorMsg: '' };
+            this.dawnbreakState = { loading: false, data: null, selectedWeek: 1, selectedDay: 1, viewMode: 'map', errorMsg: '' };
         }
         this.dawnbreakState.loading = true;
         this.dawnbreakState.errorMsg = '';
@@ -10133,6 +10133,8 @@ const EmberHavenEngine = {
                 const highest = (data.progress && Number(data.progress.highestCompletedDay)) || 0;
                 const nextDay = Math.min(30, highest + 1);
                 this.dawnbreakState.selectedWeek = nextDay <= 7 ? 1 : (nextDay <= 14 ? 2 : (nextDay <= 21 ? 3 : 4));
+                this.dawnbreakState.selectedDay = nextDay;
+                if (!this.dawnbreakState.viewMode) this.dawnbreakState.viewMode = 'map';
             }
         } catch (_err) {
             this.dawnbreakState.errorMsg = 'Network error loading Season 1: Dawnbreak.';
@@ -10142,20 +10144,141 @@ const EmberHavenEngine = {
         }
     },
 
+    buildDawnbreakOverworldMapHtml(data, selectedDayNum) {
+        const days = Array.isArray(data && data.days) ? data.days : [];
+        const dayByNum = Object.create(null);
+        for (let i = 0; i < days.length; i += 1) dayByNum[days[i].day] = days[i];
+        const highest = (data && data.progress && Number(data.progress.highestCompletedDay)) || 0;
+        const currentNextDay = Math.min(30, highest + 1);
+
+        // 30 deterministic coordinates across 5 visually distinct archipelago islands
+        const NODE_POS = {
+            // 1. Harbor Port & Docks (Center-South Hub: Days 1-6)
+            1: [330, 326], 2: [365, 344], 3: [406, 340], 4: [428, 308], 5: [392, 282], 6: [348, 290],
+            // 2. Open Sea & Lighthouse Channel (East/SE Boat Voyage: Days 7, 11-14)
+            7: [484, 318], 11: [534, 348], 12: [596, 330], 13: [646, 286], 14: [626, 232],
+            // 3. Highland Switchback Ridge (Northwest Mountain Climb: Days 8-10, 15-18, 21)
+            8: [248, 224], 9: [194, 198], 10: [244, 166], 15: [170, 146], 16: [222, 114], 17: [152, 96], 18: [212, 74], 21: [274, 92],
+            // 4. Crystal Coral Reef Lagoon (Southwest Lagoon: Days 19-20, 22-25)
+            19: [192, 286], 20: [144, 318], 22: [104, 356], 23: [154, 378], 24: [212, 368], 25: [256, 336],
+            // 5. Sunspire Terraced Town (Northeast Plaza & Finale: Days 26-30)
+            26: [434, 174], 27: [488, 148], 28: [544, 134], 29: [586, 102], 30: [528, 72]
+        };
+
+        const routePts = (nums) => nums.map((n) => (NODE_POS[n] ? `${NODE_POS[n][0]},${NODE_POS[n][1]}` : '')).filter(Boolean).join(' ');
+        const nodesSvg = [];
+        for (let dayNum = 1; dayNum <= 30; dayNum += 1) {
+            const pos = NODE_POS[dayNum];
+            if (!pos) continue;
+            const d = dayByNum[dayNum] || { day: dayNum, completed: false, unlocked: false, mode: 'solo', title: `Day ${dayNum}` };
+            const isSelected = Number(selectedDayNum) === dayNum;
+            const isCurrent = d.unlocked && !d.completed && dayNum === currentNextDay;
+            let fill = '#64748B';
+            let stroke = '#CBD5E1';
+            let stateClass = 'is-locked';
+            if (d.completed) {
+                fill = '#10B981';
+                stroke = '#FEF08A';
+                stateClass = 'is-done';
+            } else if (isCurrent) {
+                fill = '#F59E0B';
+                stroke = '#FEF08A';
+                stateClass = 'is-current';
+            } else if (d.unlocked) {
+                fill = '#0284C7';
+                stroke = '#BAE6FD';
+                stateClass = 'is-unlocked';
+            }
+            const labelText = d.completed ? '✓' : String(dayNum);
+            const r = d.mode === 'coop' ? 13.5 : 11.5;
+            nodesSvg.push(`
+                <g class="eh-db-map-node ${stateClass}${isSelected ? ' is-selected' : ''}" data-eh-dawnbreak-select-day="${dayNum}" role="button" tabindex="0" aria-label="Day ${dayNum}: ${escapeHtml(d.title || '')}">
+                    ${isCurrent ? `<circle class="eh-db-node-pulse" cx="${pos[0]}" cy="${pos[1]}" r="16" fill="none" stroke="#FDE047" stroke-width="2.5"></circle>` : ''}
+                    <circle class="eh-db-node-ring" cx="${pos[0]}" cy="${pos[1]}" r="${r}" fill="${fill}" stroke="${stroke}" stroke-width="${isSelected ? '3.5' : '2'}"></circle>
+                    <text x="${pos[0]}" y="${pos[1] + 4}" text-anchor="middle" fill="#FFFFFF" font-size="${d.completed ? '11' : '9.5'}" font-weight="800" pointer-events="none">${labelText}</text>
+                </g>
+            `);
+        }
+
+        return `
+            <div class="eh-db-overworld-wrap" data-eh-db-overworld="1">
+                <svg class="eh-db-overworld-svg" viewBox="0 0 760 430" role="img" aria-label="Dawnbreak 30-Day Archipelago Overworld Map">
+                    <defs>
+                        <linearGradient id="dbSeaGrad" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stop-color="#0369A1"></stop>
+                            <stop offset="55%" stop-color="#0284C7"></stop>
+                            <stop offset="100%" stop-color="#0E7490"></stop>
+                        </linearGradient>
+                        <radialGradient id="dbReefGlow" cx="50%" cy="50%" r="50%">
+                            <stop offset="0%" stop-color="#2DD4BF" stop-opacity="0.72"></stop>
+                            <stop offset="100%" stop-color="#0E7490" stop-opacity="0"></stop>
+                        </radialGradient>
+                    </defs>
+                    <rect x="0" y="0" width="760" height="430" fill="url(#dbSeaGrad)"></rect>
+                    <!-- Decorative ocean ripples & compass -->
+                    <path d="M40 245 Q90 235 140 245 T240 245" fill="none" stroke="rgba(255,255,255,0.16)" stroke-width="2"></path>
+                    <path d="M470 392 Q530 382 590 392 T710 392" fill="none" stroke="rgba(255,255,255,0.16)" stroke-width="2"></path>
+                    <circle cx="708" cy="54" r="24" fill="rgba(15,23,42,0.35)" stroke="rgba(254,240,138,0.65)" stroke-width="1.5"></circle>
+                    <text x="708" y="42" text-anchor="middle" fill="#FEF08A" font-size="10" font-weight="800">N</text>
+                    <polygon points="708,45 713,58 708,55 703,58" fill="#FEF08A"></polygon>
+
+                    <!-- Region 4: Crystal Coral Reef Lagoon (SW) -->
+                    <ellipse cx="178" cy="340" rx="115" ry="72" fill="url(#dbReefGlow)"></ellipse>
+                    <path d="M84,344 C92,294 164,264 236,288 C286,306 286,368 232,394 C166,416 78,392 84,344 Z" fill="#14B8A6" fill-opacity="0.55" stroke="#5EEAD4" stroke-width="2.5"></path>
+                    <text x="176" y="414" text-anchor="middle" fill="#CCFBF1" font-size="11.5" font-weight="800">🪸 Crystal Coral Reef Lagoon</text>
+
+                    <!-- Region 3: Highland Switchback Ridge (NW) -->
+                    <path d="M108,162 C112,92 178,44 268,54 C334,62 346,136 312,196 C276,248 164,254 118,214 Z" fill="#15803D" stroke="#86EFAC" stroke-width="2.5"></path>
+                    <polygon points="154,118 192,62 230,118" fill="#166534" opacity="0.65"></polygon>
+                    <polygon points="222,126 266,68 308,126" fill="#166534" opacity="0.65"></polygon>
+                    <text x="214" y="38" text-anchor="middle" fill="#DCFCE7" font-size="11.5" font-weight="800">⛰️ Highland Switchback Ridge</text>
+
+                    <!-- Region 1: Harbor Port & Docks (Center-South Hub) -->
+                    <path d="M304,268 L442,264 L456,336 L416,366 L320,362 L296,312 Z" fill="#D97706" fill-opacity="0.28" stroke="#FDE68A" stroke-width="2.5"></path>
+                    <rect x="314" y="274" width="124" height="82" rx="14" fill="#65A30D" stroke="#FEF08A" stroke-width="2"></rect>
+                    <rect x="412" y="316" width="52" height="16" rx="4" fill="#92400E" stroke="#FDE68A" stroke-width="1.5"></rect>
+                    <text x="376" y="384" text-anchor="middle" fill="#FEF9C3" font-size="11.5" font-weight="800">⚓ Harbor Port &amp; Docks</text>
+
+                    <!-- Region 2: Open Sea & Lighthouse Channel (East/SE) -->
+                    <path d="M472,298 C518,248 614,202 678,224 C716,238 712,334 654,368 C584,404 494,382 472,298 Z" fill="#0369A1" fill-opacity="0.48" stroke="#7DD3FC" stroke-width="2" stroke-dasharray="6 5"></path>
+                    <ellipse cx="634" cy="236" rx="34" ry="22" fill="#E2E8F0" stroke="#FDE047" stroke-width="2"></ellipse>
+                    <text x="588" y="392" text-anchor="middle" fill="#E0F2FE" font-size="11.5" font-weight="800">⛵ Open Sea &amp; Lighthouse Channel</text>
+
+                    <!-- Region 5: Sunspire Terraced Town (NE Finale) -->
+                    <path d="M398,164 C412,92 496,40 598,54 C658,64 666,136 618,182 C562,216 426,216 398,164 Z" fill="#EA580C" fill-opacity="0.34" stroke="#FDE68A" stroke-width="2.5"></path>
+                    <rect x="424" y="138" width="166" height="44" rx="12" fill="#F59E0B" fill-opacity="0.72" stroke="#FEF08A" stroke-width="1.8"></rect>
+                    <rect x="466" y="92" width="134" height="48" rx="12" fill="#FB923C" fill-opacity="0.82" stroke="#FEF08A" stroke-width="1.8"></rect>
+                    <rect x="502" y="58" width="60" height="32" rx="10" fill="#FDE047" stroke="#FFFFFF" stroke-width="1.8"></rect>
+                    <text x="528" y="38" text-anchor="middle" fill="#FEF3C7" font-size="11.5" font-weight="800">🌅 Sunspire Terraced Town</text>
+
+                    <!-- Dotted Sea Routes, Bridges & Mountain Trails -->
+                    <polyline points="${routePts([1, 2, 3, 4, 5, 6, 7, 11, 12, 13, 14])}" fill="none" stroke="rgba(255,255,255,0.75)" stroke-width="2.6" stroke-dasharray="5 5" stroke-linecap="round"></polyline>
+                    <polyline points="${routePts([6, 8, 9, 10, 15, 16, 17, 18, 21])}" fill="none" stroke="rgba(254,240,138,0.85)" stroke-width="2.6" stroke-dasharray="5 4" stroke-linecap="round"></polyline>
+                    <polyline points="${routePts([8, 19, 20, 22, 23, 24, 25, 1])}" fill="none" stroke="rgba(153,246,228,0.85)" stroke-width="2.6" stroke-dasharray="4 5" stroke-linecap="round"></polyline>
+                    <polyline points="${routePts([21, 26, 27, 28, 29, 30])}" fill="none" stroke="rgba(253,224,71,0.92)" stroke-width="3" stroke-dasharray="6 4" stroke-linecap="round"></polyline>
+                    <line x1="626" y1="232" x2="544" y2="134" stroke="rgba(255,255,255,0.55)" stroke-width="2" stroke-dasharray="4 6"></line>
+
+                    <!-- 30 Interactive Day Nodes -->
+                    ${nodesSvg.join('')}
+                </svg>
+            </div>
+        `;
+    },
+
     renderDawnbreakChapterModal() {
         if (!this.sheetEl) return;
-        const st = this.dawnbreakState || { loading: false, data: null, selectedWeek: 1, errorMsg: '' };
+        const st = this.dawnbreakState || { loading: false, data: null, selectedWeek: 1, selectedDay: 1, viewMode: 'map', errorMsg: '' };
         this.sheetEl.className = 'eh-sheet-backdrop eh-sheet-backdrop--center';
         this.sheetEl.hidden = false;
 
         if (st.loading && !st.data) {
-            this.sheetEl.innerHTML = `<div class="eh-sheet eh-sheet--mirror eh-public-modal kpub-modal" role="dialog" aria-modal="true" aria-label="Season 1: Dawnbreak"><div class="eh-sheet__head"><div><span class="eh-eyebrow">January 2027 · Season 1</span><h3>🌅 Dawnbreak: Abide &amp; Rebuild</h3></div><button type="button" class="eh-sheet__close" data-ember-haven-action="close-sheet" aria-label="Close">✕</button></div><div class="eh-sheet__body"><p class="eh-chapter-card__sub">Loading your 30-day harbor journey…</p></div></div>`;
+            this.sheetEl.innerHTML = `<div class="eh-sheet eh-sheet--mirror eh-public-modal kpub-modal" role="dialog" aria-modal="true" aria-label="Season 1: Dawnbreak"><div class="eh-sheet__head"><div><span class="eh-eyebrow">January 2027 · Season 1</span><h3>🌅 Dawnbreak: Harbor Crew</h3></div><button type="button" class="eh-sheet__close" data-ember-haven-action="close-sheet" aria-label="Close">✕</button></div><div class="eh-sheet__body"><p class="eh-chapter-card__sub">Loading your 30-day archipelago map…</p></div></div>`;
             return;
         }
 
         const data = st.data;
         if (!data) {
-            this.sheetEl.innerHTML = `<div class="eh-sheet eh-sheet--mirror eh-public-modal kpub-modal" role="dialog" aria-modal="true" aria-label="Season 1: Dawnbreak"><div class="eh-sheet__head"><div><span class="eh-eyebrow">January 2027 · Season 1</span><h3>🌅 Dawnbreak: Abide &amp; Rebuild</h3></div><button type="button" class="eh-sheet__close" data-ember-haven-action="close-sheet" aria-label="Close">✕</button></div><div class="eh-sheet__body"><div class="eh-coop-error">${escapeHtml(st.errorMsg || 'Season 1 is currently unavailable.')}</div></div></div>`;
+            this.sheetEl.innerHTML = `<div class="eh-sheet eh-sheet--mirror eh-public-modal kpub-modal" role="dialog" aria-modal="true" aria-label="Season 1: Dawnbreak"><div class="eh-sheet__head"><div><span class="eh-eyebrow">January 2027 · Season 1</span><h3>🌅 Dawnbreak: Harbor Crew</h3></div><button type="button" class="eh-sheet__close" data-ember-haven-action="close-sheet" aria-label="Close">✕</button></div><div class="eh-sheet__body"><div class="eh-coop-error">${escapeHtml(st.errorMsg || 'Season 1 is currently unavailable.')}</div></div></div>`;
             return;
         }
 
@@ -10168,59 +10291,114 @@ const EmberHavenEngine = {
             return `<span class="eh-db-role-badge${has ? ' is-unlocked' : ' is-locked'}">${escapeHtml(r.icon)} ${escapeHtml(r.label)}${has ? ' ✓' : ' 🔒'}</span>`;
         }).join('');
 
+        const regions = Array.isArray(data.regions) ? data.regions : [];
+        const regionByKey = Object.create(null);
+        for (let i = 0; i < regions.length; i += 1) regionByKey[regions[i].key] = regions[i];
+
+        const allDays = Array.isArray(data.days) ? data.days : [];
+        const selDayNum = Math.max(1, Math.min(30, Number(st.selectedDay) || 1));
+        const selectedDay = allDays.find((d) => d.day === selDayNum) || allDays[0] || null;
+        const selRegion = selectedDay ? (regionByKey[selectedDay.region] || { icon: '⚓', label: 'Harbor Port & Docks' }) : { icon: '⚓', label: 'Harbor Port & Docks' };
+        const viewMode = st.viewMode === 'list' ? 'list' : 'map';
+
         const weeks = Array.isArray(data.weeks) ? data.weeks : [];
         const selWeek = Math.max(1, Math.min(4, Number(st.selectedWeek) || 1));
-        const activeWeek = weeks.find((w) => w.week === selWeek) || weeks[0] || { week: 1, act: 'First Things First', scriptureRef: 'Psalm 127:1', scriptureQuote: '' };
+        const activeWeek = weeks.find((w) => w.week === selWeek) || weeks[0] || { week: 1, act: 'Good Start, Good Crew', scriptureRef: 'Ecclesiastes 4:9', scriptureQuote: '' };
         const weekTabsHtml = weeks.map((w) => `<button type="button" class="eh-db-week-tab${w.week === selWeek ? ' is-active' : ''}" data-eh-dawnbreak-week="${w.week}">Wk ${w.week}: ${escapeHtml(w.act)}</button>`).join('');
 
-        const weekDays = (Array.isArray(data.days) ? data.days : []).filter((d) => d.week === selWeek);
+        const weekDays = allDays.filter((d) => d.week === selWeek);
         const daysHtml = weekDays.map((d) => {
-            const modeTag = d.mode === 'coop' ? '🤝 Co-Op' : (d.mode === 'reflection' ? '🕯️ Reflection' : '🧭 Solo');
+            const modeTag = d.mode === 'coop' ? '🤝 2–4P Co-Op' : (d.mode === 'reflection' ? '✨ Reflection' : '🧭 Solo');
             const stateBadge = d.completed ? '✅ Done' : (d.unlocked ? '▶ Play' : '🔒 Locked');
+            const rMeta = regionByKey[d.region] || { icon: '⚓', shortLabel: 'Harbor' };
             return `<button type="button" class="eh-db-day-card${d.completed ? ' is-done' : ''}${d.mode === 'coop' ? ' is-coop' : ''}${!d.unlocked ? ' is-locked' : ''}" data-eh-launch-dawnbreak-day="${d.day}" ${d.unlocked ? '' : 'disabled'}>
-                <div class="eh-db-day-card__top"><strong>Day ${d.day}</strong><span>${modeTag}</span></div>
+                <div class="eh-db-day-card__top"><strong>Day ${d.day} · ${escapeHtml(rMeta.icon)}</strong><span>${modeTag}</span></div>
                 <div class="eh-db-day-card__title">${escapeHtml(d.title)}</div>
-                <div class="eh-db-day-card__foot"><small>${escapeHtml(d.scriptureRef)}</small><span class="eh-db-day-card__state">${stateBadge}</span></div>
+                <div class="eh-db-day-card__foot"><small>💛 ${escapeHtml(d.characterTrait || 'Teamwork')}</small><span class="eh-db-day-card__state">${stateBadge}</span></div>
             </button>`;
         }).join('');
 
-        const featuredDay = weekDays.find((d) => d.unlocked && !d.completed) || weekDays[0] || (data.days && data.days[0]);
+        const drawerHtml = selectedDay ? (() => {
+            const modeLabel = selectedDay.mode === 'coop' ? '🤝 2–4P Co-Op (or Pip Bot)' : (selectedDay.mode === 'reflection' ? '✨ Solo Reflection' : '🧭 Solo Adventure');
+            const playLabel = selectedDay.unlocked
+                ? (selectedDay.completed ? `▶ Replay Day ${selectedDay.day}` : `▶ Play Day ${selectedDay.day}`)
+                : `🔒 Day ${selectedDay.day} Locked`;
+            return `
+                <div class="eh-db-drawer" data-eh-db-drawer="1">
+                    <div class="eh-db-drawer__top">
+                        <div>
+                            <div class="eh-db-drawer__badges">
+                                <span class="eh-db-badge">${escapeHtml(selRegion.icon)} ${escapeHtml(selRegion.label)}</span>
+                                <span class="eh-db-badge eh-db-badge--trait">💛 ${escapeHtml(selectedDay.characterTrait || 'Teamwork')}</span>
+                                <span class="eh-db-badge eh-db-badge--mode">${modeLabel}</span>
+                            </div>
+                            <h4 class="eh-db-drawer__title">Day ${selectedDay.day}: ${escapeHtml(selectedDay.title)}</h4>
+                        </div>
+                        <button type="button" class="eh-btn-primary eh-btn-sm" data-eh-launch-dawnbreak-day="${selectedDay.day}" ${selectedDay.unlocked ? '' : 'disabled'}>${playLabel}</button>
+                    </div>
+                    <p class="eh-db-drawer__brief">${escapeHtml(selectedDay.objectiveLabel || '')}</p>
+                    <div class="eh-db-drawer__foot">
+                        <small>🔥 Hangout Prompt: ${escapeHtml(selectedDay.hangoutPrompt || '')}</small>
+                    </div>
+                </div>
+            `;
+        })() : '';
+
         const keepsake = data.keepsake || {};
         const keepsakeHtml = keepsake.unlocked
             ? `<div class="eh-db-keepsake eh-db-keepsake--unlocked">
                 <div><strong>🏆 ${escapeHtml(keepsake.title)}</strong><p>${escapeHtml(keepsake.scriptureLine || '')} (${escapeHtml(keepsake.scriptureRef || '')})</p></div>
                 <button type="button" class="eh-btn-primary eh-btn-sm" data-eh-print-keepsake="1">🖨️ Print / Share Keepsake</button>
             </div>`
-            : `<div class="eh-db-keepsake"><strong>🌅 Day-30 Dawnbreak Keepsake Card</strong><small>Complete Day 30: Ignite the Dawn to unlock your printable January Keepsake Card (${completedCount}/30 days).</small></div>`;
+            : `<div class="eh-db-keepsake"><strong>🌅 Day-30 Dawnbreak Keepsake Card</strong><small>Complete Day 30: Light the Sunspire to unlock your printable January Keepsake Card (${completedCount}/30 days).</small></div>`;
+
+        const mainViewHtml = viewMode === 'map'
+            ? `
+                ${this.buildDawnbreakOverworldMapHtml(data, selDayNum)}
+                ${drawerHtml}
+            `
+            : `
+                <div class="eh-db-week-tabs">${weekTabsHtml}</div>
+                <div class="eh-db-act-banner">
+                    <strong>Week ${activeWeek.week}: ${escapeHtml(activeWeek.act)} · ${escapeHtml(activeWeek.scriptureRef)}</strong>
+                    <small>“${escapeHtml(activeWeek.scriptureQuote || '')}”</small>
+                </div>
+                <div class="eh-db-days-grid">${daysHtml}</div>
+            `;
 
         this.sheetEl.innerHTML = `
             <div class="eh-sheet eh-sheet--mirror eh-public-modal kpub-modal eh-db-modal" id="ehDawnbreakModal" role="dialog" aria-modal="true" aria-label="Season 1: Dawnbreak">
                 <div class="eh-sheet__head">
                     <div>
-                        <span class="eh-eyebrow">🌅 ${escapeHtml(data.subtitle || 'January 2027 · 30-Day Saga')} ${data.playtestUnlockAll ? '· 🔓 Playtest Unlock All' : ''}</span>
-                        <h3>${escapeHtml(data.title || 'Dawnbreak: Abide & Rebuild')}</h3>
+                        <span class="eh-eyebrow">🌅 ${escapeHtml(data.subtitle || 'January 2027 · 30-Day Archipelago Adventure')} ${data.playtestUnlockAll ? '· 🔓 Playtest Unlock All' : ''}</span>
+                        <h3>${escapeHtml(data.title || 'Dawnbreak: Harbor Crew')}</h3>
                     </div>
                     <button type="button" class="eh-sheet__close" data-ember-haven-action="close-sheet" aria-label="Close">✕</button>
                 </div>
                 <div class="eh-sheet__body" data-scrollable="1">
                     <div class="eh-db-sky-progress">
                         <div class="eh-db-sky-progress__head">
-                            <strong>Sky Phase: ${escapeHtml((data.currentSkyPhase && data.currentSkyPhase.label) || 'Stormy Indigo')}</strong>
+                            <strong>Sky Phase: ${escapeHtml((data.currentSkyPhase && data.currentSkyPhase.label) || 'Breezy Indigo')}</strong>
                             <span>${completedCount} / 30 Days (${pct}%)</span>
                         </div>
                         <div class="eh-db-sky-bar"><div class="eh-db-sky-bar__fill" style="width:${pct}%"></div></div>
-                        <div class="eh-db-sky-labels"><span>Indigo (1–7)</span><span>Rose Dawn (8–15)</span><span>Morning (16–23)</span><span>Golden Sunrise (24–30)</span></div>
                     </div>
                     <div class="eh-db-roles-strip">${rolesHtml}</div>
-                    <div class="eh-db-week-tabs">${weekTabsHtml}</div>
-                    <div class="eh-db-act-banner">
-                        <strong>Week ${activeWeek.week}: ${escapeHtml(activeWeek.act)} · ${escapeHtml(activeWeek.scriptureRef)}</strong>
-                        <small>“${escapeHtml(activeWeek.scriptureQuote || '')}”</small>
+                    <div class="eh-db-view-bar">
+                        <div class="eh-db-view-toggle" role="tablist" aria-label="Overworld View Mode">
+                            <button type="button" class="eh-db-view-btn${viewMode === 'map' ? ' is-active' : ''}" data-eh-dawnbreak-view="map">🗺️ Archipelago Map</button>
+                            <button type="button" class="eh-db-view-btn${viewMode === 'list' ? ' is-active' : ''}" data-eh-dawnbreak-view="list">📋 List View</button>
+                        </div>
+                        <div class="eh-db-map-legend">
+                            <span><i class="eh-db-legend-dot eh-db-legend-dot--done"></i>Done</span>
+                            <span><i class="eh-db-legend-dot eh-db-legend-dot--current"></i>Next</span>
+                            <span><i class="eh-db-legend-dot eh-db-legend-dot--unlocked"></i>Unlocked</span>
+                            <span><i class="eh-db-legend-dot eh-db-legend-dot--locked"></i>Locked</span>
+                        </div>
                     </div>
-                    <div class="eh-db-days-grid">${daysHtml}</div>
-                    ${featuredDay ? `<div class="eh-db-hangout-card"><strong>🔥 Youth Hangout / Fire Circle Prompt (Day ${featuredDay.day})</strong><p>${escapeHtml(featuredDay.hangoutPrompt || '')}</p></div>` : ''}
+                    ${mainViewHtml}
                     ${keepsakeHtml}
-                    <div class="eh-blessings-note">💛 ${escapeHtml(data.pastoralNote || 'Celebrates faithfulness, teamwork & participation — never a holiness score.')}</div>
+                    <div class="eh-blessings-note">💛 ${escapeHtml(data.pastoralNote || 'Dawnbreak celebrates friendship, teamwork, and showing up for each other — never a holiness score.')}</div>
                 </div>
             </div>
         `;
@@ -10239,7 +10417,7 @@ const EmberHavenEngine = {
             : null;
         if (!dbApi) {
             try {
-                const mod = await import('./koinonia-dawnbreak-3d.js?v=200');
+                const mod = await import('./koinonia-dawnbreak-3d.js?v=201');
                 dbApi = (mod && (mod.default || mod.KoinoniaDawnbreak3D))
                     || (typeof window !== 'undefined' ? window.KoinoniaDawnbreak3D : null);
             } catch (_err) {
@@ -10283,7 +10461,7 @@ const EmberHavenEngine = {
             : null;
         if (!campApi) {
             try {
-                const mod = await import('./koinonia-campaigns.js?v=200');
+                const mod = await import('./koinonia-campaigns.js?v=201');
                 campApi = (mod && (mod.default || mod.KoinoniaCampaigns))
                     || (typeof window !== 'undefined' ? window.KoinoniaCampaigns : null);
             } catch (_err) {
@@ -12428,7 +12606,7 @@ const EmberHavenEngine = {
         const padEl = this.hudEl ? this.hudEl.querySelector('[data-eh-joystick], [data-eh-roam-joystick]') : null;
         const knobEl = padEl ? padEl.querySelector('.eh-joystick-knob, .eh-roam-joystick__knob') : null;
         if (mc && typeof mc.updateJoystickVisuals === 'function' && padEl) {
-            mc.updateJoystickVisuals(padEl, knobEl, 0, 0, false, { centerTransform: true });
+            mc.updateJoystickVisuals(padEl, knobEl, 0, 0, false, { maxTravel: 40 });
         }
     },
 
@@ -12922,10 +13100,28 @@ const EmberHavenEngine = {
                     void this.openDawnbreakHub();
                     return;
                 }
+                const dbViewBtn = target.closest('[data-eh-dawnbreak-view]');
+                if (dbViewBtn) {
+                    this.audio.playSoftClick();
+                    if (!this.dawnbreakState) this.dawnbreakState = { loading: false, data: null, selectedWeek: 1, selectedDay: 1, viewMode: 'map', errorMsg: '' };
+                    this.dawnbreakState.viewMode = dbViewBtn.getAttribute('data-eh-dawnbreak-view') === 'list' ? 'list' : 'map';
+                    this.renderDawnbreakChapterModal();
+                    return;
+                }
+                const dbSelectNode = target.closest('[data-eh-dawnbreak-select-day]');
+                if (dbSelectNode) {
+                    this.audio.playSoftClick();
+                    if (!this.dawnbreakState) this.dawnbreakState = { loading: false, data: null, selectedWeek: 1, selectedDay: 1, viewMode: 'map', errorMsg: '' };
+                    const sel = Number(dbSelectNode.getAttribute('data-eh-dawnbreak-select-day')) || 1;
+                    this.dawnbreakState.selectedDay = sel;
+                    this.dawnbreakState.selectedWeek = sel <= 7 ? 1 : (sel <= 14 ? 2 : (sel <= 21 ? 3 : 4));
+                    this.renderDawnbreakChapterModal();
+                    return;
+                }
                 const dbWeekBtn = target.closest('[data-eh-dawnbreak-week]');
                 if (dbWeekBtn) {
                     this.audio.playSoftClick();
-                    if (!this.dawnbreakState) this.dawnbreakState = { loading: false, data: null, selectedWeek: 1, errorMsg: '' };
+                    if (!this.dawnbreakState) this.dawnbreakState = { loading: false, data: null, selectedWeek: 1, selectedDay: 1, viewMode: 'list', errorMsg: '' };
                     this.dawnbreakState.selectedWeek = Number(dbWeekBtn.getAttribute('data-eh-dawnbreak-week')) || 1;
                     this.renderDawnbreakChapterModal();
                     return;

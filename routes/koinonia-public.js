@@ -89,6 +89,7 @@ const {
     SEASON_MAX_PLAUSIBLE_MS: DAWNBREAK_MAX_PLAUSIBLE_MS,
     SEASON_LANTERN_REWARD: DAWNBREAK_LANTERN_REWARD,
     SEASON_PASTORAL_NOTE: DAWNBREAK_PASTORAL_NOTE,
+    SEASON_REGIONS: DAWNBREAK_REGIONS,
     SEASON_ROLES: DAWNBREAK_ROLES,
     SEASON_SKY_PHASES: DAWNBREAK_SKY_PHASES,
     SEASON_WEEKS: DAWNBREAK_WEEKS,
@@ -2539,6 +2540,7 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
                 anchorScripture: DAWNBREAK_ANCHOR_SCRIPTURE,
                 pastoralNote: DAWNBREAK_PASTORAL_NOTE,
                 totalDays: DAWNBREAK_TOTAL_DAYS,
+                regions: DAWNBREAK_REGIONS,
                 weeks: DAWNBREAK_WEEKS,
                 roles: DAWNBREAK_ROLES,
                 skyPhases: DAWNBREAK_SKY_PHASES,
@@ -2590,14 +2592,8 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
                 return res.status(400).json({ ok: false, code: 'INVALID_DAY', error: 'Day must be an integer between 1 and 30.' });
             }
 
+            // v201: Optional Moment of Peace (anchorPrayerUsed defaults to false; never blocks completion)
             const anchorPrayerUsed = body.anchorPrayerUsed === true || body.anchor_prayer_used === true;
-            if (!anchorPrayerUsed) {
-                return res.status(400).json({
-                    ok: false,
-                    code: 'ANCHOR_PRAYER_REQUIRED',
-                    error: 'Pause at the Quiet Anchor and seek the Lord first before completing the mission.'
-                });
-            }
 
             const elapsedMs = Math.floor(Number(body.elapsedMs !== undefined ? body.elapsedMs : body.elapsed_ms));
             if (!Number.isInteger(elapsedMs) || elapsedMs < DAWNBREAK_MIN_PLAUSIBLE_MS || elapsedMs > DAWNBREAK_MAX_PLAUSIBLE_MS) {
@@ -2651,7 +2647,7 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
             const prevRoles = existing ? parseSafeJsonArray(existing.unlocked_roles_json, ['navigator']) : ['navigator'];
             const nextRoles = computeDawnbreakUnlockedRoles(nextHighest, prevRoles);
             const prevPrayers = existing ? (Number(existing.anchor_prayers_count) || 0) : 0;
-            const nextPrayers = prevPrayers + 1;
+            const nextPrayers = prevPrayers + (anchorPrayerUsed ? 1 : 0);
             const prevCoop = existing ? (Number(existing.coop_ops_completed) || 0) : 0;
             const nextCoop = prevCoop + (newlyCompleted && dayDef.mode === 'coop' ? 1 : 0);
             const keepsakeUnlocked = (nextHighest >= DAWNBREAK_TOTAL_DAYS || nextCompleted.length >= DAWNBREAK_TOTAL_DAYS) ? 1 : 0;

@@ -243,14 +243,14 @@ test('v199 — Season 1: Dawnbreak ("Abide & Rebuild") 30-Day Saga', async (t) =
         });
 
         await t.test('3. API sequential/daily/anti-spoof validation, Playtest Unlock All & v197 feature gating', async () => {
-            // Missing anchorPrayerUsed -> 400
+            // v201: Optional Moment of Peace — completing with anchorPrayerUsed: false succeeds (200)
             const noPrayer = await fetch(`${baseUrl}/api/koinonia/public/season/jan-2027-dawnbreak/days/1/complete`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', 'x-test-role': 'youth' },
                 body: JSON.stringify({ anchorPrayerUsed: false, elapsedMs: 12000 })
             });
-            assert.equal(noPrayer.status, 400);
-            assert.equal((await noPrayer.json()).code, 'ANCHOR_PRAYER_REQUIRED');
+            assert.equal(noPrayer.status, 200);
+            assert.equal((await noPrayer.json()).ok, true);
 
             // Anti-spoof duration -> 400
             const tooFast = await fetch(`${baseUrl}/api/koinonia/public/season/jan-2027-dawnbreak/days/1/complete`, {
@@ -336,11 +336,13 @@ test('v199 — Season 1: Dawnbreak ("Abide & Rebuild") 30-Day Saga', async (t) =
                 assert.ok(engine.emberPoints);
                 assert.equal(engine.renderer.opts.preserveDrawingBuffer, false);
 
-                // Rushing without prayer in stormy wind drains Resolve
+                // v201: Idle character stands completely still (zero auto-drift)
                 if (dayNum === 1) {
-                    engine.input.moveX = 1;
+                    const startX = engine.playerPos.x;
+                    const startZ = engine.playerPos.z;
                     for (let i = 0; i < 30; i += 1) engine.step(0.05);
-                    assert.ok(engine.resolveLevel < 100, 'Solo hustle without Quiet Anchor should drain Resolve');
+                    assert.equal(engine.playerPos.x, startX, 'Untouched character must not drift on X');
+                    assert.equal(engine.playerPos.z, startZ, 'Untouched character must not drift on Z');
                 }
 
                 // Praying at Quiet Anchor restores Resolve, starts 2.5s golden ripple, and NEVER auto-wins
@@ -368,14 +370,14 @@ test('v199 — Season 1: Dawnbreak ("Abide & Rebuild") 30-Day Saga', async (t) =
         await t.test('5. v199 SW precache, HTML scripts, Play Hub UI & FAQ parity', () => {
             const root = path.resolve(__dirname, '..');
             const sw = fs.readFileSync(path.join(root, 'public/sw.js'), 'utf8');
-            assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v200'"));
-            assert.ok(sw.includes("'/js/koinonia-dawnbreak-3d.js?v=200'"));
+            assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v201'"));
+            assert.ok(sw.includes("'/js/koinonia-dawnbreak-3d.js?v=201'"));
             assert.ok(sw.includes('staleWhileRevalidateStatic'));
 
             const indexHtml = fs.readFileSync(path.join(root, 'public/index.html'), 'utf8');
             const playHtml = fs.readFileSync(path.join(root, 'public/play.html'), 'utf8');
-            assert.ok(indexHtml.includes('/js/koinonia-dawnbreak-3d.js?v=200'));
-            assert.ok(playHtml.includes('/js/koinonia-dawnbreak-3d.js?v=200'));
+            assert.ok(indexHtml.includes('/js/koinonia-dawnbreak-3d.js?v=201'));
+            assert.ok(playHtml.includes('/js/koinonia-dawnbreak-3d.js?v=201'));
 
             const eh = fs.readFileSync(path.join(root, 'public/js/ember-haven-3d.js'), 'utf8');
             assert.ok(eh.includes('data-eh-open-dawnbreak="1"'));

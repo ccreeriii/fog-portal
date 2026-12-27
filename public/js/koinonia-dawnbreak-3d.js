@@ -1,59 +1,110 @@
 /* ==========================================================================
-   FOG Portal v199 — Season 1: "Dawnbreak: Abide & Rebuild" 3D Mission Engine
+   FOG Portal v201 — Season 1: "Dawnbreak: Harbor Crew" 3D Mission Engine
    public/js/koinonia-dawnbreak-3d.js
 
-   Flagship 30-Day Solo + Weekend Co-Op Open-World Christian/Catholic Saga
-   powered by vendored Three.js v0.185.1, KoinoniaScenicHorizon,
+   Flagship 30-Day Solo + Weekend Co-Op Archipelago Adventure powered by
+   vendored Three.js v0.185.1, KoinoniaMainMapRig, KoinoniaScenicHorizon,
    KoinoniaAvatar & KoinoniaMobileControls:
-   - Visual Quality Floor ("Main Map Bare Minimum — Aim Higher"):
-     * Animated rolling ocean, foam clusters, layered mountains, drifting
-       clouds & bobbing wooden sailboats via buildScenicHorizonBackdrop()
-     * Detailed Harbor Chapel (stone walls, timber roof, glowing stained-glass
-       windows, warm Cross-Beacon)
-     * Sculpted island terrain with stone paths, hanging pier string-lanterns,
-       instanced swaying palms/pines (InstancedMesh), fluttering banners &
-       rising ember/firefly particles
-     * Dynamic 4-Phase Sky & Lighting:
-         Days 1–7   Stormy Indigo
-         Days 8–15  Soft Rose Dawn
-         Days 16–23 Clear Morning
-         Days 24–30 Radiant Golden Sunrise
-   - Core "Pause & Seek the Lord" (Quiet Anchor) Mechanic:
-     * Rushing without pausing drains Lantern Resolve & leaves mist/crosswinds
-       active.
-     * Tapping a 1-tap preset prayer at the Quiet Anchor triggers a calm 2.5s
-       golden ripple that stills the wind, illuminates hidden stepping stones,
-       restores Resolve, and links teammates' lanterns (NEVER an auto-win!).
-   - 4 Objective Mechanics: mist_trails, repair_supplies, calm_squall, coop_beacon
-     (with Pip the Bot solo co-op fallback).
-   - 60 FPS Mobile Hygiene: DPR <= 2 (<= 1.25 Eco), zero per-frame allocations,
-     preserveDrawingBuffer: false, full .dispose(), Portrait+Landscape camera
-     & − / + / 🔭 zoom + pinch, ❓ How to Play guide, zero PII, zero free text.
+   - 5 Genuinely Distinct, Non-Circular 3D Biomes:
+     1. harbor_port     — L-Shaped Coastal Port, Stone Quay, Timber Docks,
+                          Warehouse, Crane, Moored Sailboats & Lakeside Pavilion
+     2. open_sea_voyage — Playable Steerable Sailboat/Skiff Mode with Custom
+                          Avatar at the Helm, Sea-Stacks, Channel Buoys & Islets
+     3. mountain_ridge  — Zigzag 3-Tier Highland Switchbacks, Stone Ramps,
+                          Suspension Bridge, Cascading Waterfall & Pines
+     4. coral_lagoon    — Translucent Turquoise Reef, Stepped Causeways,
+                          Coral Arches, Instanced Anemones, Kelp, Bubbles & Fish
+     5. spire_terraces  — Multi-Level Mediterranean Hillside Town, Stone Stairs,
+                          Market Awnings, Amphitheater & Grand Sunspire
+   - Warm, Non-Blocking Optional "✨ Pause & Center" Peace Lantern:
+     * Never blocks or nags players; offers a gentle optional moment of
+       gratitude/peace for a 2.5s golden ripple, calm breeze, warm glow &
+       lantern link with Pip the Bot (never an auto-win).
+   - Bulletproof Mobile Joystick & Portrait HUD:
+     * Flex-centered knob at (0, 0) idle; full pointer capture + window
+       pointerup/pointercancel/lostpointercapture/blur/visibilitychange reset
+     * Compact mobile-safe top-left HUD card with zero overflow on 390px screens
+   - 60 FPS Mobile Hygiene: DPR <= 2 (<= 1.25 Eco), InstancedMesh, zero
+     per-frame allocations, preserveDrawingBuffer: false, full .dispose().
    ========================================================================== */
 
 import * as DEFAULT_THREE from '/vendor/three/three.module.min.js';
-import { buildScenicHorizonBackdrop, sampleOceanWaveHeight } from './koinonia-scenic-horizon.js?v=200';
-import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=200';
-import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere, buildMainMapScenicBase, stepAvatarHeading } from './koinonia-main-map-rig.js?v=200';
+import { buildScenicHorizonBackdrop, sampleOceanWaveHeight } from './koinonia-scenic-horizon.js?v=201';
+import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=201';
+import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere, buildMainMapScenicBase, stepAvatarHeading } from './koinonia-main-map-rig.js?v=201';
 
 const OVERLAY_ID = 'koinoniaDawnbreakOverlay';
 const SEASON_SLUG = 'jan-2027-dawnbreak';
 
+export const BIOME_META = Object.freeze({
+    harbor_port: Object.freeze({
+        key: 'harbor_port',
+        label: 'Harbor Port & Docks',
+        icon: '⚓',
+        isBoatMode: false,
+        bounds: { minX: -16.5, maxX: 18.5, minZ: -16.5, maxZ: 17.5 }
+    }),
+    open_sea_voyage: Object.freeze({
+        key: 'open_sea_voyage',
+        label: 'Open Sea & Lighthouse Channel',
+        icon: '⛵',
+        isBoatMode: true,
+        bounds: { minX: -28.0, maxX: 28.0, minZ: -28.0, maxZ: 24.0 }
+    }),
+    mountain_ridge: Object.freeze({
+        key: 'mountain_ridge',
+        label: 'Highland Switchback Ridge',
+        icon: '⛰️',
+        isBoatMode: false,
+        bounds: { minX: -15.5, maxX: 15.5, minZ: -22.5, maxZ: 16.5 }
+    }),
+    coral_lagoon: Object.freeze({
+        key: 'coral_lagoon',
+        label: 'Crystal Coral Reef Lagoon',
+        icon: '🪸',
+        isBoatMode: false,
+        bounds: { minX: -17.5, maxX: 17.5, minZ: -18.5, maxZ: 16.5 }
+    }),
+    spire_terraces: Object.freeze({
+        key: 'spire_terraces',
+        label: 'Sunspire Terraced Town',
+        icon: '🌅',
+        isBoatMode: false,
+        bounds: { minX: -16.5, maxX: 16.5, minZ: -20.5, maxZ: 15.5 }
+    })
+});
+
+const DAY_TO_BIOME = Object.freeze({
+    1: 'harbor_port', 2: 'harbor_port', 3: 'harbor_port', 4: 'harbor_port', 5: 'harbor_port', 6: 'harbor_port',
+    7: 'open_sea_voyage', 11: 'open_sea_voyage', 12: 'open_sea_voyage', 13: 'open_sea_voyage', 14: 'open_sea_voyage',
+    8: 'mountain_ridge', 9: 'mountain_ridge', 10: 'mountain_ridge', 15: 'mountain_ridge', 16: 'mountain_ridge',
+    17: 'mountain_ridge', 18: 'mountain_ridge', 21: 'mountain_ridge',
+    19: 'coral_lagoon', 20: 'coral_lagoon', 22: 'coral_lagoon', 23: 'coral_lagoon', 24: 'coral_lagoon', 25: 'coral_lagoon',
+    26: 'spire_terraces', 27: 'spire_terraces', 28: 'spire_terraces', 29: 'spire_terraces', 30: 'spire_terraces'
+});
+
+export function resolveBiomeForDay(dayDef = {}) {
+    const raw = String((dayDef && dayDef.region) || '').trim();
+    if (BIOME_META[raw]) return raw;
+    const dayNum = Math.max(1, Math.min(30, Math.floor(Number(dayDef && dayDef.day) || 1)));
+    return DAY_TO_BIOME[dayNum] || 'harbor_port';
+}
+
 export const SKY_PHASE_PALETTES = Object.freeze({
     stormy_indigo: Object.freeze({
         key: 'stormy_indigo',
-        label: 'Stormy Indigo',
-        skyTop: 0x1E1B4B,
+        label: 'Breezy Indigo',
+        skyTop: 0x1E2952,
         fogHex: 0x312E81,
-        fogDensity: 0.016,
-        sunHex: 0x93C5FD,
-        sunIntensity: 0.72,
-        hemiSky: 0x6366F1,
+        fogDensity: 0.011,
+        sunHex: 0xBAE6FD,
+        sunIntensity: 0.92,
+        hemiSky: 0x818CF8,
         hemiGround: 0x1E293B,
-        hemiIntensity: 0.62,
+        hemiIntensity: 0.74,
         chapelGlow: 0xF59E0B,
         chapelGlowIntensity: 1.55,
-        windStrength: 4.8,
+        windStrength: 2.2,
         starryMode: true
     }),
     rose_dawn: Object.freeze({
@@ -61,15 +112,15 @@ export const SKY_PHASE_PALETTES = Object.freeze({
         label: 'Soft Rose Dawn',
         skyTop: 0x4C1D95,
         fogHex: 0xFBCFE8,
-        fogDensity: 0.010,
+        fogDensity: 0.0085,
         sunHex: 0xFDBA74,
-        sunIntensity: 0.96,
+        sunIntensity: 1.05,
         hemiSky: 0xF9A8D4,
         hemiGround: 0x78350F,
-        hemiIntensity: 0.76,
+        hemiIntensity: 0.82,
         chapelGlow: 0xFBBF24,
         chapelGlowIntensity: 1.25,
-        windStrength: 2.8,
+        windStrength: 1.6,
         starryMode: false
     }),
     clear_morning: Object.freeze({
@@ -77,46 +128,46 @@ export const SKY_PHASE_PALETTES = Object.freeze({
         label: 'Clear Morning',
         skyTop: 0x0284C7,
         fogHex: 0xBAE6FD,
-        fogDensity: 0.007,
+        fogDensity: 0.006,
         sunHex: 0xFEF08A,
-        sunIntensity: 1.12,
+        sunIntensity: 1.18,
         hemiSky: 0x7DD3FC,
         hemiGround: 0x365314,
-        hemiIntensity: 0.88,
+        hemiIntensity: 0.92,
         chapelGlow: 0xFDE047,
-        chapelGlowIntensity: 0.95,
-        windStrength: 3.4,
+        chapelGlowIntensity: 1.0,
+        windStrength: 1.4,
         starryMode: false
     }),
     golden_sunrise: Object.freeze({
         key: 'golden_sunrise',
-        label: 'Radiant Golden Sunrise',
+        label: 'Golden Sunrise',
         skyTop: 0x0369A1,
         fogHex: 0xFDE68A,
-        fogDensity: 0.006,
+        fogDensity: 0.0055,
         sunHex: 0xFDE047,
-        sunIntensity: 1.28,
+        sunIntensity: 1.3,
         hemiSky: 0xFDE68A,
         hemiGround: 0x78350F,
         hemiIntensity: 0.98,
         chapelGlow: 0xFEF08A,
         chapelGlowIntensity: 1.4,
-        windStrength: 1.2,
+        windStrength: 1.0,
         starryMode: false
     })
 });
 
 export const SERVANT_ROLE_META = Object.freeze({
-    navigator: Object.freeze({ key: 'navigator', label: 'Navigator', icon: '🧭', accent: '#0284C7', boost: 'Reveals hidden trails farther' }),
-    builder: Object.freeze({ key: 'builder', label: 'Builder', icon: '🔨', accent: '#D97706', boost: 'Faster pier & beam repairs' }),
-    light_bearer: Object.freeze({ key: 'light_bearer', label: 'Light-Bearer', icon: '🏮', accent: '#EA580C', boost: 'Steadies gusts & warms NPCs' }),
-    peacemaker: Object.freeze({ key: 'peacemaker', label: 'Peacemaker', icon: '🕊️', accent: '#0D9488', boost: 'Wider lantern unity aura' })
+    navigator: Object.freeze({ key: 'navigator', label: 'Navigator', icon: '🧭', accent: '#0284C7', boost: 'Spots route markers farther' }),
+    builder: Object.freeze({ key: 'builder', label: 'Builder', icon: '🔨', accent: '#D97706', boost: 'Faster crate & dock work' }),
+    light_bearer: Object.freeze({ key: 'light_bearer', label: 'Light-Bearer', icon: '🏮', accent: '#EA580C', boost: 'Bright lantern boost' }),
+    peacemaker: Object.freeze({ key: 'peacemaker', label: 'Peacemaker', icon: '🕊️', accent: '#0D9488', boost: 'Wider crew teamwork aura' })
 });
 
-const DEFAULT_ANCHOR_PRAYERS = Object.freeze([
-    'Lord, guide my steps before I begin.',
-    'Lord, be our strength and quiet peace.',
-    'Lord, unite our team to build together.'
+const DEFAULT_PEACE_PROMPTS = Object.freeze([
+    'Grateful for good friends and a fresh start.',
+    'Peace & focus for today’s goal.',
+    'Lord, bless our teamwork today.'
 ]);
 
 function escapeHtml(value) {
@@ -133,74 +184,244 @@ export function resolveMoodPalette(moodKey) {
 }
 
 /**
- * Pure deterministic layout builder for any Dawnbreak day (1–30).
- * Guarantees central Harbor Chapel, Quiet Anchor, stone paths, pier lanterns,
- * and objective targets tailored to the day's objectiveType.
+ * Sample deterministic walkable ground elevation for any biome at (x, z).
+ */
+export function sampleBiomeGroundY(region, x, z) {
+    if (region === 'open_sea_voyage') return 0.12;
+    if (region === 'mountain_ridge') {
+        // 3 ascending switchback terraces from south (z > 4, y=0.65) -> mid (z -6..4, y=3.0) -> summit (z < -6, y=5.4)
+        if (z >= 5.5) return 0.65;
+        if (z > 1.5) {
+            const t = (5.5 - z) / 4.0;
+            return 0.65 + t * 2.35;
+        }
+        if (z >= -7.5) return 3.0;
+        if (z > -11.5) {
+            const t = (-7.5 - z) / 4.0;
+            return 3.0 + t * 2.4;
+        }
+        return 5.4;
+    }
+    if (region === 'spire_terraces') {
+        // 3 Mediterranean hillside terraces connected by stone staircases
+        if (z >= 4.5) return 0.65;
+        if (z > 1.5) {
+            const t = (4.5 - z) / 3.0;
+            return 0.65 + t * 1.75;
+        }
+        if (z >= -6.5) return 2.4;
+        if (z > -9.5) {
+            const t = (-6.5 - z) / 3.0;
+            return 2.4 + t * 1.8;
+        }
+        return 4.2;
+    }
+    if (region === 'coral_lagoon') {
+        return 0.45;
+    }
+    // harbor_port
+    return 0.65;
+}
+
+/**
+ * Pure deterministic layout builder for any Dawnbreak day (1–30) across all 5 biomes.
  */
 export function buildDawnbreakMissionLayout(dayDef = {}) {
     const dayNum = Math.max(1, Math.min(30, Math.floor(Number(dayDef.day) || 1)));
     const objectiveType = String(dayDef.objectiveType || 'mist_trails');
     const isCoop = String(dayDef.mode || '') === 'coop' || objectiveType === 'coop_beacon';
+    const region = resolveBiomeForDay(dayDef);
+    const biomeInfo = BIOME_META[region] || BIOME_META.harbor_port;
 
     const layout = {
         day: dayNum,
+        region,
+        biomeLabel: biomeInfo.label,
+        biomeIcon: biomeInfo.icon,
+        isBoatMode: Boolean(biomeInfo.isBoatMode),
+        bounds: { ...biomeInfo.bounds },
         objectiveType,
         isCoop,
-        islandRadius: 21.5,
-        spawn: { x: 0, y: 0.65, z: 9.2 },
-        botSpawn: { x: -2.4, y: 0.65, z: 8.6 },
-        chapelPos: { x: 0, y: 0.6, z: -2.5 },
-        anchorPos: { x: 0, y: 0.65, z: 3.4 },
-        dockSupplyPos: { x: -8.5, y: 0.65, z: 7.2 },
+        islandRadius: region === 'open_sea_voyage' ? 30.0 : 21.5,
+        spawn: { x: 0, y: 0.65, z: 11.2 },
+        botSpawn: { x: -2.8, y: 0.65, z: 10.6 },
+        chapelPos: { x: -8.5, y: 0.65, z: -8.0 },
+        anchorPos: { x: -2.0, y: 0.65, z: 5.5 },
+        dockSupplyPos: { x: -9.0, y: 0.65, z: 6.5 },
         spirePos: { x: 0, y: 0.65, z: -15.5 },
         targets: [],
         steppingStones: [],
-        palmCoords: [
-            [-14.5, -7.2, 1.05], [-16.2, 2.4, 0.92], [-12.8, 11.4, 1.0],
-            [14.2, -8.1, 1.08], [16.0, 1.8, 0.95], [13.2, 10.6, 0.98],
-            [-9.5, -14.2, 1.12], [9.8, -13.8, 1.06], [-6.2, 14.5, 0.88],
-            [6.8, 14.2, 0.94], [-17.0, -2.5, 0.9], [17.2, -3.1, 0.93]
-        ],
-        lanternPosts: [
-            [-4.6, 8.8], [4.6, 8.8], [-4.6, 3.6], [4.6, 3.6],
-            [-6.8, -4.2], [6.8, -4.2], [-4.2, -11.5], [4.2, -11.5]
-        ],
-        banners: [
-            [-3.4, 1.6], [3.4, 1.6], [-3.6, -7.8], [3.6, -7.8]
-        ]
+        palmCoords: [],
+        lanternPosts: [],
+        banners: []
     };
 
-    if (objectiveType === 'mist_trails') {
-        layout.targets = [
-            { id: 't1', label: 'West Mist Marker', x: -10.5, z: 2.2, completed: false, requiresAnchor: true },
-            { id: 't2', label: 'North Cove Stone', x: -7.2, z: -9.6, completed: false, requiresAnchor: true },
-            { id: 't3', label: 'East Lantern Cairn', x: 9.8, z: -6.4, completed: false, requiresAnchor: true },
-            { id: 't4', label: 'Harbor Spire Lookout', x: 0.0, z: -14.2, completed: false, requiresAnchor: true }
+    if (region === 'harbor_port') {
+        layout.spawn = { x: -4.0, y: 0.65, z: 10.2 };
+        layout.botSpawn = { x: -6.5, y: 0.65, z: 9.8 };
+        layout.chapelPos = { x: -9.2, y: 0.65, z: -8.4 };
+        layout.anchorPos = { x: -3.2, y: 0.65, z: 2.5 };
+        layout.dockSupplyPos = { x: -10.5, y: 0.65, z: 5.5 };
+        layout.spirePos = { x: 11.5, y: 0.65, z: -10.5 };
+        layout.palmCoords = [
+            [-14.5, -12.0, 1.05], [-14.2, -3.0, 0.94], [-14.0, 9.5, 0.96],
+            [-3.5, -13.5, 1.08], [3.2, -13.2, 1.0], [10.5, -13.4, 0.92]
         ];
-        layout.steppingStones = [
-            [-5.2, 2.8], [-8.0, 2.5], [-9.2, -3.5], [-8.0, -7.0],
-            [-2.4, -10.2], [3.5, -9.2], [7.2, -7.8], [4.8, -11.8]
+        layout.lanternPosts = [
+            [-7.5, 8.5], [1.5, 8.5], [9.5, 8.5], [13.5, 1.0],
+            [13.5, -7.5], [-2.5, -6.5]
         ];
-    } else if (objectiveType === 'repair_supplies') {
-        layout.targets = [
-            { id: 'r1', label: 'South Pier Plank', x: -6.5, z: 11.8, completed: false, requiresCarry: true },
-            { id: 'r2', label: 'Chapel Awning Beam', x: -5.4, z: -1.8, completed: false, requiresCarry: true },
-            { id: 'r3', label: 'East Boardwalk Post', x: 8.6, z: 4.5, completed: false, requiresCarry: true },
-            { id: 'r4', label: 'North Harbor Dock', x: 6.4, z: -11.2, completed: false, requiresCarry: true }
+        layout.banners = [[-6.0, -3.5], [4.5, -3.5], [12.0, 6.0], [12.0, -5.0]];
+        layout.steppingStones = [[-2.0, 7.5], [3.5, 7.5], [9.5, 7.5], [11.5, 2.0], [11.5, -4.5]];
+        layout.targets = objectiveType === 'calm_squall'
+            ? [
+                { id: 't1', label: 'Crane Yard Neighbor', x: -10.5, z: 2.0, completed: false },
+                { id: 't2', label: 'East Timber Pier', x: 12.2, z: 6.5, completed: false },
+                { id: 't3', label: 'Pavilion Lookout', x: 10.5, z: -8.5, completed: false }
+            ]
+            : [
+                { id: 't1', label: 'West Quay Bollard', x: -10.0, z: 1.5, completed: false, requiresCarry: objectiveType === 'repair_supplies' },
+                { id: 't2', label: 'South Pier Head', x: 4.5, z: 9.2, completed: false, requiresCarry: objectiveType === 'repair_supplies' },
+                { id: 't3', label: 'East Dock Corner', x: 13.0, z: 3.5, completed: false, requiresCarry: objectiveType === 'repair_supplies' },
+                { id: 't4', label: 'North Harbor Beacon', x: 11.2, z: -9.5, completed: false, requiresCarry: objectiveType === 'repair_supplies' }
+            ];
+    } else if (region === 'open_sea_voyage') {
+        layout.spawn = { x: 0, y: 0.12, z: 16.0 };
+        layout.botSpawn = { x: -4.2, y: 0.12, z: 15.2 };
+        layout.chapelPos = { x: 0, y: 0.5, z: -21.5 };
+        layout.anchorPos = { x: 0, y: 0.2, z: 8.5 };
+        layout.dockSupplyPos = { x: -7.5, y: 0.2, z: 12.0 };
+        layout.spirePos = { x: 0, y: 0.6, z: -21.5 };
+        layout.palmCoords = [
+            [-18.0, 5.5, 1.05], [-16.5, 7.2, 0.9], [17.5, -4.5, 1.1],
+            [19.2, -6.2, 0.92], [-14.0, -14.5, 1.0], [15.5, 11.0, 0.95]
         ];
-    } else if (objectiveType === 'calm_squall') {
-        layout.targets = [
-            { id: 'c1', label: 'West Bluff Islander', x: -11.0, z: -1.5, completed: false, kind: 'npc' },
-            { id: 'c2', label: 'Ridge Wind Lantern', x: 0.0, z: -13.5, completed: false, kind: 'brazier' },
-            { id: 'c3', label: 'East Pier Neighbor', x: 10.8, z: 2.0, completed: false, kind: 'npc' }
+        layout.lanternPosts = [[-4.5, 18.0], [4.5, 18.0], [-4.5, -18.5], [4.5, -18.5]];
+        layout.banners = [[-3.8, -19.5], [3.8, -19.5]];
+        layout.steppingStones = [[-3.5, 6.0], [4.0, 1.0], [-4.5, -5.0], [3.5, -11.5]];
+        if (isCoop) {
+            layout.targets = [
+                { id: 'op1', label: 'West Channel Buoy', x: -11.0, z: -2.0, completed: false, coopPlate: true },
+                { id: 'op2', label: 'East Channel Buoy', x: 11.0, z: -2.0, completed: false, coopPlate: true },
+                { id: 'op3', label: 'Lighthouse Channel Dock', x: 0.0, z: -17.5, completed: false, isFinalSpire: true }
+            ];
+        } else if (objectiveType === 'calm_squall') {
+            layout.targets = [
+                { id: 'c1', label: 'West Sea-Stack Post', x: -13.5, z: 2.5, completed: false },
+                { id: 'c2', label: 'East Sandbar Islet', x: 13.5, z: -4.5, completed: false },
+                { id: 'c3', label: 'Lighthouse Pier', x: 0.0, z: -17.2, completed: false }
+            ];
+        } else {
+            layout.targets = [
+                { id: 't1', label: 'South Channel Buoy', x: -8.5, z: 4.5, completed: false, requiresCarry: objectiveType === 'repair_supplies' },
+                { id: 't2', label: 'West Sea-Stack Marker', x: -12.0, z: -6.5, completed: false, requiresCarry: objectiveType === 'repair_supplies' },
+                { id: 't3', label: 'East Sandbar Buoy', x: 11.5, z: -5.0, completed: false, requiresCarry: objectiveType === 'repair_supplies' },
+                { id: 't4', label: 'North Lighthouse Buoy', x: 0.0, z: -17.2, completed: false, requiresCarry: objectiveType === 'repair_supplies' }
+            ];
+        }
+    } else if (region === 'mountain_ridge') {
+        layout.spawn = { x: -4.0, y: 0.65, z: 11.5 };
+        layout.botSpawn = { x: -6.2, y: 0.65, z: 10.8 };
+        layout.chapelPos = { x: 0, y: 5.4, z: -17.5 };
+        layout.anchorPos = { x: 2.5, y: 0.65, z: 8.5 };
+        layout.dockSupplyPos = { x: -8.5, y: 0.65, z: 9.5 };
+        layout.spirePos = { x: 0, y: 5.4, z: -17.5 };
+        layout.palmCoords = [
+            [-11.5, 11.0, 1.15], [11.5, 10.2, 1.1], [-12.0, -1.5, 1.2],
+            [11.8, -2.2, 1.15], [-10.5, -14.5, 1.25], [10.8, -14.0, 1.2],
+            [-6.8, -18.5, 1.1], [7.2, -18.2, 1.08]
         ];
+        layout.lanternPosts = [[-5.0, 8.0], [5.5, 8.0], [-6.5, -2.5], [6.5, -2.5], [-4.5, -13.5], [4.5, -13.5]];
+        layout.banners = [[-3.5, -14.8], [3.5, -14.8]];
+        layout.steppingStones = [[3.0, 5.0], [4.5, 2.0], [0.0, -2.5], [-4.5, -8.0], [-2.0, -11.5]];
+        if (isCoop) {
+            layout.targets = [
+                { id: 'op1', label: 'West Ridge Pad', x: -6.5, z: -3.0, completed: false, coopPlate: true },
+                { id: 'op2', label: 'East Bridge Pad', x: 6.5, z: -3.0, completed: false, coopPlate: true },
+                { id: 'op3', label: 'Summit Lookout Beacon', x: 0.0, z: -15.5, completed: false, isFinalSpire: true }
+            ];
+        } else if (objectiveType === 'calm_squall') {
+            layout.targets = [
+                { id: 'c1', label: 'Lower Trail Camp', x: 7.0, z: 8.0, completed: false },
+                { id: 'c2', label: 'Suspension Bridge Overlook', x: -5.5, z: -3.0, completed: false },
+                { id: 'c3', label: 'Highland Summit Lookout', x: 0.0, z: -15.5, completed: false }
+            ];
+        } else {
+            layout.targets = [
+                { id: 't1', label: 'First Switchback Turn', x: 7.5, z: 7.5, completed: false, requiresCarry: objectiveType === 'repair_supplies' },
+                { id: 't2', label: 'Waterfall Canyon Bridge', x: -6.5, z: -2.8, completed: false, requiresCarry: objectiveType === 'repair_supplies' },
+                { id: 't3', label: 'Mid-Ridge Pine Post', x: 6.5, z: -4.2, completed: false, requiresCarry: objectiveType === 'repair_supplies' },
+                { id: 't4', label: 'Summit Flag Lookout', x: 0.0, z: -15.5, completed: false, requiresCarry: objectiveType === 'repair_supplies' }
+            ];
+        }
+    } else if (region === 'coral_lagoon') {
+        layout.spawn = { x: 0, y: 0.45, z: 11.5 };
+        layout.botSpawn = { x: -2.8, y: 0.45, z: 10.8 };
+        layout.chapelPos = { x: 0, y: 0.45, z: -14.5 };
+        layout.anchorPos = { x: 0, y: 0.45, z: 5.0 };
+        layout.dockSupplyPos = { x: -8.0, y: 0.45, z: 7.0 };
+        layout.spirePos = { x: 0, y: 0.45, z: -14.5 };
+        layout.palmCoords = [
+            [-12.5, 7.5, 1.05], [12.5, 7.2, 1.0], [-13.5, -3.5, 1.15],
+            [13.2, -3.8, 1.1], [-10.0, -12.5, 1.08], [10.2, -12.2, 1.12]
+        ];
+        layout.lanternPosts = [[-5.0, 6.5], [5.0, 6.5], [-7.5, -2.5], [7.5, -2.5], [-4.5, -11.0], [4.5, -11.0]];
+        layout.banners = [[-4.0, -9.5], [4.0, -9.5]];
+        layout.steppingStones = [[-5.5, 3.0], [-7.5, -3.0], [5.5, 3.0], [7.5, -3.0], [0.0, -8.5]];
+        layout.targets = objectiveType === 'calm_squall'
+            ? [
+                { id: 'c1', label: 'West Coral Arch', x: -9.5, z: -1.5, completed: false },
+                { id: 'c2', label: 'East Kelp Garden', x: 9.5, z: -1.5, completed: false },
+                { id: 'c3', label: 'Crystal Reef Heart', x: 0.0, z: -12.5, completed: false }
+            ]
+            : [
+                { id: 't1', label: 'West Anemone Step', x: -9.2, z: 2.5, completed: false, requiresCarry: objectiveType === 'repair_supplies' },
+                { id: 't2', label: 'North-West Coral Arch', x: -7.5, z: -8.5, completed: false, requiresCarry: objectiveType === 'repair_supplies' },
+                { id: 't3', label: 'East Kelp Causeway', x: 9.2, z: -2.0, completed: false, requiresCarry: objectiveType === 'repair_supplies' },
+                { id: 't4', label: 'Lagoon Sanctuary Arch', x: 0.0, z: -12.8, completed: false, requiresCarry: objectiveType === 'repair_supplies' }
+            ];
     } else {
-        // coop_beacon (Days 7, 14, 21, 30)
-        layout.targets = [
-            { id: 'op1', label: 'West Co-Op Plate', x: -6.4, z: -6.8, completed: false, coopPlate: true },
-            { id: 'op2', label: 'East Co-Op Plate', x: 6.4, z: -6.8, completed: false, coopPlate: true },
-            { id: 'op3', label: dayNum === 30 ? 'Great Harbor Spire' : 'Harbor Team Beacon', x: 0.0, z: -14.6, completed: false, isFinalSpire: true }
+        // spire_terraces (Multi-Level Mediterranean Hillside Town)
+        layout.spawn = { x: 0, y: 0.65, z: 11.2 };
+        layout.botSpawn = { x: -2.8, y: 0.65, z: 10.6 };
+        layout.chapelPos = { x: 0, y: 4.2, z: -15.5 };
+        layout.anchorPos = { x: 0, y: 0.65, z: 6.2 };
+        layout.dockSupplyPos = { x: -8.5, y: 0.65, z: 8.5 };
+        layout.spirePos = { x: 0, y: 4.2, z: -15.5 };
+        layout.palmCoords = [
+            [-12.5, 9.0, 1.0], [12.5, 9.0, 1.0], [-12.0, -2.0, 1.08],
+            [12.0, -2.0, 1.08], [-10.5, -13.0, 1.12], [10.5, -13.0, 1.12]
         ];
+        layout.lanternPosts = [[-5.5, 8.5], [5.5, 8.5], [-7.5, -2.0], [7.5, -2.0], [-5.0, -12.5], [5.0, -12.5]];
+        layout.banners = [[-6.2, 4.5], [6.2, 4.5], [-5.2, -9.5], [5.2, -9.5]];
+        layout.steppingStones = [[-3.5, 2.5], [3.5, 2.5], [0.0, -2.0], [0.0, -8.0]];
+        if (isCoop) {
+            layout.targets = [
+                { id: 'op1', label: 'West Market Terrace Pad', x: -7.2, z: -2.5, completed: false, coopPlate: true },
+                { id: 'op2', label: 'East Amphitheater Pad', x: 7.2, z: -2.5, completed: false, coopPlate: true },
+                { id: 'op3', label: 'Grand Sunspire Beacon', x: 0.0, z: -13.8, completed: false, isFinalSpire: true }
+            ];
+        } else if (objectiveType === 'calm_squall') {
+            layout.targets = [
+                { id: 'c1', label: 'Lower Market Bell', x: -8.5, z: 7.0, completed: false },
+                { id: 'c2', label: 'Amphitheater Bell', x: 8.5, z: -2.5, completed: false },
+                { id: 'c3', label: 'Sunspire Summit Bell', x: 0.0, z: -13.5, completed: false }
+            ];
+        } else {
+            layout.targets = [
+                { id: 't1', label: 'West Awning Stall', x: -8.5, z: 6.8, completed: false, requiresCarry: objectiveType === 'repair_supplies' },
+                { id: 't2', label: 'East Plaza Terrace', x: 8.5, z: -2.2, completed: false, requiresCarry: objectiveType === 'repair_supplies' },
+                { id: 't3', label: 'Amphitheater Steps', x: -8.0, z: -3.2, completed: false, requiresCarry: objectiveType === 'repair_supplies' },
+                { id: 't4', label: 'Sunspire Plaza Crest', x: 0.0, z: -13.5, completed: false, requiresCarry: objectiveType === 'repair_supplies' }
+            ];
+        }
+    }
+
+    // Stamp ground Y onto targets & anchor
+    layout.anchorPos.y = sampleBiomeGroundY(region, layout.anchorPos.x, layout.anchorPos.z);
+    layout.dockSupplyPos.y = sampleBiomeGroundY(region, layout.dockSupplyPos.x, layout.dockSupplyPos.z);
+    for (let i = 0; i < layout.targets.length; i += 1) {
+        layout.targets[i].y = sampleBiomeGroundY(region, layout.targets[i].x, layout.targets[i].z);
     }
 
     return layout;
@@ -211,19 +432,21 @@ export class DawnbreakMissionEngine {
         this.THREE = opts.THREE || DEFAULT_THREE;
         this.dayDef = opts.dayDef || {
             day: 1,
-            title: 'First Stones in the Mist',
+            title: 'First Shift at the Quay',
             week: 1,
-            act: 'First Things First',
+            act: 'Good Start, Good Crew',
+            region: 'harbor_port',
+            characterTrait: 'Friendship',
             mode: 'solo',
             activeRole: 'navigator',
-            scriptureRef: 'Psalm 127:1',
-            scriptureLine: 'Unless the Lord builds the house, the builders labor in vain.',
-            anchorPrayers: Array.from(DEFAULT_ANCHOR_PRAYERS),
+            scriptureRef: 'Proverbs 27:17',
+            scriptureLine: 'As iron sharpens iron, so one friend sharpens another.',
+            anchorPrayers: Array.from(DEFAULT_PEACE_PROMPTS),
             objectiveType: 'mist_trails',
-            objectiveLabel: 'Pause at the Quiet Anchor, then complete the harbor trail.',
+            objectiveLabel: 'Explore the L-shaped harbor docks and check all 4 mooring markers.',
             environmentMood: 'stormy_indigo',
-            reflectionLine: 'Every faithful step begins by pausing with the Lord.',
-            hangoutPrompt: 'What is one thing you want to invite God into first this week?'
+            reflectionLine: 'Great teams start with showing up warmly and taking the first step together.',
+            hangoutPrompt: 'What makes someone a great friend or teammate to start a new project with?'
         };
         this.unlockedRoles = Array.isArray(opts.unlockedRoles) && opts.unlockedRoles.length > 0
             ? opts.unlockedRoles.slice()
@@ -239,6 +462,8 @@ export class DawnbreakMissionEngine {
 
         this.palette = resolveMoodPalette(this.dayDef.environmentMood);
         this.layout = buildDawnbreakMissionLayout(this.dayDef);
+        this.region = this.layout.region;
+        this.isBoatMode = Boolean(this.layout.isBoatMode);
 
         // Runtime state
         this.disposed = false;
@@ -246,9 +471,9 @@ export class DawnbreakMissionEngine {
         this.rafId = null;
         this.elapsedSec = 0;
         this.startedAtMs = Date.now();
-        this.resolveLevel = 100; // Lantern Resolve (0..100)
+        this.resolveLevel = 100;
         this.anchorPrayerUsed = false;
-        this.prayerRippleTimer = 0; // 2.5s calm golden ripple
+        this.prayerRippleTimer = 0;
         this.selectedPrayerText = '';
         this.carryingSupply = false;
         this.completed = false;
@@ -259,9 +484,14 @@ export class DawnbreakMissionEngine {
         this.playerVelY = 0;
         this.playerHeading = Math.PI;
         this.botPos = { x: this.layout.botSpawn.x, y: this.layout.botSpawn.y, z: this.layout.botSpawn.z };
-        this.botTargetIdx = 0;
         this.input = { moveX: 0, moveZ: 0, jump: false, action: false };
         this.zoomScale = 1.0;
+
+        // Joystick lifecycle state
+        this.joyActivePointerId = null;
+        this._joyEl = null;
+        this._joyKnobEl = null;
+        this._joyCleanupFns = [];
 
         // Three.js & Main-Map Rig handles
         this.scene = null;
@@ -273,6 +503,9 @@ export class DawnbreakMissionEngine {
         this.horizonHandle = null;
         this.playerAvatar = null;
         this.playerGroup = null;
+        this.boatGroup = null;
+        this.boatSailMesh = null;
+        this.boatWakeMesh = null;
         this.botGroup = null;
         this.anchorRingMesh = null;
         this.rippleMesh = null;
@@ -282,6 +515,9 @@ export class DawnbreakMissionEngine {
         this.bannerMeshes = [];
         this.palmTrunksMesh = null;
         this.palmCrownsMesh = null;
+        this.coralInstancedMesh = null;
+        this.fishMeshes = [];
+        this.waterfallMesh = null;
         this.emberPoints = null;
         this.emberBasePos = null;
         this.chapelWindowMat = null;
@@ -314,12 +550,13 @@ export class DawnbreakMissionEngine {
 
         this.scene = new T.Scene();
         if (typeof T.Color === 'function') {
-            this.scene.background = new T.Color(this.palette.skyTop);
+            const bgHex = this.region === 'coral_lagoon' ? 0x0E7490 : this.palette.skyTop;
+            this.scene.background = new T.Color(bgHex);
         }
 
         const safeW = Math.max(320, Number(width) || 960);
         const safeH = Math.max(240, Number(height) || 540);
-        this.camera = new T.PerspectiveCamera(safeH > safeW ? 56 : 46, safeW / safeH, 0.2, 460);
+        this.camera = new T.PerspectiveCamera(safeH > safeW ? 56 : 46, safeW / safeH, 0.2, 480);
 
         const isEco = this.graphicsMode === 'eco';
         if (canvas && typeof T.WebGLRenderer === 'function') {
@@ -335,23 +572,22 @@ export class DawnbreakMissionEngine {
             if (typeof this.renderer.setSize === 'function') this.renderer.setSize(safeW, safeH, false);
         }
 
-        // Main-Map Crisp Renderer & 4-Phase Dawn Lighting Rig (SRGBColorSpace + ACESFilmicToneMapping)
         const _applyLight = typeof applyMainMapLightingAndAtmosphere === 'function'
             ? applyMainMapLightingAndAtmosphere
             : (typeof window !== 'undefined' && window.KoinoniaMainMapRig && window.KoinoniaMainMapRig.applyMainMapLightingAndAtmosphere);
         if (typeof _applyLight === 'function') {
             this.lightingHandle = _applyLight(T, this.scene, this.renderer, {
-                preset: this.palette.starryMode ? 'twilight' : 'dawn',
+                preset: this.region === 'coral_lagoon' ? 'coastal' : (this.palette.starryMode ? 'twilight' : 'dawn'),
                 ecoGraphics: isEco,
                 isRestMode: this.palette.starryMode,
-                hemiSky: this.palette.hemiSky,
+                hemiSky: this.region === 'coral_lagoon' ? 0x67E8F9 : this.palette.hemiSky,
                 hemiGround: this.palette.hemiGround,
-                hemiIntensity: Math.max(0.88, this.palette.hemiIntensity),
+                hemiIntensity: Math.max(0.9, this.palette.hemiIntensity),
                 sunHex: this.palette.sunHex,
-                sunIntensity: Math.max(1.35, this.palette.sunIntensity),
-                fogHex: this.palette.fogHex,
+                sunIntensity: Math.max(1.4, this.palette.sunIntensity),
+                fogHex: this.region === 'coral_lagoon' ? 0x0891B2 : this.palette.fogHex,
                 fogDensity: this.palette.fogDensity,
-                exposure: this.palette.starryMode ? 1.02 : 1.14
+                exposure: this.palette.starryMode ? 1.04 : 1.14
             });
         } else {
             if (typeof T.FogExp2 === 'function') this.scene.fog = new T.FogExp2(this.palette.fogHex, this.palette.fogDensity);
@@ -363,7 +599,6 @@ export class DawnbreakMissionEngine {
             }
         }
 
-        // Main-Map Camera Rig (smooth avatar follow, 360 drag-orbit, pinch/wheel/HUD zoom, camera-relative movement)
         const _createRig = typeof createMainMapCameraRig === 'function'
             ? createMainMapCameraRig
             : (typeof window !== 'undefined' && window.KoinoniaMainMapRig && window.KoinoniaMainMapRig.createMainMapCameraRig);
@@ -371,156 +606,445 @@ export class DawnbreakMissionEngine {
             this.cameraRig = _createRig({
                 canvas,
                 azimuth: 0.0,
-                elevation: 0.52,
-                radius: 17.5,
+                elevation: this.isBoatMode ? 0.44 : 0.52,
+                radius: this.isBoatMode ? 20.5 : 17.5,
                 minRadius: 8.5,
-                maxRadius: 38.0,
+                maxRadius: 42.0,
                 lookX: this.playerPos.x,
                 lookY: this.playerPos.y + 1.2,
                 lookZ: this.playerPos.z,
                 followYOffset: 1.2,
-                ignoreSelector: 'button, a, input, [data-kdb-joy], [data-kdb-modal-slot], .kdb-joy-pad, .kdb-card, .kdb-hud-actions, .kdb-role-wheel'
+                ignoreSelector: 'button, a, input, [data-kdb-joy], [data-kdb-modal-slot], .kdb-joy-pad, .kdb-controls-bottom, .kdb-action-cluster, .kdb-card, .kdb-hud-top, .kdb-hud-actions, .kdb-role-wheel'
             });
             this.cameraRig.applyViewport(this.camera, safeW, safeH);
         }
 
-        // 1. Main-Map Scenic Base (Animated Ocean, Foam, Mountains, Clouds, Sailboats + Instanced Coastal Flora)
+        // 1. Scenic Ocean & Horizon Backdrop (no circular island disc!)
         const _buildScenic = typeof buildMainMapScenicBase === 'function'
             ? buildMainMapScenicBase
             : (typeof window !== 'undefined' && window.KoinoniaMainMapRig && window.KoinoniaMainMapRig.buildMainMapScenicBase);
         if (typeof _buildScenic === 'function') {
             this.scenicBase = _buildScenic(T, this.scene, {
                 islandRadius: this.layout.islandRadius,
-                oceanY: -0.58,
+                oceanY: this.region === 'coral_lagoon' ? -0.95 : -0.45,
                 ecoGraphics: isEco,
                 isRestMode: this.palette.starryMode,
-                seed: 19900 + this.layout.day,
+                seed: 20100 + this.layout.day,
                 includeHorizon: true,
                 includeIslandBase: false,
-                includeNature: true,
-                natureInnerRadius: this.layout.islandRadius * 0.58,
-                natureOuterRadius: this.layout.islandRadius * 0.88,
-                natureBaseY: 0.56,
-                treeCount: 0,
-                bushCount: isEco ? 12 : 22,
-                flowerCount: isEco ? 16 : 30,
-                boulderCount: isEco ? 10 : 16,
-                isSpotAllowed: (x, z) => (Math.abs(x) > 3.8 || z < -11.5) && Math.hypot(x, z - 12.5) > 5.5
+                includeNature: false
             });
             this.horizonHandle = this.scenicBase ? this.scenicBase.horizonHandle : null;
         } else if (typeof buildScenicHorizonBackdrop === 'function') {
             try {
                 this.horizonHandle = buildScenicHorizonBackdrop(T, this.scene, {
                     islandRadius: this.layout.islandRadius,
-                    oceanY: -0.58,
+                    oceanY: this.region === 'coral_lagoon' ? -0.95 : -0.45,
                     ecoGraphics: isEco,
                     isRestMode: this.palette.starryMode,
-                    seed: 19900 + this.layout.day
+                    seed: 20100 + this.layout.day
                 });
             } catch (_err) { this.horizonHandle = null; }
         }
 
-        // 2. Sculpted Multi-Tier Coastal Island, Cobblestone Harbor Square & Detailed Harbor Chapel
-        this._buildIslandAndChapel();
+        // 2. Build one of the 5 genuinely distinct, non-circular 3D biomes
+        if (this.region === 'open_sea_voyage') {
+            this._buildOpenSeaVoyageBiome();
+        } else if (this.region === 'mountain_ridge') {
+            this._buildMountainRidgeBiome();
+        } else if (this.region === 'coral_lagoon') {
+            this._buildCoralLagoonBiome();
+        } else if (this.region === 'spire_terraces') {
+            this._buildSpireTerracesBiome();
+        } else {
+            this._buildHarborPortBiome();
+        }
 
-        // 3. Instanced Swaying Palms/Pines
-        this._buildInstancedPalms();
+        // 3. Instanced Biome Flora (palms/pines/kelp/olives)
+        this._buildInstancedFlora();
 
-        // 4. Hanging Pier String-Lanterns, Fluttering Banners & Ember/Firefly Particles
+        // 4. Warm Lantern Posts, Banners & Floating Sparkles/Bubbles
         this._buildLanternsBannersAndParticles();
 
-        // 5. Quiet Anchor + Golden Prayer Ripple + Objective Targets
-        this._buildAnchorAndObjectives();
+        // 5. Optional Peace Lantern + Golden Ripple + Objective Targets
+        this._buildPeaceLanternAndObjectives();
 
-        // 6. Universal Custom Player Avatar & Pip the Bot (for Co-Op days)
+        // 6. Universal Custom Player Avatar (+ Sailboat in open_sea_voyage) & Pip the Bot
         this._buildActors();
 
         this._updateCamera(safeW, safeH);
         return this.scene;
     }
 
-    _buildIslandAndChapel() {
+    // -------------------------------------------------------------------------
+    // BIOME 1: harbor_port — L-Shaped Coastal Port, Stone Quay & Timber Docks
+    // -------------------------------------------------------------------------
+    _buildHarborPortBiome() {
         const T = this.THREE;
-        // Multi-tier sculpted coastal headland: warm sandy beach ring + stone cliff rim + lush grassy plateau
-        const shore = new T.Mesh(
-            new T.CylinderGeometry(this.layout.islandRadius, this.layout.islandRadius + 2.6, 1.35, 32),
-            new T.MeshStandardMaterial({ color: 0xE8CFA0, roughness: 0.9, flatShading: true })
-        );
-        shore.position.set(0, -0.36, 0);
-        shore.receiveShadow = true;
-        this.scene.add(shore);
+        const quayStone = new T.MeshStandardMaterial({ color: 0xCBD5E1, roughness: 0.84, flatShading: true });
+        const quayWall = new T.MeshStandardMaterial({ color: 0x64748B, roughness: 0.88, flatShading: true });
+        const pierWood = new T.MeshStandardMaterial({ color: 0x92400E, roughness: 0.84, flatShading: true });
+        const timberDark = new T.MeshStandardMaterial({ color: 0x78350F, roughness: 0.82, flatShading: true });
+        const roofRed = new T.MeshStandardMaterial({ color: 0xB45309, roughness: 0.76, flatShading: true });
 
-        const cliffTrim = new T.Mesh(
-            new T.CylinderGeometry(this.layout.islandRadius - 1.35, this.layout.islandRadius - 0.55, 0.52, 28),
-            new T.MeshStandardMaterial({ color: 0x9CA3AF, roughness: 0.88, flatShading: true })
-        );
-        cliffTrim.position.set(0, 0.08, 0);
-        cliffTrim.receiveShadow = true;
-        this.scene.add(cliffTrim);
+        // Rectangular main stone quay (West + North L-base)
+        const westQuay = new T.Mesh(new T.BoxGeometry(16.0, 1.35, 26.0), quayStone);
+        westQuay.position.set(-8.0, -0.04, -1.0);
+        westQuay.receiveShadow = true;
+        this.scene.add(westQuay);
 
-        const grass = new T.Mesh(
-            new T.CylinderGeometry(this.layout.islandRadius - 2.1, this.layout.islandRadius - 1.2, 0.68, 32),
-            new T.MeshStandardMaterial({ color: 0x4E8E49, roughness: 0.86, flatShading: true })
-        );
-        grass.position.set(0, 0.28, 0);
-        grass.receiveShadow = true;
-        this.scene.add(grass);
+        const northQuay = new T.Mesh(new T.BoxGeometry(18.0, 1.35, 11.0), quayStone);
+        northQuay.position.set(7.5, -0.04, -8.5);
+        northQuay.receiveShadow = true;
+        this.scene.add(northQuay);
 
-        // Cobblestone Harbor Square & curbed stone walkways
-        const cobbleMat = new T.MeshStandardMaterial({ color: 0xCBD5E1, roughness: 0.84, flatShading: true });
-        const curbMat = new T.MeshStandardMaterial({ color: 0x94A3B8, roughness: 0.86, flatShading: true });
-        const square = new T.Mesh(new T.CylinderGeometry(5.6, 5.9, 0.16, 16), cobbleMat);
-        square.position.set(0, 0.64, 2.5);
-        square.receiveShadow = true;
-        this.scene.add(square);
+        // Stone seawall trim
+        const seaTrim = new T.Mesh(new T.BoxGeometry(16.4, 0.45, 26.4), quayWall);
+        seaTrim.position.set(-8.0, -0.5, -1.0);
+        this.scene.add(seaTrim);
 
-        const nsPath = new T.Mesh(new T.BoxGeometry(3.4, 0.15, 24.4), cobbleMat);
-        nsPath.position.set(0, 0.63, -1.5);
-        nsPath.receiveShadow = true;
-        this.scene.add(nsPath);
-        const ewPath = new T.Mesh(new T.BoxGeometry(21.2, 0.15, 2.8), cobbleMat);
-        ewPath.position.set(0, 0.63, 2.5);
-        ewPath.receiveShadow = true;
-        this.scene.add(ewPath);
+        // L-Shaped Wooden Timber Pier jutting over animated waves
+        const pierSouthArm = new T.Mesh(new T.BoxGeometry(16.5, 0.44, 5.2), pierWood);
+        pierSouthArm.position.set(7.2, 0.44, 8.2);
+        pierSouthArm.receiveShadow = true;
+        this.scene.add(pierSouthArm);
 
-        // Elevated Chapel Terrace & stone steps
-        const chapelTerrace = new T.Mesh(new T.CylinderGeometry(6.8, 7.4, 0.42, 16), curbMat);
-        chapelTerrace.position.set(this.layout.chapelPos.x, 0.72, this.layout.chapelPos.z);
-        chapelTerrace.receiveShadow = true;
-        this.scene.add(chapelTerrace);
-        for (let st = 0; st < 3; st += 1) {
-            const stepMesh = new T.Mesh(new T.BoxGeometry(3.2 - st * 0.2, 0.14, 0.65), cobbleMat);
-            stepMesh.position.set(this.layout.chapelPos.x, 0.68 + st * 0.1, this.layout.chapelPos.z + 5.6 - st * 0.55);
-            this.scene.add(stepMesh);
+        const pierEastArm = new T.Mesh(new T.BoxGeometry(5.2, 0.44, 15.0), pierWood);
+        pierEastArm.position.set(12.8, 0.44, 1.0);
+        pierEastArm.receiveShadow = true;
+        this.scene.add(pierEastArm);
+
+        // Pilings & mooring bollards along the L-pier
+        const bollardMat = new T.MeshStandardMaterial({ color: 0x475569, roughness: 0.8 });
+        const pilings = [[2.0, 10.4], [7.0, 10.4], [12.0, 10.4], [15.0, 6.0], [15.0, 0.5], [15.0, -5.0]];
+        for (let i = 0; i < pilings.length; i += 1) {
+            const [px, pz] = pilings[i];
+            const pile = new T.Mesh(new T.CylinderGeometry(0.18, 0.22, 2.2, 6), timberDark);
+            pile.position.set(px, -0.35, pz);
+            this.scene.add(pile);
+            const bol = new T.Mesh(new T.CylinderGeometry(0.16, 0.2, 0.56, 6), bollardMat);
+            bol.position.set(px, 0.92, pz);
+            this.scene.add(bol);
         }
 
-        // Coastal Wooden Pier with deck planks, pilings & mooring bollards
+        // Cargo Warehouse with sloped timber roof
+        const wh = new T.Group();
+        wh.position.set(-11.5, 0.65, 3.0);
+        const whWalls = new T.Mesh(new T.BoxGeometry(5.8, 3.2, 7.6), new T.MeshStandardMaterial({ color: 0xE2E8F0, roughness: 0.82 }));
+        whWalls.position.set(0, 1.6, 0);
+        const whRoof = new T.Mesh(new T.ConeGeometry(5.2, 2.2, 4), roofRed);
+        whRoof.position.set(0, 4.2, 0);
+        whRoof.rotation.y = Math.PI / 4;
+        wh.add(whWalls, whRoof);
+        this.scene.add(wh);
+
+        // Dock Cargo Crane
+        const cranePost = new T.Mesh(new T.BoxGeometry(0.55, 5.2, 0.55), new T.MeshStandardMaterial({ color: 0xD97706, roughness: 0.6 }));
+        cranePost.position.set(-3.2, 3.2, 8.8);
+        const craneJib = new T.Mesh(new T.BoxGeometry(4.6, 0.4, 0.4), new T.MeshStandardMaterial({ color: 0xF59E0B, roughness: 0.6 }));
+        craneJib.position.set(-1.2, 5.5, 8.8);
+        this.scene.add(cranePost, craneJib);
+
+        // Stacked Wooden Crates
+        const crateMat = new T.MeshStandardMaterial({ color: 0xB45309, roughness: 0.82 });
+        const crateSpots = [[-6.5, 6.2, 0.55], [-5.2, 6.2, 0.55], [-5.8, 6.2, 1.55], [5.8, 6.6, 0.55]];
+        for (let i = 0; i < crateSpots.length; i += 1) {
+            const [cx, cz, cy] = crateSpots[i];
+            const cr = new T.Mesh(new T.BoxGeometry(1.1, 1.0, 1.1), crateMat);
+            cr.position.set(cx, 0.65 + cy, cz);
+            this.scene.add(cr);
+        }
+
+        // Moored Sailboat bobbing beside the L-pier
+        const mooredBoat = new T.Group();
+        mooredBoat.position.set(5.5, 0.05, 0.5);
+        const hull = new T.Mesh(new T.BoxGeometry(2.2, 0.75, 4.4), new T.MeshStandardMaterial({ color: 0xF8FAFC, roughness: 0.65 }));
+        const mast = new T.Mesh(new T.CylinderGeometry(0.08, 0.1, 4.2, 6), timberDark);
+        mast.position.set(0, 2.2, 0);
+        const sail = new T.Mesh(new T.ConeGeometry(1.2, 2.8, 3), new T.MeshStandardMaterial({ color: 0xFEF3C7, roughness: 0.7 }));
+        sail.position.set(0, 2.4, 0.35);
+        mooredBoat.add(hull, mast, sail);
+        this.scene.add(mooredBoat);
+
+        // Cozy Lakeside Pavilion / Lighthouse Chapel at NW corner
+        this._buildBeaconPavilion(this.layout.chapelPos.x, 0.65, this.layout.chapelPos.z);
+    }
+
+    // -------------------------------------------------------------------------
+    // BIOME 2: open_sea_voyage — Playable Boat Ride, Sea-Stacks & Channel Buoys
+    // -------------------------------------------------------------------------
+    _buildOpenSeaVoyageBiome() {
+        const T = this.THREE;
+        const rockMat = new T.MeshStandardMaterial({ color: 0x64748B, roughness: 0.9, flatShading: true });
+        const sandMat = new T.MeshStandardMaterial({ color: 0xFDE68A, roughness: 0.92, flatShading: true });
         const pierMat = new T.MeshStandardMaterial({ color: 0x92400E, roughness: 0.84, flatShading: true });
-        const bollardMat = new T.MeshStandardMaterial({ color: 0x57534E, roughness: 0.85, flatShading: true });
-        const pier = new T.Mesh(new T.BoxGeometry(5.8, 0.44, 7.8), pierMat);
-        pier.position.set(0, 0.46, 13.4);
-        pier.receiveShadow = true;
-        this.scene.add(pier);
-        for (let p = 0; p < 4; p += 1) {
-            const pz = 10.6 + p * 2.1;
-            for (const px of [-2.65, 2.65]) {
-                const piling = new T.Mesh(new T.CylinderGeometry(0.16, 0.2, 2.2, 6), pierMat);
-                piling.position.set(px, -0.35, pz);
-                this.scene.add(piling);
-                const bollard = new T.Mesh(new T.CylinderGeometry(0.14, 0.18, 0.58, 6), bollardMat);
-                bollard.position.set(px * 0.92, 0.94, pz);
-                this.scene.add(bollard);
+
+        // Starter wooden launch dock (South)
+        const startDock = new T.Mesh(new T.BoxGeometry(9.0, 0.55, 4.5), pierMat);
+        startDock.position.set(0, 0.25, 20.5);
+        this.scene.add(startDock);
+
+        // North Lighthouse Islet & Dock
+        const lhIsland = new T.Mesh(new T.BoxGeometry(11.5, 1.4, 8.0), sandMat);
+        lhIsland.position.set(0, 0.0, -21.5);
+        this.scene.add(lhIsland);
+        const lhDock = new T.Mesh(new T.BoxGeometry(5.5, 0.5, 4.2), pierMat);
+        lhDock.position.set(0, 0.22, -16.8);
+        this.scene.add(lhDock);
+        this._buildBeaconPavilion(0, 0.7, -21.8);
+
+        // Elongated rocky sea-stacks framing the navigable sea channel
+        const stacks = [
+            [-17.5, 6.0, 6.2, 7.5], [-15.5, -13.0, 5.4, 8.2],
+            [18.0, -4.5, 6.8, 9.0], [16.0, 10.5, 5.0, 6.0],
+            [-21.0, -3.5, 4.5, 6.8], [20.5, -14.5, 5.2, 7.2]
+        ];
+        for (let i = 0; i < stacks.length; i += 1) {
+            const [sx, sz, rad, h] = stacks[i];
+            const stack = new T.Mesh(new T.ConeGeometry(rad * 0.72, h, 7), rockMat);
+            stack.position.set(sx, h * 0.4 - 0.5, sz);
+            this.scene.add(stack);
+            const sandBar = new T.Mesh(new T.BoxGeometry(rad * 1.4, 0.65, rad * 1.1), sandMat);
+            sandBar.position.set(sx, -0.15, sz);
+            this.scene.add(sandBar);
+        }
+
+        // Floating Channel Buoys lining the sea route
+        const buoyRed = new T.MeshStandardMaterial({ color: 0xEF4444, roughness: 0.5 });
+        const buoyWhite = new T.MeshStandardMaterial({ color: 0xF8FAFC, roughness: 0.5 });
+        const buoys = [[-7.0, 10.0], [7.0, 10.0], [-9.0, 0.0], [9.0, 0.0], [-7.5, -11.0], [7.5, -11.0]];
+        for (let i = 0; i < buoys.length; i += 1) {
+            const [bx, bz] = buoys[i];
+            const bBase = new T.Mesh(new T.CylinderGeometry(0.55, 0.75, 0.9, 8), i % 2 === 0 ? buoyRed : buoyWhite);
+            bBase.position.set(bx, 0.15, bz);
+            const bTop = new T.Mesh(new T.ConeGeometry(0.45, 0.9, 6), i % 2 === 0 ? buoyWhite : buoyRed);
+            bTop.position.set(bx, 1.0, bz);
+            this.scene.add(bBase, bTop);
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // BIOME 3: mountain_ridge — Zigzag 3-Tier Switchbacks, Bridge & Waterfall
+    // -------------------------------------------------------------------------
+    _buildMountainRidgeBiome() {
+        const T = this.THREE;
+        const cliffMat = new T.MeshStandardMaterial({ color: 0x6B7280, roughness: 0.9, flatShading: true });
+        const grassMat = new T.MeshStandardMaterial({ color: 0x3F8E47, roughness: 0.86, flatShading: true });
+        const pathMat = new T.MeshStandardMaterial({ color: 0xD6D3D1, roughness: 0.88, flatShading: true });
+        const bridgeWood = new T.MeshStandardMaterial({ color: 0x92400E, roughness: 0.82 });
+
+        // Tier 1 (South Trailhead Plateau, y = 0.65)
+        const tier1 = new T.Mesh(new T.BoxGeometry(24.0, 1.4, 11.5), grassMat);
+        tier1.position.set(0, -0.05, 10.2);
+        this.scene.add(tier1);
+
+        // Stone Ramp 1 -> 2 (East side switchback)
+        const ramp1 = new T.Mesh(new T.BoxGeometry(5.8, 0.6, 5.2), pathMat);
+        ramp1.position.set(4.5, 1.75, 3.5);
+        ramp1.rotation.x = 0.48;
+        this.scene.add(ramp1);
+
+        // Tier 2 (Mid Canyon Split Ledges + Wooden Suspension Bridge, y = 3.0)
+        const tier2West = new T.Mesh(new T.BoxGeometry(10.0, 3.6, 9.5), cliffMat);
+        tier2West.position.set(-7.5, 1.2, -3.0);
+        const tier2East = new T.Mesh(new T.BoxGeometry(10.0, 3.6, 9.5), cliffMat);
+        tier2East.position.set(7.5, 1.2, -3.0);
+        const tier2TopW = new T.Mesh(new T.BoxGeometry(10.2, 0.45, 9.6), grassMat);
+        tier2TopW.position.set(-7.5, 2.85, -3.0);
+        const tier2TopE = new T.Mesh(new T.BoxGeometry(10.2, 0.45, 9.6), grassMat);
+        tier2TopE.position.set(7.5, 2.85, -3.0);
+        this.scene.add(tier2West, tier2East, tier2TopW, tier2TopE);
+
+        // Wooden Suspension Bridge spanning the mid canyon gap
+        const bridgeDeck = new T.Mesh(new T.BoxGeometry(6.8, 0.35, 3.8), bridgeWood);
+        bridgeDeck.position.set(0, 2.86, -3.0);
+        this.scene.add(bridgeDeck);
+        for (const bx of [-2.8, 2.8]) {
+            for (const bz of [-4.7, -1.3]) {
+                const post = new T.Mesh(new T.CylinderGeometry(0.12, 0.14, 1.8, 6), bridgeWood);
+                post.position.set(bx, 3.7, bz);
+                this.scene.add(post);
             }
         }
 
-        // Richly Detailed Harbor Chapel (stone foundation, timber roof beams, arched glowing stained glass, Cross-Beacon)
-        const chapel = new T.Group();
-        chapel.position.set(this.layout.chapelPos.x, this.layout.chapelPos.y + 0.26, this.layout.chapelPos.z);
+        // Stone Ramp 2 -> 3 (West side switchback)
+        const ramp2 = new T.Mesh(new T.BoxGeometry(5.8, 0.6, 5.2), pathMat);
+        ramp2.position.set(-4.5, 4.1, -9.5);
+        ramp2.rotation.x = 0.48;
+        this.scene.add(ramp2);
 
-        const stoneMat = new T.MeshStandardMaterial({ color: 0xE7E5E4, roughness: 0.8, flatShading: true });
-        const foundationMat = new T.MeshStandardMaterial({ color: 0xA8A29E, roughness: 0.88, flatShading: true });
-        const timberMat = new T.MeshStandardMaterial({ color: 0x78350F, roughness: 0.8, flatShading: true });
-        const roofMat = new T.MeshStandardMaterial({ color: 0x9A3412, roughness: 0.76, flatShading: true });
+        // Tier 3 (Highland Summit Lookout, y = 5.4)
+        const tier3 = new T.Mesh(new T.BoxGeometry(22.0, 6.0, 10.5), cliffMat);
+        tier3.position.set(0, 2.4, -16.2);
+        const tier3Top = new T.Mesh(new T.BoxGeometry(22.2, 0.5, 10.6), grassMat);
+        tier3Top.position.set(0, 5.22, -16.2);
+        this.scene.add(tier3, tier3Top);
+
+        // Cascading Animated Blue Waterfall pouring down the canyon face
+        const wfMat = new T.MeshStandardMaterial({
+            color: 0x38BDF8,
+            emissive: 0x0284C7,
+            emissiveIntensity: 0.55,
+            transparent: true,
+            opacity: 0.82
+        });
+        this.waterfallMesh = new T.Mesh(new T.BoxGeometry(3.2, 6.4, 0.45), wfMat);
+        this.waterfallMesh.position.set(0, 2.6, -10.8);
+        this.scene.add(this.waterfallMesh);
+
+        // Summit Lookout Pavilion
+        this._buildBeaconPavilion(0, 5.4, -18.0);
+    }
+
+    // -------------------------------------------------------------------------
+    // BIOME 4: coral_lagoon — Turquoise Reef, Coral Arches, Kelp & Gliding Fish
+    // -------------------------------------------------------------------------
+    _buildCoralLagoonBiome() {
+        const T = this.THREE;
+        const sandFloorMat = new T.MeshStandardMaterial({ color: 0x99F6E4, roughness: 0.88, flatShading: true });
+        const stoneStepMat = new T.MeshStandardMaterial({ color: 0xCBD5E1, roughness: 0.78, flatShading: true });
+        const waterSurfaceMat = new T.MeshStandardMaterial({
+            color: 0x22D3EE,
+            emissive: 0x0891B2,
+            emissiveIntensity: 0.25,
+            transparent: true,
+            opacity: 0.36
+        });
+
+        // Submerged sandy lagoon floor & translucent shallow water plane
+        const floor = new T.Mesh(new T.BoxGeometry(34.0, 0.8, 34.0), sandFloorMat);
+        floor.position.set(0, -0.35, -1.0);
+        this.scene.add(floor);
+        const waterFilm = new T.Mesh(new T.PlaneGeometry(36.0, 36.0), waterSurfaceMat);
+        waterFilm.rotation.x = -Math.PI / 2;
+        waterFilm.position.set(0, 0.22, -1.0);
+        this.scene.add(waterFilm);
+
+        // Stepped submerged stone causeways (non-circular branching reef paths)
+        const causeways = [
+            [0, 5.0, 4.4, 15.0],
+            [-6.5, -2.0, 12.0, 3.8],
+            [6.5, -2.0, 12.0, 3.8],
+            [0, -9.0, 4.8, 12.0]
+        ];
+        for (let i = 0; i < causeways.length; i += 1) {
+            const [cx, cz, cw, cd] = causeways[i];
+            const seg = new T.Mesh(new T.BoxGeometry(cw, 0.55, cd), stoneStepMat);
+            seg.position.set(cx, 0.18, cz);
+            this.scene.add(seg);
+        }
+
+        // Curved Coral Arches spanning the lagoon walkways
+        const archColors = [0xFB7185, 0xF59E0B, 0xA78BFA];
+        const archPos = [[-6.5, -2.0, 0], [6.5, -2.0, 0], [0, -7.5, Math.PI / 2]];
+        for (let i = 0; i < archPos.length; i += 1) {
+            const [ax, az, rotY] = archPos[i];
+            const arch = new T.Mesh(
+                new T.TorusGeometry(3.4, 0.48, 8, 18, Math.PI),
+                new T.MeshStandardMaterial({ color: archColors[i % archColors.length], roughness: 0.65, flatShading: true })
+            );
+            arch.position.set(ax, 0.45, az);
+            arch.rotation.y = rotY;
+            this.scene.add(arch);
+        }
+
+        // Instanced Glowing Coral & Sea-Anemone Formations
+        if (typeof T.InstancedMesh === 'function') {
+            const coralCount = this.graphicsMode === 'eco' ? 14 : 24;
+            const cGeom = new T.OctahedronGeometry(0.65, 0);
+            const cMat = new T.MeshStandardMaterial({
+                color: 0xF472B6,
+                emissive: 0xEC4899,
+                emissiveIntensity: 0.5,
+                roughness: 0.6
+            });
+            this.coralInstancedMesh = new T.InstancedMesh(cGeom, cMat, coralCount);
+            for (let i = 0; i < coralCount; i += 1) {
+                const side = i % 2 === 0 ? -1 : 1;
+                const cx = side * (4.5 + (i % 6) * 2.1);
+                const cz = -13.0 + i * 1.15;
+                this._dummy.position.set(cx, 0.65, cz);
+                this._dummy.rotation.set(0, i * 0.6, 0);
+                const sc = 0.75 + (i % 3) * 0.35;
+                this._dummy.scale.set(sc, sc * 1.3, sc);
+                this._dummy.updateMatrix();
+                this.coralInstancedMesh.setMatrixAt(i, this._dummy.matrix);
+            }
+            this.scene.add(this.coralInstancedMesh);
+        }
+
+        // Schooling Fish gliding overhead
+        this.fishMeshes = [];
+        const fishMat = new T.MeshStandardMaterial({ color: 0xFDE047, emissive: 0xF59E0B, emissiveIntensity: 0.4 });
+        const fishCount = this.graphicsMode === 'eco' ? 6 : 10;
+        for (let i = 0; i < fishCount; i += 1) {
+            const fish = new T.Mesh(new T.ConeGeometry(0.24, 0.9, 5), fishMat);
+            fish.rotation.z = Math.PI / 2;
+            fish.position.set(Math.cos(i) * 7, 3.6 + (i % 3) * 0.7, Math.sin(i) * 7);
+            this.scene.add(fish);
+            this.fishMeshes.push(fish);
+        }
+
+        this._buildBeaconPavilion(0, 0.45, -14.8);
+    }
+
+    // -------------------------------------------------------------------------
+    // BIOME 5: spire_terraces — Multi-Level Mediterranean Hillside Town & Spire
+    // -------------------------------------------------------------------------
+    _buildSpireTerracesBiome() {
+        const T = this.THREE;
+        const plasterMat = new T.MeshStandardMaterial({ color: 0xFEF3C7, roughness: 0.82, flatShading: true });
+        const stoneMat = new T.MeshStandardMaterial({ color: 0xCBD5E1, roughness: 0.85, flatShading: true });
+        const terraMat = new T.MeshStandardMaterial({ color: 0xC2410C, roughness: 0.78, flatShading: true });
+
+        // 3 Stepped Rectangular Terraces
+        const t1 = new T.Mesh(new T.BoxGeometry(28.0, 1.3, 11.0), stoneMat);
+        t1.position.set(0, 0.0, 9.0);
+        const t2 = new T.Mesh(new T.BoxGeometry(26.0, 3.0, 10.5), stoneMat);
+        t2.position.set(0, 0.9, -1.5);
+        const t3 = new T.Mesh(new T.BoxGeometry(22.0, 4.8, 10.5), stoneMat);
+        t3.position.set(0, 1.8, -13.0);
+        this.scene.add(t1, t2, t3);
+
+        // Stone Staircase Ramps between terraces
+        const stair1 = new T.Mesh(new T.BoxGeometry(5.6, 0.55, 4.2), plasterMat);
+        stair1.position.set(0, 1.5, 3.2);
+        stair1.rotation.x = 0.42;
+        const stair2 = new T.Mesh(new T.BoxGeometry(5.6, 0.55, 4.2), plasterMat);
+        stair2.position.set(0, 3.25, -7.8);
+        stair2.rotation.x = 0.42;
+        this.scene.add(stair1, stair2);
+
+        // Colorful Market Awnings on Terrace 1 & 2
+        const awningColors = [0xEA580C, 0x0284C7, 0x10B981, 0xF59E0B];
+        const stalls = [[-9.2, 7.8, 0.65], [9.2, 7.8, 0.65], [-9.2, -2.5, 2.4], [9.2, -2.5, 2.4]];
+        for (let i = 0; i < stalls.length; i += 1) {
+            const [sx, sz, sy] = stalls[i];
+            const counter = new T.Mesh(new T.BoxGeometry(3.6, 1.2, 2.2), plasterMat);
+            counter.position.set(sx, sy + 0.6, sz);
+            const canopy = new T.Mesh(new T.BoxGeometry(4.0, 0.35, 2.8), new T.MeshStandardMaterial({ color: awningColors[i % awningColors.length], roughness: 0.65 }));
+            canopy.position.set(sx, sy + 2.4, sz);
+            this.scene.add(counter, canopy);
+        }
+
+        // Amphitheater curved seating steps on Terrace 2
+        for (let s = 0; s < 3; s += 1) {
+            const bench = new T.Mesh(new T.BoxGeometry(8.0 + s * 1.4, 0.42, 0.75), terraMat);
+            bench.position.set(0, 2.55 + s * 0.38, -4.4 - s * 0.85);
+            this.scene.add(bench);
+        }
+
+        // Grand Sunspire Plaza Pavilion at the summit
+        this._buildBeaconPavilion(0, 4.2, -16.2);
+    }
+
+    _buildBeaconPavilion(x, baseY, z) {
+        const T = this.THREE;
+        const pav = new T.Group();
+        pav.position.set(x, baseY, z);
+
+        const stoneMat = new T.MeshStandardMaterial({ color: 0xF1F5F9, roughness: 0.78, flatShading: true });
+        const roofMat = new T.MeshStandardMaterial({ color: 0xB45309, roughness: 0.74, flatShading: true });
         this.chapelWindowMat = new T.MeshStandardMaterial({
             color: 0xFEF08A,
             emissive: this.palette.chapelGlow,
@@ -528,114 +1052,59 @@ export class DawnbreakMissionEngine {
             roughness: 0.3
         });
 
-        const plinth = new T.Mesh(new T.BoxGeometry(6.9, 0.55, 5.9), foundationMat);
-        plinth.position.set(0, 0.28, 0);
-        chapel.add(plinth);
-
-        const walls = new T.Mesh(new T.BoxGeometry(6.2, 3.7, 5.2), stoneMat);
-        walls.position.set(0, 2.25, 0);
-        walls.castShadow = true;
-        walls.receiveShadow = true;
-        chapel.add(walls);
-
-        // Corner timber buttress beams
-        for (const bx of [-3.08, 3.08]) {
-            for (const bz of [-2.58, 2.58]) {
-                const beam = new T.Mesh(new T.BoxGeometry(0.32, 3.85, 0.32), timberMat);
-                beam.position.set(bx, 2.3, bz);
-                chapel.add(beam);
-            }
-        }
-
-        // Pitched timber roof + ridge beam
-        const roof = new T.Mesh(new T.ConeGeometry(5.05, 2.75, 4), roofMat);
-        roof.position.set(0, 5.35, 0);
+        const walls = new T.Mesh(new T.BoxGeometry(5.4, 3.4, 4.6), stoneMat);
+        walls.position.set(0, 1.7, 0);
+        const roof = new T.Mesh(new T.ConeGeometry(4.4, 2.4, 4), roofMat);
+        roof.position.set(0, 4.5, 0);
         roof.rotation.y = Math.PI / 4;
-        roof.castShadow = true;
-        chapel.add(roof);
+        const win = new T.Mesh(new T.CircleGeometry(0.65, 14), this.chapelWindowMat);
+        win.position.set(0, 2.2, 2.34);
+        pav.add(walls, roof, win);
 
-        // Arched sanctuary wooden doorway + warm threshold glow
-        const doorFrame = new T.Mesh(new T.BoxGeometry(1.9, 2.5, 0.28), timberMat);
-        doorFrame.position.set(0, 1.5, 2.58);
-        chapel.add(doorFrame);
-        const doorGlow = new T.Mesh(new T.BoxGeometry(1.42, 2.18, 0.32), this.chapelWindowMat);
-        doorGlow.position.set(0, 1.4, 2.62);
-        chapel.add(doorGlow);
-
-        // Glowing stained-glass rose window + side lancets
-        const roseWin = new T.Mesh(new T.CircleGeometry(0.68, 16), this.chapelWindowMat);
-        roseWin.position.set(0, 3.35, 2.64);
-        chapel.add(roseWin);
-
-        const sideOffsets = [-1.55, 0, 1.55];
-        for (let i = 0; i < sideOffsets.length; i += 1) {
-            const winL = new T.Mesh(new T.BoxGeometry(0.18, 1.55, 0.72), this.chapelWindowMat);
-            winL.position.set(-3.12, 2.35, sideOffsets[i]);
-            chapel.add(winL);
-            const winR = new T.Mesh(new T.BoxGeometry(0.18, 1.55, 0.72), this.chapelWindowMat);
-            winR.position.set(3.12, 2.35, sideOffsets[i]);
-            chapel.add(winR);
-        }
-
-        // Warm Cross-Beacon atop the Harbor Chapel
-        const crossGroup = new T.Group();
-        crossGroup.position.set(0, 7.05, 0);
-        const crossMat = new T.MeshStandardMaterial({
+        // Warm Golden Spire Beacon atop pavilion
+        const beaconGroup = new T.Group();
+        beaconGroup.position.set(0, 6.2, 0);
+        const beaconMat = new T.MeshStandardMaterial({
             color: 0xFEF08A,
             emissive: 0xF59E0B,
             emissiveIntensity: 1.55,
             roughness: 0.25
         });
-        const vBar = new T.Mesh(new T.BoxGeometry(0.26, 1.65, 0.26), crossMat);
-        const hBar = new T.Mesh(new T.BoxGeometry(1.02, 0.24, 0.26), crossMat);
-        hBar.position.set(0, 0.3, 0);
-        crossGroup.add(vBar, hBar);
-        chapel.add(crossGroup);
-        this.crossBeaconMesh = crossGroup;
+        const vBar = new T.Mesh(new T.BoxGeometry(0.24, 1.45, 0.24), beaconMat);
+        const hBar = new T.Mesh(new T.BoxGeometry(0.92, 0.22, 0.24), beaconMat);
+        hBar.position.set(0, 0.25, 0);
+        beaconGroup.add(vBar, hBar);
+        pav.add(beaconGroup);
+        this.crossBeaconMesh = beaconGroup;
 
-        this.scene.add(chapel);
-
-        // Great Harbor Spire on North Bluff
-        const spireBase = new T.Mesh(
-            new T.CylinderGeometry(1.1, 1.65, 5.2, 8),
-            new T.MeshStandardMaterial({ color: 0xE2E8F0, roughness: 0.72, flatShading: true })
-        );
-        spireBase.position.set(this.layout.spirePos.x, 3.1, this.layout.spirePos.z);
-        this.scene.add(spireBase);
-        const spireLantern = new T.Mesh(
-            new T.OctahedronGeometry(0.85, 0),
-            new T.MeshStandardMaterial({
-                color: 0xFDE047,
-                emissive: 0xF59E0B,
-                emissiveIntensity: this.layout.day >= 24 ? 1.8 : 0.95
-            })
-        );
-        spireLantern.position.set(this.layout.spirePos.x, 6.2, this.layout.spirePos.z);
-        this.scene.add(spireLantern);
+        this.scene.add(pav);
     }
 
-    _buildInstancedPalms() {
+    _buildInstancedFlora() {
         const T = this.THREE;
         const coords = this.layout.palmCoords;
         if (!Array.isArray(coords) || coords.length === 0) return;
 
-        const trunkGeom = new T.CylinderGeometry(0.18, 0.32, 3.6, 6);
-        const trunkMat = new T.MeshStandardMaterial({ color: 0x78350F, roughness: 0.9 });
-        const crownGeom = new T.ConeGeometry(1.65, 2.2, 7);
-        const crownMat = new T.MeshStandardMaterial({ color: 0x15803D, roughness: 0.8 });
+        const isKelp = this.region === 'coral_lagoon';
+        const isPine = this.region === 'mountain_ridge';
+        const trunkGeom = new T.CylinderGeometry(isKelp ? 0.14 : 0.18, isKelp ? 0.18 : 0.32, isKelp ? 3.2 : 3.6, 6);
+        const trunkMat = new T.MeshStandardMaterial({ color: isKelp ? 0x0F766E : 0x78350F, roughness: 0.88 });
+        const crownGeom = new T.ConeGeometry(isKelp ? 0.85 : (isPine ? 1.45 : 1.65), isPine ? 3.1 : 2.2, 7);
+        const crownMat = new T.MeshStandardMaterial({ color: isKelp ? 0x14B8A6 : (isPine ? 0x166534 : 0x15803D), roughness: 0.8 });
 
         if (typeof T.InstancedMesh === 'function') {
             this.palmTrunksMesh = new T.InstancedMesh(trunkGeom, trunkMat, coords.length);
             this.palmCrownsMesh = new T.InstancedMesh(crownGeom, crownMat, coords.length);
             for (let i = 0; i < coords.length; i += 1) {
                 const [px, pz, sc] = coords[i];
-                this._dummy.position.set(px, 2.1 * sc, pz);
+                const gy = sampleBiomeGroundY(this.region, px, pz);
+                this._dummy.position.set(px, gy + 1.7 * sc, pz);
                 this._dummy.rotation.set(0, i * 0.7, 0);
                 this._dummy.scale.set(sc, sc, sc);
                 this._dummy.updateMatrix();
                 this.palmTrunksMesh.setMatrixAt(i, this._dummy.matrix);
 
-                this._dummy.position.set(px, 4.1 * sc, pz);
+                this._dummy.position.set(px, gy + 3.6 * sc, pz);
                 this._dummy.updateMatrix();
                 this.palmCrownsMesh.setMatrixAt(i, this._dummy.matrix);
             }
@@ -655,15 +1124,15 @@ export class DawnbreakMissionEngine {
 
         for (let i = 0; i < this.layout.lanternPosts.length; i += 1) {
             const [lx, lz] = this.layout.lanternPosts[i];
-            const post = new T.Mesh(new T.CylinderGeometry(0.08, 0.1, 2.5, 6), postMat);
-            post.position.set(lx, 1.85, lz);
+            const gy = sampleBiomeGroundY(this.region, lx, lz);
+            const post = new T.Mesh(new T.CylinderGeometry(0.08, 0.1, 2.4, 6), postMat);
+            post.position.set(lx, gy + 1.2, lz);
             this.scene.add(post);
             const bulb = new T.Mesh(new T.SphereGeometry(0.24, 8, 8), bulbMat);
-            bulb.position.set(lx, 3.15, lz);
+            bulb.position.set(lx, gy + 2.5, lz);
             this.scene.add(bulb);
         }
 
-        // Fluttering banners
         const bannerMat = new T.MeshStandardMaterial({
             color: this.layout.day >= 24 ? 0xF59E0B : 0x0284C7,
             roughness: 0.65,
@@ -671,17 +1140,18 @@ export class DawnbreakMissionEngine {
         });
         for (let i = 0; i < this.layout.banners.length; i += 1) {
             const [bx, bz] = this.layout.banners[i];
-            const pole = new T.Mesh(new T.CylinderGeometry(0.06, 0.08, 3.4, 6), postMat);
-            pole.position.set(bx, 2.3, bz);
+            const gy = sampleBiomeGroundY(this.region, bx, bz);
+            const pole = new T.Mesh(new T.CylinderGeometry(0.06, 0.08, 3.2, 6), postMat);
+            pole.position.set(bx, gy + 1.6, bz);
             this.scene.add(pole);
             const flag = new T.Mesh(new T.PlaneGeometry(1.1, 0.62), bannerMat);
-            flag.position.set(bx + 0.56, 3.55, bz);
+            flag.position.set(bx + 0.56, gy + 2.85, bz);
             this.scene.add(flag);
             this.bannerMeshes.push(flag);
         }
 
-        // Gentle rising ember / firefly particles (zero per-frame allocation)
-        const count = this.graphicsMode === 'eco' ? 24 : 48;
+        // Rising warm sparkles or coral lagoon bubbles (zero per-frame allocations)
+        const count = this.graphicsMode === 'eco' ? 24 : 44;
         const positions = new Float32Array(count * 3);
         this.emberBasePos = new Float32Array(count * 3);
         for (let i = 0; i < count; i += 1) {
@@ -702,28 +1172,31 @@ export class DawnbreakMissionEngine {
             pGeom.setAttribute('position', new T.BufferAttribute(positions, 3));
         }
         const pMat = new T.PointsMaterial({
-            color: 0xFDE047,
-            size: 0.24,
+            color: this.region === 'coral_lagoon' ? 0xA5F3FC : 0xFDE047,
+            size: this.region === 'coral_lagoon' ? 0.28 : 0.24,
             transparent: true,
-            opacity: 0.8
+            opacity: 0.82
         });
         this.emberPoints = new T.Points(pGeom, pMat);
         this.scene.add(this.emberPoints);
     }
 
-    _buildAnchorAndObjectives() {
+    _buildPeaceLanternAndObjectives() {
         const T = this.THREE;
-        // Quiet Anchor stone altar in front of the Harbor Chapel
-        const altar = new T.Mesh(
-            new T.CylinderGeometry(0.85, 1.05, 0.9, 8),
+        const ax = this.layout.anchorPos.x;
+        const ay = this.layout.anchorPos.y;
+        const az = this.layout.anchorPos.z;
+
+        // Warm Optional Peace Lantern pedestal
+        const pedestal = new T.Mesh(
+            new T.CylinderGeometry(0.75, 0.95, 0.85, 8),
             new T.MeshStandardMaterial({ color: 0xE7E5E4, roughness: 0.7 })
         );
-        altar.position.set(this.layout.anchorPos.x, 1.05, this.layout.anchorPos.z);
-        this.scene.add(altar);
+        pedestal.position.set(ax, ay + 0.42, az);
+        this.scene.add(pedestal);
 
-        // Glowing golden aura ring around Quiet Anchor
         this.anchorRingMesh = new T.Mesh(
-            new T.TorusGeometry(1.7, 0.09, 8, 24),
+            new T.TorusGeometry(1.55, 0.09, 8, 24),
             new T.MeshStandardMaterial({
                 color: 0xFDE047,
                 emissive: 0xF59E0B,
@@ -731,10 +1204,10 @@ export class DawnbreakMissionEngine {
             })
         );
         this.anchorRingMesh.rotation.x = Math.PI / 2;
-        this.anchorRingMesh.position.set(this.layout.anchorPos.x, 0.78, this.layout.anchorPos.z);
+        this.anchorRingMesh.position.set(ax, ay + 0.16, az);
         this.scene.add(this.anchorRingMesh);
 
-        // Expanding 2.5s golden prayer ripple ring (hidden until prayed)
+        // Expanding 2.5s golden peace ripple ring (shown on optional Pause & Center)
         this.rippleMesh = new T.Mesh(
             new T.TorusGeometry(1.0, 0.12, 8, 32),
             new T.MeshStandardMaterial({
@@ -746,39 +1219,39 @@ export class DawnbreakMissionEngine {
             })
         );
         this.rippleMesh.rotation.x = Math.PI / 2;
-        this.rippleMesh.position.set(this.layout.anchorPos.x, 0.9, this.layout.anchorPos.z);
+        this.rippleMesh.position.set(ax, ay + 0.28, az);
         this.rippleMesh.visible = false;
         this.scene.add(this.rippleMesh);
 
-        // Hidden mist stepping stones (become illuminated when anchorPrayerUsed === true)
+        // Trail guide stones (always gently visible, brighten further with Peace Lantern boost)
         for (let i = 0; i < this.layout.steppingStones.length; i += 1) {
             const [sx, sz] = this.layout.steppingStones[i];
+            const sy = sampleBiomeGroundY(this.region, sx, sz);
             const stone = new T.Mesh(
-                new T.CylinderGeometry(0.95, 1.05, 0.24, 8),
+                new T.CylinderGeometry(0.85, 0.95, 0.2, 8),
                 new T.MeshStandardMaterial({
                     color: 0xFDE68A,
                     emissive: 0xF59E0B,
-                    emissiveIntensity: 0.15,
+                    emissiveIntensity: 0.35,
                     transparent: true,
-                    opacity: 0.22
+                    opacity: 0.65
                 })
             );
-            stone.position.set(sx, 0.66, sz);
+            stone.position.set(sx, sy + 0.05, sz);
             this.scene.add(stone);
             this.stoneMeshes.push(stone);
         }
 
-        // Supply dock pile for repair_supplies missions
         if (this.layout.objectiveType === 'repair_supplies') {
             const crate = new T.Mesh(
                 new T.BoxGeometry(1.4, 1.0, 1.4),
                 new T.MeshStandardMaterial({ color: 0xD97706, emissive: 0xB45309, emissiveIntensity: 0.45 })
             );
-            crate.position.set(this.layout.dockSupplyPos.x, 1.12, this.layout.dockSupplyPos.z);
+            crate.position.set(this.layout.dockSupplyPos.x, this.layout.dockSupplyPos.y + 0.5, this.layout.dockSupplyPos.z);
             this.scene.add(crate);
         }
 
-        // Objective target meshes
+        // Objective target markers (always reachable without any mandatory gate!)
         this.targetMeshes = [];
         for (let i = 0; i < this.layout.targets.length; i += 1) {
             const t = this.layout.targets[i];
@@ -787,12 +1260,12 @@ export class DawnbreakMissionEngine {
                 new T.MeshStandardMaterial({
                     color: 0x38BDF8,
                     emissive: 0x0284C7,
-                    emissiveIntensity: 0.85,
+                    emissiveIntensity: 0.95,
                     transparent: true,
-                    opacity: t.requiresAnchor ? 0.35 : 0.95
+                    opacity: 0.95
                 })
             );
-            mesh.position.set(t.x, 1.25, t.z);
+            mesh.position.set(t.x, (t.y || 0.65) + 0.65, t.z);
             this.scene.add(mesh);
             this.targetMeshes.push(mesh);
         }
@@ -800,7 +1273,6 @@ export class DawnbreakMissionEngine {
 
     _buildActors() {
         const T = this.THREE;
-        // 100% Universal Custom Avatar carry-over (robeColor, hairStyle, hairColor, skinTone, accessory, displayName)
         const _createAvatar = typeof createActivePlayerAvatar === 'function'
             ? createActivePlayerAvatar
             : (typeof window !== 'undefined' && window.KoinoniaMainMapRig && window.KoinoniaMainMapRig.createActivePlayerAvatar);
@@ -822,8 +1294,54 @@ export class DawnbreakMissionEngine {
             g.add(body);
             this.playerGroup = g;
         }
-        this.playerGroup.position.set(this.playerPos.x, this.playerPos.y, this.playerPos.z);
-        this.scene.add(this.playerGroup);
+
+        if (this.isBoatMode) {
+            // Steerable coastal sailboat/skiff carrying the player's custom avatar at the helm
+            const boat = new T.Group();
+            const hull = new T.Mesh(
+                new T.BoxGeometry(2.1, 0.68, 4.2),
+                new T.MeshStandardMaterial({ color: 0x92400E, roughness: 0.78, flatShading: true })
+            );
+            hull.position.set(0, 0.15, 0);
+            const bow = new T.Mesh(
+                new T.ConeGeometry(1.08, 1.4, 4),
+                new T.MeshStandardMaterial({ color: 0x78350F, roughness: 0.78, flatShading: true })
+            );
+            bow.rotation.x = Math.PI / 2;
+            bow.rotation.y = Math.PI / 4;
+            bow.position.set(0, 0.18, 2.7);
+            const deck = new T.Mesh(
+                new T.BoxGeometry(1.75, 0.14, 3.6),
+                new T.MeshStandardMaterial({ color: 0xD97706, roughness: 0.85 })
+            );
+            deck.position.set(0, 0.46, -0.1);
+            const mast = new T.Mesh(
+                new T.CylinderGeometry(0.08, 0.1, 3.8, 6),
+                new T.MeshStandardMaterial({ color: 0x78350F, roughness: 0.85 })
+            );
+            mast.position.set(0, 2.2, 0.65);
+            this.boatSailMesh = new T.Mesh(
+                new T.ConeGeometry(1.35, 2.7, 3),
+                new T.MeshStandardMaterial({ color: 0xFFFBEB, roughness: 0.65, side: T.DoubleSide })
+            );
+            this.boatSailMesh.position.set(0, 2.45, 0.95);
+            this.boatWakeMesh = new T.Mesh(
+                new T.PlaneGeometry(1.6, 2.4),
+                new T.MeshStandardMaterial({ color: 0xE0F2FE, transparent: true, opacity: 0.55 })
+            );
+            this.boatWakeMesh.rotation.x = -Math.PI / 2;
+            this.boatWakeMesh.position.set(0, -0.05, -2.9);
+
+            boat.add(hull, bow, deck, mast, this.boatSailMesh, this.boatWakeMesh);
+            this.playerGroup.position.set(0, 0.52, -0.65);
+            boat.add(this.playerGroup);
+            boat.position.set(this.playerPos.x, this.playerPos.y, this.playerPos.z);
+            this.boatGroup = boat;
+            this.scene.add(boat);
+        } else {
+            this.playerGroup.position.set(this.playerPos.x, this.playerPos.y, this.playerPos.z);
+            this.scene.add(this.playerGroup);
+        }
 
         // Carried supply crate indicator
         this.carryCrateMesh = new T.Mesh(
@@ -847,13 +1365,19 @@ export class DawnbreakMissionEngine {
                 new T.MeshStandardMaterial({ color: 0xFEF08A, emissive: 0xF59E0B, emissiveIntensity: 0.4 })
             );
             bHead.position.set(0, 1.28, 0);
-            bot.add(bBody);
-            bot.add(bHead);
+            bot.add(bBody, bHead);
+            if (this.isBoatMode) {
+                const botSkiff = new T.Mesh(
+                    new T.BoxGeometry(1.5, 0.48, 2.8),
+                    new T.MeshStandardMaterial({ color: 0x0369A1, roughness: 0.7 })
+                );
+                botSkiff.position.set(0, 0.1, 0);
+                bot.add(botSkiff);
+            }
             bot.position.set(this.botPos.x, this.botPos.y, this.botPos.z);
             this.botGroup = bot;
             this.scene.add(bot);
 
-            // Linked Golden Lantern Beam connecting Player & Pip once Anchor prayer is offered
             this.linkBeamMesh = new T.Mesh(
                 new T.CylinderGeometry(0.06, 0.06, 1.0, 6),
                 new T.MeshStandardMaterial({
@@ -870,42 +1394,37 @@ export class DawnbreakMissionEngine {
     }
 
     /**
-     * Trigger the Quiet Anchor "Pause & Seek the Lord" 1-tap prayer.
-     * NEVER auto-wins: starts a 2.5s golden ripple that stills wind, illuminates
-     * hidden stepping stones, restores Resolve to 100%, and links Pip's lantern.
+     * Trigger the optional "✨ Pause & Center" Peace Lantern boost.
+     * Warm, light, non-blocking, and NEVER auto-wins: triggers a 2.5s golden ripple,
+     * clarity glow, gentle speed/energy boost, and links Pip's lantern beam.
      */
     prayAtAnchor(prayerIndex = 0) {
-        const prayers = Array.isArray(this.dayDef.anchorPrayers) && this.dayDef.anchorPrayers.length > 0
+        const prompts = Array.isArray(this.dayDef.anchorPrayers) && this.dayDef.anchorPrayers.length > 0
             ? this.dayDef.anchorPrayers
-            : DEFAULT_ANCHOR_PRAYERS;
-        const idx = Math.max(0, Math.min(prayers.length - 1, Math.floor(Number(prayerIndex) || 0)));
+            : DEFAULT_PEACE_PROMPTS;
+        const idx = Math.max(0, Math.min(prompts.length - 1, Math.floor(Number(prayerIndex) || 0)));
         this.anchorPrayerUsed = true;
         this.prayerRippleTimer = 2.5;
         this.resolveLevel = 100;
-        this.selectedPrayerText = prayers[idx];
+        this.selectedPrayerText = prompts[idx];
 
         if (this.rippleMesh) {
             this.rippleMesh.visible = true;
             this.rippleMesh.scale.set(1, 1, 1);
             if (this.rippleMesh.material) this.rippleMesh.material.opacity = 0.92;
         }
-        // Illuminate hidden stepping stones & mist targets
         for (let i = 0; i < this.stoneMeshes.length; i += 1) {
             const m = this.stoneMeshes[i];
             if (m && m.material) {
-                m.material.opacity = 0.96;
-                m.material.emissiveIntensity = 1.1;
+                m.material.opacity = 0.98;
+                m.material.emissiveIntensity = 1.15;
             }
-        }
-        for (let i = 0; i < this.targetMeshes.length; i += 1) {
-            const tm = this.targetMeshes[i];
-            if (tm && tm.material) tm.material.opacity = 0.98;
         }
         if (this.linkBeamMesh) {
             this.linkBeamMesh.visible = true;
         }
         if (this.scene && this.scene.fog) {
-            this.scene.fog.density = Math.max(0.004, this.palette.fogDensity * 0.5);
+            this.scene.fog.density = Math.max(0.0035, this.palette.fogDensity * 0.55);
         }
         this._refreshHudDom();
         return {
@@ -926,7 +1445,21 @@ export class DawnbreakMissionEngine {
     isNearAnchor() {
         const dx = this.playerPos.x - this.layout.anchorPos.x;
         const dz = this.playerPos.z - this.layout.anchorPos.z;
-        return (dx * dx + dz * dz) <= 18.0;
+        return (dx * dx + dz * dz) <= 20.0;
+    }
+
+    /**
+     * Unconditionally zero joystick input & snap knob dead-center (0, 0).
+     */
+    resetJoystick() {
+        this.joyActivePointerId = null;
+        this.input.moveX = 0;
+        this.input.moveZ = 0;
+        if (this._joyEl && this._joyKnobEl && typeof updateJoystickVisuals === 'function') {
+            updateJoystickVisuals(this._joyEl, this._joyKnobEl, 0, 0, false, { maxTravel: 36 });
+        } else if (this._joyKnobEl && this._joyKnobEl.style) {
+            this._joyKnobEl.style.transform = 'translate3d(0.0px, 0.0px, 0)';
+        }
     }
 
     step(dtSec = 0.016) {
@@ -934,64 +1467,75 @@ export class DawnbreakMissionEngine {
         const dt = Math.min(0.05, Math.max(0.001, Number(dtSec) || 0.016));
         this.elapsedSec += dt;
 
-        // 1. Camera-relative movement & wind push (wind stills once Anchor Prayer is offered)
-        const baseSpeed = this.activeRole === 'builder' && this.carryingSupply ? 7.8 : 7.2;
+        // 1. Zero-drift camera-relative movement (character stands completely still when untouched!)
+        const peaceSpeedBoost = this.anchorPrayerUsed ? 1.12 : 1.0;
+        const baseSpeed = (this.isBoatMode ? 9.4 : (this.activeRole === 'builder' && this.carryingSupply ? 8.2 : 7.6)) * peaceSpeedBoost;
         const relMove = this.cameraRig
             ? this.cameraRig.getCameraRelativeMove(this.input.moveX, this.input.moveZ, this._moveScratch)
             : { x: this.input.moveX, z: this.input.moveZ };
         const moveMag = Math.hypot(relMove.x, relMove.z);
         const normDiv = moveMag > 1 ? moveMag : 1;
-        let vx = (relMove.x / normDiv) * baseSpeed;
-        let vz = (relMove.z / normDiv) * baseSpeed;
+        const vx = moveMag > 0.01 ? (relMove.x / normDiv) * baseSpeed : 0;
+        const vz = moveMag > 0.01 ? (relMove.z / normDiv) * baseSpeed : 0;
 
-        const windActive = !this.anchorPrayerUsed && this.palette.windStrength > 1.5;
-        if (windActive) {
-            const resist = this.activeRole === 'light_bearer' ? 0.45 : 1.0;
-            vx -= this.palette.windStrength * 0.45 * resist;
-            // Solo hustle without pausing at the Quiet Anchor gradually drains Lantern Resolve
-            if (moveMag > 0.1) {
-                this.resolveLevel = Math.max(20, this.resolveLevel - dt * 5.2);
-            }
-        } else if (this.anchorPrayerUsed) {
-            this.resolveLevel = Math.min(100, this.resolveLevel + dt * 4.0);
+        if (this.anchorPrayerUsed) {
+            this.resolveLevel = Math.min(100, this.resolveLevel + dt * 6.0);
         }
 
-        const nextX = this.playerPos.x + vx * dt;
-        const nextZ = this.playerPos.z + vz * dt;
-        const distFromCenter = Math.hypot(nextX, nextZ);
-        const maxR = this.layout.islandRadius - 1.6;
-        if (distFromCenter <= maxR) {
-            this.playerPos.x = nextX;
-            this.playerPos.z = nextZ;
-        } else if (distFromCenter > 0.001) {
-            this.playerPos.x = (nextX / distFromCenter) * maxR;
-            this.playerPos.z = (nextZ / distFromCenter) * maxR;
-        }
+        const b = this.layout.bounds;
+        const nextX = Math.max(b.minX, Math.min(b.maxX, this.playerPos.x + vx * dt));
+        const nextZ = Math.max(b.minZ, Math.min(b.maxZ, this.playerPos.z + vz * dt));
+        this.playerPos.x = nextX;
+        this.playerPos.z = nextZ;
 
         if (moveMag > 0.08) {
             this.playerHeading = typeof stepAvatarHeading === 'function'
-                ? stepAvatarHeading(this.playerHeading, relMove.x, relMove.z, dt, 14)
+                ? stepAvatarHeading(this.playerHeading, relMove.x, relMove.z, dt, this.isBoatMode ? 7.5 : 14)
                 : Math.atan2(relMove.x, relMove.z);
         }
 
-        if (this.input.jump && this.playerPos.y <= 0.66) {
-            this.playerVelY = 8.4;
-            this.input.jump = false;
-        }
-        this.playerVelY -= 22.0 * dt;
-        this.playerPos.y += this.playerVelY * dt;
-        if (this.playerPos.y < 0.65) {
-            this.playerPos.y = 0.65;
+        const groundY = sampleBiomeGroundY(this.region, this.playerPos.x, this.playerPos.z);
+        if (this.isBoatMode) {
+            const waveY = typeof sampleOceanWaveHeight === 'function'
+                ? sampleOceanWaveHeight(this.playerPos.x, this.playerPos.z, this.elapsedSec) * 0.28
+                : Math.sin(this.elapsedSec * 2.1 + this.playerPos.x * 0.2) * 0.12;
+            this.playerPos.y = groundY + waveY;
             this.playerVelY = 0;
-        }
-
-        if (this.playerGroup) {
-            this.playerGroup.position.set(this.playerPos.x, this.playerPos.y, this.playerPos.z);
-            this.playerGroup.rotation.y = this.playerHeading;
-        }
-        if (this.playerAvatar && typeof this.playerAvatar.setPose === 'function') {
-            const pose = this.playerPos.y > 0.72 ? 'jumping' : (moveMag > 0.08 ? 'walking' : 'idle');
-            this.playerAvatar.setPose(pose, this.elapsedSec);
+            this.input.jump = false;
+            if (this.boatGroup) {
+                this.boatGroup.position.set(this.playerPos.x, this.playerPos.y, this.playerPos.z);
+                this.boatGroup.rotation.y = this.playerHeading;
+                this.boatGroup.rotation.z = Math.sin(this.elapsedSec * 1.9) * 0.045;
+                this.boatGroup.rotation.x = Math.cos(this.elapsedSec * 1.5) * 0.035;
+            }
+            if (this.boatSailMesh) {
+                this.boatSailMesh.rotation.y = Math.sin(this.elapsedSec * 2.8) * 0.16;
+            }
+            if (this.boatWakeMesh && this.boatWakeMesh.material) {
+                this.boatWakeMesh.material.opacity = moveMag > 0.08 ? 0.65 : 0.22;
+            }
+            if (this.playerAvatar && typeof this.playerAvatar.setPose === 'function') {
+                this.playerAvatar.setPose('idle', this.elapsedSec);
+            }
+        } else {
+            if (this.input.jump && this.playerPos.y <= groundY + 0.05) {
+                this.playerVelY = 8.4;
+                this.input.jump = false;
+            }
+            this.playerVelY -= 22.0 * dt;
+            this.playerPos.y += this.playerVelY * dt;
+            if (this.playerPos.y < groundY) {
+                this.playerPos.y = groundY;
+                this.playerVelY = 0;
+            }
+            if (this.playerGroup) {
+                this.playerGroup.position.set(this.playerPos.x, this.playerPos.y, this.playerPos.z);
+                this.playerGroup.rotation.y = this.playerHeading;
+            }
+            if (this.playerAvatar && typeof this.playerAvatar.setPose === 'function') {
+                const pose = this.playerPos.y > groundY + 0.12 ? 'jumping' : (moveMag > 0.08 ? 'walking' : 'idle');
+                this.playerAvatar.setPose(pose, this.elapsedSec);
+            }
         }
 
         // 2. Pip the Bot AI on Co-Op days
@@ -1003,30 +1547,32 @@ export class DawnbreakMissionEngine {
             const bdx = destX - this.botPos.x;
             const bdz = destZ - this.botPos.z;
             const bDist = Math.hypot(bdx, bdz);
-            if (bDist > 0.45) {
-                const stepDist = Math.min(bDist, (this.anchorPrayerUsed ? 5.6 : 2.8) * dt);
+            if (bDist > 0.5) {
+                const stepDist = Math.min(bDist, (this.anchorPrayerUsed ? 6.2 : 4.6) * dt);
                 this.botPos.x += (bdx / bDist) * stepDist;
                 this.botPos.z += (bdz / bDist) * stepDist;
             }
+            this.botPos.y = sampleBiomeGroundY(this.region, this.botPos.x, this.botPos.z);
             this.botGroup.position.set(this.botPos.x, this.botPos.y, this.botPos.z);
 
             if (this.linkBeamMesh && this.linkBeamMesh.visible) {
                 const mx = (this.playerPos.x + this.botPos.x) * 0.5;
+                const my = (this.playerPos.y + this.botPos.y) * 0.5 + 1.1;
                 const mz = (this.playerPos.z + this.botPos.z) * 0.5;
                 const span = Math.max(0.1, Math.hypot(this.playerPos.x - this.botPos.x, this.playerPos.z - this.botPos.z));
-                this.linkBeamMesh.position.set(mx, 1.35, mz);
+                this.linkBeamMesh.position.set(mx, my, mz);
                 this.linkBeamMesh.scale.set(1, span, 1);
                 this.linkBeamMesh.rotation.set(0, 0, Math.PI / 2);
                 this.linkBeamMesh.rotation.y = -Math.atan2(this.botPos.z - this.playerPos.z, this.botPos.x - this.playerPos.x);
             }
         }
 
-        // 3. Prayer Golden Ripple animation (2.5s)
+        // 3. Peace Lantern Golden Ripple animation (2.5s)
         if (this.prayerRippleTimer > 0) {
             this.prayerRippleTimer = Math.max(0, this.prayerRippleTimer - dt);
             if (this.rippleMesh) {
                 const progress = 1 - (this.prayerRippleTimer / 2.5);
-                const s = 1 + progress * 16.0;
+                const s = 1 + progress * 15.0;
                 this.rippleMesh.scale.set(s, s, 1);
                 if (this.rippleMesh.material) this.rippleMesh.material.opacity = Math.max(0, 0.9 * (1 - progress));
                 if (this.prayerRippleTimer <= 0) this.rippleMesh.visible = false;
@@ -1036,20 +1582,27 @@ export class DawnbreakMissionEngine {
         // 4. Objective Interactions
         this._checkObjectives();
 
-        // 5. Living World Animations (Ocean, Palms, Banners, Particles, Cross-Beacon)
+        // 5. Living World Animations
         if (this.scenicBase && typeof this.scenicBase.update === 'function') {
             this.scenicBase.update(dt, this.elapsedSec);
         } else if (this.horizonHandle && typeof this.horizonHandle.update === 'function') {
             this.horizonHandle.update(dt, this.elapsedSec);
         }
-        if (this.anchorRingMesh) {
-            this.anchorRingMesh.rotation.z = this.elapsedSec * 0.8;
-        }
-        if (this.crossBeaconMesh) {
-            this.crossBeaconMesh.rotation.y = Math.sin(this.elapsedSec * 0.6) * 0.14;
+        if (this.anchorRingMesh) this.anchorRingMesh.rotation.z = this.elapsedSec * 0.8;
+        if (this.crossBeaconMesh) this.crossBeaconMesh.rotation.y = Math.sin(this.elapsedSec * 0.6) * 0.14;
+        if (this.waterfallMesh && this.waterfallMesh.material) {
+            this.waterfallMesh.material.emissiveIntensity = 0.45 + Math.sin(this.elapsedSec * 5.0) * 0.14;
         }
         for (let i = 0; i < this.bannerMeshes.length; i += 1) {
             this.bannerMeshes[i].rotation.y = Math.sin(this.elapsedSec * 2.8 + i) * 0.25;
+        }
+        for (let i = 0; i < this.fishMeshes.length; i += 1) {
+            const angle = this.elapsedSec * 0.55 + i * 0.72;
+            const rad = 6.5 + (i % 3) * 2.2;
+            const fm = this.fishMeshes[i];
+            fm.position.x = Math.cos(angle) * rad;
+            fm.position.z = Math.sin(angle) * rad - 2.0;
+            fm.rotation.y = -angle;
         }
         if (this.emberPoints && this.emberPoints.geometry && this.emberPoints.geometry.attributes && this.emberPoints.geometry.attributes.position && this.emberBasePos) {
             const arr = this.emberPoints.geometry.attributes.position.array;
@@ -1062,11 +1615,12 @@ export class DawnbreakMissionEngine {
         }
         if (this.palmCrownsMesh && this._dummy) {
             const coords = this.layout.palmCoords;
-            const swayAmp = this.anchorPrayerUsed ? 0.04 : 0.11;
+            const swayAmp = this.region === 'coral_lagoon' ? 0.14 : 0.06;
             for (let i = 0; i < coords.length; i += 1) {
                 const [px, pz, sc] = coords[i];
-                this._dummy.position.set(px, 4.1 * sc, pz);
-                this._dummy.rotation.set(Math.sin(this.elapsedSec * 1.6 + i) * swayAmp, i * 0.7, Math.cos(this.elapsedSec * 1.3 + i) * swayAmp);
+                const gy = sampleBiomeGroundY(this.region, px, pz);
+                this._dummy.position.set(px, gy + 3.6 * sc, pz);
+                this._dummy.rotation.set(Math.sin(this.elapsedSec * 1.5 + i) * swayAmp, i * 0.7, Math.cos(this.elapsedSec * 1.2 + i) * swayAmp);
                 this._dummy.scale.set(sc, sc, sc);
                 this._dummy.updateMatrix();
                 this.palmCrownsMesh.setMatrixAt(i, this._dummy.matrix);
@@ -1091,17 +1645,16 @@ export class DawnbreakMissionEngine {
     _checkObjectives() {
         if (this.completed) return;
 
-        // Pickup supply crate at Harbor Dock if repair_supplies
         if (this.layout.objectiveType === 'repair_supplies' && !this.carryingSupply) {
             const dDock = Math.hypot(this.playerPos.x - this.layout.dockSupplyPos.x, this.playerPos.z - this.layout.dockSupplyPos.z);
-            if (dDock <= 2.6) {
+            if (dDock <= (this.isBoatMode ? 3.8 : 2.8)) {
                 this.carryingSupply = true;
                 if (this.carryCrateMesh) this.carryCrateMesh.visible = true;
                 this._refreshHudDom();
             }
         }
 
-        const interactRadius = this.activeRole === 'peacemaker' ? 2.75 : 2.15;
+        const interactRadius = (this.isBoatMode ? 3.6 : 2.35) + (this.activeRole === 'peacemaker' ? 0.65 : 0);
         let doneCount = 0;
         for (let i = 0; i < this.layout.targets.length; i += 1) {
             const t = this.layout.targets[i];
@@ -1109,13 +1662,11 @@ export class DawnbreakMissionEngine {
                 doneCount += 1;
                 continue;
             }
-            // Mist trails & final spire require Quiet Anchor prayer first!
-            if ((t.requiresAnchor || t.isFinalSpire) && !this.anchorPrayerUsed) continue;
             if (t.requiresCarry && !this.carryingSupply) continue;
 
             const dPlayer = Math.hypot(this.playerPos.x - t.x, this.playerPos.z - t.z);
             const dBot = this.layout.isCoop ? Math.hypot(this.botPos.x - t.x, this.botPos.z - t.z) : 999;
-            if (dPlayer <= interactRadius || (t.coopPlate && this.anchorPrayerUsed && dBot <= 2.0)) {
+            if (dPlayer <= interactRadius || (t.coopPlate && dBot <= 2.4)) {
                 t.completed = true;
                 doneCount += 1;
                 if (t.requiresCarry) {
@@ -1133,7 +1684,7 @@ export class DawnbreakMissionEngine {
             }
         }
 
-        if (doneCount >= this.layout.targets.length && this.anchorPrayerUsed) {
+        if (doneCount >= this.layout.targets.length) {
             this.completed = true;
             this._handleMissionComplete();
         }
@@ -1227,12 +1778,17 @@ export class DawnbreakMissionEngine {
                 <canvas class="kdb-canvas" data-kdb-canvas="1"></canvas>
             </div>
             <div class="kdb-hud-top">
-                <div class="kdb-hud-title">
-                    <span class="kdb-pill">Day ${this.layout.day} · ${escapeHtml(this.palette.label)}</span>
+                <div class="kdb-hud-title" data-no-orbit="1">
+                    <span class="kdb-pill">Day ${this.layout.day} · ${escapeHtml(this.layout.biomeIcon)} ${escapeHtml(this.layout.biomeLabel)}</span>
                     <strong>${escapeHtml(this.dayDef.title)}</strong>
                     <small data-kdb-objective="1">${escapeHtml(this.dayDef.objectiveLabel)}</small>
+                    <div class="kdb-hud-stats kdb-resolve-bar">
+                        <span class="kdb-stat-chip">🏮 <strong data-kdb-resolve-val="1">100%</strong></span>
+                        <span class="kdb-stat-chip" data-kdb-progress-val="1">0/${this.layout.targets.length} Goals</span>
+                        <span class="kdb-stat-chip kdb-stat-chip--peace" data-kdb-anchor-badge="1">✨ Peace Boost Ready</span>
+                    </div>
                 </div>
-                <div class="kdb-hud-actions">
+                <div class="kdb-hud-actions" data-no-orbit="1">
                     <button type="button" class="kdb-icon-btn" data-kdb-zoom="-0.15" aria-label="Zoom In">＋</button>
                     <button type="button" class="kdb-icon-btn" data-kdb-zoom="0.15" aria-label="Zoom Out">−</button>
                     <button type="button" class="kdb-icon-btn" data-kdb-zoom-reset="1" aria-label="Reset Camera">🔭</button>
@@ -1240,17 +1796,12 @@ export class DawnbreakMissionEngine {
                     <button type="button" class="kdb-icon-btn kdb-icon-btn--close" data-kdb-exit="1" aria-label="Exit Mission">✕</button>
                 </div>
             </div>
-            <div class="kdb-resolve-bar">
-                <span>🏮 Resolve <strong data-kdb-resolve-val="1">100%</strong></span>
-                <span data-kdb-progress-val="1">0 / ${this.layout.targets.length} Objectives</span>
-                <span data-kdb-anchor-badge="1">🙏 Seek Quiet Anchor First</span>
-            </div>
-            <div class="kdb-role-wheel" aria-label="Servant Roles">${roleButtonsHtml}</div>
+            <div class="kdb-role-wheel" data-no-orbit="1" aria-label="Crew Roles">${roleButtonsHtml}</div>
             <div class="kdb-controls-bottom">
-                <div class="kdb-joy-pad" data-kdb-joy="1"><div class="kdb-joy-knob" data-kdb-joy-knob="1"></div></div>
-                <div class="kdb-action-cluster">
-                    <button type="button" class="kdb-pray-btn" data-kdb-open-prayer="1">🙏 Quiet Anchor</button>
-                    <button type="button" class="kdb-jump-btn" data-kdb-jump="1">⬆ JUMP</button>
+                <div class="kdb-joy-pad" data-kdb-joy="1" data-no-orbit="1" role="application" aria-label="Movement joystick"><div class="kdb-joy-knob" data-kdb-joy-knob="1"></div></div>
+                <div class="kdb-action-cluster" data-no-orbit="1">
+                    <button type="button" class="kdb-pray-btn" data-kdb-open-prayer="1">✨ Pause &amp; Center</button>
+                    ${this.isBoatMode ? '' : '<button type="button" class="kdb-jump-btn" data-kdb-jump="1">⬆ JUMP</button>'}
                 </div>
             </div>
             <div class="kdb-modal-slot" data-kdb-modal-slot="1" hidden></div>
@@ -1277,12 +1828,11 @@ export class DawnbreakMissionEngine {
         if (resEl) resEl.textContent = `${Math.round(this.resolveLevel)}%`;
         const progEl = this.overlayEl.querySelector('[data-kdb-progress-val="1"]');
         const doneCount = this.layout.targets.filter((t) => t.completed).length;
-        if (progEl) progEl.textContent = `${doneCount} / ${this.layout.targets.length} Objectives`;
+        if (progEl) progEl.textContent = `${doneCount}/${this.layout.targets.length} Goals`;
         const anchorEl = this.overlayEl.querySelector('[data-kdb-anchor-badge="1"]');
         if (anchorEl) {
-            anchorEl.textContent = this.anchorPrayerUsed
-                ? '✨ Anchor Peace Active (Wind Stilled · Path Lit)'
-                : '🙏 Walk to the Glowing Quiet Anchor First';
+            anchorEl.textContent = this.anchorPrayerUsed ? '💛 Peace Glow On' : '✨ Peace Boost Ready';
+            if (anchorEl.classList) anchorEl.classList.toggle('is-active', Boolean(this.anchorPrayerUsed));
         }
         this.overlayEl.querySelectorAll('[data-kdb-role]').forEach((btn) => {
             btn.classList.toggle('is-active', btn.getAttribute('data-kdb-role') === this.activeRole);
@@ -1293,20 +1843,20 @@ export class DawnbreakMissionEngine {
         if (!this.overlayEl) return;
         const slot = this.overlayEl.querySelector('[data-kdb-modal-slot="1"]');
         if (!slot) return;
-        const prayers = Array.isArray(this.dayDef.anchorPrayers) && this.dayDef.anchorPrayers.length > 0
+        const prompts = Array.isArray(this.dayDef.anchorPrayers) && this.dayDef.anchorPrayers.length > 0
             ? this.dayDef.anchorPrayers
-            : DEFAULT_ANCHOR_PRAYERS;
+            : DEFAULT_PEACE_PROMPTS;
         slot.hidden = false;
         slot.innerHTML = `
-            <div class="kdb-card" role="dialog" aria-label="Pause and Seek the Lord">
-                <span class="kdb-eyebrow">🙏 Quiet Anchor · ${escapeHtml(this.dayDef.scriptureRef || 'John 15:5')}</span>
-                <h3>Pause &amp; Seek the Lord</h3>
-                <p class="kdb-scripture">“${escapeHtml(this.dayDef.scriptureLine || 'Apart from Me you can do nothing.')}”</p>
-                <p class="kdb-sub">Tap a 1-tap prayer to send a calm golden ripple — stilling the wind, illuminating hidden stones, and restoring Lantern Resolve so you can serve faithfully.</p>
+            <div class="kdb-card" role="dialog" aria-label="Moment of Peace">
+                <span class="kdb-eyebrow">💛 Moment of Peace · Optional Boost</span>
+                <h3>Pause &amp; Center</h3>
+                <p class="kdb-scripture">“${escapeHtml(this.dayDef.scriptureLine || 'Good friends lift each other up.')}”</p>
+                <p class="kdb-sub">Pick a quick thought of gratitude or peace for a warm lantern glow, gentle speed boost, and clearer skies — completely optional!</p>
                 <div class="kdb-prayer-list">
-                    ${prayers.map((p, idx) => `<button type="button" class="kdb-prayer-opt" data-kdb-pick-prayer="${idx}">🙏 ${escapeHtml(p)}</button>`).join('')}
+                    ${prompts.map((p, idx) => `<button type="button" class="kdb-prayer-opt" data-kdb-pick-prayer="${idx}">✨ ${escapeHtml(p)}</button>`).join('')}
                 </div>
-                <button type="button" class="kdb-btn-ghost" data-kdb-close-modal="1">Return to Harbor</button>
+                <button type="button" class="kdb-btn-ghost" data-kdb-close-modal="1">Back to Adventure</button>
             </div>
         `;
     }
@@ -1318,12 +1868,12 @@ export class DawnbreakMissionEngine {
         slot.hidden = false;
         slot.innerHTML = `
             <div class="kdb-card" role="dialog" aria-label="How to Play Dawnbreak">
-                <span class="kdb-eyebrow">❓ How to Play · Season 1: Dawnbreak</span>
-                <h3>Abide First, Then Rebuild</h3>
+                <span class="kdb-eyebrow">❓ How to Play · ${escapeHtml(this.layout.biomeIcon)} ${escapeHtml(this.layout.biomeLabel)}</span>
+                <h3>Explore, Team Up &amp; Have Fun</h3>
                 <ul class="kdb-guide-list">
-                    <li><strong>1. Pause at the Quiet Anchor:</strong> Walk to the glowing golden stone in front of the Harbor Chapel and tap <strong>🙏 Quiet Anchor</strong> to pray. This stills crosswinds, reveals hidden stepping stones, and restores Lantern Resolve.</li>
-                    <li><strong>2. Serve Actively:</strong> Move with the thumbstick (or WASD / Arrow keys), tap <strong>JUMP</strong>, and switch unlocked Servant Roles (🧭 Navigator, 🔨 Builder, 🏮 Light-Bearer, 🕊️ Peacemaker).</li>
-                    <li><strong>3. Weekend Co-Op:</strong> On Days 7, 14, 21 &amp; 30, Pip the Bot links lanterns with you after prayer to rebuild bridges and ignite the Spire!</li>
+                    <li><strong>1. Move &amp; Look Around:</strong> ${this.isBoatMode ? 'Steer your sailboat with the thumbstick (or WASD/Arrows) and drag the sky/sea to orbit the camera!' : 'Walk with the thumbstick (or WASD/Arrows), tap JUMP, and drag the screen to orbit the camera.'}</li>
+                    <li><strong>2. Complete the Goals:</strong> Visit the glowing blue markers across the island (on supply days, grab a crate at the yellow dock pile first).</li>
+                    <li><strong>3. Optional Peace Lantern:</strong> Tap <strong>✨ Pause &amp; Center</strong> anytime for a warm lantern glow, speed boost, and golden ripple — never required!</li>
                 </ul>
                 <button type="button" class="kdb-btn-primary" data-kdb-close-modal="1">Got It — Let’s Go!</button>
             </div>
@@ -1338,16 +1888,16 @@ export class DawnbreakMissionEngine {
         slot.hidden = false;
         slot.innerHTML = `
             <div class="kdb-card" role="dialog" aria-label="Day Completed">
-                <span class="kdb-eyebrow">🌅 Day ${this.layout.day} Complete · ${escapeHtml(this.dayDef.act || 'Dawnbreak')}</span>
+                <span class="kdb-eyebrow">🌅 Day ${this.layout.day} Complete · 💛 ${escapeHtml(this.dayDef.characterTrait || 'Teamwork')}</span>
                 <h3>${escapeHtml(this.dayDef.title)}</h3>
                 <p class="kdb-scripture">“${escapeHtml(this.dayDef.reflectionLine || '')}”</p>
                 <div class="kdb-hangout-box">
-                    <strong>🔥 Youth Hangout / Fire Circle Prompt</strong>
+                    <strong>🔥 Youth Hangout Question</strong>
                     <p>${escapeHtml(this.dayDef.hangoutPrompt || '')}</p>
                 </div>
                 ${keepsakeUnlocked ? '<div class="kdb-keepsake-banner">🏆 Day 30 Complete! Your January 2027 Dawnbreak Keepsake Card is now unlocked!</div>' : ''}
-                <p class="kdb-pastoral">💛 Celebrates faithfulness, teamwork &amp; participation — never a holiness score.</p>
-                <button type="button" class="kdb-btn-primary" data-kdb-exit="1">Back to Chapter Map</button>
+                <p class="kdb-pastoral">💛 Celebrates friendship, teamwork &amp; showing up for each other — never a holiness score.</p>
+                <button type="button" class="kdb-btn-primary" data-kdb-exit="1">Back to Archipelago Map</button>
             </div>
         `;
     }
@@ -1380,7 +1930,7 @@ export class DawnbreakMissionEngine {
                 this.prayAtAnchor(idx);
                 const slot = this.overlayEl.querySelector('[data-kdb-modal-slot="1"]');
                 if (slot) { slot.hidden = true; slot.innerHTML = ''; }
-                if (typeof triggerControlFeedback === 'function') triggerControlFeedback('prayer');
+                if (typeof triggerControlFeedback === 'function') triggerControlFeedback('interact');
                 return;
             }
             const roleBtn = target.closest('[data-kdb-role]');
@@ -1404,16 +1954,19 @@ export class DawnbreakMissionEngine {
         };
         this.overlayEl.addEventListener('click', this.boundClick);
 
-        // Virtual joystick pointer support
+        // Bulletproof Virtual Joystick pointer lifecycle (matches Main Island smooth idle-center)
         const joyEl = this.overlayEl.querySelector('[data-kdb-joy="1"]');
         const knobEl = this.overlayEl.querySelector('[data-kdb-joy-knob="1"]');
+        this._joyEl = joyEl;
+        this._joyKnobEl = knobEl;
         if (joyEl) {
-            let activePtr = null;
             const updateJoy = (clientX, clientY) => {
-                const rect = joyEl.getBoundingClientRect();
+                const rect = typeof joyEl.getBoundingClientRect === 'function'
+                    ? joyEl.getBoundingClientRect()
+                    : { left: 0, top: 0, width: 112, height: 112 };
                 const cx = rect.left + rect.width * 0.5;
                 const cy = rect.top + rect.height * 0.5;
-                const maxR = Math.max(24, rect.width * 0.42);
+                const maxR = Math.max(24, rect.width * 0.36);
                 let dx = clientX - cx;
                 let dy = clientY - cy;
                 const mag = Math.hypot(dx, dy);
@@ -1424,17 +1977,60 @@ export class DawnbreakMissionEngine {
                     updateJoystickVisuals(joyEl, knobEl, this.input.moveX, this.input.moveZ, true, { maxTravel: maxR });
                 }
             };
-            joyEl.addEventListener('pointerdown', (e) => { activePtr = e.pointerId; updateJoy(e.clientX, e.clientY); });
-            joyEl.addEventListener('pointermove', (e) => { if (e.pointerId === activePtr) updateJoy(e.clientX, e.clientY); });
-            const endJoy = (e) => {
-                if (e.pointerId !== activePtr) return;
-                activePtr = null;
-                this.input.moveX = 0;
-                this.input.moveZ = 0;
-                if (knobEl && typeof updateJoystickVisuals === 'function') updateJoystickVisuals(joyEl, knobEl, 0, 0, false, { maxTravel: 32 });
+            const onJoyDown = (e) => {
+                if (!e) return;
+                if (this.joyActivePointerId !== null && e.pointerId !== this.joyActivePointerId) return;
+                if (typeof e.preventDefault === 'function') e.preventDefault();
+                if (typeof e.stopPropagation === 'function') e.stopPropagation();
+                this.joyActivePointerId = e.pointerId !== undefined ? e.pointerId : 1;
+                if (typeof joyEl.setPointerCapture === 'function' && e.pointerId !== undefined) {
+                    try { joyEl.setPointerCapture(e.pointerId); } catch (_err) {}
+                }
+                updateJoy(Number(e.clientX) || 0, Number(e.clientY) || 0);
             };
-            joyEl.addEventListener('pointerup', endJoy);
-            joyEl.addEventListener('pointercancel', endJoy);
+            const onJoyMove = (e) => {
+                if (!e || this.joyActivePointerId === null) return;
+                const pid = e.pointerId !== undefined ? e.pointerId : 1;
+                if (pid !== this.joyActivePointerId) return;
+                updateJoy(Number(e.clientX) || 0, Number(e.clientY) || 0);
+            };
+            const onJoyEnd = (e) => {
+                if (this.joyActivePointerId === null) return;
+                if (e && e.pointerId !== undefined && e.pointerId !== this.joyActivePointerId) return;
+                this.resetJoystick();
+            };
+            const onForceReset = () => this.resetJoystick();
+            const onVisChange = () => {
+                if (typeof document !== 'undefined' && document.hidden) this.resetJoystick();
+            };
+
+            joyEl.addEventListener('pointerdown', onJoyDown);
+            joyEl.addEventListener('pointermove', onJoyMove);
+            joyEl.addEventListener('pointerup', onJoyEnd);
+            joyEl.addEventListener('pointercancel', onJoyEnd);
+            joyEl.addEventListener('lostpointercapture', onForceReset);
+            if (typeof window !== 'undefined') {
+                window.addEventListener('pointermove', onJoyMove);
+                window.addEventListener('pointerup', onJoyEnd);
+                window.addEventListener('pointercancel', onJoyEnd);
+                window.addEventListener('blur', onForceReset);
+                window.addEventListener('orientationchange', onForceReset);
+                this._joyCleanupFns.push(() => {
+                    window.removeEventListener('pointermove', onJoyMove);
+                    window.removeEventListener('pointerup', onJoyEnd);
+                    window.removeEventListener('pointercancel', onJoyEnd);
+                    window.removeEventListener('blur', onForceReset);
+                    window.removeEventListener('orientationchange', onForceReset);
+                });
+            }
+            if (typeof document !== 'undefined') {
+                document.addEventListener('visibilitychange', onVisChange);
+                this._joyCleanupFns.push(() => {
+                    document.removeEventListener('visibilitychange', onVisChange);
+                });
+            }
+            // Guarantee dead-center (0, 0) at initial idle mount
+            this.resetJoystick();
         }
 
         const syncKeys = () => {
@@ -1463,9 +2059,11 @@ export class DawnbreakMissionEngine {
             if (typeof this.renderer.setSize === 'function') this.renderer.setSize(w, h, false);
             this._updateCamera(w, h);
         };
-        window.addEventListener('keydown', this.boundKeyDown);
-        window.addEventListener('keyup', this.boundKeyUp);
-        window.addEventListener('resize', this.boundResize);
+        if (typeof window !== 'undefined') {
+            window.addEventListener('keydown', this.boundKeyDown);
+            window.addEventListener('keyup', this.boundKeyUp);
+            window.addEventListener('resize', this.boundResize);
+        }
     }
 
     _startLoop() {
@@ -1493,10 +2091,17 @@ export class DawnbreakMissionEngine {
         if (this.disposed) return;
         this.disposed = true;
         this.running = false;
+        this.resetJoystick();
         if (this.rafId && typeof cancelAnimationFrame === 'function') {
             cancelAnimationFrame(this.rafId);
             this.rafId = null;
         }
+        for (let i = 0; i < this._joyCleanupFns.length; i += 1) {
+            try { this._joyCleanupFns[i](); } catch (_err) {}
+        }
+        this._joyCleanupFns = [];
+        this._joyEl = null;
+        this._joyKnobEl = null;
         if (typeof window !== 'undefined') {
             if (this.boundKeyDown) window.removeEventListener('keydown', this.boundKeyDown);
             if (this.boundKeyUp) window.removeEventListener('keyup', this.boundKeyUp);
@@ -1575,9 +2180,12 @@ export const KoinoniaDawnbreak3D = {
         }
     },
     DawnbreakMissionEngine,
+    BIOME_META,
     SKY_PHASE_PALETTES,
     SERVANT_ROLE_META,
+    resolveBiomeForDay,
     resolveMoodPalette,
+    sampleBiomeGroundY,
     buildDawnbreakMissionLayout
 };
 

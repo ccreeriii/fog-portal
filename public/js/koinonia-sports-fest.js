@@ -17,9 +17,9 @@
    ========================================================================== */
 
 import * as DEFAULT_THREE from '/vendor/three/three.module.min.js';
-import { buildScenicHorizonBackdrop } from './koinonia-scenic-horizon.js?v=200';
-import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=200';
-import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere } from './koinonia-main-map-rig.js?v=200';
+import { buildScenicHorizonBackdrop } from './koinonia-scenic-horizon.js?v=201';
+import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=201';
+import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere } from './koinonia-main-map-rig.js?v=201';
 
 const OVERLAY_ID = 'koinoniaSportsFestOverlay';
 
@@ -1811,6 +1811,7 @@ const KoinoniaSportsFest = {
         if (!pad || !knob) return;
         const onMove = (ev) => {
             if (!this.joyState.active) return;
+            if (this.joyState.pointerId !== null && ev.pointerId !== undefined && ev.pointerId !== this.joyState.pointerId) return;
             const rect = pad.getBoundingClientRect ? pad.getBoundingClientRect() : { left: 0, top: 0, width: 120, height: 120 };
             const cx = rect.left + rect.width * 0.5;
             const cy = rect.top + rect.height * 0.5;
@@ -1819,21 +1820,59 @@ const KoinoniaSportsFest = {
             if (this.engine) this.engine.setMoveVector(res.nx, res.ny);
         };
         const onStart = (ev) => {
-            ev.preventDefault();
+            if (this.joyState.active && this.joyState.pointerId !== null && ev.pointerId !== this.joyState.pointerId) return;
+            if (typeof ev.preventDefault === 'function') ev.preventDefault();
+            if (typeof ev.stopPropagation === 'function') ev.stopPropagation();
             this.joyState.active = true;
             this.joyState.pointerId = ev.pointerId;
+            if (typeof pad.setPointerCapture === 'function') {
+                try { pad.setPointerCapture(ev.pointerId); } catch (_err) {}
+            }
             onMove(ev);
         };
-        const onEnd = () => {
+        const resetJoy = () => {
+            if (!this.joyState.active && this.joyState.pointerId === null) return;
             this.joyState.active = false;
             this.joyState.pointerId = null;
             updateJoystickVisuals(pad, knob, 0, 0, false);
             if (this.engine) this.engine.setMoveVector(0, 0);
         };
+        const onEnd = (ev) => {
+            if (!this.joyState.active) return;
+            if (ev && ev.pointerId !== undefined && this.joyState.pointerId !== null && ev.pointerId !== this.joyState.pointerId) return;
+            resetJoy();
+        };
+        const onVisChange = () => {
+            if (typeof document !== 'undefined' && document.hidden) resetJoy();
+        };
         pad.addEventListener('pointerdown', onStart);
         pad.addEventListener('pointermove', onMove);
         pad.addEventListener('pointerup', onEnd);
         pad.addEventListener('pointercancel', onEnd);
+        pad.addEventListener('lostpointercapture', resetJoy);
+        if (typeof window !== 'undefined') {
+            window.addEventListener('pointermove', onMove);
+            window.addEventListener('pointerup', onEnd);
+            window.addEventListener('pointercancel', onEnd);
+            window.addEventListener('blur', resetJoy);
+            window.addEventListener('orientationchange', resetJoy);
+            if (Array.isArray(this.stageListeners)) {
+                this.stageListeners.push(
+                    { el: window, type: 'pointermove', fn: onMove },
+                    { el: window, type: 'pointerup', fn: onEnd },
+                    { el: window, type: 'pointercancel', fn: onEnd },
+                    { el: window, type: 'blur', fn: resetJoy },
+                    { el: window, type: 'orientationchange', fn: resetJoy }
+                );
+            }
+        }
+        if (typeof document !== 'undefined') {
+            document.addEventListener('visibilitychange', onVisChange);
+            if (Array.isArray(this.stageListeners)) {
+                this.stageListeners.push({ el: document, type: 'visibilitychange', fn: onVisChange });
+            }
+        }
+        updateJoystickVisuals(pad, knob, 0, 0, false);
     },
 
     updateHud(snap) {

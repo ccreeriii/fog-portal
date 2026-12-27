@@ -28,7 +28,7 @@
    ========================================================================== */
 
 import * as DEFAULT_THREE from '/vendor/three/three.module.min.js';
-import { buildScenicHorizonBackdrop } from './koinonia-scenic-horizon.js?v=200';
+import { buildScenicHorizonBackdrop } from './koinonia-scenic-horizon.js?v=201';
 
 export const MAIN_MAP_RIG_VERSION = 200;
 
@@ -189,9 +189,10 @@ export function createMainMapCameraRig(options = {}) {
     const baseFov = clampNum(cfg.baseFov, 30, 80, MAIN_MAP_CAMERA_DEFAULTS.baseFov);
     const maxPortraitFov = clampNum(cfg.maxPortraitFov, baseFov, 85, MAIN_MAP_CAMERA_DEFAULTS.maxPortraitFov);
     const followYOffset = Number.isFinite(Number(cfg.followYOffset)) ? Number(cfg.followYOffset) : initLookY;
+    const CORE_IGNORE_SELECTOR = 'button, a, input, select, textarea, [data-no-orbit], [data-eh-joystick], [data-eh-roam-joystick], [data-kdb-joy], [data-db-joy], [data-kbb-joystick], [data-bb-joy], [data-ksf-joystick], [data-sf-joy], [data-ks-joy], [data-ksr-joystick], [data-sr-joy], [data-kah-joystick], [data-ah-joy], [data-kob-joy], [data-ob-joy], [data-kmc-action-arc], .kmc-joy-pad, .kmc-joy-zone, .kmc-action-arc, .kmc-btn, .eh-joy, .eh-joystick-zone, .eh-roam-joystick, .kdb-joy-pad, .kdb-controls-bottom, .kdb-action-cluster, .kdb-hud-top, .kdb-hud-actions, .kdb-role-wheel, .kdb-modal-slot, .db-joy, .bb-joy, .sf-joy, .ks-joy, .sr-joy, .ah-joy, .ob-joy';
     const ignoreSelector = typeof cfg.ignoreSelector === 'string' && cfg.ignoreSelector.trim()
-        ? cfg.ignoreSelector
-        : 'button, a, input, select, textarea, [data-no-orbit], [data-eh-joystick], [data-db-joy], [data-bb-joy], [data-sf-joy], [data-ks-joy], [data-sr-joy], [data-ah-joy], [data-ob-joy], .eh-joy, .db-joy, .bb-joy, .sf-joy, .ks-joy, .sr-joy, .ah-joy, .ob-joy';
+        ? `${CORE_IGNORE_SELECTOR}, ${cfg.ignoreSelector.trim()}`
+        : CORE_IGNORE_SELECTOR;
 
     const state = {
         dragging: false,
