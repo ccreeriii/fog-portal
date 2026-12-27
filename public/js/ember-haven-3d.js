@@ -32,7 +32,7 @@ import {
     buildSanctuaryRelicsGroup,
     updateSanctuaryRelics,
     createChapterStage
-} from './ember-haven-chapters.js?v=199';
+} from './ember-haven-chapters.js?v=200';
 import {
     DEFAULT_ARCHIPELAGO_PLACES,
     PUBLIC_GENERAL_DISTRICTS,
@@ -62,34 +62,35 @@ import {
     stepFreeRoamWalker,
     createOuterCrowdManager,
     updatePlayerWalk
-} from './koinonia-world-map.js?v=199';
+} from './koinonia-world-map.js?v=200';
 import {
     composeKoinoniaPostcard
-} from './koinonia-postcard.js?v=199';
+} from './koinonia-postcard.js?v=200';
 import {
     KoinoniaSports
-} from './koinonia-sports.js?v=199';
+} from './koinonia-sports.js?v=200';
 import {
     KoinoniaStoryRescue
-} from './koinonia-story-rescue.js?v=199';
+} from './koinonia-story-rescue.js?v=200';
 import {
     KoinoniaObbyCore,
     formatSpeedrunMs
-} from './koinonia-obby-core.js?v=199';
+} from './koinonia-obby-core.js?v=200';
 import {
     KoinoniaAlphaSession1
-} from './koinonia-alpha-session1.js?v=199';
+} from './koinonia-alpha-session1.js?v=200';
 import {
     KoinoniaAlphaSession2
-} from './koinonia-alpha-session2.js?v=199';
+} from './koinonia-alpha-session2.js?v=200';
 import {
     buildScenicHorizonBackdrop
-} from './koinonia-scenic-horizon.js?v=199';
+} from './koinonia-scenic-horizon.js?v=200';
 import {
     KoinoniaAlphaHub
-} from './koinonia-alpha-hub.js?v=199';
-import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=199';
-import { KoinoniaSummitTrials } from './koinonia-summit-trials.js?v=199';
+} from './koinonia-alpha-hub.js?v=200';
+import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=200';
+import { KoinoniaSummitTrials } from './koinonia-summit-trials.js?v=200';
+import { createMainMapCameraRig, stepAvatarHeading } from './koinonia-main-map-rig.js?v=200';
 
 const TREE_STAGE_THRESHOLDS = [0, 100, 300, 600, 1000, 1600, 2500];
 
@@ -2065,6 +2066,10 @@ const EmberHavenEngine = {
         }
         this.camera = null;
         this.sanctuaryCtx = null;
+        if (this.rescueCtx && this.rescueCtx.cameraRig && typeof this.rescueCtx.cameraRig.dispose === 'function') {
+            try { this.rescueCtx.cameraRig.dispose(); } catch (_err) {}
+            this.rescueCtx.cameraRig = null;
+        }
         this.rescueCtx = null;
         this.chapterCtx = null;
     },
@@ -4994,7 +4999,9 @@ const EmberHavenEngine = {
         const spawnZ = myCoopPlayer ? (Number(myCoopPlayer.z) || 3.6) : 3.6;
         playerGroup.position.set(spawnX, 0, spawnZ);
 
-        const savedAvatarConfig = this.sanitizeAvatarConfigSafe(this.avatarState && this.avatarState.saved);
+        const savedAvatarConfig = (typeof this.getActivePlayerAvatarConfig === 'function'
+            ? this.getActivePlayerAvatarConfig()
+            : this.sanitizeAvatarConfigSafe(this.avatarState && this.avatarState.saved));
         const avatarApi = this.getKoinoniaAvatarHelper();
         const canUseCustomAvatar = Boolean(
             avatarApi
@@ -5126,6 +5133,18 @@ const EmberHavenEngine = {
         this.scene = scene;
         this.camera = camera;
         this.rescueCtx = {
+            cameraRig: (typeof createMainMapCameraRig === 'function' ? createMainMapCameraRig({
+                canvas: this.renderer ? this.renderer.domElement : null,
+                azimuth: 0,
+                elevation: 0.76,
+                radius: 16.5,
+                minRadius: 8.5,
+                maxRadius: 28.0,
+                lookX: spawnX,
+                lookY: 0.9,
+                lookZ: spawnZ,
+                followYOffset: 0.9
+            }) : null),
             isCoop,
             roomCode: isCoop ? coopRoom.code : null,
             dailySeed,
@@ -5277,11 +5296,14 @@ const EmberHavenEngine = {
         if (this.inputState.keys.has('KeyA') || this.inputState.keys.has('ArrowLeft')) moveX -= 1;
         if (this.inputState.keys.has('KeyD') || this.inputState.keys.has('ArrowRight')) moveX += 1;
 
-        const mag = Math.hypot(moveX, moveZ);
+        const relMove = ctx.cameraRig
+            ? ctx.cameraRig.getCameraRelativeMove(moveX, moveZ)
+            : { x: moveX, z: moveZ };
+        const mag = Math.hypot(relMove.x, relMove.z);
         const speed = (ctx.slowTimer > 0 ? 4.2 : 8.4) * (mag > 1 ? 1 / mag : 1);
         if (mag > 0.05) {
-            const dx = moveX * speed * dt;
-            const dz = moveZ * speed * dt;
+            const dx = relMove.x * speed * dt;
+            const dz = relMove.z * speed * dt;
             let nx = ctx.playerGroup.position.x + dx;
             let nz = ctx.playerGroup.position.z + dz;
 
@@ -5311,7 +5333,9 @@ const EmberHavenEngine = {
 
             ctx.playerGroup.position.x = nx;
             ctx.playerGroup.position.z = nz;
-            ctx.facingAngle = Math.atan2(moveX, moveZ);
+            ctx.facingAngle = typeof stepAvatarHeading === 'function'
+                ? stepAvatarHeading(ctx.facingAngle || 0, relMove.x, relMove.z, dt, 14)
+                : Math.atan2(relMove.x, relMove.z);
             ctx.playerGroup.rotation.y = ctx.facingAngle;
 
             ctx.walkCycle += dt * 11;
@@ -5368,15 +5392,19 @@ const EmberHavenEngine = {
             }
         }
 
-        // Smooth camera follow
-        const targetCamX = px;
-        const targetCamY = 12.2;
-        const targetCamZ = pz + 11.2;
-        const camLerp = 1 - Math.exp(-dt * 6.5);
-        this.camera.position.x += (targetCamX - this.camera.position.x) * camLerp;
-        this.camera.position.y += (targetCamY - this.camera.position.y) * camLerp;
-        this.camera.position.z += (targetCamZ - this.camera.position.z) * camLerp;
-        this.camera.lookAt(px, 0.9, pz);
+        // Smooth Main-Map camera follow (supports drag-orbit, pinch-zoom & wheel zoom)
+        if (ctx.cameraRig) {
+            ctx.cameraRig.update(this.camera, dt, ctx.playerGroup.position);
+        } else {
+            const targetCamX = px;
+            const targetCamY = 12.2;
+            const targetCamZ = pz + 11.2;
+            const camLerp = 1 - Math.exp(-dt * 6.5);
+            this.camera.position.x += (targetCamX - this.camera.position.x) * camLerp;
+            this.camera.position.y += (targetCamY - this.camera.position.y) * camLerp;
+            this.camera.position.z += (targetCamZ - this.camera.position.z) * camLerp;
+            this.camera.lookAt(px, 0.9, pz);
+        }
 
         // Update Campfire Beacons
         for (let b = 0; b < ctx.beacons.length; b += 1) {
@@ -6056,7 +6084,8 @@ const EmberHavenEngine = {
         const existingResponses = sessData && sessData.myResponses && Array.isArray(sessData.myResponses[cleanMode])
             ? sessData.myResponses[cleanMode]
             : [];
-        const savedAvatar = this.sanitizeAvatarConfigSafe(this.avatarState && this.avatarState.saved);
+        const savedAvatar = this.getActivePlayerAvatarConfig();
+        const displayName = this.getLocalPlayerDisplayName();
 
         this.audio.playSoftClick();
         this.closeSheet();
@@ -6067,7 +6096,9 @@ const EmberHavenEngine = {
             const opened = hubEngine.open(campaignDef, {
                 checkpoint,
                 existingResponses,
+                avatar: savedAvatar,
                 avatarConfig: savedAvatar,
+                displayName,
                 graphicsMode: (this.uiPrefs && this.uiPrefs.graphicsMode) || 'standard',
                 isRestMode: this.isRestModeActive(),
                 muted: Boolean(this.audio && this.audio.muted),
@@ -9071,7 +9102,8 @@ const EmberHavenEngine = {
         this.stopLoop();
         const mirrorData = this.mirrorState && this.mirrorState.data;
         const isRestMode = Boolean(mirrorData && mirrorData.screenTime && mirrorData.screenTime.isRestMode);
-        const savedAvatar = this.sanitizeAvatarConfigSafe(this.avatarState && this.avatarState.saved);
+        const savedAvatar = this.getActivePlayerAvatarConfig();
+        const displayName = this.getLocalPlayerDisplayName();
         const checkpoint = story && story.mode === 'five_level' ? this.getStoryCheckpointSafe(story.slug) : null;
         const resolvedLevelNum = Number.isInteger(Number(levelNum)) && Number(levelNum) >= 1
             ? Number(levelNum)
@@ -9083,7 +9115,9 @@ const EmberHavenEngine = {
                 levelNum: resolvedLevelNum,
                 checkpoint,
                 levelProgress: (story && this.storyState.levelProgressBySlug && this.storyState.levelProgressBySlug[story.slug]) || null,
+                avatar: savedAvatar,
                 avatarConfig: savedAvatar,
+                displayName,
                 graphicsMode: (this.uiPrefs && this.uiPrefs.graphicsMode) || 'standard',
                 isRestMode,
                 muted: Boolean(this.audio && this.audio.muted),
@@ -9789,7 +9823,7 @@ const EmberHavenEngine = {
             : null;
         if (!sfApi) {
             try {
-                const mod = await import('./koinonia-sports-fest.js?v=199');
+                const mod = await import('./koinonia-sports-fest.js?v=200');
                 sfApi = (mod && (mod.default || mod.KoinoniaSportsFest))
                     || (typeof window !== 'undefined' ? window.KoinoniaSportsFest : null);
             } catch (_err) {
@@ -10035,7 +10069,7 @@ const EmberHavenEngine = {
             : null;
         if (!buildersApi) {
             try {
-                const mod = await import('./koinonia-builders-bay.js?v=199');
+                const mod = await import('./koinonia-builders-bay.js?v=200');
                 buildersApi = (mod && (mod.default || mod.KoinoniaBuildersBay))
                     || (typeof window !== 'undefined' ? window.KoinoniaBuildersBay : null);
             } catch (_err) {
@@ -10205,7 +10239,7 @@ const EmberHavenEngine = {
             : null;
         if (!dbApi) {
             try {
-                const mod = await import('./koinonia-dawnbreak-3d.js?v=199');
+                const mod = await import('./koinonia-dawnbreak-3d.js?v=200');
                 dbApi = (mod && (mod.default || mod.KoinoniaDawnbreak3D))
                     || (typeof window !== 'undefined' ? window.KoinoniaDawnbreak3D : null);
             } catch (_err) {
@@ -10249,7 +10283,7 @@ const EmberHavenEngine = {
             : null;
         if (!campApi) {
             try {
-                const mod = await import('./koinonia-campaigns.js?v=199');
+                const mod = await import('./koinonia-campaigns.js?v=200');
                 campApi = (mod && (mod.default || mod.KoinoniaCampaigns))
                     || (typeof window !== 'undefined' ? window.KoinoniaCampaigns : null);
             } catch (_err) {

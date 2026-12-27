@@ -17,8 +17,9 @@
    ========================================================================== */
 
 import * as DEFAULT_THREE from '/vendor/three/three.module.min.js';
-import { buildScenicHorizonBackdrop } from './koinonia-scenic-horizon.js?v=199';
-import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=199';
+import { buildScenicHorizonBackdrop } from './koinonia-scenic-horizon.js?v=200';
+import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=200';
+import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere } from './koinonia-main-map-rig.js?v=200';
 
 const OVERLAY_ID = 'koinoniaSportsFestOverlay';
 
@@ -168,8 +169,24 @@ function buildStylizedAthlete(T, robeHex = 0xEA580C, skinHex = 0xD99B6C, trackGe
     return group;
 }
 
-function buildCustomPlayerAthlete(T, avatarConfig, trackGeo, trackMat, trackedAvatarNodes) {
+function buildCustomPlayerAthlete(T, avatarConfig, trackGeo, trackMat, trackedAvatarNodes, displayName = '') {
     const clean = normalizeSportsAvatarConfig(avatarConfig);
+    if (typeof createActivePlayerAvatar === 'function') {
+        const built = createActivePlayerAvatar(T, {
+            avatarConfig: clean,
+            displayName: displayName || 'Friend',
+            scale: 1.0,
+            showNameTag: Boolean(displayName)
+        });
+        if (built && built.group) {
+            if (Array.isArray(trackedAvatarNodes) && built.avatarParts) trackedAvatarNodes.push(built.avatarParts);
+            built.group.userData = built.group.userData || {};
+            built.group.userData.appliedAvatarConfig = { ...built.avatarConfig };
+            built.group.userData.displayName = built.displayName;
+            built.group._avatarHandle = built;
+            return built.group;
+        }
+    }
     const api = getKoinoniaAvatarApi();
     const buildFn = api && (typeof api.buildAvatarParts === 'function'
         ? api.buildAvatarParts
@@ -210,6 +227,10 @@ export function createSportsFestEngine(options = {}) {
     const graphicsMode = options.graphicsMode === 'eco' ? 'eco' : 'standard';
     const audioEnabled = !options.muted;
     const playerAvatarConfig = normalizeSportsAvatarConfig(options.avatar || options.avatarConfig || null);
+    const playerDisplayName = String(options.displayName || 'Friend').slice(0, 24);
+    let cameraRig = null;
+    let lightingHandle = null;
+    const moveScratch = { x: 0, z: 0, dx: 0, dz: 0 };
     const playerHex = resolveAvatarHex(playerAvatarConfig, 0xEA580C);
     const trackedAvatarNodes = [];
 
@@ -459,13 +480,47 @@ export function createSportsFestEngine(options = {}) {
             canvasHost.appendChild(renderer.domElement);
         }
 
-        if (typeof T.HemisphereLight === 'function') {
-            scene.add(new T.HemisphereLight(0xFFFBEB, 0x0F172A, 1.15));
+        // Main-Map Crisp Renderer & Coastal Lighting Rig (SRGBColorSpace + ACESFilmicToneMapping)
+        const _applyLight = typeof applyMainMapLightingAndAtmosphere === 'function'
+            ? applyMainMapLightingAndAtmosphere
+            : (typeof window !== 'undefined' && window.KoinoniaMainMapRig && window.KoinoniaMainMapRig.applyMainMapLightingAndAtmosphere);
+        if (typeof _applyLight === 'function') {
+            lightingHandle = _applyLight(T, scene, renderer, {
+                preset: 'coastal',
+                ecoGraphics: graphicsMode === 'eco',
+                hemiSky: 0xFFFBEB,
+                hemiGround: 0x0F172A,
+                hemiIntensity: 1.12,
+                sunHex: 0xFEF3C7,
+                sunIntensity: 1.45,
+                fogHex: 0x38BDF8,
+                fogDensity: 0.0068,
+                exposure: 1.12
+            });
+        } else {
+            if (typeof T.HemisphereLight === 'function') scene.add(new T.HemisphereLight(0xFFFBEB, 0x0F172A, 1.15));
+            if (typeof T.DirectionalLight === 'function') {
+                const sun = new T.DirectionalLight(0xFEF3C7, 1.2);
+                sun.position.set(16, 28, 18);
+                scene.add(sun);
+            }
         }
-        if (typeof T.DirectionalLight === 'function') {
-            const sun = new T.DirectionalLight(0xFEF3C7, 1.2);
-            sun.position.set(16, 28, 18);
-            scene.add(sun);
+
+        // Main-Map Camera Rig (smooth drag-orbit, pinch/wheel zoom & recenter while preserving sport aim controls)
+        const _createRig = typeof createMainMapCameraRig === 'function'
+            ? createMainMapCameraRig
+            : (typeof window !== 'undefined' && window.KoinoniaMainMapRig && window.KoinoniaMainMapRig.createMainMapCameraRig);
+        if (typeof _createRig === 'function') {
+            cameraRig = _createRig({
+                canvas: renderer ? renderer.domElement : null,
+                azimuth: 0,
+                elevation: sportSlug === 'penalty-kick' ? 0.28 : 0.42,
+                radius: sportSlug === 'penalty-kick' ? 14.0 : 13.5,
+                minRadius: 7.0,
+                maxRadius: 26.0,
+                lookY: 1.0,
+                camHeightOffset: 0.35
+            });
         }
 
         try {
@@ -570,6 +625,10 @@ export function createSportsFestEngine(options = {}) {
     function setZoomScale(nextScale) {
         const clamped = Math.max(0.60, Math.min(1.85, Number(nextScale) || 1.0));
         camState.zoomScale = Math.round(clamped * 100) / 100;
+        if (cameraRig) {
+            cameraRig.state.targetRadius = Math.max(cameraRig.state.minRadius, Math.min(cameraRig.state.maxRadius, cameraRig.state.defaultRadius * camState.zoomScale));
+            cameraRig.state.radius = cameraRig.state.targetRadius;
+        }
         applyCameraFraming();
         return camState.zoomScale;
     }
@@ -579,6 +638,9 @@ export function createSportsFestEngine(options = {}) {
     }
 
     function resetCamera() {
+        if (cameraRig) {
+            cameraRig.recenter(null, { immediate: true });
+        }
         return setZoomScale(1.0);
     }
 
@@ -640,7 +702,7 @@ export function createSportsFestEngine(options = {}) {
         scene.add(partnerMesh);
 
         // Striker Player Avatar behind the ball (carries custom avatar look!)
-        playerMesh = buildCustomPlayerAthlete(T, playerAvatarConfig, trackGeo, trackMat, trackedAvatarNodes);
+        playerMesh = buildCustomPlayerAthlete(T, playerAvatarConfig, trackGeo, trackMat, trackedAvatarNodes, playerDisplayName);
         playerMesh.position.set(-0.85, 0, 7.6);
         playerMesh.rotation.y = Math.PI;
         scene.add(playerMesh);
@@ -697,7 +759,7 @@ export function createSportsFestEngine(options = {}) {
         scene.add(landingRingMesh);
 
         // Player & Seaside Partner Avatars (carries custom avatar look!)
-        playerMesh = buildCustomPlayerAthlete(T, playerAvatarConfig, trackGeo, trackMat, trackedAvatarNodes);
+        playerMesh = buildCustomPlayerAthlete(T, playerAvatarConfig, trackGeo, trackMat, trackedAvatarNodes, playerDisplayName);
         playerMesh.position.set(0, 0, 4.5);
         playerMesh.rotation.y = Math.PI;
         scene.add(playerMesh);
@@ -784,7 +846,7 @@ export function createSportsFestEngine(options = {}) {
         scene.add(finishGateMesh);
 
         // Sprinter Avatar (carries custom avatar look!)
-        playerMesh = buildCustomPlayerAthlete(T, playerAvatarConfig, trackGeo, trackMat, trackedAvatarNodes);
+        playerMesh = buildCustomPlayerAthlete(T, playerAvatarConfig, trackGeo, trackMat, trackedAvatarNodes, playerDisplayName);
         playerMesh.position.set(0, 0, 0);
         playerMesh.rotation.y = Math.PI;
         scene.add(playerMesh);
@@ -900,10 +962,13 @@ export function createSportsFestEngine(options = {}) {
         if (state.input.right) mx += 1;
         if (state.input.up) mz -= 1;
         if (state.input.down) mz += 1;
-        const mag = Math.hypot(mx, mz);
+        const relMove = cameraRig
+            ? cameraRig.getCameraRelativeMove(mx, mz, moveScratch)
+            : { x: mx, z: mz };
+        const mag = Math.hypot(relMove.x, relMove.z);
         if (mag > 0.05) {
-            const nx = mx / Math.max(1, mag);
-            const nz = mz / Math.max(1, mag);
+            const nx = relMove.x / Math.max(1, mag);
+            const nz = relMove.z / Math.max(1, mag);
             vr.playerX = Math.max(-4.8, Math.min(4.8, vr.playerX + nx * 8.4 * dt));
             vr.playerZ = Math.max(1.2, Math.min(7.8, vr.playerZ + nz * 8.4 * dt));
         }
@@ -1221,6 +1286,14 @@ export function createSportsFestEngine(options = {}) {
         if (rafId !== null && typeof cancelAnimationFrame === 'function') {
             cancelAnimationFrame(rafId);
             rafId = null;
+        }
+        if (cameraRig && typeof cameraRig.dispose === 'function') {
+            try { cameraRig.dispose(); } catch (_err) {}
+            cameraRig = null;
+        }
+        if (lightingHandle && typeof lightingHandle.dispose === 'function') {
+            try { lightingHandle.dispose(); } catch (_err) {}
+            lightingHandle = null;
         }
         if (horizon && typeof horizon.dispose === 'function') {
             try { horizon.dispose(); } catch (_err) {}

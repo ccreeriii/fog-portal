@@ -32,8 +32,9 @@
    ========================================================================== */
 
 import * as DEFAULT_THREE from '/vendor/three/three.module.min.js';
-import { buildScenicHorizonBackdrop, sampleOceanWaveHeight } from './koinonia-scenic-horizon.js?v=199';
-import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=199';
+import { buildScenicHorizonBackdrop, sampleOceanWaveHeight } from './koinonia-scenic-horizon.js?v=200';
+import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=200';
+import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere, buildMainMapScenicBase, stepAvatarHeading } from './koinonia-main-map-rig.js?v=200';
 
 const OVERLAY_ID = 'koinoniaDawnbreakOverlay';
 const SEASON_SLUG = 'jan-2027-dawnbreak';
@@ -262,11 +263,15 @@ export class DawnbreakMissionEngine {
         this.input = { moveX: 0, moveZ: 0, jump: false, action: false };
         this.zoomScale = 1.0;
 
-        // Three.js handles
+        // Three.js & Main-Map Rig handles
         this.scene = null;
         this.camera = null;
         this.renderer = null;
+        this.cameraRig = null;
+        this.lightingHandle = null;
+        this.scenicBase = null;
         this.horizonHandle = null;
+        this.playerAvatar = null;
         this.playerGroup = null;
         this.botGroup = null;
         this.anchorRingMesh = null;
@@ -288,6 +293,7 @@ export class DawnbreakMissionEngine {
         this._vecA = null;
         this._vecB = null;
         this._quatA = null;
+        this._moveScratch = { x: 0, z: 0, dx: 0, dz: 0 };
 
         // DOM references
         this.overlayEl = null;
@@ -295,10 +301,8 @@ export class DawnbreakMissionEngine {
         this.boundKeyDown = null;
         this.boundKeyUp = null;
         this.boundResize = null;
-        this.boundWheel = null;
         this.boundClick = null;
         this.keysDown = new Set();
-        this.pinchDist = 0;
     }
 
     initScene({ canvas = null, width = 960, height = 540 } = {}) {
@@ -312,16 +316,13 @@ export class DawnbreakMissionEngine {
         if (typeof T.Color === 'function') {
             this.scene.background = new T.Color(this.palette.skyTop);
         }
-        if (typeof T.FogExp2 === 'function') {
-            this.scene.fog = new T.FogExp2(this.palette.fogHex, this.palette.fogDensity);
-        }
 
         const safeW = Math.max(320, Number(width) || 960);
         const safeH = Math.max(240, Number(height) || 540);
-        this.camera = new T.PerspectiveCamera(safeH > safeW ? 56 : 46, safeW / safeH, 0.2, 420);
+        this.camera = new T.PerspectiveCamera(safeH > safeW ? 56 : 46, safeW / safeH, 0.2, 460);
 
+        const isEco = this.graphicsMode === 'eco';
         if (canvas && typeof T.WebGLRenderer === 'function') {
-            const isEco = this.graphicsMode === 'eco';
             const dpr = Math.min(isEco ? 1.25 : 2, (typeof window !== 'undefined' && window.devicePixelRatio) || 1);
             this.renderer = new T.WebGLRenderer({
                 canvas,
@@ -334,32 +335,92 @@ export class DawnbreakMissionEngine {
             if (typeof this.renderer.setSize === 'function') this.renderer.setSize(safeW, safeH, false);
         }
 
-        // Lighting
-        const hemi = new T.HemisphereLight(this.palette.hemiSky, this.palette.hemiGround, this.palette.hemiIntensity);
-        this.scene.add(hemi);
-        const sun = new T.DirectionalLight(this.palette.sunHex, this.palette.sunIntensity);
-        if (sun.position && typeof sun.position.set === 'function') sun.position.set(24, 34, 18);
-        this.scene.add(sun);
-
-        // 1. Scenic Horizon Backdrop (Animated Ocean, Foam, Mountains, Clouds, Bobbing Sailboats)
-        if (typeof buildScenicHorizonBackdrop === 'function') {
-            try {
-                this.horizonHandle = buildScenicHorizonBackdrop(T, {
-                    islandRadius: this.layout.islandRadius,
-                    oceanY: -0.55,
-                    ecoMode: this.graphicsMode === 'eco',
-                    starryMode: this.palette.starryMode,
-                    seed: 19900 + this.layout.day
-                });
-                if (this.horizonHandle && this.horizonHandle.group) {
-                    this.scene.add(this.horizonHandle.group);
-                }
-            } catch (_err) {
-                this.horizonHandle = null;
+        // Main-Map Crisp Renderer & 4-Phase Dawn Lighting Rig (SRGBColorSpace + ACESFilmicToneMapping)
+        const _applyLight = typeof applyMainMapLightingAndAtmosphere === 'function'
+            ? applyMainMapLightingAndAtmosphere
+            : (typeof window !== 'undefined' && window.KoinoniaMainMapRig && window.KoinoniaMainMapRig.applyMainMapLightingAndAtmosphere);
+        if (typeof _applyLight === 'function') {
+            this.lightingHandle = _applyLight(T, this.scene, this.renderer, {
+                preset: this.palette.starryMode ? 'twilight' : 'dawn',
+                ecoGraphics: isEco,
+                isRestMode: this.palette.starryMode,
+                hemiSky: this.palette.hemiSky,
+                hemiGround: this.palette.hemiGround,
+                hemiIntensity: Math.max(0.88, this.palette.hemiIntensity),
+                sunHex: this.palette.sunHex,
+                sunIntensity: Math.max(1.35, this.palette.sunIntensity),
+                fogHex: this.palette.fogHex,
+                fogDensity: this.palette.fogDensity,
+                exposure: this.palette.starryMode ? 1.02 : 1.14
+            });
+        } else {
+            if (typeof T.FogExp2 === 'function') this.scene.fog = new T.FogExp2(this.palette.fogHex, this.palette.fogDensity);
+            if (typeof T.HemisphereLight === 'function') this.scene.add(new T.HemisphereLight(this.palette.hemiSky, this.palette.hemiGround, this.palette.hemiIntensity));
+            if (typeof T.DirectionalLight === 'function') {
+                const sun = new T.DirectionalLight(this.palette.sunHex, this.palette.sunIntensity);
+                if (sun.position && typeof sun.position.set === 'function') sun.position.set(24, 34, 18);
+                this.scene.add(sun);
             }
         }
 
-        // 2. Sculpted Island Terrain & Stone Paths
+        // Main-Map Camera Rig (smooth avatar follow, 360 drag-orbit, pinch/wheel/HUD zoom, camera-relative movement)
+        const _createRig = typeof createMainMapCameraRig === 'function'
+            ? createMainMapCameraRig
+            : (typeof window !== 'undefined' && window.KoinoniaMainMapRig && window.KoinoniaMainMapRig.createMainMapCameraRig);
+        if (typeof _createRig === 'function') {
+            this.cameraRig = _createRig({
+                canvas,
+                azimuth: 0.0,
+                elevation: 0.52,
+                radius: 17.5,
+                minRadius: 8.5,
+                maxRadius: 38.0,
+                lookX: this.playerPos.x,
+                lookY: this.playerPos.y + 1.2,
+                lookZ: this.playerPos.z,
+                followYOffset: 1.2,
+                ignoreSelector: 'button, a, input, [data-kdb-joy], [data-kdb-modal-slot], .kdb-joy-pad, .kdb-card, .kdb-hud-actions, .kdb-role-wheel'
+            });
+            this.cameraRig.applyViewport(this.camera, safeW, safeH);
+        }
+
+        // 1. Main-Map Scenic Base (Animated Ocean, Foam, Mountains, Clouds, Sailboats + Instanced Coastal Flora)
+        const _buildScenic = typeof buildMainMapScenicBase === 'function'
+            ? buildMainMapScenicBase
+            : (typeof window !== 'undefined' && window.KoinoniaMainMapRig && window.KoinoniaMainMapRig.buildMainMapScenicBase);
+        if (typeof _buildScenic === 'function') {
+            this.scenicBase = _buildScenic(T, this.scene, {
+                islandRadius: this.layout.islandRadius,
+                oceanY: -0.58,
+                ecoGraphics: isEco,
+                isRestMode: this.palette.starryMode,
+                seed: 19900 + this.layout.day,
+                includeHorizon: true,
+                includeIslandBase: false,
+                includeNature: true,
+                natureInnerRadius: this.layout.islandRadius * 0.58,
+                natureOuterRadius: this.layout.islandRadius * 0.88,
+                natureBaseY: 0.56,
+                treeCount: 0,
+                bushCount: isEco ? 12 : 22,
+                flowerCount: isEco ? 16 : 30,
+                boulderCount: isEco ? 10 : 16,
+                isSpotAllowed: (x, z) => (Math.abs(x) > 3.8 || z < -11.5) && Math.hypot(x, z - 12.5) > 5.5
+            });
+            this.horizonHandle = this.scenicBase ? this.scenicBase.horizonHandle : null;
+        } else if (typeof buildScenicHorizonBackdrop === 'function') {
+            try {
+                this.horizonHandle = buildScenicHorizonBackdrop(T, this.scene, {
+                    islandRadius: this.layout.islandRadius,
+                    oceanY: -0.58,
+                    ecoGraphics: isEco,
+                    isRestMode: this.palette.starryMode,
+                    seed: 19900 + this.layout.day
+                });
+            } catch (_err) { this.horizonHandle = null; }
+        }
+
+        // 2. Sculpted Multi-Tier Coastal Island, Cobblestone Harbor Square & Detailed Harbor Chapel
         this._buildIslandAndChapel();
 
         // 3. Instanced Swaying Palms/Pines
@@ -371,7 +432,7 @@ export class DawnbreakMissionEngine {
         // 5. Quiet Anchor + Golden Prayer Ripple + Objective Targets
         this._buildAnchorAndObjectives();
 
-        // 6. Player Avatar & Pip the Bot (for Co-Op days)
+        // 6. Universal Custom Player Avatar & Pip the Bot (for Co-Op days)
         this._buildActors();
 
         this._updateCamera(safeW, safeH);
@@ -380,94 +441,155 @@ export class DawnbreakMissionEngine {
 
     _buildIslandAndChapel() {
         const T = this.THREE;
-        // Sandy shoreline base
+        // Multi-tier sculpted coastal headland: warm sandy beach ring + stone cliff rim + lush grassy plateau
         const shore = new T.Mesh(
-            new T.CylinderGeometry(this.layout.islandRadius, this.layout.islandRadius + 2.4, 1.3, 28),
-            new T.MeshStandardMaterial({ color: 0xE7C99B, roughness: 0.92 })
+            new T.CylinderGeometry(this.layout.islandRadius, this.layout.islandRadius + 2.6, 1.35, 32),
+            new T.MeshStandardMaterial({ color: 0xE8CFA0, roughness: 0.9, flatShading: true })
         );
-        shore.position.set(0, -0.35, 0);
+        shore.position.set(0, -0.36, 0);
+        shore.receiveShadow = true;
         this.scene.add(shore);
 
-        // Lush grassy terrace
-        const grass = new T.Mesh(
-            new T.CylinderGeometry(this.layout.islandRadius - 2.2, this.layout.islandRadius - 0.8, 0.7, 28),
-            new T.MeshStandardMaterial({ color: 0x4D7C0F, roughness: 0.88 })
+        const cliffTrim = new T.Mesh(
+            new T.CylinderGeometry(this.layout.islandRadius - 1.35, this.layout.islandRadius - 0.55, 0.52, 28),
+            new T.MeshStandardMaterial({ color: 0x9CA3AF, roughness: 0.88, flatShading: true })
         );
-        grass.position.set(0, 0.25, 0);
+        cliffTrim.position.set(0, 0.08, 0);
+        cliffTrim.receiveShadow = true;
+        this.scene.add(cliffTrim);
+
+        const grass = new T.Mesh(
+            new T.CylinderGeometry(this.layout.islandRadius - 2.1, this.layout.islandRadius - 1.2, 0.68, 32),
+            new T.MeshStandardMaterial({ color: 0x4E8E49, roughness: 0.86, flatShading: true })
+        );
+        grass.position.set(0, 0.28, 0);
+        grass.receiveShadow = true;
         this.scene.add(grass);
 
-        // Central stone path cross (North-South & East-West)
-        const pathMat = new T.MeshStandardMaterial({ color: 0xCBD5E1, roughness: 0.85 });
-        const nsPath = new T.Mesh(new T.BoxGeometry(3.4, 0.14, 24.0), pathMat);
-        nsPath.position.set(0, 0.62, -1.5);
+        // Cobblestone Harbor Square & curbed stone walkways
+        const cobbleMat = new T.MeshStandardMaterial({ color: 0xCBD5E1, roughness: 0.84, flatShading: true });
+        const curbMat = new T.MeshStandardMaterial({ color: 0x94A3B8, roughness: 0.86, flatShading: true });
+        const square = new T.Mesh(new T.CylinderGeometry(5.6, 5.9, 0.16, 16), cobbleMat);
+        square.position.set(0, 0.64, 2.5);
+        square.receiveShadow = true;
+        this.scene.add(square);
+
+        const nsPath = new T.Mesh(new T.BoxGeometry(3.4, 0.15, 24.4), cobbleMat);
+        nsPath.position.set(0, 0.63, -1.5);
+        nsPath.receiveShadow = true;
         this.scene.add(nsPath);
-        const ewPath = new T.Mesh(new T.BoxGeometry(21.0, 0.14, 2.8), pathMat);
-        ewPath.position.set(0, 0.62, 2.5);
+        const ewPath = new T.Mesh(new T.BoxGeometry(21.2, 0.15, 2.8), cobbleMat);
+        ewPath.position.set(0, 0.63, 2.5);
+        ewPath.receiveShadow = true;
         this.scene.add(ewPath);
 
-        // Timber South Harbor Pier
-        const pierMat = new T.MeshStandardMaterial({ color: 0x92400E, roughness: 0.85 });
-        const pier = new T.Mesh(new T.BoxGeometry(5.6, 0.45, 7.2), pierMat);
-        pier.position.set(0, 0.46, 13.2);
+        // Elevated Chapel Terrace & stone steps
+        const chapelTerrace = new T.Mesh(new T.CylinderGeometry(6.8, 7.4, 0.42, 16), curbMat);
+        chapelTerrace.position.set(this.layout.chapelPos.x, 0.72, this.layout.chapelPos.z);
+        chapelTerrace.receiveShadow = true;
+        this.scene.add(chapelTerrace);
+        for (let st = 0; st < 3; st += 1) {
+            const stepMesh = new T.Mesh(new T.BoxGeometry(3.2 - st * 0.2, 0.14, 0.65), cobbleMat);
+            stepMesh.position.set(this.layout.chapelPos.x, 0.68 + st * 0.1, this.layout.chapelPos.z + 5.6 - st * 0.55);
+            this.scene.add(stepMesh);
+        }
+
+        // Coastal Wooden Pier with deck planks, pilings & mooring bollards
+        const pierMat = new T.MeshStandardMaterial({ color: 0x92400E, roughness: 0.84, flatShading: true });
+        const bollardMat = new T.MeshStandardMaterial({ color: 0x57534E, roughness: 0.85, flatShading: true });
+        const pier = new T.Mesh(new T.BoxGeometry(5.8, 0.44, 7.8), pierMat);
+        pier.position.set(0, 0.46, 13.4);
+        pier.receiveShadow = true;
         this.scene.add(pier);
+        for (let p = 0; p < 4; p += 1) {
+            const pz = 10.6 + p * 2.1;
+            for (const px of [-2.65, 2.65]) {
+                const piling = new T.Mesh(new T.CylinderGeometry(0.16, 0.2, 2.2, 6), pierMat);
+                piling.position.set(px, -0.35, pz);
+                this.scene.add(piling);
+                const bollard = new T.Mesh(new T.CylinderGeometry(0.14, 0.18, 0.58, 6), bollardMat);
+                bollard.position.set(px * 0.92, 0.94, pz);
+                this.scene.add(bollard);
+            }
+        }
 
-        // Detailed Harbor Chapel (stone walls, pitched timber roof, glowing stained-glass, Cross-Beacon)
+        // Richly Detailed Harbor Chapel (stone foundation, timber roof beams, arched glowing stained glass, Cross-Beacon)
         const chapel = new T.Group();
-        chapel.position.set(this.layout.chapelPos.x, this.layout.chapelPos.y, this.layout.chapelPos.z);
+        chapel.position.set(this.layout.chapelPos.x, this.layout.chapelPos.y + 0.26, this.layout.chapelPos.z);
 
-        const stoneMat = new T.MeshStandardMaterial({ color: 0xD6D3D1, roughness: 0.82 });
-        const timberMat = new T.MeshStandardMaterial({ color: 0x78350F, roughness: 0.8 });
+        const stoneMat = new T.MeshStandardMaterial({ color: 0xE7E5E4, roughness: 0.8, flatShading: true });
+        const foundationMat = new T.MeshStandardMaterial({ color: 0xA8A29E, roughness: 0.88, flatShading: true });
+        const timberMat = new T.MeshStandardMaterial({ color: 0x78350F, roughness: 0.8, flatShading: true });
+        const roofMat = new T.MeshStandardMaterial({ color: 0x9A3412, roughness: 0.76, flatShading: true });
         this.chapelWindowMat = new T.MeshStandardMaterial({
             color: 0xFEF08A,
             emissive: this.palette.chapelGlow,
-            emissiveIntensity: this.palette.chapelGlowIntensity,
-            roughness: 0.35
+            emissiveIntensity: Math.max(1.15, this.palette.chapelGlowIntensity),
+            roughness: 0.3
         });
 
-        const walls = new T.Mesh(new T.BoxGeometry(6.2, 3.6, 5.2), stoneMat);
-        walls.position.set(0, 1.8, 0);
+        const plinth = new T.Mesh(new T.BoxGeometry(6.9, 0.55, 5.9), foundationMat);
+        plinth.position.set(0, 0.28, 0);
+        chapel.add(plinth);
+
+        const walls = new T.Mesh(new T.BoxGeometry(6.2, 3.7, 5.2), stoneMat);
+        walls.position.set(0, 2.25, 0);
+        walls.castShadow = true;
+        walls.receiveShadow = true;
         chapel.add(walls);
 
-        // Pitched timber roof
-        const roof = new T.Mesh(new T.ConeGeometry(4.9, 2.5, 4), timberMat);
-        roof.position.set(0, 4.8, 0);
+        // Corner timber buttress beams
+        for (const bx of [-3.08, 3.08]) {
+            for (const bz of [-2.58, 2.58]) {
+                const beam = new T.Mesh(new T.BoxGeometry(0.32, 3.85, 0.32), timberMat);
+                beam.position.set(bx, 2.3, bz);
+                chapel.add(beam);
+            }
+        }
+
+        // Pitched timber roof + ridge beam
+        const roof = new T.Mesh(new T.ConeGeometry(5.05, 2.75, 4), roofMat);
+        roof.position.set(0, 5.35, 0);
         roof.rotation.y = Math.PI / 4;
+        roof.castShadow = true;
         chapel.add(roof);
 
-        // Arched wooden chapel doorway
-        const door = new T.Mesh(new T.BoxGeometry(1.5, 2.2, 0.25), timberMat);
-        door.position.set(0, 1.1, 2.62);
-        chapel.add(door);
+        // Arched sanctuary wooden doorway + warm threshold glow
+        const doorFrame = new T.Mesh(new T.BoxGeometry(1.9, 2.5, 0.28), timberMat);
+        doorFrame.position.set(0, 1.5, 2.58);
+        chapel.add(doorFrame);
+        const doorGlow = new T.Mesh(new T.BoxGeometry(1.42, 2.18, 0.32), this.chapelWindowMat);
+        doorGlow.position.set(0, 1.4, 2.62);
+        chapel.add(doorGlow);
 
-        // Glowing stained-glass windows (front rose window + side lancets)
-        const roseWin = new T.Mesh(new T.CircleGeometry(0.62, 16), this.chapelWindowMat);
-        roseWin.position.set(0, 2.85, 2.64);
+        // Glowing stained-glass rose window + side lancets
+        const roseWin = new T.Mesh(new T.CircleGeometry(0.68, 16), this.chapelWindowMat);
+        roseWin.position.set(0, 3.35, 2.64);
         chapel.add(roseWin);
 
-        const sideOffsets = [-1.6, 1.6];
+        const sideOffsets = [-1.55, 0, 1.55];
         for (let i = 0; i < sideOffsets.length; i += 1) {
-            const winL = new T.Mesh(new T.BoxGeometry(0.18, 1.45, 0.8), this.chapelWindowMat);
-            winL.position.set(-3.12, 2.0, sideOffsets[i]);
+            const winL = new T.Mesh(new T.BoxGeometry(0.18, 1.55, 0.72), this.chapelWindowMat);
+            winL.position.set(-3.12, 2.35, sideOffsets[i]);
             chapel.add(winL);
-            const winR = new T.Mesh(new T.BoxGeometry(0.18, 1.45, 0.8), this.chapelWindowMat);
-            winR.position.set(3.12, 2.0, sideOffsets[i]);
+            const winR = new T.Mesh(new T.BoxGeometry(0.18, 1.55, 0.72), this.chapelWindowMat);
+            winR.position.set(3.12, 2.35, sideOffsets[i]);
             chapel.add(winR);
         }
 
         // Warm Cross-Beacon atop the Harbor Chapel
         const crossGroup = new T.Group();
-        crossGroup.position.set(0, 6.4, 0);
+        crossGroup.position.set(0, 7.05, 0);
         const crossMat = new T.MeshStandardMaterial({
             color: 0xFEF08A,
             emissive: 0xF59E0B,
-            emissiveIntensity: 1.35,
-            roughness: 0.3
+            emissiveIntensity: 1.55,
+            roughness: 0.25
         });
-        const vBar = new T.Mesh(new T.BoxGeometry(0.24, 1.5, 0.24), crossMat);
-        const hBar = new T.Mesh(new T.BoxGeometry(0.95, 0.22, 0.24), crossMat);
-        hBar.position.set(0, 0.28, 0);
-        crossGroup.add(vBar);
-        crossGroup.add(hBar);
+        const vBar = new T.Mesh(new T.BoxGeometry(0.26, 1.65, 0.26), crossMat);
+        const hBar = new T.Mesh(new T.BoxGeometry(1.02, 0.24, 0.26), crossMat);
+        hBar.position.set(0, 0.3, 0);
+        crossGroup.add(vBar, hBar);
         chapel.add(crossGroup);
         this.crossBeaconMesh = crossGroup;
 
@@ -476,7 +598,7 @@ export class DawnbreakMissionEngine {
         // Great Harbor Spire on North Bluff
         const spireBase = new T.Mesh(
             new T.CylinderGeometry(1.1, 1.65, 5.2, 8),
-            new T.MeshStandardMaterial({ color: 0xE2E8F0, roughness: 0.72 })
+            new T.MeshStandardMaterial({ color: 0xE2E8F0, roughness: 0.72, flatShading: true })
         );
         spireBase.position.set(this.layout.spirePos.x, 3.1, this.layout.spirePos.z);
         this.scene.add(spireBase);
@@ -485,7 +607,7 @@ export class DawnbreakMissionEngine {
             new T.MeshStandardMaterial({
                 color: 0xFDE047,
                 emissive: 0xF59E0B,
-                emissiveIntensity: this.layout.day >= 24 ? 1.8 : 0.85
+                emissiveIntensity: this.layout.day >= 24 ? 1.8 : 0.95
             })
         );
         spireLantern.position.set(this.layout.spirePos.x, 6.2, this.layout.spirePos.z);
@@ -678,29 +800,26 @@ export class DawnbreakMissionEngine {
 
     _buildActors() {
         const T = this.THREE;
-        // Player avatar (reusing window.KoinoniaAvatar if available, fallback stylized character)
-        if (typeof window !== 'undefined' && window.KoinoniaAvatar && typeof window.KoinoniaAvatar.createAvatarMesh === 'function') {
-            try {
-                const built = window.KoinoniaAvatar.createAvatarMesh(T, this.avatarConfig || {});
-                this.playerGroup = built && built.group ? built.group : built;
-            } catch (_err) {
-                this.playerGroup = null;
-            }
-        }
-        if (!this.playerGroup) {
+        // 100% Universal Custom Avatar carry-over (robeColor, hairStyle, hairColor, skinTone, accessory, displayName)
+        const _createAvatar = typeof createActivePlayerAvatar === 'function'
+            ? createActivePlayerAvatar
+            : (typeof window !== 'undefined' && window.KoinoniaMainMapRig && window.KoinoniaMainMapRig.createActivePlayerAvatar);
+        if (typeof _createAvatar === 'function') {
+            this.playerAvatar = _createAvatar(T, {
+                avatarConfig: this.avatarConfig,
+                displayName: this.displayName,
+                scale: 1.15,
+                castShadow: this.graphicsMode !== 'eco',
+                showNameTag: true
+            });
+            this.avatarConfig = { ...this.playerAvatar.avatarConfig };
+            this.displayName = this.playerAvatar.displayName;
+            this.playerGroup = this.playerAvatar.group;
+        } else {
             const g = new T.Group();
-            const body = new T.Mesh(
-                new T.CylinderGeometry(0.38, 0.48, 1.2, 8),
-                new T.MeshStandardMaterial({ color: 0xEA580C, roughness: 0.65 })
-            );
+            const body = new T.Mesh(new T.CylinderGeometry(0.38, 0.48, 1.2, 8), new T.MeshStandardMaterial({ color: 0xEA580C, roughness: 0.65 }));
             body.position.set(0, 0.6, 0);
-            const head = new T.Mesh(
-                new T.SphereGeometry(0.32, 10, 10),
-                new T.MeshStandardMaterial({ color: 0xD99B6C, roughness: 0.6 })
-            );
-            head.position.set(0, 1.42, 0);
             g.add(body);
-            g.add(head);
             this.playerGroup = g;
         }
         this.playerGroup.position.set(this.playerPos.x, this.playerPos.y, this.playerPos.z);
@@ -815,17 +934,22 @@ export class DawnbreakMissionEngine {
         const dt = Math.min(0.05, Math.max(0.001, Number(dtSec) || 0.016));
         this.elapsedSec += dt;
 
-        // 1. Movement & wind push (wind stills once Anchor Prayer is offered)
+        // 1. Camera-relative movement & wind push (wind stills once Anchor Prayer is offered)
         const baseSpeed = this.activeRole === 'builder' && this.carryingSupply ? 7.8 : 7.2;
-        let vx = this.input.moveX * baseSpeed;
-        let vz = this.input.moveZ * baseSpeed;
+        const relMove = this.cameraRig
+            ? this.cameraRig.getCameraRelativeMove(this.input.moveX, this.input.moveZ, this._moveScratch)
+            : { x: this.input.moveX, z: this.input.moveZ };
+        const moveMag = Math.hypot(relMove.x, relMove.z);
+        const normDiv = moveMag > 1 ? moveMag : 1;
+        let vx = (relMove.x / normDiv) * baseSpeed;
+        let vz = (relMove.z / normDiv) * baseSpeed;
 
         const windActive = !this.anchorPrayerUsed && this.palette.windStrength > 1.5;
         if (windActive) {
             const resist = this.activeRole === 'light_bearer' ? 0.45 : 1.0;
             vx -= this.palette.windStrength * 0.45 * resist;
             // Solo hustle without pausing at the Quiet Anchor gradually drains Lantern Resolve
-            if (Math.abs(this.input.moveX) > 0.1 || Math.abs(this.input.moveZ) > 0.1) {
+            if (moveMag > 0.1) {
                 this.resolveLevel = Math.max(20, this.resolveLevel - dt * 5.2);
             }
         } else if (this.anchorPrayerUsed) {
@@ -844,8 +968,10 @@ export class DawnbreakMissionEngine {
             this.playerPos.z = (nextZ / distFromCenter) * maxR;
         }
 
-        if (Math.hypot(this.input.moveX, this.input.moveZ) > 0.1) {
-            this.playerHeading = Math.atan2(this.input.moveX, this.input.moveZ);
+        if (moveMag > 0.08) {
+            this.playerHeading = typeof stepAvatarHeading === 'function'
+                ? stepAvatarHeading(this.playerHeading, relMove.x, relMove.z, dt, 14)
+                : Math.atan2(relMove.x, relMove.z);
         }
 
         if (this.input.jump && this.playerPos.y <= 0.66) {
@@ -862,6 +988,10 @@ export class DawnbreakMissionEngine {
         if (this.playerGroup) {
             this.playerGroup.position.set(this.playerPos.x, this.playerPos.y, this.playerPos.z);
             this.playerGroup.rotation.y = this.playerHeading;
+        }
+        if (this.playerAvatar && typeof this.playerAvatar.setPose === 'function') {
+            const pose = this.playerPos.y > 0.72 ? 'jumping' : (moveMag > 0.08 ? 'walking' : 'idle');
+            this.playerAvatar.setPose(pose, this.elapsedSec);
         }
 
         // 2. Pip the Bot AI on Co-Op days
@@ -907,8 +1037,10 @@ export class DawnbreakMissionEngine {
         this._checkObjectives();
 
         // 5. Living World Animations (Ocean, Palms, Banners, Particles, Cross-Beacon)
-        if (this.horizonHandle && typeof this.horizonHandle.update === 'function') {
-            this.horizonHandle.update(this.elapsedSec, dt);
+        if (this.scenicBase && typeof this.scenicBase.update === 'function') {
+            this.scenicBase.update(dt, this.elapsedSec);
+        } else if (this.horizonHandle && typeof this.horizonHandle.update === 'function') {
+            this.horizonHandle.update(dt, this.elapsedSec);
         }
         if (this.anchorRingMesh) {
             this.anchorRingMesh.rotation.z = this.elapsedSec * 0.8;
@@ -942,8 +1074,10 @@ export class DawnbreakMissionEngine {
             if (this.palmCrownsMesh.instanceMatrix) this.palmCrownsMesh.instanceMatrix.needsUpdate = true;
         }
 
-        // Camera follow
-        if (this.camera && this.canvasWrapEl) {
+        // Camera follow via Main-Map Camera Rig
+        if (this.cameraRig && this.camera) {
+            this.cameraRig.update(this.camera, dt, this.playerPos);
+        } else if (this.camera && this.canvasWrapEl) {
             this._updateCamera(this.canvasWrapEl.clientWidth || 960, this.canvasWrapEl.clientHeight || 540);
         } else if (this.camera) {
             this._updateCamera(960, 540);
@@ -1007,6 +1141,11 @@ export class DawnbreakMissionEngine {
 
     _updateCamera(width, height) {
         if (!this.camera) return;
+        if (this.cameraRig) {
+            this.cameraRig.applyViewport(this.camera, width, height);
+            this.cameraRig.update(this.camera, 0.016, this.playerPos);
+            return;
+        }
         const isPortrait = height > width;
         const baseDist = (isPortrait ? 18.5 : 14.5) * this.zoomScale;
         const baseHeight = (isPortrait ? 12.8 : 9.4) * this.zoomScale;
@@ -1024,10 +1163,16 @@ export class DawnbreakMissionEngine {
 
     adjustZoom(delta) {
         this.zoomScale = Math.max(0.65, Math.min(1.65, this.zoomScale + delta));
+        if (this.cameraRig) {
+            this.cameraRig.zoomBy((Number(delta) || 0) * 18);
+        }
     }
 
     resetZoom() {
         this.zoomScale = 1.0;
+        if (this.cameraRig) {
+            this.cameraRig.recenter(this.playerPos);
+        }
     }
 
     async _handleMissionComplete() {
@@ -1276,7 +1421,7 @@ export class DawnbreakMissionEngine {
                 this.input.moveX = dx / maxR;
                 this.input.moveZ = dy / maxR;
                 if (knobEl && typeof updateJoystickVisuals === 'function') {
-                    updateJoystickVisuals(knobEl, this.input.moveX, this.input.moveZ, maxR);
+                    updateJoystickVisuals(joyEl, knobEl, this.input.moveX, this.input.moveZ, true, { maxTravel: maxR });
                 }
             };
             joyEl.addEventListener('pointerdown', (e) => { activePtr = e.pointerId; updateJoy(e.clientX, e.clientY); });
@@ -1286,7 +1431,7 @@ export class DawnbreakMissionEngine {
                 activePtr = null;
                 this.input.moveX = 0;
                 this.input.moveZ = 0;
-                if (knobEl && typeof updateJoystickVisuals === 'function') updateJoystickVisuals(knobEl, 0, 0, 32);
+                if (knobEl && typeof updateJoystickVisuals === 'function') updateJoystickVisuals(joyEl, knobEl, 0, 0, false, { maxTravel: 32 });
             };
             joyEl.addEventListener('pointerup', endJoy);
             joyEl.addEventListener('pointercancel', endJoy);
@@ -1318,14 +1463,9 @@ export class DawnbreakMissionEngine {
             if (typeof this.renderer.setSize === 'function') this.renderer.setSize(w, h, false);
             this._updateCamera(w, h);
         };
-        this.boundWheel = (e) => {
-            this.adjustZoom(e.deltaY > 0 ? 0.08 : -0.08);
-        };
-
         window.addEventListener('keydown', this.boundKeyDown);
         window.addEventListener('keyup', this.boundKeyUp);
         window.addEventListener('resize', this.boundResize);
-        this.overlayEl.addEventListener('wheel', this.boundWheel, { passive: true });
     }
 
     _startLoop() {
@@ -1362,15 +1502,30 @@ export class DawnbreakMissionEngine {
             if (this.boundKeyUp) window.removeEventListener('keyup', this.boundKeyUp);
             if (this.boundResize) window.removeEventListener('resize', this.boundResize);
         }
-        if (this.overlayEl) {
-            if (this.boundClick) this.overlayEl.removeEventListener('click', this.boundClick);
-            if (this.boundWheel) this.overlayEl.removeEventListener('wheel', this.boundWheel);
-            this.overlayEl.remove();
-            this.overlayEl = null;
+        if (this.cameraRig && typeof this.cameraRig.dispose === 'function') {
+            try { this.cameraRig.dispose(); } catch (_err) {}
+            this.cameraRig = null;
         }
-        if (this.horizonHandle && typeof this.horizonHandle.dispose === 'function') {
+        if (this.playerAvatar && typeof this.playerAvatar.dispose === 'function') {
+            try { this.playerAvatar.dispose(); } catch (_err) {}
+            this.playerAvatar = null;
+        }
+        if (this.lightingHandle && typeof this.lightingHandle.dispose === 'function') {
+            try { this.lightingHandle.dispose(); } catch (_err) {}
+            this.lightingHandle = null;
+        }
+        if (this.scenicBase && typeof this.scenicBase.dispose === 'function') {
+            try { this.scenicBase.dispose(); } catch (_err) {}
+            this.scenicBase = null;
+            this.horizonHandle = null;
+        } else if (this.horizonHandle && typeof this.horizonHandle.dispose === 'function') {
             try { this.horizonHandle.dispose(); } catch (_err) {}
             this.horizonHandle = null;
+        }
+        if (this.overlayEl) {
+            if (this.boundClick) this.overlayEl.removeEventListener('click', this.boundClick);
+            this.overlayEl.remove();
+            this.overlayEl = null;
         }
         if (this.scene && typeof this.scene.traverse === 'function') {
             this.scene.traverse((obj) => {

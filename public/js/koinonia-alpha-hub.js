@@ -33,7 +33,8 @@
    ========================================================================== */
 
 import * as THREE from '/vendor/three/three.module.min.js';
-import { buildScenicHorizonBackdrop } from './koinonia-scenic-horizon.js?v=199';
+import { buildScenicHorizonBackdrop } from './koinonia-scenic-horizon.js?v=200';
+import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere } from './koinonia-main-map-rig.js?v=200';
 
 const HUB_OVERLAY_ID = 'koinoniaAlphaHubOverlay';
 const MUTE_STORAGE_KEY = 'fog_ember_haven_muted';
@@ -2483,33 +2484,39 @@ function buildMiniIslandGeometry(scene, campaign, opts) {
     };
 }
 
-function buildPlayerAvatarGroup(avatarConfig) {
+function buildPlayerAvatarGroup(avatarConfig, displayName = '') {
     const group = new THREE.Group();
-    const api = resolveAvatarApi();
-    let avatarParts = null;
-
-    if (api && typeof api.buildAvatarParts === 'function') {
-        try {
-            const sanitized = typeof api.sanitize === 'function' ? api.sanitize(avatarConfig) : avatarConfig;
-            avatarParts = api.buildAvatarParts(THREE, sanitized);
-            group.add(avatarParts);
-        } catch (_e) {
-            avatarParts = null;
+    const _createAvatar = typeof createActivePlayerAvatar === 'function'
+        ? createActivePlayerAvatar
+        : (typeof window !== 'undefined' && window.KoinoniaMainMapRig && window.KoinoniaMainMapRig.createActivePlayerAvatar);
+    const builtAvatar = typeof _createAvatar === 'function' ? _createAvatar(THREE, {
+        avatarConfig: avatarConfig || null,
+        displayName: displayName || 'Friend',
+        scale: 1.0,
+        showNameTag: true
+    }) : null;
+    let avatarParts = builtAvatar ? builtAvatar.avatarParts : null;
+    if (builtAvatar && builtAvatar.group) {
+        group.add(builtAvatar.group);
+        group.userData = group.userData || {};
+        group.userData.appliedAvatarConfig = { ...builtAvatar.avatarConfig };
+        group.userData.displayName = builtAvatar.displayName;
+    } else {
+        const api = resolveAvatarApi();
+        if (api && typeof api.buildAvatarParts === 'function') {
+            try {
+                const sanitized = typeof api.sanitize === 'function' ? api.sanitize(avatarConfig) : avatarConfig;
+                avatarParts = api.buildAvatarParts(THREE, sanitized);
+                group.add(avatarParts);
+            } catch (_e) { avatarParts = null; }
         }
-    }
-
-    if (!avatarParts) {
-        const cloak = new THREE.Mesh(
-            new THREE.ConeGeometry(0.38, 1.05, 8),
-            new THREE.MeshStandardMaterial({ color: 0xea580c, roughness: 0.72, flatShading: true })
-        );
-        cloak.position.y = 0.62;
-        const head = new THREE.Mesh(
-            new THREE.SphereGeometry(0.24, 10, 8),
-            new THREE.MeshStandardMaterial({ color: 0xfde6c4, roughness: 0.65 })
-        );
-        head.position.y = 1.32;
-        group.add(cloak, head);
+        if (!avatarParts) {
+            const cloak = new THREE.Mesh(new THREE.ConeGeometry(0.38, 1.05, 8), new THREE.MeshStandardMaterial({ color: 0xea580c, roughness: 0.72, flatShading: true }));
+            cloak.position.y = 0.62;
+            const head = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 8), new THREE.MeshStandardMaterial({ color: 0xfde6c4, roughness: 0.65 }));
+            head.position.y = 1.32;
+            group.add(cloak, head);
+        }
     }
 
     // Floating "Fit-In Mask" visor badge (snaps onto avatar when stepping into Stage 3 spotlights!)
@@ -2872,21 +2879,48 @@ export const KoinoniaAlphaHubEngine = {
         camera.lookAt(0, 1.4, 4.6);
         this.camera = camera;
 
-        const hemi = new THREE.HemisphereLight(isRestMode ? 0x93c5fd : 0xffe4c4, 0x2c3c4c, isRestMode ? 0.7 : 1.05);
-        const sun = new THREE.DirectionalLight(isRestMode ? 0xbfdbfe : 0xffd59e, isRestMode ? 0.9 : 1.75);
-        sun.position.set(28, 38, 22);
-        if (!eco) {
-            sun.castShadow = true;
-            if (sun.shadow && sun.shadow.mapSize) {
-                sun.shadow.mapSize.width = 1024;
-                sun.shadow.mapSize.height = 1024;
-            }
+        // Main-Map Crisp Renderer & Lighting Rig (SRGBColorSpace + ACESFilmicToneMapping + warm sun/hemi/fill)
+        const _applyLight = typeof applyMainMapLightingAndAtmosphere === 'function'
+            ? applyMainMapLightingAndAtmosphere
+            : (typeof window !== 'undefined' && window.KoinoniaMainMapRig && window.KoinoniaMainMapRig.applyMainMapLightingAndAtmosphere);
+        if (typeof _applyLight === 'function') {
+            this.lightingHandle = _applyLight(THREE, scene, this.renderer, {
+                preset: isRestMode ? 'twilight' : 'golden',
+                ecoGraphics: eco,
+                isRestMode,
+                hemiSky: isRestMode ? 0x93c5fd : 0xffe4c4,
+                hemiGround: 0x2c3c4c,
+                hemiIntensity: isRestMode ? 0.72 : 1.05,
+                sunHex: isRestMode ? 0xbfdbfe : 0xffd59e,
+                sunIntensity: isRestMode ? 0.95 : 1.75,
+                sunPosition: [28, 38, 22],
+                addFog: false,
+                exposure: isRestMode ? 0.98 : 1.12
+            });
+        } else {
+            const hemi = new THREE.HemisphereLight(isRestMode ? 0x93c5fd : 0xffe4c4, 0x2c3c4c, isRestMode ? 0.7 : 1.05);
+            const sun = new THREE.DirectionalLight(isRestMode ? 0xbfdbfe : 0xffd59e, isRestMode ? 0.9 : 1.75);
+            sun.position.set(28, 38, 22);
+            scene.add(hemi, sun);
         }
-        scene.add(hemi, sun);
+
+        // Main-Map Camera Rig (syncs with cameraState orbit/zoom/follow)
+        const _createRig = typeof createMainMapCameraRig === 'function'
+            ? createMainMapCameraRig
+            : (typeof window !== 'undefined' && window.KoinoniaMainMapRig && window.KoinoniaMainMapRig.createMainMapCameraRig);
+        this.cameraRig = typeof _createRig === 'function' ? _createRig({
+            azimuth: this.cameraState.yaw,
+            elevation: this.cameraState.pitch,
+            radius: this.cameraState.dist,
+            minRadius: 7.5,
+            maxRadius: 42.0,
+            lookY: 1.4,
+            followYOffset: 1.4
+        }) : null;
 
         this.world = buildMiniIslandGeometry(scene, this.campaign, { ecoGraphics: eco, isRestMode });
 
-        const player = buildPlayerAvatarGroup(this.options.avatarConfig || null);
+        const player = buildPlayerAvatarGroup(this.options.avatarConfig || this.options.avatar || null, this.options.displayName || '');
         player.group.position.set(0, 0.3, 4.6);
         scene.add(player.group);
         scene.add(player.shadowBlob);
@@ -4764,6 +4798,15 @@ export const KoinoniaAlphaHubEngine = {
         this.input.keys.clear();
         this.input.camPointers.clear();
         this.input.lastPinchDist = null;
+
+        if (this.cameraRig && typeof this.cameraRig.dispose === 'function') {
+            try { this.cameraRig.dispose(); } catch (_e) {}
+            this.cameraRig = null;
+        }
+        if (this.lightingHandle && typeof this.lightingHandle.dispose === 'function') {
+            try { this.lightingHandle.dispose(); } catch (_e) {}
+            this.lightingHandle = null;
+        }
 
         if (this.player) {
             const api = resolveAvatarApi();

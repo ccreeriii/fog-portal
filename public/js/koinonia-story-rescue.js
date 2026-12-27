@@ -44,10 +44,11 @@
    ========================================================================== */
 
 import * as THREE from '/vendor/three/three.module.min.js';
-import { buildWave1BDiorama as importedBuildWave1BDiorama } from './koinonia-story-dioramas-w1b.js?v=199';
-import { buildWave2ADiorama as importedBuildWave2ADiorama } from './koinonia-story-dioramas-w2a.js?v=199';
-import { buildWave2BDiorama as importedBuildWave2BDiorama } from './koinonia-story-dioramas-w2b.js?v=199';
-import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=199';
+import { buildWave1BDiorama as importedBuildWave1BDiorama } from './koinonia-story-dioramas-w1b.js?v=200';
+import { buildWave2ADiorama as importedBuildWave2ADiorama } from './koinonia-story-dioramas-w2a.js?v=200';
+import { buildWave2BDiorama as importedBuildWave2BDiorama } from './koinonia-story-dioramas-w2b.js?v=200';
+import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=200';
+import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere, stepAvatarHeading } from './koinonia-main-map-rig.js?v=200';
 
 const STORY_OVERLAY_ID = 'koinoniaStoryRescueOverlay';
 
@@ -8606,6 +8607,14 @@ const KoinoniaStoryRescueEngine = {
     },
 
     teardownScene() {
+        if (this.cameraRig && typeof this.cameraRig.dispose === 'function') {
+            try { this.cameraRig.dispose(); } catch (_err) {}
+            this.cameraRig = null;
+        }
+        if (this.world && this.world.playerAvatarHandle && typeof this.world.playerAvatarHandle.dispose === 'function') {
+            try { this.world.playerAvatarHandle.dispose(); } catch (_err) {}
+            this.world.playerAvatarHandle = null;
+        }
         if (this.world && this.world.avatarParts) {
             const parts = this.world.avatarParts;
             if (parts.parent) parts.parent.remove(parts);
@@ -8628,33 +8637,39 @@ const KoinoniaStoryRescueEngine = {
     buildPlayerAvatar(scene, isEco) {
         const playerGroup = new THREE.Group();
         playerGroup.name = 'story-player';
-        const avatarApi = typeof window !== 'undefined' ? window.KoinoniaAvatar : null;
-        const savedAvatarConfig = avatarApi && typeof avatarApi.sanitize === 'function'
-            ? avatarApi.sanitize(this.options.avatarConfig || null)
-            : (this.options.avatarConfig || { robeColor: 'ember-orange', hairStyle: 'short', hairColor: 'espresso', skinTone: 'tone-3', accessory: 'none' });
-
-        let avatarParts = null;
-        if (avatarApi && typeof avatarApi.buildAvatarParts === 'function') {
-            avatarParts = avatarApi.buildAvatarParts(THREE, savedAvatarConfig, {
-                castShadow: !isEco,
-                receiveShadow: false,
-                scale: 1.65
-            });
-            avatarParts.position.set(0, 0.02, 0);
-            playerGroup.add(avatarParts);
+        const _createAvatar = typeof createActivePlayerAvatar === 'function'
+            ? createActivePlayerAvatar
+            : (typeof window !== 'undefined' && window.KoinoniaMainMapRig && window.KoinoniaMainMapRig.createActivePlayerAvatar);
+        const builtAvatar = typeof _createAvatar === 'function' ? _createAvatar(THREE, {
+            avatarConfig: (this.options && (this.options.avatarConfig || this.options.avatar)) || null,
+            displayName: (this.options && this.options.displayName) || 'Friend',
+            castShadow: !isEco,
+            receiveShadow: false,
+            scale: 1.65,
+            showNameTag: true
+        }) : null;
+        let savedAvatarConfig = builtAvatar ? builtAvatar.avatarConfig : null;
+        let avatarParts = builtAvatar ? builtAvatar.avatarParts : null;
+        if (builtAvatar && builtAvatar.group) {
+            builtAvatar.group.position.set(0, 0.02, 0);
+            playerGroup.add(builtAvatar.group);
+            playerGroup.userData = playerGroup.userData || {};
+            playerGroup.userData.appliedAvatarConfig = { ...savedAvatarConfig };
+            playerGroup.userData.displayName = builtAvatar.displayName;
         } else {
-            const cloak = new THREE.Mesh(
-                new THREE.ConeGeometry(0.46, 1.25, 7),
-                new THREE.MeshStandardMaterial({ color: 0xea580c, roughness: 0.78, flatShading: true })
-            );
-            cloak.position.y = 0.65;
-            playerGroup.add(cloak);
-            const head = new THREE.Mesh(
-                new THREE.SphereGeometry(0.24, 10, 8),
-                new THREE.MeshStandardMaterial({ color: 0xf1c29b, roughness: 0.7 })
-            );
-            head.position.y = 1.42;
-            playerGroup.add(head);
+            const avatarApi = typeof window !== 'undefined' ? window.KoinoniaAvatar : null;
+            savedAvatarConfig = avatarApi && typeof avatarApi.sanitize === 'function'
+                ? avatarApi.sanitize(this.options.avatarConfig || null)
+                : (this.options.avatarConfig || { robeColor: 'ember-orange', hairStyle: 'short', hairColor: 'espresso', skinTone: 'tone-3', accessory: 'none' });
+            if (avatarApi && typeof avatarApi.buildAvatarParts === 'function') {
+                avatarParts = avatarApi.buildAvatarParts(THREE, savedAvatarConfig, { castShadow: !isEco, receiveShadow: false, scale: 1.65 });
+                avatarParts.position.set(0, 0.02, 0);
+                playerGroup.add(avatarParts);
+            } else {
+                const cloak = new THREE.Mesh(new THREE.ConeGeometry(0.46, 1.25, 7), new THREE.MeshStandardMaterial({ color: 0xea580c, roughness: 0.78, flatShading: true }));
+                cloak.position.y = 0.65;
+                playerGroup.add(cloak);
+            }
         }
 
         // Mirror story lantern to opposite side whenever right-hand prop or back-shoulder guitar is equipped
@@ -8704,7 +8719,7 @@ const KoinoniaStoryRescueEngine = {
         playerGroup.add(pulseRing);
 
         scene.add(playerGroup);
-        return { playerGroup, avatarParts, staffGroup, lanternLight, pulseRing };
+        return { playerGroup, avatarParts, playerAvatarHandle: builtAvatar || null, staffGroup, lanternLight, pulseRing };
     },
 
     buildStoryScene() {
@@ -8728,6 +8743,36 @@ const KoinoniaStoryRescueEngine = {
 
         const aspect = Math.max(0.4, window.innerWidth / Math.max(1, window.innerHeight));
         const camera = new THREE.PerspectiveCamera(50, aspect, 0.2, isFiveLevel ? 240 : 180);
+
+        // Main-Map Camera Rig (smooth avatar follow, 360 drag-orbit, pinch/wheel zoom, camera-relative movement)
+        const _createRig = typeof createMainMapCameraRig === 'function'
+            ? createMainMapCameraRig
+            : (typeof window !== 'undefined' && window.KoinoniaMainMapRig && window.KoinoniaMainMapRig.createMainMapCameraRig);
+        this.cameraRig = typeof _createRig === 'function' ? _createRig({
+            canvas: this.renderer ? this.renderer.domElement : null,
+            azimuth: 0,
+            elevation: 0.58,
+            radius: 13.6,
+            minRadius: 7.0,
+            maxRadius: 26.0,
+            lookY: 1.15,
+            followYOffset: 1.15
+        }) : null;
+        if (this.cameraRig) this.cameraRig.applyViewport(camera, window.innerWidth || 960, window.innerHeight || 540);
+
+        // Main-Map crisp renderer & lighting polish
+        const _applyLight = typeof applyMainMapLightingAndAtmosphere === 'function'
+            ? applyMainMapLightingAndAtmosphere
+            : (typeof window !== 'undefined' && window.KoinoniaMainMapRig && window.KoinoniaMainMapRig.applyMainMapLightingAndAtmosphere);
+        if (typeof _applyLight === 'function') {
+            _applyLight(THREE, null, this.renderer, {
+                preset: isRestMode ? 'twilight' : 'golden',
+                ecoGraphics: isEco,
+                isRestMode,
+                addFog: false,
+                exposure: 1.1
+            });
+        }
 
         // Sky dome
         scene.add(createGradientSkyDome(palette, isRestMode));
@@ -11731,7 +11776,10 @@ const KoinoniaStoryRescueEngine = {
                     }
                 }
             }
-            _tmpMove.set((mx / mag) * norm * baseSpeed * dt, 0, (mz / mag) * norm * baseSpeed * dt);
+            const relMove = this.cameraRig
+                ? this.cameraRig.getCameraRelativeMove(mx / mag, mz / mag)
+                : { x: mx / mag, z: mz / mag };
+            _tmpMove.set(relMove.x * norm * baseSpeed * dt, 0, relMove.z * norm * baseSpeed * dt);
             let nextX = Math.max(world.bounds.minX, Math.min(world.bounds.maxX, p.x + _tmpMove.x));
             let nextZ = Math.max(world.bounds.minZ, Math.min(world.bounds.maxZ, p.z + _tmpMove.z));
 
@@ -11754,7 +11802,9 @@ const KoinoniaStoryRescueEngine = {
 
             p.x = nextX;
             p.z = nextZ;
-            world.playerGroup.rotation.y = Math.atan2(_tmpMove.x, _tmpMove.z);
+            world.playerGroup.rotation.y = typeof stepAvatarHeading === 'function'
+                ? stepAvatarHeading(world.playerGroup.rotation.y, _tmpMove.x, _tmpMove.z, dt, 14)
+                : Math.atan2(_tmpMove.x, _tmpMove.z);
             if (world.avatarParts) {
                 world.avatarParts.position.y = 0.02 + Math.abs(Math.sin(tSec * 9.5)) * 0.09;
             }
@@ -11809,13 +11859,17 @@ const KoinoniaStoryRescueEngine = {
             world.beaconGroup.rotation.y = Math.atan2(dx, dz);
         }
 
-        // Smooth follow camera with subtle hitstop pulse (zero allocations)
+        // Smooth follow camera via Main-Map Rig (supports drag-orbit, pinch-zoom & wheel zoom)
         if (this.camera) {
-            const pulseLift = rs.hitstopTimer > 0 ? Math.sin((rs.hitstopTimer / 0.25) * Math.PI) * 0.65 : 0;
-            _tmpCamTarget.set(p.x * 0.85, 8.6 - pulseLift, p.z + 10.6 - pulseLift * 1.1);
-            this.camera.position.lerp(_tmpCamTarget, Math.min(1, dt * 5.2));
-            _tmpCamLook.set(p.x, 1.15, p.z - 2.4);
-            this.camera.lookAt(_tmpCamLook);
+            if (this.cameraRig) {
+                this.cameraRig.update(this.camera, dt, p);
+            } else {
+                const pulseLift = rs.hitstopTimer > 0 ? Math.sin((rs.hitstopTimer / 0.25) * Math.PI) * 0.65 : 0;
+                _tmpCamTarget.set(p.x * 0.85, 8.6 - pulseLift, p.z + 10.6 - pulseLift * 1.1);
+                this.camera.position.lerp(_tmpCamTarget, Math.min(1, dt * 5.2));
+                _tmpCamLook.set(p.x, 1.15, p.z - 2.4);
+                this.camera.lookAt(_tmpCamLook);
+            }
         }
     },
 

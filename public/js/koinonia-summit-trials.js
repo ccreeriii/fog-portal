@@ -16,7 +16,8 @@
      100% delegated data-kst-* listeners, strict escapeHtml(), zero WebGL leaks.
    ========================================================================== */
 
-import { KoinoniaObbyEngine, formatSpeedrunMs } from './koinonia-obby-core.js?v=199';
+import { KoinoniaObbyEngine, formatSpeedrunMs } from './koinonia-obby-core.js?v=200';
+import { createMainMapCameraRig, resolveActivePlayerAvatarConfig, resolveActivePlayerDisplayName } from './koinonia-main-map-rig.js?v=200';
 
 const OVERLAY_ID = 'koinoniaSummitTrialsOverlay';
 
@@ -624,11 +625,14 @@ export const KoinoniaSummitTrials = {
 
         if (this.overlayEl) this.overlayEl.hidden = true;
 
-        const activeAvatar = (this.opts && (this.opts.avatar || this.opts.avatarConfig)) || {};
+        const rawAv = (this.opts && (this.opts.avatar || this.opts.avatarConfig)) || null;
+        const activeAvatar = typeof resolveActivePlayerAvatarConfig === 'function' ? resolveActivePlayerAvatarConfig(rawAv) : (rawAv || {});
+        const activeDisplayName = typeof resolveActivePlayerDisplayName === 'function' ? resolveActivePlayerDisplayName(this.opts && this.opts.displayName) : ((this.opts && this.opts.displayName) || 'Friend');
         const opened = KoinoniaObbyEngine.open(courseDef, {
             graphicsMode: (this.opts && this.opts.graphicsMode) || 'standard',
             avatar: activeAvatar,
             avatarConfig: activeAvatar,
+            displayName: activeDisplayName,
             muted: this.opts && typeof this.opts.muted === 'boolean' ? this.opts.muted : undefined,
             skipBriefing: true,
             onComplete: async (runSummary) => {

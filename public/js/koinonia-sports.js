@@ -18,6 +18,7 @@
    ========================================================================== */
 
 import * as THREE from '/vendor/three/three.module.min.js';
+import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere } from './koinonia-main-map-rig.js?v=200';
 
 const SPORTS_OVERLAY_ID = 'koinoniaSportsOverlay';
 const MUTE_STORAGE_KEY = 'fog_ember_haven_muted';
@@ -560,29 +561,49 @@ const KoinoniaSportsEngine = {
             scene.add(new THREE.Points(starGeo, starMat));
         }
 
-        // Lighting
-        const hemiLight = new THREE.HemisphereLight(
-            isRestMode ? 0x93c5fd : 0xfff7ed,
-            isRestMode ? 0x1e293b : 0x4c8d56,
-            isRestMode ? 0.75 : 1.05
-        );
-        scene.add(hemiLight);
-
-        const sunLight = new THREE.DirectionalLight(isRestMode ? 0xfdba74 : 0xfff1d6, isRestMode ? 1.15 : 1.55);
-        sunLight.position.set(8, 15, 10);
-        if (!isEco) {
-            sunLight.castShadow = true;
-            sunLight.shadow.mapSize.width = 1024;
-            sunLight.shadow.mapSize.height = 1024;
-            sunLight.shadow.camera.near = 2;
-            sunLight.shadow.camera.far = 36;
-            const d = 11;
-            sunLight.shadow.camera.left = -d;
-            sunLight.shadow.camera.right = d;
-            sunLight.shadow.camera.top = d;
-            sunLight.shadow.camera.bottom = -d;
+        // Lighting via Main-Map Rig (SRGBColorSpace + ACESFilmicToneMapping + warm sun/hemi/fill)
+        const _applyLight = typeof applyMainMapLightingAndAtmosphere === 'function'
+            ? applyMainMapLightingAndAtmosphere
+            : (typeof window !== 'undefined' && window.KoinoniaMainMapRig && window.KoinoniaMainMapRig.applyMainMapLightingAndAtmosphere);
+        if (typeof _applyLight === 'function') {
+            this.lightingHandle = _applyLight(THREE, scene, this.renderer, {
+                preset: isRestMode ? 'twilight' : 'golden',
+                ecoGraphics: isEco,
+                isRestMode,
+                hemiSky: isRestMode ? 0x93c5fd : 0xfff7ed,
+                hemiGround: isRestMode ? 0x1e293b : 0x4c8d56,
+                hemiIntensity: isRestMode ? 0.78 : 1.05,
+                sunHex: isRestMode ? 0xfdba74 : 0xfff1d6,
+                sunIntensity: isRestMode ? 1.15 : 1.55,
+                sunPosition: [8, 15, 10],
+                shadowExtent: 11,
+                addFog: false,
+                exposure: 1.08
+            });
+        } else {
+            scene.add(new THREE.HemisphereLight(isRestMode ? 0x93c5fd : 0xfff7ed, isRestMode ? 0x1e293b : 0x4c8d56, isRestMode ? 0.75 : 1.05));
+            const sunLight = new THREE.DirectionalLight(isRestMode ? 0xfdba74 : 0xfff1d6, isRestMode ? 1.15 : 1.55);
+            sunLight.position.set(8, 15, 10);
+            scene.add(sunLight);
         }
-        scene.add(sunLight);
+
+        // Main-Map Camera Rig for smooth drag-orbit, pinch-zoom, wheel zoom & recenter around the court
+        const _createRig = typeof createMainMapCameraRig === 'function'
+            ? createMainMapCameraRig
+            : (typeof window !== 'undefined' && window.KoinoniaMainMapRig && window.KoinoniaMainMapRig.createMainMapCameraRig);
+        this.cameraRig = typeof _createRig === 'function' ? _createRig({
+            canvas: this.renderer ? this.renderer.domElement : null,
+            azimuth: 0,
+            elevation: 0.08,
+            radius: 9.2,
+            minRadius: 5.5,
+            maxRadius: 17.5,
+            lookX: 0,
+            lookY: 2.55,
+            lookZ: -0.4,
+            camHeightOffset: 0.12,
+            shouldAllowOrbit: () => !(this.gameState && this.gameState.aiming)
+        }) : null;
 
         if (isRestMode) {
             const flood = new THREE.PointLight(0xffb454, 2.2, 22);
@@ -801,28 +822,48 @@ const KoinoniaSportsEngine = {
         );
         scene.add(arcDots);
 
-        // Custom Player Shooter Avatar standing beside the free-throw line (carries custom avatar look!)
+        // Custom Player Shooter Avatar standing beside the free-throw line (universal Main-Map avatar carry-over!)
         this.playerAvatarRoot = null;
-        const avatarApi = (typeof window !== 'undefined' && window.KoinoniaAvatar)
-            || (typeof globalThis !== 'undefined' && globalThis.KoinoniaAvatar)
-            || null;
+        this.playerAvatarHandle = null;
         const cleanAvatar = this.playerAvatarConfig || this.resolveAvatarConfig(this.options && (this.options.avatar || this.options.avatarConfig));
-        const buildAvatarFn = avatarApi && (typeof avatarApi.buildAvatarParts === 'function'
-            ? avatarApi.buildAvatarParts
-            : (typeof avatarApi.buildAvatarMesh === 'function' ? avatarApi.buildAvatarMesh : null));
-        if (buildAvatarFn) {
-            try {
-                const built = buildAvatarFn(THREE, cleanAvatar, { scale: 1.05, castShadow: !isEco });
-                const avatarRoot = (built && built.root) || built;
-                if (avatarRoot) {
-                    avatarRoot.position.set(-0.92, 0.02, BALL_START.z + 0.55);
-                    avatarRoot.rotation.y = Math.PI - 0.18;
-                    if (!avatarRoot.userData) avatarRoot.userData = {};
-                    avatarRoot.userData.appliedAvatarConfig = { ...cleanAvatar };
-                    scene.add(avatarRoot);
-                    this.playerAvatarRoot = avatarRoot;
-                }
-            } catch (_err) {}
+        const _createAvatar = typeof createActivePlayerAvatar === 'function'
+            ? createActivePlayerAvatar
+            : (typeof window !== 'undefined' && window.KoinoniaMainMapRig && window.KoinoniaMainMapRig.createActivePlayerAvatar);
+        const builtAvatar = typeof _createAvatar === 'function' ? _createAvatar(THREE, {
+            avatarConfig: cleanAvatar,
+            displayName: (this.options && this.options.displayName) || 'Friend',
+            scale: 1.05,
+            castShadow: !isEco,
+            showNameTag: true
+        }) : null;
+        if (builtAvatar && builtAvatar.group) {
+            const avatarRoot = builtAvatar.group;
+            avatarRoot.position.set(-0.92, 0.02, BALL_START.z + 0.55);
+            avatarRoot.rotation.y = Math.PI - 0.18;
+            if (!avatarRoot.userData) avatarRoot.userData = {};
+            avatarRoot.userData.appliedAvatarConfig = { ...builtAvatar.avatarConfig };
+            avatarRoot.userData.displayName = builtAvatar.displayName;
+            scene.add(avatarRoot);
+            this.playerAvatarRoot = avatarRoot;
+            this.playerAvatarHandle = builtAvatar;
+            this.playerAvatarConfig = { ...builtAvatar.avatarConfig };
+        } else {
+            const avatarApi = (typeof window !== 'undefined' && window.KoinoniaAvatar) || (typeof globalThis !== 'undefined' && globalThis.KoinoniaAvatar) || null;
+            const buildAvatarFn = avatarApi && (typeof avatarApi.buildAvatarParts === 'function' ? avatarApi.buildAvatarParts : null);
+            if (buildAvatarFn) {
+                try {
+                    const built = buildAvatarFn(THREE, cleanAvatar, { scale: 1.05, castShadow: !isEco });
+                    const avatarRoot = (built && built.root) || built;
+                    if (avatarRoot) {
+                        avatarRoot.position.set(-0.92, 0.02, BALL_START.z + 0.55);
+                        avatarRoot.rotation.y = Math.PI - 0.18;
+                        avatarRoot.userData = avatarRoot.userData || {};
+                        avatarRoot.userData.appliedAvatarConfig = { ...cleanAvatar };
+                        scene.add(avatarRoot);
+                        this.playerAvatarRoot = avatarRoot;
+                    }
+                } catch (_err) {}
+            }
         }
 
         // Subtle Particle Burst Group for Made Baskets
@@ -847,6 +888,18 @@ const KoinoniaSportsEngine = {
     },
 
     teardownScene() {
+        if (this.cameraRig && typeof this.cameraRig.dispose === 'function') {
+            try { this.cameraRig.dispose(); } catch (_err) {}
+            this.cameraRig = null;
+        }
+        if (this.playerAvatarHandle && typeof this.playerAvatarHandle.dispose === 'function') {
+            try { this.playerAvatarHandle.dispose(); } catch (_err) {}
+            this.playerAvatarHandle = null;
+        }
+        if (this.lightingHandle && typeof this.lightingHandle.dispose === 'function') {
+            try { this.lightingHandle.dispose(); } catch (_err) {}
+            this.lightingHandle = null;
+        }
         if (this.zoomBadgeTimer) {
             clearTimeout(this.zoomBadgeTimer);
             this.zoomBadgeTimer = null;
@@ -1378,6 +1431,9 @@ const KoinoniaSportsEngine = {
 
     adjustZoom(delta) {
         this.cameraZoomScale = Math.max(0.60, Math.min(1.85, (Number(this.cameraZoomScale) || 1.0) + (Number(delta) || 0)));
+        if (this.cameraRig) {
+            this.cameraRig.zoomBy((Number(delta) || 0) * 8.0);
+        }
         this.applyCourtCameraFraming();
         this.showZoomFeedback(this.cameraZoomScale);
         return this.cameraZoomScale;
@@ -1385,6 +1441,9 @@ const KoinoniaSportsEngine = {
 
     resetCamera() {
         this.cameraZoomScale = 1.0;
+        if (this.cameraRig) {
+            this.cameraRig.recenter(null, { immediate: true });
+        }
         this.applyCourtCameraFraming();
         this.showZoomFeedback(this.cameraZoomScale);
         return this.cameraZoomScale;

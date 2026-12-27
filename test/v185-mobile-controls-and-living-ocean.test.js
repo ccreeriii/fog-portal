@@ -595,7 +595,7 @@ test('v185 — 2. Living Animated Ocean Surface, Zero Concentric Circle Lines, O
 // =========================================================================
 // 3. INTEGRATION & PARITY (ALPHA HUB MOUNT, SW v185, INDEX, FAQ & 17 SQLITE TABLES)
 // =========================================================================
-test('v185 — 3. Integration & Parity: Alpha Hub Pro Controls VM Mount, Cache-Bust fog-portal-v199, FAQ Sync & 17 koinonia_* Tables', async () => {
+test('v185 — 3. Integration & Parity: Alpha Hub Pro Controls VM Mount, Cache-Bust fog-portal-v200, FAQ Sync & 17 koinonia_* Tables', async () => {
     // 3a. Mount koinonia-alpha-hub.js in VM with KoinoniaMobileControls & verify pro SVG JUMP/DASH + enlarged joystick DOM
     const { THREE } = createRichMockThree();
     const horizonMod = loadScenicHorizonInVm(THREE);
@@ -655,6 +655,7 @@ test('v185 — 3. Integration & Parity: Alpha Hub Pro Controls VM Mount, Cache-B
     const cleanHub = rawHub
         .replace(/^import \* as THREE from .*?;\s*$/m, '')
         .replace(/^import \{ buildScenicHorizonBackdrop \} from .*?;\s*$/m, '')
+        .replace(/^import \{[^}]+\} from '\.\/koinonia-main-map-rig\.js[^']*';\s*$/m, '')
         .replace(/^export function /gm, 'function ')
         .replace(/^export const /gm, 'const ')
         + '\nmodule.exports = { KoinoniaAlphaHub, KoinoniaAlphaHubEngine };';
@@ -697,33 +698,33 @@ test('v185 — 3. Integration & Parity: Alpha Hub Pro Controls VM Mount, Cache-B
     // 3b. Verify wiring in Main Island, Story Rescue & Obby Core
     for (const rel of ['ember-haven-3d.js', 'koinonia-story-rescue.js', 'koinonia-obby-core.js']) {
         const src = fs.readFileSync(path.join(repositoryRoot, 'public', 'js', rel), 'utf8');
-        assert.ok(src.includes('./koinonia-mobile-controls.js?v=199'), `${rel} must import koinonia-mobile-controls.js?v=199`);
+        assert.ok(src.includes('./koinonia-mobile-controls.js?v=200'), `${rel} must import koinonia-mobile-controls.js?v=200`);
         assert.ok(src.includes('triggerControlFeedback('), `${rel} must call triggerControlFeedback`);
         assert.ok(src.includes('updateJoystickVisuals('), `${rel} must call updateJoystickVisuals`);
     }
 
-    // 3c. Verify fog-portal-v199 cache-bust & precache in sw.js & index.html
+    // 3c. Verify fog-portal-v200 cache-bust & precache in sw.js & index.html
     const swSrc = fs.readFileSync(path.join(repositoryRoot, 'public', 'sw.js'), 'utf8');
     const indexHtml = fs.readFileSync(path.join(repositoryRoot, 'public', 'index.html'), 'utf8');
-    assert.ok(swSrc.includes("CACHE_NAME = 'fog-portal-v199'"));
-    assert.ok(swSrc.includes("MEDIA_CACHE_NAME = 'fog-portal-media-v199'"));
-    assert.ok(swSrc.includes('/js/koinonia-mobile-controls.js?v=199'), 'sw.js must precache koinonia-mobile-controls.js?v=199');
-    assert.ok(swSrc.includes('/js/koinonia-scenic-horizon.js?v=199'), 'sw.js must precache koinonia-scenic-horizon.js?v=199');
+    assert.ok(swSrc.includes("CACHE_NAME = 'fog-portal-v200'"));
+    assert.ok(swSrc.includes("MEDIA_CACHE_NAME = 'fog-portal-media-v200'"));
+    assert.ok(swSrc.includes('/js/koinonia-mobile-controls.js?v=200'), 'sw.js must precache koinonia-mobile-controls.js?v=200');
+    assert.ok(swSrc.includes('/js/koinonia-scenic-horizon.js?v=200'), 'sw.js must precache koinonia-scenic-horizon.js?v=200');
     assert.ok(swSrc.includes('async function staleWhileRevalidateStatic'), 'sw.js must keep staleWhileRevalidateStatic intact');
     assert.ok(indexHtml.includes('fog_sw_reloaded_v199'));
-    assert.ok(indexHtml.includes('/js/koinonia-mobile-controls.js?v=199'));
-    assert.ok(indexHtml.includes('/js/koinonia-scenic-horizon.js?v=199'));
-    assert.ok(indexHtml.includes('/css/ember-haven-3d.css?v=199'));
+    assert.ok(indexHtml.includes('/js/koinonia-mobile-controls.js?v=200'));
+    assert.ok(indexHtml.includes('/js/koinonia-scenic-horizon.js?v=200'));
+    assert.ok(indexHtml.includes('/css/ember-haven-3d.css?v=200'));
 
     // 3d. Verify /faq/ synced to v185 with mobile controls + living ocean mentions
     const helpFaq = require('../lib/help-faq');
-    assert.equal(helpFaq.FAQ_ASSET_VERSION, '199');
+    assert.equal(helpFaq.FAQ_ASSET_VERSION, '200');
     const faqHtml = fs.readFileSync(path.join(repositoryRoot, 'public', 'faq', 'index.html'), 'utf8');
     const faqShim = fs.readFileSync(path.join(repositoryRoot, 'public', 'faq', 'faq.js'), 'utf8');
-    assert.ok(faqHtml.includes('Synced · v199 / Current Portal Features'));
-    assert.ok(faqHtml.includes('/js/fog-faq.js?v=199'));
+    assert.ok(faqHtml.includes('Synced · v200 / Current Portal Features'));
+    assert.ok(faqHtml.includes('/js/fog-faq.js?v=200'));
     assert.ok(faqHtml.includes('living animated ocean') && faqHtml.includes('circular Jump/Dash'), 'FAQ must mention living animated ocean & circular Jump/Dash buttons');
-    assert.ok(faqShim.includes('/js/fog-faq.js?v=199'));
+    assert.ok(faqShim.includes('/js/fog-faq.js?v=200'));
 
     // 3e. Verify all 17 koinonia_* SQLite tables remain untouched under PRAGMA foreign_keys = ON
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'fog-v185-schema-'));

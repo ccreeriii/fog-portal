@@ -19,8 +19,9 @@
    ========================================================================== */
 
 import * as DEFAULT_THREE from '/vendor/three/three.module.min.js';
-import { buildScenicHorizonBackdrop, sampleOceanWaveHeight } from './koinonia-scenic-horizon.js?v=199';
-import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=199';
+import { buildScenicHorizonBackdrop, sampleOceanWaveHeight } from './koinonia-scenic-horizon.js?v=200';
+import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=200';
+import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere, stepAvatarHeading } from './koinonia-main-map-rig.js?v=200';
 
 const OVERLAY_ID = 'koinoniaBuildersBayOverlay';
 
@@ -266,8 +267,24 @@ function resolveBuildersSkinHex(cfg, fallbackHex = 0xF1C29B) {
     return fallbackHex;
 }
 
-function buildStylizedCharacter(T, avatarCfg = {}, fallbackColor = 0xEA580C, trackedAvatarNodes = null) {
+function buildStylizedCharacter(T, avatarCfg = {}, fallbackColor = 0xEA580C, trackedAvatarNodes = null, displayName = '') {
     const clean = normalizeBuildersAvatarConfig(avatarCfg);
+    if (typeof createActivePlayerAvatar === 'function' && displayName) {
+        const built = createActivePlayerAvatar(T, {
+            avatarConfig: clean,
+            displayName,
+            scale: 1.0,
+            showNameTag: true
+        });
+        if (built && built.group) {
+            if (Array.isArray(trackedAvatarNodes) && built.avatarParts) trackedAvatarNodes.push(built.avatarParts);
+            built.group.userData = built.group.userData || {};
+            built.group.userData.appliedAvatarConfig = { ...built.avatarConfig };
+            built.group.userData.displayName = built.displayName;
+            built.group._avatarHandle = built;
+            return built.group;
+        }
+    }
     const api = getKoinoniaAvatarApi();
     const buildFn = api && (typeof api.buildAvatarParts === 'function'
         ? api.buildAvatarParts
@@ -316,6 +333,10 @@ export function createBuildersBayEngine(options = {}) {
     const audioEnabled = options.muted !== true;
     const layout = buildHarborMissionLayout(missionSlug);
     const playerAvatarConfig = normalizeBuildersAvatarConfig(options.avatar || options.avatarConfig || null);
+    const playerDisplayName = String(options.displayName || 'Friend').slice(0, 24);
+    let cameraRig = null;
+    let lightingHandle = null;
+    const moveScratch = { x: 0, z: 0, dx: 0, dz: 0 };
     const trackedAvatarNodes = [];
 
     const state = {
@@ -450,14 +471,50 @@ export function createBuildersBayEngine(options = {}) {
             canvasHost.appendChild(renderer.domElement);
         }
 
-        // Lighting
-        if (typeof T.HemisphereLight === 'function') {
-            scene.add(new T.HemisphereLight(0xFFF7ED, 0x0C4A6E, 1.05));
+        // Main-Map Crisp Renderer & Coastal Lighting Rig (SRGBColorSpace + ACESFilmicToneMapping)
+        const _applyLight = typeof applyMainMapLightingAndAtmosphere === 'function'
+            ? applyMainMapLightingAndAtmosphere
+            : (typeof window !== 'undefined' && window.KoinoniaMainMapRig && window.KoinoniaMainMapRig.applyMainMapLightingAndAtmosphere);
+        if (typeof _applyLight === 'function') {
+            lightingHandle = _applyLight(T, scene, renderer, {
+                preset: 'coastal',
+                ecoGraphics: graphicsMode === 'eco',
+                hemiSky: 0xFFF7ED,
+                hemiGround: 0x0C4A6E,
+                hemiIntensity: 1.05,
+                sunHex: 0xFDE68A,
+                sunIntensity: 1.45,
+                fogHex: 0x38BDF8,
+                fogDensity: 0.0068,
+                exposure: 1.12
+            });
+        } else {
+            if (typeof T.HemisphereLight === 'function') scene.add(new T.HemisphereLight(0xFFF7ED, 0x0C4A6E, 1.05));
+            if (typeof T.DirectionalLight === 'function') {
+                const sun = new T.DirectionalLight(0xFDE68A, 1.15);
+                sun.position.set(22, 34, 18);
+                scene.add(sun);
+            }
         }
-        if (typeof T.DirectionalLight === 'function') {
-            const sun = new T.DirectionalLight(0xFDE68A, 1.15);
-            sun.position.set(22, 34, 18);
-            scene.add(sun);
+
+        // Main-Map Camera Rig (smooth avatar follow, 360 drag-orbit, pinch/wheel zoom, camera-relative movement)
+        const _createRig = typeof createMainMapCameraRig === 'function'
+            ? createMainMapCameraRig
+            : (typeof window !== 'undefined' && window.KoinoniaMainMapRig && window.KoinoniaMainMapRig.createMainMapCameraRig);
+        if (typeof _createRig === 'function') {
+            cameraRig = _createRig({
+                canvas: renderer ? renderer.domElement : null,
+                azimuth: 0,
+                elevation: 0.58,
+                radius: initDist,
+                minRadius: 6.5,
+                maxRadius: 28.0,
+                lookX: state.player.x,
+                lookY: state.player.y + 1.1,
+                lookZ: state.player.z,
+                followYOffset: 1.1
+            });
+            cameraRig.applyViewport(camera, w, h);
         }
 
         // Scenic Living Ocean & Horizon
@@ -622,7 +679,7 @@ export function createBuildersBayEngine(options = {}) {
         }
 
         // Local Player Mesh + Carried Lantern + Splash Bubble (carries custom avatar look!)
-        playerMesh = buildStylizedCharacter(T, playerAvatarConfig, 0xEA580C, trackedAvatarNodes);
+        playerMesh = buildStylizedCharacter(T, playerAvatarConfig, 0xEA580C, trackedAvatarNodes, playerDisplayName);
         playerMesh.position.set(state.player.x, state.player.y, state.player.z);
         scene.add(playerMesh);
 
@@ -968,10 +1025,15 @@ export function createBuildersBayEngine(options = {}) {
         if (state.playerSplashed) speed = 0;
 
         const pl = state.player;
-        pl.vx = mx * speed;
-        pl.vz = my * speed;
+        const relMove = cameraRig
+            ? cameraRig.getCameraRelativeMove(mx, my, moveScratch)
+            : { x: mx, z: my };
+        pl.vx = relMove.x * speed;
+        pl.vz = relMove.z * speed;
         if (Math.hypot(pl.vx, pl.vz) > 0.15) {
-            pl.rotY = Math.atan2(pl.vx, pl.vz);
+            pl.rotY = typeof stepAvatarHeading === 'function'
+                ? stepAvatarHeading(pl.rotY, pl.vx, pl.vz, dt, 14)
+                : Math.atan2(pl.vx, pl.vz);
         }
 
         if (state.input.jumpQueued && pl.grounded && !state.playerSplashed) {
@@ -1031,6 +1093,10 @@ export function createBuildersBayEngine(options = {}) {
         if (playerMesh) {
             playerMesh.position.set(pl.x, pl.y, pl.z);
             playerMesh.rotation.y = pl.rotY;
+            if (playerMesh._avatarHandle && typeof playerMesh._avatarHandle.setPose === 'function') {
+                const moving = Math.hypot(pl.vx, pl.vz) > 0.15;
+                playerMesh._avatarHandle.setPose(!pl.grounded ? 'jumping' : (moving ? 'walking' : 'idle'), state.elapsedMs * 0.001);
+            }
         }
         if (botMesh && state.bot.active) {
             botMesh.position.set(state.bot.x, state.bot.y, state.bot.z);
@@ -1079,6 +1145,20 @@ export function createBuildersBayEngine(options = {}) {
         const vFov = isPortrait ? Math.min(66, 54 + (0.85 - aspect) * 28) : 54;
         camera.fov = vFov;
         camera.aspect = aspect;
+        if (cameraRig) {
+            const baseDist = isPortrait ? 13.4 : 10.5;
+            cameraRig.state.targetRadius = Math.max(cameraRig.state.minRadius, Math.min(cameraRig.state.maxRadius, baseDist * zScale));
+            if (immediate) {
+                cameraRig.state.radius = cameraRig.state.targetRadius;
+                cameraRig.state.azimuth = cameraRig.state.targetAzimuth;
+                cameraRig.setFollowTarget(pl.x, pl.y, pl.z, true);
+            }
+            cameraRig.update(camera, immediate ? 0 : dt, pl);
+            if (typeof camera.updateProjectionMatrix === 'function') {
+                camera.updateProjectionMatrix();
+            }
+            return;
+        }
         const baseDist = isPortrait ? 13.4 : 10.5;
         const baseHeight = isPortrait ? 8.2 : 7.8;
         const dist = baseDist * zScale;
@@ -1247,6 +1327,9 @@ export function createBuildersBayEngine(options = {}) {
 
     function addCameraYaw(deltaRad) {
         camState.yawOffset = Math.max(-1.25, Math.min(1.25, camState.yawOffset + (Number(deltaRad) || 0)));
+        if (cameraRig) {
+            cameraRig.rotateBy(Number(deltaRad) || 0, 0);
+        }
         applyCameraTarget(0.016, true);
         return camState.yawOffset;
     }
@@ -1254,6 +1337,9 @@ export function createBuildersBayEngine(options = {}) {
     function resetCamera() {
         camState.zoomScale = 1.0;
         camState.yawOffset = 0;
+        if (cameraRig) {
+            cameraRig.recenter(state.player, { immediate: true });
+        }
         applyCameraTarget(0.016, true);
         return camState.zoomScale;
     }
@@ -1272,6 +1358,14 @@ export function createBuildersBayEngine(options = {}) {
         if (rafId !== null && typeof cancelAnimationFrame === 'function') {
             cancelAnimationFrame(rafId);
             rafId = null;
+        }
+        if (cameraRig && typeof cameraRig.dispose === 'function') {
+            try { cameraRig.dispose(); } catch (_err) {}
+            cameraRig = null;
+        }
+        if (lightingHandle && typeof lightingHandle.dispose === 'function') {
+            try { lightingHandle.dispose(); } catch (_err) {}
+            lightingHandle = null;
         }
         if (horizon && typeof horizon.dispose === 'function') {
             try { horizon.dispose(); } catch (_err) {}

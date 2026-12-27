@@ -21,7 +21,8 @@
    ========================================================================== */
 
 import * as THREE from '/vendor/three/three.module.min.js';
-import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=199';
+import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=200';
+import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere } from './koinonia-main-map-rig.js?v=200';
 
 function safeSampleOceanWaveHeight(x = 0, z = 0, elapsed = 0, opts = null) {
     if (typeof window !== 'undefined' && window.KoinoniaScenicHorizon && typeof window.KoinoniaScenicHorizon.sampleOceanWaveHeight === 'function') {
@@ -371,6 +372,12 @@ export const KoinoniaObbyEngine = {
                     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
                 }
             }
+            const _applyLight = typeof applyMainMapLightingAndAtmosphere === 'function'
+                ? applyMainMapLightingAndAtmosphere
+                : (typeof window !== 'undefined' && window.KoinoniaMainMapRig && window.KoinoniaMainMapRig.applyMainMapLightingAndAtmosphere);
+            if (typeof _applyLight === 'function') {
+                _applyLight(THREE, null, renderer, { ecoGraphics: isEco, exposure: 1.1 });
+            }
             if (this.canvasHostEl && renderer.domElement) {
                 this.canvasHostEl.appendChild(renderer.domElement);
             }
@@ -379,6 +386,18 @@ export const KoinoniaObbyEngine = {
             const aspect = w / Math.max(1, h);
             const initFov = aspect < 0.85 ? Math.min(68, 56 + (0.85 - aspect) * 28) : 58;
             this.camera = new THREE.PerspectiveCamera(initFov, aspect, 0.1, 220);
+            const _createRig = typeof createMainMapCameraRig === 'function'
+                ? createMainMapCameraRig
+                : (typeof window !== 'undefined' && window.KoinoniaMainMapRig && window.KoinoniaMainMapRig.createMainMapCameraRig);
+            this.cameraRig = typeof _createRig === 'function' ? _createRig({
+                canvas: renderer.domElement,
+                azimuth: 0,
+                elevation: 0.48,
+                radius: 11.4,
+                minRadius: 6.0,
+                maxRadius: 24.0,
+                followYOffset: 1.25
+            }) : null;
             return true;
         } catch (_err) {
             return false;
@@ -386,6 +405,14 @@ export const KoinoniaObbyEngine = {
     },
 
     disposeSceneResources() {
+        if (this.cameraRig && typeof this.cameraRig.dispose === 'function') {
+            try { this.cameraRig.dispose(); } catch (_e) {}
+            this.cameraRig = null;
+        }
+        if (this.world && this.world.playerAvatarHandle && typeof this.world.playerAvatarHandle.dispose === 'function') {
+            try { this.world.playerAvatarHandle.dispose(); } catch (_e) {}
+            this.world.playerAvatarHandle = null;
+        }
         if (this.world && this.world.playerAvatarParts && typeof window !== 'undefined'
             && window.KoinoniaAvatar && typeof window.KoinoniaAvatar.disposeAvatarParts === 'function') {
             try {
@@ -426,43 +453,44 @@ export const KoinoniaObbyEngine = {
 
     buildPlayerRig() {
         const group = new THREE.Group();
-        let avatarParts = null;
-        const avatarApi = (typeof window !== 'undefined' && window.KoinoniaAvatar)
-            || (typeof globalThis !== 'undefined' && globalThis.KoinoniaAvatar)
-            || null;
-        if (avatarApi && typeof avatarApi.buildAvatarParts === 'function') {
-            try {
-                const rawCfg = (this.opts && (this.opts.avatar || this.opts.avatarConfig)) || {};
-                const cfg = typeof avatarApi.normalizeAvatarConfig === 'function'
-                    ? avatarApi.normalizeAvatarConfig(rawCfg)
-                    : (typeof avatarApi.sanitize === 'function' ? avatarApi.sanitize(rawCfg) : rawCfg);
-                avatarParts = avatarApi.buildAvatarParts(THREE, cfg, {
-                    castShadow: true,
-                    receiveShadow: false
-                });
-                const builtRoot = (avatarParts && avatarParts.root) || avatarParts;
-                if (builtRoot) {
-                    if (!builtRoot.userData) builtRoot.userData = {};
-                    builtRoot.userData.appliedAvatarConfig = { ...cfg };
-                    group.add(builtRoot);
-                }
-            } catch (_e) {
-                avatarParts = null;
+        const rawCfg = (this.opts && (this.opts.avatar || this.opts.avatarConfig)) || null;
+        const _createAvatar = typeof createActivePlayerAvatar === 'function'
+            ? createActivePlayerAvatar
+            : (typeof window !== 'undefined' && window.KoinoniaMainMapRig && window.KoinoniaMainMapRig.createActivePlayerAvatar);
+        const builtAvatar = typeof _createAvatar === 'function' ? _createAvatar(THREE, {
+            avatarConfig: rawCfg,
+            displayName: (this.opts && this.opts.displayName) || 'Friend',
+            castShadow: true,
+            receiveShadow: false,
+            showNameTag: true
+        }) : null;
+        let avatarParts = builtAvatar ? builtAvatar.avatarParts : null;
+        if (builtAvatar && builtAvatar.group) {
+            group.add(builtAvatar.group);
+            group.userData = group.userData || {};
+            group.userData.appliedAvatarConfig = { ...builtAvatar.avatarConfig };
+            group.userData.displayName = builtAvatar.displayName;
+        } else {
+            const avatarApi = (typeof window !== 'undefined' && window.KoinoniaAvatar) || (typeof globalThis !== 'undefined' && globalThis.KoinoniaAvatar) || null;
+            if (avatarApi && typeof avatarApi.buildAvatarParts === 'function') {
+                try {
+                    const cfg = typeof avatarApi.normalizeAvatarConfig === 'function' ? avatarApi.normalizeAvatarConfig(rawCfg || {}) : (rawCfg || {});
+                    avatarParts = avatarApi.buildAvatarParts(THREE, cfg, { castShadow: true, receiveShadow: false });
+                    const builtRoot = (avatarParts && avatarParts.root) || avatarParts;
+                    if (builtRoot) {
+                        builtRoot.userData = builtRoot.userData || {};
+                        builtRoot.userData.appliedAvatarConfig = { ...cfg };
+                        group.add(builtRoot);
+                    }
+                } catch (_e) { avatarParts = null; }
+            }
+            if (!avatarParts) {
+                const body = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.36, 1.05, 10), new THREE.MeshStandardMaterial({ color: 0xEA580C, roughness: 0.6 }));
+                body.position.set(0, 0.55, 0);
+                group.add(body);
             }
         }
-        if (!avatarParts) {
-            const body = new THREE.Mesh(
-                new THREE.CylinderGeometry(0.28, 0.36, 1.05, 10),
-                new THREE.MeshStandardMaterial({ color: 0xEA580C, roughness: 0.6 })
-            );
-            body.position.set(0, 0.55, 0);
-            const head = new THREE.Mesh(
-                new THREE.SphereGeometry(0.24, 10, 8),
-                new THREE.MeshStandardMaterial({ color: 0xD99B6C, roughness: 0.65 })
-            );
-            head.position.set(0, 1.25, 0);
-            group.add(body, head);
-        }
+        this._playerAvatarHandle = builtAvatar || null;
 
         // Visual Fit-In Mask debuff halo (hidden unless caught in spotlight)
         const maskRing = new THREE.Mesh(
@@ -2467,6 +2495,15 @@ export const KoinoniaObbyEngine = {
         const portraitDistMult = isPortrait ? Math.min(1.28, 1 + (0.85 - aspect) * 0.68) : 1.0;
         const baseY = isSailRegatta ? 8.2 : (w.summitFormat === 'courtyard-explorer' ? 8.6 : 6.4);
         const baseZ = (isSailRegatta ? 12.6 : (w.summitFormat === 'courtyard-explorer' ? 11.4 : 9.2)) * portraitDistMult;
+        if (this.cameraRig && Math.abs(this.cameraRig.state.azimuth) > 0.01) {
+            this.cameraRig.state.targetRadius = Math.max(this.cameraRig.state.minRadius, Math.min(this.cameraRig.state.maxRadius, baseZ * zScale));
+            if (immediate) {
+                this.cameraRig.state.radius = this.cameraRig.state.targetRadius;
+                this.cameraRig.setFollowTarget(pos.x, pos.y, pos.z, true);
+            }
+            this.cameraRig.update(this.camera, immediate ? 0 : dt, pos);
+            return;
+        }
         const camOffY = baseY * (0.72 + 0.28 * zScale);
         const camOffZ = baseZ * zScale;
         SCRATCH_CAM_TARGET.set(pos.x, pos.y + camOffY, pos.z + camOffZ);
@@ -2495,6 +2532,9 @@ export const KoinoniaObbyEngine = {
 
     adjustZoom(delta) {
         this.cameraZoomScale = clamp(Math.round(((Number(this.cameraZoomScale) || 1.0) + (Number(delta) || 0)) * 100) / 100, 0.60, 1.85);
+        if (this.cameraRig) {
+            this.cameraRig.zoomBy((Number(delta) || 0) * 10.0);
+        }
         this.applyFollowCamera(0.016, true);
         this.showZoomFeedback(this.cameraZoomScale);
         return this.cameraZoomScale;
@@ -2502,6 +2542,9 @@ export const KoinoniaObbyEngine = {
 
     resetCameraZoom() {
         this.cameraZoomScale = 1.0;
+        if (this.cameraRig) {
+            this.cameraRig.recenter(this.player ? this.player.pos : null, { immediate: true });
+        }
         this.applyFollowCamera(0.016, true);
         this.showZoomFeedback(this.cameraZoomScale);
         return this.cameraZoomScale;
