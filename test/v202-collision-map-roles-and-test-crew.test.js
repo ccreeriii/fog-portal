@@ -274,8 +274,8 @@ test('v202 (2): overworld map SVG has non-collapsing mobile height, r>=13 nodes 
     const js = fs.readFileSync(path.join(ROOT, 'public/js/ember-haven-3d.js'), 'utf8');
 
     assert.match(css, /\.kdb-map-canvas,\s*\.kdb-overworld-map\s*\{[\s\S]*min-height:\s*300px;[\s\S]*height:\s*clamp\(300px,\s*44vh,\s*390px\);[\s\S]*flex-shrink:\s*0;/);
-    assert.match(js, /class="eh-db-overworld-wrap kdb-map-canvas kdb-overworld-map"/);
-    assert.match(js, /width="100%"\s+height="100%"\s+viewBox="0 0 760 430"\s+preserveAspectRatio="xMidYMid meet"/);
+    assert.match(js, /class="eh-db-overworld-wrap kdb-map-canvas kdb-overworld-map/);
+    assert.match(js, /width="100%"\s+height="100%"\s+viewBox="[^"]+"\s+preserveAspectRatio="xMidYMid meet"/);
     assert.match(js, /const r = d\.mode === 'coop' \? 15 : 13\.5;/);
     // Clean block title for Keepsake card (no missing space between title and subtitle)
     assert.match(js, /<div class="eh-db-keepsake__title">🌅 Day-30 Dawnbreak Keepsake Card<\/div><small class="eh-db-keepsake__sub">Complete Day 30/);

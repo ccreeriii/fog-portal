@@ -317,11 +317,11 @@ test('v201 — Dawnbreak 5 Biomes, Overworld Map, Lighter Season 1 & Joystick/HU
         assert.ok(ehSrc.includes('data-eh-db-drawer="1"'), 'Selected Mission Drawer must exist');
 
         // Verify all 5 region labels appear in the SVG overworld map
-        assert.ok(ehSrc.includes('Harbor Port &amp; Docks'));
-        assert.ok(ehSrc.includes('Open Sea &amp; Lighthouse Channel'));
-        assert.ok(ehSrc.includes('Highland Switchback Ridge'));
-        assert.ok(ehSrc.includes('Crystal Coral Reef Lagoon'));
-        assert.ok(ehSrc.includes('Sunspire Terraced Town'));
+        assert.ok(ehSrc.includes('HARBOR PORT'));
+        assert.ok(ehSrc.includes('SEA CHANNEL'));
+        assert.ok(ehSrc.includes('HIGHLAND RIDGE'));
+        assert.ok(ehSrc.includes('CORAL LAGOON'));
+        assert.ok(ehSrc.includes('SUNSPIRE TOWN'));
 
         // Verify all 30 day coordinates (1..30) are plotted in NODE_POS
         for (let d = 1; d <= 30; d += 1) {

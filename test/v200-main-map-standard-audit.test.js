@@ -269,7 +269,7 @@ test('1. Static ESM import/export parity across all public/js/koinonia-*.js & em
             const symbols = match[1].split(',').map((s) => s.trim().split(/\s+as\s+/)[0].trim()).filter(Boolean);
             const targetFile = match[2];
             const versionTag = match[3];
-            assert.equal(versionTag, '202', `${file} import of ${targetFile} must use ?v=203`);
+            assert.equal(versionTag, '203', `${file} import of ${targetFile} must use ?v=203`);
             const targetPath = path.join(PUBLIC_JS, targetFile);
             assert.ok(fs.existsSync(targetPath), `${file} imports missing ${targetFile}`);
             const targetSrc = fs.readFileSync(targetPath, 'utf8');
