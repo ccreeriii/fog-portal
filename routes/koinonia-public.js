@@ -79,6 +79,26 @@ const {
     serializePublicRoom,
     serializeBuildersRoom
 } = require('../lib/ember-haven-coop');
+const {
+    SEASON_SLUG: DAWNBREAK_SEASON_SLUG,
+    SEASON_TITLE: DAWNBREAK_SEASON_TITLE,
+    SEASON_SUBTITLE: DAWNBREAK_SEASON_SUBTITLE,
+    SEASON_ANCHOR_SCRIPTURE: DAWNBREAK_ANCHOR_SCRIPTURE,
+    SEASON_TOTAL_DAYS: DAWNBREAK_TOTAL_DAYS,
+    SEASON_MIN_PLAUSIBLE_MS: DAWNBREAK_MIN_PLAUSIBLE_MS,
+    SEASON_MAX_PLAUSIBLE_MS: DAWNBREAK_MAX_PLAUSIBLE_MS,
+    SEASON_LANTERN_REWARD: DAWNBREAK_LANTERN_REWARD,
+    SEASON_PASTORAL_NOTE: DAWNBREAK_PASTORAL_NOTE,
+    SEASON_ROLES: DAWNBREAK_ROLES,
+    SEASON_SKY_PHASES: DAWNBREAK_SKY_PHASES,
+    SEASON_WEEKS: DAWNBREAK_WEEKS,
+    SEASON_DAYS: DAWNBREAK_DAYS,
+    getSeasonDay: getDawnbreakSeasonDay,
+    getSkyPhaseForDay: getDawnbreakSkyPhase,
+    computeUnlockedRolesForProgress: computeDawnbreakUnlockedRoles,
+    computeDailyUnlockedCap: computeDawnbreakDailyCap,
+    buildKeepsakeCard: buildDawnbreakKeepsakeCard
+} = require('../lib/koinonia-season-catalog');
 
 const PUBLIC_PRESENCE_TTL_MS = 45 * 1000;
 const PUBLIC_PRESENCE_MAX_ENTRIES = 300;
@@ -2421,6 +2441,325 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
         } catch (err) {
             console.error('[KOINONIA PUBLIC] POST /campaigns/complete failed:', err && err.message ? err.message : err);
             return res.status(500).json({ ok: false, error: 'Unable to save campaign progress.' });
+        }
+    });
+
+    // =======================================================================
+    // v199 — Season 1: "Dawnbreak: Abide & Rebuild" (January 2027 · 30-Day Saga)
+    // =======================================================================
+    async function loadSeasonProgressRow(actor) {
+        if (!actor) return null;
+        if (actor.mode === 'member' && actor.auth && actor.auth.youthId) {
+            return dbGet(
+                db,
+                `SELECT * FROM koinonia_season_progress WHERE season_slug = ? AND youth_id = ? LIMIT 1`,
+                [DAWNBREAK_SEASON_SLUG, Number(actor.auth.youthId)]
+            );
+        }
+        if (actor.mode === 'guest' && actor.guest && actor.guest.id) {
+            return dbGet(
+                db,
+                `SELECT * FROM koinonia_season_progress WHERE season_slug = ? AND guest_id = ? LIMIT 1`,
+                [DAWNBREAK_SEASON_SLUG, String(actor.guest.id)]
+            );
+        }
+        return null;
+    }
+
+    function parseSafeJsonArray(raw, fallback = []) {
+        try {
+            const parsed = JSON.parse(raw || '[]');
+            return Array.isArray(parsed) ? parsed : fallback;
+        } catch (_e) {
+            return fallback;
+        }
+    }
+
+    app.get(`/api/koinonia/public/season/${DAWNBREAK_SEASON_SLUG}`, requirePublicFeature('campaigns'), async (req, res) => {
+        setPublicNoStoreHeaders(res);
+        try {
+            const actor = await resolveKoinoniaActor(req, { db, loadOptionalAuthorizationContext }).catch(() => ({ mode: 'none' }));
+            const flags = await loadFeatureFlagsFromDb(db);
+            const isLeaderPreview = Boolean(actor && actor.mode === 'member' && hasFeaturePreviewPermission(actor.auth));
+            const playtestUnlockAll = Boolean(flags && flags.campaigns && flags.campaigns.playtestUnlockAll);
+            const todayDateKey = getManilaDateKey();
+            const row = await loadSeasonProgressRow(actor);
+
+            const startedDate = (row && row.started_date) || todayDateKey;
+            const completedDays = row
+                ? [...new Set(parseSafeJsonArray(row.completed_days_json).map((d) => Math.floor(Number(d))).filter((d) => d >= 1 && d <= DAWNBREAK_TOTAL_DAYS))].sort((a, b) => a - b)
+                : [];
+            const highestCompletedDay = Math.max(
+                row ? (Number(row.highest_completed_day) || 0) : 0,
+                completedDays.length > 0 ? completedDays[completedDays.length - 1] : 0
+            );
+            const rowRoles = row ? parseSafeJsonArray(row.unlocked_roles_json, ['navigator']) : ['navigator'];
+            const unlockedRoles = playtestUnlockAll
+                ? DAWNBREAK_ROLES.map((r) => r.key)
+                : computeDawnbreakUnlockedRoles(highestCompletedDay, rowRoles);
+            const dailyUnlockedCap = computeDawnbreakDailyCap({
+                startedDateKey: startedDate,
+                todayDateKey,
+                playtestUnlockAll
+            });
+
+            const activeProgressDay = Math.min(DAWNBREAK_TOTAL_DAYS, Math.max(1, highestCompletedDay >= DAWNBREAK_TOTAL_DAYS ? DAWNBREAK_TOTAL_DAYS : highestCompletedDay + 1));
+            const currentSkyPhase = getDawnbreakSkyPhase(activeProgressDay);
+            const completedSet = new Set(completedDays);
+
+            const days = DAWNBREAK_DAYS.map((d) => {
+                const completed = completedSet.has(d.day);
+                const unlockedByCalendar = d.day <= dailyUnlockedCap;
+                const unlocked = playtestUnlockAll
+                    ? true
+                    : (unlockedByCalendar && d.day <= highestCompletedDay + 1);
+                return {
+                    ...d,
+                    completed,
+                    unlockedByCalendar,
+                    unlocked,
+                    skyPhase: getDawnbreakSkyPhase(d.day)
+                };
+            });
+
+            const actorInfo = resolveActorKeyAndNumericCoopId(actor);
+            const displayName = (actorInfo && actorInfo.displayName) || 'Friend';
+            const keepsake = buildDawnbreakKeepsakeCard({
+                displayName,
+                unlockedAt: row && row.keepsake_unlocked_at ? row.keepsake_unlocked_at : null,
+                completedCount: completedDays.length,
+                unlockedRoles
+            });
+
+            return res.status(200).json({
+                ok: true,
+                seasonSlug: DAWNBREAK_SEASON_SLUG,
+                title: DAWNBREAK_SEASON_TITLE,
+                subtitle: DAWNBREAK_SEASON_SUBTITLE,
+                anchorScripture: DAWNBREAK_ANCHOR_SCRIPTURE,
+                pastoralNote: DAWNBREAK_PASTORAL_NOTE,
+                totalDays: DAWNBREAK_TOTAL_DAYS,
+                weeks: DAWNBREAK_WEEKS,
+                roles: DAWNBREAK_ROLES,
+                skyPhases: DAWNBREAK_SKY_PHASES,
+                currentSkyPhase,
+                playtestUnlockAll,
+                isLeaderPreview,
+                viewerMode: actor ? actor.mode : 'none',
+                progress: {
+                    startedDate,
+                    todayDateKey,
+                    highestCompletedDay,
+                    completedDays,
+                    completedCount: completedDays.length,
+                    dailyUnlockedCap,
+                    unlockedRoles,
+                    anchorPrayersCount: row ? (Number(row.anchor_prayers_count) || 0) : 0,
+                    coopOpsCompleted: row ? (Number(row.coop_ops_completed) || 0) : 0,
+                    keepsakeUnlocked: Boolean(keepsake.unlocked)
+                },
+                days,
+                keepsake
+            });
+        } catch (err) {
+            console.error('[KOINONIA PUBLIC] GET /season/jan-2027-dawnbreak failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to load Season 1: Dawnbreak.' });
+        }
+    });
+
+    app.post(`/api/koinonia/public/season/${DAWNBREAK_SEASON_SLUG}/days/:day/complete`, requirePublicFeature('campaigns'), async (req, res) => {
+        setPublicNoStoreHeaders(res);
+        try {
+            const actor = await resolveKoinoniaActor(req, { db, loadOptionalAuthorizationContext });
+            const info = resolveActorKeyAndNumericCoopId(actor);
+            if (!info) {
+                return res.status(401).json({ ok: false, code: 'AUTH_REQUIRED', error: 'Active guest or member session required.' });
+            }
+            const body = (req.body && typeof req.body === 'object' && !Array.isArray(req.body)) ? req.body : {};
+            if (hasForbiddenFreeText(body)) {
+                return res.status(400).json({
+                    ok: false,
+                    code: 'FREE_TEXT_FORBIDDEN',
+                    error: 'Season 1: Dawnbreak uses preset prayers and callouts only — free-text input is disabled.'
+                });
+            }
+
+            const dayNum = Math.floor(Number(req.params.day));
+            const dayDef = getDawnbreakSeasonDay(dayNum);
+            if (!dayDef) {
+                return res.status(400).json({ ok: false, code: 'INVALID_DAY', error: 'Day must be an integer between 1 and 30.' });
+            }
+
+            const anchorPrayerUsed = body.anchorPrayerUsed === true || body.anchor_prayer_used === true;
+            if (!anchorPrayerUsed) {
+                return res.status(400).json({
+                    ok: false,
+                    code: 'ANCHOR_PRAYER_REQUIRED',
+                    error: 'Pause at the Quiet Anchor and seek the Lord first before completing the mission.'
+                });
+            }
+
+            const elapsedMs = Math.floor(Number(body.elapsedMs !== undefined ? body.elapsedMs : body.elapsed_ms));
+            if (!Number.isInteger(elapsedMs) || elapsedMs < DAWNBREAK_MIN_PLAUSIBLE_MS || elapsedMs > DAWNBREAK_MAX_PLAUSIBLE_MS) {
+                return res.status(400).json({
+                    ok: false,
+                    code: 'IMPLAUSIBLE_DURATION',
+                    error: `Mission duration must be between ${DAWNBREAK_MIN_PLAUSIBLE_MS} and ${DAWNBREAK_MAX_PLAUSIBLE_MS} ms.`
+                });
+            }
+
+            const flags = await loadFeatureFlagsFromDb(db);
+            const playtestUnlockAll = Boolean(flags && flags.campaigns && flags.campaigns.playtestUnlockAll);
+            const todayDateKey = getManilaDateKey();
+            const nowTs = getNowTs();
+            const existing = await loadSeasonProgressRow(actor);
+
+            const startedDate = (existing && existing.started_date) || todayDateKey;
+            const prevCompleted = existing
+                ? [...new Set(parseSafeJsonArray(existing.completed_days_json).map((d) => Math.floor(Number(d))).filter((d) => d >= 1 && d <= DAWNBREAK_TOTAL_DAYS))].sort((a, b) => a - b)
+                : [];
+            const prevHighest = Math.max(
+                existing ? (Number(existing.highest_completed_day) || 0) : 0,
+                prevCompleted.length > 0 ? prevCompleted[prevCompleted.length - 1] : 0
+            );
+            const dailyUnlockedCap = computeDawnbreakDailyCap({
+                startedDateKey: startedDate,
+                todayDateKey,
+                playtestUnlockAll
+            });
+
+            if (!playtestUnlockAll) {
+                if (dayNum > dailyUnlockedCap) {
+                    return res.status(403).json({
+                        ok: false,
+                        code: 'DAY_LOCKED_DAILY',
+                        error: `Day ${dayNum} unlocks on a future Manila calendar day (currently unlocked up to Day ${dailyUnlockedCap}).`
+                    });
+                }
+                if (dayNum > prevHighest + 1) {
+                    return res.status(400).json({
+                        ok: false,
+                        code: 'DAY_LOCKED_SEQUENTIAL',
+                        error: `Complete Day ${dayNum - 1} first to unlock Day ${dayNum}.`
+                    });
+                }
+            }
+
+            const newlyCompleted = !prevCompleted.includes(dayNum);
+            const nextCompleted = newlyCompleted ? [...prevCompleted, dayNum].sort((a, b) => a - b) : prevCompleted;
+            const nextHighest = Math.max(prevHighest, dayNum);
+            const prevRoles = existing ? parseSafeJsonArray(existing.unlocked_roles_json, ['navigator']) : ['navigator'];
+            const nextRoles = computeDawnbreakUnlockedRoles(nextHighest, prevRoles);
+            const prevPrayers = existing ? (Number(existing.anchor_prayers_count) || 0) : 0;
+            const nextPrayers = prevPrayers + 1;
+            const prevCoop = existing ? (Number(existing.coop_ops_completed) || 0) : 0;
+            const nextCoop = prevCoop + (newlyCompleted && dayDef.mode === 'coop' ? 1 : 0);
+            const keepsakeUnlocked = (nextHighest >= DAWNBREAK_TOTAL_DAYS || nextCompleted.length >= DAWNBREAK_TOTAL_DAYS) ? 1 : 0;
+            const keepsakeAt = (existing && existing.keepsake_unlocked_at) || (keepsakeUnlocked ? nowTs : null);
+
+            const youthId = actor.mode === 'member' && actor.auth && actor.auth.youthId ? Number(actor.auth.youthId) : null;
+            const guestId = actor.mode === 'guest' && actor.guest && actor.guest.id ? String(actor.guest.id) : null;
+
+            if (existing) {
+                await dbRun(
+                    db,
+                    `UPDATE koinonia_season_progress
+                     SET highest_completed_day = ?, completed_days_json = ?, unlocked_roles_json = ?,
+                         anchor_prayers_count = ?, coop_ops_completed = ?, keepsake_unlocked = ?,
+                         keepsake_unlocked_at = ?, last_completed_day_at = ?, updated_at = ?
+                     WHERE id = ?`,
+                    [
+                        nextHighest,
+                        JSON.stringify(nextCompleted),
+                        JSON.stringify(nextRoles),
+                        nextPrayers,
+                        nextCoop,
+                        keepsakeUnlocked,
+                        keepsakeAt,
+                        nowTs,
+                        nowTs,
+                        existing.id
+                    ]
+                );
+            } else {
+                await dbRun(
+                    db,
+                    `INSERT INTO koinonia_season_progress (
+                        season_slug, actor_type, youth_id, guest_id, started_date,
+                        highest_completed_day, completed_days_json, unlocked_roles_json,
+                        anchor_prayers_count, coop_ops_completed, keepsake_unlocked,
+                        keepsake_unlocked_at, last_completed_day_at, created_at, updated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                    [
+                        DAWNBREAK_SEASON_SLUG,
+                        youthId ? 'member' : 'guest',
+                        youthId,
+                        guestId,
+                        startedDate,
+                        nextHighest,
+                        JSON.stringify(nextCompleted),
+                        JSON.stringify(nextRoles),
+                        nextPrayers,
+                        nextCoop,
+                        keepsakeUnlocked,
+                        keepsakeAt,
+                        nowTs,
+                        nowTs,
+                        nowTs
+                    ]
+                );
+            }
+
+            if (guestId) {
+                const gRow = await dbGet(db, `SELECT progress_json FROM koinonia_guests WHERE id = ?`, [guestId]);
+                let prog = {};
+                try { prog = JSON.parse((gRow && gRow.progress_json) || '{}') || {}; } catch (_e) { prog = {}; }
+                prog.seasonDawnbreakHighestDay = Math.max(Number(prog.seasonDawnbreakHighestDay) || 0, nextHighest);
+                prog.gamesCompleted = Math.min(5000, (Number(prog.gamesCompleted) || 0) + 1);
+                await dbRun(
+                    db,
+                    `UPDATE koinonia_guests SET progress_json = ?, last_seen_at = ? WHERE id = ?`,
+                    [JSON.stringify(prog), new Date().toISOString(), guestId]
+                );
+            }
+
+            const communityGoal = await contributeToCommunityGoal(db, {
+                points: DAWNBREAK_LANTERN_REWARD,
+                actorKey: info.actorKey
+            });
+
+            const nextSkyPhase = getDawnbreakSkyPhase(Math.min(DAWNBREAK_TOTAL_DAYS, nextHighest >= DAWNBREAK_TOTAL_DAYS ? DAWNBREAK_TOTAL_DAYS : nextHighest + 1));
+            const keepsake = buildDawnbreakKeepsakeCard({
+                displayName: info.displayName,
+                unlockedAt: keepsakeAt,
+                completedCount: nextCompleted.length,
+                unlockedRoles: nextRoles
+            });
+
+            return res.status(200).json({
+                ok: true,
+                seasonSlug: DAWNBREAK_SEASON_SLUG,
+                day: dayNum,
+                dayTitle: dayDef.title,
+                mode: dayDef.mode,
+                newlyCompleted,
+                roleUnlocked: dayDef.roleUnlocked,
+                unlockedRoles: nextRoles,
+                highestCompletedDay: nextHighest,
+                completedDays: nextCompleted,
+                completedCount: nextCompleted.length,
+                nextDay: dayNum < DAWNBREAK_TOTAL_DAYS ? dayNum + 1 : null,
+                currentSkyPhase: nextSkyPhase,
+                keepsake,
+                lanternsAdded: DAWNBREAK_LANTERN_REWARD,
+                communityGoal,
+                reflectionLine: dayDef.reflectionLine,
+                hangoutPrompt: dayDef.hangoutPrompt,
+                pastoralNote: DAWNBREAK_PASTORAL_NOTE
+            });
+        } catch (err) {
+            console.error('[KOINONIA PUBLIC] POST /season/jan-2027-dawnbreak/days/:day/complete failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to save Season 1 day completion.' });
         }
     });
 

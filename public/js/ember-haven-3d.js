@@ -32,7 +32,7 @@ import {
     buildSanctuaryRelicsGroup,
     updateSanctuaryRelics,
     createChapterStage
-} from './ember-haven-chapters.js?v=198';
+} from './ember-haven-chapters.js?v=199';
 import {
     DEFAULT_ARCHIPELAGO_PLACES,
     PUBLIC_GENERAL_DISTRICTS,
@@ -62,34 +62,34 @@ import {
     stepFreeRoamWalker,
     createOuterCrowdManager,
     updatePlayerWalk
-} from './koinonia-world-map.js?v=198';
+} from './koinonia-world-map.js?v=199';
 import {
     composeKoinoniaPostcard
-} from './koinonia-postcard.js?v=198';
+} from './koinonia-postcard.js?v=199';
 import {
     KoinoniaSports
-} from './koinonia-sports.js?v=198';
+} from './koinonia-sports.js?v=199';
 import {
     KoinoniaStoryRescue
-} from './koinonia-story-rescue.js?v=198';
+} from './koinonia-story-rescue.js?v=199';
 import {
     KoinoniaObbyCore,
     formatSpeedrunMs
-} from './koinonia-obby-core.js?v=198';
+} from './koinonia-obby-core.js?v=199';
 import {
     KoinoniaAlphaSession1
-} from './koinonia-alpha-session1.js?v=198';
+} from './koinonia-alpha-session1.js?v=199';
 import {
     KoinoniaAlphaSession2
-} from './koinonia-alpha-session2.js?v=198';
+} from './koinonia-alpha-session2.js?v=199';
 import {
     buildScenicHorizonBackdrop
-} from './koinonia-scenic-horizon.js?v=198';
+} from './koinonia-scenic-horizon.js?v=199';
 import {
     KoinoniaAlphaHub
-} from './koinonia-alpha-hub.js?v=198';
-import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=198';
-import { KoinoniaSummitTrials } from './koinonia-summit-trials.js?v=198';
+} from './koinonia-alpha-hub.js?v=199';
+import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=199';
+import { KoinoniaSummitTrials } from './koinonia-summit-trials.js?v=199';
 
 const TREE_STAGE_THRESHOLDS = [0, 100, 300, 600, 1000, 1600, 2500];
 
@@ -1494,7 +1494,12 @@ const EmberHavenEngine = {
         for (const item of this.getFeatureAccessCatalog()) {
             const stEl = formEl.querySelector('[name="state_' + item.key + '"]');
             const noteEl = formEl.querySelector('[name="note_' + item.key + '"]');
-            features[item.key] = { state: stEl ? String(stEl.value || 'live') : 'live', note: noteEl ? String(noteEl.value || '').trim().slice(0, 60) : '' };
+            const entry = { state: stEl ? String(stEl.value || 'live') : 'live', note: noteEl ? String(noteEl.value || '').trim().slice(0, 60) : '' };
+            if (item.key === 'campaigns') {
+                const ptEl = formEl.querySelector('[name="playtest_unlock_all_campaigns"]');
+                if (ptEl) entry.playtestUnlockAll = Boolean(ptEl.checked);
+            }
+            features[item.key] = entry;
         }
         try {
             const res = await fetch('/api/koinonia/settings/features', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', cache: 'no-store', body: JSON.stringify({ features }) });
@@ -6905,7 +6910,10 @@ const EmberHavenEngine = {
                     const cur = (fState.flags && fState.flags[item.key]) || { state: 'live', note: '' };
                     const st = String(cur.state || 'live');
                     const dis = canEditFeat ? '' : 'disabled';
-                    return `<div class="eh-feature-row" data-eh-feature-row="${escapeHtml(item.key)}"><div class="eh-feature-row__meta"><strong>${escapeHtml(item.icon)} ${escapeHtml(item.label)}</strong><small>${escapeHtml(item.group)}</small></div><div class="eh-feature-row__controls"><select name="state_${escapeHtml(item.key)}" ${dis}><option value="live" ${st === 'live' ? 'selected' : ''}>🟢 Live</option><option value="coming_soon" ${st === 'coming_soon' ? 'selected' : ''}>🔒 Coming Soon</option><option value="leaders_only" ${st === 'leaders_only' ? 'selected' : ''}>👑 Leaders Only</option><option value="hidden" ${st === 'hidden' ? 'selected' : ''}>🙈 Hidden</option></select><input type="text" name="note_${escapeHtml(item.key)}" maxlength="60" value="${escapeHtml(cur.note || '')}" placeholder="${escapeHtml(item.defaultNote || 'Optional note')}" ${dis}></div></div>`;
+                    const playtestToggle = item.key === 'campaigns'
+                        ? `<label class="eh-playtest-toggle" style="display:flex;align-items:center;gap:6px;margin-top:6px;font-size:12px;color:#334155;"><input type="checkbox" name="playtest_unlock_all_campaigns" ${cur.playtestUnlockAll ? 'checked' : ''} ${dis}> 🔓 Season 1 Playtest Unlock All (Days 1–30)</label>`
+                        : '';
+                    return `<div class="eh-feature-row" data-eh-feature-row="${escapeHtml(item.key)}"><div class="eh-feature-row__meta"><strong>${escapeHtml(item.icon)} ${escapeHtml(item.label)}</strong><small>${escapeHtml(item.group)}</small>${playtestToggle}</div><div class="eh-feature-row__controls"><select name="state_${escapeHtml(item.key)}" ${dis}><option value="live" ${st === 'live' ? 'selected' : ''}>🟢 Live</option><option value="coming_soon" ${st === 'coming_soon' ? 'selected' : ''}>🔒 Coming Soon</option><option value="leaders_only" ${st === 'leaders_only' ? 'selected' : ''}>👑 Leaders Only</option><option value="hidden" ${st === 'hidden' ? 'selected' : ''}>🙈 Hidden</option></select><input type="text" name="note_${escapeHtml(item.key)}" maxlength="60" value="${escapeHtml(cur.note || '')}" placeholder="${escapeHtml(item.defaultNote || 'Optional note')}" ${dis}></div></div>`;
                 }).join('');
                 leaderBodyHtml = `${fErr}<p class="eh-chapter-card__sub" style="margin-bottom:10px;">Control which Koinonia modules and games are Live, Coming Soon, Leaders Only (for rehearsals), or Hidden.</p><form id="ehFeatureAccessForm" class="eh-leader-form" data-eh-feature-access-form="1"><div class="eh-feature-list">${featRowsHtml}</div>${canEditFeat ? `<button type="submit" class="eh-btn-primary" ${fState.saving ? 'disabled' : ''}>${fState.saving ? 'Saving…' : '💾 Save Feature Access'}</button>` : '<div class="eh-blessings-note">🔒 View-only. Ask a Superadmin to grant Koinonia Feature Access permission.</div>'}</form>`;
             } else if (activeLeaderTab === 'moderation') {
@@ -9413,6 +9421,7 @@ const EmberHavenEngine = {
                     <button type="button" class="eh-sheet__close" data-ember-haven-action="close-sheet" aria-label="Close">✕</button>
                 </div>
                 <div class="eh-sheet__body" data-scrollable="1">
+                    ${this.renderFeatureCardHtml('campaigns', `<button type="button" class="eh-public-hub-card eh-public-hub-card--dawnbreak" data-eh-open-dawnbreak="1"><span class="eh-public-hub-card__head"><span class="eh-public-hub-card__icon">🌅</span><strong>Season 1: Dawnbreak (30-Day Saga)</strong></span><small>Jan 2027 · Abide &amp; Rebuild · 4 Servant Roles &amp; Weekend Co-Op</small></button>`)}
                     <div class="eh-public-hub-grid" data-eh-play-hub-grid="1">
                         ${this.renderFeatureCardHtml('sports_fest', `<button type="button" class="eh-public-hub-card eh-public-hub-card--sports" data-eh-open-sports-hub="1"><span class="eh-public-hub-card__head"><span class="eh-public-hub-card__icon">🏅</span><strong>Play Sports</strong></span><small>Hoops, Penalty Kick, Beach Volley &amp; Sprint Relay</small></button>`)}
                         ${this.renderFeatureCardHtml('builders_bay', `<button type="button" class="eh-public-hub-card" data-eh-open-public-coop="1"><span class="eh-public-hub-card__head"><span class="eh-public-hub-card__icon">⚓</span><strong>Builders Bay</strong></span><small>2–4P harbor co-op with friends or Pip the Bot</small></button>`)}
@@ -9780,7 +9789,7 @@ const EmberHavenEngine = {
             : null;
         if (!sfApi) {
             try {
-                const mod = await import('./koinonia-sports-fest.js?v=198');
+                const mod = await import('./koinonia-sports-fest.js?v=199');
                 sfApi = (mod && (mod.default || mod.KoinoniaSportsFest))
                     || (typeof window !== 'undefined' ? window.KoinoniaSportsFest : null);
             } catch (_err) {
@@ -10026,7 +10035,7 @@ const EmberHavenEngine = {
             : null;
         if (!buildersApi) {
             try {
-                const mod = await import('./koinonia-builders-bay.js?v=198');
+                const mod = await import('./koinonia-builders-bay.js?v=199');
                 buildersApi = (mod && (mod.default || mod.KoinoniaBuildersBay))
                     || (typeof window !== 'undefined' ? window.KoinoniaBuildersBay : null);
             } catch (_err) {
@@ -10072,13 +10081,175 @@ const EmberHavenEngine = {
         });
     },
 
+    async openDawnbreakHub() {
+        if (!this.sheetEl) return;
+        if (!this.dawnbreakState) {
+            this.dawnbreakState = { loading: false, data: null, selectedWeek: 1, errorMsg: '' };
+        }
+        this.dawnbreakState.loading = true;
+        this.dawnbreakState.errorMsg = '';
+        this.renderDawnbreakChapterModal();
+        try {
+            const res = await fetch('/api/koinonia/public/season/jan-2027-dawnbreak', { credentials: 'same-origin', cache: 'no-store' });
+            const data = await res.json().catch(() => null);
+            if (!res.ok || !data || !data.ok) {
+                this.dawnbreakState.errorMsg = (data && data.error) || 'Unable to load Season 1: Dawnbreak right now.';
+            } else {
+                this.dawnbreakState.data = data;
+                const highest = (data.progress && Number(data.progress.highestCompletedDay)) || 0;
+                const nextDay = Math.min(30, highest + 1);
+                this.dawnbreakState.selectedWeek = nextDay <= 7 ? 1 : (nextDay <= 14 ? 2 : (nextDay <= 21 ? 3 : 4));
+            }
+        } catch (_err) {
+            this.dawnbreakState.errorMsg = 'Network error loading Season 1: Dawnbreak.';
+        } finally {
+            this.dawnbreakState.loading = false;
+            this.renderDawnbreakChapterModal();
+        }
+    },
+
+    renderDawnbreakChapterModal() {
+        if (!this.sheetEl) return;
+        const st = this.dawnbreakState || { loading: false, data: null, selectedWeek: 1, errorMsg: '' };
+        this.sheetEl.className = 'eh-sheet-backdrop eh-sheet-backdrop--center';
+        this.sheetEl.hidden = false;
+
+        if (st.loading && !st.data) {
+            this.sheetEl.innerHTML = `<div class="eh-sheet eh-sheet--mirror eh-public-modal kpub-modal" role="dialog" aria-modal="true" aria-label="Season 1: Dawnbreak"><div class="eh-sheet__head"><div><span class="eh-eyebrow">January 2027 · Season 1</span><h3>🌅 Dawnbreak: Abide &amp; Rebuild</h3></div><button type="button" class="eh-sheet__close" data-ember-haven-action="close-sheet" aria-label="Close">✕</button></div><div class="eh-sheet__body"><p class="eh-chapter-card__sub">Loading your 30-day harbor journey…</p></div></div>`;
+            return;
+        }
+
+        const data = st.data;
+        if (!data) {
+            this.sheetEl.innerHTML = `<div class="eh-sheet eh-sheet--mirror eh-public-modal kpub-modal" role="dialog" aria-modal="true" aria-label="Season 1: Dawnbreak"><div class="eh-sheet__head"><div><span class="eh-eyebrow">January 2027 · Season 1</span><h3>🌅 Dawnbreak: Abide &amp; Rebuild</h3></div><button type="button" class="eh-sheet__close" data-ember-haven-action="close-sheet" aria-label="Close">✕</button></div><div class="eh-sheet__body"><div class="eh-coop-error">${escapeHtml(st.errorMsg || 'Season 1 is currently unavailable.')}</div></div></div>`;
+            return;
+        }
+
+        const prog = data.progress || {};
+        const completedCount = Number(prog.completedCount) || 0;
+        const pct = Math.min(100, Math.round((completedCount / 30) * 100));
+        const unlockedRoles = Array.isArray(prog.unlockedRoles) ? prog.unlockedRoles : ['navigator'];
+        const rolesHtml = (Array.isArray(data.roles) ? data.roles : []).map((r) => {
+            const has = unlockedRoles.includes(r.key);
+            return `<span class="eh-db-role-badge${has ? ' is-unlocked' : ' is-locked'}">${escapeHtml(r.icon)} ${escapeHtml(r.label)}${has ? ' ✓' : ' 🔒'}</span>`;
+        }).join('');
+
+        const weeks = Array.isArray(data.weeks) ? data.weeks : [];
+        const selWeek = Math.max(1, Math.min(4, Number(st.selectedWeek) || 1));
+        const activeWeek = weeks.find((w) => w.week === selWeek) || weeks[0] || { week: 1, act: 'First Things First', scriptureRef: 'Psalm 127:1', scriptureQuote: '' };
+        const weekTabsHtml = weeks.map((w) => `<button type="button" class="eh-db-week-tab${w.week === selWeek ? ' is-active' : ''}" data-eh-dawnbreak-week="${w.week}">Wk ${w.week}: ${escapeHtml(w.act)}</button>`).join('');
+
+        const weekDays = (Array.isArray(data.days) ? data.days : []).filter((d) => d.week === selWeek);
+        const daysHtml = weekDays.map((d) => {
+            const modeTag = d.mode === 'coop' ? '🤝 Co-Op' : (d.mode === 'reflection' ? '🕯️ Reflection' : '🧭 Solo');
+            const stateBadge = d.completed ? '✅ Done' : (d.unlocked ? '▶ Play' : '🔒 Locked');
+            return `<button type="button" class="eh-db-day-card${d.completed ? ' is-done' : ''}${d.mode === 'coop' ? ' is-coop' : ''}${!d.unlocked ? ' is-locked' : ''}" data-eh-launch-dawnbreak-day="${d.day}" ${d.unlocked ? '' : 'disabled'}>
+                <div class="eh-db-day-card__top"><strong>Day ${d.day}</strong><span>${modeTag}</span></div>
+                <div class="eh-db-day-card__title">${escapeHtml(d.title)}</div>
+                <div class="eh-db-day-card__foot"><small>${escapeHtml(d.scriptureRef)}</small><span class="eh-db-day-card__state">${stateBadge}</span></div>
+            </button>`;
+        }).join('');
+
+        const featuredDay = weekDays.find((d) => d.unlocked && !d.completed) || weekDays[0] || (data.days && data.days[0]);
+        const keepsake = data.keepsake || {};
+        const keepsakeHtml = keepsake.unlocked
+            ? `<div class="eh-db-keepsake eh-db-keepsake--unlocked">
+                <div><strong>🏆 ${escapeHtml(keepsake.title)}</strong><p>${escapeHtml(keepsake.scriptureLine || '')} (${escapeHtml(keepsake.scriptureRef || '')})</p></div>
+                <button type="button" class="eh-btn-primary eh-btn-sm" data-eh-print-keepsake="1">🖨️ Print / Share Keepsake</button>
+            </div>`
+            : `<div class="eh-db-keepsake"><strong>🌅 Day-30 Dawnbreak Keepsake Card</strong><small>Complete Day 30: Ignite the Dawn to unlock your printable January Keepsake Card (${completedCount}/30 days).</small></div>`;
+
+        this.sheetEl.innerHTML = `
+            <div class="eh-sheet eh-sheet--mirror eh-public-modal kpub-modal eh-db-modal" id="ehDawnbreakModal" role="dialog" aria-modal="true" aria-label="Season 1: Dawnbreak">
+                <div class="eh-sheet__head">
+                    <div>
+                        <span class="eh-eyebrow">🌅 ${escapeHtml(data.subtitle || 'January 2027 · 30-Day Saga')} ${data.playtestUnlockAll ? '· 🔓 Playtest Unlock All' : ''}</span>
+                        <h3>${escapeHtml(data.title || 'Dawnbreak: Abide & Rebuild')}</h3>
+                    </div>
+                    <button type="button" class="eh-sheet__close" data-ember-haven-action="close-sheet" aria-label="Close">✕</button>
+                </div>
+                <div class="eh-sheet__body" data-scrollable="1">
+                    <div class="eh-db-sky-progress">
+                        <div class="eh-db-sky-progress__head">
+                            <strong>Sky Phase: ${escapeHtml((data.currentSkyPhase && data.currentSkyPhase.label) || 'Stormy Indigo')}</strong>
+                            <span>${completedCount} / 30 Days (${pct}%)</span>
+                        </div>
+                        <div class="eh-db-sky-bar"><div class="eh-db-sky-bar__fill" style="width:${pct}%"></div></div>
+                        <div class="eh-db-sky-labels"><span>Indigo (1–7)</span><span>Rose Dawn (8–15)</span><span>Morning (16–23)</span><span>Golden Sunrise (24–30)</span></div>
+                    </div>
+                    <div class="eh-db-roles-strip">${rolesHtml}</div>
+                    <div class="eh-db-week-tabs">${weekTabsHtml}</div>
+                    <div class="eh-db-act-banner">
+                        <strong>Week ${activeWeek.week}: ${escapeHtml(activeWeek.act)} · ${escapeHtml(activeWeek.scriptureRef)}</strong>
+                        <small>“${escapeHtml(activeWeek.scriptureQuote || '')}”</small>
+                    </div>
+                    <div class="eh-db-days-grid">${daysHtml}</div>
+                    ${featuredDay ? `<div class="eh-db-hangout-card"><strong>🔥 Youth Hangout / Fire Circle Prompt (Day ${featuredDay.day})</strong><p>${escapeHtml(featuredDay.hangoutPrompt || '')}</p></div>` : ''}
+                    ${keepsakeHtml}
+                    <div class="eh-blessings-note">💛 ${escapeHtml(data.pastoralNote || 'Celebrates faithfulness, teamwork & participation — never a holiness score.')}</div>
+                </div>
+            </div>
+        `;
+    },
+
+    async launchDawnbreakDay(dayNum) {
+        const st = this.dawnbreakState;
+        const data = st && st.data;
+        const dayDef = data && Array.isArray(data.days) ? data.days.find((d) => d.day === Number(dayNum)) : null;
+        if (!dayDef || !dayDef.unlocked) {
+            this.showToast('🔒 Complete earlier days first to unlock this day.');
+            return;
+        }
+        let dbApi = (typeof window !== 'undefined' && window.KoinoniaDawnbreak3D && typeof window.KoinoniaDawnbreak3D.open === 'function')
+            ? window.KoinoniaDawnbreak3D
+            : null;
+        if (!dbApi) {
+            try {
+                const mod = await import('./koinonia-dawnbreak-3d.js?v=199');
+                dbApi = (mod && (mod.default || mod.KoinoniaDawnbreak3D))
+                    || (typeof window !== 'undefined' ? window.KoinoniaDawnbreak3D : null);
+            } catch (_err) {
+                dbApi = null;
+            }
+        }
+        if (!dbApi || typeof dbApi.open !== 'function') {
+            this.showToast('⚠️ Season 1: Dawnbreak 3D engine could not load. Please refresh.');
+            return;
+        }
+        this.closeSheet();
+        this.stopLoop();
+        const activeAvatar = this.getActivePlayerAvatarConfig();
+        const displayName = this.getLocalPlayerDisplayName();
+        const unlockedRoles = (data.progress && Array.isArray(data.progress.unlockedRoles)) ? data.progress.unlockedRoles : ['navigator'];
+        dbApi.open({
+            dayDef,
+            unlockedRoles,
+            graphicsMode: (this.uiPrefs && this.uiPrefs.graphicsMode) || 'standard',
+            avatar: activeAvatar,
+            avatarConfig: activeAvatar,
+            displayName,
+            onComplete: (result) => {
+                if (result && result.communityGoal && this.publicModeState && this.publicModeState.worldLoop) {
+                    this.publicModeState.worldLoop.communityGoal = result.communityGoal;
+                    this.syncSanctuaryMirrorVisuals();
+                    this.renderHUD();
+                }
+            },
+            onClose: () => {
+                if (!this.isOpenFlag) return;
+                this.startLoop();
+                void this.openDawnbreakHub();
+            }
+        });
+    },
+
     async openCampaignsHub() {
         let campApi = (typeof window !== 'undefined' && window.KoinoniaCampaigns && typeof window.KoinoniaCampaigns.open === 'function')
             ? window.KoinoniaCampaigns
             : null;
         if (!campApi) {
             try {
-                const mod = await import('./koinonia-campaigns.js?v=198');
+                const mod = await import('./koinonia-campaigns.js?v=199');
                 campApi = (mod && (mod.default || mod.KoinoniaCampaigns))
                     || (typeof window !== 'undefined' ? window.KoinoniaCampaigns : null);
             } catch (_err) {
@@ -12709,6 +12880,31 @@ const EmberHavenEngine = {
                     this.audio.playSoftClick();
                     this.closeHudPopovers(false);
                     void this.openCampaignsHub();
+                    return;
+                }
+                if (target.closest('[data-eh-open-dawnbreak]')) {
+                    this.audio.playSoftClick();
+                    this.closeHudPopovers(false);
+                    void this.openDawnbreakHub();
+                    return;
+                }
+                const dbWeekBtn = target.closest('[data-eh-dawnbreak-week]');
+                if (dbWeekBtn) {
+                    this.audio.playSoftClick();
+                    if (!this.dawnbreakState) this.dawnbreakState = { loading: false, data: null, selectedWeek: 1, errorMsg: '' };
+                    this.dawnbreakState.selectedWeek = Number(dbWeekBtn.getAttribute('data-eh-dawnbreak-week')) || 1;
+                    this.renderDawnbreakChapterModal();
+                    return;
+                }
+                const dbDayBtn = target.closest('[data-eh-launch-dawnbreak-day]');
+                if (dbDayBtn) {
+                    this.audio.playSoftClick();
+                    void this.launchDawnbreakDay(Number(dbDayBtn.getAttribute('data-eh-launch-dawnbreak-day')));
+                    return;
+                }
+                if (target.closest('[data-eh-print-keepsake]')) {
+                    this.audio.playSoftClick();
+                    if (typeof window !== 'undefined' && typeof window.print === 'function') window.print();
                     return;
                 }
                 const randAliasBtn = target.closest('[data-eh-randomize-alias]');

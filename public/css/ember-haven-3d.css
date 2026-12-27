@@ -9384,3 +9384,404 @@ body.eh-body-locked {
     align-items: flex-end;
     gap: 10px;
 }
+
+/* ==========================================================================
+   v199 — Season 1: Dawnbreak ("Abide & Rebuild") Play Hub Card, Chapter Map
+   & Full-Screen 3D Mission Overlay
+   ========================================================================== */
+.eh-public-hub-card--dawnbreak {
+    width: 100%;
+    margin-bottom: 12px;
+    background: linear-gradient(135deg, #1E1B4B 0%, #4338CA 45%, #D97706 100%);
+    color: #FFFFFF;
+    border: 1px solid rgba(254, 240, 138, 0.45);
+    text-align: left;
+}
+.eh-public-hub-card--dawnbreak small {
+    color: #FEF3C7;
+}
+.eh-db-sky-progress {
+    background: #F8FAFC;
+    border: 1px solid #E2E8F0;
+    border-radius: 12px;
+    padding: 10px 12px;
+    margin-bottom: 10px;
+}
+.eh-db-sky-progress__head {
+    display: flex;
+    justify-content: space-between;
+    font-size: 13px;
+    margin-bottom: 6px;
+}
+.eh-db-sky-bar {
+    height: 10px;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #312E81 0%, #F472B6 35%, #38BDF8 68%, #F59E0B 100%);
+    overflow: hidden;
+    position: relative;
+}
+.eh-db-sky-bar__fill {
+    height: 100%;
+    background: rgba(255, 255, 255, 0.48);
+    border-right: 3px solid #FFFFFF;
+}
+.eh-db-sky-labels {
+    display: flex;
+    justify-content: space-between;
+    font-size: 10px;
+    color: #64748B;
+    margin-top: 4px;
+}
+.eh-db-roles-strip {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 10px;
+}
+.eh-db-role-badge {
+    font-size: 12px;
+    font-weight: 700;
+    padding: 4px 10px;
+    border-radius: 999px;
+    border: 1px solid #CBD5E1;
+    background: #F1F5F9;
+    color: #334155;
+}
+.eh-db-role-badge.is-unlocked {
+    background: #FEF3C7;
+    border-color: #F59E0B;
+    color: #92400E;
+}
+.eh-db-week-tabs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+    margin-bottom: 10px;
+}
+.eh-db-week-tab {
+    padding: 8px 10px;
+    border-radius: 10px;
+    border: 1px solid #CBD5E1;
+    background: #FFFFFF;
+    color: #1E293B;
+    font-weight: 700;
+    font-size: 12px;
+    cursor: pointer;
+}
+.eh-db-week-tab.is-active {
+    background: #1E1B4B;
+    color: #FEF08A;
+    border-color: #1E1B4B;
+}
+.eh-db-act-banner {
+    background: #FFFBEB;
+    border: 1px solid #FDE68A;
+    border-radius: 10px;
+    padding: 9px 12px;
+    margin-bottom: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+.eh-db-days-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 8px;
+    margin-bottom: 12px;
+}
+.eh-db-day-card {
+    text-align: left;
+    padding: 10px;
+    border-radius: 12px;
+    border: 1px solid #CBD5E1;
+    background: #FFFFFF;
+    color: #0F172A;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+.eh-db-day-card.is-done {
+    background: #F0FDF4;
+    border-color: #86EFAC;
+}
+.eh-db-day-card.is-coop {
+    border-color: #F59E0B;
+    background: #FFFBEB;
+}
+.eh-db-day-card.is-locked {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+.eh-db-day-card__top,
+.eh-db-day-card__foot {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 11px;
+    color: #475569;
+}
+.eh-db-day-card__title {
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 1.25;
+}
+.eh-db-hangout-card,
+.eh-db-keepsake {
+    background: #F8FAFC;
+    border: 1px solid #E2E8F0;
+    border-radius: 12px;
+    padding: 10px 12px;
+    margin-bottom: 10px;
+    font-size: 13px;
+}
+.eh-db-keepsake--unlocked {
+    background: linear-gradient(135deg, #FEF3C7 0%, #FDE68A 100%);
+    border-color: #D97706;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+/* 3D Dawnbreak Mission Overlay */
+.kdb-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 13410;
+    background: #0F172A;
+    overflow: hidden;
+    touch-action: none;
+    font-family: inherit;
+}
+.kdb-canvas-wrap,
+.kdb-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+}
+.kdb-hud-top {
+    position: absolute;
+    top: max(10px, env(safe-area-inset-top, 10px));
+    left: 10px;
+    right: 10px;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 8px;
+    pointer-events: none;
+}
+.kdb-hud-title {
+    background: rgba(15, 23, 42, 0.86);
+    color: #FFFFFF;
+    padding: 8px 12px;
+    border-radius: 14px;
+    border: 1px solid rgba(254, 240, 138, 0.35);
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    max-width: 65%;
+    pointer-events: auto;
+}
+.kdb-pill {
+    font-size: 11px;
+    font-weight: 700;
+    color: #FDE047;
+}
+.kdb-hud-actions {
+    display: flex;
+    gap: 6px;
+    pointer-events: auto;
+}
+.kdb-icon-btn {
+    width: 38px;
+    height: 38px;
+    border-radius: 12px;
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    background: rgba(15, 23, 42, 0.88);
+    color: #FFFFFF;
+    font-size: 16px;
+    font-weight: 700;
+    cursor: pointer;
+}
+.kdb-icon-btn--close {
+    background: #DC2626;
+}
+.kdb-resolve-bar {
+    position: absolute;
+    top: max(82px, calc(env(safe-area-inset-top, 10px) + 74px));
+    left: 10px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    background: rgba(15, 23, 42, 0.84);
+    color: #FEF3C7;
+    padding: 6px 12px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+}
+.kdb-role-wheel {
+    position: absolute;
+    right: 10px;
+    top: 50%;
+    transform: translateY(-50%);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+.kdb-role-btn {
+    padding: 6px 8px;
+    border-radius: 12px;
+    border: 1px solid rgba(255, 255, 255, 0.28);
+    background: rgba(15, 23, 42, 0.86);
+    color: #FFFFFF;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    font-size: 11px;
+    cursor: pointer;
+}
+.kdb-role-btn.is-active {
+    background: #D97706;
+    border-color: #FEF08A;
+}
+.kdb-role-btn.is-locked {
+    opacity: 0.42;
+    cursor: not-allowed;
+}
+.kdb-controls-bottom {
+    position: absolute;
+    left: 14px;
+    right: 14px;
+    bottom: max(14px, env(safe-area-inset-bottom, 14px));
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    pointer-events: none;
+}
+.kdb-joy-pad {
+    width: 108px;
+    height: 108px;
+    border-radius: 50%;
+    background: rgba(15, 23, 42, 0.55);
+    border: 2px solid rgba(255, 255, 255, 0.4);
+    position: relative;
+    pointer-events: auto;
+}
+.kdb-joy-knob {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    background: #FEF08A;
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+}
+.kdb-action-cluster {
+    display: flex;
+    gap: 10px;
+    pointer-events: auto;
+}
+.kdb-pray-btn,
+.kdb-jump-btn {
+    padding: 12px 16px;
+    border-radius: 16px;
+    border: 2px solid #FEF08A;
+    font-weight: 800;
+    font-size: 14px;
+    cursor: pointer;
+}
+.kdb-pray-btn {
+    background: #D97706;
+    color: #FFFFFF;
+}
+.kdb-jump-btn {
+    background: #0284C7;
+    color: #FFFFFF;
+}
+.kdb-modal-slot {
+    position: absolute;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.65);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    z-index: 20;
+}
+.kdb-modal-slot[hidden] {
+    display: none;
+}
+.kdb-card {
+    background: #FFFFFF;
+    color: #0F172A;
+    border-radius: 18px;
+    padding: 18px;
+    max-width: 440px;
+    width: 100%;
+    box-shadow: 0 20px 45px rgba(15, 23, 42, 0.35);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+.kdb-eyebrow {
+    font-size: 12px;
+    font-weight: 800;
+    color: #B45309;
+}
+.kdb-scripture {
+    font-style: italic;
+    color: #334155;
+    margin: 0;
+}
+.kdb-prayer-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.kdb-prayer-opt {
+    text-align: left;
+    padding: 11px 13px;
+    border-radius: 12px;
+    border: 1px solid #F59E0B;
+    background: #FFFBEB;
+    color: #78350F;
+    font-weight: 700;
+    cursor: pointer;
+}
+.kdb-btn-primary {
+    padding: 11px 16px;
+    border-radius: 12px;
+    border: none;
+    background: #EA580C;
+    color: #FFFFFF;
+    font-weight: 800;
+    cursor: pointer;
+}
+.kdb-btn-ghost {
+    padding: 9px 14px;
+    border-radius: 12px;
+    border: 1px solid #CBD5E1;
+    background: #F8FAFC;
+    color: #334155;
+    font-weight: 700;
+    cursor: pointer;
+}
+.kdb-hangout-box,
+.kdb-keepsake-banner {
+    background: #FFFBEB;
+    border: 1px solid #FDE68A;
+    border-radius: 10px;
+    padding: 10px;
+    font-size: 13px;
+}
+.kdb-pastoral {
+    font-size: 12px;
+    color: #64748B;
+    margin: 0;
+}
