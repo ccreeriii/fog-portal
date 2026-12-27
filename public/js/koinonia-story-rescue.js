@@ -44,11 +44,11 @@
    ========================================================================== */
 
 import * as THREE from '/vendor/three/three.module.min.js';
-import { buildWave1BDiorama as importedBuildWave1BDiorama } from './koinonia-story-dioramas-w1b.js?v=204';
-import { buildWave2ADiorama as importedBuildWave2ADiorama } from './koinonia-story-dioramas-w2a.js?v=204';
-import { buildWave2BDiorama as importedBuildWave2BDiorama } from './koinonia-story-dioramas-w2b.js?v=204';
-import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=204';
-import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere, stepAvatarHeading } from './koinonia-main-map-rig.js?v=204';
+import { buildWave1BDiorama as importedBuildWave1BDiorama } from './koinonia-story-dioramas-w1b.js?v=205';
+import { buildWave2ADiorama as importedBuildWave2ADiorama } from './koinonia-story-dioramas-w2a.js?v=205';
+import { buildWave2BDiorama as importedBuildWave2BDiorama } from './koinonia-story-dioramas-w2b.js?v=205';
+import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=205';
+import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere, stepAvatarHeading } from './koinonia-main-map-rig.js?v=205';
 
 const STORY_OVERLAY_ID = 'koinoniaStoryRescueOverlay';
 

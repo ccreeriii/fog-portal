@@ -32,7 +32,7 @@ import {
     buildSanctuaryRelicsGroup,
     updateSanctuaryRelics,
     createChapterStage
-} from './ember-haven-chapters.js?v=204';
+} from './ember-haven-chapters.js?v=205';
 import {
     DEFAULT_ARCHIPELAGO_PLACES,
     PUBLIC_GENERAL_DISTRICTS,
@@ -62,35 +62,35 @@ import {
     stepFreeRoamWalker,
     createOuterCrowdManager,
     updatePlayerWalk
-} from './koinonia-world-map.js?v=204';
+} from './koinonia-world-map.js?v=205';
 import {
     composeKoinoniaPostcard
-} from './koinonia-postcard.js?v=204';
+} from './koinonia-postcard.js?v=205';
 import {
     KoinoniaSports
-} from './koinonia-sports.js?v=204';
+} from './koinonia-sports.js?v=205';
 import {
     KoinoniaStoryRescue
-} from './koinonia-story-rescue.js?v=204';
+} from './koinonia-story-rescue.js?v=205';
 import {
     KoinoniaObbyCore,
     formatSpeedrunMs
-} from './koinonia-obby-core.js?v=204';
+} from './koinonia-obby-core.js?v=205';
 import {
     KoinoniaAlphaSession1
-} from './koinonia-alpha-session1.js?v=204';
+} from './koinonia-alpha-session1.js?v=205';
 import {
     KoinoniaAlphaSession2
-} from './koinonia-alpha-session2.js?v=204';
+} from './koinonia-alpha-session2.js?v=205';
 import {
     buildScenicHorizonBackdrop
-} from './koinonia-scenic-horizon.js?v=204';
+} from './koinonia-scenic-horizon.js?v=205';
 import {
     KoinoniaAlphaHub
-} from './koinonia-alpha-hub.js?v=204';
-import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=204';
-import { KoinoniaSummitTrials } from './koinonia-summit-trials.js?v=204';
-import { createMainMapCameraRig, stepAvatarHeading } from './koinonia-main-map-rig.js?v=204';
+} from './koinonia-alpha-hub.js?v=205';
+import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=205';
+import { KoinoniaSummitTrials } from './koinonia-summit-trials.js?v=205';
+import { createMainMapCameraRig, stepAvatarHeading } from './koinonia-main-map-rig.js?v=205';
 
 const TREE_STAGE_THRESHOLDS = [0, 100, 300, 600, 1000, 1600, 2500];
 
@@ -10011,7 +10011,7 @@ const EmberHavenEngine = {
             : null;
         if (!sfApi) {
             try {
-                const mod = await import('./koinonia-sports-fest.js?v=204');
+                const mod = await import('./koinonia-sports-fest.js?v=205');
                 sfApi = (mod && (mod.default || mod.KoinoniaSportsFest))
                     || (typeof window !== 'undefined' ? window.KoinoniaSportsFest : null);
             } catch (_err) {
@@ -10257,7 +10257,7 @@ const EmberHavenEngine = {
             : null;
         if (!buildersApi) {
             try {
-                const mod = await import('./koinonia-builders-bay.js?v=204');
+                const mod = await import('./koinonia-builders-bay.js?v=205');
                 buildersApi = (mod && (mod.default || mod.KoinoniaBuildersBay))
                     || (typeof window !== 'undefined' ? window.KoinoniaBuildersBay : null);
             } catch (_err) {
@@ -10396,10 +10396,10 @@ const EmberHavenEngine = {
             if (isFocusedDay) {
                 const actionLabel = d.unlocked ? (d.completed ? "\u25B6 TAP TO REPLAY DAY " + dayNum : "\u25B6 TAP TO PLAY DAY " + dayNum) : "\u{1F512} DAY " + dayNum + " LOCKED";
                 const pillFill = d.unlocked ? "#D97706" : "#475569";
-                captionSvg = `<circle cx="${pos[0]}" cy="${pos[1]}" r="${r + 7}" fill="none" stroke="#FDE047" stroke-width="2.2" stroke-dasharray="4 3" pointer-events="none"></circle>`
+                captionSvg = `<circle cx="${pos[0]}" cy="${pos[1]}" r="${r + 7}" fill="rgba(245,158,11,0.10)" stroke="#FDE047" stroke-width="2.2" stroke-dasharray="4 3" style="cursor:pointer;"></circle>`
                     + `<rect x="${pos[0] - 58}" y="${pos[1] - r - 18}" width="116" height="14" rx="6" fill="rgba(24,18,14,0.92)" stroke="rgba(253,230,138,0.65)" stroke-width="0.9" pointer-events="none"></rect>`
                     + `<text x="${pos[0]}" y="${pos[1] - r - 8.5}" text-anchor="middle" fill="#FFFBEB" font-size="7.2" font-weight="800" pointer-events="none">${escapeHtml(shortTitle)}</text>`
-                    + `<rect x="${pos[0] - 52}" y="${pos[1] + r + 4}" width="104" height="15" rx="7.5" fill="${pillFill}" stroke="#FEF08A" stroke-width="1" pointer-events="none"></rect>`
+                    + `<rect x="${pos[0] - 52}" y="${pos[1] + r + 4}" width="104" height="15" rx="7.5" fill="${pillFill}" stroke="#FEF08A" stroke-width="1" style="cursor:pointer;"></rect>`
                     + `<text x="${pos[0]}" y="${pos[1] + r + 14}" text-anchor="middle" fill="#FFFFFF" font-size="6.8" font-weight="900" pointer-events="none">${actionLabel}</text>`;
             } else if (zoomLevel === 2 && inFocus) {
                 captionSvg = `<rect x="${pos[0] - 42}" y="${pos[1] + r + 3}" width="84" height="13" rx="5" fill="rgba(24,18,14,0.86)" stroke="rgba(253,230,138,0.45)" stroke-width="0.7" pointer-events="none"></rect>`
@@ -10675,7 +10675,7 @@ const EmberHavenEngine = {
             : null;
         if (!dbApi) {
             try {
-                const mod = await import('./koinonia-dawnbreak-3d.js?v=204');
+                const mod = await import('./koinonia-dawnbreak-3d.js?v=205');
                 dbApi = (mod && (mod.default || mod.KoinoniaDawnbreak3D))
                     || (typeof window !== 'undefined' ? window.KoinoniaDawnbreak3D : null);
             } catch (_err) {
@@ -10719,7 +10719,7 @@ const EmberHavenEngine = {
             : null;
         if (!campApi) {
             try {
-                const mod = await import('./koinonia-campaigns.js?v=204');
+                const mod = await import('./koinonia-campaigns.js?v=205');
                 campApi = (mod && (mod.default || mod.KoinoniaCampaigns))
                     || (typeof window !== 'undefined' ? window.KoinoniaCampaigns : null);
             } catch (_err) {
@@ -13388,7 +13388,7 @@ const EmberHavenEngine = {
                         this.dawnbreakState.selectedDay = dayNum;
                         if (dayObj && dayObj.week) this.dawnbreakState.selectedWeek = dayObj.week;
                         if (wasZoomed && dayObj && dayObj.unlocked) {
-                            void this.launchDawnbreakMission(dayNum);
+                            void this.launchDawnbreakDay(dayNum);
                             return;
                         }
                         if (!curRegion) {
