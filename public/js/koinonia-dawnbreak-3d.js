@@ -29,9 +29,9 @@
    ========================================================================== */
 
 import * as DEFAULT_THREE from '/vendor/three/three.module.min.js';
-import { buildScenicHorizonBackdrop, sampleOceanWaveHeight } from './koinonia-scenic-horizon.js?v=206';
-import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=206';
-import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere, buildMainMapScenicBase, stepAvatarHeading } from './koinonia-main-map-rig.js?v=206';
+import { buildScenicHorizonBackdrop, sampleOceanWaveHeight } from './koinonia-scenic-horizon.js?v=207';
+import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=207';
+import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere, buildMainMapScenicBase, stepAvatarHeading, getManilaTimeOfDayPalette } from './koinonia-main-map-rig.js?v=207';
 
 const OVERLAY_ID = 'koinoniaDawnbreakOverlay';
 const SEASON_SLUG = 'jan-2027-dawnbreak';
@@ -928,19 +928,29 @@ export class DawnbreakMissionEngine {
         const _applyLight = typeof applyMainMapLightingAndAtmosphere === 'function'
             ? applyMainMapLightingAndAtmosphere
             : (typeof window !== 'undefined' && window.KoinoniaMainMapRig && window.KoinoniaMainMapRig.applyMainMapLightingAndAtmosphere);
+        const isLiveBrowser = typeof window !== 'undefined' && window.location && /^https?:/.test(String(window.location.protocol || ''));
+        const _getRtSky = typeof getManilaTimeOfDayPalette === 'function'
+            ? getManilaTimeOfDayPalette
+            : (typeof window !== 'undefined' && window.KoinoniaMainMapRig && window.KoinoniaMainMapRig.getManilaTimeOfDayPalette);
+        this._rtSkyPalette = (isLiveBrowser && typeof _getRtSky === 'function') ? _getRtSky() : null;
+        const rtSky = this._rtSkyPalette;
+        const effectiveNight = rtSky ? rtSky.isNight : Boolean(this.palette.starryMode);
+        if (rtSky && this.scene && typeof T.Color === 'function') {
+            this.scene.background = new T.Color(this.region === 'coral_lagoon' && !rtSky.isNight ? 0x0EA5E9 : rtSky.skyTop);
+        }
         if (typeof _applyLight === 'function') {
             this.lightingHandle = _applyLight(T, this.scene, this.renderer, {
-                preset: this.region === 'coral_lagoon' ? 'coastal' : (this.palette.starryMode ? 'twilight' : 'dawn'),
+                preset: rtSky ? rtSky.preset : (this.region === 'coral_lagoon' ? 'coastal' : (effectiveNight ? 'twilight' : 'dawn')),
                 ecoGraphics: isEco,
-                isRestMode: this.palette.starryMode,
-                hemiSky: this.region === 'coral_lagoon' ? 0x67E8F9 : this.palette.hemiSky,
-                hemiGround: this.palette.hemiGround,
-                hemiIntensity: Math.max(0.9, this.palette.hemiIntensity),
-                sunHex: this.palette.sunHex,
-                sunIntensity: Math.max(1.4, this.palette.sunIntensity),
-                fogHex: this.region === 'coral_lagoon' ? 0x0891B2 : this.palette.fogHex,
-                fogDensity: this.palette.fogDensity,
-                exposure: this.palette.starryMode ? 1.04 : 1.14
+                isRestMode: effectiveNight,
+                hemiSky: rtSky ? rtSky.hemiSky : (this.region === 'coral_lagoon' ? 0x67E8F9 : this.palette.hemiSky),
+                hemiGround: rtSky ? rtSky.hemiGround : this.palette.hemiGround,
+                hemiIntensity: rtSky ? rtSky.hemiIntensity : Math.max(0.95, this.palette.hemiIntensity),
+                sunHex: rtSky ? rtSky.sunHex : this.palette.sunHex,
+                sunIntensity: rtSky ? rtSky.sunIntensity : Math.max(1.5, this.palette.sunIntensity),
+                fogHex: rtSky ? rtSky.fogHex : (this.region === 'coral_lagoon' ? 0x0891B2 : this.palette.fogHex),
+                fogDensity: rtSky ? rtSky.fogDensity : this.palette.fogDensity,
+                exposure: rtSky ? rtSky.exposure : (effectiveNight ? 1.04 : 1.15)
             });
         } else {
             if (typeof T.FogExp2 === 'function') this.scene.fog = new T.FogExp2(this.palette.fogHex, this.palette.fogDensity);
@@ -981,7 +991,8 @@ export class DawnbreakMissionEngine {
                 islandRadius: this.layout.islandRadius,
                 oceanY: this.region === 'coral_lagoon' ? -0.95 : -0.45,
                 ecoGraphics: isEco,
-                isRestMode: this.palette.starryMode,
+                isRestMode: effectiveNight,
+                timePhase: rtSky ? rtSky.phase : null,
                 seed: 20100 + this.layout.day,
                 includeHorizon: true,
                 includeIslandBase: false,
@@ -1034,6 +1045,21 @@ export class DawnbreakMissionEngine {
     // -------------------------------------------------------------------------
     _buildHarborPortBiome() {
         const T = this.THREE;
+        // Main-Map lush coastal sand rim, garden lawn patches & wildflower clusters
+        try {
+            const sandRim = this._addMesh(new T.BoxGeometry(24.5, 0.45, 22.5), new T.MeshStandardMaterial({ color: 0xE6C68E, roughness: 0.92 }), 0, 0.06, 0.2, false, true);
+            if (sandRim) sandRim.receiveShadow = true;
+            const lawnMat = new T.MeshStandardMaterial({ color: 0x3F7A28, roughness: 0.88 });
+            this._addMesh(new T.BoxGeometry(10.8, 0.14, 7.6), lawnMat, -5.2, 0.58, -5.8, false, true);
+            this._addMesh(new T.BoxGeometry(8.4, 0.14, 5.4), lawnMat, 6.4, 0.58, -6.4, false, true);
+            const flowerPalette = [0xFEF08A, 0xFDA4AF, 0xFFFBEB, 0xFDBA74];
+            const flGeo = new T.DodecahedronGeometry(0.18, 0);
+            const flowerSpots = [[-8.6, -8.2], [-6.4, -7.8], [-3.2, -8.4], [-7.8, -3.6], [4.2, -7.8], [7.8, -8.2], [9.2, -5.2], [-9.4, -5.4]];
+            for (let fi = 0; fi < flowerSpots.length; fi += 1) {
+                const fMat = new T.MeshStandardMaterial({ color: flowerPalette[fi % flowerPalette.length], roughness: 0.6 });
+                this._addMesh(flGeo, fMat, flowerSpots[fi][0], 0.72, flowerSpots[fi][1], false, false);
+            }
+        } catch (_e) {}
         const quayStone = new T.MeshStandardMaterial({ color: 0xCBD5E1, roughness: 0.84, flatShading: true });
         const quayWall = new T.MeshStandardMaterial({ color: 0x64748B, roughness: 0.88, flatShading: true });
         const pierWood = new T.MeshStandardMaterial({ color: 0x92400E, roughness: 0.84, flatShading: true });

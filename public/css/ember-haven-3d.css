@@ -10948,3 +10948,26 @@ body.eh-body-locked {
 .kst-sub-actions .kst-btn {
     flex: 1 1 0;
 }
+
+/* ============================================================================
+   v207 — Summit Trials & Campaigns Corner Mini-Map Radar & Active Map Button
+   ============================================================================ */
+.kob-minimap-wrap {
+    position: absolute;
+    top: max(112px, calc(env(safe-area-inset-top, 10px) + 100px));
+    right: 12px;
+    z-index: 6;
+    width: 124px;
+    height: 124px;
+    border-radius: 16px;
+    overflow: hidden;
+    pointer-events: auto;
+}
+.kob-minimap-wrap[hidden] {
+    display: none !important;
+}
+.kbb-zoom-btn.is-active {
+    background: #EA580C;
+    border-color: #C2410C;
+    color: #FFFFFF;
+}

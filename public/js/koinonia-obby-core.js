@@ -21,8 +21,8 @@
    ========================================================================== */
 
 import * as THREE from '/vendor/three/three.module.min.js';
-import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=206';
-import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere } from './koinonia-main-map-rig.js?v=206';
+import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=207';
+import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere, getManilaTimeOfDayPalette, buildMainMapScenicBase } from './koinonia-main-map-rig.js?v=207';
 
 function safeSampleOceanWaveHeight(x = 0, z = 0, elapsed = 0, opts = null) {
     if (typeof window !== 'undefined' && window.KoinoniaScenicHorizon && typeof window.KoinoniaScenicHorizon.sampleOceanWaveHeight === 'function') {
@@ -215,6 +215,9 @@ export const KoinoniaObbyEngine = {
     renderer: null,
     scene: null,
     camera: null,
+    horizonHandle: null,
+    miniMapOpen: false,
+    _rtSkyIsNight: false,
     rafId: null,
     lastFrameMs: 0,
     disposed: false,
@@ -396,6 +399,8 @@ export const KoinoniaObbyEngine = {
                 radius: 12.2,
                 minRadius: 5.8,
                 maxRadius: 28.0,
+                minElevation: 0.16,
+                maxElevation: 1.38,
                 followYOffset: 1.25,
                 ignoreSelector: 'button, a, input, [data-kob-joy], .kob-joy-zone, .kob-controls, .kmc-btn, .kob-topbar, .kbb-zoom-dock, .kob-modal-layer, .kob-card'
             }) : null;
@@ -406,10 +411,14 @@ export const KoinoniaObbyEngine = {
         }
     },
 
-    disposeSceneResources() {
-        if (this.cameraRig && typeof this.cameraRig.dispose === 'function') {
+    disposeSceneResources({ keepCameraRig = false } = {}) {
+        if (!keepCameraRig && this.cameraRig && typeof this.cameraRig.dispose === 'function') {
             try { this.cameraRig.dispose(); } catch (_e) {}
             this.cameraRig = null;
+        }
+        if (this.horizonHandle && typeof this.horizonHandle.dispose === 'function') {
+            try { this.horizonHandle.dispose(); } catch (_e) {}
+            this.horizonHandle = null;
         }
         if (this.world && this.world.playerAvatarHandle && typeof this.world.playerAvatarHandle.dispose === 'function') {
             try { this.world.playerAvatarHandle.dispose(); } catch (_e) {}
@@ -533,7 +542,7 @@ export const KoinoniaObbyEngine = {
     },
 
     loadAct(actNum) {
-        this.disposeSceneResources();
+        this.disposeSceneResources({ keepCameraRig: true });
         const acts = this.course.acts;
         const idx = clamp(Number(actNum) - 1, 0, acts.length - 1);
         const act = acts[idx];
@@ -548,13 +557,23 @@ export const KoinoniaObbyEngine = {
         }
 
         const scene = new THREE.Scene();
-        scene.background = new THREE.Color(act.skyTop || '#0F172A');
-        scene.fog = new THREE.FogExp2(act.fogColor || '#1E293B', Number(act.fogDensity) || 0.0085);
+        const isLiveBrowser = typeof window !== 'undefined' && window.location && /^https?:/.test(String(window.location.protocol || ''));
+        const _getRtSky = typeof getManilaTimeOfDayPalette === 'function'
+            ? getManilaTimeOfDayPalette
+            : (typeof window !== 'undefined' && window.KoinoniaMainMapRig && window.KoinoniaMainMapRig.getManilaTimeOfDayPalette);
+        const rtSky = (isLiveBrowser && typeof _getRtSky === 'function') ? _getRtSky() : null;
+        this._rtSkyIsNight = Boolean(rtSky && rtSky.isNight);
+        const skyBgVal = rtSky ? rtSky.skyTop : (act.skyTop || '#0EA5E9');
+        const fogHexVal = rtSky ? rtSky.fogHex : (act.fogColor || '#BAE6FD');
+        const fogDensVal = rtSky ? rtSky.fogDensity : (Number(act.fogDensity) || 0.0045);
+        scene.background = new THREE.Color(skyBgVal);
+        scene.fog = new THREE.FogExp2(fogHexVal, fogDensVal);
 
-        const hemi = new THREE.HemisphereLight(act.sunHex || '#FEF3C7', act.fogColor || '#1E293B', 1.15);
+        const hemi = new THREE.HemisphereLight(rtSky ? rtSky.hemiSky : (act.sunHex || '#FEF3C7'), rtSky ? rtSky.hemiGround : (act.fogColor || '#2C3448'), rtSky ? rtSky.hemiIntensity : 1.15);
         scene.add(hemi);
-        const sun = new THREE.DirectionalLight(act.sunHex || '#FFFBEB', 1.25);
-        sun.position.set(16, 28, 14);
+        const sun = new THREE.DirectionalLight(rtSky ? rtSky.sunHex : (act.sunHex || '#FFFBEB'), rtSky ? rtSky.sunIntensity : 1.45);
+        const sPos = (rtSky && Array.isArray(rtSky.sunPosition)) ? rtSky.sunPosition : [18, 32, 16];
+        sun.position.set(sPos[0], sPos[1], sPos[2]);
         scene.add(sun);
 
         // Scenic coastal ocean & sunlit horizon backdrop for Summit Trials (never an empty dark void)
@@ -613,6 +632,38 @@ export const KoinoniaObbyEngine = {
                 const stack = new THREE.Mesh(new THREE.ConeGeometry(sRad, sH, 7), stackMat);
                 stack.position.set(sx, (Number(act.fallY || -10) + 1.2) + sH * 0.42, sz);
                 scene.add(stack);
+            }
+            const _buildScenic = typeof buildMainMapScenicBase === 'function'
+                ? buildMainMapScenicBase
+                : (typeof window !== 'undefined' && window.KoinoniaMainMapRig && window.KoinoniaMainMapRig.buildMainMapScenicBase);
+            const _buildHorizon = (typeof window !== 'undefined' && window.KoinoniaScenicHorizon && window.KoinoniaScenicHorizon.buildScenicHorizonBackdrop) || null;
+            const hOceanY = summitFormat === 'sail-regatta' ? (regattaOceanBaseY - 0.65) : (Number(act.fallY || -10) + 1.45);
+            if (typeof _buildScenic === 'function') {
+                try {
+                    const sb = _buildScenic(THREE, scene, {
+                        islandRadius: 34,
+                        oceanY: hOceanY,
+                        ecoGraphics: isEco,
+                        isRestMode: this._rtSkyIsNight,
+                        timePhase: rtSky ? rtSky.phase : null,
+                        seed: 20700 + idx,
+                        includeHorizon: true,
+                        includeIslandBase: false,
+                        includeNature: false
+                    });
+                    this.horizonHandle = sb ? sb.horizonHandle : null;
+                } catch (_err) { this.horizonHandle = null; }
+            } else if (typeof _buildHorizon === 'function') {
+                try {
+                    this.horizonHandle = _buildHorizon(THREE, scene, {
+                        islandRadius: 34,
+                        oceanY: hOceanY,
+                        ecoGraphics: isEco,
+                        isRestMode: this._rtSkyIsNight,
+                        timePhase: rtSky ? rtSky.phase : null,
+                        seed: 20700 + idx
+                    });
+                } catch (_err) { this.horizonHandle = null; }
             }
         }
 
@@ -2077,6 +2128,9 @@ export const KoinoniaObbyEngine = {
         }
 
         // 12. Smooth angled follow-camera with portrait compensation + zoomScale (zero per-frame allocations)
+        if (this.horizonHandle && typeof this.horizonHandle.update === 'function') {
+            this.horizonHandle.update(this.world ? this.world.simTime : 0, Boolean(this._rtSkyIsNight));
+        }
         this.applyFollowCamera(dt, false);
 
         // Throttled live HUD update (~15 Hz for crisp tenths-of-second timer)
@@ -2337,11 +2391,15 @@ export const KoinoniaObbyEngine = {
                     <button type="button" class="kob-icon-btn kob-icon-btn--close" data-kob-action="close" aria-label="Close">✕</button>
                 </div>
             </div>
-            <div class="kbb-zoom-dock kob-zoom-dock kob-zoom-controls" aria-label="Camera Zoom Controls">
+            <div class="kbb-zoom-dock kob-zoom-dock kob-zoom-controls" aria-label="Camera &amp; Map Controls">
                 <button type="button" class="kbb-zoom-btn" data-kob-action="zoom-out" aria-label="Zoom Out" title="Zoom Out">−</button>
                 <button type="button" class="kbb-zoom-btn" data-kob-action="zoom-in" aria-label="Zoom In" title="Zoom In">+</button>
                 <button type="button" class="kbb-zoom-btn" data-kob-action="zoom-reset" aria-label="Reset Camera" title="Reset Camera">🔭</button>
+                <button type="button" class="kbb-zoom-btn${this.miniMapOpen ? ' is-active' : ''}" data-kob-action="toggle-minimap" aria-label="Toggle Mini-Map" title="Toggle Mini-Map">🗺️</button>
                 <span class="k-zoom-badge" data-kob-zoom-badge="1" hidden>100%</span>
+            </div>
+            <div class="kdb-minimap-wrap kob-minimap-wrap" data-kob-minimap-wrap="1" data-no-orbit="1" ${this.miniMapOpen ? '' : 'hidden'}>
+                <canvas class="kdb-minimap-canvas" data-kob-minimap-canvas="1" width="144" height="144" aria-label="Course Mini-Map Radar"></canvas>
             </div>
             <div class="kob-controls">
                 <div class="kob-joy-zone kmc-joy-zone" data-kob-joy-zone="1" aria-label="Movement Joystick">
@@ -2356,6 +2414,7 @@ export const KoinoniaObbyEngine = {
 
     updateHudDynamic() {
         if (!this.hudEl || !this.runState || !this.course) return;
+        if (this.miniMapOpen) this.renderMiniMap();
         const rs = this.runState;
         const timerEl = this.hudEl.querySelector('[data-kob-hud-timer="1"]');
         if (timerEl) {
@@ -2726,6 +2785,8 @@ export const KoinoniaObbyEngine = {
                 this.adjustZoom(-0.16);
             } else if (action === 'zoom-reset') {
                 this.resetCameraZoom();
+            } else if (action === 'toggle-minimap') {
+                this.toggleMiniMap();
             } else if (action === 'save-exit') {
                 void this.handleSaveAndExit();
             } else if (action === 'toggle-audio') {

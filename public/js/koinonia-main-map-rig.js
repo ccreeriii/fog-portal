@@ -28,7 +28,7 @@
    ========================================================================== */
 
 import * as DEFAULT_THREE from '/vendor/three/three.module.min.js';
-import { buildScenicHorizonBackdrop } from './koinonia-scenic-horizon.js?v=206';
+import { buildScenicHorizonBackdrop } from './koinonia-scenic-horizon.js?v=207';
 
 export const MAIN_MAP_RIG_VERSION = 200;
 
@@ -830,6 +830,49 @@ export function createActivePlayerAvatar(THREE = DEFAULT_THREE, opts = {}) {
 /**
  * Apply the exact Main Map renderer polish, lighting rig & atmospheric fog to any 3D game.
  */
+export function getManilaTimeOfDayPalette(nowDate = new Date()) {
+    let hour = 12;
+    try {
+        const d = nowDate instanceof Date ? nowDate : new Date(nowDate);
+        const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Manila', hour: '2-digit', hour12: false }).formatToParts(d);
+        const hPart = parts.find((p) => p.type === 'hour');
+        const parsed = hPart ? Number(hPart.value) : NaN;
+        if (Number.isFinite(parsed)) hour = parsed % 24;
+    } catch (_err) {
+        hour = (new Date().getUTCHours() + 8) % 24;
+    }
+    if (hour >= 5 && hour < 10) {
+        return {
+            phase: 'morning', hour, label: 'Golden Dawn', preset: 'dawn', isNight: false,
+            skyTop: 0x38BDF8, hemiSky: 0xFFE8C8, hemiGround: 0x3A543E, hemiIntensity: 1.04,
+            sunHex: 0xFFD99A, sunIntensity: 1.84, fillHex: 0x93C5FD, fillIntensity: 0.48,
+            fogHex: 0xBAE6FD, fogDensity: 0.0036, exposure: 1.15, sunPosition: [30, 26, 20]
+        };
+    }
+    if (hour >= 10 && hour < 16) {
+        return {
+            phase: 'day', hour, label: 'Bright Daylight', preset: 'coastal', isNight: false,
+            skyTop: 0x0EA5E9, hemiSky: 0xFFF8E7, hemiGround: 0x2F5938, hemiIntensity: 1.08,
+            sunHex: 0xFFF4CC, sunIntensity: 1.92, fillHex: 0x7DD3FC, fillIntensity: 0.52,
+            fogHex: 0xBAE6FD, fogDensity: 0.0030, exposure: 1.16, sunPosition: [18, 44, 16]
+        };
+    }
+    if (hour >= 16 && hour < 19) {
+        return {
+            phase: 'sunset', hour, label: 'Golden Sunset', preset: 'golden', isNight: false,
+            skyTop: 0x2E325A, hemiSky: 0xFFD7A8, hemiGround: 0x2C3448, hemiIntensity: 0.96,
+            sunHex: 0xFFC98B, sunIntensity: 1.85, fillHex: 0x88B4FF, fillIntensity: 0.44,
+            fogHex: 0x5E435D, fogDensity: 0.0040, exposure: 1.12, sunPosition: [-28, 22, 24]
+        };
+    }
+    return {
+        phase: 'night', hour, label: 'Starry Night', preset: 'twilight', isNight: true,
+        skyTop: 0x0F172A, hemiSky: 0x93C5FD, hemiGround: 0x171B2D, hemiIntensity: 0.80,
+        sunHex: 0xC7DCFF, sunIntensity: 1.08, fillHex: 0xFDBA74, fillIntensity: 0.42,
+        fogHex: 0x141B34, fogDensity: 0.0058, exposure: 1.04, sunPosition: [-22, 32, -18]
+    };
+}
+
 export function applyMainMapLightingAndAtmosphere(THREE = DEFAULT_THREE, scene = null, renderer = null, opts = {}) {
     const T = THREE || DEFAULT_THREE;
     const cfg = opts && typeof opts === 'object' ? opts : {};
@@ -964,6 +1007,7 @@ export function buildMainMapScenicBase(THREE = DEFAULT_THREE, scene = null, opts
     if (typeof horizonFn === 'function' && scene && cfg.includeHorizon !== false) {
         try {
             horizonHandle = horizonFn(T, scene, {
+                timePhase: cfg.timePhase || null,
                 islandRadius,
                 oceanY,
                 ecoGraphics: isEco,
@@ -1164,6 +1208,7 @@ export const KoinoniaMainMapRig = Object.freeze({
     resolveActivePlayerAvatarConfig,
     resolveActivePlayerDisplayName,
     createActivePlayerAvatar,
+    getManilaTimeOfDayPalette,
     applyMainMapLightingAndAtmosphere,
     buildMainMapScenicBase
 });

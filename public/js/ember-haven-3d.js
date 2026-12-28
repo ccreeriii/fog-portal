@@ -32,7 +32,7 @@ import {
     buildSanctuaryRelicsGroup,
     updateSanctuaryRelics,
     createChapterStage
-} from './ember-haven-chapters.js?v=206';
+} from './ember-haven-chapters.js?v=207';
 import {
     DEFAULT_ARCHIPELAGO_PLACES,
     PUBLIC_GENERAL_DISTRICTS,
@@ -62,35 +62,35 @@ import {
     stepFreeRoamWalker,
     createOuterCrowdManager,
     updatePlayerWalk
-} from './koinonia-world-map.js?v=206';
+} from './koinonia-world-map.js?v=207';
 import {
     composeKoinoniaPostcard
-} from './koinonia-postcard.js?v=206';
+} from './koinonia-postcard.js?v=207';
 import {
     KoinoniaSports
-} from './koinonia-sports.js?v=206';
+} from './koinonia-sports.js?v=207';
 import {
     KoinoniaStoryRescue
-} from './koinonia-story-rescue.js?v=206';
+} from './koinonia-story-rescue.js?v=207';
 import {
     KoinoniaObbyCore,
     formatSpeedrunMs
-} from './koinonia-obby-core.js?v=206';
+} from './koinonia-obby-core.js?v=207';
 import {
     KoinoniaAlphaSession1
-} from './koinonia-alpha-session1.js?v=206';
+} from './koinonia-alpha-session1.js?v=207';
 import {
     KoinoniaAlphaSession2
-} from './koinonia-alpha-session2.js?v=206';
+} from './koinonia-alpha-session2.js?v=207';
 import {
     buildScenicHorizonBackdrop
-} from './koinonia-scenic-horizon.js?v=206';
+} from './koinonia-scenic-horizon.js?v=207';
 import {
     KoinoniaAlphaHub
-} from './koinonia-alpha-hub.js?v=206';
-import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=206';
-import { KoinoniaSummitTrials } from './koinonia-summit-trials.js?v=206';
-import { createMainMapCameraRig, stepAvatarHeading } from './koinonia-main-map-rig.js?v=206';
+} from './koinonia-alpha-hub.js?v=207';
+import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=207';
+import { KoinoniaSummitTrials } from './koinonia-summit-trials.js?v=207';
+import { createMainMapCameraRig, stepAvatarHeading } from './koinonia-main-map-rig.js?v=207';
 
 const TREE_STAGE_THRESHOLDS = [0, 100, 300, 600, 1000, 1600, 2500];
 
@@ -10011,7 +10011,7 @@ const EmberHavenEngine = {
             : null;
         if (!sfApi) {
             try {
-                const mod = await import('./koinonia-sports-fest.js?v=206');
+                const mod = await import('./koinonia-sports-fest.js?v=207');
                 sfApi = (mod && (mod.default || mod.KoinoniaSportsFest))
                     || (typeof window !== 'undefined' ? window.KoinoniaSportsFest : null);
             } catch (_err) {
@@ -10257,7 +10257,7 @@ const EmberHavenEngine = {
             : null;
         if (!buildersApi) {
             try {
-                const mod = await import('./koinonia-builders-bay.js?v=206');
+                const mod = await import('./koinonia-builders-bay.js?v=207');
                 buildersApi = (mod && (mod.default || mod.KoinoniaBuildersBay))
                     || (typeof window !== 'undefined' ? window.KoinoniaBuildersBay : null);
             } catch (_err) {
@@ -10681,7 +10681,7 @@ const EmberHavenEngine = {
             : null;
         if (!dbApi) {
             try {
-                const mod = await import('./koinonia-dawnbreak-3d.js?v=206');
+                const mod = await import('./koinonia-dawnbreak-3d.js?v=207');
                 dbApi = (mod && (mod.default || mod.KoinoniaDawnbreak3D))
                     || (typeof window !== 'undefined' ? window.KoinoniaDawnbreak3D : null);
             } catch (_err) {
@@ -10725,7 +10725,7 @@ const EmberHavenEngine = {
             : null;
         if (!campApi) {
             try {
-                const mod = await import('./koinonia-campaigns.js?v=206');
+                const mod = await import('./koinonia-campaigns.js?v=207');
                 campApi = (mod && (mod.default || mod.KoinoniaCampaigns))
                     || (typeof window !== 'undefined' ? window.KoinoniaCampaigns : null);
             } catch (_err) {

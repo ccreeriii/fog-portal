@@ -418,7 +418,22 @@ export function buildScenicHorizonBackdrop(threeRef, scene, opts = {}) {
     const cfg = opts && typeof opts === 'object' ? opts : {};
 
     const ecoGraphics = Boolean(cfg.ecoGraphics);
-    const initialRestMode = Boolean(cfg.isRestMode);
+    const isLiveBrowser = typeof window !== 'undefined' && window.location && /^https?:/.test(String(window.location.protocol || ''));
+    function resolveHorizonTimePhase() {
+        if (typeof cfg.timePhase === 'string' && cfg.timePhase) return cfg.timePhase;
+        if (!isLiveBrowser || cfg.useRealTimeSky === false) return null;
+        try {
+            const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Manila', hour: '2-digit', hour12: false }).formatToParts(new Date());
+            const hPart = parts.find((p) => p.type === 'hour');
+            const hr = hPart ? (Number(hPart.value) % 24) : 12;
+            if (hr >= 5 && hr < 10) return 'morning';
+            if (hr >= 10 && hr < 16) return 'day';
+            if (hr >= 16 && hr < 19) return 'sunset';
+            return 'night';
+        } catch (_err) { return null; }
+    }
+    const activeTimePhase = resolveHorizonTimePhase();
+    const initialRestMode = Boolean(cfg.isRestMode || activeTimePhase === 'night');
     const islandRadius = Math.max(4, Number(cfg.islandRadius) || 24.5);
     const oceanRadius = Math.max(islandRadius + 80, Number(cfg.oceanRadius) || 340);
     const oceanY = Number.isFinite(Number(cfg.oceanY)) ? Number(cfg.oceanY) : -1.35;
@@ -916,7 +931,7 @@ export function buildScenicHorizonBackdrop(threeRef, scene, opts = {}) {
     let frameTick = 0;
 
     function applyAtmosphereMode(isRest) {
-        const rest = Boolean(isRest);
+        const rest = Boolean(isRest || activeTimePhase === 'night');
         lastRestMode = rest;
         if (goldenSkyDome) goldenSkyDome.visible = !rest;
         if (starrySkyDome) starrySkyDome.visible = rest;
@@ -970,6 +985,23 @@ export function buildScenicHorizonBackdrop(threeRef, scene, opts = {}) {
                 cloudMat.emissive.setHex(rest ? 0x1e293b : 0xfdba74);
             }
             cloudMat.emissiveIntensity = rest ? 0.25 : 0.22;
+            if (!rest && (activeTimePhase === 'day' || activeTimePhase === 'morning')) {
+                const isDay = activeTimePhase === 'day';
+                cloudMat.color.setHex(isDay ? 0xffffff : 0xfffbeb);
+                if (cloudMat.emissive && typeof cloudMat.emissive.setHex === 'function') {
+                    cloudMat.emissive.setHex(isDay ? 0xdbeafe : 0xfde68a);
+                }
+                cloudMat.emissiveIntensity = isDay ? 0.28 : 0.24;
+                if (mountainMat && mountainMat.color && typeof mountainMat.color.setHex === 'function') {
+                    mountainMat.color.setHex(isDay ? 0x4b7494 : 0x456b88);
+                    if (mountainMat.emissive && typeof mountainMat.emissive.setHex === 'function') {
+                        mountainMat.emissive.setHex(isDay ? 0x1e4066 : 0x283e5e);
+                    }
+                }
+                if (oceanMat && oceanMat.emissive && typeof oceanMat.emissive.setHex === 'function') {
+                    oceanMat.emissive.setHex(isDay ? 0x0c4a6e : 0x0f3d5e);
+                }
+            }
             cloudMat.opacity = rest ? 0.58 : 0.88;
         }
     }
@@ -1006,7 +1038,7 @@ export function buildScenicHorizonBackdrop(threeRef, scene, opts = {}) {
     function update(elapsed = 0, isRestMode = false) {
         if (disposed) return;
         const t = Number.isFinite(Number(elapsed)) ? Number(elapsed) : 0;
-        const rest = Boolean(isRestMode);
+        const rest = Boolean(isRestMode || activeTimePhase === 'night');
         if (rest !== lastRestMode) {
             applyAtmosphereMode(rest);
         }
