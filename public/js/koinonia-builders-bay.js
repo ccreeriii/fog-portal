@@ -19,9 +19,9 @@
    ========================================================================== */
 
 import * as DEFAULT_THREE from '/vendor/three/three.module.min.js';
-import { buildScenicHorizonBackdrop, sampleOceanWaveHeight } from './koinonia-scenic-horizon.js?v=207';
-import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=207';
-import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere, stepAvatarHeading } from './koinonia-main-map-rig.js?v=207';
+import { buildScenicHorizonBackdrop, sampleOceanWaveHeight } from './koinonia-scenic-horizon.js?v=208';
+import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=208';
+import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere, stepAvatarHeading } from './koinonia-main-map-rig.js?v=208';
 
 const OVERLAY_ID = 'koinoniaBuildersBayOverlay';
 
@@ -1673,6 +1673,12 @@ const KoinoniaBuildersBay = {
         this.boundClick = (event) => {
             const target = event.target;
             if (!target || !target.closest) return;
+            if (target.closest('[data-kbb-back-play-hub]')) {
+                const cb = this.opts && typeof this.opts.onReturnPlayHub === 'function' ? this.opts.onReturnPlayHub : null;
+                this.close();
+                if (cb) cb();
+                return;
+            }
             if (target.closest('[data-kbb-close]')) {
                 this.close();
                 return;
@@ -2640,7 +2646,7 @@ const KoinoniaBuildersBay = {
                 <div class="kbb-card">
                     <div class="kbb-head">
                         <div>
-                            <span class="kst-eyebrow">Builders Bay · Mission Complete</span>
+                            <div class="kst-head-nav"><button type="button" class="kst-back-link" data-kbb-back-play-hub="1">← Play Hub</button><span class="kst-eyebrow">Builders Bay · Complete</span></div>
                             <h2 class="kst-title">⚓ ${escapeHtml(mission.title)}</h2>
                         </div>
                         <button type="button" class="kst-close" data-kbb-close="1" aria-label="Close">✕</button>
@@ -2730,7 +2736,7 @@ const KoinoniaBuildersBay = {
             <div class="kbb-card">
                 <div class="kbb-head">
                     <div>
-                        <span class="kst-eyebrow">Builders Bay · 2–4P Co-Op Teamwork</span>
+                        <div class="kst-head-nav"><button type="button" class="kst-back-link" data-kbb-back-play-hub="1">← Play Hub</button><span class="kst-eyebrow">Builders Bay · 2–4P Co-Op</span></div>
                         <h2 class="kst-title">⚓ Harbor Missions</h2>
                     </div>
                     <button type="button" class="kst-close" data-kbb-close="1" aria-label="Close">✕</button>

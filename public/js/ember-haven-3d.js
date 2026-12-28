@@ -32,7 +32,7 @@ import {
     buildSanctuaryRelicsGroup,
     updateSanctuaryRelics,
     createChapterStage
-} from './ember-haven-chapters.js?v=207';
+} from './ember-haven-chapters.js?v=208';
 import {
     DEFAULT_ARCHIPELAGO_PLACES,
     PUBLIC_GENERAL_DISTRICTS,
@@ -62,35 +62,35 @@ import {
     stepFreeRoamWalker,
     createOuterCrowdManager,
     updatePlayerWalk
-} from './koinonia-world-map.js?v=207';
+} from './koinonia-world-map.js?v=208';
 import {
     composeKoinoniaPostcard
-} from './koinonia-postcard.js?v=207';
+} from './koinonia-postcard.js?v=208';
 import {
     KoinoniaSports
-} from './koinonia-sports.js?v=207';
+} from './koinonia-sports.js?v=208';
 import {
     KoinoniaStoryRescue
-} from './koinonia-story-rescue.js?v=207';
+} from './koinonia-story-rescue.js?v=208';
 import {
     KoinoniaObbyCore,
     formatSpeedrunMs
-} from './koinonia-obby-core.js?v=207';
+} from './koinonia-obby-core.js?v=208';
 import {
     KoinoniaAlphaSession1
-} from './koinonia-alpha-session1.js?v=207';
+} from './koinonia-alpha-session1.js?v=208';
 import {
     KoinoniaAlphaSession2
-} from './koinonia-alpha-session2.js?v=207';
+} from './koinonia-alpha-session2.js?v=208';
 import {
     buildScenicHorizonBackdrop
-} from './koinonia-scenic-horizon.js?v=207';
+} from './koinonia-scenic-horizon.js?v=208';
 import {
     KoinoniaAlphaHub
-} from './koinonia-alpha-hub.js?v=207';
-import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=207';
-import { KoinoniaSummitTrials } from './koinonia-summit-trials.js?v=207';
-import { createMainMapCameraRig, stepAvatarHeading } from './koinonia-main-map-rig.js?v=207';
+} from './koinonia-alpha-hub.js?v=208';
+import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=208';
+import { KoinoniaSummitTrials } from './koinonia-summit-trials.js?v=208';
+import { createMainMapCameraRig, stepAvatarHeading } from './koinonia-main-map-rig.js?v=208';
 
 const TREE_STAGE_THRESHOLDS = [0, 100, 300, 600, 1000, 1600, 2500];
 
@@ -7326,7 +7326,7 @@ const EmberHavenEngine = {
                     <div class="eh-sheet__title-wrap">
                         <img src="/img/logo.png" alt="FOG Portal" class="eh-brand-logo">
                         <div>
-                            <div class="eh-brand-pill__micro">FOG PORTAL · ${escapeHtml(settings.seasonLabel || 'Alpha Youth Series')}</div>
+                            <div class="kst-head-nav"><button type="button" class="kst-back-link" data-eh-open-public-play="1" data-eh-alpha-back-hub="1">← Play Hub</button><div class="eh-brand-pill__micro">FOG PORTAL · ${escapeHtml(settings.seasonLabel || 'Alpha Youth Series')}</div></div>
                             <h3>🧭 10-Session Journey</h3>
                             <p>All 10 playable 3D worlds, 10 Sanctuary Relics &amp; pressure-free prompts</p>
                         </div>
@@ -9043,6 +9043,7 @@ const EmberHavenEngine = {
                     <div class="eh-sheet__title-wrap">
                         <span class="eh-sheet__badge" aria-hidden="true">🔥</span>
                         <div>
+                            <button type="button" class="kst-back-link" data-eh-open-public-play="1" data-eh-rescue-back-hub="1">← Play Hub</button>
                             <h3>Campfire Gate · Choose Your Journey</h3>
                             <p>Play a 3D Bible Story Adventure or jump into the classic 90-second Daily Lantern Rescue.</p>
                         </div>
@@ -9575,6 +9576,7 @@ const EmberHavenEngine = {
         const activeAvatar = this.getActivePlayerAvatarConfig();
         const displayName = this.getLocalPlayerDisplayName();
         KoinoniaSummitTrials.open({
+            onReturnPlayHub: () => { if (this.isOpenFlag) this.openPublicPlayHub(); },
             courseSlug: opts.courseSlug || null,
             featuredCourseSlug: (wl && wl.featuredCourseSlug) || 'sky-ridge-run',
             graphicsMode: (this.uiPrefs && this.uiPrefs.graphicsMode) || 'standard',
@@ -9833,6 +9835,7 @@ const EmberHavenEngine = {
             <div class="eh-sheet eh-sheet--mirror eh-public-modal kpub-modal" data-eh-sports-hub-modal="1" role="dialog" aria-modal="true" aria-label="Sports Fest Hub">
                 <div class="eh-sheet__head">
                     <div>
+                        <button type="button" class="kst-back-link" data-eh-open-public-play="1" data-eh-sports-back-hub="1">← Play Hub</button>
                         <button type="button" class="eh-back-link" data-eh-open-public-play="1">← Back to Play</button>
                         <span class="eh-eyebrow">Sports Fest Stadium · 4 Playable 3D Events</span>
                         <h3>🏅 Play Sports</h3>
@@ -9897,6 +9900,7 @@ const EmberHavenEngine = {
             <div class="eh-sheet eh-sheet--mirror eh-public-modal kpub-modal" role="dialog" aria-modal="true" aria-label="Daily Values & Community Goal">
                 <div class="eh-sheet__head">
                     <div>
+                        <button type="button" class="kst-back-link" data-eh-open-public-play="1" data-eh-quests-back-hub="1">← Play Hub</button>
                         <span class="eh-eyebrow">${escapeHtml(theme.dayName || 'Today')}’s Values Theme</span>
                         <h3>${escapeHtml(theme.icon || '🌟')} ${escapeHtml(theme.title || 'Community Goals')}</h3>
                     </div>
@@ -10011,7 +10015,7 @@ const EmberHavenEngine = {
             : null;
         if (!sfApi) {
             try {
-                const mod = await import('./koinonia-sports-fest.js?v=207');
+                const mod = await import('./koinonia-sports-fest.js?v=208');
                 sfApi = (mod && (mod.default || mod.KoinoniaSportsFest))
                     || (typeof window !== 'undefined' ? window.KoinoniaSportsFest : null);
             } catch (_err) {
@@ -10166,7 +10170,7 @@ const EmberHavenEngine = {
             <div class="eh-sheet eh-sheet--mirror eh-public-modal kpub-modal" data-eh-live-stage-modal="1" role="dialog" aria-modal="true" aria-label="Torchbearers Live Stage">
                 <div class="eh-sheet__head">
                     <div>
-                        <span class="eh-eyebrow">Torchbearers Live Stage · Real-Life Community</span>
+                        <div class="kst-head-nav"><button type="button" class="kst-back-link" data-eh-open-public-play="1" data-eh-livestage-back-hub="1">← Play Hub</button><span class="eh-eyebrow">Torchbearers Live Stage · Real-Life Community</span></div>
                         <h3>🎤 Meet Torchbearers Youth</h3>
                     </div>
                     <button type="button" class="eh-sheet__close" data-ember-haven-action="close-sheet" aria-label="Close">✕</button>
@@ -10257,7 +10261,7 @@ const EmberHavenEngine = {
             : null;
         if (!buildersApi) {
             try {
-                const mod = await import('./koinonia-builders-bay.js?v=207');
+                const mod = await import('./koinonia-builders-bay.js?v=208');
                 buildersApi = (mod && (mod.default || mod.KoinoniaBuildersBay))
                     || (typeof window !== 'undefined' ? window.KoinoniaBuildersBay : null);
             } catch (_err) {
@@ -10273,6 +10277,7 @@ const EmberHavenEngine = {
         const activeAvatar = this.getActivePlayerAvatarConfig();
         const displayName = this.getLocalPlayerDisplayName();
         buildersApi.open({
+            onReturnPlayHub: () => { if (this.isOpenFlag) this.openPublicPlayHub(); },
             joinCode: prefillJoinCode || (this.publicModeState && this.publicModeState.joinCode) || '',
             room: extraOpts && extraOpts.room ? extraOpts.room : null,
             isHost: Boolean(extraOpts && extraOpts.isHost),
@@ -10628,7 +10633,7 @@ const EmberHavenEngine = {
             <div class="eh-sheet eh-sheet--mirror eh-public-modal kpub-modal eh-db-modal" id="ehDawnbreakModal" role="dialog" aria-modal="true" aria-label="Season 1: Dawnbreak">
                 <div class="eh-sheet__head">
                     <div>
-                        <span class="eh-eyebrow">🌅 ${escapeHtml(data.subtitle || 'January 2027 · 30-Day Archipelago Adventure')} ${data.playtestUnlockAll ? '· 🔓 Playtest Unlock All' : ''}</span>
+                        <div class="kst-head-nav"><button type="button" class="kst-back-link" data-eh-open-public-play="1" data-eh-dawnbreak-back-hub="1">← Play Hub</button><span class="eh-eyebrow">🌅 ${escapeHtml(data.subtitle || 'January 2027 · 30-Day Archipelago Adventure')} ${data.playtestUnlockAll ? '· 🔓 Playtest Unlock All' : ''}</span></div>
                         <h3>${escapeHtml(data.title || 'Dawnbreak: Harbor Crew')}</h3>
                     </div>
                     <button type="button" class="eh-sheet__close" data-ember-haven-action="close-sheet" aria-label="Close">✕</button>
@@ -10681,7 +10686,7 @@ const EmberHavenEngine = {
             : null;
         if (!dbApi) {
             try {
-                const mod = await import('./koinonia-dawnbreak-3d.js?v=207');
+                const mod = await import('./koinonia-dawnbreak-3d.js?v=208');
                 dbApi = (mod && (mod.default || mod.KoinoniaDawnbreak3D))
                     || (typeof window !== 'undefined' ? window.KoinoniaDawnbreak3D : null);
             } catch (_err) {
@@ -10725,7 +10730,7 @@ const EmberHavenEngine = {
             : null;
         if (!campApi) {
             try {
-                const mod = await import('./koinonia-campaigns.js?v=207');
+                const mod = await import('./koinonia-campaigns.js?v=208');
                 campApi = (mod && (mod.default || mod.KoinoniaCampaigns))
                     || (typeof window !== 'undefined' ? window.KoinoniaCampaigns : null);
             } catch (_err) {
@@ -10741,6 +10746,7 @@ const EmberHavenEngine = {
         const activeAvatar = this.getActivePlayerAvatarConfig();
         const displayName = this.getLocalPlayerDisplayName();
         campApi.open({
+            onReturnPlayHub: () => { if (this.isOpenFlag) this.openPublicPlayHub(); },
             graphicsMode: (this.uiPrefs && this.uiPrefs.graphicsMode) || 'standard',
             avatar: activeAvatar,
             avatarConfig: activeAvatar,

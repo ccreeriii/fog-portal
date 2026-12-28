@@ -13,8 +13,8 @@
      built-in ❓ Goal guide & − / + / 🔭 zoom via KoinoniaObbyCore, zero free text, zero PII.
    ========================================================================== */
 
-import { KoinoniaObbyEngine, formatSpeedrunMs } from './koinonia-obby-core.js?v=207';
-import { createMainMapCameraRig, resolveActivePlayerAvatarConfig, resolveActivePlayerDisplayName } from './koinonia-main-map-rig.js?v=207';
+import { KoinoniaObbyEngine, formatSpeedrunMs } from './koinonia-obby-core.js?v=208';
+import { createMainMapCameraRig, resolveActivePlayerAvatarConfig, resolveActivePlayerDisplayName } from './koinonia-main-map-rig.js?v=208';
 
 const OVERLAY_ID = 'koinoniaCampaignsOverlay';
 
@@ -496,6 +496,12 @@ export const KoinoniaCampaigns = {
         this.boundClick = (ev) => {
             const target = ev.target;
             if (!target || typeof target.closest !== 'function') return;
+            if (target.closest('[data-kcp-back-play-hub]')) {
+                const cb = this.opts && typeof this.opts.onReturnPlayHub === 'function' ? this.opts.onReturnPlayHub : null;
+                this.close();
+                if (cb) cb();
+                return;
+            }
             if (target.closest('[data-kcp-close]')) {
                 this.close();
                 return;
@@ -743,7 +749,7 @@ export const KoinoniaCampaigns = {
                 <div class="kbb-card kcp-card">
                     <div class="kbb-head">
                         <div>
-                            <span class="kst-eyebrow">The Harbor Crew Chronicles · Chapter ${ch.chapterNum} Complete</span>
+                            <div class="kst-head-nav"><button type="button" class="kst-back-link" data-kcp-back-play-hub="1">← Play Hub</button><span class="kst-eyebrow">Chapter ${ch.chapterNum} Complete</span></div>
                             <h2 class="kst-title">${escapeHtml(ch.icon)} ${escapeHtml(ch.title)}</h2>
                         </div>
                         <button type="button" class="kst-close" data-kcp-close="1" aria-label="Close">✕</button>
@@ -810,7 +816,7 @@ export const KoinoniaCampaigns = {
             <div class="kbb-card kcp-card">
                 <div class="kbb-head">
                     <div>
-                        <span class="kst-eyebrow">Koinonia Campaigns · ${completedCount}/4 Chapters Cleared</span>
+                        <div class="kst-head-nav"><button type="button" class="kst-back-link" data-kcp-back-play-hub="1">← Play Hub</button><span class="kst-eyebrow">Koinonia Campaigns · ${completedCount}/4</span></div>
                         <h2 class="kst-title">📖 The Harbor Crew Chronicles</h2>
                     </div>
                     <button type="button" class="kst-close" data-kcp-close="1" aria-label="Close">✕</button>

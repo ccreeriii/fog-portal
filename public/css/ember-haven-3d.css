@@ -10971,3 +10971,44 @@ body.eh-body-locked {
     border-color: #C2410C;
     color: #FFFFFF;
 }
+
+/* ============================================================================
+   v208 — Unobstructed Summit/Campaigns Mini-Map Radar & Universal Play Hub Nav
+   ============================================================================ */
+.kob-minimap-wrap {
+    top: max(108px, calc(env(safe-area-inset-top, 10px) + 96px));
+    right: 58px;
+    z-index: 26;
+    width: 148px;
+    height: 148px;
+    padding: 2px;
+    border-radius: 14px;
+    background: rgba(255, 253, 249, 0.96);
+    border: 2px solid #E7DFD5;
+    box-shadow: 0 10px 24px rgba(44, 24, 16, 0.22);
+    pointer-events: auto;
+}
+.kob-minimap-wrap[hidden] {
+    display: none !important;
+}
+.kob-minimap-wrap .kdb-minimap-canvas {
+    width: 144px;
+    height: 144px;
+    border-radius: 11px;
+    display: block;
+}
+.kst-head-nav {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 4px;
+}
+.kst-head-nav .kst-back-link {
+    margin-bottom: 0;
+}
+.kst-back-link--hub {
+    background: #FFF7ED;
+    border-color: #FED7AA;
+    color: #9A3412;
+}

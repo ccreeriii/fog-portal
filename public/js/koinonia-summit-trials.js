@@ -16,8 +16,8 @@
      100% delegated data-kst-* listeners, strict escapeHtml(), zero WebGL leaks.
    ========================================================================== */
 
-import { KoinoniaObbyEngine, formatSpeedrunMs } from './koinonia-obby-core.js?v=207';
-import { createMainMapCameraRig, resolveActivePlayerAvatarConfig, resolveActivePlayerDisplayName } from './koinonia-main-map-rig.js?v=207';
+import { KoinoniaObbyEngine, formatSpeedrunMs } from './koinonia-obby-core.js?v=208';
+import { createMainMapCameraRig, resolveActivePlayerAvatarConfig, resolveActivePlayerDisplayName } from './koinonia-main-map-rig.js?v=208';
 
 const OVERLAY_ID = 'koinoniaSummitTrialsOverlay';
 
@@ -537,6 +537,12 @@ export const KoinoniaSummitTrials = {
                 this.close();
                 return;
             }
+            if (target.closest('[data-kst-back-play-hub]')) {
+                const cb = this.opts && typeof this.opts.onReturnPlayHub === 'function' ? this.opts.onReturnPlayHub : null;
+                this.close();
+                if (cb) cb();
+                return;
+            }
             if (target.closest('[data-kst-back-courses]')) {
                 this.state.step = 'courses';
                 this.state.showBoard = false;
@@ -748,7 +754,7 @@ export const KoinoniaSummitTrials = {
                 <div class="kst-card kst-modal">
                     <div class="kst-head">
                         <div>
-                            <span class="kst-eyebrow">Summit Trials · Run Complete</span>
+                            <div class="kst-head-nav"><button type="button" class="kst-back-link" data-kst-back-play-hub="1">← Play Hub</button><span class="kst-eyebrow">Summit Trials · Run Complete</span></div>
                             <h2 class="kst-title">${escapeHtml(course.icon)} ${escapeHtml(course.title)}</h2>
                         </div>
                         <button type="button" class="kst-close" data-kst-close="1" aria-label="Close">✕</button>
@@ -818,7 +824,7 @@ export const KoinoniaSummitTrials = {
             <div class="kst-card kst-modal kst-modal--minimal">
                 <div class="kst-head">
                     <div>
-                        <button type="button" class="kst-back-link" data-kst-back-courses="1">← All Courses</button>
+                        <div class="kst-head-nav"><button type="button" class="kst-back-link" data-kst-back-courses="1">← All Courses</button><button type="button" class="kst-back-link kst-back-link--hub" data-kst-back-play-hub="1">🎮 Play Hub</button></div>
                         <h2 class="kst-title">${escapeHtml(course.icon)} ${escapeHtml(course.title)}</h2>
                     </div>
                     <button type="button" class="kst-close" data-kst-close="1" aria-label="Close">✕</button>
@@ -851,7 +857,7 @@ export const KoinoniaSummitTrials = {
             <div class="kst-card kst-modal kst-modal--minimal">
                 <div class="kst-head">
                     <div>
-                        <span class="kst-eyebrow">⛰️ Summit Trials</span>
+                        <div class="kst-head-nav"><button type="button" class="kst-back-link" data-kst-back-play-hub="1">← Play Hub</button><span class="kst-eyebrow">⛰️ Summit Trials</span></div>
                         <h2 class="kst-title">Choose a Course</h2>
                     </div>
                     <button type="button" class="kst-close" data-kst-close="1" aria-label="Close">✕</button>

@@ -21,8 +21,8 @@
    ========================================================================== */
 
 import * as THREE from '/vendor/three/three.module.min.js';
-import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=207';
-import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere, getManilaTimeOfDayPalette, buildMainMapScenicBase } from './koinonia-main-map-rig.js?v=207';
+import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=208';
+import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere, getManilaTimeOfDayPalette, buildMainMapScenicBase } from './koinonia-main-map-rig.js?v=208';
 
 function safeSampleOceanWaveHeight(x = 0, z = 0, elapsed = 0, opts = null) {
     if (typeof window !== 'undefined' && window.KoinoniaScenicHorizon && typeof window.KoinoniaScenicHorizon.sampleOceanWaveHeight === 'function') {
@@ -314,6 +314,7 @@ export const KoinoniaObbyEngine = {
             this.dispose();
             return false;
         }
+        this.miniMapOpen = false;
         this.loadAct(resumeAct);
         this.bindEvents();
         this.isOpenFlag = true;
@@ -2632,6 +2633,133 @@ export const KoinoniaObbyEngine = {
         }
         SCRATCH_LOOK.set(pos.x, pos.y + 1.25, pos.z - 2.4);
         this.camera.lookAt(SCRATCH_LOOK.x, SCRATCH_LOOK.y, SCRATCH_LOOK.z);
+    },
+
+    toggleMiniMap(forceState) {
+        this.miniMapOpen = typeof forceState === 'boolean' ? forceState : !this.miniMapOpen;
+        if (this.hudEl) {
+            const wrap = this.hudEl.querySelector('[data-kob-minimap-wrap="1"]');
+            if (wrap) wrap.hidden = !this.miniMapOpen;
+            const btn = this.hudEl.querySelector('[data-kob-action="toggle-minimap"]');
+            if (btn && btn.classList) btn.classList.toggle('is-active', this.miniMapOpen);
+        }
+        if (this.miniMapOpen) this.renderMiniMap();
+        return this.miniMapOpen;
+    },
+
+    renderMiniMap() {
+        if (!this.miniMapOpen || !this.hudEl || !this.world) return false;
+        const canvas = this.hudEl.querySelector('[data-kob-minimap-canvas="1"]');
+        if (!canvas || typeof canvas.getContext !== 'function') return false;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return false;
+        const w = this.world;
+        const pos = this._resolvePlayerPos();
+        const cw = canvas.width || 144;
+        const ch = canvas.height || 144;
+        const getXZ = (item) => {
+            if (!item) return null;
+            const x = Number.isFinite(item.x) ? item.x : (item.def && Number.isFinite(item.def.x) ? item.def.x : (item.mesh && item.mesh.position ? item.mesh.position.x : NaN));
+            const z = Number.isFinite(item.z) ? item.z : (item.def && Number.isFinite(item.def.z) ? item.def.z : (item.mesh && item.mesh.position ? item.mesh.position.z : NaN));
+            return (Number.isFinite(x) && Number.isFinite(z)) ? { x, z } : null;
+        };
+        let minX = pos.x - 16, maxX = pos.x + 16, minZ = pos.z - 16, maxZ = pos.z + 16;
+        const expand = (pt) => {
+            if (!pt) return;
+            if (pt.x < minX) minX = pt.x; if (pt.x > maxX) maxX = pt.x;
+            if (pt.z < minZ) minZ = pt.z; if (pt.z > maxZ) maxZ = pt.z;
+        };
+        const plats = Array.isArray(w.platforms) ? w.platforms : [];
+        for (let i = 0; i < plats.length; i += 1) expand(getXZ(plats[i]));
+        const cps = Array.isArray(w.checkpoints) ? w.checkpoints : [];
+        for (let i = 0; i < cps.length; i += 1) expand(getXZ(cps[i]));
+        const buoys = Array.isArray(w.buoyGates) ? w.buoyGates : [];
+        for (let i = 0; i < buoys.length; i += 1) expand(getXZ(buoys[i]));
+        const lanterns = Array.isArray(w.lanternSwitches) ? w.lanternSwitches : [];
+        for (let i = 0; i < lanterns.length; i += 1) expand(getXZ(lanterns[i]));
+        if (w.portalPos) expand(getXZ(w.portalPos));
+        const pad = 10;
+        const spanX = Math.max(24, (maxX - minX) + 12);
+        const spanZ = Math.max(24, (maxZ - minZ) + 12);
+        const span = Math.max(spanX, spanZ);
+        const midX = (minX + maxX) * 0.5;
+        const midZ = (minZ + maxZ) * 0.5;
+        const toX = (wx) => pad + ((wx - (midX - span * 0.5)) / span) * (cw - pad * 2);
+        const toY = (wz) => pad + ((wz - (midZ - span * 0.5)) / span) * (ch - pad * 2);
+        ctx.clearRect(0, 0, cw, ch);
+        ctx.fillStyle = '#0E4B68';
+        ctx.fillRect(0, 0, cw, ch);
+        ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+        ctx.lineWidth = 1;
+        for (let g = 24; g < cw; g += 24) {
+            ctx.beginPath(); ctx.moveTo(g, 0); ctx.lineTo(g, ch); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(0, g); ctx.lineTo(cw, g); ctx.stroke();
+        }
+        // Course platforms / terrain
+        ctx.fillStyle = 'rgba(254, 243, 199, 0.78)';
+        for (let i = 0; i < plats.length; i += 1) {
+            const p = plats[i];
+            const pt = getXZ(p);
+            if (!pt) continue;
+            const pw = Math.max(3, ((Number(p.w) || 4) / span) * (cw - pad * 2));
+            const pd = Math.max(3, ((Number(p.d) || 4) / span) * (ch - pad * 2));
+            ctx.fillRect(toX(pt.x) - pw * 0.5, toY(pt.z) - pd * 0.5, pw, pd);
+        }
+        // Checkpoints & Finish Goal
+        for (let i = 0; i < cps.length; i += 1) {
+            const cp = cps[i];
+            const pt = getXZ(cp);
+            if (!pt) continue;
+            const isGoal = Boolean(cp.isGoal || (cp.def && cp.def.isGoal));
+            ctx.beginPath();
+            ctx.arc(toX(pt.x), toY(pt.z), isGoal ? 5.4 : 3.4, 0, Math.PI * 2);
+            ctx.fillStyle = cp.reached ? '#10B981' : (isGoal ? '#FACC15' : '#FB923C');
+            ctx.fill();
+        }
+        // Buoy gates & Lantern switches
+        for (let i = 0; i < buoys.length; i += 1) {
+            const b = buoys[i];
+            const pt = getXZ(b);
+            if (!pt) continue;
+            ctx.beginPath(); ctx.arc(toX(pt.x), toY(pt.z), 3.8, 0, Math.PI * 2);
+            ctx.fillStyle = b.passed ? '#22C55E' : '#38BDF8'; ctx.fill();
+        }
+        for (let i = 0; i < lanterns.length; i += 1) {
+            const lt = lanterns[i];
+            const pt = getXZ(lt);
+            if (!pt) continue;
+            ctx.beginPath(); ctx.arc(toX(pt.x), toY(pt.z), 4.0, 0, Math.PI * 2);
+            ctx.fillStyle = lt.lit ? '#22C55E' : '#FDE047'; ctx.fill();
+        }
+        // Finish portal / beacon
+        if (w.portalPos) {
+            const pt = getXZ(w.portalPos);
+            if (pt) {
+                ctx.beginPath(); ctx.arc(toX(pt.x), toY(pt.z), 5.4, 0, Math.PI * 2);
+                ctx.fillStyle = '#FACC15'; ctx.fill();
+                ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 1.4; ctx.stroke();
+            }
+        }
+        // Live player heading arrow
+        const px = toX(pos.x);
+        const py = toY(pos.z);
+        const yaw = Number(w.facingYaw) || 0;
+        ctx.save();
+        ctx.translate(px, py);
+        ctx.rotate(Math.PI - yaw);
+        ctx.fillStyle = '#EA580C';
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(0, -6.5);
+        ctx.lineTo(4.5, 5);
+        ctx.lineTo(0, 2.5);
+        ctx.lineTo(-4.5, 5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+        return true;
     },
 
     showZoomFeedback(scale) {

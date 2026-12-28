@@ -761,27 +761,27 @@ test('v190 — 8. Real Node VM 3D physics & Friendly Bot verification across all
 });
 
 // ---------------------------------------------------------------------------
-// 9. PARITY: fog-portal-v207 SW PRECACHE, /play/join BYPASS & /faq/ v190 SYNC
+// 9. PARITY: fog-portal-v208 SW PRECACHE, /play/join BYPASS & /faq/ v190 SYNC
 // ---------------------------------------------------------------------------
-test('v190 — 9. fog-portal-v207 SW precache, /play/join network-only bypass & /faq/ v190 sync', () => {
+test('v190 — 9. fog-portal-v208 SW precache, /play/join network-only bypass & /faq/ v190 sync', () => {
     const sw = fs.readFileSync(path.join(repoRoot, 'public', 'sw.js'), 'utf8');
     const playHtml = fs.readFileSync(path.join(repoRoot, 'public', 'play.html'), 'utf8');
     const indexHtml = fs.readFileSync(path.join(repoRoot, 'public', 'index.html'), 'utf8');
     const faqStatic = fs.readFileSync(path.join(repoRoot, 'public', 'faq', 'index.html'), 'utf8');
     const faqRendered = renderFaqPageHtml({ authenticated: false });
 
-    assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v207'"), 'sw.js CACHE_NAME must be fog-portal-v207');
+    assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v208'"), 'sw.js CACHE_NAME must be fog-portal-v208');
     assert.ok(sw.includes("MEDIA_CACHE_NAME = 'fog-portal-media-v201'"), 'sw.js MEDIA_CACHE_NAME must be fog-portal-media-v201');
-    assert.ok(sw.includes("'/js/koinonia-builders-bay.js?v=207'"), 'sw.js must precache koinonia-builders-bay.js?v=207');
-    assert.ok(sw.includes("'/js/koinonia-public-join.js?v=207'"), 'sw.js must precache koinonia-public-join.js?v=207');
+    assert.ok(sw.includes("'/js/koinonia-builders-bay.js?v=208'"), 'sw.js must precache koinonia-builders-bay.js?v=208');
+    assert.ok(sw.includes("'/js/koinonia-public-join.js?v=208'"), 'sw.js must precache koinonia-public-join.js?v=208');
     assert.ok(sw.includes("url.pathname === '/play/join'"), 'sw.js must bypass CacheStorage for /play/join');
     assert.ok(sw.includes('staleWhileRevalidateStatic'), 'sw.js must preserve staleWhileRevalidateStatic');
 
-    assert.ok(playHtml.includes('/js/koinonia-builders-bay.js?v=207'), 'play.html must load koinonia-builders-bay.js?v=207');
-    assert.ok(indexHtml.includes('/js/koinonia-builders-bay.js?v=207'), 'index.html must load koinonia-builders-bay.js?v=207');
+    assert.ok(playHtml.includes('/js/koinonia-builders-bay.js?v=208'), 'play.html must load koinonia-builders-bay.js?v=208');
+    assert.ok(indexHtml.includes('/js/koinonia-builders-bay.js?v=208'), 'index.html must load koinonia-builders-bay.js?v=208');
     assert.ok(indexHtml.includes("fog_sw_reloaded_v199"), 'index.html must bump SW reload guard to v190');
 
-    assert.equal(FAQ_ASSET_VERSION, '207', 'FAQ_ASSET_VERSION must be 190');
-    assert.ok(faqStatic.includes('/js/fog-faq.js?v=207'), 'public/faq/index.html must load v190');
+    assert.equal(FAQ_ASSET_VERSION, '208', 'FAQ_ASSET_VERSION must be 190');
+    assert.ok(faqStatic.includes('/js/fog-faq.js?v=208'), 'public/faq/index.html must load v190');
     assert.equal(faqStatic, faqRendered, 'public/faq/index.html must match renderFaqPageHtml output');
 });
