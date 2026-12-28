@@ -32,7 +32,7 @@ import {
     buildSanctuaryRelicsGroup,
     updateSanctuaryRelics,
     createChapterStage
-} from './ember-haven-chapters.js?v=208';
+} from './ember-haven-chapters.js?v=209';
 import {
     DEFAULT_ARCHIPELAGO_PLACES,
     PUBLIC_GENERAL_DISTRICTS,
@@ -62,35 +62,35 @@ import {
     stepFreeRoamWalker,
     createOuterCrowdManager,
     updatePlayerWalk
-} from './koinonia-world-map.js?v=208';
+} from './koinonia-world-map.js?v=209';
 import {
     composeKoinoniaPostcard
-} from './koinonia-postcard.js?v=208';
+} from './koinonia-postcard.js?v=209';
 import {
     KoinoniaSports
-} from './koinonia-sports.js?v=208';
+} from './koinonia-sports.js?v=209';
 import {
     KoinoniaStoryRescue
-} from './koinonia-story-rescue.js?v=208';
+} from './koinonia-story-rescue.js?v=209';
 import {
     KoinoniaObbyCore,
     formatSpeedrunMs
-} from './koinonia-obby-core.js?v=208';
+} from './koinonia-obby-core.js?v=209';
 import {
     KoinoniaAlphaSession1
-} from './koinonia-alpha-session1.js?v=208';
+} from './koinonia-alpha-session1.js?v=209';
 import {
     KoinoniaAlphaSession2
-} from './koinonia-alpha-session2.js?v=208';
+} from './koinonia-alpha-session2.js?v=209';
 import {
     buildScenicHorizonBackdrop
-} from './koinonia-scenic-horizon.js?v=208';
+} from './koinonia-scenic-horizon.js?v=209';
 import {
     KoinoniaAlphaHub
-} from './koinonia-alpha-hub.js?v=208';
-import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=208';
-import { KoinoniaSummitTrials } from './koinonia-summit-trials.js?v=208';
-import { createMainMapCameraRig, stepAvatarHeading } from './koinonia-main-map-rig.js?v=208';
+} from './koinonia-alpha-hub.js?v=209';
+import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=209';
+import { KoinoniaSummitTrials } from './koinonia-summit-trials.js?v=209';
+import { createMainMapCameraRig, stepAvatarHeading } from './koinonia-main-map-rig.js?v=209';
 
 const TREE_STAGE_THRESHOLDS = [0, 100, 300, 600, 1000, 1600, 2500];
 
@@ -9630,8 +9630,8 @@ const EmberHavenEngine = {
         const theme = (wl && wl.theme) || { icon: '🌟', title: 'Everyday Values', tagline: 'Play, encourage, and grow together!' };
         const isMember = !this.isPublicWorldMode();
         const formationCards = isMember ? [
-            this.renderFeatureCardHtml('story_rescue', `<button type="button" class="eh-public-hub-card" data-ember-haven-action="open-rescue-mode"><span class="eh-public-hub-card__head"><span class="eh-public-hub-card__icon">📖</span><strong>Bible Story Rescue</strong></span><small>Interactive 3D Bible stories &amp; 90s Rescue Run</small></button>`),
-            this.renderFeatureCardHtml('alpha_youth', `<button type="button" class="eh-public-hub-card" data-ember-haven-action="open-campaign"><span class="eh-public-hub-card__head"><span class="eh-public-hub-card__icon">🧭</span><strong>Alpha Youth (10 Sessions)</strong></span><small>Action-obby companion chapters &amp; Relics</small></button>`)
+            this.renderFeatureCardHtml('story_rescue', `<button type="button" class="eh-public-hub-card" data-ember-haven-action="open-rescue-mode"><span class="eh-public-hub-card__head"><span class="eh-public-hub-card__icon">📖</span><strong>Bible Story Rescue</strong><span class="eh-hub-live-pill" data-eh-hub-count="story_rescue" hidden></span></span><small>Interactive 3D Bible stories &amp; 90s Rescue Run</small></button>`),
+            this.renderFeatureCardHtml('alpha_youth', `<button type="button" class="eh-public-hub-card" data-ember-haven-action="open-campaign"><span class="eh-public-hub-card__head"><span class="eh-public-hub-card__icon">🧭</span><strong>Alpha Youth (10 Sessions)</strong><span class="eh-hub-live-pill" data-eh-hub-count="alpha_youth" hidden></span></span><small>Action-obby companion chapters &amp; Relics</small></button>`)
         ].filter(Boolean).join('') : '';
         const memberFormationHtml = formationCards ? `<div class="eh-member-formation-strip" data-eh-member-formation="1"><div class="eh-member-formation-strip__label">Member Formation Adventures</div><div class="eh-member-formation-strip__grid">${formationCards}</div></div>` : '';
 
@@ -9645,12 +9645,12 @@ const EmberHavenEngine = {
                     <button type="button" class="eh-sheet__close" data-ember-haven-action="close-sheet" aria-label="Close">✕</button>
                 </div>
                 <div class="eh-sheet__body" data-scrollable="1">
-                    ${this.renderFeatureCardHtml('campaigns', `<button type="button" class="eh-public-hub-card eh-public-hub-card--dawnbreak" data-eh-open-dawnbreak="1"><span class="eh-public-hub-card__head"><span class="eh-public-hub-card__icon">🌅</span><strong>Season 1: Dawnbreak (30-Day Adventure)</strong></span><small>Jan 2027 · Harbor Crew · 5 Island Biomes &amp; Weekend Co-Op</small></button>`)}
+                    ${this.renderFeatureCardHtml('campaigns', `<button type="button" class="eh-public-hub-card eh-public-hub-card--dawnbreak" data-eh-open-dawnbreak="1"><span class="eh-public-hub-card__head"><span class="eh-public-hub-card__icon">🌅</span><strong>Season 1: Dawnbreak (30-Day Adventure)</strong><span class="eh-hub-live-pill" data-eh-hub-count="dawnbreak" hidden></span></span><small>Jan 2027 · Harbor Crew · 5 Island Biomes &amp; Weekend Co-Op</small></button>`)}
                     <div class="eh-public-hub-grid" data-eh-play-hub-grid="1">
-                        ${this.renderFeatureCardHtml('sports_fest', `<button type="button" class="eh-public-hub-card eh-public-hub-card--sports" data-eh-open-sports-hub="1"><span class="eh-public-hub-card__head"><span class="eh-public-hub-card__icon">🏅</span><strong>Play Sports</strong></span><small>Hoops, Penalty Kick, Beach Volley &amp; Sprint Relay</small></button>`)}
-                        ${this.renderFeatureCardHtml('builders_bay', `<button type="button" class="eh-public-hub-card" data-eh-open-public-coop="1"><span class="eh-public-hub-card__head"><span class="eh-public-hub-card__icon">⚓</span><strong>Builders Bay</strong></span><small>2–4P harbor co-op with friends or Pip the Bot</small></button>`)}
-                        ${this.renderFeatureCardHtml('summit_trials', `<button type="button" class="eh-public-hub-card" data-eh-open-summit="1"><span class="eh-public-hub-card__head"><span class="eh-public-hub-card__icon">⛰️</span><strong>Summit Trials</strong></span><small>Alpine Cliff, Sailboat Regatta &amp; Starlight Courtyard</small></button>`)}
-                        ${this.renderFeatureCardHtml('campaigns', `<button type="button" class="eh-public-hub-card" data-eh-open-campaigns="1"><span class="eh-public-hub-card__head"><span class="eh-public-hub-card__icon">📖</span><strong>Campaigns</strong></span><small>Harbor Crew Chronicles — 4 island story chapters</small></button>`)}
+                        ${this.renderFeatureCardHtml('sports_fest', `<button type="button" class="eh-public-hub-card eh-public-hub-card--sports" data-eh-open-sports-hub="1"><span class="eh-public-hub-card__head"><span class="eh-public-hub-card__icon">🏅</span><strong>Play Sports</strong><span class="eh-hub-live-pill" data-eh-hub-count="sports_fest" hidden></span></span><small>Hoops, Penalty Kick, Beach Volley &amp; Sprint Relay</small></button>`)}
+                        ${this.renderFeatureCardHtml('builders_bay', `<button type="button" class="eh-public-hub-card" data-eh-open-public-coop="1"><span class="eh-public-hub-card__head"><span class="eh-public-hub-card__icon">⚓</span><strong>Builders Bay</strong><span class="eh-hub-live-pill" data-eh-hub-count="builders_bay" hidden></span></span><small>2–4P harbor co-op with friends or Pip the Bot</small></button>`)}
+                        ${this.renderFeatureCardHtml('summit_trials', `<button type="button" class="eh-public-hub-card" data-eh-open-summit="1"><span class="eh-public-hub-card__head"><span class="eh-public-hub-card__icon">⛰️</span><strong>Summit Trials</strong><span class="eh-hub-live-pill" data-eh-hub-count="summit_trials" hidden></span></span><small>Alpine Cliff, Sailboat Regatta &amp; Starlight Courtyard</small></button>`)}
+                        ${this.renderFeatureCardHtml('campaigns', `<button type="button" class="eh-public-hub-card" data-eh-open-campaigns="1"><span class="eh-public-hub-card__head"><span class="eh-public-hub-card__icon">📖</span><strong>Campaigns</strong><span class="eh-hub-live-pill" data-eh-hub-count="campaigns" hidden></span></span><small>Harbor Crew Chronicles — 4 island story chapters</small></button>`)}
                         <button type="button" class="eh-public-hub-card" data-eh-open-world-loop="1"><span class="eh-public-hub-card__head"><span class="eh-public-hub-card__icon">${escapeHtml(theme.icon)}</span><strong>Everyday Hero Quests</strong></span><small>${escapeHtml(theme.title)} theme &amp; Shared Community Goal</small></button>
                         ${this.renderFeatureCardHtml('live_stage', `<button type="button" class="eh-public-hub-card" data-eh-open-live-stage="1"><span class="eh-public-hub-card__head"><span class="eh-public-hub-card__icon">🎤</span><strong>Torchbearers Live Stage</strong></span><small>Meet the real-life community behind Koinonia</small></button>`)}
                     </div>
@@ -9659,6 +9659,31 @@ const EmberHavenEngine = {
                 </div>
             </div>
         `;
+        void this.refreshPlayHubLiveCounts();
+    },
+
+    async refreshPlayHubLiveCounts() {
+        if (!this.sheetEl || this.sheetEl.hidden) return;
+        try {
+            const res = await fetch('/api/koinonia/public/live-activity', { credentials: 'same-origin', cache: 'no-store' });
+            if (!res.ok) return;
+            const data = await res.json().catch(() => null);
+            const counts = (data && data.ok && data.countsByHub) ? data.countsByHub : null;
+            if (!counts || !this.sheetEl) return;
+            const pills = this.sheetEl.querySelectorAll('[data-eh-hub-count]');
+            for (let i = 0; i < pills.length; i += 1) {
+                const el = pills[i];
+                const key = el.getAttribute('data-eh-hub-count') || '';
+                const n = Math.max(0, Number(counts[key]) || 0);
+                if (n > 0) {
+                    el.textContent = `🟢 ${n} playing`;
+                    el.hidden = false;
+                } else {
+                    el.textContent = '';
+                    el.hidden = true;
+                }
+            }
+        } catch (_err) {}
     },
 
     getSportsFestHubCatalog() {
@@ -10015,7 +10040,7 @@ const EmberHavenEngine = {
             : null;
         if (!sfApi) {
             try {
-                const mod = await import('./koinonia-sports-fest.js?v=208');
+                const mod = await import('./koinonia-sports-fest.js?v=209');
                 sfApi = (mod && (mod.default || mod.KoinoniaSportsFest))
                     || (typeof window !== 'undefined' ? window.KoinoniaSportsFest : null);
             } catch (_err) {
@@ -10261,7 +10286,7 @@ const EmberHavenEngine = {
             : null;
         if (!buildersApi) {
             try {
-                const mod = await import('./koinonia-builders-bay.js?v=208');
+                const mod = await import('./koinonia-builders-bay.js?v=209');
                 buildersApi = (mod && (mod.default || mod.KoinoniaBuildersBay))
                     || (typeof window !== 'undefined' ? window.KoinoniaBuildersBay : null);
             } catch (_err) {
@@ -10686,7 +10711,7 @@ const EmberHavenEngine = {
             : null;
         if (!dbApi) {
             try {
-                const mod = await import('./koinonia-dawnbreak-3d.js?v=208');
+                const mod = await import('./koinonia-dawnbreak-3d.js?v=209');
                 dbApi = (mod && (mod.default || mod.KoinoniaDawnbreak3D))
                     || (typeof window !== 'undefined' ? window.KoinoniaDawnbreak3D : null);
             } catch (_err) {
@@ -10730,7 +10755,7 @@ const EmberHavenEngine = {
             : null;
         if (!campApi) {
             try {
-                const mod = await import('./koinonia-campaigns.js?v=208');
+                const mod = await import('./koinonia-campaigns.js?v=209');
                 campApi = (mod && (mod.default || mod.KoinoniaCampaigns))
                     || (typeof window !== 'undefined' ? window.KoinoniaCampaigns : null);
             } catch (_err) {

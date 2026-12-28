@@ -28,7 +28,7 @@
    ========================================================================== */
 
 import * as DEFAULT_THREE from '/vendor/three/three.module.min.js';
-import { buildScenicHorizonBackdrop } from './koinonia-scenic-horizon.js?v=208';
+import { buildScenicHorizonBackdrop } from './koinonia-scenic-horizon.js?v=209';
 
 export const MAIN_MAP_RIG_VERSION = 200;
 
@@ -1198,6 +1198,296 @@ export function buildMainMapScenicBase(THREE = DEFAULT_THREE, scene = null, opts
     };
 }
 
+export const BEACON_LAYER_COLORS = Object.freeze(['#F59E0B', '#0EA5E9', '#F43F5E', '#10B981', '#8B5CF6', '#EC4899']);
+
+export function createLiveRoomSync(opts = {}) {
+    const T = opts.THREE || DEFAULT_THREE;
+    const scene = opts.scene || null;
+    const hubKey = String(opts.hubKey || 'summit_trials');
+    const roomKey = String(opts.roomKey || 'default-room');
+    const getPlayerPose = typeof opts.getPlayerPose === 'function' ? opts.getPlayerPose : (() => ({ x: 0, y: 0, z: 0, heading: 0 }));
+    const pollMs = Math.max(1500, Number(opts.pollMs) || 2500);
+    const onPeersUpdated = typeof opts.onPeersUpdated === 'function' ? opts.onPeersUpdated : null;
+    const onBeaconsUpdated = typeof opts.onBeaconsUpdated === 'function' ? opts.onBeaconsUpdated : null;
+
+    const isLiveBrowser = typeof window !== 'undefined'
+        && window.location
+        && /^https?:/.test(String(window.location.protocol || ''))
+        && typeof fetch === 'function';
+
+    let disposed = false;
+    let timerId = null;
+    let peers = [];
+    let beacons = {};
+    const peerEntries = new Map(); // actorKey -> { group, targetX, targetY, targetZ, targetYaw, dispose }
+    const beaconEntries = new Map(); // goalId -> { group, rings, layerCount }
+
+    function disposeObjectTree(rootObj) {
+        if (!rootObj) return;
+        if (scene && typeof scene.remove === 'function') {
+            try { scene.remove(rootObj); } catch (_e) {}
+        }
+        if (typeof rootObj.traverse === 'function') {
+            rootObj.traverse((node) => {
+                if (node && node.geometry && typeof node.geometry.dispose === 'function') {
+                    try { node.geometry.dispose(); } catch (_e) {}
+                }
+                if (node && node.material) {
+                    const mats = Array.isArray(node.material) ? node.material : [node.material];
+                    for (let i = 0; i < mats.length; i += 1) {
+                        if (mats[i] && typeof mats[i].dispose === 'function') {
+                            try { mats[i].dispose(); } catch (_e) {}
+                        }
+                    }
+                }
+            });
+        }
+    }
+
+    function buildPeerMesh(peer) {
+        if (!scene || !T || typeof T.Group !== 'function') return null;
+        let handle = null;
+        try {
+            if (typeof createActivePlayerAvatar === 'function') {
+                handle = createActivePlayerAvatar(T, {
+                    avatarConfig: peer.avatar || {},
+                    displayName: peer.displayName || 'Friend',
+                    scale: 0.94
+                });
+            }
+        } catch (_e) { handle = null; }
+        const group = (handle && handle.group) ? handle.group : new T.Group();
+        if (!handle && typeof T.Mesh === 'function' && typeof T.CylinderGeometry === 'function') {
+            const body = new T.Mesh(
+                new T.CylinderGeometry(0.28, 0.34, 1.1, 8),
+                new T.MeshStandardMaterial({ color: 0x0EA5E9, emissive: 0x0284C7, emissiveIntensity: 0.35 })
+            );
+            body.position.y = 0.65;
+            group.add(body);
+        }
+        // Subtle live cyan presence halo ring at feet so friends stand out cleanly
+        if (typeof T.Mesh === 'function' && typeof T.TorusGeometry === 'function') {
+            const halo = new T.Mesh(
+                new T.TorusGeometry(0.55, 0.055, 6, 18),
+                new T.MeshBasicMaterial({ color: 0x38BDF8, transparent: true, opacity: 0.85 })
+            );
+            halo.rotation.x = Math.PI * 0.5;
+            halo.position.y = 0.08;
+            group.add(halo);
+        }
+        group.position.set(Number(peer.x) || 0, Number(peer.y) || 0, Number(peer.z) || 0);
+        scene.add(group);
+        return {
+            group,
+            targetX: Number(peer.x) || 0,
+            targetY: Number(peer.y) || 0,
+            targetZ: Number(peer.z) || 0,
+            targetYaw: Number(peer.heading) || 0,
+            dispose() {
+                if (handle && typeof handle.dispose === 'function') { try { handle.dispose(); } catch (_e) {} }
+                disposeObjectTree(group);
+            }
+        };
+    }
+
+    function setPeers(nextPeers) {
+        peers = Array.isArray(nextPeers) ? nextPeers.slice(0, 32) : [];
+        const liveKeys = new Set();
+        for (let i = 0; i < peers.length; i += 1) {
+            const p = peers[i];
+            if (!p || !p.actorKey) continue;
+            liveKeys.add(p.actorKey);
+            const existing = peerEntries.get(p.actorKey);
+            if (existing) {
+                existing.targetX = Number(p.x) || 0;
+                existing.targetY = Number(p.y) || 0;
+                existing.targetZ = Number(p.z) || 0;
+                existing.targetYaw = Number(p.heading) || 0;
+            } else {
+                const built = buildPeerMesh(p);
+                if (built) peerEntries.set(p.actorKey, built);
+            }
+        }
+        for (const [k, ent] of peerEntries.entries()) {
+            if (!liveKeys.has(k)) {
+                ent.dispose();
+                peerEntries.delete(k);
+            }
+        }
+        if (onPeersUpdated) { try { onPeersUpdated(peers); } catch (_e) {} }
+    }
+
+    function applyLayeredBeacon(goalId, x, y, z, beaconInfo = null) {
+        if (!scene || !T || typeof T.Group !== 'function' || !goalId) return false;
+        const info = beaconInfo || beacons[goalId] || { goalId, count: 1, layers: [BEACON_LAYER_COLORS[0]], radiant: false };
+        const layers = Array.isArray(info.layers) && info.layers.length > 0 ? info.layers : [BEACON_LAYER_COLORS[0]];
+        const existing = beaconEntries.get(goalId);
+        if (existing && existing.layerCount === layers.length) {
+            existing.group.position.set(Number(x) || 0, Number(y) || 0, Number(z) || 0);
+            return true;
+        }
+        if (existing) {
+            disposeObjectTree(existing.group);
+            beaconEntries.delete(goalId);
+        }
+        const grp = new T.Group();
+        grp.position.set(Number(x) || 0, Number(y) || 0, Number(z) || 0);
+        const rings = [];
+        for (let i = 0; i < layers.length; i += 1) {
+            const hexStr = String(layers[i] || BEACON_LAYER_COLORS[i % BEACON_LAYER_COLORS.length]);
+            const hexNum = parseInt(hexStr.replace('#', ''), 16) || 0xF59E0B;
+            const radius = 1.15 + i * 0.24;
+            if (typeof T.Mesh === 'function' && typeof T.TorusGeometry === 'function') {
+                const mat = new T.MeshStandardMaterial({
+                    color: hexNum,
+                    emissive: hexNum,
+                    emissiveIntensity: 1.25 + (i * 0.14),
+                    roughness: 0.28,
+                    transparent: true,
+                    opacity: 0.92
+                });
+                const ring = new T.Mesh(new T.TorusGeometry(radius, 0.085, 8, 24), mat);
+                ring.rotation.x = Math.PI * 0.5;
+                ring.position.y = 0.24 + i * 0.34;
+                grp.add(ring);
+                rings.push(ring);
+            }
+        }
+        scene.add(grp);
+        beaconEntries.set(goalId, { group: grp, rings, layerCount: layers.length });
+        return true;
+    }
+
+    function setBeacons(nextBeacons) {
+        if (nextBeacons && typeof nextBeacons === 'object') {
+            beacons = { ...beacons, ...nextBeacons };
+            if (onBeaconsUpdated) { try { onBeaconsUpdated(beacons); } catch (_e) {} }
+        }
+    }
+
+    async function pushHeartbeat() {
+        if (disposed || !isLiveBrowser) return;
+        try {
+            const pose = getPlayerPose() || { x: 0, y: 0, z: 0, heading: 0 };
+            const res = await fetch('/api/koinonia/public/live-activity', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'same-origin',
+                cache: 'no-store',
+                body: JSON.stringify({
+                    hubKey,
+                    roomKey,
+                    x: Number(pose.x) || 0,
+                    y: Number(pose.y) || 0,
+                    z: Number(pose.z) || 0,
+                    heading: Number(pose.heading) || 0
+                })
+            });
+            if (disposed || !res.ok) return;
+            const data = await res.json().catch(() => null);
+            if (!disposed && data && data.ok) {
+                if (Array.isArray(data.peers)) setPeers(data.peers);
+                if (data.beacons) setBeacons(data.beacons);
+            }
+        } catch (_err) {}
+    }
+
+    function reportGoalCompleted(goalId, x = 0, y = 0, z = 0) {
+        if (disposed || !goalId) return;
+        const cur = beacons[goalId];
+        const nextCount = Math.max(1, cur ? cur.count : 1);
+        const optimistic = cur || { goalId, count: nextCount, layers: [BEACON_LAYER_COLORS[0]], radiant: false };
+        beacons[goalId] = optimistic;
+        applyLayeredBeacon(goalId, x, y, z, optimistic);
+        if (!isLiveBrowser) return;
+        void fetch('/api/koinonia/public/goal-beacon', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'same-origin',
+            cache: 'no-store',
+            body: JSON.stringify({ roomKey, goalId })
+        }).then((r) => (r.ok ? r.json() : null)).then((data) => {
+            if (disposed || !data || !data.ok) return;
+            if (data.beacons) setBeacons(data.beacons);
+            if (data.beacon) applyLayeredBeacon(goalId, x, y, z, data.beacon);
+        }).catch(() => {});
+    }
+
+    return {
+        hubKey,
+        roomKey,
+        start() {
+            if (disposed || !isLiveBrowser || timerId !== null) return;
+            void pushHeartbeat();
+            timerId = setInterval(() => { void pushHeartbeat(); }, pollMs);
+        },
+        setPeers,
+        setBeacons,
+        getPeers() { return peers; },
+        getBeacons() { return beacons; },
+        applyLayeredBeacon,
+        reportGoalCompleted,
+        syncPeerMeshes(dtSec = 0.016) {
+            const alpha = Math.min(1, Math.max(0.08, (Number(dtSec) || 0.016) * 8));
+            for (const ent of peerEntries.values()) {
+                if (!ent || !ent.group || !ent.group.position) continue;
+                ent.group.position.x += (ent.targetX - ent.group.position.x) * alpha;
+                ent.group.position.y += (ent.targetY - ent.group.position.y) * alpha;
+                ent.group.position.z += (ent.targetZ - ent.group.position.z) * alpha;
+                if (ent.group.rotation) ent.group.rotation.y = ent.targetYaw;
+            }
+        },
+        updateBeacons(elapsedSec = 0) {
+            const t = Number(elapsedSec) || 0;
+            for (const ent of beaconEntries.values()) {
+                if (!ent || !Array.isArray(ent.rings)) continue;
+                for (let i = 0; i < ent.rings.length; i += 1) {
+                    const r = ent.rings[i];
+                    if (r && r.rotation) r.rotation.z = t * (i % 2 === 0 ? 0.9 : -1.1) + i;
+                }
+            }
+        },
+        drawPeersOnMiniMap(ctx, toX, toY) {
+            if (!ctx || typeof toX !== 'function' || typeof toY !== 'function') return 0;
+            let drawn = 0;
+            for (let i = 0; i < peers.length; i += 1) {
+                const p = peers[i];
+                if (!p) continue;
+                const px = toX(Number(p.x) || 0);
+                const py = toY(Number(p.z) || 0);
+                ctx.beginPath();
+                ctx.arc(px, py, 3.8, 0, Math.PI * 2);
+                ctx.fillStyle = '#38BDF8';
+                ctx.fill();
+                ctx.strokeStyle = '#FFFFFF';
+                ctx.lineWidth = 1.4;
+                ctx.stroke();
+                drawn += 1;
+            }
+            return drawn;
+        },
+        dispose() {
+            if (disposed) return;
+            disposed = true;
+            if (timerId !== null) { clearInterval(timerId); timerId = null; }
+            if (isLiveBrowser) {
+                void fetch('/api/koinonia/public/live-activity', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    credentials: 'same-origin',
+                    keepalive: true,
+                    body: JSON.stringify({ action: 'leave', hubKey, roomKey })
+                }).catch(() => {});
+            }
+            for (const ent of peerEntries.values()) ent.dispose();
+            peerEntries.clear();
+            for (const ent of beaconEntries.values()) disposeObjectTree(ent.group);
+            beaconEntries.clear();
+            peers = [];
+        }
+    };
+}
+
 export const KoinoniaMainMapRig = Object.freeze({
     version: MAIN_MAP_RIG_VERSION,
     MAIN_MAP_CAMERA_DEFAULTS,
@@ -1210,7 +1500,9 @@ export const KoinoniaMainMapRig = Object.freeze({
     createActivePlayerAvatar,
     getManilaTimeOfDayPalette,
     applyMainMapLightingAndAtmosphere,
-    buildMainMapScenicBase
+    buildMainMapScenicBase,
+    BEACON_LAYER_COLORS,
+    createLiveRoomSync
 });
 
 if (typeof window !== 'undefined') {

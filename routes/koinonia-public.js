@@ -2774,6 +2774,213 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
         }
     });
 
+    // -----------------------------------------------------------------------
+    // v209 — Live In-Game Presence, Play Hub Online Counts & Layered Multi-Color Beacons
+    // -----------------------------------------------------------------------
+    const LIVE_ACTIVITY_TTL_MS = 45000;
+    const LIVE_ACTIVITY_HUBS = new Set(['dawnbreak', 'summit_trials', 'campaigns', 'builders_bay', 'sports_fest', 'story_rescue', 'alpha_youth']);
+    const BEACON_LAYER_PALETTE = Object.freeze(['#F59E0B', '#0EA5E9', '#F43F5E', '#10B981', '#8B5CF6', '#EC4899']);
+    const liveActivityMap = new Map();
+    const layeredBeaconMap = new Map();
+
+    function pruneLiveActivity(nowMs = Date.now()) {
+        for (const [k, entry] of liveActivityMap.entries()) {
+            if (!entry || (nowMs - (Number(entry.updatedAt) || 0)) > LIVE_ACTIVITY_TTL_MS) {
+                liveActivityMap.delete(k);
+            }
+        }
+        const todayKey = getManilaDateKey();
+        for (const bucketKey of layeredBeaconMap.keys()) {
+            if (!bucketKey.startsWith(todayKey + '::')) layeredBeaconMap.delete(bucketKey);
+        }
+    }
+
+    function summarizeLiveActivity(roomKey = null, viewerActorKey = null) {
+        const nowMs = Date.now();
+        pruneLiveActivity(nowMs);
+        const countsByHub = {};
+        for (const hk of LIVE_ACTIVITY_HUBS) countsByHub[hk] = 0;
+        const peers = [];
+        let totalActive = 0;
+        let roomCount = 0;
+        for (const entry of liveActivityMap.values()) {
+            totalActive += 1;
+            if (Object.prototype.hasOwnProperty.call(countsByHub, entry.hubKey)) {
+                countsByHub[entry.hubKey] += 1;
+            }
+            if (roomKey && entry.roomKey === roomKey) {
+                roomCount += 1;
+                if (!viewerActorKey || entry.actorKey !== viewerActorKey) {
+                    peers.push({
+                        actorKey: entry.actorKey,
+                        displayName: entry.displayName,
+                        avatar: entry.avatar,
+                        badgeKind: entry.badgeKind,
+                        x: entry.x,
+                        y: entry.y,
+                        z: entry.z,
+                        heading: entry.heading,
+                        updatedAt: entry.updatedAt
+                    });
+                }
+            }
+        }
+        const beacons = {};
+        if (roomKey) {
+            const bucketKey = getManilaDateKey() + '::' + roomKey;
+            const roomBeacons = layeredBeaconMap.get(bucketKey);
+            if (roomBeacons) {
+                for (const [goalId, rec] of roomBeacons.entries()) {
+                    const count = rec.contributors.size;
+                    const layerCount = Math.min(BEACON_LAYER_PALETTE.length, count);
+                    beacons[goalId] = {
+                        goalId,
+                        count,
+                        layers: BEACON_LAYER_PALETTE.slice(0, layerCount),
+                        radiant: count >= 4
+                    };
+                }
+            }
+        }
+        return { countsByHub, totalActive, roomCount, peers: peers.slice(0, 32), beacons };
+    }
+
+    app.get('/api/koinonia/public/live-activity', async (req, res) => {
+        setPublicNoStoreHeaders(res);
+        try {
+            const rawRoom = req.query && req.query.roomKey ? String(req.query.roomKey).trim() : '';
+            const roomKey = /^[a-z0-9:_-]{2,64}$/i.test(rawRoom) ? rawRoom : null;
+            let viewerActorKey = null;
+            try {
+                const actor = await resolveKoinoniaActor(req, { db, loadOptionalAuthorizationContext });
+                if (actor.mode === 'member' && actor.auth && actor.auth.youthId) {
+                    viewerActorKey = deriveOpaqueActorKey('member', actor.auth.youthId);
+                } else if (actor.mode === 'guest' && actor.guest) {
+                    viewerActorKey = actor.guest.actorKey;
+                }
+            } catch (_e) {}
+            const summary = summarizeLiveActivity(roomKey, viewerActorKey);
+            return res.status(200).json({ ok: true, ...summary });
+        } catch (err) {
+            console.error('[KOINONIA PUBLIC] GET /live-activity failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to load live activity.' });
+        }
+    });
+
+    app.post('/api/koinonia/public/live-activity', async (req, res) => {
+        setPublicNoStoreHeaders(res);
+        try {
+            const actor = await resolveKoinoniaActor(req, { db, loadOptionalAuthorizationContext });
+            if (actor.mode === 'none') {
+                return res.status(401).json({ ok: false, error: 'Active guest or member session required.' });
+            }
+            const body = (req.body && typeof req.body === 'object' && !Array.isArray(req.body)) ? req.body : {};
+            for (let i = 0; i < DISALLOWED_FREETEXT_FIELDS.length; i += 1) {
+                const badKey = DISALLOWED_FREETEXT_FIELDS[i];
+                if (Object.prototype.hasOwnProperty.call(body, badKey) && body[badKey] !== undefined && body[badKey] !== null && String(body[badKey]).trim() !== '') {
+                    return res.status(400).json({ ok: false, code: 'FREE_TEXT_NOT_ALLOWED', error: 'Live activity accepts coordinates and room keys only.' });
+                }
+            }
+            const action = String(body.action || 'heartbeat').trim().toLowerCase();
+            const rawHub = String(body.hubKey || '').trim().toLowerCase();
+            const rawRoom = String(body.roomKey || '').trim();
+            if (action !== 'leave' && (!LIVE_ACTIVITY_HUBS.has(rawHub) || !/^[a-z0-9:_-]{2,64}$/i.test(rawRoom))) {
+                return res.status(400).json({ ok: false, error: 'Valid hubKey and roomKey are required.' });
+            }
+            let actorKey, displayName, avatar, badgeKind;
+            if (actor.mode === 'member') {
+                const youthId = actor.auth && actor.auth.youthId ? Number(actor.auth.youthId) : null;
+                const pref = youthId ? await dbGet(db, `SELECT incognito_mode FROM koinonia_preferences WHERE youth_id = ?`, [youthId]).catch(() => null) : null;
+                if (pref && Number(pref.incognito_mode) === 1) {
+                    const key = deriveOpaqueActorKey('member', youthId);
+                    liveActivityMap.delete(key);
+                    const summary = summarizeLiveActivity(/^[a-z0-9:_-]{2,64}$/i.test(rawRoom) ? rawRoom : null, key);
+                    return res.status(200).json({ ok: true, hiddenByIncognito: true, ...summary });
+                }
+                const profile = await loadSafeMemberPublicProfile(actor.auth);
+                actorKey = profile.actorKey;
+                displayName = String(profile.displayName || 'Friend').slice(0, 8);
+                avatar = profile.avatar;
+                badgeKind = 'member';
+            } else {
+                actorKey = actor.guest.actorKey;
+                displayName = String(actor.guest.displayName || 'Friend').slice(0, 8);
+                avatar = actor.guest.avatar;
+                badgeKind = 'guest';
+            }
+            if (action === 'leave') {
+                liveActivityMap.delete(actorKey);
+                const summary = summarizeLiveActivity(/^[a-z0-9:_-]{2,64}$/i.test(rawRoom) ? rawRoom : null, actorKey);
+                return res.status(200).json({ ok: true, left: true, ...summary });
+            }
+            const px = Math.max(-400, Math.min(400, Number.isFinite(Number(body.x)) ? Number(body.x) : 0));
+            const py = Math.max(-80, Math.min(200, Number.isFinite(Number(body.y)) ? Number(body.y) : 0));
+            const pz = Math.max(-400, Math.min(400, Number.isFinite(Number(body.z)) ? Number(body.z) : 0));
+            const heading = Number.isFinite(Number(body.heading)) ? Number(body.heading) : 0;
+            liveActivityMap.set(actorKey, {
+                actorKey, displayName, avatar, badgeKind,
+                hubKey: rawHub, roomKey: rawRoom,
+                x: Number(px.toFixed(2)), y: Number(py.toFixed(2)), z: Number(pz.toFixed(2)),
+                heading: Number(heading.toFixed(3)),
+                updatedAt: Date.now()
+            });
+            const summary = summarizeLiveActivity(rawRoom, actorKey);
+            return res.status(200).json({ ok: true, actorKey, ...summary });
+        } catch (err) {
+            console.error('[KOINONIA PUBLIC] POST /live-activity failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to update live activity.' });
+        }
+    });
+
+    app.post('/api/koinonia/public/goal-beacon', async (req, res) => {
+        setPublicNoStoreHeaders(res);
+        try {
+            const actor = await resolveKoinoniaActor(req, { db, loadOptionalAuthorizationContext });
+            if (actor.mode === 'none') {
+                return res.status(401).json({ ok: false, error: 'Active guest or member session required.' });
+            }
+            const body = (req.body && typeof req.body === 'object' && !Array.isArray(req.body)) ? req.body : {};
+            for (let i = 0; i < DISALLOWED_FREETEXT_FIELDS.length; i += 1) {
+                const badKey = DISALLOWED_FREETEXT_FIELDS[i];
+                if (Object.prototype.hasOwnProperty.call(body, badKey) && body[badKey] !== undefined && body[badKey] !== null && String(body[badKey]).trim() !== '') {
+                    return res.status(400).json({ ok: false, code: 'FREE_TEXT_NOT_ALLOWED', error: 'Goal beacons accept roomKey and goalId only.' });
+                }
+            }
+            const roomKey = String(body.roomKey || '').trim();
+            const goalId = String(body.goalId || '').trim();
+            if (!/^[a-z0-9:_-]{2,64}$/i.test(roomKey) || !/^[a-z0-9:_-]{1,48}$/i.test(goalId)) {
+                return res.status(400).json({ ok: false, error: 'Valid roomKey and goalId are required.' });
+            }
+            const actorKey = actor.mode === 'member'
+                ? deriveOpaqueActorKey('member', actor.auth && actor.auth.youthId ? actor.auth.youthId : 0)
+                : actor.guest.actorKey;
+            pruneLiveActivity();
+            const bucketKey = getManilaDateKey() + '::' + roomKey;
+            let roomBeacons = layeredBeaconMap.get(bucketKey);
+            if (!roomBeacons) {
+                roomBeacons = new Map();
+                layeredBeaconMap.set(bucketKey, roomBeacons);
+            }
+            let rec = roomBeacons.get(goalId);
+            if (!rec) {
+                rec = { goalId, contributors: new Set() };
+                roomBeacons.set(goalId, rec);
+            }
+            rec.contributors.add(actorKey);
+            const summary = summarizeLiveActivity(roomKey, actorKey);
+            return res.status(200).json({
+                ok: true,
+                roomKey,
+                goalId,
+                beacon: summary.beacons[goalId] || { goalId, count: 1, layers: [BEACON_LAYER_PALETTE[0]], radiant: false },
+                beacons: summary.beacons
+            });
+        } catch (err) {
+            console.error('[KOINONIA PUBLIC] POST /goal-beacon failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to light community beacon.' });
+        }
+    });
+
     return {
         resetRateLimiters() {
             guestCreateLimiter.reset();
@@ -2782,6 +2989,8 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
             cheerDailyCounts.clear();
             publicGuestPresence.clear();
             liveInboxMap.clear();
+            liveActivityMap.clear();
+            layeredBeaconMap.clear();
         }
     };
 }

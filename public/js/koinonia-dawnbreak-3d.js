@@ -29,9 +29,9 @@
    ========================================================================== */
 
 import * as DEFAULT_THREE from '/vendor/three/three.module.min.js';
-import { buildScenicHorizonBackdrop, sampleOceanWaveHeight } from './koinonia-scenic-horizon.js?v=208';
-import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=208';
-import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere, buildMainMapScenicBase, stepAvatarHeading, getManilaTimeOfDayPalette } from './koinonia-main-map-rig.js?v=208';
+import { buildScenicHorizonBackdrop, sampleOceanWaveHeight } from './koinonia-scenic-horizon.js?v=209';
+import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=209';
+import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere, buildMainMapScenicBase, stepAvatarHeading, getManilaTimeOfDayPalette, createLiveRoomSync } from './koinonia-main-map-rig.js?v=209';
 
 const OVERLAY_ID = 'koinoniaDawnbreakOverlay';
 const SEASON_SLUG = 'jan-2027-dawnbreak';
@@ -874,6 +874,10 @@ export class DawnbreakMissionEngine {
             ctx.fill();
         }
 
+        // Live online friends in this Dawnbreak day
+        if (this.liveRoomSync && typeof this.liveRoomSync.drawPeersOnMiniMap === 'function') {
+            this.liveRoomSync.drawPeersOnMiniMap(ctx, toX, toY);
+        }
         // Player facing arrow
         const px = toX(this.playerPos.x);
         const py = toY(this.playerPos.z);
@@ -1035,6 +1039,29 @@ export class DawnbreakMissionEngine {
 
         // 6. Universal Custom Player Avatar (+ Sailboat in open_sea_voyage) & Pip the Bot
         this._buildActors();
+
+        // 7. v209 Live In-World Peers, Mini-Map Dots & Multi-Color Layered Community Beacons
+        const _mkSync = typeof createLiveRoomSync === 'function'
+            ? createLiveRoomSync
+            : (typeof window !== 'undefined' && window.KoinoniaMainMapRig && window.KoinoniaMainMapRig.createLiveRoomSync);
+        if (typeof _mkSync === 'function') {
+            this.liveRoomSync = _mkSync({
+                THREE: T,
+                scene: this.scene,
+                hubKey: 'dawnbreak',
+                roomKey: 'dawnbreak:day-' + (Number(this.layout && this.layout.day) || 1),
+                getPlayerPose: () => ({ x: this.playerPos.x, y: this.playerPos.y, z: this.playerPos.z, heading: this.playerHeading }),
+                onBeaconsUpdated: (bMap) => {
+                    if (!this.liveRoomSync || !this.layout || !Array.isArray(this.layout.targets) || !bMap) return;
+                    for (let i = 0; i < this.layout.targets.length; i += 1) {
+                        const t = this.layout.targets[i];
+                        const gid = 'target-' + i;
+                        if (bMap[gid]) this.liveRoomSync.applyLayeredBeacon(gid, t.x, t.y, t.z, bMap[gid]);
+                    }
+                }
+            });
+            this.liveRoomSync.start();
+        }
 
         this._updateCamera(safeW, safeH);
         return this.scene;
@@ -2216,8 +2243,12 @@ export class DawnbreakMissionEngine {
             }
         }
 
-        // 4. Objective Interactions
+        // 4. Objective Interactions & Live Peers / Layered Beacons
         this._checkObjectives();
+        if (this.liveRoomSync) {
+            this.liveRoomSync.syncPeerMeshes(dt);
+            this.liveRoomSync.updateBeacons(this.elapsedSec);
+        }
 
         // 5. Living World Animations
         if (this.scenicBase && typeof this.scenicBase.update === 'function') {
@@ -2307,6 +2338,7 @@ export class DawnbreakMissionEngine {
             if (dPlayer <= interactRadius || (t.coopPlate && dBot <= 2.4)) {
                 t.completed = true;
                 doneCount += 1;
+                if (this.liveRoomSync) this.liveRoomSync.reportGoalCompleted('target-' + i, t.x, t.y, t.z);
                 if (t.requiresCarry) {
                     this.carryingSupply = false;
                     if (this.carryCrateMesh) this.carryCrateMesh.visible = false;
@@ -2842,6 +2874,10 @@ export class DawnbreakMissionEngine {
             if (this.boundKeyDown) window.removeEventListener('keydown', this.boundKeyDown);
             if (this.boundKeyUp) window.removeEventListener('keyup', this.boundKeyUp);
             if (this.boundResize) window.removeEventListener('resize', this.boundResize);
+        }
+        if (this.liveRoomSync && typeof this.liveRoomSync.dispose === 'function') {
+            try { this.liveRoomSync.dispose(); } catch (_err) {}
+            this.liveRoomSync = null;
         }
         if (this.cameraRig && typeof this.cameraRig.dispose === 'function') {
             try { this.cameraRig.dispose(); } catch (_err) {}

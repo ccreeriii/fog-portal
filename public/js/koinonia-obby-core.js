@@ -21,8 +21,8 @@
    ========================================================================== */
 
 import * as THREE from '/vendor/three/three.module.min.js';
-import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=208';
-import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere, getManilaTimeOfDayPalette, buildMainMapScenicBase } from './koinonia-main-map-rig.js?v=208';
+import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=209';
+import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere, getManilaTimeOfDayPalette, buildMainMapScenicBase, createLiveRoomSync } from './koinonia-main-map-rig.js?v=209';
 
 function safeSampleOceanWaveHeight(x = 0, z = 0, elapsed = 0, opts = null) {
     if (typeof window !== 'undefined' && window.KoinoniaScenicHorizon && typeof window.KoinoniaScenicHorizon.sampleOceanWaveHeight === 'function') {
@@ -218,6 +218,7 @@ export const KoinoniaObbyEngine = {
     horizonHandle: null,
     miniMapOpen: false,
     _rtSkyIsNight: false,
+    liveRoomSync: null,
     rafId: null,
     lastFrameMs: 0,
     disposed: false,
@@ -326,6 +327,7 @@ export const KoinoniaObbyEngine = {
         } else {
             this.renderBriefingModal();
         }
+        this.startLiveRoomSync();
         this.startLoop();
         return true;
     },
@@ -420,6 +422,10 @@ export const KoinoniaObbyEngine = {
         if (this.horizonHandle && typeof this.horizonHandle.dispose === 'function') {
             try { this.horizonHandle.dispose(); } catch (_e) {}
             this.horizonHandle = null;
+        }
+        if (this.liveRoomSync && typeof this.liveRoomSync.dispose === 'function') {
+            try { this.liveRoomSync.dispose(); } catch (_e) {}
+            this.liveRoomSync = null;
         }
         if (this.world && this.world.playerAvatarHandle && typeof this.world.playerAvatarHandle.dispose === 'function') {
             try { this.world.playerAvatarHandle.dispose(); } catch (_e) {}
@@ -2012,6 +2018,7 @@ export const KoinoniaObbyEngine = {
             if (cp.triggered) continue;
             if (Math.hypot(pos.x - cp.x, pos.z - cp.z) <= cp.radius && Math.abs(pos.y - cp.y) < 2.2) {
                 cp.triggered = true;
+                this.reportLayeredGoal('cp-' + (cp.def && cp.def.id ? cp.def.id : i), cp.x, cp.y, cp.z);
                 rs.checkpointsReached = Math.min(rs.totalCheckpoints || checkpoints.length, (Number(rs.checkpointsReached) || 0) + 1);
                 w.respawnPos.set(cp.x, cp.y + 0.6, cp.z);
                 if (this.audio) this.audio.playChime();
@@ -2040,6 +2047,7 @@ export const KoinoniaObbyEngine = {
                 bg.group.position.y = bg.y + bob;
                 if (!bg.passed && Math.hypot(pos.x - bg.x, pos.z - bg.z) <= bg.radius) {
                     bg.passed = true;
+                    this.reportLayeredGoal('buoy-' + (bg.id || i), bg.x, bg.y, bg.z);
                     rs.buoyGatesPassed += 1;
                     if (bg.ribbonMat && bg.ribbonMat.color && typeof bg.ribbonMat.color.setHex === 'function') {
                         bg.ribbonMat.color.setHex(0x22C55E);
@@ -2132,6 +2140,10 @@ export const KoinoniaObbyEngine = {
         if (this.horizonHandle && typeof this.horizonHandle.update === 'function') {
             this.horizonHandle.update(this.world ? this.world.simTime : 0, Boolean(this._rtSkyIsNight));
         }
+        if (this.liveRoomSync) {
+            this.liveRoomSync.syncPeerMeshes(dt);
+            this.liveRoomSync.updateBeacons(this.world ? this.world.simTime : 0);
+        }
         this.applyFollowCamera(dt, false);
 
         // Throttled live HUD update (~15 Hz for crisp tenths-of-second timer)
@@ -2145,6 +2157,7 @@ export const KoinoniaObbyEngine = {
     activateLanternSwitch(sw) {
         if (!sw || sw.lit || !this.world || !this.runState) return false;
         sw.lit = true;
+        this.reportLayeredGoal('lantern-' + (sw.id || 'sw'), sw.x, sw.y, sw.z);
         this.runState.lanternsLit = Math.min(
             this.world.lanternSwitches.length,
             (Number(this.runState.lanternsLit) || 0) + 1
@@ -2740,6 +2753,10 @@ export const KoinoniaObbyEngine = {
                 ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 1.4; ctx.stroke();
             }
         }
+        // Live online friends in this trial/chapter
+        if (this.liveRoomSync && typeof this.liveRoomSync.drawPeersOnMiniMap === 'function') {
+            this.liveRoomSync.drawPeersOnMiniMap(ctx, toX, toY);
+        }
         // Live player heading arrow
         const px = toX(pos.x);
         const py = toY(pos.z);
@@ -2760,6 +2777,62 @@ export const KoinoniaObbyEngine = {
         ctx.stroke();
         ctx.restore();
         return true;
+    },
+
+    startLiveRoomSync() {
+        if (this.liveRoomSync && typeof this.liveRoomSync.dispose === 'function') {
+            try { this.liveRoomSync.dispose(); } catch (_e) {}
+            this.liveRoomSync = null;
+        }
+        if (!this.scene || !this.course) return;
+        const _mkSync = typeof createLiveRoomSync === 'function'
+            ? createLiveRoomSync
+            : (typeof window !== 'undefined' && window.KoinoniaMainMapRig && window.KoinoniaMainMapRig.createLiveRoomSync);
+        if (typeof _mkSync !== 'function') return;
+        const hubKey = this.course.mode === 'campaign' ? 'campaigns' : 'summit_trials';
+        const rawSlug = String(this.course.slug || this.course.courseSlug || this.course.id || 'course').toLowerCase().replace(/[^a-z0-9_-]/g, '-').slice(0, 32) || 'course';
+        const actNum = (this.runState && Number(this.runState.actNum)) || 1;
+        const roomKey = `${hubKey}:${rawSlug}:act${actNum}`;
+        this.liveRoomSync = _mkSync({
+            THREE,
+            scene: this.scene,
+            hubKey,
+            roomKey,
+            getPlayerPose: () => {
+                const p = this._resolvePlayerPos();
+                return { x: p.x, y: p.y, z: p.z, heading: Number(this.world && this.world.facingYaw) || 0 };
+            },
+            onBeaconsUpdated: (bMap) => this.syncExistingLayeredBeacons(bMap)
+        });
+        this.liveRoomSync.start();
+    },
+
+    syncExistingLayeredBeacons(beaconsMap) {
+        if (!this.liveRoomSync || !this.world || !beaconsMap) return;
+        const w = this.world;
+        const cps = Array.isArray(w.checkpoints) ? w.checkpoints : [];
+        for (let i = 0; i < cps.length; i += 1) {
+            const cp = cps[i];
+            const gid = 'cp-' + (cp.def && cp.def.id ? cp.def.id : i);
+            if (beaconsMap[gid]) this.liveRoomSync.applyLayeredBeacon(gid, cp.x, cp.y, cp.z, beaconsMap[gid]);
+        }
+        const buoys = Array.isArray(w.buoyGates) ? w.buoyGates : [];
+        for (let i = 0; i < buoys.length; i += 1) {
+            const bg = buoys[i];
+            const gid = 'buoy-' + (bg.id || i);
+            if (beaconsMap[gid]) this.liveRoomSync.applyLayeredBeacon(gid, bg.x, bg.y, bg.z, beaconsMap[gid]);
+        }
+        const lts = Array.isArray(w.lanternSwitches) ? w.lanternSwitches : [];
+        for (let i = 0; i < lts.length; i += 1) {
+            const sw = lts[i];
+            const gid = 'lantern-' + (sw.id || 'sw');
+            if (beaconsMap[gid]) this.liveRoomSync.applyLayeredBeacon(gid, sw.x, sw.y, sw.z, beaconsMap[gid]);
+        }
+    },
+
+    reportLayeredGoal(goalId, x, y, z) {
+        if (!this.liveRoomSync || !goalId) return;
+        this.liveRoomSync.reportGoalCompleted(goalId, x, y, z);
     },
 
     showZoomFeedback(scale) {
