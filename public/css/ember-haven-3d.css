@@ -11153,3 +11153,51 @@ body.eh-body-locked {
     white-space: nowrap;
     cursor: pointer;
 }
+
+/* ============================================================================
+   v212 — Gold-Beveled Medallion Controls & Crisp HUD Polish
+   ============================================================================ */
+.k-crest-svg {
+    width: 24px;
+    height: 24px;
+    display: block;
+    filter: drop-shadow(0 2px 3px rgba(15, 23, 42, 0.55));
+}
+.k-crest-svg--dash {
+    width: 22px;
+    height: 22px;
+}
+.kdb-dash-btn,
+.kmc-btn--dash {
+    background: radial-gradient(circle at 32% 28%, #1E3A5F 0%, #0F172A 78%) !important;
+    border: 2.5px solid #F59E0B !important;
+    box-shadow: 0 6px 18px rgba(15, 23, 42, 0.52), inset 0 1px 0 rgba(254, 240, 138, 0.55), 0 0 12px rgba(245, 158, 11, 0.34) !important;
+    color: #FEF08A !important;
+}
+.kdb-jump-btn,
+.kmc-btn--jump {
+    background: radial-gradient(circle at 32% 28%, #B45309 0%, #7C2D12 82%) !important;
+    border: 2.5px solid #FDE047 !important;
+    box-shadow: 0 7px 20px rgba(44, 24, 16, 0.52), inset 0 1px 0 rgba(255, 251, 235, 0.65), 0 0 14px rgba(251, 191, 36, 0.36) !important;
+    color: #FFFBEB !important;
+}
+.kdb-dash-btn:active,
+.kmc-btn--dash:active,
+.kdb-jump-btn:active,
+.kmc-btn--jump:active {
+    transform: scale(0.93);
+    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.65), 0 0 18px rgba(253, 224, 71, 0.65) !important;
+}
+.kdb-dash-btn small,
+.kdb-jump-btn small,
+.kmc-btn__caption {
+    letter-spacing: 0.06em;
+    font-weight: 800;
+    text-shadow: 0 1px 2px rgba(15, 23, 42, 0.85);
+}
+.kdb-pray-btn {
+    background: linear-gradient(180deg, #1E293B 0%, #0F172A 100%) !important;
+    border: 1.8px solid #F59E0B !important;
+    color: #FEF3C7 !important;
+    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.42), inset 0 1px 0 rgba(254, 240, 138, 0.38) !important;
+}

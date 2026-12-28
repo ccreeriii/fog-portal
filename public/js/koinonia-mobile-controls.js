@@ -326,9 +326,10 @@ export function renderProActionButtonsHtml(opts = {}) {
                 <circle class="kmc-cooldown-svg__track" cx="50" cy="50" r="${DASH_RING_RADIUS}"></circle>
                 <circle class="kmc-cooldown-svg__arc" ${dashRingAttr} cx="50" cy="50" r="${DASH_RING_RADIUS}" stroke-dasharray="${DASH_RING_CIRCUMFERENCE}" stroke-dashoffset="0"></circle>
             </svg>
-            <svg class="kmc-icon kmc-icon--dash" viewBox="0 0 36 36" fill="none" aria-hidden="true">
-                <path d="M5 12.5H19.5M3 18.5H24.5M7 24.5H17.5" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" opacity="0.72"></path>
-                <path d="M18.5 8.5L31 18.5L18.5 28.5L22.2 18.5L18.5 8.5Z" fill="currentColor" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"></path>
+            <svg class="kmc-icon kmc-icon--dash kmc-crest-core" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+                <path d="M4 11.5H16.5M2.5 18H21M5.5 24.5H15.5" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" opacity="0.82"></path>
+                <path d="M16.5 6.5L32.5 18L16.5 29.5L21 18L16.5 6.5Z" fill="currentColor" stroke="#F59E0B" stroke-width="1.35" stroke-linejoin="round"></path>
+                <path d="M19.6 12.2L27.8 18L19.6 23.8L22 18L19.6 12.2Z" fill="#FFFFFF" opacity="0.72"></path>
             </svg>
             <span class="kmc-btn__caption">${dashLabel}</span>
             ${dashFillBarAttr ? `<span class="kmc-sr-bar" aria-hidden="true"><span ${dashFillBarAttr} style="width:100%"></span></span>` : ''}
@@ -336,10 +337,9 @@ export function renderProActionButtonsHtml(opts = {}) {
 
     const jumpButtonHtml = includeJump ? `
         <button type="button" class="kmc-btn kmc-btn--jump ${jumpExtraClass}" ${jumpAttr} style="touch-action:none;" aria-label="${jumpAria}">
-            <svg class="kmc-icon kmc-icon--jump" viewBox="0 0 36 36" fill="none" aria-hidden="true">
-                <path d="M10.5 17.5L18 9.5L25.5 17.5" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"></path>
-                <path d="M12.5 24.5L18 18.5L23.5 24.5" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" opacity="0.82"></path>
-                <path d="M13 28.5H23" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" opacity="0.55"></path>
+            <svg class="kmc-icon kmc-icon--jump kmc-crest-core" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+                <path d="M8.5 18.5L18 7.5L27.5 18.5H21.8V26.2H14.2V18.5H8.5Z" fill="currentColor" stroke="#F59E0B" stroke-width="1.35" stroke-linejoin="round"></path>
+                <path d="M11 29.8H25" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" opacity="0.85"></path>
             </svg>
             <span class="kmc-btn__caption">${jumpLabel}</span>
         </button>` : '';

@@ -780,6 +780,71 @@ export function buildScenicHorizonBackdrop(threeRef, scene, opts = {}) {
     group.add(sailboatsGroup);
 
     // ---------------------------------------------------------------------
+    // 5b. v212 Living Moving Wave-Crest Whitecaps (InstancedMesh, ZERO RingGeometry)
+    // ---------------------------------------------------------------------
+    const waveCrestCount = ecoGraphics ? 22 : 44;
+    const waveCrestGeo = new T.BoxGeometry(1.85, 0.08, 0.34);
+    const waveCrestMat = new T.MeshBasicMaterial({ color: 0xF0F9FF, transparent: true, opacity: 0.56 });
+    const waveCrestInst = new T.InstancedMesh(waveCrestGeo, waveCrestMat, waveCrestCount);
+    waveCrestInst.name = 'ScenicMovingWaveCrests';
+    const waveCrestSpecs = [];
+    const crestDummy = new T.Object3D();
+    for (let ci = 0; ci < waveCrestCount; ci += 1) {
+        const ang = (ci / waveCrestCount) * Math.PI * 2 + (ci % 3) * 0.21;
+        const rad = islandRadius + 6.5 + ((ci * 13) % 100) / 100 * Math.max(18, oceanRadius * 0.42);
+        waveCrestSpecs.push({
+            baseX: Math.cos(ang) * rad,
+            baseZ: Math.sin(ang) * rad,
+            driftSpeed: 0.85 + (ci % 4) * 0.25,
+            phase: ci * 0.91,
+            len: 0.78 + (ci % 5) * 0.22
+        });
+    }
+    group.add(waveCrestInst);
+
+    // ---------------------------------------------------------------------
+    // 5c. v212 Soaring Coastal Birds Flock (All Maps & Games, Zero Per-Frame Alloc)
+    // ---------------------------------------------------------------------
+    const soaringBirdsGroup = new T.Group();
+    soaringBirdsGroup.name = 'ScenicSoaringBirds';
+    const birdCount = ecoGraphics ? 5 : 10;
+    const birdBodyGeo = new T.ConeGeometry(0.14, 0.62, 5);
+    const birdWingGeo = new T.BoxGeometry(0.72, 0.04, 0.24);
+    const birdBodyMat = new T.MeshStandardMaterial({ color: 0xF8FAFC, roughness: 0.55 });
+    const birdWingMat = new T.MeshStandardMaterial({ color: 0xE2E8F0, roughness: 0.62 });
+    const birdSpecs = [];
+    for (let bi = 0; bi < birdCount; bi += 1) {
+        const bGroup = new T.Group();
+        const bBody = new T.Mesh(birdBodyGeo, birdBodyMat);
+        bBody.rotation.x = Math.PI * 0.5;
+        const lwPiv = new T.Group();
+        lwPiv.position.set(-0.08, 0.03, 0);
+        const lwMesh = new T.Mesh(birdWingGeo, birdWingMat);
+        lwMesh.position.set(-0.36, 0, 0);
+        lwPiv.add(lwMesh);
+        const rwPiv = new T.Group();
+        rwPiv.position.set(0.08, 0.03, 0);
+        const rwMesh = new T.Mesh(birdWingGeo, birdWingMat);
+        rwMesh.position.set(0.36, 0, 0);
+        rwPiv.add(rwMesh);
+        bGroup.add(bBody); bGroup.add(lwPiv); bGroup.add(rwPiv);
+        const bSc = 0.85 + (bi % 3) * 0.18;
+        bGroup.scale.set(bSc, bSc, bSc);
+        soaringBirdsGroup.add(bGroup);
+        const bRad = Math.max(12, islandRadius * 0.72) + (bi % 5) * 4.6;
+        birdSpecs.push({
+            group: bGroup, lwPiv, rwPiv,
+            radiusX: bRad, radiusZ: bRad * (0.82 + (bi % 3) * 0.1),
+            baseAngle: (bi / birdCount) * Math.PI * 2,
+            speed: (bi % 2 === 0 ? 1 : -1) * (0.18 + (bi % 4) * 0.04),
+            altY: Math.max(10.5, oceanY + 12.5) + (bi % 4) * 2.2,
+            phase: bi * 1.13,
+            flapRate: 5.2 + (bi % 3) * 0.85
+        });
+    }
+    group.add(soaringBirdsGroup);
+
+    // ---------------------------------------------------------------------
     // 6. Static Distant Low-Poly Mountain Ring (InstancedMesh, Non-Walkable)
     // ---------------------------------------------------------------------
     const mountainGroup = new T.Group();
@@ -1204,6 +1269,41 @@ export function buildScenicHorizonBackdrop(threeRef, scene, opts = {}) {
             bowLanternMat.emissiveIntensity = baseGlow + Math.sin(t * 2.8) * 0.14;
         }
 
+        // 4b. v212 Moving ocean wave-crest whitecaps synced to live wave surface
+        for (let ci = 0; ci < waveCrestSpecs.length; ci += 1) {
+            const cs = waveCrestSpecs[ci];
+            const travel = ((t * cs.driftSpeed + cs.phase) % 8.0) - 4.0;
+            const wx = cs.baseX + travel * 0.85;
+            const wz = cs.baseZ + travel * 0.45;
+            const wy = oceanY + sampleOceanWaveHeight(wx, wz, t, oceanWaveOpts) + 0.09;
+            const pulse = 0.45 + 0.55 * Math.sin(t * 2.1 + cs.phase);
+            crestDummy.position.set(wx, wy, wz);
+            crestDummy.rotation.x = 0;
+            crestDummy.rotation.y = 0.48 + Math.sin(t * 0.5 + cs.phase) * 0.12;
+            crestDummy.rotation.z = 0;
+            crestDummy.scale.set(cs.len * (0.65 + pulse * 0.5), 1, 0.7 + pulse * 0.45);
+            crestDummy.updateMatrix();
+            waveCrestInst.setMatrixAt(ci, crestDummy.matrix);
+        }
+        if (waveCrestInst.instanceMatrix) waveCrestInst.instanceMatrix.needsUpdate = true;
+
+        // 4c. v212 Soaring coastal birds gliding & flapping overhead
+        for (let bi = 0; bi < birdSpecs.length; bi += 1) {
+            const bs = birdSpecs[bi];
+            const ang = bs.baseAngle + t * bs.speed;
+            const bx = Math.cos(ang) * bs.radiusX;
+            const bz = Math.sin(ang) * bs.radiusZ;
+            const by = bs.altY + Math.sin(t * 0.85 + bs.phase) * 0.72;
+            const vx = -Math.sin(ang) * bs.radiusX * bs.speed;
+            const vz = Math.cos(ang) * bs.radiusZ * bs.speed;
+            bs.group.position.set(bx, by, bz);
+            bs.group.rotation.y = Math.atan2(vx, vz);
+            bs.group.rotation.z = (bs.speed >= 0 ? -0.14 : 0.14);
+            const flap = Math.sin(t * bs.flapRate + bs.phase) * 0.5;
+            bs.lwPiv.rotation.z = flap;
+            bs.rwPiv.rotation.z = -flap;
+        }
+
         // 5. Slow majestic cloud drift around the sky ring (O(1) group transform)
         cloudRingGroup.rotation.y = t * 0.014;
         cloudRingGroup.position.y = Math.sin(t * 0.28) * 0.45;
@@ -1226,6 +1326,8 @@ export function buildScenicHorizonBackdrop(threeRef, scene, opts = {}) {
         boats.length = 0;
         foamSpecs.length = 0;
         fishSpecs.length = 0;
+        waveCrestSpecs.length = 0;
+        birdSpecs.length = 0;
     }
 
     return {
@@ -1240,6 +1342,9 @@ export function buildScenicHorizonBackdrop(threeRef, scene, opts = {}) {
         splashInst,
         sailboatsGroup,
         boats,
+        waveCrestInst,
+        soaringBirdsGroup,
+        birdCount,
         bowLanternMat,
         mountainGroup,
         mountainInst,

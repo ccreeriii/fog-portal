@@ -29,9 +29,9 @@
    ========================================================================== */
 
 import * as DEFAULT_THREE from '/vendor/three/three.module.min.js';
-import { buildScenicHorizonBackdrop, sampleOceanWaveHeight } from './koinonia-scenic-horizon.js?v=211';
-import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=211';
-import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere, buildMainMapScenicBase, stepAvatarHeading, getManilaTimeOfDayPalette, createLiveRoomSync } from './koinonia-main-map-rig.js?v=211';
+import { buildScenicHorizonBackdrop, sampleOceanWaveHeight } from './koinonia-scenic-horizon.js?v=212';
+import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=212';
+import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere, buildMainMapScenicBase, stepAvatarHeading, getManilaTimeOfDayPalette, createLiveRoomSync } from './koinonia-main-map-rig.js?v=212';
 import {
     createProceduralPBRTextureSet,
     applyHighContrastCitadelLighting,
@@ -44,7 +44,7 @@ import {
     buildRockyCliffOutcrop,
     buildAnimatedWaterfallSetPiece,
     buildCitadelSkylineBackdrop
-} from './koinonia-visual-pbr.js?v=211';
+} from './koinonia-visual-pbr.js?v=212';
 
 function _getPbrApi() {
     const winPbr = (typeof window !== 'undefined' && window.KoinoniaVisualPBR) ? window.KoinoniaVisualPBR : null;
@@ -821,6 +821,9 @@ export class DawnbreakMissionEngine {
         this.citadelLightingHandle = null;
         this.torchClusterHandle = null;
         this.waterfallSetPiece = null;
+        this.islandDogsHandle = null;
+        this.palmBranchesMesh = null;
+        this.palmUpperCrownsMesh = null;
         this._surfaceScratch = { onGround: false, groundY: 0.65, platform: null };
 
         // Active Crew Role ability state & Mini-Map state
@@ -1543,8 +1546,20 @@ export class DawnbreakMissionEngine {
         // 2b. v211 Permanent Reachability Safety Guard (All 30 Days)
         this._ensureClearTargetCoords(0.92);
 
-        // 3. Instanced Biome Flora (palms/pines/kelp/olives)
+        // 3. Instanced Biome Flora (branching trees, pines, palms & kelp)
         this._buildInstancedFlora();
+        // 3b. v212 Friendly Harbor/Island Dogs on walkable biomes
+        const _dogsPbrApi = typeof _getPbrApi === 'function' ? _getPbrApi() : null;
+        if (!this.isBoatMode && _dogsPbrApi && typeof _dogsPbrApi.createFriendlyIslandDogs === 'function') {
+            try {
+                const sp = this.layout.spawn;
+                const dogSpots = [
+                    { x: sp.x + 2.1, y: sp.y, z: sp.z - 1.4, patrolRadius: 0, yaw: -0.8, coatHex: 0xC68642, scale: 0.9 },
+                    { x: sp.x - 2.3, y: sp.y, z: sp.z - 1.8, patrolRadius: 0.75, patrolSpeed: 0.6, coatHex: 0xE7C697, scale: 0.86 }
+                ];
+                this.islandDogsHandle = _dogsPbrApi.createFriendlyIslandDogs(T, this.scene, dogSpots);
+            } catch (_e) { this.islandDogsHandle = null; }
+        }
 
         // 4. Warm Lantern Posts, Banners & Floating Sparkles/Bubbles
         this._buildLanternsBannersAndParticles();
@@ -2683,14 +2698,20 @@ export class DawnbreakMissionEngine {
 
         const isKelp = this.region === 'coral_lagoon';
         const isPine = this.region === 'mountain_ridge';
-        const trunkGeom = new T.CylinderGeometry(isKelp ? 0.14 : 0.18, isKelp ? 0.18 : 0.32, isKelp ? 3.2 : 3.6, 6);
-        const trunkMat = new T.MeshStandardMaterial({ color: isKelp ? 0x0F766E : 0x78350F, roughness: 0.88 });
-        const crownGeom = new T.ConeGeometry(isKelp ? 0.85 : (isPine ? 1.45 : 1.65), isPine ? 3.1 : 2.2, 7);
-        const crownMat = new T.MeshStandardMaterial({ color: isKelp ? 0x14B8A6 : (isPine ? 0x166534 : 0x15803D), roughness: 0.8 });
+        const pbrMats = this.pbrTextureSet && this.pbrTextureSet.materials ? this.pbrTextureSet.materials : null;
+        const trunkGeom = new T.CylinderGeometry(isKelp ? 0.14 : 0.17, isKelp ? 0.18 : 0.32, isKelp ? 3.2 : 3.6, 6);
+        const trunkMat = (!isKelp && pbrMats && pbrMats.barkWood) ? pbrMats.barkWood : new T.MeshStandardMaterial({ color: isKelp ? 0x0F766E : 0x78350F, roughness: 0.88 });
+        const crownGeom = new T.ConeGeometry(isKelp ? 0.85 : (isPine ? 1.52 : 1.72), isPine ? 2.6 : 2.1, 7);
+        const crownMat = (!isKelp && pbrMats && pbrMats.leafFoliage) ? pbrMats.leafFoliage : new T.MeshStandardMaterial({ color: isKelp ? 0x14B8A6 : (isPine ? 0x166534 : 0x15803D), roughness: 0.8 });
+        const branchGeom = new T.CylinderGeometry(0.06, 0.11, 1.35, 5);
+        const upperCrownGeom = new T.ConeGeometry(isKelp ? 0.55 : (isPine ? 1.02 : 1.15), isPine ? 2.0 : 1.55, 7);
 
         if (typeof T.InstancedMesh === 'function') {
             this.palmTrunksMesh = new T.InstancedMesh(trunkGeom, trunkMat, coords.length);
             this.palmCrownsMesh = new T.InstancedMesh(crownGeom, crownMat, coords.length);
+            this.palmBranchesMesh = new T.InstancedMesh(branchGeom, trunkMat, coords.length * 3);
+            this.palmUpperCrownsMesh = new T.InstancedMesh(upperCrownGeom, crownMat, coords.length);
+            let bSlot = 0;
             for (let i = 0; i < coords.length; i += 1) {
                 const [px, pz, sc] = coords[i];
                 const gy = sampleBiomeGroundY(this.region, px, pz);
@@ -2700,12 +2721,31 @@ export class DawnbreakMissionEngine {
                 this._dummy.updateMatrix();
                 this.palmTrunksMesh.setMatrixAt(i, this._dummy.matrix);
 
-                this._dummy.position.set(px, gy + 3.6 * sc, pz);
+                for (let bi = 0; bi < 3; bi += 1) {
+                    const ang = (bi / 3) * Math.PI * 2 + i * 0.55;
+                    this._dummy.position.set(px + Math.cos(ang) * 0.52 * sc, gy + (2.35 + bi * 0.28) * sc, pz + Math.sin(ang) * 0.52 * sc);
+                    this._dummy.rotation.set(Math.sin(ang) * 0.78, ang, -Math.cos(ang) * 0.78);
+                    this._dummy.scale.set(sc, sc, sc);
+                    this._dummy.updateMatrix();
+                    this.palmBranchesMesh.setMatrixAt(bSlot, this._dummy.matrix);
+                    bSlot += 1;
+                }
+
+                this._dummy.position.set(px, gy + 3.45 * sc, pz);
+                this._dummy.rotation.set(0, i * 0.7, 0);
+                this._dummy.scale.set(sc, sc, sc);
                 this._dummy.updateMatrix();
                 this.palmCrownsMesh.setMatrixAt(i, this._dummy.matrix);
+
+                this._dummy.position.set(px, gy + 4.55 * sc, pz);
+                this._dummy.rotation.set(0, i * 0.7 + 0.45, 0);
+                this._dummy.updateMatrix();
+                this.palmUpperCrownsMesh.setMatrixAt(i, this._dummy.matrix);
             }
             this.scene.add(this.palmTrunksMesh);
+            this.scene.add(this.palmBranchesMesh);
             this.scene.add(this.palmCrownsMesh);
+            this.scene.add(this.palmUpperCrownsMesh);
         }
     }
 
@@ -3597,6 +3637,9 @@ export class DawnbreakMissionEngine {
         if (this.torchClusterHandle && typeof this.torchClusterHandle.update === 'function') {
             this.torchClusterHandle.update(this.elapsedSec);
         }
+        if (this.islandDogsHandle && typeof this.islandDogsHandle.update === 'function') {
+            this.islandDogsHandle.update(this.elapsedSec);
+        }
         if (this.waterfallSetPiece && typeof this.waterfallSetPiece.update === 'function') {
             this.waterfallSetPiece.update(dt, this.elapsedSec);
         } else if (this.waterfallMesh && this.waterfallMesh.material) {
@@ -3964,8 +4007,8 @@ export class DawnbreakMissionEngine {
                 <div class="kdb-action-cluster" data-no-orbit="1" style="touch-action:none;">
                     <button type="button" class="kdb-pray-btn" data-kdb-open-prayer="1" title="Pause & Center (Moment of Peace)"><span>✨</span><small>Peace</small></button>
                     <div class="kdb-action-row">
-                        <button type="button" class="kdb-dash-btn" data-kdb-dash="1" style="touch-action:none;"><span>⚡</span><small>${this.isBoatMode ? 'BOOST' : 'DASH'}</small></button>
-                        ${this.isBoatMode ? '' : '<button type="button" class="kdb-jump-btn" data-kdb-jump="1" style="touch-action:none;"><span>⬆</span><small>JUMP</small></button>'}
+                        <button type="button" class="kdb-dash-btn" data-kdb-dash="1" style="touch-action:none;"><svg class="k-crest-svg k-crest-svg--dash" viewBox="0 0 36 36" fill="none" aria-hidden="true"><path d="M4 11.5H16.5M2.5 18H20.5M5.5 24.5H15.5" stroke="#FDE68A" stroke-width="2.3" stroke-linecap="round" opacity="0.85"></path><path d="M16.5 6.5L32.5 18L16.5 29.5L21 18L16.5 6.5Z" fill="#FEF08A" stroke="#F59E0B" stroke-width="1.4" stroke-linejoin="round"></path><path d="M19.5 12L28 18L19.5 24L22 18L19.5 12Z" fill="#FFFFFF" opacity="0.72"></path></svg><small>${this.isBoatMode ? 'BOOST' : 'DASH'}</small></button>
+                        ${this.isBoatMode ? '' : '<button type="button" class="kdb-jump-btn" data-kdb-jump="1" style="touch-action:none;"><svg class="k-crest-svg k-crest-svg--jump" viewBox="0 0 36 36" fill="none" aria-hidden="true"><path d="M8.5 18.5L18 7.5L27.5 18.5H21.8V26.5H14.2V18.5H8.5Z" fill="#FEF08A" stroke="#F59E0B" stroke-width="1.4" stroke-linejoin="round"></path><path d="M11 29.5H25" stroke="#FDE68A" stroke-width="2.4" stroke-linecap="round"></path></svg><small>JUMP</small></button>'}
                     </div>
                 </div>
             </div>
@@ -4351,6 +4394,18 @@ export class DawnbreakMissionEngine {
             if (this._respawnPadMesh.material && typeof this._respawnPadMesh.material.dispose === 'function') { try { this._respawnPadMesh.material.dispose(); } catch (_e) {} }
             this._respawnPadMesh = null;
         }
+        if (this.islandDogsHandle && typeof this.islandDogsHandle.dispose === 'function') {
+            try { this.islandDogsHandle.dispose(); } catch (_e) {}
+            this.islandDogsHandle = null;
+        }
+        for (const extraMesh of [this.palmBranchesMesh, this.palmUpperCrownsMesh]) {
+            if (extraMesh) {
+                if (this.scene && typeof this.scene.remove === 'function') { try { this.scene.remove(extraMesh); } catch (_e) {} }
+                if (extraMesh.geometry && typeof extraMesh.geometry.dispose === 'function') { try { extraMesh.geometry.dispose(); } catch (_e) {} }
+            }
+        }
+        this.palmBranchesMesh = null;
+        this.palmUpperCrownsMesh = null;
         this.resetJoystick();
         if (this.rafId && typeof cancelAnimationFrame === 'function') {
             cancelAnimationFrame(this.rafId);

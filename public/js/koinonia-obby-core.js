@@ -21,8 +21,8 @@
    ========================================================================== */
 
 import * as THREE from '/vendor/three/three.module.min.js';
-import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=211';
-import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere, getManilaTimeOfDayPalette, buildMainMapScenicBase, createLiveRoomSync } from './koinonia-main-map-rig.js?v=211';
+import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=212';
+import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere, getManilaTimeOfDayPalette, buildMainMapScenicBase, createLiveRoomSync } from './koinonia-main-map-rig.js?v=212';
 
 function safeSampleOceanWaveHeight(x = 0, z = 0, elapsed = 0, opts = null) {
     if (typeof window !== 'undefined' && window.KoinoniaScenicHorizon && typeof window.KoinoniaScenicHorizon.sampleOceanWaveHeight === 'function') {
@@ -1004,17 +1004,28 @@ export const KoinoniaObbyEngine = {
                 propGroup.position.set(def.x, def.y, def.z);
                 const kind = String(def.propKind || 'pine');
                 if (kind === 'pine') {
-                    const trunk = new THREE.Mesh(
-                        new THREE.CylinderGeometry(0.28, 0.38, 1.8, 6),
-                        new THREE.MeshStandardMaterial({ color: 0x78350F, roughness: 0.85 })
-                    );
-                    trunk.position.set(0, 0.9, 0);
-                    const foliage = new THREE.Mesh(
-                        new THREE.ConeGeometry(1.65, 4.4, 7),
-                        new THREE.MeshStandardMaterial({ color: 0x15803D, roughness: 0.78 })
-                    );
-                    foliage.position.set(0, 3.3, 0);
-                    propGroup.add(trunk, foliage);
+                    // v212 branching pine with angled limbs & tiered dappled canopy
+                    const barkMat = new THREE.MeshStandardMaterial({ color: 0x6B4423, roughness: 0.9 });
+                    const leafMat = new THREE.MeshStandardMaterial({ color: 0x15803D, roughness: 0.78 });
+                    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.38, 2.3, 7), barkMat);
+                    trunk.position.set(0, 1.15, 0);
+                    propGroup.add(trunk);
+                    const limbGeo = new THREE.CylinderGeometry(0.06, 0.11, 1.35, 5);
+                    for (let bi = 0; bi < 4; bi += 1) {
+                        const ang = (bi / 4) * Math.PI * 2 + 0.3;
+                        const limb = new THREE.Mesh(limbGeo, barkMat);
+                        limb.position.set(Math.cos(ang) * 0.45, 1.45 + (bi % 2) * 0.45, Math.sin(ang) * 0.45);
+                        limb.rotation.z = -Math.cos(ang) * 0.78;
+                        limb.rotation.x = Math.sin(ang) * 0.78;
+                        propGroup.add(limb);
+                    }
+                    const foliageLow = new THREE.Mesh(new THREE.ConeGeometry(1.75, 2.5, 7), leafMat);
+                    foliageLow.position.set(0, 2.55, 0);
+                    const foliageMid = new THREE.Mesh(new THREE.ConeGeometry(1.32, 2.1, 7), leafMat);
+                    foliageMid.position.set(0, 3.85, 0);
+                    const foliageTop = new THREE.Mesh(new THREE.ConeGeometry(0.78, 1.45, 7), leafMat);
+                    foliageTop.position.set(0, 4.9, 0);
+                    propGroup.add(foliageLow); propGroup.add(foliageMid); propGroup.add(foliageTop);
                 } else if (kind === 'waterfall') {
                     const mist = new THREE.Mesh(
                         new THREE.BoxGeometry(Number(def.w) || 2.8, Number(def.h) || 14.0, 0.9),

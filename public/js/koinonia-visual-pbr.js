@@ -30,6 +30,7 @@
    ========================================================================== */
 
 export const VISUAL_PBR_VERSION = 211;
+export const LIVING_WORLD_VERSION = 212;
 
 function createSeededPrng(seed = 211001) {
     let s = (Number(seed) || 211001) >>> 0;
@@ -70,6 +71,9 @@ function wrapCanvasTexture(THREE, canvas, opts = {}) {
     }
     if (opts.srgb && THREE.SRGBColorSpace !== undefined) {
         tex.colorSpace = THREE.SRGBColorSpace;
+    }
+    if (typeof tex.anisotropy === 'number' || tex.anisotropy === undefined) {
+        tex.anisotropy = Math.max(1, Number(opts.anisotropy) || 4);
     }
     tex.needsUpdate = true;
     return tex;
@@ -403,6 +407,118 @@ export function createProceduralPBRTextureSet(THREE, opts = {}) {
     materials.pennantAmber = makeMat({ color: 0xD97706, roughness: 0.62, side: THREE.DoubleSide });
 
     let disposed = false;
+    // 8. Crisp Cobblestone Road & Courtyard Pavers (v212)
+    const cobbleMaps = makePairedMaps((c, b, sz, r) => {
+        c.fillStyle = '#334155';
+        c.fillRect(0, 0, sz, sz);
+        if (b) { b.fillStyle = '#303030'; b.fillRect(0, 0, sz, sz); }
+        const rows = 8, cols = 6, rh = sz / rows, cw = sz / cols;
+        const tones = ['#94A3B8', '#CBD5E1', '#A8B5C4', '#8D9BAE', '#B7C4D3'];
+        for (let row = 0; row < rows; row += 1) {
+            const shift = (row % 2) * (cw * 0.5);
+            for (let col = -1; col <= cols; col += 1) {
+                const x = col * cw + shift + 2;
+                const y = row * rh + 2;
+                const w = cw - 4;
+                const h = rh - 4;
+                c.fillStyle = tones[Math.floor(r() * tones.length)];
+                c.fillRect(x, y, w, h);
+                c.fillStyle = 'rgba(255,255,255,0.16)';
+                c.fillRect(x, y, w, 2);
+                c.fillStyle = 'rgba(15,23,42,0.22)';
+                c.fillRect(x, y + h - 2, w, 2);
+                if (b) {
+                    const g = Math.floor(170 + r() * 65);
+                    b.fillStyle = `rgb(${g},${g},${g})`;
+                    b.fillRect(x, y, w, h);
+                }
+            }
+        }
+    }, 4, 4);
+    materials.cobblestoneRoad = makeMat({
+        color: cobbleMaps.map ? 0xFFFFFF : 0x94A3B8,
+        map: cobbleMaps.map,
+        bumpMap: cobbleMaps.bumpMap,
+        bumpScale: 0.11,
+        roughness: 0.78,
+        metalness: 0.06
+    });
+
+    // 9. Sculpted Coastal Earth & Grass Terrain (v212)
+    const terrainMaps = makePairedMaps((c, b, sz, r) => {
+        c.fillStyle = '#4B7A39';
+        c.fillRect(0, 0, sz, sz);
+        if (b) { b.fillStyle = '#808080'; b.fillRect(0, 0, sz, sz); }
+        for (let i = 0; i < 240; i += 1) {
+            const x = r() * sz, y = r() * sz, rad = 2 + r() * 7;
+            c.fillStyle = i % 3 === 0 ? 'rgba(101,163,13,0.28)' : (i % 3 === 1 ? 'rgba(120,92,58,0.2)' : 'rgba(22,101,52,0.24)');
+            c.fillRect(x, y, rad, rad * 0.65);
+            if (b) {
+                const g = Math.floor(110 + r() * 90);
+                b.fillStyle = `rgb(${g},${g},${g})`;
+                b.fillRect(x, y, rad, rad * 0.65);
+            }
+        }
+    }, 4, 4);
+    materials.coastalTerrain = makeMat({
+        color: terrainMaps.map ? 0xFFFFFF : 0x4B7A39,
+        map: terrainMaps.map,
+        bumpMap: terrainMaps.bumpMap,
+        bumpScale: 0.09,
+        roughness: 0.9,
+        metalness: 0.02
+    });
+
+    // 10. Grooved Organic Tree Bark (v212)
+    const barkMaps = makePairedMaps((c, b, sz, r) => {
+        c.fillStyle = '#5C3A21';
+        c.fillRect(0, 0, sz, sz);
+        if (b) { b.fillStyle = '#686868'; b.fillRect(0, 0, sz, sz); }
+        for (let i = 0; i < 42; i += 1) {
+            const x = r() * sz, w = 2 + r() * 4;
+            c.fillStyle = i % 2 === 0 ? '#3E2513' : '#7A4E2D';
+            c.fillRect(x, 0, w, sz);
+            if (b) {
+                b.fillStyle = i % 2 === 0 ? '#383838' : '#C8C8C8';
+                b.fillRect(x, 0, w, sz);
+            }
+        }
+    }, 2, 2);
+    materials.barkWood = makeMat({
+        color: barkMaps.map ? 0xFFFFFF : 0x6B4423,
+        map: barkMaps.map,
+        bumpMap: barkMaps.bumpMap,
+        bumpScale: 0.12,
+        roughness: 0.92,
+        metalness: 0.02
+    });
+
+    // 11. Dappled Sunlit Leaf Canopy (v212)
+    const leafMaps = makePairedMaps((c, b, sz, r) => {
+        c.fillStyle = '#1E6B3A';
+        c.fillRect(0, 0, sz, sz);
+        if (b) { b.fillStyle = '#787878'; b.fillRect(0, 0, sz, sz); }
+        const leafTones = ['#166534', '#15803D', '#228B4E', '#3F9E54', '#14532D'];
+        for (let i = 0; i < 280; i += 1) {
+            const x = r() * sz, y = r() * sz, w = 3 + r() * 6, h = 2 + r() * 4;
+            c.fillStyle = leafTones[Math.floor(r() * leafTones.length)];
+            c.fillRect(x, y, w, h);
+            if (b) {
+                const g = Math.floor(125 + r() * 115);
+                b.fillStyle = `rgb(${g},${g},${g})`;
+                b.fillRect(x, y, w, h);
+            }
+        }
+    }, 2, 2);
+    materials.leafFoliage = makeMat({
+        color: leafMaps.map ? 0xFFFFFF : 0x1E6B3A,
+        map: leafMaps.map,
+        bumpMap: leafMaps.bumpMap,
+        bumpScale: 0.08,
+        roughness: 0.82,
+        metalness: 0.02
+    });
+
     return {
         version: VISUAL_PBR_VERSION,
         graphicsMode: isEco ? 'eco' : 'standard',
@@ -1080,7 +1196,362 @@ export function buildCitadelSkylineBackdrop(THREE, pbrSet, opts = {}) {
     return g;
 }
 
+
+/**
+ * v212 — Lightweight 2-texture bark & leaf CanvasTexture generator for Main Island
+ * (attached directly to instanced materials so disposeObjectTree frees 100% of VRAM).
+ */
+export function createFoliagePBRMaps(THREE, opts = {}) {
+    const isEco = String(opts.graphicsMode || (opts.ecoGraphics ? 'eco' : 'standard')) === 'eco';
+    const sz = isEco ? 128 : 256;
+    const r = createSeededPrng(opts.seed || 212001);
+    const barkPair = createSafeCanvas2D(sz);
+    const leafPair = createSafeCanvas2D(sz);
+    let barkMap = null;
+    let leafMap = null;
+    if (barkPair) {
+        const c = barkPair.ctx;
+        c.fillStyle = '#5C3A21';
+        c.fillRect(0, 0, sz, sz);
+        for (let i = 0; i < 40; i += 1) {
+            c.fillStyle = i % 2 === 0 ? '#3E2513' : '#7A4E2D';
+            c.fillRect(r() * sz, 0, 2 + r() * 4, sz);
+        }
+        barkMap = wrapCanvasTexture(THREE, barkPair.canvas, { repeatX: 2, repeatY: 2, srgb: true });
+    }
+    if (leafPair) {
+        const c = leafPair.ctx;
+        c.fillStyle = '#1E6B3A';
+        c.fillRect(0, 0, sz, sz);
+        const tones = ['#166534', '#15803D', '#228B4E', '#3F9E54', '#14532D'];
+        for (let i = 0; i < 240; i += 1) {
+            c.fillStyle = tones[Math.floor(r() * tones.length)];
+            c.fillRect(r() * sz, r() * sz, 3 + r() * 6, 2 + r() * 4);
+        }
+        leafMap = wrapCanvasTexture(THREE, leafPair.canvas, { repeatX: 2, repeatY: 2, srgb: true });
+    }
+    return { barkMap, leafMap };
+}
+
+/**
+ * v212 — Builds a detailed multi-limb branching tree (broadleaf, pine, or coastal palm)
+ * with tapered trunk, angled organic limbs, and layered dappled foliage clusters.
+ */
+export function buildBranchingTree(THREE, pbrSet, opts = {}) {
+    const T = THREE;
+    const g = new T.Group();
+    const style = String(opts.style || 'broadleaf');
+    const sc = Number.isFinite(Number(opts.scale)) ? Number(opts.scale) : 1.0;
+    const barkMat = (pbrSet && pbrSet.materials && pbrSet.materials.barkWood)
+        || new T.MeshStandardMaterial({ color: 0x6B4423, roughness: 0.9 });
+    const leafMat = (pbrSet && pbrSet.materials && pbrSet.materials.leafFoliage)
+        || new T.MeshStandardMaterial({ color: style === 'pine' ? 0x166534 : 0x1E7A40, roughness: 0.8 });
+
+    const trunkH = style === 'palm' ? 3.8 : (style === 'pine' ? 2.6 : 2.9);
+    const trunk = new T.Mesh(new T.CylinderGeometry(0.15, 0.30, trunkH, 7), barkMat);
+    trunk.position.set(0, trunkH * 0.5, 0);
+    trunk.castShadow = true;
+    g.add(trunk);
+
+    if (style === 'palm') {
+        const frondGeo = new T.BoxGeometry(0.46, 0.12, 2.2);
+        for (let i = 0; i < 6; i += 1) {
+            const ang = (i / 6) * Math.PI * 2;
+            const frond = new T.Mesh(frondGeo, leafMat);
+            frond.position.set(Math.cos(ang) * 0.95, trunkH - 0.05, Math.sin(ang) * 0.95);
+            frond.rotation.y = -ang + Math.PI * 0.5;
+            frond.rotation.x = 0.32;
+            g.add(frond);
+        }
+    } else if (style === 'pine') {
+        const limbGeo = new T.CylinderGeometry(0.05, 0.11, 1.35, 5);
+        for (let i = 0; i < 4; i += 1) {
+            const ang = (i / 4) * Math.PI * 2 + 0.35;
+            const limb = new T.Mesh(limbGeo, barkMat);
+            limb.position.set(Math.cos(ang) * 0.45, 1.65 + (i % 2) * 0.45, Math.sin(ang) * 0.45);
+            limb.rotation.z = Math.cos(ang) * 0.82;
+            limb.rotation.x = Math.sin(ang) * 0.82;
+            g.add(limb);
+        }
+        const c1 = new T.Mesh(new T.ConeGeometry(1.55, 2.2, 7), leafMat);
+        c1.position.set(0, 2.35, 0);
+        const c2 = new T.Mesh(new T.ConeGeometry(1.18, 1.95, 7), leafMat);
+        c2.position.set(0, 3.55, 0);
+        const c3 = new T.Mesh(new T.ConeGeometry(0.72, 1.45, 7), leafMat);
+        c3.position.set(0, 4.55, 0);
+        g.add(c1); g.add(c2); g.add(c3);
+    } else {
+        const limbGeo = new T.CylinderGeometry(0.07, 0.13, 1.55, 5);
+        const puffGeo = new T.DodecahedronGeometry(0.95, 0);
+        for (let i = 0; i < 3; i += 1) {
+            const ang = (i / 3) * Math.PI * 2 + 0.4;
+            const limb = new T.Mesh(limbGeo, barkMat);
+            limb.position.set(Math.cos(ang) * 0.52, trunkH - 0.35, Math.sin(ang) * 0.52);
+            limb.rotation.z = -Math.cos(ang) * 0.72;
+            limb.rotation.x = Math.sin(ang) * 0.72;
+            g.add(limb);
+
+            const puff = new T.Mesh(puffGeo, leafMat);
+            puff.position.set(Math.cos(ang) * 1.05, trunkH + 0.35 + (i % 2) * 0.22, Math.sin(ang) * 1.05);
+            puff.scale.set(1.05, 0.78, 1.05);
+            g.add(puff);
+        }
+        const topCrown = new T.Mesh(new T.DodecahedronGeometry(1.15, 0), leafMat);
+        topCrown.position.set(0, trunkH + 0.95, 0);
+        topCrown.scale.set(1.12, 0.82, 1.12);
+        g.add(topCrown);
+    }
+
+    g.scale.set(sc, sc, sc);
+    if (Number.isFinite(Number(opts.x))) g.position.x = Number(opts.x);
+    if (Number.isFinite(Number(opts.y))) g.position.y = Number(opts.y);
+    if (Number.isFinite(Number(opts.z))) g.position.z = Number(opts.z);
+    g.userData.architecturalType = 'branching_tree_' + style;
+    return g;
+}
+
+/**
+ * v212 — Reusable soaring coastal bird flock (zero per-frame allocations).
+ */
+export function createSoaringBirdFlock(THREE, scene, opts = {}) {
+    const T = THREE;
+    const isEco = String(opts.graphicsMode || (opts.ecoGraphics ? 'eco' : 'standard')) === 'eco';
+    const count = Number.isFinite(Number(opts.count)) ? Number(opts.count) : (isEco ? 5 : 9);
+    const minRadius = Number.isFinite(Number(opts.minRadius)) ? Number(opts.minRadius) : 14;
+    const maxRadius = Number.isFinite(Number(opts.maxRadius)) ? Number(opts.maxRadius) : 34;
+    const baseY = Number.isFinite(Number(opts.baseY)) ? Number(opts.baseY) : 11.5;
+
+    const group = new T.Group();
+    group.name = 'KoinoniaSoaringBirds';
+    const bodyMat = new T.MeshStandardMaterial({ color: 0xF8FAFC, roughness: 0.55 });
+    const wingMat = new T.MeshStandardMaterial({ color: 0xE2E8F0, roughness: 0.6 });
+    const beakMat = new T.MeshStandardMaterial({ color: 0xF59E0B, roughness: 0.45 });
+    const bodyGeo = new T.ConeGeometry(0.14, 0.62, 5);
+    const wingGeo = new T.BoxGeometry(0.68, 0.04, 0.24);
+    const beakGeo = new T.ConeGeometry(0.05, 0.18, 4);
+
+    const birds = [];
+    for (let i = 0; i < count; i += 1) {
+        const bird = new T.Group();
+        const body = new T.Mesh(bodyGeo, bodyMat);
+        body.rotation.x = Math.PI * 0.5;
+        const beak = new T.Mesh(beakGeo, beakMat);
+        beak.rotation.x = Math.PI * 0.5;
+        beak.position.set(0, 0, 0.36);
+
+        const leftWingPivot = new T.Group();
+        leftWingPivot.position.set(-0.08, 0.03, 0.02);
+        const lw = new T.Mesh(wingGeo, wingMat);
+        lw.position.set(-0.34, 0, 0);
+        leftWingPivot.add(lw);
+
+        const rightWingPivot = new T.Group();
+        rightWingPivot.position.set(0.08, 0.03, 0.02);
+        const rw = new T.Mesh(wingGeo, wingMat);
+        rw.position.set(0.34, 0, 0);
+        rightWingPivot.add(rw);
+
+        bird.add(body); bird.add(beak); bird.add(leftWingPivot); bird.add(rightWingPivot);
+        const sc = 0.85 + (i % 3) * 0.16;
+        bird.scale.set(sc, sc, sc);
+        group.add(bird);
+
+        const radius = minRadius + ((i * 7) % 10) / 10 * (maxRadius - minRadius);
+        const speed = (i % 2 === 0 ? 1 : -1) * (0.20 + (i % 4) * 0.045);
+        birds.push({
+            bird, leftWingPivot, rightWingPivot,
+            radius, radiusZ: radius * (0.78 + (i % 3) * 0.12),
+            baseAngle: (i / count) * Math.PI * 2,
+            speed, altY: baseY + (i % 4) * 2.1,
+            flapPhase: i * 1.17, flapRate: 5.4 + (i % 3) * 0.9
+        });
+    }
+
+    if (scene && typeof scene.add === 'function') scene.add(group);
+    let disposed = false;
+
+    function update(elapsed = 0) {
+        if (disposed) return;
+        const t = Number.isFinite(Number(elapsed)) ? Number(elapsed) : 0;
+        for (let i = 0; i < birds.length; i += 1) {
+            const b = birds[i];
+            const ang = b.baseAngle + t * b.speed;
+            const bx = Math.cos(ang) * b.radius;
+            const bz = Math.sin(ang) * b.radiusZ;
+            const by = b.altY + Math.sin(t * 0.9 + b.flapPhase) * 0.75;
+            const vx = -Math.sin(ang) * b.radius * b.speed;
+            const vz = Math.cos(ang) * b.radiusZ * b.speed;
+            b.bird.position.set(bx, by, bz);
+            b.bird.rotation.y = Math.atan2(vx, vz);
+            b.bird.rotation.z = (b.speed >= 0 ? -0.14 : 0.14) + Math.sin(t * 0.8 + b.flapPhase) * 0.06;
+            const flap = Math.sin(t * b.flapRate + b.flapPhase) * 0.52;
+            b.leftWingPivot.rotation.z = flap;
+            b.rightWingPivot.rotation.z = -flap;
+        }
+    }
+
+    update(0);
+
+    function dispose() {
+        if (disposed) return;
+        disposed = true;
+        if (scene && typeof scene.remove === 'function') { try { scene.remove(group); } catch (_e) {} }
+        for (const gObj of [bodyGeo, wingGeo, beakGeo]) { if (gObj && typeof gObj.dispose === 'function') gObj.dispose(); }
+        for (const mObj of [bodyMat, wingMat, beakMat]) { if (mObj && typeof mObj.dispose === 'function') mObj.dispose(); }
+        birds.length = 0;
+    }
+
+    return { group, birds, count: birds.length, update, dispose };
+}
+
+/**
+ * v212 — Friendly low-poly harbor/island dogs with wagging tails, floppy ears,
+ * and gold collar tags (strictly ambient — zero solid collider blocking).
+ */
+export function createFriendlyIslandDogs(THREE, scene, spots = [], opts = {}) {
+    const T = THREE;
+    const group = new T.Group();
+    group.name = 'KoinoniaIslandDogs';
+    const coatHexes = [0xC68642, 0xE7C697, 0x8D5524, 0xD9A066];
+    const collarMat = new T.MeshStandardMaterial({ color: 0xDC2626, roughness: 0.55 });
+    const tagMat = new T.MeshStandardMaterial({ color: 0xFDE047, emissive: 0xF59E0B, emissiveIntensity: 0.5, roughness: 0.3 });
+    const noseMat = new T.MeshStandardMaterial({ color: 0x1E293B, roughness: 0.4 });
+    const bodyGeo = new T.BoxGeometry(0.46, 0.34, 0.78);
+    const headGeo = new T.BoxGeometry(0.36, 0.32, 0.38);
+    const snoutGeo = new T.BoxGeometry(0.20, 0.16, 0.20);
+    const noseGeo = new T.SphereGeometry(0.045, 5, 5);
+    const earGeo = new T.BoxGeometry(0.08, 0.20, 0.14);
+    const legGeo = new T.CylinderGeometry(0.06, 0.055, 0.34, 5);
+    const tailGeo = new T.CylinderGeometry(0.035, 0.05, 0.36, 5);
+    const collarGeo = new T.BoxGeometry(0.38, 0.08, 0.14);
+    const tagGeo = new T.SphereGeometry(0.045, 6, 6);
+
+    const coatMats = [];
+    const dogs = [];
+    const safeSpots = Array.isArray(spots) ? spots : [];
+
+    for (let i = 0; i < safeSpots.length; i += 1) {
+        const sp = safeSpots[i];
+        if (!sp || !Number.isFinite(Number(sp.x)) || !Number.isFinite(Number(sp.z))) continue;
+        const coatMat = new T.MeshStandardMaterial({ color: sp.coatHex || coatHexes[i % coatHexes.length], roughness: 0.78 });
+        coatMats.push(coatMat);
+
+        const dog = new T.Group();
+        const body = new T.Mesh(bodyGeo, coatMat);
+        body.position.set(0, 0.42, 0);
+        dog.add(body);
+
+        const headGroup = new T.Group();
+        headGroup.position.set(0, 0.62, 0.38);
+        const head = new T.Mesh(headGeo, coatMat);
+        const snout = new T.Mesh(snoutGeo, coatMat);
+        snout.position.set(0, -0.05, 0.22);
+        const nose = new T.Mesh(noseGeo, noseMat);
+        nose.position.set(0, -0.01, 0.33);
+        const earL = new T.Mesh(earGeo, coatMat);
+        earL.position.set(-0.20, -0.02, -0.02);
+        earL.rotation.z = 0.22;
+        const earR = new T.Mesh(earGeo, coatMat);
+        earR.position.set(0.20, -0.02, -0.02);
+        earR.rotation.z = -0.22;
+        headGroup.add(head); headGroup.add(snout); headGroup.add(nose); headGroup.add(earL); headGroup.add(earR);
+        dog.add(headGroup);
+
+        const collar = new T.Mesh(collarGeo, collarMat);
+        collar.position.set(0, 0.50, 0.27);
+        const tag = new T.Mesh(tagGeo, tagMat);
+        tag.position.set(0, 0.44, 0.36);
+        dog.add(collar); dog.add(tag);
+
+        const legCoords = [[-0.14, 0.17, 0.25], [0.14, 0.17, 0.25], [-0.14, 0.17, -0.25], [0.14, 0.17, -0.25]];
+        const legs = [];
+        for (let li = 0; li < legCoords.length; li += 1) {
+            const leg = new T.Mesh(legGeo, coatMat);
+            leg.position.set(legCoords[li][0], legCoords[li][1], legCoords[li][2]);
+            dog.add(leg);
+            legs.push(leg);
+        }
+
+        const tailPivot = new T.Group();
+        tailPivot.position.set(0, 0.52, -0.38);
+        const tail = new T.Mesh(tailGeo, coatMat);
+        tail.position.set(0, 0.14, -0.08);
+        tail.rotation.x = -0.68;
+        tailPivot.add(tail);
+        dog.add(tailPivot);
+
+        const baseX = Number(sp.x);
+        const baseY = Number.isFinite(Number(sp.y)) ? Number(sp.y) : 0.65;
+        const baseZ = Number(sp.z);
+        const sc = Number.isFinite(Number(sp.scale)) ? Number(sp.scale) : 0.92;
+        dog.scale.set(sc, sc, sc);
+        dog.position.set(baseX, baseY, baseZ);
+        group.add(dog);
+
+        dogs.push({
+            dog, headGroup, tailPivot, legs,
+            baseX, baseY, baseZ,
+            patrolRadius: Number.isFinite(Number(sp.patrolRadius)) ? Number(sp.patrolRadius) : 0,
+            patrolSpeed: Number.isFinite(Number(sp.patrolSpeed)) ? Number(sp.patrolSpeed) : 0.55,
+            baseYaw: Number.isFinite(Number(sp.yaw)) ? Number(sp.yaw) : (i * 1.4),
+            phase: i * 1.9
+        });
+    }
+
+    if (scene && typeof scene.add === 'function') scene.add(group);
+    let disposed = false;
+
+    function update(elapsed = 0) {
+        if (disposed) return;
+        const t = Number.isFinite(Number(elapsed)) ? Number(elapsed) : 0;
+        for (let i = 0; i < dogs.length; i += 1) {
+            const d = dogs[i];
+            d.tailPivot.rotation.z = Math.sin(t * 9.5 + d.phase) * 0.55;
+            d.headGroup.rotation.y = Math.sin(t * 1.4 + d.phase) * 0.28;
+            if (d.patrolRadius > 0.05) {
+                const ang = t * d.patrolSpeed + d.phase;
+                const nx = d.baseX + Math.cos(ang) * d.patrolRadius;
+                const nz = d.baseZ + Math.sin(ang) * d.patrolRadius;
+                const vx = -Math.sin(ang) * d.patrolRadius * d.patrolSpeed;
+                const vz = Math.cos(ang) * d.patrolRadius * d.patrolSpeed;
+                d.dog.position.set(nx, d.baseY + Math.abs(Math.sin(t * 6.0 + d.phase)) * 0.04, nz);
+                d.dog.rotation.y = Math.atan2(vx, vz);
+                const stride = Math.sin(t * 6.0 + d.phase) * 0.34;
+                d.legs[0].rotation.x = stride;
+                d.legs[3].rotation.x = stride;
+                d.legs[1].rotation.x = -stride;
+                d.legs[2].rotation.x = -stride;
+            } else {
+                d.dog.position.set(d.baseX, d.baseY, d.baseZ);
+                d.dog.rotation.y = d.baseYaw + Math.sin(t * 0.7 + d.phase) * 0.14;
+            }
+        }
+    }
+
+    update(0);
+
+    function dispose() {
+        if (disposed) return;
+        disposed = true;
+        if (scene && typeof scene.remove === 'function') { try { scene.remove(group); } catch (_e) {} }
+        for (const gObj of [bodyGeo, headGeo, snoutGeo, noseGeo, earGeo, legGeo, tailGeo, collarGeo, tagGeo]) {
+            if (gObj && typeof gObj.dispose === 'function') gObj.dispose();
+        }
+        for (const mObj of [collarMat, tagMat, noseMat, ...coatMats]) {
+            if (mObj && typeof mObj.dispose === 'function') mObj.dispose();
+        }
+        dogs.length = 0;
+    }
+
+    return { group, dogs, count: dogs.length, update, dispose };
+}
+
 export const KoinoniaVisualPBR = {
+    LIVING_WORLD_VERSION,
+    createFoliagePBRMaps,
+    buildBranchingTree,
+    createSoaringBirdFlock,
+    createFriendlyIslandDogs,
     VISUAL_PBR_VERSION,
     createProceduralPBRTextureSet,
     applyHighContrastCitadelLighting,

@@ -877,9 +877,48 @@ export function createArchipelagoWorld({ scene, islandGroup, rng, hasScenicHoriz
         dummy.updateMatrix();
         pineCrowns.setMatrixAt(idx, dummy.matrix);
     });
+    // v212: Crisp 2-texture PBR bark/foliage upgrade + instanced tree branches & tiered upper crowns
+    const _wmFoliage = (typeof window !== 'undefined' && window.KoinoniaVisualPBR && typeof window.KoinoniaVisualPBR.createFoliagePBRMaps === 'function')
+        ? window.KoinoniaVisualPBR.createFoliagePBRMaps(THREE, { seed: 212001 }) : null;
+    if (_wmFoliage) {
+        if (_wmFoliage.barkMap) { pineTrunkMat.map = _wmFoliage.barkMap; pineTrunkMat.needsUpdate = true; }
+        if (_wmFoliage.leafMap) { pineCrownMat.map = _wmFoliage.leafMap; pineCrownMat.needsUpdate = true; }
+    }
+    const branchGeo = new THREE.CylinderGeometry(0.045, 0.085, 0.92, 5);
+    const pineBranches = new THREE.InstancedMesh(branchGeo, pineTrunkMat, pineCoords.length * 3);
+    const upperCrownGeo = new THREE.ConeGeometry(0.68, 1.68, 7);
+    const pineUpperCrowns = new THREE.InstancedMesh(upperCrownGeo, pineCrownMat, pineCoords.length);
+    let bIdx = 0;
+    pineCoords.forEach(([px, pz, sc], idx) => {
+        for (let bi = 0; bi < 3; bi += 1) {
+            const ang = (bi / 3) * Math.PI * 2 + idx * 0.61;
+            dummy.position.set(px + Math.cos(ang) * 0.34 * sc, 0.48 + (0.95 + bi * 0.2) * sc, pz + Math.sin(ang) * 0.34 * sc);
+            dummy.rotation.set(Math.sin(ang) * 0.76, ang, -Math.cos(ang) * 0.76);
+            dummy.scale.set(sc, sc, sc);
+            dummy.updateMatrix();
+            pineBranches.setMatrixAt(bIdx, dummy.matrix);
+            bIdx += 1;
+        }
+        dummy.position.set(px, 0.48 + 2.82 * sc, pz);
+        dummy.rotation.set(0, idx * 0.77 + 0.5, 0);
+        dummy.scale.set(sc, sc, sc);
+        dummy.updateMatrix();
+        pineUpperCrowns.setMatrixAt(idx, dummy.matrix);
+    });
     pineTrunks.instanceMatrix.needsUpdate = true;
     pineCrowns.instanceMatrix.needsUpdate = true;
-    islandGroup.add(pineTrunks, pineCrowns);
+    pineBranches.instanceMatrix.needsUpdate = true;
+    pineUpperCrowns.instanceMatrix.needsUpdate = true;
+    islandGroup.add(pineTrunks); islandGroup.add(pineBranches); islandGroup.add(pineCrowns); islandGroup.add(pineUpperCrowns);
+    // v212: Friendly Island Dogs near the Campfire Meadow & South Pier
+    if (typeof window !== 'undefined' && window.KoinoniaVisualPBR && typeof window.KoinoniaVisualPBR.createFriendlyIslandDogs === 'function') {
+        try {
+            window.KoinoniaVisualPBR.createFriendlyIslandDogs(THREE, islandGroup, [
+                { x: 4.2, y: 0.62, z: 3.4, yaw: -0.9, coatHex: 0xC68642, scale: 0.88 },
+                { x: -4.8, y: 0.62, z: 7.2, yaw: 0.7, coatHex: 0xE7C697, scale: 0.86 }
+            ]);
+        } catch (_e) {}
+    }
 
     // 6. Instanced Grass Tufts (128 tufts across the spacious meadow)
     const grassCount = 128;
