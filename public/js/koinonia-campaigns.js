@@ -13,8 +13,8 @@
      built-in ❓ Goal guide & − / + / 🔭 zoom via KoinoniaObbyCore, zero free text, zero PII.
    ========================================================================== */
 
-import { KoinoniaObbyEngine, formatSpeedrunMs } from './koinonia-obby-core.js?v=205';
-import { createMainMapCameraRig, resolveActivePlayerAvatarConfig, resolveActivePlayerDisplayName } from './koinonia-main-map-rig.js?v=205';
+import { KoinoniaObbyEngine, formatSpeedrunMs } from './koinonia-obby-core.js?v=206';
+import { createMainMapCameraRig, resolveActivePlayerAvatarConfig, resolveActivePlayerDisplayName } from './koinonia-main-map-rig.js?v=206';
 
 const OVERLAY_ID = 'koinoniaCampaignsOverlay';
 
@@ -816,20 +816,21 @@ export const KoinoniaCampaigns = {
                     <button type="button" class="kst-close" data-kcp-close="1" aria-label="Close">✕</button>
                 </div>
                 <div class="kbb-body" data-scrollable="1">
-                    <p class="kst-desc">Four distinct 3D island story chapters celebrating friendship, family, balanced focus, and teamwork. Every chapter unlocks the next and adds <strong>+15 🏮</strong> to today’s Shared Community Goal!</p>
                     ${this.state.errorMsg ? `<div class="kcf-alert kcf-alert--err">${escapeHtml(this.state.errorMsg)}</div>` : ''}
-                    <div class="kst-section-label">Story Chapters (1 → 4)</div>
                     <div class="kst-courses-grid">${chapterCardsHtml}</div>
                     <div class="eh-goal-banner kcp-intro-box">
                         <div class="eh-goal-banner__head">
-                            <strong>${escapeHtml(selDef.icon)} Chapter ${selDef.chapterNum}: ${escapeHtml(selDef.title)}</strong>
+                            <strong>${escapeHtml(selDef.icon)} Ch. ${selDef.chapterNum}: ${escapeHtml(selDef.title)}</strong>
                             <span class="eh-mirror-pill">${escapeHtml(selDef.theme)}</span>
                         </div>
-                        <p class="kcp-story-intro">${escapeHtml(selDef.storyIntro)}</p>
-                        <small><strong>🎯 Objective:</strong> ${escapeHtml(selDef.goalLabel)}</small>
+                        <small><strong>🎯 Goal:</strong> ${escapeHtml(selDef.goalLabel)}</small>
+                        <details class="eh-db-details-fold" style="margin-top:6px;">
+                            <summary>Story intro</summary>
+                            <p class="kcp-story-intro" style="margin:6px 0 0;">${escapeHtml(selDef.storyIntro)}</p>
+                        </details>
                         <div class="kst-actions" style="margin-top:10px;margin-bottom:0;">
                             <button type="button" class="kst-btn kst-btn--primary" data-kcp-play-chapter="${selDef.chapterNum}" ${selState.unlocked ? '' : 'disabled'}>
-                                ${selState.unlocked ? `▶ Play Chapter ${selDef.chapterNum}` : `🔒 Complete Chapter ${selDef.chapterNum - 1} to Unlock`}
+                                ${selState.unlocked ? `▶ Play Chapter ${selDef.chapterNum}` : `🔒 Complete Ch. ${selDef.chapterNum - 1}`}
                             </button>
                         </div>
                     </div>

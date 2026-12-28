@@ -10631,3 +10631,320 @@ body.eh-body-locked {
         margin-bottom: 12px;
     }
 }
+
+/* ============================================================================
+   v206 — Universal Main-Map Light-Mode HUD (Dawnbreak, Summit, Campaigns,
+          Builders Bay & Sports) + Minimalist 3-Zone & 2-Step Modals
+   ============================================================================ */
+.kdb-hud-extra[hidden],
+.eh-db-more-panel[hidden],
+.kst-board[hidden] {
+    display: none !important;
+}
+
+/* 1. Dawnbreak 3D In-Game Light-Mode HUD (Matches Main Map White/Espresso/Amber) */
+.kdb-hud-title {
+    background: rgba(255, 253, 249, 0.94);
+    color: #2C1810;
+    border: 1px solid #E7DFD5;
+    box-shadow: 0 8px 20px rgba(44, 24, 16, 0.16);
+    padding: 7px 10px;
+    gap: 4px;
+}
+.kdb-hud-head-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+.kdb-hud-title .kdb-pill {
+    color: #9A3412;
+    font-size: 11px;
+    font-weight: 800;
+}
+.kdb-hud-title strong {
+    color: #2C1810;
+}
+.kdb-hud-more-btn {
+    width: 22px;
+    height: 22px;
+    border-radius: 999px;
+    border: 1px solid #E7DFD5;
+    background: #FAF6F0;
+    color: #78350F;
+    font-size: 11px;
+    font-weight: 800;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    flex-shrink: 0;
+}
+.kdb-step-banner {
+    margin-top: 0;
+    padding: 4px 8px;
+    border-radius: 8px;
+    background: #FFF7ED;
+    border: 1px solid #FED7AA;
+    color: #9A3412;
+    font-size: 11px;
+    font-weight: 800;
+}
+.kdb-hud-extra {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding-top: 4px;
+    border-top: 1px solid #F1EAE1;
+}
+.kdb-stat-chip {
+    background: #FAF8F5;
+    border: 1px solid #E7DFD5;
+    color: #2C1810;
+}
+.kdb-stat-chip--peace.is-active {
+    background: #FEF3C7;
+    border-color: #F59E0B;
+    color: #92400E;
+}
+.kdb-icon-btn {
+    background: rgba(255, 253, 249, 0.94);
+    border: 1px solid #E7DFD5;
+    color: #2C1810;
+    box-shadow: 0 4px 12px rgba(44, 24, 16, 0.14);
+}
+.kdb-icon-btn.is-active {
+    background: #EA580C;
+    border-color: #C2410C;
+    color: #FFFFFF;
+}
+.kdb-icon-btn--close {
+    background: #DC2626;
+    border-color: #B91C1C;
+    color: #FFFFFF;
+}
+.kdb-role-pill {
+    background: rgba(255, 253, 249, 0.95);
+    border: 1.5px solid #E7DFD5;
+    box-shadow: 0 6px 16px rgba(44, 24, 16, 0.15);
+}
+.kdb-role-trigger {
+    color: #2C1810;
+}
+.kdb-role-trigger.is-active {
+    background: #FEF3C7;
+}
+.kdb-role-trigger__copy strong {
+    color: #2C1810;
+}
+.kdb-role-trigger__copy small {
+    color: #78716C;
+}
+.kdb-role-switch-btn {
+    border-left: 1px solid #EAE3DA;
+    background: #FAF6F0;
+    color: #9A3412;
+}
+.kdb-role-drawer {
+    background: rgba(255, 253, 249, 0.98);
+    border: 1px solid #E7DFD5;
+    box-shadow: 0 12px 26px rgba(44, 24, 16, 0.18);
+}
+.kdb-role-drawer-btn {
+    border: 1px solid #EAE3DA;
+    background: #FAF8F5;
+    color: #2C1810;
+}
+.kdb-role-drawer-btn.is-active {
+    border-color: #EA580C;
+    background: #FFF7ED;
+    color: #9A3412;
+}
+.kdb-minimap-wrap {
+    background: rgba(255, 253, 249, 0.95);
+    border: 2px solid #E7DFD5;
+    box-shadow: 0 10px 24px rgba(44, 24, 16, 0.18);
+}
+.kdb-toast {
+    background: rgba(255, 253, 249, 0.96);
+    border: 1px solid #FED7AA;
+    color: #2C1810;
+    box-shadow: 0 8px 20px rgba(44, 24, 16, 0.16);
+}
+
+/* 2. Summit Trials, Campaigns, Obby, Builders Bay & Sports Light-Mode HUD Parity */
+.kob-pill,
+.kob-pill--timer,
+.ks-pill--best {
+    background: rgba(255, 253, 249, 0.94);
+    color: #2C1810;
+    border: 1px solid #E7DFD5;
+    box-shadow: 0 4px 12px rgba(44, 24, 16, 0.14);
+}
+.kob-icon-btn,
+.kbb-hud-btn,
+.kbb-zoom-btn {
+    background: rgba(255, 253, 249, 0.94);
+    color: #2C1810;
+    border: 1px solid #E7DFD5;
+    box-shadow: 0 4px 12px rgba(44, 24, 16, 0.14);
+}
+.kob-icon-btn--close {
+    background: #DC2626;
+    border-color: #B91C1C;
+    color: #FFFFFF;
+}
+.k-zoom-badge,
+.kbb-prompt-bar {
+    background: rgba(255, 253, 249, 0.95);
+    color: #2C1810;
+    border: 1px solid #E7DFD5;
+    box-shadow: 0 6px 16px rgba(44, 24, 16, 0.14);
+}
+.kob-hud {
+    pointer-events: none;
+}
+.kob-hud button,
+.kob-hud .kob-joy-zone,
+.kob-hud .kmc-btn,
+.kob-hud .kob-topbar,
+.kob-hud .kbb-zoom-dock {
+    pointer-events: auto;
+}
+
+/* 3. Minimalist Dawnbreak & Summit Trials Modals (Light Nav Bar + Breathable Spacing) */
+.eh-db-top-strip {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 6px;
+}
+.eh-db-sky-progress--slim {
+    flex: 1 1 auto;
+    margin: 0;
+    padding: 7px 10px;
+}
+.eh-db-more-toggle {
+    flex: 0 0 auto;
+    padding: 8px 11px;
+    border-radius: 12px;
+    border: 1px solid #E7DFD5;
+    background: #FAF8F5;
+    color: #2C1810;
+    font-size: 11.5px;
+    font-weight: 800;
+    cursor: pointer;
+    white-space: nowrap;
+}
+.eh-db-more-toggle.is-open {
+    background: #FFF7ED;
+    border-color: #EA580C;
+    color: #9A3412;
+}
+.eh-db-more-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px;
+    margin-bottom: 8px;
+    border-radius: 14px;
+    background: #FAF8F5;
+    border: 1px solid #EAE3DA;
+}
+.eh-db-back-map-btn {
+    align-self: flex-start;
+    margin-bottom: 6px;
+    padding: 6px 11px;
+    border-radius: 999px;
+    border: 1px solid #E7DFD5;
+    background: #FFFDF9;
+    color: #2C1810;
+    font-size: 12px;
+    font-weight: 800;
+    cursor: pointer;
+}
+.eh-db-map-nav-bar {
+    background: #FAF8F5;
+    border: 1px solid #EAE3DA;
+}
+.eh-db-map-nav-bar .eh-db-zoom-back-btn {
+    background: #FFFFFF;
+    border: 1px solid #D6CFC7;
+    color: #2C1810;
+    box-shadow: none;
+}
+.eh-db-map-nav-bar .eh-db-zoom-title {
+    color: #2C1810;
+}
+.eh-db-drawer--minimal {
+    background: #FFFFFF;
+    border: 1px solid #EAE3DA;
+    padding: 10px 12px;
+    gap: 6px;
+}
+.eh-db-drawer__meta {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+.eh-db-drawer__sub {
+    font-size: 11px;
+    font-weight: 700;
+    color: #78716C;
+}
+.eh-db-details-fold {
+    font-size: 12px;
+    color: #57534E;
+}
+.eh-db-details-fold summary {
+    cursor: pointer;
+    font-weight: 700;
+    color: #9A3412;
+    list-style: none;
+    user-select: none;
+}
+.eh-db-details-fold summary::-webkit-details-marker {
+    display: none;
+}
+.eh-db-details-fold summary::after {
+    content: ' \25BE';
+}
+.eh-db-details-fold[open] summary::after {
+    content: ' \25B4';
+}
+.eh-db-drawer__prompt {
+    display: block;
+    margin-top: 6px;
+    color: #78350F;
+    font-weight: 600;
+}
+.kst-back-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-bottom: 4px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    border: 1px solid #E7DFD5;
+    background: #FAF8F5;
+    color: #2C1810;
+    font-size: 11.5px;
+    font-weight: 800;
+    cursor: pointer;
+}
+.kst-short-lead {
+    margin: 0 0 10px;
+    font-size: 13px;
+    font-weight: 600;
+    color: #57534E;
+}
+.kst-sub-actions {
+    display: flex;
+    gap: 8px;
+    margin: 8px 0 10px;
+}
+.kst-sub-actions .kst-btn {
+    flex: 1 1 0;
+}

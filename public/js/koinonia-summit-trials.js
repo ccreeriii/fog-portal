@@ -16,8 +16,8 @@
      100% delegated data-kst-* listeners, strict escapeHtml(), zero WebGL leaks.
    ========================================================================== */
 
-import { KoinoniaObbyEngine, formatSpeedrunMs } from './koinonia-obby-core.js?v=205';
-import { createMainMapCameraRig, resolveActivePlayerAvatarConfig, resolveActivePlayerDisplayName } from './koinonia-main-map-rig.js?v=205';
+import { KoinoniaObbyEngine, formatSpeedrunMs } from './koinonia-obby-core.js?v=206';
+import { createMainMapCameraRig, resolveActivePlayerAvatarConfig, resolveActivePlayerDisplayName } from './koinonia-main-map-rig.js?v=206';
 
 const OVERLAY_ID = 'koinoniaSummitTrialsOverlay';
 
@@ -452,7 +452,9 @@ export const KoinoniaSummitTrials = {
         loadingBoard: false,
         lastResult: null,
         errorMsg: '',
-        view: 'hub' // 'hub' | 'result'
+        view: 'hub', // 'hub' | 'result'
+        step: 'courses', // 'courses' | 'detail'
+        showBoard: false
     },
     boundClickHandler: null,
     boundKeyHandler: null,
@@ -464,8 +466,12 @@ export const KoinoniaSummitTrials = {
     open(options = {}) {
         this.opts = options && typeof options === 'object' ? { ...options } : {};
         this.isOpenFlag = true;
+        this.state.showBoard = false;
         if (options.courseSlug && SUMMIT_TRIALS_COURSES.some((c) => c.slug === options.courseSlug)) {
             this.state.selectedCourse = options.courseSlug;
+            this.state.step = 'detail';
+        } else {
+            this.state.step = 'courses';
         }
         if (options.featuredCourseSlug) {
             this.state.featuredCourseSlug = options.featuredCourseSlug;
@@ -531,12 +537,26 @@ export const KoinoniaSummitTrials = {
                 this.close();
                 return;
             }
+            if (target.closest('[data-kst-back-courses]')) {
+                this.state.step = 'courses';
+                this.state.showBoard = false;
+                this.render();
+                return;
+            }
+            if (target.closest('[data-kst-toggle-board]')) {
+                this.state.showBoard = !this.state.showBoard;
+                this.render();
+                if (this.state.showBoard) void this.fetchLeaderboard();
+                return;
+            }
             const courseBtn = target.closest('[data-kst-course]');
             if (courseBtn) {
                 const slug = courseBtn.getAttribute('data-kst-course');
                 if (slug) {
                     this.state.selectedCourse = slug;
                     this.state.view = 'hub';
+                    this.state.step = 'detail';
+                    this.state.showBoard = false;
                     this.render();
                     void this.fetchLeaderboard();
                 }
@@ -793,37 +813,52 @@ export const KoinoniaSummitTrials = {
                     </div>
                 `).join(''));
 
-        this.overlayEl.innerHTML = `
-            <div class="kst-card kst-modal">
+        const isDetail = this.state.step === 'detail';
+        this.overlayEl.innerHTML = isDetail ? `
+            <div class="kst-card kst-modal kst-modal--minimal">
                 <div class="kst-head">
                     <div>
-                        <span class="kst-eyebrow">⛰️ Summit Trials · 3 Courses × 3 Tiers</span>
+                        <button type="button" class="kst-back-link" data-kst-back-courses="1">← All Courses</button>
                         <h2 class="kst-title">${escapeHtml(course.icon)} ${escapeHtml(course.title)}</h2>
                     </div>
                     <button type="button" class="kst-close" data-kst-close="1" aria-label="Close">✕</button>
                 </div>
                 <div class="kst-body" data-scrollable="1">
-                    <p class="kst-desc">${escapeHtml(course.description)}</p>
                     ${this.state.errorMsg ? `<div class="kst-error">${escapeHtml(this.state.errorMsg)}</div>` : ''}
-
-                    <div class="kst-section-label">Choose Course</div>
-                    <div class="kst-courses-grid">${courseCardsHtml}</div>
-
-                    <div class="kst-section-label">Choose Difficulty &amp; Mastery Tier</div>
+                    <p class="kst-short-lead">${escapeHtml(course.shortTag)}</p>
+                    <div class="kst-section-label">Difficulty</div>
                     <div class="kst-tier-row">${tierBtnsHtml}</div>
-                    <div class="kst-tier-hint">${escapeHtml(tier.subtitle)}</div>
-
                     <div class="kst-actions">
                         <button type="button" class="kst-btn kst-btn--primary" data-kst-start="1">🚀 Start ${escapeHtml(tier.shortLabel)} Run</button>
-                        <button type="button" class="kst-btn kst-btn--secondary" data-kst-share="1">🔗 Share Course</button>
                     </div>
-
-                    <div class="kst-board">
+                    <div class="kst-sub-actions">
+                        <button type="button" class="kst-btn kst-btn--ghost" data-kst-toggle-board="1">🏆 Top 15 ${this.state.showBoard ? '▴' : '▾'}</button>
+                        <button type="button" class="kst-btn kst-btn--ghost" data-kst-share="1">🔗 Share</button>
+                    </div>
+                    <div class="kst-board" ${this.state.showBoard ? '' : 'hidden'}>
                         <div class="kst-board__head">
-                            <span>🏆 Top 15 Speedrun Standings (${escapeHtml(tier.shortLabel)})</span>
+                            <span>🏆 Top 15 (${escapeHtml(tier.shortLabel)})</span>
                         </div>
                         <div class="kst-board__list">${boardRowsHtml}</div>
                     </div>
+                    <details class="eh-db-details-fold">
+                        <summary>About this course</summary>
+                        <p class="kst-desc" style="margin:6px 0 0;">${escapeHtml(course.description)}</p>
+                    </details>
+                </div>
+            </div>
+        ` : `
+            <div class="kst-card kst-modal kst-modal--minimal">
+                <div class="kst-head">
+                    <div>
+                        <span class="kst-eyebrow">⛰️ Summit Trials</span>
+                        <h2 class="kst-title">Choose a Course</h2>
+                    </div>
+                    <button type="button" class="kst-close" data-kst-close="1" aria-label="Close">✕</button>
+                </div>
+                <div class="kst-body" data-scrollable="1">
+                    ${this.state.errorMsg ? `<div class="kst-error">${escapeHtml(this.state.errorMsg)}</div>` : ''}
+                    <div class="kst-courses-grid">${courseCardsHtml}</div>
                 </div>
             </div>
         `;

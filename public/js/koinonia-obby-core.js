@@ -21,8 +21,8 @@
    ========================================================================== */
 
 import * as THREE from '/vendor/three/three.module.min.js';
-import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=205';
-import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere } from './koinonia-main-map-rig.js?v=205';
+import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=206';
+import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere } from './koinonia-main-map-rig.js?v=206';
 
 function safeSampleOceanWaveHeight(x = 0, z = 0, elapsed = 0, opts = null) {
     if (typeof window !== 'undefined' && window.KoinoniaScenicHorizon && typeof window.KoinoniaScenicHorizon.sampleOceanWaveHeight === 'function') {
@@ -392,12 +392,14 @@ export const KoinoniaObbyEngine = {
             this.cameraRig = typeof _createRig === 'function' ? _createRig({
                 canvas: renderer.domElement,
                 azimuth: 0,
-                elevation: 0.48,
-                radius: 11.4,
-                minRadius: 6.0,
-                maxRadius: 24.0,
-                followYOffset: 1.25
+                elevation: 0.52,
+                radius: 12.2,
+                minRadius: 5.8,
+                maxRadius: 28.0,
+                followYOffset: 1.25,
+                ignoreSelector: 'button, a, input, [data-kob-joy], .kob-joy-zone, .kob-controls, .kmc-btn, .kob-topbar, .kbb-zoom-dock, .kob-modal-layer, .kob-card'
             }) : null;
+            this._lastRigTargetRadius = null;
             return true;
         } catch (_err) {
             return false;
@@ -1329,8 +1331,23 @@ export const KoinoniaObbyEngine = {
         // Snap camera immediately behind player (wider ocean vista for sailboat regatta)
         const camY = summitFormat === 'sail-regatta' ? 8.2 : (summitFormat === 'courtyard-explorer' ? 8.6 : 6.4);
         const camZ = summitFormat === 'sail-regatta' ? 12.6 : (summitFormat === 'courtyard-explorer' ? 11.4 : 9.2);
-        this.camera.position.set(spawn.x, spawn.y + camY, spawn.z + camZ);
-        this.camera.lookAt(spawn.x, spawn.y + 1.2, spawn.z - 2.4);
+        if (this.cameraRig) {
+            const initR = Math.hypot(camY, camZ);
+            const initEl = Math.atan2(camY, camZ);
+            this.cameraRig.state.defaultRadius = initR;
+            this.cameraRig.state.defaultElevation = initEl;
+            this.cameraRig.state.targetRadius = initR * (Number(this.cameraZoomScale) || 1.0);
+            this.cameraRig.state.radius = this.cameraRig.state.targetRadius;
+            this.cameraRig.state.targetElevation = initEl;
+            this.cameraRig.state.elevation = initEl;
+            this.cameraRig.state.targetAzimuth = 0;
+            this.cameraRig.state.azimuth = 0;
+            this.cameraRig.setFollowTarget(spawn.x, spawn.y, spawn.z, true);
+            this.cameraRig.update(this.camera, 0, spawn);
+        } else {
+            this.camera.position.set(spawn.x, spawn.y + camY, spawn.z + camZ);
+            this.camera.lookAt(spawn.x, spawn.y + 1.2, spawn.z - 2.4);
+        }
     },
 
     beginPlaying({ fresh = false } = {}) {
@@ -2500,10 +2517,19 @@ export const KoinoniaObbyEngine = {
         `;
     },
 
+    _resolvePlayerPos() {
+        const w = this.world;
+        if (w && w.playerPos && Number.isFinite(w.playerPos.x)) return w.playerPos;
+        if (w && w.pos && Number.isFinite(w.pos.x)) return w.pos;
+        if (this.player && this.player.pos && Number.isFinite(this.player.pos.x)) return this.player.pos;
+        if (w && w.playerGroup && w.playerGroup.position && Number.isFinite(w.playerGroup.position.x)) return w.playerGroup.position;
+        return { x: 0, y: 1, z: 0 };
+    },
+
     applyFollowCamera(dt = 0.016, immediate = false) {
         if (!this.camera) return;
         const w = this.world || {};
-        const pos = (this.player && this.player.pos) || { x: 0, y: 1, z: 0 };
+        const pos = this._resolvePlayerPos();
         const isSailRegatta = Boolean(w.isSailRegatta || w.summitFormat === 'sail-regatta');
         const vw = (this.canvasHostEl && this.canvasHostEl.clientWidth) || (typeof window !== 'undefined' && window.innerWidth) || 390;
         const vh = Math.max(1, (this.canvasHostEl && this.canvasHostEl.clientHeight) || (typeof window !== 'undefined' && window.innerHeight) || 844);
@@ -2514,10 +2540,23 @@ export const KoinoniaObbyEngine = {
         const portraitDistMult = isPortrait ? Math.min(1.28, 1 + (0.85 - aspect) * 0.68) : 1.0;
         const baseY = isSailRegatta ? 8.2 : (w.summitFormat === 'courtyard-explorer' ? 8.6 : 6.4);
         const baseZ = (isSailRegatta ? 12.6 : (w.summitFormat === 'courtyard-explorer' ? 11.4 : 9.2)) * portraitDistMult;
-        if (this.cameraRig && Math.abs(this.cameraRig.state.azimuth) > 0.01) {
-            this.cameraRig.state.targetRadius = Math.max(this.cameraRig.state.minRadius, Math.min(this.cameraRig.state.maxRadius, baseZ * zScale));
+        const baseRadius = Math.hypot(baseY, baseZ);
+        if (this.cameraRig) {
+            const rigR = Number(this.cameraRig.state.targetRadius);
+            if (this._lastRigTargetRadius !== null && Number.isFinite(rigR) && Math.abs(rigR - this._lastRigTargetRadius) > 0.01 && baseRadius > 0.1) {
+                const derivedScale = clamp(Math.round((rigR / baseRadius) * 100) / 100, 0.60, 1.85);
+                this.cameraZoomScale = derivedScale;
+                this._lastRigTargetRadius = rigR;
+            } else {
+                const desiredR = clamp(baseRadius * this.cameraZoomScale, this.cameraRig.state.minRadius, this.cameraRig.state.maxRadius);
+                this.cameraRig.state.targetRadius = desiredR;
+                this._lastRigTargetRadius = desiredR;
+                if (immediate) this.cameraRig.state.radius = desiredR;
+            }
             if (immediate) {
                 this.cameraRig.state.radius = this.cameraRig.state.targetRadius;
+                this.cameraRig.state.azimuth = this.cameraRig.state.targetAzimuth;
+                this.cameraRig.state.elevation = this.cameraRig.state.targetElevation;
                 this.cameraRig.setFollowTarget(pos.x, pos.y, pos.z, true);
             }
             this.cameraRig.update(this.camera, immediate ? 0 : dt, pos);
@@ -2551,9 +2590,7 @@ export const KoinoniaObbyEngine = {
 
     adjustZoom(delta) {
         this.cameraZoomScale = clamp(Math.round(((Number(this.cameraZoomScale) || 1.0) + (Number(delta) || 0)) * 100) / 100, 0.60, 1.85);
-        if (this.cameraRig) {
-            this.cameraRig.zoomBy((Number(delta) || 0) * 10.0);
-        }
+        this._lastRigTargetRadius = null;
         this.applyFollowCamera(0.016, true);
         this.showZoomFeedback(this.cameraZoomScale);
         return this.cameraZoomScale;
@@ -2561,8 +2598,9 @@ export const KoinoniaObbyEngine = {
 
     resetCameraZoom() {
         this.cameraZoomScale = 1.0;
+        this._lastRigTargetRadius = null;
         if (this.cameraRig) {
-            this.cameraRig.recenter(this.player ? this.player.pos : null, { immediate: true });
+            this.cameraRig.recenter(this._resolvePlayerPos(), { immediate: true });
         }
         this.applyFollowCamera(0.016, true);
         this.showZoomFeedback(this.cameraZoomScale);

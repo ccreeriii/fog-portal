@@ -29,9 +29,9 @@
    ========================================================================== */
 
 import * as DEFAULT_THREE from '/vendor/three/three.module.min.js';
-import { buildScenicHorizonBackdrop, sampleOceanWaveHeight } from './koinonia-scenic-horizon.js?v=205';
-import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=205';
-import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere, buildMainMapScenicBase, stepAvatarHeading } from './koinonia-main-map-rig.js?v=205';
+import { buildScenicHorizonBackdrop, sampleOceanWaveHeight } from './koinonia-scenic-horizon.js?v=206';
+import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=206';
+import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere, buildMainMapScenicBase, stepAvatarHeading } from './koinonia-main-map-rig.js?v=206';
 
 const OVERLAY_ID = 'koinoniaDawnbreakOverlay';
 const SEASON_SLUG = 'jan-2027-dawnbreak';
@@ -2395,13 +2395,17 @@ export class DawnbreakMissionEngine {
             </div>
             <div class="kdb-hud-top">
                 <div class="kdb-hud-title" data-no-orbit="1">
-                    <span class="kdb-pill">Day ${this.layout.day} · ${escapeHtml(this.layout.biomeIcon)} ${escapeHtml(this.layout.biomeLabel)}</span>
-                    <strong>${escapeHtml(this.dayDef.title)}</strong>
+                    <div class="kdb-hud-head-row">
+                        <span class="kdb-pill">Day ${this.layout.day} · ${escapeHtml(this.layout.biomeIcon)} <span data-kdb-progress-val="1">0/${this.layout.targets.length} Goals</span></span>
+                        <button type="button" class="kdb-hud-more-btn" data-kdb-hud-expand="1" aria-expanded="false" aria-label="Mission details">▾</button>
+                    </div>
                     <div class="kdb-step-banner" data-kdb-step-banner="1">${escapeHtml(this.getLiveStepPrompt())}</div>
-                    <div class="kdb-hud-stats kdb-resolve-bar">
-                        <span class="kdb-stat-chip">🏮 <strong data-kdb-resolve-val="1">100%</strong></span>
-                        <span class="kdb-stat-chip" data-kdb-progress-val="1">0/${this.layout.targets.length} Goals</span>
-                        <span class="kdb-stat-chip kdb-stat-chip--peace" data-kdb-anchor-badge="1">✨ Peace Boost Ready</span>
+                    <div class="kdb-hud-extra" data-kdb-hud-extra="1" hidden>
+                        <strong>${escapeHtml(this.dayDef.title)}</strong>
+                        <div class="kdb-hud-stats kdb-resolve-bar">
+                            <span class="kdb-stat-chip">🏮 <strong data-kdb-resolve-val="1">100%</strong></span>
+                            <span class="kdb-stat-chip kdb-stat-chip--peace" data-kdb-anchor-badge="1">✨ Peace Boost Ready</span>
+                        </div>
                     </div>
                 </div>
                 <div class="kdb-hud-actions" data-no-orbit="1">
@@ -2559,6 +2563,16 @@ export class DawnbreakMissionEngine {
         this.boundClick = (ev) => {
             const target = ev.target;
             if (!target || !target.closest) return;
+            const hudExpBtn = target && target.closest ? target.closest('[data-kdb-hud-expand]') : null;
+            if (hudExpBtn) {
+                const extra = this.overlayEl && this.overlayEl.querySelector('[data-kdb-hud-extra="1"]');
+                if (extra) {
+                    extra.hidden = !extra.hidden;
+                    hudExpBtn.textContent = extra.hidden ? '\u25BE' : '\u25B4';
+                    hudExpBtn.setAttribute('aria-expanded', extra.hidden ? 'false' : 'true');
+                }
+                return;
+            }
             if (target.closest('[data-kdb-exit]')) {
                 this.close();
                 return;

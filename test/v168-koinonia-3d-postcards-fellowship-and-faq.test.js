@@ -788,14 +788,14 @@ test('v168 — Koinonia 3D Phase 3: Shareable 3D Postcards, Matthew 6 Incognito 
         }
     });
 
-    await t.test('4. In-App /faq/ v168 Sync, Wave 1 Contact Support Security & fog-portal-v205 Precache Parity', async () => {
-        assert.equal(FAQ_ASSET_VERSION, '205', 'FAQ_ASSET_VERSION must be 168');
+    await t.test('4. In-App /faq/ v168 Sync, Wave 1 Contact Support Security & fog-portal-v206 Precache Parity', async () => {
+        assert.equal(FAQ_ASSET_VERSION, '206', 'FAQ_ASSET_VERSION must be 168');
 
         const faqRes = await sandbox.request('/faq/');
         assert.equal(faqRes.status, 200, 'GET /faq/ must return HTTP 200');
-        assert.ok(faqRes.text.includes('v205 / Current Portal Features'), '/faq/ must display v168 release pill');
-        assert.ok(faqRes.text.includes('/css/fog-faq.css?v=205'));
-        assert.ok(faqRes.text.includes('/js/fog-faq.js?v=205'));
+        assert.ok(faqRes.text.includes('v206 / Current Portal Features'), '/faq/ must display v168 release pill');
+        assert.ok(faqRes.text.includes('/css/fog-faq.css?v=206'));
+        assert.ok(faqRes.text.includes('/js/fog-faq.js?v=206'));
 
         // All 3 phases of Koinonia 3D + core Portal features present in /faq/
         for (const phrase of [
@@ -838,7 +838,7 @@ test('v168 — Koinonia 3D Phase 3: Shareable 3D Postcards, Matthew 6 Incognito 
             renderFaqPageHtml({ authenticated: false }),
             'public/faq/index.html must match renderFaqPageHtml({ authenticated: false }) byte-for-byte'
         );
-        assert.ok(faqShim.includes('/js/fog-faq.js?v=205'), 'public/faq/faq.js must reference /js/fog-faq.js?v=205');
+        assert.ok(faqShim.includes('/js/fog-faq.js?v=206'), 'public/faq/faq.js must reference /js/fog-faq.js?v=206');
 
         // Wave 1 Contact Support security preserved
         assert.ok(faqRes.text.includes('id="faqSupportGuest"'));
@@ -855,27 +855,27 @@ test('v168 — Koinonia 3D Phase 3: Shareable 3D Postcards, Matthew 6 Incognito 
         });
         assert.equal(unauthSupport.status, 401, 'Wave 1 Contact Support must strictly reject unauthenticated POST /api/help/contact-support with 401');
 
-        // fog-portal-v205 cache-busting & 100% index.html -> sw.js precache parity
-        assert.ok(swSource.includes("const CACHE_NAME = 'fog-portal-v205';"));
+        // fog-portal-v206 cache-busting & 100% index.html -> sw.js precache parity
+        assert.ok(swSource.includes("const CACHE_NAME = 'fog-portal-v206';"));
         assert.ok(swSource.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v201';"));
-        assert.ok(swSource.includes("'/js/koinonia-postcard.js?v=205'"));
-        assert.ok(swSource.includes("'/js/koinonia-world-map.js?v=205'"));
-        assert.ok(swSource.includes("'/js/ember-haven-chapters.js?v=205'"));
-        assert.ok(swSource.includes("'/js/ember-haven-3d.js?v=205'"));
-        assert.ok(swSource.includes("'/css/ember-haven-3d.css?v=205'"));
-        assert.ok(swSource.includes("'/js/fog-offline-cache.js?v=205'"));
-        assert.ok(swSource.includes("'/js/fog-offline-outbox.js?v=205'"));
-        assert.ok(swSource.includes("'/css/fog-faq.css?v=205'"));
-        assert.ok(swSource.includes("'/js/fog-faq.js?v=205'"));
+        assert.ok(swSource.includes("'/js/koinonia-postcard.js?v=206'"));
+        assert.ok(swSource.includes("'/js/koinonia-world-map.js?v=206'"));
+        assert.ok(swSource.includes("'/js/ember-haven-chapters.js?v=206'"));
+        assert.ok(swSource.includes("'/js/ember-haven-3d.js?v=206'"));
+        assert.ok(swSource.includes("'/css/ember-haven-3d.css?v=206'"));
+        assert.ok(swSource.includes("'/js/fog-offline-cache.js?v=206'"));
+        assert.ok(swSource.includes("'/js/fog-offline-outbox.js?v=206'"));
+        assert.ok(swSource.includes("'/css/fog-faq.css?v=206'"));
+        assert.ok(swSource.includes("'/js/fog-faq.js?v=206'"));
 
         assert.ok(indexHtml.includes('fog_sw_reloaded_v199'));
-        assert.ok(indexHtml.includes('/css/ember-haven-3d.css?v=205'));
-        assert.ok(indexHtml.includes('/js/fog-offline-cache.js?v=205'));
-        assert.ok(indexHtml.includes('/js/fog-offline-outbox.js?v=205'));
-        assert.ok(indexHtml.includes('<script type="module" src="/js/ember-haven-3d.js?v=205"></script>'));
-        assert.ok(engineJs.includes("from './ember-haven-chapters.js?v=205'"));
-        assert.ok(engineJs.includes("from './koinonia-world-map.js?v=205'"));
-        assert.ok(engineJs.includes("from './koinonia-postcard.js?v=205'"));
+        assert.ok(indexHtml.includes('/css/ember-haven-3d.css?v=206'));
+        assert.ok(indexHtml.includes('/js/fog-offline-cache.js?v=206'));
+        assert.ok(indexHtml.includes('/js/fog-offline-outbox.js?v=206'));
+        assert.ok(indexHtml.includes('<script type="module" src="/js/ember-haven-3d.js?v=206"></script>'));
+        assert.ok(engineJs.includes("from './ember-haven-chapters.js?v=206'"));
+        assert.ok(engineJs.includes("from './koinonia-world-map.js?v=206'"));
+        assert.ok(engineJs.includes("from './koinonia-postcard.js?v=206'"));
 
         const indexAssets = extractIndexLocalAssets(indexHtml);
         const missingFromSw = indexAssets.filter((url) => !swSource.includes(`'${url}'`));

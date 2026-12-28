@@ -32,7 +32,7 @@ import {
     buildSanctuaryRelicsGroup,
     updateSanctuaryRelics,
     createChapterStage
-} from './ember-haven-chapters.js?v=205';
+} from './ember-haven-chapters.js?v=206';
 import {
     DEFAULT_ARCHIPELAGO_PLACES,
     PUBLIC_GENERAL_DISTRICTS,
@@ -62,35 +62,35 @@ import {
     stepFreeRoamWalker,
     createOuterCrowdManager,
     updatePlayerWalk
-} from './koinonia-world-map.js?v=205';
+} from './koinonia-world-map.js?v=206';
 import {
     composeKoinoniaPostcard
-} from './koinonia-postcard.js?v=205';
+} from './koinonia-postcard.js?v=206';
 import {
     KoinoniaSports
-} from './koinonia-sports.js?v=205';
+} from './koinonia-sports.js?v=206';
 import {
     KoinoniaStoryRescue
-} from './koinonia-story-rescue.js?v=205';
+} from './koinonia-story-rescue.js?v=206';
 import {
     KoinoniaObbyCore,
     formatSpeedrunMs
-} from './koinonia-obby-core.js?v=205';
+} from './koinonia-obby-core.js?v=206';
 import {
     KoinoniaAlphaSession1
-} from './koinonia-alpha-session1.js?v=205';
+} from './koinonia-alpha-session1.js?v=206';
 import {
     KoinoniaAlphaSession2
-} from './koinonia-alpha-session2.js?v=205';
+} from './koinonia-alpha-session2.js?v=206';
 import {
     buildScenicHorizonBackdrop
-} from './koinonia-scenic-horizon.js?v=205';
+} from './koinonia-scenic-horizon.js?v=206';
 import {
     KoinoniaAlphaHub
-} from './koinonia-alpha-hub.js?v=205';
-import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=205';
-import { KoinoniaSummitTrials } from './koinonia-summit-trials.js?v=205';
-import { createMainMapCameraRig, stepAvatarHeading } from './koinonia-main-map-rig.js?v=205';
+} from './koinonia-alpha-hub.js?v=206';
+import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=206';
+import { KoinoniaSummitTrials } from './koinonia-summit-trials.js?v=206';
+import { createMainMapCameraRig, stepAvatarHeading } from './koinonia-main-map-rig.js?v=206';
 
 const TREE_STAGE_THRESHOLDS = [0, 100, 300, 600, 1000, 1600, 2500];
 
@@ -10011,7 +10011,7 @@ const EmberHavenEngine = {
             : null;
         if (!sfApi) {
             try {
-                const mod = await import('./koinonia-sports-fest.js?v=205');
+                const mod = await import('./koinonia-sports-fest.js?v=206');
                 sfApi = (mod && (mod.default || mod.KoinoniaSportsFest))
                     || (typeof window !== 'undefined' ? window.KoinoniaSportsFest : null);
             } catch (_err) {
@@ -10257,7 +10257,7 @@ const EmberHavenEngine = {
             : null;
         if (!buildersApi) {
             try {
-                const mod = await import('./koinonia-builders-bay.js?v=205');
+                const mod = await import('./koinonia-builders-bay.js?v=206');
                 buildersApi = (mod && (mod.default || mod.KoinoniaBuildersBay))
                     || (typeof window !== 'undefined' ? window.KoinoniaBuildersBay : null);
             } catch (_err) {
@@ -10582,22 +10582,22 @@ const EmberHavenEngine = {
                 ? (selectedDay.completed ? `▶ Replay Day ${selectedDay.day}` : `▶ Play Day ${selectedDay.day}`)
                 : `🔒 Day ${selectedDay.day} Locked`;
             return `
-                <div class="eh-db-drawer" data-eh-db-drawer="1">
+                <div class="eh-db-drawer eh-db-drawer--minimal" data-eh-db-drawer="1">
                     <div class="eh-db-drawer__top">
-                        <div>
-                            <div class="eh-db-drawer__badges">
-                                <span class="eh-db-badge">${escapeHtml(selRegion.icon)} ${escapeHtml(selRegion.label)}</span>
-                                <span class="eh-db-badge eh-db-badge--trait">💛 ${escapeHtml(selectedDay.characterTrait || 'Teamwork')}</span>
-                                <span class="eh-db-badge eh-db-badge--mode">${modeLabel}</span>
-                            </div>
+                        <div class="eh-db-drawer__meta">
+                            <span class="eh-db-drawer__sub">${escapeHtml(selRegion.icon)} ${escapeHtml(selRegion.label)} · ${modeLabel}</span>
                             <h4 class="eh-db-drawer__title">Day ${selectedDay.day}: ${escapeHtml(selectedDay.title)}</h4>
                         </div>
                         <button type="button" class="eh-btn-primary eh-btn-sm" data-eh-launch-dawnbreak-day="${selectedDay.day}" ${selectedDay.unlocked ? '' : 'disabled'}>${playLabel}</button>
                     </div>
-                    <p class="eh-db-drawer__brief">${escapeHtml(selectedDay.objectiveLabel || '')}</p>
-                    <div class="eh-db-drawer__foot">
-                        <small>🔥 Hangout Prompt: ${escapeHtml(selectedDay.hangoutPrompt || '')}</small>
-                    </div>
+                    <details class="eh-db-details-fold">
+                        <summary>Mission brief &amp; prompt</summary>
+                        <p class="eh-db-drawer__brief">${escapeHtml(selectedDay.objectiveLabel || '')}</p>
+                        <div class="eh-db-drawer__badges" style="margin-top:6px;">
+                            <span class="eh-db-badge eh-db-badge--trait">💛 ${escapeHtml(selectedDay.characterTrait || 'Teamwork')}</span>
+                        </div>
+                        <small class="eh-db-drawer__prompt">🔥 ${escapeHtml(selectedDay.hangoutPrompt || '')}</small>
+                    </details>
                 </div>
             `;
         })() : '';
@@ -10633,30 +10633,36 @@ const EmberHavenEngine = {
                     </div>
                     <button type="button" class="eh-sheet__close" data-ember-haven-action="close-sheet" aria-label="Close">✕</button>
                 </div>
-                <div class="eh-sheet__body" data-scrollable="1">
-                    <div class="eh-db-sky-progress">
-                        <div class="eh-db-sky-progress__head">
-                            <strong>Sky Phase: ${escapeHtml((data.currentSkyPhase && data.currentSkyPhase.label) || 'Breezy Indigo')}</strong>
-                            <span>${completedCount} / 30 Days (${pct}%)</span>
+                <div class="eh-sheet__body eh-db-body--minimal" data-scrollable="1">
+                    <div class="eh-db-top-strip">
+                        <div class="eh-db-sky-progress eh-db-sky-progress--slim">
+                            <div class="eh-db-sky-progress__head">
+                                <strong>${completedCount} / 30 Days</strong>
+                                <span>${pct}%</span>
+                            </div>
+                            <div class="eh-db-sky-bar"><div class="eh-db-sky-bar__fill" style="width:${pct}%"></div></div>
                         </div>
-                        <div class="eh-db-sky-bar"><div class="eh-db-sky-bar__fill" style="width:${pct}%"></div></div>
+                        <button type="button" class="eh-db-more-toggle${st.moreOpen ? ' is-open' : ''}" data-eh-db-more-toggle="1" aria-expanded="${st.moreOpen ? 'true' : 'false'}">☰ Roles &amp; List ${st.moreOpen ? '▴' : '▾'}</button>
                     </div>
-                    <div class="eh-db-roles-strip">${rolesHtml}</div>
-                    <div class="eh-db-view-bar">
-                        <div class="eh-db-view-toggle" role="tablist" aria-label="Overworld View Mode">
-                            <button type="button" class="eh-db-view-btn${viewMode === 'map' ? ' is-active' : ''}" data-eh-dawnbreak-view="map">🗺️ Archipelago Map</button>
-                            <button type="button" class="eh-db-view-btn${viewMode === 'list' ? ' is-active' : ''}" data-eh-dawnbreak-view="list">📋 List View</button>
+                    <div class="eh-db-more-panel" data-eh-db-more-panel="1" ${st.moreOpen ? '' : 'hidden'}>
+                        <div class="eh-db-view-bar">
+                            <div class="eh-db-view-toggle" role="tablist" aria-label="Overworld View Mode">
+                                <button type="button" class="eh-db-view-btn${viewMode === 'map' ? ' is-active' : ''}" data-eh-dawnbreak-view="map">🗺️ Archipelago Map</button>
+                                <button type="button" class="eh-db-view-btn${viewMode === 'list' ? ' is-active' : ''}" data-eh-dawnbreak-view="list">📋 List View</button>
+                            </div>
+                            <div class="eh-db-map-legend">
+                                <span><i class="eh-db-legend-dot eh-db-legend-dot--done"></i>Done</span>
+                                <span><i class="eh-db-legend-dot eh-db-legend-dot--current"></i>Next</span>
+                                <span><i class="eh-db-legend-dot eh-db-legend-dot--unlocked"></i>Unlocked</span>
+                                <span><i class="eh-db-legend-dot eh-db-legend-dot--locked"></i>Locked</span>
+                            </div>
                         </div>
-                        <div class="eh-db-map-legend">
-                            <span><i class="eh-db-legend-dot eh-db-legend-dot--done"></i>Done</span>
-                            <span><i class="eh-db-legend-dot eh-db-legend-dot--current"></i>Next</span>
-                            <span><i class="eh-db-legend-dot eh-db-legend-dot--unlocked"></i>Unlocked</span>
-                            <span><i class="eh-db-legend-dot eh-db-legend-dot--locked"></i>Locked</span>
-                        </div>
+                        <div class="eh-db-roles-strip">${rolesHtml}</div>
+                        ${keepsakeHtml}
+                        <div class="eh-blessings-note">💛 ${escapeHtml(data.pastoralNote || 'Dawnbreak celebrates friendship, teamwork, and showing up for each other — never a holiness score.')}</div>
                     </div>
+                    ${viewMode === 'list' ? '<button type="button" class="eh-db-back-map-btn" data-eh-dawnbreak-view="map">← Back to Archipelago Map</button>' : ''}
                     ${mainViewHtml}
-                    ${keepsakeHtml}
-                    <div class="eh-blessings-note">💛 ${escapeHtml(data.pastoralNote || 'Dawnbreak celebrates friendship, teamwork, and showing up for each other — never a holiness score.')}</div>
                 </div>
             </div>
         `;
@@ -10675,7 +10681,7 @@ const EmberHavenEngine = {
             : null;
         if (!dbApi) {
             try {
-                const mod = await import('./koinonia-dawnbreak-3d.js?v=205');
+                const mod = await import('./koinonia-dawnbreak-3d.js?v=206');
                 dbApi = (mod && (mod.default || mod.KoinoniaDawnbreak3D))
                     || (typeof window !== 'undefined' ? window.KoinoniaDawnbreak3D : null);
             } catch (_err) {
@@ -10719,7 +10725,7 @@ const EmberHavenEngine = {
             : null;
         if (!campApi) {
             try {
-                const mod = await import('./koinonia-campaigns.js?v=205');
+                const mod = await import('./koinonia-campaigns.js?v=206');
                 campApi = (mod && (mod.default || mod.KoinoniaCampaigns))
                     || (typeof window !== 'undefined' ? window.KoinoniaCampaigns : null);
             } catch (_err) {
@@ -13357,6 +13363,14 @@ const EmberHavenEngine = {
                     this.audio.playSoftClick();
                     this.closeHudPopovers(false);
                     void this.openDawnbreakHub();
+                    return;
+                }
+                const dbMoreBtn = target.closest('[data-eh-db-more-toggle]');
+                if (dbMoreBtn) {
+                    this.audio.playSoftClick();
+                    if (!this.dawnbreakState) this.dawnbreakState = { loading: false, data: null, selectedWeek: 1, selectedDay: 1, viewMode: 'map', moreOpen: false, errorMsg: '' };
+                    this.dawnbreakState.moreOpen = !this.dawnbreakState.moreOpen;
+                    this.renderDawnbreakChapterModal();
                     return;
                 }
                 const dbViewBtn = target.closest('[data-eh-dawnbreak-view]');
