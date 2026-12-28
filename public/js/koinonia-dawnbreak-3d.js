@@ -29,9 +29,185 @@
    ========================================================================== */
 
 import * as DEFAULT_THREE from '/vendor/three/three.module.min.js';
-import { buildScenicHorizonBackdrop, sampleOceanWaveHeight } from './koinonia-scenic-horizon.js?v=210';
-import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=210';
-import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere, buildMainMapScenicBase, stepAvatarHeading, getManilaTimeOfDayPalette, createLiveRoomSync } from './koinonia-main-map-rig.js?v=210';
+import { buildScenicHorizonBackdrop, sampleOceanWaveHeight } from './koinonia-scenic-horizon.js?v=211';
+import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=211';
+import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere, buildMainMapScenicBase, stepAvatarHeading, getManilaTimeOfDayPalette, createLiveRoomSync } from './koinonia-main-map-rig.js?v=211';
+import {
+    createProceduralPBRTextureSet,
+    applyHighContrastCitadelLighting,
+    createTorchBrazierCluster,
+    buildCitadelWarehouse,
+    buildCitadelTower,
+    buildBattlementWall,
+    buildCitadelPavilion,
+    buildObeliskMonument,
+    buildRockyCliffOutcrop,
+    buildAnimatedWaterfallSetPiece,
+    buildCitadelSkylineBackdrop
+} from './koinonia-visual-pbr.js?v=211';
+
+function _getPbrApi() {
+    const winPbr = (typeof window !== 'undefined' && window.KoinoniaVisualPBR) ? window.KoinoniaVisualPBR : null;
+    return {
+        createProceduralPBRTextureSet: typeof createProceduralPBRTextureSet === 'function' ? createProceduralPBRTextureSet : (winPbr && winPbr.createProceduralPBRTextureSet),
+        applyHighContrastCitadelLighting: typeof applyHighContrastCitadelLighting === 'function' ? applyHighContrastCitadelLighting : (winPbr && winPbr.applyHighContrastCitadelLighting),
+        createTorchBrazierCluster: typeof createTorchBrazierCluster === 'function' ? createTorchBrazierCluster : (winPbr && winPbr.createTorchBrazierCluster),
+        buildCitadelWarehouse: typeof buildCitadelWarehouse === 'function' ? buildCitadelWarehouse : (winPbr && winPbr.buildCitadelWarehouse),
+        buildCitadelTower: typeof buildCitadelTower === 'function' ? buildCitadelTower : (winPbr && winPbr.buildCitadelTower),
+        buildBattlementWall: typeof buildBattlementWall === 'function' ? buildBattlementWall : (winPbr && winPbr.buildBattlementWall),
+        buildCitadelPavilion: typeof buildCitadelPavilion === 'function' ? buildCitadelPavilion : (winPbr && winPbr.buildCitadelPavilion),
+        buildObeliskMonument: typeof buildObeliskMonument === 'function' ? buildObeliskMonument : (winPbr && winPbr.buildObeliskMonument),
+        buildRockyCliffOutcrop: typeof buildRockyCliffOutcrop === 'function' ? buildRockyCliffOutcrop : (winPbr && winPbr.buildRockyCliffOutcrop),
+        buildAnimatedWaterfallSetPiece: typeof buildAnimatedWaterfallSetPiece === 'function' ? buildAnimatedWaterfallSetPiece : (winPbr && winPbr.buildAnimatedWaterfallSetPiece),
+        buildCitadelSkylineBackdrop: typeof buildCitadelSkylineBackdrop === 'function' ? buildCitadelSkylineBackdrop : (winPbr && winPbr.buildCitadelSkylineBackdrop)
+    };
+}
+
+export const WEEK1_DAY_VARIANTS = Object.freeze({
+    1: Object.freeze({
+        dayVariant: 'south_lantern_docks',
+        zoneName: 'South Lantern Docks',
+        mechanicKey: 'pier_gaps',
+        mechanicLabel: 'Stepping-Stone Pier Gaps'
+    }),
+    2: Object.freeze({
+        dayVariant: 'canal_rapids_gorge',
+        zoneName: 'Canal Rapids & Waterfall Gorge',
+        mechanicKey: 'moving_barges',
+        mechanicLabel: 'Moving Timber Barges & Sluice Gate'
+    }),
+    3: Object.freeze({
+        dayVariant: 'cargo_yard_cranes',
+        zoneName: 'Cargo Yard & Crane Towers',
+        mechanicKey: 'crane_lift_parkour',
+        mechanicLabel: 'Vertical Crate Parkour & Crane Lift'
+    }),
+    4: Object.freeze({
+        dayVariant: 'citadel_battlements',
+        zoneName: 'Citadel Battlements',
+        mechanicKey: 'wind_gust_ramparts',
+        mechanicLabel: 'Fortress Ramparts & Timed Wind Gusts'
+    }),
+    5: Object.freeze({
+        dayVariant: 'sunken_floodgate_plaza',
+        zoneName: 'Sunken Floodgate Plaza',
+        mechanicKey: 'tidal_stepping_stones',
+        mechanicLabel: 'Tidal Stepping Stones & Obelisk Courtyard'
+    }),
+    6: Object.freeze({
+        dayVariant: 'cliffside_belltower',
+        zoneName: 'Cliffside Belltower Ascent',
+        mechanicKey: 'bounce_and_crumble_cliffs',
+        mechanicLabel: 'Cliff Switchbacks, Bounce Pads & Crumbling Ledges'
+    }),
+    7: Object.freeze({
+        dayVariant: 'great_harbor_bridge_channel',
+        zoneName: 'Great Harbor Bridge & Sea Channel',
+        mechanicKey: 'coop_wind_channel',
+        mechanicLabel: 'Co-Op Sailboat & Wind-Boost Rings'
+    })
+});
+
+export const WEEK1_STEP_PROMPT_BANKS = Object.freeze({
+    1: Object.freeze([
+        Object.freeze({
+            q: 'You leaped across the first lantern dock gap! Who is one friend you are grateful to walk alongside this week?',
+            c: Object.freeze(['A teammate who checks in', 'A friend who listens well', 'Someone who brings good laughs'])
+        }),
+        Object.freeze({
+            q: 'Lighting the breakwater bollard takes steady footing. How can you make a newcomer feel welcome on Day 1?',
+            c: Object.freeze(['Greet them by name first', 'Invite them into the group', 'Share what I know kindly'])
+        }),
+        Object.freeze({
+            q: 'North Harbor Beacon is lit! What kind of friend do you want to be as this 30-day voyage begins?',
+            c: Object.freeze(['Warm and easy to talk to', 'Dependable when it counts', 'Quick to cheer others on'])
+        })
+    ]),
+    2: Object.freeze([
+        Object.freeze({
+            q: 'You checked the West Gorge sluice beside the rapids! What small task can you own today without waiting to be asked?',
+            c: Object.freeze(['Finish a chore early', 'Follow up on a promise', 'Tidy up a shared space'])
+        }),
+        Object.freeze({
+            q: 'Stepping onto a moving timber barge takes balance. How do you stay responsible when your schedule starts shifting?',
+            c: Object.freeze(['Write down my top 3 priorities', 'Communicate early with my crew', 'Handle one step at a time'])
+        }),
+        Object.freeze({
+            q: 'You crossed the roaring waterfall overlook! Why does owning the small details protect the whole team?',
+            c: Object.freeze(['Prevents surprises later', 'Builds quiet trust fast', 'Makes everyone’s load lighter'])
+        })
+    ]),
+    3: Object.freeze([
+        Object.freeze({
+            q: 'Nice climb up the tiered cargo crates! What simple habit helps you start big projects without getting stuck?',
+            c: Object.freeze(['Break it into 5-minute steps', 'Clear my desk before starting', 'Tackle the toughest part first'])
+        }),
+        Object.freeze({
+            q: 'Crossing the elevated timber catwalk takes a clean route. What distraction slows your week down most?',
+            c: Object.freeze(['Endless scrolling between tasks', 'Saying yes to too many things', 'Switching tasks too often'])
+        }),
+        Object.freeze({
+            q: 'You rode the crane lift to the high overlook! How does smart planning free up time for the people you love?',
+            c: Object.freeze(['Less last-minute stress', 'More energy to be present', 'Room to help a friend out'])
+        })
+    ]),
+    4: Object.freeze([
+        Object.freeze({
+            q: 'You climbed the stone stairway onto the fortress ramparts! What makes someone’s word feel rock-solid to you?',
+            c: Object.freeze(['They keep small promises', 'They tell the truth gently', 'They show up when they say'])
+        }),
+        Object.freeze({
+            q: 'Timing your sprint through the crosswind gust took patience. How do you stay trustworthy under pressure?',
+            c: Object.freeze(['Be honest if I need help', 'Never cut corners on quality', 'Keep calm and follow through'])
+        }),
+        Object.freeze({
+            q: 'The East Sea-Gate torch is blazing! What is one promise you want to keep faithfully this week?',
+            c: Object.freeze(['Show up on time for my group', 'Keep a friend’s confidence', 'Finish what I committed to'])
+        })
+    ]),
+    5: Object.freeze([
+        Object.freeze({
+            q: 'You timed the tidal stones to light the West Brazier! Who around you might be carrying a heavy load quietly today?',
+            c: Object.freeze(['A busy family member', 'A friend under deadline stress', 'Someone sitting alone'])
+        }),
+        Object.freeze({
+            q: 'The ancient obelisk plaza glows across the tide. What is one practical kindness you can offer without being asked?',
+            c: Object.freeze(['Send an encouraging note', 'Lend a hand with cleanup', 'Share a snack or coffee'])
+        }),
+        Object.freeze({
+            q: 'All three courtyard braziers shine bright! How does helping someone else change your own outlook?',
+            c: Object.freeze(['Shifts focus off my worries', 'Turns teammates into close friends', 'Brings real joy and peace'])
+        })
+    ]),
+    6: Object.freeze([
+        Object.freeze({
+            q: 'Great spring bounce up to the cliff switchback! What helps you bounce back when a week feels tiring?',
+            c: Object.freeze(['Taking a real screen-free rest', 'Talking it out with a friend', 'Remembering why I started'])
+        }),
+        Object.freeze({
+            q: 'Crossing the crumbling cliff ledges rewards steady momentum. How do you stay committed after the excitement fades?',
+            c: Object.freeze(['Keep a sustainable daily rhythm', 'Celebrate small progress wins', 'Ask a teammate to check in'])
+        }),
+        Object.freeze({
+            q: 'You rang the Harbor Belltower high above the bay! How will you recharge well tonight before tomorrow’s sea voyage?',
+            c: Object.freeze(['Get solid sleep and unplug', 'Spend unhurried time in gratitude', 'Prep calmly for tomorrow'])
+        })
+    ]),
+    7: Object.freeze([
+        Object.freeze({
+            q: 'Your sailboat hit the West Bridge Buoy under the Citadel skyline! What makes teamwork feel effortless on the water?',
+            c: Object.freeze(['Clear, kind communication', 'Everyone knowing their role', 'Cheering each other’s moves'])
+        }),
+        Object.freeze({
+            q: 'Syncing both bridge beacons takes two hands on deck. How can you back up a teammate who is stretched thin?',
+            c: Object.freeze(['Step in to cover a gap', 'Listen and problem-solve together', 'Bring calm, positive energy'])
+        }),
+        Object.freeze({
+            q: 'Week 1 Sea Channel complete! What is one friendship or crew habit from Week 1 you are carrying into Week 2?',
+            c: Object.freeze(['Showing up warmly every day', 'Following through on my part', 'Looking out for my crewmates'])
+        })
+    ])
+});
 
 const OVERLAY_ID = 'koinoniaDawnbreakOverlay';
 const SEASON_SLUG = 'jan-2027-dawnbreak';
@@ -232,11 +408,16 @@ export function buildDawnbreakMissionLayout(dayDef = {}) {
     const isCoop = String(dayDef.mode || '') === 'coop' || objectiveType === 'coop_beacon';
     const region = resolveBiomeForDay(dayDef);
     const biomeInfo = BIOME_META[region] || BIOME_META.harbor_port;
+    const week1Meta = WEEK1_DAY_VARIANTS[dayNum] || null;
 
     const layout = {
         day: dayNum,
         region,
-        biomeLabel: biomeInfo.label,
+        dayVariant: week1Meta ? week1Meta.dayVariant : region,
+        zoneName: week1Meta ? week1Meta.zoneName : biomeInfo.label,
+        mechanicKey: week1Meta ? week1Meta.mechanicKey : region,
+        mechanicLabel: week1Meta ? week1Meta.mechanicLabel : biomeInfo.label,
+        biomeLabel: week1Meta ? week1Meta.zoneName : biomeInfo.label,
         biomeIcon: biomeInfo.icon,
         isBoatMode: Boolean(biomeInfo.isBoatMode),
         bounds: { ...biomeInfo.bounds },
@@ -257,40 +438,145 @@ export function buildDawnbreakMissionLayout(dayDef = {}) {
     };
 
     if (region === 'harbor_port') {
-        layout.spawn = { x: -4.0, y: 0.65, z: 10.2 };
-        layout.botSpawn = { x: -6.5, y: 0.65, z: 9.8 };
-        layout.chapelPos = { x: -9.2, y: 0.65, z: -8.4 };
-        layout.anchorPos = { x: -3.2, y: 0.65, z: 2.5 };
-        layout.dockSupplyPos = { x: -10.5, y: 0.65, z: 5.5 };
-        layout.spirePos = { x: 11.5, y: 0.65, z: -10.5 };
-        layout.palmCoords = [
-            [-14.5, -12.0, 1.05], [-14.2, -3.0, 0.94], [-14.0, 9.5, 0.96],
-            [-3.5, -13.5, 1.08], [3.2, -13.2, 1.0], [10.5, -13.4, 0.92]
-        ];
-        layout.lanternPosts = [
-            [-7.5, 8.5], [1.5, 8.5], [9.5, 8.5], [13.5, 1.0],
-            [13.5, -7.5], [-2.5, -6.5]
-        ];
-        layout.banners = [[-6.0, -3.5], [4.5, -3.5], [12.0, 6.0], [12.0, -5.0]];
-        layout.steppingStones = [[-2.0, 7.5], [3.5, 7.5], [9.5, 7.5], [11.5, 2.0], [11.5, -4.5]];
-        layout.targets = objectiveType === 'calm_squall'
-            ? [
-                { id: 't1', label: 'Crane Yard Neighbor', x: -10.5, z: 2.0, completed: false },
-                { id: 't2', label: 'East Timber Pier', x: 12.2, z: 6.5, completed: false },
-                { id: 't3', label: 'Pavilion Lookout', x: 10.5, z: -8.5, completed: false }
-            ]
-            : [
-                { id: 't1', label: 'West Quay Bollard', x: -10.0, z: 1.5, completed: false, requiresCarry: objectiveType === 'repair_supplies' },
-                { id: 't2', label: 'South Pier Head', x: 4.5, z: 9.2, completed: false, requiresCarry: objectiveType === 'repair_supplies' },
-                { id: 't3', label: 'East Dock Corner', x: 13.0, z: 3.5, completed: false, requiresCarry: objectiveType === 'repair_supplies' },
-                { id: 't4', label: 'North Harbor Beacon', x: 11.2, z: -9.5, completed: false, requiresCarry: objectiveType === 'repair_supplies' }
+        const variant = layout.dayVariant;
+        if (variant === 'canal_rapids_gorge') {
+            // Day 2: Canal Rapids & Waterfall Gorge (Moving Timber Barges + Sluice Gate)
+            layout.spawn = { x: -9.2, y: 0.65, z: 9.8 };
+            layout.botSpawn = { x: -11.2, y: 0.65, z: 9.8 };
+            layout.chapelPos = { x: 12.0, y: 0.65, z: -9.2 };
+            layout.anchorPos = { x: -8.5, y: 0.65, z: 5.8 };
+            layout.dockSupplyPos = { x: -8.5, y: 0.65, z: 8.0 };
+            layout.spirePos = { x: 12.0, y: 0.65, z: -9.2 };
+            layout.palmCoords = [
+                [-14.8, 10.5, 1.05], [-14.8, -10.5, 1.0], [14.8, 10.5, 1.05],
+                [14.8, -2.0, 0.96], [-8.0, -10.8, 1.02], [8.0, 10.8, 0.94]
             ];
+            layout.lanternPosts = [
+                [-6.8, 8.8], [-6.8, -3.5], [0.0, 4.4], [6.8, 3.5], [6.8, -7.8]
+            ];
+            layout.banners = [[-6.5, 2.5], [6.5, -2.5], [0.0, -3.6]];
+            layout.steppingStones = [[-7.2, 4.0], [-4.0, 2.0], [0.0, 1.0], [4.0, -1.0], [7.6, -2.8]];
+            layout.targets = [
+                { id: 'd2_t1', label: 'West Gorge Sluice Post', x: -8.2, y: 0.65, z: 1.2, completed: false },
+                { id: 'd2_t2', label: 'Central Rapids Islet', x: 0.0, y: 0.65, z: -1.8, completed: false },
+                { id: 'd2_t3', label: 'Waterfall Mill Overlook', x: 8.2, y: 0.65, z: -4.5, completed: false }
+            ];
+        } else if (variant === 'cargo_yard_cranes') {
+            // Day 3: Cargo Yard & Crane Towers (Vertical Crate Parkour + Rising Crane Lift)
+            layout.spawn = { x: -8.5, y: 0.65, z: 10.6 };
+            layout.botSpawn = { x: -10.8, y: 0.65, z: 10.6 };
+            layout.chapelPos = { x: -10.5, y: 0.65, z: -9.5 };
+            layout.anchorPos = { x: -4.8, y: 0.65, z: 9.6 };
+            layout.dockSupplyPos = { x: -7.2, y: 0.65, z: 7.2 };
+            layout.spirePos = { x: 9.0, y: 4.2, z: -6.8 };
+            layout.palmCoords = [
+                [-14.8, 11.2, 1.0], [-14.8, -11.5, 1.05], [14.6, 10.2, 0.96],
+                [14.6, -11.5, 1.02], [-2.5, -12.5, 1.0]
+            ];
+            layout.lanternPosts = [
+                [-6.8, 11.0], [-0.5, 4.5], [4.5, 1.2], [7.2, -5.2], [11.8, -4.5]
+            ];
+            layout.banners = [[-3.4, 2.6], [3.6, -2.0], [11.8, -6.8]];
+            layout.steppingStones = [[-6.5, 8.8], [-4.2, 4.5], [-1.5, 1.4], [4.6, -0.5], [7.2, -2.5]];
+            layout.targets = [
+                { id: 'd3_t1', label: 'Tiered Crate Deck', x: -1.5, y: 2.25, z: 0.2, completed: false, requiresCarry: false },
+                { id: 'd3_t2', label: 'Timber Catwalk Span', x: 4.6, y: 3.05, z: -0.5, completed: false, requiresCarry: false },
+                { id: 'd3_t3', label: 'High Crane Overlook', x: 9.0, y: 4.2, z: -6.8, completed: false, requiresCarry: false }
+            ];
+        } else if (variant === 'citadel_battlements') {
+            // Day 4: Citadel Battlements (Fortress Ramparts & Timed Wind Gusts)
+            layout.spawn = { x: 0.0, y: 0.65, z: 10.6 };
+            layout.botSpawn = { x: -2.6, y: 0.65, z: 10.6 };
+            layout.chapelPos = { x: 0.0, y: 0.65, z: -1.2 };
+            layout.anchorPos = { x: 2.8, y: 0.65, z: 7.2 };
+            layout.dockSupplyPos = { x: -3.2, y: 0.65, z: 7.2 };
+            layout.spirePos = { x: 10.2, y: 2.8, z: -9.6 };
+            layout.palmCoords = [
+                [-14.8, 11.2, 1.0], [14.8, 11.2, 1.0], [-6.5, 12.2, 0.94], [6.5, 12.2, 0.94]
+            ];
+            layout.lanternPosts = [
+                [-5.5, 9.8], [5.5, 9.8], [-10.2, 4.0], [-10.2, -7.2], [10.2, -7.2]
+            ];
+            layout.banners = [[-12.2, 2.0], [-12.2, -9.5], [12.2, -9.5], [0.0, -11.5]];
+            layout.steppingStones = [[-5.0, 7.2], [-9.2, 6.2], [-10.2, -3.5], [0.0, -9.6], [7.0, -9.6]];
+            layout.targets = [
+                { id: 'd4_t1', label: 'South-West Bastion', x: -10.2, y: 2.8, z: 1.6, completed: false },
+                { id: 'd4_t2', label: 'North-West Citadel Watch', x: -10.2, y: 2.8, z: -9.6, completed: false },
+                { id: 'd4_t3', label: 'East Sea-Gate Bastion', x: 10.2, y: 2.8, z: -9.6, completed: false }
+            ];
+        } else if (variant === 'sunken_floodgate_plaza') {
+            // Day 5: Sunken Floodgate Plaza (Tidal Stepping Stones & Obelisk Courtyard — 100% open & unobstructed!)
+            layout.spawn = { x: 0.0, y: 0.65, z: 10.6 };
+            layout.botSpawn = { x: -2.8, y: 0.65, z: 10.6 };
+            layout.chapelPos = { x: 0.0, y: 0.65, z: 0.0 };
+            layout.anchorPos = { x: 0.0, y: 0.65, z: 3.2 };
+            layout.dockSupplyPos = { x: -4.2, y: 0.65, z: 9.5 };
+            layout.spirePos = { x: 0.0, y: 0.65, z: -10.8 };
+            layout.palmCoords = [
+                [-10.2, 11.6, 1.0], [10.2, 11.6, 1.0], [-13.5, -4.5, 0.95], [13.5, -4.5, 0.95]
+            ];
+            layout.lanternPosts = [
+                [-6.0, 9.2], [6.0, 9.2], [-3.8, 3.8], [3.8, 3.8], [-3.8, -3.8], [3.8, -3.8]
+            ];
+            layout.banners = [[-9.2, 8.2], [9.2, 8.2], [-4.2, -9.5], [4.2, -9.5]];
+            layout.steppingStones = [[0.0, 7.6], [-4.0, 0.0], [4.0, 0.0], [0.0, -4.0]];
+            layout.targets = [
+                { id: 'd5_t1', label: 'West Floodgate Brazier', x: -11.2, y: 0.65, z: 0.0, completed: false },
+                { id: 'd5_t2', label: 'East Tidal Brazier', x: 11.2, y: 0.65, z: 0.0, completed: false },
+                { id: 'd5_t3', label: 'North Obelisk Shrine Brazier', x: 0.0, y: 0.65, z: -10.8, completed: false }
+            ];
+        } else if (variant === 'cliffside_belltower') {
+            // Day 6: Cliffside Belltower Ascent (Switchbacks, Bounce Ledges & Crumbling Stones)
+            layout.spawn = { x: -4.0, y: 0.65, z: 10.6 };
+            layout.botSpawn = { x: -6.5, y: 0.65, z: 10.6 };
+            layout.chapelPos = { x: 0.0, y: 4.6, z: -14.8 };
+            layout.anchorPos = { x: 0.5, y: 0.65, z: 9.2 };
+            layout.dockSupplyPos = { x: -1.8, y: 0.65, z: 9.2 };
+            layout.spirePos = { x: 0.0, y: 4.6, z: -10.2 };
+            layout.palmCoords = [
+                [-10.2, 11.8, 1.05], [3.2, 11.8, 1.0], [-12.5, 4.8, 0.96],
+                [12.5, 0.8, 1.02], [-5.8, -12.2, 1.08], [5.8, -12.2, 1.08]
+            ];
+            layout.lanternPosts = [
+                [-8.5, 9.2], [2.2, 9.2], [-6.5, 4.2], [6.5, -0.5], [-4.5, -9.2], [4.5, -9.2]
+            ];
+            layout.banners = [[-11.2, 1.2], [11.2, -3.5], [-3.8, -11.5], [3.8, -11.5]];
+            layout.steppingStones = [[-6.8, 8.8], [-8.2, 4.5], [7.8, -3.5], [0.0, -8.5]];
+            layout.targets = [
+                { id: 'd6_t1', label: 'Lower Cliff Switchback', x: -9.0, y: 2.6, z: 2.6, completed: false },
+                { id: 'd6_t2', label: 'Crumble Ridge Overlook', x: 9.2, y: 3.2, z: -2.0, completed: false },
+                { id: 'd6_t3', label: 'Harbor Belltower Crown', x: 0.0, y: 4.6, z: -10.2, completed: false }
+            ];
+        } else {
+            // Day 1: South Lantern Docks (Pier Crossing — preserves v202 warehouse AABB & open water basin!)
+            layout.spawn = { x: -4.5, y: 0.65, z: 10.2 };
+            layout.botSpawn = { x: -7.2, y: 0.65, z: 10.2 };
+            layout.chapelPos = { x: -9.2, y: 0.65, z: -8.4 };
+            layout.anchorPos = { x: -3.2, y: 0.65, z: 1.8 };
+            layout.dockSupplyPos = { x: -6.0, y: 0.65, z: 9.2 };
+            layout.spirePos = { x: 11.8, y: 0.65, z: -8.4 };
+            layout.palmCoords = [
+                [-14.5, -12.0, 1.05], [-14.2, -3.0, 0.94], [-14.0, 9.5, 0.96],
+                [-3.5, -13.5, 1.08], [3.2, -13.2, 1.0], [10.5, -13.4, 0.92]
+            ];
+            layout.lanternPosts = [
+                [-7.5, 8.5], [1.5, 8.5], [8.5, 8.5], [13.8, 1.0],
+                [13.8, -7.5], [-2.5, -6.5]
+            ];
+            layout.banners = [[-6.0, -3.5], [4.5, -3.5], [12.8, 6.2], [12.8, -5.0]];
+            layout.steppingStones = [[-1.5, 8.4], [2.4, 8.4], [7.6, 8.4], [13.4, 6.5], [13.4, 0.5]];
+            layout.targets = [
+                { id: 'd1_t1', label: 'South Lantern Mooring', x: 7.6, y: 0.66, z: 8.4, completed: false },
+                { id: 'd1_t2', label: 'East Breakwater Bollard', x: 13.4, y: 0.66, z: 7.8, completed: false },
+                { id: 'd1_t3', label: 'North Harbor Beacon', x: 11.8, y: 0.65, z: -8.4, completed: false }
+            ];
+        }
     } else if (region === 'open_sea_voyage') {
-        layout.spawn = { x: 0, y: 0.12, z: 16.0 };
+        layout.spawn = { x: 0, y: 0.12, z: 15.8 };
         layout.botSpawn = { x: -4.2, y: 0.12, z: 15.2 };
         layout.chapelPos = { x: 0, y: 0.5, z: -21.5 };
         layout.anchorPos = { x: 0, y: 0.2, z: 8.5 };
-        layout.dockSupplyPos = { x: -7.5, y: 0.2, z: 12.0 };
+        layout.dockSupplyPos = { x: -6.8, y: 0.2, z: 12.0 };
         layout.spirePos = { x: 0, y: 0.6, z: -21.5 };
         layout.palmCoords = [
             [-18.0, 5.5, 1.05], [-16.5, 7.2, 0.9], [17.5, -4.5, 1.1],
@@ -300,32 +586,38 @@ export function buildDawnbreakMissionLayout(dayDef = {}) {
         layout.banners = [[-3.8, -19.5], [3.8, -19.5]];
         layout.steppingStones = [[-3.5, 6.0], [4.0, 1.0], [-4.5, -5.0], [3.5, -11.5]];
         if (isCoop) {
-            layout.targets = [
-                { id: 'op1', label: 'West Channel Buoy', x: -11.0, z: -2.0, completed: false, coopPlate: true },
-                { id: 'op2', label: 'East Channel Buoy', x: 11.0, z: -2.0, completed: false, coopPlate: true },
-                { id: 'op3', label: 'Lighthouse Channel Dock', x: 0.0, z: -17.5, completed: false, isFinalSpire: true }
-            ];
+            layout.targets = dayNum === 7
+                ? [
+                    { id: 'op1', label: 'West Harbor Bridge Buoy', x: -10.5, z: -1.5, completed: false, coopPlate: true },
+                    { id: 'op2', label: 'East Harbor Bridge Buoy', x: 10.5, z: -1.5, completed: false, coopPlate: true },
+                    { id: 'op3', label: 'Lighthouse Channel Beacon', x: 0.0, z: -13.2, completed: false, isFinalSpire: true }
+                ]
+                : [
+                    { id: 'op1', label: 'West Channel Buoy', x: -10.5, z: -2.0, completed: false, coopPlate: true },
+                    { id: 'op2', label: 'East Channel Buoy', x: 10.5, z: -2.0, completed: false, coopPlate: true },
+                    { id: 'op3', label: 'Lighthouse Channel Dock', x: 0.0, z: -13.2, completed: false, isFinalSpire: true }
+                ];
         } else if (objectiveType === 'calm_squall') {
             layout.targets = [
-                { id: 'c1', label: 'West Sea-Stack Post', x: -13.5, z: 2.5, completed: false },
-                { id: 'c2', label: 'East Sandbar Islet', x: 13.5, z: -4.5, completed: false },
-                { id: 'c3', label: 'Lighthouse Pier', x: 0.0, z: -17.2, completed: false }
+                { id: 'c1', label: 'West Sea-Stack Post', x: -11.0, z: 1.5, completed: false },
+                { id: 'c2', label: 'East Sandbar Islet', x: 11.5, z: -4.5, completed: false },
+                { id: 'c3', label: 'Lighthouse Pier', x: 0.0, z: -13.2, completed: false }
             ];
         } else {
             layout.targets = [
-                { id: 't1', label: 'South Channel Buoy', x: -8.5, z: 4.5, completed: false, requiresCarry: objectiveType === 'repair_supplies' },
-                { id: 't2', label: 'West Sea-Stack Marker', x: -12.0, z: -6.5, completed: false, requiresCarry: objectiveType === 'repair_supplies' },
-                { id: 't3', label: 'East Sandbar Buoy', x: 11.5, z: -5.0, completed: false, requiresCarry: objectiveType === 'repair_supplies' },
-                { id: 't4', label: 'North Lighthouse Buoy', x: 0.0, z: -17.2, completed: false, requiresCarry: objectiveType === 'repair_supplies' }
+                { id: 't1', label: 'South Channel Buoy', x: -8.2, z: 4.5, completed: false, requiresCarry: objectiveType === 'repair_supplies' },
+                { id: 't2', label: 'West Sea-Stack Marker', x: -9.8, z: -6.5, completed: false, requiresCarry: objectiveType === 'repair_supplies' },
+                { id: 't3', label: 'East Sandbar Buoy', x: 10.5, z: -5.0, completed: false, requiresCarry: objectiveType === 'repair_supplies' },
+                { id: 't4', label: 'North Lighthouse Buoy', x: 0.0, z: -13.2, completed: false, requiresCarry: objectiveType === 'repair_supplies' }
             ];
         }
     } else if (region === 'mountain_ridge') {
         layout.spawn = { x: -4.0, y: 0.65, z: 11.5 };
         layout.botSpawn = { x: -6.2, y: 0.65, z: 10.8 };
-        layout.chapelPos = { x: 0, y: 5.4, z: -17.5 };
+        layout.chapelPos = { x: 0, y: 5.4, z: -18.2 };
         layout.anchorPos = { x: 2.5, y: 0.65, z: 8.5 };
         layout.dockSupplyPos = { x: -8.5, y: 0.65, z: 9.5 };
-        layout.spirePos = { x: 0, y: 5.4, z: -17.5 };
+        layout.spirePos = { x: 0, y: 5.4, z: -18.2 };
         layout.palmCoords = [
             [-11.5, 11.0, 1.15], [11.5, 10.2, 1.1], [-12.0, -1.5, 1.2],
             [11.8, -2.2, 1.15], [-10.5, -14.5, 1.25], [10.8, -14.0, 1.2],
@@ -338,56 +630,56 @@ export function buildDawnbreakMissionLayout(dayDef = {}) {
             layout.targets = [
                 { id: 'op1', label: 'West Ridge Pad', x: -6.5, z: -3.0, completed: false, coopPlate: true },
                 { id: 'op2', label: 'East Bridge Pad', x: 6.5, z: -3.0, completed: false, coopPlate: true },
-                { id: 'op3', label: 'Summit Lookout Beacon', x: 0.0, z: -15.5, completed: false, isFinalSpire: true }
+                { id: 'op3', label: 'Summit Lookout Beacon', x: 0.0, z: -14.2, completed: false, isFinalSpire: true }
             ];
         } else if (objectiveType === 'calm_squall') {
             layout.targets = [
                 { id: 'c1', label: 'Lower Trail Camp', x: 7.0, z: 8.0, completed: false },
                 { id: 'c2', label: 'Suspension Bridge Overlook', x: -5.5, z: -3.0, completed: false },
-                { id: 'c3', label: 'Highland Summit Lookout', x: 0.0, z: -15.5, completed: false }
+                { id: 'c3', label: 'Highland Summit Lookout', x: 0.0, z: -14.2, completed: false }
             ];
         } else {
             layout.targets = [
                 { id: 't1', label: 'First Switchback Turn', x: 7.5, z: 7.5, completed: false, requiresCarry: objectiveType === 'repair_supplies' },
                 { id: 't2', label: 'Waterfall Canyon Bridge', x: -6.5, z: -2.8, completed: false, requiresCarry: objectiveType === 'repair_supplies' },
                 { id: 't3', label: 'Mid-Ridge Pine Post', x: 6.5, z: -4.2, completed: false, requiresCarry: objectiveType === 'repair_supplies' },
-                { id: 't4', label: 'Summit Flag Lookout', x: 0.0, z: -15.5, completed: false, requiresCarry: objectiveType === 'repair_supplies' }
+                { id: 't4', label: 'Summit Flag Lookout', x: 0.0, z: -14.2, completed: false, requiresCarry: objectiveType === 'repair_supplies' }
             ];
         }
     } else if (region === 'coral_lagoon') {
-        layout.spawn = { x: 0, y: 0.45, z: 11.5 };
-        layout.botSpawn = { x: -2.8, y: 0.45, z: 10.8 };
-        layout.chapelPos = { x: 0, y: 0.45, z: -14.5 };
-        layout.anchorPos = { x: 0, y: 0.45, z: 5.0 };
-        layout.dockSupplyPos = { x: -8.0, y: 0.45, z: 7.0 };
-        layout.spirePos = { x: 0, y: 0.45, z: -14.5 };
+        layout.spawn = { x: 0, y: 0.45, z: 11.0 };
+        layout.botSpawn = { x: -2.2, y: 0.45, z: 10.6 };
+        layout.chapelPos = { x: 0, y: 0.45, z: -15.2 };
+        layout.anchorPos = { x: 0, y: 0.45, z: 5.2 };
+        layout.dockSupplyPos = { x: -2.5, y: 0.45, z: 9.2 };
+        layout.spirePos = { x: 0, y: 0.45, z: -15.2 };
         layout.palmCoords = [
             [-12.5, 7.5, 1.05], [12.5, 7.2, 1.0], [-13.5, -3.5, 1.15],
             [13.2, -3.8, 1.1], [-10.0, -12.5, 1.08], [10.2, -12.2, 1.12]
         ];
         layout.lanternPosts = [[-5.0, 6.5], [5.0, 6.5], [-7.5, -2.5], [7.5, -2.5], [-4.5, -11.0], [4.5, -11.0]];
         layout.banners = [[-4.0, -9.5], [4.0, -9.5]];
-        layout.steppingStones = [[-5.5, 3.0], [-7.5, -3.0], [5.5, 3.0], [7.5, -3.0], [0.0, -8.5]];
+        layout.steppingStones = [[-5.5, -2.0], [-8.5, -2.0], [5.5, -2.0], [8.5, -2.0], [0.0, -8.5]];
         layout.targets = objectiveType === 'calm_squall'
             ? [
-                { id: 'c1', label: 'West Coral Arch', x: -9.5, z: -1.5, completed: false },
-                { id: 'c2', label: 'East Kelp Garden', x: 9.5, z: -1.5, completed: false },
-                { id: 'c3', label: 'Crystal Reef Heart', x: 0.0, z: -12.5, completed: false }
+                { id: 'c1', label: 'West Coral Arch', x: -9.5, z: -2.0, completed: false },
+                { id: 'c2', label: 'East Kelp Garden', x: 9.5, z: -2.0, completed: false },
+                { id: 'c3', label: 'Crystal Reef Heart', x: 0.0, z: -11.2, completed: false }
             ]
             : [
-                { id: 't1', label: 'West Anemone Step', x: -9.2, z: 2.5, completed: false, requiresCarry: objectiveType === 'repair_supplies' },
-                { id: 't2', label: 'North-West Coral Arch', x: -7.5, z: -8.5, completed: false, requiresCarry: objectiveType === 'repair_supplies' },
+                { id: 't1', label: 'West Anemone Step', x: -6.0, z: -2.0, completed: false, requiresCarry: objectiveType === 'repair_supplies' },
+                { id: 't2', label: 'Far West Coral Arch', x: -10.5, z: -2.0, completed: false, requiresCarry: objectiveType === 'repair_supplies' },
                 { id: 't3', label: 'East Kelp Causeway', x: 9.2, z: -2.0, completed: false, requiresCarry: objectiveType === 'repair_supplies' },
-                { id: 't4', label: 'Lagoon Sanctuary Arch', x: 0.0, z: -12.8, completed: false, requiresCarry: objectiveType === 'repair_supplies' }
+                { id: 't4', label: 'Lagoon Sanctuary Arch', x: 0.0, z: -11.2, completed: false, requiresCarry: objectiveType === 'repair_supplies' }
             ];
     } else {
         // spire_terraces (Multi-Level Mediterranean Hillside Town)
-        layout.spawn = { x: 0, y: 0.65, z: 11.2 };
-        layout.botSpawn = { x: -2.8, y: 0.65, z: 10.6 };
-        layout.chapelPos = { x: 0, y: 4.2, z: -15.5 };
+        layout.spawn = { x: 0, y: 0.65, z: 11.6 };
+        layout.botSpawn = { x: -2.8, y: 0.65, z: 11.0 };
+        layout.chapelPos = { x: 0, y: 4.2, z: -16.6 };
         layout.anchorPos = { x: 0, y: 0.65, z: 6.2 };
-        layout.dockSupplyPos = { x: -8.5, y: 0.65, z: 8.5 };
-        layout.spirePos = { x: 0, y: 4.2, z: -15.5 };
+        layout.dockSupplyPos = { x: -5.2, y: 0.65, z: 10.6 };
+        layout.spirePos = { x: 0, y: 4.2, z: -16.6 };
         layout.palmCoords = [
             [-12.5, 9.0, 1.0], [12.5, 9.0, 1.0], [-12.0, -2.0, 1.08],
             [12.0, -2.0, 1.08], [-10.5, -13.0, 1.12], [10.5, -13.0, 1.12]
@@ -397,31 +689,37 @@ export function buildDawnbreakMissionLayout(dayDef = {}) {
         layout.steppingStones = [[-3.5, 2.5], [3.5, 2.5], [0.0, -2.0], [0.0, -8.0]];
         if (isCoop) {
             layout.targets = [
-                { id: 'op1', label: 'West Market Terrace Pad', x: -7.2, z: -2.5, completed: false, coopPlate: true },
-                { id: 'op2', label: 'East Amphitheater Pad', x: 7.2, z: -2.5, completed: false, coopPlate: true },
-                { id: 'op3', label: 'Grand Sunspire Beacon', x: 0.0, z: -13.8, completed: false, isFinalSpire: true }
+                { id: 'op1', label: 'West Market Terrace Pad', x: -5.5, z: -2.5, completed: false, coopPlate: true },
+                { id: 'op2', label: 'East Amphitheater Pad', x: 5.5, z: -2.5, completed: false, coopPlate: true },
+                { id: 'op3', label: 'Grand Sunspire Beacon', x: 0.0, z: -12.4, completed: false, isFinalSpire: true }
             ];
         } else if (objectiveType === 'calm_squall') {
             layout.targets = [
-                { id: 'c1', label: 'Lower Market Bell', x: -8.5, z: 7.0, completed: false },
-                { id: 'c2', label: 'Amphitheater Bell', x: 8.5, z: -2.5, completed: false },
-                { id: 'c3', label: 'Sunspire Summit Bell', x: 0.0, z: -13.5, completed: false }
+                { id: 'c1', label: 'Lower Market Bell', x: -5.5, z: 7.6, completed: false },
+                { id: 'c2', label: 'Amphitheater Bell', x: 5.5, z: -2.5, completed: false },
+                { id: 'c3', label: 'Sunspire Summit Bell', x: 0.0, z: -12.4, completed: false }
             ];
         } else {
             layout.targets = [
-                { id: 't1', label: 'West Awning Stall', x: -8.5, z: 6.8, completed: false, requiresCarry: objectiveType === 'repair_supplies' },
-                { id: 't2', label: 'East Plaza Terrace', x: 8.5, z: -2.2, completed: false, requiresCarry: objectiveType === 'repair_supplies' },
-                { id: 't3', label: 'Amphitheater Steps', x: -8.0, z: -3.2, completed: false, requiresCarry: objectiveType === 'repair_supplies' },
-                { id: 't4', label: 'Sunspire Plaza Crest', x: 0.0, z: -13.5, completed: false, requiresCarry: objectiveType === 'repair_supplies' }
+                { id: 't1', label: 'West Awning Stall', x: -5.5, z: 7.6, completed: false, requiresCarry: objectiveType === 'repair_supplies' },
+                { id: 't2', label: 'East Plaza Terrace', x: 5.5, z: -2.2, completed: false, requiresCarry: objectiveType === 'repair_supplies' },
+                { id: 't3', label: 'Amphitheater Steps', x: -5.5, z: -2.2, completed: false, requiresCarry: objectiveType === 'repair_supplies' },
+                { id: 't4', label: 'Sunspire Plaza Crest', x: 0.0, z: -12.4, completed: false, requiresCarry: objectiveType === 'repair_supplies' }
             ];
         }
     }
 
-    // Stamp ground Y onto targets & anchor
-    layout.anchorPos.y = sampleBiomeGroundY(region, layout.anchorPos.x, layout.anchorPos.z);
-    layout.dockSupplyPos.y = sampleBiomeGroundY(region, layout.dockSupplyPos.x, layout.dockSupplyPos.z);
+    // Stamp ground Y onto targets & anchor (preserving explicit multi-tier Y on Week 1 elevated zones)
+    if (!Number.isFinite(Number(layout.anchorPos.y))) {
+        layout.anchorPos.y = sampleBiomeGroundY(region, layout.anchorPos.x, layout.anchorPos.z);
+    }
+    if (!Number.isFinite(Number(layout.dockSupplyPos.y))) {
+        layout.dockSupplyPos.y = sampleBiomeGroundY(region, layout.dockSupplyPos.x, layout.dockSupplyPos.z);
+    }
     for (let i = 0; i < layout.targets.length; i += 1) {
-        layout.targets[i].y = sampleBiomeGroundY(region, layout.targets[i].x, layout.targets[i].z);
+        if (!Number.isFinite(Number(layout.targets[i].y))) {
+            layout.targets[i].y = sampleBiomeGroundY(region, layout.targets[i].x, layout.targets[i].z);
+        }
     }
 
     return layout;
@@ -463,6 +761,8 @@ export class DawnbreakMissionEngine {
         this.palette = resolveMoodPalette(this.dayDef.environmentMood);
         this.layout = buildDawnbreakMissionLayout(this.dayDef);
         this.region = this.layout.region;
+        this.dayVariant = this.layout.dayVariant;
+        this.mechanicKey = this.layout.mechanicKey;
         this.isBoatMode = Boolean(this.layout.isBoatMode);
 
         // Runtime state
@@ -501,13 +801,27 @@ export class DawnbreakMissionEngine {
         this.dashCooldown = 0;
         this.dashDirX = 0;
         this.dashDirZ = 1;
+        this.windBoostTimer = 0;
+        this.sluiceActivated = false;
         this.botPos = { x: this.layout.botSpawn.x, y: this.layout.botSpawn.y, z: this.layout.botSpawn.z };
         this.input = { moveX: 0, moveZ: 0, jump: false, action: false };
         this.zoomScale = 1.0;
 
-        // Solid obstacle AABB colliders & explicit walkable surface zones
+        // Solid obstacle AABB colliders, walkable surface zones & Week 1 dynamic obstacles
         this.solidColliders = [];
         this.walkableZones = [];
+        this.dynamicPlatforms = [];
+        this.windGustZones = [];
+        this.bouncePads = [];
+        this.windBoostRings = [];
+        this.sluiceGateSwitch = null;
+
+        // v211 Procedural PBR & Citadel Atmosphere handles
+        this.pbrTextureSet = null;
+        this.citadelLightingHandle = null;
+        this.torchClusterHandle = null;
+        this.waterfallSetPiece = null;
+        this._surfaceScratch = { onGround: false, groundY: 0.65, platform: null };
 
         // Active Crew Role ability state & Mini-Map state
         this.roleAbilityActive = null;
@@ -616,7 +930,153 @@ export class DawnbreakMissionEngine {
                 return true;
             }
         }
+        for (let i = 0; i < this.dynamicPlatforms.length; i += 1) {
+            const p = this.dynamicPlatforms[i];
+            if (!p || !p.active) continue;
+            if (x >= p.x - p.w * 0.5 - margin && x <= p.x + p.w * 0.5 + margin && z >= p.z - p.d * 0.5 - margin && z <= p.z + p.d * 0.5 + margin) {
+                return true;
+            }
+        }
         return false;
+    }
+
+    _sampleWalkableGround(x, z, curY = 10, margin = 0.12) {
+        const out = this._surfaceScratch;
+        out.onGround = false;
+        out.groundY = sampleBiomeGroundY(this.region, x, z);
+        out.platform = null;
+        if (this.isBoatMode) {
+            out.onGround = true;
+            return out;
+        }
+        let bestY = -Infinity;
+        let bestPlat = null;
+        // Static walkable zones: pick highest valid surface reachable from curY
+        for (let i = 0; i < this.walkableZones.length; i += 1) {
+            const zBox = this.walkableZones[i];
+            if (x >= zBox.minX - margin && x <= zBox.maxX + margin && z >= zBox.minZ - margin && z <= zBox.maxZ + margin) {
+                const zy = (this.region === 'mountain_ridge' || this.region === 'spire_terraces')
+                    ? sampleBiomeGroundY(this.region, x, z)
+                    : zBox.y;
+                if (zy <= curY + 1.05 && zy > bestY) {
+                    bestY = zy;
+                    bestPlat = null;
+                }
+            }
+        }
+        // Dynamic platforms (barges, crane lift, tidal stones, non-crumbled ledges)
+        for (let i = 0; i < this.dynamicPlatforms.length; i += 1) {
+            const p = this.dynamicPlatforms[i];
+            if (!p || !p.active) continue;
+            if (x >= p.x - p.w * 0.5 - margin && x <= p.x + p.w * 0.5 + margin && z >= p.z - p.d * 0.5 - margin && z <= p.z + p.d * 0.5 + margin) {
+                if (p.y <= curY + 1.1 && p.y > bestY) {
+                    bestY = p.y;
+                    bestPlat = p;
+                }
+            }
+        }
+        if (bestY > -Infinity) {
+            out.onGround = true;
+            out.groundY = bestY;
+            out.platform = bestPlat;
+        }
+        return out;
+    }
+
+    _minClearanceToColliders(x, z, y = 0) {
+        let minDist = Infinity;
+        for (let i = 0; i < this.solidColliders.length; i += 1) {
+            const c = this.solidColliders[i];
+            if (y >= c.maxY) continue;
+            const dx = Math.max(c.minX - x, 0, x - c.maxX);
+            const dz = Math.max(c.minZ - z, 0, z - c.maxZ);
+            if (dx === 0 && dz === 0) {
+                // Inside AABB: negative distance to nearest edge
+                const pen = Math.min(x - c.minX, c.maxX - x, z - c.minZ, c.maxZ - z);
+                minDist = Math.min(minDist, -pen);
+            } else {
+                minDist = Math.min(minDist, Math.hypot(dx, dz));
+            }
+        }
+        return minDist;
+    }
+
+    _isStaticWalkablePoint(x, z, margin = 0.0) {
+        if (this.isBoatMode) return true;
+        for (let i = 0; i < this.walkableZones.length; i += 1) {
+            const zBox = this.walkableZones[i];
+            if (x >= zBox.minX - margin && x <= zBox.maxX + margin && z >= zBox.minZ - margin && z <= zBox.maxZ + margin) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * v211 Runtime Reachability Safety Guard:
+     * Ensures ZERO mission targets, spawn points, supply crates, or anchor pedestals
+     * intersect or sit within 0.9m of any solidCollider AABB, and every non-boat
+     * objective sits squarely inside an active walkableZone.
+     */
+    _ensureClearTargetCoords(minClearance = 0.92) {
+        const points = [
+            this.layout.spawn,
+            this.layout.botSpawn,
+            this.layout.anchorPos,
+            this.layout.dockSupplyPos,
+            ...this.layout.targets
+        ];
+        const b = this.layout.bounds;
+        for (let i = 0; i < points.length; i += 1) {
+            const pt = points[i];
+            if (!pt || !Number.isFinite(Number(pt.x)) || !Number.isFinite(Number(pt.z))) continue;
+            const curY = Number.isFinite(Number(pt.y)) ? Number(pt.y) : sampleBiomeGroundY(this.region, pt.x, pt.z);
+            const clearOk = this._minClearanceToColliders(pt.x, pt.z, curY) >= minClearance;
+            const walkOk = this._isStaticWalkablePoint(pt.x, pt.z, 0.0);
+            if (clearOk && walkOk) continue;
+
+            // Spiral search for nearest safe, walkable, clear coordinate
+            let bestX = pt.x;
+            let bestZ = pt.z;
+            let bestY = curY;
+            let found = false;
+            for (let r = 0.6; r <= 12.0 && !found; r += 0.6) {
+                const steps = 16;
+                for (let s = 0; s < steps; s += 1) {
+                    const ang = (s / steps) * Math.PI * 2;
+                    const cx = Math.max(b.minX + 0.8, Math.min(b.maxX - 0.8, pt.x + Math.cos(ang) * r));
+                    const cz = Math.max(b.minZ + 0.8, Math.min(b.maxZ - 0.8, pt.z + Math.sin(ang) * r));
+                    if (!this._isStaticWalkablePoint(cx, cz, 0.0)) continue;
+                    const surf = this._sampleWalkableGround(cx, cz, 12, 0.0);
+                    const cy = surf.onGround ? surf.groundY : sampleBiomeGroundY(this.region, cx, cz);
+                    if (this._minClearanceToColliders(cx, cz, cy) >= minClearance + 0.1) {
+                        bestX = cx;
+                        bestZ = cz;
+                        bestY = cy;
+                        found = true;
+                        break;
+                    }
+                }
+            }
+            if (found) {
+                pt.x = bestX;
+                pt.z = bestZ;
+                pt.y = bestY;
+            }
+        }
+        // Sync runtime spawn & actor start poses with sanitized coordinates
+        this.playerPos.x = this.layout.spawn.x;
+        this.playerPos.y = this.layout.spawn.y;
+        this.playerPos.z = this.layout.spawn.z;
+        this.respawnPos.x = this.layout.spawn.x;
+        this.respawnPos.y = this.layout.spawn.y;
+        this.respawnPos.z = this.layout.spawn.z;
+        this.lastSafePos.x = this.layout.spawn.x;
+        this.lastSafePos.y = this.layout.spawn.y;
+        this.lastSafePos.z = this.layout.spawn.z;
+        this.botPos.x = this.layout.botSpawn.x;
+        this.botPos.y = this.layout.botSpawn.y;
+        this.botPos.z = this.layout.botSpawn.z;
     }
 
     _resolveSolidCollision(curX, curZ, nextX, nextZ, playerY = 0) {
@@ -664,7 +1124,9 @@ export class DawnbreakMissionEngine {
 
     getNearestObjectivePoint() {
         if (this.completed) return null;
-        if (this.layout.objectiveType === 'repair_supplies' && !this.carryingSupply) {
+        const needsSupply = this.layout.objectiveType === 'repair_supplies'
+            && this.layout.targets.some((t) => !t.completed && t.requiresCarry);
+        if (needsSupply && !this.carryingSupply) {
             return {
                 x: this.layout.dockSupplyPos.x,
                 y: this.layout.dockSupplyPos.y || 0.65,
@@ -692,11 +1154,31 @@ export class DawnbreakMissionEngine {
         if (this.completed || doneCount >= total) {
             return '🎉 All Goals Complete! Great teamwork!';
         }
-        if (this.layout.objectiveType === 'repair_supplies') {
+        const needsSupply = this.layout.objectiveType === 'repair_supplies'
+            && this.layout.targets.some((t) => !t.completed && t.requiresCarry);
+        if (needsSupply) {
             if (!this.carryingSupply) {
                 return `Step 1: Walk to the glowing Crate at the Crane Yard (${doneCount}/${total})`;
             }
             return `Step 2: Carry Crate to a glowing Green Dock Drop-Off! (${doneCount}/${total})`;
+        }
+        if (this.dayVariant === 'south_lantern_docks') {
+            return `Step 1: Jump or Dash across the lit pier gaps (${doneCount}/${total})`;
+        }
+        if (this.dayVariant === 'canal_rapids_gorge') {
+            return `Step 1: Ride the moving timber barges past the waterfall (${doneCount}/${total})`;
+        }
+        if (this.dayVariant === 'cargo_yard_cranes') {
+            return `Step 1: Climb cargo crates & ride the crane lift (${doneCount}/${total})`;
+        }
+        if (this.dayVariant === 'citadel_battlements') {
+            return `Step 1: Ascend ramparts & time sprints past wind gusts (${doneCount}/${total})`;
+        }
+        if (this.dayVariant === 'sunken_floodgate_plaza') {
+            return `Step 1: Cross the tidal stones around the Obelisk (${doneCount}/${total})`;
+        }
+        if (this.dayVariant === 'cliffside_belltower') {
+            return `Step 1: Bounce up the cliffs & cross crumbling ledges (${doneCount}/${total})`;
         }
         if (this.isBoatMode) {
             return `Step 1: Sail to the glowing Channel Buoy (${doneCount}/${total})`;
@@ -719,9 +1201,8 @@ export class DawnbreakMissionEngine {
     triggerJump() {
         if (this.isBoatMode || this.splashTimer > 0 || this.pausedByPrompt) return false;
         this.input.jump = true;
-        const onWalkable = this.isOnWalkableSurface(this.playerPos.x, this.playerPos.z);
-        const groundY = sampleBiomeGroundY(this.region, this.playerPos.x, this.playerPos.z);
-        if (onWalkable && this.playerPos.y <= groundY + 0.14) {
+        const surf = this._sampleWalkableGround(this.playerPos.x, this.playerPos.z, this.playerPos.y);
+        if (surf.onGround && this.playerPos.y <= surf.groundY + 0.16) {
             this.playerVelY = 8.8;
             this.input.jump = false;
             if (typeof triggerControlFeedback === 'function') triggerControlFeedback('jump');
@@ -1022,6 +1503,30 @@ export class DawnbreakMissionEngine {
             } catch (_err) { this.horizonHandle = null; }
         }
 
+        // 1b. v211 Procedural PBR Texture Set & High-Contrast Citadel Atmosphere
+        const pbrApi = _getPbrApi();
+        if (typeof pbrApi.createProceduralPBRTextureSet === 'function') {
+            try {
+                this.pbrTextureSet = pbrApi.createProceduralPBRTextureSet(T, {
+                    graphicsMode: this.graphicsMode,
+                    seed: 211000 + this.layout.day
+                });
+            } catch (_e) {
+                this.pbrTextureSet = null;
+            }
+        }
+        if ((this.region === 'harbor_port' || this.layout.day === 7) && typeof pbrApi.applyHighContrastCitadelLighting === 'function') {
+            try {
+                this.citadelLightingHandle = pbrApi.applyHighContrastCitadelLighting(T, this.scene, this.renderer, {
+                    graphicsMode: this.graphicsMode,
+                    fogHex: this.layout.day === 7 ? 0x1E3A5F : 0x1E2D4D,
+                    fogDensity: isEco ? 0.0085 : 0.0072
+                });
+            } catch (_e) {
+                this.citadelLightingHandle = null;
+            }
+        }
+
         // 2. Build one of the 5 genuinely distinct, non-circular 3D biomes
         if (this.region === 'open_sea_voyage') {
             this._buildOpenSeaVoyageBiome();
@@ -1034,6 +1539,9 @@ export class DawnbreakMissionEngine {
         } else {
             this._buildHarborPortBiome();
         }
+
+        // 2b. v211 Permanent Reachability Safety Guard (All 30 Days)
+        this._ensureClearTargetCoords(0.92);
 
         // 3. Instanced Biome Flora (palms/pines/kelp/olives)
         this._buildInstancedFlora();
@@ -1076,68 +1584,127 @@ export class DawnbreakMissionEngine {
     }
 
     // -------------------------------------------------------------------------
-    // BIOME 1: harbor_port — L-Shaped Coastal Port, Stone Quay & Timber Docks
+    // BIOME 1: harbor_port — Week 1 Connected Harbor Citadel (6 Unique Daily Zones)
     // -------------------------------------------------------------------------
-    _buildHarborPortBiome() {
+    _getPbrMats() {
         const T = this.THREE;
-        // Main-Map lush coastal sand rim, garden lawn patches & wildflower clusters
-        try {
-            const sandRim = this._addMesh(new T.BoxGeometry(24.5, 0.45, 22.5), new T.MeshStandardMaterial({ color: 0xE6C68E, roughness: 0.92 }), 0, 0.06, 0.2, false, true);
-            if (sandRim) sandRim.receiveShadow = true;
-            const lawnMat = new T.MeshStandardMaterial({ color: 0x3F7A28, roughness: 0.88 });
-            this._addMesh(new T.BoxGeometry(10.8, 0.14, 7.6), lawnMat, -5.2, 0.58, -5.8, false, true);
-            this._addMesh(new T.BoxGeometry(8.4, 0.14, 5.4), lawnMat, 6.4, 0.58, -6.4, false, true);
-            const flowerPalette = [0xFEF08A, 0xFDA4AF, 0xFFFBEB, 0xFDBA74];
-            const flGeo = new T.DodecahedronGeometry(0.18, 0);
-            const flowerSpots = [[-8.6, -8.2], [-6.4, -7.8], [-3.2, -8.4], [-7.8, -3.6], [4.2, -7.8], [7.8, -8.2], [9.2, -5.2], [-9.4, -5.4]];
-            for (let fi = 0; fi < flowerSpots.length; fi += 1) {
-                const fMat = new T.MeshStandardMaterial({ color: flowerPalette[fi % flowerPalette.length], roughness: 0.6 });
-                this._addMesh(flGeo, fMat, flowerSpots[fi][0], 0.72, flowerSpots[fi][1], false, false);
-            }
-        } catch (_e) {}
-        const quayStone = new T.MeshStandardMaterial({ color: 0xCBD5E1, roughness: 0.84, flatShading: true });
-        const quayWall = new T.MeshStandardMaterial({ color: 0x64748B, roughness: 0.88, flatShading: true });
-        const pierWood = new T.MeshStandardMaterial({ color: 0x92400E, roughness: 0.84, flatShading: true });
-        const timberDark = new T.MeshStandardMaterial({ color: 0x78350F, roughness: 0.82, flatShading: true });
-        const roofRed = new T.MeshStandardMaterial({ color: 0xB45309, roughness: 0.76, flatShading: true });
+        const m = (this.pbrTextureSet && this.pbrTextureSet.materials) || {};
+        return {
+            stone: m.stoneMasonry || new T.MeshStandardMaterial({ color: 0xCBD5E1, roughness: 0.84, flatShading: true }),
+            fortress: m.fortressStone || new T.MeshStandardMaterial({ color: 0x475569, roughness: 0.88, flatShading: true }),
+            timber: m.weatheredTimber || new T.MeshStandardMaterial({ color: 0x92400E, roughness: 0.84, flatShading: true }),
+            darkTimber: m.darkTimber || new T.MeshStandardMaterial({ color: 0x451A03, roughness: 0.85, flatShading: true }),
+            cliff: m.rockyCliff || new T.MeshStandardMaterial({ color: 0x4B5563, roughness: 0.92, flatShading: true }),
+            mossy: m.mossyStone || new T.MeshStandardMaterial({ color: 0x6E858C, roughness: 0.88, flatShading: true }),
+            roof: m.roofTimber || new T.MeshStandardMaterial({ color: 0x9A3412, roughness: 0.76, flatShading: true }),
+            gold: m.goldTrim || new T.MeshStandardMaterial({ color: 0xF59E0B, emissive: 0xB45309, emissiveIntensity: 0.45 }),
+            warmWin: m.warmWindow || new T.MeshStandardMaterial({ color: 0xFEF08A, emissive: 0xF59E0B, emissiveIntensity: 1.35 })
+        };
+    }
 
-        // Rectangular main stone quay (West + North L-base)
-        const westQuay = new T.Mesh(new T.BoxGeometry(16.0, 1.35, 26.0), quayStone);
+    _mountTorchBraziers(positions) {
+        const pbrApi = _getPbrApi();
+        if (typeof pbrApi.createTorchBrazierCluster === 'function') {
+            this.torchClusterHandle = pbrApi.createTorchBrazierCluster(
+                this.THREE,
+                this.scene,
+                this.pbrTextureSet,
+                positions,
+                { graphicsMode: this.graphicsMode, maxPointLights: this.graphicsMode === 'eco' ? 0 : 4 }
+            );
+        }
+    }
+
+    _buildHarborPortBiome() {
+        const variant = this.dayVariant || 'south_lantern_docks';
+        if (variant === 'canal_rapids_gorge') {
+            this._buildWeek1Day2CanalRapidsGorge();
+        } else if (variant === 'cargo_yard_cranes') {
+            this._buildWeek1Day3CargoYardCranes();
+        } else if (variant === 'citadel_battlements') {
+            this._buildWeek1Day4CitadelBattlements();
+        } else if (variant === 'sunken_floodgate_plaza') {
+            this._buildWeek1Day5SunkenFloodgatePlaza();
+        } else if (variant === 'cliffside_belltower') {
+            this._buildWeek1Day6CliffsideBelltower();
+        } else {
+            this._buildWeek1Day1SouthLanternDocks();
+        }
+    }
+
+    // DAY 1: South Lantern Docks — Stepping-Stone Pier Gaps (preserves v202 warehouse AABB & open water!)
+    _buildWeek1Day1SouthLanternDocks() {
+        const T = this.THREE;
+        const pbrApi = _getPbrApi();
+        const pm = this._getPbrMats();
+
+        // Main West & North Stone Quays (carved masonry PBR)
+        const westQuay = new T.Mesh(new T.BoxGeometry(16.0, 1.35, 26.0), pm.stone);
         westQuay.position.set(-8.0, -0.04, -1.0);
         westQuay.receiveShadow = true;
         this.scene.add(westQuay);
         this._registerWalkableZone(-16.0, 0.0, -14.0, 12.0, 0.65, 'west_quay');
 
-        const northQuay = new T.Mesh(new T.BoxGeometry(18.0, 1.35, 11.0), quayStone);
+        const northQuay = new T.Mesh(new T.BoxGeometry(18.0, 1.35, 11.0), pm.stone);
         northQuay.position.set(7.5, -0.04, -8.5);
         northQuay.receiveShadow = true;
         this.scene.add(northQuay);
         this._registerWalkableZone(-1.5, 16.5, -14.0, -3.0, 0.65, 'north_quay');
 
-        // Stone seawall trim
-        const seaTrim = new T.Mesh(new T.BoxGeometry(16.4, 0.45, 26.4), quayWall);
+        const seaTrim = new T.Mesh(new T.BoxGeometry(16.4, 0.45, 26.4), pm.fortress);
         seaTrim.position.set(-8.0, -0.5, -1.0);
         this.scene.add(seaTrim);
 
-        // L-Shaped Wooden Timber Pier jutting over animated waves
-        const pierSouthArm = new T.Mesh(new T.BoxGeometry(16.5, 0.44, 5.2), pierWood);
-        pierSouthArm.position.set(7.2, 0.44, 8.2);
-        pierSouthArm.receiveShadow = true;
-        this.scene.add(pierSouthArm);
-        this._registerWalkableZone(-1.05, 15.45, 5.6, 10.8, 0.66, 'pier_south');
+        // Main-Map coastal garden lawn patches & wildflower clusters along the North/West quay
+        const lawnMat = new T.MeshStandardMaterial({ color: 0x3F7A28, roughness: 0.88 });
+        const lawnW = new T.Mesh(new T.BoxGeometry(9.6, 0.12, 6.2), lawnMat);
+        lawnW.position.set(-5.4, 0.62, -6.2);
+        const lawnN = new T.Mesh(new T.BoxGeometry(7.8, 0.12, 4.8), lawnMat);
+        lawnN.position.set(6.2, 0.62, -7.2);
+        this.scene.add(lawnW, lawnN);
+        const flowerPalette = [0xFEF08A, 0xFDA4AF, 0xFFFBEB, 0xFDBA74];
+        const flGeo = typeof T.DodecahedronGeometry === 'function'
+            ? new T.DodecahedronGeometry(0.18, 0)
+            : new T.SphereGeometry(0.18, 6, 6);
+        const flowerSpots = [[-7.2, -5.2], [-3.4, -7.6], [4.2, -7.8], [7.8, -8.2], [8.8, -5.6], [-2.2, -4.6]];
+        for (let fi = 0; fi < flowerSpots.length; fi += 1) {
+            const fl = new T.Mesh(flGeo, new T.MeshStandardMaterial({ color: flowerPalette[fi % flowerPalette.length], roughness: 0.6 }));
+            fl.position.set(flowerSpots[fi][0], 0.74, flowerSpots[fi][1]);
+            this.scene.add(fl);
+        }
 
-        const pierEastArm = new T.Mesh(new T.BoxGeometry(5.2, 0.44, 15.0), pierWood);
-        pierEastArm.position.set(12.8, 0.44, 1.0);
-        pierEastArm.receiveShadow = true;
-        this.scene.add(pierEastArm);
-        this._registerWalkableZone(10.2, 15.4, -6.5, 8.5, 0.66, 'pier_east');
+        // Stepping-stone lit timber pier segments with jumpable/dashable tidal gaps!
+        // Open harbor water basin at (5.0, 2.0) remains 100% open & non-walkable!
+        const pierSegments = [
+            { label: 'pier_south_a', minX: -0.5, maxX: 3.8, minZ: 6.2, maxZ: 10.6 },
+            { label: 'pier_south_b', minX: 5.4, maxX: 9.8, minZ: 6.2, maxZ: 10.6 },
+            { label: 'pier_east_c', minX: 11.3, maxX: 15.6, minZ: 5.2, maxZ: 10.6 },
+            { label: 'pier_east_d', minX: 11.3, maxX: 15.6, minZ: -3.4, maxZ: 3.6 }
+        ];
+        const edgeGlowMat = new T.MeshStandardMaterial({ color: 0xFDE047, emissive: 0xF59E0B, emissiveIntensity: 1.15 });
+        for (let i = 0; i < pierSegments.length; i += 1) {
+            const seg = pierSegments[i];
+            const w = seg.maxX - seg.minX;
+            const d = seg.maxZ - seg.minZ;
+            const cx = (seg.minX + seg.maxX) * 0.5;
+            const cz = (seg.minZ + seg.maxZ) * 0.5;
+            const deck = new T.Mesh(new T.BoxGeometry(w, 0.44, d), pm.timber);
+            deck.position.set(cx, 0.44, cz);
+            deck.receiveShadow = true;
+            this.scene.add(deck);
+            // Glowing edge trim showing jumpable pier lips
+            const trim = new T.Mesh(new T.BoxGeometry(w + 0.08, 0.08, 0.16), edgeGlowMat);
+            trim.position.set(cx, 0.68, seg.minZ + 0.12);
+            this.scene.add(trim);
+            this._registerWalkableZone(seg.minX, seg.maxX, seg.minZ, seg.maxZ, 0.66, seg.label);
+        }
 
-        // Pilings & mooring bollards along the L-pier
-        const bollardMat = new T.MeshStandardMaterial({ color: 0x475569, roughness: 0.8 });
-        const pilings = [[2.0, 10.4], [7.0, 10.4], [12.0, 10.4], [15.0, 6.0], [15.0, 0.5], [15.0, -5.0]];
+        // Pilings & mooring bollards
+        const bollardMat = pm.fortress;
+        const pilings = [[3.5, 10.4], [5.8, 10.4], [9.4, 10.4], [15.2, 5.6], [15.2, 3.2], [15.2, -2.8]];
         for (let i = 0; i < pilings.length; i += 1) {
             const [px, pz] = pilings[i];
-            const pile = new T.Mesh(new T.CylinderGeometry(0.18, 0.22, 2.2, 6), timberDark);
+            const pile = new T.Mesh(new T.CylinderGeometry(0.18, 0.22, 2.2, 6), pm.darkTimber);
             pile.position.set(px, -0.35, pz);
             this.scene.add(pile);
             const bol = new T.Mesh(new T.CylinderGeometry(0.16, 0.2, 0.56, 6), bollardMat);
@@ -1145,42 +1712,46 @@ export class DawnbreakMissionEngine {
             this.scene.add(bol);
         }
 
-        // Cargo Warehouse with sloped timber roof
-        const wh = new T.Group();
-        wh.position.set(-11.5, 0.65, 3.0);
-        const whWalls = new T.Mesh(new T.BoxGeometry(5.8, 3.2, 7.6), new T.MeshStandardMaterial({ color: 0xE2E8F0, roughness: 0.82 }));
-        whWalls.position.set(0, 1.6, 0);
-        const whRoof = new T.Mesh(new T.ConeGeometry(5.2, 2.2, 4), roofRed);
-        whRoof.position.set(0, 4.2, 0);
-        whRoof.rotation.y = Math.PI / 4;
-        wh.add(whWalls, whRoof);
-        this.scene.add(wh);
+        // Detailed Architectural Citadel Warehouse (EXACT v202 AABB at -11.5, 3.0, 5.8x7.6!)
+        if (typeof pbrApi.buildCitadelWarehouse === 'function') {
+            const wh = pbrApi.buildCitadelWarehouse(T, this.pbrTextureSet, { x: -11.5, y: 0.65, z: 3.0 });
+            this.scene.add(wh);
+        } else {
+            const wh = new T.Group();
+            wh.position.set(-11.5, 0.65, 3.0);
+            const whWalls = new T.Mesh(new T.BoxGeometry(5.8, 3.2, 7.6), pm.stone);
+            whWalls.position.set(0, 1.6, 0);
+            const whRoof = new T.Mesh(new T.ConeGeometry(5.2, 2.2, 4), pm.roof);
+            whRoof.position.set(0, 4.2, 0);
+            whRoof.rotation.y = Math.PI / 4;
+            wh.add(whWalls, whRoof);
+            this.scene.add(wh);
+        }
         this._registerBoxCollider(-11.5, 3.0, 5.8, 7.6, 5.5, 'warehouse');
 
-        // Dock Cargo Crane
-        const cranePost = new T.Mesh(new T.BoxGeometry(0.55, 5.2, 0.55), new T.MeshStandardMaterial({ color: 0xD97706, roughness: 0.6 }));
-        cranePost.position.set(-3.2, 3.2, 8.8);
-        const craneJib = new T.Mesh(new T.BoxGeometry(4.6, 0.4, 0.4), new T.MeshStandardMaterial({ color: 0xF59E0B, roughness: 0.6 }));
-        craneJib.position.set(-1.2, 5.5, 8.8);
+        // Dock Cargo Crane (cleanly clear of spawn & walk lanes)
+        const cranePost = new T.Mesh(new T.BoxGeometry(0.55, 5.2, 0.55), pm.darkTimber);
+        cranePost.position.set(-2.2, 3.2, 8.2);
+        const craneJib = new T.Mesh(new T.BoxGeometry(4.6, 0.4, 0.4), pm.gold);
+        craneJib.position.set(-0.2, 5.5, 8.2);
         this.scene.add(cranePost, craneJib);
-        this._registerBoxCollider(-3.2, 8.8, 0.9, 0.9, 6.0, 'crane');
+        this._registerBoxCollider(-2.2, 8.2, 0.9, 0.9, 6.0, 'crane');
 
         // Stacked Wooden Crates
-        const crateMat = new T.MeshStandardMaterial({ color: 0xB45309, roughness: 0.82 });
-        const crateSpots = [[-6.5, 6.2, 0.55], [-5.2, 6.2, 0.55], [-5.8, 6.2, 1.55], [5.8, 6.6, 0.55]];
+        const crateSpots = [[-6.5, 6.2, 0.55], [-5.2, 6.2, 0.55], [-5.8, 6.2, 1.55]];
         for (let i = 0; i < crateSpots.length; i += 1) {
             const [cx, cz, cy] = crateSpots[i];
-            const cr = new T.Mesh(new T.BoxGeometry(1.1, 1.0, 1.1), crateMat);
+            const cr = new T.Mesh(new T.BoxGeometry(1.1, 1.0, 1.1), pm.timber);
             cr.position.set(cx, 0.65 + cy, cz);
             this.scene.add(cr);
             if (cy < 1.0) this._registerBoxCollider(cx, cz, 1.15, 1.15, 2.6, 'crate_stack');
         }
 
-        // Moored Sailboat bobbing beside the L-pier
+        // Moored Sailboat bobbing in harbor basin
         const mooredBoat = new T.Group();
         mooredBoat.position.set(5.5, 0.05, 0.5);
-        const hull = new T.Mesh(new T.BoxGeometry(2.2, 0.75, 4.4), new T.MeshStandardMaterial({ color: 0xF8FAFC, roughness: 0.65 }));
-        const mast = new T.Mesh(new T.CylinderGeometry(0.08, 0.1, 4.2, 6), timberDark);
+        const hull = new T.Mesh(new T.BoxGeometry(2.2, 0.75, 4.4), pm.timber);
+        const mast = new T.Mesh(new T.CylinderGeometry(0.08, 0.1, 4.2, 6), pm.darkTimber);
         mast.position.set(0, 2.2, 0);
         const sail = new T.Mesh(new T.ConeGeometry(1.2, 2.8, 3), new T.MeshStandardMaterial({ color: 0xFEF3C7, roughness: 0.7 }));
         sail.position.set(0, 2.4, 0.35);
@@ -1188,8 +1759,553 @@ export class DawnbreakMissionEngine {
         this.scene.add(mooredBoat);
         this._registerBoxCollider(5.5, 0.5, 2.4, 4.5, 4.0, 'moored_boat');
 
-        // Cozy Lakeside Pavilion / Lighthouse Chapel at NW corner
+        // Harbor Watchtower & Beacon Sanctuary Pavilion
+        if (typeof pbrApi.buildCitadelTower === 'function') {
+            const watch = pbrApi.buildCitadelTower(T, this.pbrTextureSet, { x: 14.8, y: 0.65, z: -12.4, height: 7.4, radius: 1.85, amberFlag: true });
+            this.scene.add(watch);
+            if (watch.userData && watch.userData.pennant) this.bannerMeshes.push(watch.userData.pennant);
+        }
         this._buildBeaconPavilion(this.layout.chapelPos.x, 0.65, this.layout.chapelPos.z);
+        this._mountTorchBraziers([
+            [-1.2, 0.65, 10.2], [5.8, 0.66, 10.2], [11.8, 0.66, 9.8], [11.8, 0.65, -4.2], [-6.2, 0.65, -5.8]
+        ]);
+    }
+
+    // DAY 2: Canal Rapids & Waterfall Gorge — Moving Timber Barges & Animated Foaming Waterfall
+    _buildWeek1Day2CanalRapidsGorge() {
+        const T = this.THREE;
+        const pbrApi = _getPbrApi();
+        const pm = this._getPbrMats();
+
+        // West Gorge Bank, Central Sluice Islet, East Mill Bank
+        const westBank = new T.Mesh(new T.BoxGeometry(10.6, 1.4, 24.5), pm.stone);
+        westBank.position.set(-10.7, -0.05, 0.25);
+        this.scene.add(westBank);
+        this._registerWalkableZone(-16.0, -5.4, -12.0, 12.5, 0.65, 'west_gorge_bank');
+
+        const centerIslet = new T.Mesh(new T.BoxGeometry(5.2, 1.4, 10.0), pm.mossy);
+        centerIslet.position.set(0.0, -0.05, 0.5);
+        this.scene.add(centerIslet);
+        this._registerWalkableZone(-2.6, 2.6, -4.5, 5.5, 0.65, 'central_sluice_islet');
+
+        const eastBank = new T.Mesh(new T.BoxGeometry(10.6, 1.4, 24.5), pm.stone);
+        eastBank.position.set(10.7, -0.05, 0.25);
+        this.scene.add(eastBank);
+        this._registerWalkableZone(5.4, 16.0, -12.0, 12.5, 0.65, 'east_mill_bank');
+
+        // Animated Foaming Waterfall, Rapids & Rising Mist Spray pouring down the North Gorge!
+        if (typeof pbrApi.buildAnimatedWaterfallSetPiece === 'function') {
+            this.waterfallSetPiece = pbrApi.buildAnimatedWaterfallSetPiece(T, this.pbrTextureSet, {
+                x: 0.0,
+                y: 0.0,
+                z: -11.6,
+                width: 6.2,
+                height: 8.2,
+                rapidsLength: 23.0,
+                graphicsMode: this.graphicsMode
+            });
+            this.scene.add(this.waterfallSetPiece.group);
+            this.waterfallMesh = this.waterfallSetPiece.group;
+        }
+        this._registerBoxCollider(0.0, -12.4, 10.0, 2.6, 8.0, 'gorge_waterfall_dam');
+
+        // Flanking Rocky Cliff Outcrops & Mill Buildings
+        if (typeof pbrApi.buildCitadelWarehouse === 'function') {
+            const millW = pbrApi.buildCitadelWarehouse(T, this.pbrTextureSet, { x: -13.2, y: 0.65, z: -5.5 });
+            millW.scale.set(0.75, 0.92, 0.68);
+            this.scene.add(millW);
+        }
+        this._registerBoxCollider(-13.2, -5.5, 4.4, 5.2, 5.5, 'mill_house_west');
+
+        if (typeof pbrApi.buildCitadelTower === 'function') {
+            const millTower = pbrApi.buildCitadelTower(T, this.pbrTextureSet, { x: 13.2, y: 0.65, z: 5.5, height: 6.8, radius: 1.9, amberFlag: false });
+            this.scene.add(millTower);
+            if (millTower.userData && millTower.userData.pennant) this.bannerMeshes.push(millTower.userData.pennant);
+        }
+        this._registerBoxCollider(13.2, 5.5, 4.2, 4.2, 7.5, 'mill_tower_east');
+
+        if (typeof pbrApi.buildRockyCliffOutcrop === 'function') {
+            this.scene.add(pbrApi.buildRockyCliffOutcrop(T, this.pbrTextureSet, { x: -13.8, y: 0.4, z: 6.2, scale: 0.95 }));
+        }
+        this._registerBoxCollider(-13.8, 6.2, 3.2, 3.2, 5.0, 'gorge_cliff_w');
+
+        // 2 Moving & Bobbing Timber Ferry Barges across the West & East Rapids Channels!
+        const makeBarge = (id, baseX, baseZ, ampX, ampZ, phase) => {
+            const bg = new T.Group();
+            const deck = new T.Mesh(new T.BoxGeometry(3.4, 0.36, 3.6), pm.timber);
+            const railL = new T.Mesh(new T.BoxGeometry(0.18, 0.42, 3.4), pm.darkTimber);
+            railL.position.set(-1.55, 0.28, 0);
+            const railR = new T.Mesh(new T.BoxGeometry(0.18, 0.42, 3.4), pm.darkTimber);
+            railR.position.set(1.55, 0.28, 0);
+            const lantern = new T.Mesh(new T.SphereGeometry(0.22, 8, 8), pm.warmWin);
+            lantern.position.set(0, 0.55, 1.55);
+            bg.add(deck, railL, railR, lantern);
+            bg.position.set(baseX, 0.46, baseZ);
+            this.scene.add(bg);
+            this.dynamicPlatforms.push({
+                id,
+                type: 'moving_barge',
+                mesh: bg,
+                baseX,
+                baseY: 0.64,
+                baseZ,
+                x: baseX,
+                y: 0.64,
+                z: baseZ,
+                prevX: baseX,
+                prevY: 0.64,
+                prevZ: baseZ,
+                w: 3.4,
+                d: 3.6,
+                ampX,
+                ampZ,
+                speed: 1.15,
+                phase,
+                active: true
+            });
+        };
+        makeBarge('barge_west', -4.0, 2.0, 0.72, 1.1, 0.0);
+        makeBarge('barge_east', 4.0, -1.0, 0.72, 1.25, Math.PI * 0.7);
+
+        // Sluice-Gate Switch on Central Islet
+        const swMesh = new T.Mesh(
+            new T.CylinderGeometry(0.72, 0.84, 0.24, 10),
+            new T.MeshStandardMaterial({ color: 0x38BDF8, emissive: 0x0284C7, emissiveIntensity: 1.3 })
+        );
+        swMesh.position.set(0.0, 0.76, 3.5);
+        this.scene.add(swMesh);
+        this.sluiceGateSwitch = { x: 0.0, y: 0.65, z: 3.5, radius: 1.55, mesh: swMesh, triggered: false };
+
+        this._buildBeaconPavilion(this.layout.chapelPos.x, 0.65, this.layout.chapelPos.z);
+        this._mountTorchBraziers([
+            [-5.8, 0.65, 2.2], [-2.0, 0.65, 4.6], [2.0, 0.65, -3.6], [5.8, 0.65, -1.2], [5.8, 0.65, -8.5]
+        ]);
+    }
+
+    // DAY 3: Cargo Yard & Crane Towers — Vertical Crate Parkour & Rising Crane-Lift Platform
+    _buildWeek1Day3CargoYardCranes() {
+        const T = this.THREE;
+        const pbrApi = _getPbrApi();
+        const pm = this._getPbrMats();
+
+        // Lower Cargo Quay & Lower East Yard
+        const lowerYard = new T.Mesh(new T.BoxGeometry(17.5, 1.35, 10.5), pm.stone);
+        lowerYard.position.set(-6.75, -0.04, 7.75);
+        this.scene.add(lowerYard);
+        this._registerWalkableZone(-15.5, 2.0, 2.5, 13.0, 0.65, 'cargo_lower_yard');
+
+        const eastLowerPad = new T.Mesh(new T.BoxGeometry(8.0, 1.35, 8.5), pm.stone);
+        eastLowerPad.position.set(9.5, -0.04, 3.25);
+        this.scene.add(eastLowerPad);
+        this._registerWalkableZone(5.5, 13.5, -1.0, 7.5, 0.65, 'crane_lower_pad');
+
+        // Tiered Wooden Cargo Crate Parkour Steps (walkable elevated tops!)
+        const step1 = new T.Mesh(new T.BoxGeometry(3.8, 1.45, 3.6), pm.timber);
+        step1.position.set(-4.1, 0.72, 4.6);
+        this.scene.add(step1);
+        this._registerWalkableZone(-6.0, -2.2, 2.8, 6.4, 1.45, 'crate_step_1');
+
+        const tierDeck = new T.Mesh(new T.BoxGeometry(5.4, 2.25, 6.0), pm.timber);
+        tierDeck.position.set(-1.5, 1.12, 0.2);
+        this.scene.add(tierDeck);
+        this._registerWalkableZone(-4.2, 1.2, -2.8, 3.2, 2.25, 'crate_tier_deck');
+
+        // Elevated Timber Catwalk with support pilings
+        const catwalk = new T.Mesh(new T.BoxGeometry(7.6, 0.42, 4.2), pm.timber);
+        catwalk.position.set(4.6, 2.84, -0.5);
+        this.scene.add(catwalk);
+        for (const px of [1.4, 7.8]) {
+            const p = new T.Mesh(new T.CylinderGeometry(0.22, 0.26, 3.0, 6), pm.darkTimber);
+            p.position.set(px, 1.35, -0.5);
+            this.scene.add(p);
+        }
+        this._registerWalkableZone(0.8, 8.4, -2.6, 1.6, 3.05, 'catwalk_east');
+
+        // High Crane Tower Overlook Platform (y = 4.2)
+        const upperOverlook = new T.Mesh(new T.BoxGeometry(8.7, 4.2, 8.5), pm.fortress);
+        upperOverlook.position.set(10.15, 2.1, -7.75);
+        const upperDeck = new T.Mesh(new T.BoxGeometry(8.9, 0.28, 8.7), pm.timber);
+        upperDeck.position.set(10.15, 4.1, -7.75);
+        this.scene.add(upperOverlook, upperDeck);
+        this._registerWalkableZone(5.8, 14.5, -12.0, -3.5, 4.2, 'crane_upper_overlook');
+
+        // Rising/Lowering Crane-Lift Platform bridging Catwalk (y=3.05) <-> High Overlook (y=4.2)!
+        const liftGroup = new T.Group();
+        const liftDeck = new T.Mesh(new T.BoxGeometry(3.2, 0.34, 3.2), pm.gold);
+        const cable1 = new T.Mesh(new T.CylinderGeometry(0.05, 0.05, 4.2, 5), pm.darkTimber);
+        cable1.position.set(-1.3, 2.1, -1.3);
+        const cable2 = new T.Mesh(new T.CylinderGeometry(0.05, 0.05, 4.2, 5), pm.darkTimber);
+        cable2.position.set(1.3, 2.1, 1.3);
+        liftGroup.add(liftDeck, cable1, cable2);
+        liftGroup.position.set(7.2, 3.4, -2.5);
+        this.scene.add(liftGroup);
+        this.dynamicPlatforms.push({
+            id: 'crane_lift_1',
+            type: 'crane_lift',
+            mesh: liftGroup,
+            baseX: 7.2,
+            baseY: 3.55,
+            baseZ: -2.5,
+            x: 7.2,
+            y: 3.55,
+            z: -2.5,
+            prevX: 7.2,
+            prevY: 3.55,
+            prevZ: -2.5,
+            w: 3.2,
+            d: 3.2,
+            ampY: 0.78,
+            speed: 1.25,
+            phase: 0.0,
+            active: true
+        });
+
+        // Harbor Cargo Warehouse + Dual Crane Towers
+        if (typeof pbrApi.buildCitadelWarehouse === 'function') {
+            const wh = pbrApi.buildCitadelWarehouse(T, this.pbrTextureSet, { x: -12.5, y: 0.65, z: 5.2 });
+            wh.scale.set(0.79, 0.9, 0.68);
+            this.scene.add(wh);
+        }
+        this._registerBoxCollider(-12.5, 5.2, 4.6, 5.2, 5.5, 'cargo_warehouse_w');
+
+        // Crane Tower A (Lower Yard) & Crane Tower B (High Overlook)
+        const mkCrane = (cx, cy, cz, height) => {
+            const cg = new T.Group();
+            const mast = new T.Mesh(new T.BoxGeometry(1.1, height, 1.1), pm.darkTimber);
+            mast.position.set(0, height * 0.5, 0);
+            const boom = new T.Mesh(new T.BoxGeometry(6.4, 0.55, 0.65), pm.gold);
+            boom.position.set(1.8, height - 0.5, 0);
+            cg.add(mast, boom);
+            cg.position.set(cx, cy, cz);
+            this.scene.add(cg);
+        };
+        mkCrane(-1.0, 0.65, 8.8, 6.2);
+        this._registerBoxCollider(-1.0, 8.8, 1.6, 1.6, 7.5, 'crane_tower_a');
+        mkCrane(12.6, 4.2, -9.8, 6.4);
+        this._registerBoxCollider(12.6, -9.8, 2.2, 2.2, 11.0, 'crane_tower_b');
+
+        const seCrate = new T.Mesh(new T.BoxGeometry(2.6, 2.2, 2.6), pm.timber);
+        seCrate.position.set(10.5, 1.75, 4.5);
+        this.scene.add(seCrate);
+        this._registerBoxCollider(10.5, 4.5, 2.6, 2.6, 3.5, 'cargo_stack_se');
+
+        this._buildBeaconPavilion(this.layout.chapelPos.x, 0.65, this.layout.chapelPos.z);
+        this._mountTorchBraziers([
+            [-5.6, 0.65, 11.4], [-3.5, 2.25, 2.5], [1.6, 3.05, 1.0], [6.8, 4.2, -4.4], [13.2, 4.2, -4.6]
+        ]);
+    }
+
+    // DAY 4: Citadel Battlements — Crenellated Fortress Ramparts & Timed Wind Gusts
+    _buildWeek1Day4CitadelBattlements() {
+        const T = this.THREE;
+        const pbrApi = _getPbrApi();
+        const pm = this._getPbrMats();
+
+        // Lower Citadel Courtyard
+        const court = new T.Mesh(new T.BoxGeometry(15.0, 1.35, 9.0), pm.stone);
+        court.position.set(0.0, -0.04, 8.5);
+        this.scene.add(court);
+        this._registerWalkableZone(-7.5, 7.5, 4.0, 13.0, 0.65, 'citadel_courtyard');
+
+        // Wide Stone Stairway ascending to West Ramparts
+        const stairBase = new T.Mesh(new T.BoxGeometry(5.0, 2.1, 5.0), pm.fortress);
+        stairBase.position.set(-9.3, 0.7, 6.7);
+        const stairTop = new T.Mesh(new T.BoxGeometry(5.2, 0.35, 5.2), pm.stone);
+        stairTop.position.set(-9.3, 1.65, 6.7);
+        this.scene.add(stairBase, stairTop);
+        this._registerWalkableZone(-11.8, -6.8, 4.2, 9.2, 1.75, 'south_west_stair');
+
+        // Crenellated Fortress Rampart Walls (West, North, East Bastion at y = 2.8)
+        if (typeof pbrApi.buildBattlementWall === 'function') {
+            this.scene.add(pbrApi.buildBattlementWall(T, this.pbrTextureSet, { x: -10.2, y: 0, z: -3.65, length: 17.7, height: 2.75, thickness: 6.0, rotationY: Math.PI / 2 }));
+            this.scene.add(pbrApi.buildBattlementWall(T, this.pbrTextureSet, { x: 0.0, y: 0, z: -9.65, length: 26.4, height: 2.75, thickness: 5.7, rotationY: 0 }));
+            this.scene.add(pbrApi.buildBattlementWall(T, this.pbrTextureSet, { x: 10.2, y: 0, z: -7.5, length: 10.0, height: 2.75, thickness: 6.0, rotationY: -Math.PI / 2 }));
+        } else {
+            const wWall = new T.Mesh(new T.BoxGeometry(6.0, 2.8, 17.7), pm.fortress);
+            wWall.position.set(-10.2, 1.4, -3.65);
+            const nWall = new T.Mesh(new T.BoxGeometry(26.4, 2.8, 5.7), pm.fortress);
+            nWall.position.set(0.0, 1.4, -9.65);
+            const eWall = new T.Mesh(new T.BoxGeometry(6.0, 2.8, 10.0), pm.fortress);
+            eWall.position.set(10.2, 1.4, -7.5);
+            this.scene.add(wWall, nWall, eWall);
+        }
+        this._registerWalkableZone(-13.2, -7.2, -12.5, 5.2, 2.8, 'west_rampart_wall');
+        this._registerWalkableZone(-13.2, 13.2, -12.5, -6.8, 2.8, 'north_rampart_wall');
+        this._registerWalkableZone(7.2, 13.2, -12.5, -2.5, 2.8, 'east_bastion_deck');
+
+        // 3 Flanking Crenellated Watchtowers + Central Keep + East Gate Pillar
+        const towerSpecs = [
+            { x: -14.6, z: 5.0, label: 'tower_sw_spire', amber: true },
+            { x: -14.6, z: -13.8, label: 'tower_nw_spire', amber: false },
+            { x: 14.6, z: -13.8, label: 'tower_ne_spire', amber: true }
+        ];
+        for (let i = 0; i < towerSpecs.length; i += 1) {
+            const ts = towerSpecs[i];
+            if (typeof pbrApi.buildCitadelTower === 'function') {
+                const tw = pbrApi.buildCitadelTower(T, this.pbrTextureSet, { x: ts.x, y: 0, z: ts.z, height: 8.4, radius: 1.5, amberFlag: ts.amber });
+                this.scene.add(tw);
+                if (tw.userData && tw.userData.pennant) this.bannerMeshes.push(tw.userData.pennant);
+            }
+            this._registerBoxCollider(ts.x, ts.z, 2.6, 2.6, 10.0, ts.label);
+        }
+        const gatePillar = new T.Mesh(new T.BoxGeometry(2.4, 5.2, 2.4), pm.fortress);
+        gatePillar.position.set(9.5, 2.6, 6.5);
+        this.scene.add(gatePillar);
+        this._registerBoxCollider(9.5, 6.5, 2.4, 2.4, 6.0, 'gate_pillar_e');
+
+        // Central Citadel Keep Sanctuary
+        this._buildBeaconPavilion(0.0, 0.65, -1.2);
+        this._registerBoxCollider(0.0, -1.2, 6.0, 5.0, 8.0, 'citadel_keep_center');
+
+        // 2 Timed Crosswind Gust Corridors across the upper battlements!
+        const makeGustZone = (id, minX, maxX, minZ, maxZ, dirX, dirZ, phase) => {
+            const cx = (minX + maxX) * 0.5;
+            const cz = (minZ + maxZ) * 0.5;
+            const ribbonMat = new T.MeshStandardMaterial({
+                color: 0xBAE6FD,
+                emissive: 0x38BDF8,
+                emissiveIntensity: 0.9,
+                transparent: true,
+                opacity: 0.25,
+                side: T.DoubleSide
+            });
+            const ribbon = new T.Mesh(new T.BoxGeometry(maxX - minX, 1.35, maxZ - minZ), ribbonMat);
+            ribbon.position.set(cx, 3.65, cz);
+            this.scene.add(ribbon);
+            this.windGustZones.push({
+                id, minX, maxX, minZ, maxZ, minY: 2.3, dirX, dirZ,
+                force: 6.8, cycleSec: 6.4, activeStart: 4.2, phase,
+                active: false, intensity: 0, mesh: ribbon
+            });
+        };
+        makeGustZone('gust_west', -13.0, -7.4, -6.0, -1.0, 1, 0, 0.0);
+        makeGustZone('gust_north', -4.5, 4.5, -12.2, -7.0, 0, 1, 2.6);
+
+        // Warm Flickering Torch Braziers contrasting cool slate battlements!
+        this._mountTorchBraziers([
+            [-6.4, 0.65, 11.4], [6.4, 0.65, 11.4], [-12.2, 2.8, 3.8],
+            [-12.2, 2.8, -7.8], [0.0, 2.8, -11.6], [12.2, 2.8, -7.8]
+        ]);
+    }
+
+    // DAY 5: Sunken Floodgate Plaza — Tidal Stepping Stones & Open Obelisk Courtyard (100% Unobstructed!)
+    _buildWeek1Day5SunkenFloodgatePlaza() {
+        const T = this.THREE;
+        const pbrApi = _getPbrApi();
+        const pm = this._getPbrMats();
+
+        // South Floodgate Entry Terrace
+        const southTerrace = new T.Mesh(new T.BoxGeometry(22.0, 1.35, 6.2), pm.stone);
+        southTerrace.position.set(0.0, -0.04, 9.9);
+        this.scene.add(southTerrace);
+        this._registerWalkableZone(-11.0, 11.0, 6.8, 13.0, 0.65, 'south_floodgate_terrace');
+
+        // Central Ancient Obelisk Courtyard
+        const centralPlaza = new T.Mesh(new T.BoxGeometry(10.4, 1.35, 9.6), pm.mossy);
+        centralPlaza.position.set(0.0, -0.04, 0.0);
+        this.scene.add(centralPlaza);
+        this._registerWalkableZone(-5.2, 5.2, -4.8, 4.8, 0.65, 'obelisk_central_plaza');
+
+        // 3 Open Courtyard Brazier Sanctuaries (West, East, North — 100% clear of all colliders!)
+        const westSanct = new T.Mesh(new T.BoxGeometry(6.0, 1.35, 7.2), pm.mossy);
+        westSanct.position.set(-11.2, -0.04, 0.0);
+        this.scene.add(westSanct);
+        this._registerWalkableZone(-14.2, -8.2, -3.6, 3.6, 0.65, 'west_brazier_sanctuary');
+
+        const eastSanct = new T.Mesh(new T.BoxGeometry(6.0, 1.35, 7.2), pm.mossy);
+        eastSanct.position.set(11.2, -0.04, 0.0);
+        this.scene.add(eastSanct);
+        this._registerWalkableZone(8.2, 14.2, -3.6, 3.6, 0.65, 'east_brazier_sanctuary');
+
+        const northCourt = new T.Mesh(new T.BoxGeometry(11.0, 1.35, 5.7), pm.mossy);
+        northCourt.position.set(0.0, -0.04, -10.65);
+        this.scene.add(northCourt);
+        this._registerWalkableZone(-5.5, 5.5, -13.5, -7.8, 0.65, 'north_shrine_court');
+
+        // Ancient Stone Obelisk Monument Centerpiece at (0, 0)
+        if (typeof pbrApi.buildObeliskMonument === 'function') {
+            this.scene.add(pbrApi.buildObeliskMonument(T, this.pbrTextureSet, { x: 0.0, y: 0.65, z: 0.0 }));
+        } else {
+            const ob = new T.Mesh(new T.CylinderGeometry(0.45, 0.85, 6.2, 4), pm.mossy);
+            ob.position.set(0.0, 3.75, 0.0);
+            this.scene.add(ob);
+        }
+        this._registerBoxCollider(0.0, 0.0, 2.3, 2.3, 8.0, 'obelisk_plinth');
+
+        // 4 Outer Corner Floodgate Towers framing the open basin
+        const corners = [
+            [-13.8, 10.6, 'floodgate_tower_sw', true],
+            [13.8, 10.6, 'floodgate_tower_se', false],
+            [-13.8, -11.2, 'floodgate_tower_nw', false],
+            [13.8, -11.2, 'floodgate_tower_ne', true]
+        ];
+        for (let i = 0; i < corners.length; i += 1) {
+            const [cx, cz, label, amber] = corners[i];
+            if (typeof pbrApi.buildCitadelTower === 'function') {
+                const tw = pbrApi.buildCitadelTower(T, this.pbrTextureSet, { x: cx, y: 0, z: cz, height: 7.2, radius: 1.45, amberFlag: amber });
+                this.scene.add(tw);
+                if (tw.userData && tw.userData.pennant) this.bannerMeshes.push(tw.userData.pennant);
+            }
+            this._registerBoxCollider(cx, cz, 2.6, 2.6, 8.5, label);
+        }
+
+        // 8 Rising & Sinking Tidal Stepping Stones bridging the sunken plaza channels!
+        const tidalCoords = [
+            [-1.4, 5.8, 0.0], [1.4, 5.8, Math.PI * 0.65],
+            [-6.7, -1.2, 0.4], [-6.7, 1.2, 0.4 + Math.PI * 0.65],
+            [6.7, -1.2, 0.9], [6.7, 1.2, 0.9 + Math.PI * 0.65],
+            [-1.4, -6.3, 1.3], [1.4, -6.3, 1.3 + Math.PI * 0.65]
+        ];
+        for (let i = 0; i < tidalCoords.length; i += 1) {
+            const [tx, tz, phase] = tidalCoords[i];
+            const stoneMat = new T.MeshStandardMaterial({
+                color: 0x94A3B8,
+                emissive: 0x0EA5E9,
+                emissiveIntensity: 0.35,
+                roughness: 0.72
+            });
+            const pad = new T.Mesh(new T.BoxGeometry(2.7, 0.55, 2.7), stoneMat);
+            pad.position.set(tx, 0.38, tz);
+            this.scene.add(pad);
+            this.dynamicPlatforms.push({
+                id: `tidal_stone_${i}`,
+                type: 'tidal_stone',
+                mesh: pad,
+                baseX: tx,
+                baseY: 0.65,
+                baseZ: tz,
+                x: tx,
+                y: 0.65,
+                z: tz,
+                prevX: tx,
+                prevY: 0.65,
+                prevZ: tz,
+                w: 2.7,
+                d: 2.7,
+                speed: 1.15,
+                phase,
+                active: true
+            });
+        }
+
+        this._mountTorchBraziers([
+            [-4.2, 0.65, 3.8], [4.2, 0.65, 3.8], [-4.2, 0.65, -3.8], [4.2, 0.65, -3.8],
+            [-13.2, 0.65, -2.5], [13.2, 0.65, -2.5], [-4.2, 0.65, -12.2], [4.2, 0.65, -12.2]
+        ]);
+    }
+
+    // DAY 6: Cliffside Belltower Ascent — Switchbacks, Bounce Pads & Crumbling Ledges
+    _buildWeek1Day6CliffsideBelltower() {
+        const T = this.THREE;
+        const pbrApi = _getPbrApi();
+        const pm = this._getPbrMats();
+
+        // 4 Sculpted Ascending Cliff Tiers
+        const tBase = new T.Mesh(new T.BoxGeometry(15.0, 1.35, 6.5), pm.stone);
+        tBase.position.set(-3.5, -0.04, 9.75);
+        this.scene.add(tBase);
+        this._registerWalkableZone(-11.0, 4.0, 6.5, 13.0, 0.65, 'cliff_base_landing');
+
+        const tMidW = new T.Mesh(new T.BoxGeometry(9.0, 3.0, 7.2), pm.cliff);
+        tMidW.position.set(-9.0, 1.1, 2.6);
+        const tMidWTop = new T.Mesh(new T.BoxGeometry(9.2, 0.28, 7.4), pm.mossy);
+        tMidWTop.position.set(-9.0, 2.52, 2.6);
+        this.scene.add(tMidW, tMidWTop);
+        this._registerWalkableZone(-13.5, -4.5, -1.0, 6.2, 2.6, 'cliff_mid_west');
+
+        const tMidE = new T.Mesh(new T.BoxGeometry(9.0, 3.6, 8.0), pm.cliff);
+        tMidE.position.set(9.0, 1.4, -2.0);
+        const tMidETop = new T.Mesh(new T.BoxGeometry(9.2, 0.28, 8.2), pm.mossy);
+        tMidETop.position.set(9.0, 3.12, -2.0);
+        this.scene.add(tMidE, tMidETop);
+        this._registerWalkableZone(4.5, 13.5, -6.0, 2.0, 3.2, 'cliff_mid_east');
+
+        const tSummit = new T.Mesh(new T.BoxGeometry(14.0, 5.0, 6.3), pm.cliff);
+        tSummit.position.set(0.0, 2.1, -10.35);
+        const tSummitTop = new T.Mesh(new T.BoxGeometry(14.2, 0.3, 6.5), pm.stone);
+        tSummitTop.position.set(0.0, 4.5, -10.35);
+        this.scene.add(tSummit, tSummitTop);
+        this._registerWalkableZone(-7.0, 7.0, -13.5, -7.2, 4.6, 'belltower_summit');
+
+        // Sculpted Rocky Cliff Outcrops framing the ascent
+        const outcrops = [
+            [-15.0, 2.5, 1.15, 'cliff_outcrop_w'],
+            [15.0, -2.0, 1.2, 'cliff_outcrop_e'],
+            [-11.5, -10.5, 1.25, 'cliff_outcrop_nw'],
+            [11.5, -10.5, 1.25, 'cliff_outcrop_ne']
+        ];
+        for (let i = 0; i < outcrops.length; i += 1) {
+            const [ox, oz, sc, label] = outcrops[i];
+            if (typeof pbrApi.buildRockyCliffOutcrop === 'function') {
+                this.scene.add(pbrApi.buildRockyCliffOutcrop(T, this.pbrTextureSet, { x: ox, y: 0.4, z: oz, scale: sc, rotationY: i * 1.1 }));
+            }
+            this._registerBoxCollider(ox, oz, 2.8, 3.0, 8.0, label);
+        }
+
+        // Harbor Belltower Spire crowning the summit
+        if (typeof pbrApi.buildCitadelTower === 'function') {
+            const bellTower = pbrApi.buildCitadelTower(T, this.pbrTextureSet, { x: 0.0, y: 4.6, z: -14.8, height: 8.6, radius: 2.1, amberFlag: true });
+            this.scene.add(bellTower);
+            if (bellTower.userData && bellTower.userData.pennant) this.bannerMeshes.push(bellTower.userData.pennant);
+        } else {
+            this._buildBeaconPavilion(0.0, 4.6, -14.8);
+        }
+        this._registerBoxCollider(0.0, -14.8, 4.4, 4.0, 14.0, 'belltower_spire');
+
+        // 2 Springy Bounce Pads launching player up cliff tiers!
+        const makeBouncePad = (id, bx, by, bz, launchVy) => {
+            const padGroup = new T.Group();
+            const base = new T.Mesh(new T.CylinderGeometry(1.15, 1.32, 0.24, 12), pm.fortress);
+            const coil = new T.Mesh(
+                new T.TorusGeometry(0.9, 0.14, 8, 20),
+                new T.MeshStandardMaterial({ color: 0x2DD4BF, emissive: 0x14B8A6, emissiveIntensity: 1.5 })
+            );
+            coil.rotation.x = Math.PI / 2;
+            coil.position.set(0, 0.22, 0);
+            padGroup.add(base, coil);
+            padGroup.position.set(bx, by + 0.1, bz);
+            this.scene.add(padGroup);
+            this.bouncePads.push({ id, x: bx, y: by, z: bz, radius: 1.4, launchVy, cooldown: 0, mesh: padGroup });
+        };
+        makeBouncePad('bounce_1', -6.8, 0.65, 7.4, 12.2);
+        makeBouncePad('bounce_2', 6.2, 3.2, -5.0, 11.8);
+
+        // 3 Temporary Crumbling Stone Ledges spanning Mid-West -> Mid-East Gorge!
+        const crumbSpecs = [
+            [-2.5, 2.8, 1.0],
+            [0.5, 3.0, -0.5],
+            [3.0, 3.15, -2.0]
+        ];
+        for (let i = 0; i < crumbSpecs.length; i += 1) {
+            const [cx, cy, cz] = crumbSpecs[i];
+            const cMat = new T.MeshStandardMaterial({ color: 0x94A3B8, emissive: 0xF59E0B, emissiveIntensity: 0.12, roughness: 0.88 });
+            const ledge = new T.Mesh(new T.BoxGeometry(3.0, 0.42, 2.8), cMat);
+            ledge.position.set(cx, cy - 0.18, cz);
+            this.scene.add(ledge);
+            this.dynamicPlatforms.push({
+                id: `crumbling_ledge_${i}`,
+                type: 'crumbling_ledge',
+                mesh: ledge,
+                baseX: cx,
+                baseY: cy,
+                baseZ: cz,
+                x: cx,
+                y: cy,
+                z: cz,
+                prevX: cx,
+                prevY: cy,
+                prevZ: cz,
+                w: 3.0,
+                d: 2.8,
+                state: 'solid', // 'solid' | 'shaking' | 'fallen'
+                timer: 0,
+                active: true
+            });
+        }
+
+        this._mountTorchBraziers([
+            [-9.2, 0.65, 11.2], [-12.2, 2.6, 4.8], [12.2, 3.2, 0.6], [-5.5, 4.6, -8.2], [5.5, 4.6, -8.2]
+        ]);
     }
 
     // -------------------------------------------------------------------------
@@ -1197,9 +2313,11 @@ export class DawnbreakMissionEngine {
     // -------------------------------------------------------------------------
     _buildOpenSeaVoyageBiome() {
         const T = this.THREE;
-        const rockMat = new T.MeshStandardMaterial({ color: 0x64748B, roughness: 0.9, flatShading: true });
+        const pbrApi = _getPbrApi();
+        const pm = this._getPbrMats();
+        const rockMat = pm.cliff;
         const sandMat = new T.MeshStandardMaterial({ color: 0xFDE68A, roughness: 0.92, flatShading: true });
-        const pierMat = new T.MeshStandardMaterial({ color: 0x92400E, roughness: 0.84, flatShading: true });
+        const pierMat = pm.timber;
 
         // Starter wooden launch dock (South)
         const startDock = new T.Mesh(new T.BoxGeometry(9.0, 0.55, 4.5), pierMat);
@@ -1218,7 +2336,7 @@ export class DawnbreakMissionEngine {
         this._registerBoxCollider(0, -16.8, 5.5, 4.2, 4.0, 'lighthouse_dock');
         this._buildBeaconPavilion(0, 0.7, -21.8);
 
-        // Elongated rocky sea-stacks framing the navigable sea channel
+        // Elongated rocky sea-stacks framing the navigable sea channel (preserves v202 Sea Stack 0 at -17.5, 6.0!)
         const stacks = [
             [-17.5, 6.0, 6.2, 7.5], [-15.5, -13.0, 5.4, 8.2],
             [18.0, -4.5, 6.8, 9.0], [16.0, 10.5, 5.0, 6.0],
@@ -1233,6 +2351,25 @@ export class DawnbreakMissionEngine {
             sandBar.position.set(sx, -0.15, sz);
             this.scene.add(sandBar);
             this._registerBoxCollider(sx, sz, rad * 1.3, rad * 1.05, h + 1, `sea_stack_${i}`);
+        }
+
+        // Day 7 Finale Enhancement: Illuminated Harbor Citadel Skyline behind launch + Wind-Boost Rings!
+        if (this.layout.day === 7) {
+            if (typeof pbrApi.buildCitadelSkylineBackdrop === 'function') {
+                this.scene.add(pbrApi.buildCitadelSkylineBackdrop(T, this.pbrTextureSet, { x: 0, y: 0, z: 25.5 }));
+            }
+            const ringCoords = [[0.0, 8.5], [-6.0, -7.5], [6.0, -7.5]];
+            for (let i = 0; i < ringCoords.length; i += 1) {
+                const [rx, rz] = ringCoords[i];
+                const ring = new T.Mesh(
+                    new T.TorusGeometry(2.2, 0.16, 8, 24),
+                    new T.MeshStandardMaterial({ color: 0x7DD3FC, emissive: 0x0EA5E9, emissiveIntensity: 1.65, transparent: true, opacity: 0.85 })
+                );
+                ring.position.set(rx, 2.35, rz);
+                this.scene.add(ring);
+                this.windBoostRings.push({ x: rx, z: rz, radius: 2.6, cooldown: 0, mesh: ring });
+            }
+            this._mountTorchBraziers([[-4.2, 0.55, 20.5], [4.2, 0.55, 20.5], [-4.5, 0.7, -19.5], [4.5, 0.7, -19.5]]);
         }
 
         // Floating Channel Buoys lining the sea route
@@ -1326,8 +2463,8 @@ export class DawnbreakMissionEngine {
         this.scene.add(this.waterfallMesh);
         this._registerBoxCollider(0, -10.8, 3.4, 1.0, 5.0, 'waterfall_cliff');
 
-        // Summit Lookout Pavilion
-        this._buildBeaconPavilion(0, 5.4, -18.0);
+        // Summit Lookout Pavilion (positioned with >=1.7m clear plaza before it)
+        this._buildBeaconPavilion(0, 5.4, -18.2);
     }
 
     // -------------------------------------------------------------------------
@@ -1354,8 +2491,9 @@ export class DawnbreakMissionEngine {
         waterFilm.position.set(0, 0.22, -1.0);
         this.scene.add(waterFilm);
 
-        // Stepped submerged stone causeways (non-circular branching reef paths)
+        // Stepped submerged stone causeways + South Entry Pad (100% walkable paths!)
         const causeways = [
+            [0, 10.0, 8.4, 5.2],
             [0, 5.0, 4.4, 15.0],
             [-6.5, -2.0, 12.0, 3.8],
             [6.5, -2.0, 12.0, 3.8],
@@ -1368,7 +2506,7 @@ export class DawnbreakMissionEngine {
             this.scene.add(seg);
             this._registerWalkableZone(cx - cw * 0.5, cx + cw * 0.5, cz - cd * 0.5, cz + cd * 0.5, 0.45, `reef_causeway_${i}`);
         }
-        this._registerWalkableZone(-4.0, 4.0, -17.5, -12.0, 0.45, 'reef_pavilion_pad');
+        this._registerWalkableZone(-4.5, 4.5, -17.5, -10.5, 0.45, 'reef_pavilion_pad');
 
         // Curved Coral Arches spanning the lagoon walkways
         const archColors = [0xFB7185, 0xF59E0B, 0xA78BFA];
@@ -1421,7 +2559,7 @@ export class DawnbreakMissionEngine {
             this.fishMeshes.push(fish);
         }
 
-        this._buildBeaconPavilion(0, 0.45, -14.8);
+        this._buildBeaconPavilion(0, 0.45, -15.2);
     }
 
     // -------------------------------------------------------------------------
@@ -1456,9 +2594,9 @@ export class DawnbreakMissionEngine {
         this._registerWalkableZone(-2.8, 2.8, 1.1, 5.3, 1.5, 'stair_1');
         this._registerWalkableZone(-2.8, 2.8, -9.9, -5.7, 3.3, 'stair_2');
 
-        // Colorful Market Awnings on Terrace 1 & 2
+        // Colorful Market Awnings on Terrace 1 & 2 (cleanly flanking open plaza lanes!)
         const awningColors = [0xEA580C, 0x0284C7, 0x10B981, 0xF59E0B];
-        const stalls = [[-9.2, 7.8, 0.65], [9.2, 7.8, 0.65], [-9.2, -2.5, 2.4], [9.2, -2.5, 2.4]];
+        const stalls = [[-9.6, 8.2, 0.65], [9.6, 8.2, 0.65], [-9.6, -2.5, 2.4], [9.6, -2.5, 2.4]];
         for (let i = 0; i < stalls.length; i += 1) {
             const [sx, sz, sy] = stalls[i];
             const counter = new T.Mesh(new T.BoxGeometry(3.6, 1.2, 2.2), plasterMat);
@@ -1477,11 +2615,26 @@ export class DawnbreakMissionEngine {
         }
 
         // Grand Sunspire Plaza Pavilion at the summit
-        this._buildBeaconPavilion(0, 4.2, -16.2);
+        this._buildBeaconPavilion(0, 4.2, -16.6);
     }
 
     _buildBeaconPavilion(x, baseY, z) {
         const T = this.THREE;
+        const pbrApi = _getPbrApi();
+        if (typeof pbrApi.buildCitadelPavilion === 'function') {
+            const built = pbrApi.buildCitadelPavilion(T, this.pbrTextureSet, {
+                x,
+                y: baseY,
+                z,
+                chapelGlow: this.palette.chapelGlow,
+                chapelGlowIntensity: this.palette.chapelGlowIntensity
+            });
+            this.chapelWindowMat = built.windowMat;
+            this.crossBeaconMesh = built.beaconGroup;
+            this.scene.add(built.group);
+            this._registerBoxCollider(x, z, 5.4, 4.6, baseY + 7.5, 'beacon_pavilion');
+            return;
+        }
         const pav = new T.Group();
         pav.position.set(x, baseY, z);
 
@@ -1996,10 +3149,146 @@ export class DawnbreakMissionEngine {
         }
     }
 
+    _stepWeek1DynamicObstacles(dt) {
+        const t = this.elapsedSec;
+        // 1. Dynamic Platforms: Moving Barges (Day 2), Rising Crane Lift (Day 3), Tidal Stones (Day 5), Crumbling Ledges (Day 6)
+        for (let i = 0; i < this.dynamicPlatforms.length; i += 1) {
+            const p = this.dynamicPlatforms[i];
+            if (!p) continue;
+            p.prevX = p.x;
+            p.prevY = p.y;
+            p.prevZ = p.z;
+            if (p.type === 'moving_barge') {
+                const spd = this.sluiceActivated ? p.speed * 0.65 : p.speed;
+                p.x = p.baseX + Math.sin(t * spd + p.phase) * p.ampX;
+                p.z = p.baseZ + Math.cos(t * spd * 0.75 + p.phase) * p.ampZ;
+                p.y = p.baseY + Math.sin(t * 2.4 + p.phase) * 0.07;
+                p.active = true;
+                if (p.mesh) {
+                    p.mesh.position.set(p.x, p.y - 0.18, p.z);
+                    p.mesh.rotation.z = Math.sin(t * 2.1 + p.phase) * 0.04;
+                }
+            } else if (p.type === 'crane_lift') {
+                p.y = p.baseY + Math.sin(t * p.speed + p.phase) * p.ampY;
+                p.active = true;
+                if (p.mesh) p.mesh.position.set(p.x, p.y - 0.17, p.z);
+            } else if (p.type === 'tidal_stone') {
+                const wave = Math.sin(t * p.speed + p.phase);
+                // Rises cleanly above tide (y=0.65) and dips below water (y=-0.55)
+                const submerge = wave < -0.35;
+                p.active = !submerge;
+                p.y = submerge ? -0.55 : (0.65 + Math.max(0, wave) * 0.12);
+                if (p.mesh) {
+                    p.mesh.position.set(p.x, p.y - 0.27, p.z);
+                    if (p.mesh.material) {
+                        p.mesh.material.emissiveIntensity = submerge ? 0.05 : (0.35 + Math.max(0, wave) * 0.65);
+                    }
+                }
+            } else if (p.type === 'crumbling_ledge') {
+                if (p.state === 'shaking') {
+                    p.timer += dt;
+                    if (p.mesh) {
+                        p.mesh.position.set(p.baseX + Math.sin(t * 38.0) * 0.11, p.baseY - 0.18, p.baseZ);
+                        if (p.mesh.material) p.mesh.material.emissiveIntensity = 1.25;
+                    }
+                    if (p.timer >= 1.4) {
+                        p.state = 'fallen';
+                        p.timer = 0;
+                        p.active = false;
+                        if (p.mesh) {
+                            p.mesh.visible = false;
+                            p.mesh.position.set(p.baseX, p.baseY - 2.4, p.baseZ);
+                        }
+                    }
+                } else if (p.state === 'fallen') {
+                    p.timer += dt;
+                    if (p.timer >= 2.2) {
+                        p.state = 'solid';
+                        p.timer = 0;
+                        p.active = true;
+                        if (p.mesh) {
+                            p.mesh.visible = true;
+                            p.mesh.position.set(p.baseX, p.baseY - 0.18, p.baseZ);
+                            if (p.mesh.material) p.mesh.material.emissiveIntensity = 0.12;
+                        }
+                    }
+                }
+            }
+        }
+
+        // 2. Sluice-Gate Switch (Day 2)
+        if (this.sluiceGateSwitch && !this.sluiceGateSwitch.triggered) {
+            const sw = this.sluiceGateSwitch;
+            const dSw = Math.hypot(this.playerPos.x - sw.x, this.playerPos.z - sw.z);
+            if (dSw <= sw.radius) {
+                sw.triggered = true;
+                this.sluiceActivated = true;
+                if (sw.mesh && sw.mesh.material) {
+                    sw.mesh.material.color.setHex(0x22C55E);
+                    sw.mesh.material.emissive.setHex(0x16A34A);
+                }
+                this.showToast('⚙️ Sluice gate shifted! Mill barges steadied!', 2.4);
+            }
+        }
+
+        // 3. Timed Crosswind Gust Corridors (Day 4)
+        for (let i = 0; i < this.windGustZones.length; i += 1) {
+            const gz = this.windGustZones[i];
+            const cyc = (t + gz.phase) % gz.cycleSec;
+            const isWarning = cyc >= (gz.activeStart - 1.0) && cyc < gz.activeStart;
+            const isBlowing = cyc >= gz.activeStart;
+            gz.active = isBlowing;
+            gz.intensity = isBlowing ? 1.0 : (isWarning ? 0.35 : 0.0);
+            if (gz.mesh && gz.mesh.material) {
+                gz.mesh.material.opacity = isBlowing ? 0.56 : (isWarning ? 0.32 : 0.1);
+                gz.mesh.material.emissiveIntensity = isBlowing ? 1.85 : (isWarning ? 1.0 : 0.3);
+            }
+        }
+
+        // 4. Springy Bounce Pads (Day 6)
+        for (let i = 0; i < this.bouncePads.length; i += 1) {
+            const bp = this.bouncePads[i];
+            if (bp.cooldown > 0) bp.cooldown = Math.max(0, bp.cooldown - dt);
+            if (bp.mesh) {
+                const pulse = 1.0 + Math.sin(t * 4.5 + i) * 0.08;
+                bp.mesh.scale.set(pulse, 1.0, pulse);
+            }
+            if (bp.cooldown <= 0 && !this.isBoatMode) {
+                const dPad = Math.hypot(this.playerPos.x - bp.x, this.playerPos.z - bp.z);
+                if (dPad <= bp.radius && Math.abs(this.playerPos.y - bp.y) <= 0.85) {
+                    this.playerVelY = bp.launchVy;
+                    bp.cooldown = 0.65;
+                    if (typeof triggerControlFeedback === 'function') triggerControlFeedback('jump');
+                    this.showToast('🌀 Spring bounce! Up to the next cliff ledge!', 1.8);
+                }
+            }
+        }
+
+        // 5. Wind-Boost Rings (Day 7 Open Sea Co-Op Finale)
+        if (this.windBoostTimer > 0) this.windBoostTimer = Math.max(0, this.windBoostTimer - dt);
+        for (let i = 0; i < this.windBoostRings.length; i += 1) {
+            const wr = this.windBoostRings[i];
+            if (wr.cooldown > 0) wr.cooldown = Math.max(0, wr.cooldown - dt);
+            if (wr.mesh) wr.mesh.rotation.z = t * 1.4 + i;
+            if (wr.cooldown <= 0 && this.isBoatMode) {
+                const dRing = Math.hypot(this.playerPos.x - wr.x, this.playerPos.z - wr.z);
+                if (dRing <= wr.radius) {
+                    this.windBoostTimer = 2.5;
+                    wr.cooldown = 3.2;
+                    if (typeof triggerControlFeedback === 'function') triggerControlFeedback('dash');
+                    this.showToast('💨 Tailwind boost! Full sails ahead!', 1.8);
+                }
+            }
+        }
+    }
+
     step(dtSec = 0.016) {
         if (this.disposed || this.pausedByPrompt) return;
         const dt = Math.min(0.05, Math.max(0.001, Number(dtSec) || 0.016));
         this.elapsedSec += dt;
+
+        // 0. Animate Week 1 dynamic obstacles (barges, crane lift, wind gusts, tidal stones, bounce/crumbling ledges)
+        this._stepWeek1DynamicObstacles(dt);
 
         // 1. Timers: toast, dash cooldown, role ability duration
         if (this.splashToastTimer > 0) {
@@ -2065,13 +3354,15 @@ export class DawnbreakMissionEngine {
         const peaceSpeedBoost = this.anchorPrayerUsed ? 1.12 : 1.0;
         const builderCarryBoost = (this.roleAbilityActive === 'builder' && this.carryingSupply) ? 1.25 : 1.0;
         const peacemakerSprint = this.roleAbilityActive === 'peacemaker' ? 1.18 : 1.0;
-        const baseSpeed = (this.isBoatMode ? 9.4 : (this.activeRole === 'builder' && this.carryingSupply ? 8.2 : 7.6)) * peaceSpeedBoost * builderCarryBoost * peacemakerSprint;
+        const sailWindBoost = (this.isBoatMode && this.windBoostTimer > 0) ? 1.45 : 1.0;
+        const baseSpeed = (this.isBoatMode ? 9.4 : (this.activeRole === 'builder' && this.carryingSupply ? 8.2 : 7.6)) * peaceSpeedBoost * builderCarryBoost * peacemakerSprint * sailWindBoost;
         const relMove = this.cameraRig
             ? this.cameraRig.getCameraRelativeMove(this.input.moveX, this.input.moveZ, this._moveScratch)
             : { x: this.input.moveX, z: this.input.moveZ };
         const moveMag = Math.hypot(relMove.x, relMove.z);
         const normDiv = moveMag > 1 ? moveMag : 1;
 
+        const preSurf = this._sampleWalkableGround(this.playerPos.x, this.playerPos.z, this.playerPos.y);
         let vx = 0;
         let vz = 0;
         if (this.dashTimer > 0) {
@@ -2088,7 +3379,7 @@ export class DawnbreakMissionEngine {
             this.playerVelZ = vz;
         } else {
             // Preserve momentum briefly in mid-air if jumping, crisp stop on ground
-            const onGroundNow = this.isBoatMode || (this.isOnWalkableSurface(this.playerPos.x, this.playerPos.z) && this.playerPos.y <= sampleBiomeGroundY(this.region, this.playerPos.x, this.playerPos.z) + 0.12);
+            const onGroundNow = this.isBoatMode || (preSurf.onGround && this.playerPos.y <= preSurf.groundY + 0.14);
             const drag = onGroundNow ? 1.0 : Math.min(1, dt * 2.2);
             this.playerVelX *= (1 - drag);
             this.playerVelZ *= (1 - drag);
@@ -2096,13 +3387,36 @@ export class DawnbreakMissionEngine {
             vz = this.playerVelZ;
         }
 
+        // Apply active crosswind gust push on Citadel Battlements (Day 4)
+        let windPushX = 0;
+        let windPushZ = 0;
+        if (!this.isBoatMode && this.windGustZones.length > 0) {
+            for (let i = 0; i < this.windGustZones.length; i += 1) {
+                const gz = this.windGustZones[i];
+                if (gz.active && this.playerPos.y >= gz.minY
+                    && this.playerPos.x >= gz.minX && this.playerPos.x <= gz.maxX
+                    && this.playerPos.z >= gz.minZ && this.playerPos.z <= gz.maxZ) {
+                    windPushX += gz.dirX * gz.force;
+                    windPushZ += gz.dirZ * gz.force;
+                }
+            }
+        }
+
+        // Carry player smoothly with moving timber barges (Day 2)
+        let carryDx = 0;
+        let carryDz = 0;
+        if (!this.isBoatMode && preSurf.onGround && preSurf.platform && this.playerPos.y <= preSurf.groundY + 0.25) {
+            carryDx = preSurf.platform.x - preSurf.platform.prevX;
+            carryDz = preSurf.platform.z - preSurf.platform.prevZ;
+        }
+
         if (this.anchorPrayerUsed) {
             this.resolveLevel = Math.min(100, this.resolveLevel + dt * 6.0);
         }
 
         const b = this.layout.bounds;
-        const rawNextX = Math.max(b.minX, Math.min(b.maxX, this.playerPos.x + vx * dt));
-        const rawNextZ = Math.max(b.minZ, Math.min(b.maxZ, this.playerPos.z + vz * dt));
+        const rawNextX = Math.max(b.minX, Math.min(b.maxX, this.playerPos.x + (vx + windPushX) * dt + carryDx));
+        const rawNextZ = Math.max(b.minZ, Math.min(b.maxZ, this.playerPos.z + (vz + windPushZ) * dt + carryDz));
         const resolved = this._resolveSolidCollision(this.playerPos.x, this.playerPos.z, rawNextX, rawNextZ, this.playerPos.y);
         this.playerPos.x = resolved.x;
         this.playerPos.z = resolved.z;
@@ -2113,7 +3427,8 @@ export class DawnbreakMissionEngine {
                 : Math.atan2(relMove.x, relMove.z);
         }
 
-        const groundY = sampleBiomeGroundY(this.region, this.playerPos.x, this.playerPos.z);
+        const surf = this._sampleWalkableGround(this.playerPos.x, this.playerPos.z, this.playerPos.y);
+        const groundY = surf.groundY;
         if (this.isBoatMode) {
             const waveY = typeof sampleOceanWaveHeight === 'function'
                 ? sampleOceanWaveHeight(this.playerPos.x, this.playerPos.z, this.elapsedSec) * 0.28
@@ -2131,14 +3446,14 @@ export class DawnbreakMissionEngine {
                 this.boatSailMesh.rotation.y = Math.sin(this.elapsedSec * 2.8) * 0.16;
             }
             if (this.boatWakeMesh && this.boatWakeMesh.material) {
-                this.boatWakeMesh.material.opacity = (moveMag > 0.08 || this.dashTimer > 0) ? 0.68 : 0.22;
+                this.boatWakeMesh.material.opacity = (moveMag > 0.08 || this.dashTimer > 0 || this.windBoostTimer > 0) ? 0.68 : 0.22;
             }
             if (this.playerAvatar && typeof this.playerAvatar.setPose === 'function') {
                 this.playerAvatar.setPose('idle', this.elapsedSec);
             }
         } else {
-            const onWalkable = this.isOnWalkableSurface(this.playerPos.x, this.playerPos.z);
-            if (this.input.jump && onWalkable && this.playerPos.y <= groundY + 0.14) {
+            const onWalkable = surf.onGround;
+            if (this.input.jump && onWalkable && this.playerPos.y <= groundY + 0.16) {
                 this.playerVelY = 8.8;
                 this.input.jump = false;
             } else {
@@ -2150,6 +3465,11 @@ export class DawnbreakMissionEngine {
             if (onWalkable && this.playerPos.y <= groundY && this.playerVelY <= 0) {
                 this.playerPos.y = groundY;
                 this.playerVelY = 0;
+                // Trigger crumbling ledge countdown if standing on one (Day 6)
+                if (surf.platform && surf.platform.type === 'crumbling_ledge' && surf.platform.state === 'solid') {
+                    surf.platform.state = 'shaking';
+                    surf.platform.timer = 0;
+                }
                 // v210: Keep respawn anchored at the mission starting spawn point (never where the player fell)
                 if (this.respawnPos) {
                     this.lastSafePos.x = this.respawnPos.x;
@@ -2157,7 +3477,7 @@ export class DawnbreakMissionEngine {
                     this.lastSafePos.z = this.respawnPos.z;
                 }
             } else if (!onWalkable && this.playerPos.y < this.waterLevel) {
-                // True water fall & splash respawn!
+                // True water fall & splash respawn back to starting spawn pad!
                 this.splashTimer = 0.55;
                 this.fallsCount = (Number(this.fallsCount) || 0) + 1;
                 this.playerVelY = 0;
@@ -2274,7 +3594,12 @@ export class DawnbreakMissionEngine {
         }
         if (this.anchorRingMesh) this.anchorRingMesh.rotation.z = this.elapsedSec * 0.8;
         if (this.crossBeaconMesh) this.crossBeaconMesh.rotation.y = Math.sin(this.elapsedSec * 0.6) * 0.14;
-        if (this.waterfallMesh && this.waterfallMesh.material) {
+        if (this.torchClusterHandle && typeof this.torchClusterHandle.update === 'function') {
+            this.torchClusterHandle.update(this.elapsedSec);
+        }
+        if (this.waterfallSetPiece && typeof this.waterfallSetPiece.update === 'function') {
+            this.waterfallSetPiece.update(dt, this.elapsedSec);
+        } else if (this.waterfallMesh && this.waterfallMesh.material) {
             this.waterfallMesh.material.emissiveIntensity = 0.45 + Math.sin(this.elapsedSec * 5.0) * 0.14;
         }
         for (let i = 0; i < this.bannerMeshes.length; i += 1) {
@@ -2408,21 +3733,29 @@ export class DawnbreakMissionEngine {
 
     _buildThemedStepPrompt(idx, target, stepNum, totalSteps) {
         const dayDef = this.dayDef || {};
+        const dayNum = Number(dayDef.day) || (this.layout && this.layout.day) || 1;
         const trait = String(dayDef.characterTrait || 'Friendship');
         const dayTitle = String(dayDef.title || 'Dawnbreak Step');
         const regionLabel = String(this.region || 'harbor_port').replace(/_/g, ' ');
         const objLabel = (target && target.label) ? String(target.label) : `Step ${stepNum}`;
-        const bank = [
-            { q: `You reached ${objLabel}! How can you live out ${trait.toLowerCase()} with your crew today?`, c: ['Encourage someone first', 'Listen before speaking', 'Offer practical help'] },
-            { q: `Checkpoint lit across the ${regionLabel}. What gives you steady courage for the next step?`, c: ['Taking one calm step', 'Trusting my teammates', 'Staying grateful today'] },
-            { q: `Quick pause for "${dayTitle}": which attitude helps your team finish strong together?`, c: ['Patience under pressure', 'Joy even when it is tough', 'Putting others ahead'] }
-        ];
-        const pick = bank[idx % bank.length];
+        const week1Bank = WEEK1_STEP_PROMPT_BANKS[dayNum];
+        let pick;
+        if (Array.isArray(week1Bank) && week1Bank.length > 0) {
+            const entry = week1Bank[idx % week1Bank.length];
+            pick = { q: entry.q, c: Array.from(entry.c) };
+        } else {
+            const bank = [
+                { q: `You reached ${objLabel}! How can you live out ${trait.toLowerCase()} with your crew today?`, c: ['Encourage someone first', 'Listen before speaking', 'Offer practical help'] },
+                { q: `Checkpoint lit across the ${regionLabel}. What gives you steady courage for the next step?`, c: ['Taking one calm step', 'Trusting my teammates', 'Staying grateful today'] },
+                { q: `Quick pause for "${dayTitle}": which attitude helps your team finish strong together?`, c: ['Patience under pressure', 'Joy even when it is tough', 'Putting others ahead'] }
+            ];
+            pick = bank[idx % bank.length];
+        }
         return {
-            id: `db-day${Number(dayDef.day) || 1}-step${stepNum}`,
+            id: `db-day${dayNum}-step${stepNum}`,
             stepNum,
             totalSteps,
-            themeTag: `Day ${Number(dayDef.day) || 1} · ${trait}`,
+            themeTag: `Day ${dayNum} · ${trait}`,
             title: objLabel,
             question: pick.q,
             choices: pick.c
@@ -3050,6 +4383,27 @@ export class DawnbreakMissionEngine {
             try { this.lightingHandle.dispose(); } catch (_err) {}
             this.lightingHandle = null;
         }
+        if (this.citadelLightingHandle && typeof this.citadelLightingHandle.dispose === 'function') {
+            try { this.citadelLightingHandle.dispose(); } catch (_err) {}
+            this.citadelLightingHandle = null;
+        }
+        if (this.torchClusterHandle && typeof this.torchClusterHandle.dispose === 'function') {
+            try { this.torchClusterHandle.dispose(); } catch (_err) {}
+            this.torchClusterHandle = null;
+        }
+        if (this.waterfallSetPiece && typeof this.waterfallSetPiece.dispose === 'function') {
+            try { this.waterfallSetPiece.dispose(); } catch (_err) {}
+            this.waterfallSetPiece = null;
+        }
+        if (this.pbrTextureSet && typeof this.pbrTextureSet.dispose === 'function') {
+            try { this.pbrTextureSet.dispose(); } catch (_err) {}
+            this.pbrTextureSet = null;
+        }
+        this.dynamicPlatforms = [];
+        this.windGustZones = [];
+        this.bouncePads = [];
+        this.windBoostRings = [];
+        this.sluiceGateSwitch = null;
         if (this.scenicBase && typeof this.scenicBase.dispose === 'function') {
             try { this.scenicBase.dispose(); } catch (_err) {}
             this.scenicBase = null;
@@ -3116,6 +4470,8 @@ export const KoinoniaDawnbreak3D = {
     BIOME_META,
     SKY_PHASE_PALETTES,
     SERVANT_ROLE_META,
+    WEEK1_DAY_VARIANTS,
+    WEEK1_STEP_PROMPT_BANKS,
     resolveBiomeForDay,
     resolveMoodPalette,
     sampleBiomeGroundY,
