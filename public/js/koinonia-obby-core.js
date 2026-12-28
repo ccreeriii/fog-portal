@@ -21,8 +21,8 @@
    ========================================================================== */
 
 import * as THREE from '/vendor/three/three.module.min.js';
-import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=209';
-import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere, getManilaTimeOfDayPalette, buildMainMapScenicBase, createLiveRoomSync } from './koinonia-main-map-rig.js?v=209';
+import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=210';
+import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere, getManilaTimeOfDayPalette, buildMainMapScenicBase, createLiveRoomSync } from './koinonia-main-map-rig.js?v=210';
 
 function safeSampleOceanWaveHeight(x = 0, z = 0, elapsed = 0, opts = null) {
     if (typeof window !== 'undefined' && window.KoinoniaScenicHorizon && typeof window.KoinoniaScenicHorizon.sampleOceanWaveHeight === 'function') {
@@ -1341,6 +1341,17 @@ export const KoinoniaObbyEngine = {
         this.runState.totalLanterns = lanternSwitches.length;
 
         this.scene = scene;
+        if (THREE && typeof THREE.Mesh === 'function' && typeof THREE.TorusGeometry === 'function') {
+            try {
+                const spRing = new THREE.Mesh(
+                    new THREE.TorusGeometry(0.98, 0.085, 8, 24),
+                    new THREE.MeshStandardMaterial({ color: 0x38BDF8, emissive: 0x0284C7, emissiveIntensity: 0.9, roughness: 0.35, transparent: true, opacity: 0.85 })
+                );
+                spRing.rotation.x = Math.PI * 0.5;
+                spRing.position.set(spawn.x, spawn.y + 0.08, spawn.z);
+                scene.add(spRing);
+            } catch (_e) {}
+        }
         this.world = {
             act,
             summitFormat,
@@ -1355,6 +1366,7 @@ export const KoinoniaObbyEngine = {
             playerAvatarParts: rig.avatarParts,
             maskRing: rig.maskRing,
             shadowBlob: rig.shadowBlob,
+            startSpawnPos: new THREE.Vector3(spawn.x, spawn.y, spawn.z),
             respawnPos: new THREE.Vector3(spawn.x, spawn.y, spawn.z),
             vel: new THREE.Vector3(0, 0, 0),
             facingYaw: Math.PI, // facing -Z forward
@@ -2036,6 +2048,12 @@ export const KoinoniaObbyEngine = {
                 }
                 this.updateHudDynamic();
                 this.showToast(`🚩 Checkpoint Saved (${cp.def.label || `${rs.checkpointsReached}/${rs.totalCheckpoints}`})`, 1.8);
+                this.openStepPrompt({
+                    id: 'cp-' + (cp.def && cp.def.id ? cp.def.id : i),
+                    icon: '🚩',
+                    title: (cp.def && cp.def.label) ? cp.def.label : `Checkpoint ${rs.checkpointsReached}`,
+                    stepLabel: `${rs.checkpointsReached}/${rs.totalCheckpoints}`
+                });
             }
         }
 
@@ -2055,6 +2073,12 @@ export const KoinoniaObbyEngine = {
                     if (this.audio) this.audio.playChime();
                     this.showToast(`⛵ Buoy Gate ${rs.buoyGatesPassed}/${w.buoyGates.length} Cleared!`, 1.8);
                     this.updateHudDynamic();
+                    this.openStepPrompt({
+                        id: 'buoy-' + (bg.id || i),
+                        icon: '⛵',
+                        title: bg.label || `Buoy Gate ${rs.buoyGatesPassed}`,
+                        stepLabel: `${rs.buoyGatesPassed}/${w.buoyGates.length}`
+                    });
                 }
             }
         }
@@ -2097,6 +2121,12 @@ export const KoinoniaObbyEngine = {
                 sw.globe.rotation.y += dt * (sw.lit ? 3.2 : 1.2);
                 if (!sw.lit && Math.hypot(pos.x - sw.x, pos.z - sw.z) <= sw.radius && Math.abs(pos.y - sw.y) < 2.4) {
                     this.activateLanternSwitch(sw);
+                    this.openStepPrompt({
+                        id: 'lantern-' + (sw.id || i),
+                        icon: '🏮',
+                        title: sw.label || 'Sky Lantern Lit',
+                        stepLabel: `${rs.lanternsLit}/${w.lanternSwitches.length}`
+                    });
                 }
             }
         }
@@ -2919,6 +2949,90 @@ export const KoinoniaObbyEngine = {
         };
     },
 
+    getThemedStepPrompt(meta = {}) {
+        const title = String(meta.title || 'Step Reached');
+        const icon = String(meta.icon || '💡');
+        const stepLabel = String(meta.stepLabel || '');
+        const cTitle = String((this.course && (this.course.title || this.course.name)) || 'Summit Journey');
+        const isSea = /regatta|sea|harbor|buoy|sail/i.test(cTitle + ' ' + title);
+        const isLight = /lantern|courtyard|starlight|light|fire/i.test(cTitle + ' ' + title);
+        if (isSea) {
+            return {
+                id: String(meta.id || 'step'), icon, title, stepLabel,
+                themeTag: cTitle,
+                question: 'When winds shift on the course, what helps you steer steady?',
+                choices: ['Stay calm & adjust', 'Look ahead to the next buoy', 'Encourage the crew']
+            };
+        }
+        if (isLight) {
+            return {
+                id: String(meta.id || 'step'), icon, title, stepLabel,
+                themeTag: cTitle,
+                question: 'One more lantern is glowing! What small kindness brightens someone else’s week?',
+                choices: ['A warm check-in', 'Honest gratitude', 'Showing up when needed']
+            };
+        }
+        return {
+            id: String(meta.id || 'step'), icon, title, stepLabel,
+            themeTag: cTitle,
+            question: 'Checkpoint secured! What helps you keep climbing when a jump gets tricky?',
+            choices: ['Reset & try again', 'Break it into small steps', 'Celebrate progress so far']
+        };
+    },
+
+    openStepPrompt(meta = {}) {
+        if (this.opts && this.opts.disableStepPrompts) return false;
+        if (!this.runState || !this.modalEl || this.runState.phase !== 'playing' || this.runState.pausedByGuide || this.disposed) return false;
+        const prompt = this.getThemedStepPrompt(meta);
+        this._activeStepPrompt = prompt;
+        this.runState.pausedByGuide = true;
+        if (this.input && this.input.keys) this.input.keys.clear();
+        if (this.input) this.input.joyPointerId = null;
+        const choicesHtml = prompt.choices.map((label, ci) =>
+            `<button type="button" class="k-step-choice" data-kob-action="step-prompt-choice" data-kob-choice-idx="${ci}">${escapeHtml(label)}</button>`
+        ).join('');
+        this.modalEl.hidden = false;
+        this.modalEl.innerHTML = `
+            <div class="k-step-backdrop" data-kob-step-modal="1" data-no-orbit="1">
+                <div class="k-step-card" role="dialog" aria-modal="true" aria-label="Checkpoint Prompt">
+                    <div class="k-step-head">
+                        <span class="k-step-eyebrow">${escapeHtml(prompt.icon)} ${escapeHtml(prompt.themeTag)}${prompt.stepLabel ? ' · ' + escapeHtml(prompt.stepLabel) : ''}</span>
+                        <h4>${escapeHtml(prompt.title)}</h4>
+                    </div>
+                    <p class="k-step-question">${escapeHtml(prompt.question)}</p>
+                    <div class="k-step-choices">${choicesHtml}</div>
+                    <div class="k-step-custom">
+                        <input type="text" class="k-step-note-input" data-kob-step-note="1" maxlength="140" placeholder="Or write a quick private thought..." aria-label="Private thought" />
+                        <button type="button" class="k-step-save-btn" data-kob-action="step-prompt-save">Save &amp; Go</button>
+                    </div>
+                    <div class="k-step-foot">
+                        <small>🔒 Private to your device — timer paused while open.</small>
+                        <button type="button" class="k-step-skip-btn" data-kob-action="step-prompt-skip">Skip →</button>
+                    </div>
+                </div>
+            </div>
+        `;
+        return true;
+    },
+
+    closeStepPrompt(noteText = '', choiceLabel = '') {
+        if (!Array.isArray(this._privateStepNotes)) this._privateStepNotes = [];
+        if (this._activeStepPrompt && (noteText || choiceLabel)) {
+            this._privateStepNotes.push({
+                stepId: this._activeStepPrompt.id,
+                choice: String(choiceLabel || '').slice(0, 80),
+                note: String(noteText || '').slice(0, 140),
+                savedAt: Date.now()
+            });
+            this.showToast('✨ Thought saved privately! Go!', 1.6);
+        }
+        if (typeof document !== 'undefined' && document.activeElement && typeof document.activeElement.blur === 'function') {
+            try { document.activeElement.blur(); } catch (_e) {}
+        }
+        this._activeStepPrompt = null;
+        this.closeGuideModal();
+    },
+
     openGuideModal() {
         if (!this.runState || !this.modalEl) return;
         if (this.runState.phase === 'summary') return;
@@ -2980,6 +3094,15 @@ export const KoinoniaObbyEngine = {
                 this.openGuideModal();
             } else if (action === 'resume-guide') {
                 this.closeGuideModal();
+            } else if (action === 'step-prompt-choice') {
+                const idx = Number(btn.getAttribute('data-kob-choice-idx'));
+                const label = (this._activeStepPrompt && this._activeStepPrompt.choices && this._activeStepPrompt.choices[idx]) || '';
+                this.closeStepPrompt('', label);
+            } else if (action === 'step-prompt-save') {
+                const inp = (this.modalEl && typeof this.modalEl.querySelector === 'function') ? this.modalEl.querySelector('[data-kob-step-note="1"]') : null;
+                this.closeStepPrompt(inp ? String(inp.value || '').trim() : '', '');
+            } else if (action === 'step-prompt-skip') {
+                this.closeStepPrompt('', '');
             } else if (action === 'zoom-out') {
                 this.adjustZoom(0.16);
             } else if (action === 'zoom-in') {

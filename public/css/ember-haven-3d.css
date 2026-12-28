@@ -11034,3 +11034,122 @@ body.eh-body-locked {
 .eh-hub-live-pill[hidden] {
     display: none !important;
 }
+
+/* ============================================================================
+   v210 — Interactive Themed Checkpoint Prompts (iOS 16px Safe, Light Mode)
+   ============================================================================ */
+.k-step-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    background: rgba(15, 23, 42, 0.44);
+    pointer-events: auto;
+}
+.k-step-card {
+    width: 100%;
+    max-width: 390px;
+    background: #FFFDF9;
+    border: 2px solid #E7DFD5;
+    border-radius: 18px;
+    padding: 16px;
+    box-shadow: 0 18px 40px rgba(44, 24, 16, 0.28);
+    color: #2C1810;
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+}
+.k-step-eyebrow {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 800;
+    color: #9A3412;
+    background: #FFF7ED;
+    border: 1px solid #FED7AA;
+    border-radius: 999px;
+    padding: 2px 9px;
+    margin-bottom: 4px;
+}
+.k-step-head h4 {
+    margin: 0;
+    font-size: 1rem;
+    line-height: 1.25;
+}
+.k-step-question {
+    margin: 0;
+    font-size: 0.88rem;
+    line-height: 1.4;
+    color: #44403C;
+}
+.k-step-choices {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+}
+.k-step-choice {
+    text-align: left;
+    padding: 9px 12px;
+    border-radius: 12px;
+    border: 1.5px solid #E7DFD5;
+    background: #FFFFFF;
+    color: #2C1810;
+    font-size: 0.86rem;
+    font-weight: 700;
+    cursor: pointer;
+}
+.k-step-choice:hover,
+.k-step-choice:active {
+    border-color: #EA580C;
+    background: #FFF7ED;
+    color: #9A3412;
+}
+.k-step-custom {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+}
+.k-step-note-input {
+    flex: 1;
+    min-width: 0;
+    font-size: 16px;
+    padding: 8px 10px;
+    border-radius: 10px;
+    border: 1.5px solid #D6D3D1;
+    background: #FFFFFF;
+    color: #1C1917;
+}
+.k-step-save-btn {
+    padding: 9px 12px;
+    border-radius: 10px;
+    border: none;
+    background: #EA580C;
+    color: #FFFFFF;
+    font-size: 0.82rem;
+    font-weight: 800;
+    white-space: nowrap;
+    cursor: pointer;
+}
+.k-step-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+.k-step-foot small {
+    font-size: 11px;
+    color: #78716C;
+}
+.k-step-skip-btn {
+    padding: 6px 10px;
+    border-radius: 999px;
+    border: 1px solid #E7DFD5;
+    background: #F5F5F4;
+    color: #44403C;
+    font-size: 12px;
+    font-weight: 700;
+    white-space: nowrap;
+    cursor: pointer;
+}

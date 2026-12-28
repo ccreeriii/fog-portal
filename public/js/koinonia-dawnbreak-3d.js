@@ -29,9 +29,9 @@
    ========================================================================== */
 
 import * as DEFAULT_THREE from '/vendor/three/three.module.min.js';
-import { buildScenicHorizonBackdrop, sampleOceanWaveHeight } from './koinonia-scenic-horizon.js?v=209';
-import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=209';
-import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere, buildMainMapScenicBase, stepAvatarHeading, getManilaTimeOfDayPalette, createLiveRoomSync } from './koinonia-main-map-rig.js?v=209';
+import { buildScenicHorizonBackdrop, sampleOceanWaveHeight } from './koinonia-scenic-horizon.js?v=210';
+import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=210';
+import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere, buildMainMapScenicBase, stepAvatarHeading, getManilaTimeOfDayPalette, createLiveRoomSync } from './koinonia-main-map-rig.js?v=210';
 
 const OVERLAY_ID = 'koinoniaDawnbreakOverlay';
 const SEASON_SLUG = 'jan-2027-dawnbreak';
@@ -485,7 +485,14 @@ export class DawnbreakMissionEngine {
         this.playerVelY = 0;
         this.playerVelZ = 0;
         this.playerHeading = Math.PI;
+        this.respawnPos = { x: this.layout.spawn.x, y: this.layout.spawn.y, z: this.layout.spawn.z };
         this.lastSafePos = { x: this.layout.spawn.x, y: this.layout.spawn.y, z: this.layout.spawn.z };
+        this.fallsCount = 0;
+        this.pausedByPrompt = false;
+        this.pendingCompleteAfterPrompt = false;
+        this.privateStepNotes = [];
+        this._activeStepPrompt = null;
+        this._respawnPadMesh = null;
         this.waterLevel = this.region === 'coral_lagoon' ? -0.35 : -0.25;
         this.splashTimer = 0;
         this.splashToastText = '';
@@ -710,7 +717,7 @@ export class DawnbreakMissionEngine {
     }
 
     triggerJump() {
-        if (this.isBoatMode || this.splashTimer > 0) return false;
+        if (this.isBoatMode || this.splashTimer > 0 || this.pausedByPrompt) return false;
         this.input.jump = true;
         const onWalkable = this.isOnWalkableSurface(this.playerPos.x, this.playerPos.z);
         const groundY = sampleBiomeGroundY(this.region, this.playerPos.x, this.playerPos.z);
@@ -724,7 +731,7 @@ export class DawnbreakMissionEngine {
     }
 
     triggerDash() {
-        if (this.splashTimer > 0 || this.dashCooldown > 0) return false;
+        if (this.splashTimer > 0 || this.dashCooldown > 0 || this.pausedByPrompt) return false;
         const relMove = this.cameraRig
             ? this.cameraRig.getCameraRelativeMove(this.input.moveX, this.input.moveZ, this._moveScratch)
             : { x: this.input.moveX, z: this.input.moveZ };
@@ -1039,6 +1046,7 @@ export class DawnbreakMissionEngine {
 
         // 6. Universal Custom Player Avatar (+ Sailboat in open_sea_voyage) & Pip the Bot
         this._buildActors();
+        this._buildRespawnPad();
 
         // 7. v209 Live In-World Peers, Mini-Map Dots & Multi-Color Layered Community Beacons
         const _mkSync = typeof createLiveRoomSync === 'function'
@@ -1989,7 +1997,7 @@ export class DawnbreakMissionEngine {
     }
 
     step(dtSec = 0.016) {
-        if (this.disposed) return;
+        if (this.disposed || this.pausedByPrompt) return;
         const dt = Math.min(0.05, Math.max(0.001, Number(dtSec) || 0.016));
         this.elapsedSec += dt;
 
@@ -2029,15 +2037,21 @@ export class DawnbreakMissionEngine {
                 if (this.splashRingMesh.material) this.splashRingMesh.material.opacity = Math.max(0, 0.92 * (1 - p));
             }
             if (this.splashTimer <= 0) {
-                this.playerPos.x = this.lastSafePos.x;
-                this.playerPos.y = this.lastSafePos.y;
-                this.playerPos.z = this.lastSafePos.z;
+                const sp = this.respawnPos || this.layout.spawn;
+                this.lastSafePos.x = sp.x;
+                this.lastSafePos.y = sp.y;
+                this.lastSafePos.z = sp.z;
+                this.playerPos.x = sp.x;
+                this.playerPos.y = sp.y;
+                this.playerPos.z = sp.z;
                 this.playerVelX = 0;
                 this.playerVelY = 0;
                 this.playerVelZ = 0;
+                this.playerHeading = Math.PI;
                 if (this.splashRingMesh) this.splashRingMesh.visible = false;
                 if (this.playerGroup) {
                     this.playerGroup.position.set(this.playerPos.x, this.playerPos.y, this.playerPos.z);
+                    this.playerGroup.rotation.y = this.playerHeading;
                 }
             }
             if (this.cameraRig && this.camera) this.cameraRig.update(this.camera, dt, this.playerPos);
@@ -2136,14 +2150,16 @@ export class DawnbreakMissionEngine {
             if (onWalkable && this.playerPos.y <= groundY && this.playerVelY <= 0) {
                 this.playerPos.y = groundY;
                 this.playerVelY = 0;
-                if (this.isOnWalkableSurface(this.playerPos.x, this.playerPos.z, -0.35)) {
-                    this.lastSafePos.x = this.playerPos.x;
-                    this.lastSafePos.y = groundY;
-                    this.lastSafePos.z = this.playerPos.z;
+                // v210: Keep respawn anchored at the mission starting spawn point (never where the player fell)
+                if (this.respawnPos) {
+                    this.lastSafePos.x = this.respawnPos.x;
+                    this.lastSafePos.y = this.respawnPos.y;
+                    this.lastSafePos.z = this.respawnPos.z;
                 }
             } else if (!onWalkable && this.playerPos.y < this.waterLevel) {
                 // True water fall & splash respawn!
                 this.splashTimer = 0.55;
+                this.fallsCount = (Number(this.fallsCount) || 0) + 1;
                 this.playerVelY = 0;
                 if (this.splashRingMesh) {
                     this.splashRingMesh.position.set(this.playerPos.x, this.waterLevel + 0.18, this.playerPos.z);
@@ -2152,7 +2168,7 @@ export class DawnbreakMissionEngine {
                     this.splashRingMesh.visible = true;
                 }
                 if (typeof triggerControlFeedback === 'function') triggerControlFeedback('interact');
-                this.showToast('💦 Splashed into the harbor! Back on the dock.', 2.2);
+                this.showToast('💦 Splashed into the harbor! Back at the starting point.', 2.2);
             }
 
             if (this.playerGroup) {
@@ -2325,6 +2341,7 @@ export class DawnbreakMissionEngine {
 
         const interactRadius = (this.isBoatMode ? 3.6 : 2.35) + (this.activeRole === 'peacemaker' ? 0.65 : 0) + builderReachBonus;
         let doneCount = 0;
+        let openedPrompt = false;
         for (let i = 0; i < this.layout.targets.length; i += 1) {
             const t = this.layout.targets[i];
             if (t.completed) {
@@ -2351,11 +2368,128 @@ export class DawnbreakMissionEngine {
                     mesh.material.opacity = 1.0;
                 }
                 this._refreshHudDom();
+                if (this.overlayEl && !this.disposed && !this.pausedByPrompt) {
+                    openedPrompt = this._openStepPrompt(i, t, doneCount, this.layout.targets.length);
+                }
             }
         }
 
         if (doneCount >= this.layout.targets.length) {
             this.completed = true;
+            if (openedPrompt || this.pausedByPrompt) {
+                this.pendingCompleteAfterPrompt = true;
+            } else {
+                this._handleMissionComplete();
+            }
+        }
+    }
+
+    _buildRespawnPad() {
+        const T = this.THREE;
+        if (!this.scene || !T || typeof T.Mesh !== 'function' || typeof T.TorusGeometry !== 'function') return;
+        const sp = this.respawnPos || this.layout.spawn;
+        try {
+            const padGeo = new T.TorusGeometry(0.95, 0.08, 8, 24);
+            const padMat = new T.MeshStandardMaterial({
+                color: 0x38BDF8,
+                emissive: 0x0284C7,
+                emissiveIntensity: 0.9,
+                roughness: 0.35,
+                transparent: true,
+                opacity: 0.85
+            });
+            const pad = new T.Mesh(padGeo, padMat);
+            pad.rotation.x = Math.PI * 0.5;
+            pad.position.set(sp.x, sp.y + 0.06, sp.z);
+            this.scene.add(pad);
+            this._respawnPadMesh = pad;
+        } catch (_e) {}
+    }
+
+    _buildThemedStepPrompt(idx, target, stepNum, totalSteps) {
+        const dayDef = this.dayDef || {};
+        const trait = String(dayDef.characterTrait || 'Friendship');
+        const dayTitle = String(dayDef.title || 'Dawnbreak Step');
+        const regionLabel = String(this.region || 'harbor_port').replace(/_/g, ' ');
+        const objLabel = (target && target.label) ? String(target.label) : `Step ${stepNum}`;
+        const bank = [
+            { q: `You reached ${objLabel}! How can you live out ${trait.toLowerCase()} with your crew today?`, c: ['Encourage someone first', 'Listen before speaking', 'Offer practical help'] },
+            { q: `Checkpoint lit across the ${regionLabel}. What gives you steady courage for the next step?`, c: ['Taking one calm step', 'Trusting my teammates', 'Staying grateful today'] },
+            { q: `Quick pause for "${dayTitle}": which attitude helps your team finish strong together?`, c: ['Patience under pressure', 'Joy even when it is tough', 'Putting others ahead'] }
+        ];
+        const pick = bank[idx % bank.length];
+        return {
+            id: `db-day${Number(dayDef.day) || 1}-step${stepNum}`,
+            stepNum,
+            totalSteps,
+            themeTag: `Day ${Number(dayDef.day) || 1} · ${trait}`,
+            title: objLabel,
+            question: pick.q,
+            choices: pick.c
+        };
+    }
+
+    _openStepPrompt(idx, target, stepNum, totalSteps) {
+        if (!this.overlayEl || this.disposed) return false;
+        const slot = this.overlayEl.querySelector('[data-kdb-modal-slot="1"]');
+        if (!slot) return false;
+        const prompt = this._buildThemedStepPrompt(idx, target, stepNum, totalSteps);
+        this._activeStepPrompt = prompt;
+        this.pausedByPrompt = true;
+        this.input.moveX = 0;
+        this.input.moveZ = 0;
+        this.resetJoystick();
+        const choicesHtml = prompt.choices.map((label, ci) =>
+            `<button type="button" class="k-step-choice" data-kdb-prompt-choice="${ci}">${escapeHtml(label)}</button>`
+        ).join('');
+        slot.innerHTML = `
+            <div class="k-step-backdrop" data-kdb-step-modal="1" data-no-orbit="1">
+                <div class="k-step-card" role="dialog" aria-modal="true" aria-label="Checkpoint Reflection">
+                    <div class="k-step-head">
+                        <span class="k-step-eyebrow">💡 ${escapeHtml(prompt.themeTag)} · ${prompt.stepNum}/${prompt.totalSteps}</span>
+                        <h4>${escapeHtml(prompt.title)}</h4>
+                    </div>
+                    <p class="k-step-question">${escapeHtml(prompt.question)}</p>
+                    <div class="k-step-choices">${choicesHtml}</div>
+                    <div class="k-step-custom">
+                        <input type="text" class="k-step-note-input" data-kdb-step-note="1" maxlength="140" placeholder="Or write a quick private thought..." aria-label="Private thought" />
+                        <button type="button" class="k-step-save-btn" data-kdb-prompt-save="1">Save &amp; Go</button>
+                    </div>
+                    <div class="k-step-foot">
+                        <small>🔒 Private to your device — never posted publicly.</small>
+                        <button type="button" class="k-step-skip-btn" data-kdb-prompt-skip="1">Skip →</button>
+                    </div>
+                </div>
+            </div>
+        `;
+        slot.hidden = false;
+        return true;
+    }
+
+    _closeStepPrompt(noteText = '', choiceLabel = '') {
+        if (this._activeStepPrompt && (noteText || choiceLabel)) {
+            this.privateStepNotes.push({
+                stepId: this._activeStepPrompt.id,
+                choice: String(choiceLabel || '').slice(0, 80),
+                note: String(noteText || '').slice(0, 140),
+                savedAt: Date.now()
+            });
+        }
+        if (typeof document !== 'undefined' && document.activeElement && typeof document.activeElement.blur === 'function') {
+            try { document.activeElement.blur(); } catch (_e) {}
+        }
+        this._activeStepPrompt = null;
+        this.pausedByPrompt = false;
+        if (this.overlayEl) {
+            const slot = this.overlayEl.querySelector('[data-kdb-modal-slot="1"]');
+            if (slot) { slot.hidden = true; slot.innerHTML = ''; }
+        }
+        if (choiceLabel || noteText) {
+            this.showToast('✨ Thought saved privately! Keep going!', 1.8);
+        }
+        if (typeof triggerControlFeedback === 'function') triggerControlFeedback('interact');
+        if (this.pendingCompleteAfterPrompt) {
+            this.pendingCompleteAfterPrompt = false;
             this._handleMissionComplete();
         }
     }
@@ -2657,6 +2791,23 @@ export class DawnbreakMissionEngine {
                 if (typeof triggerControlFeedback === 'function') triggerControlFeedback('interact');
                 return;
             }
+            const stepChoiceBtn = target.closest('[data-kdb-prompt-choice]');
+            if (stepChoiceBtn) {
+                const idx = Number(stepChoiceBtn.getAttribute('data-kdb-prompt-choice'));
+                const label = (this._activeStepPrompt && this._activeStepPrompt.choices && this._activeStepPrompt.choices[idx]) || '';
+                this._closeStepPrompt('', label);
+                return;
+            }
+            if (target.closest('[data-kdb-prompt-save]')) {
+                const inputEl = this.overlayEl.querySelector('[data-kdb-step-note="1"]');
+                const txt = inputEl ? String(inputEl.value || '').trim() : '';
+                this._closeStepPrompt(txt, '');
+                return;
+            }
+            if (target.closest('[data-kdb-prompt-skip]')) {
+                this._closeStepPrompt('', '');
+                return;
+            }
             const roleBtn = target.closest('[data-kdb-role]');
             if (roleBtn) {
                 this.switchRole(roleBtn.getAttribute('data-kdb-role'));
@@ -2859,6 +3010,14 @@ export class DawnbreakMissionEngine {
         if (this.disposed) return;
         this.disposed = true;
         this.running = false;
+        this.pausedByPrompt = false;
+        this.pendingCompleteAfterPrompt = false;
+        if (this._respawnPadMesh) {
+            if (this.scene && typeof this.scene.remove === 'function') { try { this.scene.remove(this._respawnPadMesh); } catch (_e) {} }
+            if (this._respawnPadMesh.geometry && typeof this._respawnPadMesh.geometry.dispose === 'function') { try { this._respawnPadMesh.geometry.dispose(); } catch (_e) {} }
+            if (this._respawnPadMesh.material && typeof this._respawnPadMesh.material.dispose === 'function') { try { this._respawnPadMesh.material.dispose(); } catch (_e) {} }
+            this._respawnPadMesh = null;
+        }
         this.resetJoystick();
         if (this.rafId && typeof cancelAnimationFrame === 'function') {
             cancelAnimationFrame(this.rafId);
