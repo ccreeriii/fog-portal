@@ -1015,6 +1015,7 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
 
             publicGuestPresence.set(actorKey, {
                 actorKey,
+                actorType: badgeKind === 'member' ? 'member' : 'guest',
                 youthId: memberYouthId,
                 displayName,
                 avatar,
@@ -3311,6 +3312,23 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
 
     if (app.locals && typeof app.locals === 'object') {
         app.locals.getKoinoniaLiveActivitySummary = () => summarizeLiveActivity(null, null);
+        app.locals.getKoinoniaLiveActivityRoster = () => {
+            pruneLiveActivity(Date.now());
+            const roster = [];
+            for (const entry of liveActivityMap.values()) {
+                if (!entry || !entry.actorKey) continue;
+                roster.push({
+                    actorKey: entry.actorKey,
+                    actorType: entry.actorType || (entry.badgeKind === 'member' ? 'member' : 'guest'),
+                    youthId: entry.youthId ? Number(entry.youthId) : null,
+                    displayName: entry.displayName,
+                    hub: entry.hubKey,
+                    roomKey: entry.roomKey,
+                    updatedAt: entry.updatedAt
+                });
+            }
+            return roster;
+        };
     }
 
     app.get('/api/koinonia/public/live-activity', async (req, res) => {
@@ -3355,9 +3373,10 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
             if (action !== 'leave' && (!LIVE_ACTIVITY_HUBS.has(rawHub) || !/^[a-z0-9:_-]{2,64}$/i.test(rawRoom))) {
                 return res.status(400).json({ ok: false, error: 'Valid hubKey and roomKey are required.' });
             }
-            let actorKey, displayName, avatar, badgeKind;
+            let actorKey, displayName, avatar, badgeKind, memberYouthId = null;
             if (actor.mode === 'member') {
                 const youthId = actor.auth && actor.auth.youthId ? Number(actor.auth.youthId) : null;
+                memberYouthId = youthId;
                 const pref = youthId ? await dbGet(db, `SELECT incognito_mode FROM koinonia_preferences WHERE youth_id = ?`, [youthId]).catch(() => null) : null;
                 if (pref && Number(pref.incognito_mode) === 1) {
                     const key = deriveOpaqueActorKey('member', youthId);
@@ -3367,12 +3386,16 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
                 }
                 const profile = await loadSafeMemberPublicProfile(actor.auth);
                 actorKey = profile.actorKey;
-                displayName = String(profile.displayName || 'Friend').slice(0, 8);
+                displayName = /^I Am Loved(?: \d+)?$/.test(String(profile.displayName || '').trim())
+                    ? String(profile.displayName).trim()
+                    : String(profile.displayName || 'Friend').slice(0, 8);
                 avatar = profile.avatar;
                 badgeKind = 'member';
             } else {
                 actorKey = actor.guest.actorKey;
-                displayName = String(actor.guest.displayName || 'Friend').slice(0, 8);
+                displayName = /^I Am Loved(?: \d+)?$/.test(String(actor.guest.displayName || '').trim())
+                    ? String(actor.guest.displayName).trim()
+                    : String(actor.guest.displayName || 'Friend').slice(0, 8);
                 avatar = actor.guest.avatar;
                 badgeKind = 'guest';
             }
@@ -3386,7 +3409,10 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
             const pz = Math.max(-400, Math.min(400, Number.isFinite(Number(body.z)) ? Number(body.z) : 0));
             const heading = Number.isFinite(Number(body.heading)) ? Number(body.heading) : 0;
             liveActivityMap.set(actorKey, {
-                actorKey, displayName, avatar, badgeKind,
+                actorKey,
+                actorType: badgeKind === 'member' ? 'member' : 'guest',
+                youthId: memberYouthId,
+                displayName, avatar, badgeKind,
                 hubKey: rawHub, roomKey: rawRoom,
                 x: Number(px.toFixed(2)), y: Number(py.toFixed(2)), z: Number(pz.toFixed(2)),
                 heading: Number(heading.toFixed(3)),

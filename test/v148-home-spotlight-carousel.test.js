@@ -874,11 +874,11 @@ test('v148 (3): Frontend Carousel Placement, Zero-Flicker Signature Diff, Auto-A
     Spotlight.stopAutoAdvance();
 });
 
-test('v148 (4): fog-portal-v220 Cache-Busting Contract & Static Assets HTTP 200', async () => {
+test('v148 (4): fog-portal-v221 Cache-Busting Contract & Static Assets HTTP 200', async () => {
     const html = await fsp.readFile(path.join(repositoryRoot, 'public', 'index.html'), 'utf8');
     const sw = await fsp.readFile(path.join(repositoryRoot, 'public', 'sw.js'), 'utf8');
 
-    assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v220'"), 'public/sw.js must bump CACHE_NAME to fog-portal-v220');
+    assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v221'"), 'public/sw.js must bump CACHE_NAME to fog-portal-v221');
     assert.ok(sw.includes("'/css/fog-home-spotlight.css?v=148'"), 'public/sw.js must precache /css/fog-home-spotlight.css?v=148');
     assert.ok(sw.includes("'/js/fog-home-spotlight.js?v=158'"), 'public/sw.js must precache /js/fog-home-spotlight.js?v=158');
 

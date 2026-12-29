@@ -24887,4 +24887,38 @@ if (fs.existsSync(koinoniaCampfireRoutePath)) {
     });
 }
 
+// Koinonia v221 — Lightweight In-Memory WebSocket Sports Room Engine (/ws/koinonia/sports)
+let koinoniaSportsWs = null;
+const koinoniaSportsWsPath = path.join(__dirname, 'lib', 'koinonia-sports-ws.js');
+if (fs.existsSync(koinoniaSportsWsPath)) {
+    const { createKoinoniaSportsWsServer } = require(koinoniaSportsWsPath);
+    const { resolveKoinoniaActor } = require('./lib/koinonia-guest');
+    const {
+        loadFeatureFlagsFromDb,
+        loadKoinoniaAccessModeFromDb,
+        loadUserAccessScopesFromDb,
+        hasFeaturePreviewPermission,
+        canAccessFeature,
+        canEnterKoinonia
+    } = require('./lib/koinonia-features');
+    koinoniaSportsWs = createKoinoniaSportsWsServer({
+        httpServer,
+        db,
+        resolveKoinoniaActor,
+        loadOptionalAuthorizationContext,
+        loadFeatureFlagsFromDb,
+        loadKoinoniaAccessModeFromDb,
+        loadUserAccessScopesFromDb,
+        hasFeaturePreviewPermission,
+        canAccessFeature,
+        canEnterKoinonia
+    });
+    app.locals.koinoniaSportsWs = koinoniaSportsWs;
+    httpServer.on('close', () => {
+        if (koinoniaSportsWs && typeof koinoniaSportsWs.close === 'function') {
+            void koinoniaSportsWs.close();
+        }
+    });
+}
+
 startServerAfterRuntimeSchemaReady();

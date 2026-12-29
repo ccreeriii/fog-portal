@@ -28,8 +28,8 @@
    ========================================================================== */
 
 import * as DEFAULT_THREE from '/vendor/three/three.module.min.js';
-import { KoinoniaVisualPBR } from './koinonia-visual-pbr.js?v=220';
-import { buildScenicHorizonBackdrop } from './koinonia-scenic-horizon.js?v=220';
+import { KoinoniaVisualPBR } from './koinonia-visual-pbr.js?v=221';
+import { buildScenicHorizonBackdrop } from './koinonia-scenic-horizon.js?v=221';
 
 export const MAIN_MAP_RIG_VERSION = 200;
 

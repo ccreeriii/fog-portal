@@ -3910,7 +3910,46 @@ function mountKoinoniaRoutes(app, deps = {}) {
         }
     });
 
-    // v220 — Leader-Only Live Online Roster (On-Click In-Memory Read, RBAC-Gated, Zero Per-Step DB Load)
+    // v220 / v221 — Leader-Only Live Online Roster (On-Click In-Memory Read, RBAC-Gated, Zero Per-Step DB Load)
+    function formatRosterIgn(raw, fallback = 'Friend') {
+        const trimmed = String(raw == null ? '' : raw).trim();
+        if (!trimmed) return fallback;
+        if (/^I Am Loved(?: \d+)?$/.test(trimmed)) return trimmed;
+        const firstToken = trimmed.split(/\s+/)[0] || trimmed;
+        return firstToken.slice(0, 8) || fallback;
+    }
+
+    function formatLiveActivityLocation(hub, roomKey) {
+        const cleanHub = String(hub || '').trim().toLowerCase();
+        const cleanRoom = String(roomKey || '').trim();
+        if (cleanHub === 'dawnbreak') {
+            const m = cleanRoom.match(/day[-_: ]?(\d{1,2})/i);
+            return m ? `Dawnbreak · Day ${Number(m[1])}` : 'Dawnbreak 3D';
+        }
+        if (cleanHub === 'summit_trials' || cleanHub === 'summit') return 'Summit Trials';
+        if (cleanHub === 'builders_bay' || cleanHub === 'builders') return 'Builders Bay';
+        if (cleanHub === 'sports_fest' || cleanHub === 'sports') {
+            if (/pickleball/i.test(cleanRoom)) return 'Sports Fest · Pickleball';
+            if (/volley/i.test(cleanRoom)) return 'Sports Fest · Volley Rally';
+            if (/penalty/i.test(cleanRoom)) return 'Sports Fest · Penalty Kick';
+            if (/sprint/i.test(cleanRoom)) return 'Sports Fest · Sprint Relay';
+            return 'Sports Fest';
+        }
+        if (cleanHub === 'campaigns') return 'Campaigns';
+        if (cleanHub === 'story_rescue') return 'Bible Story Rescue';
+        if (cleanHub === 'alpha_youth') return 'Alpha Youth';
+        return 'Main Island · Exploring';
+    }
+
+    function formatSportsWsLocation(sportSlug, mode) {
+        const slug = String(sportSlug || 'pickleball').trim().toLowerCase();
+        const sportLabel = slug === 'volley-rally' ? 'Volley Rally' : 'Pickleball';
+        const cleanMode = mode ? String(mode).trim() : '';
+        return cleanMode
+            ? `Sports Fest · ${sportLabel} (${cleanMode})`
+            : `Sports Fest · ${sportLabel}`;
+    }
+
     app.get('/api/koinonia/moderation/online-roster', requireAuth, async (req, res) => {
         setPrivateNoStoreHeaders(res);
         try {
@@ -3922,42 +3961,106 @@ function mountKoinoniaRoutes(app, deps = {}) {
             const byActorKey = new Map();
             const memberIds = new Set();
 
+            const upsertRosterEntry = (ak, { actorType, youthId, displayName, location, locRank = 1, updatedAt }) => {
+                const key = String(ak || '').trim();
+                if (!key) return;
+                const parsedYid = Number.isInteger(Number(youthId)) && Number(youthId) > 0 ? Number(youthId) : null;
+                const resolvedType = (parsedYid || actorType === 'member') ? 'member' : 'guest';
+                if (parsedYid) memberIds.add(parsedYid);
+                const ts = Number(updatedAt) || nowMs;
+                const existing = byActorKey.get(key);
+                if (!existing) {
+                    byActorKey.set(key, {
+                        actorKey: key,
+                        actorType: resolvedType,
+                        youthId: parsedYid,
+                        displayName: String(displayName || (resolvedType === 'guest' ? 'Guest' : 'Friend')).slice(0, 24),
+                        location: location || 'Main Island · Exploring',
+                        locRank,
+                        updatedAt: ts
+                    });
+                    return;
+                }
+                if (parsedYid && !existing.youthId) {
+                    existing.youthId = parsedYid;
+                    existing.actorType = 'member';
+                }
+                if (ts > existing.updatedAt) existing.updatedAt = ts;
+                if (locRank > existing.locRank || (locRank === existing.locRank && ts >= existing.updatedAt && location)) {
+                    existing.location = location || existing.location;
+                    existing.locRank = Math.max(existing.locRank, locRank);
+                }
+            };
+
+            // 1. Main Island Member Presence (livePresenceMap)
             for (const entry of livePresenceMap.values()) {
                 if (!entry || !entry.youthId) continue;
                 const yid = Number(entry.youthId);
                 const ak = entry.actorKey || deriveMemberOpaqueKey('member', yid);
-                memberIds.add(yid);
-                byActorKey.set(ak, {
-                    actorKey: ak,
+                const loc = entry.seatIndex !== null && entry.seatIndex !== undefined
+                    ? ('Main Island · Campfire Seat ' + (Number(entry.seatIndex) + 1))
+                    : 'Main Island · Exploring';
+                upsertRosterEntry(ak, {
                     actorType: 'member',
                     youthId: yid,
-                    displayName: String(entry.firstName || entry.displayName || 'Friend').slice(0, 24),
-                    state: entry.state || (entry.seatIndex !== null ? 'seated' : 'exploring'),
-                    seatIndex: entry.seatIndex != null ? Number(entry.seatIndex) : null,
-                    updatedAt: Number(entry.updatedAt) || nowMs
+                    displayName: entry.firstName || entry.displayName || 'Friend',
+                    location: loc,
+                    locRank: 1,
+                    updatedAt: entry.updatedAt
                 });
             }
 
+            // 2. Main Island Unified Presence (Guests + Members heartbeating via /api/koinonia/public/presence)
             for (const [ak, entry] of unifiedPresenceMap.entries()) {
                 if (!entry) continue;
                 const seenAt = Number(entry.lastSeenMs || entry.updatedAt) || 0;
                 if (seenAt > 0 && (nowMs - seenAt) > LIVE_PRESENCE_TTL_MS) continue;
-                const existing = byActorKey.get(ak);
-                if (existing) {
-                    if (seenAt > existing.updatedAt) existing.updatedAt = seenAt;
-                    continue;
-                }
-                const isGuest = String(entry.actorType || '') === 'guest' || String(ak).startsWith('g_') || !entry.youthId;
-                const yid = !isGuest && entry.youthId ? Number(entry.youthId) : null;
-                if (yid) memberIds.add(yid);
-                byActorKey.set(ak, {
-                    actorKey: String(ak),
-                    actorType: isGuest ? 'guest' : 'member',
+                const yid = entry.youthId && Number(entry.youthId) > 0 ? Number(entry.youthId) : null;
+                const isMember = Boolean(yid) || entry.actorType === 'member' || entry.badgeKind === 'member';
+                const loc = entry.seat !== null && entry.seat !== undefined
+                    ? ('Main Island · Campfire Seat ' + (Number(entry.seat) + 1))
+                    : 'Main Island · Exploring';
+                upsertRosterEntry(ak, {
+                    actorType: isMember ? 'member' : 'guest',
                     youthId: yid,
-                    displayName: String(entry.displayName || entry.firstName || (isGuest ? 'Guest' : 'Friend')).slice(0, 24),
-                    state: entry.state || (entry.seat != null ? 'seated' : 'exploring'),
-                    seatIndex: entry.seat != null ? Number(entry.seat) : null,
+                    displayName: entry.displayName || entry.firstName || (isMember ? 'Friend' : 'Guest'),
+                    location: loc,
+                    locRank: 1,
                     updatedAt: seenAt || nowMs
+                });
+            }
+
+            // 3. In-Game Live Activity Roster (Dawnbreak, Summit Trials, Builders Bay, Sports Fest, Campaigns)
+            const liveActivityRoster = (app.locals && typeof app.locals.getKoinoniaLiveActivityRoster === 'function')
+                ? app.locals.getKoinoniaLiveActivityRoster()
+                : [];
+            for (let i = 0; i < liveActivityRoster.length; i += 1) {
+                const act = liveActivityRoster[i];
+                if (!act || !act.actorKey) continue;
+                upsertRosterEntry(act.actorKey, {
+                    actorType: act.actorType,
+                    youthId: act.youthId,
+                    displayName: act.displayName,
+                    location: formatLiveActivityLocation(act.hub, act.roomKey),
+                    locRank: 2,
+                    updatedAt: act.updatedAt
+                });
+            }
+
+            // 4. Live WebSocket Sports Rooms (Coastal Pickleball 1v1/2v2, Beach Volley Rally 2v2/3v3)
+            const sportsWsRoster = (app.locals && app.locals.koinoniaSportsWs && typeof app.locals.koinoniaSportsWs.getActiveSportsRosterEntries === 'function')
+                ? app.locals.koinoniaSportsWs.getActiveSportsRosterEntries()
+                : [];
+            for (let i = 0; i < sportsWsRoster.length; i += 1) {
+                const sp = sportsWsRoster[i];
+                if (!sp || !sp.actorKey) continue;
+                upsertRosterEntry(sp.actorKey, {
+                    actorType: sp.actorType,
+                    youthId: sp.youthId,
+                    displayName: sp.displayName,
+                    location: formatSportsWsLocation(sp.sportSlug, sp.mode),
+                    locRank: 3,
+                    updatedAt: sp.updatedAt
                 });
             }
 
@@ -3972,7 +4075,7 @@ function mountKoinoniaRoutes(app, deps = {}) {
                     dbAll(db, `SELECT youth_id, koinonia_alias, COALESCE(incognito_mode, 0) AS incognito_mode FROM koinonia_preferences WHERE youth_id IN (${ph})`, idList).catch(() => []),
                     dbAll(db, `SELECT youth_id, scopes_json FROM koinonia_user_access WHERE youth_id IN (${ph})`, idList).catch(() => [])
                 ]);
-                for (const r of yRows) memberMeta.set(Number(r.id), { name: String(r.name || ''), alias: '' });
+                for (const r of yRows) memberMeta.set(Number(r.id), { name: String(r.name || '').trim(), alias: '' });
                 for (const p of pRows) {
                     const cur = memberMeta.get(Number(p.youth_id)) || { name: '', alias: '' };
                     if (p.koinonia_alias) cur.alias = String(p.koinonia_alias).trim();
@@ -3993,21 +4096,19 @@ function mountKoinoniaRoutes(app, deps = {}) {
                     continue;
                 }
                 const meta = item.youthId ? memberMeta.get(item.youthId) : null;
-                const ign = (meta && meta.alias) ? meta.alias : item.displayName;
                 const portalName = (meta && meta.name) ? meta.name : '';
+                const rawIgn = (meta && meta.alias) ? meta.alias : (item.displayName || portalName || (item.actorType === 'guest' ? 'Guest' : 'Friend'));
+                const ign = formatRosterIgn(rawIgn, item.actorType === 'guest' ? 'Guest' : 'Friend');
                 const roleBadge = item.actorType === 'guest'
                     ? 'Guest'
                     : (item.youthId && testerSet.has(item.youthId) ? 'TorchLabs Tester' : 'Member');
-                const locLabel = item.seatIndex !== null
-                    ? ('Main Island · Campfire Seat ' + (item.seatIndex + 1))
-                    : 'Main Island · Exploring';
                 players.push({
                     actorKey: item.actorKey,
                     actorType: item.actorType,
                     displayName: ign,
                     portalName,
                     roleBadge,
-                    location: locLabel,
+                    location: item.location || 'Main Island · Exploring',
                     lastSeenSec: Math.max(0, Math.round((nowMs - item.updatedAt) / 1000))
                 });
             }
@@ -4027,6 +4128,9 @@ function mountKoinoniaRoutes(app, deps = {}) {
                 visibleCount: players.length,
                 incognitoCount,
                 sseConnections,
+                activeSportsRooms: (app.locals && app.locals.koinoniaSportsWs && typeof app.locals.koinoniaSportsWs.getActiveSportsRoomCount === 'function')
+                    ? app.locals.koinoniaSportsWs.getActiveSportsRoomCount()
+                    : 0,
                 countsByHub,
                 players,
                 generatedAt: getNowTs()

@@ -17,11 +17,22 @@
    ========================================================================== */
 
 import * as DEFAULT_THREE from '/vendor/three/three.module.min.js';
-import { buildScenicHorizonBackdrop } from './koinonia-scenic-horizon.js?v=220';
-import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=220';
-import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere } from './koinonia-main-map-rig.js?v=220';
+import { buildScenicHorizonBackdrop } from './koinonia-scenic-horizon.js?v=221';
+import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=221';
+import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere } from './koinonia-main-map-rig.js?v=221';
 
 const OVERLAY_ID = 'koinoniaSportsFestOverlay';
+
+export const SPORTS_PRESET_CHEERS = Object.freeze([
+    'Nice shot!',
+    'Good rally!',
+    'Great save!',
+    "Let's go!",
+    'Well played!',
+    '👏',
+    '🔥',
+    '🙌'
+]);
 
 export const SPORTS_FEST_CATALOG = Object.freeze([
     Object.freeze({
@@ -35,20 +46,23 @@ export const SPORTS_FEST_CATALOG = Object.freeze([
         silverScore: 80,
         goldScore: 130,
         timed: false,
-        accentHex: '#16A34A'
+        accentHex: '#16A34A',
+        supportsMultiplayer: false
     }),
     Object.freeze({
         slug: 'volley-rally',
         title: 'Beach Volley Rally',
         shortTitle: 'Volley Rally',
         icon: '🏐',
-        tagline: 'Move into the glowing sand ring and tap HIT to keep the seaside rally flying!',
+        tagline: 'Move into the glowing sand ring and tap HIT — solo or live 2v2 / 3v3 crew!',
         controlsHint: 'Move with Joystick / Arrows · Tap HIT (Space) in the gold ring',
         maxScore: 300,
         silverScore: 90,
         goldScore: 160,
         timed: false,
-        accentHex: '#0284C7'
+        accentHex: '#0284C7',
+        supportsMultiplayer: true,
+        modes: Object.freeze(['2v2', '3v3'])
     }),
     Object.freeze({
         slug: 'sprint-relay',
@@ -63,7 +77,23 @@ export const SPORTS_FEST_CATALOG = Object.freeze([
         timed: true,
         goldMs: 26000,
         silverMs: 34000,
-        accentHex: '#D97706'
+        accentHex: '#D97706',
+        supportsMultiplayer: false
+    }),
+    Object.freeze({
+        slug: 'pickleball',
+        title: 'Coastal Pickleball',
+        shortTitle: 'Pickleball',
+        icon: '🏓',
+        tagline: 'Sunlit seaside court with Kitchen rules — rally to 7 Solo vs. Bot or Live 1v1 / 2v2!',
+        controlsHint: 'Move with Joystick / WASD · Tap SWING (drive) or Hold (lob/dink)',
+        maxScore: 250,
+        silverScore: 70,
+        goldScore: 120,
+        timed: false,
+        accentHex: '#0D9488',
+        supportsMultiplayer: true,
+        modes: Object.freeze(['1v1', '2v2'])
     })
 ]);
 
@@ -255,11 +285,17 @@ export function createSportsFestEngine(options = {}) {
     let ballMesh = null;
     let landingRingMesh = null;
     let aimArrowMesh = null;
+    let kitchenRimMesh = null;
+    let paddleMesh = null;
     let sparkleMeshes = [];
     let hurdleMeshes = [];
     let turboPadMeshes = [];
     let handoffMeshes = [];
     let finishGateMesh = null;
+    const remotePeers = new Map(); // actorKey -> { group, x, z, targetX, targetZ, team, displayName, swingTimer }
+    let liveMultiMode = Boolean(options.liveMultiplayer);
+    let selfTeam = options.team === 'wave' ? 'wave' : 'sun';
+    let lastPosEmitMs = 0;
 
     // Deterministic simulation state
     const state = {
@@ -274,6 +310,8 @@ export function createSportsFestEngine(options = {}) {
         statusPrompt: sportMeta.controlsHint,
         feedbackBanner: '',
         feedbackTimer: 0,
+        liveMultiplayer: liveMultiMode,
+        selfTeam,
         input: {
             left: false,
             right: false,
@@ -281,7 +319,8 @@ export function createSportsFestEngine(options = {}) {
             down: false,
             joyX: 0,
             joyY: 0,
-            actionQueued: false
+            actionQueued: false,
+            shotKind: 'drive'
         },
         // Penalty Kick state
         pk: {
@@ -325,7 +364,44 @@ export function createSportsFestEngine(options = {}) {
             flightDur: 1.55,
             direction: 'to_player', // 'to_player' | 'to_partner'
             peakY: 4.6,
-            canHit: false
+            canHit: false,
+            touchCount: 1,
+            touchLabel: 'Bump',
+            teamScores: { sun: 0, wave: 0 },
+            variant: options.variant === 'vs' ? 'vs' : 'coop',
+            modeLabel: options.mode || 'solo',
+            activeShotId: ''
+        },
+        // Coastal Pickleball state
+        pb: {
+            playerScore: 0,
+            opponentScore: 0,
+            winPoints: 7,
+            rallies: 0,
+            kitchenFaults: 0,
+            inKitchen: false,
+            kitchenZLimit: 2.15,
+            playerX: 0,
+            playerZ: 4.8,
+            opponentX: 0,
+            opponentZ: -4.8,
+            ballX: 0,
+            ballY: 1.4,
+            ballZ: -4.2,
+            startX: 0,
+            startZ: -4.2,
+            targetX: 0,
+            targetZ: 4.1,
+            flightT: 0,
+            flightDur: 1.35,
+            bounceT: 0.72,
+            ballBounced: false,
+            direction: 'to_player', // 'to_player' | 'to_opponent'
+            peakY: 2.85,
+            canHit: false,
+            swingAnimTimer: 0,
+            activeShotId: '',
+            modeLabel: options.mode || 'solo'
         },
         // Sprint Relay state
         sr: {
@@ -551,6 +627,8 @@ export function createSportsFestEngine(options = {}) {
             buildPenaltyKickScene();
         } else if (sportSlug === 'volley-rally') {
             buildVolleyRallyScene();
+        } else if (sportSlug === 'pickleball') {
+            buildPickleballScene();
         } else {
             buildSprintRelayScene();
         }
@@ -592,16 +670,17 @@ export function createSportsFestEngine(options = {}) {
                 lookZ + (baseZ - lookZ) * zScale
             );
             if (typeof camera.lookAt === 'function') camera.lookAt(lookX, lookY, lookZ);
-        } else if (sportSlug === 'volley-rally') {
+        } else if (sportSlug === 'volley-rally' || sportSlug === 'pickleball') {
             const vFov = isPortrait ? Math.min(66, 54 + (0.85 - aspect) * 28) : 52;
             camera.fov = vFov;
             const tanHalfV = Math.tan((vFov * Math.PI / 180) * 0.5);
+            const sideSign = (liveMultiMode && selfTeam === 'wave') ? -1 : 1;
             const lookX = 0;
             const lookY = 1.0;
-            const lookZ = 0.45;
+            const lookZ = 0.45 * sideSign;
             const baseY = isPortrait ? 8.2 : 7.2;
             const reqZ = isPortrait ? (5.8 / Math.max(0.24, tanHalfV * aspect)) : 13.0;
-            const baseZ = isPortrait ? Math.max(13.6, Math.min(16.6, reqZ)) : 13.0;
+            const baseZ = (isPortrait ? Math.max(13.6, Math.min(16.6, reqZ)) : 13.0) * sideSign;
             camera.position.set(
                 0,
                 lookY + (baseY - lookY) * (0.72 + 0.28 * zScale),
@@ -774,6 +853,136 @@ export function createSportsFestEngine(options = {}) {
             trackMat(new T.MeshStandardMaterial({ color: 0xFEF08A, emissive: 0xF59E0B, emissiveIntensity: 0.2, roughness: 0.4 }))
         );
         ballMesh.position.set(0, 2.2, -3.5);
+        scene.add(ballMesh);
+    }
+
+    function buildPickleballScene() {
+        camera.position.set(0, 7.2, 13.2);
+        if (typeof camera.lookAt === 'function') camera.lookAt(0, 1.0, 0.4);
+
+        // Warm Coastal Sand Apron
+        const apron = new T.Mesh(
+            trackGeo(new T.BoxGeometry(16.5, 0.44, 22.5)),
+            trackMat(new T.MeshStandardMaterial({ color: 0xFDE68A, roughness: 0.92 }))
+        );
+        apron.position.set(0, -0.24, 0);
+        scene.add(apron);
+
+        // Sunlit Teal Pickleball Playing Surface (9.2m x 14.8m)
+        const court = new T.Mesh(
+            trackGeo(new T.BoxGeometry(9.2, 0.08, 14.8)),
+            trackMat(new T.MeshStandardMaterial({ color: 0x0F766E, roughness: 0.72 }))
+        );
+        court.position.set(0, -0.01, 0);
+        scene.add(court);
+
+        // Distinctly Shaded 7-Foot Non-Volley Zones ("The Kitchen") on both sides of the net
+        const kitchenMat = trackMat(new T.MeshStandardMaterial({ color: 0x14B8A6, emissive: 0x0D9488, emissiveIntensity: 0.18, roughness: 0.65 }));
+        const kitchenNear = new T.Mesh(trackGeo(new T.BoxGeometry(9.0, 0.04, 2.15)), kitchenMat);
+        kitchenNear.position.set(0, 0.03, 1.075);
+        const kitchenFar = new T.Mesh(trackGeo(new T.BoxGeometry(9.0, 0.04, 2.15)), kitchenMat);
+        kitchenFar.position.set(0, 0.03, -1.075);
+        scene.add(kitchenNear, kitchenFar);
+
+        // Amber Warning Rim around Player Kitchen Zone (glows when player steps inside Kitchen)
+        kitchenRimMesh = new T.Mesh(
+            trackGeo(new T.BoxGeometry(9.12, 0.06, 0.18)),
+            trackMat(new T.MeshBasicMaterial({ color: 0xF59E0B, transparent: true, opacity: 0.45 }))
+        );
+        kitchenRimMesh.position.set(0, 0.055, 2.15);
+        scene.add(kitchenRimMesh);
+
+        // Crisp White Court Boundary & Service Lines
+        const lineMat = trackMat(new T.MeshBasicMaterial({ color: 0xFFFFFF }));
+        const lineGeoSide = trackGeo(new T.BoxGeometry(0.11, 0.03, 14.8));
+        const lineGeoBase = trackGeo(new T.BoxGeometry(9.2, 0.03, 0.11));
+        const lineGeoCenter = trackGeo(new T.BoxGeometry(0.09, 0.03, 5.25));
+        const sideL = new T.Mesh(lineGeoSide, lineMat); sideL.position.set(-4.6, 0.05, 0);
+        const sideR = new T.Mesh(lineGeoSide, lineMat); sideR.position.set(4.6, 0.05, 0);
+        const baseN = new T.Mesh(lineGeoBase, lineMat); baseN.position.set(0, 0.05, 7.4);
+        const baseF = new T.Mesh(lineGeoBase, lineMat); baseF.position.set(0, 0.05, -7.4);
+        const kitchenLineN = new T.Mesh(lineGeoBase, lineMat); kitchenLineN.position.set(0, 0.05, 2.15);
+        const kitchenLineF = new T.Mesh(lineGeoBase, lineMat); kitchenLineF.position.set(0, 0.05, -2.15);
+        const centerN = new T.Mesh(lineGeoCenter, lineMat); centerN.position.set(0, 0.05, 4.78);
+        const centerF = new T.Mesh(lineGeoCenter, lineMat); centerF.position.set(0, 0.05, -4.78);
+        scene.add(sideL, sideR, baseN, baseF, kitchenLineN, kitchenLineF, centerN, centerF);
+
+        // Central Mesh Pickleball Net across z = 0
+        const postMat = trackMat(new T.MeshStandardMaterial({ color: 0x1E293B, roughness: 0.6 }));
+        const pL = new T.Mesh(trackGeo(new T.CylinderGeometry(0.09, 0.1, 1.35, 8)), postMat);
+        pL.position.set(-4.85, 0.68, 0);
+        const pR = new T.Mesh(trackGeo(new T.CylinderGeometry(0.09, 0.1, 1.35, 8)), postMat);
+        pR.position.set(4.85, 0.68, 0);
+        const netMesh = new T.Mesh(
+            trackGeo(new T.BoxGeometry(9.6, 0.92, 0.06)),
+            trackMat(new T.MeshStandardMaterial({ color: 0x0F172A, transparent: true, opacity: 0.45 }))
+        );
+        netMesh.position.set(0, 0.62, 0);
+        const netTape = new T.Mesh(
+            trackGeo(new T.BoxGeometry(9.65, 0.1, 0.08)),
+            trackMat(new T.MeshBasicMaterial({ color: 0xFFFFFF }))
+        );
+        netTape.position.set(0, 1.1, 0);
+        scene.add(pL, pR, netMesh, netTape);
+
+        // Coastal Shoreline Palms (InstancedMesh for mobile 60 FPS)
+        if (setupDummy && typeof T.InstancedMesh === 'function') {
+            const trunkGeo = trackGeo(new T.CylinderGeometry(0.14, 0.22, 4.2, 6));
+            const trunkMat = trackMat(new T.MeshStandardMaterial({ color: 0x92400E, roughness: 0.85 }));
+            const crownGeo = trackGeo(new T.ConeGeometry(1.55, 1.35, 7));
+            const crownMat = trackMat(new T.MeshStandardMaterial({ color: 0x15803D, roughness: 0.72 }));
+            const palmCoords = [[-7.2, -9.2], [7.2, -9.2], [-7.5, 0], [7.5, 0], [-7.2, 8.8], [7.2, 8.8]];
+            const trunks = new T.InstancedMesh(trunkGeo, trunkMat, palmCoords.length);
+            const crowns = new T.InstancedMesh(crownGeo, crownMat, palmCoords.length);
+            for (let i = 0; i < palmCoords.length; i += 1) {
+                const [px, pz] = palmCoords[i];
+                setupDummy.position.set(px, 2.0, pz);
+                setupDummy.rotation.set(0, 0, px < 0 ? 0.08 : -0.08);
+                setupDummy.scale.set(1, 1, 1);
+                setupDummy.updateMatrix();
+                trunks.setMatrixAt(i, setupDummy.matrix);
+                setupDummy.position.set(px + (px < 0 ? -0.15 : 0.15), 4.3, pz);
+                setupDummy.rotation.set(0, i * 0.7, 0);
+                setupDummy.updateMatrix();
+                crowns.setMatrixAt(i, setupDummy.matrix);
+            }
+            if (trunks.instanceMatrix) trunks.instanceMatrix.needsUpdate = true;
+            if (crowns.instanceMatrix) crowns.instanceMatrix.needsUpdate = true;
+            scene.add(trunks, crowns);
+        }
+
+        // Glowing Target Landing Ring
+        landingRingMesh = new T.Mesh(
+            trackGeo(new T.RingGeometry(0.58, 0.92, 24)),
+            trackMat(new T.MeshBasicMaterial({ color: 0xF59E0B, transparent: true, opacity: 0.9, side: T.DoubleSide || 2 }))
+        );
+        landingRingMesh.rotation.x = -Math.PI / 2;
+        landingRingMesh.position.set(0, 0.07, 4.1);
+        scene.add(landingRingMesh);
+
+        // Local Player Custom Avatar + Paddle
+        playerMesh = buildCustomPlayerAthlete(T, playerAvatarConfig, trackGeo, trackMat, trackedAvatarNodes, playerDisplayName);
+        playerMesh.position.set(0, 0, 4.8);
+        playerMesh.rotation.y = Math.PI;
+        paddleMesh = new T.Mesh(
+            trackGeo(new T.BoxGeometry(0.32, 0.44, 0.06)),
+            trackMat(new T.MeshStandardMaterial({ color: 0xEA580C, roughness: 0.4 }))
+        );
+        paddleMesh.position.set(0.42, 0.95, -0.22);
+        playerMesh.add(paddleMesh);
+        scene.add(playerMesh);
+
+        // Solo Practice Bot (hidden when live WS opponents join)
+        partnerMesh = buildStylizedAthlete(T, 0x0284C7, 0xF1C29B, trackGeo, trackMat);
+        partnerMesh.position.set(0, 0, -4.8);
+        scene.add(partnerMesh);
+
+        // Perforated Neon Wiffle Pickleball
+        ballMesh = new T.Mesh(
+            trackGeo(new T.SphereGeometry(0.22, 12, 10)),
+            trackMat(new T.MeshStandardMaterial({ color: 0xD9F99D, emissive: 0x84CC16, emissiveIntensity: 0.35, roughness: 0.35 }))
+        );
+        ballMesh.position.set(0, 1.4, -4.2);
         scene.add(ballMesh);
     }
 
@@ -954,8 +1163,174 @@ export function createSportsFestEngine(options = {}) {
         }
     }
 
-    function stepVolleyRally(dt) {
-        const vr = state.vr;
+    function syncRoomPlayers(playersList = [], selfActorKey = null) {
+        if (!scene || !Array.isArray(playersList)) return;
+        const activeKeys = new Set();
+        for (let i = 0; i < playersList.length; i += 1) {
+            const p = playersList[i];
+            if (!p || !p.actorKey) continue;
+            if (selfActorKey && p.actorKey === selfActorKey) {
+                selfTeam = p.team === 'wave' ? 'wave' : 'sun';
+                state.selfTeam = selfTeam;
+                const sideSign = selfTeam === 'wave' ? -1 : 1;
+                if (sportSlug === 'pickleball') {
+                    state.pb.playerX = Number.isFinite(Number(p.x)) ? Number(p.x) : 0;
+                    state.pb.playerZ = Number.isFinite(Number(p.z)) ? Number(p.z) : (4.8 * sideSign);
+                    if (playerMesh) playerMesh.rotation.y = selfTeam === 'wave' ? 0 : Math.PI;
+                } else if (sportSlug === 'volley-rally') {
+                    state.vr.playerX = Number.isFinite(Number(p.x)) ? Number(p.x) : 0;
+                    state.vr.playerZ = Number.isFinite(Number(p.z)) ? Number(p.z) : (4.5 * sideSign);
+                    if (playerMesh) playerMesh.rotation.y = selfTeam === 'wave' ? 0 : Math.PI;
+                }
+                applyCameraFraming();
+                continue;
+            }
+            activeKeys.add(p.actorKey);
+            let peer = remotePeers.get(p.actorKey);
+            if (!peer) {
+                const grp = buildCustomPlayerAthlete(T, p.avatar || null, trackGeo, trackMat, trackedAvatarNodes, p.displayName || 'Friend');
+                grp.position.set(Number(p.x) || 0, 0, Number(p.z) || -4.5);
+                grp.rotation.y = p.team === 'wave' ? 0 : Math.PI;
+                scene.add(grp);
+                peer = {
+                    group: grp,
+                    actorKey: p.actorKey,
+                    team: p.team === 'wave' ? 'wave' : 'sun',
+                    displayName: p.displayName || 'Friend',
+                    x: Number(p.x) || 0,
+                    z: Number(p.z) || -4.5,
+                    targetX: Number(p.x) || 0,
+                    targetZ: Number(p.z) || -4.5,
+                    swingTimer: 0
+                };
+                remotePeers.set(p.actorKey, peer);
+            } else {
+                peer.team = p.team === 'wave' ? 'wave' : 'sun';
+                if (Number.isFinite(Number(p.x))) peer.targetX = Number(p.x);
+                if (Number.isFinite(Number(p.z))) peer.targetZ = Number(p.z);
+            }
+        }
+        for (const [key, peer] of remotePeers.entries()) {
+            if (!activeKeys.has(key)) {
+                if (scene && peer.group) scene.remove(peer.group);
+                remotePeers.delete(key);
+            }
+        }
+        if (partnerMesh && (sportSlug === 'pickleball' || sportSlug === 'volley-rally')) {
+            partnerMesh.visible = !liveMultiMode || remotePeers.size === 0;
+        }
+    }
+
+    function applyRemotePlayerPos(msg) {
+        if (!msg || !msg.actorKey) return;
+        const peer = remotePeers.get(msg.actorKey);
+        if (!peer) return;
+        if (Number.isFinite(Number(msg.x))) peer.targetX = Number(msg.x);
+        if (Number.isFinite(Number(msg.z))) peer.targetZ = Number(msg.z);
+        if (msg.swing) peer.swingTimer = 0.25;
+    }
+
+    function applyRemoteShotArc(msg) {
+        if (!msg) return;
+        const durSec = Math.max(0.32, Math.min(3.0, (Number(msg.durationMs) || 1050) / 1000));
+        if (sportSlug === 'pickleball') {
+            const pb = state.pb;
+            if (msg.shotId && pb.activeShotId === msg.shotId) return;
+            pb.activeShotId = String(msg.shotId || '');
+            pb.startX = Number.isFinite(Number(msg.fromX)) ? Number(msg.fromX) : pb.ballX;
+            pb.startZ = Number.isFinite(Number(msg.fromZ)) ? Number(msg.fromZ) : pb.ballZ;
+            pb.targetX = Number.isFinite(Number(msg.targetX)) ? Number(msg.targetX) : 0;
+            pb.targetZ = Number.isFinite(Number(msg.targetZ)) ? Number(msg.targetZ) : (selfTeam === 'sun' ? 4.2 : -4.2);
+            pb.peakY = Math.max(1.2, Math.min(6.5, Number(msg.arcHeight) || 2.8));
+            pb.flightDur = durSec;
+            pb.flightT = 0;
+            pb.ballBounced = false;
+            const headedToMySide = selfTeam === 'sun' ? pb.targetZ > 0 : pb.targetZ < 0;
+            pb.direction = headedToMySide ? 'to_player' : 'to_opponent';
+            if (Number.isFinite(Number(msg.rallyCount))) pb.rallies = Number(msg.rallyCount);
+        } else if (sportSlug === 'volley-rally') {
+            const vr = state.vr;
+            if (msg.shotId && vr.activeShotId === msg.shotId) return;
+            vr.activeShotId = String(msg.shotId || '');
+            vr.startX = Number.isFinite(Number(msg.fromX)) ? Number(msg.fromX) : vr.ballX;
+            vr.startZ = Number.isFinite(Number(msg.fromZ)) ? Number(msg.fromZ) : vr.ballZ;
+            vr.targetX = Number.isFinite(Number(msg.targetX)) ? Number(msg.targetX) : 0;
+            vr.targetZ = Number.isFinite(Number(msg.targetZ)) ? Number(msg.targetZ) : (selfTeam === 'sun' ? 4.2 : -4.2);
+            vr.peakY = Math.max(2.0, Math.min(7.5, Number(msg.arcHeight) || 4.4));
+            vr.flightDur = durSec;
+            vr.flightT = 0;
+            const headedToMySide = selfTeam === 'sun' ? vr.targetZ > 0 : vr.targetZ < 0;
+            vr.direction = headedToMySide ? 'to_player' : 'to_partner';
+            const tc = Math.max(1, Math.min(3, Number(msg.touchCount) || 1));
+            vr.touchCount = tc;
+            vr.touchLabel = tc === 1 ? 'Bump' : (tc === 2 ? 'Set' : 'Spike');
+            if (Number.isFinite(Number(msg.rallyCount))) vr.rallies = Number(msg.rallyCount);
+        }
+    }
+
+    function setLiveMultiplayerState({ active = false, team = 'sun', mode = 'solo', variant = 'coop' } = {}) {
+        liveMultiMode = Boolean(active);
+        selfTeam = team === 'wave' ? 'wave' : 'sun';
+        state.liveMultiplayer = liveMultiMode;
+        state.selfTeam = selfTeam;
+        if (sportSlug === 'pickleball') {
+            state.pb.modeLabel = mode || (liveMultiMode ? '1v1' : 'solo');
+        } else if (sportSlug === 'volley-rally') {
+            state.vr.modeLabel = mode || (liveMultiMode ? '2v2' : 'solo');
+            state.vr.variant = variant === 'vs' ? 'vs' : 'coop';
+        }
+        if (partnerMesh && (sportSlug === 'pickleball' || sportSlug === 'volley-rally')) {
+            partnerMesh.visible = !liveMultiMode || remotePeers.size === 0;
+        }
+        applyCameraFraming();
+    }
+
+    function updateRemotePeers(dt) {
+        for (const peer of remotePeers.values()) {
+            const alpha = Math.min(1, dt * 11);
+            peer.x += (peer.targetX - peer.x) * alpha;
+            peer.z += (peer.targetZ - peer.z) * alpha;
+            if (peer.swingTimer > 0) peer.swingTimer = Math.max(0, peer.swingTimer - dt);
+            if (peer.group) {
+                peer.group.position.set(peer.x, peer.swingTimer > 0 ? 0.14 : 0, peer.z);
+            }
+        }
+    }
+
+    function maybeEmitLocalPos(x, z, swing = false) {
+        if (!liveMultiMode || typeof options.onLocalPlayerPos !== 'function') return;
+        const now = state.elapsedMs;
+        if (!swing && (now - lastPosEmitMs) < 100) return;
+        lastPosEmitMs = now;
+        options.onLocalPlayerPos({ x, z, swing });
+    }
+
+    function resetPickleballServe(toPlayer = true) {
+        const pb = state.pb;
+        const mySign = (liveMultiMode && selfTeam === 'wave') ? -1 : 1;
+        pb.flightT = 0;
+        pb.ballBounced = false;
+        pb.flightDur = 1.32;
+        pb.peakY = 2.8;
+        pb.activeShotId = '';
+        if (toPlayer) {
+            pb.direction = 'to_player';
+            pb.startX = pb.opponentX;
+            pb.startZ = -4.6 * mySign;
+            pb.targetX = Math.max(-3.6, Math.min(3.6, Math.sin(pb.rallies * 1.9 + pb.playerScore) * 3.1));
+            pb.targetZ = (3.4 + ((pb.rallies + pb.opponentScore) % 3) * 1.15) * mySign;
+        } else {
+            pb.direction = 'to_opponent';
+            pb.startX = pb.playerX;
+            pb.startZ = pb.playerZ;
+            pb.targetX = Math.max(-3.6, Math.min(3.6, -pb.playerX * 0.55));
+            pb.targetZ = -4.6 * mySign;
+        }
+    }
+
+    function stepPickleball(dt) {
+        const pb = state.pb;
+        const mySign = (liveMultiMode && selfTeam === 'wave') ? -1 : 1;
         let mx = state.input.joyX;
         let mz = state.input.joyY;
         if (state.input.left) mx -= 1;
@@ -968,9 +1343,217 @@ export function createSportsFestEngine(options = {}) {
         const mag = Math.hypot(relMove.x, relMove.z);
         if (mag > 0.05) {
             const nx = relMove.x / Math.max(1, mag);
-            const nz = relMove.z / Math.max(1, mag);
+            const nz = (relMove.z / Math.max(1, mag)) * mySign;
+            pb.playerX = Math.max(-4.4, Math.min(4.4, pb.playerX + nx * 8.6 * dt));
+            const nextZ = pb.playerZ + nz * 8.6 * dt;
+            if (mySign > 0) {
+                pb.playerZ = Math.max(0.45, Math.min(7.2, nextZ));
+            } else {
+                pb.playerZ = Math.min(-0.45, Math.max(-7.2, nextZ));
+            }
+        }
+
+        // Kitchen zone check (7-foot Non-Volley Zone: 0 < |z| <= 2.15 on player's side)
+        pb.inKitchen = (mySign > 0)
+            ? (pb.playerZ > 0 && pb.playerZ <= pb.kitchenZLimit)
+            : (pb.playerZ < 0 && pb.playerZ >= -pb.kitchenZLimit);
+
+        if (pb.swingAnimTimer > 0) pb.swingAnimTimer = Math.max(0, pb.swingAnimTimer - dt);
+
+        pb.flightT += dt / pb.flightDur;
+        const t = Math.max(0, Math.min(1.12, pb.flightT));
+        pb.ballBounced = t >= pb.bounceT;
+        const clampedT = Math.min(1, t);
+        pb.ballX = pb.startX + (pb.targetX - pb.startX) * clampedT;
+        pb.ballZ = pb.startZ + (pb.targetZ - pb.startZ) * clampedT;
+
+        if (t <= pb.bounceT) {
+            const u = t / pb.bounceT;
+            pb.ballY = 0.22 + Math.sin(u * Math.PI) * pb.peakY;
+        } else {
+            const u = Math.min(1, (t - pb.bounceT) / (1 - pb.bounceT));
+            pb.ballY = 0.22 + Math.sin(u * Math.PI) * Math.max(0.85, pb.peakY * 0.42);
+        }
+
+        if (pb.direction === 'to_opponent') {
+            if (!liveMultiMode) {
+                pb.opponentX += (pb.targetX - pb.opponentX) * Math.min(1, dt * 5.2);
+                pb.opponentZ += (Math.max(-6.8, Math.min(-2.4, pb.targetZ)) - pb.opponentZ) * Math.min(1, dt * 5.2);
+                if (pb.flightT >= 0.96) {
+                    const botDist = Math.hypot(pb.opponentX - pb.targetX, pb.opponentZ - pb.targetZ);
+                    const botMisses = pb.rallies >= 3 && (botDist > 1.75 || (pb.rallies % 5 === 4));
+                    if (botMisses) {
+                        pb.playerScore += 1;
+                        state.score = Math.min(sportMeta.maxScore, state.score + 20);
+                        setFeedback(`🏓 POINT! You ${pb.playerScore} – ${pb.opponentScore} Bot (+20)`, 1.3);
+                        triggerSparkleBurst(pb.ballX, 1.0, pb.ballZ);
+                        triggerControlFeedback('interact', audioEnabled);
+                        if (pb.playerScore >= pb.winPoints) {
+                            state.score = Math.min(sportMeta.maxScore, state.score + 35);
+                            finishMatch();
+                            return;
+                        }
+                        resetPickleballServe(true);
+                    } else {
+                        pb.direction = 'to_player';
+                        pb.startX = pb.ballX;
+                        pb.startZ = pb.ballZ;
+                        const seed = ((pb.rallies + 1) * 1.618 + pb.playerScore * 0.37) % 1;
+                        pb.targetX = (seed - 0.5) * 7.4;
+                        // Mix baseline drives and soft kitchen dinks so players experience Kitchen rules!
+                        pb.targetZ = (pb.rallies % 3 === 2) ? 1.65 : (3.2 + (pb.rallies % 3) * 1.35);
+                        pb.flightT = 0;
+                        pb.ballBounced = false;
+                        pb.flightDur = Math.max(0.92, 1.35 - pb.rallies * 0.02);
+                        pb.peakY = pb.targetZ <= 2.15 ? 2.15 : 2.95;
+                    }
+                }
+            } else if (pb.flightT >= 1.08) {
+                pb.flightT = 1.08;
+            }
+            pb.canHit = false;
+            state.statusPrompt = pb.inKitchen
+                ? `⚠️ Kitchen Zone · Score ${pb.playerScore}–${pb.opponentScore} (Wait for bounce!)`
+                : `🏓 Score ${pb.playerScore}–${pb.opponentScore} · Rally ${pb.rallies}`;
+        } else {
+            const distToTarget = Math.hypot(pb.playerX - pb.targetX, pb.playerZ - pb.targetZ);
+            pb.canHit = t >= 0.45 && t <= 1.06 && distToTarget <= 2.45;
+
+            if (state.input.actionQueued) {
+                pb.swingAnimTimer = 0.24;
+                maybeEmitLocalPos(pb.playerX, pb.playerZ, true);
+                if (pb.canHit) {
+                    // Kitchen Fault Enforcement: volleying BEFORE the bounce while standing in the Kitchen!
+                    if (pb.inKitchen && !pb.ballBounced) {
+                        pb.kitchenFaults += 1;
+                        pb.opponentScore += 1;
+                        state.streak = 0;
+                        setFeedback('🚫 Kitchen Fault! Let it bounce inside the Kitchen!', 1.6);
+                        if (liveMultiMode && typeof options.onLocalRallyPoint === 'function') {
+                            options.onLocalRallyPoint({ scoringTeam: selfTeam === 'sun' ? 'wave' : 'sun', reason: 'kitchen_fault' });
+                        }
+                        if (!liveMultiMode && pb.opponentScore >= pb.winPoints) {
+                            finishMatch();
+                            return;
+                        }
+                        resetPickleballServe(true);
+                    } else {
+                        const isLob = state.input.shotKind === 'lob';
+                        const isDink = pb.inKitchen && pb.ballBounced;
+                        const isPerfect = distToTarget <= 1.25;
+                        const pts = isDink ? 16 : (isPerfect ? 15 : 10);
+                        pb.rallies += 1;
+                        state.streak += 1;
+                        state.maxStreak = Math.max(state.maxStreak, state.streak);
+                        state.score = Math.min(sportMeta.maxScore, state.score + pts);
+                        const label = isDink
+                            ? `🎯 Clean Kitchen Dink! +${pts}`
+                            : (isLob ? `🌈 High Coastal Lob! +${pts}` : (isPerfect ? `🔥 Crisp Drive! +${pts}` : `🏓 Nice Return! +${pts}`));
+                        setFeedback(label, 1.2);
+                        triggerSparkleBurst(pb.ballX, Math.max(1.0, pb.ballY), pb.ballZ);
+                        triggerControlFeedback('jump', audioEnabled);
+
+                        const targetX = Math.max(-4.1, Math.min(4.1, -pb.playerX * 0.72 + (isLob ? 0.6 : -0.6)));
+                        const targetZ = (isDink ? -1.75 : (isLob ? -6.2 : -4.8)) * mySign;
+                        const arcHeight = isLob ? 4.6 : (isDink ? 1.95 : 2.65);
+                        const flightDur = isLob ? 1.45 : (isDink ? 1.05 : 1.08);
+                        const shotId = `pb-${Date.now().toString(36)}-${pb.rallies}`;
+
+                        pb.direction = 'to_opponent';
+                        pb.startX = pb.ballX;
+                        pb.startZ = pb.ballZ;
+                        pb.targetX = targetX;
+                        pb.targetZ = targetZ;
+                        pb.peakY = arcHeight;
+                        pb.flightDur = flightDur;
+                        pb.flightT = 0;
+                        pb.ballBounced = false;
+                        pb.activeShotId = shotId;
+
+                        if (liveMultiMode && typeof options.onLocalShotArc === 'function') {
+                            options.onLocalShotArc({
+                                shotId,
+                                fromX: pb.startX,
+                                fromZ: pb.startZ,
+                                targetX,
+                                targetZ,
+                                arcHeight,
+                                durationMs: Math.round(flightDur * 1000),
+                                power: isLob ? 0.75 : 0.95,
+                                hitQuality: isDink ? 'dink' : (isLob ? 'lob' : (isPerfect ? 'perfect' : 'drive')),
+                                touchCount: 1
+                            });
+                        }
+                    }
+                }
+            } else if (pb.flightT >= 1.08) {
+                pb.opponentScore += 1;
+                state.streak = 0;
+                setFeedback(`Missed return! Score ${pb.playerScore}–${pb.opponentScore}`, 1.2);
+                if (liveMultiMode && typeof options.onLocalRallyPoint === 'function') {
+                    options.onLocalRallyPoint({ scoringTeam: selfTeam === 'sun' ? 'wave' : 'sun', reason: 'miss' });
+                }
+                if (!liveMultiMode && pb.opponentScore >= pb.winPoints) {
+                    finishMatch();
+                    return;
+                }
+                resetPickleballServe(true);
+            }
+
+            state.statusPrompt = pb.inKitchen
+                ? (pb.ballBounced
+                    ? `🎯 Bounced! Tap SWING for a clean Kitchen Dink!`
+                    : `⚠️ IN KITCHEN — Let the ball bounce before swinging!`)
+                : (pb.canHit
+                    ? `🔥 TAP SWING NOW! (${pb.playerScore}–${pb.opponentScore})`
+                    : `Move into the ring · Score ${pb.playerScore}–${pb.opponentScore}`);
+        }
+
+        maybeEmitLocalPos(pb.playerX, pb.playerZ, false);
+        updateRemotePeers(dt);
+
+        if (playerMesh) playerMesh.position.set(pb.playerX, 0, pb.playerZ);
+        if (paddleMesh) paddleMesh.rotation.x = pb.swingAnimTimer > 0 ? -0.9 : 0;
+        if (partnerMesh) partnerMesh.position.set(pb.opponentX, 0, pb.opponentZ);
+        if (ballMesh) ballMesh.position.set(pb.ballX, pb.ballY, pb.ballZ);
+        if (kitchenRimMesh) {
+            kitchenRimMesh.position.z = pb.kitchenZLimit * mySign;
+            if (kitchenRimMesh.material) {
+                kitchenRimMesh.material.opacity = pb.inKitchen ? 0.96 : 0.35;
+                if (kitchenRimMesh.material.color && typeof kitchenRimMesh.material.color.setHex === 'function') {
+                    kitchenRimMesh.material.color.setHex(pb.inKitchen ? 0xEF4444 : 0xF59E0B);
+                }
+            }
+        }
+        if (landingRingMesh) {
+            landingRingMesh.visible = pb.direction === 'to_player';
+            landingRingMesh.position.set(pb.targetX, 0.07, pb.targetZ);
+            const pulse = pb.canHit ? 1.18 : (0.88 + Math.sin(state.elapsedMs * 0.01) * 0.08);
+            landingRingMesh.scale.set(pulse, pulse, 1);
+        }
+    }
+
+    function stepVolleyRally(dt) {
+        const vr = state.vr;
+        const mySign = (liveMultiMode && selfTeam === 'wave') ? -1 : 1;
+        let mx = state.input.joyX;
+        let mz = state.input.joyY;
+        if (state.input.left) mx -= 1;
+        if (state.input.right) mx += 1;
+        if (state.input.up) mz -= 1;
+        if (state.input.down) mz += 1;
+        const relMove = cameraRig
+            ? cameraRig.getCameraRelativeMove(mx, mz, moveScratch)
+            : { x: mx, z: mz };
+        const mag = Math.hypot(relMove.x, relMove.z);
+        if (mag > 0.05) {
+            const nx = relMove.x / Math.max(1, mag);
+            const nz = (relMove.z / Math.max(1, mag)) * mySign;
             vr.playerX = Math.max(-4.8, Math.min(4.8, vr.playerX + nx * 8.4 * dt));
-            vr.playerZ = Math.max(1.2, Math.min(7.8, vr.playerZ + nz * 8.4 * dt));
+            const nextZ = vr.playerZ + nz * 8.4 * dt;
+            vr.playerZ = mySign > 0
+                ? Math.max(1.2, Math.min(7.8, nextZ))
+                : Math.min(-1.2, Math.max(-7.8, nextZ));
         }
 
         vr.flightT += dt / vr.flightDur;
@@ -980,22 +1563,26 @@ export function createSportsFestEngine(options = {}) {
         vr.ballY = 0.36 + Math.sin(t * Math.PI) * vr.peakY;
 
         if (vr.direction === 'to_partner') {
-            vr.partnerX += (vr.targetX - vr.partnerX) * Math.min(1, dt * 6);
-            vr.partnerZ += (vr.targetZ - vr.partnerZ) * Math.min(1, dt * 6);
-            if (vr.flightT >= 1) {
-                // Partner volleys back over the net to a reachable spot
-                vr.direction = 'to_player';
-                vr.startX = vr.ballX;
-                vr.startZ = vr.ballZ;
-                const seed = (vr.rallies * 1.618 + state.elapsedMs * 0.001) % 1;
-                vr.targetX = (seed - 0.5) * 7.2;
-                vr.targetZ = 2.6 + ((vr.rallies % 3) * 1.45);
-                vr.flightT = 0;
-                vr.flightDur = Math.max(0.95, 1.55 - vr.rallies * 0.025);
-                vr.peakY = 4.2 + (vr.rallies % 2) * 0.5;
+            if (!liveMultiMode) {
+                vr.partnerX += (vr.targetX - vr.partnerX) * Math.min(1, dt * 6);
+                vr.partnerZ += (vr.targetZ - vr.partnerZ) * Math.min(1, dt * 6);
+                if (vr.flightT >= 1) {
+                    // Partner volleys back over the net to a reachable spot
+                    vr.direction = 'to_player';
+                    vr.startX = vr.ballX;
+                    vr.startZ = vr.ballZ;
+                    const seed = (vr.rallies * 1.618 + state.elapsedMs * 0.001) % 1;
+                    vr.targetX = (seed - 0.5) * 7.2;
+                    vr.targetZ = 2.6 + ((vr.rallies % 3) * 1.45);
+                    vr.flightT = 0;
+                    vr.flightDur = Math.max(0.95, 1.55 - vr.rallies * 0.025);
+                    vr.peakY = 4.2 + (vr.rallies % 2) * 0.5;
+                }
             }
             vr.canHit = false;
-            state.statusPrompt = `Rally ${vr.rallies} · Hearts ${'❤️'.repeat(vr.lives)} · Get ready for the return!`;
+            state.statusPrompt = liveMultiMode
+                ? `Live ${vr.modeLabel} · ${vr.touchLabel} (${vr.touchCount}/3) · Rally ${vr.rallies}`
+                : `Rally ${vr.rallies} · Hearts ${'❤️'.repeat(vr.lives)} · Get ready for the return!`;
         } else {
             const distToTarget = Math.hypot(vr.playerX - vr.targetX, vr.playerZ - vr.targetZ);
             vr.canHit = t >= 0.62 && t <= 1.0 && distToTarget <= 2.35;
@@ -1007,42 +1594,91 @@ export function createSportsFestEngine(options = {}) {
                 state.streak += 1;
                 state.maxStreak = Math.max(state.maxStreak, state.streak);
                 state.score = Math.min(sportMeta.maxScore, state.score + pts);
-                setFeedback(isPerfect ? `✨ PERFECT VOLLEY! +${pts}` : `🏐 NICE BUMP! +${pts}`, 1.1);
+                const nextTouch = (vr.touchCount % 3) + 1;
+                vr.touchCount = nextTouch;
+                vr.touchLabel = nextTouch === 1 ? 'Bump' : (nextTouch === 2 ? 'Set' : 'Spike');
+                const hitLabel = liveMultiMode
+                    ? (nextTouch === 3 ? `⚡ SPIKE! +${pts}` : (nextTouch === 2 ? `🙌 CLEAN SET! +${pts}` : `🏐 NICE BUMP! +${pts}`))
+                    : (isPerfect ? `✨ PERFECT VOLLEY! +${pts}` : `🏐 NICE BUMP! +${pts}`);
+                setFeedback(hitLabel, 1.1);
                 triggerSparkleBurst(vr.ballX, Math.max(1.2, vr.ballY), vr.ballZ);
                 triggerControlFeedback('jump', audioEnabled);
 
-                if (state.score >= sportMeta.maxScore) {
+                if (!liveMultiMode && state.score >= sportMeta.maxScore) {
                     finishMatch();
                     return;
                 }
+
+                const targetX = Math.max(-4.2, Math.min(4.2, -vr.ballX * 0.65));
+                const targetZ = (-4.2 - (vr.rallies % 3) * 0.8) * mySign;
+                const flightDur = Math.max(0.85, 1.35 - vr.rallies * 0.02);
+                const shotId = `vr-${Date.now().toString(36)}-${vr.rallies}`;
 
                 vr.direction = 'to_partner';
                 vr.startX = vr.ballX;
                 vr.startZ = vr.ballZ;
-                vr.targetX = Math.max(-4.2, Math.min(4.2, -vr.ballX * 0.65));
-                vr.targetZ = -4.2 - (vr.rallies % 3) * 0.8;
+                vr.targetX = targetX;
+                vr.targetZ = targetZ;
                 vr.flightT = 0;
-                vr.flightDur = Math.max(0.85, 1.35 - vr.rallies * 0.02);
-            } else if (vr.flightT >= 1.04) {
-                vr.lives -= 1;
-                state.streak = 0;
-                setFeedback(vr.lives > 0 ? 'Sand drop! Shake it off & rally!' : 'Match Complete!', 1.2);
-                if (vr.lives <= 0) {
-                    finishMatch();
-                    return;
+                vr.flightDur = flightDur;
+                vr.activeShotId = shotId;
+
+                if (liveMultiMode && typeof options.onLocalShotArc === 'function') {
+                    options.onLocalShotArc({
+                        shotId,
+                        fromX: vr.startX,
+                        fromZ: vr.startZ,
+                        targetX,
+                        targetZ,
+                        arcHeight: vr.peakY,
+                        durationMs: Math.round(flightDur * 1000),
+                        power: nextTouch === 3 ? 1.1 : 0.85,
+                        hitQuality: nextTouch === 3 ? 'spike' : (nextTouch === 2 ? 'set' : 'bump'),
+                        touchCount: nextTouch
+                    });
                 }
-                vr.direction = 'to_partner';
-                vr.startX = 0;
-                vr.startZ = 3.5;
-                vr.targetX = 0;
-                vr.targetZ = -4.5;
-                vr.flightT = 0;
-                vr.flightDur = 1.25;
+            } else if (vr.flightT >= 1.04) {
+                if (liveMultiMode) {
+                    if (typeof options.onLocalRallyPoint === 'function') {
+                        options.onLocalRallyPoint({
+                            scoringTeam: vr.variant === 'coop' ? 'coop' : (selfTeam === 'sun' ? 'wave' : 'sun'),
+                            reason: 'miss',
+                            rallyCount: vr.rallies
+                        });
+                    }
+                    vr.direction = 'to_partner';
+                    vr.startX = 0;
+                    vr.startZ = 3.5 * mySign;
+                    vr.targetX = 0;
+                    vr.targetZ = -4.5 * mySign;
+                    vr.flightT = 0;
+                    vr.flightDur = 1.25;
+                } else {
+                    vr.lives -= 1;
+                    state.streak = 0;
+                    setFeedback(vr.lives > 0 ? 'Sand drop! Shake it off & rally!' : 'Match Complete!', 1.2);
+                    if (vr.lives <= 0) {
+                        finishMatch();
+                        return;
+                    }
+                    vr.direction = 'to_partner';
+                    vr.startX = 0;
+                    vr.startZ = 3.5;
+                    vr.targetX = 0;
+                    vr.targetZ = -4.5;
+                    vr.flightT = 0;
+                    vr.flightDur = 1.25;
+                }
             }
-            state.statusPrompt = vr.canHit
-                ? `🔥 TAP HIT NOW! (Rally ${vr.rallies} · ${'❤️'.repeat(vr.lives)})`
-                : `Move into the orange ring! (Rally ${vr.rallies} · ${'❤️'.repeat(vr.lives)})`;
+            state.statusPrompt = liveMultiMode
+                ? (vr.canHit ? `🔥 TAP HIT (${vr.touchLabel} ${vr.touchCount}/3)!` : `Live ${vr.modeLabel} · Move to ring · ${vr.touchLabel} (${vr.touchCount}/3)`)
+                : (vr.canHit
+                    ? `🔥 TAP HIT NOW! (Rally ${vr.rallies} · ${'❤️'.repeat(vr.lives)})`
+                    : `Move into the orange ring! (Rally ${vr.rallies} · ${'❤️'.repeat(vr.lives)})`);
         }
+
+        maybeEmitLocalPos(vr.playerX, vr.playerZ, false);
+        updateRemotePeers(dt);
 
         if (playerMesh) playerMesh.position.set(vr.playerX, 0, vr.playerZ);
         if (partnerMesh) partnerMesh.position.set(vr.partnerX, 0, vr.partnerZ);
@@ -1189,9 +1825,11 @@ export function createSportsFestEngine(options = {}) {
 
         if (sportSlug === 'penalty-kick') stepPenaltyKick(dt);
         else if (sportSlug === 'volley-rally') stepVolleyRally(dt);
+        else if (sportSlug === 'pickleball') stepPickleball(dt);
         else stepSprintRelay(dt);
 
         state.input.actionQueued = false;
+        state.input.shotKind = 'drive';
 
         // Update pre-allocated sparkle particles
         for (let i = 0; i < sparkleMeshes.length; i += 1) {
@@ -1235,8 +1873,16 @@ export function createSportsFestEngine(options = {}) {
             kicksTotal: state.pk.kicksTotal,
             goalsScored: state.pk.goalsScored,
             powerPct: Math.round(state.pk.power * 100),
-            rallies: state.vr.rallies,
+            rallies: sportSlug === 'pickleball' ? state.pb.rallies : state.vr.rallies,
             lives: state.vr.lives,
+            touchCount: state.vr.touchCount,
+            touchLabel: state.vr.touchLabel,
+            pbPlayerScore: state.pb.playerScore,
+            pbOpponentScore: state.pb.opponentScore,
+            inKitchen: state.pb.inKitchen,
+            kitchenFaults: state.pb.kitchenFaults,
+            liveMultiplayer: liveMultiMode,
+            remotePeerCount: remotePeers.size,
             distance: Math.round(state.sr.distance),
             totalDistance: state.sr.totalDistance,
             handoffsDone: state.sr.handoffsDone,
@@ -1299,6 +1945,12 @@ export function createSportsFestEngine(options = {}) {
             try { horizon.dispose(); } catch (_err) {}
             horizon = null;
         }
+        for (const peer of remotePeers.values()) {
+            if (scene && peer.group) {
+                try { scene.remove(peer.group); } catch (_err) {}
+            }
+        }
+        remotePeers.clear();
         const avatarApi = getKoinoniaAvatarApi();
         if (avatarApi && typeof avatarApi.disposeAvatarParts === 'function') {
             for (let i = 0; i < trackedAvatarNodes.length; i += 1) {
@@ -1338,6 +1990,10 @@ export function createSportsFestEngine(options = {}) {
         adjustZoom,
         resetCamera,
         setPaused,
+        syncRoomPlayers,
+        applyRemotePlayerPos,
+        applyRemoteShotArc,
+        setLiveMultiplayerState,
         getPlayerAvatarConfig() {
             return { ...playerAvatarConfig };
         },
@@ -1351,7 +2007,10 @@ export function createSportsFestEngine(options = {}) {
                 position: camera && camera.position ? { x: camera.position.x, y: camera.position.y, z: camera.position.z } : null
             };
         },
-        queueAction() { state.input.actionQueued = true; },
+        queueAction(shotKind = 'drive') {
+            state.input.actionQueued = true;
+            state.input.shotKind = shotKind === 'lob' ? 'lob' : 'drive';
+        },
         setMoveVector(x, y) { state.input.joyX = Number(x) || 0; state.input.joyY = Number(y) || 0; },
         setKey(code, pressed) {
             const on = Boolean(pressed);
@@ -1369,13 +2028,34 @@ const KoinoniaSportsFest = {
     opts: {},
     engine: null,
     boundClick: null,
+    boundActionPointerDown: null,
+    boundActionPointerUp: null,
     boundKeyDown: null,
     boundKeyUp: null,
     boundResize: null,
     stageCleanupFns: [],
     zoomBadgeTimer: null,
+    swingHoldStartMs: 0,
     joyState: { active: false, pointerId: null },
     swipeStart: null,
+    ws: null,
+    wsPingTimer: null,
+    wsReconnectTimer: null,
+    wsReconnectAttempt: 0,
+    wsManualClose: false,
+    mpState: {
+        lobbyOpen: false,
+        cheerTrayOpen: false,
+        connected: false,
+        reconnecting: false,
+        pingMs: null,
+        selectedMode: '1v1',
+        selectedVariant: 'coop',
+        room: null,
+        selfActorKey: null,
+        selfTeam: 'sun',
+        statusNote: ''
+    },
     uiState: {
         view: 'playing', // 'playing' | 'result'
         sportSlug: 'penalty-kick',
@@ -1388,14 +2068,27 @@ const KoinoniaSportsFest = {
     },
 
     getSportGuide(slug) {
+        if (slug === 'pickleball') {
+            return {
+                title: '🏓 Coastal Pickleball',
+                goal: 'Rally to 7 points on the sunlit coastal court (Solo vs. Bot, or Live 1v1 / 2v2 Doubles) — earn Bronze, Silver (70+), or Gold (120+)!',
+                steps: [
+                    'Move into the glowing landing ring using the left joystick (or WASD / Arrow keys).',
+                    'Tap SWING (Space) for a crisp drive, or hold & release SWING for a high coastal lob.',
+                    'Respect the Kitchen! Standing inside the shaded Non-Volley Zone lights the amber rim — let the ball bounce before swinging to hit a clean Kitchen Dink (volleying early triggers a Kitchen Fault!).',
+                    'Tap 🌐 Live anytime to Host a 4-letter Room Code, Join a friend, or Quick Match 1v1 / 2v2 Doubles.'
+                ],
+                tip: 'Use 📣 for quick preset sports cheers — and − / + / 🔭 (or 2-finger pinch) to zoom your court view.'
+            };
+        }
         if (slug === 'volley-rally') {
             return {
                 title: '🏐 Beach Volley Rally',
-                goal: 'Keep the seaside rally alive as long as possible with 3 hearts — earn Bronze (6+), Silver (10+), or Gold (15+ rallies)!',
+                goal: 'Keep the seaside rally alive in Solo (3 hearts) or Live 2v2 / 3v3 Crew mode — earn Bronze, Silver (90+), or Gold (160+)!',
                 steps: [
                     'Move your athlete with the left joystick (or WASD / Arrow keys) into the glowing orange landing ring on the sand.',
                     'Tap HIT (Space) right as the volleyball descends into the ring for a Perfect Bump (+15 pts) or Clean Return (+10 pts).',
-                    'Every 4 consecutive rallies speeds up the coastal breeze for bonus points!'
+                    'Tap 🌐 Live to join 2v2 or 3v3 Co-Op / Vs with the 3-touch teamwork indicator (Bump → Set → Spike)!'
                 ],
                 tip: 'Use − / + / 🔭 (or 2-finger pinch) to zoom out and track high lobs across the whole beach court.'
             };
@@ -1433,6 +2126,339 @@ const KoinoniaSportsFest = {
         if (modal) modal.hidden = !this.uiState.guideOpen;
     },
 
+    setLobbyOpen(flag) {
+        this.mpState.lobbyOpen = Boolean(flag);
+        const panel = this.overlayEl && this.overlayEl.querySelector('[data-ksf-mp-panel]');
+        if (panel) {
+            panel.hidden = !this.mpState.lobbyOpen;
+            if (this.mpState.lobbyOpen) this.updateLobbyDom();
+        }
+    },
+
+    setCheerTrayOpen(flag) {
+        this.mpState.cheerTrayOpen = Boolean(flag);
+        const tray = this.overlayEl && this.overlayEl.querySelector('[data-ksf-cheer-tray]');
+        if (tray) tray.hidden = !this.mpState.cheerTrayOpen;
+    },
+
+    updatePingMs(rttMs) {
+        const safeMs = Number.isFinite(Number(rttMs)) ? Math.max(1, Math.round(Number(rttMs))) : null;
+        this.mpState.pingMs = safeMs;
+        if (!this.opts || !this.opts.showPingBadge || !this.overlayEl) return;
+        const chip = this.overlayEl.querySelector('[data-ksf-ping-chip]');
+        if (!chip) return;
+        if (safeMs === null) {
+            chip.hidden = true;
+            chip.textContent = '-- ms';
+            return;
+        }
+        chip.hidden = false;
+        chip.textContent = `${safeMs} ms`;
+        chip.className = 'ksf-ping-chip ' + (safeMs < 100 ? 'ksf-ping-chip--good' : (safeMs < 200 ? 'ksf-ping-chip--warn' : 'ksf-ping-chip--bad'));
+    },
+
+    updateReconnectPill(visible, text = 'Reconnecting...') {
+        const el = this.overlayEl && this.overlayEl.querySelector('[data-ksf-reconnect-pill]');
+        if (!el) return;
+        el.hidden = !visible;
+        el.textContent = text;
+    },
+
+    getSportsWsUrl() {
+        if (this.opts && typeof this.opts.wsUrl === 'string' && this.opts.wsUrl) return this.opts.wsUrl;
+        if (typeof window === 'undefined' || !window.location || !window.location.host) return null;
+        const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+        return `${proto}//${window.location.host}/ws/koinonia/sports`;
+    },
+
+    disconnectSportsWs({ preserveState = false } = {}) {
+        this.wsManualClose = !preserveState;
+        if (this.wsPingTimer) {
+            clearInterval(this.wsPingTimer);
+            this.wsPingTimer = null;
+        }
+        if (this.wsReconnectTimer) {
+            clearTimeout(this.wsReconnectTimer);
+            this.wsReconnectTimer = null;
+        }
+        if (this.ws) {
+            try {
+                if (this.ws.readyState === 1) {
+                    this.ws.send(JSON.stringify({ type: 'leave_room' }));
+                }
+            } catch (_err) {}
+            try {
+                this.ws.onopen = null;
+                this.ws.onmessage = null;
+                this.ws.onerror = null;
+                this.ws.onclose = null;
+                this.ws.close(1000, 'exit');
+            } catch (_err) {}
+            this.ws = null;
+        }
+        this.mpState.connected = false;
+        if (!preserveState) {
+            this.mpState.reconnecting = false;
+            this.mpState.room = null;
+            this.mpState.pingMs = null;
+            this.wsReconnectAttempt = 0;
+            this.updatePingMs(null);
+            this.updateReconnectPill(false);
+            if (this.engine && typeof this.engine.setLiveMultiplayerState === 'function') {
+                this.engine.setLiveMultiplayerState({ active: false, team: 'sun', mode: 'solo' });
+                this.engine.syncRoomPlayers([], null);
+            }
+        }
+    },
+
+    sendWs(payload) {
+        if (!this.ws || this.ws.readyState !== 1) return false;
+        try {
+            this.ws.send(JSON.stringify(payload));
+            return true;
+        } catch (_err) {
+            return false;
+        }
+    },
+
+    ensureSportsWsConnected(onReadyAction = null) {
+        if (this.ws && this.ws.readyState === 1) {
+            if (typeof onReadyAction === 'function') onReadyAction();
+            return true;
+        }
+        const WsCtor = (this.opts && this.opts.WebSocket) || (typeof window !== 'undefined' && window.WebSocket) || (typeof globalThis !== 'undefined' && globalThis.WebSocket);
+        const wsUrl = this.getSportsWsUrl();
+        if (typeof WsCtor !== 'function' || !wsUrl) {
+            this.mpState.statusNote = 'Live multiplayer unavailable offline — Solo Practice is always ready!';
+            this.updateLobbyDom();
+            return false;
+        }
+        if (this.ws && this.ws.readyState === 0) {
+            this._pendingWsAction = onReadyAction;
+            return true;
+        }
+        this.wsManualClose = false;
+        this._pendingWsAction = onReadyAction;
+        try {
+            const socket = new WsCtor(wsUrl);
+            this.ws = socket;
+            socket.onopen = () => {
+                if (this.ws !== socket) return;
+                this.mpState.connected = true;
+                this.mpState.reconnecting = false;
+                this.wsReconnectAttempt = 0;
+                this.updateReconnectPill(false);
+                this.sendWs({ type: 'ping', clientTs: Date.now() });
+                if (this.wsPingTimer) clearInterval(this.wsPingTimer);
+                this.wsPingTimer = setInterval(() => {
+                    this.sendWs({ type: 'ping', clientTs: Date.now() });
+                }, 4000);
+                if (typeof this._pendingWsAction === 'function') {
+                    const fn = this._pendingWsAction;
+                    this._pendingWsAction = null;
+                    fn();
+                } else if (this.mpState.room && this.mpState.room.code) {
+                    this.sendWs({ type: 'join_room', code: this.mpState.room.code });
+                }
+                this.updateLobbyDom();
+            };
+            socket.onmessage = (ev) => {
+                if (this.ws !== socket) return;
+                let msg = null;
+                try { msg = JSON.parse(String(ev.data || '')); } catch (_err) { return; }
+                this.handleWsMessage(msg);
+            };
+            socket.onerror = () => {
+                this.mpState.statusNote = 'Connection hiccup — falling back gracefully if offline.';
+                this.updateLobbyDom();
+            };
+            socket.onclose = () => {
+                if (this.ws !== socket) return;
+                this.ws = null;
+                this.mpState.connected = false;
+                if (this.wsPingTimer) {
+                    clearInterval(this.wsPingTimer);
+                    this.wsPingTimer = null;
+                }
+                if (!this.wsManualClose && this.isOpenFlag && this.mpState.room && this.wsReconnectAttempt < 5) {
+                    this.wsReconnectAttempt += 1;
+                    const delay = Math.min(12000, 1000 * Math.pow(2, this.wsReconnectAttempt - 1));
+                    this.mpState.reconnecting = true;
+                    this.updateReconnectPill(true, 'Reconnecting...');
+                    this.wsReconnectTimer = setTimeout(() => {
+                        this.wsReconnectTimer = null;
+                        if (this.isOpenFlag && !this.wsManualClose) this.ensureSportsWsConnected();
+                    }, delay);
+                } else if (!this.wsManualClose && this.mpState.room) {
+                    this.mpState.reconnecting = false;
+                    this.updateReconnectPill(false);
+                    this.mpState.statusNote = 'Offline — continuing cleanly in Solo mode.';
+                    this.updateLobbyDom();
+                }
+            };
+            return true;
+        } catch (_err) {
+            this.mpState.statusNote = 'Could not open live sports connection — Solo mode is ready!';
+            this.updateLobbyDom();
+            return false;
+        }
+    },
+
+    handleWsMessage(msg) {
+        if (!msg || typeof msg !== 'object') return;
+        const type = String(msg.type || '');
+        if (type === 'pong') {
+            const clientTs = Number(msg.clientTs);
+            if (Number.isFinite(clientTs)) {
+                this.updatePingMs(Math.max(1, Date.now() - clientTs));
+            }
+            return;
+        }
+        if (type === 'welcome') {
+            this.mpState.selfActorKey = msg.actorKey || this.mpState.selfActorKey;
+            return;
+        }
+        if (type === 'error') {
+            this.mpState.statusNote = String(msg.error || 'Unable to complete room action.');
+            this.updateLobbyDom();
+            return;
+        }
+        if (type === 'room_joined' || type === 'room_state' || type === 'match_started') {
+            if (msg.room) {
+                this.mpState.room = msg.room;
+                if (msg.selfActorKey) this.mpState.selfActorKey = msg.selfActorKey;
+                if (msg.selfTeam) this.mpState.selfTeam = msg.selfTeam;
+                this.mpState.statusNote = type === 'match_started' ? 'Match Live!' : `Room ${msg.room.code} ready`;
+                if (this.engine) {
+                    this.engine.setLiveMultiplayerState({
+                        active: msg.room.status === 'playing' || (msg.room.players && msg.room.players.length > 1),
+                        team: this.mpState.selfTeam,
+                        mode: msg.room.mode,
+                        variant: msg.room.variant
+                    });
+                    this.engine.syncRoomPlayers(msg.room.players || [], this.mpState.selfActorKey);
+                }
+                if (type === 'match_started') {
+                    this.setLobbyOpen(false);
+                }
+                this.updateLobbyDom();
+            }
+            return;
+        }
+        if (type === 'player_pos') {
+            if (this.engine && typeof this.engine.applyRemotePlayerPos === 'function') {
+                this.engine.applyRemotePlayerPos(msg);
+            }
+            return;
+        }
+        if (type === 'shot_arc') {
+            if (this.engine && typeof this.engine.applyRemoteShotArc === 'function') {
+                this.engine.applyRemoteShotArc(msg);
+            }
+            return;
+        }
+        if (type === 'rally_point') {
+            if (this.mpState.room && msg.scores) {
+                this.mpState.room.scores = { ...msg.scores };
+            }
+            if (this.engine && this.engine.state && this.engine.state.pb && msg.scores) {
+                const isWave = this.mpState.selfTeam === 'wave';
+                this.engine.state.pb.playerScore = isWave ? msg.scores.wave : msg.scores.sun;
+                this.engine.state.pb.opponentScore = isWave ? msg.scores.sun : msg.scores.wave;
+            }
+            if (msg.reason === 'kitchen_fault' && this.overlayEl) {
+                const fb = this.overlayEl.querySelector('[data-ksf-feedback]');
+                if (fb) { fb.textContent = '🚫 Kitchen Fault!'; fb.hidden = false; }
+            }
+            return;
+        }
+        if (type === 'preset_cheer') {
+            const cheerText = `${String(msg.displayName || 'Friend')}: ${String(msg.cheer || '')}`;
+            const fb = this.overlayEl && this.overlayEl.querySelector('[data-ksf-feedback]');
+            if (fb) {
+                fb.textContent = `📣 ${cheerText}`;
+                fb.hidden = false;
+            }
+        }
+    },
+
+    sendPresetCheer(cheer) {
+        if (!SPORTS_PRESET_CHEERS.includes(cheer)) return;
+        this.setCheerTrayOpen(false);
+        if (this.mpState.connected && this.mpState.room) {
+            this.sendWs({ type: 'preset_cheer', cheer });
+        } else {
+            const fb = this.overlayEl && this.overlayEl.querySelector('[data-ksf-feedback]');
+            if (fb) {
+                fb.textContent = `📣 ${cheer}`;
+                fb.hidden = false;
+            }
+        }
+    },
+
+    updateLobbyDom() {
+        if (!this.overlayEl) return;
+        const body = this.overlayEl.querySelector('[data-ksf-mp-body]');
+        if (!body) return;
+        const meta = getSportMeta(this.uiState.sportSlug);
+        const isPb = meta.slug === 'pickleball';
+        const modes = isPb
+            ? [{ mode: '1v1', variant: 'vs', label: '1v1 Live' }, { mode: '2v2', variant: 'vs', label: '2v2 Doubles' }]
+            : [
+                { mode: '2v2', variant: 'coop', label: '2v2 Co-Op' },
+                { mode: '3v3', variant: 'coop', label: '3v3 Co-Op' },
+                { mode: '2v2', variant: 'vs', label: '2v2 Vs' },
+                { mode: '3v3', variant: 'vs', label: '3v3 Vs' }
+            ];
+
+        const room = this.mpState.room;
+        if (room) {
+            const isHost = room.hostActorKey === this.mpState.selfActorKey;
+            const playersHtml = (room.players || []).map((p) => `
+                <div class="ksf-mp-player">
+                    <strong>${escapeHtml(p.displayName)} ${p.isHost ? '👑' : ''}</strong>
+                    <span>${p.team === 'sun' ? '☀️ Team Sun' : '🌊 Team Wave'} · ${p.ready ? '✅ Ready' : 'Waiting'}</span>
+                </div>
+            `).join('');
+            body.innerHTML = `
+                <div class="ksf-mp-room-code">
+                    <div>
+                        <small style="display:block;color:#0F766E;font-weight:700;">ROOM CODE (${escapeHtml(room.mode.toUpperCase())})</small>
+                        <strong style="font-size:1.35rem;letter-spacing:0.16em;">${escapeHtml(room.code)}</strong>
+                    </div>
+                    <span class="eh-sports-live-badge">${Number(room.playerCount)}/${Number(room.maxPlayers)} Players</span>
+                </div>
+                <div class="ksf-mp-roster">${playersHtml}</div>
+                ${this.mpState.statusNote ? `<div class="kst-note">${escapeHtml(this.mpState.statusNote)}</div>` : ''}
+                <div class="kst-actions">
+                    <button type="button" class="kst-btn kst-btn--secondary" data-ksf-mp-ready="1">✅ Toggle Ready</button>
+                    ${isHost ? `<button type="button" class="kst-btn kst-btn--primary" data-ksf-mp-start="1">▶ Start Match</button>` : ''}
+                    <button type="button" class="kst-btn kst-btn--ghost" data-ksf-mp-leave="1">Leave Room</button>
+                </div>
+            `;
+            return;
+        }
+
+        const modePillsHtml = modes.map((m) => {
+            const active = this.mpState.selectedMode === m.mode && (!isPb ? this.mpState.selectedVariant === m.variant : true);
+            return `<button type="button" class="ksf-mp-mode-btn ${active ? 'is-active' : ''}" data-ksf-mp-mode="${escapeHtml(m.mode)}" data-ksf-mp-variant="${escapeHtml(m.variant)}">${escapeHtml(m.label)}</button>`;
+        }).join('');
+
+        body.innerHTML = `
+            <div class="ksf-mp-modes">${modePillsHtml}</div>
+            <div class="kst-actions">
+                <button type="button" class="kst-btn kst-btn--primary" data-ksf-mp-host="1">🏠 Host Room</button>
+                <button type="button" class="kst-btn kst-btn--secondary" data-ksf-mp-quick="1">⚡ Quick Match</button>
+            </div>
+            <div class="ksf-mp-join-row">
+                <input type="text" maxlength="4" class="ksf-mp-code-input" data-ksf-mp-code-input="1" placeholder="ABCD" aria-label="4-letter Room Code">
+                <button type="button" class="kst-btn kst-btn--secondary" data-ksf-mp-join="1">Join Code</button>
+            </div>
+            ${this.mpState.statusNote ? `<div class="kst-note">${escapeHtml(this.mpState.statusNote)}</div>` : ''}
+            <button type="button" class="kst-btn kst-btn--ghost" data-ksf-mp-close="1">Continue Solo Practice</button>
+        `;
+    },
+
     isOpen() {
         return Boolean(this.isOpenFlag);
     },
@@ -1440,11 +2466,17 @@ const KoinoniaSportsFest = {
     open(options = {}) {
         this.opts = (options && typeof options === 'object') ? options : {};
         this.isOpenFlag = true;
-        this.uiState.sportSlug = getSportMeta(this.opts.sportSlug).slug;
+        const meta = getSportMeta(this.opts.sportSlug);
+        this.uiState.sportSlug = meta.slug;
         this.uiState.errorMsg = '';
         this.uiState.toastMsg = '';
         this.uiState.result = null;
         this.uiState.leaderboard = [];
+        this.mpState.lobbyOpen = false;
+        this.mpState.cheerTrayOpen = false;
+        this.mpState.selectedMode = meta.slug === 'pickleball' ? '1v1' : '2v2';
+        this.mpState.selectedVariant = meta.slug === 'pickleball' ? 'vs' : 'coop';
+        this.mpState.statusNote = '';
         this.ensureOverlay();
         this.launchSport(this.uiState.sportSlug);
     },
@@ -1464,6 +2496,7 @@ const KoinoniaSportsFest = {
     },
 
     teardownEngine() {
+        this.disconnectSportsWs({ preserveState: false });
         if (this.zoomBadgeTimer) {
             clearTimeout(this.zoomBadgeTimer);
             this.zoomBadgeTimer = null;
@@ -1519,6 +2552,7 @@ const KoinoniaSportsFest = {
         if (this.overlayEl && this.boundClick) {
             this.overlayEl.removeEventListener('click', this.boundClick);
             if (this.boundActionPointerDown) this.overlayEl.removeEventListener('pointerdown', this.boundActionPointerDown);
+            if (this.boundActionPointerUp) this.overlayEl.removeEventListener('pointerup', this.boundActionPointerUp);
         }
         if (this.boundKeyDown) window.removeEventListener('keydown', this.boundKeyDown);
         if (this.boundKeyUp) window.removeEventListener('keyup', this.boundKeyUp);
@@ -1527,6 +2561,8 @@ const KoinoniaSportsFest = {
             window.removeEventListener('orientationchange', this.boundResize);
         }
         this.boundClick = null;
+        this.boundActionPointerDown = null;
+        this.boundActionPointerUp = null;
         this.boundKeyDown = null;
         this.boundKeyUp = null;
         this.boundResize = null;
@@ -1547,6 +2583,84 @@ const KoinoniaSportsFest = {
             }
             if (target.closest('[data-ksf-resume-guide]')) {
                 this.setGuideOpen(false);
+                return;
+            }
+            if (target.closest('[data-ksf-open-mp]')) {
+                this.setLobbyOpen(!this.mpState.lobbyOpen);
+                return;
+            }
+            if (target.closest('[data-ksf-mp-close]')) {
+                this.setLobbyOpen(false);
+                return;
+            }
+            const modeBtn = target.closest('[data-ksf-mp-mode]');
+            if (modeBtn) {
+                this.mpState.selectedMode = modeBtn.getAttribute('data-ksf-mp-mode') || this.mpState.selectedMode;
+                this.mpState.selectedVariant = modeBtn.getAttribute('data-ksf-mp-variant') || this.mpState.selectedVariant;
+                this.updateLobbyDom();
+                return;
+            }
+            if (target.closest('[data-ksf-mp-host]')) {
+                this.ensureSportsWsConnected(() => {
+                    this.sendWs({
+                        type: 'create_room',
+                        sportSlug: this.uiState.sportSlug,
+                        mode: this.mpState.selectedMode,
+                        variant: this.mpState.selectedVariant,
+                        quickMatch: false
+                    });
+                });
+                return;
+            }
+            if (target.closest('[data-ksf-mp-quick]')) {
+                this.ensureSportsWsConnected(() => {
+                    this.sendWs({
+                        type: 'create_room',
+                        sportSlug: this.uiState.sportSlug,
+                        mode: this.mpState.selectedMode,
+                        variant: this.mpState.selectedVariant,
+                        quickMatch: true
+                    });
+                });
+                return;
+            }
+            if (target.closest('[data-ksf-mp-join]')) {
+                const inp = this.overlayEl && this.overlayEl.querySelector('[data-ksf-mp-code-input]');
+                const code = inp ? String(inp.value || '').trim().toUpperCase().replace(/[^A-Z]/g, '') : '';
+                if (code.length !== 4) {
+                    this.mpState.statusNote = 'Enter a 4-letter Room Code (e.g. ABCD).';
+                    this.updateLobbyDom();
+                    return;
+                }
+                this.ensureSportsWsConnected(() => {
+                    this.sendWs({ type: 'join_room', code });
+                });
+                return;
+            }
+            if (target.closest('[data-ksf-mp-ready]')) {
+                const cur = this.mpState.room && Array.isArray(this.mpState.room.players)
+                    ? this.mpState.room.players.find((p) => p.actorKey === this.mpState.selfActorKey)
+                    : null;
+                this.sendWs({ type: 'set_ready', ready: !(cur && cur.ready) });
+                return;
+            }
+            if (target.closest('[data-ksf-mp-start]')) {
+                this.sendWs({ type: 'start_match' });
+                return;
+            }
+            if (target.closest('[data-ksf-mp-leave]')) {
+                this.disconnectSportsWs({ preserveState: false });
+                this.mpState.statusNote = 'Left live room — back in Solo mode.';
+                this.updateLobbyDom();
+                return;
+            }
+            if (target.closest('[data-ksf-toggle-cheers]')) {
+                this.setCheerTrayOpen(!this.mpState.cheerTrayOpen);
+                return;
+            }
+            const cheerBtn = target.closest('[data-ksf-cheer]');
+            if (cheerBtn) {
+                this.sendPresetCheer(cheerBtn.getAttribute('data-ksf-cheer') || '');
                 return;
             }
             if (target.closest('[data-ksf-zoom-out]')) {
@@ -1572,7 +2686,7 @@ const KoinoniaSportsFest = {
             }
             if (target.closest('[data-ksf-action]')) {
                 if ((Date.now() - (this._lastActionPtrAt || 0)) < 450) return;
-                if (this.engine) this.engine.queueAction();
+                if (this.engine) this.engine.queueAction('drive');
                 return;
             }
             if (target.closest('[data-ksf-lane-left]')) {
@@ -1614,10 +2728,21 @@ const KoinoniaSportsFest = {
                 if (typeof e.preventDefault === 'function') e.preventDefault();
                 if (typeof e.stopPropagation === 'function') e.stopPropagation();
                 this._lastActionPtrAt = Date.now();
-                if (this.engine) this.engine.queueAction();
+                if (this.uiState.sportSlug === 'pickleball') {
+                    this.swingHoldStartMs = Date.now();
+                } else if (this.engine) {
+                    this.engine.queueAction('drive');
+                }
             }
         };
+        this.boundActionPointerUp = (e) => {
+            if (this.uiState.sportSlug !== 'pickleball' || !this.swingHoldStartMs) return;
+            const heldMs = Date.now() - this.swingHoldStartMs;
+            this.swingHoldStartMs = 0;
+            if (this.engine) this.engine.queueAction(heldMs >= 260 ? 'lob' : 'drive');
+        };
         this.overlayEl.addEventListener('pointerdown', this.boundActionPointerDown);
+        this.overlayEl.addEventListener('pointerup', this.boundActionPointerUp);
 
         this.boundKeyDown = (e) => {
             if (!this.isOpenFlag) return;
@@ -1626,17 +2751,21 @@ const KoinoniaSportsFest = {
                     this.setGuideOpen(false);
                     return;
                 }
+                if (this.mpState.lobbyOpen) {
+                    this.setLobbyOpen(false);
+                    return;
+                }
                 this.close();
                 return;
             }
-            if (!this.engine || this.uiState.guideOpen) return;
+            if (!this.engine || this.uiState.guideOpen || this.mpState.lobbyOpen) return;
             this.engine.setKey(e.code, true);
             if (this.uiState.sportSlug === 'sprint-relay') {
                 if (e.code === 'ArrowLeft' || e.code === 'KeyA') this.engine.shiftSprintLane(-1);
                 if (e.code === 'ArrowRight' || e.code === 'KeyD') this.engine.shiftSprintLane(1);
                 if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') this.engine.queueAction();
             } else if (e.code === 'Space' || e.code === 'Enter') {
-                this.engine.queueAction();
+                this.engine.queueAction(e.shiftKey ? 'lob' : 'drive');
             }
         };
         this.boundKeyUp = (e) => {
@@ -1663,6 +2792,10 @@ const KoinoniaSportsFest = {
         this.uiState.errorMsg = '';
         this.uiState.toastMsg = '';
         this.uiState.result = null;
+        this.mpState.lobbyOpen = false;
+        this.mpState.cheerTrayOpen = false;
+        this.mpState.selectedMode = meta.slug === 'pickleball' ? '1v1' : '2v2';
+        this.mpState.selectedVariant = meta.slug === 'pickleball' ? 'vs' : 'coop';
         this.render();
 
         const host = this.overlayEl && this.overlayEl.querySelector('[data-ksf-canvas-host]');
@@ -1673,9 +2806,25 @@ const KoinoniaSportsFest = {
             graphicsMode: this.opts.graphicsMode || 'standard',
             avatar: resolvedAvatar,
             avatarConfig: resolvedAvatar,
+            displayName: this.opts.displayName || 'Friend',
             muted: Boolean(this.opts.muted),
             onHudTick: (snap) => this.updateHud(snap),
-            onComplete: (summary) => { void this.handleMatchComplete(summary); }
+            onComplete: (summary) => { void this.handleMatchComplete(summary); },
+            onLocalPlayerPos: (pos) => {
+                if (this.mpState.connected && this.mpState.room) {
+                    this.sendWs({ type: 'player_pos', x: pos.x, z: pos.z, swing: Boolean(pos.swing) });
+                }
+            },
+            onLocalShotArc: (arc) => {
+                if (this.mpState.connected && this.mpState.room) {
+                    this.sendWs({ type: 'shot_arc', ...arc });
+                }
+            },
+            onLocalRallyPoint: (pt) => {
+                if (this.mpState.connected && this.mpState.room) {
+                    this.sendWs({ type: 'rally_point', ...pt });
+                }
+            }
         });
 
         const mounted = this.engine.initScene(host);
@@ -1701,7 +2850,7 @@ const KoinoniaSportsFest = {
             }
         }
         this.bindStageGestures(host);
-        if (meta.slug === 'volley-rally') this.bindVolleyJoystick();
+        if (meta.slug === 'volley-rally' || meta.slug === 'pickleball') this.bindVolleyJoystick();
         this.engine.start();
         return true;
     },
@@ -1855,32 +3004,27 @@ const KoinoniaSportsFest = {
         const onVisChange = () => {
             if (typeof document !== 'undefined' && document.hidden) resetJoy();
         };
-        pad.addEventListener('pointerdown', onStart);
-        pad.addEventListener('pointermove', onMove);
-        pad.addEventListener('pointerup', onEnd);
-        pad.addEventListener('pointercancel', onEnd);
-        pad.addEventListener('lostpointercapture', resetJoy);
+        const addJoyListener = (el, evt, fn) => {
+            if (!el || typeof el.addEventListener !== 'function') return;
+            el.addEventListener(evt, fn);
+            this.stageCleanupFns.push(() => {
+                try { el.removeEventListener(evt, fn); } catch (_err) {}
+            });
+        };
+        addJoyListener(pad, 'pointerdown', onStart);
+        addJoyListener(pad, 'pointermove', onMove);
+        addJoyListener(pad, 'pointerup', onEnd);
+        addJoyListener(pad, 'pointercancel', onEnd);
+        addJoyListener(pad, 'lostpointercapture', resetJoy);
         if (typeof window !== 'undefined') {
-            window.addEventListener('pointermove', onMove);
-            window.addEventListener('pointerup', onEnd);
-            window.addEventListener('pointercancel', onEnd);
-            window.addEventListener('blur', resetJoy);
-            window.addEventListener('orientationchange', resetJoy);
-            if (Array.isArray(this.stageListeners)) {
-                this.stageListeners.push(
-                    { el: window, type: 'pointermove', fn: onMove },
-                    { el: window, type: 'pointerup', fn: onEnd },
-                    { el: window, type: 'pointercancel', fn: onEnd },
-                    { el: window, type: 'blur', fn: resetJoy },
-                    { el: window, type: 'orientationchange', fn: resetJoy }
-                );
-            }
+            addJoyListener(window, 'pointermove', onMove);
+            addJoyListener(window, 'pointerup', onEnd);
+            addJoyListener(window, 'pointercancel', onEnd);
+            addJoyListener(window, 'blur', resetJoy);
+            addJoyListener(window, 'orientationchange', resetJoy);
         }
         if (typeof document !== 'undefined') {
-            document.addEventListener('visibilitychange', onVisChange);
-            if (Array.isArray(this.stageListeners)) {
-                this.stageListeners.push({ el: document, type: 'visibilitychange', fn: onVisChange });
-            }
+            addJoyListener(document, 'visibilitychange', onVisChange);
         }
         updateJoystickVisuals(pad, knob, 0, 0, false);
     },
@@ -1892,15 +3036,26 @@ const KoinoniaSportsFest = {
         const metaEl = this.overlayEl.querySelector('[data-ksf-meta]');
         if (metaEl) {
             if (snap.sportSlug === 'penalty-kick') metaEl.textContent = `Kick ${Math.min(snap.kicksTotal, snap.kicksTaken + 1)}/${snap.kicksTotal} · Power ${snap.powerPct}%`;
-            else if (snap.sportSlug === 'volley-rally') metaEl.textContent = `Rally ${snap.rallies} · ${'❤️'.repeat(Math.max(0, snap.lives))}`;
+            else if (snap.sportSlug === 'pickleball') metaEl.textContent = `Score ${snap.pbPlayerScore}–${snap.pbOpponentScore} · Rally ${snap.rallies}`;
+            else if (snap.sportSlug === 'volley-rally') metaEl.textContent = snap.liveMultiplayer
+                ? `Live · ${snap.touchLabel} (${snap.touchCount}/3) · Rally ${snap.rallies}`
+                : `Rally ${snap.rallies} · ${'❤️'.repeat(Math.max(0, snap.lives))}`;
             else metaEl.textContent = `${formatSportTimeMs(snap.elapsedMs)} · ${snap.distance}/${snap.totalDistance}m`;
+        }
+        const touchEl = this.overlayEl.querySelector('[data-ksf-touch-indicator]');
+        if (touchEl && snap.sportSlug === 'volley-rally') {
+            touchEl.hidden = !snap.liveMultiplayer;
+            touchEl.textContent = `🏐 ${snap.touchLabel} (${snap.touchCount}/3) · Bump → Set → Spike`;
         }
         const promptEl = this.overlayEl.querySelector('[data-ksf-prompt]');
         if (promptEl && snap.statusPrompt) promptEl.textContent = snap.statusPrompt;
         const fbEl = this.overlayEl.querySelector('[data-ksf-feedback]');
-        if (fbEl) {
-            fbEl.textContent = snap.feedbackBanner || '';
-            fbEl.hidden = !snap.feedbackBanner;
+        if (fbEl && snap.feedbackBanner) {
+            fbEl.textContent = snap.feedbackBanner;
+            fbEl.hidden = false;
+        } else if (fbEl && !snap.feedbackBanner && !fbEl.textContent.startsWith('📣')) {
+            fbEl.textContent = '';
+            fbEl.hidden = true;
         }
     },
 
@@ -2056,14 +3211,15 @@ const KoinoniaSportsFest = {
                     <button type="button" class="kmc-btn kmc-btn--jump ksf-shoot-btn" data-ksf-action="1"><span class="kmc-btn__caption">⚽ SHOOT</span></button>
                 </div>
             `;
-        } else if (meta.slug === 'volley-rally') {
+        } else if (meta.slug === 'volley-rally' || meta.slug === 'pickleball') {
+            const actionCaption = meta.slug === 'pickleball' ? '🏓 SWING' : '🏐 HIT';
             controlsHtml = `
                 <div class="kbb-controls">
                     <div class="kbb-joystick kmc-joy-pad" data-ksf-joystick="1" role="application" aria-label="Move Joystick">
                         <div class="kmc-joy-knob" data-ksf-joystick-knob="1"></div>
                     </div>
                     <div class="kbb-action-pad">
-                        <button type="button" class="kmc-btn kmc-btn--jump" data-ksf-action="1"><span class="kmc-btn__caption">🏐 HIT</span></button>
+                        <button type="button" class="kmc-btn kmc-btn--jump" data-ksf-action="1"><span class="kmc-btn__caption">${actionCaption}</span></button>
                     </div>
                 </div>
             `;
@@ -2079,6 +3235,12 @@ const KoinoniaSportsFest = {
             `;
         }
 
+        const supportsMp = Boolean(meta.supportsMultiplayer);
+        const showPingBadge = Boolean(this.opts && this.opts.showPingBadge);
+        const cheerTrayHtml = supportsMp
+            ? `<div class="ksf-cheer-tray" data-ksf-cheer-tray="1" hidden>${SPORTS_PRESET_CHEERS.map((c) => `<button type="button" class="ksf-cheer-chip" data-ksf-cheer="${escapeHtml(c)}">${escapeHtml(c)}</button>`).join('')}</div>`
+            : '';
+
         const guide = this.getSportGuide(meta.slug);
         this.overlayEl.innerHTML = `
             <div class="kbb-stage ksf-stage">
@@ -2087,15 +3249,20 @@ const KoinoniaSportsFest = {
                     <div class="kbb-topbar">
                         <div class="kbb-pill">
                             <strong>${escapeHtml(meta.icon)} ${escapeHtml(meta.shortTitle)}</strong>
-                            <span data-ksf-meta="1">${escapeHtml(meta.timed ? '00:00.0 · 0/210m' : 'Ready!')}</span>
+                            <span data-ksf-meta="1">${escapeHtml(meta.timed ? '00:00.0 · 0/210m' : (meta.slug === 'pickleball' ? 'Score 0–0 · Rally 0' : 'Ready!'))}</span>
                         </div>
                         <div class="kbb-topbar__right">
+                            ${showPingBadge ? `<span class="ksf-ping-chip ksf-ping-chip--good" data-ksf-ping-chip="1" hidden>-- ms</span>` : ''}
                             <span class="kbb-pill kbb-pill--timer" data-ksf-score="1">0 pts</span>
+                            ${supportsMp ? `<button type="button" class="kbb-hud-btn" data-ksf-open-mp="1" aria-label="Live Multiplayer Lobby" title="Live Multiplayer">🌐</button>` : ''}
+                            ${supportsMp ? `<button type="button" class="kbb-hud-btn" data-ksf-toggle-cheers="1" aria-label="Preset Sports Cheers" title="Preset Cheers">📣</button>` : ''}
                             <button type="button" class="kbb-hud-btn" data-ksf-open-guide="1" aria-label="Goal &amp; How to Play" title="Goal &amp; How to Play">❓</button>
                             <button type="button" class="kbb-hud-btn" data-ksf-close="1" aria-label="Exit Sport">✕</button>
                         </div>
                     </div>
                     <div class="kbb-prompt-bar" data-ksf-prompt="1">${escapeHtml(meta.controlsHint)}</div>
+                    ${meta.slug === 'volley-rally' ? `<div style="display:flex;justify-content:center;pointer-events:none;"><span class="ksf-touch-pill" data-ksf-touch-indicator="1" hidden>🏐 Bump (1/3) · Bump → Set → Spike</span></div>` : ''}
+                    <div class="ksf-reconnect-pill" data-ksf-reconnect-pill="1" hidden>Reconnecting...</div>
                     <div class="kbb-zoom-dock ksf-zoom-controls" aria-label="Camera Zoom Controls">
                         <button type="button" class="kbb-zoom-btn" data-ksf-zoom-out="1" aria-label="Zoom Out" title="Zoom Out">−</button>
                         <button type="button" class="kbb-zoom-btn" data-ksf-zoom-in="1" aria-label="Zoom In" title="Zoom In">+</button>
@@ -2104,8 +3271,23 @@ const KoinoniaSportsFest = {
                     </div>
                     ${this.uiState.errorMsg ? `<div class="kcf-alert kcf-alert--err" style="margin:8px 14px;">${escapeHtml(this.uiState.errorMsg)}</div>` : ''}
                     <div class="kbb-callout-banner" data-ksf-feedback="1" hidden></div>
+                    ${cheerTrayHtml}
                     ${controlsHtml}
                 </div>
+                ${supportsMp ? `
+                    <div class="ksf-mp-panel" data-ksf-mp-panel="1" hidden>
+                        <div class="ksf-mp-card" role="dialog" aria-modal="true" aria-label="Live Multiplayer Lobby">
+                            <div class="ksf-mp-head">
+                                <div>
+                                    <span class="kst-eyebrow">🌐 Live WebSocket Match</span>
+                                    <h3 class="k-guide-title">${escapeHtml(meta.icon)} ${escapeHtml(meta.title)}</h3>
+                                </div>
+                                <button type="button" class="kst-close" data-ksf-mp-close="1" aria-label="Close Lobby">✕</button>
+                            </div>
+                            <div data-ksf-mp-body="1"></div>
+                        </div>
+                    </div>
+                ` : ''}
                 <div class="k-guide-backdrop" data-ksf-guide-modal="1" ${this.uiState.guideOpen ? '' : 'hidden'}>
                     <div class="k-guide-card" role="dialog" aria-modal="true" aria-label="Goal and How to Play">
                         <div class="k-guide-head">
@@ -2129,6 +3311,7 @@ const KoinoniaSportsFest = {
                 </div>
             </div>
         `;
+        if (supportsMp) this.updateLobbyDom();
     }
 };
 
@@ -2137,6 +3320,7 @@ const exportedApi = {
     close: () => KoinoniaSportsFest.close(),
     isOpen: () => KoinoniaSportsFest.isOpen(),
     SPORTS_FEST_CATALOG,
+    SPORTS_PRESET_CHEERS,
     createSportsFestEngine,
     formatSportTimeMs
 };

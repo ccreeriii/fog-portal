@@ -32,7 +32,7 @@ import {
     buildSanctuaryRelicsGroup,
     updateSanctuaryRelics,
     createChapterStage
-} from './ember-haven-chapters.js?v=220';
+} from './ember-haven-chapters.js?v=221';
 import {
     DEFAULT_ARCHIPELAGO_PLACES,
     PUBLIC_GENERAL_DISTRICTS,
@@ -62,35 +62,35 @@ import {
     stepFreeRoamWalker,
     createOuterCrowdManager,
     updatePlayerWalk
-} from './koinonia-world-map.js?v=220';
+} from './koinonia-world-map.js?v=221';
 import {
     composeKoinoniaPostcard
-} from './koinonia-postcard.js?v=220';
+} from './koinonia-postcard.js?v=221';
 import {
     KoinoniaSports
-} from './koinonia-sports.js?v=220';
+} from './koinonia-sports.js?v=221';
 import {
     KoinoniaStoryRescue
-} from './koinonia-story-rescue.js?v=220';
+} from './koinonia-story-rescue.js?v=221';
 import {
     KoinoniaObbyCore,
     formatSpeedrunMs
-} from './koinonia-obby-core.js?v=220';
+} from './koinonia-obby-core.js?v=221';
 import {
     KoinoniaAlphaSession1
-} from './koinonia-alpha-session1.js?v=220';
+} from './koinonia-alpha-session1.js?v=221';
 import {
     KoinoniaAlphaSession2
-} from './koinonia-alpha-session2.js?v=220';
+} from './koinonia-alpha-session2.js?v=221';
 import {
     buildScenicHorizonBackdrop
-} from './koinonia-scenic-horizon.js?v=220';
+} from './koinonia-scenic-horizon.js?v=221';
 import {
     KoinoniaAlphaHub
-} from './koinonia-alpha-hub.js?v=220';
-import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=220';
-import { KoinoniaSummitTrials } from './koinonia-summit-trials.js?v=220';
-import { createMainMapCameraRig, stepAvatarHeading } from './koinonia-main-map-rig.js?v=220';
+} from './koinonia-alpha-hub.js?v=221';
+import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=221';
+import { KoinoniaSummitTrials } from './koinonia-summit-trials.js?v=221';
+import { createMainMapCameraRig, stepAvatarHeading } from './koinonia-main-map-rig.js?v=221';
 
 const TREE_STAGE_THRESHOLDS = [0, 100, 300, 600, 1000, 1600, 2500];
 
@@ -1922,7 +1922,7 @@ const EmberHavenEngine = {
             const sseCount = Number(data.sseConnections) || 0;
             const players = Array.isArray(data.players) ? data.players : [];
             const counts = (data.countsByHub && typeof data.countsByHub === 'object') ? data.countsByHub : {};
-            const hubLabels = [['dawnbreak', 'Dawnbreak'], ['summit', 'Summit'], ['sports', 'Sports'], ['builders', 'Builders'], ['campaigns', 'Campaigns']];
+            const hubLabels = [['dawnbreak', 'Dawnbreak'], ['summit_trials', 'Summit'], ['sports_fest', 'Sports'], ['builders_bay', 'Builders'], ['campaigns', 'Campaigns'], ['story_rescue', 'Stories'], ['alpha_youth', 'Alpha']];
             const activeHubs = hubLabels.filter(([k]) => Number(counts[k]) > 0).map(([k, lbl]) => `<span class="eh-online-roster-chip">${escapeHtml(lbl)}: ${Number(counts[k])}</span>`).join('');
             const summaryHtml = `<div class="eh-online-roster-summary">
                 <span class="eh-online-roster-chip eh-online-roster-chip--green">🟢 ${totalOnline} Online</span>
@@ -1932,11 +1932,13 @@ const EmberHavenEngine = {
             </div>`;
             const rowsHtml = players.length > 0
                 ? players.map((pl) => {
-                    const realPart = (pl.portalName && pl.portalName.toLowerCase() !== String(pl.displayName || '').toLowerCase()) ? ` <span class="eh-online-roster-real">(${escapeHtml(pl.portalName)})</span>` : '';
+                    const realPart = (pl.actorType === 'member' && pl.portalName)
+                        ? ` <span class="eh-online-roster-real">— ${escapeHtml(pl.portalName)}</span>`
+                        : '';
                     const badgeCls = pl.roleBadge === 'TorchLabs Tester' ? 'eh-online-roster-badge--tester' : (pl.roleBadge === 'Guest' ? 'eh-online-roster-badge--guest' : '');
                     return `<div class="eh-online-roster-row">
                         <div class="eh-online-roster-row__main">
-                            <strong>${escapeHtml(pl.displayName || 'Friend')}${realPart}</strong>
+                            <strong>${escapeHtml(pl.displayName || 'Friend')}</strong>${realPart}
                             <small>${escapeHtml(pl.location || 'Main Island')} · ${Number(pl.lastSeenSec) || 0}s ago</small>
                         </div>
                         <span class="eh-online-roster-badge ${badgeCls}">${escapeHtml(pl.roleBadge || 'Member')}</span>
@@ -10078,10 +10080,22 @@ const EmberHavenEngine = {
                 slug: 'volley-rally',
                 icon: '🏐',
                 title: 'Beach Volley Rally',
-                subtitle: 'Step into the glowing golden sand ring and keep the seaside rally flying.',
+                badge: 'Solo · 2v2 · 3v3 Live',
+                subtitle: 'Step into the glowing sand ring — play Solo or team up live in 2v2 / 3v3 Co-Op & Vs!',
                 launchAttr: 'data-eh-launch-sport="volley-rally"',
                 silverScore: 90,
                 goldScore: 160,
+                timed: false
+            },
+            {
+                slug: 'pickleball',
+                icon: '🏓',
+                title: 'Coastal Pickleball',
+                badge: 'Solo · 1v1 · 2v2 Live',
+                subtitle: 'Sunlit seaside court with Kitchen rules — rally solo vs. bot or live 1v1 & 2v2 doubles!',
+                launchAttr: 'data-eh-launch-sport="pickleball"',
+                silverScore: 70,
+                goldScore: 120,
                 timed: false
             },
             {
@@ -10178,7 +10192,7 @@ const EmberHavenEngine = {
                 <div class="eh-sports-hub-card">
                     <div class="eh-sports-hub-card__info">
                         <div class="eh-sports-hub-card__head">
-                            <strong>${escapeHtml(sport.icon)} ${escapeHtml(sport.title)}</strong>
+                            <strong>${escapeHtml(sport.icon)} ${escapeHtml(sport.title)}${sport.badge ? ` <span class="eh-sports-live-badge">${escapeHtml(sport.badge)}</span>` : ''}</strong>
                             <span class="eh-mirror-pill ${score >= sport.goldScore ? 'eh-mirror-pill--gold' : (score > 0 ? 'eh-mirror-pill--verified' : '')}">${escapeHtml(bestLabel)}</span>
                         </div>
                         <p class="eh-sports-hub-card__sub">${escapeHtml(sport.subtitle)}</p>
@@ -10228,14 +10242,14 @@ const EmberHavenEngine = {
                     <div>
                         <button type="button" class="kst-back-link" data-eh-open-public-play="1" data-eh-sports-back-hub="1">← Play Hub</button>
                         <button type="button" class="eh-back-link" data-eh-open-public-play="1">← Back to Play</button>
-                        <span class="eh-eyebrow">Sports Fest Stadium · 4 Playable 3D Events</span>
+                        <span class="eh-eyebrow">Sports Fest Stadium · 5 Playable 3D Events</span>
                         <h3>🏅 Play Sports</h3>
                     </div>
                     <button type="button" class="eh-sheet__close" data-ember-haven-action="close-sheet" aria-label="Close">✕</button>
                 </div>
                 <div class="eh-sheet__body" data-scrollable="1">
                     <div class="ks-modal-tabs" role="tablist" aria-label="Sports Fest Hub tabs">
-                        <button type="button" class="ks-modal-tab ${tab === 'sports' ? 'ks-modal-tab--active' : ''}" data-eh-sports-hub-tab="sports" role="tab" aria-selected="${tab === 'sports' ? 'true' : 'false'}">🏅 All 4 Sports</button>
+                        <button type="button" class="ks-modal-tab ${tab === 'sports' ? 'ks-modal-tab--active' : ''}" data-eh-sports-hub-tab="sports" role="tab" aria-selected="${tab === 'sports' ? 'true' : 'false'}">🏅 All 5 Sports</button>
                         <button type="button" class="ks-modal-tab ${tab === 'leaderboard' ? 'ks-modal-tab--active' : ''}" data-eh-sports-hub-tab="leaderboard" role="tab" aria-selected="${tab === 'leaderboard' ? 'true' : 'false'}">🏆 Top-15 Standings</button>
                     </div>
                     ${contentHtml}
@@ -10406,7 +10420,7 @@ const EmberHavenEngine = {
             : null;
         if (!sfApi) {
             try {
-                const mod = await import('./koinonia-sports-fest.js?v=220');
+                const mod = await import('./koinonia-sports-fest.js?v=221');
                 sfApi = (mod && (mod.default || mod.KoinoniaSportsFest))
                     || (typeof window !== 'undefined' ? window.KoinoniaSportsFest : null);
             } catch (_err) {
@@ -10429,6 +10443,7 @@ const EmberHavenEngine = {
             displayName,
             muted: Boolean(this.audio && this.audio.muted),
             actorMode: (this.publicModeState && this.publicModeState.actorMode) || 'member',
+            showPingBadge: Boolean(this.canSubmitTesterNote() || this.canViewOnlineRoster()),
             onSportCompleted: (result) => {
                 if (result && result.communityGoal && this.publicModeState && this.publicModeState.worldLoop) {
                     this.publicModeState.worldLoop.communityGoal = result.communityGoal;
@@ -10652,7 +10667,7 @@ const EmberHavenEngine = {
             : null;
         if (!buildersApi) {
             try {
-                const mod = await import('./koinonia-builders-bay.js?v=220');
+                const mod = await import('./koinonia-builders-bay.js?v=221');
                 buildersApi = (mod && (mod.default || mod.KoinoniaBuildersBay))
                     || (typeof window !== 'undefined' ? window.KoinoniaBuildersBay : null);
             } catch (_err) {
@@ -11227,7 +11242,7 @@ const EmberHavenEngine = {
             : null;
         if (!dbApi) {
             try {
-                const mod = await import('./koinonia-dawnbreak-3d.js?v=220');
+                const mod = await import('./koinonia-dawnbreak-3d.js?v=221');
                 dbApi = (mod && (mod.default || mod.KoinoniaDawnbreak3D))
                     || (typeof window !== 'undefined' ? window.KoinoniaDawnbreak3D : null);
             } catch (_err) {
@@ -11271,7 +11286,7 @@ const EmberHavenEngine = {
             : null;
         if (!campApi) {
             try {
-                const mod = await import('./koinonia-campaigns.js?v=220');
+                const mod = await import('./koinonia-campaigns.js?v=221');
                 campApi = (mod && (mod.default || mod.KoinoniaCampaigns))
                     || (typeof window !== 'undefined' ? window.KoinoniaCampaigns : null);
             } catch (_err) {
@@ -11398,6 +11413,7 @@ const EmberHavenEngine = {
                 <button type="button" class="eh-btn-primary" data-eh-launch-hoops="1">🏀 Hoops</button>
                 <button type="button" class="eh-btn-primary" data-eh-launch-sport="penalty-kick">⚽ Penalty Kick</button>
                 <button type="button" class="eh-btn-primary" data-eh-launch-sport="volley-rally">🏐 Volley Rally</button>
+                <button type="button" class="eh-btn-primary" data-eh-launch-sport="pickleball">🏓 Pickleball</button>
                 <button type="button" class="eh-btn-primary" data-eh-launch-sport="sprint-relay">🏃 Sprint Relay</button>
                 <button type="button" class="eh-btn-secondary" data-eh-portal-jump="events">${escapeHtml(ctaLabel)}</button>
                 <button type="button" class="eh-btn-secondary" data-ember-haven-action="close-sheet">Continue Exploring</button>

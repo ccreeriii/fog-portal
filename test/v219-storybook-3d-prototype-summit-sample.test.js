@@ -24,7 +24,7 @@
  *    - Leaves harbor-crane-gauntlet (Course #2) & starlight-spire-climb (Course #3) untouched
  *      (storybookHandle === null)
  * 3. Release parity & non-negotiable guardrails:
- *    - fog-portal-v220 SW precache parity, FAQ_ASSET_VERSION = '220', Synced · v220 FAQ parity
+ *    - fog-portal-v221 SW precache parity, FAQ_ASSET_VERSION = '221', Synced · v221 FAQ parity
  *    - Zero stale ?v=218 references across SW, HTML entrypoints, and ESM modules
  *    - v189 CSS guardrail intact in ember-haven-3d.css
  *    - Exact 31 koinonia_* SQLite tables under PRAGMA foreign_keys = ON
@@ -686,9 +686,9 @@ test('v219 — 2. Sky Ridge Run mounts storybookHandle with zero extra obby impo
 });
 
 // =========================================================================
-// 3. PARITY: fog-portal-v220, FAQ v219, ZERO STALE ?v=218, CSS & 31 TABLES
+// 3. PARITY: fog-portal-v221, FAQ v219, ZERO STALE ?v=218, CSS & 31 TABLES
 // =========================================================================
-test('v219 — 3. SW fog-portal-v220 parity, FAQ v219 sync, zero stale ?v=218 ESM refs, v189 CSS rule & exact 31 koinonia_* tables', async () => {
+test('v219 — 3. SW fog-portal-v221 parity, FAQ v219 sync, zero stale ?v=218 ESM refs, v189 CSS rule & exact 31 koinonia_* tables', async () => {
     const sw = fs.readFileSync(path.join(ROOT, 'public', 'sw.js'), 'utf8');
     const indexHtml = fs.readFileSync(path.join(ROOT, 'public', 'index.html'), 'utf8');
     const playHtml = fs.readFileSync(path.join(ROOT, 'public', 'play.html'), 'utf8');
@@ -696,11 +696,11 @@ test('v219 — 3. SW fog-portal-v220 parity, FAQ v219 sync, zero stale ?v=218 ES
     const faqJs = fs.readFileSync(path.join(ROOT, 'public', 'faq', 'faq.js'), 'utf8');
     const ehCss = fs.readFileSync(path.join(ROOT, 'public', 'css', 'ember-haven-3d.css'), 'utf8');
 
-    assert.ok(sw.includes("const CACHE_NAME = 'fog-portal-v220';"), 'SW must use fog-portal-v220');
+    assert.ok(sw.includes("const CACHE_NAME = 'fog-portal-v221';"), 'SW must use fog-portal-v221');
     assert.equal(sw.includes('?v=218'), false, 'SW must contain zero stale ?v=218 entries');
-    assert.ok(sw.includes('/js/koinonia-visual-pbr.js?v=220'));
-    assert.ok(sw.includes('/js/koinonia-obby-core.js?v=220'));
-    assert.ok(sw.includes('/js/koinonia-summit-trials.js?v=220'));
+    assert.ok(sw.includes('/js/koinonia-visual-pbr.js?v=221'));
+    assert.ok(sw.includes('/js/koinonia-obby-core.js?v=221'));
+    assert.ok(sw.includes('/js/koinonia-summit-trials.js?v=221'));
     assert.equal(indexHtml.includes('?v=218'), false, 'index.html must contain zero stale ?v=218 refs');
     assert.equal(playHtml.includes('?v=218'), false, 'play.html must contain zero stale ?v=218 refs');
 
@@ -711,9 +711,9 @@ test('v219 — 3. SW fog-portal-v220 parity, FAQ v219 sync, zero stale ?v=218 ES
         assert.equal(src.includes('?v=218'), false, `public/js/${f} must not contain stale ?v=218`);
     }
 
-    assert.equal(FAQ_ASSET_VERSION, '220');
-    assert.ok(faqJs.includes('?v=220'));
-    assert.ok(faqHtml.includes('Synced · v220'));
+    assert.equal(FAQ_ASSET_VERSION, '221');
+    assert.ok(faqJs.includes('?v=221'));
+    assert.ok(faqHtml.includes('Synced · v221'));
     assert.equal(faqHtml, renderFaqPageHtml({ authenticated: false }), 'public/faq/index.html must stay byte-synced with renderFaqPageHtml()');
 
     // v189 CSS guardrail intact
