@@ -5802,8 +5802,11 @@ function mountKoinoniaRoutes(app, deps = {}) {
 
             const tableSet = await getExistingTableSet(db);
             const todayKey = getManilaDateKey();
-            const featuredStorySlug = getFeaturedStorySlug(todayKey);
-            const seasonalSpotlightSlug = getSeasonalSpotlightSlug(todayKey);
+            const spotlightDateKey = typeof getManilaTime === 'function'
+                ? String(getNowTs()).slice(0, 10)
+                : todayKey;
+            const featuredStorySlug = getFeaturedStorySlug(spotlightDateKey);
+            const seasonalSpotlightSlug = getSeasonalSpotlightSlug(spotlightDateKey);
 
             const progressRows = tableSet.has('koinonia_story_progress')
                 ? await dbAll(

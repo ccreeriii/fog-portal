@@ -555,7 +555,7 @@ function createLandmarkSignSprite(icon, labelText, _accentHex = '#EA580C', statu
 // ============================================================================
 // Footbridge Builder (Instanced Planks + Side Rail Posts)
 // ============================================================================
-function buildWoodenFootbridge(startVec, endVec, width = 1.65) {
+function buildWoodenFootbridge(startVec, endVec, width = 1.65, timberMap = null) {
     const group = new THREE.Group();
     const dx = endVec.x - startVec.x;
     const dz = endVec.z - startVec.z;
@@ -564,11 +564,13 @@ function buildWoodenFootbridge(startVec, endVec, width = 1.65) {
     const plankCount = Math.max(4, Math.floor(length / 0.62));
 
     const plankGeo = new THREE.BoxGeometry(width, 0.14, 0.48);
-    const plankMat = new THREE.MeshStandardMaterial({
-        color: 0x9a6b44,
-        roughness: 0.88,
-        flatShading: true
-    });
+    const plankMatOpts = {
+        color: timberMap ? 0xd9c2a3 : 0x9a6b44,
+        roughness: 0.86,
+        flatShading: !timberMap
+    };
+    if (timberMap) plankMatOpts.map = timberMap;
+    const plankMat = new THREE.MeshStandardMaterial(plankMatOpts);
     const plankInst = new THREE.InstancedMesh(plankGeo, plankMat, plankCount);
     plankInst.receiveShadow = true;
 
@@ -623,10 +625,19 @@ function buildWoodenFootbridge(startVec, endVec, width = 1.65) {
 // ============================================================================
 // Expanded Open-Map 3D Archipelago Base World Builder (v183 — ~1.48x Spacious Layout)
 // ============================================================================
-export function createArchipelagoWorld({ scene, islandGroup, rng, hasScenicHorizon = false }) {
+export function createArchipelagoWorld({ scene, islandGroup, rng, hasScenicHorizon = false, ecoGraphics = false }) {
     const rand = typeof rng === 'function' ? rng : seededRng(167001);
     const dummy = new THREE.Object3D();
     const S = WORLD_LAYOUT_SPREAD;
+
+    // v213: Crisp procedural PBR surface maps (meadow terrain, cobblestone courtyard/pathways, wooden pier planks)
+    // Attached directly to persistent islandGroup materials so disposeObjectTree() frees 100% of VRAM on exit.
+    const surfacePbr = (typeof window !== 'undefined' && window.KoinoniaVisualPBR && typeof window.KoinoniaVisualPBR.createWorldSurfacePBRMaps === 'function')
+        ? window.KoinoniaVisualPBR.createWorldSurfacePBRMaps(THREE, { seed: 213001, ecoGraphics: Boolean(ecoGraphics) })
+        : null;
+    const terrainMap = surfacePbr && surfacePbr.terrainMap ? surfacePbr.terrainMap : null;
+    const cobblestoneMap = surfacePbr && surfacePbr.cobblestoneMap ? surfacePbr.cobblestoneMap : null;
+    const timberMap = surfacePbr && surfacePbr.timberMap ? surfacePbr.timberMap : null;
 
     // 1. Fallback ocean disc (hidden when v185 Living Ocean Scenic Horizon is mounted; ZERO concentric circle lines!)
     const waterGeo = new THREE.CircleGeometry(180, 48);
@@ -688,11 +699,13 @@ export function createArchipelagoWorld({ scene, islandGroup, rng, hasScenicHoriz
 
     // Warm emerald-meadow main island cap
     const capGeo = new THREE.CylinderGeometry(24.35, 23.8, 0.96, 40);
-    const capMat = new THREE.MeshStandardMaterial({
-        color: 0x4c8d56,
+    const capMatOpts = {
+        color: terrainMap ? 0xdff5df : 0x4c8d56,
         roughness: 0.86,
-        flatShading: true
-    });
+        flatShading: !terrainMap
+    };
+    if (terrainMap) capMatOpts.map = terrainMap;
+    const capMat = new THREE.MeshStandardMaterial(capMatOpts);
     const islandCap = new THREE.Mesh(capGeo, capMat);
     islandCap.position.y = 0.02;
     islandCap.receiveShadow = true;
@@ -701,35 +714,41 @@ export function createArchipelagoWorld({ scene, islandGroup, rng, hasScenicHoriz
     // Inner raised warm sanctuary terrace around the Burning Bush & 12-seat Apostles Campfire Circle at (0, 0)
     // Kept comfortable & intimate at r = 4.45 so teammates still feel close around the fire
     const moundGeo = new THREE.CylinderGeometry(5.35, 6.25, 0.56, 32);
-    const moundMat = new THREE.MeshStandardMaterial({
-        color: 0x5ea363,
+    const moundMatOpts = {
+        color: terrainMap ? 0xebfae8 : 0x5ea363,
         roughness: 0.85,
-        flatShading: true
-    });
+        flatShading: !terrainMap
+    };
+    if (terrainMap) moundMatOpts.map = terrainMap;
+    const moundMat = new THREE.MeshStandardMaterial(moundMatOpts);
     const mound = new THREE.Mesh(moundGeo, moundMat);
     mound.position.y = 0.54;
     mound.receiveShadow = true;
     islandGroup.add(mound);
 
-    // Subtle warm sandstone plaza paving disc inside the 12-seat campfire circle
+    // Subtle warm sandstone/cobblestone plaza paving disc inside the 12-seat campfire circle
+    const plazaDiscMatOpts = {
+        color: cobblestoneMap ? 0xfaf5ef : 0xe7ddd1,
+        roughness: 0.84,
+        flatShading: !cobblestoneMap
+    };
+    if (cobblestoneMap) plazaDiscMatOpts.map = cobblestoneMap;
     const plazaDisc = new THREE.Mesh(
         new THREE.CylinderGeometry(5.12, 5.26, 0.06, 32),
-        new THREE.MeshStandardMaterial({
-            color: 0xe7ddd1,
-            roughness: 0.88,
-            flatShading: true
-        })
+        new THREE.MeshStandardMaterial(plazaDiscMatOpts)
     );
     plazaDisc.position.y = 0.82;
     plazaDisc.receiveShadow = true;
     islandGroup.add(plazaDisc);
 
     // Gently sculpted ridge terraces for Alpha Youth Day (North) & Fire Circle Ridge (SE)
-    const ridgeMat = new THREE.MeshStandardMaterial({
-        color: 0x58975d,
+    const ridgeMatOpts = {
+        color: terrainMap ? 0xe4f7e2 : 0x58975d,
         roughness: 0.88,
-        flatShading: true
-    });
+        flatShading: !terrainMap
+    };
+    if (terrainMap) ridgeMatOpts.map = terrainMap;
+    const ridgeMat = new THREE.MeshStandardMaterial(ridgeMatOpts);
     const northTerrace = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 5.0, 0.32, 16), ridgeMat);
     northTerrace.position.set(0, 0.56, -15.5 * S);
     northTerrace.receiveShadow = true;
@@ -756,7 +775,8 @@ export function createArchipelagoWorld({ scene, islandGroup, rng, hasScenicHoriz
     const lighthouseBridge = buildWoodenFootbridge(
         new THREE.Vector3(11.8 * S, 0.56, -10.8 * S),
         new THREE.Vector3(16.0 * S, 0.56, -13.7 * S),
-        1.75
+        1.75,
+        timberMap
     );
     islandGroup.add(lighthouseBridge);
 
@@ -764,7 +784,8 @@ export function createArchipelagoWorld({ scene, islandGroup, rng, hasScenicHoriz
     const alphaBridge = buildWoodenFootbridge(
         new THREE.Vector3(-10.6 * S, 0.55, -8.5 * S),
         new THREE.Vector3(-13.8 * S, 0.55, -10.9 * S),
-        1.9
+        1.9,
+        timberMap
     );
     islandGroup.add(alphaBridge);
 
@@ -772,7 +793,8 @@ export function createArchipelagoWorld({ scene, islandGroup, rng, hasScenicHoriz
     const coveBridge = buildWoodenFootbridge(
         new THREE.Vector3(-9.4 * S, 0.55, 9.4 * S),
         new THREE.Vector3(-12.0 * S, 0.55, 12.0 * S),
-        1.9
+        1.9,
+        timberMap
     );
     islandGroup.add(coveBridge);
 
@@ -977,7 +999,13 @@ export function createArchipelagoWorld({ scene, islandGroup, rng, hasScenicHoriz
         });
     }
     const stoneGeo = new THREE.DodecahedronGeometry(0.55, 0);
-    const stoneMat = new THREE.MeshStandardMaterial({ color: 0xc2b8ab, roughness: 0.9, flatShading: true });
+    const stoneMatOpts = {
+        color: cobblestoneMap ? 0xebe4da : 0xc2b8ab,
+        roughness: 0.88,
+        flatShading: !cobblestoneMap
+    };
+    if (cobblestoneMap) stoneMatOpts.map = cobblestoneMap;
+    const stoneMat = new THREE.MeshStandardMaterial(stoneMatOpts);
     const stoneInst = new THREE.InstancedMesh(stoneGeo, stoneMat, stoneEntries.length);
     stoneEntries.forEach((st, idx) => {
         dummy.position.set(st.x, st.flat ? 0.51 : 0.68, st.z);

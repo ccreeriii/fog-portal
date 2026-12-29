@@ -29,9 +29,9 @@
    ========================================================================== */
 
 import * as DEFAULT_THREE from '/vendor/three/three.module.min.js';
-import { buildScenicHorizonBackdrop, sampleOceanWaveHeight } from './koinonia-scenic-horizon.js?v=212';
-import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=212';
-import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere, buildMainMapScenicBase, stepAvatarHeading, getManilaTimeOfDayPalette, createLiveRoomSync } from './koinonia-main-map-rig.js?v=212';
+import { buildScenicHorizonBackdrop, sampleOceanWaveHeight } from './koinonia-scenic-horizon.js?v=213';
+import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=213';
+import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere, buildMainMapScenicBase, stepAvatarHeading, getManilaTimeOfDayPalette, createLiveRoomSync } from './koinonia-main-map-rig.js?v=213';
 import {
     createProceduralPBRTextureSet,
     applyHighContrastCitadelLighting,
@@ -43,8 +43,11 @@ import {
     buildObeliskMonument,
     buildRockyCliffOutcrop,
     buildAnimatedWaterfallSetPiece,
-    buildCitadelSkylineBackdrop
-} from './koinonia-visual-pbr.js?v=212';
+    buildCitadelSkylineBackdrop,
+    buildBranchingTree,
+    buildCoastalLighthouseLandmark,
+    createFriendlyIslandDogs
+} from './koinonia-visual-pbr.js?v=213';
 
 function _getPbrApi() {
     const winPbr = (typeof window !== 'undefined' && window.KoinoniaVisualPBR) ? window.KoinoniaVisualPBR : null;
@@ -59,7 +62,10 @@ function _getPbrApi() {
         buildObeliskMonument: typeof buildObeliskMonument === 'function' ? buildObeliskMonument : (winPbr && winPbr.buildObeliskMonument),
         buildRockyCliffOutcrop: typeof buildRockyCliffOutcrop === 'function' ? buildRockyCliffOutcrop : (winPbr && winPbr.buildRockyCliffOutcrop),
         buildAnimatedWaterfallSetPiece: typeof buildAnimatedWaterfallSetPiece === 'function' ? buildAnimatedWaterfallSetPiece : (winPbr && winPbr.buildAnimatedWaterfallSetPiece),
-        buildCitadelSkylineBackdrop: typeof buildCitadelSkylineBackdrop === 'function' ? buildCitadelSkylineBackdrop : (winPbr && winPbr.buildCitadelSkylineBackdrop)
+        buildCitadelSkylineBackdrop: typeof buildCitadelSkylineBackdrop === 'function' ? buildCitadelSkylineBackdrop : (winPbr && winPbr.buildCitadelSkylineBackdrop),
+        buildBranchingTree: typeof buildBranchingTree === 'function' ? buildBranchingTree : (winPbr && winPbr.buildBranchingTree),
+        buildCoastalLighthouseLandmark: typeof buildCoastalLighthouseLandmark === 'function' ? buildCoastalLighthouseLandmark : (winPbr && winPbr.buildCoastalLighthouseLandmark),
+        createFriendlyIslandDogs: typeof createFriendlyIslandDogs === 'function' ? createFriendlyIslandDogs : (winPbr && winPbr.createFriendlyIslandDogs)
     };
 }
 
@@ -205,6 +211,152 @@ export const WEEK1_STEP_PROMPT_BANKS = Object.freeze({
         Object.freeze({
             q: 'Week 1 Sea Channel complete! What is one friendship or crew habit from Week 1 you are carrying into Week 2?',
             c: Object.freeze(['Showing up warmly every day', 'Following through on my part', 'Looking out for my crewmates'])
+        })
+    ])
+});
+
+export const WEEK2_DAY_VARIANTS = Object.freeze({
+    8: Object.freeze({
+        dayVariant: 'foothill_quarry_switchbacks',
+        zoneName: 'Foothill Quarry Switchbacks',
+        mechanicKey: 'quarry_lift_switchbacks',
+        mechanicLabel: 'Stone Quarry Switchbacks & Rising Quarry Lift'
+    }),
+    9: Object.freeze({
+        dayVariant: 'gale_force_ridge_bridge',
+        zoneName: 'Gale-Force Ridge Bridge',
+        mechanicKey: 'crosswind_ridge_catwalks',
+        mechanicLabel: 'Suspended Catwalks, Crosswind Gusts & Shelter Braziers'
+    }),
+    10: Object.freeze({
+        dayVariant: 'alpine_waterfall_ravine',
+        zoneName: 'Alpine Waterfall Ravine',
+        mechanicKey: 'geyser_bounce_and_crumble_ravine',
+        mechanicLabel: 'Waterfall Ravine, Geyser Bounce Pads & Crumbling Ledges'
+    }),
+    11: Object.freeze({
+        dayVariant: 'driftwood_channel_slalom',
+        zoneName: 'Driftwood Channel Slalom',
+        mechanicKey: 'driftwood_slalom_boosts',
+        mechanicLabel: 'Slalom Buoys, Drifting Timber & Tailwind Boost Rings'
+    }),
+    12: Object.freeze({
+        dayVariant: 'tidal_sea_arch_passage',
+        zoneName: 'Tidal Sea-Arch Passage',
+        mechanicKey: 'sea_arch_bell_passage',
+        mechanicLabel: 'Sculpted Sea Arches, Basalt Spires & Bell-Buoy Turns'
+    }),
+    13: Object.freeze({
+        dayVariant: 'storm_lantern_supply_run',
+        zoneName: 'Storm Lantern Supply Run',
+        mechanicKey: 'floating_barge_lantern_relays',
+        mechanicLabel: 'Floating Supply Barges, Shoal Buoys & Tailwind Gates'
+    }),
+    14: Object.freeze({
+        dayVariant: 'fogbound_lighthouse_rescue',
+        zoneName: 'Fogbound Lighthouse Rescue',
+        mechanicKey: 'coop_lighthouse_rescue',
+        mechanicLabel: 'Co-Op Coastal Lighthouse Beam & Dual-Switch Beacons'
+    })
+});
+
+export const WEEK2_STEP_PROMPT_BANKS = Object.freeze({
+    8: Object.freeze([
+        Object.freeze({
+            q: 'You cleared the lower stone quarry switchbacks! What big goal feels lighter when you take it one steady ledge at a time?',
+            c: Object.freeze(['A tough school or work milestone', 'Building a healthy daily routine', 'Learning a brand-new skill'])
+        }),
+        Object.freeze({
+            q: 'Riding the rising timber quarry lift rewards patience. How do you stay committed when progress feels slower than expected?',
+            c: Object.freeze(['Focus on today’s next step', 'Track small wins along the way', 'Remind myself who I am building for'])
+        }),
+        Object.freeze({
+            q: 'High Quarry Summit Beacon is lit! What steady Builder habit will you practice for your crew this week?',
+            c: Object.freeze(['Show up prepared and on time', 'Finish small jobs with care', 'Offer sturdy help when needed'])
+        })
+    ]),
+    9: Object.freeze([
+        Object.freeze({
+            q: 'You steadied yourself beside the warm shelter brazier on the ridge! Who is a friend you can invite to check in on your goals?',
+            c: Object.freeze(['A trusted group teammate', 'A close friend who keeps it real', 'A mentor who cheers me on'])
+        }),
+        Object.freeze({
+            q: 'Crossing the gale-force ridge bridge requires solid planks. Why does doing quality work matter even when nobody is watching?',
+            c: Object.freeze(['Others will rely on what I build', 'It strengthens my own integrity', 'It brings quiet pride and peace'])
+        }),
+        Object.freeze({
+            q: 'All three ridge bridge beacons shine bright! How can you kindly encourage a teammate to follow through on their word too?',
+            c: Object.freeze(['Ask how their week is going', 'Celebrate their steady effort', 'Offer to tackle a step together'])
+        })
+    ]),
+    10: Object.freeze([
+        Object.freeze({
+            q: 'Nice launch off the alpine geyser pad beside the waterfall! What smart routine gives you fresh energy mid-week?',
+            c: Object.freeze(['A short walk outdoors', 'Drinking water and taking real breaks', 'Clearing my top task early'])
+        }),
+        Object.freeze({
+            q: 'Sprinting across crumbling ravine ledges rewards clean timing. What helps you pace yourself instead of rushing and burning out?',
+            c: Object.freeze(['Set realistic blocks of focus', 'Say no to extra distractions', 'Pause for a calm breath first'])
+        }),
+        Object.freeze({
+            q: 'You reached the Alpine Waterfall Summit! Which single step today will move your most important task forward fastest?',
+            c: Object.freeze(['Finish the draft or outline', 'Send the message I put off', 'Organize my next three steps'])
+        })
+    ]),
+    11: Object.freeze([
+        Object.freeze({
+            q: 'Clean turn around the driftwood slalom buoy! What is one detail on your plate this week that deserves your full attention?',
+            c: Object.freeze(['Double-checking my schedule', 'Following up on a team assignment', 'Keeping my shared space neat'])
+        }),
+        Object.freeze({
+            q: 'Catching a golden tailwind ring keeps your sailboat nimble. How do you spot and steer around avoidable obstacles early?',
+            c: Object.freeze(['Look ahead at my week on Sunday', 'Ask clarifying questions early', 'Leave buffer time before deadlines'])
+        }),
+        Object.freeze({
+            q: 'All three driftwood channel markers are blazing! How does staying attentive at the helm help your whole crew relax?',
+            c: Object.freeze(['Prevents last-minute scrambles', 'Shows people they can count on me', 'Keeps the whole voyage smooth'])
+        })
+    ]),
+    12: Object.freeze([
+        Object.freeze({
+            q: 'You sailed right beneath the first sculpted sea arch! Why do small kept promises build such deep trust over time?',
+            c: Object.freeze(['Consistency speaks louder than hype', 'Friends feel safe leaning on you', 'Trust grows brick by brick'])
+        }),
+        Object.freeze({
+            q: 'Weaving past towering basalt spires takes a steady hand. How do you handle a detour without giving up on what you promised?',
+            c: Object.freeze(['Communicate the update honestly', 'Find a practical backup route', 'Stay calm and finish the job'])
+        }),
+        Object.freeze({
+            q: 'All three sea-arch bell buoys are ringing! What promise to a friend or family member can you follow through on today?',
+            c: Object.freeze(['Return something I borrowed', 'Keep a time commitment', 'Follow through on a favor'])
+        })
+    ]),
+    13: Object.freeze([
+        Object.freeze({
+            q: 'First storm lantern delivered to the anchored supply barge! Who in your circle works quietly behind the scenes and deserves a thank-you?',
+            c: Object.freeze(['A parent or family caretaker', 'A quiet volunteer or helper', 'A teammate who always sets up'])
+        }),
+        Object.freeze({
+            q: 'Weaving past shoal warning buoys protects the whole convoy. How can you look out for a teammate before they even ask for help?',
+            c: Object.freeze(['Notice when their hands are full', 'Share helpful notes or supplies', 'Check in when they seem quiet'])
+        }),
+        Object.freeze({
+            q: 'Every supply barge station is warmly lit! Who is one friend you can send a quick check-in message to right after this run?',
+            c: Object.freeze(['Someone I have not seen lately', 'A friend going through a busy week', 'A teammate from my group'])
+        })
+    ]),
+    14: Object.freeze([
+        Object.freeze({
+            q: 'You synced the West Fog-Channel Beacon beneath the sweeping lighthouse beam! What makes a partner easy to coordinate with in tough moments?',
+            c: Object.freeze(['Calm voice and clear signals', 'Listening before reacting', 'Willingness to adjust together'])
+        }),
+        Object.freeze({
+            q: 'Both channel switches are locked in tandem! How can you celebrate a teammate’s contribution when you finish something together?',
+            c: Object.freeze(['Give them specific credit', 'Share a warm high-five or note', 'Highlight their strength to others'])
+        }),
+        Object.freeze({
+            q: 'Fogbound Lighthouse Rescue complete! What steady Week 2 habit will you bring into Week 3’s challenges?',
+            c: Object.freeze(['Steady daily follow-through', 'Checking in on teammates early', 'Keeping calm hands at the helm'])
         })
     ])
 });
@@ -409,15 +561,17 @@ export function buildDawnbreakMissionLayout(dayDef = {}) {
     const region = resolveBiomeForDay(dayDef);
     const biomeInfo = BIOME_META[region] || BIOME_META.harbor_port;
     const week1Meta = WEEK1_DAY_VARIANTS[dayNum] || null;
+    const week2Meta = WEEK2_DAY_VARIANTS[dayNum] || null;
+    const activeVariantMeta = week1Meta || week2Meta;
 
     const layout = {
         day: dayNum,
         region,
-        dayVariant: week1Meta ? week1Meta.dayVariant : region,
-        zoneName: week1Meta ? week1Meta.zoneName : biomeInfo.label,
-        mechanicKey: week1Meta ? week1Meta.mechanicKey : region,
-        mechanicLabel: week1Meta ? week1Meta.mechanicLabel : biomeInfo.label,
-        biomeLabel: week1Meta ? week1Meta.zoneName : biomeInfo.label,
+        dayVariant: activeVariantMeta ? activeVariantMeta.dayVariant : region,
+        zoneName: activeVariantMeta ? activeVariantMeta.zoneName : biomeInfo.label,
+        mechanicKey: activeVariantMeta ? activeVariantMeta.mechanicKey : region,
+        mechanicLabel: activeVariantMeta ? activeVariantMeta.mechanicLabel : biomeInfo.label,
+        biomeLabel: activeVariantMeta ? activeVariantMeta.zoneName : biomeInfo.label,
         biomeIcon: biomeInfo.icon,
         isBoatMode: Boolean(biomeInfo.isBoatMode),
         bounds: { ...biomeInfo.bounds },
@@ -572,79 +726,223 @@ export function buildDawnbreakMissionLayout(dayDef = {}) {
             ];
         }
     } else if (region === 'open_sea_voyage') {
-        layout.spawn = { x: 0, y: 0.12, z: 15.8 };
-        layout.botSpawn = { x: -4.2, y: 0.12, z: 15.2 };
-        layout.chapelPos = { x: 0, y: 0.5, z: -21.5 };
-        layout.anchorPos = { x: 0, y: 0.2, z: 8.5 };
-        layout.dockSupplyPos = { x: -6.8, y: 0.2, z: 12.0 };
-        layout.spirePos = { x: 0, y: 0.6, z: -21.5 };
-        layout.palmCoords = [
-            [-18.0, 5.5, 1.05], [-16.5, 7.2, 0.9], [17.5, -4.5, 1.1],
-            [19.2, -6.2, 0.92], [-14.0, -14.5, 1.0], [15.5, 11.0, 0.95]
-        ];
-        layout.lanternPosts = [[-4.5, 18.0], [4.5, 18.0], [-4.5, -18.5], [4.5, -18.5]];
-        layout.banners = [[-3.8, -19.5], [3.8, -19.5]];
-        layout.steppingStones = [[-3.5, 6.0], [4.0, 1.0], [-4.5, -5.0], [3.5, -11.5]];
-        if (isCoop) {
-            layout.targets = dayNum === 7
-                ? [
-                    { id: 'op1', label: 'West Harbor Bridge Buoy', x: -10.5, z: -1.5, completed: false, coopPlate: true },
-                    { id: 'op2', label: 'East Harbor Bridge Buoy', x: 10.5, z: -1.5, completed: false, coopPlate: true },
-                    { id: 'op3', label: 'Lighthouse Channel Beacon', x: 0.0, z: -13.2, completed: false, isFinalSpire: true }
-                ]
-                : [
-                    { id: 'op1', label: 'West Channel Buoy', x: -10.5, z: -2.0, completed: false, coopPlate: true },
-                    { id: 'op2', label: 'East Channel Buoy', x: 10.5, z: -2.0, completed: false, coopPlate: true },
-                    { id: 'op3', label: 'Lighthouse Channel Dock', x: 0.0, z: -13.2, completed: false, isFinalSpire: true }
-                ];
-        } else if (objectiveType === 'calm_squall') {
+        const variant = layout.dayVariant;
+        if (variant === 'driftwood_channel_slalom') {
+            // Day 11: Driftwood Channel Slalom (Anchored Slalom Buoys, Drifting Timber & 3 Golden Tailwind Rings)
+            layout.spawn = { x: 0.0, y: 0.12, z: 16.0 };
+            layout.botSpawn = { x: -4.0, y: 0.12, z: 15.6 };
+            layout.chapelPos = { x: 0.0, y: 0.5, z: -22.2 };
+            layout.anchorPos = { x: 0.0, y: 0.2, z: 12.2 };
+            layout.dockSupplyPos = { x: -6.5, y: 0.2, z: 15.0 };
+            layout.spirePos = { x: 0.0, y: 0.6, z: -22.2 };
+            layout.palmCoords = [
+                [-21.2, 10.2, 1.05], [21.2, 10.2, 1.02], [-21.5, -8.2, 1.08], [21.5, -8.2, 1.04]
+            ];
+            layout.lanternPosts = [[-4.4, 19.2], [4.4, 19.2], [-4.2, -19.5], [4.2, -19.5]];
+            layout.banners = [[-3.8, -20.0], [3.8, -20.0]];
+            layout.steppingStones = [[-4.5, 11.5], [3.5, 2.5], [-3.5, -8.0]];
             layout.targets = [
-                { id: 'c1', label: 'West Sea-Stack Post', x: -11.0, z: 1.5, completed: false },
-                { id: 'c2', label: 'East Sandbar Islet', x: 11.5, z: -4.5, completed: false },
-                { id: 'c3', label: 'Lighthouse Pier', x: 0.0, z: -13.2, completed: false }
+                { id: 'd11_t1', label: 'South Driftwood Slalom Gate', x: -7.5, y: 0.12, z: 6.0, completed: false },
+                { id: 'd11_t2', label: 'Mid-Channel Timber Bend', x: 7.5, y: 0.12, z: -2.0, completed: false },
+                { id: 'd11_t3', label: 'North Slalom Finish Marker', x: -3.0, y: 0.12, z: -14.0, completed: false }
+            ];
+        } else if (variant === 'tidal_sea_arch_passage') {
+            // Day 12: Tidal Sea-Arch Passage (Sculpted PBR Stone Sea Arches, Basalt Spires & Bell-Buoy Beacons)
+            layout.spawn = { x: 0.0, y: 0.12, z: 16.0 };
+            layout.botSpawn = { x: -4.0, y: 0.12, z: 15.6 };
+            layout.chapelPos = { x: 0.0, y: 0.5, z: -23.5 };
+            layout.anchorPos = { x: 4.0, y: 0.2, z: 12.5 };
+            layout.dockSupplyPos = { x: -5.5, y: 0.2, z: 15.0 };
+            layout.spirePos = { x: 0.0, y: 0.6, z: -23.5 };
+            layout.palmCoords = [
+                [-20.2, 12.2, 1.04], [19.8, 8.6, 1.02], [-19.8, -10.4, 1.08], [20.2, -14.4, 1.05]
+            ];
+            layout.lanternPosts = [[-4.4, 19.2], [4.4, 19.2], [-4.0, -21.2], [4.0, -21.2]];
+            layout.banners = [[-3.8, -21.6], [3.8, -21.6]];
+            layout.steppingStones = [[-7.0, 5.5], [7.0, -3.5], [0.0, -13.5]];
+            layout.targets = [
+                { id: 'd12_t1', label: 'West Sea-Arch Bell Buoy', x: -7.0, y: 0.12, z: 1.0, completed: false, requiresCarry: false },
+                { id: 'd12_t2', label: 'East Basalt Spire Bell Buoy', x: 7.0, y: 0.12, z: -8.2, completed: false, requiresCarry: false },
+                { id: 'd12_t3', label: 'North Arch Passage Bell Buoy', x: 0.0, y: 0.12, z: -17.5, completed: false, requiresCarry: false }
+            ];
+        } else if (variant === 'storm_lantern_supply_run') {
+            // Day 13: Storm Lantern Supply Run (Floating Timber Supply Barges, Shoal Warning Buoys & Boost Gates)
+            layout.spawn = { x: 0.0, y: 0.12, z: 16.0 };
+            layout.botSpawn = { x: -4.0, y: 0.12, z: 15.6 };
+            layout.chapelPos = { x: 0.0, y: 0.5, z: -22.5 };
+            layout.anchorPos = { x: 0.0, y: 0.2, z: 11.2 };
+            layout.dockSupplyPos = { x: -6.2, y: 0.2, z: 15.2 };
+            layout.spirePos = { x: 0.0, y: 0.6, z: -22.5 };
+            layout.palmCoords = [
+                [-18.8, -3.5, 1.04], [13.8, -12.5, 1.06], [-19.5, 11.5, 0.98], [19.5, 10.5, 1.02]
+            ];
+            layout.lanternPosts = [[-4.4, 19.2], [4.4, 19.2], [-4.2, -19.8], [4.2, -19.8]];
+            layout.banners = [[-3.8, -20.2], [3.8, -20.2]];
+            layout.steppingStones = [[-4.8, 10.5], [4.8, 6.2], [-1.5, -13.0]];
+            layout.targets = [
+                { id: 'd13_t1', label: 'West Supply Barge Lantern Relay', x: -9.5, y: 0.12, z: 4.5, completed: false },
+                { id: 'd13_t2', label: 'East Channel Skiff Station', x: 9.5, y: 0.12, z: 1.5, completed: false },
+                { id: 'd13_t3', label: 'North Shoal Supply Barge', x: -7.0, y: 0.12, z: -11.5, completed: false }
+            ];
+        } else if (variant === 'fogbound_lighthouse_rescue') {
+            // Day 14: Co-Op Op 2 — Fogbound Lighthouse Rescue (Towering PBR Coastal Lighthouse + Dual-Switch Beacons)
+            layout.spawn = { x: 0.0, y: 0.12, z: 16.0 };
+            layout.botSpawn = { x: -4.2, y: 0.12, z: 15.4 };
+            layout.chapelPos = { x: 0.0, y: 0.7, z: -21.8 };
+            layout.anchorPos = { x: 0.0, y: 0.2, z: 11.8 };
+            layout.dockSupplyPos = { x: -6.8, y: 0.2, z: 14.5 };
+            layout.spirePos = { x: 0.0, y: 0.7, z: -21.8 };
+            layout.palmCoords = [
+                [-19.2, 9.0, 1.05], [19.2, 9.0, 1.05], [-19.6, -7.0, 1.08], [19.6, -7.0, 1.08]
+            ];
+            layout.lanternPosts = [[-4.5, 19.2], [4.5, 19.2], [-4.5, -18.5], [4.5, -18.5]];
+            layout.banners = [[-4.0, -19.2], [4.0, -19.2]];
+            layout.steppingStones = [[0.0, 9.5], [-8.0, -7.5], [8.0, -7.5]];
+            layout.targets = [
+                { id: 'd14_op1', label: 'West Fog-Channel Switch Buoy', x: -11.5, y: 0.12, z: 0.5, completed: false, coopPlate: true },
+                { id: 'd14_op2', label: 'East Fog-Channel Switch Buoy', x: 11.5, y: 0.12, z: 0.5, completed: false, coopPlate: true },
+                { id: 'd14_op3', label: 'Coastal Lighthouse Rescue Beacon', x: 0.0, y: 0.12, z: -12.6, completed: false, isFinalSpire: true }
             ];
         } else {
-            layout.targets = [
-                { id: 't1', label: 'South Channel Buoy', x: -8.2, z: 4.5, completed: false, requiresCarry: objectiveType === 'repair_supplies' },
-                { id: 't2', label: 'West Sea-Stack Marker', x: -9.8, z: -6.5, completed: false, requiresCarry: objectiveType === 'repair_supplies' },
-                { id: 't3', label: 'East Sandbar Buoy', x: 10.5, z: -5.0, completed: false, requiresCarry: objectiveType === 'repair_supplies' },
-                { id: 't4', label: 'North Lighthouse Buoy', x: 0.0, z: -13.2, completed: false, requiresCarry: objectiveType === 'repair_supplies' }
+            // Day 7 (Great Harbor Bridge & Sea Channel) — 100% preserved verbatim!
+            layout.spawn = { x: 0, y: 0.12, z: 15.8 };
+            layout.botSpawn = { x: -4.2, y: 0.12, z: 15.2 };
+            layout.chapelPos = { x: 0, y: 0.5, z: -21.5 };
+            layout.anchorPos = { x: 0, y: 0.2, z: 8.5 };
+            layout.dockSupplyPos = { x: -6.8, y: 0.2, z: 12.0 };
+            layout.spirePos = { x: 0, y: 0.6, z: -21.5 };
+            layout.palmCoords = [
+                [-18.0, 5.5, 1.05], [-16.5, 7.2, 0.9], [17.5, -4.5, 1.1],
+                [19.2, -6.2, 0.92], [-14.0, -14.5, 1.0], [15.5, 11.0, 0.95]
             ];
+            layout.lanternPosts = [[-4.5, 18.0], [4.5, 18.0], [-4.5, -18.5], [4.5, -18.5]];
+            layout.banners = [[-3.8, -19.5], [3.8, -19.5]];
+            layout.steppingStones = [[-3.5, 6.0], [4.0, 1.0], [-4.5, -5.0], [3.5, -11.5]];
+            if (isCoop) {
+                layout.targets = dayNum === 7
+                    ? [
+                        { id: 'op1', label: 'West Harbor Bridge Buoy', x: -10.5, z: -1.5, completed: false, coopPlate: true },
+                        { id: 'op2', label: 'East Harbor Bridge Buoy', x: 10.5, z: -1.5, completed: false, coopPlate: true },
+                        { id: 'op3', label: 'Lighthouse Channel Beacon', x: 0.0, z: -13.2, completed: false, isFinalSpire: true }
+                    ]
+                    : [
+                        { id: 'op1', label: 'West Channel Buoy', x: -10.5, z: -2.0, completed: false, coopPlate: true },
+                        { id: 'op2', label: 'East Channel Buoy', x: 10.5, z: -2.0, completed: false, coopPlate: true },
+                        { id: 'op3', label: 'Lighthouse Channel Dock', x: 0.0, z: -13.2, completed: false, isFinalSpire: true }
+                    ];
+            } else if (objectiveType === 'calm_squall') {
+                layout.targets = [
+                    { id: 'c1', label: 'West Sea-Stack Post', x: -11.0, z: 1.5, completed: false },
+                    { id: 'c2', label: 'East Sandbar Islet', x: 11.5, z: -4.5, completed: false },
+                    { id: 'c3', label: 'Lighthouse Pier', x: 0.0, z: -13.2, completed: false }
+                ];
+            } else {
+                layout.targets = [
+                    { id: 't1', label: 'South Channel Buoy', x: -8.2, z: 4.5, completed: false, requiresCarry: objectiveType === 'repair_supplies' },
+                    { id: 't2', label: 'West Sea-Stack Marker', x: -9.8, z: -6.5, completed: false, requiresCarry: objectiveType === 'repair_supplies' },
+                    { id: 't3', label: 'East Sandbar Buoy', x: 10.5, z: -5.0, completed: false, requiresCarry: objectiveType === 'repair_supplies' },
+                    { id: 't4', label: 'North Lighthouse Buoy', x: 0.0, z: -13.2, completed: false, requiresCarry: objectiveType === 'repair_supplies' }
+                ];
+            }
         }
     } else if (region === 'mountain_ridge') {
-        layout.spawn = { x: -4.0, y: 0.65, z: 11.5 };
-        layout.botSpawn = { x: -6.2, y: 0.65, z: 10.8 };
-        layout.chapelPos = { x: 0, y: 5.4, z: -18.2 };
-        layout.anchorPos = { x: 2.5, y: 0.65, z: 8.5 };
-        layout.dockSupplyPos = { x: -8.5, y: 0.65, z: 9.5 };
-        layout.spirePos = { x: 0, y: 5.4, z: -18.2 };
-        layout.palmCoords = [
-            [-11.5, 11.0, 1.15], [11.5, 10.2, 1.1], [-12.0, -1.5, 1.2],
-            [11.8, -2.2, 1.15], [-10.5, -14.5, 1.25], [10.8, -14.0, 1.2],
-            [-6.8, -18.5, 1.1], [7.2, -18.2, 1.08]
-        ];
-        layout.lanternPosts = [[-5.0, 8.0], [5.5, 8.0], [-6.5, -2.5], [6.5, -2.5], [-4.5, -13.5], [4.5, -13.5]];
-        layout.banners = [[-3.5, -14.8], [3.5, -14.8]];
-        layout.steppingStones = [[3.0, 5.0], [4.5, 2.0], [0.0, -2.5], [-4.5, -8.0], [-2.0, -11.5]];
-        if (isCoop) {
-            layout.targets = [
-                { id: 'op1', label: 'West Ridge Pad', x: -6.5, z: -3.0, completed: false, coopPlate: true },
-                { id: 'op2', label: 'East Bridge Pad', x: 6.5, z: -3.0, completed: false, coopPlate: true },
-                { id: 'op3', label: 'Summit Lookout Beacon', x: 0.0, z: -14.2, completed: false, isFinalSpire: true }
+        const variant = layout.dayVariant;
+        if (variant === 'foothill_quarry_switchbacks') {
+            // Day 8: Foothill Quarry Switchbacks (Tiered Stone Quarry + Rising Quarry Lift + Alpine Pines)
+            layout.spawn = { x: -2.0, y: 0.65, z: 12.0 };
+            layout.botSpawn = { x: -4.5, y: 0.65, z: 12.0 };
+            layout.chapelPos = { x: 0.0, y: 4.8, z: -18.4 };
+            layout.anchorPos = { x: 4.5, y: 0.65, z: 11.2 };
+            layout.dockSupplyPos = { x: -8.0, y: 0.65, z: 11.2 };
+            layout.spirePos = { x: 0.0, y: 4.8, z: -18.4 };
+            layout.palmCoords = [
+                [-12.4, 13.8, 1.15], [11.2, 13.5, 1.1], [-12.6, 4.2, 1.12],
+                [12.4, 1.4, 1.16], [-10.8, -16.5, 1.2], [10.8, -16.5, 1.18]
             ];
-        } else if (objectiveType === 'calm_squall') {
+            layout.lanternPosts = [[-6.5, 12.2], [6.5, 12.2], [-10.5, 2.5], [10.5, -1.5], [-6.5, -12.5], [6.5, -12.5]];
+            layout.banners = [[-4.8, -14.5], [4.8, -14.5]];
+            layout.steppingStones = [[-7.5, 5.2], [-1.0, -0.8], [6.0, -8.0]];
             layout.targets = [
-                { id: 'c1', label: 'Lower Trail Camp', x: 7.0, z: 8.0, completed: false },
-                { id: 'c2', label: 'Suspension Bridge Overlook', x: -5.5, z: -3.0, completed: false },
-                { id: 'c3', label: 'Highland Summit Lookout', x: 0.0, z: -14.2, completed: false }
+                { id: 'd8_t1', label: 'West Quarry Switchback Beacon', x: -8.2, y: 2.15, z: 1.0, completed: false, requiresCarry: false },
+                { id: 'd8_t2', label: 'East Timber Quarry Shelf', x: 8.2, y: 2.65, z: -1.8, completed: false, requiresCarry: false },
+                { id: 'd8_t3', label: 'High Quarry Summit Beacon', x: 0.0, y: 4.8, z: -13.2, completed: false, requiresCarry: false }
+            ];
+        } else if (variant === 'gale_force_ridge_bridge') {
+            // Day 9: Gale-Force Ridge Bridge (Suspended Catwalks, 2 Crosswind Gust Corridors & Shelter Braziers)
+            layout.spawn = { x: 0.0, y: 0.65, z: 11.8 };
+            layout.botSpawn = { x: -2.6, y: 0.65, z: 11.8 };
+            layout.chapelPos = { x: 0.0, y: 4.2, z: -18.5 };
+            layout.anchorPos = { x: 4.8, y: 0.65, z: 10.8 };
+            layout.dockSupplyPos = { x: -5.2, y: 0.65, z: 10.8 };
+            layout.spirePos = { x: 0.0, y: 4.2, z: -18.5 };
+            layout.palmCoords = [
+                [-10.2, 13.5, 1.1], [10.2, 13.5, 1.12], [-11.8, 3.8, 1.15],
+                [11.8, 2.2, 1.15], [-9.8, -17.0, 1.2], [9.8, -17.0, 1.2]
+            ];
+            layout.lanternPosts = [[-6.5, 12.2], [6.5, 12.2], [-6.8, 3.2], [6.8, 2.2], [-5.2, -13.0], [5.2, -13.0]];
+            layout.banners = [[-4.5, -14.8], [4.5, -14.8]];
+            layout.steppingStones = [[-8.2, 5.5], [0.0, 0.0], [2.0, -10.5]];
+            layout.targets = [
+                { id: 'd9_t1', label: 'West Gale-Shelter Ledge', x: -8.6, y: 2.35, z: 0.0, completed: false, requiresCarry: false },
+                { id: 'd9_t2', label: 'East Suspension Anchor Beacon', x: 8.6, y: 2.35, z: -3.5, completed: false, requiresCarry: false },
+                { id: 'd9_t3', label: 'High Ridge Bridge Overlook', x: 0.0, y: 4.2, z: -13.8, completed: false, requiresCarry: false }
+            ];
+        } else if (variant === 'alpine_waterfall_ravine') {
+            // Day 10: Alpine Waterfall Ravine (Animated Waterfall Set-Piece, Geyser Bounce Pads & Crumbling Ledges)
+            layout.spawn = { x: -2.0, y: 0.65, z: 12.2 };
+            layout.botSpawn = { x: -4.5, y: 0.65, z: 12.2 };
+            layout.chapelPos = { x: 0.0, y: 5.0, z: -18.5 };
+            layout.anchorPos = { x: 4.5, y: 0.65, z: 11.4 };
+            layout.dockSupplyPos = { x: 1.5, y: 0.65, z: 11.4 };
+            layout.spirePos = { x: 0.0, y: 5.0, z: -18.5 };
+            layout.palmCoords = [
+                [-11.2, 13.8, 1.12], [11.2, 13.8, 1.15], [-12.5, 3.8, 1.18],
+                [12.5, 0.8, 1.16], [-10.2, -17.2, 1.22], [10.2, -17.2, 1.2]
+            ];
+            layout.lanternPosts = [[-6.8, 12.4], [6.8, 12.4], [-11.5, 2.8], [11.5, -1.5], [-6.2, -14.2], [6.2, -14.2]];
+            layout.banners = [[-4.8, -15.2], [4.8, -15.2]];
+            layout.steppingStones = [[-7.2, 8.6], [0.2, -0.9], [7.8, -6.2]];
+            layout.targets = [
+                { id: 'd10_t1', label: 'West Geyser Bluff Beacon', x: -9.0, y: 2.65, z: 1.2, completed: false },
+                { id: 'd10_t2', label: 'East Ravine Ledge Beacon', x: 9.0, y: 3.35, z: -2.5, completed: false },
+                { id: 'd10_t3', label: 'Alpine Waterfall Summit Beacon', x: 0.0, y: 5.0, z: -14.4, completed: false }
             ];
         } else {
-            layout.targets = [
-                { id: 't1', label: 'First Switchback Turn', x: 7.5, z: 7.5, completed: false, requiresCarry: objectiveType === 'repair_supplies' },
-                { id: 't2', label: 'Waterfall Canyon Bridge', x: -6.5, z: -2.8, completed: false, requiresCarry: objectiveType === 'repair_supplies' },
-                { id: 't3', label: 'Mid-Ridge Pine Post', x: 6.5, z: -4.2, completed: false, requiresCarry: objectiveType === 'repair_supplies' },
-                { id: 't4', label: 'Summit Flag Lookout', x: 0.0, z: -14.2, completed: false, requiresCarry: objectiveType === 'repair_supplies' }
+            // Default Highland Ridge (Days 15, 16, 17, 18, 21)
+            layout.spawn = { x: -4.0, y: 0.65, z: 11.5 };
+            layout.botSpawn = { x: -6.2, y: 0.65, z: 10.8 };
+            layout.chapelPos = { x: 0, y: 5.4, z: -18.2 };
+            layout.anchorPos = { x: 2.5, y: 0.65, z: 8.5 };
+            layout.dockSupplyPos = { x: -8.5, y: 0.65, z: 9.5 };
+            layout.spirePos = { x: 0, y: 5.4, z: -18.2 };
+            layout.palmCoords = [
+                [-11.5, 11.0, 1.15], [11.5, 10.2, 1.1], [-12.0, -1.5, 1.2],
+                [11.8, -2.2, 1.15], [-10.5, -14.5, 1.25], [10.8, -14.0, 1.2],
+                [-6.8, -18.5, 1.1], [7.2, -18.2, 1.08]
             ];
+            layout.lanternPosts = [[-5.0, 8.0], [5.5, 8.0], [-6.5, -2.5], [6.5, -2.5], [-4.5, -13.5], [4.5, -13.5]];
+            layout.banners = [[-3.5, -14.8], [3.5, -14.8]];
+            layout.steppingStones = [[3.0, 5.0], [4.5, 2.0], [0.0, -2.5], [-4.5, -8.0], [-2.0, -11.5]];
+            if (isCoop) {
+                layout.targets = [
+                    { id: 'op1', label: 'West Ridge Pad', x: -6.5, z: -3.0, completed: false, coopPlate: true },
+                    { id: 'op2', label: 'East Bridge Pad', x: 6.5, z: -3.0, completed: false, coopPlate: true },
+                    { id: 'op3', label: 'Summit Lookout Beacon', x: 0.0, z: -14.2, completed: false, isFinalSpire: true }
+                ];
+            } else if (objectiveType === 'calm_squall') {
+                layout.targets = [
+                    { id: 'c1', label: 'Lower Trail Camp', x: 7.0, z: 8.0, completed: false },
+                    { id: 'c2', label: 'Suspension Bridge Overlook', x: -5.5, z: -3.0, completed: false },
+                    { id: 'c3', label: 'Highland Summit Lookout', x: 0.0, z: -14.2, completed: false }
+                ];
+            } else {
+                layout.targets = [
+                    { id: 't1', label: 'First Switchback Turn', x: 7.5, z: 7.5, completed: false, requiresCarry: objectiveType === 'repair_supplies' },
+                    { id: 't2', label: 'Waterfall Canyon Bridge', x: -6.5, z: -2.8, completed: false, requiresCarry: objectiveType === 'repair_supplies' },
+                    { id: 't3', label: 'Mid-Ridge Pine Post', x: 6.5, z: -4.2, completed: false, requiresCarry: objectiveType === 'repair_supplies' },
+                    { id: 't4', label: 'Summit Flag Lookout', x: 0.0, z: -14.2, completed: false, requiresCarry: objectiveType === 'repair_supplies' }
+                ];
+            }
         }
     } else if (region === 'coral_lagoon') {
         layout.spawn = { x: 0, y: 0.45, z: 11.0 };
@@ -816,11 +1114,12 @@ export class DawnbreakMissionEngine {
         this.windBoostRings = [];
         this.sluiceGateSwitch = null;
 
-        // v211 Procedural PBR & Citadel Atmosphere handles
+        // v211–v213 Procedural PBR, Citadel & Lighthouse Atmosphere handles
         this.pbrTextureSet = null;
         this.citadelLightingHandle = null;
         this.torchClusterHandle = null;
         this.waterfallSetPiece = null;
+        this.lighthouseHandle = null;
         this.islandDogsHandle = null;
         this.palmBranchesMesh = null;
         this.palmUpperCrownsMesh = null;
@@ -914,14 +1213,15 @@ export class DawnbreakMissionEngine {
         this._registerSolidCollider(cx - w * 0.5, cx + w * 0.5, cz - d * 0.5, cz + d * 0.5, maxY, label);
     }
 
-    _registerWalkableZone(minX, maxX, minZ, maxZ, y = 0.65, label = '') {
+    _registerWalkableZone(minX, maxX, minZ, maxZ, y = 0.65, label = '', sampleY = null) {
         this.walkableZones.push({
             minX: Math.min(minX, maxX),
             maxX: Math.max(minX, maxX),
             minZ: Math.min(minZ, maxZ),
             maxZ: Math.max(minZ, maxZ),
             y: Number.isFinite(Number(y)) ? Number(y) : 0.65,
-            label: String(label || '')
+            label: String(label || ''),
+            sampleY: typeof sampleY === 'function' ? sampleY : null
         });
     }
 
@@ -954,13 +1254,18 @@ export class DawnbreakMissionEngine {
         }
         let bestY = -Infinity;
         let bestPlat = null;
+        const isWeek2Ridge = this.dayVariant === 'foothill_quarry_switchbacks'
+            || this.dayVariant === 'gale_force_ridge_bridge'
+            || this.dayVariant === 'alpine_waterfall_ravine';
         // Static walkable zones: pick highest valid surface reachable from curY
         for (let i = 0; i < this.walkableZones.length; i += 1) {
             const zBox = this.walkableZones[i];
             if (x >= zBox.minX - margin && x <= zBox.maxX + margin && z >= zBox.minZ - margin && z <= zBox.maxZ + margin) {
-                const zy = (this.region === 'mountain_ridge' || this.region === 'spire_terraces')
-                    ? sampleBiomeGroundY(this.region, x, z)
-                    : zBox.y;
+                const zy = typeof zBox.sampleY === 'function'
+                    ? zBox.sampleY(x, z)
+                    : ((!isWeek2Ridge && (this.region === 'mountain_ridge' || this.region === 'spire_terraces'))
+                        ? sampleBiomeGroundY(this.region, x, z)
+                        : zBox.y);
                 if (zy <= curY + 1.05 && zy > bestY) {
                     bestY = zy;
                     bestPlat = null;
@@ -1182,6 +1487,27 @@ export class DawnbreakMissionEngine {
         }
         if (this.dayVariant === 'cliffside_belltower') {
             return `Step 1: Bounce up the cliffs & cross crumbling ledges (${doneCount}/${total})`;
+        }
+        if (this.dayVariant === 'foothill_quarry_switchbacks') {
+            return `Step 1: Climb quarry switchbacks & ride the rising lift (${doneCount}/${total})`;
+        }
+        if (this.dayVariant === 'gale_force_ridge_bridge') {
+            return `Step 1: Cross the ridge catwalks between wind gusts (${doneCount}/${total})`;
+        }
+        if (this.dayVariant === 'alpine_waterfall_ravine') {
+            return `Step 1: Bounce off geyser pads & cross crumbling ravine ledges (${doneCount}/${total})`;
+        }
+        if (this.dayVariant === 'driftwood_channel_slalom') {
+            return `Step 1: Weave past slalom buoys & driftwood through boost rings (${doneCount}/${total})`;
+        }
+        if (this.dayVariant === 'tidal_sea_arch_passage') {
+            return `Step 1: Sail under stone sea arches to ring the bell buoys (${doneCount}/${total})`;
+        }
+        if (this.dayVariant === 'storm_lantern_supply_run') {
+            return `Step 1: Deliver storm lanterns to the 3 anchored supply barges (${doneCount}/${total})`;
+        }
+        if (this.dayVariant === 'fogbound_lighthouse_rescue') {
+            return `Step 1: Sync both fog-channel buoys & light the Coastal Lighthouse (${doneCount}/${total})`;
         }
         if (this.isBoatMode) {
             return `Step 1: Sail to the glowing Channel Buoy (${doneCount}/${total})`;
@@ -2324,9 +2650,25 @@ export class DawnbreakMissionEngine {
     }
 
     // -------------------------------------------------------------------------
-    // BIOME 2: open_sea_voyage — Playable Boat Ride, Sea-Stacks & Channel Buoys
+    // BIOME 2: open_sea_voyage — Day 7 Citadel Channel + Week 2 Days 11–14 Sea Courses
     // -------------------------------------------------------------------------
     _buildOpenSeaVoyageBiome() {
+        const variant = this.dayVariant || 'great_harbor_bridge_channel';
+        if (variant === 'driftwood_channel_slalom') {
+            this._buildWeek2Day11DriftwoodChannelSlalom();
+        } else if (variant === 'tidal_sea_arch_passage') {
+            this._buildWeek2Day12TidalSeaArchPassage();
+        } else if (variant === 'storm_lantern_supply_run') {
+            this._buildWeek2Day13StormLanternSupplyRun();
+        } else if (variant === 'fogbound_lighthouse_rescue') {
+            this._buildWeek2Day14FogboundLighthouseRescue();
+        } else {
+            this._buildWeek1Day7HarborBridgeChannel();
+        }
+    }
+
+    // DAY 7 (100% Preserved): Great Harbor Bridge & Sea Channel (v202 Sea Stack 0 at -17.5, 6.0!)
+    _buildWeek1Day7HarborBridgeChannel() {
         const T = this.THREE;
         const pbrApi = _getPbrApi();
         const pm = this._getPbrMats();
@@ -2401,10 +2743,792 @@ export class DawnbreakMissionEngine {
         }
     }
 
+    // DAY 11: Driftwood Channel Slalom — Anchored Slalom Buoys, Drifting Timber & 3 Golden Tailwind Boost Rings
+    _buildWeek2Day11DriftwoodChannelSlalom() {
+        const T = this.THREE;
+        const pbrApi = _getPbrApi();
+        const pm = this._getPbrMats();
+        const sandMat = new T.MeshStandardMaterial({ color: 0xFDE68A, roughness: 0.9, flatShading: true });
+
+        // Launch dock & north channel islet
+        const startDock = new T.Mesh(new T.BoxGeometry(9.0, 0.55, 4.2), pm.timber);
+        startDock.position.set(0, 0.25, 21.0);
+        this.scene.add(startDock);
+        this._registerBoxCollider(0, 21.0, 9.0, 4.2, 4.0, 'slalom_start_dock');
+
+        const northIslet = new T.Mesh(new T.BoxGeometry(10.0, 1.4, 6.5), sandMat);
+        northIslet.position.set(0, 0.0, -22.2);
+        this.scene.add(northIslet);
+        this._registerBoxCollider(0, -22.2, 10.0, 6.5, 8.0, 'slalom_north_islet');
+        this._buildBeaconPavilion(0, 0.7, -22.4);
+
+        // Outer framing coastal sea-stacks
+        const stacks = [[-21.0, 10.0, 5.2, 7.6], [21.0, 10.0, 5.2, 7.2], [-21.5, -8.0, 5.6, 8.4], [21.5, -8.0, 5.6, 8.0]];
+        for (let i = 0; i < stacks.length; i += 1) {
+            const [sx, sz, rad, h] = stacks[i];
+            if (typeof pbrApi.buildRockyCliffOutcrop === 'function') {
+                this.scene.add(pbrApi.buildRockyCliffOutcrop(T, this.pbrTextureSet, { x: sx, y: -0.4, z: sz, scale: rad * 0.28, rotationY: i * 1.3 }));
+            } else {
+                const st = new T.Mesh(new T.ConeGeometry(rad * 0.7, h, 7), pm.cliff);
+                st.position.set(sx, h * 0.4 - 0.5, sz);
+                this.scene.add(st);
+            }
+            this._registerBoxCollider(sx, sz, rad * 1.1, rad * 1.0, h, `slalom_stack_${i}`);
+        }
+
+        // Anchored Slalom Buoy Gate Pairs
+        const redMat = new T.MeshStandardMaterial({ color: 0xEF4444, roughness: 0.45 });
+        const goldMat = new T.MeshStandardMaterial({ color: 0xFDE047, emissive: 0xF59E0B, emissiveIntensity: 0.75 });
+        const slalomBuoys = [
+            [-12.5, 9.5], [4.5, 9.5],
+            [-4.5, -1.0], [12.5, -1.0],
+            [-11.5, -10.5], [5.5, -10.5]
+        ];
+        for (let i = 0; i < slalomBuoys.length; i += 1) {
+            const [bx, bz] = slalomBuoys[i];
+            const bGroup = new T.Group();
+            const floatBase = new T.Mesh(new T.CylinderGeometry(0.75, 0.95, 1.05, 8), i % 2 === 0 ? redMat : pm.fortress);
+            const mast = new T.Mesh(new T.CylinderGeometry(0.1, 0.14, 2.2, 6), pm.darkTimber);
+            mast.position.set(0, 1.35, 0);
+            const beacon = new T.Mesh(new T.OctahedronGeometry(0.38, 0), goldMat);
+            beacon.position.set(0, 2.55, 0);
+            bGroup.add(floatBase, mast, beacon);
+            bGroup.position.set(bx, 0.18, bz);
+            this.scene.add(bGroup);
+            this._registerBoxCollider(bx, bz, 1.9, 1.9, 3.2, `slalom_buoy_${i}`);
+        }
+
+        // 3 Animated Drifting Timber Log Hazards bobbing across channel margins!
+        const driftSpecs = [
+            { id: 'drift_timber_0', baseX: 2.0, baseZ: 6.0, ampX: 3.2, ampZ: 0.7, phase: 0.0 },
+            { id: 'drift_timber_1', baseX: -2.0, baseZ: -5.5, ampX: 3.4, ampZ: 0.8, phase: 1.9 },
+            { id: 'drift_timber_2', baseX: 4.5, baseZ: -14.2, ampX: 2.8, ampZ: 0.6, phase: 3.6 }
+        ];
+        for (let i = 0; i < driftSpecs.length; i += 1) {
+            const ds = driftSpecs[i];
+            const logGroup = new T.Group();
+            const logA = new T.Mesh(new T.CylinderGeometry(0.32, 0.36, 4.4, 7), pm.timber);
+            logA.rotation.z = Math.PI / 2;
+            const logB = new T.Mesh(new T.CylinderGeometry(0.28, 0.32, 3.8, 7), pm.darkTimber);
+            logB.rotation.z = Math.PI / 2;
+            logB.position.set(0.2, 0.08, 0.52);
+            logGroup.add(logA, logB);
+            logGroup.position.set(ds.baseX, 0.12, ds.baseZ);
+            this.scene.add(logGroup);
+            this.dynamicPlatforms.push({
+                id: ds.id,
+                type: 'drifting_timber',
+                mesh: logGroup,
+                baseX: ds.baseX,
+                baseY: 0.12,
+                baseZ: ds.baseZ,
+                x: ds.baseX,
+                y: 0.12,
+                z: ds.baseZ,
+                prevX: ds.baseX,
+                prevY: 0.12,
+                prevZ: ds.baseZ,
+                w: 4.2,
+                d: 1.4,
+                ampX: ds.ampX,
+                ampZ: ds.ampZ,
+                speed: 0.95,
+                phase: ds.phase,
+                active: false
+            });
+        }
+
+        // 3 Golden Tailwind Boost Rings along the slalom S-curve
+        const ringCoords = [[-4.5, 11.5], [3.5, 2.5], [-3.5, -8.0]];
+        for (let i = 0; i < ringCoords.length; i += 1) {
+            const [rx, rz] = ringCoords[i];
+            const ring = new T.Mesh(
+                new T.TorusGeometry(2.2, 0.18, 8, 24),
+                new T.MeshStandardMaterial({ color: 0xFDE047, emissive: 0xF59E0B, emissiveIntensity: 1.75, transparent: true, opacity: 0.88 })
+            );
+            ring.position.set(rx, 2.3, rz);
+            this.scene.add(ring);
+            this.windBoostRings.push({ x: rx, z: rz, radius: 2.65, cooldown: 0, mesh: ring });
+        }
+        this._mountTorchBraziers([[-4.0, 0.55, 21.0], [4.0, 0.55, 21.0], [-4.2, 0.7, -20.0], [4.2, 0.7, -20.0]]);
+    }
+
+    // DAY 12: Tidal Sea-Arch Passage — Sculpted PBR Stone Sea Arches, Basalt Spires & Bell-Buoy Beacons
+    _buildWeek2Day12TidalSeaArchPassage() {
+        const T = this.THREE;
+        const pbrApi = _getPbrApi();
+        const pm = this._getPbrMats();
+        const sandMat = new T.MeshStandardMaterial({ color: 0xFDE68A, roughness: 0.9, flatShading: true });
+
+        // Launch dock & far north headland islet
+        const startDock = new T.Mesh(new T.BoxGeometry(9.0, 0.55, 4.2), pm.timber);
+        startDock.position.set(0, 0.25, 21.0);
+        this.scene.add(startDock);
+        this._registerBoxCollider(0, 21.0, 9.0, 4.2, 4.0, 'arch_start_dock');
+
+        const northIslet = new T.Mesh(new T.BoxGeometry(9.0, 1.4, 4.5), sandMat);
+        northIslet.position.set(0, 0.0, -23.5);
+        this.scene.add(northIslet);
+        this._registerBoxCollider(0, -23.5, 9.0, 4.5, 8.0, 'arch_north_islet');
+        this._buildBeaconPavilion(0, 0.7, -23.5);
+
+        // 3 Monumental Sculpted PBR Stone Sea Arches (sailboat glides cleanly UNDER each span!)
+        const buildSeaArch = (cx, cz, halfSpan, label) => {
+            const archGroup = new T.Group();
+            const pillarL = new T.Mesh(new T.CylinderGeometry(1.75, 2.35, 7.6, 7), pm.cliff);
+            pillarL.position.set(-halfSpan, 3.2, 0);
+            const pillarR = new T.Mesh(new T.CylinderGeometry(1.75, 2.35, 7.6, 7), pm.cliff);
+            pillarR.position.set(halfSpan, 3.2, 0);
+            const collarL = new T.Mesh(new T.CylinderGeometry(2.15, 2.6, 1.8, 7), pm.mossy);
+            collarL.position.set(-halfSpan, 0.3, 0);
+            const collarR = new T.Mesh(new T.CylinderGeometry(2.15, 2.6, 1.8, 7), pm.mossy);
+            collarR.position.set(halfSpan, 0.3, 0);
+            const lintel = new T.Mesh(new T.BoxGeometry(halfSpan * 2 + 3.8, 1.65, 3.4), pm.cliff);
+            lintel.position.set(0, 7.2, 0);
+            const crown = new T.Mesh(new T.BoxGeometry(halfSpan * 1.4, 0.95, 2.8), pm.mossy);
+            crown.position.set(0, 8.35, 0);
+            const keystone = new T.Mesh(new T.OctahedronGeometry(0.65, 0), pm.warmWin);
+            keystone.position.set(0, 6.25, 1.75);
+            archGroup.add(pillarL, pillarR, collarL, collarR, lintel, crown, keystone);
+            archGroup.position.set(cx, 0, cz);
+            archGroup.userData.architecturalType = 'tidal_sea_arch';
+            this.scene.add(archGroup);
+            this._registerBoxCollider(cx - halfSpan, cz, 3.6, 3.6, 8.5, `${label}_pillar_l`);
+            this._registerBoxCollider(cx + halfSpan, cz, 3.6, 3.6, 8.5, `${label}_pillar_r`);
+        };
+        buildSeaArch(-7.0, 5.5, 6.5, 'sea_arch_1');
+        buildSeaArch(7.0, -3.5, 6.5, 'sea_arch_2');
+        buildSeaArch(0.0, -13.5, 6.8, 'sea_arch_3');
+
+        // Towering Basalt Spires rising out of the rolling waves
+        const spires = [[-20.0, 12.0, 11.5], [19.5, 8.5, 10.8], [-19.5, -10.5, 12.2], [20.0, -14.5, 11.0]];
+        for (let i = 0; i < spires.length; i += 1) {
+            const [sx, sz, sh] = spires[i];
+            const spire = new T.Mesh(new T.CylinderGeometry(1.1, 2.4, sh, 6), pm.fortress);
+            spire.position.set(sx, sh * 0.45 - 0.5, sz);
+            this.scene.add(spire);
+            if (typeof pbrApi.buildRockyCliffOutcrop === 'function') {
+                this.scene.add(pbrApi.buildRockyCliffOutcrop(T, this.pbrTextureSet, { x: sx, y: -0.4, z: sz, scale: 1.05, rotationY: i }));
+            }
+            this._registerBoxCollider(sx, sz, 4.4, 4.4, sh, `basalt_spire_${i}`);
+        }
+
+        // Floating Brass Bell Frames beside the 3 bell-buoy beacons
+        const bellCoords = [[-9.6, 1.0], [9.6, -8.2], [2.6, -17.5]];
+        for (let i = 0; i < bellCoords.length; i += 1) {
+            const [bx, bz] = bellCoords[i];
+            const bell = new T.Group();
+            const frame = new T.Mesh(new T.CylinderGeometry(0.45, 0.72, 1.6, 6), pm.darkTimber);
+            const chime = new T.Mesh(new T.ConeGeometry(0.42, 0.75, 8), pm.gold);
+            chime.position.set(0, 1.15, 0);
+            bell.add(frame, chime);
+            bell.position.set(bx, 0.35, bz);
+            this.scene.add(bell);
+        }
+
+        // 3 Wind-Boost Rings centered right under the Sea Arch openings!
+        const ringCoords = [[-7.0, 5.5], [7.0, -3.5], [0.0, -13.5]];
+        for (let i = 0; i < ringCoords.length; i += 1) {
+            const [rx, rz] = ringCoords[i];
+            const ring = new T.Mesh(
+                new T.TorusGeometry(2.3, 0.16, 8, 24),
+                new T.MeshStandardMaterial({ color: 0x7DD3FC, emissive: 0x0EA5E9, emissiveIntensity: 1.7, transparent: true, opacity: 0.86 })
+            );
+            ring.position.set(rx, 2.4, rz);
+            this.scene.add(ring);
+            this.windBoostRings.push({ x: rx, z: rz, radius: 2.7, cooldown: 0, mesh: ring });
+        }
+        this._mountTorchBraziers([[-4.0, 0.55, 21.0], [4.0, 0.55, 21.0], [-4.0, 0.7, -21.8], [4.0, 0.7, -21.8]]);
+    }
+
+    // DAY 13: Storm Lantern Supply Run — Floating Timber Supply Barges, Shoal Warning Buoys & Boost Gates
+    _buildWeek2Day13StormLanternSupplyRun() {
+        const T = this.THREE;
+        const pm = this._getPbrMats();
+        const sandMat = new T.MeshStandardMaterial({ color: 0xFDE68A, roughness: 0.9, flatShading: true });
+
+        // Launch dock & north storm harbor dock
+        const startDock = new T.Mesh(new T.BoxGeometry(9.0, 0.55, 4.2), pm.timber);
+        startDock.position.set(0, 0.25, 21.0);
+        this.scene.add(startDock);
+        this._registerBoxCollider(0, 21.0, 9.0, 4.2, 4.0, 'supply_start_dock');
+
+        const northIslet = new T.Mesh(new T.BoxGeometry(10.0, 1.4, 6.5), sandMat);
+        northIslet.position.set(0, 0.0, -22.5);
+        this.scene.add(northIslet);
+        this._registerBoxCollider(0, -22.5, 10.0, 6.5, 8.0, 'supply_north_islet');
+        this._buildBeaconPavilion(0, 0.7, -22.5);
+
+        // 3 Anchored Floating Timber Supply Barge Stations (moored cleanly beside relay targets)
+        const bargeSpecs = [
+            [-14.5, 4.5, 'supply_barge_w'],
+            [14.5, 1.5, 'supply_barge_e'],
+            [-12.0, -11.5, 'supply_barge_n']
+        ];
+        for (let i = 0; i < bargeSpecs.length; i += 1) {
+            const [bx, bz, label] = bargeSpecs[i];
+            const barge = new T.Group();
+            const hull = new T.Mesh(new T.BoxGeometry(4.4, 0.85, 3.2), pm.timber);
+            hull.position.set(0, 0.25, 0);
+            const crateA = new T.Mesh(new T.BoxGeometry(1.1, 0.95, 1.1), pm.darkTimber);
+            crateA.position.set(-0.9, 1.1, 0.2);
+            const crateB = new T.Mesh(new T.BoxGeometry(1.0, 0.85, 1.0), pm.gold);
+            crateB.position.set(0.6, 1.05, -0.3);
+            const mast = new T.Mesh(new T.CylinderGeometry(0.08, 0.11, 3.4, 6), pm.darkTimber);
+            mast.position.set(0, 2.2, 0);
+            const lamp = new T.Mesh(new T.SphereGeometry(0.34, 8, 8), pm.warmWin);
+            lamp.position.set(0, 3.9, 0);
+            barge.add(hull, crateA, crateB, mast, lamp);
+            barge.position.set(bx, 0.0, bz);
+            this.scene.add(barge);
+            this._registerBoxCollider(bx, bz, 4.4, 3.2, 4.2, label);
+        }
+
+        // Shoal Warning Buoys & Coastal Reef Bars
+        const warnMat = new T.MeshStandardMaterial({ color: 0xF59E0B, emissive: 0xEA580C, emissiveIntensity: 0.9 });
+        const shoals = [
+            [0.0, 4.0, 2.6, 2.6, 'shoal_center'],
+            [2.5, -6.5, 2.6, 2.6, 'shoal_mid'],
+            [13.5, -12.5, 3.8, 3.4, 'shoal_ne'],
+            [-18.5, -3.5, 4.2, 3.8, 'shoal_w']
+        ];
+        for (let i = 0; i < shoals.length; i += 1) {
+            const [sx, sz, sw, sd, label] = shoals[i];
+            const bar = new T.Mesh(new T.BoxGeometry(sw, 0.7, sd), pm.cliff);
+            bar.position.set(sx, 0.05, sz);
+            const buoy = new T.Mesh(new T.ConeGeometry(0.52, 1.65, 6), warnMat);
+            buoy.position.set(sx, 1.25, sz);
+            this.scene.add(bar, buoy);
+            this._registerBoxCollider(sx, sz, sw, sd, 3.2, label);
+        }
+
+        // 3 Tailwind Boost Gates guiding the supply relay convoy
+        const ringCoords = [[-4.8, 10.5], [4.8, 6.2], [-1.5, -13.0]];
+        for (let i = 0; i < ringCoords.length; i += 1) {
+            const [rx, rz] = ringCoords[i];
+            const ring = new T.Mesh(
+                new T.TorusGeometry(2.2, 0.16, 8, 24),
+                new T.MeshStandardMaterial({ color: 0xFDBA74, emissive: 0xF59E0B, emissiveIntensity: 1.7, transparent: true, opacity: 0.86 })
+            );
+            ring.position.set(rx, 2.35, rz);
+            this.scene.add(ring);
+            this.windBoostRings.push({ x: rx, z: rz, radius: 2.65, cooldown: 0, mesh: ring });
+        }
+        this._mountTorchBraziers([[-4.0, 0.55, 21.0], [4.0, 0.55, 21.0], [-14.5, 0.85, 4.5], [14.5, 0.85, 1.5], [-12.0, 0.85, -11.5]]);
+    }
+
+    // DAY 14: Co-Op Op 2 — Fogbound Lighthouse Rescue (Towering PBR Coastal Lighthouse + Dual-Switch Beacons)
+    _buildWeek2Day14FogboundLighthouseRescue() {
+        const T = this.THREE;
+        const pbrApi = _getPbrApi();
+        const pm = this._getPbrMats();
+        const sandMat = new T.MeshStandardMaterial({ color: 0xFDE68A, roughness: 0.9, flatShading: true });
+
+        // South Co-Op Launch Dock
+        const startDock = new T.Mesh(new T.BoxGeometry(9.0, 0.55, 4.2), pm.timber);
+        startDock.position.set(0, 0.25, 21.0);
+        this.scene.add(startDock);
+        this._registerBoxCollider(0, 21.0, 9.0, 4.2, 4.0, 'rescue_start_dock');
+
+        // North Coastal Lighthouse Headland Islet & Rescue Pier
+        const lhHeadland = new T.Mesh(new T.BoxGeometry(12.2, 1.5, 8.2), pm.cliff);
+        lhHeadland.position.set(0, 0.0, -21.8);
+        const lhTop = new T.Mesh(new T.BoxGeometry(11.6, 0.32, 7.6), sandMat);
+        lhTop.position.set(0, 0.72, -21.8);
+        const lhDock = new T.Mesh(new T.BoxGeometry(5.5, 0.5, 3.6), pm.timber);
+        lhDock.position.set(0, 0.22, -16.8);
+        this.scene.add(lhHeadland, lhTop, lhDock);
+        this._registerBoxCollider(0, -21.8, 12.2, 8.2, 16.0, 'lighthouse_headland');
+        this._registerBoxCollider(0, -16.8, 5.5, 3.6, 4.0, 'lighthouse_rescue_dock');
+
+        // Towering Illuminated PBR Coastal Lighthouse Landmark (rotating golden volumetric beacon beam!)
+        if (typeof pbrApi.buildCoastalLighthouseLandmark === 'function') {
+            this.lighthouseHandle = pbrApi.buildCoastalLighthouseLandmark(T, this.pbrTextureSet, {
+                x: 0.0,
+                y: 0.85,
+                z: -21.8,
+                height: 11.8,
+                radius: 2.35,
+                beamLength: 24.0
+            });
+            this.scene.add(this.lighthouseHandle.group);
+        } else {
+            // Headless / fallback multi-part lighthouse with rotating beamPivot
+            const lhGroup = new T.Group();
+            lhGroup.position.set(0, 0.85, -21.8);
+            const tower = new T.Mesh(new T.CylinderGeometry(1.7, 2.4, 11.5, 10), pm.stone);
+            tower.position.set(0, 5.75, 0);
+            const beamPivot = new T.Group();
+            beamPivot.position.set(0, 12.2, 0);
+            const beamMat = new T.MeshStandardMaterial({ color: 0xFEF08A, emissive: 0xF59E0B, emissiveIntensity: 1.8, transparent: true, opacity: 0.25 });
+            const beam = new T.Mesh(new T.ConeGeometry(3.2, 22.0, 8, 1, true), beamMat);
+            beam.rotation.z = Math.PI / 2;
+            beam.position.set(11.0, 0, 0);
+            beamPivot.add(beam);
+            lhGroup.add(tower, beamPivot);
+            this.scene.add(lhGroup);
+            this.lighthouseHandle = {
+                group: lhGroup,
+                beamPivot,
+                update(t) { beamPivot.rotation.y = (Number(t) || 0) * 0.92; },
+                dispose() {}
+            };
+        }
+
+        // Flanking Coastal Fog-Rocks framing the Co-Op rescue channel
+        const rocks = [
+            [-19.0, 9.0, 5.4, 7.2], [19.0, 9.0, 5.4, 7.2],
+            [-19.5, -7.0, 5.8, 8.2], [19.5, -7.0, 5.8, 8.2],
+            [-13.5, -17.0, 4.2, 6.2], [13.5, -17.0, 4.2, 6.2]
+        ];
+        for (let i = 0; i < rocks.length; i += 1) {
+            const [rx, rz, rad, h] = rocks[i];
+            if (typeof pbrApi.buildRockyCliffOutcrop === 'function') {
+                this.scene.add(pbrApi.buildRockyCliffOutcrop(T, this.pbrTextureSet, { x: rx, y: -0.4, z: rz, scale: rad * 0.28, rotationY: i * 1.1 }));
+            } else {
+                const st = new T.Mesh(new T.ConeGeometry(rad * 0.72, h, 7), pm.cliff);
+                st.position.set(rx, h * 0.4 - 0.5, rz);
+                this.scene.add(st);
+            }
+            this._registerBoxCollider(rx, rz, rad * 1.1, rad * 1.0, h, `fog_rock_${i}`);
+        }
+
+        // 3 Tailwind Boost Gates leading to the Dual-Switch Buoys & Lighthouse Rescue Beacon
+        const ringCoords = [[0.0, 9.5], [-8.0, -7.5], [8.0, -7.5]];
+        for (let i = 0; i < ringCoords.length; i += 1) {
+            const [rx, rz] = ringCoords[i];
+            const ring = new T.Mesh(
+                new T.TorusGeometry(2.25, 0.17, 8, 24),
+                new T.MeshStandardMaterial({ color: 0xFEF08A, emissive: 0xF59E0B, emissiveIntensity: 1.75, transparent: true, opacity: 0.88 })
+            );
+            ring.position.set(rx, 2.35, rz);
+            this.scene.add(ring);
+            this.windBoostRings.push({ x: rx, z: rz, radius: 2.7, cooldown: 0, mesh: ring });
+        }
+        this._mountTorchBraziers([[-4.2, 0.55, 21.0], [4.2, 0.55, 21.0], [-4.8, 0.85, -19.2], [4.8, 0.85, -19.2]]);
+    }
+
     // -------------------------------------------------------------------------
-    // BIOME 3: mountain_ridge — Zigzag 3-Tier Switchbacks, Bridge & Waterfall
+    // BIOME 3: mountain_ridge — Week 2 Days 8–10 Unique Highland Courses + Default Ridge
     // -------------------------------------------------------------------------
     _buildMountainRidgeBiome() {
+        const variant = this.dayVariant || 'mountain_ridge';
+        if (variant === 'foothill_quarry_switchbacks') {
+            this._buildWeek2Day8FoothillQuarrySwitchbacks();
+        } else if (variant === 'gale_force_ridge_bridge') {
+            this._buildWeek2Day9GaleForceRidgeBridge();
+        } else if (variant === 'alpine_waterfall_ravine') {
+            this._buildWeek2Day10AlpineWaterfallRavine();
+        } else {
+            this._buildDefaultMountainRidgeBiome();
+        }
+    }
+
+    // DAY 8: Foothill Quarry Switchbacks — Tiered Stone Quarry, Rising Quarry Lift & Branching Alpine Pines
+    _buildWeek2Day8FoothillQuarrySwitchbacks() {
+        const T = this.THREE;
+        const pbrApi = _getPbrApi();
+        const pm = this._getPbrMats();
+        const grassMat = (this.pbrTextureSet && this.pbrTextureSet.materials && this.pbrTextureSet.materials.coastalTerrain)
+            || new T.MeshStandardMaterial({ color: 0x3F8E47, roughness: 0.86, flatShading: true });
+
+        // 1. Lower Quarry Base Terrace (y = 0.65)
+        const baseYard = new T.Mesh(new T.BoxGeometry(24.0, 1.4, 9.0), pm.stone);
+        baseYard.position.set(-0.5, -0.05, 10.5);
+        const baseMeadow = new T.Mesh(new T.BoxGeometry(23.4, 0.14, 8.4), grassMat);
+        baseMeadow.position.set(-0.5, 0.6, 10.5);
+        this.scene.add(baseYard, baseMeadow);
+        this._registerWalkableZone(-12.5, 11.5, 6.0, 15.0, 0.65, 'quarry_base_yard');
+
+        // 2. Carved West Switchback Ramp (0.65 -> 2.15) & West Quarry Bench (y = 2.15)
+        const ramp1 = new T.Mesh(new T.BoxGeometry(5.5, 0.55, 4.4), pm.stone);
+        ramp1.position.set(-7.75, 1.35, 5.2);
+        ramp1.rotation.x = 0.36;
+        this.scene.add(ramp1);
+        this._registerWalkableZone(-10.5, -5.0, 3.2, 7.2, 1.4, 'quarry_ramp_1', (_x, z) => {
+            const frac = Math.max(0, Math.min(1, (7.2 - z) / 4.0));
+            return 0.65 + frac * 1.5;
+        });
+
+        const westBench = new T.Mesh(new T.BoxGeometry(9.5, 2.6, 8.2), pm.cliff);
+        westBench.position.set(-8.25, 0.85, 2.1);
+        const westTop = new T.Mesh(new T.BoxGeometry(9.7, 0.3, 8.4), pm.stone);
+        westTop.position.set(-8.25, 2.08, 2.1);
+        this.scene.add(westBench, westTop);
+        this._registerWalkableZone(-13.0, -3.5, -2.0, 6.2, 2.15, 'quarry_switchback_w');
+
+        // 3. Mid-Quarry Stone Bridge (y = 2.4) & East Timber Quarry Shelf (y = 2.65)
+        const midBridge = new T.Mesh(new T.BoxGeometry(6.0, 0.42, 4.0), pm.timber);
+        midBridge.position.set(-1.0, 2.22, -0.8);
+        this.scene.add(midBridge);
+        this._registerWalkableZone(-4.0, 2.0, -2.8, 1.2, 2.4, 'quarry_mid_bridge');
+
+        const eastShelf = new T.Mesh(new T.BoxGeometry(11.5, 3.1, 9.0), pm.cliff);
+        eastShelf.position.set(7.25, 1.1, -2.0);
+        const eastTop = new T.Mesh(new T.BoxGeometry(11.7, 0.32, 9.2), pm.timber);
+        eastTop.position.set(7.25, 2.55, -2.0);
+        this.scene.add(eastShelf, eastTop);
+        this._registerWalkableZone(1.5, 13.0, -6.5, 2.5, 2.65, 'quarry_mid_east');
+
+        // 4. High Quarry Summit Plateau (y = 4.8)
+        const summitRock = new T.Mesh(new T.BoxGeometry(23.0, 5.2, 11.0), pm.cliff);
+        summitRock.position.set(0.0, 2.2, -15.0);
+        const summitTop = new T.Mesh(new T.BoxGeometry(23.2, 0.36, 11.2), pm.stone);
+        summitTop.position.set(0.0, 4.68, -15.0);
+        this.scene.add(summitRock, summitTop);
+        this._registerWalkableZone(-11.5, 11.5, -20.5, -9.5, 4.8, 'quarry_summit_ledge');
+
+        // 5. Rising Timber-and-Stone Quarry Lift Platform (bridges East Shelf y=2.65 <-> Summit y=4.8!)
+        const liftGroup = new T.Group();
+        const liftStone = new T.Mesh(new T.BoxGeometry(3.6, 0.28, 3.6), pm.stone);
+        const liftDeck = new T.Mesh(new T.BoxGeometry(3.4, 0.16, 3.4), pm.timber);
+        liftDeck.position.set(0, 0.18, 0);
+        const ropeL = new T.Mesh(new T.CylinderGeometry(0.05, 0.05, 4.8, 5), pm.darkTimber);
+        ropeL.position.set(-1.5, 2.4, -1.5);
+        const ropeR = new T.Mesh(new T.CylinderGeometry(0.05, 0.05, 4.8, 5), pm.darkTimber);
+        ropeR.position.set(1.5, 2.4, 1.5);
+        liftGroup.add(liftStone, liftDeck, ropeL, ropeR);
+        liftGroup.position.set(6.0, 3.55, -8.0);
+        this.scene.add(liftGroup);
+        this.dynamicPlatforms.push({
+            id: 'quarry_lift_1',
+            type: 'quarry_lift',
+            mesh: liftGroup,
+            baseX: 6.0,
+            baseY: 3.75,
+            baseZ: -8.0,
+            x: 6.0,
+            y: 3.75,
+            z: -8.0,
+            prevX: 6.0,
+            prevY: 3.75,
+            prevZ: -8.0,
+            w: 3.6,
+            d: 3.6,
+            ampY: 1.1,
+            speed: 1.18,
+            phase: 0.0,
+            active: true
+        });
+
+        // Timber Quarry Winch Frame beside the lift
+        const winchPost = new T.Mesh(new T.BoxGeometry(0.9, 6.2, 0.9), pm.darkTimber);
+        winchPost.position.set(10.6, 5.6, -7.8);
+        const winchBeam = new T.Mesh(new T.BoxGeometry(5.8, 0.45, 0.55), pm.gold);
+        winchBeam.position.set(8.2, 8.4, -7.8);
+        this.scene.add(winchPost, winchBeam);
+        this._registerBoxCollider(10.6, -7.8, 2.0, 2.0, 9.5, 'quarry_crane_frame');
+
+        // Quarry Spring Cascade pouring down West-North cliff (preserves v201 mountain_ridge waterfallMesh assertion!)
+        if (typeof pbrApi.buildAnimatedWaterfallSetPiece === 'function') {
+            this.waterfallSetPiece = pbrApi.buildAnimatedWaterfallSetPiece(T, this.pbrTextureSet, {
+                x: -5.2,
+                y: 0.2,
+                z: -9.8,
+                width: 3.2,
+                height: 5.2,
+                rapidsLength: 5.0,
+                graphicsMode: this.graphicsMode
+            });
+            this.scene.add(this.waterfallSetPiece.group);
+            this.waterfallMesh = this.waterfallSetPiece.group;
+        } else {
+            const wfMat = new T.MeshStandardMaterial({ color: 0x38BDF8, emissive: 0x0284C7, emissiveIntensity: 0.6, transparent: true, opacity: 0.82 });
+            this.waterfallMesh = new T.Mesh(new T.BoxGeometry(2.8, 5.2, 0.45), wfMat);
+            this.waterfallMesh.position.set(-5.2, 2.4, -9.8);
+            this.scene.add(this.waterfallMesh);
+        }
+        this._registerBoxCollider(-5.2, -10.0, 3.0, 1.4, 5.4, 'quarry_spring_cliff');
+
+        // Carved PBR Cliff Outcrops & Branching Alpine Pines
+        const outcrops = [
+            [-13.8, 11.5, 1.05, 'quarry_outcrop_sw'],
+            [13.6, 11.0, 1.05, 'quarry_outcrop_se'],
+            [-13.5, -13.5, 1.2, 'quarry_outcrop_nw'],
+            [13.5, -13.5, 1.2, 'quarry_outcrop_ne']
+        ];
+        for (let i = 0; i < outcrops.length; i += 1) {
+            const [ox, oz, sc, label] = outcrops[i];
+            if (typeof pbrApi.buildRockyCliffOutcrop === 'function') {
+                this.scene.add(pbrApi.buildRockyCliffOutcrop(T, this.pbrTextureSet, { x: ox, y: 0.3, z: oz, scale: sc, rotationY: i * 0.9 }));
+            }
+            this._registerBoxCollider(ox, oz, 2.6, 2.6, 8.0, label);
+        }
+        if (typeof pbrApi.buildBranchingTree === 'function') {
+            const alpinePines = [[-11.8, 14.2, 0.65], [10.8, 14.2, 0.65], [-11.8, -17.5, 4.8], [11.8, -17.5, 4.8]];
+            for (let i = 0; i < alpinePines.length; i += 1) {
+                const [tx, tz, ty] = alpinePines[i];
+                this.scene.add(pbrApi.buildBranchingTree(T, this.pbrTextureSet, { style: 'pine', x: tx, y: ty, z: tz, scale: 1.08 }));
+            }
+        }
+
+        this._buildBeaconPavilion(0.0, 4.8, -18.4);
+        this._mountTorchBraziers([
+            [-5.2, 0.65, 13.0], [5.2, 0.65, 13.0], [-11.2, 2.15, 3.8], [11.2, 2.65, -4.5], [-6.2, 4.8, -12.8], [6.2, 4.8, -12.8]
+        ]);
+    }
+
+    // DAY 9: Gale-Force Ridge Bridge — Suspended Timber Catwalks, 2 Crosswind Gust Corridors & Warm Shelter Braziers
+    _buildWeek2Day9GaleForceRidgeBridge() {
+        const T = this.THREE;
+        const pbrApi = _getPbrApi();
+        const pm = this._getPbrMats();
+
+        // 1. South Base Camp Ledge (y = 0.65)
+        const southCamp = new T.Mesh(new T.BoxGeometry(21.0, 1.4, 7.7), pm.stone);
+        southCamp.position.set(0.0, -0.05, 10.65);
+        this.scene.add(southCamp);
+        this._registerWalkableZone(-10.5, 10.5, 6.8, 14.5, 0.65, 'ridge_south_camp');
+
+        // 2. Climbing Timber Catwalk Ramp -> West Stone Ledge (y = 2.35)
+        const rampSW = new T.Mesh(new T.BoxGeometry(3.6, 0.42, 4.0), pm.timber);
+        rampSW.position.set(-8.2, 1.45, 5.6);
+        rampSW.rotation.x = 0.42;
+        this.scene.add(rampSW);
+        this._registerWalkableZone(-10.0, -6.4, 3.8, 7.4, 1.5, 'ridge_catwalk_sw', (_x, z) => {
+            const frac = Math.max(0, Math.min(1, (7.4 - z) / 3.6));
+            return 0.65 + frac * 1.7;
+        });
+
+        const westLedge = new T.Mesh(new T.BoxGeometry(7.0, 3.0, 9.0), pm.cliff);
+        westLedge.position.set(-9.0, 0.85, 0.0);
+        const westDeck = new T.Mesh(new T.BoxGeometry(7.2, 0.3, 9.2), pm.stone);
+        westDeck.position.set(-9.0, 2.28, 0.0);
+        this.scene.add(westLedge, westDeck);
+        this._registerWalkableZone(-12.5, -5.5, -4.5, 4.5, 2.35, 'ridge_west_ledge');
+
+        // 3. Suspended Timber Ridge Catwalk #1 spanning the Central Gorge (y = 2.35)
+        const catwalkMid = new T.Mesh(new T.BoxGeometry(12.0, 0.34, 3.6), pm.timber);
+        catwalkMid.position.set(0.0, 2.22, 0.0);
+        this.scene.add(catwalkMid);
+        for (const px of [-5.2, 0.0, 5.2]) {
+            for (const pz of [-1.65, 1.65]) {
+                const post = new T.Mesh(new T.CylinderGeometry(0.11, 0.13, 1.5, 6), pm.darkTimber);
+                post.position.set(px, 3.0, pz);
+                this.scene.add(post);
+            }
+        }
+        this._registerWalkableZone(-6.0, 6.0, -1.8, 1.8, 2.35, 'ridge_catwalk_mid');
+
+        // 4. East Stone Ledge (y = 2.35) + Elevated North Timber Catwalk #2 (y = 3.45)
+        const eastLedge = new T.Mesh(new T.BoxGeometry(7.0, 3.0, 12.5), pm.cliff);
+        eastLedge.position.set(9.0, 0.85, -3.25);
+        const eastDeck = new T.Mesh(new T.BoxGeometry(7.2, 0.3, 12.7), pm.stone);
+        eastDeck.position.set(9.0, 2.28, -3.25);
+        this.scene.add(eastLedge, eastDeck);
+        this._registerWalkableZone(5.5, 12.5, -9.5, 3.0, 2.35, 'ridge_east_ledge');
+
+        const stepE = new T.Mesh(new T.BoxGeometry(4.0, 0.72, 3.0), pm.stone);
+        stepE.position.set(7.5, 2.62, -9.0);
+        this.scene.add(stepE);
+        this._registerWalkableZone(5.5, 9.5, -10.5, -7.5, 2.95, 'ridge_east_step');
+
+        const catwalkNorth = new T.Mesh(new T.BoxGeometry(8.4, 0.34, 3.4), pm.timber);
+        catwalkNorth.position.set(2.0, 3.3, -10.5);
+        this.scene.add(catwalkNorth);
+        this._registerWalkableZone(-2.2, 6.2, -12.2, -8.8, 3.45, 'ridge_catwalk_north');
+
+        // 5. High Ridge Summit Terrace (y = 4.2)
+        const summit = new T.Mesh(new T.BoxGeometry(21.0, 4.6, 8.7), pm.cliff);
+        summit.position.set(0.0, 1.9, -16.15);
+        const summitDeck = new T.Mesh(new T.BoxGeometry(21.2, 0.32, 8.9), pm.stone);
+        summitDeck.position.set(0.0, 4.1, -16.15);
+        this.scene.add(summit, summitDeck);
+        this._registerWalkableZone(-10.5, 10.5, -20.5, -11.8, 4.2, 'ridge_north_summit');
+
+        // Windbreak stone shelter walls flanking the ledges + cliff outcrops + alpine pines
+        const wbW = new T.Mesh(new T.BoxGeometry(1.6, 2.2, 2.4), pm.fortress);
+        wbW.position.set(-11.8, 3.45, -0.5);
+        const wbE = new T.Mesh(new T.BoxGeometry(1.6, 2.2, 2.4), pm.fortress);
+        wbE.position.set(11.8, 3.45, -3.5);
+        this.scene.add(wbW, wbE);
+        this._registerBoxCollider(-11.8, -0.5, 1.6, 2.4, 5.2, 'bridge_windbreak_w');
+        this._registerBoxCollider(11.8, -3.5, 1.6, 2.4, 5.2, 'bridge_windbreak_e');
+
+        const cliffs = [
+            [-13.8, 9.5, 'ridge_cliff_sw'], [13.8, 9.5, 'ridge_cliff_se'],
+            [-13.5, -14.5, 'ridge_cliff_nw'], [13.5, -14.5, 'ridge_cliff_ne']
+        ];
+        for (let i = 0; i < cliffs.length; i += 1) {
+            const [cx, cz, label] = cliffs[i];
+            if (typeof pbrApi.buildRockyCliffOutcrop === 'function') {
+                this.scene.add(pbrApi.buildRockyCliffOutcrop(T, this.pbrTextureSet, { x: cx, y: 0.3, z: cz, scale: 1.12, rotationY: i * 1.2 }));
+            }
+            this._registerBoxCollider(cx, cz, 2.6, 2.6, 8.0, label);
+        }
+        if (typeof pbrApi.buildBranchingTree === 'function') {
+            this.scene.add(pbrApi.buildBranchingTree(T, this.pbrTextureSet, { style: 'pine', x: -9.8, y: 0.65, z: 13.6, scale: 1.05 }));
+            this.scene.add(pbrApi.buildBranchingTree(T, this.pbrTextureSet, { style: 'pine', x: 9.8, y: 0.65, z: 13.6, scale: 1.05 }));
+            this.scene.add(pbrApi.buildBranchingTree(T, this.pbrTextureSet, { style: 'pine', x: -9.2, y: 4.2, z: -18.8, scale: 1.1 }));
+            this.scene.add(pbrApi.buildBranchingTree(T, this.pbrTextureSet, { style: 'pine', x: 9.2, y: 4.2, z: -18.8, scale: 1.1 }));
+        }
+
+        // 2 Periodic Crosswind Gust Corridors across the suspended ridge catwalks!
+        const makeRidgeGust = (id, minX, maxX, minZ, maxZ, minY, dirX, dirZ, phase) => {
+            const cx = (minX + maxX) * 0.5;
+            const cz = (minZ + maxZ) * 0.5;
+            const ribbonMat = new T.MeshStandardMaterial({
+                color: 0xBAE6FD,
+                emissive: 0x38BDF8,
+                emissiveIntensity: 0.95,
+                transparent: true,
+                opacity: 0.28,
+                side: T.DoubleSide
+            });
+            const ribbon = new T.Mesh(new T.BoxGeometry(maxX - minX, 1.35, maxZ - minZ), ribbonMat);
+            ribbon.position.set(cx, minY + 1.25, cz);
+            this.scene.add(ribbon);
+            this.windGustZones.push({
+                id, minX, maxX, minZ, maxZ, minY, dirX, dirZ,
+                force: 6.5, cycleSec: 5.8, activeStart: 3.5, phase,
+                active: false, intensity: 0, mesh: ribbon
+            });
+        };
+        makeRidgeGust('ridge_gust_1', -4.8, 4.8, -1.8, 1.8, 1.9, 0, 1, 0.0);
+        makeRidgeGust('ridge_gust_2', -2.0, 5.8, -12.2, -8.8, 2.8, 0, -1, 2.4);
+
+        // 6 Warm Amber Shelter Braziers steadying the cliffside crossing!
+        this._buildBeaconPavilion(0.0, 4.2, -18.5);
+        this._mountTorchBraziers([
+            [-6.0, 2.35, 3.6], [-6.0, 2.35, -3.6], [6.0, 2.35, 2.4],
+            [6.0, 2.35, -8.4], [-5.5, 4.2, -13.2], [5.5, 4.2, -13.2]
+        ]);
+    }
+
+    // DAY 10: Alpine Waterfall Ravine — Animated Waterfall Set-Piece, Geyser Bounce Pads & Crumbling Rock Ledges
+    _buildWeek2Day10AlpineWaterfallRavine() {
+        const T = this.THREE;
+        const pbrApi = _getPbrApi();
+        const pm = this._getPbrMats();
+
+        // 1. South Ravine Base Landing (y = 0.65)
+        const southPad = new T.Mesh(new T.BoxGeometry(23.0, 1.4, 7.6), pm.stone);
+        southPad.position.set(0.0, -0.05, 11.0);
+        this.scene.add(southPad);
+        this._registerWalkableZone(-11.5, 11.5, 7.2, 14.8, 0.65, 'ravine_south_pad');
+
+        // 2. West & East Ravine Bluffs (y = 2.65 and y = 3.35)
+        const westBluff = new T.Mesh(new T.BoxGeometry(8.4, 3.2, 7.8), pm.cliff);
+        westBluff.position.set(-9.0, 1.05, 0.9);
+        const westTop = new T.Mesh(new T.BoxGeometry(8.6, 0.3, 8.0), pm.mossy);
+        westTop.position.set(-9.0, 2.58, 0.9);
+        this.scene.add(westBluff, westTop);
+        this._registerWalkableZone(-13.2, -4.8, -3.0, 4.8, 2.65, 'ravine_west_bluff');
+
+        const eastBluff = new T.Mesh(new T.BoxGeometry(8.4, 3.9, 9.0), pm.cliff);
+        eastBluff.position.set(9.0, 1.4, -3.0);
+        const eastTop = new T.Mesh(new T.BoxGeometry(8.6, 0.3, 9.2), pm.mossy);
+        eastTop.position.set(9.0, 3.28, -3.0);
+        this.scene.add(eastBluff, eastTop);
+        this._registerWalkableZone(4.8, 13.2, -7.5, 1.5, 3.35, 'ravine_east_bluff');
+
+        // 3. Alpine Summit Overlook Plateau (y = 5.0)
+        const summit = new T.Mesh(new T.BoxGeometry(22.0, 5.4, 8.0), pm.cliff);
+        summit.position.set(0.0, 2.3, -16.5);
+        const summitTop = new T.Mesh(new T.BoxGeometry(22.2, 0.34, 8.2), pm.stone);
+        summitTop.position.set(0.0, 4.88, -16.5);
+        this.scene.add(summit, summitTop);
+        this._registerWalkableZone(-11.0, 11.0, -20.5, -12.5, 5.0, 'ravine_summit_overlook');
+
+        // 4. Dramatic Mountain Waterfall Ravine using buildAnimatedWaterfallSetPiece!
+        if (typeof pbrApi.buildAnimatedWaterfallSetPiece === 'function') {
+            this.waterfallSetPiece = pbrApi.buildAnimatedWaterfallSetPiece(T, this.pbrTextureSet, {
+                x: 0.0,
+                y: 0.2,
+                z: -11.5,
+                width: 6.4,
+                height: 8.6,
+                rapidsLength: 18.0,
+                graphicsMode: this.graphicsMode
+            });
+            this.scene.add(this.waterfallSetPiece.group);
+            this.waterfallMesh = this.waterfallSetPiece.group;
+        } else {
+            const wfMat = new T.MeshStandardMaterial({ color: 0x38BDF8, emissive: 0x0284C7, emissiveIntensity: 0.65, transparent: true, opacity: 0.85 });
+            this.waterfallMesh = new T.Mesh(new T.BoxGeometry(6.2, 8.4, 0.6), wfMat);
+            this.waterfallMesh.position.set(0.0, 4.0, -11.5);
+            this.scene.add(this.waterfallMesh);
+        }
+        this._registerBoxCollider(0.0, -11.4, 6.2, 1.6, 8.6, 'ravine_waterfall_wall');
+
+        // 5. 2 Springy Geyser Bounce Pads launching player up the alpine bluffs!
+        const makeGeyserPad = (id, gx, gy, gz, launchVy) => {
+            const gGroup = new T.Group();
+            const vent = new T.Mesh(new T.CylinderGeometry(1.15, 1.4, 0.28, 12), pm.mossy);
+            const jetRing = new T.Mesh(
+                new T.TorusGeometry(0.95, 0.16, 8, 22),
+                new T.MeshStandardMaterial({ color: 0x38BDF8, emissive: 0x0EA5E9, emissiveIntensity: 1.7 })
+            );
+            jetRing.rotation.x = Math.PI / 2;
+            jetRing.position.set(0, 0.24, 0);
+            gGroup.add(vent, jetRing);
+            gGroup.position.set(gx, gy + 0.1, gz);
+            this.scene.add(gGroup);
+            this.bouncePads.push({ id, x: gx, y: gy, z: gz, radius: 1.45, launchVy, cooldown: 0, mesh: gGroup });
+        };
+        makeGeyserPad('geyser_pad_1', -7.2, 0.65, 8.6, 12.2);
+        makeGeyserPad('geyser_pad_2', 7.8, 3.35, -6.2, 12.4);
+
+        // 6. 3 Temporary Crumbling Rock Ledges spanning the foaming Waterfall Ravine!
+        const crumbSpecs = [
+            [-2.8, 2.85, 0.6],
+            [0.2, 3.05, -0.9],
+            [3.0, 3.25, -2.4]
+        ];
+        for (let i = 0; i < crumbSpecs.length; i += 1) {
+            const [cx, cy, cz] = crumbSpecs[i];
+            const cMat = new T.MeshStandardMaterial({ color: 0x94A3B8, emissive: 0xF59E0B, emissiveIntensity: 0.15, roughness: 0.88 });
+            const ledge = new T.Mesh(new T.BoxGeometry(3.0, 0.44, 2.8), cMat);
+            ledge.position.set(cx, cy - 0.18, cz);
+            this.scene.add(ledge);
+            this.dynamicPlatforms.push({
+                id: `ravine_crumble_${i}`,
+                type: 'crumbling_ledge',
+                mesh: ledge,
+                baseX: cx,
+                baseY: cy,
+                baseZ: cz,
+                x: cx,
+                y: cy,
+                z: cz,
+                prevX: cx,
+                prevY: cy,
+                prevZ: cz,
+                w: 3.0,
+                d: 2.8,
+                state: 'solid',
+                timer: 0,
+                active: true
+            });
+        }
+
+        // Flanking Rocky Cliff Outcrops & Branching Alpine Pines
+        const outcrops = [
+            [-14.0, 11.5, 'ravine_cliff_sw'], [14.0, 11.5, 'ravine_cliff_se'],
+            [-14.4, -1.0, 'ravine_cliff_w'], [14.4, -3.0, 'ravine_cliff_e']
+        ];
+        for (let i = 0; i < outcrops.length; i += 1) {
+            const [ox, oz, label] = outcrops[i];
+            if (typeof pbrApi.buildRockyCliffOutcrop === 'function') {
+                this.scene.add(pbrApi.buildRockyCliffOutcrop(T, this.pbrTextureSet, { x: ox, y: 0.3, z: oz, scale: 1.15, rotationY: i * 1.1 }));
+            }
+            this._registerBoxCollider(ox, oz, 2.4, 2.8, 8.5, label);
+        }
+        if (typeof pbrApi.buildBranchingTree === 'function') {
+            this.scene.add(pbrApi.buildBranchingTree(T, this.pbrTextureSet, { style: 'pine', x: -10.5, y: 0.65, z: 13.8, scale: 1.08 }));
+            this.scene.add(pbrApi.buildBranchingTree(T, this.pbrTextureSet, { style: 'pine', x: 10.5, y: 0.65, z: 13.8, scale: 1.08 }));
+            this.scene.add(pbrApi.buildBranchingTree(T, this.pbrTextureSet, { style: 'pine', x: -9.8, y: 5.0, z: -18.8, scale: 1.14 }));
+            this.scene.add(pbrApi.buildBranchingTree(T, this.pbrTextureSet, { style: 'pine', x: 9.8, y: 5.0, z: -18.8, scale: 1.14 }));
+        }
+
+        this._buildBeaconPavilion(0.0, 5.0, -18.5);
+        this._mountTorchBraziers([
+            [-9.5, 0.65, 13.0], [9.5, 0.65, 13.0], [-11.8, 2.65, 3.6], [11.8, 3.35, -6.2], [-6.5, 5.0, -14.0], [6.5, 5.0, -14.0]
+        ]);
+    }
+
+    // Default Highland Switchback Ridge (Days 15, 16, 17, 18, 21)
+    _buildDefaultMountainRidgeBiome() {
         const T = this.THREE;
         const cliffMat = new T.MeshStandardMaterial({ color: 0x6B7280, roughness: 0.9, flatShading: true });
         const grassMat = new T.MeshStandardMaterial({ color: 0x3F8E47, roughness: 0.86, flatShading: true });
@@ -3208,10 +4332,19 @@ export class DawnbreakMissionEngine {
                     p.mesh.position.set(p.x, p.y - 0.18, p.z);
                     p.mesh.rotation.z = Math.sin(t * 2.1 + p.phase) * 0.04;
                 }
-            } else if (p.type === 'crane_lift') {
+            } else if (p.type === 'crane_lift' || p.type === 'quarry_lift') {
                 p.y = p.baseY + Math.sin(t * p.speed + p.phase) * p.ampY;
                 p.active = true;
                 if (p.mesh) p.mesh.position.set(p.x, p.y - 0.17, p.z);
+            } else if (p.type === 'drifting_timber') {
+                p.x = p.baseX + Math.sin(t * p.speed + p.phase) * p.ampX;
+                p.z = p.baseZ + Math.cos(t * p.speed * 0.65 + p.phase) * p.ampZ;
+                p.y = p.baseY + Math.sin(t * 2.2 + p.phase) * 0.09;
+                if (p.mesh) {
+                    p.mesh.position.set(p.x, p.y, p.z);
+                    p.mesh.rotation.y = Math.sin(t * 0.8 + p.phase) * 0.18;
+                    p.mesh.rotation.z = Math.cos(t * 2.1 + p.phase) * 0.06;
+                }
             } else if (p.type === 'tidal_stone') {
                 const wave = Math.sin(t * p.speed + p.phase);
                 // Rises cleanly above tide (y=0.65) and dips below water (y=-0.55)
@@ -3645,6 +4778,9 @@ export class DawnbreakMissionEngine {
         } else if (this.waterfallMesh && this.waterfallMesh.material) {
             this.waterfallMesh.material.emissiveIntensity = 0.45 + Math.sin(this.elapsedSec * 5.0) * 0.14;
         }
+        if (this.lighthouseHandle && typeof this.lighthouseHandle.update === 'function') {
+            this.lighthouseHandle.update(this.elapsedSec);
+        }
         for (let i = 0; i < this.bannerMeshes.length; i += 1) {
             this.bannerMeshes[i].rotation.y = Math.sin(this.elapsedSec * 2.8 + i) * 0.25;
         }
@@ -3782,9 +4918,11 @@ export class DawnbreakMissionEngine {
         const regionLabel = String(this.region || 'harbor_port').replace(/_/g, ' ');
         const objLabel = (target && target.label) ? String(target.label) : `Step ${stepNum}`;
         const week1Bank = WEEK1_STEP_PROMPT_BANKS[dayNum];
+        const week2Bank = WEEK2_STEP_PROMPT_BANKS[dayNum];
+        const activeDayBank = week1Bank || week2Bank;
         let pick;
-        if (Array.isArray(week1Bank) && week1Bank.length > 0) {
-            const entry = week1Bank[idx % week1Bank.length];
+        if (Array.isArray(activeDayBank) && activeDayBank.length > 0) {
+            const entry = activeDayBank[idx % activeDayBank.length];
             pick = { q: entry.q, c: Array.from(entry.c) };
         } else {
             const bank = [
@@ -4450,6 +5588,10 @@ export class DawnbreakMissionEngine {
             try { this.waterfallSetPiece.dispose(); } catch (_err) {}
             this.waterfallSetPiece = null;
         }
+        if (this.lighthouseHandle && typeof this.lighthouseHandle.dispose === 'function') {
+            try { this.lighthouseHandle.dispose(); } catch (_err) {}
+            this.lighthouseHandle = null;
+        }
         if (this.pbrTextureSet && typeof this.pbrTextureSet.dispose === 'function') {
             try { this.pbrTextureSet.dispose(); } catch (_err) {}
             this.pbrTextureSet = null;
@@ -4527,6 +5669,8 @@ export const KoinoniaDawnbreak3D = {
     SERVANT_ROLE_META,
     WEEK1_DAY_VARIANTS,
     WEEK1_STEP_PROMPT_BANKS,
+    WEEK2_DAY_VARIANTS,
+    WEEK2_STEP_PROMPT_BANKS,
     resolveBiomeForDay,
     resolveMoodPalette,
     sampleBiomeGroundY,

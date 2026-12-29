@@ -31,6 +31,7 @@
 
 export const VISUAL_PBR_VERSION = 211;
 export const LIVING_WORLD_VERSION = 212;
+export const WEEK2_PBR_VERSION = 213;
 
 function createSeededPrng(seed = 211001) {
     let s = (Number(seed) || 211001) >>> 0;
@@ -1546,10 +1547,229 @@ export function createFriendlyIslandDogs(THREE, scene, spots = [], opts = {}) {
     return { group, dogs, count: dogs.length, update, dispose };
 }
 
+/**
+ * v213 — Lightweight, leak-free Main Island surface PBR texture generator
+ * (cobblestone courtyard pavers, lush meadow terrain & weathered pier timber).
+ * Supports eco (128px) vs standard (256px), anisotropic sharpening, and
+ * graceful headless Node VM fallback when Canvas 2D is unavailable.
+ */
+export function createWorldSurfacePBRMaps(THREE, opts = {}) {
+    const isEco = String(opts.graphicsMode || (opts.ecoGraphics ? 'eco' : 'standard')) === 'eco';
+    const texSize = isEco ? 128 : 256;
+    const aniso = isEco ? 4 : 8;
+    const rand = createSeededPrng(opts.seed || 213001);
+    let cobblestoneMap = null;
+    let terrainMap = null;
+    let timberMap = null;
+    let proceduralCanvasActive = false;
+
+    const cobblePair = createSafeCanvas2D(texSize);
+    if (cobblePair) {
+        proceduralCanvasActive = true;
+        paintStoneMasonry(cobblePair.ctx, null, texSize, rand, {
+            base: '#D6CFC4',
+            mortar: '#78716C',
+            rows: 8,
+            cols: 6,
+            tones: ['#E7DFD3', '#D6CEC2', '#EFE8DC', '#C9BFB2', '#DDD5C9']
+        });
+        cobblestoneMap = wrapCanvasTexture(THREE, cobblePair.canvas, {
+            repeatX: Number(opts.cobbleRepeat) || 4,
+            repeatY: Number(opts.cobbleRepeat) || 4,
+            srgb: true,
+            anisotropy: aniso
+        });
+    }
+
+    const terrainPair = createSafeCanvas2D(texSize);
+    if (terrainPair) {
+        proceduralCanvasActive = true;
+        const c = terrainPair.ctx;
+        c.fillStyle = '#4C8D56';
+        c.fillRect(0, 0, texSize, texSize);
+        const grassTones = ['rgba(94,163,99,0.34)', 'rgba(63,122,40,0.28)', 'rgba(134,197,114,0.22)', 'rgba(116,96,64,0.16)'];
+        const flecks = isEco ? 140 : 280;
+        for (let i = 0; i < flecks; i += 1) {
+            c.fillStyle = grassTones[i % grassTones.length];
+            const rx = rand() * texSize;
+            const ry = rand() * texSize;
+            const rw = 2 + rand() * (texSize * 0.045);
+            const rh = 2 + rand() * (texSize * 0.032);
+            c.fillRect(rx, ry, rw, rh);
+        }
+        terrainMap = wrapCanvasTexture(THREE, terrainPair.canvas, {
+            repeatX: Number(opts.terrainRepeat) || 6,
+            repeatY: Number(opts.terrainRepeat) || 6,
+            srgb: true,
+            anisotropy: aniso
+        });
+    }
+
+    const timberPair = createSafeCanvas2D(texSize);
+    if (timberPair) {
+        proceduralCanvasActive = true;
+        paintWeatheredTimber(timberPair.ctx, null, texSize, rand);
+        timberMap = wrapCanvasTexture(THREE, timberPair.canvas, {
+            repeatX: Number(opts.timberRepeat) || 2,
+            repeatY: Number(opts.timberRepeat) || 2,
+            srgb: true,
+            anisotropy: aniso
+        });
+    }
+
+    let disposed = false;
+    return {
+        version: WEEK2_PBR_VERSION,
+        graphicsMode: isEco ? 'eco' : 'standard',
+        texSize,
+        proceduralCanvasActive,
+        cobblestoneMap,
+        terrainMap,
+        timberMap,
+        dispose() {
+            if (disposed) return;
+            disposed = true;
+            for (const tex of [cobblestoneMap, terrainMap, timberMap]) {
+                if (tex && typeof tex.dispose === 'function') {
+                    try { tex.dispose(); } catch (_e) {}
+                }
+            }
+        }
+    };
+}
+
+/**
+ * v213 — Towering Illuminated PBR Coastal Lighthouse Landmark (Day 14 Co-Op Op 2)
+ * Features carved stone plinth, banded masonry tower, railed lantern gallery,
+ * glowing warm lantern room, and rotating dual volumetric golden beacon beams.
+ */
+export function buildCoastalLighthouseLandmark(THREE, pbrSet, opts = {}) {
+    const T = THREE;
+    const g = new T.Group();
+    const m = (pbrSet && pbrSet.materials) || {};
+    const stone = m.stoneMasonry || new T.MeshStandardMaterial({ color: 0xF1F5F9, roughness: 0.78 });
+    const fortress = m.fortressStone || new T.MeshStandardMaterial({ color: 0x475569, roughness: 0.86 });
+    const iron = m.ironTrim || new T.MeshStandardMaterial({ color: 0x1E293B, roughness: 0.48, metalness: 0.55 });
+    const stripeMat = new T.MeshStandardMaterial({ color: 0xDC2626, roughness: 0.68, metalness: 0.06 });
+    const roofCapMat = new T.MeshStandardMaterial({ color: 0x0F766E, roughness: 0.45, metalness: 0.35 });
+    const lanternMat = new T.MeshStandardMaterial({
+        color: 0xFEF9C3,
+        map: m.warmWindow ? m.warmWindow.map : undefined,
+        emissive: 0xF59E0B,
+        emissiveIntensity: 2.1,
+        roughness: 0.18
+    });
+    const beamMat = new T.MeshStandardMaterial({
+        color: 0xFEF08A,
+        emissive: 0xF59E0B,
+        emissiveIntensity: 1.85,
+        transparent: true,
+        opacity: 0.24,
+        side: T.DoubleSide,
+        depthWrite: false
+    });
+
+    const towerH = Number(opts.height) || 11.4;
+    const baseRad = Number(opts.radius) || 2.35;
+
+    // 1. Carved octagonal stone plinth & stepped doorway base
+    const plinth = new T.Mesh(new T.CylinderGeometry(baseRad * 1.18, baseRad * 1.34, 1.45, 8), fortress);
+    plinth.position.set(0, 0.72, 0);
+    g.add(plinth);
+
+    // 2. Banded lighthouse masonry shaft (whitewashed stone + crimson coastal bands)
+    const segCount = 5;
+    const segH = towerH / segCount;
+    for (let i = 0; i < segCount; i += 1) {
+        const rBot = baseRad * (1.06 - i * 0.075);
+        const rTop = baseRad * (1.06 - (i + 1) * 0.075);
+        const seg = new T.Mesh(
+            new T.CylinderGeometry(rTop, rBot, segH + 0.04, 12),
+            i % 2 === 1 ? stripeMat : stone
+        );
+        seg.position.set(0, 1.4 + (i + 0.5) * segH, 0);
+        g.add(seg);
+    }
+
+    // 3. Recessed timber harbor door & vertical stairwell windows
+    const door = new T.Mesh(new T.BoxGeometry(1.15, 2.0, 0.32), iron);
+    door.position.set(0, 2.1, baseRad * 1.02);
+    g.add(door);
+    for (let w = 0; w < 3; w += 1) {
+        const wy = 4.2 + w * 2.55;
+        const win = new T.Mesh(new T.BoxGeometry(0.54, 0.85, 0.22), lanternMat);
+        win.position.set(0, wy, baseRad * (0.94 - w * 0.09));
+        g.add(win);
+    }
+
+    // 4. Railed Lantern Gallery Deck
+    const galleryY = 1.4 + towerH;
+    const galleryDeck = new T.Mesh(new T.CylinderGeometry(baseRad * 0.92, baseRad * 0.82, 0.45, 12), fortress);
+    galleryDeck.position.set(0, galleryY, 0);
+    const galleryRail = new T.Mesh(new T.TorusGeometry(baseRad * 0.88, 0.08, 6, 18), iron);
+    galleryRail.rotation.x = Math.PI / 2;
+    galleryRail.position.set(0, galleryY + 0.65, 0);
+    g.add(galleryDeck, galleryRail);
+
+    // 5. Glowing Glass Lantern Room, Iron Mullions & Copper Cupola Dome
+    const lanternCore = new T.Mesh(new T.CylinderGeometry(baseRad * 0.62, baseRad * 0.64, 1.75, 10), lanternMat);
+    lanternCore.position.set(0, galleryY + 1.05, 0);
+    const cupolaRoof = new T.Mesh(new T.ConeGeometry(baseRad * 0.84, 1.65, 10), roofCapMat);
+    cupolaRoof.position.set(0, galleryY + 2.65, 0);
+    const finial = new T.Mesh(new T.CylinderGeometry(0.05, 0.1, 1.3, 6), iron);
+    finial.position.set(0, galleryY + 3.9, 0);
+    g.add(lanternCore, cupolaRoof, finial);
+
+    // 6. Rotating Dual Volumetric Golden Beacon Beams
+    const beamPivot = new T.Group();
+    beamPivot.position.set(0, galleryY + 1.05, 0);
+    const beamLen = Number(opts.beamLength) || 22.0;
+    const beamGeo = new T.ConeGeometry(3.4, beamLen, 10, 1, true);
+    const beamA = new T.Mesh(beamGeo, beamMat);
+    beamA.rotation.z = Math.PI / 2;
+    beamA.position.set(beamLen * 0.5 + 0.5, 0, 0);
+    const beamB = new T.Mesh(beamGeo, beamMat);
+    beamB.rotation.z = -Math.PI / 2;
+    beamB.position.set(-(beamLen * 0.5 + 0.5), 0, 0);
+    beamPivot.add(beamA, beamB);
+    g.add(beamPivot);
+
+    g.position.set(opts.x || 0, opts.y || 0, opts.z || 0);
+    g.userData.architecturalType = 'coastal_lighthouse';
+
+    let disposed = false;
+    return {
+        group: g,
+        beamPivot,
+        lanternCore,
+        update(elapsedSec = 0) {
+            if (disposed) return;
+            const t = Number.isFinite(Number(elapsedSec)) ? Number(elapsedSec) : 0;
+            beamPivot.rotation.y = t * 0.92;
+            lanternMat.emissiveIntensity = 1.85 + Math.sin(t * 3.6) * 0.35;
+        },
+        dispose() {
+            if (disposed) return;
+            disposed = true;
+            for (const mat of [stripeMat, roofCapMat, lanternMat, beamMat]) {
+                if (mat && typeof mat.dispose === 'function') {
+                    try { mat.dispose(); } catch (_e) {}
+                }
+            }
+            if (beamGeo && typeof beamGeo.dispose === 'function') {
+                try { beamGeo.dispose(); } catch (_e) {}
+            }
+        }
+    };
+}
+
 export const KoinoniaVisualPBR = {
     LIVING_WORLD_VERSION,
+    WEEK2_PBR_VERSION,
     createFoliagePBRMaps,
+    createWorldSurfacePBRMaps,
     buildBranchingTree,
+    buildCoastalLighthouseLandmark,
     createSoaringBirdFlock,
     createFriendlyIslandDogs,
     VISUAL_PBR_VERSION,
