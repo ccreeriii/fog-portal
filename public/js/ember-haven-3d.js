@@ -32,7 +32,7 @@ import {
     buildSanctuaryRelicsGroup,
     updateSanctuaryRelics,
     createChapterStage
-} from './ember-haven-chapters.js?v=219';
+} from './ember-haven-chapters.js?v=220';
 import {
     DEFAULT_ARCHIPELAGO_PLACES,
     PUBLIC_GENERAL_DISTRICTS,
@@ -62,35 +62,35 @@ import {
     stepFreeRoamWalker,
     createOuterCrowdManager,
     updatePlayerWalk
-} from './koinonia-world-map.js?v=219';
+} from './koinonia-world-map.js?v=220';
 import {
     composeKoinoniaPostcard
-} from './koinonia-postcard.js?v=219';
+} from './koinonia-postcard.js?v=220';
 import {
     KoinoniaSports
-} from './koinonia-sports.js?v=219';
+} from './koinonia-sports.js?v=220';
 import {
     KoinoniaStoryRescue
-} from './koinonia-story-rescue.js?v=219';
+} from './koinonia-story-rescue.js?v=220';
 import {
     KoinoniaObbyCore,
     formatSpeedrunMs
-} from './koinonia-obby-core.js?v=219';
+} from './koinonia-obby-core.js?v=220';
 import {
     KoinoniaAlphaSession1
-} from './koinonia-alpha-session1.js?v=219';
+} from './koinonia-alpha-session1.js?v=220';
 import {
     KoinoniaAlphaSession2
-} from './koinonia-alpha-session2.js?v=219';
+} from './koinonia-alpha-session2.js?v=220';
 import {
     buildScenicHorizonBackdrop
-} from './koinonia-scenic-horizon.js?v=219';
+} from './koinonia-scenic-horizon.js?v=220';
 import {
     KoinoniaAlphaHub
-} from './koinonia-alpha-hub.js?v=219';
-import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=219';
-import { KoinoniaSummitTrials } from './koinonia-summit-trials.js?v=219';
-import { createMainMapCameraRig, stepAvatarHeading } from './koinonia-main-map-rig.js?v=219';
+} from './koinonia-alpha-hub.js?v=220';
+import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=220';
+import { KoinoniaSummitTrials } from './koinonia-summit-trials.js?v=220';
+import { createMainMapCameraRig, stepAvatarHeading } from './koinonia-main-map-rig.js?v=220';
 
 const TREE_STAGE_THRESHOLDS = [0, 100, 300, 600, 1000, 1600, 2500];
 
@@ -1492,6 +1492,7 @@ const EmberHavenEngine = {
                 if (typeof data.accessMode === 'string') this.featureAccessState.accessMode = data.accessMode;
                 if (typeof data.guestModeEnabled === 'boolean') this.featureAccessState.guestModeEnabled = data.guestModeEnabled;
                 if (typeof data.canEnterKoinonia === 'boolean') this.featureAccessState.canEnterKoinonia = data.canEnterKoinonia;
+                if (typeof data.canViewOnlineRoster === 'boolean') this.featureAccessState.canViewOnlineRoster = data.canViewOnlineRoster;
                 this.featureAccessState.loaded = true;
                 if (this.isOpenFlag) {
                     if (this.featureAccessState.accessMode === 'testers_only' && this.featureAccessState.canEnterKoinonia === false) {
@@ -1499,6 +1500,7 @@ const EmberHavenEngine = {
                     } else {
                         this.renderHUD();
                         this.syncTorchLabsFeedbackFab();
+                        this.syncLeaderOnlinePill();
                     }
                 }
             }
@@ -1584,6 +1586,7 @@ const EmberHavenEngine = {
     },
     canManageTestCrew() { return Boolean(this.featureAccessState && this.featureAccessState.canManageFeatures); },
     canSubmitTesterNote() { return Boolean(this.featureAccessState && this.featureAccessState.canSubmitFeedback); },
+    canViewOnlineRoster() { return Boolean(this.featureAccessState && this.featureAccessState.canViewOnlineRoster); },
     async fetchTestCrewData(query = '') {
         if (!this.testCrewState) this.testCrewState = { loading: false, query: '', testers: [], candidates: [], feedback: [], errorMsg: '' };
         this.testCrewState.loading = true;
@@ -1788,6 +1791,26 @@ const EmberHavenEngine = {
                 this.closeTorchLabsFeedbackOverlay();
                 return;
             }
+            if (t.closest('[data-eh-open-online-roster]')) {
+                ev.preventDefault();
+                void this.openOnlineRosterOverlay();
+                return;
+            }
+            if (t.closest('[data-eh-online-roster-refresh]')) {
+                ev.preventDefault();
+                void this.refreshOnlineRosterModal();
+                return;
+            }
+            if (t.closest('[data-eh-online-roster-close]')) {
+                ev.preventDefault();
+                this.closeOnlineRosterOverlay();
+                return;
+            }
+            const rosterBackdrop = document.getElementById('ehOnlineRosterOverlay');
+            if (rosterBackdrop && t === rosterBackdrop) {
+                this.closeOnlineRosterOverlay();
+                return;
+            }
             const backdrop = document.getElementById('ehTorchLabsFeedbackOverlay');
             if (backdrop && t === backdrop) {
                 this.closeTorchLabsFeedbackOverlay();
@@ -1819,6 +1842,115 @@ const EmberHavenEngine = {
             fab.setAttribute('aria-label', 'Send TorchLabs Observation');
             fab.innerHTML = '<span class="eh-torchlabs-fab__flame" aria-hidden="true">🔥</span><span class="eh-torchlabs-fab__label">Lab</span>';
             document.body.appendChild(fab);
+        }
+    },
+    syncLeaderOnlinePill() {
+        if (typeof document === 'undefined' || !document.body) return;
+        const blockedByBeta = Boolean(this.featureAccessState && this.featureAccessState.accessMode === 'testers_only' && this.featureAccessState.canEnterKoinonia === false);
+        const shouldShow = Boolean(this.isOpenFlag && this.canViewOnlineRoster() && !blockedByBeta);
+        let pill = document.getElementById('ehLeaderOnlinePill');
+        if (!shouldShow) {
+            if (pill && pill.parentNode) pill.parentNode.removeChild(pill);
+            return;
+        }
+        this.bindTorchLabsGlobalListeners();
+        const cnt = Math.max(1, Number(this.presenceOnlineCount) || 1);
+        if (!pill) {
+            pill = document.createElement('button');
+            pill.type = 'button';
+            pill.id = 'ehLeaderOnlinePill';
+            pill.className = 'eh-leader-online-pill';
+            pill.setAttribute('data-eh-open-online-roster', '1');
+            pill.setAttribute('aria-label', 'View Online Players (Leaders Only)');
+            document.body.appendChild(pill);
+        }
+        pill.innerHTML = '<span class="eh-leader-online-pill__dot" aria-hidden="true">🟢</span><span class="eh-leader-online-pill__cnt">' + cnt + '</span>';
+    },
+    removeLeaderOnlinePill() {
+        if (typeof document === 'undefined') return;
+        const pill = document.getElementById('ehLeaderOnlinePill');
+        if (pill && pill.parentNode) pill.parentNode.removeChild(pill);
+        this.closeOnlineRosterOverlay();
+    },
+    closeOnlineRosterOverlay() {
+        if (typeof document === 'undefined') return;
+        const ov = document.getElementById('ehOnlineRosterOverlay');
+        if (ov && ov.parentNode) ov.parentNode.removeChild(ov);
+    },
+    async openOnlineRosterOverlay() {
+        if (!this.canViewOnlineRoster() || typeof document === 'undefined' || !document.body) return;
+        this.closeOnlineRosterOverlay();
+        this.bindTorchLabsGlobalListeners();
+        const ov = document.createElement('div');
+        ov.id = 'ehOnlineRosterOverlay';
+        ov.className = 'eh-torchlabs-overlay';
+        ov.setAttribute('role', 'dialog');
+        ov.setAttribute('aria-modal', 'true');
+        ov.setAttribute('aria-label', 'Online Players in Koinonia');
+        ov.innerHTML = `
+            <div class="eh-torchlabs-modal eh-online-roster-modal">
+                <div class="eh-torchlabs-modal__head">
+                    <div>
+                        <span class="eh-torchlabs-eyebrow">👑 Leader Access Only</span>
+                        <h3 class="eh-torchlabs-title">Online in Koinonia</h3>
+                    </div>
+                    <div style="display:flex;gap:6px;align-items:center;">
+                        <button type="button" class="eh-torchlabs-close" data-eh-online-roster-refresh="1" aria-label="Refresh">🔄</button>
+                        <button type="button" class="eh-torchlabs-close" data-eh-online-roster-close="1" aria-label="Close">✕</button>
+                    </div>
+                </div>
+                <div id="ehOnlineRosterBody" class="eh-online-roster-body">Loading live players...</div>
+            </div>
+        `;
+        document.body.appendChild(ov);
+        await this.refreshOnlineRosterModal();
+    },
+    async refreshOnlineRosterModal() {
+        if (typeof document === 'undefined') return;
+        const bodyEl = document.getElementById('ehOnlineRosterBody');
+        if (!bodyEl) return;
+        bodyEl.innerHTML = '<p class="eh-online-roster-empty">Refreshing live roster...</p>';
+        try {
+            const res = await fetch('/api/koinonia/moderation/online-roster', { credentials: 'same-origin', cache: 'no-store' });
+            const data = await res.json().catch(() => null);
+            if (!res.ok || !data || !data.ok) {
+                bodyEl.innerHTML = '<p class="eh-online-roster-empty">' + escapeHtml((data && data.error) || 'Unable to load online roster.') + '</p>';
+                return;
+            }
+            const totalOnline = Number(data.totalOnline) || 0;
+            const incogCount = Number(data.incognitoCount) || 0;
+            const sseCount = Number(data.sseConnections) || 0;
+            const players = Array.isArray(data.players) ? data.players : [];
+            const counts = (data.countsByHub && typeof data.countsByHub === 'object') ? data.countsByHub : {};
+            const hubLabels = [['dawnbreak', 'Dawnbreak'], ['summit', 'Summit'], ['sports', 'Sports'], ['builders', 'Builders'], ['campaigns', 'Campaigns']];
+            const activeHubs = hubLabels.filter(([k]) => Number(counts[k]) > 0).map(([k, lbl]) => `<span class="eh-online-roster-chip">${escapeHtml(lbl)}: ${Number(counts[k])}</span>`).join('');
+            const summaryHtml = `<div class="eh-online-roster-summary">
+                <span class="eh-online-roster-chip eh-online-roster-chip--green">🟢 ${totalOnline} Online</span>
+                <span class="eh-online-roster-chip">📡 ${sseCount} Live</span>
+                ${incogCount > 0 ? `<span class="eh-online-roster-chip">🔒 ${incogCount} Incognito</span>` : ''}
+                ${activeHubs}
+            </div>`;
+            const rowsHtml = players.length > 0
+                ? players.map((pl) => {
+                    const realPart = (pl.portalName && pl.portalName.toLowerCase() !== String(pl.displayName || '').toLowerCase()) ? ` <span class="eh-online-roster-real">(${escapeHtml(pl.portalName)})</span>` : '';
+                    const badgeCls = pl.roleBadge === 'TorchLabs Tester' ? 'eh-online-roster-badge--tester' : (pl.roleBadge === 'Guest' ? 'eh-online-roster-badge--guest' : '');
+                    return `<div class="eh-online-roster-row">
+                        <div class="eh-online-roster-row__main">
+                            <strong>${escapeHtml(pl.displayName || 'Friend')}${realPart}</strong>
+                            <small>${escapeHtml(pl.location || 'Main Island')} · ${Number(pl.lastSeenSec) || 0}s ago</small>
+                        </div>
+                        <span class="eh-online-roster-badge ${badgeCls}">${escapeHtml(pl.roleBadge || 'Member')}</span>
+                    </div>`;
+                }).join('')
+                : '<p class="eh-online-roster-empty">No visible players detected in the last 45 seconds.</p>';
+            bodyEl.innerHTML = summaryHtml + '<div class="eh-online-roster-list">' + rowsHtml + '</div>';
+            const pill = document.getElementById('ehLeaderOnlinePill');
+            if (pill) {
+                const cntEl = pill.querySelector('.eh-leader-online-pill__cnt');
+                if (cntEl && totalOnline > 0) cntEl.textContent = String(totalOnline);
+            }
+        } catch (_err) {
+            bodyEl.innerHTML = '<p class="eh-online-roster-empty">Network error loading online roster.</p>';
         }
     },
     removeTorchLabsFeedbackFab() {
@@ -2160,6 +2292,7 @@ const EmberHavenEngine = {
         this.initRenderer();
         this.renderHUD();
         this.syncTorchLabsFeedbackFab();
+        this.syncLeaderOnlinePill();
         this.scheduleHintAutoFade();
 
         if (this.webglAvailable) {
@@ -2281,6 +2414,7 @@ const EmberHavenEngine = {
             }
         }
         this.removeTorchLabsFeedbackFab();
+        this.removeLeaderOnlinePill();
         document.body.classList.remove('eh-body-locked');
         this.orbitState.dragging = false;
         this.orbitState.pointerId = null;
@@ -3125,6 +3259,7 @@ const EmberHavenEngine = {
         this.presenceOnlineCount = Math.max(this.presenceOnlineCount || 1, isIncog ? nonSelfCount : nonSelfCount + 1);
         const pillText = isIncog ? `🔒 Hidden (Incognito) · ${this.presenceOnlineCount} online` : `🟢 ${this.presenceOnlineCount} online`;
         (this.hudEl ? this.hudEl.querySelectorAll('[data-eh-online-pill]') : []).forEach((pill) => { pill.textContent = pillText; });
+        this.syncLeaderOnlinePill();
         this.syncSanctuaryPresenceSprites();
     },
     applyRealtimePeerRemove(actorKey) {
@@ -3219,6 +3354,7 @@ const EmberHavenEngine = {
         onlinePills.forEach((pill) => {
             pill.textContent = pillText;
         });
+        this.syncLeaderOnlinePill();
         if (this.hudState && this.hudState.statusPopoverOpen) {
             this.renderHUD();
         }
@@ -8053,7 +8189,7 @@ const EmberHavenEngine = {
                     <span class="eh-status-popover__chip">🔥 ${streak}d Streak</span>
                     <span class="eh-status-popover__chip">✨ ${sparks} Sparks</span>
                     <span class="eh-status-popover__chip">🏮 Lantern Lv.${lanternLvl}</span>
-                    <span class="eh-status-popover__chip ${isIncognito ? 'eh-status-popover__chip--incognito' : 'eh-status-popover__chip--online'}" data-eh-online-pill="1">${escapeHtml(onlineText)}</span>
+                    <span class="eh-status-popover__chip ${isIncognito ? 'eh-status-popover__chip--incognito' : 'eh-status-popover__chip--online'}" data-eh-online-pill="1" ${this.canViewOnlineRoster() ? 'data-eh-open-online-roster="1" role="button" tabindex="0" style="cursor:pointer;" title="View Online Players (Leaders Only)"' : ''}>${escapeHtml(onlineText)}</span>
                     ${screenTimePopoverChipHtml}
                 </div>
                 ${rosterHtml}
@@ -8074,7 +8210,7 @@ const EmberHavenEngine = {
                     <span class="eh-stat-chip">🔥 ${streak}d</span>
                     <span class="eh-stat-chip">✨ ${sparks}</span>
                     <span class="eh-stat-chip">🏮 Lv.${lanternLvl}</span>
-                    <span class="eh-stat-chip ${isIncognito ? 'eh-stat-chip--incognito' : 'eh-stat-chip--online'}" data-eh-online-pill="1">${escapeHtml(onlineText)}</span>
+                    <span class="eh-stat-chip ${isIncognito ? 'eh-stat-chip--incognito' : 'eh-stat-chip--online'}" data-eh-online-pill="1" ${this.canViewOnlineRoster() ? 'data-eh-open-online-roster="1" role="button" tabindex="0" style="cursor:pointer;" title="View Online Players (Leaders Only)"' : ''}>${escapeHtml(onlineText)}</span>
                     ${screenTimeChipHtml}
                     <button type="button" class="eh-guardians-btn" data-ember-haven-action="open-leaderboard" aria-label="Sanctuary Guardians Leaderboard">🏆 Guardians</button>
                </div>`
@@ -10270,7 +10406,7 @@ const EmberHavenEngine = {
             : null;
         if (!sfApi) {
             try {
-                const mod = await import('./koinonia-sports-fest.js?v=219');
+                const mod = await import('./koinonia-sports-fest.js?v=220');
                 sfApi = (mod && (mod.default || mod.KoinoniaSportsFest))
                     || (typeof window !== 'undefined' ? window.KoinoniaSportsFest : null);
             } catch (_err) {
@@ -10516,7 +10652,7 @@ const EmberHavenEngine = {
             : null;
         if (!buildersApi) {
             try {
-                const mod = await import('./koinonia-builders-bay.js?v=219');
+                const mod = await import('./koinonia-builders-bay.js?v=220');
                 buildersApi = (mod && (mod.default || mod.KoinoniaBuildersBay))
                     || (typeof window !== 'undefined' ? window.KoinoniaBuildersBay : null);
             } catch (_err) {
@@ -11091,7 +11227,7 @@ const EmberHavenEngine = {
             : null;
         if (!dbApi) {
             try {
-                const mod = await import('./koinonia-dawnbreak-3d.js?v=219');
+                const mod = await import('./koinonia-dawnbreak-3d.js?v=220');
                 dbApi = (mod && (mod.default || mod.KoinoniaDawnbreak3D))
                     || (typeof window !== 'undefined' ? window.KoinoniaDawnbreak3D : null);
             } catch (_err) {
@@ -11135,7 +11271,7 @@ const EmberHavenEngine = {
             : null;
         if (!campApi) {
             try {
-                const mod = await import('./koinonia-campaigns.js?v=219');
+                const mod = await import('./koinonia-campaigns.js?v=220');
                 campApi = (mod && (mod.default || mod.KoinoniaCampaigns))
                     || (typeof window !== 'undefined' ? window.KoinoniaCampaigns : null);
             } catch (_err) {

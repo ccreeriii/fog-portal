@@ -3309,6 +3309,10 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
         return { countsByHub, totalActive, roomCount, peers: peers.slice(0, 32), beacons };
     }
 
+    if (app.locals && typeof app.locals === 'object') {
+        app.locals.getKoinoniaLiveActivitySummary = () => summarizeLiveActivity(null, null);
+    }
+
     app.get('/api/koinonia/public/live-activity', async (req, res) => {
         setPublicNoStoreHeaders(res);
         try {

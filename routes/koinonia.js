@@ -216,6 +216,8 @@ const {
     loadKoinoniaAccessModeFromDb,
     invalidateKoinoniaAccessModeCache,
     canEnterKoinonia
+,
+    hasOnlineRosterPermission
 } = require('../lib/koinonia-features');
 const { isModeratedLovedName, isIgnBlocked, hasIgnModerationPermission, allocateNextLovedAlias } = require('../lib/koinonia-ign-moderation');
 const { deriveOpaqueActorKey: deriveGuestOrMemberOpaqueKey } = require('../lib/koinonia-guest');
@@ -3605,6 +3607,7 @@ function mountKoinoniaRoutes(app, deps = {}) {
                 canManageFeatures,
                 canPreviewFeatures,
                 canModerateIgns: hasIgnModerationPermission(req.auth),
+                canViewOnlineRoster: hasOnlineRosterPermission(req.auth),
                 myTesterScopes,
                 canSubmitFeedback
             });
@@ -3904,6 +3907,133 @@ function mountKoinoniaRoutes(app, deps = {}) {
         } catch (err) {
             console.error('[KOINONIA] POST /tester-feedback failed:', err && err.message ? err.message : err);
             return res.status(500).json({ ok: false, error: 'Unable to submit tester feedback.' });
+        }
+    });
+
+    // v220 — Leader-Only Live Online Roster (On-Click In-Memory Read, RBAC-Gated, Zero Per-Step DB Load)
+    app.get('/api/koinonia/moderation/online-roster', requireAuth, async (req, res) => {
+        setPrivateNoStoreHeaders(res);
+        try {
+            if (!hasOnlineRosterPermission(req.auth)) {
+                return res.status(403).json({ ok: false, code: 'FORBIDDEN', error: 'Online players roster permission required.' });
+            }
+            const nowMs = Date.now();
+            pruneLivePresence(nowMs);
+            const byActorKey = new Map();
+            const memberIds = new Set();
+
+            for (const entry of livePresenceMap.values()) {
+                if (!entry || !entry.youthId) continue;
+                const yid = Number(entry.youthId);
+                const ak = entry.actorKey || deriveMemberOpaqueKey('member', yid);
+                memberIds.add(yid);
+                byActorKey.set(ak, {
+                    actorKey: ak,
+                    actorType: 'member',
+                    youthId: yid,
+                    displayName: String(entry.firstName || entry.displayName || 'Friend').slice(0, 24),
+                    state: entry.state || (entry.seatIndex !== null ? 'seated' : 'exploring'),
+                    seatIndex: entry.seatIndex != null ? Number(entry.seatIndex) : null,
+                    updatedAt: Number(entry.updatedAt) || nowMs
+                });
+            }
+
+            for (const [ak, entry] of unifiedPresenceMap.entries()) {
+                if (!entry) continue;
+                const seenAt = Number(entry.lastSeenMs || entry.updatedAt) || 0;
+                if (seenAt > 0 && (nowMs - seenAt) > LIVE_PRESENCE_TTL_MS) continue;
+                const existing = byActorKey.get(ak);
+                if (existing) {
+                    if (seenAt > existing.updatedAt) existing.updatedAt = seenAt;
+                    continue;
+                }
+                const isGuest = String(entry.actorType || '') === 'guest' || String(ak).startsWith('g_') || !entry.youthId;
+                const yid = !isGuest && entry.youthId ? Number(entry.youthId) : null;
+                if (yid) memberIds.add(yid);
+                byActorKey.set(ak, {
+                    actorKey: String(ak),
+                    actorType: isGuest ? 'guest' : 'member',
+                    youthId: yid,
+                    displayName: String(entry.displayName || entry.firstName || (isGuest ? 'Guest' : 'Friend')).slice(0, 24),
+                    state: entry.state || (entry.seat != null ? 'seated' : 'exploring'),
+                    seatIndex: entry.seat != null ? Number(entry.seat) : null,
+                    updatedAt: seenAt || nowMs
+                });
+            }
+
+            const memberMeta = new Map();
+            const testerSet = new Set();
+            const incogSet = new Set();
+            const idList = Array.from(memberIds).filter((n) => Number.isInteger(n) && n > 0);
+            if (idList.length > 0) {
+                const ph = idList.map(() => '?').join(',');
+                const [yRows, pRows, tRows] = await Promise.all([
+                    dbAll(db, `SELECT id, name FROM youth WHERE id IN (${ph})`, idList).catch(() => []),
+                    dbAll(db, `SELECT youth_id, koinonia_alias, COALESCE(incognito_mode, 0) AS incognito_mode FROM koinonia_preferences WHERE youth_id IN (${ph})`, idList).catch(() => []),
+                    dbAll(db, `SELECT youth_id, scopes_json FROM koinonia_user_access WHERE youth_id IN (${ph})`, idList).catch(() => [])
+                ]);
+                for (const r of yRows) memberMeta.set(Number(r.id), { name: String(r.name || ''), alias: '' });
+                for (const p of pRows) {
+                    const cur = memberMeta.get(Number(p.youth_id)) || { name: '', alias: '' };
+                    if (p.koinonia_alias) cur.alias = String(p.koinonia_alias).trim();
+                    memberMeta.set(Number(p.youth_id), cur);
+                    if (Number(p.incognito_mode) === 1) incogSet.add(Number(p.youth_id));
+                }
+                for (const t of tRows) {
+                    const sc = parseUserAccessScopes(t.scopes_json);
+                    if (Object.values(sc).some((v) => v === true)) testerSet.add(Number(t.youth_id));
+                }
+            }
+
+            const players = [];
+            let incognitoCount = 0;
+            for (const item of byActorKey.values()) {
+                if (item.youthId && incogSet.has(item.youthId)) {
+                    incognitoCount += 1;
+                    continue;
+                }
+                const meta = item.youthId ? memberMeta.get(item.youthId) : null;
+                const ign = (meta && meta.alias) ? meta.alias : item.displayName;
+                const portalName = (meta && meta.name) ? meta.name : '';
+                const roleBadge = item.actorType === 'guest'
+                    ? 'Guest'
+                    : (item.youthId && testerSet.has(item.youthId) ? 'TorchLabs Tester' : 'Member');
+                const locLabel = item.seatIndex !== null
+                    ? ('Main Island · Campfire Seat ' + (item.seatIndex + 1))
+                    : 'Main Island · Exploring';
+                players.push({
+                    actorKey: item.actorKey,
+                    actorType: item.actorType,
+                    displayName: ign,
+                    portalName,
+                    roleBadge,
+                    location: locLabel,
+                    lastSeenSec: Math.max(0, Math.round((nowMs - item.updatedAt) / 1000))
+                });
+            }
+            players.sort((a, b) => a.lastSeenSec - b.lastSeenSec || a.displayName.localeCompare(b.displayName));
+
+            const hub = app.locals && app.locals.koinoniaPresenceHub;
+            const sseConnections = hub && hub.clients ? hub.clients.size : 0;
+            const liveActivity = (app.locals && typeof app.locals.getKoinoniaLiveActivitySummary === 'function')
+                ? app.locals.getKoinoniaLiveActivitySummary()
+                : null;
+            const countsByHub = (liveActivity && liveActivity.countsByHub && typeof liveActivity.countsByHub === 'object') ? liveActivity.countsByHub : {};
+            const totalOnline = Math.max(players.length + incognitoCount, Number(liveActivity && liveActivity.totalActive) || 0);
+
+            return res.status(200).json({
+                ok: true,
+                totalOnline,
+                visibleCount: players.length,
+                incognitoCount,
+                sseConnections,
+                countsByHub,
+                players,
+                generatedAt: getNowTs()
+            });
+        } catch (err) {
+            console.error('[KOINONIA] GET /moderation/online-roster failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to load online players roster.' });
         }
     });
 

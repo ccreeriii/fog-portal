@@ -3,7 +3,7 @@
 /**
  * FOG Portal v216 — Sculpted Arching Coconut Palms (Zero Rectangle Fronds),
  * 30 Unique Interactive Multi-Stage 3D Build Projects (Days 1–30),
- * ~2x Extended Weeks 1–3 Travel Spacing & fog-portal-v219 Parity
+ * ~2x Extended Weeks 1–3 Travel Spacing & fog-portal-v220 Parity
  * test/v216-dawnbreak-30-build-projects-and-expanded-world.test.js
  */
 
@@ -662,14 +662,14 @@ test('v216 — Sculpted Arching Coconut Palms, 30 Unique Interactive 3D Build Pr
             assert.ok(postDisp.disposedMats > preDisp.disposedMats);
         }
 
-        // 3d. SW fog-portal-v219 precache parity, FAQ_ASSET_VERSION = '219', zero stale ?v=215 imports & v189 CSS guard
+        // 3d. SW fog-portal-v220 precache parity, FAQ_ASSET_VERSION = '220', zero stale ?v=215 imports & v189 CSS guard
         const sw = fs.readFileSync(path.join(ROOT, 'public', 'sw.js'), 'utf8');
-        assert.ok(sw.includes("const CACHE_NAME = 'fog-portal-v219';"));
-        assert.ok(sw.includes("'/js/koinonia-visual-pbr.js?v=219'"));
-        assert.ok(sw.includes("'/js/koinonia-world-map.js?v=219'"));
-        assert.ok(sw.includes("'/js/koinonia-dawnbreak-3d.js?v=219'"));
+        assert.ok(sw.includes("const CACHE_NAME = 'fog-portal-v220';"));
+        assert.ok(sw.includes("'/js/koinonia-visual-pbr.js?v=220'"));
+        assert.ok(sw.includes("'/js/koinonia-world-map.js?v=220'"));
+        assert.ok(sw.includes("'/js/koinonia-dawnbreak-3d.js?v=220'"));
         assert.ok(sw.includes('staleWhileRevalidateStatic'));
-        assert.equal(FAQ_ASSET_VERSION, '219');
+        assert.equal(FAQ_ASSET_VERSION, '220');
 
         const jsDir = path.join(ROOT, 'public', 'js');
         const esmFiles = [
