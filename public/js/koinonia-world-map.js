@@ -880,8 +880,90 @@ export function createArchipelagoWorld({ scene, islandGroup, rng, hasScenicHoriz
         [18.5 * S + 2.2, -15.5 * S + 1.9, 0.88]
     );
 
-    const _wmFoliage = (typeof window !== 'undefined' && window.KoinoniaVisualPBR && typeof window.KoinoniaVisualPBR.createFoliagePBRMaps === 'function')
-        ? window.KoinoniaVisualPBR.createFoliagePBRMaps(THREE, { seed: 212001, ecoGraphics: Boolean(ecoGraphics) }) : null;
+    const _wmPbr = (typeof window !== 'undefined' && window.KoinoniaVisualPBR) ? window.KoinoniaVisualPBR : null;
+    const _wmFoliage = (_wmPbr && typeof _wmPbr.createFoliagePBRMaps === 'function')
+        ? _wmPbr.createFoliagePBRMaps(THREE, { seed: 212001, ecoGraphics: Boolean(ecoGraphics) }) : null;
+
+    // Inline fallback sculpted palm frond & curved ringed trunk builders (used only when window.KoinoniaVisualPBR is absent in isolated VM tests)
+    const _fallbackSculptedFrondGeo = (length = 2.45, maxW = 0.78, archRise = 0.54, tipDroop = 0.76) => {
+        const segs = 7;
+        const rings = [];
+        for (let i = 0; i <= segs; i += 1) {
+            const t = i / segs;
+            const z = t * length;
+            const yMid = Math.sin(t * Math.PI * 0.78) * archRise - Math.pow(t, 2.05) * tipDroop;
+            const prof = (i === 0 || i === segs) ? 0 : Math.pow(Math.sin(t * Math.PI), 0.76) * (1 - 0.16 * t);
+            const hw = maxW * 0.5 * prof;
+            rings.push({ t, l: [-hw, yMid - 0.14 * prof, z], m: [0, yMid + 0.05 * prof, z], r: [hw, yMid - 0.14 * prof, z] });
+        }
+        const pos = new Float32Array(segs * 4 * 9);
+        const uv = new Float32Array(segs * 4 * 6);
+        let po = 0; let uo = 0;
+        const tri = (a, ua, va, b, ub, vb, c, uc, vc) => {
+            pos[po++] = a[0]; pos[po++] = a[1]; pos[po++] = a[2];
+            pos[po++] = b[0]; pos[po++] = b[1]; pos[po++] = b[2];
+            pos[po++] = c[0]; pos[po++] = c[1]; pos[po++] = c[2];
+            uv[uo++] = ua; uv[uo++] = va; uv[uo++] = ub; uv[uo++] = vb; uv[uo++] = uc; uv[uo++] = vc;
+        };
+        for (let i = 0; i < segs; i += 1) {
+            const r0 = rings[i]; const r1 = rings[i + 1];
+            tri(r0.l, 0, r0.t, r0.m, 0.5, r0.t, r1.m, 0.5, r1.t);
+            tri(r0.l, 0, r0.t, r1.m, 0.5, r1.t, r1.l, 0, r1.t);
+            tri(r0.m, 0.5, r0.t, r0.r, 1, r0.t, r1.r, 1, r1.t);
+            tri(r0.m, 0.5, r0.t, r1.r, 1, r1.t, r1.m, 0.5, r1.t);
+        }
+        if (typeof THREE.BufferGeometry !== 'function') {
+            const fb = new THREE.ConeGeometry(maxW * 0.45, length, 5);
+            fb.userData = { sculptedPalmFrond: true, segments: segs };
+            return fb;
+        }
+        const geo = new THREE.BufferGeometry();
+        const AttrCtor = THREE.Float32BufferAttribute || THREE.BufferAttribute;
+        if (typeof geo.setAttribute === 'function' && typeof AttrCtor === 'function') {
+            geo.setAttribute('position', new AttrCtor(pos, 3));
+            geo.setAttribute('uv', new AttrCtor(uv, 2));
+        }
+        if (typeof geo.computeVertexNormals === 'function') geo.computeVertexNormals();
+        geo.userData = { sculptedPalmFrond: true, segments: segs };
+        return geo;
+    };
+    const _fallbackCurvedTrunkGeo = (height = 3.25, lean = 0.72) => {
+        const segs = 6; const rSegs = 6;
+        const pos = new Float32Array(segs * rSegs * 2 * 9);
+        let po = 0;
+        const pt = (f) => ({ x: Math.pow(f, 1.55) * lean, y: f * height, z: Math.sin(f * Math.PI) * lean * 0.1 });
+        if (typeof THREE.BufferGeometry !== 'function') {
+            const fb = new THREE.CylinderGeometry(0.14, 0.26, height, 6);
+            fb.userData = { curvedRingedPalmTrunk: true, segments: segs, tipOffset: pt(1) };
+            return fb;
+        }
+        for (let s = 0; s < segs; s += 1) {
+            const f0 = s / segs; const f1 = (s + 1) / segs;
+            const p0 = pt(f0); const p1 = pt(f1);
+            const r0 = (0.26 - f0 * 0.13) * 1.08; const r1 = (0.26 - f1 * 0.13) * 0.96;
+            for (let k = 0; k < rSegs; k += 1) {
+                const a0 = (k / rSegs) * Math.PI * 2; const a1 = ((k + 1) / rSegs) * Math.PI * 2;
+                const bx0 = p0.x + Math.cos(a0) * r0; const bz0 = p0.z + Math.sin(a0) * r0;
+                const bx1 = p0.x + Math.cos(a1) * r0; const bz1 = p0.z + Math.sin(a1) * r0;
+                const tx0 = p1.x + Math.cos(a0) * r1; const tz0 = p1.z + Math.sin(a0) * r1;
+                const tx1 = p1.x + Math.cos(a1) * r1; const tz1 = p1.z + Math.sin(a1) * r1;
+                pos[po++] = bx0; pos[po++] = p0.y; pos[po++] = bz0;
+                pos[po++] = bx1; pos[po++] = p0.y; pos[po++] = bz1;
+                pos[po++] = tx1; pos[po++] = p1.y; pos[po++] = tz1;
+                pos[po++] = bx0; pos[po++] = p0.y; pos[po++] = bz0;
+                pos[po++] = tx1; pos[po++] = p1.y; pos[po++] = tz1;
+                pos[po++] = tx0; pos[po++] = p1.y; pos[po++] = tz0;
+            }
+        }
+        const geo = new THREE.BufferGeometry();
+        const AttrCtor = THREE.Float32BufferAttribute || THREE.BufferAttribute;
+        if (typeof geo.setAttribute === 'function' && typeof AttrCtor === 'function') {
+            geo.setAttribute('position', new AttrCtor(pos, 3));
+        }
+        if (typeof geo.computeVertexNormals === 'function') geo.computeVertexNormals();
+        geo.userData = { curvedRingedPalmTrunk: true, segments: segs, tipOffset: pt(1) };
+        return geo;
+    };
 
     const pineTrunkGeo = new THREE.CylinderGeometry(0.15, 0.27, 1.55, 6);
     const pineTrunkMat = new THREE.MeshStandardMaterial({ color: 0x7c5335, roughness: 0.9, flatShading: true });
@@ -889,7 +971,7 @@ export function createArchipelagoWorld({ scene, islandGroup, rng, hasScenicHoriz
     const pineTrunks = new THREE.InstancedMesh(pineTrunkGeo, pineTrunkMat, pineCoords.length);
     pineTrunks.castShadow = true;
 
-    // Tropical Acacia / Mango spreading broadleaf umbrella crowns (inland) & curved palm upper segments (shoreline)
+    // Tropical Acacia / Mango spreading broadleaf umbrella crowns (inland) & sculpted coconut palms (shoreline)
     const pineCrownGeo = new THREE.DodecahedronGeometry(1.18, 0);
     const pineCrownMat = new THREE.MeshStandardMaterial({ color: 0x267c44, roughness: 0.8, flatShading: true });
     if (_wmFoliage && _wmFoliage.leafMap) { pineCrownMat.map = _wmFoliage.leafMap; pineCrownMat.needsUpdate = true; }
@@ -901,94 +983,139 @@ export function createArchipelagoWorld({ scene, islandGroup, rng, hasScenicHoriz
     const upperCrownGeo = new THREE.DodecahedronGeometry(0.86, 0);
     const pineUpperCrowns = new THREE.InstancedMesh(upperCrownGeo, pineCrownMat, pineCoords.length);
 
-    // Sculpted Curved Coconut Palm fronds (6 arching blades per palm) & tucked coconut clusters
+    // v216 Sculpted Arching Coconut Palms (ZERO rectangular BoxGeometry fronds!):
+    // 2-tier 7-frond sculpted arching blades, curved ringed trunks, plump bright-green coconuts & root grass tufts
     const palmIndices = [];
     pineCoords.forEach(([px, pz], idx) => {
         if (Math.hypot(px, pz) >= 15.6 || idx >= pineCoords.length - 3) palmIndices.push(idx);
     });
-    const palmFrondGeo = new THREE.BoxGeometry(0.38, 0.08, 1.95);
+    const palmFrondGeo = (_wmPbr && typeof _wmPbr.createSculptedPalmFrondGeometry === 'function')
+        ? _wmPbr.createSculptedPalmFrondGeometry(THREE, { segments: 7, length: 2.55, width: 0.84, archRise: 0.56, tipDroop: 0.82, vFold: 0.15 })
+        : _fallbackSculptedFrondGeo(2.55, 0.84, 0.56, 0.82);
+    const palmFrondTex = (_wmPbr && typeof _wmPbr.createPalmFrondTextureMap === 'function')
+        ? _wmPbr.createPalmFrondTextureMap(THREE, { ecoGraphics: Boolean(ecoGraphics) })
+        : null;
     const palmFrondMat = new THREE.MeshStandardMaterial({
-        color: 0x228b46,
-        roughness: 0.78,
-        flatShading: true,
-        ...( _wmFoliage && _wmFoliage.leafMap ? { map: _wmFoliage.leafMap } : {} )
+        color: palmFrondTex ? 0xFFFFFF : 0x34D399,
+        map: palmFrondTex || undefined,
+        alphaTest: palmFrondTex ? 0.42 : 0,
+        roughness: 0.68,
+        metalness: 0.02,
+        side: THREE.DoubleSide
     });
-    const palmFrondsInst = new THREE.InstancedMesh(palmFrondGeo, palmFrondMat, Math.max(1, palmIndices.length * 6));
-    const coconutGeo = new THREE.SphereGeometry(0.15, 6, 5);
-    const coconutMat = new THREE.MeshStandardMaterial({ color: 0x5c3317, roughness: 0.82 });
-    const palmCoconutsInst = new THREE.InstancedMesh(coconutGeo, coconutMat, Math.max(1, palmIndices.length * 3));
-    const palmUpperTrunkGeo = new THREE.CylinderGeometry(0.11, 0.16, 1.65, 6);
-    const palmUpperTrunksInst = new THREE.InstancedMesh(palmUpperTrunkGeo, pineTrunkMat, Math.max(1, palmIndices.length));
+    const palmFrondsInst = new THREE.InstancedMesh(palmFrondGeo, palmFrondMat, Math.max(1, palmIndices.length * 7));
+    palmFrondsInst.userData.hasSculptedPalmFronds = true;
+
+    const coconutGeo = new THREE.SphereGeometry(0.16, 7, 5);
+    const coconutMat = new THREE.MeshStandardMaterial({ color: 0x65A30D, roughness: 0.6, metalness: 0.04 });
+    const palmCoconutsInst = new THREE.InstancedMesh(coconutGeo, coconutMat, Math.max(1, palmIndices.length * 4));
+
+    const palmTrunkRingedGeo = (_wmPbr && typeof _wmPbr.createCurvedRingedPalmTrunkGeometry === 'function')
+        ? _wmPbr.createCurvedRingedPalmTrunkGeometry(THREE, { segments: 6, radialSegments: ecoGraphics ? 6 : 7, height: 3.35, lean: 0.74, baseRadius: 0.26, topRadius: 0.12 })
+        : _fallbackCurvedTrunkGeo(3.35, 0.74);
+    const palmTrunkRingedMat = new THREE.MeshStandardMaterial({
+        color: palmTrunkRingedGeo.attributes && palmTrunkRingedGeo.attributes.color ? 0xFFFFFF : 0x9C6B3E,
+        vertexColors: Boolean(palmTrunkRingedGeo.attributes && palmTrunkRingedGeo.attributes.color),
+        roughness: 0.88,
+        metalness: 0.02
+    });
+    const palmUpperTrunksInst = new THREE.InstancedMesh(palmTrunkRingedGeo, palmTrunkRingedMat, Math.max(1, palmIndices.length));
+    palmUpperTrunksInst.castShadow = true;
+
+    const palmGrassGeo = new THREE.ConeGeometry(0.11, 0.56, 4);
+    const palmGrassMat = new THREE.MeshStandardMaterial({ color: 0x65A30D, roughness: 0.82, flatShading: true });
+    const palmRootGrassInst = new THREE.InstancedMesh(palmGrassGeo, palmGrassMat, Math.max(1, palmIndices.length * 4));
+
+    const trunkTipOffset = (palmTrunkRingedGeo.userData && palmTrunkRingedGeo.userData.tipOffset) || { x: 0.74, y: 3.35, z: 0 };
 
     let bIdx = 0;
     let fIdx = 0;
     let cIdx = 0;
     let pSlot = 0;
+    let gSlot = 0;
     pineCoords.forEach(([px, pz, sc], idx) => {
         const distFromCenter = Math.hypot(px, pz);
         const isCoconutPalm = distFromCenter >= 15.6 || idx >= pineCoords.length - 3;
 
         if (isCoconutPalm) {
-            const leanAng = Math.atan2(pz, px) + Math.sin(idx * 1.7) * 0.45;
-            const lx = Math.cos(leanAng);
-            const lz = Math.sin(leanAng);
-            // Lower leaning trunk
-            dummy.position.set(px + lx * 0.18 * sc, 0.48 + 0.72 * sc, pz + lz * 0.18 * sc);
-            dummy.rotation.set(lz * 0.18, leanAng, -lx * 0.18);
-            dummy.scale.set(sc, sc, sc);
+            const leanAng = Math.atan2(pz, px) + Math.sin(idx * 1.7) * 0.42;
+            const cosL = Math.cos(leanAng);
+            const sinL = Math.sin(leanAng);
+
+            // Tuck legacy pineTrunks slot down as a root collar beneath the curved ringed palm trunk
+            dummy.position.set(px, 0.46, pz);
+            dummy.rotation.set(0, leanAng, 0);
+            dummy.scale.set(sc * 0.45, sc * 0.14, sc * 0.45);
             dummy.updateMatrix();
             pineTrunks.setMatrixAt(idx, dummy.matrix);
 
-            // Upper curved trunk segment leaning gracefully seaward
-            const topX = px + lx * 0.72 * sc;
-            const topY = 0.48 + 2.88 * sc;
-            const topZ = pz + lz * 0.72 * sc;
-            dummy.position.set(px + lx * 0.46 * sc, 0.48 + 2.08 * sc, pz + lz * 0.46 * sc);
-            dummy.rotation.set(lz * 0.34, leanAng, -lx * 0.34);
+            // Curved, gently leaning banded/ringed palm trunk
+            dummy.position.set(px, 0.46, pz);
+            dummy.rotation.set(0, -leanAng, 0);
             dummy.scale.set(sc, sc, sc);
             dummy.updateMatrix();
             palmUpperTrunksInst.setMatrixAt(pSlot, dummy.matrix);
             pSlot += 1;
 
-            // Hide broadleaf spheres on palm slots by scaling to tiny crown tuft
-            dummy.position.set(topX, topY + 0.08 * sc, topZ);
+            // Compute exact crown apex from curved ringed trunk tipOffset
+            const topX = px + (trunkTipOffset.x * cosL - trunkTipOffset.z * sinL) * sc;
+            const topY = 0.46 + trunkTipOffset.y * sc;
+            const topZ = pz + (trunkTipOffset.x * sinL + trunkTipOffset.z * cosL) * sc;
+
+            // Hide broadleaf spheres on palm slots by scaling to tiny crown core bud
+            dummy.position.set(topX, topY + 0.04 * sc, topZ);
             dummy.rotation.set(0, idx * 0.77, 0);
-            dummy.scale.set(0.28 * sc, 0.18 * sc, 0.28 * sc);
+            dummy.scale.set(0.18 * sc, 0.14 * sc, 0.18 * sc);
             dummy.updateMatrix();
             pineCrowns.setMatrixAt(idx, dummy.matrix);
             pineUpperCrowns.setMatrixAt(idx, dummy.matrix);
 
-            // Use branch slots for tucked palm petiole stems
+            // Use branch slots for tucked palm crown ribs
             for (let bi = 0; bi < 3; bi += 1) {
                 const ang = (bi / 3) * Math.PI * 2 + leanAng;
-                dummy.position.set(topX + Math.cos(ang) * 0.28 * sc, topY + 0.06 * sc, topZ + Math.sin(ang) * 0.28 * sc);
+                dummy.position.set(topX + Math.cos(ang) * 0.16 * sc, topY + 0.02 * sc, topZ + Math.sin(ang) * 0.16 * sc);
                 dummy.rotation.set(Math.sin(ang) * 0.85, ang, -Math.cos(ang) * 0.85);
-                dummy.scale.set(sc * 0.5, sc * 0.45, sc * 0.5);
+                dummy.scale.set(sc * 0.35, sc * 0.3, sc * 0.35);
                 dummy.updateMatrix();
                 pineBranches.setMatrixAt(bIdx, dummy.matrix);
                 bIdx += 1;
             }
 
-            // 6 arched feathery coconut palm fronds radiating from crown
-            for (let fi = 0; fi < 6; fi += 1) {
-                const fang = (fi / 6) * Math.PI * 2 + idx * 0.37;
-                dummy.position.set(topX + Math.cos(fang) * 0.88 * sc, topY + 0.14 * sc - (fi % 2) * 0.12 * sc, topZ + Math.sin(fang) * 0.88 * sc);
-                dummy.rotation.set(0.38 + (fi % 2) * 0.12, -fang + Math.PI * 0.5, 0);
-                dummy.scale.set(sc, sc, sc);
+            // Lush 2-tier 7-frond sculpted arching crown radiating smoothly from crown apex
+            for (let fi = 0; fi < 7; fi += 1) {
+                const isUpper = fi < 3;
+                const fang = isUpper
+                    ? ((fi / 3) * Math.PI * 2 + idx * 0.41)
+                    : (((fi - 3) / 4) * Math.PI * 2 + idx * 0.41 + 0.39);
+                dummy.position.set(topX, topY + (isUpper ? 0.12 : 0.0) * sc, topZ);
+                dummy.rotation.set(isUpper ? -0.18 : 0.06, fang, 0);
+                const fScale = isUpper ? sc * 0.92 : sc * 1.06;
+                dummy.scale.set(fScale, fScale, fScale);
                 dummy.updateMatrix();
                 palmFrondsInst.setMatrixAt(fIdx, dummy.matrix);
                 fIdx += 1;
             }
 
-            // 3 coconuts tucked under the palm crown
-            for (let ci = 0; ci < 3; ci += 1) {
-                const cang = (ci / 3) * Math.PI * 2 + idx * 0.9;
-                dummy.position.set(topX + Math.cos(cang) * 0.2 * sc, topY - 0.16 * sc, topZ + Math.sin(cang) * 0.2 * sc);
+            // 4 plump bright-green elongated coconuts tucked snugly under the fronds
+            for (let ci = 0; ci < 4; ci += 1) {
+                const cang = (ci / 4) * Math.PI * 2 + idx * 0.9;
+                dummy.position.set(topX + Math.cos(cang) * 0.2 * sc, topY - (0.16 + (ci % 2) * 0.05) * sc, topZ + Math.sin(cang) * 0.2 * sc);
                 dummy.rotation.set(0, cang, 0);
-                dummy.scale.set(sc, sc * 1.15, sc);
+                dummy.scale.set(sc * 0.9, sc * 1.24, sc * 0.9);
                 dummy.updateMatrix();
                 palmCoconutsInst.setMatrixAt(cIdx, dummy.matrix);
                 cIdx += 1;
+            }
+
+            // 4 pointed green grass-blade tufts ringing the trunk base
+            for (let gi = 0; gi < 4; gi += 1) {
+                const gang = (gi / 4) * Math.PI * 2 + idx * 0.53;
+                dummy.position.set(px + Math.cos(gang) * 0.34 * sc, 0.66, pz + Math.sin(gang) * 0.34 * sc);
+                dummy.rotation.set(Math.sin(gang) * 0.42, gang, -Math.cos(gang) * 0.42);
+                dummy.scale.set(sc, sc * (0.85 + (gi % 2) * 0.28), sc * 0.55);
+                dummy.updateMatrix();
+                palmRootGrassInst.setMatrixAt(gSlot, dummy.matrix);
+                gSlot += 1;
             }
         } else {
             // Tropical Acacia / Mango broadleaf canopy shade tree
@@ -1028,7 +1155,8 @@ export function createArchipelagoWorld({ scene, islandGroup, rng, hasScenicHoriz
     palmUpperTrunksInst.instanceMatrix.needsUpdate = true;
     palmFrondsInst.instanceMatrix.needsUpdate = true;
     palmCoconutsInst.instanceMatrix.needsUpdate = true;
-    islandGroup.add(pineTrunks, pineBranches, pineCrowns, pineUpperCrowns, palmUpperTrunksInst, palmFrondsInst, palmCoconutsInst);
+    palmRootGrassInst.instanceMatrix.needsUpdate = true;
+    islandGroup.add(pineTrunks, pineBranches, pineCrowns, pineUpperCrowns, palmUpperTrunksInst, palmFrondsInst, palmCoconutsInst, palmRootGrassInst);
 
     // v215: Filipino Coastal Archipelago Landmarks & Festive Decor (Bamboo Nipa Pavilions, Fiesta Bunting & Capiz Star-Lanterns)
     const filipinoStarLanterns = [];
@@ -1251,6 +1379,8 @@ export function createArchipelagoWorld({ scene, islandGroup, rng, hasScenicHoriz
         pineCoords,
         palmFrondsInst,
         palmCoconutsInst,
+        palmUpperTrunksInst,
+        palmRootGrassInst,
         filipinoStarLanterns,
         lanternInst,
         lanternMat,

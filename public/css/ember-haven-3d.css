@@ -11201,3 +11201,32 @@ body.eh-body-locked {
     color: #FEF3C7 !important;
     box-shadow: 0 4px 12px rgba(15, 23, 42, 0.42), inset 0 1px 0 rgba(254, 240, 138, 0.38) !important;
 }
+
+/* ==========================================================================
+   v216 — Interactive 30-Project Build Progress & Live Crew Teamwork Chips
+   ========================================================================== */
+.kdb-hud-build-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-top: 4px;
+}
+.kdb-stat-chip--build {
+    background: rgba(245, 158, 11, 0.22);
+    border: 1px solid rgba(253, 224, 71, 0.55);
+    color: #FEF9C3;
+    font-size: 0.72rem;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 999px;
+}
+.kdb-stat-chip--crew {
+    background: rgba(14, 165, 233, 0.24);
+    border: 1px solid rgba(125, 211, 252, 0.58);
+    color: #E0F2FE;
+    font-size: 0.72rem;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 999px;
+}
