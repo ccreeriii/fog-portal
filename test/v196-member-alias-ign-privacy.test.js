@@ -58,7 +58,7 @@ test('v196 - Required Member Alias / IGN Privacy Shield & Real-Name Protection',
             const cols = await dbAll(db, 'PRAGMA table_info(koinonia_preferences)');
             assert.ok(cols.some((c) => c.name === 'koinonia_alias'));
             const tables = await dbAll(db, "SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'koinonia_%'");
-            assert.equal(tables.length, 30);
+            assert.equal(tables.length, 31);
         });
 
         await t.test('2. PUT /api/koinonia/alias enforces privacy validation & hides real name across session, presence & leaderboard', async () => {
@@ -99,7 +99,7 @@ test('v196 - Required Member Alias / IGN Privacy Shield & Real-Name Protection',
             assert.ok(!lb.entries.some((e) => e.displayName === 'Juan'));
         });
 
-        await t.test('3. Frontend required Alias modal, Settings IGN editor & fog-portal-v216 parity', () => {
+        await t.test('3. Frontend required Alias modal, Settings IGN editor & fog-portal-v217 parity', () => {
             const root = path.resolve(__dirname, '..');
             const ehJs = fs.readFileSync(path.join(root, 'public/js/ember-haven-3d.js'), 'utf8');
             const swJs = fs.readFileSync(path.join(root, 'public/sw.js'), 'utf8');
@@ -109,7 +109,7 @@ test('v196 - Required Member Alias / IGN Privacy Shield & Real-Name Protection',
             assert.ok(ehJs.includes('data-eh-member-alias-form="1"'));
             assert.ok(ehJs.includes('data-eh-randomize-alias="1"'));
             assert.ok(ehJs.includes('this.aliasGateActive'));
-            assert.ok(swJs.includes("CACHE_NAME = 'fog-portal-v216'"));
+            assert.ok(swJs.includes("CACHE_NAME = 'fog-portal-v217'"));
             assert.ok(faqHtml.includes('v199'));
         });
     } finally {

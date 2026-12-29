@@ -29,9 +29,9 @@
    ========================================================================== */
 
 import * as DEFAULT_THREE from '/vendor/three/three.module.min.js';
-import { buildScenicHorizonBackdrop, sampleOceanWaveHeight } from './koinonia-scenic-horizon.js?v=216';
-import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=216';
-import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere, buildMainMapScenicBase, stepAvatarHeading, getManilaTimeOfDayPalette, createLiveRoomSync } from './koinonia-main-map-rig.js?v=216';
+import { buildScenicHorizonBackdrop, sampleOceanWaveHeight } from './koinonia-scenic-horizon.js?v=217';
+import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=217';
+import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere, buildMainMapScenicBase, stepAvatarHeading, getManilaTimeOfDayPalette, createLiveRoomSync } from './koinonia-main-map-rig.js?v=217';
 import {
     createProceduralPBRTextureSet,
     applyHighContrastCitadelLighting,
@@ -61,7 +61,7 @@ import {
     buildLagoonBellSanctuaryLandmark,
     createSoaringBirdFlock,
     createFriendlyIslandDogs
-} from './koinonia-visual-pbr.js?v=216';
+} from './koinonia-visual-pbr.js?v=217';
 
 function _getPbrApi() {
     const winPbr = (typeof window !== 'undefined' && window.KoinoniaVisualPBR) ? window.KoinoniaVisualPBR : null;
@@ -146,99 +146,99 @@ export const WEEK1_STEP_PROMPT_BANKS = Object.freeze({
     1: Object.freeze([
         Object.freeze({
             q: 'You leaped across the first lantern dock gap! Who is one friend you are grateful to walk alongside this week?',
-            c: Object.freeze(['A teammate who checks in', 'A friend who listens well', 'Someone who brings good laughs'])
+            c: Object.freeze(['A teammate who checks in', 'A friend who listens well', 'Someone who brings good laughs', 'A mentor who cheers me on'])
         }),
         Object.freeze({
             q: 'Lighting the breakwater bollard takes steady footing. How can you make a newcomer feel welcome on Day 1?',
-            c: Object.freeze(['Greet them by name first', 'Invite them into the group', 'Share what I know kindly'])
+            c: Object.freeze(['Greet them by name first', 'Invite them into the group', 'Share what I know kindly', 'Save them a seat nearby'])
         }),
         Object.freeze({
             q: 'North Harbor Beacon is lit! What kind of friend do you want to be as this 30-day voyage begins?',
-            c: Object.freeze(['Warm and easy to talk to', 'Dependable when it counts', 'Quick to cheer others on'])
+            c: Object.freeze(['Warm and easy to talk to', 'Dependable when it counts', 'Quick to cheer others on', 'Patient and quick to forgive'])
         })
     ]),
     2: Object.freeze([
         Object.freeze({
             q: 'You checked the West Gorge sluice beside the rapids! What small task can you own today without waiting to be asked?',
-            c: Object.freeze(['Finish a chore early', 'Follow up on a promise', 'Tidy up a shared space'])
+            c: Object.freeze(['Finish a chore early', 'Follow up on a promise', 'Tidy up a shared space', 'Prep supplies for my group'])
         }),
         Object.freeze({
             q: 'Stepping onto a moving timber barge takes balance. How do you stay responsible when your schedule starts shifting?',
-            c: Object.freeze(['Write down my top 3 priorities', 'Communicate early with my crew', 'Handle one step at a time'])
+            c: Object.freeze(['Write down my top 3 priorities', 'Communicate early with my crew', 'Handle one step at a time', 'Protect buffer time on my calendar'])
         }),
         Object.freeze({
             q: 'You crossed the roaring waterfall overlook! Why does owning the small details protect the whole team?',
-            c: Object.freeze(['Prevents surprises later', 'Builds quiet trust fast', 'Makes everyone’s load lighter'])
+            c: Object.freeze(['Prevents surprises later', 'Builds quiet trust fast', 'Makes everyone’s load lighter', 'Sets a steady tone for newcomers'])
         })
     ]),
     3: Object.freeze([
         Object.freeze({
             q: 'Nice climb up the tiered cargo crates! What simple habit helps you start big projects without getting stuck?',
-            c: Object.freeze(['Break it into 5-minute steps', 'Clear my desk before starting', 'Tackle the toughest part first'])
+            c: Object.freeze(['Break it into 5-minute steps', 'Clear my desk before starting', 'Tackle the toughest part first', 'Set a 15-minute focus timer'])
         }),
         Object.freeze({
             q: 'Crossing the elevated timber catwalk takes a clean route. What distraction slows your week down most?',
-            c: Object.freeze(['Endless scrolling between tasks', 'Saying yes to too many things', 'Switching tasks too often'])
+            c: Object.freeze(['Endless scrolling between tasks', 'Saying yes to too many things', 'Switching tasks too often', 'Waiting for the perfect mood'])
         }),
         Object.freeze({
             q: 'You rode the crane lift to the high overlook! How does smart planning free up time for the people you love?',
-            c: Object.freeze(['Less last-minute stress', 'More energy to be present', 'Room to help a friend out'])
+            c: Object.freeze(['Less last-minute stress', 'More energy to be present', 'Room to help a friend out', 'Space for unhurried meals together'])
         })
     ]),
     4: Object.freeze([
         Object.freeze({
             q: 'You climbed the stone stairway onto the fortress ramparts! What makes someone’s word feel rock-solid to you?',
-            c: Object.freeze(['They keep small promises', 'They tell the truth gently', 'They show up when they say'])
+            c: Object.freeze(['They keep small promises', 'They tell the truth gently', 'They show up when they say', 'They own mistakes without excuses'])
         }),
         Object.freeze({
             q: 'Timing your sprint through the crosswind gust took patience. How do you stay trustworthy under pressure?',
-            c: Object.freeze(['Be honest if I need help', 'Never cut corners on quality', 'Keep calm and follow through'])
+            c: Object.freeze(['Be honest if I need help', 'Never cut corners on quality', 'Keep calm and follow through', 'Update my team before delays grow'])
         }),
         Object.freeze({
             q: 'The East Sea-Gate torch is blazing! What is one promise you want to keep faithfully this week?',
-            c: Object.freeze(['Show up on time for my group', 'Keep a friend’s confidence', 'Finish what I committed to'])
+            c: Object.freeze(['Show up on time for my group', 'Keep a friend’s confidence', 'Finish what I committed to', 'Check in on someone I promised to call'])
         })
     ]),
     5: Object.freeze([
         Object.freeze({
             q: 'You timed the tidal stones to light the West Brazier! Who around you might be carrying a heavy load quietly today?',
-            c: Object.freeze(['A busy family member', 'A friend under deadline stress', 'Someone sitting alone'])
+            c: Object.freeze(['A busy family member', 'A friend under deadline stress', 'Someone sitting alone', 'A volunteer who rarely asks for help'])
         }),
         Object.freeze({
             q: 'The ancient obelisk plaza glows across the tide. What is one practical kindness you can offer without being asked?',
-            c: Object.freeze(['Send an encouraging note', 'Lend a hand with cleanup', 'Share a snack or coffee'])
+            c: Object.freeze(['Send an encouraging note', 'Lend a hand with cleanup', 'Share a snack or coffee', 'Carry something heavy for them'])
         }),
         Object.freeze({
             q: 'All three courtyard braziers shine bright! How does helping someone else change your own outlook?',
-            c: Object.freeze(['Shifts focus off my worries', 'Turns teammates into close friends', 'Brings real joy and peace'])
+            c: Object.freeze(['Shifts focus off my worries', 'Turns teammates into close friends', 'Brings real joy and peace', 'Reminds me we are in this together'])
         })
     ]),
     6: Object.freeze([
         Object.freeze({
             q: 'Great spring bounce up to the cliff switchback! What helps you bounce back when a week feels tiring?',
-            c: Object.freeze(['Taking a real screen-free rest', 'Talking it out with a friend', 'Remembering why I started'])
+            c: Object.freeze(['Taking a real screen-free rest', 'Talking it out with a friend', 'Remembering why I started', 'Stepping outside for fresh air'])
         }),
         Object.freeze({
             q: 'Crossing the crumbling cliff ledges rewards steady momentum. How do you stay committed after the excitement fades?',
-            c: Object.freeze(['Keep a sustainable daily rhythm', 'Celebrate small progress wins', 'Ask a teammate to check in'])
+            c: Object.freeze(['Keep a sustainable daily rhythm', 'Celebrate small progress wins', 'Ask a teammate to check in', 'Focus on one faithful step today'])
         }),
         Object.freeze({
             q: 'You rang the Harbor Belltower high above the bay! How will you recharge well tonight before tomorrow’s sea voyage?',
-            c: Object.freeze(['Get solid sleep and unplug', 'Spend unhurried time in gratitude', 'Prep calmly for tomorrow'])
+            c: Object.freeze(['Get solid sleep and unplug', 'Spend unhurried time in gratitude', 'Prep calmly for tomorrow', 'Enjoy a quiet meal with loved ones'])
         })
     ]),
     7: Object.freeze([
         Object.freeze({
             q: 'Your sailboat hit the West Bridge Buoy under the Citadel skyline! What makes teamwork feel effortless on the water?',
-            c: Object.freeze(['Clear, kind communication', 'Everyone knowing their role', 'Cheering each other’s moves'])
+            c: Object.freeze(['Clear, kind communication', 'Everyone knowing their role', 'Cheering each other’s moves', 'Trusting each other under pressure'])
         }),
         Object.freeze({
             q: 'Syncing both bridge beacons takes two hands on deck. How can you back up a teammate who is stretched thin?',
-            c: Object.freeze(['Step in to cover a gap', 'Listen and problem-solve together', 'Bring calm, positive energy'])
+            c: Object.freeze(['Step in to cover a gap', 'Listen and problem-solve together', 'Bring calm, positive energy', 'Take one task off their plate'])
         }),
         Object.freeze({
             q: 'Week 1 Sea Channel complete! What is one friendship or crew habit from Week 1 you are carrying into Week 2?',
-            c: Object.freeze(['Showing up warmly every day', 'Following through on my part', 'Looking out for my crewmates'])
+            c: Object.freeze(['Showing up warmly every day', 'Following through on my part', 'Looking out for my crewmates', 'Celebrating small wins together'])
         })
     ])
 });
@@ -292,99 +292,99 @@ export const WEEK2_STEP_PROMPT_BANKS = Object.freeze({
     8: Object.freeze([
         Object.freeze({
             q: 'You cleared the lower stone quarry switchbacks! What big goal feels lighter when you take it one steady ledge at a time?',
-            c: Object.freeze(['A tough school or work milestone', 'Building a healthy daily routine', 'Learning a brand-new skill'])
+            c: Object.freeze(['A tough school or work milestone', 'Building a healthy daily routine', 'Learning a brand-new skill', 'Finishing a creative community project'])
         }),
         Object.freeze({
             q: 'Riding the rising timber quarry lift rewards patience. How do you stay committed when progress feels slower than expected?',
-            c: Object.freeze(['Focus on today’s next step', 'Track small wins along the way', 'Remind myself who I am building for'])
+            c: Object.freeze(['Focus on today’s next step', 'Track small wins along the way', 'Remind myself who I am building for', 'Ask a friend for encouragement'])
         }),
         Object.freeze({
             q: 'High Quarry Summit Beacon is lit! What steady Builder habit will you practice for your crew this week?',
-            c: Object.freeze(['Show up prepared and on time', 'Finish small jobs with care', 'Offer sturdy help when needed'])
+            c: Object.freeze(['Show up prepared and on time', 'Finish small jobs with care', 'Offer sturdy help when needed', 'Leave tools and spaces ready for others'])
         })
     ]),
     9: Object.freeze([
         Object.freeze({
             q: 'You steadied yourself beside the warm shelter brazier on the ridge! Who is a friend you can invite to check in on your goals?',
-            c: Object.freeze(['A trusted group teammate', 'A close friend who keeps it real', 'A mentor who cheers me on'])
+            c: Object.freeze(['A trusted group teammate', 'A close friend who keeps it real', 'A mentor who cheers me on', 'A family member I respect'])
         }),
         Object.freeze({
             q: 'Crossing the gale-force ridge bridge requires solid planks. Why does doing quality work matter even when nobody is watching?',
-            c: Object.freeze(['Others will rely on what I build', 'It strengthens my own integrity', 'It brings quiet pride and peace'])
+            c: Object.freeze(['Others will rely on what I build', 'It strengthens my own integrity', 'It brings quiet pride and peace', 'Good habits carry into big moments'])
         }),
         Object.freeze({
             q: 'All three ridge bridge beacons shine bright! How can you kindly encourage a teammate to follow through on their word too?',
-            c: Object.freeze(['Ask how their week is going', 'Celebrate their steady effort', 'Offer to tackle a step together'])
+            c: Object.freeze(['Ask how their week is going', 'Celebrate their steady effort', 'Offer to tackle a step together', 'Send a cheerful mid-week reminder'])
         })
     ]),
     10: Object.freeze([
         Object.freeze({
             q: 'Nice launch off the alpine geyser pad beside the waterfall! What smart routine gives you fresh energy mid-week?',
-            c: Object.freeze(['A short walk outdoors', 'Drinking water and taking real breaks', 'Clearing my top task early'])
+            c: Object.freeze(['A short walk outdoors', 'Drinking water and taking real breaks', 'Clearing my top task early', 'Listening to uplifting music'])
         }),
         Object.freeze({
             q: 'Sprinting across crumbling ravine ledges rewards clean timing. What helps you pace yourself instead of rushing and burning out?',
-            c: Object.freeze(['Set realistic blocks of focus', 'Say no to extra distractions', 'Pause for a calm breath first'])
+            c: Object.freeze(['Set realistic blocks of focus', 'Say no to extra distractions', 'Pause for a calm breath first', 'Protect a steady evening wind-down'])
         }),
         Object.freeze({
             q: 'You reached the Alpine Waterfall Summit! Which single step today will move your most important task forward fastest?',
-            c: Object.freeze(['Finish the draft or outline', 'Send the message I put off', 'Organize my next three steps'])
+            c: Object.freeze(['Finish the draft or outline', 'Send the message I put off', 'Organize my next three steps', 'Ask for quick feedback from a friend'])
         })
     ]),
     11: Object.freeze([
         Object.freeze({
             q: 'Clean turn around the driftwood slalom buoy! What is one detail on your plate this week that deserves your full attention?',
-            c: Object.freeze(['Double-checking my schedule', 'Following up on a team assignment', 'Keeping my shared space neat'])
+            c: Object.freeze(['Double-checking my schedule', 'Following up on a team assignment', 'Keeping my shared space neat', 'Preparing thoughtfully for a gathering'])
         }),
         Object.freeze({
             q: 'Catching a golden tailwind ring keeps your sailboat nimble. How do you spot and steer around avoidable obstacles early?',
-            c: Object.freeze(['Look ahead at my week on Sunday', 'Ask clarifying questions early', 'Leave buffer time before deadlines'])
+            c: Object.freeze(['Look ahead at my week on Sunday', 'Ask clarifying questions early', 'Leave buffer time before deadlines', 'Review lessons from last week'])
         }),
         Object.freeze({
             q: 'All three driftwood channel markers are blazing! How does staying attentive at the helm help your whole crew relax?',
-            c: Object.freeze(['Prevents last-minute scrambles', 'Shows people they can count on me', 'Keeps the whole voyage smooth'])
+            c: Object.freeze(['Prevents last-minute scrambles', 'Shows people they can count on me', 'Keeps the whole voyage smooth', 'Gives everyone space to enjoy the ride'])
         })
     ]),
     12: Object.freeze([
         Object.freeze({
             q: 'You sailed right beneath the first sculpted sea arch! Why do small kept promises build such deep trust over time?',
-            c: Object.freeze(['Consistency speaks louder than hype', 'Friends feel safe leaning on you', 'Trust grows brick by brick'])
+            c: Object.freeze(['Consistency speaks louder than hype', 'Friends feel safe leaning on you', 'Trust grows brick by brick', 'Actions prove people truly matter'])
         }),
         Object.freeze({
             q: 'Weaving past towering basalt spires takes a steady hand. How do you handle a detour without giving up on what you promised?',
-            c: Object.freeze(['Communicate the update honestly', 'Find a practical backup route', 'Stay calm and finish the job'])
+            c: Object.freeze(['Communicate the update honestly', 'Find a practical backup route', 'Stay calm and finish the job', 'Ask a crewmate to help adjust the plan'])
         }),
         Object.freeze({
             q: 'All three sea-arch bell buoys are ringing! What promise to a friend or family member can you follow through on today?',
-            c: Object.freeze(['Return something I borrowed', 'Keep a time commitment', 'Follow through on a favor'])
+            c: Object.freeze(['Return something I borrowed', 'Keep a time commitment', 'Follow through on a favor', 'Send the photo or note I promised'])
         })
     ]),
     13: Object.freeze([
         Object.freeze({
             q: 'First storm lantern delivered to the anchored supply barge! Who in your circle works quietly behind the scenes and deserves a thank-you?',
-            c: Object.freeze(['A parent or family caretaker', 'A quiet volunteer or helper', 'A teammate who always sets up'])
+            c: Object.freeze(['A parent or family caretaker', 'A quiet volunteer or helper', 'A teammate who always sets up', 'A teacher or coach who stays late'])
         }),
         Object.freeze({
             q: 'Weaving past shoal warning buoys protects the whole convoy. How can you look out for a teammate before they even ask for help?',
-            c: Object.freeze(['Notice when their hands are full', 'Share helpful notes or supplies', 'Check in when they seem quiet'])
+            c: Object.freeze(['Notice when their hands are full', 'Share helpful notes or supplies', 'Check in when they seem quiet', 'Offer a ride or extra hand early'])
         }),
         Object.freeze({
             q: 'Every supply barge station is warmly lit! Who is one friend you can send a quick check-in message to right after this run?',
-            c: Object.freeze(['Someone I have not seen lately', 'A friend going through a busy week', 'A teammate from my group'])
+            c: Object.freeze(['Someone I have not seen lately', 'A friend going through a busy week', 'A teammate from my group', 'A family member who would love a hello'])
         })
     ]),
     14: Object.freeze([
         Object.freeze({
             q: 'You synced the West Fog-Channel Beacon beneath the sweeping lighthouse beam! What makes a partner easy to coordinate with in tough moments?',
-            c: Object.freeze(['Calm voice and clear signals', 'Listening before reacting', 'Willingness to adjust together'])
+            c: Object.freeze(['Calm voice and clear signals', 'Listening before reacting', 'Willingness to adjust together', 'Keeping a sense of humor handy'])
         }),
         Object.freeze({
             q: 'Both channel switches are locked in tandem! How can you celebrate a teammate’s contribution when you finish something together?',
-            c: Object.freeze(['Give them specific credit', 'Share a warm high-five or note', 'Highlight their strength to others'])
+            c: Object.freeze(['Give them specific credit', 'Share a warm high-five or note', 'Highlight their strength to others', 'Treat them to a favorite snack or drink'])
         }),
         Object.freeze({
             q: 'Fogbound Lighthouse Rescue complete! What steady Week 2 habit will you bring into Week 3’s challenges?',
-            c: Object.freeze(['Steady daily follow-through', 'Checking in on teammates early', 'Keeping calm hands at the helm'])
+            c: Object.freeze(['Steady daily follow-through', 'Checking in on teammates early', 'Keeping calm hands at the helm', 'Encouraging partners after every win'])
         })
     ])
 });
@@ -438,99 +438,99 @@ export const WEEK3_STEP_PROMPT_BANKS = Object.freeze({
     15: Object.freeze([
         Object.freeze({
             q: 'You ducked behind the stone battlement shelter just as the highland wind surged! What keeps your tone calm when a group gets stressed?',
-            c: Object.freeze(['Slowing down my breathing first', 'Listening before offering solutions', 'Speaking with steady warmth'])
+            c: Object.freeze(['Slowing down my breathing first', 'Listening before offering solutions', 'Speaking with steady warmth', 'Focusing on what we can solve now'])
         }),
         Object.freeze({
             q: 'Riding the twin stone lifts through the misty ruins unlocks the Light-Bearer role. How can you bring clarity into a confusing situation today?',
-            c: Object.freeze(['Summarize the next clear step', 'Ask one helpful question', 'Share a calm word of reassurance'])
+            c: Object.freeze(['Summarize the next clear step', 'Ask one helpful question', 'Share a calm word of reassurance', 'Put the key details in one short note'])
         }),
         Object.freeze({
             q: 'Highland Ruins Parapet Lantern is shining! What does servant leadership look like in your everyday circle this week?',
-            c: Object.freeze(['Handling unglamorous tasks gladly', 'Making space for quieter voices', 'Checking that everyone feels supported'])
+            c: Object.freeze(['Handling unglamorous tasks gladly', 'Making space for quieter voices', 'Checking that everyone feels supported', 'Leading by example before delegating'])
         })
     ]),
     16: Object.freeze([
         Object.freeze({
             q: 'Nice leap off the pine-chasm updraft pad! When a task feels intimidating at first, how do you build momentum right away?',
-            c: Object.freeze(['Tackle the smallest five-minute piece', 'Set a cheerful timer and begin', 'Ask a friend to work alongside me'])
+            c: Object.freeze(['Tackle the smallest five-minute piece', 'Set a cheerful timer and begin', 'Ask a friend to work alongside me', 'Write down the very first action'])
         }),
         Object.freeze({
             q: 'Sprinting cleanly over weathered chasm planks takes real presence of mind. How do you stay focused when a task is not your favorite?',
-            c: Object.freeze(['Remember who benefits from it', 'Put away my phone for one block', 'Keep a grateful attitude as I go'])
+            c: Object.freeze(['Remember who benefits from it', 'Put away my phone for one block', 'Keep a grateful attitude as I go', 'Pair it with a good playlist or break'])
         }),
         Object.freeze({
             q: 'Twin-Bridge Pine Chasm summit lit! What tough responsibility can you step up and own smoothly before anyone has to ask?',
-            c: Object.freeze(['Resetting a shared space', 'Finishing a tricky study or work item', 'Following up on an open group task'])
+            c: Object.freeze(['Resetting a shared space', 'Finishing a tricky study or work item', 'Following up on an open group task', 'Welcoming and guiding new arrivals'])
         })
     ]),
     17: Object.freeze([
         Object.freeze({
             q: 'You triggered the sliding rock gate beside the roaring gorge waterfall! What small system saves you the most stress on busy days?',
-            c: Object.freeze(['Writing down my top three priorities', 'Prepping what I need the night before', 'Batching messages at set times'])
+            c: Object.freeze(['Writing down my top three priorities', 'Prepping what I need the night before', 'Batching messages at set times', 'Keeping a single simple checklist'])
         }),
         Object.freeze({
             q: 'Climbing the terraced gorge switchbacks shows how smart timing beats frantic rushing. Which distraction will you gently pause today?',
-            c: Object.freeze(['Endless scrolling between tasks', 'Checking notifications every minute', 'Switching tabs before finishing one thing'])
+            c: Object.freeze(['Endless scrolling between tasks', 'Checking notifications every minute', 'Switching tabs before finishing one thing', 'Saying yes to unplanned detours'])
         }),
         Object.freeze({
             q: 'Waterfall Crest Summit Beacon is glowing! How does organizing your time well free you up to show up better for friends?',
-            c: Object.freeze(['I arrive present instead of frazzled', 'I have margin to help someone in need', 'I keep promises without rushing'])
+            c: Object.freeze(['I arrive present instead of frazzled', 'I have margin to help someone in need', 'I keep promises without rushing', 'I can listen deeply without clock-watching'])
         })
     ]),
     18: Object.freeze([
         Object.freeze({
             q: 'You timed the rising tidal stepping stones across the sunlit coastal bluff! What kind phrase from a friend recently lifted your spirits?',
-            c: Object.freeze(['Someone noticing my quiet effort', 'A friend saying they are glad I came', 'Encouragement before a tough moment'])
+            c: Object.freeze(['Someone noticing my quiet effort', 'A friend saying they are glad I came', 'Encouragement before a tough moment', 'A simple thank-you for being reliable'])
         }),
         Object.freeze({
             q: 'Pausing beneath the arched palms on the lagoon bluff brings fresh air. Who around you could use a genuine word of encouragement today?',
-            c: Object.freeze(['A friend carrying a heavy week', 'A family member who works hard', 'A teammate trying something new'])
+            c: Object.freeze(['A friend carrying a heavy week', 'A family member who works hard', 'A teammate trying something new', 'Someone waiting on big news'])
         }),
         Object.freeze({
             q: 'Coastal Ridge Horizon Beacon is bright! How can you make your encouragement specific and heartfelt instead of generic?',
-            c: Object.freeze(['Name one exact strength I saw', 'Thank them for how they helped others', 'Send a short sincere voice or text note'])
+            c: Object.freeze(['Name one exact strength I saw', 'Thank them for how they helped others', 'Send a short sincere voice or text note', 'Tell them in person with a warm smile'])
         })
     ]),
     19: Object.freeze([
         Object.freeze({
             q: 'Smooth glide aboard the turquoise lagoon ferry raft past the pearl-lantern buoys! What spot in nature always helps your mind unwind?',
-            c: Object.freeze(['Watching waves along the water', 'Sitting under leafy trees outdoors', 'Catching a quiet sunrise or sunset'])
+            c: Object.freeze(['Watching waves along the water', 'Sitting under leafy trees outdoors', 'Catching a quiet sunrise or sunset', 'Walking a breezy hillside trail'])
         }),
         Object.freeze({
             q: 'Stepping between crystal reef islets rewards curiosity and wonder. What ordinary beauty around you are you grateful for right now?',
-            c: Object.freeze(['Warm light and fresh air', 'Laughter shared with good friends', 'A quiet moment to breathe deeply'])
+            c: Object.freeze(['Warm light and fresh air', 'Laughter shared with good friends', 'A quiet moment to breathe deeply', 'Good food and a welcoming table'])
         }),
         Object.freeze({
             q: 'Crystal Lagoon Sanctuary Islet is illuminated! How does taking a brief pause for gratitude steady your perspective in a busy week?',
-            c: Object.freeze(['Shrinks minor worries back to size', 'Reminds me of what truly matters', 'Sparks fresh patience and joy'])
+            c: Object.freeze(['Shrinks minor worries back to size', 'Reminds me of what truly matters', 'Sparks fresh patience and joy', 'Helps me notice blessings already here'])
         })
     ]),
     20: Object.freeze([
         Object.freeze({
             q: 'Awesome spring off the bounce-coral pad beneath the carved reef archway! Which shared space in your life can you help care for this week?',
-            c: Object.freeze(['Our home kitchen or living room', 'A classroom, desk, or study lounge', 'A neighborhood park or gathering spot'])
+            c: Object.freeze(['Our home kitchen or living room', 'A classroom, desk, or study lounge', 'A neighborhood park or gathering spot', 'Our youth hangout room after events'])
         }),
         Object.freeze({
             q: 'Crossing the crumbling tide-bridge ledges shows how fragile ecosystems and communities need steady caretakers. What small act leaves a place better?',
-            c: Object.freeze(['Tidying up even what I did not drop', 'Returning gear neatly after use', 'Welcoming newcomers warmly'])
+            c: Object.freeze(['Tidying up even what I did not drop', 'Returning gear neatly after use', 'Welcoming newcomers warmly', 'Saving water and energy thoughtfully'])
         }),
         Object.freeze({
             q: 'Sunken Reef Heart Sanctuary restored! Why is quiet stewardship when nobody is clapping such a powerful mark of maturity?',
-            c: Object.freeze(['It proves care comes from the heart', 'It inspires others without lecturing', 'It keeps shared spaces thriving for all'])
+            c: Object.freeze(['It proves care comes from the heart', 'It inspires others without lecturing', 'It keeps shared spaces thriving for all', 'It builds habits that last a lifetime'])
         })
     ]),
     21: Object.freeze([
         Object.freeze({
             q: 'You crossed the moving reef ferry bridge to sync the first Co-Op Citadel switch! When pressure hits a team, what is your best first reaction?',
-            c: Object.freeze(['Stay calm and check on my partner', 'Clarify the shared goal together', 'Look for the next workable step'])
+            c: Object.freeze(['Stay calm and check on my partner', 'Clarify the shared goal together', 'Look for the next workable step', 'Encourage everyone before troubleshooting'])
         }),
         Object.freeze({
             q: 'Both dual-switch reef beacons are humming in harmony! How do you help a teammate feel safe speaking up when something feels off?',
-            c: Object.freeze(['Thank them for flagging it early', 'Listen without interrupting or blaming', 'Solve the hurdle side by side'])
+            c: Object.freeze(['Thank them for flagging it early', 'Listen without interrupting or blaming', 'Solve the hurdle side by side', 'Invite their honest thoughts before deciding'])
         }),
         Object.freeze({
             q: 'Summit Bell-Sanctuary Citadel rings out across Week 3! What calm-under-pressure habit will you carry into Week 4’s finale?',
-            c: Object.freeze(['Bringing steady peace into tense moments', 'Encouraging teammates along steep climbs', 'Serving gladly alongside my crew'])
+            c: Object.freeze(['Bringing steady peace into tense moments', 'Encouraging teammates along steep climbs', 'Serving gladly alongside my crew', 'Listening well before jumping in'])
         })
     ])
 });
@@ -596,130 +596,174 @@ export const WEEK4_STEP_PROMPT_BANKS = Object.freeze({
     22: Object.freeze([
         Object.freeze({
             q: 'You arrived at the West Nipa Resting Hut across the sandbar causeway! As a Peacemaker, what helps two teammates hear each other when they disagree?',
-            c: Object.freeze(['Listening calmly to both sides first', 'Naming what both people care about', 'Suggesting a respectful next step'])
+            c: Object.freeze(['Listening calmly to both sides first', 'Naming what both people care about', 'Suggesting a respectful next step', 'Giving everyone a cool-down breather'])
         }),
         Object.freeze({
             q: 'Tidal bridges link separate sandbars into one lively lagoon. What small gesture bridges distance between different friend circles?',
-            c: Object.freeze(['Inviting someone new to sit together', 'Learning people’s names and stories', 'Sharing credit generously across groups'])
+            c: Object.freeze(['Inviting someone new to sit together', 'Learning people’s names and stories', 'Sharing credit generously across groups', 'Connecting two friends with shared interests'])
         }),
         Object.freeze({
             q: 'North Lagoon Peace Causeway is glowing bright! Why does true peacemaking take courage rather than just avoiding tough topics?',
-            c: Object.freeze(['Honest kindness heals deeper than silence', 'It protects trust before hurt grows', 'It keeps the whole crew walking in unity'])
+            c: Object.freeze(['Honest kindness heals deeper than silence', 'It protects trust before hurt grows', 'It keeps the whole crew walking in unity', 'It turns tension into stronger understanding'])
         })
     ]),
     23: Object.freeze([
         Object.freeze({
             q: 'You glided by bamboo ferry raft to the West Outrigger Headland! How can you notice when a quieter teammate has a great idea to share?',
-            c: Object.freeze(['Pause and ask for their perspective', 'Give them space without interrupting', 'Affirm their insight in front of the group'])
+            c: Object.freeze(['Pause and ask for their perspective', 'Give them space without interrupting', 'Affirm their insight in front of the group', 'Check in one-on-one after the huddle'])
         }),
         Object.freeze({
             q: 'Star-lanterns glow brightest when strung together along the cove pier. What makes a community space feel genuinely welcoming from the moment someone arrives?',
-            c: Object.freeze(['A warm greeting and eye contact', 'Making room at the table right away', 'Explaining what is happening clearly'])
+            c: Object.freeze(['A warm greeting and eye contact', 'Making room at the table right away', 'Explaining what is happening clearly', 'Introducing them to a friendly buddy'])
         }),
         Object.freeze({
             q: 'North Lantern Cove Sanctuary lit! Who is one person in your week who could use an encouraging check-in message today?',
-            c: Object.freeze(['A friend carrying a heavy workload', 'Someone who has been quiet lately', 'A mentor or helper I want to thank'])
+            c: Object.freeze(['A friend carrying a heavy workload', 'Someone who has been quiet lately', 'A mentor or helper I want to thank', 'A newcomer finding their footing'])
         })
     ]),
     24: Object.freeze([
         Object.freeze({
             q: 'You vaulted onto the West Coral Arch Terrace! Showing up faithfully for 24 days takes steady grit. Which daily habit has helped you grow most recently?',
-            c: Object.freeze(['Starting tasks early instead of rushing', 'Keeping promises even when tired', 'Taking a calm pause before reacting'])
+            c: Object.freeze(['Starting tasks early instead of rushing', 'Keeping promises even when tired', 'Taking a calm pause before reacting', 'Showing gratitude at the end of each day'])
         }),
         Object.freeze({
             q: 'Crumbling bamboo catwalks reward nimble, focused footing. How do you stay committed to a long goal when initial excitement wears off?',
-            c: Object.freeze(['Break big milestones into small steps', 'Check in with an encouraging friend', 'Remember why the goal matters to others'])
+            c: Object.freeze(['Break big milestones into small steps', 'Check in with an encouraging friend', 'Remember why the goal matters to others', 'Celebrate showing up on ordinary days'])
         }),
         Object.freeze({
             q: 'North Tidepool Sanctuary Terrace gleams in golden sunrise! What makes a good reputation worth far more than quick applause?',
-            c: Object.freeze(['People feel safe counting on you', 'It lasts long after one event ends', 'It reflects steady character in private'])
+            c: Object.freeze(['People feel safe counting on you', 'It lasts long after one event ends', 'It reflects steady character in private', 'It opens doors to serve more people'])
         })
     ]),
     25: Object.freeze([
         Object.freeze({
             q: 'You climbed the coral-stone switchbacks to the West Heritage Terrace! Who on your team or in your circle deserves a genuine shout-out this week?',
-            c: Object.freeze(['Someone serving quietly behind the scenes', 'A friend who kept spirits light and joyful', 'A teammate who stepped up in a pinch'])
+            c: Object.freeze(['Someone serving quietly behind the scenes', 'A friend who kept spirits light and joyful', 'A teammate who stepped up in a pinch', 'A leader who made everyone feel seen'])
         }),
         Object.freeze({
             q: 'Twin quarry lifts raise heavy stones smoothly together. Why does celebrating a teammate’s win make the whole community stronger?',
-            c: Object.freeze(['Joy multiplies when nobody competes for credit', 'It shows people their effort is truly seen', 'It builds trust for bigger projects ahead'])
+            c: Object.freeze(['Joy multiplies when nobody competes for credit', 'It shows people their effort is truly seen', 'It builds trust for bigger projects ahead', 'It inspires newer members to step forward'])
         }),
         Object.freeze({
             q: 'Upper Heritage Overlook unlocked beneath the coconut palms! What favorite memory from walking with friends has encouraged you lately?',
-            c: Object.freeze(['Laughing through an unexpected hiccup', 'Finishing a tricky project side by side', 'Sharing a simple meal after hard work'])
+            c: Object.freeze(['Laughing through an unexpected hiccup', 'Finishing a tricky project side by side', 'Sharing a simple meal after hard work', 'Having an honest talk that lifted my heart'])
         })
     ]),
     26: Object.freeze([
         Object.freeze({
             q: 'You crossed the windward gust corridor to the West Shelter Bastion! What turns a busy setup day into warm hospitality for guests?',
-            c: Object.freeze(['Preparing details before people arrive', 'Welcoming newcomers with relaxed warmth', 'Sharing tasks cheerfully so nobody burns out'])
+            c: Object.freeze(['Preparing details before people arrive', 'Welcoming newcomers with relaxed warmth', 'Sharing tasks cheerfully so nobody burns out', 'Keeping smiles brighter than the stress'])
         }),
         Object.freeze({
             q: 'Carved coral-stone shelters keep star-lanterns burning steady in coastal breezes. What healthy boundary protects your energy so you can serve gladly?',
-            c: Object.freeze(['Asking for help when a load gets heavy', 'Protecting real rest and sleep', 'Focusing on one clear task at a time'])
+            c: Object.freeze(['Asking for help when a load gets heavy', 'Protecting real rest and sleep', 'Focusing on one clear task at a time', 'Taking quiet pauses to recharge'])
         }),
         Object.freeze({
             q: 'North Windward Belfry Plaza shines across Sunspire Town! What is your favorite way to make guests feel right at home?',
-            c: Object.freeze(['Sharing good food and warm conversation', 'Introducing them to friendly faces', 'Listening curiously to their story'])
+            c: Object.freeze(['Sharing good food and warm conversation', 'Introducing them to friendly faces', 'Listening curiously to their story', 'Remembering their name next time we meet'])
         })
     ]),
     27: Object.freeze([
         Object.freeze({
             q: 'You crossed the aqueduct spillway beside the foaming twin waterfalls! How does a joyful attitude shift the atmosphere during routine chores?',
-            c: Object.freeze(['It lifts energy for everyone nearby', 'It turns tedious work into fellowship', 'It reminds us we are building something good'])
+            c: Object.freeze(['It lifts energy for everyone nearby', 'It turns tedious work into fellowship', 'It reminds us we are building something good', 'It helps time fly with real laughter'])
         }),
         Object.freeze({
             q: 'Timing the sliding floodgate bridge takes patient rhythm. When plans run behind schedule, what helps you stay upbeat and helpful?',
-            c: Object.freeze(['Focus on what we can still do well', 'Offer a calm smile instead of panic', 'Jump in where the bottleneck is'])
+            c: Object.freeze(['Focus on what we can still do well', 'Offer a calm smile instead of panic', 'Jump in where the bottleneck is', 'Keep everyone updated clearly and kindly'])
         }),
         Object.freeze({
             q: 'Twin Falls Summit Chimes ring across the coast! What simple thing instantly brings gratitude and gladness to your day?',
-            c: Object.freeze(['Good music and fresh coastal air', 'Encouraging moments with close friends', 'Seeing someone else smile because I helped'])
+            c: Object.freeze(['Good music and fresh coastal air', 'Encouraging moments with close friends', 'Seeing someone else smile because I helped', 'A warm drink and a peaceful morning'])
         })
     ]),
     28: Object.freeze([
         Object.freeze({
             q: 'You reached the West Nipa Market Pavilion along the Fiesta Promenade! Which of the four crew roles feels most natural to how you serve others?',
-            c: Object.freeze(['Navigator — mapping clear paths ahead', 'Builder — organizing and getting things done', 'Light-Bearer or Peacemaker — lifting hearts'])
+            c: Object.freeze(['Navigator — mapping clear paths ahead', 'Builder — organizing and getting things done', 'Light-Bearer — bringing calm clarity and warmth', 'Peacemaker — uniting hearts and cheering everyone on'])
         }),
         Object.freeze({
             q: 'Multi-tier pavilions and fiesta bunting shine because many hands pitch in. How do you appreciate teammates whose strengths differ from yours?',
-            c: Object.freeze(['Ask to learn from what they do best', 'Trust them to lead in their sweet spot', 'Thank them specifically for their unique gift'])
+            c: Object.freeze(['Ask to learn from what they do best', 'Trust them to lead in their sweet spot', 'Thank them specifically for their unique gift', 'Pair up so our strengths cover each other'])
         }),
         Object.freeze({
             q: 'Upper Promenade Bell-Post is lit for the festival! Why is accountability sweeter when shared among trusted friends?',
-            c: Object.freeze(['Friends remind us gently of our best self', 'We celebrate honest progress together', 'Nobody has to carry growth all alone'])
+            c: Object.freeze(['Friends remind us gently of our best self', 'We celebrate honest progress together', 'Nobody has to carry growth all alone', 'Grace and truth grow stronger side by side'])
         })
     ]),
     29: Object.freeze([
         Object.freeze({
             q: 'From the West Panoramic Coconut Ridge you can see the whole journey behind you! What highlight from these 29 days are you most grateful for?',
-            c: Object.freeze(['Growing steadier through small daily steps', 'Deepening trust and friendship with others', 'Learning to stay calm when winds pick up'])
+            c: Object.freeze(['Growing steadier through small daily steps', 'Deepening trust and friendship with others', 'Learning to stay calm when winds pick up', 'Discovering joy in serving side by side'])
         }),
         Object.freeze({
             q: 'You cleared the crumbling cliff bridges to the East Terrace! What kind of servant leader do you hope to keep becoming next month?',
-            c: Object.freeze(['Humble, dependable, and quick to help', 'Courageous in bringing peace and unity', 'Consistent in both tiny and big commitments'])
+            c: Object.freeze(['Humble, dependable, and quick to help', 'Courageous in bringing peace and unity', 'Consistent in both tiny and big commitments', 'Generous with encouragement and time'])
         }),
         Object.freeze({
             q: 'Sunspire Amphitheater Crest glows in golden light! Before tomorrow’s Grand Finale, who is one person you want to thank for walking alongside you?',
-            c: Object.freeze(['A friend who always shows up kindly', 'A leader or family member who cheers me on', 'A teammate who made hard work lighter'])
+            c: Object.freeze(['A friend who always shows up kindly', 'A leader or family member who cheers me on', 'A teammate who made hard work lighter', 'Someone whose quiet example inspired me'])
         })
     ]),
     30: Object.freeze([
         Object.freeze({
             q: 'You synced the West Star-Lantern Co-Op Switch on the fiesta-lit causeway! What teamwork lesson from Dawnbreak stands out most to you?',
-            c: Object.freeze(['Two working together accomplish far more', 'Kindness and trust outlast any storm', 'Everyone’s steady contribution matters'])
+            c: Object.freeze(['Two working together accomplish far more', 'Kindness and trust outlast any storm', 'Everyone’s steady contribution matters', 'Shared joy turns hard climbs into memories'])
         }),
         Object.freeze({
             q: 'Both Grand Finale Co-Op Switches are blazing across the citadel! How will you bring this same crew spirit into real-life community this week?',
-            c: Object.freeze(['Show up reliably for my small group', 'Encourage someone who feels overlooked', 'Serve gladly without waiting to be asked'])
+            c: Object.freeze(['Show up reliably for my small group', 'Encourage someone who feels overlooked', 'Serve gladly without waiting to be asked', 'Invite a friend to experience welcoming fellowship'])
         }),
         Object.freeze({
             q: 'THE SUNSPIRE GRAND SANCTUARY IS LIT — Happy Day 30! What friendship or character habit from this journey will you keep shining forward?',
-            c: Object.freeze(['Leading with warm gratitude every day', 'Building people up with honest encouragement', 'Walking faithfully alongside my community'])
+            c: Object.freeze(['Leading with warm gratitude every day', 'Building people up with honest encouragement', 'Walking faithfully alongside my community', 'Keeping my word in big and small moments'])
         })
     ])
 });
+
+const CLIENT_PULSE_BASELINE = Object.freeze([42, 28, 18, 12]);
+const CLIENT_PULSE_POINTS = Object.freeze([50, 30, 20, 10]);
+
+function computeClientPulseSurveyBoard(dayNum, stepIndex, choices, playerChoiceIndex) {
+    const d = Math.max(1, Math.min(30, Math.floor(Number(dayNum) || 1)));
+    const s = Math.max(0, Math.min(2, Math.floor(Number(stepIndex) || 0)));
+    const pick = Math.max(0, Math.min(3, Math.floor(Number(playerChoiceIndex) || 0)));
+    const shift = ((d * 3) + (s * 5)) % 4;
+    const rows = [0, 1, 2, 3].map((slot) => {
+        const base = CLIENT_PULSE_BASELINE[(slot + shift) % 4];
+        return {
+            choiceIndex: slot,
+            label: (Array.isArray(choices) && choices[slot]) ? String(choices[slot]) : `Option ${slot + 1}`,
+            base,
+            votes: base + (slot === pick ? 1 : 0)
+        };
+    });
+    const totalVotes = rows.reduce((sum, r) => sum + r.votes, 0);
+    rows.sort((a, b) => (b.votes !== a.votes ? b.votes - a.votes : (b.base !== a.base ? b.base - a.base : a.choiceIndex - b.choiceIndex)));
+    const pcts = rows.map((r) => Math.round((r.votes / Math.max(1, totalVotes)) * 100));
+    const sumPct = pcts.reduce((a, b) => a + b, 0);
+    if (sumPct !== 100 && pcts.length > 0) pcts[0] = Math.max(0, pcts[0] + (100 - sumPct));
+    const board = rows.map((r, idx) => ({
+        choiceIndex: r.choiceIndex,
+        label: r.label,
+        rank: idx + 1,
+        points: CLIENT_PULSE_POINTS[idx] || 10,
+        pct: pcts[idx],
+        votes: r.votes,
+        isPlayerPick: r.choiceIndex === pick
+    }));
+    const playerRow = board.find((b) => b.choiceIndex === pick) || board[0];
+    return {
+        ok: true,
+        day: d,
+        stepIndex: s,
+        choiceIndex: pick,
+        rankMatched: playerRow ? playerRow.rank : 1,
+        pointsEarned: playerRow ? playerRow.points : 50,
+        totalVotes,
+        board
+    };
+}
 
 const OVERLAY_ID = 'koinoniaDawnbreakOverlay';
 const SEASON_SLUG = 'jan-2027-dawnbreak';
@@ -1850,6 +1894,24 @@ export class DawnbreakMissionEngine {
         this.buildProjectDef = this.layout.buildProject || null;
         this.buildProjectHandle = null;
         this.buildProjectPos = null;
+        this.buildSitePos = null;
+        this.buildShowcase = {
+            active: false,
+            stage: 0,
+            elapsed: 0,
+            duration: 2.4,
+            targetPos: { x: 0, y: 1.8, z: 0 },
+            startCamPos: { x: 0, y: 10, z: 14 },
+            startAzimuth: 0.45,
+            isFinalStage: false,
+            awaitingFinish: false,
+            keepExploring: false
+        };
+        this._showcaseLookScratch = { x: 0, y: 0, z: 0 };
+        this.pulseAnswers = [];
+        this.dayPulsePoints = 0;
+        this._activePulsePickedLabel = '';
+        this._liveLoopActive = false;
         this.materialPickups = [];
         this.carriedMaterialMesh = null;
         this.hasCarriedMaterial = false;
@@ -6663,6 +6725,7 @@ export class DawnbreakMissionEngine {
             }
         }
         this.buildProjectPos = { x: chosen.x, y: chosen.y, z: chosen.z };
+        this.buildSitePos = this.buildProjectPos;
 
         // On boat days, set a crisp coastal stone plinth beneath the offshore project site
         if (this.isBoatMode) {
@@ -7129,8 +7192,13 @@ export class DawnbreakMissionEngine {
     }
 
     step(dtSec = 0.016) {
-        if (this.disposed || this.pausedByPrompt || this.completed) return;
+        if (this.disposed || this.pausedByPrompt) return;
         const dt = Math.min(0.05, Math.max(0.001, Number(dtSec) || 0.016));
+        if (this.buildShowcase && this.buildShowcase.active) {
+            this._stepBuildShowcase(dt);
+            return;
+        }
+        if (this.completed && !(this.buildShowcase && this.buildShowcase.keepExploring)) return;
         this.elapsedSec += dt;
 
         // 0. Animate Week 1 dynamic obstacles (barges, crane lift, wind gusts, tidal stones, bounce/crumbling ledges)
@@ -7439,7 +7507,7 @@ export class DawnbreakMissionEngine {
             this.soaringBirdsHandle.update(this.elapsedSec);
         }
         if (this.buildProjectHandle && typeof this.buildProjectHandle.update === 'function') {
-            this.buildProjectHandle.update(this.elapsedSec);
+            this.buildProjectHandle.update(this.elapsedSec, dt);
         }
         for (let i = 0; i < this.materialPickups.length; i += 1) {
             const mp = this.materialPickups[i];
@@ -7678,6 +7746,206 @@ export class DawnbreakMissionEngine {
         } catch (_e) {}
     }
 
+    _stepBuildShowcase(dt) {
+        if (!this.buildShowcase || !this.buildShowcase.active) return;
+        this.elapsedSec += dt;
+        this.buildShowcase.elapsed += dt;
+
+        // Animate build project stage rise, sparks & ambient island life (zero per-frame allocations)
+        if (this.buildProjectHandle && typeof this.buildProjectHandle.update === 'function') {
+            this.buildProjectHandle.update(this.elapsedSec, dt);
+        }
+        if (this.scenicBase && typeof this.scenicBase.update === 'function') {
+            this.scenicBase.update(dt, this.elapsedSec);
+        } else if (this.horizonHandle && typeof this.horizonHandle.update === 'function') {
+            this.horizonHandle.update(dt, this.elapsedSec);
+        }
+        if (this.sunspireSanctuaryHandle && typeof this.sunspireSanctuaryHandle.update === 'function') {
+            this.sunspireSanctuaryHandle.update(this.elapsedSec);
+        }
+        if (this.bellSanctuaryHandle && typeof this.bellSanctuaryHandle.update === 'function') {
+            this.bellSanctuaryHandle.update(this.elapsedSec);
+        }
+        if (this.soaringBirdsHandle && typeof this.soaringBirdsHandle.update === 'function') {
+            this.soaringBirdsHandle.update(this.elapsedSec);
+        }
+        for (let i = 0; i < this.capizLanternHandles.length; i += 1) {
+            if (this.capizLanternHandles[i] && typeof this.capizLanternHandles[i].update === 'function') {
+                this.capizLanternHandles[i].update(this.elapsedSec);
+            }
+        }
+
+        // Smoothly pan & orbit camera to frame the build monument cleanly (radius ~12.2m, elevated 3/4 view)
+        const dur = Math.max(0.5, Number(this.buildShowcase.duration) || 2.4);
+        const prog = Math.min(1, this.buildShowcase.elapsed / dur);
+        const tp = this.buildShowcase.targetPos;
+        const radius = this.buildShowcase.isFinalStage ? 13.4 : 12.2;
+        const elevation = 0.42;
+        const az = this.buildShowcase.startAzimuth + prog * (this.buildShowcase.isFinalStage ? 0.72 : 0.52);
+        const desiredCamX = tp.x + Math.sin(az) * Math.cos(elevation) * radius;
+        const desiredCamY = tp.y + Math.sin(elevation) * radius + 1.1;
+        const desiredCamZ = tp.z + Math.cos(az) * Math.cos(elevation) * radius;
+        const lerpAlpha = 1 - Math.exp(-dt * 5.2);
+
+        if (this.camera && this.camera.position) {
+            const curX = Number(this.camera.position.x) || 0;
+            const curY = Number(this.camera.position.y) || 0;
+            const curZ = Number(this.camera.position.z) || 0;
+            const nx = curX + (desiredCamX - curX) * lerpAlpha;
+            const ny = curY + (desiredCamY - curY) * lerpAlpha;
+            const nz = curZ + (desiredCamZ - curZ) * lerpAlpha;
+            if (typeof this.camera.position.set === 'function') {
+                this.camera.position.set(nx, ny, nz);
+            } else {
+                this.camera.position.x = nx;
+                this.camera.position.y = ny;
+                this.camera.position.z = nz;
+            }
+            this._showcaseLookScratch.x = tp.x;
+            this._showcaseLookScratch.y = tp.y;
+            this._showcaseLookScratch.z = tp.z;
+            if (typeof this.camera.lookAt === 'function') {
+                this.camera.lookAt(tp.x, tp.y, tp.z);
+            }
+            if (this.cameraRig && this.cameraRig.state) {
+                this.cameraRig.state.lookX = tp.x;
+                this.cameraRig.state.lookY = tp.y;
+                this.cameraRig.state.lookZ = tp.z;
+            }
+        }
+
+        if (this.renderer && this.scene && this.camera && typeof this.renderer.render === 'function') {
+            this.renderer.render(this.scene, this.camera);
+        }
+
+        if (this.buildShowcase.elapsed >= dur) {
+            this.buildShowcase.active = false;
+            this._updateShowcaseBannerDom(false);
+            if (this.buildShowcase.isFinalStage) {
+                this._showFinaleDock();
+            }
+        }
+    }
+
+    startBuildShowcase(stageNum, isFinal = false) {
+        if (this.disposed) return false;
+        const stage = Math.max(1, Math.min(3, Math.floor(Number(stageNum) || 1)));
+        const focus = (this.buildProjectHandle && typeof this.buildProjectHandle.getFocusPosition === 'function')
+            ? this.buildProjectHandle.getFocusPosition()
+            : (this.buildProjectPos || { x: this.playerPos.x, y: this.playerPos.y + 1.5, z: this.playerPos.z - 6 });
+
+        this.buildShowcase.active = true;
+        this.buildShowcase.stage = stage;
+        this.buildShowcase.elapsed = 0;
+        this.buildShowcase.duration = isFinal ? 3.2 : 2.4;
+        this.buildShowcase.isFinalStage = Boolean(isFinal);
+        this.buildShowcase.awaitingFinish = false;
+        this.buildShowcase.keepExploring = false;
+        this.buildShowcase.targetPos.x = Number(focus.x) || 0;
+        this.buildShowcase.targetPos.y = Number(focus.y) || 1.6;
+        this.buildShowcase.targetPos.z = Number(focus.z) || 0;
+        if (this.camera && this.camera.position) {
+            this.buildShowcase.startCamPos.x = Number(this.camera.position.x) || 0;
+            this.buildShowcase.startCamPos.y = Number(this.camera.position.y) || 10;
+            this.buildShowcase.startCamPos.z = Number(this.camera.position.z) || 14;
+        }
+        this.buildShowcase.startAzimuth = (this.cameraRig && this.cameraRig.state && Number.isFinite(Number(this.cameraRig.state.azimuth)))
+            ? Number(this.cameraRig.state.azimuth)
+            : 0.45;
+
+        if (this.buildProjectHandle && typeof this.buildProjectHandle.replayStageRise === 'function') {
+            this.buildProjectHandle.replayStageRise(stage);
+        }
+        this.input.moveX = 0;
+        this.input.moveZ = 0;
+        this.playerVelX = 0;
+        this.playerVelZ = 0;
+        this.dashTimer = 0;
+        this.resetJoystick();
+        this._updateShowcaseBannerDom(true);
+        return true;
+    }
+
+    skipBuildShowcase() {
+        if (!this.buildShowcase || !this.buildShowcase.active) return;
+        const wasFinal = Boolean(this.buildShowcase.isFinalStage);
+        this.buildShowcase.active = false;
+        this.buildShowcase.elapsed = this.buildShowcase.duration;
+        this._updateShowcaseBannerDom(false);
+        if (wasFinal) {
+            this._showFinaleDock();
+        }
+    }
+
+    _updateShowcaseBannerDom(visible) {
+        if (!this.overlayEl) return;
+        const banner = this.overlayEl.querySelector('[data-kdb-build-showcase="1"]');
+        if (!banner) return;
+        if (!visible) {
+            banner.hidden = true;
+            return;
+        }
+        const stage = this.buildShowcase.stage || 1;
+        const title = (this.buildProjectDef && this.buildProjectDef.projectTitle) || 'Harbor Project';
+        const stageLabel = stage === 1
+            ? 'Foundation Laid!'
+            : (stage === 2 ? 'Frame & Walls Raised!' : 'Roof, Pennants & Star-Lantern Lit!');
+        banner.innerHTML = `
+            <span class="kdb-showcase-copy">🔨 Stage ${stage}/3 · <strong>${escapeHtml(title)}</strong> — ${escapeHtml(stageLabel)}</span>
+            <button type="button" class="kdb-showcase-skip" data-kdb-showcase-skip="1">Skip</button>
+        `;
+        banner.hidden = false;
+    }
+
+    _showFinaleDock() {
+        this.buildShowcase.active = false;
+        this.buildShowcase.awaitingFinish = true;
+        this.buildShowcase.keepExploring = false;
+        this._updateShowcaseBannerDom(false);
+        if (!this.overlayEl) return;
+        const dock = this.overlayEl.querySelector('[data-kdb-finale-dock="1"]');
+        if (!dock) return;
+        const title = (this.buildProjectDef && this.buildProjectDef.projectTitle) || 'Harbor Project';
+        const ptsSuffix = this.dayPulsePoints > 0 ? ` (+${this.dayPulsePoints} Pulse Pts)` : '';
+        dock.innerHTML = `
+            <div class="kdb-finale-dock__title">✨ ${escapeHtml(title)} Complete!${escapeHtml(ptsSuffix)}</div>
+            <div class="kdb-finale-dock__actions">
+                <button type="button" class="kdb-finale-btn kdb-finale-btn--primary" data-kdb-finish-day="1">🎉 Finish Day &amp; Save</button>
+                <button type="button" class="kdb-finale-btn kdb-finale-btn--secondary" data-kdb-keep-exploring="1">👀 Keep Exploring</button>
+            </div>
+        `;
+        dock.hidden = false;
+    }
+
+    keepExploringAfterFinale() {
+        this.buildShowcase.active = false;
+        this.buildShowcase.awaitingFinish = true;
+        this.buildShowcase.keepExploring = true;
+        this._updateShowcaseBannerDom(false);
+        if (this.overlayEl) {
+            const dock = this.overlayEl.querySelector('[data-kdb-finale-dock="1"]');
+            if (dock) dock.hidden = true;
+            const pill = this.overlayEl.querySelector('[data-kdb-finish-pill="1"]');
+            if (pill) pill.hidden = false;
+        }
+        this.showToast('👀 Walk around and admire your monument! Tap Finish Day whenever ready.', 2.6);
+    }
+
+    triggerFinishDay() {
+        this.buildShowcase.active = false;
+        this.buildShowcase.awaitingFinish = false;
+        this.buildShowcase.keepExploring = false;
+        this.pendingCompleteAfterPrompt = false;
+        this._updateShowcaseBannerDom(false);
+        if (this.overlayEl) {
+            const dock = this.overlayEl.querySelector('[data-kdb-finale-dock="1"]');
+            if (dock) dock.hidden = true;
+            const pill = this.overlayEl.querySelector('[data-kdb-finish-pill="1"]');
+            if (pill) pill.hidden = true;
+        }
+        return this._handleMissionComplete();
+    }
+
     _buildThemedStepPrompt(idx, target, stepNum, totalSteps) {
         const dayDef = this.dayDef || {};
         const dayNum = Number(dayDef.day) || (this.layout && this.layout.day) || 1;
@@ -7696,14 +7964,16 @@ export class DawnbreakMissionEngine {
             pick = { q: entry.q, c: Array.from(entry.c) };
         } else {
             const bank = [
-                { q: `You reached ${objLabel}! How can you live out ${trait.toLowerCase()} with your crew today?`, c: ['Encourage someone first', 'Listen before speaking', 'Offer practical help'] },
-                { q: `Checkpoint lit across the ${regionLabel}. What gives you steady courage for the next step?`, c: ['Taking one calm step', 'Trusting my teammates', 'Staying grateful today'] },
-                { q: `Quick pause for "${dayTitle}": which attitude helps your team finish strong together?`, c: ['Patience under pressure', 'Joy even when it is tough', 'Putting others ahead'] }
+                { q: `You reached ${objLabel}! How can you live out ${trait.toLowerCase()} with your crew today?`, c: ['Encourage someone first', 'Listen before speaking', 'Offer practical help', 'Celebrate small wins together'] },
+                { q: `Checkpoint lit across the ${regionLabel}. What gives you steady courage for the next step?`, c: ['Taking one calm step', 'Trusting my teammates', 'Staying grateful today', 'Keeping my word faithfully'] },
+                { q: `Quick pause for "${dayTitle}": which attitude helps your team finish strong together?`, c: ['Patience under pressure', 'Joy even when it is tough', 'Putting others ahead', 'Listening kindly to everyone'] }
             ];
             pick = bank[idx % bank.length];
         }
         return {
             id: `db-day${dayNum}-step${stepNum}`,
+            day: dayNum,
+            stepIndex: Math.max(0, Math.min(2, Number(idx) || 0)),
             stepNum,
             totalSteps,
             themeTag: `Day ${dayNum} · ${trait}`,
@@ -7728,6 +7998,7 @@ export class DawnbreakMissionEngine {
         }
         this._activeStepPrompt = prompt;
         this._activeStepTarget = target || null;
+        this._activePulsePickedLabel = '';
         this.pausedByPrompt = true;
         this.input.moveX = 0;
         this.input.moveZ = 0;
@@ -7736,23 +8007,23 @@ export class DawnbreakMissionEngine {
         this.dashTimer = 0;
         this.resetJoystick();
         const choicesHtml = prompt.choices.map((label, ci) =>
-            `<button type="button" class="k-step-choice" data-kdb-prompt-choice="${ci}">${escapeHtml(label)}</button>`
+            `<button type="button" class="k-step-choice k-pulse-choice" data-kdb-prompt-choice="${ci}"><span class="k-pulse-choice-num">${ci + 1}</span><span>${escapeHtml(label)}</span></button>`
         ).join('');
         slot.innerHTML = `
             <div class="k-step-backdrop" data-kdb-step-modal="1" data-no-orbit="1">
-                <div class="k-step-card" role="dialog" aria-modal="true" aria-label="Checkpoint Reflection">
-                    <div class="k-step-head">
-                        <span class="k-step-eyebrow">💡 ${escapeHtml(prompt.themeTag)} · ${prompt.stepNum}/${prompt.totalSteps}</span>
+                <div class="k-step-card k-pulse-card" role="dialog" aria-modal="true" aria-label="Community Pulse Survey">
+                    <div class="k-step-head k-pulse-head">
+                        <span class="k-step-eyebrow k-pulse-eyebrow">📊 SURVEY SAYS · Step ${prompt.stepNum}/${prompt.totalSteps} · Up to 50 pts!</span>
                         <h4>${escapeHtml(prompt.title)}</h4>
                     </div>
                     <p class="k-step-question">${escapeHtml(prompt.question)}</p>
                     <div class="k-step-choices">${choicesHtml}</div>
                     <div class="k-step-custom">
-                        <input type="text" class="k-step-note-input" data-kdb-step-note="1" maxlength="140" placeholder="Or write a quick private thought..." aria-label="Private thought" />
+                        <input type="text" class="k-step-note-input" data-kdb-step-note="1" maxlength="140" placeholder="Optional private note (device only)..." aria-label="Private thought" />
                         <button type="button" class="k-step-save-btn" data-kdb-prompt-save="1">Save &amp; Go</button>
                     </div>
                     <div class="k-step-foot">
-                        <small>🔒 Private to your device — never posted publicly.</small>
+                        <small>🔒 Private to your device — fun community survey, never a holiness score.</small>
                         <button type="button" class="k-step-skip-btn" data-kdb-prompt-skip="1">Skip →</button>
                     </div>
                 </div>
@@ -7762,11 +8033,113 @@ export class DawnbreakMissionEngine {
         return true;
     }
 
-    _closeStepPrompt(noteText = '', choiceLabel = '') {
-        if (this._activeStepPrompt && (noteText || choiceLabel)) {
+    async _submitPulseChoice(choiceIdx) {
+        const prompt = this._activeStepPrompt;
+        if (!prompt || !this.overlayEl || this.disposed) return null;
+        const idx = Math.max(0, Math.min(3, Math.floor(Number(choiceIdx) || 0)));
+        const chosenLabel = (prompt.choices && prompt.choices[idx]) || '';
+        this._activePulsePickedLabel = chosenLabel;
+
+        // Instant deterministic fallback board so UI flips with zero wait even offline
+        let result = computeClientPulseSurveyBoard(prompt.day, prompt.stepIndex, prompt.choices, idx);
+        if (typeof fetch === 'function') {
+            try {
+                const res = await fetch(`/api/koinonia/public/season/${SEASON_SLUG}/pulse/answer`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    credentials: 'same-origin',
+                    cache: 'no-store',
+                    body: JSON.stringify({
+                        day: prompt.day,
+                        stepIndex: prompt.stepIndex,
+                        choiceIndex: idx
+                    })
+                });
+                const data = await res.json().catch(() => null);
+                if (res.ok && data && data.ok && Array.isArray(data.board)) {
+                    result = data;
+                }
+            } catch (_err) {}
+        }
+
+        // Record day pulse points cleanly (idempotent per stepIndex in current run)
+        if (!this.pulseAnswers.some((a) => a.day === prompt.day && a.stepIndex === prompt.stepIndex)) {
+            this.pulseAnswers.push({
+                day: prompt.day,
+                stepIndex: prompt.stepIndex,
+                choiceIndex: idx,
+                rankMatched: Number(result.rankMatched) || 1,
+                pointsEarned: Number(result.pointsEarned) || 10
+            });
+            this.dayPulsePoints += Number(result.pointsEarned) || 10;
+        }
+
+        if (this._activeStepPrompt === prompt && !this.disposed) {
+            this._renderPulseBoardFlip(prompt, result, idx);
+        }
+        return result;
+    }
+
+    _renderPulseBoardFlip(prompt, result, pickedIdx) {
+        if (!this.overlayEl || this.disposed) return;
+        const slot = this.overlayEl.querySelector('[data-kdb-modal-slot="1"]');
+        if (!slot) return;
+        const rank = Number(result && result.rankMatched) || 1;
+        const pts = Number(result && result.pointsEarned) || 10;
+        const totalVotes = Number(result && result.totalVotes) || 101;
+        const bannerText = rank === 1
+            ? `🏆 #1 TOP ANSWER! +${pts} Pulse Pts`
+            : (rank === 2
+                ? `✨ #2 Runner-Up! +${pts} Pulse Pts`
+                : (rank === 3
+                    ? `👏 #3 Solid Pick! +${pts} Pulse Pts`
+                    : `💡 #4 Wildcard Pick! +${pts} Pulse Pts`));
+        const board = Array.isArray(result && result.board) ? result.board : [];
+        const rowsHtml = board.map((row) => {
+            const label = (prompt.choices && prompt.choices[row.choiceIndex]) || row.label || `Option ${row.choiceIndex + 1}`;
+            const pct = Math.max(0, Math.min(100, Number(row.pct) || 0));
+            const isMine = Boolean(row.isPlayerPick || row.choiceIndex === pickedIdx);
+            return `
+                <div class="k-pulse-row${isMine ? ' is-player-pick' : ''}" data-kdb-pulse-rank="${row.rank}">
+                    <div class="k-pulse-row__top">
+                        <span class="k-pulse-rank-badge">#${row.rank}</span>
+                        <span class="k-pulse-row__label">${escapeHtml(label)}${isMine ? ' ★' : ''}</span>
+                        <span class="k-pulse-row__pts">${row.points} pts · ${pct}%</span>
+                    </div>
+                    <div class="k-pulse-bar"><div class="k-pulse-bar__fill" style="width:${pct}%"></div></div>
+                </div>
+            `;
+        }).join('');
+        const buildTitle = (this.buildProjectDef && this.buildProjectDef.projectTitle) || 'Harbor Project';
+        slot.innerHTML = `
+            <div class="k-step-backdrop" data-kdb-step-modal="1" data-no-orbit="1">
+                <div class="k-step-card k-pulse-card k-pulse-card--flipped" data-kdb-pulse-board="1" role="dialog" aria-modal="true" aria-label="Survey Says Results">
+                    <div class="k-step-head k-pulse-head">
+                        <span class="k-step-eyebrow k-pulse-eyebrow">📊 SURVEY SAYS · ${totalVotes} Crew Votes · Stage ${prompt.stepNum}/3</span>
+                        <div class="k-pulse-verdict">${escapeHtml(bannerText)}</div>
+                    </div>
+                    <div class="k-pulse-board">${rowsHtml}</div>
+                    <div class="k-step-custom">
+                        <input type="text" class="k-step-note-input" data-kdb-step-note="1" maxlength="140" placeholder="Optional private note (device only)..." aria-label="Private thought" />
+                    </div>
+                    <button type="button" class="k-pulse-watch-btn" data-kdb-watch-build="1">🔨 Watch ${escapeHtml(buildTitle)} Build! →</button>
+                    <div class="k-step-foot">
+                        <small>🔒 Private to your device — Community Survey Game, never a holiness score.</small>
+                    </div>
+                </div>
+            </div>
+        `;
+        slot.hidden = false;
+    }
+
+    _closeStepPrompt(noteText = '', choiceLabel = '', opts = null) {
+        const prompt = this._activeStepPrompt;
+        const resolvedChoice = choiceLabel || this._activePulsePickedLabel || '';
+        const stepStage = prompt ? Math.max(1, Math.min(3, Number(prompt.stepNum) || 1)) : Math.min(3, this.layout.targets.filter((x) => x.completed).length || 1);
+        if (prompt && (noteText || resolvedChoice)) {
             this.privateStepNotes.push({
-                stepId: this._activeStepPrompt.id,
-                choice: String(choiceLabel || '').slice(0, 80),
+                stepId: prompt.id,
+                choice: String(resolvedChoice || '').slice(0, 80),
                 note: String(noteText || '').slice(0, 140),
                 savedAt: Date.now()
             });
@@ -7779,6 +8152,7 @@ export class DawnbreakMissionEngine {
             this._activeStepTarget = null;
         }
         this._activeStepPrompt = null;
+        this._activePulsePickedLabel = '';
         this.pausedByPrompt = false;
         this.input.moveX = 0;
         this.input.moveZ = 0;
@@ -7789,13 +8163,26 @@ export class DawnbreakMissionEngine {
             const slot = this.overlayEl.querySelector('[data-kdb-modal-slot="1"]');
             if (slot) { slot.hidden = true; slot.innerHTML = ''; }
         }
-        if (choiceLabel || noteText) {
-            this.showToast('✨ Thought saved privately! Keep going!', 1.8);
+        if (resolvedChoice || noteText) {
+            this.showToast('✨ Thought saved privately! Watch your build rise!', 1.8);
         }
         if (typeof triggerControlFeedback === 'function') triggerControlFeedback('interact');
+
+        const wantsShowcase = Boolean(
+            (opts && opts.showcase === true)
+            || this._liveLoopActive
+            || this.rafId != null
+            || this.renderer != null
+        );
         if (this.pendingCompleteAfterPrompt) {
             this.pendingCompleteAfterPrompt = false;
-            this._handleMissionComplete();
+            if (wantsShowcase && this.buildProjectHandle) {
+                this.startBuildShowcase(3, true);
+            } else {
+                this._handleMissionComplete();
+            }
+        } else if (wantsShowcase && this.buildProjectHandle && !(opts && opts.skipShowcase)) {
+            this.startBuildShowcase(stepStage, false);
         }
     }
 
@@ -7900,6 +8287,7 @@ export class DawnbreakMissionEngine {
                     <div class="kdb-hud-build-row">
                         <span class="kdb-stat-chip kdb-stat-chip--build" data-kdb-build-chip="1">🔨 ${escapeHtml((this.buildProjectDef && this.buildProjectDef.projectTitle) || 'Harbor Project')} · 0/3 Built</span>
                         <span class="kdb-stat-chip kdb-stat-chip--crew" data-kdb-crew-chip="1"${this.crewTogether ? '' : ' hidden'}>🤝 Building together</span>
+                        <button type="button" class="kdb-finish-pill" data-kdb-finish-pill="1" hidden>🎉 Finish Day</button>
                     </div>
                     <div class="kdb-hud-extra" data-kdb-hud-extra="1" hidden>
                         <strong>${escapeHtml(this.dayDef.title)}</strong>
@@ -7945,6 +8333,8 @@ export class DawnbreakMissionEngine {
                     </div>
                 </div>
             </div>
+            <div class="kdb-showcase-banner" data-kdb-build-showcase="1" data-no-orbit="1" role="status" aria-live="polite" hidden></div>
+            <div class="kdb-finale-dock" data-kdb-finale-dock="1" data-no-orbit="1" role="region" aria-label="Monument Complete" hidden></div>
             <div class="kdb-modal-slot" data-kdb-modal-slot="1" hidden></div>
         `;
 
@@ -8115,18 +8505,35 @@ export class DawnbreakMissionEngine {
             const stepChoiceBtn = target.closest('[data-kdb-prompt-choice]');
             if (stepChoiceBtn) {
                 const idx = Number(stepChoiceBtn.getAttribute('data-kdb-prompt-choice'));
-                const label = (this._activeStepPrompt && this._activeStepPrompt.choices && this._activeStepPrompt.choices[idx]) || '';
-                this._closeStepPrompt('', label);
+                void this._submitPulseChoice(idx);
+                return;
+            }
+            if (target.closest('[data-kdb-watch-build]')) {
+                const inputEl = this.overlayEl.querySelector('[data-kdb-step-note="1"]');
+                const txt = inputEl ? String(inputEl.value || '').trim() : '';
+                this._closeStepPrompt(txt, this._activePulsePickedLabel || '', { showcase: true });
+                return;
+            }
+            if (target.closest('[data-kdb-showcase-skip]')) {
+                this.skipBuildShowcase();
+                return;
+            }
+            if (target.closest('[data-kdb-finish-day]') || target.closest('[data-kdb-finish-pill]')) {
+                void this.triggerFinishDay();
+                return;
+            }
+            if (target.closest('[data-kdb-keep-exploring]')) {
+                this.keepExploringAfterFinale();
                 return;
             }
             if (target.closest('[data-kdb-prompt-save]')) {
                 const inputEl = this.overlayEl.querySelector('[data-kdb-step-note="1"]');
                 const txt = inputEl ? String(inputEl.value || '').trim() : '';
-                this._closeStepPrompt(txt, '');
+                this._closeStepPrompt(txt, this._activePulsePickedLabel || '', { showcase: true });
                 return;
             }
             if (target.closest('[data-kdb-prompt-skip]')) {
-                this._closeStepPrompt('', '');
+                this._closeStepPrompt('', '', { showcase: true });
                 return;
             }
             const roleBtn = target.closest('[data-kdb-role]');
@@ -8308,6 +8715,7 @@ export class DawnbreakMissionEngine {
 
     _startLoop() {
         this.running = true;
+        this._liveLoopActive = true;
         let prev = typeof performance !== 'undefined' ? performance.now() : Date.now();
         const tick = (now) => {
             if (!this.running || this.disposed) return;
@@ -8331,8 +8739,14 @@ export class DawnbreakMissionEngine {
         if (this.disposed) return;
         this.disposed = true;
         this.running = false;
+        this._liveLoopActive = false;
         this.pausedByPrompt = false;
         this.pendingCompleteAfterPrompt = false;
+        if (this.buildShowcase) {
+            this.buildShowcase.active = false;
+            this.buildShowcase.awaitingFinish = false;
+            this.buildShowcase.keepExploring = false;
+        }
         if (this._respawnPadMesh) {
             if (this.scene && typeof this.scene.remove === 'function') { try { this.scene.remove(this._respawnPadMesh); } catch (_e) {} }
             if (this._respawnPadMesh.geometry && typeof this._respawnPadMesh.geometry.dispose === 'function') { try { this._respawnPadMesh.geometry.dispose(); } catch (_e) {} }

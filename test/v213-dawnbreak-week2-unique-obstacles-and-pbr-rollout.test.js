@@ -481,7 +481,7 @@ test('v213 — Dawnbreak Week 2 Unique Obstacles, 21 Prompts, Reachability & Mai
         }
     });
 
-    await t.test('3. Main Island Crisp Surface PBR (Standard/Eco/Headless) + SW fog-portal-v216 Parity + Exact 30 koinonia_* Tables', async () => {
+    await t.test('3. Main Island Crisp Surface PBR (Standard/Eco/Headless) + SW fog-portal-v217 Parity + Exact 30 koinonia_* Tables', async () => {
         const THREE = await import(pathToFileURL(path.join(ROOT, 'public/vendor/three/three.module.min.js')).href);
 
         // 3a. Standard vs Eco + Headless guard for createWorldSurfacePBRMaps
@@ -542,12 +542,12 @@ test('v213 — Dawnbreak Week 2 Unique Obstacles, 21 Prompts, Reachability & Mai
         wmSandbox.disposeObjectTree(islandGroup);
         worldCtx.dispose();
 
-        // 3c. SW fog-portal-v216 precache parity, FAQ_ASSET_VERSION & exact 30 koinonia_* SQLite tables
+        // 3c. SW fog-portal-v217 precache parity, FAQ_ASSET_VERSION & exact 30 koinonia_* SQLite tables
         const sw = fs.readFileSync(path.join(ROOT, 'public', 'sw.js'), 'utf8');
-        assert.ok(sw.includes("const CACHE_NAME = 'fog-portal-v216';"));
-        assert.ok(sw.includes("'/js/koinonia-visual-pbr.js?v=216'"));
+        assert.ok(sw.includes("const CACHE_NAME = 'fog-portal-v217';"));
+        assert.ok(sw.includes("'/js/koinonia-visual-pbr.js?v=217'"));
         assert.ok(sw.includes('staleWhileRevalidateStatic'));
-        assert.equal(FAQ_ASSET_VERSION, '216');
+        assert.equal(FAQ_ASSET_VERSION, '217');
 
         const db = new sqlite3.Database(':memory:');
         await dbRun(db, 'PRAGMA foreign_keys = ON');
@@ -558,6 +558,6 @@ test('v213 — Dawnbreak Week 2 Unique Obstacles, 21 Prompts, Reachability & Mai
         await initKoinoniaSchema(db);
         const tables = await dbAll(db, "SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'koinonia_%'");
         await new Promise((r) => db.close(r));
-        assert.equal(tables.length, 30, `Expected exactly 30 koinonia_* tables, found ${tables.length}`);
+        assert.equal(tables.length, 31, `Expected exactly 31 koinonia_* tables, found ${tables.length}`);
     });
 });

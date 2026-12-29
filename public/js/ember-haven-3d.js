@@ -32,7 +32,7 @@ import {
     buildSanctuaryRelicsGroup,
     updateSanctuaryRelics,
     createChapterStage
-} from './ember-haven-chapters.js?v=216';
+} from './ember-haven-chapters.js?v=217';
 import {
     DEFAULT_ARCHIPELAGO_PLACES,
     PUBLIC_GENERAL_DISTRICTS,
@@ -62,35 +62,35 @@ import {
     stepFreeRoamWalker,
     createOuterCrowdManager,
     updatePlayerWalk
-} from './koinonia-world-map.js?v=216';
+} from './koinonia-world-map.js?v=217';
 import {
     composeKoinoniaPostcard
-} from './koinonia-postcard.js?v=216';
+} from './koinonia-postcard.js?v=217';
 import {
     KoinoniaSports
-} from './koinonia-sports.js?v=216';
+} from './koinonia-sports.js?v=217';
 import {
     KoinoniaStoryRescue
-} from './koinonia-story-rescue.js?v=216';
+} from './koinonia-story-rescue.js?v=217';
 import {
     KoinoniaObbyCore,
     formatSpeedrunMs
-} from './koinonia-obby-core.js?v=216';
+} from './koinonia-obby-core.js?v=217';
 import {
     KoinoniaAlphaSession1
-} from './koinonia-alpha-session1.js?v=216';
+} from './koinonia-alpha-session1.js?v=217';
 import {
     KoinoniaAlphaSession2
-} from './koinonia-alpha-session2.js?v=216';
+} from './koinonia-alpha-session2.js?v=217';
 import {
     buildScenicHorizonBackdrop
-} from './koinonia-scenic-horizon.js?v=216';
+} from './koinonia-scenic-horizon.js?v=217';
 import {
     KoinoniaAlphaHub
-} from './koinonia-alpha-hub.js?v=216';
-import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=216';
-import { KoinoniaSummitTrials } from './koinonia-summit-trials.js?v=216';
-import { createMainMapCameraRig, stepAvatarHeading } from './koinonia-main-map-rig.js?v=216';
+} from './koinonia-alpha-hub.js?v=217';
+import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=217';
+import { KoinoniaSummitTrials } from './koinonia-summit-trials.js?v=217';
+import { createMainMapCameraRig, stepAvatarHeading } from './koinonia-main-map-rig.js?v=217';
 
 const TREE_STAGE_THRESHOLDS = [0, 100, 300, 600, 1000, 1600, 2500];
 
@@ -10040,7 +10040,7 @@ const EmberHavenEngine = {
             : null;
         if (!sfApi) {
             try {
-                const mod = await import('./koinonia-sports-fest.js?v=216');
+                const mod = await import('./koinonia-sports-fest.js?v=217');
                 sfApi = (mod && (mod.default || mod.KoinoniaSportsFest))
                     || (typeof window !== 'undefined' ? window.KoinoniaSportsFest : null);
             } catch (_err) {
@@ -10286,7 +10286,7 @@ const EmberHavenEngine = {
             : null;
         if (!buildersApi) {
             try {
-                const mod = await import('./koinonia-builders-bay.js?v=216');
+                const mod = await import('./koinonia-builders-bay.js?v=217');
                 buildersApi = (mod && (mod.default || mod.KoinoniaBuildersBay))
                     || (typeof window !== 'undefined' ? window.KoinoniaBuildersBay : null);
             } catch (_err) {
@@ -10336,7 +10336,7 @@ const EmberHavenEngine = {
     async openDawnbreakHub() {
         if (!this.sheetEl) return;
         if (!this.dawnbreakState) {
-            this.dawnbreakState = { loading: false, data: null, selectedWeek: 1, selectedDay: 1, viewMode: 'map', errorMsg: '' };
+            this.dawnbreakState = { loading: false, data: null, selectedWeek: 1, selectedDay: 1, viewMode: 'map', activeTab: 'map', pulseLoading: false, pulseData: null, pulseError: '', errorMsg: '' };
         }
         this.dawnbreakState.loading = true;
         this.dawnbreakState.errorMsg = '';
@@ -10353,6 +10353,7 @@ const EmberHavenEngine = {
                 this.dawnbreakState.selectedWeek = nextDay <= 7 ? 1 : (nextDay <= 14 ? 2 : (nextDay <= 21 ? 3 : 4));
                 this.dawnbreakState.selectedDay = nextDay;
                 if (!this.dawnbreakState.viewMode) this.dawnbreakState.viewMode = 'map';
+                if (!this.dawnbreakState.activeTab) this.dawnbreakState.activeTab = 'map';
             }
         } catch (_err) {
             this.dawnbreakState.errorMsg = 'Network error loading Season 1: Dawnbreak.';
@@ -10360,6 +10361,144 @@ const EmberHavenEngine = {
             this.dawnbreakState.loading = false;
             this.renderDawnbreakChapterModal();
         }
+        void this.loadDawnbreakPulseSummary();
+    },
+
+    async loadDawnbreakPulseSummary() {
+        if (!this.dawnbreakState) {
+            this.dawnbreakState = { loading: false, data: null, selectedWeek: 1, selectedDay: 1, viewMode: 'map', activeTab: 'pulse', pulseLoading: false, pulseData: null, pulseError: '', errorMsg: '' };
+        }
+        this.dawnbreakState.pulseLoading = true;
+        this.dawnbreakState.pulseError = '';
+        if (this.dawnbreakState.activeTab === 'pulse') {
+            this.renderDawnbreakChapterModal();
+        }
+        try {
+            const res = await fetch('/api/koinonia/public/season/jan-2027-dawnbreak/pulse/summary', { credentials: 'same-origin', cache: 'no-store' });
+            const data = await res.json().catch(() => null);
+            if (!res.ok || !data || !data.ok) {
+                this.dawnbreakState.pulseError = (data && data.error) || 'Sign in or enter as a guest to track your Community Pulse history.';
+            } else {
+                this.dawnbreakState.pulseData = data;
+            }
+        } catch (_err) {
+            this.dawnbreakState.pulseError = 'Unable to load Community Pulse summary right now.';
+        } finally {
+            this.dawnbreakState.pulseLoading = false;
+            if (this.dawnbreakState.activeTab === 'pulse') {
+                this.renderDawnbreakChapterModal();
+            }
+        }
+    },
+
+    buildDawnbreakPulsePanelHtml(pulseData, loading = false, errorMsg = '') {
+        if (loading && !pulseData) {
+            return `<div class="eh-db-pulse-panel" data-eh-db-pulse-panel="1"><p class="eh-chapter-card__sub">Loading your Community Pulse scores, weekly recaps &amp; leaderboard…</p></div>`;
+        }
+        if (!pulseData) {
+            return `<div class="eh-db-pulse-panel" data-eh-db-pulse-panel="1"><div class="eh-blessings-note">📊 ${escapeHtml(errorMsg || 'Play any Dawnbreak day and answer the Survey Says prompts to start your Community Pulse history!')}</div></div>`;
+        }
+        const grand = pulseData.grandSummary || { totalPoints: 0, maxPoints: 4500, topMatches: 0, answersCount: 0, totalQuestions: 90, daysAnswered: 0, totalDays: 30 };
+        const weeks = Array.isArray(pulseData.weeklySummaries) ? pulseData.weeklySummaries : [];
+        const daily = Array.isArray(pulseData.dailyHistory) ? pulseData.dailyHistory : [];
+        const leaders = Array.isArray(pulseData.leaderboard) ? pulseData.leaderboard : [];
+        const grandPct = Math.min(100, Math.round(((Number(grand.totalPoints) || 0) / Math.max(1, Number(grand.maxPoints) || 4500)) * 100));
+
+        const weeksHtml = weeks.map((w) => {
+            const wpct = Math.min(100, Math.round(((Number(w.totalPoints) || 0) / Math.max(1, Number(w.maxPoints) || 1050)) * 100));
+            return `
+                <div class="eh-db-pulse-week-card" data-eh-pulse-week="${Number(w.week) || 1}">
+                    <div class="eh-db-pulse-week-card__head">
+                        <strong>Week ${Number(w.week) || 1}: ${escapeHtml(w.act || '')}</strong>
+                        <span>${Number(w.totalPoints) || 0} / ${Number(w.maxPoints) || 0} pts</span>
+                    </div>
+                    <div class="eh-db-pulse-bar"><div class="eh-db-pulse-bar__fill" style="width:${wpct}%"></div></div>
+                    <div class="eh-db-pulse-week-card__meta">
+                        <span>Days ${Number(w.dayStart) || 1}–${Number(w.dayEnd) || 7} · ${Number(w.daysAnswered) || 0}/${Number(w.totalDays) || 7} answered</span>
+                        <span>🏆 ${Number(w.topMatches) || 0} #1 matches</span>
+                    </div>
+                </div>
+            `;
+        }).join('');
+
+        const historyHtml = daily.length > 0
+            ? daily.map((d) => {
+                const stepsHtml = (Array.isArray(d.steps) ? d.steps : []).map((s) => {
+                    const rk = Number(s.rankMatched) || 4;
+                    return `
+                        <div class="eh-db-pulse-step-row">
+                            <div class="eh-db-pulse-step-q">Step ${(Number(s.stepIndex) || 0) + 1}: ${escapeHtml(s.question || '')}</div>
+                            <div class="eh-db-pulse-step-a">
+                                <span class="eh-db-pulse-rank eh-db-pulse-rank--r${rk}">#${rk}</span>
+                                <span class="eh-db-pulse-pick">${escapeHtml(s.choiceLabel || '')}</span>
+                                <strong class="eh-db-pulse-pts">+${Number(s.pointsEarned) || 0} pts</strong>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+                return `
+                    <details class="eh-db-pulse-day-fold">
+                        <summary>
+                            <span><strong>Day ${Number(d.day) || 1}:</strong> ${escapeHtml(d.dayTitle || '')}</span>
+                            <span class="eh-db-pulse-day-pts">${Number(d.totalPoints) || 0} pts · 🏆 ${Number(d.topMatches) || 0}</span>
+                        </summary>
+                        <div class="eh-db-pulse-day-body">${stepsHtml}</div>
+                    </details>
+                `;
+            }).join('')
+            : `<p class="eh-db-pulse-empty">No survey answers recorded yet — complete any goal in Season 1: Dawnbreak to see your daily Survey Says log here!</p>`;
+
+        const leaderboardHtml = leaders.length > 0
+            ? leaders.map((l) => `
+                <div class="eh-db-pulse-lb-row${l.isSelf ? ' is-self' : ''}">
+                    <span class="eh-db-pulse-lb-rank">#${Number(l.rank) || 1}</span>
+                    <span class="eh-db-pulse-lb-name">${escapeHtml(l.displayName || 'Friend')}${l.isSelf ? ' (You)' : ''}</span>
+                    <span class="eh-db-pulse-lb-meta">🏆 ${Number(l.topMatches) || 0} · ${Number(l.daysAnswered) || 0}d</span>
+                    <strong class="eh-db-pulse-lb-pts">${Number(l.totalPoints) || 0} pts</strong>
+                </div>
+            `).join('')
+            : `<p class="eh-db-pulse-empty">Be the first on the crew leaderboard by answering a Dawnbreak Survey Says prompt!</p>`;
+
+        return `
+            <div class="eh-db-pulse-panel" data-eh-db-pulse-panel="1">
+                <div class="eh-db-pulse-hero">
+                    <div class="eh-db-pulse-hero__eyebrow">📊 SURVEY SAYS · MY COMMUNITY PULSE</div>
+                    <div class="eh-db-pulse-hero__stats">
+                        <div class="eh-db-pulse-stat"><strong>${Number(grand.totalPoints) || 0}</strong><small>Pulse Pts</small></div>
+                        <div class="eh-db-pulse-stat"><strong>🏆 ${Number(grand.topMatches) || 0}</strong><small>#1 Top Matches</small></div>
+                        <div class="eh-db-pulse-stat"><strong>${Number(grand.daysAnswered) || 0}/30</strong><small>Days Answered</small></div>
+                    </div>
+                    <p class="eh-db-pulse-pastoral">💛 ${escapeHtml(pulseData.pastoralNote || 'Community Survey Game — see how your crew thinks! Never a holiness score.')}</p>
+                </div>
+
+                <div class="eh-db-pulse-section">
+                    <h4>📅 Weekly &amp; 30-Day Recaps</h4>
+                    <div class="eh-db-pulse-weeks">${weeksHtml}</div>
+                    <div class="eh-db-pulse-grand-card">
+                        <div class="eh-db-pulse-week-card__head">
+                            <strong>🌅 30-Day Grand Summary</strong>
+                            <span>${Number(grand.totalPoints) || 0} / ${Number(grand.maxPoints) || 4500} pts (${grandPct}%)</span>
+                        </div>
+                        <div class="eh-db-pulse-bar"><div class="eh-db-pulse-bar__fill eh-db-pulse-bar__fill--gold" style="width:${grandPct}%"></div></div>
+                        <div class="eh-db-pulse-week-card__meta">
+                            <span>${Number(grand.answersCount) || 0}/${Number(grand.totalQuestions) || 90} prompts answered</span>
+                            <span>🏆 ${Number(grand.topMatches) || 0} #1 Top Matches</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="eh-db-pulse-section">
+                    <h4>🗂️ Daily Answer History</h4>
+                    <div class="eh-db-pulse-history">${historyHtml}</div>
+                </div>
+
+                <div class="eh-db-pulse-section">
+                    <h4>🏅 Community Pulse Leaderboard (Top 15)</h4>
+                    <div class="eh-db-pulse-leaderboard">${leaderboardHtml}</div>
+                    <small class="eh-db-pulse-privacy-note">🔒 Honors Matthew 6 Incognito Mode — safe crew nicknames only, zero personal info.</small>
+                </div>
+            </div>
+        `;
     },
 
     buildDawnbreakOverworldMapHtml(data, selectedDayNum) {
@@ -10633,26 +10772,33 @@ const EmberHavenEngine = {
         })() : '';
 
         const keepsake = data.keepsake || {};
+        const keepsakePulse = keepsake.pulseSummary || (st.pulseData && st.pulseData.grandSummary) || null;
+        const keepsakePulseLine = keepsakePulse
+            ? `<div class="eh-db-keepsake__pulse">📊 30-Day Community Pulse: <strong>${Number(keepsakePulse.totalPoints) || 0} pts</strong> · 🏆 ${Number(keepsakePulse.topMatches) || 0} #1 Matches · ${Number(keepsakePulse.daysAnswered) || 0}/30 days</div>`
+            : '';
         const keepsakeHtml = keepsake.unlocked
             ? `<div class="eh-db-keepsake eh-db-keepsake--unlocked">
-                <div><div class="eh-db-keepsake__title">🏆 ${escapeHtml(keepsake.title)}</div><p>${escapeHtml(keepsake.scriptureLine || '')} (${escapeHtml(keepsake.scriptureRef || '')})</p></div>
+                <div><div class="eh-db-keepsake__title">🏆 ${escapeHtml(keepsake.title)}</div><p>${escapeHtml(keepsake.scriptureLine || '')} (${escapeHtml(keepsake.scriptureRef || '')})</p>${keepsakePulseLine}</div>
                 <button type="button" class="eh-btn-primary eh-btn-sm" data-eh-print-keepsake="1">🖨️ Print / Share Keepsake</button>
             </div>`
             : `<div class="eh-db-keepsake"><div class="eh-db-keepsake__title">🌅 Day-30 Dawnbreak Keepsake Card</div><small class="eh-db-keepsake__sub">Complete Day 30: Light the Sunspire to unlock your printable January Keepsake Card (${completedCount}/30 days).</small></div>`;
 
-        const mainViewHtml = viewMode === 'map'
-            ? `
-                ${this.buildDawnbreakOverworldMapHtml(data, selDayNum)}
-                ${drawerHtml}
-            `
-            : `
-                <div class="eh-db-week-tabs">${weekTabsHtml}</div>
-                <div class="eh-db-act-banner">
-                    <strong>Week ${activeWeek.week}: ${escapeHtml(activeWeek.act)} · ${escapeHtml(activeWeek.scriptureRef)}</strong>
-                    <small>“${escapeHtml(activeWeek.scriptureQuote || '')}”</small>
-                </div>
-                <div class="eh-db-days-grid">${daysHtml}</div>
-            `;
+        const activeTab = st.activeTab === 'pulse' ? 'pulse' : 'map';
+        const mainViewHtml = activeTab === 'pulse'
+            ? this.buildDawnbreakPulsePanelHtml(st.pulseData, Boolean(st.pulseLoading), st.pulseError || '')
+            : (viewMode === 'map'
+                ? `
+                    ${this.buildDawnbreakOverworldMapHtml(data, selDayNum)}
+                    ${drawerHtml}
+                `
+                : `
+                    <div class="eh-db-week-tabs">${weekTabsHtml}</div>
+                    <div class="eh-db-act-banner">
+                        <strong>Week ${activeWeek.week}: ${escapeHtml(activeWeek.act)} · ${escapeHtml(activeWeek.scriptureRef)}</strong>
+                        <small>“${escapeHtml(activeWeek.scriptureQuote || '')}”</small>
+                    </div>
+                    <div class="eh-db-days-grid">${daysHtml}</div>
+                `);
 
         this.sheetEl.innerHTML = `
             <div class="eh-sheet eh-sheet--mirror eh-public-modal kpub-modal eh-db-modal" id="ehDawnbreakModal" role="dialog" aria-modal="true" aria-label="Season 1: Dawnbreak">
@@ -10664,6 +10810,10 @@ const EmberHavenEngine = {
                     <button type="button" class="eh-sheet__close" data-ember-haven-action="close-sheet" aria-label="Close">✕</button>
                 </div>
                 <div class="eh-sheet__body eh-db-body--minimal" data-scrollable="1">
+                    <div class="eh-db-main-tabs" role="tablist" aria-label="Dawnbreak Sections">
+                        <button type="button" class="eh-db-main-tab${activeTab === 'map' ? ' is-active' : ''}" data-eh-dawnbreak-tab="map" role="tab" aria-selected="${activeTab === 'map' ? 'true' : 'false'}">🗺️ 30-Day Map</button>
+                        <button type="button" class="eh-db-main-tab${activeTab === 'pulse' ? ' is-active' : ''}" data-eh-dawnbreak-tab="pulse" role="tab" aria-selected="${activeTab === 'pulse' ? 'true' : 'false'}">📊 Pulse &amp; History</button>
+                    </div>
                     <div class="eh-db-top-strip">
                         <div class="eh-db-sky-progress eh-db-sky-progress--slim">
                             <div class="eh-db-sky-progress__head">
@@ -10691,7 +10841,7 @@ const EmberHavenEngine = {
                         ${keepsakeHtml}
                         <div class="eh-blessings-note">💛 ${escapeHtml(data.pastoralNote || 'Dawnbreak celebrates friendship, teamwork, and showing up for each other — never a holiness score.')}</div>
                     </div>
-                    ${viewMode === 'list' ? '<button type="button" class="eh-db-back-map-btn" data-eh-dawnbreak-view="map">← Back to Archipelago Map</button>' : ''}
+                    ${activeTab === 'map' && viewMode === 'list' ? '<button type="button" class="eh-db-back-map-btn" data-eh-dawnbreak-view="map">← Back to Archipelago Map</button>' : ''}
                     ${mainViewHtml}
                 </div>
             </div>
@@ -10711,7 +10861,7 @@ const EmberHavenEngine = {
             : null;
         if (!dbApi) {
             try {
-                const mod = await import('./koinonia-dawnbreak-3d.js?v=216');
+                const mod = await import('./koinonia-dawnbreak-3d.js?v=217');
                 dbApi = (mod && (mod.default || mod.KoinoniaDawnbreak3D))
                     || (typeof window !== 'undefined' ? window.KoinoniaDawnbreak3D : null);
             } catch (_err) {
@@ -10755,7 +10905,7 @@ const EmberHavenEngine = {
             : null;
         if (!campApi) {
             try {
-                const mod = await import('./koinonia-campaigns.js?v=216');
+                const mod = await import('./koinonia-campaigns.js?v=217');
                 campApi = (mod && (mod.default || mod.KoinoniaCampaigns))
                     || (typeof window !== 'undefined' ? window.KoinoniaCampaigns : null);
             } catch (_err) {
@@ -13394,6 +13544,18 @@ const EmberHavenEngine = {
                     this.audio.playSoftClick();
                     this.closeHudPopovers(false);
                     void this.openDawnbreakHub();
+                    return;
+                }
+                const dbTabBtn = target.closest('[data-eh-dawnbreak-tab]');
+                if (dbTabBtn) {
+                    this.audio.playSoftClick();
+                    if (!this.dawnbreakState) this.dawnbreakState = { loading: false, data: null, selectedWeek: 1, selectedDay: 1, viewMode: 'map', activeTab: 'map', pulseLoading: false, pulseData: null, pulseError: '', errorMsg: '' };
+                    const nextTab = dbTabBtn.getAttribute('data-eh-dawnbreak-tab') === 'pulse' ? 'pulse' : 'map';
+                    this.dawnbreakState.activeTab = nextTab;
+                    this.renderDawnbreakChapterModal();
+                    if (nextTab === 'pulse') {
+                        void this.loadDawnbreakPulseSummary();
+                    }
                     return;
                 }
                 const dbMoreBtn = target.closest('[data-eh-db-more-toggle]');

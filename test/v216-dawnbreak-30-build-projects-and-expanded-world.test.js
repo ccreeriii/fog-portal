@@ -3,7 +3,7 @@
 /**
  * FOG Portal v216 — Sculpted Arching Coconut Palms (Zero Rectangle Fronds),
  * 30 Unique Interactive Multi-Stage 3D Build Projects (Days 1–30),
- * ~2x Extended Weeks 1–3 Travel Spacing & fog-portal-v216 Parity
+ * ~2x Extended Weeks 1–3 Travel Spacing & fog-portal-v217 Parity
  * test/v216-dawnbreak-30-build-projects-and-expanded-world.test.js
  */
 
@@ -662,14 +662,14 @@ test('v216 — Sculpted Arching Coconut Palms, 30 Unique Interactive 3D Build Pr
             assert.ok(postDisp.disposedMats > preDisp.disposedMats);
         }
 
-        // 3d. SW fog-portal-v216 precache parity, FAQ_ASSET_VERSION = '216', zero stale ?v=215 imports & v189 CSS guard
+        // 3d. SW fog-portal-v217 precache parity, FAQ_ASSET_VERSION = '217', zero stale ?v=215 imports & v189 CSS guard
         const sw = fs.readFileSync(path.join(ROOT, 'public', 'sw.js'), 'utf8');
-        assert.ok(sw.includes("const CACHE_NAME = 'fog-portal-v216';"));
-        assert.ok(sw.includes("'/js/koinonia-visual-pbr.js?v=216'"));
-        assert.ok(sw.includes("'/js/koinonia-world-map.js?v=216'"));
-        assert.ok(sw.includes("'/js/koinonia-dawnbreak-3d.js?v=216'"));
+        assert.ok(sw.includes("const CACHE_NAME = 'fog-portal-v217';"));
+        assert.ok(sw.includes("'/js/koinonia-visual-pbr.js?v=217'"));
+        assert.ok(sw.includes("'/js/koinonia-world-map.js?v=217'"));
+        assert.ok(sw.includes("'/js/koinonia-dawnbreak-3d.js?v=217'"));
         assert.ok(sw.includes('staleWhileRevalidateStatic'));
-        assert.equal(FAQ_ASSET_VERSION, '216');
+        assert.equal(FAQ_ASSET_VERSION, '217');
 
         const jsDir = path.join(ROOT, 'public', 'js');
         const esmFiles = [
@@ -696,6 +696,6 @@ test('v216 — Sculpted Arching Coconut Palms, 30 Unique Interactive 3D Build Pr
         await initKoinoniaSchema(db);
         const tables = await dbAll(db, "SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'koinonia_%'");
         await new Promise((r) => db.close(r));
-        assert.equal(tables.length, 30, `Expected exactly 30 koinonia_* tables, found ${tables.length}`);
+        assert.equal(tables.length, 31, `Expected exactly 31 koinonia_* tables, found ${tables.length}`);
     });
 });

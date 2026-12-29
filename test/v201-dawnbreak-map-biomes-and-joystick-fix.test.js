@@ -421,7 +421,7 @@ test('v201 — Dawnbreak 5 Biomes, Overworld Map, Lighter Season 1 & Joystick/HU
         await initKoinoniaSchema(db);
 
         const tables = (await dbAll(db, "SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'koinonia_%'")).map((r) => r.name);
-        assert.equal(tables.length, 30, 'Must keep exact 28 koinonia_* SQLite tables');
+        assert.equal(tables.length, 31, 'Must keep exact 28 koinonia_* SQLite tables');
 
         const youthId = (await dbRun(db, "INSERT INTO youth (name, email, affiliation_type, account_tier) VALUES ('V201 Tester', 'v201@example.com', 'member', 'verified')")).lastID;
         const app = express();
@@ -458,12 +458,12 @@ test('v201 — Dawnbreak 5 Biomes, Overworld Map, Lighter Season 1 & Joystick/HU
 
         // SW, HTML & FAQ v201 parity
         const sw = fs.readFileSync(path.join(ROOT, 'public/sw.js'), 'utf8');
-        assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v216'"));
+        assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v217'"));
         assert.ok(sw.includes('staleWhileRevalidateStatic'));
-        assert.ok(fs.readFileSync(path.join(ROOT, 'public/index.html'), 'utf8').includes('?v=216'));
-        assert.ok(fs.readFileSync(path.join(ROOT, 'public/play.html'), 'utf8').includes('?v=216'));
-        assert.ok(fs.readFileSync(path.join(ROOT, 'public/play-join.html'), 'utf8').includes('?v=216'));
+        assert.ok(fs.readFileSync(path.join(ROOT, 'public/index.html'), 'utf8').includes('?v=217'));
+        assert.ok(fs.readFileSync(path.join(ROOT, 'public/play.html'), 'utf8').includes('?v=217'));
+        assert.ok(fs.readFileSync(path.join(ROOT, 'public/play-join.html'), 'utf8').includes('?v=217'));
         assert.ok(fs.readFileSync(path.join(ROOT, 'lib/help-faq.js'), 'utf8').includes('growth-koinonia-v201-dawnbreak-overworld-biomes'));
-        assert.ok(fs.readFileSync(path.join(ROOT, 'public/faq/index.html'), 'utf8').includes('Synced · v216'));
+        assert.ok(fs.readFileSync(path.join(ROOT, 'public/faq/index.html'), 'utf8').includes('Synced · v217'));
     });
 });

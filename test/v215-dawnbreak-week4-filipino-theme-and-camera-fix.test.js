@@ -3,7 +3,7 @@
 /**
  * FOG Portal v215 — Day 7 Camera Clear LOS Fix, Filipino Coastal Archipelago 3D Overhaul,
  * Dawnbreak Week 4 Grand Finale (Days 22–30, ~2x Expanded Scale & 90 Unique Prompts),
- * & fog-portal-v216 Precache / SQLite Parity
+ * & fog-portal-v217 Precache / SQLite Parity
  * test/v215-dawnbreak-week4-filipino-theme-and-camera-fix.test.js
  */
 
@@ -635,13 +635,13 @@ test('v215 — Day 7 Camera Clear LOS Fix, Filipino Archipelago 3D Overhaul & Da
             assert.equal(taglishPattern.test(combined), false, `Day ${d.day} catalog text must remain 100% International English (zero Taglish)`);
         }
 
-        // 3d. SW fog-portal-v216 precache parity, FAQ_ASSET_VERSION = '216', zero stale ?v=214 imports & v189 CSS guard
+        // 3d. SW fog-portal-v217 precache parity, FAQ_ASSET_VERSION = '217', zero stale ?v=214 imports & v189 CSS guard
         const sw = fs.readFileSync(path.join(ROOT, 'public', 'sw.js'), 'utf8');
-        assert.ok(sw.includes("const CACHE_NAME = 'fog-portal-v216';"));
-        assert.ok(sw.includes("'/js/koinonia-visual-pbr.js?v=216'"));
-        assert.ok(sw.includes("'/js/koinonia-dawnbreak-3d.js?v=216'"));
+        assert.ok(sw.includes("const CACHE_NAME = 'fog-portal-v217';"));
+        assert.ok(sw.includes("'/js/koinonia-visual-pbr.js?v=217'"));
+        assert.ok(sw.includes("'/js/koinonia-dawnbreak-3d.js?v=217'"));
         assert.ok(sw.includes('staleWhileRevalidateStatic'));
-        assert.equal(FAQ_ASSET_VERSION, '216');
+        assert.equal(FAQ_ASSET_VERSION, '217');
 
         const jsDir = path.join(ROOT, 'public', 'js');
         const esmFiles = [
@@ -668,6 +668,6 @@ test('v215 — Day 7 Camera Clear LOS Fix, Filipino Archipelago 3D Overhaul & Da
         await initKoinoniaSchema(db);
         const tables = await dbAll(db, "SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'koinonia_%'");
         await new Promise((r) => db.close(r));
-        assert.equal(tables.length, 30, `Expected exactly 30 koinonia_* tables, found ${tables.length}`);
+        assert.equal(tables.length, 31, `Expected exactly 31 koinonia_* tables, found ${tables.length}`);
     });
 });

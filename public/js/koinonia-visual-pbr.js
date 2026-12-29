@@ -35,6 +35,7 @@ export const WEEK2_PBR_VERSION = 213;
 export const WEEK3_PBR_VERSION = 214;
 export const WEEK4_PBR_VERSION = 215;
 export const BUILD_PROJECTS_PBR_VERSION = 216;
+export const BUILD_SHOWCASE_PBR_VERSION = 217;
 
 function createSeededPrng(seed = 211001) {
     let s = (Number(seed) || 211001) >>> 0;
@@ -3098,23 +3099,104 @@ export function buildInteractiveCommunityProject(THREE, pbrSet, projectDef, opts
 
     // Stage-advance golden spark burst pool
     const burstSparks = [];
-    const burstCount = isEco ? 5 : 8;
+    const burstCount = isEco ? 6 : 12;
     for (let i = 0; i < burstCount; i += 1) {
         const bsp = new T.Mesh(celebGeo, sparkMat);
         const ang = (i / burstCount) * Math.PI * 2;
         sparkBurstGroup.add(bsp);
-        burstSparks.push({ mesh: bsp, dx: Math.cos(ang), dz: Math.sin(ang), speedY: 1.4 + (i % 3) * 0.45 });
+        burstSparks.push({ mesh: bsp, dx: Math.cos(ang), dz: Math.sin(ang), speedY: 1.55 + (i % 4) * 0.45, phase: i * 0.55 });
     }
 
-    root.add(stage0Group, stage1Group, stage2Group, stage3Group, sparkBurstGroup);
+    // v217 — Bright pulsing golden construction rings rising with each newly unlocked stage
+    const constructionRingMat = trackMat(new T.MeshStandardMaterial({
+        color: 0xFEF08A,
+        emissive: def.accentHex || 0xF59E0B,
+        emissiveIntensity: 2.2,
+        transparent: true,
+        opacity: 0.9,
+        roughness: 0.2,
+        side: T.DoubleSide
+    }));
+    const constructionRingGeo = trackGeo(new T.TorusGeometry(Math.max(spanW, spanD) * 0.62, 0.11, 8, isEco ? 14 : 24));
+    const constructionRingMesh = new T.Mesh(constructionRingGeo, constructionRingMat);
+    constructionRingMesh.rotation.x = Math.PI * 0.5;
+    constructionRingMesh.position.set(0, 0.25, 0);
+    constructionRingMesh.visible = false;
+
+    const constructionInnerRingGeo = trackGeo(new T.TorusGeometry(Math.max(spanW, spanD) * 0.44, 0.08, 6, isEco ? 12 : 20));
+    const constructionInnerRingMesh = new T.Mesh(constructionInnerRingGeo, constructionRingMat);
+    constructionInnerRingMesh.rotation.x = Math.PI * 0.5;
+    constructionInnerRingMesh.position.set(0, 0.55, 0);
+    constructionInnerRingMesh.visible = false;
+
+    root.add(stage0Group, stage1Group, stage2Group, stage3Group, sparkBurstGroup, constructionRingMesh, constructionInnerRingMesh);
     root.scale.set(scale, scale, scale);
     root.position.set(opts.x || 0, opts.y || 0, opts.z || 0);
     if (opts.rotationY) root.rotation.y = Number(opts.rotationY) || 0;
 
     let currentStage = 0;
     let burstTimer = 0;
+    let burstDuration = 1.4;
     let lastElapsed = 0;
     let disposed = false;
+
+    // v217 — Smooth rising construction animation (stageAnimProgress: 0 -> 1 over ~1.4s)
+    const STAGE_ANIM_DURATION = 1.4;
+    let stageAnimActive = false;
+    let stageAnimStage = 0;
+    let stageAnimProgress = 1.0;
+    let stageAnimElapsed = 0;
+
+    const stageGroups = [stage0Group, stage1Group, stage2Group, stage3Group];
+
+    function resetStageGroupPose(grp) {
+        if (!grp) return;
+        grp.position.y = 0;
+        grp.scale.set(1, 1, 1);
+    }
+
+    function applyStageAnimPose(stageNum, progress) {
+        const p = Math.max(0, Math.min(1, Number(progress) || 0));
+        for (let s = 1; s <= 3; s += 1) {
+            if (s !== stageNum) resetStageGroupPose(stageGroups[s]);
+        }
+        const targetGrp = stageGroups[stageNum];
+        if (targetGrp && stageNum >= 1 && stageNum <= 3) {
+            if (p >= 1) {
+                resetStageGroupPose(targetGrp);
+            } else {
+                const easeOut = 1 - Math.pow(1 - p, 3);
+                const elasticScale = 0.32 + 0.68 * easeOut + Math.sin(p * Math.PI) * 0.085;
+                const riseY = (1 - easeOut) * -2.25;
+                targetGrp.position.y = riseY;
+                targetGrp.scale.set(elasticScale, elasticScale, elasticScale);
+            }
+        }
+        if (stageNum >= 1 && stageNum <= 3 && p < 1) {
+            const easeOut = 1 - Math.pow(1 - p, 3);
+            const ringMaxY = stageNum === 1 ? 1.85 : (stageNum === 2 ? 3.2 : (roofBaseY + 2.1));
+            constructionRingMesh.visible = true;
+            constructionRingMesh.position.y = 0.18 + easeOut * ringMaxY;
+            const ringScale = 0.72 + easeOut * 0.44 + Math.sin(p * Math.PI * 3) * 0.06;
+            constructionRingMesh.scale.set(ringScale, ringScale, 1);
+            constructionInnerRingMesh.visible = true;
+            constructionInnerRingMesh.position.y = 0.42 + easeOut * (ringMaxY * 0.72);
+            const innerScale = 1.12 - easeOut * 0.24;
+            constructionInnerRingMesh.scale.set(innerScale, innerScale, 1);
+            constructionRingMat.emissiveIntensity = 1.9 + Math.sin(p * Math.PI * 5) * 0.65;
+            constructionRingMat.opacity = Math.max(0.18, 0.95 * (1 - p * 0.72));
+        } else if (currentStage >= 3) {
+            // Subtle celebratory golden glow ring resting at the base of the completed monument
+            constructionRingMesh.visible = true;
+            constructionRingMesh.position.y = 0.14;
+            constructionRingMesh.scale.set(1.06, 1.06, 1);
+            constructionRingMat.opacity = 0.42;
+            constructionInnerRingMesh.visible = false;
+        } else {
+            constructionRingMesh.visible = false;
+            constructionInnerRingMesh.visible = false;
+        }
+    }
 
     function applyStageVisibility() {
         stage0Group.visible = currentStage === 0;
@@ -3124,16 +3206,57 @@ export function buildInteractiveCommunityProject(THREE, pbrSet, projectDef, opts
         root.userData.buildStage = currentStage;
     }
 
-    function setStage(nextStage) {
+    function triggerStageRise(stageNum) {
+        const s = Math.max(1, Math.min(3, Math.floor(Number(stageNum) || 1)));
+        stageAnimActive = true;
+        stageAnimStage = s;
+        stageAnimProgress = 0;
+        stageAnimElapsed = 0;
+        burstDuration = s >= 3 ? 2.8 : 1.55;
+        burstTimer = burstDuration;
+        sparkBurstGroup.visible = true;
+        applyStageAnimPose(s, 0.01);
+    }
+
+    function setStage(nextStage, animOpts = {}) {
         if (disposed) return currentStage;
         const clamped = Math.max(0, Math.min(3, Math.floor(Number(nextStage) || 0)));
-        if (clamped > currentStage) {
-            burstTimer = 1.1;
-            sparkBurstGroup.visible = true;
-        }
+        const advanced = clamped > currentStage;
         currentStage = clamped;
         applyStageVisibility();
+        if (clamped >= 1 && (advanced || (animOpts && animOpts.replay))) {
+            triggerStageRise(clamped);
+        } else if (clamped === 0) {
+            stageAnimActive = false;
+            stageAnimStage = 0;
+            stageAnimProgress = 1.0;
+            stageAnimElapsed = 0;
+            constructionRingMesh.visible = false;
+            constructionInnerRingMesh.visible = false;
+            sparkBurstGroup.visible = false;
+            for (let s = 1; s <= 3; s += 1) resetStageGroupPose(stageGroups[s]);
+        }
         return currentStage;
+    }
+
+    function replayStageRise(stageNum) {
+        if (disposed) return 0;
+        const targetStage = Math.max(1, Math.min(3, Math.floor(Number(stageNum) || currentStage || 1)));
+        if (targetStage > currentStage) {
+            currentStage = targetStage;
+            applyStageVisibility();
+        }
+        triggerStageRise(targetStage);
+        return targetStage;
+    }
+
+    function getFocusPosition() {
+        const focusHeight = currentStage >= 3 ? (roofBaseY * 0.62 + 1.0) : (currentStage >= 2 ? 2.1 : 1.45);
+        return {
+            x: Number(root.position.x) || 0,
+            y: (Number(root.position.y) || 0) + focusHeight * scale,
+            z: Number(root.position.z) || 0
+        };
     }
 
     function getVisibleMeshCount() {
@@ -3154,6 +3277,7 @@ export function buildInteractiveCommunityProject(THREE, pbrSet, projectDef, opts
 
     return {
         version: BUILD_PROJECTS_PBR_VERSION,
+        showcaseVersion: BUILD_SHOWCASE_PBR_VERSION,
         day: def.day,
         projectKey: def.projectKey,
         projectTitle: def.projectTitle,
@@ -3165,14 +3289,31 @@ export function buildInteractiveCommunityProject(THREE, pbrSet, projectDef, opts
         stage2Group,
         stage3Group,
         crownPivot,
+        constructionRingMesh,
         getStage() { return currentStage; },
+        getStageAnimProgress() { return stageAnimProgress; },
+        isStageAnimating() { return stageAnimActive; },
+        getFocusPosition,
         getVisibleMeshCount,
         setStage,
-        update(elapsedSec = 0) {
+        replayStageRise,
+        update(elapsedSec = 0, dtOverride = null) {
             if (disposed) return;
             const t = Number.isFinite(Number(elapsedSec)) ? Number(elapsedSec) : 0;
-            const dt = Math.max(0, Math.min(0.1, t - lastElapsed));
+            const dt = (dtOverride !== null && dtOverride !== undefined && Number.isFinite(Number(dtOverride)))
+                ? Math.max(0.001, Math.min(0.1, Number(dtOverride)))
+                : Math.max(0, Math.min(0.1, t - lastElapsed));
+            const stepDt = dt > 0 ? dt : 0.016;
             lastElapsed = t;
+
+            if (stageAnimActive) {
+                stageAnimElapsed += stepDt;
+                stageAnimProgress = Math.min(1, stageAnimElapsed / STAGE_ANIM_DURATION);
+                applyStageAnimPose(stageAnimStage, stageAnimProgress);
+                if (stageAnimProgress >= 1) {
+                    stageAnimActive = false;
+                }
+            }
 
             if (currentStage === 0) {
                 blueprintMat.opacity = 0.36 + Math.sin(t * 2.8) * 0.14;
@@ -3180,6 +3321,11 @@ export function buildInteractiveCommunityProject(THREE, pbrSet, projectDef, opts
             if (currentStage >= 3) {
                 crownPivot.rotation.y = t * 1.1;
                 glowMat.emissiveIntensity = 1.65 + Math.sin(t * 3.2) * 0.35;
+                if (!stageAnimActive && constructionRingMesh.visible) {
+                    const pulse = 1.04 + Math.sin(t * 2.6) * 0.06;
+                    constructionRingMesh.scale.set(pulse, pulse, 1);
+                    constructionRingMat.emissiveIntensity = 1.45 + Math.sin(t * 3.0) * 0.45;
+                }
                 for (let i = 0; i < celebSparks.length; i += 1) {
                     const cs = celebSparks[i];
                     const a = cs.angle + t * 0.85;
@@ -3191,12 +3337,19 @@ export function buildInteractiveCommunityProject(THREE, pbrSet, projectDef, opts
                 }
             }
             if (burstTimer > 0) {
-                burstTimer = Math.max(0, burstTimer - (dt > 0 ? dt : 0.03));
-                const prog = 1.0 - (burstTimer / 1.1);
-                const rad = 0.5 + prog * (spanW * 0.72);
+                burstTimer = Math.max(0, burstTimer - stepDt);
+                const dur = Math.max(0.1, burstDuration);
+                const prog = 1.0 - (burstTimer / dur);
+                const isFountain = currentStage >= 3;
+                const rad = 0.45 + prog * (spanW * (isFountain ? 0.88 : 0.72));
                 for (let i = 0; i < burstSparks.length; i += 1) {
                     const bs = burstSparks[i];
-                    bs.mesh.position.set(bs.dx * rad, 0.8 + prog * bs.speedY * 2.0, bs.dz * rad);
+                    const fountainCycle = isFountain ? ((prog * 1.6 + bs.phase * 0.15) % 1) : prog;
+                    const spiralAng = isFountain ? (t * 1.4 + bs.phase) : 0;
+                    const sx = isFountain ? Math.cos(spiralAng) * rad * 0.85 : bs.dx * rad;
+                    const sz = isFountain ? Math.sin(spiralAng) * rad * 0.85 : bs.dz * rad;
+                    const sy = 0.65 + fountainCycle * bs.speedY * (isFountain ? 2.75 : 2.15);
+                    bs.mesh.position.set(sx, sy, sz);
                 }
                 if (burstTimer <= 0) {
                     sparkBurstGroup.visible = false;
@@ -3233,6 +3386,7 @@ export const KoinoniaVisualPBR = {
     WEEK3_PBR_VERSION,
     WEEK4_PBR_VERSION,
     BUILD_PROJECTS_PBR_VERSION,
+    BUILD_SHOWCASE_PBR_VERSION,
     DAWNBREAK_BUILD_PROJECTS,
     getDawnbreakBuildProject,
     buildInteractiveCommunityProject,

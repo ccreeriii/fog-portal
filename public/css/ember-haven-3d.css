@@ -11230,3 +11230,477 @@ body.eh-body-locked {
     padding: 2px 8px;
     border-radius: 999px;
 }
+
+/* ==========================================================================
+   v217 — Cinematic Build-Showcase Banner, Non-Blocking Finale Dock,
+   Family Feud Community Pulse Flip-Board & Pulse History Tab
+   ========================================================================== */
+.kdb-finish-pill {
+    border: 1.5px solid #FDE047;
+    background: linear-gradient(135deg, #D97706 0%, #EA580C 100%);
+    color: #FFFBEB;
+    font-size: 0.74rem;
+    font-weight: 800;
+    padding: 3px 10px;
+    border-radius: 999px;
+    cursor: pointer;
+    box-shadow: 0 4px 12px rgba(234, 88, 12, 0.42);
+}
+.kdb-finish-pill[hidden] {
+    display: none !important;
+}
+.kdb-showcase-banner {
+    position: absolute;
+    left: 50%;
+    bottom: 20px;
+    transform: translateX(-50%);
+    z-index: 28;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    max-width: min(92vw, 480px);
+    padding: 9px 14px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.88);
+    border: 1.5px solid #F59E0B;
+    color: #FEF9C3;
+    font-size: 0.82rem;
+    font-weight: 700;
+    box-shadow: 0 12px 28px rgba(15, 23, 42, 0.48);
+    pointer-events: auto;
+}
+.kdb-showcase-banner[hidden] {
+    display: none !important;
+}
+.kdb-showcase-copy {
+    line-height: 1.25;
+}
+.kdb-showcase-skip {
+    border: 1px solid rgba(254, 240, 138, 0.45);
+    background: rgba(254, 240, 138, 0.14);
+    color: #FEF08A;
+    font-size: 0.74rem;
+    font-weight: 800;
+    padding: 4px 10px;
+    border-radius: 999px;
+    cursor: pointer;
+    white-space: nowrap;
+}
+.kdb-finale-dock {
+    position: absolute;
+    left: 50%;
+    bottom: 18px;
+    transform: translateX(-50%);
+    z-index: 29;
+    width: min(92vw, 430px);
+    padding: 13px 15px;
+    border-radius: 18px;
+    background: linear-gradient(180deg, rgba(15, 23, 42, 0.94) 0%, rgba(30, 41, 59, 0.94) 100%);
+    border: 2px solid #F59E0B;
+    box-shadow: 0 16px 36px rgba(15, 23, 42, 0.56);
+    color: #FFFBEB;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    pointer-events: auto;
+}
+.kdb-finale-dock[hidden] {
+    display: none !important;
+}
+.kdb-finale-dock__title {
+    font-size: 0.92rem;
+    font-weight: 800;
+    text-align: center;
+    color: #FEF08A;
+}
+.kdb-finale-dock__actions {
+    display: flex;
+    gap: 8px;
+    justify-content: center;
+}
+.kdb-finale-btn {
+    flex: 1;
+    padding: 10px 12px;
+    border-radius: 12px;
+    font-size: 0.84rem;
+    font-weight: 800;
+    cursor: pointer;
+    border: none;
+}
+.kdb-finale-btn--primary {
+    background: linear-gradient(135deg, #F59E0B 0%, #EA580C 100%);
+    color: #FFFFFF;
+    box-shadow: 0 4px 14px rgba(234, 88, 12, 0.45);
+}
+.kdb-finale-btn--secondary {
+    background: rgba(255, 255, 255, 0.12);
+    border: 1.5px solid rgba(254, 240, 138, 0.52);
+    color: #FEF9C3;
+}
+
+/* Family Feud Navy & Gold Community Pulse Flip-Board */
+.k-pulse-card {
+    border-color: #1E3A8A;
+    background: #FFFDF9;
+}
+.k-pulse-head {
+    background: linear-gradient(135deg, #0F172A 0%, #1E3A8A 100%);
+    margin: -16px -16px 2px -16px;
+    padding: 12px 16px;
+    border-radius: 16px 16px 0 0;
+    border-bottom: 3px solid #F59E0B;
+    color: #FFFBEB;
+}
+.k-pulse-head h4 {
+    color: #FFFFFF;
+}
+.k-pulse-eyebrow {
+    background: rgba(245, 158, 11, 0.2);
+    border-color: #F59E0B;
+    color: #FDE047;
+}
+.k-pulse-verdict {
+    font-size: 1rem;
+    font-weight: 900;
+    color: #FEF08A;
+    margin-top: 2px;
+}
+.k-pulse-choice {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+}
+.k-pulse-choice-num {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    border-radius: 999px;
+    background: #1E3A8A;
+    color: #FDE047;
+    font-size: 0.78rem;
+    font-weight: 900;
+    flex-shrink: 0;
+}
+.k-pulse-board {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.k-pulse-row {
+    padding: 8px 10px;
+    border-radius: 12px;
+    border: 1.5px solid #CBD5E1;
+    background: #F8FAFC;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+.k-pulse-row.is-player-pick {
+    border-color: #F59E0B;
+    background: #FFFBEB;
+    box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.22);
+}
+.k-pulse-row__top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 0.82rem;
+}
+.k-pulse-rank-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 28px;
+    padding: 2px 6px;
+    border-radius: 999px;
+    background: #1E3A8A;
+    color: #FDE047;
+    font-weight: 900;
+    font-size: 0.74rem;
+}
+.k-pulse-row.is-player-pick .k-pulse-rank-badge {
+    background: #D97706;
+    color: #FFFFFF;
+}
+.k-pulse-row__label {
+    flex: 1;
+    font-weight: 700;
+    color: #0F172A;
+}
+.k-pulse-row__pts {
+    font-weight: 800;
+    color: #1E3A8A;
+    white-space: nowrap;
+}
+.k-pulse-bar {
+    height: 7px;
+    border-radius: 999px;
+    background: #E2E8F0;
+    overflow: hidden;
+}
+.k-pulse-bar__fill {
+    height: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #1D4ED8 0%, #0EA5E9 100%);
+}
+.k-pulse-row.is-player-pick .k-pulse-bar__fill {
+    background: linear-gradient(90deg, #F59E0B 0%, #EA580C 100%);
+}
+.k-pulse-watch-btn {
+    width: 100%;
+    padding: 12px 16px;
+    border-radius: 12px;
+    border: none;
+    background: linear-gradient(135deg, #D97706 0%, #EA580C 100%);
+    color: #FFFFFF;
+    font-size: 0.94rem;
+    font-weight: 900;
+    cursor: pointer;
+    box-shadow: 0 6px 16px rgba(234, 88, 12, 0.35);
+}
+
+/* Dawnbreak Modal Primary Tabs & Pulse History Panel */
+.eh-db-main-tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-bottom: 10px;
+}
+.eh-db-main-tab {
+    padding: 9px 12px;
+    border-radius: 12px;
+    border: 1.5px solid #E2E8F0;
+    background: #F8FAFC;
+    color: #334155;
+    font-size: 0.85rem;
+    font-weight: 800;
+    cursor: pointer;
+}
+.eh-db-main-tab.is-active {
+    background: linear-gradient(135deg, #0F172A 0%, #1E3A8A 100%);
+    border-color: #F59E0B;
+    color: #FEF08A;
+}
+.eh-db-pulse-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+.eh-db-pulse-hero {
+    border-radius: 16px;
+    padding: 14px;
+    background: linear-gradient(135deg, #0F172A 0%, #1E3A8A 100%);
+    border: 2px solid #F59E0B;
+    color: #FFFBEB;
+}
+.eh-db-pulse-hero__eyebrow {
+    font-size: 0.72rem;
+    font-weight: 900;
+    letter-spacing: 0.05em;
+    color: #FDE047;
+    margin-bottom: 8px;
+}
+.eh-db-pulse-hero__stats {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    margin-bottom: 8px;
+}
+.eh-db-pulse-stat {
+    background: rgba(255, 255, 255, 0.1);
+    border-radius: 12px;
+    padding: 8px;
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+.eh-db-pulse-stat strong {
+    font-size: 1.05rem;
+    color: #FEF08A;
+}
+.eh-db-pulse-stat small {
+    font-size: 0.7rem;
+    color: #E2E8F0;
+}
+.eh-db-pulse-pastoral {
+    margin: 0;
+    font-size: 0.76rem;
+    color: #E2E8F0;
+}
+.eh-db-pulse-section {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.eh-db-pulse-section h4 {
+    margin: 0;
+    font-size: 0.9rem;
+    color: #0F172A;
+}
+.eh-db-pulse-weeks {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 8px;
+}
+.eh-db-pulse-week-card,
+.eh-db-pulse-grand-card {
+    border-radius: 12px;
+    padding: 10px 12px;
+    border: 1px solid #E2E8F0;
+    background: #FFFFFF;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+.eh-db-pulse-grand-card {
+    border-color: #F59E0B;
+    background: #FFFBEB;
+}
+.eh-db-pulse-week-card__head,
+.eh-db-pulse-week-card__meta {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 0.78rem;
+}
+.eh-db-pulse-week-card__meta {
+    color: #64748B;
+}
+.eh-db-pulse-bar {
+    height: 7px;
+    border-radius: 999px;
+    background: #E2E8F0;
+    overflow: hidden;
+}
+.eh-db-pulse-bar__fill {
+    height: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #1D4ED8 0%, #0EA5E9 100%);
+}
+.eh-db-pulse-bar__fill--gold {
+    background: linear-gradient(90deg, #F59E0B 0%, #EA580C 100%);
+}
+.eh-db-pulse-history {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+.eh-db-pulse-day-fold {
+    border: 1px solid #E2E8F0;
+    border-radius: 12px;
+    background: #FFFFFF;
+    padding: 8px 10px;
+}
+.eh-db-pulse-day-fold summary {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 0.82rem;
+    cursor: pointer;
+    color: #0F172A;
+}
+.eh-db-pulse-day-pts {
+    font-weight: 800;
+    color: #B45309;
+    white-space: nowrap;
+}
+.eh-db-pulse-day-body {
+    margin-top: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    border-top: 1px solid #F1F5F9;
+    padding-top: 8px;
+}
+.eh-db-pulse-step-row {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+.eh-db-pulse-step-q {
+    font-size: 0.76rem;
+    color: #475569;
+}
+.eh-db-pulse-step-a {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.8rem;
+}
+.eh-db-pulse-rank {
+    display: inline-block;
+    padding: 1px 6px;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 900;
+    background: #1E3A8A;
+    color: #FDE047;
+}
+.eh-db-pulse-rank--r1 {
+    background: #D97706;
+    color: #FFFFFF;
+}
+.eh-db-pulse-pick {
+    flex: 1;
+    font-weight: 700;
+    color: #0F172A;
+}
+.eh-db-pulse-pts {
+    color: #0F766E;
+    white-space: nowrap;
+}
+.eh-db-pulse-leaderboard {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+.eh-db-pulse-lb-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 7px 10px;
+    border-radius: 10px;
+    border: 1px solid #E2E8F0;
+    background: #FFFFFF;
+    font-size: 0.8rem;
+}
+.eh-db-pulse-lb-row.is-self {
+    border-color: #F59E0B;
+    background: #FFFBEB;
+}
+.eh-db-pulse-lb-rank {
+    font-weight: 900;
+    color: #1E3A8A;
+    min-width: 26px;
+}
+.eh-db-pulse-lb-name {
+    flex: 1;
+    font-weight: 800;
+    color: #0F172A;
+}
+.eh-db-pulse-lb-meta {
+    font-size: 0.74rem;
+    color: #64748B;
+}
+.eh-db-pulse-lb-pts {
+    color: #B45309;
+    white-space: nowrap;
+}
+.eh-db-pulse-empty,
+.eh-db-pulse-privacy-note {
+    font-size: 0.76rem;
+    color: #64748B;
+    margin: 0;
+}
+.eh-db-keepsake__pulse {
+    margin-top: 6px;
+    font-size: 0.8rem;
+    color: #78350F;
+    font-weight: 700;
+}

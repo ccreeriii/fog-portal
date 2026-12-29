@@ -98,7 +98,10 @@ const {
     getSkyPhaseForDay: getDawnbreakSkyPhase,
     computeUnlockedRolesForProgress: computeDawnbreakUnlockedRoles,
     computeDailyUnlockedCap: computeDawnbreakDailyCap,
-    buildKeepsakeCard: buildDawnbreakKeepsakeCard
+    buildKeepsakeCard: buildDawnbreakKeepsakeCard,
+    PULSE_PASTORAL_NOTE: DAWNBREAK_PULSE_PASTORAL_NOTE,
+    getDawnbreakPulsePrompt,
+    computePulseSurveyBoard
 } = require('../lib/koinonia-season-catalog');
 
 const PUBLIC_PRESENCE_TTL_MS = 45 * 1000;
@@ -2534,11 +2537,13 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
 
             const actorInfo = resolveActorKeyAndNumericCoopId(actor);
             const displayName = (actorInfo && actorInfo.displayName) || 'Friend';
+            const pulseGrand = await loadActorPulseGrandSummary(actor).catch(() => null);
             const keepsake = buildDawnbreakKeepsakeCard({
                 displayName,
                 unlockedAt: row && row.keepsake_unlocked_at ? row.keepsake_unlocked_at : null,
                 completedCount: completedDays.length,
-                unlockedRoles
+                unlockedRoles,
+                pulseSummary: pulseGrand
             });
 
             return res.status(200).json({
@@ -2740,11 +2745,13 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
             });
 
             const nextSkyPhase = getDawnbreakSkyPhase(Math.min(DAWNBREAK_TOTAL_DAYS, nextHighest >= DAWNBREAK_TOTAL_DAYS ? DAWNBREAK_TOTAL_DAYS : nextHighest + 1));
+            const pulseGrand = await loadActorPulseGrandSummary(actor).catch(() => null);
             const keepsake = buildDawnbreakKeepsakeCard({
                 displayName: info.displayName,
                 unlockedAt: keepsakeAt,
                 completedCount: nextCompleted.length,
-                unlockedRoles: nextRoles
+                unlockedRoles: nextRoles,
+                pulseSummary: pulseGrand
             });
 
             return res.status(200).json({
@@ -2771,6 +2778,413 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
         } catch (err) {
             console.error('[KOINONIA PUBLIC] POST /season/jan-2027-dawnbreak/days/:day/complete failed:', err && err.message ? err.message : err);
             return res.status(500).json({ ok: false, error: 'Unable to save Season 1 day completion.' });
+        }
+    });
+
+    // =======================================================================
+    // v217 — Family Feud–Style "Community Pulse" Survey Game (Live Votes, History & Leaderboard)
+    // =======================================================================
+    const ALLOWED_PULSE_BODY_KEYS = new Set(['day', 'dayNum', 'day_num', 'stepIndex', 'step_index', 'choiceIndex', 'choice_index']);
+
+    async function loadActorPulseGrandSummary(actor) {
+        if (!actor || actor.mode === 'none') return null;
+        let row = null;
+        if (actor.mode === 'member' && actor.auth && actor.auth.youthId) {
+            row = await dbGet(
+                db,
+                `SELECT COALESCE(SUM(points_earned), 0) AS total_points,
+                        COALESCE(SUM(CASE WHEN rank_matched = 1 THEN 1 ELSE 0 END), 0) AS top_matches,
+                        COUNT(*) AS answers_count,
+                        COUNT(DISTINCT day_num) AS days_answered
+                 FROM koinonia_dawnbreak_pulse_answers
+                 WHERE season_slug = ? AND youth_id = ?`,
+                [DAWNBREAK_SEASON_SLUG, Number(actor.auth.youthId)]
+            );
+        } else if (actor.mode === 'guest' && actor.guest && actor.guest.id) {
+            row = await dbGet(
+                db,
+                `SELECT COALESCE(SUM(points_earned), 0) AS total_points,
+                        COALESCE(SUM(CASE WHEN rank_matched = 1 THEN 1 ELSE 0 END), 0) AS top_matches,
+                        COUNT(*) AS answers_count,
+                        COUNT(DISTINCT day_num) AS days_answered
+                 FROM koinonia_dawnbreak_pulse_answers
+                 WHERE season_slug = ? AND guest_id = ?`,
+                [DAWNBREAK_SEASON_SLUG, String(actor.guest.id)]
+            );
+        }
+        if (!row) return null;
+        return {
+            totalPoints: Number(row.total_points) || 0,
+            maxPoints: 4500,
+            topMatches: Number(row.top_matches) || 0,
+            answersCount: Number(row.answers_count) || 0,
+            totalQuestions: 90,
+            daysAnswered: Number(row.days_answered) || 0,
+            totalDays: DAWNBREAK_TOTAL_DAYS
+        };
+    }
+
+    async function loadLivePulseCounts(seasonSlug, dayNum, stepIndex) {
+        const rows = await dbAll(
+            db,
+            `SELECT choice_index, COUNT(*) AS cnt
+             FROM koinonia_dawnbreak_pulse_answers
+             WHERE season_slug = ? AND day_num = ? AND step_index = ?
+             GROUP BY choice_index`,
+            [seasonSlug, dayNum, stepIndex]
+        );
+        const counts = [0, 0, 0, 0];
+        for (let i = 0; i < rows.length; i += 1) {
+            const idx = Number(rows[i].choice_index);
+            if (idx >= 0 && idx <= 3) counts[idx] = Number(rows[i].cnt) || 0;
+        }
+        return counts;
+    }
+
+    function parseStrictIntField(raw, min, max) {
+        if (raw === undefined || raw === null || raw === '' || typeof raw === 'boolean') return null;
+        const num = Number(raw);
+        if (!Number.isInteger(num) || num < min || num > max) return null;
+        return num;
+    }
+
+    app.post('/api/koinonia/public/season/:slug/pulse/answer', requirePublicFeature('campaigns'), async (req, res) => {
+        setPublicNoStoreHeaders(res);
+        try {
+            const slug = String(req.params.slug || '').trim();
+            if (slug !== DAWNBREAK_SEASON_SLUG) {
+                return res.status(404).json({ ok: false, code: 'SEASON_NOT_FOUND', error: 'Unknown season slug.' });
+            }
+            const actor = await resolveKoinoniaActor(req, { db, loadOptionalAuthorizationContext });
+            const info = resolveActorKeyAndNumericCoopId(actor);
+            if (!info || actor.mode === 'none') {
+                return res.status(401).json({ ok: false, code: 'AUTH_REQUIRED', error: 'Active guest or member session required.' });
+            }
+            const body = (req.body && typeof req.body === 'object' && !Array.isArray(req.body)) ? req.body : {};
+            if (hasForbiddenFreeText(body)) {
+                return res.status(400).json({
+                    ok: false,
+                    code: 'FREE_TEXT_FORBIDDEN',
+                    error: 'Community Pulse accepts whitelisted integer choiceIndex (0-3) only — free-text input is disabled.'
+                });
+            }
+            const bodyKeys = Object.keys(body);
+            for (let i = 0; i < bodyKeys.length; i += 1) {
+                if (!ALLOWED_PULSE_BODY_KEYS.has(bodyKeys[i])) {
+                    return res.status(400).json({
+                        ok: false,
+                        code: 'UNEXPECTED_FIELD',
+                        error: `Unexpected field "${bodyKeys[i]}" in Community Pulse payload.`
+                    });
+                }
+            }
+
+            const rawDay = body.day !== undefined ? body.day : (body.dayNum !== undefined ? body.dayNum : body.day_num);
+            const rawStep = body.stepIndex !== undefined ? body.stepIndex : body.step_index;
+            const rawChoice = body.choiceIndex !== undefined ? body.choiceIndex : body.choice_index;
+
+            const dayNum = parseStrictIntField(rawDay, 1, DAWNBREAK_TOTAL_DAYS);
+            const stepIndex = parseStrictIntField(rawStep, 0, 2);
+            const choiceIndex = parseStrictIntField(rawChoice, 0, 3);
+            if (dayNum === null || stepIndex === null || choiceIndex === null) {
+                return res.status(400).json({
+                    ok: false,
+                    code: 'INVALID_PULSE_INPUT',
+                    error: 'day (1-30), stepIndex (0-2), and choiceIndex (0-3) must be valid integers.'
+                });
+            }
+
+            const isMember = actor.mode === 'member' && actor.auth && actor.auth.youthId;
+            const youthId = isMember ? Number(actor.auth.youthId) : null;
+            const guestId = (!isMember && actor.mode === 'guest' && actor.guest && actor.guest.id) ? String(actor.guest.id) : null;
+            if (!youthId && !guestId) {
+                return res.status(401).json({ ok: false, code: 'AUTH_REQUIRED', error: 'Active guest or member session required.' });
+            }
+
+            const existing = youthId
+                ? await dbGet(
+                    db,
+                    `SELECT choice_index, rank_matched, points_earned, answered_at
+                     FROM koinonia_dawnbreak_pulse_answers
+                     WHERE season_slug = ? AND youth_id = ? AND day_num = ? AND step_index = ?
+                     LIMIT 1`,
+                    [slug, youthId, dayNum, stepIndex]
+                )
+                : await dbGet(
+                    db,
+                    `SELECT choice_index, rank_matched, points_earned, answered_at
+                     FROM koinonia_dawnbreak_pulse_answers
+                     WHERE season_slug = ? AND guest_id = ? AND day_num = ? AND step_index = ?
+                     LIMIT 1`,
+                    [slug, guestId, dayNum, stepIndex]
+                );
+
+            if (existing) {
+                const liveCounts = await loadLivePulseCounts(slug, dayNum, stepIndex);
+                const latestBoard = computePulseSurveyBoard(dayNum, stepIndex, liveCounts, Number(existing.choice_index));
+                return res.status(200).json({
+                    ok: true,
+                    alreadyAnswered: true,
+                    day: dayNum,
+                    stepIndex,
+                    choiceIndex: Number(existing.choice_index),
+                    rankMatched: Number(existing.rank_matched),
+                    pointsEarned: Number(existing.points_earned),
+                    totalVotes: latestBoard.totalVotes,
+                    board: latestBoard.board,
+                    pastoralNote: DAWNBREAK_PULSE_PASTORAL_NOTE
+                });
+            }
+
+            const liveCounts = await loadLivePulseCounts(slug, dayNum, stepIndex);
+            liveCounts[choiceIndex] += 1;
+            const computed = computePulseSurveyBoard(dayNum, stepIndex, liveCounts, choiceIndex);
+            const nowTs = getNowTs();
+
+            await dbRun(
+                db,
+                `INSERT OR IGNORE INTO koinonia_dawnbreak_pulse_answers (
+                    season_slug, actor_type, youth_id, guest_id, day_num, step_index,
+                    choice_index, rank_matched, points_earned, answered_at
+                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                [
+                    slug,
+                    youthId ? 'member' : 'guest',
+                    youthId,
+                    guestId,
+                    dayNum,
+                    stepIndex,
+                    choiceIndex,
+                    computed.rankMatched,
+                    computed.pointsEarned,
+                    nowTs
+                ]
+            );
+
+            return res.status(200).json({
+                ok: true,
+                alreadyAnswered: false,
+                day: dayNum,
+                stepIndex,
+                choiceIndex,
+                rankMatched: computed.rankMatched,
+                pointsEarned: computed.pointsEarned,
+                totalVotes: computed.totalVotes,
+                board: computed.board,
+                pastoralNote: DAWNBREAK_PULSE_PASTORAL_NOTE
+            });
+        } catch (err) {
+            console.error('[KOINONIA PUBLIC] POST /season/:slug/pulse/answer failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to save Community Pulse answer.' });
+        }
+    });
+
+    app.get('/api/koinonia/public/season/:slug/pulse/summary', requirePublicFeature('campaigns'), async (req, res) => {
+        setPublicNoStoreHeaders(res);
+        try {
+            const slug = String(req.params.slug || '').trim();
+            if (slug !== DAWNBREAK_SEASON_SLUG) {
+                return res.status(404).json({ ok: false, code: 'SEASON_NOT_FOUND', error: 'Unknown season slug.' });
+            }
+            const actor = await resolveKoinoniaActor(req, { db, loadOptionalAuthorizationContext });
+            const info = resolveActorKeyAndNumericCoopId(actor);
+            if (!info || actor.mode === 'none') {
+                return res.status(401).json({ ok: false, code: 'AUTH_REQUIRED', error: 'Active guest or member session required.' });
+            }
+
+            const isMember = actor.mode === 'member' && actor.auth && actor.auth.youthId;
+            const youthId = isMember ? Number(actor.auth.youthId) : null;
+            const guestId = (!isMember && actor.mode === 'guest' && actor.guest && actor.guest.id) ? String(actor.guest.id) : null;
+
+            const actorRows = youthId
+                ? await dbAll(
+                    db,
+                    `SELECT day_num, step_index, choice_index, rank_matched, points_earned, answered_at
+                     FROM koinonia_dawnbreak_pulse_answers
+                     WHERE season_slug = ? AND youth_id = ?
+                     ORDER BY day_num ASC, step_index ASC`,
+                    [slug, youthId]
+                )
+                : (guestId
+                    ? await dbAll(
+                        db,
+                        `SELECT day_num, step_index, choice_index, rank_matched, points_earned, answered_at
+                         FROM koinonia_dawnbreak_pulse_answers
+                         WHERE season_slug = ? AND guest_id = ?
+                         ORDER BY day_num ASC, step_index ASC`,
+                        [slug, guestId]
+                    )
+                    : []);
+
+            // Group daily answer history
+            const byDay = new Map();
+            let totalPoints = 0;
+            let topMatches = 0;
+            for (let i = 0; i < actorRows.length; i += 1) {
+                const r = actorRows[i];
+                const dNum = Number(r.day_num);
+                const sIdx = Number(r.step_index);
+                const cIdx = Number(r.choice_index);
+                const rank = Number(r.rank_matched);
+                const pts = Number(r.points_earned);
+                totalPoints += pts;
+                if (rank === 1) topMatches += 1;
+
+                const dayDef = getDawnbreakSeasonDay(dNum);
+                const prompt = getDawnbreakPulsePrompt(dNum, sIdx);
+                if (!byDay.has(dNum)) {
+                    byDay.set(dNum, {
+                        day: dNum,
+                        dayTitle: dayDef ? dayDef.title : `Day ${dNum}`,
+                        week: dayDef ? dayDef.week : (dNum <= 7 ? 1 : (dNum <= 14 ? 2 : (dNum <= 21 ? 3 : 4))),
+                        totalPoints: 0,
+                        maxPoints: 150,
+                        topMatches: 0,
+                        steps: []
+                    });
+                }
+                const entry = byDay.get(dNum);
+                entry.totalPoints += pts;
+                if (rank === 1) entry.topMatches += 1;
+                entry.steps.push({
+                    stepIndex: sIdx,
+                    question: prompt ? prompt.q : `Day ${dNum} Step ${sIdx + 1}`,
+                    choiceIndex: cIdx,
+                    choiceLabel: (prompt && prompt.c && prompt.c[cIdx]) ? prompt.c[cIdx] : `Option ${cIdx + 1}`,
+                    rankMatched: rank,
+                    pointsEarned: pts,
+                    answeredAt: r.answered_at
+                });
+            }
+
+            const dailyHistory = Array.from(byDay.values()).sort((a, b) => a.day - b.day);
+
+            // 4 Weekly Summaries (Week 1 Days 1-7, Week 2 Days 8-14, Week 3 Days 15-21, Week 4 Days 22-30)
+            const weeklySummaries = DAWNBREAK_WEEKS.map((w) => {
+                const totalDays = (w.dayEnd - w.dayStart) + 1;
+                const maxPoints = totalDays * 150;
+                let wPts = 0;
+                let wTop = 0;
+                let wAns = 0;
+                let wDays = 0;
+                for (let i = 0; i < dailyHistory.length; i += 1) {
+                    const dh = dailyHistory[i];
+                    if (dh.day >= w.dayStart && dh.day <= w.dayEnd) {
+                        wPts += dh.totalPoints;
+                        wTop += dh.topMatches;
+                        wAns += dh.steps.length;
+                        wDays += 1;
+                    }
+                }
+                return {
+                    week: w.week,
+                    act: w.act,
+                    dayStart: w.dayStart,
+                    dayEnd: w.dayEnd,
+                    totalPoints: wPts,
+                    maxPoints,
+                    topMatches: wTop,
+                    answersCount: wAns,
+                    daysAnswered: wDays,
+                    totalDays
+                };
+            });
+
+            const grandSummary = {
+                totalPoints,
+                maxPoints: DAWNBREAK_TOTAL_DAYS * 150,
+                topMatches,
+                answersCount: actorRows.length,
+                totalQuestions: DAWNBREAK_TOTAL_DAYS * 3,
+                daysAnswered: dailyHistory.length,
+                totalDays: DAWNBREAK_TOTAL_DAYS
+            };
+
+            // Top-15 Community Pulse Leaderboard (honors Matthew 6 incognito_mode, zero PII)
+            const [memberLeaders, guestLeaders] = await Promise.all([
+                dbAll(
+                    db,
+                    `SELECT a.youth_id AS entity_id,
+                            COALESCE(kp.koinonia_alias, y.name, 'Friend') AS raw_name,
+                            SUM(a.points_earned) AS total_points,
+                            SUM(CASE WHEN a.rank_matched = 1 THEN 1 ELSE 0 END) AS top_matches,
+                            COUNT(DISTINCT a.day_num) AS days_answered,
+                            COUNT(*) AS answers_count
+                     FROM koinonia_dawnbreak_pulse_answers a
+                     JOIN youth y ON y.id = a.youth_id
+                     LEFT JOIN koinonia_preferences kp ON kp.youth_id = a.youth_id
+                     WHERE a.season_slug = ?
+                       AND a.actor_type = 'member'
+                       AND a.youth_id IS NOT NULL
+                       AND COALESCE(kp.incognito_mode, 0) = 0
+                     GROUP BY a.youth_id
+                     ORDER BY total_points DESC, top_matches DESC, days_answered DESC
+                     LIMIT 25`,
+                    [slug]
+                ).catch(() => []),
+                dbAll(
+                    db,
+                    `SELECT a.guest_id AS entity_id,
+                            COALESCE(g.display_name, 'Guest') AS raw_name,
+                            SUM(a.points_earned) AS total_points,
+                            SUM(CASE WHEN a.rank_matched = 1 THEN 1 ELSE 0 END) AS top_matches,
+                            COUNT(DISTINCT a.day_num) AS days_answered,
+                            COUNT(*) AS answers_count
+                     FROM koinonia_dawnbreak_pulse_answers a
+                     JOIN koinonia_guests g ON g.id = a.guest_id
+                     WHERE a.season_slug = ?
+                       AND a.actor_type = 'guest'
+                       AND a.guest_id IS NOT NULL
+                       AND g.is_active = 1
+                       AND g.merged_to_youth_id IS NULL
+                     GROUP BY a.guest_id
+                     ORDER BY total_points DESC, top_matches DESC, days_answered DESC
+                     LIMIT 25`,
+                    [slug]
+                ).catch(() => [])
+            ]);
+
+            const mergedLeaders = [
+                ...memberLeaders.map((m) => ({
+                    displayName: formatSafeShortFirstName(m.raw_name, 'Friend'),
+                    badgeKind: 'member',
+                    totalPoints: Number(m.total_points) || 0,
+                    topMatches: Number(m.top_matches) || 0,
+                    daysAnswered: Number(m.days_answered) || 0,
+                    answersCount: Number(m.answers_count) || 0,
+                    isSelf: Boolean(youthId && Number(m.entity_id) === youthId)
+                })),
+                ...guestLeaders.map((g) => ({
+                    displayName: formatSafeShortFirstName(g.raw_name, 'Guest'),
+                    badgeKind: 'guest',
+                    totalPoints: Number(g.total_points) || 0,
+                    topMatches: Number(g.top_matches) || 0,
+                    daysAnswered: Number(g.days_answered) || 0,
+                    answersCount: Number(g.answers_count) || 0,
+                    isSelf: Boolean(guestId && String(g.entity_id) === guestId)
+                }))
+            ].sort((a, b) => {
+                if (b.totalPoints !== a.totalPoints) return b.totalPoints - a.totalPoints;
+                if (b.topMatches !== a.topMatches) return b.topMatches - a.topMatches;
+                if (b.daysAnswered !== a.daysAnswered) return b.daysAnswered - a.daysAnswered;
+                return a.displayName.localeCompare(b.displayName);
+            }).slice(0, 15).map((item, idx) => ({
+                rank: idx + 1,
+                ...item
+            }));
+
+            return res.status(200).json({
+                ok: true,
+                seasonSlug: slug,
+                pastoralNote: DAWNBREAK_PULSE_PASTORAL_NOTE,
+                grandSummary,
+                weeklySummaries,
+                dailyHistory,
+                leaderboard: mergedLeaders
+            });
+        } catch (err) {
+            console.error('[KOINONIA PUBLIC] GET /season/:slug/pulse/summary failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to load Community Pulse summary.' });
         }
     });
 

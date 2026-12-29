@@ -6,7 +6,7 @@
  *
  * Covers:
  * 1. Static ES Module Import/Export Verification across public/js/koinonia-*.js & ember-haven-3d.js
- *    + play.html / index.html script tag checks (?v=216)
+ *    + play.html / index.html script tag checks (?v=217)
  * 2. CRITICAL Real DOM Click-Through Verification (Play Hub -> Play Sports Hub -> All 4 Broken Games):
  *    - openPublicPlayHub() consolidates all 4 sports under 1 "🏅 Play Sports" card (5 clean public cards)
  *    - Delegated click on "🏅 Play Sports" opens Sports Fest Hub showing all 4 sports
@@ -20,7 +20,7 @@
  *    - harbor-crane-gauntlet (Playable Sailboat Regatta + 6 Buoy Gates + live waves + 2.0s sailing)
  *    - starlight-spire-climb (Open-Map Courtyard Explorer + 3 Sky Lantern Switches -> Spire Skybridge)
  *    - Clean dispose() & forceContextLoss() + zero "undefined" HUD across all 3 worlds
- * 5. Parity: fog-portal-v216 SW precache, /faq/ v192 visible sync, and 26 koinonia_* tables intact
+ * 5. Parity: fog-portal-v217 SW precache, /faq/ v192 visible sync, and 26 koinonia_* tables intact
  */
 
 const assert = require('node:assert/strict');
@@ -382,10 +382,10 @@ function stripEsm(src) {
 test('v192 — 1. Zero broken ES module named imports across Koinonia JS + play.html/index.html load v192 scripts', () => {
     const playHtml = fs.readFileSync(path.join(repoRoot, 'public', 'play.html'), 'utf8');
     const indexHtml = fs.readFileSync(path.join(repoRoot, 'public', 'index.html'), 'utf8');
-    assert.ok(playHtml.includes('/js/koinonia-sports-fest.js?v=216'), 'play.html must load koinonia-sports-fest.js?v=216');
-    assert.ok(playHtml.includes('/js/koinonia-builders-bay.js?v=216'), 'play.html must load koinonia-builders-bay.js?v=216');
-    assert.ok(indexHtml.includes('/js/koinonia-sports-fest.js?v=216'), 'index.html must load koinonia-sports-fest.js?v=216');
-    assert.ok(indexHtml.includes('/js/koinonia-builders-bay.js?v=216'), 'index.html must load koinonia-builders-bay.js?v=216');
+    assert.ok(playHtml.includes('/js/koinonia-sports-fest.js?v=217'), 'play.html must load koinonia-sports-fest.js?v=217');
+    assert.ok(playHtml.includes('/js/koinonia-builders-bay.js?v=217'), 'play.html must load koinonia-builders-bay.js?v=217');
+    assert.ok(indexHtml.includes('/js/koinonia-sports-fest.js?v=217'), 'index.html must load koinonia-sports-fest.js?v=217');
+    assert.ok(indexHtml.includes('/js/koinonia-builders-bay.js?v=217'), 'index.html must load koinonia-builders-bay.js?v=217');
 
     // Audit EVERY named import between local ES modules in public/js/koinonia-*.js and ember-haven-3d.js
     const jsDir = path.join(repoRoot, 'public', 'js');
@@ -787,17 +787,17 @@ test('v192 — 4. All 3 distinct playable Summit Trial worlds (Alpine Zig-Zag, S
 });
 
 // =========================================================================
-// 5. PARITY: fog-portal-v216 SW PRECACHE, /faq/ v192 SYNC & 26 TABLES
+// 5. PARITY: fog-portal-v217 SW PRECACHE, /faq/ v192 SYNC & 26 TABLES
 // =========================================================================
-test('v192 — 5. Service Worker fog-portal-v216 precache, /faq/ v192 sync, and 26 koinonia_* tables intact', async () => {
+test('v192 — 5. Service Worker fog-portal-v217 precache, /faq/ v192 sync, and 26 koinonia_* tables intact', async () => {
     const sw = fs.readFileSync(path.join(repoRoot, 'public', 'sw.js'), 'utf8');
-    assert.ok(sw.includes("const CACHE_NAME = 'fog-portal-v216'"));
+    assert.ok(sw.includes("const CACHE_NAME = 'fog-portal-v217'"));
     assert.ok(sw.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v201'"));
-    assert.ok(sw.includes("'/js/koinonia-sports-fest.js?v=216'"));
-    assert.ok(sw.includes("'/js/koinonia-builders-bay.js?v=216'"));
+    assert.ok(sw.includes("'/js/koinonia-sports-fest.js?v=217'"));
+    assert.ok(sw.includes("'/js/koinonia-builders-bay.js?v=217'"));
     assert.ok(sw.includes('staleWhileRevalidateStatic'));
 
-    assert.equal(FAQ_ASSET_VERSION, '216');
+    assert.equal(FAQ_ASSET_VERSION, '217');
     const faqHtml = fs.readFileSync(path.join(repoRoot, 'public', 'faq', 'index.html'), 'utf8');
     assert.equal(faqHtml, renderFaqPageHtml({ authenticated: false }));
     assert.ok(faqHtml.includes('v192'));
@@ -817,7 +817,7 @@ test('v192 — 5. Service Worker fog-portal-v216 precache, /faq/ v192 sync, and 
         const fkRow = await getSql(db, 'PRAGMA foreign_keys');
         assert.equal(Number(fkRow.foreign_keys), 1);
         const tables = (await allSql(db, `SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'koinonia_%'`)).map((r) => r.name);
-        assert.equal(tables.length, 30, `Expected 28 koinonia_* tables, found ${tables.length}`);
+        assert.equal(tables.length, 31, `Expected 28 koinonia_* tables, found ${tables.length}`);
     } finally {
         await closeDb(db);
         await fsp.rm(tmpDir, { recursive: true, force: true });
