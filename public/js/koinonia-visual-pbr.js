@@ -32,6 +32,7 @@
 export const VISUAL_PBR_VERSION = 211;
 export const LIVING_WORLD_VERSION = 212;
 export const WEEK2_PBR_VERSION = 213;
+export const WEEK3_PBR_VERSION = 214;
 
 function createSeededPrng(seed = 211001) {
     let s = (Number(seed) || 211001) >>> 0;
@@ -1763,13 +1764,205 @@ export function buildCoastalLighthouseLandmark(THREE, pbrSet, opts = {}) {
     };
 }
 
+/**
+ * v214 — Sculpted PBR Coral-Stone Reef Archway (Week 3 Day 20 Tidepool Arches)
+ * Multi-part carved stone piers, coral-accented keystone arch, and lantern sconces.
+ */
+export function buildCoralStoneArchway(THREE, pbrSet, opts = {}) {
+    const T = THREE;
+    const g = new T.Group();
+    const m = (pbrSet && pbrSet.materials) || {};
+    const stone = m.stoneMasonry || new T.MeshStandardMaterial({ color: 0xCBD5E1, roughness: 0.82 });
+    const mossy = m.mossyStone || new T.MeshStandardMaterial({ color: 0x5EEAD4, roughness: 0.8 });
+    const coralMat = new T.MeshStandardMaterial({
+        color: Number(opts.coralHex) || 0xFB7185,
+        emissive: Number(opts.coralEmissive) || 0xBE123C,
+        emissiveIntensity: 0.28,
+        roughness: 0.62
+    });
+    const glowMat = new T.MeshStandardMaterial({
+        color: 0xFEF08A,
+        emissive: 0xF59E0B,
+        emissiveIntensity: 1.45,
+        roughness: 0.22
+    });
+
+    const span = Number(opts.span) || 6.4;
+    const height = Number(opts.height) || 4.8;
+    const halfSpan = span * 0.5;
+
+    for (const side of [-1, 1]) {
+        const plinth = new T.Mesh(new T.BoxGeometry(1.55, 0.85, 1.55), mossy);
+        plinth.position.set(side * halfSpan, 0.42, 0);
+        const pier = new T.Mesh(new T.BoxGeometry(1.15, height * 0.68, 1.15), stone);
+        pier.position.set(side * halfSpan, height * 0.34 + 0.6, 0);
+        const cap = new T.Mesh(new T.BoxGeometry(1.42, 0.38, 1.42), coralMat);
+        cap.position.set(side * halfSpan, height * 0.68 + 0.72, 0);
+        const sconce = new T.Mesh(new T.SphereGeometry(0.24, 8, 6), glowMat);
+        sconce.position.set(side * (halfSpan - 0.65), height * 0.52, 0.55);
+        g.add(plinth, pier, cap, sconce);
+    }
+
+    const archRing = new T.Mesh(new T.TorusGeometry(halfSpan, 0.46, 8, 20, Math.PI), coralMat);
+    archRing.position.set(0, height * 0.68 + 0.7, 0);
+    const keystone = new T.Mesh(new T.OctahedronGeometry(0.62, 0), glowMat);
+    keystone.position.set(0, height * 0.68 + halfSpan + 0.75, 0);
+    g.add(archRing, keystone);
+
+    g.position.set(opts.x || 0, opts.y || 0, opts.z || 0);
+    if (opts.rotationY) g.rotation.y = Number(opts.rotationY) || 0;
+    g.userData.architecturalType = 'coral_stone_arch';
+    return g;
+}
+
+/**
+ * v214 — Illuminated Lagoon Bell-Sanctuary & Reef Citadel Landmark (Day 21 Co-Op Op 3)
+ * Reusable procedural PBR architectural centerpiece with stepped reef-masonry plinth,
+ * arched colonnade gallery, swaying golden sanctuary bell, turquoise copper cupola,
+ * and pulsing beacon halo. Supports 'standard' & 'eco' modes + headless Node VM fallback.
+ */
+export function buildLagoonBellSanctuaryLandmark(THREE, pbrSet, opts = {}) {
+    const T = THREE;
+    const g = new T.Group();
+    const isEco = String(opts.graphicsMode || 'standard') === 'eco';
+    const m = (pbrSet && pbrSet.materials) || {};
+    const stone = m.stoneMasonry || new T.MeshStandardMaterial({ color: 0xE2E8F0, roughness: 0.78 });
+    const fortress = m.fortressStone || new T.MeshStandardMaterial({ color: 0x334155, roughness: 0.86 });
+    const mossy = m.mossyStone || new T.MeshStandardMaterial({ color: 0x5EEAD4, roughness: 0.8 });
+    const reefTrimMat = new T.MeshStandardMaterial({ color: 0x0D9488, roughness: 0.54, metalness: 0.24 });
+    const bellGoldMat = new T.MeshStandardMaterial({
+        color: 0xFDE047,
+        emissive: 0xD97706,
+        emissiveIntensity: 0.72,
+        roughness: 0.3,
+        metalness: 0.72
+    });
+    const lanternMat = new T.MeshStandardMaterial({
+        color: 0xFEF9C3,
+        map: m.warmWindow ? m.warmWindow.map : undefined,
+        emissive: 0xF59E0B,
+        emissiveIntensity: 1.9,
+        roughness: 0.2
+    });
+    const haloMat = new T.MeshStandardMaterial({
+        color: 0xFEF08A,
+        emissive: 0xF59E0B,
+        emissiveIntensity: 1.75,
+        transparent: true,
+        opacity: 0.78,
+        side: T.DoubleSide
+    });
+
+    const baseRad = Number(opts.radius) || 3.2;
+    const towerH = Number(opts.height) || 8.4;
+
+    // 1. Stepped octagonal reef-masonry citadel plinth
+    const plinthLow = new T.Mesh(new T.CylinderGeometry(baseRad * 1.24, baseRad * 1.38, 1.0, 8), fortress);
+    plinthLow.position.set(0, 0.5, 0);
+    const plinthTop = new T.Mesh(new T.CylinderGeometry(baseRad * 1.05, baseRad * 1.18, 0.85, 8), mossy);
+    plinthTop.position.set(0, 1.4, 0);
+    g.add(plinthLow, plinthTop);
+
+    // 2. Arched Sanctuary Colonnade & Warm-Lit Nave Core
+    const nave = new T.Mesh(new T.CylinderGeometry(baseRad * 0.66, baseRad * 0.74, towerH * 0.48, 8), stone);
+    nave.position.set(0, 1.82 + towerH * 0.24, 0);
+    g.add(nave);
+
+    const pillarCount = isEco ? 4 : 6;
+    for (let i = 0; i < pillarCount; i += 1) {
+        const ang = (i / pillarCount) * Math.PI * 2;
+        const px = Math.cos(ang) * (baseRad * 0.92);
+        const pz = Math.sin(ang) * (baseRad * 0.92);
+        const col = new T.Mesh(new T.CylinderGeometry(0.24, 0.28, towerH * 0.48, 6), stone);
+        col.position.set(px, 1.82 + towerH * 0.24, pz);
+        g.add(col);
+        const win = new T.Mesh(new T.BoxGeometry(0.55, 1.15, 0.22), lanternMat);
+        win.position.set(Math.cos(ang + Math.PI / pillarCount) * (baseRad * 0.72), 1.82 + towerH * 0.24, Math.sin(ang + Math.PI / pillarCount) * (baseRad * 0.72));
+        win.rotation.y = -(ang + Math.PI / pillarCount) + Math.PI * 0.5;
+        g.add(win);
+    }
+
+    // 3. Open Belfry Deck & Swaying Golden Sanctuary Bell
+    const belfryY = 1.82 + towerH * 0.48;
+    const belfryDeck = new T.Mesh(new T.CylinderGeometry(baseRad * 0.98, baseRad * 0.92, 0.46, 8), reefTrimMat);
+    belfryDeck.position.set(0, belfryY + 0.2, 0);
+    g.add(belfryDeck);
+
+    const belfryH = towerH * 0.36;
+    for (let i = 0; i < 4; i += 1) {
+        const ang = (i / 4) * Math.PI * 2 + Math.PI * 0.25;
+        const post = new T.Mesh(new T.CylinderGeometry(0.18, 0.22, belfryH, 6), stone);
+        post.position.set(Math.cos(ang) * (baseRad * 0.68), belfryY + 0.42 + belfryH * 0.5, Math.sin(ang) * (baseRad * 0.68));
+        g.add(post);
+    }
+
+    const bellPivot = new T.Group();
+    bellPivot.position.set(0, belfryY + 0.42 + belfryH * 0.85, 0);
+    const bellGeo = new T.ConeGeometry(0.86, 1.42, 10);
+    const bellBody = new T.Mesh(bellGeo, bellGoldMat);
+    bellBody.position.set(0, -0.78, 0);
+    const bellClapper = new T.Mesh(new T.SphereGeometry(0.24, 8, 6), lanternMat);
+    bellClapper.position.set(0, -1.52, 0);
+    bellPivot.add(bellBody, bellClapper);
+    g.add(bellPivot);
+
+    // 4. Turquoise-Copper Cupola Dome, Finial & Pulsing Sanctuary Beacon Halo
+    const roofY = belfryY + 0.42 + belfryH;
+    const cupola = new T.Mesh(new T.ConeGeometry(baseRad * 0.94, 2.35, 8), reefTrimMat);
+    cupola.position.set(0, roofY + 1.15, 0);
+    const spire = new T.Mesh(new T.CylinderGeometry(0.06, 0.14, 1.85, 6), bellGoldMat);
+    spire.position.set(0, roofY + 2.95, 0);
+    const haloGeo = new T.TorusGeometry(baseRad * 0.72, 0.14, 8, isEco ? 14 : 24);
+    const beaconHalo = new T.Mesh(haloGeo, haloMat);
+    beaconHalo.rotation.x = Math.PI * 0.5;
+    beaconHalo.position.set(0, roofY + 2.55, 0);
+    g.add(cupola, spire, beaconHalo);
+
+    g.position.set(opts.x || 0, opts.y || 0, opts.z || 0);
+    g.userData.architecturalType = 'lagoon_bell_sanctuary';
+
+    let disposed = false;
+    return {
+        version: WEEK3_PBR_VERSION,
+        graphicsMode: isEco ? 'eco' : 'standard',
+        group: g,
+        bellPivot,
+        beaconHalo,
+        update(elapsedSec = 0) {
+            if (disposed) return;
+            const t = Number.isFinite(Number(elapsedSec)) ? Number(elapsedSec) : 0;
+            bellPivot.rotation.z = Math.sin(t * 1.85) * 0.18;
+            beaconHalo.rotation.z = t * 0.75;
+            lanternMat.emissiveIntensity = 1.7 + Math.sin(t * 3.2) * 0.35;
+            haloMat.emissiveIntensity = 1.55 + Math.cos(t * 2.8) * 0.35;
+        },
+        dispose() {
+            if (disposed) return;
+            disposed = true;
+            for (const mat of [reefTrimMat, bellGoldMat, lanternMat, haloMat]) {
+                if (mat && typeof mat.dispose === 'function') {
+                    try { mat.dispose(); } catch (_e) {}
+                }
+            }
+            for (const geo of [bellGeo, haloGeo]) {
+                if (geo && typeof geo.dispose === 'function') {
+                    try { geo.dispose(); } catch (_e) {}
+                }
+            }
+        }
+    };
+}
+
 export const KoinoniaVisualPBR = {
     LIVING_WORLD_VERSION,
     WEEK2_PBR_VERSION,
+    WEEK3_PBR_VERSION,
     createFoliagePBRMaps,
     createWorldSurfacePBRMaps,
     buildBranchingTree,
     buildCoastalLighthouseLandmark,
+    buildCoralStoneArchway,
+    buildLagoonBellSanctuaryLandmark,
     createSoaringBirdFlock,
     createFriendlyIslandDogs,
     VISUAL_PBR_VERSION,

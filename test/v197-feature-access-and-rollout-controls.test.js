@@ -55,13 +55,13 @@ test('v197 - Koinonia Feature Access & 4-State Rollout Controls', async (t) => {
             assert.equal((await fetch(baseUrl + '/api/koinonia/public/campaigns', { headers: { 'x-test-role': 'shepherd' } })).status, 403);
             assert.equal((await fetch(baseUrl + '/api/koinonia/public/sports/leaderboard?sport=penalty-kick', { headers: { 'x-test-role': 'guest' } })).status, 200);
         });
-        await t.test('3. Portal RBAC, Leader Controls tab & fog-portal-v213 parity', () => {
+        await t.test('3. Portal RBAC, Leader Controls tab & fog-portal-v214 parity', () => {
             const root = path.resolve(__dirname, '..');
             assert.ok(fs.readFileSync(path.join(root, 'server.js'), 'utf8').includes("'manage_koinonia_features'"));
             assert.ok(fs.readFileSync(path.join(root, 'public/js/app.js'), 'utf8').includes('manage_koinonia_features:'));
             const eh = fs.readFileSync(path.join(root, 'public/js/ember-haven-3d.js'), 'utf8');
             assert.ok(eh.includes('data-eh-leader-tab="features"') && eh.includes('data-eh-feature-access-form="1"') && eh.includes('renderFeatureCardHtml('));
-            assert.ok(fs.readFileSync(path.join(root, 'public/sw.js'), 'utf8').includes("CACHE_NAME = 'fog-portal-v213'"));
+            assert.ok(fs.readFileSync(path.join(root, 'public/sw.js'), 'utf8').includes("CACHE_NAME = 'fog-portal-v214'"));
             assert.ok(fs.readFileSync(path.join(root, 'public/faq/index.html'), 'utf8').includes('v199'));
         });
     } finally { if (coopManager && coopManager.dispose) coopManager.dispose(); await new Promise((r) => server.close(r)); await new Promise((r) => db.close(r)); }
