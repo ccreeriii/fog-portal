@@ -677,6 +677,25 @@ body.kp-body .eh-icon-btn {
     color: #FFFFFF;
 }
 
+.kst-course-card__badges {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 4px;
+}
+
+.kst-storybook-badge {
+    font-size: 0.66rem;
+    font-weight: 800;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: #FEF3C7;
+    border: 1px solid #F59E0B;
+    color: #92400E;
+    white-space: nowrap;
+}
+
 .kst-tier-row {
     display: grid;
     grid-template-columns: repeat(3, 1fr);

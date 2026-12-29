@@ -151,6 +151,33 @@
             </div>
         `;
     }
+    function renderClosedBetaNotice(isSignedInMember) {
+        const stage = document.getElementById('kpStage');
+        if (!stage) return;
+        const bodyCopy = isSignedInMember
+            ? 'Koinonia is currently in TorchLabs Closed Beta (invite-only for approved testers and leaders while we test new updates). Ask Torchbearers leadership if you would like to join the TorchLabs Tester Team!'
+            : 'Koinonia is currently in TorchLabs Closed Beta (invite-only). Approved TorchLabs Testers and Leaders can sign in with their FOG Portal account below to enter.';
+        const ctaHtml = isSignedInMember
+            ? '<a href="/" class="kp-btn kp-btn--primary">← Return to FOG Portal</a>'
+            : '<a href="/?return=/play" class="kp-btn kp-btn--primary">🔥 Sign in as TorchLabs Tester</a>';
+        stage.innerHTML = `
+            <div class="kp-card" data-kp-closed-beta="1">
+                <div class="kp-brand-row">
+                    <img src="/img/logo.png" alt="Fire Of God Ministries" class="kp-brand-logo" width="44" height="44">
+                    <div>
+                        <span class="kp-eyebrow">🔥 TorchLabs Closed Beta</span>
+                        <h1 class="kp-title">Koinonia Island</h1>
+                    </div>
+                </div>
+                <p class="kp-subtitle">${bodyCopy}</p>
+                ${ctaHtml}
+                <div class="kp-footer-links">
+                    <a href="/faq/">Help &amp; FAQ</a>
+                    <a href="/">Visit FOG Portal</a>
+                </div>
+            </div>
+        `;
+    }
 
     function renderGuestPicker() {
         const stage = document.getElementById('kpStage');
@@ -457,7 +484,15 @@
             state.session = { mode: 'none', guestModeEnabled: true, unlimitedBeta: true };
         }
 
+        const isClosedBeta = Boolean(
+            (state.session && state.session.accessMode === 'testers_only') ||
+            (state.config && state.config.accessMode === 'testers_only')
+        );
         if (state.session && state.session.mode === 'member') {
+            if (isClosedBeta && state.session.canEnterKoinonia === false) {
+                renderClosedBetaNotice(true);
+                return;
+            }
             if (state.session.hasPendingGuestMerge) {
                 await fetch('/api/koinonia/public/merge', {
                     method: 'POST',
@@ -468,6 +503,11 @@
                 }).catch(() => {});
             }
             await launchWorldForSession(state.session);
+            return;
+        }
+
+        if (isClosedBeta) {
+            renderClosedBetaNotice(false);
             return;
         }
 

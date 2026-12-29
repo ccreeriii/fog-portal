@@ -16,8 +16,8 @@
      100% delegated data-kst-* listeners, strict escapeHtml(), zero WebGL leaks.
    ========================================================================== */
 
-import { KoinoniaObbyEngine, formatSpeedrunMs } from './koinonia-obby-core.js?v=217';
-import { createMainMapCameraRig, resolveActivePlayerAvatarConfig, resolveActivePlayerDisplayName } from './koinonia-main-map-rig.js?v=217';
+import { KoinoniaObbyEngine, formatSpeedrunMs } from './koinonia-obby-core.js?v=219';
+import { createMainMapCameraRig, resolveActivePlayerAvatarConfig, resolveActivePlayerDisplayName } from './koinonia-main-map-rig.js?v=219';
 
 const OVERLAY_ID = 'koinoniaSummitTrialsOverlay';
 
@@ -25,6 +25,7 @@ export const SUMMIT_TRIALS_COURSES = Object.freeze([
     {
         slug: 'sky-ridge-run',
         summitFormat: 'alpine-zigzag',
+        visualTheme: 'storybook-prototype',
         title: 'Sky Ridge Run',
         icon: '⛰️',
         shortTag: 'Alpine Cliff Zig-Zag · Wind Gusts & Geysers',
@@ -395,6 +396,7 @@ export function buildSummitObbyCourseDef(courseSlug, tierKey = 'casual') {
         id: `summit-${course.slug}-${tier.key}`,
         courseSlug: course.slug,
         summitFormat: course.summitFormat,
+        visualTheme: course.visualTheme || null,
         tier: tier.key,
         icon: course.icon,
         title: `${course.title} · ${tier.shortLabel}`,
@@ -789,11 +791,15 @@ export const KoinoniaSummitTrials = {
         const courseCardsHtml = SUMMIT_TRIALS_COURSES.map((c) => {
             const selected = c.slug === this.state.selectedCourse;
             const isFeatured = c.slug === this.state.featuredCourseSlug;
+            const isStorybook = c.visualTheme === 'storybook-prototype';
             return `
                 <button type="button" class="kst-course-card ${selected ? 'is-selected' : ''}" data-kst-course="${escapeHtml(c.slug)}">
                     <div class="kst-course-card__top">
                         <span>${escapeHtml(c.icon)} <strong>${escapeHtml(c.title)}</strong></span>
-                        ${isFeatured ? '<span class="kst-featured-tag">Today’s Featured</span>' : ''}
+                        <span class="kst-course-card__badges">
+                            ${isStorybook ? '<span class="kst-storybook-badge">✨ Storybook 3D Preview</span>' : ''}
+                            ${isFeatured ? '<span class="kst-featured-tag">Today’s Featured</span>' : ''}
+                        </span>
                     </div>
                     <span class="kst-course-card__sub">${escapeHtml(c.shortTag)}</span>
                 </button>

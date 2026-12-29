@@ -21,8 +21,8 @@
    ========================================================================== */
 
 import * as THREE from '/vendor/three/three.module.min.js';
-import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=217';
-import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere, getManilaTimeOfDayPalette, buildMainMapScenicBase, createLiveRoomSync } from './koinonia-main-map-rig.js?v=217';
+import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=219';
+import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere, getManilaTimeOfDayPalette, buildMainMapScenicBase, createLiveRoomSync } from './koinonia-main-map-rig.js?v=219';
 
 function safeSampleOceanWaveHeight(x = 0, z = 0, elapsed = 0, opts = null) {
     if (typeof window !== 'undefined' && window.KoinoniaScenicHorizon && typeof window.KoinoniaScenicHorizon.sampleOceanWaveHeight === 'function') {
@@ -216,6 +216,7 @@ export const KoinoniaObbyEngine = {
     scene: null,
     camera: null,
     horizonHandle: null,
+    storybookHandle: null,
     miniMapOpen: false,
     _rtSkyIsNight: false,
     liveRoomSync: null,
@@ -423,6 +424,10 @@ export const KoinoniaObbyEngine = {
             try { this.horizonHandle.dispose(); } catch (_e) {}
             this.horizonHandle = null;
         }
+        if (this.storybookHandle && typeof this.storybookHandle.dispose === 'function') {
+            try { this.storybookHandle.dispose(); } catch (_e) {}
+            this.storybookHandle = null;
+        }
         if (this.liveRoomSync && typeof this.liveRoomSync.dispose === 'function') {
             try { this.liveRoomSync.dispose(); } catch (_e) {}
             this.liveRoomSync = null;
@@ -570,16 +575,29 @@ export const KoinoniaObbyEngine = {
             : (typeof window !== 'undefined' && window.KoinoniaMainMapRig && window.KoinoniaMainMapRig.getManilaTimeOfDayPalette);
         const rtSky = (isLiveBrowser && typeof _getRtSky === 'function') ? _getRtSky() : null;
         this._rtSkyIsNight = Boolean(rtSky && rtSky.isNight);
-        const skyBgVal = rtSky ? rtSky.skyTop : (act.skyTop || '#0EA5E9');
-        const fogHexVal = rtSky ? rtSky.fogHex : (act.fogColor || '#BAE6FD');
-        const fogDensVal = rtSky ? rtSky.fogDensity : (Number(act.fogDensity) || 0.0045);
+        const isStorybookPrototype = Boolean(this.course && this.course.visualTheme === 'storybook-prototype');
+        const skyBgVal = (isStorybookPrototype && !this._rtSkyIsNight)
+            ? '#55B9F0'
+            : (rtSky ? rtSky.skyTop : (act.skyTop || '#0EA5E9'));
+        const fogHexVal = (isStorybookPrototype && !this._rtSkyIsNight)
+            ? '#FDEFD4'
+            : (rtSky ? rtSky.fogHex : (act.fogColor || '#BAE6FD'));
+        const fogDensVal = (isStorybookPrototype && !this._rtSkyIsNight)
+            ? 0.0026
+            : (rtSky ? rtSky.fogDensity : (Number(act.fogDensity) || 0.0045));
         scene.background = new THREE.Color(skyBgVal);
         scene.fog = new THREE.FogExp2(fogHexVal, fogDensVal);
 
-        const hemi = new THREE.HemisphereLight(rtSky ? rtSky.hemiSky : (act.sunHex || '#FEF3C7'), rtSky ? rtSky.hemiGround : (act.fogColor || '#2C3448'), rtSky ? rtSky.hemiIntensity : 1.15);
+        const hemi = isStorybookPrototype && !this._rtSkyIsNight
+            ? new THREE.HemisphereLight('#FFF7E6', '#4EA45C', 1.22)
+            : new THREE.HemisphereLight(rtSky ? rtSky.hemiSky : (act.sunHex || '#FEF3C7'), rtSky ? rtSky.hemiGround : (act.fogColor || '#2C3448'), rtSky ? rtSky.hemiIntensity : 1.15);
         scene.add(hemi);
-        const sun = new THREE.DirectionalLight(rtSky ? rtSky.sunHex : (act.sunHex || '#FFFBEB'), rtSky ? rtSky.sunIntensity : 1.45);
-        const sPos = (rtSky && Array.isArray(rtSky.sunPosition)) ? rtSky.sunPosition : [18, 32, 16];
+        const sun = isStorybookPrototype && !this._rtSkyIsNight
+            ? new THREE.DirectionalLight('#FFF4D1', 1.72)
+            : new THREE.DirectionalLight(rtSky ? rtSky.sunHex : (act.sunHex || '#FFFBEB'), rtSky ? rtSky.sunIntensity : 1.45);
+        const sPos = (isStorybookPrototype && !this._rtSkyIsNight)
+            ? [24, 38, 22]
+            : ((rtSky && Array.isArray(rtSky.sunPosition)) ? rtSky.sunPosition : [18, 32, 16]);
         sun.position.set(sPos[0], sPos[1], sPos[2]);
         scene.add(sun);
 
@@ -589,6 +607,26 @@ export const KoinoniaObbyEngine = {
         let regattaOceanBaseY = 0.25;
         let regattaWaveAmp = Number(act.waveAmplitude) || 0.34;
         const summitFormat = String(act.summitFormat || (this.course && this.course.summitFormat) || '');
+
+        this.storybookHandle = null;
+        if (isStorybookPrototype) {
+            const pbrApi = (typeof window !== 'undefined' && window.KoinoniaVisualPBR) ? window.KoinoniaVisualPBR : null;
+            if (pbrApi && typeof pbrApi.buildStorybookIslandPrototype === 'function') {
+                try {
+                    this.storybookHandle = pbrApi.buildStorybookIslandPrototype(THREE, {
+                        ecoGraphics: isEco,
+                        isRestMode: this._rtSkyIsNight,
+                        baseY: Number(act.fallY || -10) + 1.4,
+                        seed: 21900 + idx
+                    });
+                    if (this.storybookHandle && this.storybookHandle.group) {
+                        scene.add(this.storybookHandle.group);
+                    }
+                } catch (_err) {
+                    this.storybookHandle = null;
+                }
+            }
+        }
 
         if (this.course && (this.course.mode === 'summit' || this.course.mode === 'campaign')) {
             if (summitFormat === 'sail-regatta') {
@@ -613,11 +651,11 @@ export const KoinoniaObbyEngine = {
                 const oceanMesh = new THREE.Mesh(
                     new THREE.PlaneGeometry(420, 420),
                     new THREE.MeshStandardMaterial({
-                        color: act.oceanColor || '#0284C7',
-                        emissive: act.oceanEmissive || '#0369A1',
-                        emissiveIntensity: 0.35,
-                        roughness: 0.32,
-                        metalness: 0.24
+                        color: isStorybookPrototype ? '#0EA5E9' : (act.oceanColor || '#0284C7'),
+                        emissive: isStorybookPrototype ? '#06B6D4' : (act.oceanEmissive || '#0369A1'),
+                        emissiveIntensity: isStorybookPrototype ? 0.38 : 0.35,
+                        roughness: isStorybookPrototype ? 0.26 : 0.32,
+                        metalness: isStorybookPrototype ? 0.18 : 0.24
                     })
                 );
                 oceanMesh.rotation.x = -Math.PI * 0.5;
@@ -626,19 +664,22 @@ export const KoinoniaObbyEngine = {
             }
 
             // Distant scenic sea-stack islands & sunlit peaks framing the world
-            const stackMat = new THREE.MeshStandardMaterial({
-                color: act.islandColor || '#1E3A5F',
-                roughness: 0.85
-            });
-            const scenicCoords = [
-                [-46, -22, 11, 14], [48, -32, 13, 18], [-50, -68, 15, 22],
-                [52, -84, 14, 24], [-34, -124, 18, 28], [36, -128, 16, 26]
-            ];
-            for (let si = 0; si < scenicCoords.length; si += 1) {
-                const [sx, sz, sRad, sH] = scenicCoords[si];
-                const stack = new THREE.Mesh(new THREE.ConeGeometry(sRad, sH, 7), stackMat);
-                stack.position.set(sx, (Number(act.fallY || -10) + 1.2) + sH * 0.42, sz);
-                scene.add(stack);
+            // (Replaced by the sculpted Storybook Archipelago diorama on storybook-prototype courses)
+            if (!this.storybookHandle) {
+                const stackMat = new THREE.MeshStandardMaterial({
+                    color: act.islandColor || '#1E3A5F',
+                    roughness: 0.85
+                });
+                const scenicCoords = [
+                    [-46, -22, 11, 14], [48, -32, 13, 18], [-50, -68, 15, 22],
+                    [52, -84, 14, 24], [-34, -124, 18, 28], [36, -128, 16, 26]
+                ];
+                for (let si = 0; si < scenicCoords.length; si += 1) {
+                    const [sx, sz, sRad, sH] = scenicCoords[si];
+                    const stack = new THREE.Mesh(new THREE.ConeGeometry(sRad, sH, 7), stackMat);
+                    stack.position.set(sx, (Number(act.fallY || -10) + 1.2) + sH * 0.42, sz);
+                    scene.add(stack);
+                }
             }
             const _buildScenic = typeof buildMainMapScenicBase === 'function'
                 ? buildMainMapScenicBase
@@ -801,15 +842,100 @@ export const KoinoniaObbyEngine = {
                 const w = Number(def.w) || 3.4;
                 const h = Number(def.h) || 0.7;
                 const d = Number(def.d) || 3.4;
-                const mat = new THREE.MeshStandardMaterial({
-                    color: def.color || '#334155',
-                    roughness: 0.55,
-                    metalness: 0.12,
-                    transparent: def.type === 'vanishing' || def.type === 'crumbling',
-                    opacity: 1
-                });
+                const sbMaps = (isStorybookPrototype && this.storybookHandle && this.storybookHandle.handles && this.storybookHandle.handles.surfaceMaps) || null;
+                let matOpts;
+                if (isStorybookPrototype) {
+                    const isLandmarkPad = def.id === 'start' || def.id === 'goal_pad' || String(def.id || '').startsWith('cp');
+                    if (def.type === 'moving') {
+                        matOpts = {
+                            color: sbMaps && sbMaps.terracottaRoofMap ? 0xFFF3E0 : '#D98A4E',
+                            map: (sbMaps && sbMaps.terracottaRoofMap) || undefined,
+                            roughness: 0.68,
+                            metalness: 0.06
+                        };
+                    } else if (def.type === 'crumbling') {
+                        matOpts = {
+                            color: '#E07A48',
+                            roughness: 0.72,
+                            metalness: 0.05,
+                            transparent: true,
+                            opacity: 1
+                        };
+                    } else if (def.type === 'bounce') {
+                        matOpts = {
+                            color: '#14B8A6',
+                            emissive: '#06B6D4',
+                            emissiveIntensity: 0.36,
+                            roughness: 0.38,
+                            metalness: 0.1
+                        };
+                    } else if (def.type === 'vanishing') {
+                        matOpts = {
+                            color: '#C084FC',
+                            emissive: '#A855F7',
+                            emissiveIntensity: 0.22,
+                            roughness: 0.42,
+                            metalness: 0.08,
+                            transparent: true,
+                            opacity: 1
+                        };
+                    } else {
+                        matOpts = {
+                            color: isLandmarkPad ? '#F8EFE0' : (sbMaps && sbMaps.storybookPlasterMap ? 0xFFFFFF : '#EDE2CE'),
+                            map: (sbMaps && sbMaps.storybookPlasterMap) || undefined,
+                            roughness: 0.76,
+                            metalness: 0.04
+                        };
+                    }
+                    if (!matOpts.map) delete matOpts.map;
+                } else {
+                    matOpts = {
+                        color: def.color || '#334155',
+                        roughness: 0.55,
+                        metalness: 0.12,
+                        transparent: def.type === 'vanishing' || def.type === 'crumbling',
+                        opacity: 1
+                    };
+                }
+                const mat = new THREE.MeshStandardMaterial(matOpts);
                 const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
                 mesh.position.set(def.x, def.y, def.z);
+                if (isStorybookPrototype) {
+                    mesh.userData.storybookStyled = true;
+                    if (def.type === 'solid') {
+                        const isSpecialPad = def.id === 'start' || def.id === 'goal_pad' || String(def.id || '').startsWith('cp');
+                        const capMatOpts = isSpecialPad
+                            ? { color: def.id === 'goal_pad' ? '#FDE68A' : '#EAB308', roughness: 0.52, metalness: 0.12 }
+                            : {
+                                color: sbMaps && sbMaps.sunlitGrassMap ? 0xFFFFFF : '#54C268',
+                                map: (sbMaps && sbMaps.sunlitGrassMap) || undefined,
+                                roughness: 0.78,
+                                metalness: 0.02
+                            };
+                        if (!capMatOpts.map) delete capMatOpts.map;
+                        const capMesh = new THREE.Mesh(
+                            new THREE.BoxGeometry(w * 0.96, 0.09, d * 0.96),
+                            new THREE.MeshStandardMaterial(capMatOpts)
+                        );
+                        capMesh.position.set(0, h * 0.5 - 0.04, 0);
+                        mesh.add(capMesh);
+                    } else if (def.type === 'moving') {
+                        const railMat = new THREE.MeshStandardMaterial({ color: '#7C431C', roughness: 0.8 });
+                        const railL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.2, d * 0.94), railMat);
+                        railL.position.set(-w * 0.46, h * 0.5 + 0.08, 0);
+                        const railR = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.2, d * 0.94), railMat);
+                        railR.position.set(w * 0.46, h * 0.5 + 0.08, 0);
+                        mesh.add(railL, railR);
+                    } else if (def.type === 'bounce') {
+                        const ringMesh = new THREE.Mesh(
+                            new THREE.TorusGeometry(Math.min(w, d) * 0.34, 0.08, 6, 16),
+                            new THREE.MeshStandardMaterial({ color: '#A5F3FC', emissive: '#22D3EE', emissiveIntensity: 0.75, roughness: 0.25 })
+                        );
+                        ringMesh.rotation.x = Math.PI * 0.5;
+                        ringMesh.position.set(0, h * 0.5 + 0.04, 0);
+                        mesh.add(ringMesh);
+                    }
+                }
                 scene.add(mesh);
 
                 if (def.label) {
@@ -2257,6 +2383,9 @@ export const KoinoniaObbyEngine = {
         // 12. Smooth angled follow-camera with portrait compensation + zoomScale (zero per-frame allocations)
         if (this.horizonHandle && typeof this.horizonHandle.update === 'function') {
             this.horizonHandle.update(this.world ? this.world.simTime : 0, Boolean(this._rtSkyIsNight));
+        }
+        if (this.storybookHandle && typeof this.storybookHandle.update === 'function') {
+            this.storybookHandle.update(this.world ? this.world.simTime : 0, dt);
         }
         if (this.liveRoomSync) {
             this.liveRoomSync.syncPeerMeshes(dt);

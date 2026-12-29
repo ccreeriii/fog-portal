@@ -17,9 +17,9 @@
    ========================================================================== */
 
 import * as DEFAULT_THREE from '/vendor/three/three.module.min.js';
-import { buildScenicHorizonBackdrop } from './koinonia-scenic-horizon.js?v=217';
-import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=217';
-import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere } from './koinonia-main-map-rig.js?v=217';
+import { buildScenicHorizonBackdrop } from './koinonia-scenic-horizon.js?v=219';
+import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=219';
+import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere } from './koinonia-main-map-rig.js?v=219';
 
 const OVERLAY_ID = 'koinoniaSportsFestOverlay';
 

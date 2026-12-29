@@ -343,7 +343,10 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
         };
     }
 
-    const { loadFeatureFlagsFromDb, loadUserAccessScopesFromDb, hasFeaturePreviewPermission, canAccessFeature } = require('../lib/koinonia-features');
+    const { loadFeatureFlagsFromDb, loadUserAccessScopesFromDb, hasFeaturePreviewPermission, canAccessFeature ,
+    loadKoinoniaAccessModeFromDb,
+    canEnterKoinonia
+} = require('../lib/koinonia-features');
     function requirePublicFeature(featureKey) {
         return async (req, res, next) => {
             try {
@@ -360,15 +363,42 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
             } catch (_err) { return next(); }
         };
     }
+    async function requirePublicBetaAccess(req, res, next) {
+        try {
+            const accessMode = await loadKoinoniaAccessModeFromDb(db);
+            if (accessMode !== 'testers_only') return next();
+            const actor = await resolveKoinoniaActor(req, { db, loadOptionalAuthorizationContext });
+            if (actor && actor.mode === 'member' && actor.auth) {
+                const isLeader = hasFeaturePreviewPermission(actor.auth);
+                const userScopes = actor.auth.youthId
+                    ? await loadUserAccessScopesFromDb(db, actor.auth.youthId)
+                    : null;
+                if (canEnterKoinonia({ accessMode, isLeaderPreview: isLeader, userScopes, isGuest: false })) {
+                    return next();
+                }
+            }
+            return res.status(403).json({
+                ok: false,
+                code: 'TORCHLABS_CLOSED_BETA',
+                accessMode: 'testers_only',
+                error: 'Koinonia is currently in TorchLabs Closed Beta (invite-only for approved testers).'
+            });
+        } catch (_err) {
+            return next();
+        }
+    }
+
     async function loadPublicBetaSettings() {
-        const [row, features] = await Promise.all([
+        const [row, features, accessMode] = await Promise.all([
             dbGet(db, 'SELECT enabled, public_time_limit_enabled, guest_mode_enabled FROM koinonia_screentime_settings WHERE id = 1'),
-            loadFeatureFlagsFromDb(db)
+            loadFeatureFlagsFromDb(db),
+            loadKoinoniaAccessModeFromDb(db)
         ]);
-        const guestModeEnabled = row && row.guest_mode_enabled !== undefined ? Boolean(Number(row.guest_mode_enabled)) : true;
+        const rawGuestModeEnabled = row && row.guest_mode_enabled !== undefined ? Boolean(Number(row.guest_mode_enabled)) : true;
+        const guestModeEnabled = accessMode === 'testers_only' ? false : rawGuestModeEnabled;
         const publicTimeLimitEnabled = row && row.public_time_limit_enabled !== undefined ? Boolean(Number(row.public_time_limit_enabled)) : false;
         const screenTimeEnabled = row && row.enabled !== undefined ? Boolean(Number(row.enabled)) : true;
-        return { guestModeEnabled, publicTimeLimitEnabled, screenTimeEnabled, unlimitedBeta: !publicTimeLimitEnabled, features };
+        return { accessMode, guestModeEnabled, rawGuestModeEnabled, publicTimeLimitEnabled, screenTimeEnabled, unlimitedBeta: !publicTimeLimitEnabled, features };
     }
 
     async function loadSafeFeaturedEvent() {
@@ -473,6 +503,7 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
             ]);
             return res.status(200).json({
                 ok: true,
+                accessMode: settings.accessMode,
                 guestModeEnabled: settings.guestModeEnabled,
                 publicTimeLimitEnabled: settings.publicTimeLimitEnabled,
                 unlimitedBeta: settings.unlimitedBeta,
@@ -506,11 +537,18 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
             if (actor.mode === 'member') {
                 const profile = await loadSafeMemberPublicProfile(actor.auth);
                 const hasPendingGuestCookie = Boolean(getGuestCookieToken(req));
+                const isLeaderBeta = hasFeaturePreviewPermission(actor.auth);
+                const memberScopes = actor.auth && actor.auth.youthId
+                    ? await loadUserAccessScopesFromDb(db, actor.auth.youthId)
+                    : null;
+                const canEnter = canEnterKoinonia({ accessMode: settings.accessMode, isLeaderPreview: isLeaderBeta, userScopes: memberScopes, isGuest: false });
                 return res.status(200).json({
                     ok: true,
                     mode: 'member',
                     profile,
                     hasPendingGuestMerge: hasPendingGuestCookie,
+                    accessMode: settings.accessMode,
+                    canEnterKoinonia: canEnter,
                     guestModeEnabled: settings.guestModeEnabled,
                     publicTimeLimitEnabled: settings.publicTimeLimitEnabled,
                     unlimitedBeta: settings.unlimitedBeta
@@ -529,6 +567,8 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
                         isExploring: true
                     },
                     hasPendingGuestMerge: false,
+                    accessMode: settings.accessMode,
+                    canEnterKoinonia: settings.accessMode !== 'testers_only',
                     guestModeEnabled: settings.guestModeEnabled,
                     publicTimeLimitEnabled: settings.publicTimeLimitEnabled,
                     unlimitedBeta: settings.unlimitedBeta
@@ -538,6 +578,8 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
             return res.status(200).json({
                 ok: true,
                 mode: 'none',
+                accessMode: settings.accessMode,
+                canEnterKoinonia: settings.accessMode !== 'testers_only',
                 profile: null,
                 hasPendingGuestMerge: false,
                 guestModeEnabled: settings.guestModeEnabled,
@@ -557,6 +599,14 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
         setPublicNoStoreHeaders(res);
         try {
             const settings = await loadPublicBetaSettings();
+            if (settings.accessMode === 'testers_only') {
+                return res.status(403).json({
+                    ok: false,
+                    code: 'TORCHLABS_CLOSED_BETA',
+                    accessMode: 'testers_only',
+                    error: 'Koinonia is currently in TorchLabs Closed Beta (invite-only for approved testers).'
+                });
+            }
             if (!settings.guestModeEnabled) {
                 return res.status(503).json({
                     ok: false,
@@ -703,7 +753,7 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
     // -----------------------------------------------------------------------
     // POST /api/koinonia/public/guest/progress
     // -----------------------------------------------------------------------
-    app.post('/api/koinonia/public/guest/progress', async (req, res) => {
+    app.post('/api/koinonia/public/guest/progress', requirePublicBetaAccess, async (req, res) => {
         setPublicNoStoreHeaders(res);
         try {
             const guest = await getGuestByCookie(db, req);
@@ -802,7 +852,7 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
     }
     const presenceSseHub = getOrCreatePresenceSseHub();
 
-    app.get('/api/koinonia/public/presence/stream', async (req, res) => {
+    app.get('/api/koinonia/public/presence/stream', requirePublicBetaAccess, async (req, res) => {
         try {
             const actor = await resolveKoinoniaActor(req, { db, loadOptionalAuthorizationContext }).catch(() => ({ mode: 'none' }));
             let viewerActorKey = null;
@@ -835,7 +885,7 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
     // -----------------------------------------------------------------------
     // GET /api/koinonia/public/presence (ZERO raw IDs / ZERO PII / Honors incognito_mode)
     // -----------------------------------------------------------------------
-    app.get('/api/koinonia/public/presence', async (req, res) => {
+    app.get('/api/koinonia/public/presence', requirePublicBetaAccess, async (req, res) => {
         setPublicNoStoreHeaders(res);
         try {
             const actor = await resolveKoinoniaActor(req, { db, loadOptionalAuthorizationContext }).catch(() => ({ mode: 'none' }));
@@ -856,7 +906,7 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
     // -----------------------------------------------------------------------
     // POST /api/koinonia/public/presence — Unified In-Memory Heartbeat (Guests + Members)
     // -----------------------------------------------------------------------
-    app.post('/api/koinonia/public/presence', async (req, res) => {
+    app.post('/api/koinonia/public/presence', requirePublicBetaAccess, async (req, res) => {
         setPublicNoStoreHeaders(res);
         try {
             const actor = await resolveKoinoniaActor(req, { db, loadOptionalAuthorizationContext });
@@ -1021,7 +1071,7 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
     // -----------------------------------------------------------------------
     // POST /api/koinonia/public/cheers — Preset Emotes/Callouts ONLY (HTTP 400 on free text)
     // -----------------------------------------------------------------------
-    app.post('/api/koinonia/public/cheers', async (req, res) => {
+    app.post('/api/koinonia/public/cheers', requirePublicBetaAccess, async (req, res) => {
         setPublicNoStoreHeaders(res);
         try {
             const actor = await resolveKoinoniaActor(req, { db, loadOptionalAuthorizationContext });
@@ -1145,7 +1195,7 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
     // -----------------------------------------------------------------------
     // v193 — POST /api/koinonia/public/peer-invite — Safe 1-Tap Co-Op / Campfire Peer Invite
     // -----------------------------------------------------------------------
-    app.post('/api/koinonia/public/peer-invite', async (req, res) => {
+    app.post('/api/koinonia/public/peer-invite', requirePublicBetaAccess, async (req, res) => {
         setPublicNoStoreHeaders(res);
         try {
             const actor = await resolveKoinoniaActor(req, { db, loadOptionalAuthorizationContext });
@@ -1283,7 +1333,7 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
     // -----------------------------------------------------------------------
     // v193 — POST /api/koinonia/public/inbox/ack — Mark Received Greetings/Invites Read
     // -----------------------------------------------------------------------
-    app.post('/api/koinonia/public/inbox/ack', async (req, res) => {
+    app.post('/api/koinonia/public/inbox/ack', requirePublicBetaAccess, async (req, res) => {
         setPublicNoStoreHeaders(res);
         try {
             const actor = await resolveKoinoniaActor(req, { db, loadOptionalAuthorizationContext });
@@ -1311,7 +1361,7 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
     // -----------------------------------------------------------------------
     // GET /api/koinonia/public/places — Safe Read-Only Landmarks Projection
     // -----------------------------------------------------------------------
-    app.get('/api/koinonia/public/places', async (_req, res) => {
+    app.get('/api/koinonia/public/places', requirePublicBetaAccess, async (_req, res) => {
         setPublicNoStoreHeaders(res);
         try {
             const rows = await dbAll(
@@ -1352,7 +1402,7 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
     // -----------------------------------------------------------------------
     // POST /api/koinonia/public/logout — Revoke Guest Session & Clear Cookie
     // -----------------------------------------------------------------------
-    app.post('/api/koinonia/public/logout', async (req, res) => {
+    app.post('/api/koinonia/public/logout', requirePublicBetaAccess, async (req, res) => {
         setPublicNoStoreHeaders(res);
         try {
             const rawToken = getGuestCookieToken(req);
@@ -1463,7 +1513,7 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
         return null;
     }
 
-    app.get('/api/koinonia/public/world-loop', async (req, res) => {
+    app.get('/api/koinonia/public/world-loop', requirePublicBetaAccess, async (req, res) => {
         setPublicNoStoreHeaders(res);
         try {
             const actor = await resolveKoinoniaActor(req, { db, loadOptionalAuthorizationContext });
@@ -1479,7 +1529,7 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
         }
     });
 
-    app.post('/api/koinonia/public/world-loop/quest-claim', async (req, res) => {
+    app.post('/api/koinonia/public/world-loop/quest-claim', requirePublicBetaAccess, async (req, res) => {
         setPublicNoStoreHeaders(res);
         try {
             const actor = await resolveKoinoniaActor(req, { db, loadOptionalAuthorizationContext });
@@ -1510,7 +1560,7 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
     // =======================================================================
     // v188 — Summit Trials 3D Speedrun Completion & Leaderboard
     // =======================================================================
-    app.post('/api/koinonia/public/summit/complete', requirePublicFeature('summit_trials'), async (req, res) => {
+    app.post('/api/koinonia/public/summit/complete', requirePublicBetaAccess, requirePublicFeature('summit_trials'), async (req, res) => {
         setPublicNoStoreHeaders(res);
         try {
             const actor = await resolveKoinoniaActor(req, { db, loadOptionalAuthorizationContext });
@@ -1534,7 +1584,7 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
         }
     });
 
-    app.get('/api/koinonia/public/summit/leaderboard', requirePublicFeature('summit_trials'), async (req, res) => {
+    app.get('/api/koinonia/public/summit/leaderboard', requirePublicBetaAccess, requirePublicFeature('summit_trials'), async (req, res) => {
         setPublicNoStoreHeaders(res);
         try {
             const courseSlug = String(req.query.course || req.query.courseSlug || 'sky-ridge-run').trim();
@@ -1550,7 +1600,7 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
     // =======================================================================
     // v188 / v191 — Public Sports Fest Stadium API (Hoops + Penalty Kick + Volley Rally + Sprint Relay)
     // =======================================================================
-    app.get('/api/koinonia/public/sports/overview', requirePublicFeature('sports_fest'), async (req, res) => {
+    app.get('/api/koinonia/public/sports/overview', requirePublicBetaAccess, requirePublicFeature('sports_fest'), async (req, res) => {
         setPublicNoStoreHeaders(res);
         try {
             const actor = await resolveKoinoniaActor(req, { db, loadOptionalAuthorizationContext });
@@ -1567,7 +1617,7 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
         }
     });
 
-    app.post('/api/koinonia/public/sports/score', requirePublicFeature('sports_fest'), async (req, res) => {
+    app.post('/api/koinonia/public/sports/score', requirePublicBetaAccess, requirePublicFeature('sports_fest'), async (req, res) => {
         setPublicNoStoreHeaders(res);
         try {
             const actor = await resolveKoinoniaActor(req, { db, loadOptionalAuthorizationContext });
@@ -1692,7 +1742,7 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
         }
     });
 
-    app.get('/api/koinonia/public/sports/leaderboard', requirePublicFeature('sports_fest'), async (req, res) => {
+    app.get('/api/koinonia/public/sports/leaderboard', requirePublicBetaAccess, requirePublicFeature('sports_fest'), async (req, res) => {
         setPublicNoStoreHeaders(res);
         try {
             const rawSport = req.query.sport || req.query.sportSlug || req.query.game;
@@ -1805,7 +1855,7 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
         return 'Torchbearers Gathering';
     }
 
-    app.get('/api/koinonia/public/live-stage', requirePublicFeature('live_stage'), async (req, res) => {
+    app.get('/api/koinonia/public/live-stage', requirePublicBetaAccess, requirePublicFeature('live_stage'), async (req, res) => {
         setPublicNoStoreHeaders(res);
         try {
             const actor = await resolveKoinoniaActor(req, { db, loadOptionalAuthorizationContext }).catch(() => ({ mode: 'none' }));
@@ -1911,7 +1961,7 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
         }
     });
 
-    app.post('/api/koinonia/public/live-stage/:id/preregister', requireAuth, requirePublicFeature('live_stage'), async (req, res) => {
+    app.post('/api/koinonia/public/live-stage/:id/preregister', requirePublicBetaAccess, requireAuth, requirePublicFeature('live_stage'), async (req, res) => {
         setPublicNoStoreHeaders(res);
         try {
             const youthId = req.auth && req.auth.youthId ? Number(req.auth.youthId) : null;
@@ -1947,12 +1997,12 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
     // =======================================================================
     // v188 — Public Builders Bay 2–4P Co-Op Squad Routes (Guests + Members)
     // =======================================================================
-    app.get('/api/koinonia/public/coop/callouts', (_req, res) => {
+    app.get('/api/koinonia/public/coop/callouts', requirePublicBetaAccess, (_req, res) => {
         setPublicNoStoreHeaders(res);
         return res.status(200).json({ ok: true, callouts: PUBLIC_COOP_CALLOUTS });
     });
 
-    app.post('/api/koinonia/public/coop/rooms', async (req, res) => {
+    app.post('/api/koinonia/public/coop/rooms', requirePublicBetaAccess, async (req, res) => {
         setPublicNoStoreHeaders(res);
         try {
             if (!coopManager) {
@@ -1989,7 +2039,7 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
         }
     });
 
-    app.post('/api/koinonia/public/coop/rooms/:code/join', async (req, res) => {
+    app.post('/api/koinonia/public/coop/rooms/:code/join', requirePublicBetaAccess, async (req, res) => {
         setPublicNoStoreHeaders(res);
         try {
             if (!coopManager) {
@@ -2024,7 +2074,7 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
         }
     });
 
-    app.post('/api/koinonia/public/coop/rooms/:code/leave', async (req, res) => {
+    app.post('/api/koinonia/public/coop/rooms/:code/leave', requirePublicBetaAccess, async (req, res) => {
         setPublicNoStoreHeaders(res);
         try {
             if (!coopManager) return res.status(503).json({ ok: false, error: 'Builders Bay Co-Op unavailable.' });
@@ -2041,7 +2091,7 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
         }
     });
 
-    app.post('/api/koinonia/public/coop/rooms/:code/start', async (req, res) => {
+    app.post('/api/koinonia/public/coop/rooms/:code/start', requirePublicBetaAccess, async (req, res) => {
         setPublicNoStoreHeaders(res);
         try {
             if (!coopManager) return res.status(503).json({ ok: false, error: 'Builders Bay Co-Op unavailable.' });
@@ -2059,7 +2109,7 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
         }
     });
 
-    app.get('/api/koinonia/public/coop/rooms/:code/stream', async (req, res) => {
+    app.get('/api/koinonia/public/coop/rooms/:code/stream', requirePublicBetaAccess, async (req, res) => {
         try {
             if (!coopManager) {
                 setPublicNoStoreHeaders(res);
@@ -2091,7 +2141,7 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
         }
     });
 
-    app.post('/api/koinonia/public/coop/rooms/:code/callout', async (req, res) => {
+    app.post('/api/koinonia/public/coop/rooms/:code/callout', requirePublicBetaAccess, async (req, res) => {
         setPublicNoStoreHeaders(res);
         try {
             if (!coopManager) return res.status(503).json({ ok: false, error: 'Builders Bay Co-Op unavailable.' });
@@ -2126,7 +2176,7 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
         }
     });
 
-    app.post('/api/koinonia/public/coop/rooms/:code/complete', async (req, res) => {
+    app.post('/api/koinonia/public/coop/rooms/:code/complete', requirePublicBetaAccess, async (req, res) => {
         setPublicNoStoreHeaders(res);
         try {
             if (!coopManager) return res.status(503).json({ ok: false, error: 'Builders Bay Co-Op unavailable.' });
@@ -2175,7 +2225,7 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
         return false;
     }
 
-    app.get('/api/koinonia/public/builders/missions', requirePublicFeature('builders_bay'), async (req, res) => {
+    app.get('/api/koinonia/public/builders/missions', requirePublicBetaAccess, requirePublicFeature('builders_bay'), async (req, res) => {
         setPublicNoStoreHeaders(res);
         try {
             const actor = await resolveKoinoniaActor(req, { db, loadOptionalAuthorizationContext });
@@ -2193,7 +2243,7 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
         }
     });
 
-    app.post('/api/koinonia/public/builders/rooms', requirePublicFeature('builders_bay'), async (req, res) => {
+    app.post('/api/koinonia/public/builders/rooms', requirePublicBetaAccess, requirePublicFeature('builders_bay'), async (req, res) => {
         setPublicNoStoreHeaders(res);
         try {
             if (!coopManager) {
@@ -2250,7 +2300,7 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
         }
     });
 
-    app.post('/api/koinonia/public/builders/rooms/:code/join', requirePublicFeature('builders_bay'), async (req, res) => {
+    app.post('/api/koinonia/public/builders/rooms/:code/join', requirePublicBetaAccess, requirePublicFeature('builders_bay'), async (req, res) => {
         setPublicNoStoreHeaders(res);
         try {
             if (!coopManager) {
@@ -2289,7 +2339,7 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
         }
     });
 
-    app.get('/api/koinonia/public/builders/rooms/:code/stream', async (req, res) => {
+    app.get('/api/koinonia/public/builders/rooms/:code/stream', requirePublicBetaAccess, async (req, res) => {
         try {
             if (!coopManager) {
                 setPublicNoStoreHeaders(res);
@@ -2321,7 +2371,7 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
         }
     });
 
-    app.post('/api/koinonia/public/builders/rooms/:code/action', async (req, res) => {
+    app.post('/api/koinonia/public/builders/rooms/:code/action', requirePublicBetaAccess, async (req, res) => {
         setPublicNoStoreHeaders(res);
         try {
             if (!coopManager) {
@@ -2354,7 +2404,7 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
         }
     });
 
-    app.post('/api/koinonia/public/builders/complete', requirePublicFeature('builders_bay'), async (req, res) => {
+    app.post('/api/koinonia/public/builders/complete', requirePublicBetaAccess, requirePublicFeature('builders_bay'), async (req, res) => {
         setPublicNoStoreHeaders(res);
         try {
             const actor = await resolveKoinoniaActor(req, { db, loadOptionalAuthorizationContext });
@@ -2394,7 +2444,7 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
         }
     });
 
-    app.get('/api/koinonia/public/builders/leaderboard', requirePublicFeature('builders_bay'), async (req, res) => {
+    app.get('/api/koinonia/public/builders/leaderboard', requirePublicBetaAccess, requirePublicFeature('builders_bay'), async (req, res) => {
         setPublicNoStoreHeaders(res);
         try {
             const missionSlug = String(req.query.mission || req.query.missionSlug || 'bridge-crossing').trim();
@@ -2409,7 +2459,7 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
     // =======================================================================
     // v193 — Multi-Chapter Koinonia Campaigns ("The Harbor Crew Chronicles")
     // =======================================================================
-    app.get('/api/koinonia/public/campaigns', requirePublicFeature('campaigns'), async (req, res) => {
+    app.get('/api/koinonia/public/campaigns', requirePublicBetaAccess, requirePublicFeature('campaigns'), async (req, res) => {
         setPublicNoStoreHeaders(res);
         try {
             const actor = await resolveKoinoniaActor(req, { db, loadOptionalAuthorizationContext }).catch(() => ({ mode: 'none' }));
@@ -2421,7 +2471,7 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
         }
     });
 
-    app.post('/api/koinonia/public/campaigns/complete', requirePublicFeature('campaigns'), async (req, res) => {
+    app.post('/api/koinonia/public/campaigns/complete', requirePublicBetaAccess, requirePublicFeature('campaigns'), async (req, res) => {
         setPublicNoStoreHeaders(res);
         try {
             const actor = await resolveKoinoniaActor(req, { db, loadOptionalAuthorizationContext });
@@ -2848,7 +2898,7 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
         return num;
     }
 
-    app.post('/api/koinonia/public/season/:slug/pulse/answer', requirePublicFeature('campaigns'), async (req, res) => {
+    app.post('/api/koinonia/public/season/:slug/pulse/answer', requirePublicBetaAccess, requirePublicFeature('campaigns'), async (req, res) => {
         setPublicNoStoreHeaders(res);
         try {
             const slug = String(req.params.slug || '').trim();
@@ -2979,7 +3029,7 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
         }
     });
 
-    app.get('/api/koinonia/public/season/:slug/pulse/summary', requirePublicFeature('campaigns'), async (req, res) => {
+    app.get('/api/koinonia/public/season/:slug/pulse/summary', requirePublicBetaAccess, requirePublicFeature('campaigns'), async (req, res) => {
         setPublicNoStoreHeaders(res);
         try {
             const slug = String(req.params.slug || '').trim();
@@ -3346,7 +3396,7 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
         }
     });
 
-    app.post('/api/koinonia/public/goal-beacon', async (req, res) => {
+    app.post('/api/koinonia/public/goal-beacon', requirePublicBetaAccess, async (req, res) => {
         setPublicNoStoreHeaders(res);
         try {
             const actor = await resolveKoinoniaActor(req, { db, loadOptionalAuthorizationContext });

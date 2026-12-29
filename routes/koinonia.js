@@ -211,6 +211,11 @@ const {
     canAccessFeature,
     loadFeatureFlagsFromDb,
     invalidateFeatureFlagsCache
+,
+    KOINONIA_ACCESS_MODE_SET,
+    loadKoinoniaAccessModeFromDb,
+    invalidateKoinoniaAccessModeCache,
+    canEnterKoinonia
 } = require('../lib/koinonia-features');
 const { isModeratedLovedName, isIgnBlocked, hasIgnModerationPermission, allocateNextLovedAlias } = require('../lib/koinonia-ign-moderation');
 const { deriveOpaqueActorKey: deriveGuestOrMemberOpaqueKey } = require('../lib/koinonia-guest');
@@ -2230,7 +2235,7 @@ function mountKoinoniaRoutes(app, deps = {}) {
     // -----------------------------------------------------------------------
     // GET /api/koinonia/mirror — Real-Life Community Mirror Engine (Self-Scoped, ZERO PII)
     // -----------------------------------------------------------------------
-    app.get('/api/koinonia/mirror', requireAuth, async (req, res) => {
+    app.get('/api/koinonia/mirror', requireAuth, requireKoinoniaBetaAccess, async (req, res) => {
         setPrivateNoStoreHeaders(res);
         try {
             const youthId = resolveAuthenticatedYouthId(req);
@@ -2346,7 +2351,7 @@ function mountKoinoniaRoutes(app, deps = {}) {
     // -----------------------------------------------------------------------
     // GET /api/koinonia/places — Enriched Dynamic Archipelago Landmarks (Self-Scoped, ZERO PII)
     // -----------------------------------------------------------------------
-    app.get('/api/koinonia/places', requireAuth, async (req, res) => {
+    app.get('/api/koinonia/places', requireAuth, requireKoinoniaBetaAccess, async (req, res) => {
         setPrivateNoStoreHeaders(res);
         try {
             const youthId = resolveAuthenticatedYouthId(req);
@@ -2384,7 +2389,7 @@ function mountKoinoniaRoutes(app, deps = {}) {
     // -----------------------------------------------------------------------
     // POST /api/koinonia/places — Add Dynamic 3D Landmark (Leader / Admin RBAC)
     // -----------------------------------------------------------------------
-    app.post('/api/koinonia/places', requireAuth, idempotencyGuard, async (req, res) => {
+    app.post('/api/koinonia/places', requireAuth, requireKoinoniaBetaAccess, idempotencyGuard, async (req, res) => {
         setPrivateNoStoreHeaders(res);
         try {
             if (!canManageKoinoniaSettings(req.auth)) {
@@ -2527,7 +2532,7 @@ function mountKoinoniaRoutes(app, deps = {}) {
     // -----------------------------------------------------------------------
     // PUT /api/koinonia/places/:id — Update / Reposition / Toggle Landmark (Leader / Admin RBAC)
     // -----------------------------------------------------------------------
-    app.put('/api/koinonia/places/:id', requireAuth, idempotencyGuard, async (req, res) => {
+    app.put('/api/koinonia/places/:id', requireAuth, requireKoinoniaBetaAccess, idempotencyGuard, async (req, res) => {
         setPrivateNoStoreHeaders(res);
         try {
             if (!canManageKoinoniaSettings(req.auth)) {
@@ -2714,7 +2719,7 @@ function mountKoinoniaRoutes(app, deps = {}) {
     // -----------------------------------------------------------------------
     // POST /api/koinonia/playtime/heartbeat — Active-Play Screen-Time Tracker
     // -----------------------------------------------------------------------
-    app.post('/api/koinonia/playtime/heartbeat', requireAuth, async (req, res) => {
+    app.post('/api/koinonia/playtime/heartbeat', requireAuth, requireKoinoniaBetaAccess, async (req, res) => {
         setPrivateNoStoreHeaders(res);
         try {
             const youthId = resolveAuthenticatedYouthId(req);
@@ -2801,7 +2806,7 @@ function mountKoinoniaRoutes(app, deps = {}) {
     // -----------------------------------------------------------------------
     // GET /api/koinonia/settings/screentime
     // -----------------------------------------------------------------------
-    app.get('/api/koinonia/settings/screentime', requireAuth, async (req, res) => {
+    app.get('/api/koinonia/settings/screentime', requireAuth, requireKoinoniaBetaAccess, async (req, res) => {
         setPrivateNoStoreHeaders(res);
         try {
             const youthId = resolveAuthenticatedYouthId(req);
@@ -2824,7 +2829,7 @@ function mountKoinoniaRoutes(app, deps = {}) {
     // -----------------------------------------------------------------------
     // PUT /api/koinonia/settings/screentime (Leader / Admin RBAC)
     // -----------------------------------------------------------------------
-    app.put('/api/koinonia/settings/screentime', requireAuth, idempotencyGuard, async (req, res) => {
+    app.put('/api/koinonia/settings/screentime', requireAuth, requireKoinoniaBetaAccess, idempotencyGuard, async (req, res) => {
         setPrivateNoStoreHeaders(res);
         try {
             if (!canManageKoinoniaSettings(req.auth)) {
@@ -3016,7 +3021,7 @@ function mountKoinoniaRoutes(app, deps = {}) {
     // -----------------------------------------------------------------------
     // GET /api/koinonia/activities/categories
     // -----------------------------------------------------------------------
-    app.get('/api/koinonia/activities/categories', requireAuth, async (req, res) => {
+    app.get('/api/koinonia/activities/categories', requireAuth, requireKoinoniaBetaAccess, async (req, res) => {
         setPrivateNoStoreHeaders(res);
         try {
             const rows = await dbAll(
@@ -3040,7 +3045,7 @@ function mountKoinoniaRoutes(app, deps = {}) {
     // -----------------------------------------------------------------------
     // POST /api/koinonia/activities/categories (Leader / Admin RBAC)
     // -----------------------------------------------------------------------
-    app.post('/api/koinonia/activities/categories', requireAuth, idempotencyGuard, async (req, res) => {
+    app.post('/api/koinonia/activities/categories', requireAuth, requireKoinoniaBetaAccess, idempotencyGuard, async (req, res) => {
         setPrivateNoStoreHeaders(res);
         try {
             if (!canManageKoinoniaSettings(req.auth)) {
@@ -3131,7 +3136,7 @@ function mountKoinoniaRoutes(app, deps = {}) {
     // -----------------------------------------------------------------------
     // GET /api/koinonia/activities/external (Self-Scoped)
     // -----------------------------------------------------------------------
-    app.get('/api/koinonia/activities/external', requireAuth, async (req, res) => {
+    app.get('/api/koinonia/activities/external', requireAuth, requireKoinoniaBetaAccess, async (req, res) => {
         setPrivateNoStoreHeaders(res);
         try {
             const youthId = resolveAuthenticatedYouthId(req);
@@ -3178,7 +3183,7 @@ function mountKoinoniaRoutes(app, deps = {}) {
     // -----------------------------------------------------------------------
     // POST /api/koinonia/activities/external (Self-Scoped, Idempotent, 5/day Cap)
     // -----------------------------------------------------------------------
-    app.post('/api/koinonia/activities/external', requireAuth, idempotencyGuard, async (req, res) => {
+    app.post('/api/koinonia/activities/external', requireAuth, requireKoinoniaBetaAccess, idempotencyGuard, async (req, res) => {
         setPrivateNoStoreHeaders(res);
         try {
             const youthId = resolveAuthenticatedYouthId(req);
@@ -3317,7 +3322,7 @@ function mountKoinoniaRoutes(app, deps = {}) {
     // -----------------------------------------------------------------------
     // PUT /api/koinonia/activities/external/:id/verify (Leader / Admin RBAC)
     // -----------------------------------------------------------------------
-    app.put('/api/koinonia/activities/external/:id/verify', requireAuth, idempotencyGuard, async (req, res) => {
+    app.put('/api/koinonia/activities/external/:id/verify', requireAuth, requireKoinoniaBetaAccess, idempotencyGuard, async (req, res) => {
         setPrivateNoStoreHeaders(res);
         try {
             if (!canManageKoinoniaSettings(req.auth)) {
@@ -3381,7 +3386,7 @@ function mountKoinoniaRoutes(app, deps = {}) {
     // -----------------------------------------------------------------------
     // GET /api/koinonia/preferences — Matthew 6 Privacy & Humility Controls (Self-Scoped)
     // -----------------------------------------------------------------------
-    app.get('/api/koinonia/preferences', requireAuth, async (req, res) => {
+    app.get('/api/koinonia/preferences', requireAuth, requireKoinoniaBetaAccess, async (req, res) => {
         setPrivateNoStoreHeaders(res);
         try {
             const youthId = resolveAuthenticatedYouthId(req);
@@ -3412,7 +3417,7 @@ function mountKoinoniaRoutes(app, deps = {}) {
     // -----------------------------------------------------------------------
     // PUT /api/koinonia/preferences — Update Matthew 6 Privacy Preferences (Self-Scoped, Idempotent)
     // -----------------------------------------------------------------------
-    app.put('/api/koinonia/preferences', requireAuth, idempotencyGuard, async (req, res) => {
+    app.put('/api/koinonia/preferences', requireAuth, requireKoinoniaBetaAccess, idempotencyGuard, async (req, res) => {
         setPrivateNoStoreHeaders(res);
         try {
             const youthId = resolveAuthenticatedYouthId(req);
@@ -3500,7 +3505,7 @@ function mountKoinoniaRoutes(app, deps = {}) {
     });
 
     // v196 — PUT /api/koinonia/alias (Self-Scoped Koinonia IGN / Nickname Privacy)
-    app.put('/api/koinonia/alias', requireAuth, async (req, res) => {
+    app.put('/api/koinonia/alias', requireAuth, requireKoinoniaBetaAccess, async (req, res) => {
         setPrivateNoStoreHeaders(res);
         try {
             const youthId = resolveAuthenticatedYouthId(req);
@@ -3537,6 +3542,27 @@ function mountKoinoniaRoutes(app, deps = {}) {
         }
     });
 
+    async function requireKoinoniaBetaAccess(req, res, next) {
+        try {
+            const accessMode = await loadKoinoniaAccessModeFromDb(db);
+            if (accessMode !== 'testers_only') return next();
+            const isLeader = hasFeaturePreviewPermission(req.auth);
+            const userScopes = req.auth && req.auth.youthId
+                ? await loadUserAccessScopesFromDb(db, req.auth.youthId)
+                : null;
+            if (canEnterKoinonia({ accessMode, isLeaderPreview: isLeader, userScopes, isGuest: false })) {
+                return next();
+            }
+            return res.status(403).json({
+                ok: false,
+                code: 'TORCHLABS_CLOSED_BETA',
+                accessMode: 'testers_only',
+                error: 'Koinonia is currently in TorchLabs Closed Beta (invite-only for approved testers).'
+            });
+        } catch (_err) {
+            return next();
+        }
+    }
     function requireKoinoniaFeature(featureKey) {
         return async (req, res, next) => {
             try {
@@ -3555,19 +3581,29 @@ function mountKoinoniaRoutes(app, deps = {}) {
     app.get('/api/koinonia/settings/features', requireAuth, async (req, res) => {
         setPrivateNoStoreHeaders(res);
         try {
-            const features = await loadFeatureFlagsFromDb(db, { bypassCache: true });
+            const [features, accessMode, stRow] = await Promise.all([
+                loadFeatureFlagsFromDb(db, { bypassCache: true }),
+                loadKoinoniaAccessModeFromDb(db, { bypassCache: true }),
+                dbGet(db, 'SELECT guest_mode_enabled FROM koinonia_screentime_settings WHERE id = 1').catch(() => null)
+            ]);
+            const guestModeEnabled = stRow && stRow.guest_mode_enabled !== undefined ? Boolean(Number(stRow.guest_mode_enabled)) : true;
             const myTesterScopes = req.auth && req.auth.youthId
                 ? await loadUserAccessScopesFromDb(db, req.auth.youthId, { bypassCache: true })
                 : {};
             const canManageFeatures = hasFeatureAdminPermission(req.auth);
+            const canPreviewFeatures = hasFeaturePreviewPermission(req.auth);
             const canSubmitFeedback = Boolean(canManageFeatures || (myTesterScopes && myTesterScopes.can_submit_feedback));
+            const canEnter = canEnterKoinonia({ accessMode, isLeaderPreview: canPreviewFeatures, userScopes: myTesterScopes, isGuest: false });
             return res.status(200).json({
                 ok: true,
                 features,
+                accessMode,
+                guestModeEnabled,
+                canEnterKoinonia: canEnter,
                 catalog: KOINONIA_FEATURE_CATALOG,
                 testerScopesCatalog: KOINONIA_TESTER_SCOPES,
                 canManageFeatures,
-                canPreviewFeatures: hasFeaturePreviewPermission(req.auth),
+                canPreviewFeatures,
                 canModerateIgns: hasIgnModerationPermission(req.auth),
                 myTesterScopes,
                 canSubmitFeedback
@@ -3579,17 +3615,47 @@ function mountKoinoniaRoutes(app, deps = {}) {
         setPrivateNoStoreHeaders(res);
         try {
             if (!hasFeatureAdminPermission(req.auth)) return res.status(403).json({ ok: false, code: 'FORBIDDEN', error: 'Koinonia Feature Access permission required.' });
-            const body = (req.body && typeof req.body === 'object') ? req.body : {};
-            const rawFeatures = body.features !== undefined ? body.features : body;
+            const body = (req.body && typeof req.body === 'object' && !Array.isArray(req.body)) ? req.body : {};
             const existing = await loadFeatureFlagsFromDb(db, { bypassCache: true });
-            const check = validateFeatureFlagsInput(rawFeatures, existing);
-            if (!check.ok) return res.status(400).json({ ok: false, error: check.error });
+            const existingMode = await loadKoinoniaAccessModeFromDb(db, { bypassCache: true });
+            const stRow = await dbGet(db, 'SELECT guest_mode_enabled FROM koinonia_screentime_settings WHERE id = 1').catch(() => null);
+            const existingGuest = stRow && stRow.guest_mode_enabled !== undefined ? Boolean(Number(stRow.guest_mode_enabled)) : true;
+            const hasAccessMode = body.accessMode !== undefined;
+            const hasGuestMode = body.guestModeEnabled !== undefined;
+            let nextAccessMode = existingMode;
+            if (hasAccessMode) {
+                const cleanMode = String(body.accessMode || '').trim().toLowerCase();
+                if (!KOINONIA_ACCESS_MODE_SET.has(cleanMode)) {
+                    return res.status(400).json({ ok: false, error: 'Invalid koinonia accessMode. Must be open or testers_only.' });
+                }
+                nextAccessMode = cleanMode;
+            }
+            const nextGuestMode = hasGuestMode ? Boolean(body.guestModeEnabled) : existingGuest;
+            let nextFlags = existing;
+            const hasExplicitFeatures = body.features !== undefined;
+            const hasLegacyFeatureKeys = !hasExplicitFeatures && !hasAccessMode && !hasGuestMode;
+            if (hasExplicitFeatures || hasLegacyFeatureKeys) {
+                const rawFeatures = hasExplicitFeatures ? body.features : body;
+                const check = validateFeatureFlagsInput(rawFeatures, existing);
+                if (!check.ok) return res.status(400).json({ ok: false, error: check.error });
+                nextFlags = check.flags;
+            }
             const nowTs = getNowTs();
             await dbRun(db, 'INSERT OR IGNORE INTO koinonia_screentime_settings (id) VALUES (1)', []);
-            await dbRun(db, 'UPDATE koinonia_screentime_settings SET feature_flags_json = ?, updated_at = ? WHERE id = 1', [JSON.stringify(check.flags), nowTs]);
+            await dbRun(
+                db,
+                'UPDATE koinonia_screentime_settings SET feature_flags_json = ?, koinonia_access_mode = ?, guest_mode_enabled = ?, updated_at = ? WHERE id = 1',
+                [JSON.stringify(nextFlags), nextAccessMode, nextGuestMode ? 1 : 0, nowTs]
+            );
             invalidateFeatureFlagsCache(db);
-            if (typeof logActivity === 'function') { try { logActivity(req, 'KOINONIA_FEATURES_UPDATED', Object.entries(check.flags).map(([k, v]) => k + ':' + v.state).join(',').slice(0, 220)); } catch (_e) {} }
-            return res.status(200).json({ ok: true, features: check.flags, catalog: KOINONIA_FEATURE_CATALOG });
+            invalidateKoinoniaAccessModeCache(db);
+            if (typeof logActivity === 'function') {
+                try {
+                    const summary = 'mode:' + nextAccessMode + ',guest:' + (nextGuestMode ? 1 : 0) + ',' + Object.entries(nextFlags).map(([k, v]) => k + ':' + v.state).join(',');
+                    logActivity(req, 'KOINONIA_FEATURES_UPDATED', summary.slice(0, 220));
+                } catch (_e) {}
+            }
+            return res.status(200).json({ ok: true, features: nextFlags, accessMode: nextAccessMode, guestModeEnabled: nextGuestMode, catalog: KOINONIA_FEATURE_CATALOG });
         } catch (err) { return res.status(500).json({ ok: false, error: 'Unable to save feature access settings.' }); }
     });
 
@@ -3933,7 +3999,7 @@ function mountKoinoniaRoutes(app, deps = {}) {
     // -----------------------------------------------------------------------
     // GET /api/koinonia/presence — Live 12-Seat + 40+ Crowd Presence Snapshot (In-Memory, no-store, ZERO PII)
     // -----------------------------------------------------------------------
-    app.get('/api/koinonia/presence', requireAuth, async (req, res) => {
+    app.get('/api/koinonia/presence', requireAuth, requireKoinoniaBetaAccess, async (req, res) => {
         setPrivateNoStoreHeaders(res);
         try {
             const youthId = resolveAuthenticatedYouthId(req);
@@ -3970,7 +4036,7 @@ function mountKoinoniaRoutes(app, deps = {}) {
     // -----------------------------------------------------------------------
     // POST /api/koinonia/presence — Throttled Position/Seat Update (In-Memory ONLY, ZERO SQLite writes)
     // -----------------------------------------------------------------------
-    app.post('/api/koinonia/presence', requireAuth, async (req, res) => {
+    app.post('/api/koinonia/presence', requireAuth, requireKoinoniaBetaAccess, async (req, res) => {
         setPrivateNoStoreHeaders(res);
         try {
             const youthId = resolveAuthenticatedYouthId(req);
@@ -4109,7 +4175,7 @@ function mountKoinoniaRoutes(app, deps = {}) {
     // -----------------------------------------------------------------------
     // GET /api/koinonia/fellowship/cheers — Youth-Safe Preset Fellowship Feed (ZERO PII)
     // -----------------------------------------------------------------------
-    app.get('/api/koinonia/fellowship/cheers', requireAuth, async (req, res) => {
+    app.get('/api/koinonia/fellowship/cheers', requireAuth, requireKoinoniaBetaAccess, async (req, res) => {
         setPrivateNoStoreHeaders(res);
         try {
             const youthId = resolveAuthenticatedYouthId(req);
@@ -4438,8 +4504,8 @@ function mountKoinoniaRoutes(app, deps = {}) {
         }
     }
 
-    app.post('/api/koinonia/fellowship/cheer', requireAuth, idempotencyGuard, handlePostFellowshipCheer);
-    app.post('/api/koinonia/fellowship/cheers', requireAuth, idempotencyGuard, handlePostFellowshipCheer);
+    app.post('/api/koinonia/fellowship/cheer', requireAuth, requireKoinoniaBetaAccess, idempotencyGuard, handlePostFellowshipCheer);
+    app.post('/api/koinonia/fellowship/cheers', requireAuth, requireKoinoniaBetaAccess, idempotencyGuard, handlePostFellowshipCheer);
 
     // =======================================================================
     // v171 — Sports Fest Grounds & Playable 3D Free-Throw Hoops APIs
@@ -5301,11 +5367,11 @@ function mountKoinoniaRoutes(app, deps = {}) {
         }
     }
 
-    app.get('/api/koinonia/sports/overview', requireAuth, requireKoinoniaFeature('sports_fest'), handleGetSportsOverview);
-    app.post('/api/koinonia/sports/scores', requireAuth, requireKoinoniaFeature('sports_fest'), idempotencyGuard, handlePostSportsScore);
-    app.post('/api/koinonia/sports/challenges', requireAuth, idempotencyGuard, handleCreateSportsChallenge);
-    app.post('/api/koinonia/sports/challenges/:id/submit', requireAuth, idempotencyGuard, handleSubmitSportsChallenge);
-    app.post('/api/koinonia/sports/challenges/:id/decline', requireAuth, idempotencyGuard, handleDeclineSportsChallenge);
+    app.get('/api/koinonia/sports/overview', requireAuth, requireKoinoniaBetaAccess, requireKoinoniaFeature('sports_fest'), handleGetSportsOverview);
+    app.post('/api/koinonia/sports/scores', requireAuth, requireKoinoniaBetaAccess, requireKoinoniaFeature('sports_fest'), idempotencyGuard, handlePostSportsScore);
+    app.post('/api/koinonia/sports/challenges', requireAuth, requireKoinoniaBetaAccess, idempotencyGuard, handleCreateSportsChallenge);
+    app.post('/api/koinonia/sports/challenges/:id/submit', requireAuth, requireKoinoniaBetaAccess, idempotencyGuard, handleSubmitSportsChallenge);
+    app.post('/api/koinonia/sports/challenges/:id/decline', requireAuth, requireKoinoniaBetaAccess, idempotencyGuard, handleDeclineSportsChallenge);
 
     // Backward-compatible /api/ember-haven/sports/* aliases
     app.get('/api/ember-haven/sports/overview', requireAuth, handleGetSportsOverview);
@@ -5421,8 +5487,8 @@ function mountKoinoniaRoutes(app, deps = {}) {
         }
     }
 
-    app.get('/api/koinonia/avatar', requireAuth, handleGetAvatar);
-    app.put('/api/koinonia/avatar', requireAuth, idempotencyGuard, handlePutAvatar);
+    app.get('/api/koinonia/avatar', requireAuth, requireKoinoniaBetaAccess, handleGetAvatar);
+    app.put('/api/koinonia/avatar', requireAuth, requireKoinoniaBetaAccess, idempotencyGuard, handlePutAvatar);
 
     // Backward-compatible /api/ember-haven/avatar aliases
     app.get('/api/ember-haven/avatar', requireAuth, handleGetAvatar);
@@ -7053,11 +7119,11 @@ function mountKoinoniaRoutes(app, deps = {}) {
         }
     }
 
-    app.get('/api/koinonia/stories', requireAuth, requireKoinoniaFeature('story_rescue'), handleGetStories);
-    app.get('/api/koinonia/stories/:slug/leaderboard', requireAuth, handleGetStoryLeaderboard);
-    app.post('/api/koinonia/stories/:slug/save-checkpoint', requireAuth, idempotencyGuard, handlePostStorySaveCheckpoint);
-    app.post('/api/koinonia/stories/:slug/levels/:levelNum/complete', requireAuth, idempotencyGuard, handlePostStoryLevelComplete);
-    app.post('/api/koinonia/stories/:slug/complete', requireAuth, requireKoinoniaFeature('story_rescue'), idempotencyGuard, handlePostStoryComplete);
+    app.get('/api/koinonia/stories', requireAuth, requireKoinoniaBetaAccess, requireKoinoniaFeature('story_rescue'), handleGetStories);
+    app.get('/api/koinonia/stories/:slug/leaderboard', requireAuth, requireKoinoniaBetaAccess, handleGetStoryLeaderboard);
+    app.post('/api/koinonia/stories/:slug/save-checkpoint', requireAuth, requireKoinoniaBetaAccess, idempotencyGuard, handlePostStorySaveCheckpoint);
+    app.post('/api/koinonia/stories/:slug/levels/:levelNum/complete', requireAuth, requireKoinoniaBetaAccess, idempotencyGuard, handlePostStoryLevelComplete);
+    app.post('/api/koinonia/stories/:slug/complete', requireAuth, requireKoinoniaBetaAccess, requireKoinoniaFeature('story_rescue'), idempotencyGuard, handlePostStoryComplete);
 
     // Backward-compatible /api/ember-haven/stories* aliases
     app.get('/api/ember-haven/stories', requireAuth, handleGetStories);
@@ -7953,11 +8019,11 @@ function mountKoinoniaRoutes(app, deps = {}) {
         }
     }
 
-    app.get('/api/koinonia/alpha-obby/:session', requireAuth, requireKoinoniaFeature('alpha_youth'), handleGetAlphaObby);
-    app.post('/api/koinonia/alpha-obby/:session/checkpoint', requireAuth, idempotencyGuard, handlePostAlphaObbyCheckpoint);
-    app.post('/api/koinonia/alpha-obby/:session/complete', requireAuth, requireKoinoniaFeature('alpha_youth'), idempotencyGuard, handlePostAlphaObbyComplete);
-    app.post('/api/koinonia/alpha-obby/:session/responses', requireAuth, idempotencyGuard, handlePostAlphaObbyResponses);
-    app.get('/api/koinonia/alpha-obby/:session/leader-insights', requireAuth, handleGetAlphaLeaderInsights);
+    app.get('/api/koinonia/alpha-obby/:session', requireAuth, requireKoinoniaBetaAccess, requireKoinoniaFeature('alpha_youth'), handleGetAlphaObby);
+    app.post('/api/koinonia/alpha-obby/:session/checkpoint', requireAuth, requireKoinoniaBetaAccess, idempotencyGuard, handlePostAlphaObbyCheckpoint);
+    app.post('/api/koinonia/alpha-obby/:session/complete', requireAuth, requireKoinoniaBetaAccess, requireKoinoniaFeature('alpha_youth'), idempotencyGuard, handlePostAlphaObbyComplete);
+    app.post('/api/koinonia/alpha-obby/:session/responses', requireAuth, requireKoinoniaBetaAccess, idempotencyGuard, handlePostAlphaObbyResponses);
+    app.get('/api/koinonia/alpha-obby/:session/leader-insights', requireAuth, requireKoinoniaBetaAccess, handleGetAlphaLeaderInsights);
 
     // Backward-compatible /api/ember-haven/alpha-obby/* aliases
     app.get('/api/ember-haven/alpha-obby/:session', requireAuth, requireKoinoniaFeature('alpha_youth'), handleGetAlphaObby);

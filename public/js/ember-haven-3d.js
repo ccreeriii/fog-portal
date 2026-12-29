@@ -32,7 +32,7 @@ import {
     buildSanctuaryRelicsGroup,
     updateSanctuaryRelics,
     createChapterStage
-} from './ember-haven-chapters.js?v=217';
+} from './ember-haven-chapters.js?v=219';
 import {
     DEFAULT_ARCHIPELAGO_PLACES,
     PUBLIC_GENERAL_DISTRICTS,
@@ -62,35 +62,35 @@ import {
     stepFreeRoamWalker,
     createOuterCrowdManager,
     updatePlayerWalk
-} from './koinonia-world-map.js?v=217';
+} from './koinonia-world-map.js?v=219';
 import {
     composeKoinoniaPostcard
-} from './koinonia-postcard.js?v=217';
+} from './koinonia-postcard.js?v=219';
 import {
     KoinoniaSports
-} from './koinonia-sports.js?v=217';
+} from './koinonia-sports.js?v=219';
 import {
     KoinoniaStoryRescue
-} from './koinonia-story-rescue.js?v=217';
+} from './koinonia-story-rescue.js?v=219';
 import {
     KoinoniaObbyCore,
     formatSpeedrunMs
-} from './koinonia-obby-core.js?v=217';
+} from './koinonia-obby-core.js?v=219';
 import {
     KoinoniaAlphaSession1
-} from './koinonia-alpha-session1.js?v=217';
+} from './koinonia-alpha-session1.js?v=219';
 import {
     KoinoniaAlphaSession2
-} from './koinonia-alpha-session2.js?v=217';
+} from './koinonia-alpha-session2.js?v=219';
 import {
     buildScenicHorizonBackdrop
-} from './koinonia-scenic-horizon.js?v=217';
+} from './koinonia-scenic-horizon.js?v=219';
 import {
     KoinoniaAlphaHub
-} from './koinonia-alpha-hub.js?v=217';
-import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=217';
-import { KoinoniaSummitTrials } from './koinonia-summit-trials.js?v=217';
-import { createMainMapCameraRig, stepAvatarHeading } from './koinonia-main-map-rig.js?v=217';
+} from './koinonia-alpha-hub.js?v=219';
+import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=219';
+import { KoinoniaSummitTrials } from './koinonia-summit-trials.js?v=219';
+import { createMainMapCameraRig, stepAvatarHeading } from './koinonia-main-map-rig.js?v=219';
 
 const TREE_STAGE_THRESHOLDS = [0, 100, 300, 600, 1000, 1600, 2500];
 
@@ -1489,8 +1489,18 @@ const EmberHavenEngine = {
                 if (typeof data.canModerateIgns === 'boolean') this.featureAccessState.canModerateIgns = data.canModerateIgns;
                 if (data.myTesterScopes && typeof data.myTesterScopes === 'object') this.featureAccessState.myTesterScopes = data.myTesterScopes;
                 if (typeof data.canSubmitFeedback === 'boolean') this.featureAccessState.canSubmitFeedback = data.canSubmitFeedback;
+                if (typeof data.accessMode === 'string') this.featureAccessState.accessMode = data.accessMode;
+                if (typeof data.guestModeEnabled === 'boolean') this.featureAccessState.guestModeEnabled = data.guestModeEnabled;
+                if (typeof data.canEnterKoinonia === 'boolean') this.featureAccessState.canEnterKoinonia = data.canEnterKoinonia;
                 this.featureAccessState.loaded = true;
-                if (this.isOpenFlag) this.renderHUD();
+                if (this.isOpenFlag) {
+                    if (this.featureAccessState.accessMode === 'testers_only' && this.featureAccessState.canEnterKoinonia === false) {
+                        this.renderClosedBetaGateOverlay();
+                    } else {
+                        this.renderHUD();
+                        this.syncTorchLabsFeedbackFab();
+                    }
+                }
             }
         } catch (_err) {}
         return this.featureAccessState;
@@ -1511,11 +1521,23 @@ const EmberHavenEngine = {
             }
             features[item.key] = entry;
         }
+        const accessModeEl = formEl.querySelector('[name="koinonia_access_mode"]');
+        const guestModeEl = formEl.querySelector('[name="guest_mode_enabled"]');
+        const payload = { features };
+        if (accessModeEl) payload.accessMode = String(accessModeEl.value || 'open');
+        if (guestModeEl) payload.guestModeEnabled = Boolean(guestModeEl.checked);
         try {
-            const res = await fetch('/api/koinonia/settings/features', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', cache: 'no-store', body: JSON.stringify({ features }) });
+            const res = await fetch('/api/koinonia/settings/features', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', cache: 'no-store', body: JSON.stringify(payload) });
             const data = await res.json().catch(() => null);
             if (!res.ok || !data || !data.ok) { this.featureAccessState.errorMsg = (data && data.error) || 'Could not save feature access.'; this.showToast(this.featureAccessState.errorMsg); }
-            else { this.featureAccessState.flags = data.features || features; this.showToast('🎛️ Koinonia Feature Access saved!'); this.renderHUD(); }
+            else {
+                this.featureAccessState.flags = data.features || features;
+                if (typeof data.accessMode === 'string') this.featureAccessState.accessMode = data.accessMode;
+                if (typeof data.guestModeEnabled === 'boolean') this.featureAccessState.guestModeEnabled = data.guestModeEnabled;
+                this.showToast('🎛️ Koinonia Feature Access saved!');
+                this.renderHUD();
+                this.syncTorchLabsFeedbackFab();
+            }
         } catch (_err) { this.featureAccessState.errorMsg = 'Network error saving feature access.'; this.showToast(this.featureAccessState.errorMsg); }
         finally { this.featureAccessState.saving = false; if (this.sheetEl && this.sheetEl.querySelector('#ehCampaignModal')) this.renderCampaignModal(); }
     },
@@ -1697,6 +1719,209 @@ const EmberHavenEngine = {
             this.closeSheet(true);
         } catch (_err) {
             this.showToast('Network error sending tester note.');
+        }
+    },
+    renderClosedBetaGateOverlay() {
+        this.removeTorchLabsFeedbackFab();
+        if (!this.sheetEl) return;
+        this.sheetEl.className = 'eh-sheet-backdrop eh-sheet-backdrop--center';
+        this.sheetEl.hidden = false;
+        this.sheetEl.innerHTML = `
+            <div class="eh-sheet eh-sheet--mirror eh-public-modal kpub-modal" id="ehClosedBetaModal" role="dialog" aria-modal="true" aria-label="TorchLabs Closed Beta">
+                <div class="eh-sheet__head">
+                    <div><span class="eh-eyebrow">🔥 TorchLabs Closed Beta</span><h3>Invite-Only Testing</h3></div>
+                </div>
+                <div class="eh-sheet__body">
+                    <p style="margin:0 0 14px;line-height:1.5;color:#334155;">Koinonia is currently open only to approved <strong>TorchLabs Testers</strong> and Ministry Leaders while we test new 3D worlds and features. Ask Torchbearers leadership if you would like to join the Tester Team!</p>
+                    <button type="button" class="eh-btn-primary" data-eh-closed-beta-exit="1" style="width:100%;">← Return to FOG Portal</button>
+                </div>
+            </div>
+        `;
+        this.bindTorchLabsGlobalListeners();
+    },
+    detectCurrentTesterContext() {
+        try {
+            if (typeof window !== 'undefined' && window.KoinoniaDawnbreak3D && typeof window.KoinoniaDawnbreak3D.isOpen === 'function' && window.KoinoniaDawnbreak3D.isOpen()) {
+                const d = window.KoinoniaDawnbreak3D.activeDay || (window.KoinoniaDawnbreak3D.state && window.KoinoniaDawnbreak3D.state.dayNum) || '';
+                return { area: 'dawnbreak', contextLabel: d ? ('Dawnbreak · Day ' + d) : 'Dawnbreak 3D' };
+            }
+            if (typeof KoinoniaSummitTrials !== 'undefined' && KoinoniaSummitTrials && typeof KoinoniaSummitTrials.isOpen === 'function' && KoinoniaSummitTrials.isOpen()) {
+                const slug = (KoinoniaSummitTrials.state && KoinoniaSummitTrials.state.selectedCourse) || '';
+                return { area: 'summit_trials', contextLabel: slug ? ('Summit Trials · ' + slug) : 'Summit Trials' };
+            }
+            if (typeof KoinoniaObbyCore !== 'undefined' && KoinoniaObbyCore && typeof KoinoniaObbyCore.isOpen === 'function' && KoinoniaObbyCore.isOpen()) {
+                return { area: 'summit_trials', contextLabel: '3D Parkour Course' };
+            }
+            if (typeof window !== 'undefined' && window.KoinoniaBuildersBay && typeof window.KoinoniaBuildersBay.isOpen === 'function' && window.KoinoniaBuildersBay.isOpen()) {
+                return { area: 'builders_bay', contextLabel: 'Builders Bay Co-Op' };
+            }
+            if ((typeof window !== 'undefined' && window.KoinoniaSportsFest && typeof window.KoinoniaSportsFest.isOpen === 'function' && window.KoinoniaSportsFest.isOpen()) || (typeof KoinoniaSports !== 'undefined' && KoinoniaSports && typeof KoinoniaSports.isOpen === 'function' && KoinoniaSports.isOpen())) {
+                return { area: 'sports_fest', contextLabel: 'Sports Fest' };
+            }
+            if (typeof KoinoniaAlphaHub !== 'undefined' && KoinoniaAlphaHub && typeof KoinoniaAlphaHub.isOpen === 'function' && KoinoniaAlphaHub.isOpen()) {
+                return { area: 'alpha_youth', contextLabel: 'Alpha Youth' };
+            }
+            if (typeof KoinoniaStoryRescue !== 'undefined' && KoinoniaStoryRescue && typeof KoinoniaStoryRescue.isOpen === 'function' && KoinoniaStoryRescue.isOpen()) {
+                return { area: 'general', contextLabel: 'Bible Story Rescue' };
+            }
+        } catch (_err) {}
+        return { area: 'overworld_map', contextLabel: 'Main Island' };
+    },
+    bindTorchLabsGlobalListeners() {
+        if (this._torchLabsListenersBound || typeof document === 'undefined') return;
+        this._torchLabsListenersBound = true;
+        document.addEventListener('click', (ev) => {
+            const t = ev.target;
+            if (!t || !t.closest) return;
+            if (t.closest('[data-eh-closed-beta-exit]')) {
+                ev.preventDefault();
+                this.close();
+                return;
+            }
+            if (t.closest('[data-eh-torchlabs-fab]')) {
+                ev.preventDefault();
+                this.openTorchLabsFeedbackOverlay();
+                return;
+            }
+            if (t.closest('[data-eh-torchlabs-close]')) {
+                ev.preventDefault();
+                this.closeTorchLabsFeedbackOverlay();
+                return;
+            }
+            const backdrop = document.getElementById('ehTorchLabsFeedbackOverlay');
+            if (backdrop && t === backdrop) {
+                this.closeTorchLabsFeedbackOverlay();
+            }
+        });
+        document.addEventListener('submit', (ev) => {
+            const form = ev.target && ev.target.closest ? ev.target.closest('[data-eh-torchlabs-feedback-form]') : null;
+            if (!form) return;
+            ev.preventDefault();
+            void this.submitTorchLabsObservation(form);
+        });
+    },
+    syncTorchLabsFeedbackFab() {
+        if (typeof document === 'undefined' || !document.body) return;
+        const blockedByBeta = Boolean(this.featureAccessState && this.featureAccessState.accessMode === 'testers_only' && this.featureAccessState.canEnterKoinonia === false);
+        const shouldShow = Boolean(this.isOpenFlag && this.canSubmitTesterNote() && !blockedByBeta);
+        let fab = document.getElementById('ehTorchLabsFab');
+        if (!shouldShow) {
+            if (fab && fab.parentNode) fab.parentNode.removeChild(fab);
+            return;
+        }
+        this.bindTorchLabsGlobalListeners();
+        if (!fab) {
+            fab = document.createElement('button');
+            fab.type = 'button';
+            fab.id = 'ehTorchLabsFab';
+            fab.className = 'eh-torchlabs-fab';
+            fab.setAttribute('data-eh-torchlabs-fab', '1');
+            fab.setAttribute('aria-label', 'Send TorchLabs Observation');
+            fab.innerHTML = '<span class="eh-torchlabs-fab__flame" aria-hidden="true">🔥</span><span class="eh-torchlabs-fab__label">Lab</span>';
+            document.body.appendChild(fab);
+        }
+    },
+    removeTorchLabsFeedbackFab() {
+        if (typeof document === 'undefined') return;
+        const fab = document.getElementById('ehTorchLabsFab');
+        if (fab && fab.parentNode) fab.parentNode.removeChild(fab);
+        this.closeTorchLabsFeedbackOverlay();
+    },
+    closeTorchLabsFeedbackOverlay() {
+        if (typeof document === 'undefined') return;
+        const ov = document.getElementById('ehTorchLabsFeedbackOverlay');
+        if (ov && ov.parentNode) ov.parentNode.removeChild(ov);
+    },
+    openTorchLabsFeedbackOverlay() {
+        if (typeof document === 'undefined' || !document.body) return;
+        this.closeTorchLabsFeedbackOverlay();
+        this.bindTorchLabsGlobalListeners();
+        const ctx = this.detectCurrentTesterContext();
+        const areas = [
+            ['dawnbreak', 'Dawnbreak 3D'],
+            ['overworld_map', 'Main Island'],
+            ['controls_camera', 'Controls / Camera'],
+            ['summit_trials', 'Summit Trials'],
+            ['builders_bay', 'Builders Bay'],
+            ['sports_fest', 'Sports Fest'],
+            ['alpha_youth', 'Alpha Youth'],
+            ['general', 'General']
+        ];
+        const areaOpts = areas.map(([val, lbl]) => `<option value="${escapeHtml(val)}" ${val === ctx.area ? 'selected' : ''}>${escapeHtml(lbl)}</option>`).join('');
+        const ov = document.createElement('div');
+        ov.id = 'ehTorchLabsFeedbackOverlay';
+        ov.className = 'eh-torchlabs-overlay';
+        ov.setAttribute('role', 'dialog');
+        ov.setAttribute('aria-modal', 'true');
+        ov.setAttribute('aria-label', 'TorchLabs Tester Observation');
+        ov.innerHTML = `
+            <div class="eh-torchlabs-modal">
+                <div class="eh-torchlabs-modal__head">
+                    <div>
+                        <span class="eh-torchlabs-eyebrow">🔥 TorchLabs Tester Note</span>
+                        <h3 class="eh-torchlabs-title">Share Your Observation</h3>
+                    </div>
+                    <button type="button" class="eh-torchlabs-close" data-eh-torchlabs-close="1" aria-label="Close">✕</button>
+                </div>
+                <div class="eh-torchlabs-ctx">📍 Testing: <strong>${escapeHtml(ctx.contextLabel)}</strong></div>
+                <form class="eh-torchlabs-form" data-eh-torchlabs-feedback-form="1">
+                    <input type="hidden" name="contextLabel" value="${escapeHtml(ctx.contextLabel)}">
+                    <div class="eh-torchlabs-row">
+                        <label>Area<select name="area">${areaOpts}</select></label>
+                        <label>Type<select name="category">
+                            <option value="bug">🐞 Bug / Issue</option>
+                            <option value="ui_mobile">📱 Change / UI</option>
+                            <option value="idea">💡 Idea / Add</option>
+                            <option value="controls">🎮 Controls / Cam</option>
+                            <option value="gameplay">⭐ Observation</option>
+                        </select></label>
+                    </div>
+                    <label>What did you observe or want changed? (max 340 chars)
+                        <textarea name="message" rows="4" maxlength="340" required placeholder="Example: Day 8 jump feels tight, or add a glowing signpost here..."></textarea>
+                    </label>
+                    <div class="eh-torchlabs-status" data-eh-torchlabs-status="1"></div>
+                    <div class="eh-torchlabs-actions">
+                        <button type="button" class="eh-btn-secondary" data-eh-torchlabs-close="1">Cancel</button>
+                        <button type="submit" class="eh-btn-primary" data-eh-torchlabs-submit="1">🔥 Send to TorchLabs</button>
+                    </div>
+                </form>
+            </div>
+        `;
+        document.body.appendChild(ov);
+        const ta = ov.querySelector('textarea[name="message"]');
+        if (ta && typeof ta.focus === 'function') ta.focus();
+    },
+    async submitTorchLabsObservation(formEl) {
+        const area = formEl.querySelector('[name="area"]')?.value || 'general';
+        const category = formEl.querySelector('[name="category"]')?.value || 'bug';
+        const ctxLabel = String(formEl.querySelector('[name="contextLabel"]')?.value || '').trim();
+        const rawMsg = String(formEl.querySelector('[name="message"]')?.value || '').trim();
+        const statusEl = formEl.querySelector('[data-eh-torchlabs-status]');
+        const btnEl = formEl.querySelector('[data-eh-torchlabs-submit]');
+        const prefixed = (ctxLabel ? '[' + ctxLabel + '] ' : '') + rawMsg;
+        const message = prefixed.slice(0, 400);
+        if (btnEl) btnEl.disabled = true;
+        if (statusEl) statusEl.textContent = 'Sending to TorchLabs Inbox...';
+        try {
+            const res = await fetch('/api/koinonia/tester-feedback', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'same-origin',
+                cache: 'no-store',
+                body: JSON.stringify({ area, category, message })
+            });
+            const data = await res.json().catch(() => null);
+            if (!res.ok || !data || !data.ok) {
+                if (statusEl) statusEl.textContent = (data && data.error) || 'Could not send note.';
+                if (btnEl) btnEl.disabled = false;
+                return;
+            }
+            if (statusEl) statusEl.textContent = '✅ Sent to TorchLabs Inbox! Thank you!';
+            this.showToast('🔥 TorchLabs note saved! Thank you for testing!');
+            setTimeout(() => this.closeTorchLabsFeedbackOverlay(), 650);
+        } catch (_err) {
+            if (statusEl) statusEl.textContent = 'Network error sending note.';
+            if (btnEl) btnEl.disabled = false;
         }
     },
 
@@ -1934,6 +2159,7 @@ const EmberHavenEngine = {
         this.bindGlobalListeners();
         this.initRenderer();
         this.renderHUD();
+        this.syncTorchLabsFeedbackFab();
         this.scheduleHintAutoFade();
 
         if (this.webglAvailable) {
@@ -2054,6 +2280,7 @@ const EmberHavenEngine = {
                 this.briefingEl.innerHTML = '';
             }
         }
+        this.removeTorchLabsFeedbackFab();
         document.body.classList.remove('eh-body-locked');
         this.orbitState.dragging = false;
         this.orbitState.pointerId = null;
@@ -7094,7 +7321,10 @@ const EmberHavenEngine = {
                         : '';
                     return `<div class="eh-feature-row" data-eh-feature-row="${escapeHtml(item.key)}"><div class="eh-feature-row__meta"><strong>${escapeHtml(item.icon)} ${escapeHtml(item.label)}</strong><small>${escapeHtml(item.group)}</small>${playtestToggle}</div><div class="eh-feature-row__controls"><select name="state_${escapeHtml(item.key)}" ${dis}><option value="live" ${st === 'live' ? 'selected' : ''}>🟢 Live</option><option value="coming_soon" ${st === 'coming_soon' ? 'selected' : ''}>🔒 Coming Soon</option><option value="leaders_only" ${st === 'leaders_only' ? 'selected' : ''}>👑 Leaders Only</option><option value="hidden" ${st === 'hidden' ? 'selected' : ''}>🙈 Hidden</option></select><input type="text" name="note_${escapeHtml(item.key)}" maxlength="60" value="${escapeHtml(cur.note || '')}" placeholder="${escapeHtml(item.defaultNote || 'Optional note')}" ${dis}></div></div>`;
                 }).join('');
-                leaderBodyHtml = `${fErr}<p class="eh-chapter-card__sub" style="margin-bottom:10px;">Control which Koinonia modules and games are Live, Coming Soon, Leaders Only (for rehearsals), or Hidden.</p><form id="ehFeatureAccessForm" class="eh-leader-form" data-eh-feature-access-form="1"><div class="eh-feature-list">${featRowsHtml}</div>${canEditFeat ? `<button type="submit" class="eh-btn-primary" ${fState.saving ? 'disabled' : ''}>${fState.saving ? 'Saving…' : '💾 Save Feature Access'}</button>` : '<div class="eh-blessings-note">🔒 View-only. Ask a Superadmin to grant Koinonia Feature Access permission.</div>'}</form>`;
+                const curAccessMode = String(fState.accessMode || 'open');
+                const curGuestEnabled = fState.guestModeEnabled !== false;
+                const accessGateHtml = `<div class="eh-feature-row eh-feature-row--gate" style="flex-direction:column;align-items:stretch;gap:8px;margin-bottom:10px;border:1.5px solid #F59E0B;background:#FFFBEB;"><div><strong>🔥 TorchLabs World Access Control</strong><small style="display:block;color:#92400E;">Lock Koinonia to Approved Test Crew &amp; Leaders while testing, or open to all members.</small></div><select name="koinonia_access_mode" ${canEditFeat ? '' : 'disabled'}><option value="open" ${curAccessMode === 'open' ? 'selected' : ''}>🟢 Open to Community</option><option value="testers_only" ${curAccessMode === 'testers_only' ? 'selected' : ''}>🔥 TorchLabs Closed Beta (Approved Testers &amp; Leaders Only)</option></select><label style="display:flex;align-items:center;gap:6px;font-size:12px;color:#78350F;"><input type="checkbox" name="guest_mode_enabled" ${curGuestEnabled ? 'checked' : ''} ${canEditFeat ? '' : 'disabled'}> Allow Public Guest Entry (/play) — automatically paused during Closed Beta</label></div>`;
+                leaderBodyHtml = `${fErr}<p class="eh-chapter-card__sub" style="margin-bottom:10px;">Control Koinonia Closed Beta access and which modules/games are Live, Coming Soon, Leaders Only, or Hidden.</p><form id="ehFeatureAccessForm" class="eh-leader-form" data-eh-feature-access-form="1">${accessGateHtml}<div class="eh-feature-list">${featRowsHtml}</div>${canEditFeat ? `<button type="submit" class="eh-btn-primary" ${fState.saving ? 'disabled' : ''}>${fState.saving ? 'Saving…' : '💾 Save Feature Access'}</button>` : '<div class="eh-blessings-note">🔒 View-only. Ask a Superadmin to grant Koinonia Feature Access permission.</div>'}</form>`;
             } else if (activeLeaderTab === 'moderation') {
                 const mSt = this.ignModState || (this.ignModState = { loading: false, busyKey: '', players: [], errorMsg: '' });
                 if (!mSt.loading && mSt.players.length === 0 && !mSt._fetchedOnce) { mSt._fetchedOnce = true; void this.fetchIgnModerationList(); }
@@ -10040,7 +10270,7 @@ const EmberHavenEngine = {
             : null;
         if (!sfApi) {
             try {
-                const mod = await import('./koinonia-sports-fest.js?v=217');
+                const mod = await import('./koinonia-sports-fest.js?v=219');
                 sfApi = (mod && (mod.default || mod.KoinoniaSportsFest))
                     || (typeof window !== 'undefined' ? window.KoinoniaSportsFest : null);
             } catch (_err) {
@@ -10286,7 +10516,7 @@ const EmberHavenEngine = {
             : null;
         if (!buildersApi) {
             try {
-                const mod = await import('./koinonia-builders-bay.js?v=217');
+                const mod = await import('./koinonia-builders-bay.js?v=219');
                 buildersApi = (mod && (mod.default || mod.KoinoniaBuildersBay))
                     || (typeof window !== 'undefined' ? window.KoinoniaBuildersBay : null);
             } catch (_err) {
@@ -10861,7 +11091,7 @@ const EmberHavenEngine = {
             : null;
         if (!dbApi) {
             try {
-                const mod = await import('./koinonia-dawnbreak-3d.js?v=217');
+                const mod = await import('./koinonia-dawnbreak-3d.js?v=219');
                 dbApi = (mod && (mod.default || mod.KoinoniaDawnbreak3D))
                     || (typeof window !== 'undefined' ? window.KoinoniaDawnbreak3D : null);
             } catch (_err) {
@@ -10905,7 +11135,7 @@ const EmberHavenEngine = {
             : null;
         if (!campApi) {
             try {
-                const mod = await import('./koinonia-campaigns.js?v=217');
+                const mod = await import('./koinonia-campaigns.js?v=219');
                 campApi = (mod && (mod.default || mod.KoinoniaCampaigns))
                     || (typeof window !== 'undefined' ? window.KoinoniaCampaigns : null);
             } catch (_err) {

@@ -11704,3 +11704,133 @@ body.eh-body-locked {
     color: #78350F;
     font-weight: 700;
 }
+
+/* v218 — Always-Visible TorchLabs Floating Feedback Button & Modal */
+.eh-torchlabs-fab {
+    position: fixed;
+    right: max(10px, env(safe-area-inset-right, 10px));
+    top: 46%;
+    transform: translateY(-50%);
+    z-index: 100060;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 8px 12px;
+    border-radius: 999px;
+    border: 2px solid #FDE68A;
+    background: linear-gradient(135deg, #EA580C 0%, #D97706 100%);
+    color: #FFFFFF;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 800;
+    letter-spacing: 0.02em;
+    box-shadow: 0 6px 18px rgba(234, 88, 12, 0.42);
+    cursor: pointer;
+    touch-action: manipulation;
+}
+.eh-torchlabs-fab:active {
+    transform: translateY(-50%) scale(0.95);
+}
+.eh-torchlabs-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 100070;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    background: rgba(15, 23, 42, 0.62);
+    backdrop-filter: blur(4px);
+}
+.eh-torchlabs-modal {
+    width: min(440px, 100%);
+    max-height: 90dvh;
+    overflow-y: auto;
+    border-radius: 18px;
+    background: #FFFFFF;
+    color: #0F172A;
+    padding: 16px;
+    box-shadow: 0 18px 46px rgba(15, 23, 42, 0.35);
+    border: 1.5px solid #FDE68A;
+}
+.eh-torchlabs-modal__head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 10px;
+}
+.eh-torchlabs-eyebrow {
+    display: block;
+    font-size: 11px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: #EA580C;
+}
+.eh-torchlabs-title {
+    margin: 2px 0 0;
+    font-size: 17px;
+    font-weight: 800;
+}
+.eh-torchlabs-close {
+    width: 32px;
+    height: 32px;
+    border-radius: 999px;
+    border: 1px solid #CBD5E1;
+    background: #F8FAFC;
+    color: #334155;
+    font-size: 15px;
+    font-weight: 700;
+    cursor: pointer;
+}
+.eh-torchlabs-ctx {
+    font-size: 12.5px;
+    color: #92400E;
+    background: #FFFBEB;
+    border: 1px solid #FDE68A;
+    border-radius: 10px;
+    padding: 7px 10px;
+    margin-bottom: 10px;
+}
+.eh-torchlabs-form {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+.eh-torchlabs-form label {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 12.5px;
+    font-weight: 700;
+    color: #334155;
+}
+.eh-torchlabs-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+}
+.eh-torchlabs-form select,
+.eh-torchlabs-form textarea {
+    width: 100%;
+    box-sizing: border-box;
+    font-family: inherit;
+    font-size: 16px;
+    padding: 8px 10px;
+    border-radius: 10px;
+    border: 1.5px solid #CBD5E1;
+    background: #FFFFFF;
+    color: #0F172A;
+}
+.eh-torchlabs-status {
+    min-height: 18px;
+    font-size: 12.5px;
+    font-weight: 700;
+    color: #B45309;
+}
+.eh-torchlabs-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+}
