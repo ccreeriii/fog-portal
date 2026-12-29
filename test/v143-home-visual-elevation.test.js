@@ -578,8 +578,8 @@ test('v143 (4): Compact horizontal 4-tile quick strip & fog-portal-v148 cache-bu
     assert.ok(html.includes('data-home-nav="arcade"'));
     assert.ok(html.includes('data-home-nav="faq"'));
 
-    // fog-portal-v214 cache-busting across public/sw.js and public/index.html
-    assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v214'"), 'sw.js must bump CACHE_NAME to fog-portal-v214');
+    // fog-portal-v215 cache-busting across public/sw.js and public/index.html
+    assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v215'"), 'sw.js must bump CACHE_NAME to fog-portal-v215');
     assert.ok(sw.includes('/css/fog-home.css?v=156'), 'sw.js must precache /css/fog-home.css?v=156');
     assert.ok(sw.includes('/js/fog-home.js?v=158'), 'sw.js must precache /js/fog-home.js?v=158');
     assert.ok(sw.includes('/js/journey-dashboard.js?v=158'), 'sw.js must precache /js/journey-dashboard.js?v=158');

@@ -831,7 +831,9 @@ export function createArchipelagoWorld({ scene, islandGroup, rng, hasScenicHoriz
     waterfall.position.set(10.3, -1.9, 22.4);
     islandGroup.add(waterfall);
 
-    // 5. Instanced Stylized Low-Poly Pines (framed outside every landmark, 12-seat plaza & expanded outer crowd ring!)
+    // 5. Instanced Filipino Coastal Archipelago Flora (v215):
+    // Curved Coconut Palms along the shoreline & Lighthouse Islet + Tropical Acacia/Mango Broadleaf Shade Trees inland
+    // (Preserves pineTrunks, pineBranches, pineCrowns, pineUpperCrowns & pineCoords names for v212+ parity!)
     const landmarkAvoidZones = [
         [0, 0, 11.4],                    // Burning Bush, 12-Seat Campfire Circle, Relics Ring & Expanded Outer Crowd Ring
         [0, -7.2, 3.0],                  // Campfire Gate
@@ -871,67 +873,218 @@ export function createArchipelagoWorld({ scene, islandGroup, rng, hasScenicHoriz
         if (tooClose) continue;
         pineCoords.push([px, pz, 0.85 + rand() * 0.5]);
     }
-    // Add 3 pines on the Outreach Lighthouse Islet edge
+    // Add 3 coastal coconut palms on the Outreach Lighthouse Islet edge
     pineCoords.push(
-        [18.5 * S - 2.3, -15.5 * S - 1.9, 0.9],
-        [18.5 * S + 2.0, -15.5 * S - 1.8, 0.96],
-        [18.5 * S + 2.2, -15.5 * S + 1.9, 0.86]
+        [18.5 * S - 2.3, -15.5 * S - 1.9, 0.92],
+        [18.5 * S + 2.0, -15.5 * S - 1.8, 0.98],
+        [18.5 * S + 2.2, -15.5 * S + 1.9, 0.88]
     );
 
-    const pineTrunkGeo = new THREE.CylinderGeometry(0.14, 0.24, 1.25, 6);
-    const pineTrunkMat = new THREE.MeshStandardMaterial({ color: 0x6d4c3d, roughness: 0.9, flatShading: true });
+    const _wmFoliage = (typeof window !== 'undefined' && window.KoinoniaVisualPBR && typeof window.KoinoniaVisualPBR.createFoliagePBRMaps === 'function')
+        ? window.KoinoniaVisualPBR.createFoliagePBRMaps(THREE, { seed: 212001, ecoGraphics: Boolean(ecoGraphics) }) : null;
+
+    const pineTrunkGeo = new THREE.CylinderGeometry(0.15, 0.27, 1.55, 6);
+    const pineTrunkMat = new THREE.MeshStandardMaterial({ color: 0x7c5335, roughness: 0.9, flatShading: true });
+    if (_wmFoliage && _wmFoliage.barkMap) { pineTrunkMat.map = _wmFoliage.barkMap; pineTrunkMat.needsUpdate = true; }
     const pineTrunks = new THREE.InstancedMesh(pineTrunkGeo, pineTrunkMat, pineCoords.length);
     pineTrunks.castShadow = true;
 
-    const pineCrownGeo = new THREE.ConeGeometry(0.98, 2.45, 7);
-    const pineCrownMat = new THREE.MeshStandardMaterial({ color: 0x2f6f4e, roughness: 0.82, flatShading: true });
+    // Tropical Acacia / Mango spreading broadleaf umbrella crowns (inland) & curved palm upper segments (shoreline)
+    const pineCrownGeo = new THREE.DodecahedronGeometry(1.18, 0);
+    const pineCrownMat = new THREE.MeshStandardMaterial({ color: 0x267c44, roughness: 0.8, flatShading: true });
+    if (_wmFoliage && _wmFoliage.leafMap) { pineCrownMat.map = _wmFoliage.leafMap; pineCrownMat.needsUpdate = true; }
     const pineCrowns = new THREE.InstancedMesh(pineCrownGeo, pineCrownMat, pineCoords.length);
     pineCrowns.castShadow = true;
 
-    pineCoords.forEach(([px, pz, sc], idx) => {
-        dummy.position.set(px, 0.48 + 0.56 * sc, pz);
-        dummy.rotation.set(0, idx * 0.77, 0);
-        dummy.scale.set(sc, sc, sc);
-        dummy.updateMatrix();
-        pineTrunks.setMatrixAt(idx, dummy.matrix);
-
-        dummy.position.set(px, 0.48 + 1.9 * sc, pz);
-        dummy.updateMatrix();
-        pineCrowns.setMatrixAt(idx, dummy.matrix);
-    });
-    // v212: Crisp 2-texture PBR bark/foliage upgrade + instanced tree branches & tiered upper crowns
-    const _wmFoliage = (typeof window !== 'undefined' && window.KoinoniaVisualPBR && typeof window.KoinoniaVisualPBR.createFoliagePBRMaps === 'function')
-        ? window.KoinoniaVisualPBR.createFoliagePBRMaps(THREE, { seed: 212001 }) : null;
-    if (_wmFoliage) {
-        if (_wmFoliage.barkMap) { pineTrunkMat.map = _wmFoliage.barkMap; pineTrunkMat.needsUpdate = true; }
-        if (_wmFoliage.leafMap) { pineCrownMat.map = _wmFoliage.leafMap; pineCrownMat.needsUpdate = true; }
-    }
-    const branchGeo = new THREE.CylinderGeometry(0.045, 0.085, 0.92, 5);
+    const branchGeo = new THREE.CylinderGeometry(0.055, 0.11, 1.15, 5);
     const pineBranches = new THREE.InstancedMesh(branchGeo, pineTrunkMat, pineCoords.length * 3);
-    const upperCrownGeo = new THREE.ConeGeometry(0.68, 1.68, 7);
+    const upperCrownGeo = new THREE.DodecahedronGeometry(0.86, 0);
     const pineUpperCrowns = new THREE.InstancedMesh(upperCrownGeo, pineCrownMat, pineCoords.length);
+
+    // Sculpted Curved Coconut Palm fronds (6 arching blades per palm) & tucked coconut clusters
+    const palmIndices = [];
+    pineCoords.forEach(([px, pz], idx) => {
+        if (Math.hypot(px, pz) >= 15.6 || idx >= pineCoords.length - 3) palmIndices.push(idx);
+    });
+    const palmFrondGeo = new THREE.BoxGeometry(0.38, 0.08, 1.95);
+    const palmFrondMat = new THREE.MeshStandardMaterial({
+        color: 0x228b46,
+        roughness: 0.78,
+        flatShading: true,
+        ...( _wmFoliage && _wmFoliage.leafMap ? { map: _wmFoliage.leafMap } : {} )
+    });
+    const palmFrondsInst = new THREE.InstancedMesh(palmFrondGeo, palmFrondMat, Math.max(1, palmIndices.length * 6));
+    const coconutGeo = new THREE.SphereGeometry(0.15, 6, 5);
+    const coconutMat = new THREE.MeshStandardMaterial({ color: 0x5c3317, roughness: 0.82 });
+    const palmCoconutsInst = new THREE.InstancedMesh(coconutGeo, coconutMat, Math.max(1, palmIndices.length * 3));
+    const palmUpperTrunkGeo = new THREE.CylinderGeometry(0.11, 0.16, 1.65, 6);
+    const palmUpperTrunksInst = new THREE.InstancedMesh(palmUpperTrunkGeo, pineTrunkMat, Math.max(1, palmIndices.length));
+
     let bIdx = 0;
+    let fIdx = 0;
+    let cIdx = 0;
+    let pSlot = 0;
     pineCoords.forEach(([px, pz, sc], idx) => {
-        for (let bi = 0; bi < 3; bi += 1) {
-            const ang = (bi / 3) * Math.PI * 2 + idx * 0.61;
-            dummy.position.set(px + Math.cos(ang) * 0.34 * sc, 0.48 + (0.95 + bi * 0.2) * sc, pz + Math.sin(ang) * 0.34 * sc);
-            dummy.rotation.set(Math.sin(ang) * 0.76, ang, -Math.cos(ang) * 0.76);
+        const distFromCenter = Math.hypot(px, pz);
+        const isCoconutPalm = distFromCenter >= 15.6 || idx >= pineCoords.length - 3;
+
+        if (isCoconutPalm) {
+            const leanAng = Math.atan2(pz, px) + Math.sin(idx * 1.7) * 0.45;
+            const lx = Math.cos(leanAng);
+            const lz = Math.sin(leanAng);
+            // Lower leaning trunk
+            dummy.position.set(px + lx * 0.18 * sc, 0.48 + 0.72 * sc, pz + lz * 0.18 * sc);
+            dummy.rotation.set(lz * 0.18, leanAng, -lx * 0.18);
             dummy.scale.set(sc, sc, sc);
             dummy.updateMatrix();
-            pineBranches.setMatrixAt(bIdx, dummy.matrix);
-            bIdx += 1;
+            pineTrunks.setMatrixAt(idx, dummy.matrix);
+
+            // Upper curved trunk segment leaning gracefully seaward
+            const topX = px + lx * 0.72 * sc;
+            const topY = 0.48 + 2.88 * sc;
+            const topZ = pz + lz * 0.72 * sc;
+            dummy.position.set(px + lx * 0.46 * sc, 0.48 + 2.08 * sc, pz + lz * 0.46 * sc);
+            dummy.rotation.set(lz * 0.34, leanAng, -lx * 0.34);
+            dummy.scale.set(sc, sc, sc);
+            dummy.updateMatrix();
+            palmUpperTrunksInst.setMatrixAt(pSlot, dummy.matrix);
+            pSlot += 1;
+
+            // Hide broadleaf spheres on palm slots by scaling to tiny crown tuft
+            dummy.position.set(topX, topY + 0.08 * sc, topZ);
+            dummy.rotation.set(0, idx * 0.77, 0);
+            dummy.scale.set(0.28 * sc, 0.18 * sc, 0.28 * sc);
+            dummy.updateMatrix();
+            pineCrowns.setMatrixAt(idx, dummy.matrix);
+            pineUpperCrowns.setMatrixAt(idx, dummy.matrix);
+
+            // Use branch slots for tucked palm petiole stems
+            for (let bi = 0; bi < 3; bi += 1) {
+                const ang = (bi / 3) * Math.PI * 2 + leanAng;
+                dummy.position.set(topX + Math.cos(ang) * 0.28 * sc, topY + 0.06 * sc, topZ + Math.sin(ang) * 0.28 * sc);
+                dummy.rotation.set(Math.sin(ang) * 0.85, ang, -Math.cos(ang) * 0.85);
+                dummy.scale.set(sc * 0.5, sc * 0.45, sc * 0.5);
+                dummy.updateMatrix();
+                pineBranches.setMatrixAt(bIdx, dummy.matrix);
+                bIdx += 1;
+            }
+
+            // 6 arched feathery coconut palm fronds radiating from crown
+            for (let fi = 0; fi < 6; fi += 1) {
+                const fang = (fi / 6) * Math.PI * 2 + idx * 0.37;
+                dummy.position.set(topX + Math.cos(fang) * 0.88 * sc, topY + 0.14 * sc - (fi % 2) * 0.12 * sc, topZ + Math.sin(fang) * 0.88 * sc);
+                dummy.rotation.set(0.38 + (fi % 2) * 0.12, -fang + Math.PI * 0.5, 0);
+                dummy.scale.set(sc, sc, sc);
+                dummy.updateMatrix();
+                palmFrondsInst.setMatrixAt(fIdx, dummy.matrix);
+                fIdx += 1;
+            }
+
+            // 3 coconuts tucked under the palm crown
+            for (let ci = 0; ci < 3; ci += 1) {
+                const cang = (ci / 3) * Math.PI * 2 + idx * 0.9;
+                dummy.position.set(topX + Math.cos(cang) * 0.2 * sc, topY - 0.16 * sc, topZ + Math.sin(cang) * 0.2 * sc);
+                dummy.rotation.set(0, cang, 0);
+                dummy.scale.set(sc, sc * 1.15, sc);
+                dummy.updateMatrix();
+                palmCoconutsInst.setMatrixAt(cIdx, dummy.matrix);
+                cIdx += 1;
+            }
+        } else {
+            // Tropical Acacia / Mango broadleaf canopy shade tree
+            dummy.position.set(px, 0.48 + 0.72 * sc, pz);
+            dummy.rotation.set(0, idx * 0.77, 0);
+            dummy.scale.set(sc * 1.05, sc * 1.05, sc * 1.05);
+            dummy.updateMatrix();
+            pineTrunks.setMatrixAt(idx, dummy.matrix);
+
+            for (let bi = 0; bi < 3; bi += 1) {
+                const ang = (bi / 3) * Math.PI * 2 + idx * 0.61;
+                dummy.position.set(px + Math.cos(ang) * 0.42 * sc, 0.48 + (1.28 + bi * 0.16) * sc, pz + Math.sin(ang) * 0.42 * sc);
+                dummy.rotation.set(Math.sin(ang) * 0.78, ang, -Math.cos(ang) * 0.78);
+                dummy.scale.set(sc, sc, sc);
+                dummy.updateMatrix();
+                pineBranches.setMatrixAt(bIdx, dummy.matrix);
+                bIdx += 1;
+            }
+
+            dummy.position.set(px, 0.48 + 2.08 * sc, pz);
+            dummy.rotation.set(0, idx * 0.77, 0);
+            dummy.scale.set(sc * 1.26, sc * 0.66, sc * 1.26);
+            dummy.updateMatrix();
+            pineCrowns.setMatrixAt(idx, dummy.matrix);
+
+            dummy.position.set(px + 0.18 * sc, 0.48 + 2.66 * sc, pz - 0.14 * sc);
+            dummy.rotation.set(0, idx * 0.77 + 0.5, 0);
+            dummy.scale.set(sc * 1.18, sc * 0.62, sc * 1.18);
+            dummy.updateMatrix();
+            pineUpperCrowns.setMatrixAt(idx, dummy.matrix);
         }
-        dummy.position.set(px, 0.48 + 2.82 * sc, pz);
-        dummy.rotation.set(0, idx * 0.77 + 0.5, 0);
-        dummy.scale.set(sc, sc, sc);
-        dummy.updateMatrix();
-        pineUpperCrowns.setMatrixAt(idx, dummy.matrix);
     });
     pineTrunks.instanceMatrix.needsUpdate = true;
     pineCrowns.instanceMatrix.needsUpdate = true;
     pineBranches.instanceMatrix.needsUpdate = true;
     pineUpperCrowns.instanceMatrix.needsUpdate = true;
-    islandGroup.add(pineTrunks); islandGroup.add(pineBranches); islandGroup.add(pineCrowns); islandGroup.add(pineUpperCrowns);
+    palmUpperTrunksInst.instanceMatrix.needsUpdate = true;
+    palmFrondsInst.instanceMatrix.needsUpdate = true;
+    palmCoconutsInst.instanceMatrix.needsUpdate = true;
+    islandGroup.add(pineTrunks, pineBranches, pineCrowns, pineUpperCrowns, palmUpperTrunksInst, palmFrondsInst, palmCoconutsInst);
+
+    // v215: Filipino Coastal Archipelago Landmarks & Festive Decor (Bamboo Nipa Pavilions, Fiesta Bunting & Capiz Star-Lanterns)
+    const filipinoStarLanterns = [];
+    const _wmPbrApi = (typeof window !== 'undefined' && window.KoinoniaVisualPBR) ? window.KoinoniaVisualPBR : null;
+    if (_wmPbrApi) {
+        if (typeof _wmPbrApi.buildBambooNipaPavilion === 'function') {
+            try {
+                const nipaEast = _wmPbrApi.buildBambooNipaPavilion(THREE, null, {
+                    x: 7.8 * S, y: 0.48, z: 4.2 * S, rotationY: -0.75, scale: 0.92
+                });
+                islandGroup.add(nipaEast);
+                if (!ecoGraphics) {
+                    const nipaWest = _wmPbrApi.buildBambooNipaPavilion(THREE, null, {
+                        x: -7.8 * S, y: 0.48, z: -4.6 * S, rotationY: 0.85, scale: 0.9
+                    });
+                    islandGroup.add(nipaWest);
+                }
+            } catch (_e) {}
+        }
+        if (typeof _wmPbrApi.buildFiestaBuntingLine === 'function') {
+            try {
+                const buntingSpecs = [
+                    { x: 0, y: 0.48, z: -9.4, span: 7.4, postHeight: 3.3, rotationY: 0 },
+                    { x: 8.6, y: 0.48, z: -2.8, span: 6.8, postHeight: 3.2, rotationY: 1.25 },
+                    { x: -8.6, y: 0.48, z: 2.2, span: 6.8, postHeight: 3.2, rotationY: 1.48 }
+                ];
+                const bCount = ecoGraphics ? 2 : buntingSpecs.length;
+                for (let bi = 0; bi < bCount; bi += 1) {
+                    islandGroup.add(_wmPbrApi.buildFiestaBuntingLine(THREE, null, {
+                        ...buntingSpecs[bi],
+                        graphicsMode: ecoGraphics ? 'eco' : 'standard'
+                    }));
+                }
+            } catch (_e) {}
+        }
+        if (typeof _wmPbrApi.buildCapizStarLantern === 'function') {
+            try {
+                const starSpots = [
+                    { x: -3.5, y: 0.52, z: -6.2, accentHex: 0x38BDF8 },
+                    { x: 3.5, y: 0.52, z: -6.2, accentHex: 0xF43F5E },
+                    { x: 5.8, y: 0.52, z: 4.2, accentHex: 0x14B8A6 },
+                    { x: -5.8, y: 0.52, z: 4.2, accentHex: 0xF59E0B }
+                ];
+                const sCount = ecoGraphics ? 2 : starSpots.length;
+                for (let si = 0; si < sCount; si += 1) {
+                    const star = _wmPbrApi.buildCapizStarLantern(THREE, null, {
+                        ...starSpots[si],
+                        postHeight: 2.85,
+                        starScale: 0.88
+                    });
+                    islandGroup.add(star.group);
+                    filipinoStarLanterns.push(star);
+                }
+            } catch (_e) {}
+        }
+    }
     // v212: Friendly Island Dogs near the Campfire Meadow & South Pier
     if (typeof window !== 'undefined' && window.KoinoniaVisualPBR && typeof window.KoinoniaVisualPBR.createFriendlyIslandDogs === 'function') {
         try {
@@ -1096,6 +1249,9 @@ export function createArchipelagoWorld({ scene, islandGroup, rng, hasScenicHoriz
         waterfall,
         pineCrowns,
         pineCoords,
+        palmFrondsInst,
+        palmCoconutsInst,
+        filipinoStarLanterns,
         lanternInst,
         lanternMat,
         lanternSlots,
@@ -1120,6 +1276,12 @@ export function createArchipelagoWorld({ scene, islandGroup, rng, hasScenicHoriz
             customFinials: []
         },
         dispose() {
+            for (let si = 0; si < filipinoStarLanterns.length; si += 1) {
+                if (filipinoStarLanterns[si] && typeof filipinoStarLanterns[si].dispose === 'function') {
+                    try { filipinoStarLanterns[si].dispose(); } catch (_e) {}
+                }
+            }
+            filipinoStarLanterns.length = 0;
             disposeObjectTree(this.lushnessMountGroup);
             disposeObjectTree(this.landmarkMountGroup);
             this.interactables = [];

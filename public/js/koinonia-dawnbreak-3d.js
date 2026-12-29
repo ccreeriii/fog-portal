@@ -29,9 +29,9 @@
    ========================================================================== */
 
 import * as DEFAULT_THREE from '/vendor/three/three.module.min.js';
-import { buildScenicHorizonBackdrop, sampleOceanWaveHeight } from './koinonia-scenic-horizon.js?v=214';
-import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=214';
-import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere, buildMainMapScenicBase, stepAvatarHeading, getManilaTimeOfDayPalette, createLiveRoomSync } from './koinonia-main-map-rig.js?v=214';
+import { buildScenicHorizonBackdrop, sampleOceanWaveHeight } from './koinonia-scenic-horizon.js?v=215';
+import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=215';
+import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere, buildMainMapScenicBase, stepAvatarHeading, getManilaTimeOfDayPalette, createLiveRoomSync } from './koinonia-main-map-rig.js?v=215';
 import {
     createProceduralPBRTextureSet,
     applyHighContrastCitadelLighting,
@@ -45,11 +45,17 @@ import {
     buildAnimatedWaterfallSetPiece,
     buildCitadelSkylineBackdrop,
     buildBranchingTree,
+    buildCurvedCoconutPalm,
+    buildBambooNipaPavilion,
+    buildFiestaBuntingLine,
+    buildCapizStarLantern,
+    buildSunspireGrandSanctuary,
     buildCoastalLighthouseLandmark,
     buildCoralStoneArchway,
     buildLagoonBellSanctuaryLandmark,
+    createSoaringBirdFlock,
     createFriendlyIslandDogs
-} from './koinonia-visual-pbr.js?v=214';
+} from './koinonia-visual-pbr.js?v=215';
 
 function _getPbrApi() {
     const winPbr = (typeof window !== 'undefined' && window.KoinoniaVisualPBR) ? window.KoinoniaVisualPBR : null;
@@ -66,9 +72,15 @@ function _getPbrApi() {
         buildAnimatedWaterfallSetPiece: typeof buildAnimatedWaterfallSetPiece === 'function' ? buildAnimatedWaterfallSetPiece : (winPbr && winPbr.buildAnimatedWaterfallSetPiece),
         buildCitadelSkylineBackdrop: typeof buildCitadelSkylineBackdrop === 'function' ? buildCitadelSkylineBackdrop : (winPbr && winPbr.buildCitadelSkylineBackdrop),
         buildBranchingTree: typeof buildBranchingTree === 'function' ? buildBranchingTree : (winPbr && winPbr.buildBranchingTree),
+        buildCurvedCoconutPalm: typeof buildCurvedCoconutPalm === 'function' ? buildCurvedCoconutPalm : (winPbr && winPbr.buildCurvedCoconutPalm),
+        buildBambooNipaPavilion: typeof buildBambooNipaPavilion === 'function' ? buildBambooNipaPavilion : (winPbr && winPbr.buildBambooNipaPavilion),
+        buildFiestaBuntingLine: typeof buildFiestaBuntingLine === 'function' ? buildFiestaBuntingLine : (winPbr && winPbr.buildFiestaBuntingLine),
+        buildCapizStarLantern: typeof buildCapizStarLantern === 'function' ? buildCapizStarLantern : (winPbr && winPbr.buildCapizStarLantern),
+        buildSunspireGrandSanctuary: typeof buildSunspireGrandSanctuary === 'function' ? buildSunspireGrandSanctuary : (winPbr && winPbr.buildSunspireGrandSanctuary),
         buildCoastalLighthouseLandmark: typeof buildCoastalLighthouseLandmark === 'function' ? buildCoastalLighthouseLandmark : (winPbr && winPbr.buildCoastalLighthouseLandmark),
         buildCoralStoneArchway: typeof buildCoralStoneArchway === 'function' ? buildCoralStoneArchway : (winPbr && winPbr.buildCoralStoneArchway),
         buildLagoonBellSanctuaryLandmark: typeof buildLagoonBellSanctuaryLandmark === 'function' ? buildLagoonBellSanctuaryLandmark : (winPbr && winPbr.buildLagoonBellSanctuaryLandmark),
+        createSoaringBirdFlock: typeof createSoaringBirdFlock === 'function' ? createSoaringBirdFlock : (winPbr && winPbr.createSoaringBirdFlock),
         createFriendlyIslandDogs: typeof createFriendlyIslandDogs === 'function' ? createFriendlyIslandDogs : (winPbr && winPbr.createFriendlyIslandDogs)
     };
 }
@@ -511,6 +523,192 @@ export const WEEK3_STEP_PROMPT_BANKS = Object.freeze({
     ])
 });
 
+export const WEEK4_DAY_VARIANTS = Object.freeze({
+    22: Object.freeze({
+        dayVariant: 'coral_sandbar_causeway',
+        zoneName: 'Coral Sandbar Causeway',
+        mechanicKey: 'sandbar_tidal_bridges',
+        mechanicLabel: 'Nipa Resting Huts & Tidal Stepping Bridges'
+    }),
+    23: Object.freeze({
+        dayVariant: 'star_lantern_outrigger_cove',
+        zoneName: 'Star-Lantern Pier & Outrigger Cove',
+        mechanicKey: 'outrigger_ferry_rafts',
+        mechanicLabel: 'Bamboo Ferry Rafts & Festive Bunting Arches'
+    }),
+    24: Object.freeze({
+        dayVariant: 'tidepool_stone_terraces',
+        zoneName: 'Tidepool Stone Terraces',
+        mechanicKey: 'tidepool_arch_bounce',
+        mechanicLabel: 'Coral-Stone Archways, Bamboo Catwalks & Reef Bounce Pads'
+    }),
+    25: Object.freeze({
+        dayVariant: 'lower_heritage_steps',
+        zoneName: 'Lower Heritage Stone Steps',
+        mechanicKey: 'heritage_quarry_lifts',
+        mechanicLabel: 'Coral-Stone Switchbacks & Twin Quarry Lifts'
+    }),
+    26: Object.freeze({
+        dayVariant: 'windward_belfry_ramparts',
+        zoneName: 'Windward Belfry Ramparts',
+        mechanicKey: 'belfry_wind_ramparts',
+        mechanicLabel: 'Crosswind Gust Corridors & Coral-Stone Shelters'
+    }),
+    27: Object.freeze({
+        dayVariant: 'twin_waterfall_terraces',
+        zoneName: 'Twin Waterfall Terraces',
+        mechanicKey: 'aqueduct_floodgate_bridges',
+        mechanicLabel: 'Twin Waterfalls, Aqueduct Spans & Sliding Floodgate'
+    }),
+    28: Object.freeze({
+        dayVariant: 'fiesta_courtyard_promenade',
+        zoneName: 'Fiesta Courtyard & Nipa Promenade',
+        mechanicKey: 'fiesta_pavilion_promenade',
+        mechanicLabel: 'Multi-Tier Nipa Pavilions, Bunting Spans & Watch-Decks'
+    }),
+    29: Object.freeze({
+        dayVariant: 'high_spire_ascent_gauntlet',
+        zoneName: 'High Spire Ascent Gauntlet',
+        mechanicKey: 'high_spire_gauntlet',
+        mechanicLabel: 'Stone Lifts, Crumbling Cliff Bridges & Coconut Ridges'
+    }),
+    30: Object.freeze({
+        dayVariant: 'dawnbreak_sunspire_citadel',
+        zoneName: 'Sunspire Grand Sanctuary & Fiesta Citadel',
+        mechanicKey: 'sunspire_grand_finale',
+        mechanicLabel: 'Co-Op Op 4: Sunspire Grand Sanctuary & Fiesta Causeway'
+    })
+});
+
+export const WEEK4_STEP_PROMPT_BANKS = Object.freeze({
+    22: Object.freeze([
+        Object.freeze({
+            q: 'You arrived at the West Nipa Resting Hut across the sandbar causeway! As a Peacemaker, what helps two teammates hear each other when they disagree?',
+            c: Object.freeze(['Listening calmly to both sides first', 'Naming what both people care about', 'Suggesting a respectful next step'])
+        }),
+        Object.freeze({
+            q: 'Tidal bridges link separate sandbars into one lively lagoon. What small gesture bridges distance between different friend circles?',
+            c: Object.freeze(['Inviting someone new to sit together', 'Learning people’s names and stories', 'Sharing credit generously across groups'])
+        }),
+        Object.freeze({
+            q: 'North Lagoon Peace Causeway is glowing bright! Why does true peacemaking take courage rather than just avoiding tough topics?',
+            c: Object.freeze(['Honest kindness heals deeper than silence', 'It protects trust before hurt grows', 'It keeps the whole crew walking in unity'])
+        })
+    ]),
+    23: Object.freeze([
+        Object.freeze({
+            q: 'You glided by bamboo ferry raft to the West Outrigger Headland! How can you notice when a quieter teammate has a great idea to share?',
+            c: Object.freeze(['Pause and ask for their perspective', 'Give them space without interrupting', 'Affirm their insight in front of the group'])
+        }),
+        Object.freeze({
+            q: 'Star-lanterns glow brightest when strung together along the cove pier. What makes a community space feel genuinely welcoming from the moment someone arrives?',
+            c: Object.freeze(['A warm greeting and eye contact', 'Making room at the table right away', 'Explaining what is happening clearly'])
+        }),
+        Object.freeze({
+            q: 'North Lantern Cove Sanctuary lit! Who is one person in your week who could use an encouraging check-in message today?',
+            c: Object.freeze(['A friend carrying a heavy workload', 'Someone who has been quiet lately', 'A mentor or helper I want to thank'])
+        })
+    ]),
+    24: Object.freeze([
+        Object.freeze({
+            q: 'You vaulted onto the West Coral Arch Terrace! Showing up faithfully for 24 days takes steady grit. Which daily habit has helped you grow most recently?',
+            c: Object.freeze(['Starting tasks early instead of rushing', 'Keeping promises even when tired', 'Taking a calm pause before reacting'])
+        }),
+        Object.freeze({
+            q: 'Crumbling bamboo catwalks reward nimble, focused footing. How do you stay committed to a long goal when initial excitement wears off?',
+            c: Object.freeze(['Break big milestones into small steps', 'Check in with an encouraging friend', 'Remember why the goal matters to others'])
+        }),
+        Object.freeze({
+            q: 'North Tidepool Sanctuary Terrace gleams in golden sunrise! What makes a good reputation worth far more than quick applause?',
+            c: Object.freeze(['People feel safe counting on you', 'It lasts long after one event ends', 'It reflects steady character in private'])
+        })
+    ]),
+    25: Object.freeze([
+        Object.freeze({
+            q: 'You climbed the coral-stone switchbacks to the West Heritage Terrace! Who on your team or in your circle deserves a genuine shout-out this week?',
+            c: Object.freeze(['Someone serving quietly behind the scenes', 'A friend who kept spirits light and joyful', 'A teammate who stepped up in a pinch'])
+        }),
+        Object.freeze({
+            q: 'Twin quarry lifts raise heavy stones smoothly together. Why does celebrating a teammate’s win make the whole community stronger?',
+            c: Object.freeze(['Joy multiplies when nobody competes for credit', 'It shows people their effort is truly seen', 'It builds trust for bigger projects ahead'])
+        }),
+        Object.freeze({
+            q: 'Upper Heritage Overlook unlocked beneath the coconut palms! What favorite memory from walking with friends has encouraged you lately?',
+            c: Object.freeze(['Laughing through an unexpected hiccup', 'Finishing a tricky project side by side', 'Sharing a simple meal after hard work'])
+        })
+    ]),
+    26: Object.freeze([
+        Object.freeze({
+            q: 'You crossed the windward gust corridor to the West Shelter Bastion! What turns a busy setup day into warm hospitality for guests?',
+            c: Object.freeze(['Preparing details before people arrive', 'Welcoming newcomers with relaxed warmth', 'Sharing tasks cheerfully so nobody burns out'])
+        }),
+        Object.freeze({
+            q: 'Carved coral-stone shelters keep star-lanterns burning steady in coastal breezes. What healthy boundary protects your energy so you can serve gladly?',
+            c: Object.freeze(['Asking for help when a load gets heavy', 'Protecting real rest and sleep', 'Focusing on one clear task at a time'])
+        }),
+        Object.freeze({
+            q: 'North Windward Belfry Plaza shines across Sunspire Town! What is your favorite way to make guests feel right at home?',
+            c: Object.freeze(['Sharing good food and warm conversation', 'Introducing them to friendly faces', 'Listening curiously to their story'])
+        })
+    ]),
+    27: Object.freeze([
+        Object.freeze({
+            q: 'You crossed the aqueduct spillway beside the foaming twin waterfalls! How does a joyful attitude shift the atmosphere during routine chores?',
+            c: Object.freeze(['It lifts energy for everyone nearby', 'It turns tedious work into fellowship', 'It reminds us we are building something good'])
+        }),
+        Object.freeze({
+            q: 'Timing the sliding floodgate bridge takes patient rhythm. When plans run behind schedule, what helps you stay upbeat and helpful?',
+            c: Object.freeze(['Focus on what we can still do well', 'Offer a calm smile instead of panic', 'Jump in where the bottleneck is'])
+        }),
+        Object.freeze({
+            q: 'Twin Falls Summit Chimes ring across the coast! What simple thing instantly brings gratitude and gladness to your day?',
+            c: Object.freeze(['Good music and fresh coastal air', 'Encouraging moments with close friends', 'Seeing someone else smile because I helped'])
+        })
+    ]),
+    28: Object.freeze([
+        Object.freeze({
+            q: 'You reached the West Nipa Market Pavilion along the Fiesta Promenade! Which of the four crew roles feels most natural to how you serve others?',
+            c: Object.freeze(['Navigator — mapping clear paths ahead', 'Builder — organizing and getting things done', 'Light-Bearer or Peacemaker — lifting hearts'])
+        }),
+        Object.freeze({
+            q: 'Multi-tier pavilions and fiesta bunting shine because many hands pitch in. How do you appreciate teammates whose strengths differ from yours?',
+            c: Object.freeze(['Ask to learn from what they do best', 'Trust them to lead in their sweet spot', 'Thank them specifically for their unique gift'])
+        }),
+        Object.freeze({
+            q: 'Upper Promenade Bell-Post is lit for the festival! Why is accountability sweeter when shared among trusted friends?',
+            c: Object.freeze(['Friends remind us gently of our best self', 'We celebrate honest progress together', 'Nobody has to carry growth all alone'])
+        })
+    ]),
+    29: Object.freeze([
+        Object.freeze({
+            q: 'From the West Panoramic Coconut Ridge you can see the whole journey behind you! What highlight from these 29 days are you most grateful for?',
+            c: Object.freeze(['Growing steadier through small daily steps', 'Deepening trust and friendship with others', 'Learning to stay calm when winds pick up'])
+        }),
+        Object.freeze({
+            q: 'You cleared the crumbling cliff bridges to the East Terrace! What kind of servant leader do you hope to keep becoming next month?',
+            c: Object.freeze(['Humble, dependable, and quick to help', 'Courageous in bringing peace and unity', 'Consistent in both tiny and big commitments'])
+        }),
+        Object.freeze({
+            q: 'Sunspire Amphitheater Crest glows in golden light! Before tomorrow’s Grand Finale, who is one person you want to thank for walking alongside you?',
+            c: Object.freeze(['A friend who always shows up kindly', 'A leader or family member who cheers me on', 'A teammate who made hard work lighter'])
+        })
+    ]),
+    30: Object.freeze([
+        Object.freeze({
+            q: 'You synced the West Star-Lantern Co-Op Switch on the fiesta-lit causeway! What teamwork lesson from Dawnbreak stands out most to you?',
+            c: Object.freeze(['Two working together accomplish far more', 'Kindness and trust outlast any storm', 'Everyone’s steady contribution matters'])
+        }),
+        Object.freeze({
+            q: 'Both Grand Finale Co-Op Switches are blazing across the citadel! How will you bring this same crew spirit into real-life community this week?',
+            c: Object.freeze(['Show up reliably for my small group', 'Encourage someone who feels overlooked', 'Serve gladly without waiting to be asked'])
+        }),
+        Object.freeze({
+            q: 'THE SUNSPIRE GRAND SANCTUARY IS LIT — Happy Day 30! What friendship or character habit from this journey will you keep shining forward?',
+            c: Object.freeze(['Leading with warm gratitude every day', 'Building people up with honest encouragement', 'Walking faithfully alongside my community'])
+        })
+    ])
+});
+
 const OVERLAY_ID = 'koinoniaDawnbreakOverlay';
 const SEASON_SLUG = 'jan-2027-dawnbreak';
 
@@ -713,7 +911,8 @@ export function buildDawnbreakMissionLayout(dayDef = {}) {
     const week1Meta = WEEK1_DAY_VARIANTS[dayNum] || null;
     const week2Meta = WEEK2_DAY_VARIANTS[dayNum] || null;
     const week3Meta = WEEK3_DAY_VARIANTS[dayNum] || null;
-    const activeVariantMeta = week1Meta || week2Meta || week3Meta;
+    const week4Meta = WEEK4_DAY_VARIANTS[dayNum] || null;
+    const activeVariantMeta = week1Meta || week2Meta || week3Meta || week4Meta;
 
     const layout = {
         day: dayNum,
@@ -1237,6 +1436,94 @@ export function buildDawnbreakMissionLayout(dayDef = {}) {
                 { id: 'd20_t2', label: 'East Coral Terrace Beacon', x: 9.8, y: 2.05, z: -1.8, completed: false, requiresCarry: false },
                 { id: 'd20_t3', label: 'Sunken Reef Heart Sanctuary', x: 0.0, y: 2.65, z: -12.6, completed: false, requiresCarry: false }
             ];
+        } else if (variant === 'coral_sandbar_causeway') {
+            // Day 22 (Week 4 ~2x Expanded): Coral Sandbar Causeway (Bamboo Nipa Huts & Tidal Stepping Bridges)
+            layout.bounds = { minX: -28.0, maxX: 28.0, minZ: -32.0, maxZ: 26.0 };
+            layout.islandRadius = 32.0;
+            layout.spawn = { x: 0.0, y: 0.45, z: 20.5 };
+            layout.botSpawn = { x: -3.0, y: 0.45, z: 20.0 };
+            layout.chapelPos = { x: 0.0, y: 0.45, z: -26.8 };
+            layout.anchorPos = { x: 6.2, y: 0.45, z: 19.2 };
+            layout.dockSupplyPos = { x: -6.2, y: 0.45, z: 19.2 };
+            layout.spirePos = { x: 0.0, y: 0.45, z: -26.8 };
+            layout.palmCoords = [
+                [-14.2, 21.5, 1.12], [14.2, 21.5, 1.12], [-22.5, 8.2, 1.16],
+                [22.5, -1.2, 1.16], [-12.5, -24.5, 1.18], [12.5, -24.5, 1.18]
+            ];
+            layout.lanternPosts = [[-7.2, 18.8], [7.2, 18.8], [-15.2, 8.8], [15.2, -0.5], [-6.8, -20.2], [6.8, -20.2]];
+            layout.banners = [[-5.6, -21.5], [5.6, -21.5]];
+            layout.steppingStones = [[-8.5, 12.2], [0.0, 1.2], [8.5, -12.2]];
+            layout.targets = [
+                { id: 'd22_t1', label: 'West Nipa Resting Hut Sandbar', x: -16.5, y: 0.45, z: 5.5, completed: false },
+                { id: 'd22_t2', label: 'East Coral-Sandbar Hut', x: 16.5, y: 0.45, z: -3.5, completed: false },
+                { id: 'd22_t3', label: 'North Lagoon Peace Causeway', x: 0.0, y: 0.45, z: -21.5, completed: false }
+            ];
+        } else if (variant === 'star_lantern_outrigger_cove') {
+            // Day 23 (Week 4 ~2x Expanded): Star-Lantern Pier & Outrigger Cove (Moving Bamboo Ferry Rafts & Fiesta Arches)
+            layout.bounds = { minX: -28.0, maxX: 28.0, minZ: -32.0, maxZ: 26.0 };
+            layout.islandRadius = 32.0;
+            layout.spawn = { x: 0.0, y: 0.45, z: 21.0 };
+            layout.botSpawn = { x: -3.0, y: 0.45, z: 20.5 };
+            layout.chapelPos = { x: 0.0, y: 0.45, z: -27.2 };
+            layout.anchorPos = { x: 6.4, y: 0.45, z: 19.6 };
+            layout.dockSupplyPos = { x: -6.4, y: 0.45, z: 19.6 };
+            layout.spirePos = { x: 0.0, y: 0.45, z: -27.2 };
+            layout.palmCoords = [
+                [-14.5, 22.0, 1.12], [14.5, 22.0, 1.12], [-22.8, 5.5, 1.18],
+                [22.8, -2.5, 1.18], [-12.2, -25.2, 1.16], [12.2, -25.2, 1.16]
+            ];
+            layout.lanternPosts = [[-7.4, 19.2], [7.4, 19.2], [-15.8, 6.4], [15.8, -1.0], [-6.8, -20.8], [6.8, -20.8]];
+            layout.banners = [[-5.8, -22.2], [5.8, -22.2]];
+            layout.steppingStones = [[-8.5, 11.8], [0.0, -0.5], [8.5, -13.0]];
+            layout.targets = [
+                { id: 'd23_t1', label: 'West Outrigger Cove Headland', x: -17.0, y: 0.45, z: 3.0, completed: false },
+                { id: 'd23_t2', label: 'East Star-Lantern Reef Pier', x: 17.0, y: 0.45, z: -4.0, completed: false },
+                { id: 'd23_t3', label: 'North Lantern Cove Sanctuary', x: 0.0, y: 0.45, z: -22.0, completed: false }
+            ];
+        } else if (variant === 'tidepool_stone_terraces') {
+            // Day 24 (Week 4 ~2x Expanded): Tidepool Stone Terraces (Coral-Stone Archways, Bamboo Catwalks & Bounce Pads)
+            layout.bounds = { minX: -28.0, maxX: 28.0, minZ: -32.0, maxZ: 26.0 };
+            layout.islandRadius = 32.0;
+            layout.spawn = { x: 0.0, y: 0.45, z: 21.0 };
+            layout.botSpawn = { x: -3.0, y: 0.45, z: 20.5 };
+            layout.chapelPos = { x: 0.0, y: 3.15, z: -27.4 };
+            layout.anchorPos = { x: 6.4, y: 0.45, z: 19.8 };
+            layout.dockSupplyPos = { x: -6.4, y: 0.45, z: 19.8 };
+            layout.spirePos = { x: 0.0, y: 3.15, z: -27.4 };
+            layout.palmCoords = [
+                [-14.8, 22.0, 1.12], [14.8, 22.0, 1.12], [-22.4, 6.2, 1.16],
+                [22.4, -2.5, 1.16], [-12.2, -25.4, 1.18], [12.2, -25.4, 1.18]
+            ];
+            layout.lanternPosts = [[-7.2, 19.4], [7.2, 19.4], [-15.2, 7.2], [15.2, -1.2], [-6.8, -21.0], [6.8, -21.0]];
+            layout.banners = [[-5.8, -22.5], [5.8, -22.5]];
+            layout.steppingStones = [[-10.2, 13.8], [0.0, -0.5], [10.2, -13.2]];
+            layout.targets = [
+                { id: 'd24_t1', label: 'West Coral Arch Terrace', x: -16.0, y: 1.85, z: 4.0, completed: false, requiresCarry: false },
+                { id: 'd24_t2', label: 'East Reef Bounce Overlook', x: 16.0, y: 2.25, z: -4.5, completed: false, requiresCarry: false },
+                { id: 'd24_t3', label: 'North Tidepool Sanctuary Terrace', x: 0.0, y: 3.15, z: -22.5, completed: false, requiresCarry: false }
+            ];
+        } else if (variant === 'lower_heritage_steps') {
+            // Day 25 (Week 4 ~2x Expanded): Lower Heritage Stone Steps (Wide Coral-Stone Switchbacks & Twin Quarry Lifts)
+            layout.bounds = { minX: -28.0, maxX: 28.0, minZ: -32.0, maxZ: 26.0 };
+            layout.islandRadius = 32.0;
+            layout.spawn = { x: 0.0, y: 0.45, z: 21.5 };
+            layout.botSpawn = { x: -3.2, y: 0.45, z: 21.0 };
+            layout.chapelPos = { x: 0.0, y: 4.85, z: -27.6 };
+            layout.anchorPos = { x: 6.4, y: 0.45, z: 20.0 };
+            layout.dockSupplyPos = { x: -6.4, y: 0.45, z: 20.0 };
+            layout.spirePos = { x: 0.0, y: 4.85, z: -27.6 };
+            layout.palmCoords = [
+                [-14.8, 22.4, 1.14], [14.8, 22.4, 1.14], [-22.6, 6.8, 1.18],
+                [22.6, -2.5, 1.18], [-12.5, -25.6, 1.2], [12.5, -25.6, 1.2]
+            ];
+            layout.lanternPosts = [[-7.6, 19.8], [7.6, 19.8], [-15.5, 7.6], [15.5, -1.5], [-7.0, -21.2], [7.0, -21.2]];
+            layout.banners = [[-6.0, -22.8], [6.0, -22.8]];
+            layout.steppingStones = [[-10.8, 12.8], [0.0, 0.0], [10.8, -13.5]];
+            layout.targets = [
+                { id: 'd25_t1', label: 'West Coral-Stone Switchback', x: -16.5, y: 2.25, z: 4.5, completed: false },
+                { id: 'd25_t2', label: 'East Heritage Quarry Terrace', x: 16.5, y: 2.75, z: -4.5, completed: false },
+                { id: 'd25_t3', label: 'Upper Heritage Overlook', x: 0.0, y: 4.85, z: -22.5, completed: false }
+            ];
         } else {
             layout.spawn = { x: 0, y: 0.45, z: 11.0 };
             layout.botSpawn = { x: -2.2, y: 0.45, z: 10.6 };
@@ -1265,8 +1552,116 @@ export function buildDawnbreakMissionLayout(dayDef = {}) {
                 ];
         }
     } else {
-        // spire_terraces (Multi-Level Mediterranean Hillside Town)
-        layout.spawn = { x: 0, y: 0.65, z: 11.6 };
+        // spire_terraces (Week 4 Days 26–30 ~2x Expanded Filipino Coastal Heritage Terraces & Sunspire Grand Finale)
+        const variant = layout.dayVariant;
+        if (variant === 'windward_belfry_ramparts') {
+            layout.bounds = { minX: -28.0, maxX: 28.0, minZ: -32.0, maxZ: 26.0 };
+            layout.islandRadius = 32.0;
+            layout.spawn = { x: 0.0, y: 0.65, z: 21.5 };
+            layout.botSpawn = { x: -3.0, y: 0.65, z: 21.0 };
+            layout.chapelPos = { x: 0.0, y: 4.65, z: -27.5 };
+            layout.anchorPos = { x: 6.4, y: 0.65, z: 20.0 };
+            layout.dockSupplyPos = { x: -6.4, y: 0.65, z: 20.0 };
+            layout.spirePos = { x: 0.0, y: 4.65, z: -27.5 };
+            layout.palmCoords = [
+                [-14.8, 22.5, 1.14], [14.8, 22.5, 1.14], [-22.5, 7.0, 1.18],
+                [22.5, -2.0, 1.18], [-12.5, -25.8, 1.2], [12.5, -25.8, 1.2]
+            ];
+            layout.lanternPosts = [[-7.2, 19.6], [7.2, 19.6], [-15.4, 7.6], [15.4, -1.8], [-6.8, -21.0], [6.8, -21.0]];
+            layout.banners = [[-6.0, -22.5], [6.0, -22.5]];
+            layout.steppingStones = [[-10.0, 13.0], [0.0, 0.2], [10.0, -13.0]];
+            layout.targets = [
+                { id: 'd26_t1', label: 'West Windbreak Shelter Bastion', x: -16.5, y: 2.45, z: 5.0, completed: false, requiresCarry: false },
+                { id: 'd26_t2', label: 'East Belfry Rampart Watch', x: 16.5, y: 2.85, z: -4.5, completed: false, requiresCarry: false },
+                { id: 'd26_t3', label: 'North Windward Belfry Plaza', x: 0.0, y: 4.65, z: -22.5, completed: false, requiresCarry: false }
+            ];
+        } else if (variant === 'twin_waterfall_terraces') {
+            layout.bounds = { minX: -28.0, maxX: 28.0, minZ: -32.0, maxZ: 26.0 };
+            layout.islandRadius = 32.0;
+            layout.spawn = { x: -2.5, y: 0.65, z: 21.5 };
+            layout.botSpawn = { x: -5.4, y: 0.65, z: 21.0 };
+            layout.chapelPos = { x: 0.0, y: 4.85, z: -27.8 };
+            layout.anchorPos = { x: 6.2, y: 0.65, z: 20.2 };
+            layout.dockSupplyPos = { x: -8.5, y: 0.65, z: 20.2 };
+            layout.spirePos = { x: 0.0, y: 4.85, z: -27.8 };
+            layout.palmCoords = [
+                [-14.8, 22.4, 1.14], [14.8, 22.4, 1.14], [-22.6, 6.8, 1.18],
+                [22.6, -2.0, 1.18], [-12.6, -25.8, 1.2], [12.6, -25.8, 1.2]
+            ];
+            layout.lanternPosts = [[-7.4, 19.8], [7.4, 19.8], [-15.2, 7.2], [15.2, -1.8], [-6.8, -21.2], [6.8, -21.2]];
+            layout.banners = [[-6.0, -22.8], [6.0, -22.8]];
+            layout.steppingStones = [[-10.2, 13.0], [0.0, 0.0], [10.2, -13.2]];
+            layout.targets = [
+                { id: 'd27_t1', label: 'West Aqueduct Spillway', x: -16.5, y: 2.45, z: 4.5, completed: false },
+                { id: 'd27_t2', label: 'East Floodgate Terrace', x: 16.5, y: 3.05, z: -4.5, completed: false },
+                { id: 'd27_t3', label: 'Twin Falls Summit Chimes', x: 0.0, y: 4.85, z: -22.5, completed: false }
+            ];
+        } else if (variant === 'fiesta_courtyard_promenade') {
+            layout.bounds = { minX: -28.0, maxX: 28.0, minZ: -32.0, maxZ: 26.0 };
+            layout.islandRadius = 32.0;
+            layout.spawn = { x: 0.0, y: 0.65, z: 21.5 };
+            layout.botSpawn = { x: -3.2, y: 0.65, z: 21.0 };
+            layout.chapelPos = { x: 0.0, y: 4.65, z: -27.6 };
+            layout.anchorPos = { x: 6.4, y: 0.65, z: 20.0 };
+            layout.dockSupplyPos = { x: -6.4, y: 0.65, z: 20.0 };
+            layout.spirePos = { x: 0.0, y: 4.65, z: -27.6 };
+            layout.palmCoords = [
+                [-14.6, 22.4, 1.14], [14.6, 22.4, 1.14], [-22.6, 6.8, 1.18],
+                [22.6, -2.0, 1.18], [-12.4, -25.6, 1.2], [12.4, -25.6, 1.2]
+            ];
+            layout.lanternPosts = [[-7.4, 19.6], [7.4, 19.6], [-15.2, 7.2], [15.2, -1.8], [-6.8, -21.0], [6.8, -21.0]];
+            layout.banners = [[-6.2, -22.5], [6.2, -22.5]];
+            layout.steppingStones = [[-10.4, 13.0], [0.0, 0.0], [10.4, -13.2]];
+            layout.targets = [
+                { id: 'd28_t1', label: 'West Nipa Market Pavilion', x: -16.5, y: 2.45, z: 4.5, completed: false },
+                { id: 'd28_t2', label: 'East Fiesta Watch-Deck', x: 16.5, y: 2.95, z: -4.5, completed: false },
+                { id: 'd28_t3', label: 'Upper Promenade Bell-Post', x: 0.0, y: 4.65, z: -22.5, completed: false }
+            ];
+        } else if (variant === 'high_spire_ascent_gauntlet') {
+            layout.bounds = { minX: -28.0, maxX: 28.0, minZ: -32.0, maxZ: 26.0 };
+            layout.islandRadius = 32.0;
+            layout.spawn = { x: 0.0, y: 0.65, z: 21.5 };
+            layout.botSpawn = { x: -3.2, y: 0.65, z: 21.0 };
+            layout.chapelPos = { x: 0.0, y: 5.25, z: -27.8 };
+            layout.anchorPos = { x: 6.4, y: 0.65, z: 20.0 };
+            layout.dockSupplyPos = { x: -6.4, y: 0.65, z: 20.0 };
+            layout.spirePos = { x: 0.0, y: 5.25, z: -27.8 };
+            layout.palmCoords = [
+                [-15.0, 22.5, 1.15], [15.0, 22.5, 1.15], [-22.8, 7.2, 1.2],
+                [22.8, -2.0, 1.2], [-12.6, -26.0, 1.22], [12.6, -26.0, 1.22]
+            ];
+            layout.lanternPosts = [[-7.6, 19.6], [7.6, 19.6], [-15.4, 7.6], [15.4, -1.8], [-6.8, -21.2], [6.8, -21.2]];
+            layout.banners = [[-6.2, -22.8], [6.2, -22.8]];
+            layout.steppingStones = [[-10.6, 13.0], [0.0, 0.0], [10.6, -13.2]];
+            layout.targets = [
+                { id: 'd29_t1', label: 'West Panoramic Coconut Ridge', x: -16.5, y: 2.65, z: 4.5, completed: false },
+                { id: 'd29_t2', label: 'East Cliff-Bridge Terrace', x: 16.5, y: 3.35, z: -4.5, completed: false },
+                { id: 'd29_t3', label: 'Sunspire Amphitheater Crest', x: 0.0, y: 5.25, z: -22.5, completed: false }
+            ];
+        } else if (variant === 'dawnbreak_sunspire_citadel') {
+            // Day 30 (Co-Op Op 4 Grand Finale): Sunspire Grand Sanctuary & Fiesta Citadel
+            layout.bounds = { minX: -28.0, maxX: 28.0, minZ: -33.0, maxZ: 26.0 };
+            layout.islandRadius = 33.0;
+            layout.spawn = { x: 0.0, y: 0.65, z: 22.0 };
+            layout.botSpawn = { x: -3.2, y: 0.65, z: 21.4 };
+            layout.chapelPos = { x: 0.0, y: 4.85, z: -26.5 };
+            layout.anchorPos = { x: 6.4, y: 0.65, z: 20.2 };
+            layout.dockSupplyPos = { x: -6.4, y: 0.65, z: 20.2 };
+            layout.spirePos = { x: 0.0, y: 4.85, z: -26.5 };
+            layout.palmCoords = [
+                [-15.2, 22.8, 1.15], [15.2, 22.8, 1.15], [-22.8, 4.5, 1.2],
+                [22.8, 4.5, 1.2], [-14.2, -24.5, 1.22], [14.2, -24.5, 1.22]
+            ];
+            layout.lanternPosts = [[-7.6, 19.6], [7.6, 19.6], [-15.0, 5.2], [15.0, 5.2], [-8.0, -18.5], [8.0, -18.5]];
+            layout.banners = [[-7.0, -19.8], [7.0, -19.8]];
+            layout.steppingStones = [[-10.2, 11.8], [10.2, 11.8], [0.0, -8.5]];
+            layout.targets = [
+                { id: 'd30_op1', label: 'West Star-Lantern Co-Op Switch', x: -16.0, y: 2.65, z: 2.0, completed: false, coopPlate: true },
+                { id: 'd30_op2', label: 'East Star-Lantern Co-Op Switch', x: 16.0, y: 2.65, z: 2.0, completed: false, coopPlate: true },
+                { id: 'd30_op3', label: 'Sunspire Grand Sanctuary Beacon', x: 0.0, y: 4.85, z: -18.5, completed: false, isFinalSpire: true }
+            ];
+        } else {
+            layout.spawn = { x: 0, y: 0.65, z: 11.6 };
         layout.botSpawn = { x: -2.8, y: 0.65, z: 11.0 };
         layout.chapelPos = { x: 0, y: 4.2, z: -16.6 };
         layout.anchorPos = { x: 0, y: 0.65, z: 6.2 };
@@ -1298,6 +1693,7 @@ export function buildDawnbreakMissionLayout(dayDef = {}) {
                 { id: 't3', label: 'Amphitheater Steps', x: -5.5, z: -2.2, completed: false, requiresCarry: objectiveType === 'repair_supplies' },
                 { id: 't4', label: 'Sunspire Plaza Crest', x: 0.0, z: -12.4, completed: false, requiresCarry: objectiveType === 'repair_supplies' }
             ];
+        }
         }
     }
 
@@ -1410,16 +1806,21 @@ export class DawnbreakMissionEngine {
         this.windBoostRings = [];
         this.sluiceGateSwitch = null;
 
-        // v211–v214 Procedural PBR, Citadel, Lighthouse & Bell-Sanctuary handles
+        // v211–v215 Procedural PBR, Citadel, Lighthouse, Bell-Sanctuary & Sunspire Grand Sanctuary handles
         this.pbrTextureSet = null;
         this.citadelLightingHandle = null;
+        this.citadelSkylineGroup = null;
         this.torchClusterHandle = null;
         this.waterfallSetPiece = null;
         this.lighthouseHandle = null;
         this.bellSanctuaryHandle = null;
+        this.sunspireSanctuaryHandle = null;
+        this.soaringBirdsHandle = null;
+        this.capizLanternHandles = [];
         this.islandDogsHandle = null;
         this.palmBranchesMesh = null;
         this.palmUpperCrownsMesh = null;
+        this.palmCoconutsMesh = null;
         this._surfaceScratch = { onGround: false, groundY: 0.65, platform: null };
 
         // Active Crew Role ability state & Mini-Map state
@@ -1841,6 +2242,33 @@ export class DawnbreakMissionEngine {
         if (this.dayVariant === 'summit_bell_sanctuary_citadel') {
             return `Step 1: Cross moving ferry bridges & sync both Co-Op Sanctuary switches (${doneCount}/${total})`;
         }
+        if (this.dayVariant === 'coral_sandbar_causeway') {
+            return `Step 1: Cross the tidal sandbar bridges & Bamboo Nipa huts (${doneCount}/${total})`;
+        }
+        if (this.dayVariant === 'star_lantern_outrigger_cove') {
+            return `Step 1: Ride the bamboo ferry rafts under fiesta bunting arches (${doneCount}/${total})`;
+        }
+        if (this.dayVariant === 'tidepool_stone_terraces') {
+            return `Step 1: Bounce off reef pads & cross crumbling bamboo catwalks (${doneCount}/${total})`;
+        }
+        if (this.dayVariant === 'lower_heritage_steps') {
+            return `Step 1: Climb coral-stone switchbacks & ride both quarry lifts (${doneCount}/${total})`;
+        }
+        if (this.dayVariant === 'windward_belfry_ramparts') {
+            return `Step 1: Shelter behind coral-stone windbreaks & light belfry beacons (${doneCount}/${total})`;
+        }
+        if (this.dayVariant === 'twin_waterfall_terraces') {
+            return `Step 1: Cross aqueduct bridges & time the sliding floodgate (${doneCount}/${total})`;
+        }
+        if (this.dayVariant === 'fiesta_courtyard_promenade') {
+            return `Step 1: Leap across Nipa pavilions, fiesta bunting & bounce pads (${doneCount}/${total})`;
+        }
+        if (this.dayVariant === 'high_spire_ascent_gauntlet') {
+            return `Step 1: Ride rising stone lifts & sprint across cliff bridges (${doneCount}/${total})`;
+        }
+        if (this.dayVariant === 'dawnbreak_sunspire_citadel') {
+            return `Step 1: Sync both Fiesta Co-Op switches & ignite the Sunspire Grand Sanctuary (${doneCount}/${total})`;
+        }
         if (this.isBoatMode) {
             return `Step 1: Sail to the glowing Channel Buoy (${doneCount}/${total})`;
         }
@@ -2123,9 +2551,9 @@ export class DawnbreakMissionEngine {
         if (typeof _createRig === 'function') {
             this.cameraRig = _createRig({
                 canvas,
-                azimuth: 0.0,
-                elevation: this.isBoatMode ? 0.44 : 0.52,
-                radius: this.isBoatMode ? 20.5 : 17.5,
+                azimuth: this.isBoatMode ? 0.36 : 0.0,
+                elevation: this.isBoatMode ? 0.46 : 0.52,
+                radius: 17.5,
                 minRadius: 8.5,
                 maxRadius: 42.0,
                 lookX: this.playerPos.x,
@@ -2135,6 +2563,7 @@ export class DawnbreakMissionEngine {
                 ignoreSelector: 'button, a, input, [data-kdb-joy], [data-kdb-modal-slot], .kdb-joy-pad, .kdb-controls-bottom, .kdb-action-cluster, .kdb-card, .kdb-hud-top, .kdb-hud-actions, .kdb-role-wheel'
             });
             this.cameraRig.applyViewport(this.camera, safeW, safeH);
+            this.cameraRig.update(this.camera, 0, this.playerPos);
         }
 
         // 1. Scenic Ocean & Horizon Backdrop (no circular island disc!)
@@ -3010,11 +3439,11 @@ export class DawnbreakMissionEngine {
         const sandMat = new T.MeshStandardMaterial({ color: 0xFDE68A, roughness: 0.92, flatShading: true });
         const pierMat = pm.timber;
 
-        // Starter wooden launch dock (South)
-        const startDock = new T.Mesh(new T.BoxGeometry(9.0, 0.55, 4.5), pierMat);
-        startDock.position.set(0, 0.25, 20.5);
+        // Starter wooden launch dock moored cleanly on the port-stern side of spawn (v215 clear LOS!)
+        const startDock = new T.Mesh(new T.BoxGeometry(7.2, 0.55, 4.2), pierMat);
+        startDock.position.set(-6.2, 0.25, 18.8);
         this.scene.add(startDock);
-        this._registerBoxCollider(0, 20.5, 9.0, 4.5, 4.0, 'start_dock');
+        this._registerBoxCollider(-6.2, 18.8, 7.2, 4.2, 1.6, 'start_dock');
 
         // North Lighthouse Islet & Dock
         const lhIsland = new T.Mesh(new T.BoxGeometry(11.5, 1.4, 8.0), sandMat);
@@ -3044,10 +3473,12 @@ export class DawnbreakMissionEngine {
             this._registerBoxCollider(sx, sz, rad * 1.3, rad * 1.05, h + 1, `sea_stack_${i}`);
         }
 
-        // Day 7 Finale Enhancement: Illuminated Harbor Citadel Skyline behind launch + Wind-Boost Rings!
+        // Day 7 Finale Enhancement: Illuminated Harbor Citadel Skyline cleanly framing the North horizon
+        // behind the Lighthouse Islet & Wind-Boost Rings (v215: zero masonry obstructing spawn camera!)
         if (this.layout.day === 7) {
             if (typeof pbrApi.buildCitadelSkylineBackdrop === 'function') {
-                this.scene.add(pbrApi.buildCitadelSkylineBackdrop(T, this.pbrTextureSet, { x: 0, y: 0, z: 25.5 }));
+                this.citadelSkylineGroup = pbrApi.buildCitadelSkylineBackdrop(T, this.pbrTextureSet, { x: 0, y: 0, z: -29.5 });
+                this.scene.add(this.citadelSkylineGroup);
             }
             const ringCoords = [[0.0, 8.5], [-6.0, -7.5], [6.0, -7.5]];
             for (let i = 0; i < ringCoords.length; i += 1) {
@@ -3060,7 +3491,7 @@ export class DawnbreakMissionEngine {
                 this.scene.add(ring);
                 this.windBoostRings.push({ x: rx, z: rz, radius: 2.6, cooldown: 0, mesh: ring });
             }
-            this._mountTorchBraziers([[-4.2, 0.55, 20.5], [4.2, 0.55, 20.5], [-4.5, 0.7, -19.5], [4.5, 0.7, -19.5]]);
+            this._mountTorchBraziers([[-9.2, 0.55, 18.8], [-3.2, 0.55, 18.8], [-4.5, 0.7, -19.5], [4.5, 0.7, -19.5]]);
         }
 
         // Floating Channel Buoys lining the sea route
@@ -3088,7 +3519,7 @@ export class DawnbreakMissionEngine {
         const startDock = new T.Mesh(new T.BoxGeometry(9.0, 0.55, 4.2), pm.timber);
         startDock.position.set(0, 0.25, 21.0);
         this.scene.add(startDock);
-        this._registerBoxCollider(0, 21.0, 9.0, 4.2, 4.0, 'slalom_start_dock');
+        this._registerBoxCollider(0, 21.0, 9.0, 4.2, 1.5, 'slalom_start_dock');
 
         const northIslet = new T.Mesh(new T.BoxGeometry(10.0, 1.4, 6.5), sandMat);
         northIslet.position.set(0, 0.0, -22.2);
@@ -3198,7 +3629,7 @@ export class DawnbreakMissionEngine {
         const startDock = new T.Mesh(new T.BoxGeometry(9.0, 0.55, 4.2), pm.timber);
         startDock.position.set(0, 0.25, 21.0);
         this.scene.add(startDock);
-        this._registerBoxCollider(0, 21.0, 9.0, 4.2, 4.0, 'arch_start_dock');
+        this._registerBoxCollider(0, 21.0, 9.0, 4.2, 1.5, 'arch_start_dock');
 
         const northIslet = new T.Mesh(new T.BoxGeometry(9.0, 1.4, 4.5), sandMat);
         northIslet.position.set(0, 0.0, -23.5);
@@ -3285,7 +3716,7 @@ export class DawnbreakMissionEngine {
         const startDock = new T.Mesh(new T.BoxGeometry(9.0, 0.55, 4.2), pm.timber);
         startDock.position.set(0, 0.25, 21.0);
         this.scene.add(startDock);
-        this._registerBoxCollider(0, 21.0, 9.0, 4.2, 4.0, 'supply_start_dock');
+        this._registerBoxCollider(0, 21.0, 9.0, 4.2, 1.5, 'supply_start_dock');
 
         const northIslet = new T.Mesh(new T.BoxGeometry(10.0, 1.4, 6.5), sandMat);
         northIslet.position.set(0, 0.0, -22.5);
@@ -3362,7 +3793,7 @@ export class DawnbreakMissionEngine {
         const startDock = new T.Mesh(new T.BoxGeometry(9.0, 0.55, 4.2), pm.timber);
         startDock.position.set(0, 0.25, 21.0);
         this.scene.add(startDock);
-        this._registerBoxCollider(0, 21.0, 9.0, 4.2, 4.0, 'rescue_start_dock');
+        this._registerBoxCollider(0, 21.0, 9.0, 4.2, 1.5, 'rescue_start_dock');
 
         // North Coastal Lighthouse Headland Islet & Rescue Pier
         const lhHeadland = new T.Mesh(new T.BoxGeometry(12.2, 1.5, 8.2), pm.cliff);
@@ -4458,7 +4889,7 @@ export class DawnbreakMissionEngine {
     }
 
     // -------------------------------------------------------------------------
-    // BIOME 4: coral_lagoon — Week 3 (Days 19–20) Unique Reef Courses + Default Coral Lagoon
+    // BIOME 4: coral_lagoon — Week 3 (Days 19–20) & Week 4 (Days 22–25 ~2x Expanded) Reef Courses
     // -------------------------------------------------------------------------
     _buildCoralLagoonBiome() {
         const variant = this.dayVariant || 'coral_lagoon';
@@ -4466,13 +4897,44 @@ export class DawnbreakMissionEngine {
             this._buildWeek3Day19CrystalLagoonFerryRafts();
         } else if (variant === 'sunken_reef_sanctuary_arches') {
             this._buildWeek3Day20SunkenReefSanctuaryArches();
+        } else if (variant === 'coral_sandbar_causeway') {
+            this._buildWeek4Day22CoralSandbarCauseway();
+        } else if (variant === 'star_lantern_outrigger_cove') {
+            this._buildWeek4Day23StarLanternOutriggerCove();
+        } else if (variant === 'tidepool_stone_terraces') {
+            this._buildWeek4Day24TidepoolStoneTerraces();
+        } else if (variant === 'lower_heritage_steps') {
+            this._buildWeek4Day25LowerHeritageSteps();
         } else {
             this._buildDefaultCoralLagoonBiome();
         }
     }
 
-    _mountCoralAndFishBackdrop() {
+    _mountCapizStarLanterns(spots = []) {
         const T = this.THREE;
+        const pbrApi = _getPbrApi();
+        if (typeof pbrApi.buildCapizStarLantern !== 'function' || !Array.isArray(spots)) return;
+        const isEco = this.graphicsMode === 'eco';
+        const limit = isEco ? Math.min(4, spots.length) : spots.length;
+        for (let i = 0; i < limit; i += 1) {
+            const sp = spots[i];
+            const star = pbrApi.buildCapizStarLantern(T, this.pbrTextureSet, {
+                x: sp.x,
+                y: sp.y || 0.45,
+                z: sp.z,
+                postHeight: sp.postHeight || 3.1,
+                starScale: sp.starScale || 0.95,
+                stonePost: Boolean(sp.stonePost),
+                accentHex: sp.accentHex || (i % 2 === 0 ? 0x38BDF8 : 0xF43F5E)
+            });
+            this.scene.add(star.group);
+            this.capizLanternHandles.push(star);
+        }
+    }
+
+    _mountCoralAndFishBackdrop(span = 36.0) {
+        const T = this.THREE;
+        const safeSpan = Math.max(36.0, Number(span) || 36.0);
         const sandFloorMat = new T.MeshStandardMaterial({ color: 0x99F6E4, roughness: 0.88, flatShading: true });
         const waterSurfaceMat = new T.MeshStandardMaterial({
             color: 0x22D3EE,
@@ -4481,10 +4943,10 @@ export class DawnbreakMissionEngine {
             transparent: true,
             opacity: 0.36
         });
-        const floor = new T.Mesh(new T.BoxGeometry(36.0, 0.8, 36.0), sandFloorMat);
+        const floor = new T.Mesh(new T.BoxGeometry(safeSpan, 0.8, safeSpan), sandFloorMat);
         floor.position.set(0, -0.55, -1.0);
         this.scene.add(floor);
-        const waterFilm = new T.Mesh(new T.PlaneGeometry(38.0, 38.0), waterSurfaceMat);
+        const waterFilm = new T.Mesh(new T.PlaneGeometry(safeSpan + 4.0, safeSpan + 4.0), waterSurfaceMat);
         waterFilm.rotation.x = -Math.PI / 2;
         waterFilm.position.set(0, 0.16, -1.0);
         this.scene.add(waterFilm);
@@ -4496,10 +4958,11 @@ export class DawnbreakMissionEngine {
                 color: 0xF472B6, emissive: 0xEC4899, emissiveIntensity: 0.5, roughness: 0.6
             });
             this.coralInstancedMesh = new T.InstancedMesh(cGeom, cMat, coralCount);
+            const spreadScale = safeSpan / 36.0;
             for (let i = 0; i < coralCount; i += 1) {
                 const side = i % 2 === 0 ? -1 : 1;
-                const cx = side * (5.2 + (i % 6) * 2.1);
-                const cz = -13.0 + i * 1.15;
+                const cx = side * (5.2 + (i % 6) * 2.1) * spreadScale;
+                const cz = (-13.0 + i * 1.15) * spreadScale;
                 this._dummy.position.set(cx, 0.55, cz);
                 this._dummy.rotation.set(0, i * 0.6, 0);
                 const sc = 0.75 + (i % 3) * 0.35;
@@ -4520,6 +4983,347 @@ export class DawnbreakMissionEngine {
             this.scene.add(fish);
             this.fishMeshes.push(fish);
         }
+    }
+
+    // DAY 22 (Week 4 ~2x Expanded): Coral Sandbar Causeway — Bamboo Nipa Resting Huts & Tidal Stepping Bridges
+    _buildWeek4Day22CoralSandbarCauseway() {
+        const T = this.THREE;
+        const pbrApi = _getPbrApi();
+        const pm = this._getPbrMats();
+        this._mountCoralAndFishBackdrop(62.0);
+        const sandMat = new T.MeshStandardMaterial({ color: 0xFDE68A, roughness: 0.9, flatShading: true });
+
+        // 1. Expanded South Entry Sandbar + West & East Resting-Hut Sandbars + North Sanctuary Sandbar
+        const sandbars = [
+            [0.0, 20.0, 20.0, 7.6, 'd22_south_sandbar'],
+            [-16.5, 5.5, 11.6, 10.0, 'd22_west_nipa_sandbar'],
+            [16.5, -3.5, 11.6, 10.0, 'd22_east_nipa_sandbar'],
+            [0.0, -22.5, 18.0, 11.0, 'd22_north_sanctuary_sandbar']
+        ];
+        for (let i = 0; i < sandbars.length; i += 1) {
+            const [sx, sz, sw, sd, label] = sandbars[i];
+            const base = new T.Mesh(new T.BoxGeometry(sw, 0.78, sd), sandMat);
+            base.position.set(sx, 0.08, sz);
+            const pathTop = new T.Mesh(new T.BoxGeometry(sw - 1.2, 0.14, sd - 1.2), pm.stone);
+            pathTop.position.set(sx, 0.44, sz);
+            this.scene.add(base, pathTop);
+            this._registerWalkableZone(sx - sw * 0.5, sx + sw * 0.5, sz - sd * 0.5, sz + sd * 0.5, 0.45, label);
+        }
+
+        // 2. Central sandbar connector hub & tidal stepping bridges linking the wide lagoon spans!
+        const hub = new T.Mesh(new T.BoxGeometry(8.8, 0.76, 8.8), sandMat);
+        hub.position.set(0.0, 0.08, 1.0);
+        this.scene.add(hub);
+        this._registerWalkableZone(-4.4, 4.4, -3.4, 5.4, 0.45, 'd22_central_sandbar_hub');
+
+        const tidalBridges = [
+            [-6.4, 13.8, 0.0], [-10.8, 10.2, 0.9],
+            [-7.4, 2.8, 1.6], [7.4, -1.0, 2.5],
+            [9.8, -11.6, 3.2], [5.4, -15.8, 4.1]
+        ];
+        for (let i = 0; i < tidalBridges.length; i += 1) {
+            const [tx, tz, ph] = tidalBridges[i];
+            const plank = new T.Mesh(new T.BoxGeometry(4.4, 0.45, 4.2), pm.timber);
+            plank.position.set(tx, 0.28, tz);
+            this.scene.add(plank);
+            this.dynamicPlatforms.push({
+                id: `d22_tidal_bridge_${i}`, type: 'tidal_stone', mesh: plank,
+                baseX: tx, baseY: 0.45, baseZ: tz, x: tx, y: 0.45, z: tz,
+                prevX: tx, prevY: 0.45, prevZ: tz, w: 4.4, d: 4.2,
+                ampY: 0.62, speed: 1.15, phase: ph, active: true
+            });
+        }
+
+        // 3. Bamboo Nipa Resting Huts, Fiesta Bunting & Glowing Capiz Star-Lanterns!
+        if (typeof pbrApi.buildBambooNipaPavilion === 'function') {
+            this.scene.add(pbrApi.buildBambooNipaPavilion(T, this.pbrTextureSet, { x: -20.2, y: 0.45, z: 8.2, rotationY: 0.72, scale: 0.98 }));
+            this.scene.add(pbrApi.buildBambooNipaPavilion(T, this.pbrTextureSet, { x: 20.2, y: 0.45, z: -6.2, rotationY: -0.72, scale: 0.98 }));
+            this.scene.add(pbrApi.buildBambooNipaPavilion(T, this.pbrTextureSet, { x: -6.8, y: 0.45, z: -25.6, rotationY: 0.35, scale: 0.92 }));
+        }
+        if (typeof pbrApi.buildFiestaBuntingLine === 'function') {
+            this.scene.add(pbrApi.buildFiestaBuntingLine(T, this.pbrTextureSet, { x: 0.0, y: 0.45, z: 16.5, span: 11.0, graphicsMode: this.graphicsMode }));
+            this.scene.add(pbrApi.buildFiestaBuntingLine(T, this.pbrTextureSet, { x: 0.0, y: 0.45, z: -17.5, span: 11.4, graphicsMode: this.graphicsMode }));
+        }
+        this._mountCapizStarLanterns([
+            { x: -6.5, y: 0.45, z: 17.5 }, { x: 6.5, y: 0.45, z: 17.5 },
+            { x: -12.5, y: 0.45, z: 8.8 }, { x: 12.5, y: 0.45, z: -0.4 },
+            { x: -6.2, y: 0.45, z: -18.5 }, { x: 6.2, y: 0.45, z: -18.5 }
+        ]);
+        if (typeof pbrApi.buildBranchingTree === 'function') {
+            for (const [tx, tz] of [[-8.8, 22.8], [8.8, 22.8], [-21.2, 2.2], [21.2, -0.5], [-8.2, -26.8], [8.2, -26.8]]) {
+                this.scene.add(pbrApi.buildBranchingTree(T, this.pbrTextureSet, { style: 'palm', x: tx, y: 0.45, z: tz, scale: 1.12 }));
+            }
+        }
+        this._buildBeaconPavilion(0.0, 0.45, -26.8);
+        this._mountTorchBraziers([
+            [-7.2, 0.45, 22.0], [7.2, 0.45, 22.0], [-19.2, 0.45, 3.2], [19.2, 0.45, -1.2], [-6.8, 0.45, -24.5], [6.8, 0.45, -24.5]
+        ]);
+    }
+
+    // DAY 23 (Week 4 ~2x Expanded): Star-Lantern Pier & Outrigger Cove — Bamboo Ferry Rafts & Fiesta Arches
+    _buildWeek4Day23StarLanternOutriggerCove() {
+        const T = this.THREE;
+        const pbrApi = _getPbrApi();
+        const pm = this._getPbrMats();
+        this._mountCoralAndFishBackdrop(62.0);
+
+        // 1. Wide Star-Lantern Timber Pier (South) + Distant West/East Reef Headlands + North Cove Sanctuary
+        const piers = [
+            [0.0, 20.5, 20.0, 7.6, pm.timber, 'd23_star_lantern_pier'],
+            [-17.0, 3.0, 11.4, 9.8, pm.stone, 'd23_west_headland'],
+            [17.0, -4.0, 11.4, 9.8, pm.stone, 'd23_east_headland'],
+            [0.0, -23.0, 18.0, 11.0, pm.stone, 'd23_north_cove_sanctuary']
+        ];
+        for (let i = 0; i < piers.length; i += 1) {
+            const [px, pz, pw, pd, mat, label] = piers[i];
+            const slab = new T.Mesh(new T.BoxGeometry(pw, 0.72, pd), mat);
+            slab.position.set(px, 0.1, pz);
+            this.scene.add(slab);
+            this._registerWalkableZone(px - pw * 0.5, px + pw * 0.5, pz - pd * 0.5, pz + pd * 0.5, 0.45, label);
+        }
+
+        // 2. Three Wide Moving Bamboo Ferry Rafts gliding across the expansive Outrigger Cove!
+        const raftSpecs = [
+            ['d23_bamboo_ferry_sw', -8.8, 12.2, 4.2, 3.4, 0.0],
+            ['d23_bamboo_ferry_mid', 0.0, -0.5, 9.2, 1.4, 1.35],
+            ['d23_bamboo_ferry_ne', 8.8, -13.2, 4.4, 3.6, 2.7]
+        ];
+        const bambooMat = new T.MeshStandardMaterial({ color: 0xC8A96A, roughness: 0.78 });
+        for (let i = 0; i < raftSpecs.length; i += 1) {
+            const [id, rx, rz, ax, az, ph] = raftSpecs[i];
+            const rg = new T.Group();
+            const deck = new T.Mesh(new T.BoxGeometry(5.2, 0.32, 4.4), bambooMat);
+            const floatL = new T.Mesh(new T.CylinderGeometry(0.22, 0.22, 5.4, 6), pm.darkTimber);
+            floatL.rotation.x = Math.PI * 0.5;
+            floatL.position.set(-2.75, -0.05, 0);
+            const floatR = new T.Mesh(new T.CylinderGeometry(0.22, 0.22, 5.4, 6), pm.darkTimber);
+            floatR.rotation.x = Math.PI * 0.5;
+            floatR.position.set(2.75, -0.05, 0);
+            const lantern = new T.Mesh(new T.OctahedronGeometry(0.32, 0), pm.warmWin);
+            lantern.position.set(0, 1.05, 1.7);
+            rg.add(deck, floatL, floatR, lantern);
+            rg.position.set(rx, 0.28, rz);
+            this.scene.add(rg);
+            this.dynamicPlatforms.push({
+                id, type: 'moving_barge', mesh: rg,
+                baseX: rx, baseY: 0.45, baseZ: rz, x: rx, y: 0.45, z: rz,
+                prevX: rx, prevY: 0.45, prevZ: rz, w: 5.2, d: 4.4,
+                ampX: ax, ampZ: az, speed: 0.78, phase: ph, active: true
+            });
+        }
+
+        // 3. Fiesta Bunting Arches, Bamboo Nipa Cove Pavilion & Star-Lantern Pier Posts!
+        if (typeof pbrApi.buildFiestaBuntingLine === 'function') {
+            this.scene.add(pbrApi.buildFiestaBuntingLine(T, this.pbrTextureSet, { x: 0.0, y: 0.45, z: 17.4, span: 12.6, graphicsMode: this.graphicsMode }));
+            this.scene.add(pbrApi.buildFiestaBuntingLine(T, this.pbrTextureSet, { x: -17.0, y: 0.45, z: 6.2, span: 8.6, graphicsMode: this.graphicsMode }));
+            this.scene.add(pbrApi.buildFiestaBuntingLine(T, this.pbrTextureSet, { x: 17.0, y: 0.45, z: -0.6, span: 8.6, graphicsMode: this.graphicsMode }));
+            this.scene.add(pbrApi.buildFiestaBuntingLine(T, this.pbrTextureSet, { x: 0.0, y: 0.45, z: -18.2, span: 12.0, graphicsMode: this.graphicsMode }));
+        }
+        if (typeof pbrApi.buildBambooNipaPavilion === 'function') {
+            this.scene.add(pbrApi.buildBambooNipaPavilion(T, this.pbrTextureSet, { x: -20.5, y: 0.45, z: 0.2, rotationY: 1.15, scale: 0.96 }));
+            this.scene.add(pbrApi.buildBambooNipaPavilion(T, this.pbrTextureSet, { x: 20.5, y: 0.45, z: -6.8, rotationY: -1.15, scale: 0.96 }));
+        }
+        this._mountCapizStarLanterns([
+            { x: -7.8, y: 0.45, z: 17.8 }, { x: 7.8, y: 0.45, z: 17.8 },
+            { x: -13.2, y: 0.45, z: 5.5 }, { x: 13.2, y: 0.45, z: -1.5 },
+            { x: -6.8, y: 0.45, z: -18.8 }, { x: 6.8, y: 0.45, z: -18.8 }
+        ]);
+        if (typeof pbrApi.buildBranchingTree === 'function') {
+            for (const [tx, tz] of [[-8.6, 23.2], [8.6, 23.2], [-21.4, 6.2], [21.4, -1.2], [-8.0, -27.2], [8.0, -27.2]]) {
+                this.scene.add(pbrApi.buildBranchingTree(T, this.pbrTextureSet, { style: 'palm', x: tx, y: 0.45, z: tz, scale: 1.1 }));
+            }
+        }
+        this._buildBeaconPavilion(0.0, 0.45, -27.2);
+        this._mountTorchBraziers([
+            [-7.6, 0.45, 22.8], [7.6, 0.45, 22.8], [-19.8, 0.45, 6.0], [19.8, 0.45, -7.2], [-6.8, 0.45, -25.0], [6.8, 0.45, -25.0]
+        ]);
+    }
+
+    // DAY 24 (Week 4 ~2x Expanded): Tidepool Stone Terraces — Coral-Stone Archways, Bamboo Catwalks & Reef Bounce Pads
+    _buildWeek4Day24TidepoolStoneTerraces() {
+        const T = this.THREE;
+        const pbrApi = _getPbrApi();
+        const pm = this._getPbrMats();
+        this._mountCoralAndFishBackdrop(62.0);
+
+        // 1. South Entry Reef Pad (y=0.45) + Wide Elevated Coral-Stone Terraces (y=1.85, 2.25, 3.15)
+        const southPad = new T.Mesh(new T.BoxGeometry(20.0, 0.72, 7.6), pm.stone);
+        southPad.position.set(0.0, 0.1, 20.5);
+        this.scene.add(southPad);
+        this._registerWalkableZone(-10.0, 10.0, 16.7, 24.3, 0.45, 'd24_south_reef_pad');
+
+        const westTerrace = new T.Mesh(new T.BoxGeometry(11.6, 2.4, 10.4), pm.mossy);
+        westTerrace.position.set(-16.0, 0.65, 4.0);
+        this.scene.add(westTerrace);
+        this._registerWalkableZone(-21.8, -10.2, -1.2, 9.2, 1.85, 'd24_west_coral_terrace');
+
+        const eastTerrace = new T.Mesh(new T.BoxGeometry(11.6, 2.8, 10.8), pm.mossy);
+        eastTerrace.position.set(16.0, 0.85, -4.5);
+        this.scene.add(eastTerrace);
+        this._registerWalkableZone(10.2, 21.8, -9.9, 0.9, 2.25, 'd24_east_coral_terrace');
+
+        const northSanctuary = new T.Mesh(new T.BoxGeometry(18.0, 3.7, 11.4), pm.stone);
+        northSanctuary.position.set(0.0, 1.3, -23.2);
+        this.scene.add(northSanctuary);
+        this._registerWalkableZone(-9.0, 9.0, -28.9, -17.5, 3.15, 'd24_north_sanctuary');
+
+        // Wide bridge connector steps between South -> West Bounce Terrace and East -> North Bounce Terrace
+        const stepSW = new T.Mesh(new T.BoxGeometry(6.4, 1.1, 7.6), pm.stone);
+        stepSW.position.set(-11.2, 0.25, 13.4);
+        this.scene.add(stepSW);
+        this._registerWalkableZone(-14.4, -8.0, 9.6, 17.2, 0.8, 'd24_step_sw');
+
+        const stepNE = new T.Mesh(new T.BoxGeometry(6.4, 2.6, 7.6), pm.stone);
+        stepNE.position.set(10.8, 0.95, -13.6);
+        this.scene.add(stepNE);
+        this._registerWalkableZone(7.6, 14.0, -17.4, -9.8, 2.25, 'd24_step_ne');
+
+        // 2. Three Sculpted PBR Coral-Stone Archways framing the expanded terraces!
+        if (typeof pbrApi.buildCoralStoneArchway === 'function') {
+            this.scene.add(pbrApi.buildCoralStoneArchway(T, this.pbrTextureSet, { x: -16.0, y: 1.85, z: 7.4, span: 7.2, height: 4.8, coralHex: 0xFB7185 }));
+            this.scene.add(pbrApi.buildCoralStoneArchway(T, this.pbrTextureSet, { x: 16.0, y: 2.25, z: -1.0, span: 7.2, height: 4.8, coralHex: 0xF59E0B }));
+            this.scene.add(pbrApi.buildCoralStoneArchway(T, this.pbrTextureSet, { x: 0.0, y: 3.15, z: -19.0, span: 8.0, height: 5.2, coralHex: 0x14B8A6 }));
+        }
+
+        // 3. Two Springy Reef Bounce Pads launching players cleanly onto elevated terraces!
+        const makeReefBounce = (id, bx, by, bz, launchVy) => {
+            const bg = new T.Group();
+            const cap = new T.Mesh(
+                new T.CylinderGeometry(1.45, 1.0, 0.38, 12),
+                new T.MeshStandardMaterial({ color: 0xFB7185, emissive: 0xE11D48, emissiveIntensity: 0.72, roughness: 0.45 })
+            );
+            const ring = new T.Mesh(
+                new T.TorusGeometry(1.12, 0.16, 8, 20),
+                new T.MeshStandardMaterial({ color: 0xFDE047, emissive: 0xF59E0B, emissiveIntensity: 1.6 })
+            );
+            ring.rotation.x = Math.PI * 0.5;
+            ring.position.set(0, 0.24, 0);
+            bg.add(cap, ring);
+            bg.position.set(bx, by + 0.14, bz);
+            this.scene.add(bg);
+            this.bouncePads.push({ id, x: bx, y: by, z: bz, radius: 1.55, launchVy, cooldown: 0, mesh: bg });
+        };
+        makeReefBounce('d24_reef_bounce_1', -11.4, 0.8, 10.6, 12.2);
+        makeReefBounce('d24_reef_bounce_2', 10.4, 2.25, -16.0, 12.4);
+
+        // 4. Five Crumbling Bamboo Catwalk Planks spanning the wide central lagoon channel!
+        const catwalkCoords = [
+            [-7.6, 1.92, 2.2], [-3.8, 1.98, 0.6], [0.0, 2.05, -0.8], [3.8, 2.12, -2.2], [7.6, 2.18, -3.6]
+        ];
+        const bambooMat = new T.MeshStandardMaterial({ color: 0xC8A96A, emissive: 0x92400E, emissiveIntensity: 0.16, roughness: 0.76 });
+        for (let i = 0; i < catwalkCoords.length; i += 1) {
+            const [lx, ly, lz] = catwalkCoords[i];
+            const plank = new T.Mesh(new T.BoxGeometry(3.8, 0.36, 3.4), bambooMat);
+            plank.position.set(lx, ly - 0.16, lz);
+            this.scene.add(plank);
+            this.dynamicPlatforms.push({
+                id: `d24_bamboo_catwalk_${i}`, type: 'crumbling_ledge', mesh: plank,
+                baseX: lx, baseY: ly, baseZ: lz, x: lx, y: ly, z: lz,
+                prevX: lx, prevY: ly, prevZ: lz, w: 3.8, d: 3.4,
+                state: 'solid', timer: 0, active: true
+            });
+        }
+
+        if (typeof pbrApi.buildBambooNipaPavilion === 'function') {
+            this.scene.add(pbrApi.buildBambooNipaPavilion(T, this.pbrTextureSet, { x: -19.8, y: 1.85, z: 1.4, rotationY: 0.9, scale: 0.92 }));
+            this.scene.add(pbrApi.buildBambooNipaPavilion(T, this.pbrTextureSet, { x: 19.8, y: 2.25, z: -7.4, rotationY: -0.9, scale: 0.92 }));
+        }
+        this._mountCapizStarLanterns([
+            { x: -7.2, y: 0.45, z: 18.0 }, { x: 7.2, y: 0.45, z: 18.0 },
+            { x: -12.6, y: 1.85, z: 7.4 }, { x: 12.6, y: 2.25, z: -1.4 },
+            { x: -6.8, y: 3.15, z: -19.6 }, { x: 6.8, y: 3.15, z: -19.6 }
+        ]);
+        if (typeof pbrApi.buildBranchingTree === 'function') {
+            for (const [tx, ty, tz] of [[-8.6, 0.45, 23.2], [8.6, 0.45, 23.2], [-7.8, 3.15, -27.4], [7.8, 3.15, -27.4]]) {
+                this.scene.add(pbrApi.buildBranchingTree(T, this.pbrTextureSet, { style: 'palm', x: tx, y: ty, z: tz, scale: 1.12 }));
+            }
+        }
+        this._buildBeaconPavilion(0.0, 3.15, -27.4);
+        this._mountTorchBraziers([
+            [-7.4, 0.45, 22.8], [7.4, 0.45, 22.8], [-19.6, 1.85, 7.2], [19.6, 2.25, -7.8], [-6.8, 3.15, -25.4], [6.8, 3.15, -25.4]
+        ]);
+    }
+
+    // DAY 25 (Week 4 ~2x Expanded): Lower Heritage Stone Steps — Wide Coral-Stone Switchbacks & Twin Quarry Lifts
+    _buildWeek4Day25LowerHeritageSteps() {
+        const T = this.THREE;
+        const pbrApi = _getPbrApi();
+        const pm = this._getPbrMats();
+        this._mountCoralAndFishBackdrop(62.0);
+        const coralStoneMat = new T.MeshStandardMaterial({ color: 0xDFCBB2, roughness: 0.82, flatShading: true });
+
+        // 1. South Heritage Entry Terrace (y=0.45) + Wide Coral-Stone Switchback Terraces (y=2.25, y=2.75, y=4.85)
+        const southBase = new T.Mesh(new T.BoxGeometry(20.0, 0.72, 7.6), coralStoneMat);
+        southBase.position.set(0.0, 0.1, 21.0);
+        this.scene.add(southBase);
+        this._registerWalkableZone(-10.0, 10.0, 17.2, 24.8, 0.45, 'd25_south_steps');
+
+        const westLanding = new T.Mesh(new T.BoxGeometry(11.6, 2.8, 10.6), coralStoneMat);
+        westLanding.position.set(-16.5, 0.85, 4.5);
+        this.scene.add(westLanding);
+        this._registerWalkableZone(-22.3, -10.7, -0.8, 9.8, 2.25, 'd25_west_switchback');
+
+        // Wide stepped coral-stone switchback bridge from West Terrace across to East Quarry Terrace
+        const midBridge = new T.Mesh(new T.BoxGeometry(22.0, 0.55, 4.6), pm.stone);
+        midBridge.position.set(0.0, 2.22, 0.0);
+        this.scene.add(midBridge);
+        this._registerWalkableZone(-11.0, 11.0, -2.3, 2.3, 2.5, 'd25_heritage_crossbridge');
+
+        const eastLanding = new T.Mesh(new T.BoxGeometry(11.6, 3.3, 10.6), coralStoneMat);
+        eastLanding.position.set(16.5, 1.1, -4.5);
+        this.scene.add(eastLanding);
+        this._registerWalkableZone(10.7, 22.3, -9.8, 0.8, 2.75, 'd25_east_quarry_terrace');
+
+        const upperOverlook = new T.Mesh(new T.BoxGeometry(18.0, 5.4, 11.4), coralStoneMat);
+        upperOverlook.position.set(0.0, 2.15, -23.5);
+        this.scene.add(upperOverlook);
+        this._registerWalkableZone(-9.0, 9.0, -29.2, -17.8, 4.85, 'd25_upper_heritage_overlook');
+
+        // 2. Twin Rising Stone Quarry Lifts carrying players smoothly up the wide coral-stone switchbacks!
+        const liftSpecs = [
+            { id: 'd25_quarry_lift_sw', x: -11.4, baseY: 1.35, z: 13.4, ampY: 0.95, phase: 0.0 },
+            { id: 'd25_quarry_lift_ne', x: 11.2, baseY: 3.8, z: -13.8, ampY: 1.1, phase: 1.65 }
+        ];
+        for (let i = 0; i < liftSpecs.length; i += 1) {
+            const lf = liftSpecs[i];
+            const lg = new T.Group();
+            const slab = new T.Mesh(new T.BoxGeometry(5.0, 0.42, 5.0), pm.timber);
+            const trim = new T.Mesh(new T.BoxGeometry(5.2, 0.16, 5.2), pm.gold);
+            trim.position.set(0, -0.18, 0);
+            lg.add(slab, trim);
+            lg.position.set(lf.x, lf.baseY - 0.16, lf.z);
+            this.scene.add(lg);
+            this.dynamicPlatforms.push({
+                id: lf.id, type: 'stone_lift', mesh: lg,
+                baseX: lf.x, baseY: lf.baseY, baseZ: lf.z, x: lf.x, y: lf.baseY, z: lf.z,
+                prevX: lf.x, prevY: lf.baseY, prevZ: lf.z, w: 5.0, d: 5.0,
+                ampY: lf.ampY, speed: 1.02, phase: lf.phase, active: true
+            });
+        }
+
+        // 3. Branching Curved Coconut Palms + Tropical Acacia/Mango Broadleaf Shade Trees + Star-Lanterns!
+        if (typeof pbrApi.buildBranchingTree === 'function') {
+            for (const [tx, ty, tz, st] of [
+                [-8.6, 0.45, 23.6, 'palm'], [8.6, 0.45, 23.6, 'palm'],
+                [-20.4, 2.25, 7.6, 'broadleaf'], [20.4, 2.75, -7.6, 'broadleaf'],
+                [-7.8, 4.85, -27.4, 'broadleaf'], [7.8, 4.85, -27.4, 'palm']
+            ]) {
+                this.scene.add(pbrApi.buildBranchingTree(T, this.pbrTextureSet, { style: st, x: tx, y: ty, z: tz, scale: 1.12 }));
+            }
+        }
+        if (typeof pbrApi.buildFiestaBuntingLine === 'function') {
+            this.scene.add(pbrApi.buildFiestaBuntingLine(T, this.pbrTextureSet, { x: 0.0, y: 2.5, z: 0.0, span: 12.0, graphicsMode: this.graphicsMode }));
+            this.scene.add(pbrApi.buildFiestaBuntingLine(T, this.pbrTextureSet, { x: 0.0, y: 4.85, z: -19.0, span: 11.6, graphicsMode: this.graphicsMode }));
+        }
+        this._mountCapizStarLanterns([
+            { x: -7.2, y: 0.45, z: 18.4, stonePost: true }, { x: 7.2, y: 0.45, z: 18.4, stonePost: true },
+            { x: -12.6, y: 2.25, z: 7.4, stonePost: true }, { x: 12.6, y: 2.75, z: -1.4, stonePost: true },
+            { x: -6.8, y: 4.85, z: -19.6, stonePost: true }, { x: 6.8, y: 4.85, z: -19.6, stonePost: true }
+        ]);
+        this._buildBeaconPavilion(0.0, 4.85, -27.6);
+        this._mountTorchBraziers([
+            [-7.6, 0.45, 23.2], [7.6, 0.45, 23.2], [-19.6, 2.25, 1.4], [19.6, 2.75, -1.6], [-6.8, 4.85, -25.6], [6.8, 4.85, -25.6]
+        ]);
     }
 
     // DAY 19: Crystal Coral Lagoon Causeways — Moving Timber Ferry Rafts, Turquoise Reef Islets & Pearl-Lantern Buoys
@@ -4789,9 +5593,525 @@ export class DawnbreakMissionEngine {
     }
 
     // -------------------------------------------------------------------------
-    // BIOME 5: spire_terraces — Multi-Level Mediterranean Hillside Town & Spire
+    // BIOME 5: spire_terraces — Week 4 (Days 26–30 ~2x Expanded Filipino Coastal Heritage Terraces & Sunspire Finale)
     // -------------------------------------------------------------------------
     _buildSpireTerracesBiome() {
+        const variant = this.dayVariant || 'spire_terraces';
+        if (variant === 'windward_belfry_ramparts') {
+            this._buildWeek4Day26WindwardBelfryRamparts();
+        } else if (variant === 'twin_waterfall_terraces') {
+            this._buildWeek4Day27TwinWaterfallTerraces();
+        } else if (variant === 'fiesta_courtyard_promenade') {
+            this._buildWeek4Day28FiestaCourtyardPromenade();
+        } else if (variant === 'high_spire_ascent_gauntlet') {
+            this._buildWeek4Day29HighSpireAscentGauntlet();
+        } else if (variant === 'dawnbreak_sunspire_citadel') {
+            this._buildWeek4Day30SunspireGrandCitadel();
+        } else {
+            this._buildDefaultSpireTerracesBiome();
+        }
+    }
+
+    // DAY 26 (Week 4 ~2x Expanded): Windward Belfry Ramparts — Crosswind Gust Corridors, Coral-Stone Windbreak Shelters & Star-Lantern Braziers
+    _buildWeek4Day26WindwardBelfryRamparts() {
+        const T = this.THREE;
+        const pbrApi = _getPbrApi();
+        const pm = this._getPbrMats();
+        const coralStoneMat = new T.MeshStandardMaterial({ color: 0xDFCBB2, roughness: 0.82, flatShading: true });
+
+        // 1. South Entry Courtyard (y=0.65), West & East Rampart Bastions (y=2.45, y=2.85), North Belfry Plaza (y=4.65)
+        const southYard = new T.Mesh(new T.BoxGeometry(20.0, 1.3, 7.6), coralStoneMat);
+        southYard.position.set(0.0, 0.0, 21.0);
+        this.scene.add(southYard);
+        this._registerWalkableZone(-10.0, 10.0, 17.2, 24.8, 0.65, 'd26_south_courtyard');
+
+        const rampW = new T.Mesh(new T.BoxGeometry(5.6, 0.55, 10.2), pm.stone);
+        rampW.position.set(-12.2, 1.48, 13.4);
+        rampW.rotation.x = 0.22;
+        this.scene.add(rampW);
+        this._registerWalkableZone(-15.0, -9.4, 8.3, 18.5, 1.6, 'd26_west_ramp');
+
+        const westBastion = new T.Mesh(new T.BoxGeometry(11.6, 3.0, 10.6), coralStoneMat);
+        westBastion.position.set(-16.5, 0.95, 5.0);
+        this.scene.add(westBastion);
+        this._registerWalkableZone(-22.3, -10.7, -0.3, 10.3, 2.45, 'd26_west_bastion');
+
+        // Wide central gust rampart span connecting West -> East
+        const gustSpan1 = new T.Mesh(new T.BoxGeometry(22.5, 0.6, 5.4), pm.stone);
+        gustSpan1.position.set(0.0, 2.38, 0.2);
+        this.scene.add(gustSpan1);
+        this._registerWalkableZone(-11.2, 11.2, -2.5, 2.9, 2.65, 'd26_windward_span_1');
+
+        const eastBastion = new T.Mesh(new T.BoxGeometry(11.6, 3.4, 10.6), coralStoneMat);
+        eastBastion.position.set(16.5, 1.15, -4.5);
+        this.scene.add(eastBastion);
+        this._registerWalkableZone(10.7, 22.3, -9.8, 0.8, 2.85, 'd26_east_bastion');
+
+        const rampN = new T.Mesh(new T.BoxGeometry(5.6, 0.55, 10.6), pm.stone);
+        rampN.position.set(11.4, 3.68, -13.6);
+        rampN.rotation.x = 0.22;
+        this.scene.add(rampN);
+        this._registerWalkableZone(8.6, 14.2, -18.9, -8.3, 3.85, 'd26_north_ramp');
+
+        const northPlaza = new T.Mesh(new T.BoxGeometry(18.0, 5.2, 11.4), coralStoneMat);
+        northPlaza.position.set(0.0, 2.05, -23.4);
+        this.scene.add(northPlaza);
+        this._registerWalkableZone(-9.0, 9.0, -29.1, -17.7, 4.65, 'd26_north_belfry_plaza');
+
+        // 2. Two Crosswind Gust Corridors & Carved Coral-Stone Windbreak Shelters!
+        const gustMat = new T.MeshStandardMaterial({ color: 0xBAE6FD, emissive: 0x38BDF8, emissiveIntensity: 1.0, transparent: true, opacity: 0.32 });
+        const gustSpecs = [
+            { id: 'd26_gust_mid', minX: -9.5, maxX: 9.5, minZ: -2.2, maxZ: 2.6, minY: 2.1, forceX: 0, forceZ: 3.4, period: 4.4, phase: 0.0 },
+            { id: 'd26_gust_upper', minX: 8.8, maxX: 14.0, minZ: -17.8, maxZ: -9.8, minY: 3.0, forceX: -3.2, forceZ: 0, period: 4.6, phase: 2.1 }
+        ];
+        for (let i = 0; i < gustSpecs.length; i += 1) {
+            const g = gustSpecs[i];
+            const streak = new T.Mesh(new T.BoxGeometry((g.maxX - g.minX) * 0.88, 0.22, (g.maxZ - g.minZ) * 0.65), gustMat);
+            streak.position.set((g.minX + g.maxX) * 0.5, g.minY + 1.05, (g.minZ + g.maxZ) * 0.5);
+            this.scene.add(streak);
+            this.windGustZones.push({ ...g, active: false, mesh: streak });
+        }
+
+        // Carved coral-stone windbreak shelter walls flanking the gust corridors
+        if (typeof pbrApi.buildBattlementWall === 'function') {
+            this.scene.add(pbrApi.buildBattlementWall(T, this.pbrTextureSet, { x: -4.2, y: 2.65, z: -2.4, length: 4.4, height: 1.65, thickness: 0.85 }));
+            this.scene.add(pbrApi.buildBattlementWall(T, this.pbrTextureSet, { x: 4.2, y: 2.65, z: 2.7, length: 4.4, height: 1.65, thickness: 0.85 }));
+        }
+        if (typeof pbrApi.buildFiestaBuntingLine === 'function') {
+            this.scene.add(pbrApi.buildFiestaBuntingLine(T, this.pbrTextureSet, { x: 0.0, y: 0.65, z: 18.0, span: 12.0, graphicsMode: this.graphicsMode }));
+            this.scene.add(pbrApi.buildFiestaBuntingLine(T, this.pbrTextureSet, { x: 0.0, y: 4.65, z: -18.8, span: 11.6, graphicsMode: this.graphicsMode }));
+        }
+        this._mountCapizStarLanterns([
+            { x: -7.4, y: 0.65, z: 18.6, stonePost: true }, { x: 7.4, y: 0.65, z: 18.6, stonePost: true },
+            { x: -13.0, y: 2.45, z: 8.6, stonePost: true }, { x: 13.0, y: 2.85, z: -1.4, stonePost: true },
+            { x: -6.8, y: 4.65, z: -19.2, stonePost: true }, { x: 6.8, y: 4.65, z: -19.2, stonePost: true }
+        ]);
+        if (typeof pbrApi.buildBranchingTree === 'function') {
+            for (const [tx, ty, tz] of [[-8.6, 0.65, 23.6], [8.6, 0.65, 23.6], [-20.8, 2.45, 7.8], [20.8, 2.85, -7.8], [-7.8, 4.65, -27.4], [7.8, 4.65, -27.4]]) {
+                this.scene.add(pbrApi.buildBranchingTree(T, this.pbrTextureSet, { style: 'palm', x: tx, y: ty, z: tz, scale: 1.12 }));
+            }
+        }
+        this._buildBeaconPavilion(0.0, 4.65, -27.5);
+        this._mountTorchBraziers([
+            [-7.6, 0.65, 23.4], [7.6, 0.65, 23.4], [-19.6, 2.45, 2.2], [19.6, 2.85, -1.6], [-6.8, 4.65, -25.4], [6.8, 4.65, -25.4]
+        ]);
+    }
+
+    // DAY 27 (Week 4 ~2x Expanded): Twin Waterfall Terraces — buildAnimatedWaterfallSetPiece, Aqueduct Bridges & Sliding Floodgate
+    _buildWeek4Day27TwinWaterfallTerraces() {
+        const T = this.THREE;
+        const pbrApi = _getPbrApi();
+        const pm = this._getPbrMats();
+        const coralStoneMat = new T.MeshStandardMaterial({ color: 0xDFCBB2, roughness: 0.82, flatShading: true });
+
+        // 1. South Aqueduct Courtyard (y=0.65), West Spillway Terrace (y=2.45), East Floodgate Terrace (y=3.05), North Twin-Falls Summit (y=4.85)
+        const southBase = new T.Mesh(new T.BoxGeometry(20.0, 1.3, 7.6), coralStoneMat);
+        southBase.position.set(0.0, 0.0, 21.0);
+        this.scene.add(southBase);
+        this._registerWalkableZone(-10.0, 10.0, 17.2, 24.8, 0.65, 'd27_south_courtyard');
+
+        const aquaRampW = new T.Mesh(new T.BoxGeometry(5.6, 0.55, 10.4), pm.stone);
+        aquaRampW.position.set(-12.0, 1.5, 13.0);
+        aquaRampW.rotation.x = 0.22;
+        this.scene.add(aquaRampW);
+        this._registerWalkableZone(-14.8, -9.2, 7.8, 18.2, 1.65, 'd27_aqueduct_ramp_w');
+
+        const westTerrace = new T.Mesh(new T.BoxGeometry(11.6, 3.0, 10.6), coralStoneMat);
+        westTerrace.position.set(-16.5, 0.95, 4.5);
+        this.scene.add(westTerrace);
+        this._registerWalkableZone(-22.3, -10.7, -0.8, 9.8, 2.45, 'd27_west_spillway');
+
+        // Central aqueduct bridge deck with sliding floodgate gap
+        const aquaBridgeL = new T.Mesh(new T.BoxGeometry(8.6, 0.65, 4.8), pm.stone);
+        aquaBridgeL.position.set(-6.6, 2.45, 0.0);
+        const aquaBridgeR = new T.Mesh(new T.BoxGeometry(8.6, 0.65, 4.8), pm.stone);
+        aquaBridgeR.position.set(6.6, 2.75, 0.0);
+        this.scene.add(aquaBridgeL, aquaBridgeR);
+        this._registerWalkableZone(-10.9, -2.3, -2.4, 2.4, 2.75, 'd27_aqueduct_span_l');
+        this._registerWalkableZone(2.3, 10.9, -2.4, 2.4, 2.95, 'd27_aqueduct_span_r');
+
+        // Timed Sliding Floodgate Bridge spanning the central aqueduct waterfall spillway!
+        const gateMesh = new T.Mesh(new T.BoxGeometry(5.2, 0.45, 4.6), pm.timber);
+        gateMesh.position.set(0.0, 2.68, 0.0);
+        this.scene.add(gateMesh);
+        this.dynamicPlatforms.push({
+            id: 'd27_sliding_floodgate', type: 'sliding_gate', mesh: gateMesh,
+            baseX: 0.0, baseY: 2.85, baseZ: 0.0, x: 0.0, y: 2.85, z: 0.0,
+            prevX: 0.0, prevY: 2.85, prevZ: 0.0, w: 5.2, d: 4.6,
+            ampX: 3.4, speed: 0.95, phase: 0.0, active: true
+        });
+
+        // Sluice Switch Lever on the West Spillway Terrace to lock the floodgate bridge steady!
+        const swMesh = new T.Mesh(
+            new T.OctahedronGeometry(0.62, 0),
+            new T.MeshStandardMaterial({ color: 0x38BDF8, emissive: 0x0EA5E9, emissiveIntensity: 1.55 })
+        );
+        swMesh.position.set(-10.8, 3.25, 1.2);
+        this.scene.add(swMesh);
+        this.sluiceGateSwitch = { x: -10.8, y: 2.45, z: 1.2, radius: 2.1, activated: false, mesh: swMesh };
+
+        const eastTerrace = new T.Mesh(new T.BoxGeometry(11.6, 3.6, 10.6), coralStoneMat);
+        eastTerrace.position.set(16.5, 1.25, -4.5);
+        this.scene.add(eastTerrace);
+        this._registerWalkableZone(10.7, 22.3, -9.8, 0.8, 3.05, 'd27_east_floodgate_terrace');
+
+        const aquaRampN = new T.Mesh(new T.BoxGeometry(5.6, 0.55, 10.4), pm.stone);
+        aquaRampN.position.set(11.4, 3.9, -13.6);
+        aquaRampN.rotation.x = 0.22;
+        this.scene.add(aquaRampN);
+        this._registerWalkableZone(8.6, 14.2, -18.8, -8.4, 4.05, 'd27_aqueduct_ramp_n');
+
+        const northSummit = new T.Mesh(new T.BoxGeometry(18.0, 5.4, 11.4), coralStoneMat);
+        northSummit.position.set(0.0, 2.15, -23.6);
+        this.scene.add(northSummit);
+        this._registerWalkableZone(-9.0, 9.0, -29.3, -17.9, 4.85, 'd27_twin_falls_summit');
+
+        // 2. Animated Foaming Twin Waterfall Set-Piece cascading right behind the aqueduct canyon!
+        if (typeof pbrApi.buildAnimatedWaterfallSetPiece === 'function') {
+            this.waterfallSetPiece = pbrApi.buildAnimatedWaterfallSetPiece(T, this.pbrTextureSet, {
+                x: -3.2, y: -0.35, z: -15.5, width: 5.4, height: 9.2, rapidsLength: 26.0, graphicsMode: this.graphicsMode
+            });
+            this.scene.add(this.waterfallSetPiece.group);
+            // Companion twin foaming waterfall curtain on the east aqueduct spillway
+            const twinCurtain = new T.Mesh(new T.PlaneGeometry(4.6, 8.6), pm.foam);
+            twinCurtain.position.set(3.4, 3.95, -15.2);
+            this.scene.add(twinCurtain);
+        }
+
+        this._mountCapizStarLanterns([
+            { x: -7.4, y: 0.65, z: 18.6, stonePost: true }, { x: 7.4, y: 0.65, z: 18.6, stonePost: true },
+            { x: -12.6, y: 2.45, z: 7.8, stonePost: true }, { x: 12.6, y: 3.05, z: -1.4, stonePost: true },
+            { x: -6.8, y: 4.85, z: -19.6, stonePost: true }, { x: 6.8, y: 4.85, z: -19.6, stonePost: true }
+        ]);
+        if (typeof pbrApi.buildBranchingTree === 'function') {
+            for (const [tx, ty, tz] of [[-8.6, 0.65, 23.6], [8.6, 0.65, 23.6], [-20.8, 2.45, 7.6], [20.8, 3.05, -7.6], [-7.8, 4.85, -27.6], [7.8, 4.85, -27.6]]) {
+                this.scene.add(pbrApi.buildBranchingTree(T, this.pbrTextureSet, { style: 'palm', x: tx, y: ty, z: tz, scale: 1.12 }));
+            }
+        }
+        this._buildBeaconPavilion(0.0, 4.85, -27.8);
+        this._mountTorchBraziers([
+            [-7.6, 0.65, 23.2], [7.6, 0.65, 23.2], [-19.6, 2.45, 1.8], [19.6, 3.05, -1.6], [-6.8, 4.85, -25.6], [6.8, 4.85, -25.6]
+        ]);
+    }
+
+    // DAY 28 (Week 4 ~2x Expanded): Fiesta Courtyard & Nipa Market Promenade — Multi-Tier Bamboo Pavilions, Bunting Spans & Bounce Pads
+    _buildWeek4Day28FiestaCourtyardPromenade() {
+        const T = this.THREE;
+        const pbrApi = _getPbrApi();
+        const pm = this._getPbrMats();
+        const coralStoneMat = new T.MeshStandardMaterial({ color: 0xDFCBB2, roughness: 0.82, flatShading: true });
+
+        // 1. Multi-Tier Fiesta Courtyard Terraces & Elevated Watch-Decks
+        const southPlaza = new T.Mesh(new T.BoxGeometry(20.0, 1.3, 7.6), coralStoneMat);
+        southPlaza.position.set(0.0, 0.0, 21.0);
+        this.scene.add(southPlaza);
+        this._registerWalkableZone(-10.0, 10.0, 17.2, 24.8, 0.65, 'd28_south_promenade');
+
+        const stepDeckSW = new T.Mesh(new T.BoxGeometry(7.0, 1.4, 7.6), pm.timber);
+        stepDeckSW.position.set(-11.4, 0.35, 13.4);
+        this.scene.add(stepDeckSW);
+        this._registerWalkableZone(-14.9, -7.9, 9.6, 17.2, 1.05, 'd28_watch_deck_sw');
+
+        const westMarket = new T.Mesh(new T.BoxGeometry(11.6, 3.0, 10.6), coralStoneMat);
+        westMarket.position.set(-16.5, 0.95, 4.5);
+        this.scene.add(westMarket);
+        this._registerWalkableZone(-22.3, -10.7, -0.8, 9.8, 2.45, 'd28_west_nipa_market');
+
+        const centralPromenade = new T.Mesh(new T.BoxGeometry(22.4, 0.55, 5.2), pm.timber);
+        centralPromenade.position.set(0.0, 2.45, 0.0);
+        this.scene.add(centralPromenade);
+        this._registerWalkableZone(-11.2, 11.2, -2.6, 2.6, 2.7, 'd28_central_promenade');
+
+        const eastWatchDeck = new T.Mesh(new T.BoxGeometry(11.6, 3.5, 10.6), coralStoneMat);
+        eastWatchDeck.position.set(16.5, 1.2, -4.5);
+        this.scene.add(eastWatchDeck);
+        this._registerWalkableZone(10.7, 22.3, -9.8, 0.8, 2.95, 'd28_east_watch_deck');
+
+        const stepDeckNE = new T.Mesh(new T.BoxGeometry(7.0, 3.3, 7.6), pm.timber);
+        stepDeckNE.position.set(11.2, 1.35, -13.6);
+        this.scene.add(stepDeckNE);
+        this._registerWalkableZone(7.7, 14.7, -17.4, -9.8, 3.0, 'd28_watch_deck_ne');
+
+        const northPromenade = new T.Mesh(new T.BoxGeometry(18.0, 5.2, 11.4), coralStoneMat);
+        northPromenade.position.set(0.0, 2.05, -23.5);
+        this.scene.add(northPromenade);
+        this._registerWalkableZone(-9.0, 9.0, -29.2, -17.8, 4.65, 'd28_upper_promenade');
+
+        // 2. Two Festive Courtyard Bounce Pads lifting players onto the elevated Market & Promenade tiers!
+        const makeFiestaPad = (id, bx, by, bz, launchVy) => {
+            const pg = new T.Group();
+            const drum = new T.Mesh(
+                new T.CylinderGeometry(1.45, 1.15, 0.42, 12),
+                new T.MeshStandardMaterial({ color: 0xF59E0B, emissive: 0xD97706, emissiveIntensity: 0.72, roughness: 0.45 })
+            );
+            const ring = new T.Mesh(
+                new T.TorusGeometry(1.15, 0.16, 8, 20),
+                new T.MeshStandardMaterial({ color: 0x38BDF8, emissive: 0x0EA5E9, emissiveIntensity: 1.55 })
+            );
+            ring.rotation.x = Math.PI * 0.5;
+            ring.position.set(0, 0.24, 0);
+            pg.add(drum, ring);
+            pg.position.set(bx, by + 0.14, bz);
+            this.scene.add(pg);
+            this.bouncePads.push({ id, x: bx, y: by, z: bz, radius: 1.55, launchVy, cooldown: 0, mesh: pg });
+        };
+        makeFiestaPad('d28_fiesta_bounce_1', -11.4, 1.05, 10.6, 12.2);
+        makeFiestaPad('d28_fiesta_bounce_2', 11.2, 3.0, -16.2, 12.6);
+
+        // 3. Multi-Tier Bamboo Nipa Pavilions & Vibrant Fiesta Bunting Spans!
+        if (typeof pbrApi.buildBambooNipaPavilion === 'function') {
+            this.scene.add(pbrApi.buildBambooNipaPavilion(T, this.pbrTextureSet, { x: -20.2, y: 2.45, z: 7.4, rotationY: 0.78, scale: 1.0 }));
+            this.scene.add(pbrApi.buildBambooNipaPavilion(T, this.pbrTextureSet, { x: 20.2, y: 2.95, z: -7.4, rotationY: -0.78, scale: 1.0 }));
+            this.scene.add(pbrApi.buildBambooNipaPavilion(T, this.pbrTextureSet, { x: -7.4, y: 4.65, z: -26.2, rotationY: 0.35, scale: 0.94 }));
+            this.scene.add(pbrApi.buildBambooNipaPavilion(T, this.pbrTextureSet, { x: 7.4, y: 4.65, z: -26.2, rotationY: -0.35, scale: 0.94 }));
+        }
+        if (typeof pbrApi.buildFiestaBuntingLine === 'function') {
+            this.scene.add(pbrApi.buildFiestaBuntingLine(T, this.pbrTextureSet, { x: 0.0, y: 0.65, z: 18.0, span: 12.8, graphicsMode: this.graphicsMode }));
+            this.scene.add(pbrApi.buildFiestaBuntingLine(T, this.pbrTextureSet, { x: -5.4, y: 2.7, z: 0.0, span: 10.2, graphicsMode: this.graphicsMode }));
+            this.scene.add(pbrApi.buildFiestaBuntingLine(T, this.pbrTextureSet, { x: 5.4, y: 2.7, z: 0.0, span: 10.2, graphicsMode: this.graphicsMode }));
+            this.scene.add(pbrApi.buildFiestaBuntingLine(T, this.pbrTextureSet, { x: 0.0, y: 4.65, z: -18.8, span: 12.4, graphicsMode: this.graphicsMode }));
+        }
+        this._mountCapizStarLanterns([
+            { x: -7.6, y: 0.65, z: 18.6 }, { x: 7.6, y: 0.65, z: 18.6 },
+            { x: -12.6, y: 2.45, z: 7.6 }, { x: 12.6, y: 2.95, z: -1.4 },
+            { x: -6.8, y: 4.65, z: -19.2 }, { x: 6.8, y: 4.65, z: -19.2 }
+        ]);
+        if (typeof pbrApi.buildBranchingTree === 'function') {
+            for (const [tx, ty, tz, st] of [
+                [-8.8, 0.65, 23.6, 'palm'], [8.8, 0.65, 23.6, 'palm'],
+                [-19.8, 2.45, 1.2, 'broadleaf'], [19.8, 2.95, -1.2, 'broadleaf']
+            ]) {
+                this.scene.add(pbrApi.buildBranchingTree(T, this.pbrTextureSet, { style: st, x: tx, y: ty, z: tz, scale: 1.12 }));
+            }
+        }
+        this._buildBeaconPavilion(0.0, 4.65, -27.6);
+        this._mountTorchBraziers([
+            [-7.6, 0.65, 23.2], [7.6, 0.65, 23.2], [-19.6, 2.45, 4.5], [19.6, 2.95, -4.5], [-6.8, 4.65, -25.4], [6.8, 4.65, -25.4]
+        ]);
+    }
+
+    // DAY 29 (Week 4 ~2x Expanded): High Spire Ascent Gauntlet — Rising Stone Lifts, Crumbling Cliff Bridges, Windbreak Braziers & Panoramic Coconut Ridges
+    _buildWeek4Day29HighSpireAscentGauntlet() {
+        const T = this.THREE;
+        const pbrApi = _getPbrApi();
+        const pm = this._getPbrMats();
+        const coralStoneMat = new T.MeshStandardMaterial({ color: 0xDFCBB2, roughness: 0.82, flatShading: true });
+
+        // 1. South Panorama Plaza (y=0.65), West Coconut Ridge (y=2.65), East Cliff Terrace (y=3.35), Sunspire Crest (y=5.25)
+        const southBase = new T.Mesh(new T.BoxGeometry(20.0, 1.3, 7.6), coralStoneMat);
+        southBase.position.set(0.0, 0.0, 21.0);
+        this.scene.add(southBase);
+        this._registerWalkableZone(-10.0, 10.0, 17.2, 24.8, 0.65, 'd29_south_plaza');
+
+        const westRidge = new T.Mesh(new T.BoxGeometry(11.6, 3.2, 10.6), coralStoneMat);
+        westRidge.position.set(-16.5, 1.05, 4.5);
+        this.scene.add(westRidge);
+        this._registerWalkableZone(-22.3, -10.7, -0.8, 9.8, 2.65, 'd29_west_coconut_ridge');
+
+        const eastCliff = new T.Mesh(new T.BoxGeometry(11.6, 3.9, 10.6), coralStoneMat);
+        eastCliff.position.set(16.5, 1.4, -4.5);
+        this.scene.add(eastCliff);
+        this._registerWalkableZone(10.7, 22.3, -9.8, 0.8, 3.35, 'd29_east_cliff_terrace');
+
+        const summitCrest = new T.Mesh(new T.BoxGeometry(18.0, 5.8, 11.4), coralStoneMat);
+        summitCrest.position.set(0.0, 2.35, -23.6);
+        this.scene.add(summitCrest);
+        this._registerWalkableZone(-9.0, 9.0, -29.3, -17.9, 5.25, 'd29_amphitheater_crest');
+
+        // 2. Two Rising Stone Lifts connecting South -> West Ridge and East Cliff -> Summit Crest!
+        const liftSpecs = [
+            { id: 'd29_stone_lift_sw', x: -11.4, baseY: 1.65, z: 13.4, ampY: 1.05, phase: 0.0 },
+            { id: 'd29_stone_lift_ne', x: 11.2, baseY: 4.25, z: -13.8, ampY: 1.08, phase: 1.75 }
+        ];
+        for (let i = 0; i < liftSpecs.length; i += 1) {
+            const lf = liftSpecs[i];
+            const lg = new T.Group();
+            const slab = new T.Mesh(new T.BoxGeometry(5.0, 0.44, 5.0), pm.stone);
+            const rim = new T.Mesh(new T.BoxGeometry(5.2, 0.16, 5.2), pm.gold);
+            rim.position.set(0, -0.18, 0);
+            lg.add(slab, rim);
+            lg.position.set(lf.x, lf.baseY - 0.16, lf.z);
+            this.scene.add(lg);
+            this.dynamicPlatforms.push({
+                id: lf.id, type: 'stone_lift', mesh: lg,
+                baseX: lf.x, baseY: lf.baseY, baseZ: lf.z, x: lf.x, y: lf.baseY, z: lf.z,
+                prevX: lf.x, prevY: lf.baseY, prevZ: lf.z, w: 5.0, d: 5.0,
+                ampY: lf.ampY, speed: 1.05, phase: lf.phase, active: true
+            });
+        }
+
+        // 3. Five Crumbling Cliff-Bridge Stones spanning the central canyon!
+        const cliffLedges = [
+            [-7.6, 2.75, 2.2], [-3.8, 2.9, 0.6], [0.0, 3.05, -0.8], [3.8, 3.18, -2.2], [7.6, 3.28, -3.6]
+        ];
+        const ledgeMat = new T.MeshStandardMaterial({ color: 0xCBD5E1, emissive: 0x475569, emissiveIntensity: 0.18, roughness: 0.82 });
+        for (let i = 0; i < cliffLedges.length; i += 1) {
+            const [lx, ly, lz] = cliffLedges[i];
+            const ledge = new T.Mesh(new T.BoxGeometry(3.8, 0.42, 3.4), ledgeMat);
+            ledge.position.set(lx, ly - 0.18, lz);
+            this.scene.add(ledge);
+            this.dynamicPlatforms.push({
+                id: `d29_cliff_crumble_${i}`, type: 'crumbling_ledge', mesh: ledge,
+                baseX: lx, baseY: ly, baseZ: lz, x: lx, y: ly, z: lz,
+                prevX: lx, prevY: ly, prevZ: lz, w: 3.8, d: 3.4,
+                state: 'solid', timer: 0, active: true
+            });
+        }
+
+        // 4. High-Ridge Breeze Corridor across the cliff-bridge canyon
+        const gustMat = new T.MeshStandardMaterial({ color: 0xFDE68A, emissive: 0xF59E0B, emissiveIntensity: 0.85, transparent: true, opacity: 0.28 });
+        const gustMesh = new T.Mesh(new T.BoxGeometry(16.0, 0.22, 3.2), gustMat);
+        gustMesh.position.set(0.0, 3.9, -0.8);
+        this.scene.add(gustMesh);
+        this.windGustZones.push({
+            id: 'd29_spire_gust', minX: -8.5, maxX: 8.5, minZ: -3.2, maxZ: 2.0, minY: 2.4,
+            forceX: 0, forceZ: 2.8, period: 4.8, phase: 0.6, active: false, mesh: gustMesh
+        });
+
+        // 5. Panoramic Curved Coconut Palms, Star-Lanterns & Warm Windbreak Braziers
+        if (typeof pbrApi.buildBranchingTree === 'function') {
+            for (const [tx, ty, tz] of [
+                [-8.8, 0.65, 23.6], [8.8, 0.65, 23.6], [-21.0, 2.65, 8.0], [-21.0, 2.65, 1.0],
+                [21.0, 3.35, -1.0], [21.0, 3.35, -8.0], [-8.0, 5.25, -27.6], [8.0, 5.25, -27.6]
+            ]) {
+                this.scene.add(pbrApi.buildBranchingTree(T, this.pbrTextureSet, { style: 'palm', x: tx, y: ty, z: tz, scale: 1.15 }));
+            }
+        }
+        this._mountCapizStarLanterns([
+            { x: -7.4, y: 0.65, z: 18.6, stonePost: true }, { x: 7.4, y: 0.65, z: 18.6, stonePost: true },
+            { x: -12.6, y: 2.65, z: 7.6, stonePost: true }, { x: 12.6, y: 3.35, z: -1.6, stonePost: true },
+            { x: -6.8, y: 5.25, z: -19.6, stonePost: true }, { x: 6.8, y: 5.25, z: -19.6, stonePost: true }
+        ]);
+        this._buildBeaconPavilion(0.0, 5.25, -27.8);
+        this._mountTorchBraziers([
+            [-7.6, 0.65, 23.2], [7.6, 0.65, 23.2], [-19.6, 2.65, 4.5], [19.6, 3.35, -4.5], [-6.8, 5.25, -25.8], [6.8, 5.25, -25.8]
+        ]);
+    }
+
+    // DAY 30 (Co-Op Operation 4 Grand Finale — ~2x Expanded): Sunspire Grand Sanctuary & Fiesta Citadel
+    _buildWeek4Day30SunspireGrandCitadel() {
+        const T = this.THREE;
+        const pbrApi = _getPbrApi();
+        const pm = this._getPbrMats();
+        const coralStoneMat = new T.MeshStandardMaterial({ color: 0xDFCBB2, roughness: 0.8, flatShading: true });
+
+        // 1. Grand Fiesta-Lit South Arrival Courtyard (y=0.65)
+        const southPlaza = new T.Mesh(new T.BoxGeometry(22.0, 1.3, 8.2), coralStoneMat);
+        southPlaza.position.set(0.0, 0.0, 21.5);
+        this.scene.add(southPlaza);
+        this._registerWalkableZone(-11.0, 11.0, 17.4, 25.6, 0.65, 'd30_fiesta_arrival_plaza');
+
+        // 2. Wide Twin Co-Op Wing Terraces (West & East at y=2.65)
+        const westWing = new T.Mesh(new T.BoxGeometry(11.6, 3.2, 11.0), coralStoneMat);
+        westWing.position.set(-16.0, 1.05, 2.0);
+        const eastWing = new T.Mesh(new T.BoxGeometry(11.6, 3.2, 11.0), coralStoneMat);
+        eastWing.position.set(16.0, 1.05, 2.0);
+        this.scene.add(westWing, eastWing);
+        this._registerWalkableZone(-21.8, -10.2, -3.5, 7.5, 2.65, 'd30_west_coop_wing');
+        this._registerWalkableZone(10.2, 21.8, -3.5, 7.5, 2.65, 'd30_east_coop_wing');
+
+        // 3. Central Fiesta Causeway Bridge + Moving Ferry & Rising Stone Lifts!
+        const centralHub = new T.Mesh(new T.BoxGeometry(9.6, 3.0, 8.4), pm.stone);
+        centralHub.position.set(0.0, 1.15, 2.0);
+        this.scene.add(centralHub);
+        this._registerWalkableZone(-4.8, 4.8, -2.2, 6.2, 2.65, 'd30_central_fiesta_hub');
+
+        // Twin Rising Stone Lifts ascending from South Plaza to West & East Co-Op Wings
+        const liftSpecs = [
+            { id: 'd30_coop_lift_w', x: -10.8, baseY: 1.65, z: 12.2, ampY: 1.02, phase: 0.0 },
+            { id: 'd30_coop_lift_e', x: 10.8, baseY: 1.65, z: 12.2, ampY: 1.02, phase: 1.55 },
+            { id: 'd30_sanctuary_lift', x: 0.0, baseY: 3.75, z: -9.6, ampY: 1.12, phase: 0.8 }
+        ];
+        for (let i = 0; i < liftSpecs.length; i += 1) {
+            const lf = liftSpecs[i];
+            const lg = new T.Group();
+            const slab = new T.Mesh(new T.BoxGeometry(5.2, 0.44, 5.2), pm.timber);
+            const rim = new T.Mesh(new T.BoxGeometry(5.4, 0.16, 5.4), pm.gold);
+            rim.position.set(0, -0.18, 0);
+            lg.add(slab, rim);
+            lg.position.set(lf.x, lf.baseY - 0.16, lf.z);
+            this.scene.add(lg);
+            this.dynamicPlatforms.push({
+                id: lf.id, type: 'stone_lift', mesh: lg,
+                baseX: lf.x, baseY: lf.baseY, baseZ: lf.z, x: lf.x, y: lf.baseY, z: lf.z,
+                prevX: lf.x, prevY: lf.baseY, prevZ: lf.z, w: 5.2, d: 5.2,
+                ampY: lf.ampY, speed: 1.0, phase: lf.phase, active: true
+            });
+        }
+
+        // Gliding Fiesta Ferry Bridge linking West Wing <-> Central Hub <-> East Wing!
+        const ferryGroup = new T.Group();
+        const ferryDeck = new T.Mesh(new T.BoxGeometry(5.2, 0.36, 4.4), pm.timber);
+        const ferryTrim = new T.Mesh(new T.BoxGeometry(5.4, 0.14, 4.6), pm.gold);
+        ferryTrim.position.set(0, -0.16, 0);
+        ferryGroup.add(ferryDeck, ferryTrim);
+        ferryGroup.position.set(0.0, 2.48, -3.8);
+        this.scene.add(ferryGroup);
+        this.dynamicPlatforms.push({
+            id: 'd30_fiesta_ferry', type: 'moving_barge', mesh: ferryGroup,
+            baseX: 0.0, baseY: 2.65, baseZ: -3.8, x: 0.0, y: 2.65, z: -3.8,
+            prevX: 0.0, prevY: 2.65, prevZ: -3.8, w: 5.2, d: 4.4,
+            ampX: 9.2, ampZ: 0.0, speed: 0.85, phase: 0.0, active: true
+        });
+
+        // 4. Grand Sunspire Sanctuary Summit Terrace (y=4.85)
+        const grandTerrace = new T.Mesh(new T.BoxGeometry(22.0, 5.4, 15.6), coralStoneMat);
+        grandTerrace.position.set(0.0, 2.15, -22.2);
+        this.scene.add(grandTerrace);
+        this._registerWalkableZone(-11.0, 11.0, -30.0, -14.4, 4.85, 'd30_sunspire_grand_terrace');
+
+        // 5. Monumental Day 30 Sunspire Grand Sanctuary Landmark!
+        if (typeof pbrApi.buildSunspireGrandSanctuary === 'function') {
+            this.sunspireSanctuaryHandle = pbrApi.buildSunspireGrandSanctuary(T, this.pbrTextureSet, {
+                x: 0.0, y: 4.85, z: -26.5, graphicsMode: this.graphicsMode
+            });
+            this.scene.add(this.sunspireSanctuaryHandle.group);
+            this._registerBoxCollider(0.0, -26.5, 13.0, 8.8, 22.0, 'sunspire_grand_sanctuary');
+        } else {
+            this._buildBeaconPavilion(0.0, 4.85, -26.5);
+        }
+
+        // 6. Grand Fiesta Bunting Causeway, Bamboo Nipa Pavilions, Capiz Star-Lanterns, Soaring Birds & Warm Dawn Braziers!
+        if (typeof pbrApi.buildFiestaBuntingLine === 'function') {
+            this.scene.add(pbrApi.buildFiestaBuntingLine(T, this.pbrTextureSet, { x: 0.0, y: 0.65, z: 18.2, span: 14.0, graphicsMode: this.graphicsMode }));
+            this.scene.add(pbrApi.buildFiestaBuntingLine(T, this.pbrTextureSet, { x: 0.0, y: 2.65, z: 2.0, span: 9.2, graphicsMode: this.graphicsMode }));
+            this.scene.add(pbrApi.buildFiestaBuntingLine(T, this.pbrTextureSet, { x: 0.0, y: 4.85, z: -15.6, span: 14.2, graphicsMode: this.graphicsMode }));
+        }
+        if (typeof pbrApi.buildBambooNipaPavilion === 'function') {
+            this.scene.add(pbrApi.buildBambooNipaPavilion(T, this.pbrTextureSet, { x: -20.0, y: 2.65, z: 5.4, rotationY: 0.82, scale: 0.96 }));
+            this.scene.add(pbrApi.buildBambooNipaPavilion(T, this.pbrTextureSet, { x: 20.0, y: 2.65, z: 5.4, rotationY: -0.82, scale: 0.96 }));
+        }
+        this._mountCapizStarLanterns([
+            { x: -8.0, y: 0.65, z: 18.8, stonePost: true }, { x: 8.0, y: 0.65, z: 18.8, stonePost: true },
+            { x: -12.4, y: 2.65, z: 5.6, stonePost: true }, { x: 12.4, y: 2.65, z: 5.6, stonePost: true },
+            { x: -8.8, y: 4.85, z: -16.4, stonePost: true }, { x: 8.8, y: 4.85, z: -16.4, stonePost: true }
+        ]);
+        if (typeof pbrApi.buildBranchingTree === 'function') {
+            for (const [tx, ty, tz, st] of [
+                [-9.4, 0.65, 24.4, 'palm'], [9.4, 0.65, 24.4, 'palm'],
+                [-20.6, 2.65, -1.8, 'broadleaf'], [20.6, 2.65, -1.8, 'broadleaf'],
+                [-9.8, 4.85, -24.2, 'palm'], [9.8, 4.85, -24.2, 'palm']
+            ]) {
+                this.scene.add(pbrApi.buildBranchingTree(T, this.pbrTextureSet, { style: st, x: tx, y: ty, z: tz, scale: 1.15 }));
+            }
+        }
+        if (typeof pbrApi.createSoaringBirdFlock === 'function') {
+            try {
+                this.soaringBirdsHandle = pbrApi.createSoaringBirdFlock(T, this.scene, {
+                    graphicsMode: this.graphicsMode,
+                    minRadius: 16,
+                    maxRadius: 30,
+                    baseY: 14.0
+                });
+            } catch (_e) { this.soaringBirdsHandle = null; }
+        }
+        this._mountTorchBraziers([
+            [-8.4, 0.65, 24.0], [8.4, 0.65, 24.0], [-19.4, 2.65, 0.8], [19.4, 2.65, 0.8],
+            [-9.2, 4.85, -18.5], [9.2, 4.85, -18.5], [-6.8, 4.85, -22.2], [6.8, 4.85, -22.2]
+        ]);
+    }
+
+    _buildDefaultSpireTerracesBiome() {
         const T = this.THREE;
         const plasterMat = new T.MeshStandardMaterial({ color: 0xFEF3C7, roughness: 0.82, flatShading: true });
         const stoneMat = new T.MeshStandardMaterial({ color: 0xCBD5E1, roughness: 0.85, flatShading: true });
@@ -4909,7 +6229,86 @@ export class DawnbreakMissionEngine {
 
         const isKelp = this.region === 'coral_lagoon';
         const isPine = this.region === 'mountain_ridge';
+        const isCoconutPalm = !isKelp && !isPine;
         const pbrMats = this.pbrTextureSet && this.pbrTextureSet.materials ? this.pbrTextureSet.materials : null;
+
+        if (isCoconutPalm && typeof T.InstancedMesh === 'function') {
+            // v215 Filipino Curved Coconut Palms (leaning bark trunks, radiating arched fronds & tucked coconuts)
+            // Keeps palmTrunksMesh, palmBranchesMesh, palmCrownsMesh, palmUpperCrownsMesh for v212+ parity!
+            const trunkGeom = new T.CylinderGeometry(0.14, 0.28, 3.85, 7);
+            const trunkMat = (pbrMats && pbrMats.barkWood) ? pbrMats.barkWood : new T.MeshStandardMaterial({ color: 0x7C5335, roughness: 0.88 });
+            const frondGeom = new T.BoxGeometry(0.42, 0.08, 2.15);
+            const crownMat = (pbrMats && pbrMats.leafFoliage) ? pbrMats.leafFoliage : new T.MeshStandardMaterial({ color: 0x1E8449, roughness: 0.78 });
+            const nutGeom = new T.SphereGeometry(0.18, 6, 5);
+            const nutMat = new T.MeshStandardMaterial({ color: 0x5C3317, roughness: 0.82 });
+            const tuftGeom = typeof T.DodecahedronGeometry === 'function'
+                ? new T.DodecahedronGeometry(0.45, 0)
+                : new T.SphereGeometry(0.45, 7, 6);
+
+            this.palmTrunksMesh = new T.InstancedMesh(trunkGeom, trunkMat, coords.length);
+            this.palmBranchesMesh = new T.InstancedMesh(frondGeom, crownMat, coords.length * 6);
+            this.palmCrownsMesh = new T.InstancedMesh(tuftGeom, crownMat, coords.length);
+            this.palmUpperCrownsMesh = new T.InstancedMesh(tuftGeom, crownMat, coords.length);
+            this.palmCoconutsMesh = new T.InstancedMesh(nutGeom, nutMat, coords.length * 3);
+
+            let fSlot = 0;
+            let cSlot = 0;
+            for (let i = 0; i < coords.length; i += 1) {
+                const [px, pz, sc] = coords[i];
+                const gy = sampleBiomeGroundY(this.region, px, pz);
+                const leanAng = i * 1.37 + 0.4;
+                const lx = Math.cos(leanAng);
+                const lz = Math.sin(leanAng);
+
+                // Gently leaning curved trunk
+                this._dummy.position.set(px + lx * 0.34 * sc, gy + 1.85 * sc, pz + lz * 0.34 * sc);
+                this._dummy.rotation.set(lz * 0.22, leanAng, -lx * 0.22);
+                this._dummy.scale.set(sc, sc, sc);
+                this._dummy.updateMatrix();
+                this.palmTrunksMesh.setMatrixAt(i, this._dummy.matrix);
+
+                const topX = px + lx * 0.68 * sc;
+                const topY = gy + 3.68 * sc;
+                const topZ = pz + lz * 0.68 * sc;
+
+                // 6 arched feathery coconut fronds radiating from the crown
+                for (let fi = 0; fi < 6; fi += 1) {
+                    const ang = (fi / 6) * Math.PI * 2 + i * 0.42;
+                    this._dummy.position.set(topX + Math.cos(ang) * 0.96 * sc, topY + (fi % 2 === 0 ? 0.12 : -0.06) * sc, topZ + Math.sin(ang) * 0.96 * sc);
+                    this._dummy.rotation.set(0.36 + (fi % 2) * 0.14, -ang + Math.PI * 0.5, 0);
+                    this._dummy.scale.set(sc, sc, sc);
+                    this._dummy.updateMatrix();
+                    this.palmBranchesMesh.setMatrixAt(fSlot, this._dummy.matrix);
+                    fSlot += 1;
+                }
+
+                // 3 clustered coconuts tucked neatly under the frond crown
+                for (let ci = 0; ci < 3; ci += 1) {
+                    const cang = (ci / 3) * Math.PI * 2 + leanAng;
+                    this._dummy.position.set(topX + Math.cos(cang) * 0.22 * sc, topY - 0.18 * sc, topZ + Math.sin(cang) * 0.22 * sc);
+                    this._dummy.rotation.set(0, cang, 0);
+                    this._dummy.scale.set(sc, sc * 1.15, sc);
+                    this._dummy.updateMatrix();
+                    this.palmCoconutsMesh.setMatrixAt(cSlot, this._dummy.matrix);
+                    cSlot += 1;
+                }
+
+                // Crown center tuft
+                this._dummy.position.set(topX, topY + 0.1 * sc, topZ);
+                this._dummy.rotation.set(0, i * 0.7, 0);
+                this._dummy.scale.set(sc, sc * 0.65, sc);
+                this._dummy.updateMatrix();
+                this.palmCrownsMesh.setMatrixAt(i, this._dummy.matrix);
+                this.palmUpperCrownsMesh.setMatrixAt(i, this._dummy.matrix);
+            }
+            this.scene.add(this.palmTrunksMesh);
+            this.scene.add(this.palmBranchesMesh);
+            this.scene.add(this.palmCrownsMesh);
+            this.scene.add(this.palmUpperCrownsMesh);
+            this.scene.add(this.palmCoconutsMesh);
+            return;
+        }
+
         const trunkGeom = new T.CylinderGeometry(isKelp ? 0.14 : 0.17, isKelp ? 0.18 : 0.32, isKelp ? 3.2 : 3.6, 6);
         const trunkMat = (!isKelp && pbrMats && pbrMats.barkWood) ? pbrMats.barkWood : new T.MeshStandardMaterial({ color: isKelp ? 0x0F766E : 0x78350F, roughness: 0.88 });
         const crownGeom = new T.ConeGeometry(isKelp ? 0.85 : (isPine ? 1.52 : 1.72), isPine ? 2.6 : 2.1, 7);
@@ -5234,43 +6633,82 @@ export class DawnbreakMissionEngine {
         }
 
         if (this.isBoatMode) {
-            // Steerable coastal sailboat/skiff carrying the player's custom avatar at the helm
+            // v215: Sharp Filipino Outrigger Boat with tapered painted hull, twin bamboo outrigger floats,
+            // arched cross-spars, warm prow lantern, and crisp triangular coastal sail
             const boat = new T.Group();
-            const hull = new T.Mesh(
-                new T.BoxGeometry(2.1, 0.68, 4.2),
-                new T.MeshStandardMaterial({ color: 0x92400E, roughness: 0.78, flatShading: true })
-            );
-            hull.position.set(0, 0.15, 0);
-            const bow = new T.Mesh(
-                new T.ConeGeometry(1.08, 1.4, 4),
-                new T.MeshStandardMaterial({ color: 0x78350F, roughness: 0.78, flatShading: true })
-            );
+            boat.userData.vesselType = 'filipino_outrigger_boat';
+            const hullBlueMat = new T.MeshStandardMaterial({ color: 0x0369A1, roughness: 0.62, flatShading: true });
+            const hullWoodMat = new T.MeshStandardMaterial({ color: 0x92400E, roughness: 0.76, flatShading: true });
+            const goldTrimMat = new T.MeshStandardMaterial({ color: 0xF59E0B, roughness: 0.45 });
+            const bambooMat = new T.MeshStandardMaterial({ color: 0xC8A96A, roughness: 0.78 });
+            const lanternMat = new T.MeshStandardMaterial({ color: 0xFEF9C3, emissive: 0xF59E0B, emissiveIntensity: 1.9, roughness: 0.2 });
+
+            // Tapered painted wooden hull + gunwale trim + upswept prow & stern tips
+            const hull = new T.Mesh(new T.BoxGeometry(1.75, 0.66, 4.4), hullBlueMat);
+            hull.position.set(0, 0.16, 0);
+            const gunwaleTrim = new T.Mesh(new T.BoxGeometry(1.86, 0.14, 4.5), goldTrimMat);
+            gunwaleTrim.position.set(0, 0.46, 0);
+            const bow = new T.Mesh(new T.ConeGeometry(0.95, 1.85, 4), hullBlueMat);
             bow.rotation.x = Math.PI / 2;
             bow.rotation.y = Math.PI / 4;
-            bow.position.set(0, 0.18, 2.7);
-            const deck = new T.Mesh(
-                new T.BoxGeometry(1.75, 0.14, 3.6),
-                new T.MeshStandardMaterial({ color: 0xD97706, roughness: 0.85 })
-            );
-            deck.position.set(0, 0.46, -0.1);
-            const mast = new T.Mesh(
-                new T.CylinderGeometry(0.08, 0.1, 3.8, 6),
-                new T.MeshStandardMaterial({ color: 0x78350F, roughness: 0.85 })
-            );
-            mast.position.set(0, 2.2, 0.65);
+            bow.position.set(0, 0.24, 3.05);
+            const stern = new T.Mesh(new T.ConeGeometry(0.85, 1.35, 4), hullWoodMat);
+            stern.rotation.x = -Math.PI / 2;
+            stern.rotation.y = Math.PI / 4;
+            stern.position.set(0, 0.22, -2.8);
+            const deck = new T.Mesh(new T.BoxGeometry(1.48, 0.14, 3.8), hullWoodMat);
+            deck.position.set(0, 0.44, -0.05);
+
+            // Twin arched bamboo cross-spars connecting port & starboard outrigger floats
+            const sparFront = new T.Mesh(new T.CylinderGeometry(0.07, 0.08, 4.95, 6), bambooMat);
+            sparFront.rotation.z = Math.PI / 2;
+            sparFront.position.set(0, 0.44, 1.15);
+            const sparBack = new T.Mesh(new T.CylinderGeometry(0.07, 0.08, 4.95, 6), bambooMat);
+            sparBack.rotation.z = Math.PI / 2;
+            sparBack.position.set(0, 0.44, -1.15);
+
+            // Port & Starboard curved bamboo outrigger floats
+            const outriggerL = new T.Mesh(new T.CylinderGeometry(0.14, 0.16, 4.8, 7), bambooMat);
+            outriggerL.rotation.x = Math.PI / 2;
+            outriggerL.position.set(-2.42, 0.08, 0.05);
+            const outriggerR = new T.Mesh(new T.CylinderGeometry(0.14, 0.16, 4.8, 7), bambooMat);
+            outriggerR.rotation.x = Math.PI / 2;
+            outriggerR.position.set(2.42, 0.08, 0.05);
+            const tipGeo = new T.ConeGeometry(0.14, 0.65, 6);
+            const tipL = new T.Mesh(tipGeo, goldTrimMat);
+            tipL.rotation.x = Math.PI / 2;
+            tipL.position.set(-2.42, 0.16, 2.7);
+            const tipR = new T.Mesh(tipGeo, goldTrimMat);
+            tipR.rotation.x = Math.PI / 2;
+            tipR.position.set(2.42, 0.16, 2.7);
+
+            // Warm prow lantern on curved bow post
+            const prowPost = new T.Mesh(new T.CylinderGeometry(0.045, 0.055, 0.92, 5), bambooMat);
+            prowPost.position.set(0, 0.78, 2.85);
+            prowPost.rotation.x = 0.25;
+            const prowLantern = new T.Mesh(new T.OctahedronGeometry(0.22, 0), lanternMat);
+            prowLantern.position.set(0, 1.18, 3.05);
+
+            // Bamboo mast & crisp triangular sail
+            const mast = new T.Mesh(new T.CylinderGeometry(0.075, 0.095, 3.95, 6), bambooMat);
+            mast.position.set(0, 2.28, 0.62);
             this.boatSailMesh = new T.Mesh(
-                new T.ConeGeometry(1.35, 2.7, 3),
-                new T.MeshStandardMaterial({ color: 0xFFFBEB, roughness: 0.65, side: T.DoubleSide })
+                new T.ConeGeometry(1.42, 2.85, 3),
+                new T.MeshStandardMaterial({ color: 0xFFFBEB, roughness: 0.62, side: T.DoubleSide })
             );
-            this.boatSailMesh.position.set(0, 2.45, 0.95);
+            this.boatSailMesh.position.set(0, 2.52, 0.95);
             this.boatWakeMesh = new T.Mesh(
-                new T.PlaneGeometry(1.6, 2.4),
-                new T.MeshStandardMaterial({ color: 0xE0F2FE, transparent: true, opacity: 0.55 })
+                new T.PlaneGeometry(1.75, 2.55),
+                new T.MeshStandardMaterial({ color: 0xE0F2FE, transparent: true, opacity: 0.58 })
             );
             this.boatWakeMesh.rotation.x = -Math.PI / 2;
-            this.boatWakeMesh.position.set(0, -0.05, -2.9);
+            this.boatWakeMesh.position.set(0, -0.05, -3.15);
 
-            boat.add(hull, bow, deck, mast, this.boatSailMesh, this.boatWakeMesh);
+            boat.add(
+                hull, gunwaleTrim, bow, stern, deck,
+                sparFront, sparBack, outriggerL, outriggerR, tipL, tipR,
+                prowPost, prowLantern, mast, this.boatSailMesh, this.boatWakeMesh
+            );
             this.playerGroup.position.set(0, 0.52, -0.65);
             boat.add(this.playerGroup);
             boat.position.set(this.playerPos.x, this.playerPos.y, this.playerPos.z);
@@ -5854,6 +7292,17 @@ export class DawnbreakMissionEngine {
         if (this.bellSanctuaryHandle && typeof this.bellSanctuaryHandle.update === 'function') {
             this.bellSanctuaryHandle.update(this.elapsedSec);
         }
+        if (this.sunspireSanctuaryHandle && typeof this.sunspireSanctuaryHandle.update === 'function') {
+            this.sunspireSanctuaryHandle.update(this.elapsedSec);
+        }
+        if (this.soaringBirdsHandle && typeof this.soaringBirdsHandle.update === 'function') {
+            this.soaringBirdsHandle.update(this.elapsedSec);
+        }
+        for (let i = 0; i < this.capizLanternHandles.length; i += 1) {
+            if (this.capizLanternHandles[i] && typeof this.capizLanternHandles[i].update === 'function') {
+                this.capizLanternHandles[i].update(this.elapsedSec);
+            }
+        }
         for (let i = 0; i < this.bannerMeshes.length; i += 1) {
             this.bannerMeshes[i].rotation.y = Math.sin(this.elapsedSec * 2.8 + i) * 0.25;
         }
@@ -5876,13 +7325,22 @@ export class DawnbreakMissionEngine {
         }
         if (this.palmCrownsMesh && this._dummy) {
             const coords = this.layout.palmCoords;
-            const swayAmp = this.region === 'coral_lagoon' ? 0.14 : 0.06;
+            const isKelp = this.region === 'coral_lagoon';
+            const isPine = this.region === 'mountain_ridge';
+            const swayAmp = isKelp ? 0.14 : 0.06;
             for (let i = 0; i < coords.length; i += 1) {
                 const [px, pz, sc] = coords[i];
                 const gy = sampleBiomeGroundY(this.region, px, pz);
-                this._dummy.position.set(px, gy + 3.6 * sc, pz);
-                this._dummy.rotation.set(Math.sin(this.elapsedSec * 1.5 + i) * swayAmp, i * 0.7, Math.cos(this.elapsedSec * 1.2 + i) * swayAmp);
-                this._dummy.scale.set(sc, sc, sc);
+                if (!isKelp && !isPine) {
+                    const leanAng = i * 1.37 + 0.4;
+                    this._dummy.position.set(px + Math.cos(leanAng) * 0.68 * sc, gy + 3.78 * sc, pz + Math.sin(leanAng) * 0.68 * sc);
+                    this._dummy.rotation.set(Math.sin(this.elapsedSec * 1.5 + i) * swayAmp, i * 0.7, Math.cos(this.elapsedSec * 1.2 + i) * swayAmp);
+                    this._dummy.scale.set(sc, sc * 0.65, sc);
+                } else {
+                    this._dummy.position.set(px, gy + 3.6 * sc, pz);
+                    this._dummy.rotation.set(Math.sin(this.elapsedSec * 1.5 + i) * swayAmp, i * 0.7, Math.cos(this.elapsedSec * 1.2 + i) * swayAmp);
+                    this._dummy.scale.set(sc, sc, sc);
+                }
                 this._dummy.updateMatrix();
                 this.palmCrownsMesh.setMatrixAt(i, this._dummy.matrix);
             }
@@ -6054,7 +7512,8 @@ export class DawnbreakMissionEngine {
         const week1Bank = WEEK1_STEP_PROMPT_BANKS[dayNum];
         const week2Bank = WEEK2_STEP_PROMPT_BANKS[dayNum];
         const week3Bank = WEEK3_STEP_PROMPT_BANKS[dayNum];
-        const activeDayBank = week1Bank || week2Bank || week3Bank;
+        const week4Bank = WEEK4_STEP_PROMPT_BANKS[dayNum];
+        const activeDayBank = week1Bank || week2Bank || week3Bank || week4Bank;
         let pick;
         if (Array.isArray(activeDayBank) && activeDayBank.length > 0) {
             const entry = activeDayBank[idx % activeDayBank.length];
@@ -6692,7 +8151,7 @@ export class DawnbreakMissionEngine {
             try { this.islandDogsHandle.dispose(); } catch (_e) {}
             this.islandDogsHandle = null;
         }
-        for (const extraMesh of [this.palmBranchesMesh, this.palmUpperCrownsMesh]) {
+        for (const extraMesh of [this.palmBranchesMesh, this.palmUpperCrownsMesh, this.palmCoconutsMesh]) {
             if (extraMesh) {
                 if (this.scene && typeof this.scene.remove === 'function') { try { this.scene.remove(extraMesh); } catch (_e) {} }
                 if (extraMesh.geometry && typeof extraMesh.geometry.dispose === 'function') { try { extraMesh.geometry.dispose(); } catch (_e) {} }
@@ -6700,6 +8159,14 @@ export class DawnbreakMissionEngine {
         }
         this.palmBranchesMesh = null;
         this.palmUpperCrownsMesh = null;
+        this.palmCoconutsMesh = null;
+        this.citadelSkylineGroup = null;
+        for (let i = 0; i < this.capizLanternHandles.length; i += 1) {
+            if (this.capizLanternHandles[i] && typeof this.capizLanternHandles[i].dispose === 'function') {
+                try { this.capizLanternHandles[i].dispose(); } catch (_e) {}
+            }
+        }
+        this.capizLanternHandles = [];
         this.resetJoystick();
         if (this.rafId && typeof cancelAnimationFrame === 'function') {
             cancelAnimationFrame(this.rafId);
@@ -6751,6 +8218,14 @@ export class DawnbreakMissionEngine {
         if (this.bellSanctuaryHandle && typeof this.bellSanctuaryHandle.dispose === 'function') {
             try { this.bellSanctuaryHandle.dispose(); } catch (_err) {}
             this.bellSanctuaryHandle = null;
+        }
+        if (this.sunspireSanctuaryHandle && typeof this.sunspireSanctuaryHandle.dispose === 'function') {
+            try { this.sunspireSanctuaryHandle.dispose(); } catch (_err) {}
+            this.sunspireSanctuaryHandle = null;
+        }
+        if (this.soaringBirdsHandle && typeof this.soaringBirdsHandle.dispose === 'function') {
+            try { this.soaringBirdsHandle.dispose(); } catch (_err) {}
+            this.soaringBirdsHandle = null;
         }
         if (this.pbrTextureSet && typeof this.pbrTextureSet.dispose === 'function') {
             try { this.pbrTextureSet.dispose(); } catch (_err) {}
@@ -6833,6 +8308,8 @@ export const KoinoniaDawnbreak3D = {
     WEEK2_STEP_PROMPT_BANKS,
     WEEK3_DAY_VARIANTS,
     WEEK3_STEP_PROMPT_BANKS,
+    WEEK4_DAY_VARIANTS,
+    WEEK4_STEP_PROMPT_BANKS,
     resolveBiomeForDay,
     resolveMoodPalette,
     sampleBiomeGroundY,

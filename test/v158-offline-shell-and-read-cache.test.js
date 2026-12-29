@@ -178,7 +178,7 @@ test('v158 (1): 100% index.html -> sw.js precache parity, /faq/ shell, resilient
         clients: [{ url: 'https://portal.example.test/' }]
     });
 
-    assert.equal(sw.exports.CACHE_NAME, 'fog-portal-v214', 'sw.js CACHE_NAME must be fog-portal-v214');
+    assert.equal(sw.exports.CACHE_NAME, 'fog-portal-v215', 'sw.js CACHE_NAME must be fog-portal-v215');
     assert.equal(sw.exports.MEDIA_CACHE_NAME, 'fog-portal-media-v201', 'sw.js MEDIA_CACHE_NAME must be fog-portal-media-v201');
     assert.equal(sw.exports.MEDIA_CACHE_MAX_ENTRIES, 40, 'sw.js /uploads/ SWR cache must be capped at 40 entries');
 
@@ -198,10 +198,10 @@ test('v158 (1): 100% index.html -> sw.js precache parity, /faq/ shell, resilient
         '/manifest.json',
         '/faq/',
         '/faq/index.html',
-        '/css/fog-faq.css?v=214',
-        '/js/fog-faq.js?v=214',
+        '/css/fog-faq.css?v=215',
+        '/js/fog-faq.js?v=215',
         '/faq/faq.js',
-        '/js/fog-offline-cache.js?v=214',
+        '/js/fog-offline-cache.js?v=215',
         '/img/logo.png'
     ];
     for (const url of requiredShellExtras) {
@@ -217,9 +217,9 @@ test('v158 (1): 100% index.html -> sw.js precache parity, /faq/ shell, resilient
     });
     await installWaitPromise;
     assert.equal(sw.self._skipWaitingCalled, true, 'SW install must succeed and call skipWaiting() even when optional icons 404');
-    assert.ok(sw.cacheStorageMap.get('fog-portal-v214').has('/index.html'), 'SW must cache /index.html during install');
-    assert.ok(sw.cacheStorageMap.get('fog-portal-v214').has('/faq/index.html'), 'SW must cache /faq/index.html during install');
-    assert.equal(sw.cacheStorageMap.get('fog-portal-v214').has('/img/icon-staging.png'), false, '404 optional icon must not pollute cache');
+    assert.ok(sw.cacheStorageMap.get('fog-portal-v215').has('/index.html'), 'SW must cache /index.html during install');
+    assert.ok(sw.cacheStorageMap.get('fog-portal-v215').has('/faq/index.html'), 'SW must cache /faq/index.html during install');
+    assert.equal(sw.cacheStorageMap.get('fog-portal-v215').has('/img/icon-staging.png'), false, '404 optional icon must not pollute cache');
 
     // Activate cleans stale fog-portal-v157 cache without deleting v158 shell or media cache
     sw.cacheStorageMap.set('fog-portal-v157', new Map([['/index.html', new Response('old')]]));
@@ -232,7 +232,7 @@ test('v158 (1): 100% index.html -> sw.js precache parity, /faq/ shell, resilient
     });
     await activatePromise;
     assert.equal(sw.cacheStorageMap.has('fog-portal-v157'), false, 'activate must delete old fog-portal-v157 cache');
-    assert.equal(sw.cacheStorageMap.has('fog-portal-v214'), true, 'activate must keep fog-portal-v214');
+    assert.equal(sw.cacheStorageMap.has('fog-portal-v215'), true, 'activate must keep fog-portal-v215');
     assert.equal(sw.cacheStorageMap.has('fog-portal-media-v201'), true, 'activate must keep fog-portal-media-v201');
 
     // /api/* must NEVER be intercepted by Service Worker CacheStorage
@@ -633,13 +633,13 @@ test('v158 (4): Offline boot UX, warm-minimalist #offlineBanner, Tier 3 online-o
     }));
 
     // 1. Cache-busting alignment for v158
-    assert.ok(contents['public/sw.js'].includes("const CACHE_NAME = 'fog-portal-v214';"));
+    assert.ok(contents['public/sw.js'].includes("const CACHE_NAME = 'fog-portal-v215';"));
     assert.ok(contents['public/index.html'].includes('fog_sw_reloaded_v199'));
-    assert.ok(contents['public/index.html'].includes('/js/fog-offline-cache.js?v=214'));
+    assert.ok(contents['public/index.html'].includes('/js/fog-offline-cache.js?v=215'));
     assert.ok(contents['public/index.html'].includes('/js/app.js?v=13.42'));
     assert.ok(contents['public/index.html'].includes('/css/fog-theme-unified.css?v=160'));
     assert.ok(
-        contents['public/index.html'].indexOf('/js/fog-offline-cache.js?v=214') <
+        contents['public/index.html'].indexOf('/js/fog-offline-cache.js?v=215') <
         contents['public/index.html'].indexOf('/js/app.js?v=13.42'),
         'fog-offline-cache.js must load BEFORE app.js'
     );

@@ -33,6 +33,7 @@ export const VISUAL_PBR_VERSION = 211;
 export const LIVING_WORLD_VERSION = 212;
 export const WEEK2_PBR_VERSION = 213;
 export const WEEK3_PBR_VERSION = 214;
+export const WEEK4_PBR_VERSION = 215;
 
 function createSeededPrng(seed = 211001) {
     let s = (Number(seed) || 211001) >>> 0;
@@ -1236,8 +1237,12 @@ export function createFoliagePBRMaps(THREE, opts = {}) {
 }
 
 /**
- * v212 — Builds a detailed multi-limb branching tree (broadleaf, pine, or coastal palm)
- * with tapered trunk, angled organic limbs, and layered dappled foliage clusters.
+ * v212 / v215 — Builds a detailed multi-limb branching tree:
+ * - 'palm': Sculpted Filipino Curved Coconut Palm (segmented gently-leaning bark trunk,
+ *   7 arched feathery palm fronds radiating from the crown, and clustered coconuts).
+ * - 'broadleaf': Spreading Tropical Acacia / Mango shade tree with angled limbs and
+ *   wide layered umbrella foliage canopy.
+ * - 'pine': Alpine highland pine (reserved for mountain-ridge peaks).
  */
 export function buildBranchingTree(THREE, pbrSet, opts = {}) {
     const T = THREE;
@@ -1249,23 +1254,74 @@ export function buildBranchingTree(THREE, pbrSet, opts = {}) {
     const leafMat = (pbrSet && pbrSet.materials && pbrSet.materials.leafFoliage)
         || new T.MeshStandardMaterial({ color: style === 'pine' ? 0x166534 : 0x1E7A40, roughness: 0.8 });
 
-    const trunkH = style === 'palm' ? 3.8 : (style === 'pine' ? 2.6 : 2.9);
-    const trunk = new T.Mesh(new T.CylinderGeometry(0.15, 0.30, trunkH, 7), barkMat);
-    trunk.position.set(0, trunkH * 0.5, 0);
-    trunk.castShadow = true;
-    g.add(trunk);
-
     if (style === 'palm') {
-        const frondGeo = new T.BoxGeometry(0.46, 0.12, 2.2);
-        for (let i = 0; i < 6; i += 1) {
-            const ang = (i / 6) * Math.PI * 2;
-            const frond = new T.Mesh(frondGeo, leafMat);
-            frond.position.set(Math.cos(ang) * 0.95, trunkH - 0.05, Math.sin(ang) * 0.95);
-            frond.rotation.y = -ang + Math.PI * 0.5;
-            frond.rotation.x = 0.32;
-            g.add(frond);
+        const leanYaw = Number.isFinite(Number(opts.leanYaw)) ? Number(opts.leanYaw) : ((Number(opts.x) || 0) * 0.45 + (Number(opts.z) || 0) * 0.35);
+        const leanStrength = Number.isFinite(Number(opts.lean)) ? Number(opts.lean) : 0.72;
+        const leanX = Math.cos(leanYaw);
+        const leanZ = Math.sin(leanYaw);
+        const segCount = 5;
+        const segH = 0.86;
+        let curX = 0;
+        let curY = 0;
+        let curZ = 0;
+        for (let s = 0; s < segCount; s += 1) {
+            const frac = s / segCount;
+            const rBot = 0.28 - frac * 0.11;
+            const rTop = 0.25 - frac * 0.11;
+            const bend = (s + 0.5) * 0.11 * leanStrength;
+            const seg = new T.Mesh(new T.CylinderGeometry(rTop, rBot, segH + 0.08, 7), barkMat);
+            const dx = leanX * Math.sin(bend) * segH;
+            const dy = Math.cos(bend) * segH;
+            const dz = leanZ * Math.sin(bend) * segH;
+            seg.position.set(curX + dx * 0.5, curY + dy * 0.5, curZ + dz * 0.5);
+            seg.rotation.z = -leanX * bend;
+            seg.rotation.x = leanZ * bend;
+            seg.castShadow = true;
+            g.add(seg);
+            curX += dx;
+            curY += dy;
+            curZ += dz;
         }
+
+        // Coconut cluster tucked cleanly beneath the crown
+        const nutMat = new T.MeshStandardMaterial({ color: 0x5C3317, roughness: 0.82 });
+        const nutGeo = new T.SphereGeometry(0.19, 7, 6);
+        for (let c = 0; c < 4; c += 1) {
+            const ang = (c / 4) * Math.PI * 2 + 0.3;
+            const nut = new T.Mesh(nutGeo, nutMat);
+            nut.position.set(curX + Math.cos(ang) * 0.24, curY - 0.16, curZ + Math.sin(ang) * 0.24);
+            nut.scale.set(0.92, 1.12, 0.92);
+            g.add(nut);
+        }
+
+        // 7 arched feathery radiating palm fronds (inner rib + drooping feathery outer blade)
+        const frondCount = 7;
+        const innerBladeGeo = new T.BoxGeometry(0.48, 0.08, 1.45);
+        const outerBladeGeo = new T.BoxGeometry(0.34, 0.07, 1.25);
+        for (let i = 0; i < frondCount; i += 1) {
+            const ang = (i / frondCount) * Math.PI * 2 + (i % 2) * 0.08;
+            const frondPivot = new T.Group();
+            frondPivot.position.set(curX, curY + 0.06, curZ);
+            frondPivot.rotation.y = ang;
+
+            const innerBlade = new T.Mesh(innerBladeGeo, leafMat);
+            innerBlade.position.set(0, 0.18, 0.72);
+            innerBlade.rotation.x = -0.22;
+
+            const outerBlade = new T.Mesh(outerBladeGeo, leafMat);
+            outerBlade.position.set(0, -0.02, 1.88);
+            outerBlade.rotation.x = 0.48;
+
+            frondPivot.add(innerBlade, outerBlade);
+            g.add(frondPivot);
+        }
+        g.userData.isCoconutPalm = true;
     } else if (style === 'pine') {
+        const trunkH = 2.6;
+        const trunk = new T.Mesh(new T.CylinderGeometry(0.15, 0.30, trunkH, 7), barkMat);
+        trunk.position.set(0, trunkH * 0.5, 0);
+        trunk.castShadow = true;
+        g.add(trunk);
         const limbGeo = new T.CylinderGeometry(0.05, 0.11, 1.35, 5);
         for (let i = 0; i < 4; i += 1) {
             const ang = (i / 4) * Math.PI * 2 + 0.35;
@@ -1283,24 +1339,35 @@ export function buildBranchingTree(THREE, pbrSet, opts = {}) {
         c3.position.set(0, 4.55, 0);
         g.add(c1); g.add(c2); g.add(c3);
     } else {
-        const limbGeo = new T.CylinderGeometry(0.07, 0.13, 1.55, 5);
-        const puffGeo = new T.DodecahedronGeometry(0.95, 0);
-        for (let i = 0; i < 3; i += 1) {
-            const ang = (i / 3) * Math.PI * 2 + 0.4;
+        // Tropical Acacia / Mango spreading shade canopy tree
+        const trunkH = 2.85;
+        const trunk = new T.Mesh(new T.CylinderGeometry(0.20, 0.36, trunkH, 7), barkMat);
+        trunk.position.set(0, trunkH * 0.5, 0);
+        trunk.castShadow = true;
+        g.add(trunk);
+        const limbGeo = new T.CylinderGeometry(0.08, 0.15, 1.85, 5);
+        const puffGeo = typeof T.DodecahedronGeometry === 'function'
+            ? new T.DodecahedronGeometry(1.15, 0)
+            : new T.SphereGeometry(1.15, 8, 6);
+        for (let i = 0; i < 4; i += 1) {
+            const ang = (i / 4) * Math.PI * 2 + 0.35;
             const limb = new T.Mesh(limbGeo, barkMat);
-            limb.position.set(Math.cos(ang) * 0.52, trunkH - 0.35, Math.sin(ang) * 0.52);
-            limb.rotation.z = -Math.cos(ang) * 0.72;
-            limb.rotation.x = Math.sin(ang) * 0.72;
+            limb.position.set(Math.cos(ang) * 0.62, trunkH - 0.22, Math.sin(ang) * 0.62);
+            limb.rotation.z = -Math.cos(ang) * 0.78;
+            limb.rotation.x = Math.sin(ang) * 0.78;
             g.add(limb);
 
             const puff = new T.Mesh(puffGeo, leafMat);
-            puff.position.set(Math.cos(ang) * 1.05, trunkH + 0.35 + (i % 2) * 0.22, Math.sin(ang) * 1.05);
-            puff.scale.set(1.05, 0.78, 1.05);
+            puff.position.set(Math.cos(ang) * 1.28, trunkH + 0.42 + (i % 2) * 0.2, Math.sin(ang) * 1.28);
+            puff.scale.set(1.24, 0.64, 1.24);
             g.add(puff);
         }
-        const topCrown = new T.Mesh(new T.DodecahedronGeometry(1.15, 0), leafMat);
-        topCrown.position.set(0, trunkH + 0.95, 0);
-        topCrown.scale.set(1.12, 0.82, 1.12);
+        const topCrown = new T.Mesh(
+            typeof T.DodecahedronGeometry === 'function' ? new T.DodecahedronGeometry(1.42, 0) : new T.SphereGeometry(1.42, 8, 6),
+            leafMat
+        );
+        topCrown.position.set(0, trunkH + 1.05, 0);
+        topCrown.scale.set(1.32, 0.68, 1.32);
         g.add(topCrown);
     }
 
@@ -1310,6 +1377,15 @@ export function buildBranchingTree(THREE, pbrSet, opts = {}) {
     if (Number.isFinite(Number(opts.z))) g.position.z = Number(opts.z);
     g.userData.architecturalType = 'branching_tree_' + style;
     return g;
+}
+
+/**
+ * v215 — Convenience builder for a sculpted Filipino Curved Coconut Palm Tree.
+ */
+export function buildCurvedCoconutPalm(THREE, pbrSet, opts = {}) {
+    const palm = buildBranchingTree(THREE, pbrSet, { ...opts, style: 'palm' });
+    palm.userData.architecturalType = 'curved_coconut_palm';
+    return palm;
 }
 
 /**
@@ -1953,13 +2029,457 @@ export function buildLagoonBellSanctuaryLandmark(THREE, pbrSet, opts = {}) {
     };
 }
 
+/**
+ * v215 — Elevated Stilt Bamboo & Nipa-Thatch Coastal Pavilion.
+ * Features bamboo stilts, woven timber floor deck, woven bamboo railings,
+ * pitched nipa-thatch roof with ridge beam, and a warm hanging coastal lantern.
+ */
+export function buildBambooNipaPavilion(THREE, pbrSet, opts = {}) {
+    const T = THREE;
+    const g = new T.Group();
+    const m = (pbrSet && pbrSet.materials) || {};
+    const timber = m.weatheredTimber || new T.MeshStandardMaterial({ color: 0x8B5A2B, roughness: 0.84 });
+    const bambooMat = new T.MeshStandardMaterial({ color: 0xC8A96A, roughness: 0.76, metalness: 0.04 });
+    const thatchMat = new T.MeshStandardMaterial({ color: 0xA67C46, roughness: 0.94, flatShading: true });
+    const thatchDarkMat = new T.MeshStandardMaterial({ color: 0x7A562C, roughness: 0.95, flatShading: true });
+    const lanternMat = new T.MeshStandardMaterial({
+        color: 0xFEF9C3,
+        emissive: 0xF59E0B,
+        emissiveIntensity: 1.75,
+        roughness: 0.22
+    });
+
+    const w = Number(opts.width) || 3.8;
+    const d = Number(opts.depth) || 3.4;
+    const stiltH = Number(opts.stiltHeight) || 0.85;
+    const postH = Number(opts.postHeight) || 2.35;
+    const scale = Number.isFinite(Number(opts.scale)) ? Number(opts.scale) : 1.0;
+
+    // 1. Four bamboo stilts & elevated woven floor deck
+    const stiltGeo = new T.CylinderGeometry(0.11, 0.13, stiltH + 0.4, 6);
+    const postGeo = new T.CylinderGeometry(0.09, 0.11, postH, 6);
+    for (const sx of [-w * 0.42, w * 0.42]) {
+        for (const sz of [-d * 0.42, d * 0.42]) {
+            const stilt = new T.Mesh(stiltGeo, bambooMat);
+            stilt.position.set(sx, stiltH * 0.5 - 0.1, sz);
+            const post = new T.Mesh(postGeo, bambooMat);
+            post.position.set(sx, stiltH + postH * 0.5, sz);
+            g.add(stilt, post);
+        }
+    }
+    const deck = new T.Mesh(new T.BoxGeometry(w, 0.22, d), timber);
+    deck.position.set(0, stiltH, 0);
+    g.add(deck);
+
+    // 2. Woven bamboo railings on three sides (open front entry) + wooden entry step
+    const railBack = new T.Mesh(new T.BoxGeometry(w * 0.86, 0.55, 0.12), bambooMat);
+    railBack.position.set(0, stiltH + 0.42, -d * 0.42);
+    const railL = new T.Mesh(new T.BoxGeometry(0.12, 0.55, d * 0.86), bambooMat);
+    railL.position.set(-w * 0.42, stiltH + 0.42, 0);
+    const railR = new T.Mesh(new T.BoxGeometry(0.12, 0.55, d * 0.86), bambooMat);
+    railR.position.set(w * 0.42, stiltH + 0.42, 0);
+    const entryStep = new T.Mesh(new T.BoxGeometry(1.35, 0.18, 0.52), timber);
+    entryStep.position.set(0, stiltH * 0.48, d * 0.58);
+    g.add(railBack, railL, railR, entryStep);
+
+    // 3. Steep pitched woven nipa-thatch roof with wide overhanging eaves & bamboo ridge beam
+    const roofBaseY = stiltH + postH;
+    const roofCone = new T.Mesh(new T.ConeGeometry(Math.max(w, d) * 0.82, 2.05, 4), thatchMat);
+    roofCone.rotation.y = Math.PI / 4;
+    roofCone.scale.set(1.06, 1.0, d / Math.max(1, w) * 1.06);
+    roofCone.position.set(0, roofBaseY + 0.92, 0);
+    const eaveTrim = new T.Mesh(new T.BoxGeometry(w * 1.18, 0.16, d * 1.18), thatchDarkMat);
+    eaveTrim.position.set(0, roofBaseY - 0.04, 0);
+    const ridgeCap = new T.Mesh(new T.CylinderGeometry(0.08, 0.08, w * 0.62, 6), bambooMat);
+    ridgeCap.rotation.z = Math.PI / 2;
+    ridgeCap.position.set(0, roofBaseY + 1.92, 0);
+    g.add(roofCone, eaveTrim, ridgeCap);
+
+    // 4. Warm hanging coastal lantern centered under the nipa eaves
+    const cord = new T.Mesh(new T.CylinderGeometry(0.025, 0.025, 0.48, 5), thatchDarkMat);
+    cord.position.set(0, roofBaseY - 0.28, d * 0.16);
+    const lanternGlobe = new T.Mesh(new T.OctahedronGeometry(0.24, 0), lanternMat);
+    lanternGlobe.position.set(0, roofBaseY - 0.58, d * 0.16);
+    g.add(cord, lanternGlobe);
+
+    g.scale.set(scale, scale, scale);
+    g.position.set(opts.x || 0, opts.y || 0, opts.z || 0);
+    if (opts.rotationY) g.rotation.y = Number(opts.rotationY) || 0;
+    g.userData.architecturalType = 'bamboo_nipa_pavilion';
+    return g;
+}
+
+/**
+ * v215 — Festive Filipino Coastal Fiesta Bunting Line (pennant banners strung in a gentle catenary arc).
+ * Supports explicit start/end points or centered span/height options.
+ */
+export function buildFiestaBuntingLine(THREE, pbrSet, opts = {}) {
+    const T = THREE;
+    const g = new T.Group();
+    const isEco = String(opts.graphicsMode || 'standard') === 'eco';
+    const bambooMat = new T.MeshStandardMaterial({ color: 0xB89352, roughness: 0.78 });
+    const cordMat = new T.MeshStandardMaterial({ color: 0xFEF3C7, roughness: 0.7 });
+    const palette = [0xF59E0B, 0x0EA5E9, 0xF43F5E, 0x14B8A6, 0xFACC15];
+    const flagMats = palette.map((hex) => new T.MeshStandardMaterial({
+        color: hex,
+        emissive: hex,
+        emissiveIntensity: 0.24,
+        roughness: 0.55,
+        side: T.DoubleSide
+    }));
+
+    const span = Number(opts.span) || 9.0;
+    const postH = Number(opts.postHeight) || 3.6;
+    const sag = Number(opts.sag) || 0.85;
+    const flagCount = isEco ? Math.min(8, Number(opts.flagCount) || 8) : (Number(opts.flagCount) || 12);
+
+    // Flanking bamboo poles
+    const postGeo = new T.CylinderGeometry(0.08, 0.11, postH, 6);
+    const postL = new T.Mesh(postGeo, bambooMat);
+    postL.position.set(-span * 0.5, postH * 0.5, 0);
+    const postR = new T.Mesh(postGeo, bambooMat);
+    postR.position.set(span * 0.5, postH * 0.5, 0);
+    g.add(postL, postR);
+
+    // Pennant triangles & segmented catenary line
+    const flagGeo = new T.ConeGeometry(0.28, 0.54, 3);
+    const segLen = span / Math.max(2, flagCount);
+    const cordGeo = new T.BoxGeometry(segLen * 1.04, 0.04, 0.04);
+    for (let i = 0; i < flagCount; i += 1) {
+        const frac = (i + 0.5) / flagCount;
+        const fx = -span * 0.5 + frac * span;
+        const drop = Math.sin(frac * Math.PI) * sag;
+        const fy = postH - 0.15 - drop;
+
+        const cordSeg = new T.Mesh(cordGeo, cordMat);
+        cordSeg.position.set(fx, fy + 0.04, 0);
+        const slope = -Math.cos(frac * Math.PI) * sag * (Math.PI / Math.max(1, span));
+        cordSeg.rotation.z = slope;
+        g.add(cordSeg);
+
+        const pennant = new T.Mesh(flagGeo, flagMats[i % flagMats.length]);
+        pennant.rotation.x = Math.PI;
+        pennant.scale.set(1.0, 1.0, 0.22);
+        pennant.position.set(fx, fy - 0.24, 0);
+        g.add(pennant);
+    }
+
+    g.position.set(opts.x || 0, opts.y || 0, opts.z || 0);
+    if (opts.rotationY) g.rotation.y = Number(opts.rotationY) || 0;
+    g.userData.architecturalType = 'fiesta_bunting_line';
+    return g;
+}
+
+/**
+ * v215 — Glowing Multi-Point Capiz Star-Lantern mounted on a bamboo/stone post.
+ * Returns a leak-free handle `{ group, starCore, haloRing, update(elapsedSec), dispose() }`.
+ */
+export function buildCapizStarLantern(THREE, pbrSet, opts = {}) {
+    const T = THREE;
+    const g = new T.Group();
+    const m = (pbrSet && pbrSet.materials) || {};
+    const postMat = (opts.stonePost && m.stoneMasonry)
+        || new T.MeshStandardMaterial({ color: 0xB89352, roughness: 0.8 });
+    const goldFrameMat = new T.MeshStandardMaterial({ color: 0xF59E0B, emissive: 0xB45309, emissiveIntensity: 0.45, roughness: 0.35, metalness: 0.4 });
+    const starMat = new T.MeshStandardMaterial({
+        color: 0xFEF9C3,
+        emissive: Number(opts.glowHex) || 0xF59E0B,
+        emissiveIntensity: 1.85,
+        roughness: 0.18
+    });
+    const accentMat = new T.MeshStandardMaterial({
+        color: Number(opts.accentHex) || 0x38BDF8,
+        emissive: Number(opts.accentHex) || 0x0284C7,
+        emissiveIntensity: 0.95,
+        roughness: 0.25
+    });
+
+    const postH = Number(opts.postHeight) || 3.1;
+    const starScale = Number(opts.starScale) || 1.0;
+
+    if (opts.withPost !== false) {
+        const plinth = new T.Mesh(new T.CylinderGeometry(0.24, 0.32, 0.42, 6), postMat);
+        plinth.position.set(0, 0.21, 0);
+        const pole = new T.Mesh(new T.CylinderGeometry(0.08, 0.11, postH, 6), postMat);
+        pole.position.set(0, postH * 0.5, 0);
+        g.add(plinth, pole);
+    }
+
+    const starGroup = new T.Group();
+    starGroup.position.set(0, opts.withPost === false ? 0 : postH + 0.55 * starScale, 0);
+
+    // Outer circular capiz halo frame
+    const haloGeo = new T.TorusGeometry(0.68 * starScale, 0.06 * starScale, 6, 20);
+    const haloRing = new T.Mesh(haloGeo, goldFrameMat);
+    starGroup.add(haloRing);
+
+    // Warm translucent glowing capiz core
+    const coreGeo = new T.OctahedronGeometry(0.32 * starScale, 0);
+    const starCore = new T.Mesh(coreGeo, starMat);
+    starCore.scale.set(1.0, 1.0, 0.45);
+    starGroup.add(starCore);
+
+    // 5 Radiating star points
+    const rayGeo = new T.ConeGeometry(0.16 * starScale, 0.52 * starScale, 4);
+    for (let i = 0; i < 5; i += 1) {
+        const ang = (i / 5) * Math.PI * 2 + Math.PI * 0.5;
+        const ray = new T.Mesh(rayGeo, i % 2 === 0 ? starMat : accentMat);
+        ray.position.set(Math.cos(ang) * 0.42 * starScale, Math.sin(ang) * 0.42 * starScale, 0);
+        ray.rotation.z = ang - Math.PI * 0.5;
+        starGroup.add(ray);
+    }
+
+    // Twin festive hanging tail streamers beneath the star rim
+    const tailGeo = new T.BoxGeometry(0.11 * starScale, 0.56 * starScale, 0.04 * starScale);
+    const tailL = new T.Mesh(tailGeo, accentMat);
+    tailL.position.set(-0.22 * starScale, -0.82 * starScale, 0);
+    tailL.rotation.z = 0.16;
+    const tailR = new T.Mesh(tailGeo, accentMat);
+    tailR.position.set(0.22 * starScale, -0.82 * starScale, 0);
+    tailR.rotation.z = -0.16;
+    starGroup.add(tailL, tailR);
+
+    g.add(starGroup);
+    g.position.set(opts.x || 0, opts.y || 0, opts.z || 0);
+    if (opts.rotationY) g.rotation.y = Number(opts.rotationY) || 0;
+    g.userData.architecturalType = 'capiz_star_lantern';
+
+    let disposed = false;
+    return {
+        version: WEEK4_PBR_VERSION,
+        group: g,
+        starGroup,
+        starCore,
+        haloRing,
+        update(elapsedSec = 0) {
+            if (disposed) return;
+            const t = Number.isFinite(Number(elapsedSec)) ? Number(elapsedSec) : 0;
+            starGroup.rotation.y = Math.sin(t * 0.9 + (opts.x || 0) * 0.3) * 0.22;
+            starMat.emissiveIntensity = 1.65 + Math.sin(t * 3.1 + (opts.z || 0) * 0.25) * 0.32;
+        },
+        dispose() {
+            if (disposed) return;
+            disposed = true;
+            for (const mat of [goldFrameMat, starMat, accentMat]) {
+                if (mat && typeof mat.dispose === 'function') {
+                    try { mat.dispose(); } catch (_e) {}
+                }
+            }
+            for (const geo of [haloGeo, coreGeo, rayGeo, tailGeo]) {
+                if (geo && typeof geo.dispose === 'function') {
+                    try { geo.dispose(); } catch (_e) {}
+                }
+            }
+        }
+    };
+}
+
+/**
+ * v215 — Monumental Day 30 Grand Finale Filipino Coastal Heritage Coral-Stone Sanctuary
+ * & Bell-Tower Terrace framed by twin Capiz Star-Lantern arches, fiesta pennants,
+ * swaying golden belfry bell, glowing sunrise halo, and warm courtyard braziers.
+ */
+export function buildSunspireGrandSanctuary(THREE, pbrSet, opts = {}) {
+    const T = THREE;
+    const g = new T.Group();
+    const isEco = String(opts.graphicsMode || 'standard') === 'eco';
+    const m = (pbrSet && pbrSet.materials) || {};
+    const stone = m.stoneMasonry || new T.MeshStandardMaterial({ color: 0xE7DFD3, roughness: 0.78 });
+    const coralStoneMat = new T.MeshStandardMaterial({ color: 0xDFCBB2, roughness: 0.84 });
+    const terraRoofMat = new T.MeshStandardMaterial({ color: 0xC2410C, roughness: 0.72, metalness: 0.08 });
+    const tealTrimMat = new T.MeshStandardMaterial({ color: 0x0D9488, roughness: 0.52, metalness: 0.22 });
+    const goldMat = new T.MeshStandardMaterial({
+        color: 0xFDE047,
+        emissive: 0xD97706,
+        emissiveIntensity: 0.85,
+        roughness: 0.28,
+        metalness: 0.65
+    });
+    const capizWinMat = new T.MeshStandardMaterial({
+        color: 0xFEF9C3,
+        map: m.warmWindow ? m.warmWindow.map : undefined,
+        emissive: 0xF59E0B,
+        emissiveIntensity: 1.95,
+        roughness: 0.18
+    });
+    const sunriseHaloMat = new T.MeshStandardMaterial({
+        color: 0xFEF08A,
+        emissive: 0xF59E0B,
+        emissiveIntensity: 1.85,
+        transparent: true,
+        opacity: 0.84,
+        side: T.DoubleSide
+    });
+
+    // 1. Wide stepped heritage coral-stone courtyard plinth
+    const stepBase = new T.Mesh(new T.BoxGeometry(13.6, 0.75, 9.4), coralStoneMat);
+    stepBase.position.set(0, 0.37, 0);
+    const stepUpper = new T.Mesh(new T.BoxGeometry(11.4, 0.65, 7.6), stone);
+    stepUpper.position.set(0, 1.05, -0.2);
+    g.add(stepBase, stepUpper);
+
+    // 2. Coral-stone sanctuary nave with carved buttresses & arched warm capiz windows
+    const nave = new T.Mesh(new T.BoxGeometry(8.6, 4.4, 5.6), coralStoneMat);
+    nave.position.set(0, 3.55, -0.6);
+    const pediment = new T.Mesh(new T.ConeGeometry(5.6, 2.35, 4), terraRoofMat);
+    pediment.rotation.y = Math.PI / 4;
+    pediment.scale.set(1.12, 1.0, 0.78);
+    pediment.position.set(0, 6.85, -0.6);
+    g.add(nave, pediment);
+
+    for (const bx of [-4.45, -1.7, 1.7, 4.45]) {
+        const buttress = new T.Mesh(new T.BoxGeometry(0.68, 4.75, 0.95), stone);
+        buttress.position.set(bx, 3.65, 2.25);
+        g.add(buttress);
+    }
+
+    // Grand arched heritage doorway + glowing capiz rose window & flanking tall windows
+    const archDoor = new T.Mesh(new T.BoxGeometry(2.1, 2.65, 0.25), capizWinMat);
+    archDoor.position.set(0, 2.68, 2.24);
+    const roseWin = new T.Mesh(new T.CircleGeometry(0.95, 16), capizWinMat);
+    roseWin.position.set(0, 4.82, 2.26);
+    const winL = new T.Mesh(new T.BoxGeometry(0.95, 1.85, 0.22), capizWinMat);
+    winL.position.set(-3.05, 3.55, 2.25);
+    const winR = new T.Mesh(new T.BoxGeometry(0.95, 1.85, 0.22), capizWinMat);
+    winR.position.set(3.05, 3.55, 2.25);
+    g.add(archDoor, roseWin, winL, winR);
+
+    // 3. Central Heritage Octagonal Bell-Tower, Swaying Golden Bell & Sunrise Spire Halo
+    const towerShaft = new T.Mesh(new T.CylinderGeometry(1.72, 2.05, 4.8, 8), coralStoneMat);
+    towerShaft.position.set(0, 8.8, -0.6);
+    const belfryDeck = new T.Mesh(new T.CylinderGeometry(2.15, 1.92, 0.48, 8), tealTrimMat);
+    belfryDeck.position.set(0, 11.35, -0.6);
+    g.add(towerShaft, belfryDeck);
+
+    for (let i = 0; i < 4; i += 1) {
+        const ang = (i / 4) * Math.PI * 2 + Math.PI * 0.25;
+        const post = new T.Mesh(new T.CylinderGeometry(0.18, 0.22, 2.6, 6), stone);
+        post.position.set(Math.cos(ang) * 1.45, 12.85, -0.6 + Math.sin(ang) * 1.45);
+        g.add(post);
+    }
+
+    const bellPivot = new T.Group();
+    bellPivot.position.set(0, 13.85, -0.6);
+    const bellGeo = new T.ConeGeometry(0.76, 1.32, 10);
+    const bellMesh = new T.Mesh(bellGeo, goldMat);
+    bellMesh.position.set(0, -0.72, 0);
+    const clapper = new T.Mesh(new T.SphereGeometry(0.22, 8, 6), capizWinMat);
+    clapper.position.set(0, -1.42, 0);
+    bellPivot.add(bellMesh, clapper);
+    g.add(bellPivot);
+
+    const belfryRoof = new T.Mesh(new T.ConeGeometry(2.35, 2.4, 8), terraRoofMat);
+    belfryRoof.position.set(0, 15.25, -0.6);
+    const finialSpire = new T.Mesh(new T.CylinderGeometry(0.08, 0.18, 2.2, 6), goldMat);
+    finialSpire.position.set(0, 17.2, -0.6);
+    const haloGeo = new T.TorusGeometry(2.15, 0.16, 8, isEco ? 14 : 24);
+    const beaconHalo = new T.Mesh(haloGeo, sunriseHaloMat);
+    beaconHalo.position.set(0, 16.9, -0.6);
+    g.add(belfryRoof, finialSpire, beaconHalo);
+
+    // 4. Twin Flanking Capiz Star-Lantern Welcome Arches
+    const starHandles = [];
+    for (const side of [-1, 1]) {
+        const star = buildCapizStarLantern(T, pbrSet, {
+            x: side * 5.6,
+            y: 0.72,
+            z: 3.6,
+            postHeight: 3.6,
+            starScale: 1.15,
+            stonePost: true,
+            accentHex: side < 0 ? 0x38BDF8 : 0xF43F5E
+        });
+        g.add(star.group);
+        starHandles.push(star);
+    }
+
+    // 5. Overhead Fiesta Bunting Span framing the Sanctuary Courtyard
+    const bunting = buildFiestaBuntingLine(T, pbrSet, {
+        x: 0,
+        y: 0.72,
+        z: 4.1,
+        span: 11.2,
+        postHeight: 3.85,
+        sag: 0.95,
+        graphicsMode: isEco ? 'eco' : 'standard'
+    });
+    g.add(bunting);
+
+    // 6. Warm Courtyard Braziers flanking the sanctuary steps
+    const brazierSpots = [[-3.8, 0.75, 4.0], [3.8, 0.75, 4.0]];
+    const braziers = [];
+    for (let i = 0; i < brazierSpots.length; i += 1) {
+        const [bx, by, bz] = brazierSpots[i];
+        const br = createTorchBrazier(T, pbrSet, { x: bx, y: by, z: bz, withLight: false, phase: i * 1.5 });
+        g.add(br.group);
+        braziers.push(br);
+    }
+
+    g.position.set(opts.x || 0, opts.y || 0, opts.z || 0);
+    if (opts.rotationY) g.rotation.y = Number(opts.rotationY) || 0;
+    g.userData.architecturalType = 'sunspire_grand_sanctuary';
+
+    let disposed = false;
+    return {
+        version: WEEK4_PBR_VERSION,
+        graphicsMode: isEco ? 'eco' : 'standard',
+        group: g,
+        bellPivot,
+        beaconHalo,
+        starHandles,
+        braziers,
+        update(elapsedSec = 0) {
+            if (disposed) return;
+            const t = Number.isFinite(Number(elapsedSec)) ? Number(elapsedSec) : 0;
+            bellPivot.rotation.z = Math.sin(t * 1.75) * 0.2;
+            beaconHalo.rotation.z = t * 0.85;
+            capizWinMat.emissiveIntensity = 1.75 + Math.sin(t * 2.9) * 0.35;
+            sunriseHaloMat.emissiveIntensity = 1.65 + Math.cos(t * 2.5) * 0.35;
+            for (let i = 0; i < starHandles.length; i += 1) {
+                starHandles[i].update(t);
+            }
+            for (let i = 0; i < braziers.length; i += 1) {
+                const br = braziers[i];
+                const fl = Math.sin(t * 7.6 + br.phase) * 0.14;
+                br.flameOuter.scale.set(1 + fl * 0.4, 1 + fl, 1 + fl * 0.4);
+                br.flameCore.scale.set(1 - fl * 0.2, 1 + fl * 0.8, 1 - fl * 0.2);
+            }
+        },
+        dispose() {
+            if (disposed) return;
+            disposed = true;
+            for (let i = 0; i < starHandles.length; i += 1) {
+                starHandles[i].dispose();
+            }
+            starHandles.length = 0;
+            braziers.length = 0;
+            for (const mat of [coralStoneMat, terraRoofMat, tealTrimMat, goldMat, capizWinMat, sunriseHaloMat]) {
+                if (mat && typeof mat.dispose === 'function') {
+                    try { mat.dispose(); } catch (_e) {}
+                }
+            }
+            for (const geo of [bellGeo, haloGeo]) {
+                if (geo && typeof geo.dispose === 'function') {
+                    try { geo.dispose(); } catch (_e) {}
+                }
+            }
+        }
+    };
+}
+
 export const KoinoniaVisualPBR = {
     LIVING_WORLD_VERSION,
     WEEK2_PBR_VERSION,
     WEEK3_PBR_VERSION,
+    WEEK4_PBR_VERSION,
     createFoliagePBRMaps,
     createWorldSurfacePBRMaps,
     buildBranchingTree,
+    buildCurvedCoconutPalm,
+    buildBambooNipaPavilion,
+    buildFiestaBuntingLine,
+    buildCapizStarLantern,
+    buildSunspireGrandSanctuary,
     buildCoastalLighthouseLandmark,
     buildCoralStoneArchway,
     buildLagoonBellSanctuaryLandmark,

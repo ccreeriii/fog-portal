@@ -21,8 +21,8 @@
    ========================================================================== */
 
 import * as THREE from '/vendor/three/three.module.min.js';
-import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=214';
-import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere, getManilaTimeOfDayPalette, buildMainMapScenicBase, createLiveRoomSync } from './koinonia-main-map-rig.js?v=214';
+import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=215';
+import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere, getManilaTimeOfDayPalette, buildMainMapScenicBase, createLiveRoomSync } from './koinonia-main-map-rig.js?v=215';
 
 function safeSampleOceanWaveHeight(x = 0, z = 0, elapsed = 0, opts = null) {
     if (typeof window !== 'undefined' && window.KoinoniaScenicHorizon && typeof window.KoinoniaScenicHorizon.sampleOceanWaveHeight === 'function') {
@@ -1004,28 +1004,94 @@ export const KoinoniaObbyEngine = {
                 propGroup.position.set(def.x, def.y, def.z);
                 const kind = String(def.propKind || 'pine');
                 if (kind === 'pine') {
-                    // v212 branching pine with angled limbs & tiered dappled canopy
-                    const barkMat = new THREE.MeshStandardMaterial({ color: 0x6B4423, roughness: 0.9 });
-                    const leafMat = new THREE.MeshStandardMaterial({ color: 0x15803D, roughness: 0.78 });
-                    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.38, 2.3, 7), barkMat);
-                    trunk.position.set(0, 1.15, 0);
-                    propGroup.add(trunk);
-                    const limbGeo = new THREE.CylinderGeometry(0.06, 0.11, 1.35, 5);
-                    for (let bi = 0; bi < 4; bi += 1) {
-                        const ang = (bi / 4) * Math.PI * 2 + 0.3;
-                        const limb = new THREE.Mesh(limbGeo, barkMat);
-                        limb.position.set(Math.cos(ang) * 0.45, 1.45 + (bi % 2) * 0.45, Math.sin(ang) * 0.45);
-                        limb.rotation.z = -Math.cos(ang) * 0.78;
-                        limb.rotation.x = Math.sin(ang) * 0.78;
-                        propGroup.add(limb);
+                    // v212 branching pine & v215 Filipino coastal curved coconut palm / tropical shade tree
+                    const isCoastalTropical = (Number(def.y) || 0) < 6.0;
+                    const barkMat = new THREE.MeshStandardMaterial({ color: 0x7C5335, roughness: 0.9 });
+                    const leafMat = new THREE.MeshStandardMaterial({ color: isCoastalTropical ? 0x1E8449 : 0x15803D, roughness: 0.78 });
+                    if (isCoastalTropical) {
+                        const leanDir = (Number(def.x) || 0) >= 0 ? 1 : -1;
+                        let cx = 0;
+                        let cy = 0;
+                        for (let s = 0; s < 4; s += 1) {
+                            const bend = (s + 0.5) * 0.1 * leanDir;
+                            const seg = new THREE.Mesh(new THREE.CylinderGeometry(0.2 - s * 0.03, 0.24 - s * 0.03, 1.05, 7), barkMat);
+                            const dx = Math.sin(bend) * 0.95;
+                            const dy = Math.cos(bend) * 0.95;
+                            seg.position.set(cx + dx * 0.5, cy + dy * 0.5, 0);
+                            seg.rotation.z = -bend;
+                            propGroup.add(seg);
+                            cx += dx;
+                            cy += dy;
+                        }
+                        const nutMat = new THREE.MeshStandardMaterial({ color: 0x5C3317, roughness: 0.82 });
+                        for (let ci = 0; ci < 3; ci += 1) {
+                            const ca = (ci / 3) * Math.PI * 2;
+                            const nut = new THREE.Mesh(new THREE.SphereGeometry(0.18, 6, 5), nutMat);
+                            nut.position.set(cx + Math.cos(ca) * 0.24, cy - 0.18, Math.sin(ca) * 0.24);
+                            propGroup.add(nut);
+                        }
+                        const frondGeo = new THREE.BoxGeometry(0.42, 0.08, 2.2);
+                        for (let fi = 0; fi < 6; fi += 1) {
+                            const fa = (fi / 6) * Math.PI * 2;
+                            const frond = new THREE.Mesh(frondGeo, leafMat);
+                            frond.position.set(cx + Math.cos(fa) * 0.95, cy + 0.12, Math.sin(fa) * 0.95);
+                            frond.rotation.y = -fa + Math.PI * 0.5;
+                            frond.rotation.x = 0.36;
+                            propGroup.add(frond);
+                        }
+                    } else {
+                        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.38, 2.3, 7), barkMat);
+                        trunk.position.set(0, 1.15, 0);
+                        propGroup.add(trunk);
+                        const limbGeo = new THREE.CylinderGeometry(0.06, 0.11, 1.35, 5);
+                        for (let bi = 0; bi < 4; bi += 1) {
+                            const ang = (bi / 4) * Math.PI * 2 + 0.3;
+                            const limb = new THREE.Mesh(limbGeo, barkMat);
+                            limb.position.set(Math.cos(ang) * 0.45, 1.45 + (bi % 2) * 0.45, Math.sin(ang) * 0.45);
+                            limb.rotation.z = -Math.cos(ang) * 0.78;
+                            limb.rotation.x = Math.sin(ang) * 0.78;
+                            propGroup.add(limb);
+                        }
+                        const foliageLow = new THREE.Mesh(new THREE.ConeGeometry(1.75, 2.5, 7), leafMat);
+                        foliageLow.position.set(0, 2.55, 0);
+                        const foliageMid = new THREE.Mesh(new THREE.ConeGeometry(1.32, 2.1, 7), leafMat);
+                        foliageMid.position.set(0, 3.85, 0);
+                        const foliageTop = new THREE.Mesh(new THREE.ConeGeometry(0.78, 1.45, 7), leafMat);
+                        foliageTop.position.set(0, 4.9, 0);
+                        propGroup.add(foliageLow); propGroup.add(foliageMid); propGroup.add(foliageTop);
                     }
-                    const foliageLow = new THREE.Mesh(new THREE.ConeGeometry(1.75, 2.5, 7), leafMat);
-                    foliageLow.position.set(0, 2.55, 0);
-                    const foliageMid = new THREE.Mesh(new THREE.ConeGeometry(1.32, 2.1, 7), leafMat);
-                    foliageMid.position.set(0, 3.85, 0);
-                    const foliageTop = new THREE.Mesh(new THREE.ConeGeometry(0.78, 1.45, 7), leafMat);
-                    foliageTop.position.set(0, 4.9, 0);
-                    propGroup.add(foliageLow); propGroup.add(foliageMid); propGroup.add(foliageTop);
+                } else if (kind === 'palm') {
+                    const barkMat = new THREE.MeshStandardMaterial({ color: 0x7C5335, roughness: 0.9 });
+                    const leafMat = new THREE.MeshStandardMaterial({ color: 0x1E8449, roughness: 0.78 });
+                    const nutMat = new THREE.MeshStandardMaterial({ color: 0x5C3317, roughness: 0.82 });
+                    let cx = 0;
+                    let cy = 0;
+                    for (let s = 0; s < 4; s += 1) {
+                        const bend = (s + 0.5) * 0.1;
+                        const seg = new THREE.Mesh(new THREE.CylinderGeometry(0.2 - s * 0.03, 0.24 - s * 0.03, 1.05, 7), barkMat);
+                        const dx = Math.sin(bend) * 0.95;
+                        const dy = Math.cos(bend) * 0.95;
+                        seg.position.set(cx + dx * 0.5, cy + dy * 0.5, 0);
+                        seg.rotation.z = -bend;
+                        propGroup.add(seg);
+                        cx += dx;
+                        cy += dy;
+                    }
+                    for (let ci = 0; ci < 3; ci += 1) {
+                        const ca = (ci / 3) * Math.PI * 2;
+                        const nut = new THREE.Mesh(new THREE.SphereGeometry(0.18, 6, 5), nutMat);
+                        nut.position.set(cx + Math.cos(ca) * 0.24, cy - 0.18, Math.sin(ca) * 0.24);
+                        propGroup.add(nut);
+                    }
+                    const frondGeo = new THREE.BoxGeometry(0.42, 0.08, 2.2);
+                    for (let fi = 0; fi < 6; fi += 1) {
+                        const fa = (fi / 6) * Math.PI * 2;
+                        const frond = new THREE.Mesh(frondGeo, leafMat);
+                        frond.position.set(cx + Math.cos(fa) * 0.95, cy + 0.12, Math.sin(fa) * 0.95);
+                        frond.rotation.y = -fa + Math.PI * 0.5;
+                        frond.rotation.x = 0.36;
+                        propGroup.add(frond);
+                    }
                 } else if (kind === 'waterfall') {
                     const mist = new THREE.Mesh(
                         new THREE.BoxGeometry(Number(def.w) || 2.8, Number(def.h) || 14.0, 0.9),
