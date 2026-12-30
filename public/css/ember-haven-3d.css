@@ -11838,9 +11838,8 @@ body.eh-body-locked {
 /* v220 — Leader-Only Online Count Pill & On-Click Live Roster Modal */
 .eh-leader-online-pill {
     position: fixed;
-    right: max(10px, env(safe-area-inset-right, 10px));
-    top: 38%;
-    transform: translateY(-50%);
+    left: max(10px, env(safe-area-inset-left, 10px));
+    top: calc(max(8px, env(safe-area-inset-top, 8px)) + 44px);
     z-index: 100060;
     display: inline-flex;
     align-items: center;
@@ -11858,7 +11857,7 @@ body.eh-body-locked {
     touch-action: manipulation;
 }
 .eh-leader-online-pill:active {
-    transform: translateY(-50%) scale(0.95);
+    transform: scale(0.95);
 }
 .eh-online-roster-summary {
     display: flex;
@@ -12105,4 +12104,46 @@ body.eh-body-locked {
     background: #F8FAFC;
     border: 1px solid #E2E8F0;
     font-size: 13px;
+}
+
+/* v222 — Comfortable Thumb-Zone Placement for Beach Volley / Pickleball Controls & Pre-Game Mode Divider */
+.ksf-stage .kbb-controls {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 0 max(20px, env(safe-area-inset-right, 20px)) max(28px, calc(env(safe-area-inset-bottom, 0px) + 24px)) max(20px, env(safe-area-inset-left, 20px));
+    align-items: flex-end;
+    justify-content: space-between;
+}
+.ksf-stage .kbb-action-pad {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding-right: 6px;
+    padding-bottom: 8px;
+    pointer-events: auto;
+}
+.ksf-stage .kbb-action-pad .kmc-btn {
+    min-width: 86px;
+    min-height: 86px;
+    touch-action: manipulation;
+}
+.ksf-stage .ksf-controls-row {
+    box-sizing: border-box;
+    padding: 0 max(18px, env(safe-area-inset-right, 18px)) max(26px, calc(env(safe-area-inset-bottom, 0px) + 22px)) max(18px, env(safe-area-inset-left, 18px));
+}
+.ksf-mp-section {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+.ksf-mp-divider {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    color: #64748B;
+    padding: 4px 0 2px;
+    border-top: 1px solid #E2E8F0;
 }

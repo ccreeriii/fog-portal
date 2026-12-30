@@ -17,9 +17,9 @@
    ========================================================================== */
 
 import * as DEFAULT_THREE from '/vendor/three/three.module.min.js';
-import { buildScenicHorizonBackdrop } from './koinonia-scenic-horizon.js?v=221';
-import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=221';
-import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere } from './koinonia-main-map-rig.js?v=221';
+import { buildScenicHorizonBackdrop } from './koinonia-scenic-horizon.js?v=222';
+import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=222';
+import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere } from './koinonia-main-map-rig.js?v=222';
 
 const OVERLAY_ID = 'koinoniaSportsFestOverlay';
 
@@ -2117,17 +2117,25 @@ const KoinoniaSportsFest = {
         };
     },
 
+    syncEnginePaused() {
+        if (this.engine && typeof this.engine.setPaused === 'function') {
+            this.engine.setPaused(Boolean(this.uiState.guideOpen || this.mpState.lobbyOpen));
+        }
+    },
+
     setGuideOpen(flag) {
         this.uiState.guideOpen = Boolean(flag);
-        if (this.engine && typeof this.engine.setPaused === 'function') {
-            this.engine.setPaused(this.uiState.guideOpen);
-        }
+        this.syncEnginePaused();
         const modal = this.overlayEl && this.overlayEl.querySelector('[data-ksf-guide-modal]');
         if (modal) modal.hidden = !this.uiState.guideOpen;
     },
 
     setLobbyOpen(flag) {
         this.mpState.lobbyOpen = Boolean(flag);
+        if (!this.mpState.lobbyOpen) {
+            this.mpState.preGameWaiting = false;
+        }
+        this.syncEnginePaused();
         const panel = this.overlayEl && this.overlayEl.querySelector('[data-ksf-mp-panel]');
         if (panel) {
             panel.hidden = !this.mpState.lobbyOpen;
@@ -2444,7 +2452,12 @@ const KoinoniaSportsFest = {
             return `<button type="button" class="ksf-mp-mode-btn ${active ? 'is-active' : ''}" data-ksf-mp-mode="${escapeHtml(m.mode)}" data-ksf-mp-variant="${escapeHtml(m.variant)}">${escapeHtml(m.label)}</button>`;
         }).join('');
 
+        const soloBtnLabel = this.mpState.preGameWaiting ? '▶ Play Solo Game' : '▶ Resume Solo Game';
         body.innerHTML = `
+            <div class="ksf-mp-section">
+                <button type="button" class="kst-btn kst-btn--primary" data-ksf-mp-close="1" style="width:100%;">${soloBtnLabel}</button>
+            </div>
+            <div class="ksf-mp-divider"><span>OR LIVE CO-OP / BATTLE</span></div>
             <div class="ksf-mp-modes">${modePillsHtml}</div>
             <div class="kst-actions">
                 <button type="button" class="kst-btn kst-btn--primary" data-ksf-mp-host="1">🏠 Host Room</button>
@@ -2455,7 +2468,7 @@ const KoinoniaSportsFest = {
                 <button type="button" class="kst-btn kst-btn--secondary" data-ksf-mp-join="1">Join Code</button>
             </div>
             ${this.mpState.statusNote ? `<div class="kst-note">${escapeHtml(this.mpState.statusNote)}</div>` : ''}
-            <button type="button" class="kst-btn kst-btn--ghost" data-ksf-mp-close="1">Continue Solo Practice</button>
+            <button type="button" class="kst-btn kst-btn--ghost" data-ksf-close="1">← Back to Play Sports</button>
         `;
     },
 
@@ -2479,6 +2492,18 @@ const KoinoniaSportsFest = {
         this.mpState.statusNote = '';
         this.ensureOverlay();
         this.launchSport(this.uiState.sportSlug);
+        const shouldShowPreGame = Boolean(
+            meta.supportsMultiplayer && (
+                this.opts.openLobbyFirst === true ||
+                (!this.opts.THREE && this.opts.skipLobby !== true)
+            )
+        );
+        if (shouldShowPreGame) {
+            this.mpState.preGameWaiting = true;
+            this.setLobbyOpen(true);
+        } else {
+            this.mpState.preGameWaiting = false;
+        }
     },
 
     close() {
@@ -3279,7 +3304,7 @@ const KoinoniaSportsFest = {
                         <div class="ksf-mp-card" role="dialog" aria-modal="true" aria-label="Live Multiplayer Lobby">
                             <div class="ksf-mp-head">
                                 <div>
-                                    <span class="kst-eyebrow">🌐 Live WebSocket Match</span>
+                                    <span class="kst-eyebrow">🎮 Choose Mode &amp; Live Lobby</span>
                                     <h3 class="k-guide-title">${escapeHtml(meta.icon)} ${escapeHtml(meta.title)}</h3>
                                 </div>
                                 <button type="button" class="kst-close" data-ksf-mp-close="1" aria-label="Close Lobby">✕</button>
