@@ -351,7 +351,8 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
         return async (req, res, next) => {
             try {
                 const flags = await loadFeatureFlagsFromDb(db);
-                const entry = flags[featureKey] || { state: 'live', note: '' };
+                const resolvedKey = (featureKey === 'dawnbreak' && !flags.dawnbreak && flags.campaigns) ? 'campaigns' : featureKey;
+                const entry = flags[resolvedKey] || { state: 'live', note: '' };
                 if (entry.state === 'live') return next();
                 const actor = await resolveKoinoniaActor(req, { db, loadOptionalAuthorizationContext });
                 const isLeaderPreview = Boolean(actor && actor.mode === 'member' && hasFeaturePreviewPermission(actor.auth));
@@ -3236,6 +3237,164 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
         } catch (err) {
             console.error('[KOINONIA PUBLIC] GET /season/:slug/pulse/summary failed:', err && err.message ? err.message : err);
             return res.status(500).json({ ok: false, error: 'Unable to load Community Pulse summary.' });
+        }
+    });
+
+    // -----------------------------------------------------------------------
+    // v223 — Async Dawnbreak Squad Challenge Codes (In-Memory Bounded Map, ZERO New Tables, ZERO PII)
+    // -----------------------------------------------------------------------
+    const SQUAD_CHALLENGE_MAX_RECORDS = 200;
+    const SQUAD_CHALLENGE_TTL_MS = 24 * 60 * 60 * 1000;
+    const SQUAD_CHALLENGE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+    const ALLOWED_SQUAD_CHALLENGE_KEYS = new Set(['dayNumber', 'day', 'elapsedMs', 'squadPulseScore', 'teamSize', 'memberNames', 'mode']);
+    const squadChallengeStore = new Map(); // code -> record
+
+    function pruneSquadChallenges(nowMs = Date.now()) {
+        for (const [code, rec] of squadChallengeStore.entries()) {
+            if (!rec || (nowMs - rec.createdAtMs) > SQUAD_CHALLENGE_TTL_MS) {
+                squadChallengeStore.delete(code);
+            }
+        }
+        while (squadChallengeStore.size >= SQUAD_CHALLENGE_MAX_RECORDS) {
+            const oldestKey = squadChallengeStore.keys().next().value;
+            if (!oldestKey) break;
+            squadChallengeStore.delete(oldestKey);
+        }
+    }
+
+    function allocateSquadChallengeCode() {
+        for (let attempt = 0; attempt < 64; attempt += 1) {
+            const bytes = crypto.randomBytes(4);
+            let code = '';
+            for (let i = 0; i < 4; i += 1) {
+                code += SQUAD_CHALLENGE_ALPHABET[bytes[i] % SQUAD_CHALLENGE_ALPHABET.length];
+            }
+            if (!squadChallengeStore.has(code)) return code;
+        }
+        return null;
+    }
+
+    app.post(`/api/koinonia/public/season/${DAWNBREAK_SEASON_SLUG}/squad-challenges`, requirePublicBetaAccess, requirePublicFeature('dawnbreak'), async (req, res) => {
+        setPublicNoStoreHeaders(res);
+        try {
+            const actor = await resolveKoinoniaActor(req, { db, loadOptionalAuthorizationContext });
+            const info = resolveActorKeyAndNumericCoopId(actor);
+            if (!info || actor.mode === 'none') {
+                return res.status(401).json({ ok: false, code: 'AUTH_REQUIRED', error: 'Active guest or member session required.' });
+            }
+            const body = (req.body && typeof req.body === 'object' && !Array.isArray(req.body)) ? req.body : {};
+            if (hasForbiddenFreeText(body)) {
+                return res.status(400).json({
+                    ok: false,
+                    code: 'FREE_TEXT_FORBIDDEN',
+                    error: 'Squad challenges do not accept free-text notes or comments.'
+                });
+            }
+            const bodyKeys = Object.keys(body);
+            for (let i = 0; i < bodyKeys.length; i += 1) {
+                if (!ALLOWED_SQUAD_CHALLENGE_KEYS.has(bodyKeys[i])) {
+                    return res.status(400).json({
+                        ok: false,
+                        code: 'UNEXPECTED_FIELD',
+                        error: `Unexpected field "${bodyKeys[i]}" in squad challenge payload.`
+                    });
+                }
+            }
+
+            const dayNumber = parseStrictIntField(body.dayNumber !== undefined ? body.dayNumber : body.day, 1, DAWNBREAK_TOTAL_DAYS);
+            const elapsedMs = parseStrictIntField(body.elapsedMs, 4000, 3600000);
+            const squadPulseScore = parseStrictIntField(body.squadPulseScore, 0, 5000);
+            const teamSize = parseStrictIntField(body.teamSize !== undefined ? body.teamSize : 2, 1, 4);
+            if (dayNumber === null || elapsedMs === null || squadPulseScore === null || teamSize === null) {
+                return res.status(400).json({
+                    ok: false,
+                    code: 'INVALID_SQUAD_CHALLENGE',
+                    error: 'Valid dayNumber (1-30), elapsedMs (4000-3600000), squadPulseScore (0-5000), and teamSize (1-4) are required.'
+                });
+            }
+            const rawMode = String(body.mode || 'coop').trim().toLowerCase();
+            const mode = rawMode === 'clash_2v2' ? 'clash_2v2' : 'coop';
+
+            const rawNames = Array.isArray(body.memberNames) ? body.memberNames.slice(0, 4) : [];
+            const memberNames = [];
+            for (let i = 0; i < rawNames.length; i += 1) {
+                const safe = formatSafeShortFirstName(rawNames[i], 'Friend').slice(0, 8);
+                if (safe) memberNames.push(safe);
+            }
+            if (memberNames.length === 0) {
+                memberNames.push(formatSafeShortFirstName(info.displayName, 'Friend').slice(0, 8));
+            }
+
+            const nowMs = Date.now();
+            pruneSquadChallenges(nowMs);
+            const challengeCode = allocateSquadChallengeCode();
+            if (!challengeCode) {
+                return res.status(503).json({ ok: false, code: 'CHALLENGE_CODE_UNAVAILABLE', error: 'Unable to allocate squad challenge code.' });
+            }
+
+            const record = {
+                challengeCode,
+                dayNumber,
+                elapsedMs,
+                squadPulseScore,
+                teamSize,
+                mode,
+                memberNames,
+                createdAt: new Date(nowMs).toISOString(),
+                createdAtMs: nowMs
+            };
+            squadChallengeStore.set(challengeCode, record);
+
+            return res.status(201).json({
+                ok: true,
+                challengeCode,
+                record: {
+                    challengeCode: record.challengeCode,
+                    dayNumber: record.dayNumber,
+                    elapsedMs: record.elapsedMs,
+                    squadPulseScore: record.squadPulseScore,
+                    teamSize: record.teamSize,
+                    mode: record.mode,
+                    memberNames: record.memberNames,
+                    createdAt: record.createdAt
+                }
+            });
+        } catch (err) {
+            console.error('[KOINONIA PUBLIC] POST /season/jan-2027-dawnbreak/squad-challenges failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to save squad challenge.' });
+        }
+    });
+
+    app.get(`/api/koinonia/public/season/${DAWNBREAK_SEASON_SLUG}/squad-challenges/:code`, requirePublicBetaAccess, requirePublicFeature('dawnbreak'), async (req, res) => {
+        setPublicNoStoreHeaders(res);
+        try {
+            const rawCode = String(req.params.code || '').trim().toUpperCase().replace(/[^A-Z]/g, '');
+            if (rawCode.length !== 4) {
+                return res.status(400).json({ ok: false, code: 'INVALID_CHALLENGE_CODE', error: 'Enter a valid 4-letter squad challenge code.' });
+            }
+            const nowMs = Date.now();
+            const record = squadChallengeStore.get(rawCode);
+            if (!record || (nowMs - record.createdAtMs) > SQUAD_CHALLENGE_TTL_MS) {
+                if (record) squadChallengeStore.delete(rawCode);
+                return res.status(404).json({ ok: false, code: 'CHALLENGE_NOT_FOUND', error: `Squad challenge ${rawCode} not found or expired.` });
+            }
+            return res.status(200).json({
+                ok: true,
+                challengeCode: record.challengeCode,
+                record: {
+                    challengeCode: record.challengeCode,
+                    dayNumber: record.dayNumber,
+                    elapsedMs: record.elapsedMs,
+                    squadPulseScore: record.squadPulseScore,
+                    teamSize: record.teamSize,
+                    mode: record.mode,
+                    memberNames: record.memberNames,
+                    createdAt: record.createdAt
+                }
+            });
+        } catch (err) {
+            console.error('[KOINONIA PUBLIC] GET /season/jan-2027-dawnbreak/squad-challenges/:code failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to load squad challenge.' });
         }
     });
 

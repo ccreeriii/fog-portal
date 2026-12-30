@@ -24921,4 +24921,38 @@ if (fs.existsSync(koinoniaSportsWsPath)) {
     });
 }
 
+// Koinonia v223 — Lightweight In-Memory WebSocket Dawnbreak Co-Op & 2v2 Clash Engine (/ws/koinonia/dawnbreak)
+let koinoniaDawnbreakWs = null;
+const koinoniaDawnbreakWsPath = path.join(__dirname, 'lib', 'koinonia-dawnbreak-ws.js');
+if (fs.existsSync(koinoniaDawnbreakWsPath)) {
+    const { createKoinoniaDawnbreakWsServer } = require(koinoniaDawnbreakWsPath);
+    const { resolveKoinoniaActor } = require('./lib/koinonia-guest');
+    const {
+        loadFeatureFlagsFromDb,
+        loadKoinoniaAccessModeFromDb,
+        loadUserAccessScopesFromDb,
+        hasFeaturePreviewPermission,
+        canAccessFeature,
+        canEnterKoinonia
+    } = require('./lib/koinonia-features');
+    koinoniaDawnbreakWs = createKoinoniaDawnbreakWsServer({
+        httpServer,
+        db,
+        resolveKoinoniaActor,
+        loadOptionalAuthorizationContext,
+        loadFeatureFlagsFromDb,
+        loadKoinoniaAccessModeFromDb,
+        loadUserAccessScopesFromDb,
+        hasFeaturePreviewPermission,
+        canAccessFeature,
+        canEnterKoinonia
+    });
+    app.locals.koinoniaDawnbreakWs = koinoniaDawnbreakWs;
+    httpServer.on('close', () => {
+        if (koinoniaDawnbreakWs && typeof koinoniaDawnbreakWs.close === 'function') {
+            void koinoniaDawnbreakWs.close();
+        }
+    });
+}
+
 startServerAfterRuntimeSchemaReady();

@@ -3950,6 +3950,12 @@ function mountKoinoniaRoutes(app, deps = {}) {
             : `Sports Fest · ${sportLabel}`;
     }
 
+    function formatDawnbreakWsLocation(dayNumber, mode) {
+        const dayNum = Math.max(1, Math.min(30, Math.floor(Number(dayNumber) || 1)));
+        const modeLabel = String(mode || '').trim().toLowerCase() === 'clash_2v2' ? '2v2 Clash' : 'Co-Op';
+        return `Dawnbreak · Day ${dayNum} (${modeLabel})`;
+    }
+
     app.get('/api/koinonia/moderation/online-roster', requireAuth, async (req, res) => {
         setPrivateNoStoreHeaders(res);
         try {
@@ -4064,6 +4070,23 @@ function mountKoinoniaRoutes(app, deps = {}) {
                 });
             }
 
+            // 5. Live WebSocket Dawnbreak Co-Op & 2v2 Clash Rooms
+            const dawnbreakWsRoster = (app.locals && app.locals.koinoniaDawnbreakWs && typeof app.locals.koinoniaDawnbreakWs.getActiveDawnbreakRosterEntries === 'function')
+                ? app.locals.koinoniaDawnbreakWs.getActiveDawnbreakRosterEntries()
+                : [];
+            for (let i = 0; i < dawnbreakWsRoster.length; i += 1) {
+                const dbEntry = dawnbreakWsRoster[i];
+                if (!dbEntry || !dbEntry.actorKey) continue;
+                upsertRosterEntry(dbEntry.actorKey, {
+                    actorType: dbEntry.actorType,
+                    youthId: dbEntry.youthId,
+                    displayName: dbEntry.displayName,
+                    location: formatDawnbreakWsLocation(dbEntry.dayNumber, dbEntry.mode),
+                    locRank: 3,
+                    updatedAt: dbEntry.updatedAt
+                });
+            }
+
             const memberMeta = new Map();
             const testerSet = new Set();
             const incogSet = new Set();
@@ -4130,6 +4153,9 @@ function mountKoinoniaRoutes(app, deps = {}) {
                 sseConnections,
                 activeSportsRooms: (app.locals && app.locals.koinoniaSportsWs && typeof app.locals.koinoniaSportsWs.getActiveSportsRoomCount === 'function')
                     ? app.locals.koinoniaSportsWs.getActiveSportsRoomCount()
+                    : 0,
+                activeDawnbreakRooms: (app.locals && app.locals.koinoniaDawnbreakWs && typeof app.locals.koinoniaDawnbreakWs.getActiveRoomCount === 'function')
+                    ? app.locals.koinoniaDawnbreakWs.getActiveRoomCount()
                     : 0,
                 countsByHub,
                 players,

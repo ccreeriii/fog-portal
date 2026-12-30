@@ -29,9 +29,9 @@
    ========================================================================== */
 
 import * as DEFAULT_THREE from '/vendor/three/three.module.min.js';
-import { buildScenicHorizonBackdrop, sampleOceanWaveHeight } from './koinonia-scenic-horizon.js?v=222';
-import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=222';
-import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere, buildMainMapScenicBase, stepAvatarHeading, getManilaTimeOfDayPalette, createLiveRoomSync } from './koinonia-main-map-rig.js?v=222';
+import { buildScenicHorizonBackdrop, sampleOceanWaveHeight } from './koinonia-scenic-horizon.js?v=223';
+import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=223';
+import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere, buildMainMapScenicBase, stepAvatarHeading, getManilaTimeOfDayPalette, createLiveRoomSync } from './koinonia-main-map-rig.js?v=223';
 import {
     createProceduralPBRTextureSet,
     applyHighContrastCitadelLighting,
@@ -61,7 +61,7 @@ import {
     buildLagoonBellSanctuaryLandmark,
     createSoaringBirdFlock,
     createFriendlyIslandDogs
-} from './koinonia-visual-pbr.js?v=222';
+} from './koinonia-visual-pbr.js?v=223';
 
 function _getPbrApi() {
     const winPbr = (typeof window !== 'undefined' && window.KoinoniaVisualPBR) ? window.KoinoniaVisualPBR : null;
@@ -95,6 +95,36 @@ function _getPbrApi() {
         createSoaringBirdFlock: typeof createSoaringBirdFlock === 'function' ? createSoaringBirdFlock : (winPbr && winPbr.createSoaringBirdFlock),
         createFriendlyIslandDogs: typeof createFriendlyIslandDogs === 'function' ? createFriendlyIslandDogs : (winPbr && winPbr.createFriendlyIslandDogs)
     };
+}
+
+const DAWNBREAK_COOP_WS_PATH = '/ws/koinonia/dawnbreak';
+const DAWNBREAK_COOP_PRESET_CHEERS = Object.freeze([
+    'Wait for me!',
+    'On my pad!',
+    'Together!',
+    'Nice build!',
+    'Great teamwork!',
+    "Let's go!",
+    '🙌',
+    '🔥',
+    '💛'
+]);
+const DAWNBREAK_COOP_PRESET_CHEER_SET = Object.freeze(new Set(DAWNBREAK_COOP_PRESET_CHEERS));
+const DAWNBREAK_COOP_SLOT_COLORS = Object.freeze({
+    gold: Object.freeze({ hex: 0xF59E0B, css: '#F59E0B', label: 'Gold' }),
+    coral: Object.freeze({ hex: 0xFB7185, css: '#FB7185', label: 'Coral' }),
+    cyan: Object.freeze({ hex: 0x22D3EE, css: '#22D3EE', label: 'Cyan' }),
+    emerald: Object.freeze({ hex: 0x34D399, css: '#34D399', label: 'Emerald' })
+});
+const DAWNBREAK_COOP_COLOR_ORDER = Object.freeze(['gold', 'coral', 'cyan', 'emerald']);
+const DAWNBREAK_TETHER_MAX_SPREAD = 6.5;
+const DAWNBREAK_TEAM_SYNC_BONUS_PTS = 25;
+
+function _formatDurationClock(ms) {
+    const totalSec = Math.max(0, Math.round((Number(ms) || 0) / 1000));
+    const mins = Math.floor(totalSec / 60);
+    const secs = totalSec % 60;
+    return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
 export const WEEK1_DAY_VARIANTS = Object.freeze({
@@ -1993,6 +2023,64 @@ export class DawnbreakMissionEngine {
         this.boundClick = null;
         this.boundActionPtrDown = null;
         this.keysDown = new Set();
+
+        // v223 — Pre-Game Mode Lobby, Tester Ping Chip & Dawnbreak Co-Op / 2v2 Clash State
+        this.openLobbyFirst = Boolean(opts.openLobbyFirst);
+        this.showPingBadge = Boolean(opts.showPingBadge);
+        this.lobbyOpen = Boolean(this.openLobbyFirst);
+        this.pausedByLobby = Boolean(this.openLobbyFirst);
+        this.coopState = {
+            active: false,
+            mode: 'coop', // 'coop' | 'clash_2v2'
+            selectedMode: 'coop',
+            roomCode: null,
+            status: 'idle', // 'idle' | 'connecting' | 'waiting' | 'running' | 'finished'
+            selfActorKey: 'local',
+            selfColor: 'gold',
+            selfTeam: 'squad',
+            isHost: true,
+            challengeCode: null,
+            challengeRecord: null,
+            lastCreatedChallengeCode: null,
+            ws: null,
+            connected: false,
+            reconnecting: false,
+            reconnectTimer: null,
+            pingTimer: null,
+            lastPingSentAt: 0,
+            pingMs: null,
+            cheerTrayOpen: false,
+            posBroadcastAt: 0,
+            tetherBroadcastAt: 0,
+            lastOnPlate: false,
+            platesUnlocked: false,
+            platesOccupied: 0,
+            platesRequired: 1,
+            tetherCarrying: false,
+            tetherStretched: false,
+            tetherSpread: 0,
+            tetherPos: { x: this.layout.spawn.x, y: this.layout.spawn.y, z: this.layout.spawn.z },
+            relaysIgnited: new Set(),
+            relaysUnlocked: false,
+            scores: {
+                squad: { pulseScore: 0, syncBonuses: 0, goalsCompleted: 0 },
+                dawn: { pulseScore: 0, syncBonuses: 0, goalsCompleted: 0 },
+                ember: { pulseScore: 0, syncBonuses: 0, goalsCompleted: 0 }
+            },
+            pulseSync: null,
+            pulseCountdownTimer: null,
+            roomPlayers: [],
+            remotePeers: new Map(), // actorKey -> { actorKey, displayName, color, team, avatar, group, avatarHandle, ringMesh, curX, curY, curZ, curHeading, targetX, targetY, targetZ, targetHeading, pose }
+            obstacleMeshes: {
+                root: null,
+                pads: [],
+                beams: [],
+                barrierRing: null,
+                relicGroup: null,
+                tetherLines: [],
+                relayRings: []
+            }
+        };
     }
 
     _registerSolidCollider(minX, maxX, minZ, maxZ, maxY = 10, label = '') {
@@ -2555,6 +2643,20 @@ export class DawnbreakMissionEngine {
         // Live online friends in this Dawnbreak day
         if (this.liveRoomSync && typeof this.liveRoomSync.drawPeersOnMiniMap === 'function') {
             this.liveRoomSync.drawPeersOnMiniMap(ctx, toX, toY);
+        }
+        // v223: Color-coded live Co-Op teammates on mini-map
+        if (this.coopState && this.coopState.active && this.coopState.remotePeers) {
+            for (const peer of this.coopState.remotePeers.values()) {
+                if (!peer) continue;
+                const colMeta = DAWNBREAK_COOP_SLOT_COLORS[peer.color] || DAWNBREAK_COOP_SLOT_COLORS.cyan;
+                ctx.fillStyle = colMeta.css;
+                ctx.strokeStyle = '#0F172A';
+                ctx.lineWidth = 1.2;
+                ctx.beginPath();
+                ctx.arc(toX(peer.curX), toY(peer.curZ), 4.2, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+            }
         }
         // Player facing arrow
         const px = toX(this.playerPos.x);
@@ -7192,7 +7294,7 @@ export class DawnbreakMissionEngine {
     }
 
     step(dtSec = 0.016) {
-        if (this.disposed || this.pausedByPrompt) return;
+        if (this.disposed || this.pausedByPrompt || this.pausedByLobby) return;
         const dt = Math.min(0.05, Math.max(0.001, Number(dtSec) || 0.016));
         if (this.buildShowcase && this.buildShowcase.active) {
             this._stepBuildShowcase(dt);
@@ -7269,7 +7371,8 @@ export class DawnbreakMissionEngine {
         const builderCarryBoost = (this.roleAbilityActive === 'builder' && this.carryingSupply) ? 1.25 : 1.0;
         const peacemakerSprint = this.roleAbilityActive === 'peacemaker' ? 1.18 : 1.0;
         const sailWindBoost = (this.isBoatMode && this.windBoostTimer > 0) ? 1.45 : 1.0;
-        const baseSpeed = (this.isBoatMode ? 9.4 : (this.activeRole === 'builder' && this.carryingSupply ? 8.2 : 7.6)) * peaceSpeedBoost * builderCarryBoost * peacemakerSprint * sailWindBoost;
+        const tetherCarrySlow = (this.coopState && this.coopState.active && this.coopState.tetherCarrying && this.coopState.tetherStretched) ? 0.42 : 1.0;
+        const baseSpeed = (this.isBoatMode ? 9.4 : (this.activeRole === 'builder' && this.carryingSupply ? 8.2 : 7.6)) * peaceSpeedBoost * builderCarryBoost * peacemakerSprint * sailWindBoost * tetherCarrySlow;
         const relMove = this.cameraRig
             ? this.cameraRig.getCameraRelativeMove(this.input.moveX, this.input.moveZ, this._moveScratch)
             : { x: this.input.moveX, z: this.input.moveZ };
@@ -7469,6 +7572,9 @@ export class DawnbreakMissionEngine {
         }
 
         // 4. Objective Interactions & Live Peers / Layered Beacons
+        if (this.coopState && this.coopState.active) {
+            this._stepCoopMechanics(dt);
+        }
         this._checkObjectives();
         if (this.liveRoomSync) {
             this.liveRoomSync.syncPeerMeshes(dt);
@@ -7666,12 +7772,22 @@ export class DawnbreakMissionEngine {
             const ty = Number.isFinite(Number(t.y)) ? Number(t.y) : 0;
             const dPlayer = Math.hypot(this.playerPos.x - t.x, this.playerPos.z - t.z);
             const dyPlayer = Math.abs((this.playerPos.y || 0) - ty);
-            const playerInRange = dPlayer <= interactRadius && (this.isBoatMode || dyPlayer <= 2.35);
+            let playerInRange = dPlayer <= interactRadius && (this.isBoatMode || dyPlayer <= 2.35);
+
+            // v223 Co-Op "No One Left Behind" gate checks (ONLY active when Co-Op room is running — Solo untouched!)
+            if (this.coopState && this.coopState.active) {
+                if (i === 0) {
+                    playerInRange = Boolean(this.coopState.platesUnlocked && (dPlayer <= Math.max(interactRadius, 3.6)));
+                } else if (i === 2) {
+                    playerInRange = Boolean(this.coopState.relaysUnlocked && (dPlayer <= Math.max(interactRadius, 4.2)));
+                }
+            }
 
             const dBot = this.layout.isCoop ? Math.hypot(this.botPos.x - t.x, this.botPos.z - t.z) : 999;
             const dyBot = this.layout.isCoop ? Math.abs((this.botPos.y || 0) - ty) : 999;
             const botInRange = Boolean(
                 this.layout.isCoop
+                && !(this.coopState && this.coopState.active)
                 && t.coopPlate
                 && playerParticipated
                 && dBot <= 2.4
@@ -7681,6 +7797,18 @@ export class DawnbreakMissionEngine {
             if (playerInRange || botInRange) {
                 t.completed = true;
                 triggeredCountThisStep += 1;
+                if (this.coopState && this.coopState.active) {
+                    if (i === 1 && this.coopState.tetherCarrying) {
+                        this.coopState.tetherCarrying = false;
+                        this.coopState.tetherStretched = false;
+                        this._sendCoopWs({ type: 'tether_update', x: t.x, y: ty, z: t.z, carrying: false, maxSpread: 0, stretched: false });
+                    }
+                    const tk = this.coopState.selfTeam || 'squad';
+                    if (this.coopState.scores && this.coopState.scores[tk]) {
+                        this.coopState.scores[tk].goalsCompleted = Math.max(this.coopState.scores[tk].goalsCompleted || 0, this.layout.targets.filter((x) => x.completed).length);
+                    }
+                    this._sendCoopWs({ type: 'goal_sync', goalIndex: i, completed: true, buildStage: Math.min(3, this.layout.targets.filter((x) => x.completed).length) });
+                }
                 const doneNow = this.layout.targets.filter((x) => x.completed).length;
                 if (this.buildProjectHandle && typeof this.buildProjectHandle.setStage === 'function') {
                     this.buildProjectHandle.setStage(Math.min(3, doneNow));
@@ -8009,13 +8137,20 @@ export class DawnbreakMissionEngine {
         const choicesHtml = prompt.choices.map((label, ci) =>
             `<button type="button" class="k-step-choice k-pulse-choice" data-kdb-prompt-choice="${ci}"><span class="k-pulse-choice-num">${ci + 1}</span><span>${escapeHtml(label)}</span></button>`
         ).join('');
+        const isCoopPulse = Boolean(this.coopState && this.coopState.active);
+        let coopHeaderHtml = '';
+        if (isCoopPulse) {
+            this._startCoopPulseSync(prompt);
+            coopHeaderHtml = this._buildCoopPulseStatusHtml();
+        }
         slot.innerHTML = `
             <div class="k-step-backdrop" data-kdb-step-modal="1" data-no-orbit="1">
                 <div class="k-step-card k-pulse-card" role="dialog" aria-modal="true" aria-label="Community Pulse Survey">
                     <div class="k-step-head k-pulse-head">
-                        <span class="k-step-eyebrow k-pulse-eyebrow">📊 SURVEY SAYS · Step ${prompt.stepNum}/${prompt.totalSteps} · Up to 50 pts!</span>
+                        <span class="k-step-eyebrow k-pulse-eyebrow">${isCoopPulse ? '🤝 CREW CLASH · SURVEY SAYS' : '📊 SURVEY SAYS'} · Step ${prompt.stepNum}/${prompt.totalSteps} · ${isCoopPulse ? '+25 Sync Bonus!' : 'Up to 50 pts!'}</span>
                         <h4>${escapeHtml(prompt.title)}</h4>
                     </div>
+                    ${coopHeaderHtml ? `<div class="kdb-coop-pulse-bar" data-kdb-coop-pulse-bar="1">${coopHeaderHtml}</div>` : ''}
                     <p class="k-step-question">${escapeHtml(prompt.question)}</p>
                     <div class="k-step-choices">${choicesHtml}</div>
                     <div class="k-step-custom">
@@ -8039,6 +8174,16 @@ export class DawnbreakMissionEngine {
         const idx = Math.max(0, Math.min(3, Math.floor(Number(choiceIdx) || 0)));
         const chosenLabel = (prompt.choices && prompt.choices[idx]) || '';
         this._activePulsePickedLabel = chosenLabel;
+
+        // v223: Synced Squad Family Feud vote over WS
+        if (this.coopState && this.coopState.active) {
+            if (this.coopState.pulseSync) {
+                this.coopState.pulseSync.lockedKeys.add(this.coopState.selfActorKey);
+                this.coopState.pulseSync.selfChoice = idx;
+                this._refreshCoopPulseBarDom();
+            }
+            this._sendCoopWs({ type: 'pulse_vote', stepIndex: prompt.stepIndex, choiceIndex: idx });
+        }
 
         // Instant deterministic fallback board so UI flips with zero wait even offline
         let result = computeClientPulseSurveyBoard(prompt.day, prompt.stepIndex, prompt.choices, idx);
@@ -8064,14 +8209,26 @@ export class DawnbreakMissionEngine {
 
         // Record day pulse points cleanly (idempotent per stepIndex in current run)
         if (!this.pulseAnswers.some((a) => a.day === prompt.day && a.stepIndex === prompt.stepIndex)) {
+            const pts = Number(result.pointsEarned) || 10;
             this.pulseAnswers.push({
                 day: prompt.day,
                 stepIndex: prompt.stepIndex,
                 choiceIndex: idx,
                 rankMatched: Number(result.rankMatched) || 1,
-                pointsEarned: Number(result.pointsEarned) || 10
+                pointsEarned: pts
             });
-            this.dayPulsePoints += Number(result.pointsEarned) || 10;
+            this.dayPulsePoints += pts;
+            if (this.coopState && this.coopState.active && !this.coopState.connected) {
+                const tk = this.coopState.selfTeam || 'squad';
+                if (this.coopState.scores && this.coopState.scores[tk]) {
+                    this.coopState.scores[tk].pulseScore += pts;
+                    if (this.coopState.remotePeers.size >= 1 && Number(result.rankMatched) === 1) {
+                        this.coopState.scores[tk].pulseScore += DAWNBREAK_TEAM_SYNC_BONUS_PTS;
+                        this.coopState.scores[tk].syncBonuses += 1;
+                        if (this.coopState.pulseSync) this.coopState.pulseSync.syncBonus = DAWNBREAK_TEAM_SYNC_BONUS_PTS;
+                    }
+                }
+            }
         }
 
         if (this._activeStepPrompt === prompt && !this.disposed) {
@@ -8087,6 +8244,9 @@ export class DawnbreakMissionEngine {
         const rank = Number(result && result.rankMatched) || 1;
         const pts = Number(result && result.pointsEarned) || 10;
         const totalVotes = Number(result && result.totalVotes) || 101;
+        const syncBonus = (this.coopState && this.coopState.active && this.coopState.pulseSync)
+            ? (Number(this.coopState.pulseSync.syncBonus) || 0)
+            : 0;
         const bannerText = rank === 1
             ? `🏆 #1 TOP ANSWER! +${pts} Pulse Pts`
             : (rank === 2
@@ -8094,6 +8254,12 @@ export class DawnbreakMissionEngine {
                 : (rank === 3
                     ? `👏 #3 Solid Pick! +${pts} Pulse Pts`
                     : `💡 #4 Wildcard Pick! +${pts} Pulse Pts`));
+        const syncBonusHtml = syncBonus > 0
+            ? `<div class="kdb-sync-bonus-banner" data-kdb-sync-bonus="1">🎉 +${syncBonus} Team Sync Bonus! Great squad coordination!</div>`
+            : '';
+        const coopScoreHtml = (this.coopState && this.coopState.active)
+            ? `<div class="kdb-coop-pulse-bar" data-kdb-coop-pulse-bar="1">${this._buildCoopPulseStatusHtml()}</div>`
+            : '';
         const board = Array.isArray(result && result.board) ? result.board : [];
         const rowsHtml = board.map((row) => {
             const label = (prompt.choices && prompt.choices[row.choiceIndex]) || row.label || `Option ${row.choiceIndex + 1}`;
@@ -8118,6 +8284,8 @@ export class DawnbreakMissionEngine {
                         <span class="k-step-eyebrow k-pulse-eyebrow">📊 SURVEY SAYS · ${totalVotes} Crew Votes · Stage ${prompt.stepNum}/3</span>
                         <div class="k-pulse-verdict">${escapeHtml(bannerText)}</div>
                     </div>
+                    ${syncBonusHtml}
+                    ${coopScoreHtml}
                     <div class="k-pulse-board">${rowsHtml}</div>
                     <div class="k-step-custom">
                         <input type="text" class="k-step-note-input" data-kdb-step-note="1" maxlength="140" placeholder="Optional private note (device only)..." aria-label="Private thought" />
@@ -8153,6 +8321,8 @@ export class DawnbreakMissionEngine {
         }
         this._activeStepPrompt = null;
         this._activePulsePickedLabel = '';
+        this._stopCoopPulseTimer();
+        if (this.coopState) this.coopState.pulseSync = null;
         this.pausedByPrompt = false;
         this.input.moveX = 0;
         this.input.moveZ = 0;
@@ -8273,6 +8443,13 @@ export class DawnbreakMissionEngine {
             </button>`;
         }).join('');
 
+        const cheerButtonsHtml = DAWNBREAK_COOP_PRESET_CHEERS.map((ch) =>
+            `<button type="button" class="kdb-cheer-chip" data-kdb-send-cheer="${escapeHtml(ch)}">${escapeHtml(ch)}</button>`
+        ).join('');
+        const pingChipHtml = this.showPingBadge
+            ? '<span class="kdb-ping-chip" data-kdb-ping-chip="1" hidden>-- ms</span>'
+            : '';
+
         overlay.innerHTML = `
             <div class="kdb-canvas-wrap" data-kdb-canvas-wrap="1">
                 <canvas class="kdb-canvas" data-kdb-canvas="1"></canvas>
@@ -8281,14 +8458,17 @@ export class DawnbreakMissionEngine {
                 <div class="kdb-hud-title" data-no-orbit="1">
                     <div class="kdb-hud-head-row">
                         <span class="kdb-pill">Day ${this.layout.day} · ${escapeHtml(this.layout.biomeIcon)} <span data-kdb-progress-val="1">0/${this.layout.targets.length} Goals</span></span>
+                        ${pingChipHtml}
                         <button type="button" class="kdb-hud-more-btn" data-kdb-hud-expand="1" aria-expanded="false" aria-label="Mission details">▾</button>
                     </div>
                     <div class="kdb-step-banner" data-kdb-step-banner="1">${escapeHtml(this.getLiveStepPrompt())}</div>
                     <div class="kdb-hud-build-row">
                         <span class="kdb-stat-chip kdb-stat-chip--build" data-kdb-build-chip="1">🔨 ${escapeHtml((this.buildProjectDef && this.buildProjectDef.projectTitle) || 'Harbor Project')} · 0/3 Built</span>
                         <span class="kdb-stat-chip kdb-stat-chip--crew" data-kdb-crew-chip="1"${this.crewTogether ? '' : ' hidden'}>🤝 Building together</span>
+                        <span class="kdb-stat-chip kdb-stat-chip--coop" data-kdb-coop-hud="1" hidden></span>
                         <button type="button" class="kdb-finish-pill" data-kdb-finish-pill="1" hidden>🎉 Finish Day</button>
                     </div>
+                    <div class="kdb-coop-score-strip" data-kdb-coop-score-strip="1" hidden></div>
                     <div class="kdb-hud-extra" data-kdb-hud-extra="1" hidden>
                         <strong>${escapeHtml(this.dayDef.title)}</strong>
                         <div class="kdb-hud-stats kdb-resolve-bar">
@@ -8298,6 +8478,7 @@ export class DawnbreakMissionEngine {
                     </div>
                 </div>
                 <div class="kdb-hud-actions" data-no-orbit="1">
+                    <button type="button" class="kdb-icon-btn" data-kdb-cheer-toggle="1" aria-label="Preset Cheers" title="Preset Cheers" hidden>📣</button>
                     <button type="button" class="kdb-icon-btn" data-kdb-zoom="-0.15" aria-label="Zoom In">＋</button>
                     <button type="button" class="kdb-icon-btn" data-kdb-zoom="0.15" aria-label="Zoom Out">−</button>
                     <button type="button" class="kdb-icon-btn" data-kdb-zoom-reset="1" aria-label="Reset Camera">🔭</button>
@@ -8306,6 +8487,8 @@ export class DawnbreakMissionEngine {
                     <button type="button" class="kdb-icon-btn kdb-icon-btn--close" data-kdb-exit="1" aria-label="Exit Mission">✕</button>
                 </div>
             </div>
+            <div class="kdb-reconnect-pill" data-kdb-reconnect-pill="1" role="status" aria-live="polite" hidden>🔄 Reconnecting...</div>
+            <div class="kdb-cheer-tray" data-kdb-cheer-tray="1" data-no-orbit="1" hidden>${cheerButtonsHtml}</div>
             <div class="kdb-minimap-wrap" data-kdb-minimap-wrap="1" data-no-orbit="1" hidden>
                 <canvas class="kdb-minimap-canvas" data-kdb-minimap-canvas="1" width="144" height="144" aria-label="Mini-Map Radar"></canvas>
             </div>
@@ -8335,6 +8518,7 @@ export class DawnbreakMissionEngine {
             </div>
             <div class="kdb-showcase-banner" data-kdb-build-showcase="1" data-no-orbit="1" role="status" aria-live="polite" hidden></div>
             <div class="kdb-finale-dock" data-kdb-finale-dock="1" data-no-orbit="1" role="region" aria-label="Monument Complete" hidden></div>
+            <div class="kdb-lobby-panel" data-kdb-lobby-panel="1" data-no-orbit="1"${this.lobbyOpen ? '' : ' hidden'}></div>
             <div class="kdb-modal-slot" data-kdb-modal-slot="1" hidden></div>
         `;
 
@@ -8350,6 +8534,9 @@ export class DawnbreakMissionEngine {
         });
 
         this._bindEvents();
+        if (this.lobbyOpen) {
+            this._renderLobbyPanel();
+        }
         this._startLoop();
         return overlay;
     }
@@ -8444,11 +8631,46 @@ export class DawnbreakMissionEngine {
         const slot = this.overlayEl.querySelector('[data-kdb-modal-slot="1"]');
         if (!slot) return;
         const keepsakeUnlocked = Boolean(serverResult && serverResult.keepsake && serverResult.keepsake.unlocked);
+        const isCoop = Boolean(this.coopState && this.coopState.active);
+        const elapsedMs = Math.max(4500, Math.round(this.elapsedSec * 1000) || (Date.now() - this.startedAtMs));
+        let squadVictoryHtml = '';
+        if (isCoop) {
+            const tk = this.coopState.selfTeam || 'squad';
+            const teamScore = (this.coopState.scores && this.coopState.scores[tk]) || { pulseScore: this.dayPulsePoints, syncBonuses: 0 };
+            const totalPulse = Math.max(Number(teamScore.pulseScore) || 0, this.dayPulsePoints || 0);
+            const syncBonuses = Number(teamScore.syncBonuses) || 0;
+            const clashSummary = this.coopState.mode === 'clash_2v2'
+                ? `<div class="kdb-clash-result"><span>☀️ Team Dawn: <strong>${(this.coopState.scores.dawn && this.coopState.scores.dawn.pulseScore) || 0} pts</strong></span><span>🔥 Team Ember: <strong>${(this.coopState.scores.ember && this.coopState.scores.ember.pulseScore) || 0} pts</strong></span></div>`
+                : '';
+            let challengeCompareHtml = '';
+            if (this.coopState.challengeRecord) {
+                const targetRec = this.coopState.challengeRecord;
+                const beatScore = totalPulse >= (Number(targetRec.squadPulseScore) || 0);
+                challengeCompareHtml = `<div class="kdb-challenge-compare">${beatScore ? '🏆 You Beat Target Squad' : '🔥 Target Squad'} (${escapeHtml(targetRec.challengeCode)}): <strong>${targetRec.squadPulseScore} pts</strong> in ${_formatDurationClock(targetRec.elapsedMs)}</div>`;
+            }
+            const codeDisplay = this.coopState.lastCreatedChallengeCode
+                ? `<div class="kdb-challenge-code-pill" data-kdb-created-challenge="1">Challenge Code: <strong>${escapeHtml(this.coopState.lastCreatedChallengeCode)}</strong> (Copied!)</div>`
+                : '';
+            squadVictoryHtml = `
+                <div class="kdb-squad-victory" data-kdb-squad-victory="1">
+                    <div class="kdb-squad-victory__grid">
+                        <div><small>⏱️ Squad Time</small><strong>${_formatDurationClock(elapsedMs)}</strong></div>
+                        <div><small>📊 Squad Pulse</small><strong>${totalPulse} pts</strong></div>
+                        <div><small>🤝 Sync Bonuses</small><strong>${syncBonuses}× (+${syncBonuses * DAWNBREAK_TEAM_SYNC_BONUS_PTS})</strong></div>
+                    </div>
+                    ${clashSummary}
+                    ${challengeCompareHtml}
+                    ${codeDisplay}
+                    <button type="button" class="kdb-btn-secondary" data-kdb-create-challenge="1">📋 Copy Squad Challenge Code</button>
+                </div>
+            `;
+        }
         slot.hidden = false;
         slot.innerHTML = `
             <div class="kdb-card" role="dialog" aria-label="Day Completed">
-                <span class="kdb-eyebrow">🌅 Day ${this.layout.day} Complete · 💛 ${escapeHtml(this.dayDef.characterTrait || 'Teamwork')}</span>
+                <span class="kdb-eyebrow">${isCoop ? '🤝 Squad Victory · ' : '🌅 '}Day ${this.layout.day} Complete · 💛 ${escapeHtml(this.dayDef.characterTrait || 'Teamwork')}</span>
                 <h3>${escapeHtml(this.dayDef.title)}</h3>
+                ${squadVictoryHtml}
                 <p class="kdb-scripture">“${escapeHtml(this.dayDef.reflectionLine || '')}”</p>
                 <div class="kdb-hangout-box">
                     <strong>🔥 Youth Hangout Question</strong>
@@ -8478,6 +8700,101 @@ export class DawnbreakMissionEngine {
             }
             if (target.closest('[data-kdb-exit]')) {
                 this.close();
+                return;
+            }
+            if (target.closest('[data-kdb-play-solo]')) {
+                this.startSoloMode();
+                return;
+            }
+            const coopModeBtn = target.closest('[data-kdb-coop-mode]');
+            if (coopModeBtn) {
+                const m = coopModeBtn.getAttribute('data-kdb-coop-mode');
+                this.coopState.selectedMode = m === 'clash_2v2' ? 'clash_2v2' : 'coop';
+                this._renderLobbyPanel();
+                return;
+            }
+            if (target.closest('[data-kdb-host-room]')) {
+                this._connectCoopWs(() => {
+                    this._sendCoopWs({
+                        type: 'create_room',
+                        mode: this.coopState.selectedMode || 'coop',
+                        dayNumber: this.layout.day,
+                        challengeCode: this.coopState.challengeCode || null
+                    });
+                });
+                return;
+            }
+            if (target.closest('[data-kdb-quick-match]')) {
+                this._connectCoopWs(() => {
+                    this._sendCoopWs({
+                        type: 'quick_match',
+                        mode: this.coopState.selectedMode || 'coop',
+                        dayNumber: this.layout.day,
+                        challengeCode: this.coopState.challengeCode || null
+                    });
+                });
+                return;
+            }
+            if (target.closest('[data-kdb-join-room]')) {
+                const codeInput = this.overlayEl.querySelector('[data-kdb-join-code="1"]');
+                const code = codeInput ? String(codeInput.value || '').trim().toUpperCase().replace(/[^A-Z]/g, '') : '';
+                if (code.length !== 4) {
+                    this.showToast('Enter a 4-letter squad room code.', 2.0);
+                    return;
+                }
+                this._connectCoopWs(() => {
+                    this._sendCoopWs({ type: 'join_room', code });
+                });
+                return;
+            }
+            if (target.closest('[data-kdb-load-challenge]')) {
+                const chInput = this.overlayEl.querySelector('[data-kdb-challenge-code="1"]');
+                const code = chInput ? String(chInput.value || '').trim().toUpperCase().replace(/[^A-Z]/g, '') : '';
+                void this._loadSquadChallenge(code);
+                return;
+            }
+            if (target.closest('[data-kdb-toggle-ready]')) {
+                const me = this.coopState.roomPlayers.find((p) => p.actorKey === this.coopState.selfActorKey);
+                this._sendCoopWs({ type: 'set_ready', ready: !(me && me.ready) });
+                return;
+            }
+            if (target.closest('[data-kdb-start-coop]')) {
+                this._sendCoopWs({ type: 'start_run' });
+                return;
+            }
+            if (target.closest('[data-kdb-leave-coop]')) {
+                this._sendCoopWs({ type: 'leave_room' });
+                this.coopState.roomCode = null;
+                this.coopState.status = 'idle';
+                this.coopState.roomPlayers = [];
+                this._renderLobbyPanel();
+                return;
+            }
+            if (target.closest('[data-kdb-copy-room-code]')) {
+                const code = this.coopState.roomCode || '';
+                if (code && typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+                    navigator.clipboard.writeText(code).catch(() => {});
+                }
+                this.showToast(`📋 Squad code ${code} copied!`, 1.8);
+                return;
+            }
+            if (target.closest('[data-kdb-create-challenge]')) {
+                void this._createAndCopySquadChallenge();
+                return;
+            }
+            if (target.closest('[data-kdb-cheer-toggle]')) {
+                this.coopState.cheerTrayOpen = !this.coopState.cheerTrayOpen;
+                const tray = this.overlayEl.querySelector('[data-kdb-cheer-tray="1"]');
+                if (tray) tray.hidden = !this.coopState.cheerTrayOpen;
+                return;
+            }
+            const cheerBtn = target.closest('[data-kdb-send-cheer]');
+            if (cheerBtn) {
+                const ch = cheerBtn.getAttribute('data-kdb-send-cheer');
+                this.sendPresetCheer(ch);
+                this.coopState.cheerTrayOpen = false;
+                const tray = this.overlayEl.querySelector('[data-kdb-cheer-tray="1"]');
+                if (tray) tray.hidden = true;
                 return;
             }
             if (target.closest('[data-kdb-guide]')) {
@@ -8727,6 +9044,1072 @@ export class DawnbreakMissionEngine {
         this.rafId = requestAnimationFrame(tick);
     }
 
+    // =========================================================================
+    // v223 — Pre-Game Mode Lobby, "No One Left Behind" Co-Op Mechanics,
+    //        Synced Squad Family Feud ("Crew Clash"), Ping Badge & Preset Cheers
+    // =========================================================================
+
+    startSoloMode() {
+        this.lobbyOpen = false;
+        this.pausedByLobby = false;
+        this.coopState.active = false;
+        this.coopState.status = 'idle';
+        this.startedAtMs = Date.now();
+        if (this.overlayEl) {
+            const lobby = this.overlayEl.querySelector('[data-kdb-lobby-panel="1"]');
+            if (lobby) { lobby.hidden = true; lobby.innerHTML = ''; }
+            const cheerToggle = this.overlayEl.querySelector('[data-kdb-cheer-toggle="1"]');
+            if (cheerToggle) cheerToggle.hidden = true;
+            const coopHud = this.overlayEl.querySelector('[data-kdb-coop-hud="1"]');
+            if (coopHud) coopHud.hidden = true;
+            const scoreStrip = this.overlayEl.querySelector('[data-kdb-coop-score-strip="1"]');
+            if (scoreStrip) scoreStrip.hidden = true;
+        }
+        this._refreshHudDom();
+    }
+
+    activateCoopMode(opts = {}) {
+        const cs = this.coopState;
+        cs.active = true;
+        cs.mode = opts.mode === 'clash_2v2' ? 'clash_2v2' : 'coop';
+        cs.selectedMode = cs.mode;
+        cs.roomCode = opts.roomCode ? String(opts.roomCode).toUpperCase() : (cs.roomCode || 'CREW');
+        cs.status = 'running';
+        cs.selfActorKey = String(opts.selfActorKey || cs.selfActorKey || 'local');
+        cs.selfColor = DAWNBREAK_COOP_SLOT_COLORS[opts.selfColor] ? opts.selfColor : (cs.selfColor || 'gold');
+        cs.selfTeam = opts.selfTeam || (cs.mode === 'clash_2v2' ? 'dawn' : 'squad');
+        if (opts.challengeRecord) {
+            cs.challengeRecord = opts.challengeRecord;
+            cs.challengeCode = opts.challengeRecord.challengeCode || cs.challengeCode;
+        }
+        cs.platesUnlocked = false;
+        cs.platesOccupied = 0;
+        cs.tetherCarrying = false;
+        cs.tetherStretched = false;
+        cs.tetherSpread = 0;
+        cs.relaysIgnited = new Set();
+        cs.relaysUnlocked = false;
+        cs.lastOnPlate = false;
+
+        this.lobbyOpen = false;
+        this.pausedByLobby = false;
+        this.crewTogether = true;
+        this.startedAtMs = Date.now();
+
+        if (Array.isArray(opts.peers)) {
+            for (let i = 0; i < opts.peers.length; i += 1) {
+                this.upsertRemoteTeammate(opts.peers[i]);
+            }
+        }
+
+        if (this.overlayEl) {
+            const lobby = this.overlayEl.querySelector('[data-kdb-lobby-panel="1"]');
+            if (lobby) { lobby.hidden = true; lobby.innerHTML = ''; }
+            const cheerToggle = this.overlayEl.querySelector('[data-kdb-cheer-toggle="1"]');
+            if (cheerToggle) cheerToggle.hidden = false;
+        }
+
+        this._spawnCoopObstacles();
+        this._refreshCoopHudDom();
+        this._refreshHudDom();
+        return true;
+    }
+
+    updatePingMs(ms) {
+        const val = Math.max(0, Math.round(Number(ms) || 0));
+        this.coopState.pingMs = val;
+        if (!this.showPingBadge || !this.overlayEl) return;
+        const chip = this.overlayEl.querySelector('[data-kdb-ping-chip="1"]');
+        if (!chip) return;
+        chip.hidden = false;
+        chip.textContent = `${val} ms`;
+        const tone = val < 100 ? 'kdb-ping-chip--good' : (val < 200 ? 'kdb-ping-chip--warn' : 'kdb-ping-chip--bad');
+        chip.className = `kdb-ping-chip ${tone}`;
+    }
+
+    sendPresetCheer(cheer) {
+        const clean = typeof cheer === 'string' ? cheer.trim() : '';
+        if (!DAWNBREAK_COOP_PRESET_CHEER_SET.has(clean)) return false;
+        this._sendCoopWs({ type: 'preset_cheer', cheer: clean });
+        this.showToast(`📣 ${this.displayName}: ${clean}`, 2.0);
+        return true;
+    }
+
+    upsertRemoteTeammate(peer) {
+        if (!peer || !peer.actorKey || peer.actorKey === this.coopState.selfActorKey) return null;
+        const cs = this.coopState;
+        const ak = String(peer.actorKey);
+        const colKey = DAWNBREAK_COOP_SLOT_COLORS[peer.color] ? peer.color : DAWNBREAK_COOP_COLOR_ORDER[(cs.remotePeers.size + 1) % 4];
+        const colMeta = DAWNBREAK_COOP_SLOT_COLORS[colKey];
+        let rec = cs.remotePeers.get(ak);
+        const startX = Number.isFinite(Number(peer.x)) ? Number(peer.x) : this.layout.spawn.x + 1.4;
+        const startY = Number.isFinite(Number(peer.y)) ? Number(peer.y) : this.layout.spawn.y;
+        const startZ = Number.isFinite(Number(peer.z)) ? Number(peer.z) : this.layout.spawn.z + 0.6;
+        if (!rec) {
+            const T = this.THREE;
+            let group = null;
+            let avatarHandle = null;
+            let ringMesh = null;
+            if (this.scene && T) {
+                group = new T.Group();
+                const _createAvatar = typeof createActivePlayerAvatar === 'function' ? createActivePlayerAvatar : null;
+                if (_createAvatar) {
+                    try {
+                        avatarHandle = _createAvatar({
+                            THREE: T,
+                            avatarConfig: peer.avatar || null,
+                            displayName: String(peer.displayName || 'Crew').slice(0, 8),
+                            colorHex: colMeta.hex
+                        });
+                        if (avatarHandle && avatarHandle.group) group.add(avatarHandle.group);
+                    } catch (_err) {
+                        avatarHandle = null;
+                    }
+                }
+                if (!avatarHandle && typeof T.Mesh === 'function' && typeof T.CylinderGeometry === 'function') {
+                    const body = new T.Mesh(
+                        new T.CylinderGeometry(0.28, 0.34, 1.25, 10),
+                        new T.MeshStandardMaterial({ color: colMeta.hex, roughness: 0.45 })
+                    );
+                    body.position.set(0, 0.65, 0);
+                    group.add(body);
+                }
+                if (typeof T.Mesh === 'function' && typeof T.RingGeometry === 'function') {
+                    ringMesh = new T.Mesh(
+                        new T.RingGeometry(0.55, 0.78, 20),
+                        new T.MeshBasicMaterial({ color: colMeta.hex, side: T.DoubleSide, transparent: true, opacity: 0.9 })
+                    );
+                    ringMesh.rotation.x = -Math.PI / 2;
+                    ringMesh.position.set(0, 0.08, 0);
+                    group.add(ringMesh);
+                }
+                group.position.set(startX, startY, startZ);
+                this.scene.add(group);
+            }
+            rec = {
+                actorKey: ak,
+                displayName: String(peer.displayName || 'Crew').slice(0, 8),
+                color: colKey,
+                team: peer.team || cs.selfTeam || 'squad',
+                avatar: peer.avatar || null,
+                group,
+                avatarHandle,
+                ringMesh,
+                curX: startX,
+                curY: startY,
+                curZ: startZ,
+                curHeading: Number(peer.heading) || Math.PI,
+                targetX: startX,
+                targetY: startY,
+                targetZ: startZ,
+                targetHeading: Number(peer.heading) || Math.PI,
+                pose: String(peer.pose || 'idle')
+            };
+            cs.remotePeers.set(ak, rec);
+        } else {
+            if (peer.displayName) rec.displayName = String(peer.displayName).slice(0, 8);
+            if (peer.color && DAWNBREAK_COOP_SLOT_COLORS[peer.color]) rec.color = peer.color;
+            if (peer.team) rec.team = peer.team;
+            if (Number.isFinite(Number(peer.x))) rec.targetX = Number(peer.x);
+            if (Number.isFinite(Number(peer.y))) rec.targetY = Number(peer.y);
+            if (Number.isFinite(Number(peer.z))) rec.targetZ = Number(peer.z);
+            if (Number.isFinite(Number(peer.heading))) rec.targetHeading = Number(peer.heading);
+            if (peer.pose) rec.pose = String(peer.pose);
+        }
+        return rec;
+    }
+
+    removeRemoteTeammate(actorKey) {
+        const cs = this.coopState;
+        const rec = cs.remotePeers.get(String(actorKey));
+        if (!rec) return;
+        cs.remotePeers.delete(String(actorKey));
+        if (rec.avatarHandle && typeof rec.avatarHandle.dispose === 'function') {
+            try { rec.avatarHandle.dispose(); } catch (_e) {}
+        }
+        if (rec.group) {
+            if (this.scene && typeof this.scene.remove === 'function') {
+                try { this.scene.remove(rec.group); } catch (_e) {}
+            }
+            if (typeof rec.group.traverse === 'function') {
+                rec.group.traverse((o) => {
+                    if (o && o.geometry && typeof o.geometry.dispose === 'function') { try { o.geometry.dispose(); } catch (_e) {} }
+                    if (o && o.material && typeof o.material.dispose === 'function') { try { o.material.dispose(); } catch (_e) {} }
+                });
+            }
+        }
+    }
+
+    _getSameTeamPeers() {
+        const team = this.coopState.selfTeam || 'squad';
+        const out = [];
+        for (const peer of this.coopState.remotePeers.values()) {
+            if (peer && peer.team === team) out.push(peer);
+        }
+        return out;
+    }
+
+    _spawnCoopObstacles() {
+        this._disposeCoopObstacles();
+        const T = this.THREE;
+        if (!this.scene || !T || typeof T.Group !== 'function') return;
+        const cs = this.coopState;
+        const obs = cs.obstacleMeshes;
+        const root = new T.Group();
+        obs.root = root;
+
+        const targets = this.layout && Array.isArray(this.layout.targets) ? this.layout.targets : [];
+        const t0 = targets[0] || { x: this.layout.spawn.x, y: this.layout.spawn.y, z: this.layout.spawn.z - 6 };
+        const t1 = targets[1] || { x: t0.x + 6, y: t0.y, z: t0.z - 6 };
+        const t2 = targets[2] || { x: t1.x - 4, y: t1.y, z: t1.z - 6 };
+        const t0y = Number.isFinite(Number(t0.y)) ? Number(t0.y) : 0.65;
+        const t1y = Number.isFinite(Number(t1.y)) ? Number(t1.y) : 0.65;
+        const t2y = Number.isFinite(Number(t2.y)) ? Number(t2.y) : 0.65;
+
+        // 1. All-Hands Pressure Plates around Goal 1 (1 pad per active teammate, up to 4)
+        const padOffsets = [
+            { dx: 0, dz: 0 },
+            { dx: 2.15, dz: 0.45 },
+            { dx: -2.15, dz: 0.45 },
+            { dx: 0, dz: 2.25 }
+        ];
+        const squadCount = Math.max(2, Math.min(4, 1 + this._getSameTeamPeers().length));
+        for (let i = 0; i < squadCount; i += 1) {
+            const off = padOffsets[i];
+            const colKey = DAWNBREAK_COOP_COLOR_ORDER[i];
+            const colMeta = DAWNBREAK_COOP_SLOT_COLORS[colKey];
+            const px = t0.x + off.dx;
+            const pz = t0.z + off.dz;
+            const surf = this._sampleWalkableGround(px, pz, t0y + 2);
+            const py = surf && surf.onGround ? surf.groundY : t0y;
+            const padMat = new T.MeshStandardMaterial({
+                color: colMeta.hex,
+                emissive: colMeta.hex,
+                emissiveIntensity: 0.45,
+                roughness: 0.3,
+                transparent: true,
+                opacity: 0.9
+            });
+            const padMesh = new T.Mesh(new T.CylinderGeometry(0.92, 1.0, 0.14, 18), padMat);
+            padMesh.position.set(px, py + 0.08, pz);
+            root.add(padMesh);
+
+            // Energy beam connecting pad to Goal 1 barrier center
+            const beamSpan = Math.max(0.4, Math.hypot(t0.x - px, t0.z - pz));
+            const beamMat = new T.MeshBasicMaterial({ color: colMeta.hex, transparent: true, opacity: 0.35 });
+            const beamMesh = new T.Mesh(new T.CylinderGeometry(0.06, 0.06, beamSpan, 6), beamMat);
+            beamMesh.position.set((px + t0.x) * 0.5, py + 0.45, (pz + t0.z) * 0.5);
+            beamMesh.rotation.set(0, -Math.atan2(t0.z - pz, t0.x - px), Math.PI / 2);
+            root.add(beamMesh);
+
+            obs.pads.push({ x: px, y: py, z: pz, color: colKey, mesh: padMesh, mat: padMat, active: false });
+            obs.beams.push({ mesh: beamMesh, mat: beamMat });
+        }
+
+        // Co-Op barrier ring above Goal 1 (bursts & hides when All-Hands gate unlocks)
+        const barrierMat = new T.MeshBasicMaterial({ color: 0x38BDF8, transparent: true, opacity: 0.72, side: T.DoubleSide });
+        const barrierRing = new T.Mesh(new T.TorusGeometry(1.65, 0.1, 8, 24), barrierMat);
+        barrierRing.position.set(t0.x, t0y + 1.25, t0.z);
+        barrierRing.rotation.x = Math.PI / 2;
+        root.add(barrierRing);
+        obs.barrierRing = barrierRing;
+
+        // 2. Tethered Heavy-Build Master Relic (spawns cleanly between Goal 1 & Goal 2)
+        const rx = (t0.x + t1.x) * 0.5;
+        const rz = (t0.z + t1.z) * 0.5;
+        const rSurf = this._sampleWalkableGround(rx, rz, Math.max(t0y, t1y) + 2);
+        const ry = rSurf && rSurf.onGround ? rSurf.groundY : t1y;
+        cs.tetherPos = { x: rx, y: ry, z: rz };
+        const relicGroup = new T.Group();
+        const relicMat = new T.MeshStandardMaterial({
+            color: 0xFDE047,
+            emissive: 0xF59E0B,
+            emissiveIntensity: 0.85,
+            roughness: 0.25,
+            metalness: 0.35
+        });
+        const relicCore = new T.Mesh(new T.OctahedronGeometry(0.58, 0), relicMat);
+        relicCore.position.set(0, 0.95, 0);
+        relicGroup.add(relicCore);
+        relicGroup.position.set(rx, ry, rz);
+        root.add(relicGroup);
+        obs.relicGroup = relicGroup;
+
+        // Glowing tether lines (one per potential teammate, up to 3)
+        for (let i = 0; i < 3; i += 1) {
+            const tMat = new T.MeshBasicMaterial({ color: 0xFDE047, transparent: true, opacity: 0.82 });
+            const tMesh = new T.Mesh(new T.CylinderGeometry(0.055, 0.055, 1.0, 6), tMat);
+            tMesh.visible = false;
+            root.add(tMesh);
+            obs.tetherLines.push({ mesh: tMesh, mat: tMat });
+        }
+
+        // 3. Color-Coded Relay Beacons around Goal 3 (one per slot color)
+        const relayOffsets = [
+            { dx: 0, dz: 0 },
+            { dx: 1.7, dz: 0.55 },
+            { dx: -1.7, dz: 0.55 },
+            { dx: 0, dz: -1.65 }
+        ];
+        for (let i = 0; i < DAWNBREAK_COOP_COLOR_ORDER.length; i += 1) {
+            const colKey = DAWNBREAK_COOP_COLOR_ORDER[i];
+            const colMeta = DAWNBREAK_COOP_SLOT_COLORS[colKey];
+            const off = relayOffsets[i];
+            const bx = t2.x + off.dx;
+            const bz = t2.z + off.dz;
+            const bSurf = this._sampleWalkableGround(bx, bz, t2y + 2);
+            const by = bSurf && bSurf.onGround ? bSurf.groundY : t2y;
+            const ringMat = new T.MeshStandardMaterial({
+                color: colMeta.hex,
+                emissive: colMeta.hex,
+                emissiveIntensity: 0.55,
+                roughness: 0.25,
+                transparent: true,
+                opacity: 0.85
+            });
+            const ringMesh = new T.Mesh(new T.TorusGeometry(0.95, 0.11, 8, 22), ringMat);
+            ringMesh.rotation.x = Math.PI / 2;
+            ringMesh.position.set(bx, by + 0.85, bz);
+            root.add(ringMesh);
+            obs.relayRings.push({ color: colKey, x: bx, y: by, z: bz, mesh: ringMesh, mat: ringMat, ignited: false });
+        }
+
+        this.scene.add(root);
+    }
+
+    _disposeCoopObstacles() {
+        const obs = this.coopState && this.coopState.obstacleMeshes;
+        if (!obs) return;
+        if (obs.root) {
+            if (this.scene && typeof this.scene.remove === 'function') {
+                try { this.scene.remove(obs.root); } catch (_e) {}
+            }
+            if (typeof obs.root.traverse === 'function') {
+                obs.root.traverse((o) => {
+                    if (o && o.geometry && typeof o.geometry.dispose === 'function') { try { o.geometry.dispose(); } catch (_e) {} }
+                    if (o && o.material && typeof o.material.dispose === 'function') { try { o.material.dispose(); } catch (_e) {} }
+                });
+            }
+        }
+        obs.root = null;
+        obs.pads = [];
+        obs.beams = [];
+        obs.barrierRing = null;
+        obs.relicGroup = null;
+        obs.tetherLines = [];
+        obs.relayRings = [];
+    }
+
+    _stepCoopMechanics(dt) {
+        const cs = this.coopState;
+        if (!cs || !cs.active) return;
+        const obs = cs.obstacleMeshes;
+        const nowMs = Date.now();
+
+        // 1. Smooth exponential lerp for remote teammate avatars (never hard-snapping)
+        const lerpAlpha = 1 - Math.exp(-dt * 12.0);
+        for (const peer of cs.remotePeers.values()) {
+            if (!peer) continue;
+            peer.curX += (peer.targetX - peer.curX) * lerpAlpha;
+            peer.curY += (peer.targetY - peer.curY) * lerpAlpha;
+            peer.curZ += (peer.targetZ - peer.curZ) * lerpAlpha;
+            peer.curHeading += (peer.targetHeading - peer.curHeading) * lerpAlpha;
+            if (peer.group) {
+                peer.group.position.set(peer.curX, peer.curY, peer.curZ);
+                peer.group.rotation.y = peer.curHeading;
+            }
+            if (peer.avatarHandle && typeof peer.avatarHandle.setPose === 'function') {
+                peer.avatarHandle.setPose(peer.pose || 'idle', this.elapsedSec);
+            }
+        }
+
+        // 2. Throttled ~10 Hz outbound player_pos over WS
+        if (cs.connected && (nowMs - cs.posBroadcastAt) >= 95) {
+            cs.posBroadcastAt = nowMs;
+            const pose = this.isBoatMode ? 'sailing' : (this.dashTimer > 0 ? 'dash' : ((Math.hypot(this.playerVelX, this.playerVelZ) > 0.25) ? 'walking' : 'idle'));
+            this._sendCoopWs({
+                type: 'player_pos',
+                x: this.playerPos.x,
+                y: this.playerPos.y,
+                z: this.playerPos.z,
+                heading: this.playerHeading,
+                pose
+            });
+        }
+
+        const teamPeers = this._getSameTeamPeers();
+        const activeTeamSize = 1 + teamPeers.length;
+        const t0Done = Boolean(this.layout.targets[0] && this.layout.targets[0].completed);
+        const t1Done = Boolean(this.layout.targets[1] && this.layout.targets[1].completed);
+        const t2Done = Boolean(this.layout.targets[2] && this.layout.targets[2].completed);
+
+        // 3. Mechanic 1: All-Hands Pressure Plates (Goal 1 Co-Op Twist)
+        if (!t0Done && obs.pads.length > 0) {
+            let localOnPad = false;
+            const occupiedActors = new Set();
+            for (let i = 0; i < obs.pads.length; i += 1) {
+                const pad = obs.pads[i];
+                const dLocal = Math.hypot(this.playerPos.x - pad.x, this.playerPos.z - pad.z);
+                let stoodOn = false;
+                if (dLocal <= 1.25 && !occupiedActors.has(cs.selfActorKey)) {
+                    stoodOn = true;
+                    localOnPad = true;
+                    occupiedActors.add(cs.selfActorKey);
+                }
+                if (!stoodOn) {
+                    for (let p = 0; p < teamPeers.length; p += 1) {
+                        const peer = teamPeers[p];
+                        if (!occupiedActors.has(peer.actorKey) && Math.hypot(peer.curX - pad.x, peer.curZ - pad.z) <= 1.35) {
+                            stoodOn = true;
+                            occupiedActors.add(peer.actorKey);
+                            break;
+                        }
+                    }
+                }
+                pad.active = stoodOn;
+                if (pad.mat && pad.mat.emissiveIntensity !== undefined) {
+                    pad.mat.emissiveIntensity = stoodOn ? 1.55 : 0.45;
+                }
+                if (obs.beams[i] && obs.beams[i].mat) {
+                    obs.beams[i].mat.opacity = stoodOn ? 0.95 : 0.25;
+                }
+            }
+
+            if (localOnPad !== cs.lastOnPlate) {
+                cs.lastOnPlate = localOnPad;
+                this._sendCoopWs({ type: 'plate_update', onPlate: localOnPad });
+            }
+
+            cs.platesRequired = activeTeamSize;
+            cs.platesOccupied = Math.min(activeTeamSize, occupiedActors.size);
+            if (!cs.platesUnlocked && cs.platesOccupied >= cs.platesRequired && (localOnPad || !cs.connected)) {
+                cs.platesUnlocked = true;
+                this.showToast('🎉 All-Hands Gate Unlocked! No one left behind!', 2.4);
+                if (typeof triggerControlFeedback === 'function') triggerControlFeedback('interact');
+            }
+            if (obs.barrierRing) {
+                obs.barrierRing.visible = !cs.platesUnlocked;
+                obs.barrierRing.rotation.z = this.elapsedSec * 2.2;
+            }
+        } else if (obs.barrierRing) {
+            obs.barrierRing.visible = false;
+        }
+
+        // 4. Mechanic 2: Tethered Heavy-Build Relic Carry (Goal 2 Co-Op Twist)
+        if (obs.relicGroup) {
+            const relicVisible = !t1Done;
+            obs.relicGroup.visible = relicVisible;
+            if (relicVisible) {
+                obs.relicGroup.rotation.y = this.elapsedSec * 2.0;
+                if (!cs.tetherCarrying) {
+                    const dRelic = Math.hypot(this.playerPos.x - cs.tetherPos.x, this.playerPos.z - cs.tetherPos.z);
+                    if (dRelic <= 2.2) {
+                        cs.tetherCarrying = true;
+                        this.showToast('✨ Carrying Master Relic! Stay close to your teammate!', 2.2);
+                    }
+                }
+                if (cs.tetherCarrying) {
+                    cs.tetherPos.x = this.playerPos.x;
+                    cs.tetherPos.y = this.playerPos.y + 1.15;
+                    cs.tetherPos.z = this.playerPos.z;
+                }
+                obs.relicGroup.position.set(cs.tetherPos.x, cs.tetherPos.y, cs.tetherPos.z);
+
+                // Compute spread distance to active teammates
+                let maxSpread = 0;
+                for (let p = 0; p < teamPeers.length; p += 1) {
+                    const d = Math.hypot(this.playerPos.x - teamPeers[p].curX, this.playerPos.z - teamPeers[p].curZ);
+                    if (d > maxSpread) maxSpread = d;
+                }
+                cs.tetherSpread = maxSpread;
+                const wasStretched = cs.tetherStretched;
+                cs.tetherStretched = Boolean(cs.tetherCarrying && teamPeers.length > 0 && maxSpread > DAWNBREAK_TETHER_MAX_SPREAD);
+                if (cs.tetherStretched && !wasStretched) {
+                    this.showToast('🤝 Wait for your teammate!', 2.2);
+                }
+
+                // Update visible glowing tether lines
+                for (let i = 0; i < obs.tetherLines.length; i += 1) {
+                    const tl = obs.tetherLines[i];
+                    const peer = teamPeers[i];
+                    if (cs.tetherCarrying && peer) {
+                        tl.mesh.visible = true;
+                        const mx = (this.playerPos.x + peer.curX) * 0.5;
+                        const my = (this.playerPos.y + peer.curY) * 0.5 + 1.1;
+                        const mz = (this.playerPos.z + peer.curZ) * 0.5;
+                        const span = Math.max(0.15, Math.hypot(peer.curX - this.playerPos.x, peer.curZ - this.playerPos.z));
+                        tl.mesh.position.set(mx, my, mz);
+                        tl.mesh.scale.set(1, span, 1);
+                        tl.mesh.rotation.set(0, -Math.atan2(peer.curZ - this.playerPos.z, peer.curX - this.playerPos.x), Math.PI / 2);
+                        if (tl.mat && tl.mat.color && typeof tl.mat.color.setHex === 'function') {
+                            tl.mat.color.setHex(cs.tetherStretched ? 0xF59E0B : 0xFDE047);
+                        }
+                    } else {
+                        tl.mesh.visible = false;
+                    }
+                }
+
+                if (cs.connected && cs.tetherCarrying && (nowMs - cs.tetherBroadcastAt) >= 160) {
+                    cs.tetherBroadcastAt = nowMs;
+                    this._sendCoopWs({
+                        type: 'tether_update',
+                        x: cs.tetherPos.x,
+                        y: cs.tetherPos.y,
+                        z: cs.tetherPos.z,
+                        carrying: true,
+                        maxSpread,
+                        stretched: cs.tetherStretched
+                    });
+                }
+            } else {
+                for (let i = 0; i < obs.tetherLines.length; i += 1) obs.tetherLines[i].mesh.visible = false;
+            }
+        }
+
+        // 5. Mechanic 3: Color-Coded Relay Beacons (Goal 3 Co-Op Twist)
+        if (!t2Done && obs.relayRings.length > 0) {
+            const activeColors = new Set([cs.selfColor]);
+            for (let p = 0; p < teamPeers.length; p += 1) activeColors.add(teamPeers[p].color);
+
+            for (let i = 0; i < obs.relayRings.length; i += 1) {
+                const rr = obs.relayRings[i];
+                const isRelevant = activeColors.has(rr.color);
+                rr.mesh.visible = isRelevant;
+                if (!isRelevant) continue;
+                rr.mesh.rotation.z = this.elapsedSec * (cs.relaysIgnited.has(rr.color) ? 3.4 : 1.3);
+
+                if (rr.color === cs.selfColor && !cs.relaysIgnited.has(rr.color)) {
+                    const dSelf = Math.hypot(this.playerPos.x - rr.x, this.playerPos.z - rr.z);
+                    if (dSelf <= 2.15) {
+                        cs.relaysIgnited.add(rr.color);
+                        this._sendCoopWs({ type: 'relay_trigger', color: rr.color, beaconIndex: i });
+                        this.showToast(`✨ ${DAWNBREAK_COOP_SLOT_COLORS[rr.color].label} Relay Beacon Ignited!`, 2.0);
+                    }
+                }
+                if (!cs.connected) {
+                    for (let p = 0; p < teamPeers.length; p += 1) {
+                        if (teamPeers[p].color === rr.color && !cs.relaysIgnited.has(rr.color)) {
+                            if (Math.hypot(teamPeers[p].curX - rr.x, teamPeers[p].curZ - rr.z) <= 2.2) {
+                                cs.relaysIgnited.add(rr.color);
+                            }
+                        }
+                    }
+                }
+                rr.ignited = cs.relaysIgnited.has(rr.color);
+                if (rr.mat && rr.mat.emissiveIntensity !== undefined) {
+                    rr.mat.emissiveIntensity = rr.ignited ? 1.85 : 0.45;
+                }
+            }
+
+            let ignitedActive = 0;
+            for (const c of activeColors) {
+                if (cs.relaysIgnited.has(c)) ignitedActive += 1;
+            }
+            if (!cs.relaysUnlocked && ignitedActive >= activeColors.size && activeColors.size > 0) {
+                cs.relaysUnlocked = true;
+                this.showToast('🌟 All Color Relay Beacons Ignited! Triggering 3D Build Showcase!', 2.4);
+            }
+        }
+
+        this._refreshCoopHudDom();
+    }
+
+    _refreshCoopHudDom() {
+        if (!this.overlayEl || !this.coopState || !this.coopState.active) return;
+        const cs = this.coopState;
+        const coopHud = this.overlayEl.querySelector('[data-kdb-coop-hud="1"]');
+        if (coopHud) {
+            const t0Done = Boolean(this.layout.targets[0] && this.layout.targets[0].completed);
+            const t1Done = Boolean(this.layout.targets[1] && this.layout.targets[1].completed);
+            let txt = '';
+            if (!t0Done) {
+                txt = cs.platesUnlocked
+                    ? '🎉 All-Hands Gate Unlocked!'
+                    : `🤝 Pads: ${cs.platesOccupied}/${cs.platesRequired} — No one left behind!`;
+            } else if (!t1Done) {
+                txt = cs.tetherStretched
+                    ? '🤝 Wait for your teammate!'
+                    : (cs.tetherCarrying ? '✨ Relic Tethered — Bring to Goal 2!' : '✨ Grab the Golden Master Relic together!');
+            } else {
+                const colMeta = DAWNBREAK_COOP_SLOT_COLORS[cs.selfColor] || DAWNBREAK_COOP_SLOT_COLORS.gold;
+                txt = cs.relaysUnlocked
+                    ? '🌟 All Relay Beacons Lit!'
+                    : `🌈 Step on your ${colMeta.label} Relay Beacon!`;
+            }
+            coopHud.textContent = txt;
+            coopHud.hidden = false;
+        }
+        const scoreStrip = this.overlayEl.querySelector('[data-kdb-coop-score-strip="1"]');
+        if (scoreStrip) {
+            if (cs.mode === 'clash_2v2') {
+                const dPts = (cs.scores.dawn && cs.scores.dawn.pulseScore) || 0;
+                const ePts = (cs.scores.ember && cs.scores.ember.pulseScore) || 0;
+                scoreStrip.innerHTML = `<span>☀️ Team Dawn: <strong>${dPts}</strong></span><span class="kdb-vs-sep">VS</span><span>🔥 Team Ember: <strong>${ePts}</strong></span>`;
+                scoreStrip.hidden = false;
+            } else if (cs.challengeRecord) {
+                const sPts = Math.max((cs.scores.squad && cs.scores.squad.pulseScore) || 0, this.dayPulsePoints || 0);
+                scoreStrip.innerHTML = `<span>🏆 Target (${escapeHtml(cs.challengeRecord.challengeCode)}): <strong>${cs.challengeRecord.squadPulseScore} pts</strong></span><span>🤝 Your Squad: <strong>${sPts} pts</strong></span>`;
+                scoreStrip.hidden = false;
+            } else {
+                scoreStrip.hidden = true;
+            }
+        }
+    }
+
+    _startCoopPulseSync(prompt) {
+        this._stopCoopPulseTimer();
+        const cs = this.coopState;
+        const peers = this._getSameTeamPeers();
+        const participants = [
+            { actorKey: cs.selfActorKey, displayName: this.displayName, color: cs.selfColor },
+            ...peers.map((p) => ({ actorKey: p.actorKey, displayName: p.displayName, color: p.color }))
+        ];
+        cs.pulseSync = {
+            stepIndex: prompt.stepIndex,
+            deadlineTs: Date.now() + 15000,
+            secondsLeft: 15,
+            participants,
+            lockedKeys: new Set(),
+            syncBonus: 0,
+            resolved: false
+        };
+        this._sendCoopWs({ type: 'pulse_open', stepIndex: prompt.stepIndex, dayNumber: this.layout.day });
+        if (typeof setInterval === 'function') {
+            cs.pulseCountdownTimer = setInterval(() => {
+                if (this.disposed || !cs.pulseSync) {
+                    this._stopCoopPulseTimer();
+                    return;
+                }
+                const rem = Math.max(0, Math.ceil((cs.pulseSync.deadlineTs - Date.now()) / 1000));
+                cs.pulseSync.secondsLeft = rem;
+                this._refreshCoopPulseBarDom();
+                if (rem <= 0) this._stopCoopPulseTimer();
+            }, 500);
+        }
+    }
+
+    _stopCoopPulseTimer() {
+        if (this.coopState && this.coopState.pulseCountdownTimer) {
+            clearInterval(this.coopState.pulseCountdownTimer);
+            this.coopState.pulseCountdownTimer = null;
+        }
+    }
+
+    _buildCoopPulseStatusHtml() {
+        const cs = this.coopState;
+        if (!cs || !cs.active) return '';
+        const ps = cs.pulseSync;
+        const timerPill = ps ? `<span class="kdb-pulse-timer">⏱️ ${ps.secondsLeft}s</span>` : '';
+        const lockPills = ps && Array.isArray(ps.participants)
+            ? ps.participants.map((p) => {
+                const locked = ps.lockedKeys && ps.lockedKeys.has(p.actorKey);
+                return `<span class="kdb-lock-pill${locked ? ' is-locked' : ''}">${escapeHtml(p.displayName)} ${locked ? '✅' : '⏳'}</span>`;
+            }).join(' ')
+            : '';
+        let clashLine = '';
+        if (cs.mode === 'clash_2v2') {
+            const dPts = (cs.scores.dawn && cs.scores.dawn.pulseScore) || 0;
+            const ePts = (cs.scores.ember && cs.scores.ember.pulseScore) || 0;
+            clashLine = `<div class="kdb-pulse-clash-strip">☀️ Team Dawn: <strong>${dPts}</strong> vs 🔥 Team Ember: <strong>${ePts}</strong></div>`;
+        } else if (cs.challengeRecord) {
+            const sPts = Math.max((cs.scores.squad && cs.scores.squad.pulseScore) || 0, this.dayPulsePoints || 0);
+            clashLine = `<div class="kdb-pulse-clash-strip">🏆 Target (${escapeHtml(cs.challengeRecord.challengeCode)}): <strong>${cs.challengeRecord.squadPulseScore} pts</strong> · Your Squad: <strong>${sPts} pts</strong></div>`;
+        }
+        return `<div class="kdb-pulse-sync-row">${timerPill}<span class="kdb-pulse-locks">${lockPills}</span></div>${clashLine}`;
+    }
+
+    _refreshCoopPulseBarDom() {
+        if (!this.overlayEl) return;
+        const bar = this.overlayEl.querySelector('[data-kdb-coop-pulse-bar="1"]');
+        if (bar) bar.innerHTML = this._buildCoopPulseStatusHtml();
+    }
+
+    _renderLobbyPanel() {
+        if (!this.overlayEl) return;
+        const panel = this.overlayEl.querySelector('[data-kdb-lobby-panel="1"]');
+        if (!panel) return;
+        if (!this.lobbyOpen) {
+            panel.hidden = true;
+            panel.innerHTML = '';
+            return;
+        }
+        const cs = this.coopState;
+        const challengeBannerHtml = cs.challengeRecord
+            ? `<div class="kdb-lobby-challenge-banner" data-kdb-challenge-banner="1">🏆 Racing Squad <strong>${escapeHtml(cs.challengeRecord.challengeCode)}</strong> · Target: <strong>${cs.challengeRecord.squadPulseScore} Pulse Pts</strong> in ${_formatDurationClock(cs.challengeRecord.elapsedMs)} (Day ${cs.challengeRecord.dayNumber})</div>`
+            : '';
+
+        if (cs.roomCode && cs.status === 'waiting') {
+            const rosterHtml = (cs.roomPlayers || []).map((pl) => {
+                const colMeta = DAWNBREAK_COOP_SLOT_COLORS[pl.color] || DAWNBREAK_COOP_SLOT_COLORS.gold;
+                const teamLabel = cs.mode === 'clash_2v2' ? (pl.team === 'ember' ? ' · 🔥 Ember' : ' · ☀️ Dawn') : '';
+                return `<div class="kdb-lobby-player">
+                    <span><i class="kdb-color-dot" style="background:${colMeta.css}"></i> <strong>${escapeHtml(pl.displayName)}</strong>${teamLabel}${pl.isHost ? ' 👑' : ''}</span>
+                    <span>${pl.ready ? '✅ Ready' : '⏳ Waiting'}</span>
+                </div>`;
+            }).join('');
+            panel.innerHTML = `
+                <div class="kdb-lobby-card" role="dialog" aria-modal="true" aria-label="Dawnbreak Squad Room">
+                    <div class="kdb-lobby-head">
+                        <div>
+                            <span class="kdb-eyebrow">Day ${this.layout.day} · ${cs.mode === 'clash_2v2' ? '⚔️ 2v2 Partner Clash' : '🤝 Co-Op Squad (2–4P)'}</span>
+                            <h3>${escapeHtml(this.dayDef.title)}</h3>
+                        </div>
+                        <button type="button" class="kdb-btn-ghost" data-kdb-leave-coop="1">Leave</button>
+                    </div>
+                    <div class="kdb-lobby-room-code">
+                        <span>Room Code: <strong data-kdb-room-code-text="1">${escapeHtml(cs.roomCode)}</strong></span>
+                        <button type="button" class="kdb-btn-chip" data-kdb-copy-room-code="1">📋 Copy</button>
+                    </div>
+                    ${challengeBannerHtml}
+                    <div class="kdb-lobby-roster">${rosterHtml}</div>
+                    <div class="kdb-lobby-actions">
+                        <button type="button" class="kdb-btn-secondary" data-kdb-toggle-ready="1">✅ Ready Up</button>
+                        ${cs.isHost ? '<button type="button" class="kdb-btn-primary" data-kdb-start-coop="1">▶ Start Squad Run</button>' : '<span class="kdb-lobby-wait">Waiting for host to start...</span>'}
+                    </div>
+                    <button type="button" class="kdb-btn-ghost" data-kdb-exit="1">← Back to Dawnbreak Map</button>
+                </div>
+            `;
+            panel.hidden = false;
+            return;
+        }
+
+        const isClash = cs.selectedMode === 'clash_2v2';
+        panel.innerHTML = `
+            <div class="kdb-lobby-card" role="dialog" aria-modal="true" aria-label="Choose Dawnbreak Mode">
+                <div class="kdb-lobby-head">
+                    <div>
+                        <span class="kdb-eyebrow">🌅 Day ${this.layout.day} · ${escapeHtml(this.layout.biomeLabel)}</span>
+                        <h3>${escapeHtml(this.dayDef.title)}</h3>
+                    </div>
+                </div>
+                <button type="button" class="kdb-btn-primary kdb-btn-solo" data-kdb-play-solo="1">▶ Play Solo</button>
+                <div class="kdb-lobby-divider">OR PLAY TOGETHER (LIVE CO-OP)</div>
+                <div class="kdb-lobby-modes">
+                    <button type="button" class="kdb-mode-btn${!isClash ? ' is-active' : ''}" data-kdb-coop-mode="coop">🤝 Co-Op Squad (2–4P)</button>
+                    <button type="button" class="kdb-mode-btn${isClash ? ' is-active' : ''}" data-kdb-coop-mode="clash_2v2">⚔️ 2v2 Partner Clash</button>
+                </div>
+                <div class="kdb-lobby-btn-row">
+                    <button type="button" class="kdb-btn-secondary" data-kdb-host-room="1">🏠 Host Squad</button>
+                    <button type="button" class="kdb-btn-secondary" data-kdb-quick-match="1">⚡ Quick Match</button>
+                </div>
+                <div class="kdb-lobby-join-row">
+                    <input type="text" class="kdb-lobby-code-input" data-kdb-join-code="1" maxlength="4" placeholder="CODE" aria-label="4-letter squad room code" />
+                    <button type="button" class="kdb-btn-chip" data-kdb-join-room="1">Join Room</button>
+                </div>
+                <div class="kdb-lobby-join-row">
+                    <input type="text" class="kdb-lobby-code-input" data-kdb-challenge-code="1" maxlength="4" placeholder="BEAT" aria-label="Optional 4-letter Squad Challenge Code" />
+                    <button type="button" class="kdb-btn-chip" data-kdb-load-challenge="1">🏆 Beat Squad Challenge</button>
+                </div>
+                ${challengeBannerHtml}
+                <button type="button" class="kdb-btn-ghost" data-kdb-exit="1">← Back to Dawnbreak Map</button>
+            </div>
+        `;
+        panel.hidden = false;
+    }
+
+    _connectCoopWs(onOpenAction = null) {
+        if (this.disposed || typeof WebSocket !== 'function' || typeof window === 'undefined' || !window.location) return;
+        const cs = this.coopState;
+        if (cs.ws && cs.ws.readyState === 1) {
+            if (typeof onOpenAction === 'function') onOpenAction();
+            return;
+        }
+        try {
+            if (cs.ws) { try { cs.ws.close(); } catch (_e) {} cs.ws = null; }
+            const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+            const wsUrl = `${proto}//${window.location.host}${DAWNBREAK_COOP_WS_PATH}`;
+            const ws = new WebSocket(wsUrl);
+            cs.ws = ws;
+            cs.status = 'connecting';
+            ws.addEventListener('open', () => {
+                if (this.disposed || cs.ws !== ws) return;
+                cs.connected = true;
+                cs.reconnecting = false;
+                this._setReconnectPill(false);
+                if (cs.pingTimer) clearInterval(cs.pingTimer);
+                cs.pingTimer = setInterval(() => {
+                    if (this.disposed || !cs.connected) return;
+                    cs.lastPingSentAt = Date.now();
+                    this._sendCoopWs({ type: 'ping', clientTs: cs.lastPingSentAt });
+                }, 4000);
+                cs.lastPingSentAt = Date.now();
+                this._sendCoopWs({ type: 'ping', clientTs: cs.lastPingSentAt });
+                if (typeof onOpenAction === 'function') onOpenAction();
+            });
+            ws.addEventListener('message', (ev) => {
+                if (this.disposed) return;
+                try {
+                    const msg = JSON.parse(ev.data);
+                    this._handleCoopWsMessage(msg);
+                } catch (_err) {}
+            });
+            ws.addEventListener('close', () => {
+                if (cs.ws === ws) cs.ws = null;
+                cs.connected = false;
+                if (cs.pingTimer) { clearInterval(cs.pingTimer); cs.pingTimer = null; }
+                if (!this.disposed && cs.active) {
+                    cs.reconnecting = true;
+                    this._setReconnectPill(true);
+                    const rejoinCode = cs.roomCode;
+                    cs.reconnectTimer = setTimeout(() => {
+                        if (this.disposed || !cs.active) return;
+                        this._connectCoopWs(() => {
+                            if (rejoinCode) this._sendCoopWs({ type: 'join_room', code: rejoinCode });
+                        });
+                    }, 2200);
+                }
+            });
+            ws.addEventListener('error', () => {});
+        } catch (_err) {
+            this.showToast('⚠️ Unable to reach live squad server right now.', 2.4);
+        }
+    }
+
+    _sendCoopWs(payload) {
+        const ws = this.coopState && this.coopState.ws;
+        if (!ws || ws.readyState !== 1) return false;
+        try {
+            ws.send(JSON.stringify(payload));
+            return true;
+        } catch (_err) {
+            return false;
+        }
+    }
+
+    _setReconnectPill(visible) {
+        if (!this.overlayEl) return;
+        const pill = this.overlayEl.querySelector('[data-kdb-reconnect-pill="1"]');
+        if (pill) pill.hidden = !visible;
+    }
+
+    _handleCoopWsMessage(msg) {
+        if (!msg || typeof msg !== 'object') return;
+        const cs = this.coopState;
+        const t = msg.type;
+        if (t === 'welcome') {
+            cs.selfActorKey = msg.actorKey || cs.selfActorKey;
+            return;
+        }
+        if (t === 'pong') {
+            const sent = Number(msg.clientTs) || cs.lastPingSentAt || Date.now();
+            this.updatePingMs(Math.max(1, Date.now() - sent));
+            return;
+        }
+        if (t === 'error') {
+            this.showToast(`⚠️ ${msg.error || msg.code || 'Squad notice'}`, 2.4);
+            return;
+        }
+        if (t === 'room_joined' || t === 'room_state') {
+            const room = msg.room;
+            if (!room) return;
+            cs.roomCode = room.code;
+            cs.mode = room.mode === 'clash_2v2' ? 'clash_2v2' : 'coop';
+            cs.status = room.status || 'waiting';
+            cs.roomPlayers = Array.isArray(room.players) ? room.players : [];
+            if (msg.selfActorKey) cs.selfActorKey = msg.selfActorKey;
+            if (msg.selfColor) cs.selfColor = msg.selfColor;
+            if (msg.selfTeam) cs.selfTeam = msg.selfTeam;
+            cs.isHost = room.hostActorKey === cs.selfActorKey;
+            if (room.scores) cs.scores = { ...cs.scores, ...room.scores };
+
+            if (cs.active) {
+                const keep = new Set();
+                for (let i = 0; i < cs.roomPlayers.length; i += 1) {
+                    const pl = cs.roomPlayers[i];
+                    if (pl.actorKey === cs.selfActorKey) continue;
+                    keep.add(pl.actorKey);
+                    this.upsertRemoteTeammate(pl);
+                }
+                for (const ak of Array.from(cs.remotePeers.keys())) {
+                    if (!keep.has(ak)) this.removeRemoteTeammate(ak);
+                }
+            }
+            if (this.lobbyOpen) this._renderLobbyPanel();
+            this._refreshCoopHudDom();
+            return;
+        }
+        if (t === 'run_started') {
+            const room = msg.room || {};
+            const peers = Array.isArray(room.players)
+                ? room.players.filter((p) => p.actorKey !== cs.selfActorKey)
+                : [];
+            this.activateCoopMode({
+                mode: room.mode || cs.mode,
+                roomCode: room.code || cs.roomCode,
+                selfActorKey: cs.selfActorKey,
+                selfColor: cs.selfColor,
+                selfTeam: cs.selfTeam,
+                peers
+            });
+            return;
+        }
+        if (t === 'player_pos') {
+            if (msg.actorKey && msg.actorKey !== cs.selfActorKey) {
+                this.upsertRemoteTeammate(msg);
+            }
+            return;
+        }
+        if (t === 'plate_state' && msg.team === cs.selfTeam) {
+            cs.platesOccupied = Number(msg.occupiedCount) || 0;
+            cs.platesRequired = Math.max(1, Number(msg.requiredCount) || 1);
+            if (msg.unlocked && !cs.platesUnlocked) {
+                cs.platesUnlocked = true;
+                this.showToast('🎉 All-Hands Gate Unlocked! No one left behind!', 2.4);
+            }
+            this._refreshCoopHudDom();
+            return;
+        }
+        if (t === 'tether_state' && msg.team === cs.selfTeam) {
+            if (msg.actorKey !== cs.selfActorKey) {
+                cs.tetherPos = { x: Number(msg.x) || cs.tetherPos.x, y: Number(msg.y) || cs.tetherPos.y, z: Number(msg.z) || cs.tetherPos.z };
+                cs.tetherCarrying = Boolean(msg.carrying);
+                cs.tetherStretched = Boolean(msg.stretched);
+            }
+            this._refreshCoopHudDom();
+            return;
+        }
+        if (t === 'relay_state' && msg.team === cs.selfTeam) {
+            if (Array.isArray(msg.ignitedColors)) {
+                cs.relaysIgnited = new Set(msg.ignitedColors);
+            }
+            if (msg.allIgnited && !cs.relaysUnlocked) {
+                cs.relaysUnlocked = true;
+                this.showToast('🌟 All Color Relay Beacons Ignited!', 2.4);
+            }
+            this._refreshCoopHudDom();
+            return;
+        }
+        if (t === 'pulse_opened' && msg.team === cs.selfTeam) {
+            if (cs.pulseSync && cs.pulseSync.stepIndex === msg.stepIndex) {
+                cs.pulseSync.deadlineTs = Number(msg.deadlineTs) || cs.pulseSync.deadlineTs;
+                if (Array.isArray(msg.participants)) cs.pulseSync.participants = msg.participants;
+                if (Array.isArray(msg.lockedActorKeys)) cs.pulseSync.lockedKeys = new Set(msg.lockedActorKeys);
+                this._refreshCoopPulseBarDom();
+            }
+            return;
+        }
+        if (t === 'pulse_lock_update' && msg.team === cs.selfTeam) {
+            if (cs.pulseSync && Array.isArray(msg.lockedActorKeys)) {
+                cs.pulseSync.lockedKeys = new Set(msg.lockedActorKeys);
+                this._refreshCoopPulseBarDom();
+            }
+            return;
+        }
+        if (t === 'pulse_resolved') {
+            if (msg.scores) cs.scores = { ...cs.scores, ...msg.scores };
+            if (msg.team === cs.selfTeam && cs.pulseSync) {
+                cs.pulseSync.syncBonus = Number(msg.syncBonus) || 0;
+                cs.pulseSync.resolved = true;
+                this._stopCoopPulseTimer();
+                if (cs.pulseSync.syncBonus > 0) {
+                    this.showToast(`🎉 +${cs.pulseSync.syncBonus} Team Sync Bonus!`, 2.4);
+                }
+                this._refreshCoopPulseBarDom();
+            }
+            this._refreshCoopHudDom();
+            return;
+        }
+        if (t === 'preset_cheer') {
+            if (msg.actorKey !== cs.selfActorKey && msg.cheer) {
+                this.showToast(`📣 ${msg.displayName || 'Crew'}: ${msg.cheer}`, 2.2);
+            }
+        }
+    }
+
+    async _loadSquadChallenge(rawCode) {
+        const code = String(rawCode || '').trim().toUpperCase().replace(/[^A-Z]/g, '');
+        if (code.length !== 4) {
+            this.showToast('Enter a valid 4-letter Squad Challenge Code.', 2.0);
+            return null;
+        }
+        if (typeof fetch !== 'function') return null;
+        try {
+            const res = await fetch(`/api/koinonia/public/season/${SEASON_SLUG}/squad-challenges/${encodeURIComponent(code)}`, {
+                credentials: 'same-origin',
+                cache: 'no-store'
+            });
+            const data = await res.json().catch(() => null);
+            if (!res.ok || !data || !data.ok || !data.record) {
+                this.showToast(`⚠️ ${(data && data.error) || 'Squad challenge not found.'}`, 2.4);
+                return null;
+            }
+            this.coopState.challengeCode = data.record.challengeCode;
+            this.coopState.challengeRecord = data.record;
+            this.showToast(`🏆 Loaded Target Squad ${data.record.challengeCode}: ${data.record.squadPulseScore} pts!`, 2.4);
+            this._renderLobbyPanel();
+            this._refreshCoopHudDom();
+            return data.record;
+        } catch (_err) {
+            this.showToast('⚠️ Could not load Squad Challenge Code.', 2.2);
+            return null;
+        }
+    }
+
+    async _createAndCopySquadChallenge() {
+        if (typeof fetch !== 'function') return null;
+        const cs = this.coopState;
+        const tk = cs.selfTeam || 'squad';
+        const teamScore = (cs.scores && cs.scores[tk]) || { pulseScore: this.dayPulsePoints };
+        const squadPulseScore = Math.max(Number(teamScore.pulseScore) || 0, this.dayPulsePoints || 0);
+        const elapsedMs = Math.max(4500, Math.round(this.elapsedSec * 1000) || (Date.now() - this.startedAtMs));
+        const teamPeers = this._getSameTeamPeers();
+        const memberNames = [
+            String(this.displayName || 'Friend').slice(0, 8),
+            ...teamPeers.map((p) => String(p.displayName || 'Crew').slice(0, 8))
+        ].slice(0, 4);
+        try {
+            const res = await fetch(`/api/koinonia/public/season/${SEASON_SLUG}/squad-challenges`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'same-origin',
+                cache: 'no-store',
+                body: JSON.stringify({
+                    dayNumber: this.layout.day,
+                    elapsedMs,
+                    squadPulseScore,
+                    teamSize: Math.max(1, Math.min(4, memberNames.length)),
+                    mode: cs.mode === 'clash_2v2' ? 'clash_2v2' : 'coop',
+                    memberNames
+                })
+            });
+            const data = await res.json().catch(() => null);
+            if (!res.ok || !data || !data.ok || !data.challengeCode) {
+                this.showToast(`⚠️ ${(data && data.error) || 'Could not create challenge code.'}`, 2.4);
+                return null;
+            }
+            cs.lastCreatedChallengeCode = data.challengeCode;
+            if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+                navigator.clipboard.writeText(data.challengeCode).catch(() => {});
+            }
+            this.showToast(`📋 Squad Challenge Code ${data.challengeCode} copied!`, 2.6);
+            this._renderCompletionModal(null);
+            return data.challengeCode;
+        } catch (_err) {
+            this.showToast('⚠️ Could not create Squad Challenge Code.', 2.2);
+            return null;
+        }
+    }
+
+    _cleanupCoopResources() {
+        const cs = this.coopState;
+        if (!cs) return;
+        this._stopCoopPulseTimer();
+        if (cs.pingTimer) { clearInterval(cs.pingTimer); cs.pingTimer = null; }
+        if (cs.reconnectTimer) { clearTimeout(cs.reconnectTimer); cs.reconnectTimer = null; }
+        if (cs.ws) {
+            try { cs.ws.close(); } catch (_e) {}
+            cs.ws = null;
+        }
+        cs.connected = false;
+        cs.reconnecting = false;
+        cs.active = false;
+        for (const ak of Array.from(cs.remotePeers.keys())) {
+            this.removeRemoteTeammate(ak);
+        }
+        cs.remotePeers.clear();
+        this._disposeCoopObstacles();
+    }
+
     close() {
         const cb = this.onClose;
         this.dispose();
@@ -8741,7 +10124,10 @@ export class DawnbreakMissionEngine {
         this.running = false;
         this._liveLoopActive = false;
         this.pausedByPrompt = false;
+        this.pausedByLobby = false;
+        this.lobbyOpen = false;
         this.pendingCompleteAfterPrompt = false;
+        this._cleanupCoopResources();
         if (this.buildShowcase) {
             this.buildShowcase.active = false;
             this.buildShowcase.awaitingFinish = false;
@@ -8918,6 +10304,10 @@ export const KoinoniaDawnbreak3D = {
         }
     },
     DawnbreakMissionEngine,
+    DAWNBREAK_COOP_WS_PATH,
+    DAWNBREAK_COOP_PRESET_CHEERS,
+    DAWNBREAK_COOP_SLOT_COLORS,
+    DAWNBREAK_TETHER_MAX_SPREAD,
     BIOME_META,
     SKY_PHASE_PALETTES,
     SERVANT_ROLE_META,

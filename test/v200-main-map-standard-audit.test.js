@@ -269,7 +269,7 @@ test('1. Static ESM import/export parity across all public/js/koinonia-*.js & em
             const symbols = match[1].split(',').map((s) => s.trim().split(/\s+as\s+/)[0].trim()).filter(Boolean);
             const targetFile = match[2];
             const versionTag = match[3];
-            assert.equal(versionTag, '222', `${file} import of ${targetFile} must use ?v=222`);
+            assert.equal(versionTag, '223', `${file} import of ${targetFile} must use ?v=223`);
             const targetPath = path.join(PUBLIC_JS, targetFile);
             assert.ok(fs.existsSync(targetPath), `${file} imports missing ${targetFile}`);
             const targetSrc = fs.readFileSync(targetPath, 'utf8');
@@ -538,13 +538,13 @@ test('4. Main-Map Crisp Aesthetic Audit + SW/FAQ v200 parity + 28 koinonia_* tab
 
     // 4d. Service Worker & FAQ v200 parity
     const swSrc = fs.readFileSync(path.join(ROOT, 'public', 'sw.js'), 'utf8');
-    assert.ok(swSrc.includes("const CACHE_NAME = 'fog-portal-v222';"));
-    assert.ok(swSrc.includes("'/js/koinonia-main-map-rig.js?v=222'"));
+    assert.ok(swSrc.includes("const CACHE_NAME = 'fog-portal-v223';"));
+    assert.ok(swSrc.includes("'/js/koinonia-main-map-rig.js?v=223'"));
     assert.ok(swSrc.includes('staleWhileRevalidateStatic'));
-    assert.equal(helpFaq.FAQ_ASSET_VERSION, '222');
+    assert.equal(helpFaq.FAQ_ASSET_VERSION, '223');
     const faqHtml = fs.readFileSync(path.join(ROOT, 'public', 'faq', 'index.html'), 'utf8');
     assert.ok(faqHtml.includes('v201'));
-    assert.ok(faqHtml.includes('/js/fog-faq.js?v=222'));
+    assert.ok(faqHtml.includes('/js/fog-faq.js?v=223'));
 
     // 4e. Exact 28 koinonia_* tables intact in lib/koinonia-schema.js
     const schemaSrc = fs.readFileSync(path.join(ROOT, 'lib', 'koinonia-schema.js'), 'utf8');
