@@ -107,7 +107,9 @@
             closeAt: '',
             branchQuestionId: '',
             sections: []
-        }
+        },
+        activeSitesCache: [],
+        activeSitesLoaded: false
     };
 
     function escapeHtml(value) {
@@ -1934,6 +1936,34 @@
         return data.url;
     }
 
+    async function loadActiveSitesForBuilder() {
+        try {
+            const res = await fetch('/api/sites', {
+                method: 'GET',
+                credentials: 'same-origin',
+                cache: 'no-store',
+                headers: { Accept: 'application/json' }
+            });
+            const data = await res.json().catch(() => ({}));
+            if (res.ok && data && Array.isArray(data.sites)) {
+                state.activeSitesCache = data.sites
+                    .filter((s) => s && s.is_active !== false && typeof s.name === 'string' && s.name.trim())
+                    .map((s) => ({
+                        name: s.name.trim(),
+                        area: typeof s.area === 'string' ? s.area.trim() : ''
+                    }));
+                state.activeSitesLoaded = true;
+                const overlay = document.getElementById('fogFormBuilderModal');
+                if (overlay && overlay.classList.contains('active')) {
+                    syncBuilderFromDom();
+                    renderBuilderModal();
+                }
+            }
+        } catch (_err) {
+            // Non-blocking preview enrichment; server-side hydration always serves live sites
+        }
+    }
+
     function createBlankQuestion(type = 'short_text') {
         const q = {
             id: genId('q'),
@@ -1944,6 +1974,7 @@
             caption: '',
             required: false,
             allowOther: false,
+            optionSource: 'custom',
             minSelected: null,
             routeByAnswer: false,
             scaleMin: 1,
@@ -1992,6 +2023,20 @@
             return out;
         }
         if (q.type === 'radio' || q.type === 'checkbox' || q.type === 'dropdown') {
+            if (q.optionSource === 'active_sites') {
+                const liveOpts = state.activeSitesCache.length > 0
+                    ? state.activeSitesCache.map((s) => ({ value: s.name, label: s.name }))
+                    : (q.options || [])
+                        .filter((o) => (o.label || o.value || '').trim())
+                        .map((o) => ({
+                            value: (o.value || o.label).trim(),
+                            label: (o.label || o.value).trim()
+                        }));
+                if (q.allowOther && !liveOpts.some((o) => o.value.toLowerCase() === 'other')) {
+                    liveOpts.push({ value: 'Other', label: 'Other' });
+                }
+                return liveOpts;
+            }
             return (q.options || [])
                 .filter((o) => (o.label || o.value || '').trim())
                 .map((o) => ({
@@ -2002,7 +2047,8 @@
         return [];
     }
 
-    function buildPayloadFromBuilder() {
+    function buildPayloadFromBuilder(opts = {}) {
+        const hydrateDraftSites = Boolean(opts && opts.hydrateDraftSites);
         const b = state.builder;
         const sections = b.sections.map((sec, sIdx) => {
             const builtSec = {
@@ -2023,28 +2069,44 @@
                     if (q.allowOther && (q.type === 'radio' || q.type === 'checkbox' || q.type === 'dropdown')) {
                         built.allowOther = true;
                     }
-                    if (q.routeByAnswer && (q.type === 'radio' || q.type === 'dropdown')) {
+                    if (q.routeByAnswer && q.optionSource !== 'active_sites' && (q.type === 'radio' || q.type === 'dropdown')) {
                         built.routeByAnswer = true;
                     }
                     if (q.type === 'checkbox' && Number.isInteger(q.minSelected) && q.minSelected > 0) {
                         built.minSelected = q.minSelected;
                     }
                     if (q.type === 'radio' || q.type === 'checkbox' || q.type === 'dropdown') {
-                        built.options = (q.options || [])
-                            .map((opt) => {
-                                const label = String(opt.label || '').trim();
-                                const value = String(opt.value || '').trim() || label;
-                                if (!label && !value) return null;
-                                const goTo = q.routeByAnswer ? String(opt.goToSectionId || '').trim() : String(opt.nextSection || '').trim();
-                                if (goTo || value !== label) {
-                                    const obj = { value, label: label || value };
-                                    if (opt.nextSection && !q.routeByAnswer) obj.nextSection = opt.nextSection;
-                                    if (goTo) obj.goToSectionId = goTo;
-                                    return obj;
+                        if (q.optionSource === 'active_sites') {
+                            built.optionSource = 'active_sites';
+                            if (hydrateDraftSites) {
+                                const liveNames = state.activeSitesCache.length > 0
+                                    ? state.activeSitesCache.map((s) => s.name)
+                                    : (q.options || []).map((o) => String(o.label || o.value || '').trim()).filter(Boolean);
+                                const previewOpts = [...liveNames];
+                                if (q.allowOther && !previewOpts.some((x) => x.toLowerCase() === 'other')) {
+                                    previewOpts.push('Other');
                                 }
-                                return label;
-                            })
-                            .filter(Boolean);
+                                built.options = previewOpts;
+                            } else {
+                                built.options = [];
+                            }
+                        } else {
+                            built.options = (q.options || [])
+                                .map((opt) => {
+                                    const label = String(opt.label || '').trim();
+                                    const value = String(opt.value || '').trim() || label;
+                                    if (!label && !value) return null;
+                                    const goTo = q.routeByAnswer ? String(opt.goToSectionId || '').trim() : String(opt.nextSection || '').trim();
+                                    if (goTo || value !== label) {
+                                        const obj = { value, label: label || value };
+                                        if (opt.nextSection && !q.routeByAnswer) obj.nextSection = opt.nextSection;
+                                        if (goTo) obj.goToSectionId = goTo;
+                                        return obj;
+                                    }
+                                    return label;
+                                })
+                                .filter(Boolean);
+                        }
                     } else if (q.type === 'scale') {
                         built.scaleMin = Number.isFinite(Number(q.scaleMin)) ? Number(q.scaleMin) : 1;
                         built.scaleMax = Number.isFinite(Number(q.scaleMax)) ? Number(q.scaleMax) : 5;
@@ -2171,6 +2233,10 @@
                 if (qreq !== undefined) q.required = qreq;
                 const qoth = checked(`[data-fb-q="${key}"][data-fb-prop="allowOther"]`);
                 if (qoth !== undefined) q.allowOther = qoth;
+                const qOptSrc = val(`[data-fb-q="${key}"][data-fb-prop="optionSource"]`);
+                if (qOptSrc !== undefined) {
+                    q.optionSource = qOptSrc === 'active_sites' ? 'active_sites' : 'custom';
+                }
                 const qrt = checked(`[data-fb-q="${key}"][data-fb-prop="routeByAnswer"]`);
                 if (qrt !== undefined) q.routeByAnswer = qrt;
 
@@ -2421,7 +2487,7 @@
                     renderBuilderModal();
                 }
             } else if (action === 'preview-draft') {
-                const payload = buildPayloadFromBuilder();
+                const payload = buildPayloadFromBuilder({ hydrateDraftSites: true });
                 if (!payload.title) payload.title = 'Untitled FOG Form';
                 openDraftPreview(payload);
             } else if (action === 'save') {
@@ -2474,6 +2540,7 @@
                             caption: q.caption || '',
                             required: Boolean(q.required),
                             allowOther: Boolean(q.allowOther),
+                            optionSource: q.optionSource === 'active_sites' ? 'active_sites' : 'custom',
                             minSelected: q.minSelected || null,
                             routeByAnswer: hasOptionRouting,
                             scaleMin: Number.isFinite(Number(q.scaleMin)) ? Number(q.scaleMin) : 1,
@@ -2526,6 +2593,7 @@
         }
         renderBuilderModal(true);
         overlay.classList.add('active');
+        void loadActiveSitesForBuilder();
     }
 
     function renderBuilderQuestionCard(q, sIdx, qIdx, sec) {
@@ -2539,53 +2607,89 @@
 
         let typeSpecificHtml = '';
         if (isChoice) {
-            const bulletIcon = q.type === 'checkbox' ? '☐' : (q.type === 'dropdown' ? '▾' : '○');
-            const optsHtml = (q.options || []).map((opt, oIdx) => {
-                const routeHtml = supportsRouting && q.routeByAnswer
-                    ? `<div class="fog-opt-route-row">
-                           <span>↳ Then go to:</span>
-                           <select class="fog-select" data-fb-opt="${key}:${oIdx}" data-fb-prop="goToSectionId">
-                               <option value="" ${!opt.goToSectionId ? 'selected' : ''}>Continue to next section</option>
-                               ${allSections.map((targetSec, tIdx) => `
-                                   <option value="${escapeHtml(targetSec.id)}" ${opt.goToSectionId === targetSec.id ? 'selected' : ''}>Section ${tIdx + 1}: ${escapeHtml(targetSec.title || `Section ${tIdx + 1}`)}</option>
-                               `).join('')}
-                               <option value="__submit__" ${opt.goToSectionId === '__submit__' ? 'selected' : ''}>Submit form immediately</option>
-                           </select>
-                       </div>`
-                    : '';
-                return `
-                    <div class="fog-opt-row">
-                        <div class="fog-opt-row-main">
-                            <span class="fog-opt-bullet">${bulletIcon}</span>
-                            <input type="text" class="fog-input" data-fb-opt="${key}:${oIdx}" data-fb-prop="label" value="${escapeHtml(opt.label || '')}" placeholder="Option ${oIdx + 1}">
-                            ${(q.options || []).length > 1
-                                ? `<button type="button" class="fog-icon-btn danger" data-fog-builder-action="remove-option" data-sec-idx="${sIdx}" data-q-idx="${qIdx}" data-opt-idx="${oIdx}" aria-label="Remove option">✕</button>`
-                                : ''}
-                        </div>
-                        ${routeHtml}
-                    </div>
-                `;
-            }).join('');
-
-            typeSpecificHtml = `
+            const isDynamicSites = q.optionSource === 'active_sites';
+            const optionSourceHtml = `
                 <div class="fog-field-group">
-                    <span class="fog-field-label">Choices</span>
-                    <div class="fog-opt-list">${optsHtml}</div>
-                    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:4px;">
-                        <button type="button" class="btn btn-outline btn-sm" data-fog-builder-action="add-option" data-sec-idx="${sIdx}" data-q-idx="${qIdx}">+ Add Option</button>
-                        <label class="fog-switch-inline">
+                    <label class="fog-field-label">Option Source</label>
+                    <select class="fog-select" data-fb-q="${key}" data-fb-prop="optionSource" data-fb-rerender="1">
+                        <option value="custom" ${!isDynamicSites ? 'selected' : ''}>Custom Options</option>
+                        <option value="active_sites" ${isDynamicSites ? 'selected' : ''}>📍 Dynamic: Active FOG Sites</option>
+                    </select>
+                </div>
+            `;
+
+            if (isDynamicSites) {
+                const previewSites = state.activeSitesCache.length > 0
+                    ? state.activeSitesCache.map((s) => s.area ? `${s.name} (${s.area})` : s.name)
+                    : (q.options || []).map((o) => String(o.label || o.value || '').trim()).filter((x) => x && x.toLowerCase() !== 'other');
+                const previewPillsHtml = previewSites.length > 0
+                    ? `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;">${previewSites.map((name) => `<span style="display:inline-flex;align-items:center;padding:3px 9px;border-radius:999px;background:#ECFEFF;border:1px solid #A5F3FC;color:#0F766E;font-size:0.76rem;font-weight:700;">${escapeHtml(name)}</span>`).join('')}</div>`
+                    : '';
+
+                typeSpecificHtml = `
+                    ${optionSourceHtml}
+                    <div class="fog-field-group">
+                        <div class="fog-dynamic-sites-note" data-fb-dynamic-sites-preview="${key}" style="padding:10px 12px;border-radius:10px;background:#F0FDFA;border:1px solid #99F6E4;">
+                            <div style="font-size:0.84rem;font-weight:800;color:#0F766E;">📍 Dynamic: Active FOG Sites</div>
+                            <div style="font-size:0.79rem;color:#334155;margin-top:2px;line-height:1.45;">Automatically pulls all active venues from the Sites Registry.</div>
+                            ${previewPillsHtml}
+                        </div>
+                        <label class="fog-switch-inline" style="margin-top:6px;">
                             <input type="checkbox" data-fb-q="${key}" data-fb-prop="allowOther" ${q.allowOther ? 'checked' : ''}>
                             <span>Include "Other" option</span>
                         </label>
                     </div>
-                    ${supportsRouting && allSections.length > 1 ? `
-                        <label class="fog-switch-inline" style="margin-top:2px;">
-                            <input type="checkbox" data-fb-q="${key}" data-fb-prop="routeByAnswer" data-fb-rerender="1" ${q.routeByAnswer ? 'checked' : ''}>
-                            <span>🔀 Go to section based on answer</span>
-                        </label>
-                    ` : ''}
-                </div>
-            `;
+                `;
+            } else {
+                const bulletIcon = q.type === 'checkbox' ? '☐' : (q.type === 'dropdown' ? '▾' : '○');
+                const optsHtml = (q.options || []).map((opt, oIdx) => {
+                    const routeHtml = supportsRouting && q.routeByAnswer
+                        ? `<div class="fog-opt-route-row">
+                               <span>↳ Then go to:</span>
+                               <select class="fog-select" data-fb-opt="${key}:${oIdx}" data-fb-prop="goToSectionId">
+                                   <option value="" ${!opt.goToSectionId ? 'selected' : ''}>Continue to next section</option>
+                                   ${allSections.map((targetSec, tIdx) => `
+                                       <option value="${escapeHtml(targetSec.id)}" ${opt.goToSectionId === targetSec.id ? 'selected' : ''}>Section ${tIdx + 1}: ${escapeHtml(targetSec.title || `Section ${tIdx + 1}`)}</option>
+                                   `).join('')}
+                                   <option value="__submit__" ${opt.goToSectionId === '__submit__' ? 'selected' : ''}>Submit form immediately</option>
+                               </select>
+                           </div>`
+                        : '';
+                    return `
+                        <div class="fog-opt-row">
+                            <div class="fog-opt-row-main">
+                                <span class="fog-opt-bullet">${bulletIcon}</span>
+                                <input type="text" class="fog-input" data-fb-opt="${key}:${oIdx}" data-fb-prop="label" value="${escapeHtml(opt.label || '')}" placeholder="Option ${oIdx + 1}">
+                                ${(q.options || []).length > 1
+                                    ? `<button type="button" class="fog-icon-btn danger" data-fog-builder-action="remove-option" data-sec-idx="${sIdx}" data-q-idx="${qIdx}" data-opt-idx="${oIdx}" aria-label="Remove option">✕</button>`
+                                    : ''}
+                            </div>
+                            ${routeHtml}
+                        </div>
+                    `;
+                }).join('');
+
+                typeSpecificHtml = `
+                    ${optionSourceHtml}
+                    <div class="fog-field-group">
+                        <span class="fog-field-label">Choices</span>
+                        <div class="fog-opt-list">${optsHtml}</div>
+                        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:4px;">
+                            <button type="button" class="btn btn-outline btn-sm" data-fog-builder-action="add-option" data-sec-idx="${sIdx}" data-q-idx="${qIdx}">+ Add Option</button>
+                            <label class="fog-switch-inline">
+                                <input type="checkbox" data-fb-q="${key}" data-fb-prop="allowOther" ${q.allowOther ? 'checked' : ''}>
+                                <span>Include "Other" option</span>
+                            </label>
+                        </div>
+                        ${supportsRouting && allSections.length > 1 ? `
+                            <label class="fog-switch-inline" style="margin-top:2px;">
+                                <input type="checkbox" data-fb-q="${key}" data-fb-prop="routeByAnswer" data-fb-rerender="1" ${q.routeByAnswer ? 'checked' : ''}>
+                                <span>🔀 Go to section based on answer</span>
+                            </label>
+                        ` : ''}
+                    </div>
+                `;
+            }
         } else if (isScale) {
             typeSpecificHtml = `
                 <div class="fog-scale-config-grid">

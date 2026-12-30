@@ -210,6 +210,108 @@ function normalizeCondition(rawCondition) {
     };
 }
 
+const VALID_OPTION_SOURCES = new Set(['custom', 'active_sites']);
+
+function isChoiceQuestionType(qType) {
+    return qType === 'radio' || qType === 'checkbox' || qType === 'dropdown';
+}
+
+function questionHasExplicitOtherOption(q) {
+    if (!q || !Array.isArray(q.options)) return false;
+    return q.options.some(rawOpt => {
+        const norm = normalizeOption(rawOpt);
+        return Boolean(norm && (norm.value.toLowerCase() === 'other' || norm.label.toLowerCase() === 'other'));
+    });
+}
+
+async function hasTable(database, tableName) {
+    const row = await dbGet(
+        database,
+        `SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?`,
+        [tableName]
+    );
+    return Boolean(row);
+}
+
+async function loadActiveSitesForForms(database) {
+    if (!(await hasTable(database, 'sites'))) {
+        return { siteNames: [], siteRows: [] };
+    }
+    const rows = await dbAll(
+        database,
+        `SELECT name, area
+         FROM sites
+         WHERE is_active = 1
+         ORDER BY is_default_hub DESC, sort_order ASC, name ASC`
+    );
+    const seen = new Set();
+    const siteNames = [];
+    const siteRows = [];
+    for (const row of rows) {
+        const name = typeof row.name === 'string' ? row.name.trim() : '';
+        if (!name) continue;
+        const key = name.toLowerCase();
+        if (seen.has(key)) continue;
+        seen.add(key);
+        siteNames.push(name);
+        siteRows.push({
+            name,
+            area: typeof row.area === 'string' ? row.area.trim() : ''
+        });
+    }
+    return { siteNames, siteRows };
+}
+
+function schemaUsesActiveSites(schema) {
+    if (!schema || !Array.isArray(schema.sections)) return false;
+    for (const sec of schema.sections) {
+        if (!sec || !Array.isArray(sec.questions)) continue;
+        for (const q of sec.questions) {
+            if (q && isChoiceQuestionType(q.type) && q.optionSource === 'active_sites') {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+async function hydrateSchemaActiveSites(database, schema) {
+    if (!schema || typeof schema !== 'object' || !Array.isArray(schema.sections)) {
+        return schema;
+    }
+    if (!schemaUsesActiveSites(schema)) {
+        return schema;
+    }
+    const { siteNames, siteRows } = await loadActiveSitesForForms(database);
+    const hydratedSections = schema.sections.map(sec => {
+        if (!sec || typeof sec !== 'object') return sec;
+        const hydratedQuestions = (Array.isArray(sec.questions) ? sec.questions : []).map(q => {
+            if (!q || !isChoiceQuestionType(q.type) || q.optionSource !== 'active_sites') {
+                return q;
+            }
+            const includeOther = Boolean(q.allowOther || questionHasExplicitOtherOption(q));
+            const options = [...siteNames];
+            if (includeOther && !options.some(opt => opt.toLowerCase() === 'other')) {
+                options.push('Other');
+            }
+            return {
+                ...q,
+                optionSource: 'active_sites',
+                options,
+                activeSitesMeta: siteRows
+            };
+        });
+        return {
+            ...sec,
+            questions: hydratedQuestions
+        };
+    });
+    return {
+        ...schema,
+        sections: hydratedSections
+    };
+}
+
 function validateAndNormalizeSchema(rawSchema) {
     const schema = typeof rawSchema === 'string' ? safeParseJson(rawSchema, null) : rawSchema;
     if (!schema || typeof schema !== 'object' || !Array.isArray(schema.sections) || schema.sections.length === 0) {
@@ -259,8 +361,10 @@ function validateAndNormalizeSchema(rawSchema) {
             }
             seenQuestionIds.add(qId);
 
-            const qType = typeof q.type === 'string' && VALID_QUESTION_TYPES.has(q.type.trim())
-                ? q.type.trim()
+            const rawQType = typeof q.type === 'string' ? q.type.trim().toLowerCase() : '';
+            const mappedQType = rawQType === 'select' ? 'dropdown' : rawQType;
+            const qType = VALID_QUESTION_TYPES.has(mappedQType)
+                ? mappedQType
                 : 'short_text';
             const rawLabel = typeof q.label === 'string' && q.label.trim()
                 ? q.label.trim().slice(0, 300)
@@ -303,19 +407,29 @@ function validateAndNormalizeSchema(rawSchema) {
             }
 
             if (qType === 'radio' || qType === 'checkbox' || qType === 'dropdown') {
+                const rawOptionSource = typeof q.optionSource === 'string' ? q.optionSource.trim().toLowerCase() : '';
+                const optionSource = VALID_OPTION_SOURCES.has(rawOptionSource) ? rawOptionSource : 'custom';
                 const rawOpts = Array.isArray(q.options) ? q.options : [];
                 const normalizedOpts = rawOpts.map(normalizeOption).filter(Boolean);
-                if (normalizedOpts.length === 0) {
-                    return { error: `Question "${rawLabel}" must define at least one option.` };
+                if (optionSource === 'active_sites') {
+                    normalizedQ.optionSource = 'active_sites';
+                    const hasExplicitOther = normalizedOpts.some(
+                        opt => opt.value.toLowerCase() === 'other' || opt.label.toLowerCase() === 'other'
+                    );
+                    normalizedQ.options = hasExplicitOther ? ['Other'] : [];
+                } else {
+                    if (normalizedOpts.length === 0) {
+                        return { error: `Question "${rawLabel}" must define at least one option.` };
+                    }
+                    normalizedQ.options = normalizedOpts.map(norm => {
+                        const needsObj = Boolean(norm.nextSection || norm.goToSectionId || norm.value !== norm.label);
+                        if (!needsObj) return norm.label;
+                        const obj = { value: norm.value, label: norm.label };
+                        if (norm.nextSection) obj.nextSection = norm.nextSection;
+                        if (norm.goToSectionId) obj.goToSectionId = norm.goToSectionId;
+                        return obj;
+                    });
                 }
-                normalizedQ.options = normalizedOpts.map(norm => {
-                    const needsObj = Boolean(norm.nextSection || norm.goToSectionId || norm.value !== norm.label);
-                    if (!needsObj) return norm.label;
-                    const obj = { value: norm.value, label: norm.label };
-                    if (norm.nextSection) obj.nextSection = norm.nextSection;
-                    if (norm.goToSectionId) obj.goToSectionId = norm.goToSectionId;
-                    return obj;
-                });
             } else if (qType === 'scale') {
                 let scaleMin = Number.isInteger(Number(q.scaleMin)) ? Number(q.scaleMin) : 1;
                 let scaleMax = Number.isInteger(Number(q.scaleMax)) ? Number(q.scaleMax) : 5;
@@ -581,6 +695,25 @@ function validateSubmissionAnswers(schema, rawAnswers, explicitBranchKey = null)
                         reason: minNeeded > 1 ? `Please select at least ${minNeeded} item(s).` : 'This field is required.'
                     });
                 }
+                if (q.optionSource === 'active_sites' && selected.length > 0) {
+                    const allowedSet = new Set(
+                        (Array.isArray(q.options) ? q.options : [])
+                            .map(normalizeOption)
+                            .filter(Boolean)
+                            .map(opt => opt.value)
+                    );
+                    const otherAllowed = Boolean(q.allowOther || allowedSet.has('Other'));
+                    const invalidChoice = selected.find(
+                        item => !allowedSet.has(item) && !(otherAllowed && item.toLowerCase() === 'other')
+                    );
+                    if (invalidChoice) {
+                        missingFields.push({
+                            id: q.id,
+                            label: q.label,
+                            reason: `Invalid site selection "${invalidChoice}". Please choose an active FOG site.`
+                        });
+                    }
+                }
                 cleanedAnswers[q.id] = selected;
                 if (q.allowOther && otherText) {
                     cleanedAnswers[otherKey] = otherText;
@@ -589,6 +722,22 @@ function validateSubmissionAnswers(schema, rawAnswers, explicitBranchKey = null)
                 const chosen = sanitizeAnswerText(rawVal, 400);
                 if (q.required && !chosen && !otherText) {
                     missingFields.push({ id: q.id, label: q.label, reason: 'Please select an option.' });
+                } else if (chosen && q.optionSource === 'active_sites') {
+                    const allowedSet = new Set(
+                        (Array.isArray(q.options) ? q.options : [])
+                            .map(normalizeOption)
+                            .filter(Boolean)
+                            .map(opt => opt.value)
+                    );
+                    const otherAllowed = Boolean(q.allowOther || allowedSet.has('Other'));
+                    const isValid = allowedSet.has(chosen) || (otherAllowed && chosen.toLowerCase() === 'other');
+                    if (!isValid) {
+                        missingFields.push({
+                            id: q.id,
+                            label: q.label,
+                            reason: `Invalid site selection "${chosen}". Please choose an active FOG site.`
+                        });
+                    }
                 }
                 if (chosen) cleanedAnswers[q.id] = chosen;
                 if (q.allowOther && otherText) cleanedAnswers[otherKey] = otherText;
@@ -1315,8 +1464,8 @@ function mountFogFormsRoutes(app, deps) {
         }
     });
 
-    // 2. Public/Member form definition fetch: GET /api/forms/public/:slug
-    app.get('/api/forms/public/:slug', async (req, res) => {
+    // 2. Public/Member form definition fetch: GET /api/forms/public/:slug & GET /api/public/forms/:slug
+    async function handleGetPublicForm(req, res) {
         res.setHeader('Cache-Control', 'no-store');
         try {
             const rawSlug = typeof req.params.slug === 'string' ? req.params.slug.trim().toLowerCase() : '';
@@ -1348,7 +1497,8 @@ function mountFogFormsRoutes(app, deps) {
                 });
             }
 
-            const schema = safeParseJson(form.schema_json, { version: 2, sections: [] });
+            const rawSchema = safeParseJson(form.schema_json, { version: 2, sections: [] });
+            const schema = await hydrateSchemaActiveSites(db, rawSchema);
             if (!isLeader) {
                 const schedule = checkScheduleWindow(schema);
                 if (!schedule.open) {
@@ -1385,10 +1535,13 @@ function mountFogFormsRoutes(app, deps) {
                 }
             });
         } catch (error) {
-            console.error('[FOG Forms] GET /api/forms/public/:slug error:', error);
+            console.error('[FOG Forms] GET public form error:', error);
             return res.status(500).json({ success: false, error: 'Unable to load form.' });
         }
-    });
+    }
+
+    app.get('/api/forms/public/:slug', handleGetPublicForm);
+    app.get('/api/public/forms/:slug', handleGetPublicForm);
 
     // 3. Submit response: POST /api/forms/:slug/submit & POST /api/forms/public/:slug/submit
     async function handleFormSubmit(req, res) {
@@ -1424,10 +1577,11 @@ function mountFogFormsRoutes(app, deps) {
                 });
             }
 
-            const schema = safeParseJson(form.schema_json, null);
-            if (!schema) {
+            const rawSchema = safeParseJson(form.schema_json, null);
+            if (!rawSchema) {
                 return res.status(500).json({ success: false, error: 'Form schema is invalid.' });
             }
+            const schema = await hydrateSchemaActiveSites(db, rawSchema);
 
             // Enforce openAt / closeAt schedule
             const schedule = checkScheduleWindow(schema);
@@ -1572,6 +1726,7 @@ function mountFogFormsRoutes(app, deps) {
 
     app.post('/api/forms/:slug/submit', formSubmitIdempotencyGuard, handleFormSubmit);
     app.post('/api/forms/public/:slug/submit', formSubmitIdempotencyGuard, handleFormSubmit);
+    app.post('/api/public/forms/:slug/submit', formSubmitIdempotencyGuard, handleFormSubmit);
 
     // 3B. Leader: Upload banner or question image: POST /api/forms/upload-image
     app.post(
@@ -1736,25 +1891,65 @@ function mountFogFormsRoutes(app, deps) {
                      GROUP BY f.id
                      ORDER BY f.id DESC`
                 );
-                const forms = rows.map(row => ({
-                    id: row.id,
-                    slug: row.slug,
-                    title: row.title,
-                    description: row.description || '',
-                    confirmation_message: row.confirmation_message || '',
-                    status: row.status,
-                    allow_public: Number(row.allow_public) === 1,
-                    schema: safeParseJson(row.schema_json, { version: 2, sections: [] }),
-                    response_count: Number(row.response_count || 0),
-                    last_response_at: row.last_response_at || null,
-                    created_by: row.created_by,
-                    created_at: row.created_at,
-                    updated_at: row.updated_at
+                const forms = await Promise.all(rows.map(async row => {
+                    const parsedSchema = safeParseJson(row.schema_json, { version: 2, sections: [] });
+                    const hydratedSchema = await hydrateSchemaActiveSites(db, parsedSchema);
+                    return {
+                        id: row.id,
+                        slug: row.slug,
+                        title: row.title,
+                        description: row.description || '',
+                        confirmation_message: row.confirmation_message || '',
+                        status: row.status,
+                        allow_public: Number(row.allow_public) === 1,
+                        schema: hydratedSchema,
+                        response_count: Number(row.response_count || 0),
+                        last_response_at: row.last_response_at || null,
+                        created_by: row.created_by,
+                        created_at: row.created_at,
+                        updated_at: row.updated_at
+                    };
                 }));
                 return res.json({ success: true, forms });
             } catch (error) {
                 console.error('[FOG Forms] GET /api/forms error:', error);
                 return res.status(500).json({ success: false, error: 'Unable to list forms.' });
+            }
+        }
+    );
+
+    // 4B. Leader: Fetch single form with live hydrated dynamic sites: GET /api/forms/:id
+    app.get(
+        '/api/forms/:id',
+        (req, res, next) => authorizeRequest(req, res, next, hasFormsLeaderPermission),
+        async (req, res) => {
+            res.setHeader('Cache-Control', 'no-store');
+            try {
+                const formId = parsePositiveInt(req.params.id);
+                if (!formId) return res.status(400).json({ success: false, error: 'Invalid form ID.' });
+                const row = await dbGet(db, `SELECT * FROM fog_forms WHERE id = ?`, [formId]);
+                if (!row) return res.status(404).json({ success: false, error: 'Form not found.' });
+                const parsedSchema = safeParseJson(row.schema_json, { version: 2, sections: [] });
+                const hydratedSchema = await hydrateSchemaActiveSites(db, parsedSchema);
+                return res.json({
+                    success: true,
+                    form: {
+                        id: row.id,
+                        slug: row.slug,
+                        title: row.title,
+                        description: row.description || '',
+                        confirmation_message: row.confirmation_message || '',
+                        status: row.status,
+                        allow_public: Number(row.allow_public) === 1,
+                        schema: hydratedSchema,
+                        created_by: row.created_by,
+                        created_at: row.created_at,
+                        updated_at: row.updated_at
+                    }
+                });
+            } catch (error) {
+                console.error('[FOG Forms] GET /api/forms/:id error:', error);
+                return res.status(500).json({ success: false, error: 'Unable to load form.' });
             }
         }
     );
@@ -1948,7 +2143,8 @@ function mountFogFormsRoutes(app, deps) {
                 const form = await dbGet(db, `SELECT * FROM fog_forms WHERE id = ?`, [formId]);
                 if (!form) return res.status(404).json({ success: false, error: 'Form not found.' });
 
-                const schema = safeParseJson(form.schema_json, { version: 2, sections: [] });
+                const rawSchema = safeParseJson(form.schema_json, { version: 2, sections: [] });
+                const schema = await hydrateSchemaActiveSites(db, rawSchema);
                 const rows = await dbAll(
                     db,
                     `SELECT id, youth_id, respondent_name, branch_key, answers_json, submitted_at
@@ -2020,7 +2216,8 @@ function mountFogFormsRoutes(app, deps) {
                 const form = await dbGet(db, `SELECT * FROM fog_forms WHERE id = ?`, [formId]);
                 if (!form) return res.status(404).json({ success: false, error: 'Form not found.' });
 
-                const schema = safeParseJson(form.schema_json, { version: 2, sections: [] });
+                const rawSchema = safeParseJson(form.schema_json, { version: 2, sections: [] });
+                const schema = await hydrateSchemaActiveSites(db, rawSchema);
                 const questions = getAllQuestions(schema, { includeDisplayBlocks: false });
                 const branchLabels = buildBranchLabelMap(schema, questions);
                 const rows = await dbAll(
@@ -2076,5 +2273,7 @@ module.exports = {
     validateSubmissionAnswers,
     validateAndNormalizeSchema,
     computeFormAnalytics,
+    loadActiveSitesForForms,
+    hydrateSchemaActiveSites,
     mountFogFormsRoutes
 };

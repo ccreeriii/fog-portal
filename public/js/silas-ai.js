@@ -29,6 +29,7 @@
     const TOOL_LABELS = Object.freeze({
         get_event_turnout_stats: 'Event Turnout Stats',
         get_embercare_drift_summary: 'FlameKeep Drift',
+        get_multisite_community_summary: 'Multi-Site & Affiliation',
         get_forms_analytics_summary: 'FOG Forms',
         get_equip_training_progress: 'FOG Equip LMS',
         get_iec_center_schedule: 'IEC Schedule',
@@ -36,6 +37,11 @@
     });
 
     const QUICK_PROMPTS = Object.freeze([
+        {
+            tool: 'get_multisite_community_summary',
+            label: '📍 Multi-Site & Affiliation Breakdown',
+            prompt: 'Show a multi-site breakdown of active sites, member affiliations (FOG members, exploring, visiting guests), and event turnout per site.'
+        },
         {
             tool: 'get_event_turnout_stats',
             label: '📊 Latest event turnout',

@@ -298,6 +298,44 @@ function formatEquipProgressReply(data) {
     return lines.join('\n');
 }
 
+function formatMultisiteSummaryReply(data) {
+    const totals = data.totals || {};
+    const aff = data.member_affiliation_totals || {};
+    const lines = [
+        `**Multi-Site & Community Affiliation Summary** (${totals.active_sites_count || 0} active site${totals.active_sites_count === 1 ? '' : 's'}):`,
+        `• **Community Headcount:** ${aff.total_members || 0} total — ` +
+        `FOG Members: **${aff.fog_member || 0}**, Exploring: **${aff.exploring || 0}**, ` +
+        `Visiting Guests: **${aff.guest_other_community || 0}**, Unassigned: **${aff.unassigned || 0}**`,
+        `• **Event Attendance Across Sites:** ${totals.total_events || 0} event${totals.total_events === 1 ? '' : 's'}, ` +
+        `**${totals.total_arrived || 0} arrived** (${totals.total_core_and_exploring || 0} core/exploring, ${totals.total_visiting_guests || 0} visiting guest${totals.total_visiting_guests === 1 ? '' : 's'})`
+    ];
+
+    const membersBySite = Array.isArray(data.members_by_site) ? data.members_by_site : [];
+    const eventsBySiteMap = new Map(
+        (Array.isArray(data.events_by_site) ? data.events_by_site : [])
+            .map(e => [e.site_id == null ? 'unassigned' : `site:${e.site_id}`, e])
+    );
+
+    if (membersBySite.length > 0) {
+        lines.push('**Breakdown by Site:**');
+        for (const m of membersBySite.slice(0, 10)) {
+            const key = m.site_id == null ? 'unassigned' : `site:${m.site_id}`;
+            const evt = eventsBySiteMap.get(key);
+            const areaTag = m.area ? ` (${m.area})` : '';
+            const hubTag = m.is_default_hub ? ' [Hub]' : '';
+            const evtPart = evt && evt.events_count > 0
+                ? ` | Events: ${evt.events_count} (${evt.total_arrived} arrived, ${evt.visiting_guests_count} visiting guests)`
+                : '';
+            lines.push(
+                `• **${m.site_name}**${areaTag}${hubTag} — ${m.total_members} members ` +
+                `(FOG: ${m.fog_member}, Exploring: ${m.exploring}, Visiting Guests: ${m.guest_other_community}, Unassigned: ${m.unassigned})${evtPart}`
+            );
+        }
+    }
+
+    return lines.join('\n');
+}
+
 function formatIecScheduleReply(data) {
     const lines = [
         `**IEC Center Schedule & Upcoming Events** (${data.from_date} to ${data.to_date}):`,
@@ -504,6 +542,39 @@ async function runOfflineSilasFallback(userMessage, toolCtx) {
             }
             toolsCalled.push('get_equip_training_progress');
             return { reply: formatEquipProgressReply(res), toolsCalled };
+        }
+    }
+
+    // 3B. Multi-Site & Community Affiliation Summary (checked before generic Forms/IEC/Venue fallback)
+    if (
+        q.includes('multi-site') ||
+        q.includes('multisite') ||
+        q.includes('site breakdown') ||
+        q.includes('sites breakdown') ||
+        q.includes('per site') ||
+        q.includes('by site') ||
+        q.includes('across sites') ||
+        q.includes('active sites') ||
+        q.includes('sites registry') ||
+        q.includes('outreach site') ||
+        q.includes('home site') ||
+        q.includes('affiliation') ||
+        q.includes('community status') ||
+        q.includes('visiting guest') ||
+        q.includes('exploring member')
+    ) {
+        const isHelpQuery = q.includes('how does') || q.includes('how do') || q.includes('how to') || q.includes('guide');
+        const isFlamekeepDriftQuery = q.includes('flamekeep') || q.includes('drift') || q.includes('absent');
+        if (!isHelpQuery && !isFlamekeepDriftQuery) {
+            const res = await executeTool('get_multisite_community_summary', {}, toolCtx);
+            if (!res.allowed) {
+                return {
+                    reply: 'Your current portal role does not have access to Multi-Site & Community Affiliation analytics. Please coordinate with an Events, Directory, or Pastoral Care leader.',
+                    toolsCalled
+                };
+            }
+            toolsCalled.push('get_multisite_community_summary');
+            return { reply: formatMultisiteSummaryReply(res), toolsCalled };
         }
     }
 
