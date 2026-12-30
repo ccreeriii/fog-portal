@@ -8,6 +8,7 @@
 
     const MAX_HISTORY_MESSAGES = 6;
     const MODEL_STORAGE_KEY = 'fog_silas_model';
+    const TTS_STORAGE_KEY = 'fog_silas_tts';
 
     const DEFAULT_MODEL_CATALOG = Object.freeze([
         Object.freeze({
@@ -91,8 +92,305 @@
         usageData: null,
         savingSettings: false,
         settingsNotice: '',
-        settingsError: ''
+        settingsError: '',
+        voiceListening: false,
+        voiceStatus: '',
+        voiceError: '',
+        voiceInterim: '',
+        ttsEnabled: false,
+        speakingIndex: -1
     };
+
+    let activeRecognition = null;
+    let voiceCancelledByUser = false;
+    let lifecycleBound = false;
+
+    function readStoredTts() {
+        try {
+            const raw = window.localStorage ? window.localStorage.getItem(TTS_STORAGE_KEY) : '';
+            return raw === '1' || raw === 'true';
+        } catch {
+            return false;
+        }
+    }
+
+    function writeStoredTts(enabled) {
+        try {
+            if (window.localStorage) {
+                window.localStorage.setItem(TTS_STORAGE_KEY, enabled ? '1' : '0');
+            }
+        } catch {
+            // Ignore storage errors in private browsing or restricted contexts
+        }
+    }
+
+    function getSpeechRecognitionCtor() {
+        if (typeof window.SpeechRecognition === 'function') return window.SpeechRecognition;
+        if (typeof window.webkitSpeechRecognition === 'function') return window.webkitSpeechRecognition;
+        return null;
+    }
+
+    function isVoiceInputSupported() {
+        return typeof getSpeechRecognitionCtor() === 'function';
+    }
+
+    function isSpeechSynthesisSupported() {
+        return Boolean(
+            window.speechSynthesis &&
+            typeof window.speechSynthesis.speak === 'function' &&
+            typeof window.speechSynthesis.cancel === 'function'
+        );
+    }
+
+    function isReadAloudEnabled() {
+        return Boolean(state.ttsEnabled);
+    }
+
+    function stripMarkdownForSpeech(rawText) {
+        return String(rawText == null ? '' : rawText)
+            .replace(/```[\s\S]*?```/g, ' ')
+            .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+            .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+            .replace(/https?:\/\/[^\s)]+/gi, '')
+            .replace(/\bwww\.[^\s)]+/gi, '')
+            .replace(/`([^`]+)`/g, '$1')
+            .replace(/\*\*([^*]+)\*\*/g, '$1')
+            .replace(/__([^_]+)__/g, '$1')
+            .replace(/\*([^*\n]+)\*/g, '$1')
+            .replace(/^\s*#{1,6}\s+/gm, '')
+            .replace(/^\s*[-*•]\s+/gm, '')
+            .replace(/[*_`~#>]/g, '')
+            .replace(/\r?\n+/g, '. ')
+            .replace(/\.\s*\./g, '.')
+            .replace(/\s+/g, ' ')
+            .trim();
+    }
+
+    function cancelSpeech() {
+        state.speakingIndex = -1;
+        if (!isSpeechSynthesisSupported()) return;
+        try {
+            window.speechSynthesis.cancel();
+        } catch {
+            // Ignore speechSynthesis cancel errors in restricted browsers
+        }
+    }
+
+    function speakText(rawText, messageIndex = -1) {
+        if (!isSpeechSynthesisSupported()) return false;
+        const cleanText = stripMarkdownForSpeech(rawText);
+        if (!cleanText) return false;
+
+        cancelSpeech();
+
+        try {
+            const UtteranceCtor = window.SpeechSynthesisUtterance;
+            const utterance = typeof UtteranceCtor === 'function'
+                ? new UtteranceCtor(cleanText)
+                : { text: cleanText };
+            utterance.lang = (window.navigator && window.navigator.language) || 'en-PH';
+            utterance.rate = 1;
+            utterance.pitch = 1;
+            state.speakingIndex = Number.isInteger(messageIndex) ? messageIndex : -1;
+
+            utterance.onend = () => {
+                if (state.speakingIndex === messageIndex) {
+                    state.speakingIndex = -1;
+                }
+            };
+            utterance.onerror = (evt) => {
+                const errCode = evt && evt.error ? String(evt.error).toLowerCase() : '';
+                if (state.speakingIndex === messageIndex) {
+                    state.speakingIndex = -1;
+                }
+                if (errCode === 'interrupted' || errCode === 'canceled' || errCode === 'cancelled') {
+                    return;
+                }
+            };
+
+            window.speechSynthesis.speak(utterance);
+            return true;
+        } catch {
+            state.speakingIndex = -1;
+            return false;
+        }
+    }
+
+    function toggleReadAloud(forceValue) {
+        if (!isSpeechSynthesisSupported()) {
+            state.ttsEnabled = false;
+            return false;
+        }
+        const next = typeof forceValue === 'boolean' ? forceValue : !state.ttsEnabled;
+        state.ttsEnabled = next;
+        writeStoredTts(next);
+        if (!next) {
+            cancelSpeech();
+        }
+        renderShell();
+        return next;
+    }
+
+    function stopVoiceRecognition({ silent = true, rerender = true } = {}) {
+        const rec = activeRecognition;
+        activeRecognition = null;
+        voiceCancelledByUser = true;
+        const wasListening = state.voiceListening;
+        state.voiceListening = false;
+        state.voiceInterim = '';
+        if (silent) {
+            state.voiceStatus = '';
+        }
+        if (rec) {
+            try {
+                if (typeof rec.abort === 'function') rec.abort();
+                else if (typeof rec.stop === 'function') rec.stop();
+            } catch {
+                // Ignore abort errors if recognition already ended
+            }
+        }
+        if (rerender && (wasListening || silent)) {
+            renderShell();
+        }
+    }
+
+    function startVoiceRecognition() {
+        if (!isVoiceInputSupported() || state.sending || isOfflineNow()) {
+            return false;
+        }
+        if (state.voiceListening) {
+            stopVoiceRecognition({ silent: true, rerender: true });
+            return false;
+        }
+
+        const RecognitionCtor = getSpeechRecognitionCtor();
+        if (!RecognitionCtor) return false;
+
+        cancelSpeech();
+        voiceCancelledByUser = false;
+        state.voiceError = '';
+        state.voiceInterim = '';
+        state.voiceStatus = '🎙️ Listening… speak your question';
+
+        let recognition;
+        try {
+            recognition = new RecognitionCtor();
+            recognition.interimResults = true;
+            recognition.continuous = false;
+            recognition.maxAlternatives = 1;
+            recognition.lang = (window.navigator && window.navigator.language) || 'en-PH';
+        } catch {
+            state.voiceListening = false;
+            state.voiceStatus = '';
+            state.voiceError = 'Voice input is unavailable in this browser.';
+            renderShell();
+            return false;
+        }
+
+        let submittedThisTurn = false;
+        activeRecognition = recognition;
+        state.voiceListening = true;
+        renderShell();
+
+        recognition.onresult = (event) => {
+            if (activeRecognition !== recognition) return;
+            const results = event && event.results ? event.results : [];
+            let interimText = '';
+            let finalText = '';
+
+            for (let i = 0; i < results.length; i += 1) {
+                const res = results[i];
+                const alt = res && res[0] ? res[0] : null;
+                const transcript = alt && typeof alt.transcript === 'string' ? alt.transcript : '';
+                if (!transcript) continue;
+                if (res.isFinal) {
+                    finalText += transcript;
+                } else {
+                    interimText += transcript;
+                }
+            }
+
+            const liveText = (finalText || interimText).trim();
+            state.voiceInterim = liveText;
+            const input = document.getElementById('aiChatInput');
+            if (input && liveText) {
+                input.value = liveText;
+            }
+
+            const cleanFinal = finalText.trim();
+            if (cleanFinal && !submittedThisTurn) {
+                submittedThisTurn = true;
+                activeRecognition = null;
+                state.voiceListening = false;
+                state.voiceStatus = '';
+                state.voiceError = '';
+                state.voiceInterim = '';
+                try {
+                    if (typeof recognition.stop === 'function') recognition.stop();
+                } catch {
+                    // Ignore stop errors after final result
+                }
+                if (input) input.value = '';
+                sendMessage(cleanFinal);
+            }
+        };
+
+        recognition.onerror = (event) => {
+            if (activeRecognition !== recognition) return;
+            const errCode = event && event.error ? String(event.error).toLowerCase() : '';
+            activeRecognition = null;
+            state.voiceListening = false;
+            state.voiceStatus = '';
+            state.voiceInterim = '';
+
+            if (errCode === 'not-allowed' || errCode === 'service-not-allowed') {
+                state.voiceError = 'Microphone permission was blocked. Please allow mic access or type your question.';
+            } else if (errCode === 'no-speech') {
+                state.voiceError = "Didn't catch that — tap the mic to try again.";
+            } else if (errCode === 'network') {
+                state.voiceError = 'Voice recognition network error — please check your connection or type your question.';
+            } else if (errCode === 'aborted') {
+                state.voiceError = '';
+            } else if (!voiceCancelledByUser) {
+                state.voiceError = "Didn't catch that — tap the mic to try again.";
+            }
+            renderShell();
+        };
+
+        recognition.onend = () => {
+            if (activeRecognition !== recognition) return;
+            activeRecognition = null;
+            state.voiceListening = false;
+            state.voiceStatus = '';
+            state.voiceInterim = '';
+            renderShell();
+        };
+
+        try {
+            recognition.start();
+            return true;
+        } catch {
+            activeRecognition = null;
+            state.voiceListening = false;
+            state.voiceStatus = '';
+            state.voiceError = 'Could not start voice input. Please try again or type your question.';
+            renderShell();
+            return false;
+        }
+    }
+
+    function toggleVoiceRecognition() {
+        if (state.voiceListening) {
+            stopVoiceRecognition({ silent: true, rerender: true });
+            return false;
+        }
+        return startVoiceRecognition();
+    }
+
+    function cleanupVoiceAndSpeech() {
+        stopVoiceRecognition({ silent: true, rerender: false });
+        cancelSpeech();
+    }
 
     function readStoredModel() {
         try {
@@ -275,6 +573,30 @@
         const root = tab.querySelector('#silasV2Root');
 
         root.addEventListener('click', (evt) => {
+            const voiceToggleBtn = evt.target.closest('[data-silas-voice-toggle]');
+            if (voiceToggleBtn) {
+                evt.preventDefault();
+                toggleVoiceRecognition();
+                return;
+            }
+
+            const ttsToggleBtn = evt.target.closest('[data-silas-tts-toggle]');
+            if (ttsToggleBtn) {
+                evt.preventDefault();
+                toggleReadAloud();
+                return;
+            }
+
+            const speakReplyBtn = evt.target.closest('[data-silas-speak-reply]');
+            if (speakReplyBtn) {
+                evt.preventDefault();
+                const idx = Number(speakReplyBtn.getAttribute('data-silas-speak-reply'));
+                if (Number.isInteger(idx) && state.messages[idx] && state.messages[idx].sender === 'ai') {
+                    speakText(state.messages[idx].text, idx);
+                }
+                return;
+            }
+
             const modelBtn = evt.target.closest('[data-silas-model]');
             if (modelBtn) {
                 evt.preventDefault();
@@ -304,6 +626,9 @@
             } else if (action === 'open-budget') {
                 evt.preventDefault();
                 openBudgetModal();
+            } else if (action === 'cancel-voice') {
+                evt.preventDefault();
+                stopVoiceRecognition({ silent: true, rerender: true });
             }
         });
 
@@ -348,8 +673,15 @@
             ? '<button type="button" class="silas-btn" data-silas-action="open-budget">⚙️ Budget</button>'
             : '';
 
+        const ttsSupported = isSpeechSynthesisSupported();
+        const ttsActive = ttsSupported && state.ttsEnabled;
+        const ttsBtnHtml = ttsSupported
+            ? `<button type="button" class="silas-tts-pill${ttsActive ? ' is-active' : ''}" data-silas-tts-toggle="1" aria-pressed="${ttsActive ? 'true' : 'false'}" title="Toggle Read Aloud for Silas replies">${ttsActive ? '🔊 Read Aloud: On' : '🔇 Read Aloud'}</button>`
+            : '<button type="button" class="silas-tts-pill" data-silas-tts-toggle="1" hidden disabled aria-hidden="true">🔇 Read Aloud</button>';
+
         return [
             `<span class="silas-mode-pill ${modePillClass}">${modePillLabel}</span>`,
+            ttsBtnHtml,
             budgetHtml,
             budgetBtnHtml,
             '<button type="button" class="silas-btn" data-silas-action="clear-chat">Clear Chat</button>'
@@ -416,7 +748,8 @@
     }
 
     function renderMessagesHtml() {
-        const chunks = state.messages.map(msg => {
+        const ttsSupported = isSpeechSynthesisSupported();
+        const chunks = state.messages.map((msg, idx) => {
             const isUser = msg.sender === 'user';
             const wrapCls = isUser ? 'silas-msg-wrap--user' : 'silas-msg-wrap--ai';
             const msgCls = isUser ? 'silas-msg--user' : 'silas-msg--ai';
@@ -430,8 +763,11 @@
                     const labels = msg.tools.map(t => TOOL_LABELS[t] || t);
                     sourcesHtml = `<span class="silas-sources-badge">🔎 Sources: ${escapeHtml(labels.join(' · '))}</span>`;
                 }
-                if (modelTagHtml || sourcesHtml) {
-                    footerHtml = `<div class="silas-msg-footer">${modelTagHtml}${sourcesHtml}</div>`;
+                const replayBtnHtml = ttsSupported
+                    ? `<button type="button" class="silas-speak-btn" data-silas-speak-reply="${idx}" aria-label="Read reply aloud" title="Read reply aloud">🔊</button>`
+                    : '';
+                if (modelTagHtml || sourcesHtml || replayBtnHtml) {
+                    footerHtml = `<div class="silas-msg-footer">${modelTagHtml}${sourcesHtml}${replayBtnHtml}</div>`;
                 }
             }
 
@@ -466,6 +802,7 @@
         if (!root) return;
 
         if (isOfflineNow()) {
+            cleanupVoiceAndSpeech();
             const guardHtml = (window.FogOfflineCache && typeof window.FogOfflineCache.renderOfflineGuardHtml === 'function')
                 ? window.FogOfflineCache.renderOfflineGuardHtml(
                     'Silas AI is paused offline',
@@ -487,7 +824,28 @@
         }
 
         const existingInput = root.querySelector('#aiChatInput');
-        const preservedDraft = existingInput ? existingInput.value : '';
+        const preservedDraft = state.voiceInterim || (existingInput ? existingInput.value : '');
+        const voiceSupported = isVoiceInputSupported();
+        const listeningCls = state.voiceListening ? ' is-listening' : '';
+        const voiceBtnHtml = voiceSupported
+            ? `<button type="button" class="silas-voice-btn${listeningCls}" data-silas-voice-toggle="1" aria-pressed="${state.voiceListening ? 'true' : 'false'}" aria-label="${state.voiceListening ? 'Stop listening' : 'Speak your question'}" title="${state.voiceListening ? 'Tap to stop listening' : 'Tap to speak'}" ${state.sending ? 'disabled' : ''}>${state.voiceListening ? '⏹️' : '🎙️'}</button>`
+            : '<button type="button" class="silas-voice-btn" data-silas-voice-toggle="1" hidden disabled aria-hidden="true">🎙️ Voice</button>';
+
+        let voiceBarHtml = '';
+        if (state.voiceListening && state.voiceStatus) {
+            voiceBarHtml = (
+                '<div class="silas-voice-status" role="status" aria-live="polite">' +
+                `  <span class="silas-voice-status-text">${escapeHtml(state.voiceStatus)}</span>` +
+                '  <button type="button" class="silas-voice-cancel" data-silas-action="cancel-voice">Cancel</button>' +
+                '</div>'
+            );
+        } else if (state.voiceError) {
+            voiceBarHtml = (
+                '<div class="silas-voice-status silas-voice-status--err" role="status" aria-live="polite">' +
+                `  <span class="silas-voice-status-text">${escapeHtml(state.voiceError)}</span>` +
+                '</div>'
+            );
+        }
 
         root.innerHTML = [
             '<div class="silas-card">',
@@ -501,8 +859,10 @@
             `  <div class="silas-chips" id="silasQuickChips">${renderChipsHtml()}</div>`,
             `  <div id="aiChatHistory" class="silas-chat-history">${renderMessagesHtml()}</div>`,
             `  ${renderModelSwitcherHtml()}`,
+            voiceBarHtml,
             '  <form class="silas-composer" data-silas-form="chat">',
             `    <input type="text" id="aiChatInput" class="silas-input" maxlength="1200" placeholder="Ask Silas about events, FlameKeep, forms, Equip, or workflows..." autocomplete="off" value="${escapeHtml(preservedDraft)}" ${state.sending ? 'disabled' : ''}>`,
+            `    ${voiceBtnHtml}`,
             `    <button type="submit" class="silas-btn silas-btn--primary" ${state.sending ? 'disabled' : ''}>${state.sending ? 'Sending...' : 'Send'}</button>`,
             '  </form>',
             '  <p class="silas-privacy-foot">🔒 Privacy Note: Private Spiritual Journals are end-to-end encrypted (E2EE) and are never accessible to Silas AI or leadership.</p>',
@@ -558,6 +918,9 @@
         if (!message) return;
 
         if (!state.mounted) mountIntoTab();
+        stopVoiceRecognition({ silent: true, rerender: false });
+        cancelSpeech();
+        state.voiceError = '';
         if (isOfflineNow()) {
             state.messages.push({
                 sender: 'ai',
@@ -591,6 +954,7 @@
             if (res.ok && data && data.success) {
                 const replyText = typeof data.reply === 'string' ? data.reply : (data.response || '');
                 const toolsCalled = Array.isArray(data.tools_called) ? data.tools_called : [];
+                const replyIndex = state.messages.length;
                 state.messages.push({
                     sender: 'ai',
                     text: replyText,
@@ -610,6 +974,10 @@
                     state.status.soft_cap_usd = data.usage.soft_cap_usd;
                     state.status.monthly_budget_usd = data.usage.monthly_budget_usd;
                     state.status.mode = data.mode || state.status.mode;
+                }
+
+                if (state.ttsEnabled && isSpeechSynthesisSupported()) {
+                    speakText(replyText, replyIndex);
                 }
             } else {
                 const errText = (data && data.error)
@@ -636,6 +1004,8 @@
     }
 
     function clearChat() {
+        cleanupVoiceAndSpeech();
+        state.voiceError = '';
         resetMessagesToWelcome();
         renderShell();
     }
@@ -836,6 +1206,9 @@
         if (typeof window.switchTab === 'function' && !window.switchTab._silasV2Wrapped) {
             const orig = window.switchTab;
             const wrapped = function (tabId) {
+                if (tabId !== 'aiAssistantTab') {
+                    cleanupVoiceAndSpeech();
+                }
                 const res = orig.apply(this, arguments);
                 if (tabId === 'aiAssistantTab') {
                     onTabOpened();
@@ -845,6 +1218,31 @@
             wrapped._silasV2Wrapped = true;
             window.switchTab = wrapped;
         }
+    }
+
+    function wrapLogout() {
+        if (typeof window.logout === 'function' && !window.logout._silasV2Wrapped) {
+            const origLogout = window.logout;
+            const wrappedLogout = function () {
+                cleanupVoiceAndSpeech();
+                return origLogout.apply(this, arguments);
+            };
+            wrappedLogout._silasV2Wrapped = true;
+            window.logout = wrappedLogout;
+        }
+    }
+
+    function bindVoiceLifecycleCleanup() {
+        if (lifecycleBound) return;
+        lifecycleBound = true;
+        window.addEventListener('pagehide', cleanupVoiceAndSpeech);
+        window.addEventListener('beforeunload', cleanupVoiceAndSpeech);
+        window.addEventListener('offline', cleanupVoiceAndSpeech);
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden) {
+                cleanupVoiceAndSpeech();
+            }
+        });
     }
 
     function bridgeLegacyAssistant() {
@@ -866,12 +1264,16 @@
     }
 
     function init() {
+        state.ttsEnabled = isSpeechSynthesisSupported() && readStoredTts();
+        bindVoiceLifecycleCleanup();
         mountIntoTab();
         wrapSwitchTab();
+        wrapLogout();
         bridgeLegacyAssistant();
         Promise.resolve(window.authReady).catch(() => null).then(() => {
             mountIntoTab();
             wrapSwitchTab();
+            wrapLogout();
             bridgeLegacyAssistant();
             const tab = document.getElementById('aiAssistantTab');
             if (tab && tab.classList.contains('active')) {
@@ -881,6 +1283,7 @@
         window.addEventListener('load', () => {
             mountIntoTab();
             wrapSwitchTab();
+            wrapLogout();
             bridgeLegacyAssistant();
         });
     }
@@ -896,7 +1299,18 @@
         openBudgetModal,
         closeBudgetModal,
         escapeHtml,
-        formatSafeMarkdown
+        formatSafeMarkdown,
+        isVoiceInputSupported,
+        isSpeechSynthesisSupported,
+        stripMarkdownForSpeech,
+        startVoiceRecognition,
+        stopVoiceRecognition,
+        toggleVoiceRecognition,
+        toggleReadAloud,
+        isReadAloudEnabled,
+        speakText,
+        cancelSpeech,
+        cleanupVoiceAndSpeech
     };
 
     if (document.readyState === 'loading') {
